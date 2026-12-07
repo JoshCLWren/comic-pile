@@ -250,7 +250,7 @@ export async function installRecoveryJourneyApi(
   page: Page,
   state: RecoveryJourneyState,
 ): Promise<void> {
-  await page.route('**/api/v2/reading-boundaries', async (route) => {
+  await page.route('**/api/v2/reading-boundaries**', async (route) => {
     if (route.request().method() !== 'POST') return route.continue()
     const threads: Record<string, unknown> = {}
     for (const threadId of requestedThreadIds(route.request().postDataJSON())) {
@@ -259,18 +259,18 @@ export async function installRecoveryJourneyApi(
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ evaluator: 'enabled', threads }) })
   })
 
-  await page.route('**/api/v2/issues/cards', async (route) => {
+  await page.route('**/api/v2/issues/cards**', async (route) => {
     if (route.request().method() !== 'POST') return route.continue()
     const items = requestedIds(route.request().postDataJSON()).map((issueId) => state.cards[issueId]).filter(Boolean)
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items }) })
   })
 
-  await page.route('**/api/v2/reading-graph', async (route) => {
+  await page.route('**/api/v2/reading-graph**', async (route) => {
     if (route.request().method() !== 'GET') return route.continue()
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(state.graph) })
   })
 
-  await page.route('**/api/v2/reading-graph/repairs', async (route) => {
+  await page.route('**/api/v2/reading-graph/repairs**', async (route) => {
     const body = route.request().postDataJSON() as { confirm?: boolean }
     if (body.confirm !== true) {
       state.repairPreviews += 1
@@ -301,7 +301,7 @@ export async function installRecoveryJourneyApi(
     })
   })
 
-  await page.route('**/api/v2/comicvine/search/series', async (route) => {
+  await page.route('**/api/v2/comicvine/search/series**', async (route) => {
     const volume = state.comicvineVolume ?? {
       comicvine_volume_id: 77001,
       name: SYNTHETIC_SERIES,
@@ -318,7 +318,7 @@ export async function installRecoveryJourneyApi(
     })
   })
 
-  await page.route('**/api/v2/comicvine/issues/*/identity', async (route) => {
+  await page.route('**/api/v2/comicvine/issues/*/identity**', async (route) => {
     const confirmed = state.identityConfirmations > 0
     const issueId = Number(new URL(route.request().url()).pathname.split('/').slice(-2)[0])
     return route.fulfill({
@@ -337,7 +337,7 @@ export async function installRecoveryJourneyApi(
     })
   })
 
-  await page.route('**/api/v2/comicvine/series/*/issues', async (route) =>
+  await page.route('**/api/v2/comicvine/series/*/issues**', async (route) =>
     route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -349,7 +349,7 @@ export async function installRecoveryJourneyApi(
     }),
   )
 
-  await page.route('**/api/v2/comicvine/issues/*/identity:confirm', async (route) => {
+  await page.route('**/api/v2/comicvine/issues/*/identity:confirm**', async (route) => {
     state.identityConfirmations += 1
     const issueId = Number(new URL(route.request().url()).pathname.split('/').slice(-2)[0])
     return route.fulfill({
@@ -368,7 +368,7 @@ export async function installRecoveryJourneyApi(
     })
   })
 
-  await page.route('**/api/v2/seriesMappings:preview', async (route) =>
+  await page.route('**/api/v2/seriesMappings:preview**', async (route) =>
     route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -376,7 +376,7 @@ export async function installRecoveryJourneyApi(
     }),
   )
 
-  await page.route('**/api/v2/series-mapping-commits', async (route) => {
+  await page.route('**/api/v2/series-mapping-commits**', async (route) => {
     const body = route.request().postDataJSON() as { approved_row_ids?: unknown }
     const approvedRowIds = Array.isArray(body.approved_row_ids)
       ? body.approved_row_ids.filter((id): id is string => typeof id === 'string')
@@ -401,7 +401,7 @@ export async function installRecoveryJourneyApi(
     })
   })
 
-  await page.route('**/api/v2/issue-duplicate-reconciliation/detect', async (route) =>
+  await page.route('**/api/v2/issue-duplicate-reconciliation/detect**', async (route) =>
     route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -409,7 +409,7 @@ export async function installRecoveryJourneyApi(
     }),
   )
 
-  await page.route('**/api/v2/issue-duplicate-reconciliation/preview', async (route) =>
+  await page.route('**/api/v2/issue-duplicate-reconciliation/preview**', async (route) =>
     route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -417,7 +417,7 @@ export async function installRecoveryJourneyApi(
     }),
   )
 
-  await page.route('**/api/v2/issue-duplicate-reconciliation/apply', async (route) => {
+  await page.route('**/api/v2/issue-duplicate-reconciliation/apply**', async (route) => {
     state.duplicateApplies += 1
     return route.fulfill({
       status: 200,
@@ -426,12 +426,12 @@ export async function installRecoveryJourneyApi(
     })
   })
 
-  await page.route('**/api/v2/issue-duplicate-reconciliation/undo', async (route) => {
+  await page.route('**/api/v2/issue-duplicate-reconciliation/undo**', async (route) => {
     state.duplicateUndos += 1
     return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' })
   })
 
-  await page.route('**/api/v2/issue-read-operations/*', async (route) => {
+  await page.route('**/api/v2/issue-read-operations/*/**', async (route) => {
     const match = /\/issue-read-operations\/(\d+)(\/undo)?$/.exec(new URL(route.request().url()).pathname)
     const operationId = match ? Number(match[1]) : null
     if (match?.[2] != null && route.request().method() === 'POST') {
@@ -461,14 +461,14 @@ export async function installRecoveryJourneyApi(
  * on Roll with exactly the comics the recovery action made (or kept) eligible.
  */
 export async function installSyntheticRollPool(page: Page, faces: readonly RollFace[]): Promise<void> {
-  await page.route('**/api/v2/roll/die-state', async (route) =>
+  await page.route('**/api/v2/roll/die-state**', async (route) =>
     route.fulfill({
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({ die: 6, default_die: 6, ladder: [2, 4, 6, 8, 10, 12, 20], last_roll: null }),
     }),
   )
-  await page.route('**/api/v2/roll/eligible-issue-ids', async (route) =>
+  await page.route('**/api/v2/roll/eligible-issue-ids**', async (route) =>
     route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -480,7 +480,7 @@ export async function installSyntheticRollPool(page: Page, faces: readonly RollF
       }),
     }),
   )
-  await page.route('**/api/v2/issues/cards', async (route) => {
+  await page.route('**/api/v2/issues/cards**', async (route) => {
     const items = requestedIds(route.request().postDataJSON())
       .map((issueId) => faces.find((face) => face.issueId === issueId))
       .filter((face): face is RollFace => face != null)
@@ -494,7 +494,7 @@ export async function installSyntheticRollPool(page: Page, faces: readonly RollF
       )
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items }) })
   })
-  await page.route('**/api/v2/roll/bootstrap', async (route) =>
+  await page.route('**/api/v2/roll/bootstrap**', async (route) =>
     route.fulfill({
       status: 200,
       contentType: 'application/json',
