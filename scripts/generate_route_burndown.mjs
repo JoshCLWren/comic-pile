@@ -744,11 +744,11 @@ function _renderInventory(inventory, routes, fragments) {
   return [payload, text];
 }
 
-function _operationOneLiner(operation) {
+function _operationOneLiner(operation, includeRuntime = true) {
   const method = _string(operation.method, 'method');
   const routePath = _string(operation.path, 'path');
-  const runtime = _string(operation.runtime, 'runtime');
-  return `\`${method} ${routePath} -> ${runtime}\``;
+  const suffix = includeRuntime ? ` -> ${_string(operation.runtime, 'runtime')}` : '';
+  return `\`${method} ${routePath}${suffix}\``;
 }
 
 function _groupByOwner(enriched) {
