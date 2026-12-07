@@ -265,36 +265,60 @@ pub async fn relink(
         .iter()
         .filter_map(|row| row.get::<_, Option<i32>>(0))
         .collect();
+    let already_authoritative = linked.len() == 1 && linked.contains(&request.list_id);
+    if already_authoritative {
+        tx.rollback().await.map_err(db::query_error)?;
+        return Ok(Json(PlanRelinkResult {
+            plan_id,
+            list_id: request.list_id,
+            status: "already_linked".to_string(),
+        }));
+    }
     if !linked.is_empty() {
-        if linked.len() == 1 && linked.contains(&request.list_id) {
-            tx.rollback().await.map_err(db::query_error)?;
-            return Ok(Json(PlanRelinkResult {
-                plan_id,
-                list_id: request.list_id,
-                status: "already_linked".to_string(),
-            }));
-        }
-        return Err(ApiError::Conflict(
-            "Reading Plan is already linked to another authoritative Reading List".to_string(),
-        ));
+        // An explicit owner-approved source decision (#6394) supersedes prior
+        // authoritative sources instead of refusing to resolve an ambiguous
+        // Plan. The chosen Reading List was already ownership-checked and locked
+        // above, and the confirmation guard ran before any write.
+        tx.run_execute(
+            "DELETE FROM reading_plan_sources
+              WHERE plan_id=$1 AND custom_cbl_list_id IS NOT NULL AND custom_cbl_list_id <> $2",
+            &[&plan_id, &request.list_id],
+        )
+        .await
+        .map_err(db::query_error)?;
     }
 
     let source_path = format!("custom-cbl:{}", request.list_id);
     // A legacy deleted source may retain the exact path with a NULL FK.
     let existing = tx
-        .execute(
-            "UPDATE reading_plan_sources SET custom_cbl_list_id=$1
-         WHERE plan_id=$2 AND raw_source_path=$3 AND custom_cbl_list_id IS NULL",
-            &[&request.list_id, &plan_id, &source_path],
+        .query_opt(
+            "SELECT custom_cbl_list_id FROM reading_plan_sources WHERE plan_id=$1 AND raw_source_path=$2",
+            &[&plan_id, &source_path],
         )
         .await
         .map_err(db::query_error)?;
-    if existing == 0 {
-        tx.execute(
-            "INSERT INTO reading_plan_sources (plan_id,raw_source_path,custom_cbl_list_id,recorded_at)
-             VALUES ($1,$2,$3,NOW())",
-            &[&plan_id, &source_path, &request.list_id],
-        ).await.map_err(db::query_error)?;
+    let chosen_recorded = match &existing {
+        Some(row) => row.get::<_, Option<i32>>(0) == Some(request.list_id),
+        None => false,
+    };
+    if !chosen_recorded {
+        if existing.is_some() {
+            tx.run_execute(
+                "UPDATE reading_plan_sources SET custom_cbl_list_id=$1
+             WHERE plan_id=$2 AND raw_source_path=$3",
+                &[&request.list_id, &plan_id, &source_path],
+            )
+            .await
+            .map_err(db::query_error)?;
+        } else {
+            tx.execute(
+                "INSERT INTO reading_plan_sources (plan_id,raw_source_path,custom_cbl_list_id,recorded_at)
+                 VALUES ($1,$2,$3,NOW())",
+                &[&plan_id, &source_path, &request.list_id],
+            )
+            .await
+            .map_err(db::query_error)?;
+        }
     }
     tx.commit().await.map_err(db::query_error)?;
     Ok(Json(PlanRelinkResult {
