@@ -21,6 +21,7 @@ import { isWindowDefined, isFunction } from '../../utils/runtimeChecks'
 import Tooltip from '../../components/Tooltip'
 import Modal from '../../components/Modal'
 import DeleteIssueDialog from './DeleteIssueDialog'
+import { DependencyIndicatorIcon, IssueStatusBadge } from './IssueStatusIndicators'
 import { PostCreateUndoBar } from './IssueEditPreviewParts'
 import { IssueCreatePreviewModal } from './IssueCreatePreviewModal'
 import { IssuePreviewErrorModal } from './IssuePreviewErrorModal'
@@ -987,19 +988,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                 <span className="text-xs font-bold text-[var(--theme-text-primary)]">
                   #{issue.issue_number}
                 </span>
-                <span className="inline-flex items-center gap-1.5 text-[10px] text-[var(--theme-text-muted)]">
-                  <span
-                    className={`inline-flex h-4 w-4 items-center justify-center rounded-full border text-[9px] font-bold leading-none ${
-                      issue.status === 'read'
-                        ? 'border-[var(--theme-success)]/40 text-[var(--theme-success)]'
-                        : 'border-[var(--theme-border)] text-[var(--theme-text-dim)]'
-                    }`}
-                    aria-hidden="true"
-                  >
-                    {issue.status === 'read' ? '✓' : '○'}
-                  </span>
-                  <span>{issue.status === 'read' ? 'Read' : 'Unread'}</span>
-                </span>
+                <IssueStatusBadge status={issue.status} />
                 <CompactIssueCardTrigger
                   issueId={issue.id}
                   card={cardsByIssue.get(issue.id)}
@@ -1088,17 +1077,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                    data-testid={`issue-toggle-${issue.id}`}
                  >
                    <span>#{issue.issue_number}</span>
-                   <span
-                     className={`ml-1 inline-flex h-4 w-4 items-center justify-center rounded-full border text-[9px] font-bold leading-none ${
-                       issue.status === 'read'
-                         ? 'border-[var(--theme-success)]/40 text-[var(--theme-success)]'
-                         : 'border-[var(--theme-border)] text-[var(--theme-text-dim)]'
-                     }`}
-                     aria-hidden="true"
-                   >
-                     {issue.status === 'read' ? '✓' : '○'}
-                   </span>
-                   <span className="sr-only">{issue.status === 'read' ? 'Read' : 'Unread'}</span>
+                   <IssueStatusBadge status={issue.status} hideLabel />
                  </button>
                  <CompactIssueCardTrigger
                    issueId={issue.id}
@@ -1121,10 +1100,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                       title="Has dependencies (click for details)"
                       aria-label={`View dependencies for issue #${issue.issue_number}`}
                     >
-                      <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M10 13a5 5 0 007.07 0l2.83-2.83a5 5 0 00-7.07-7.07l-1.41 1.41" />
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M14 11a5 5 0 00-7.07 0l-2.83 2.83a5 5 0 107.07 7.07l1.41-1.41" />
-                      </svg>
+                      <DependencyIndicatorIcon />
                     </button>
                   </Tooltip>
                 </>
