@@ -281,7 +281,7 @@ export default function PlannerLanes({ editor, planId, threads }: PlannerLanesPr
                                 <path d="M4.5 2.75a.75.75 0 0 0-1.5 0v14.5a.75.75 0 0 0 1.5 0v-6h4.634a1 1 0 0 0 .894-.553l.447-.894H15a.75.75 0 0 0 .6-1.2l-1.65-2.2 1.65-2.2a.75.75 0 0 0-.6-1.2h-4.25a1 1 0 0 0-.894.553L9.41 4.5H4.5v-1.75Z" />
                               </svg>
                               <span className="sr-only">
-                                {node.is_checkpoint ? 'Checkpoint set' : 'Checkpoint'}
+                                {node.is_checkpoint ? 'Checkpoint on' : 'Mark checkpoint'}
                               </span>
                             </button>
                           )}
