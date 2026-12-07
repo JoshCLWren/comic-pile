@@ -956,8 +956,8 @@ mod tests {
             .expect("seed half mapping thread");
     }
 
-    fn half_provider_payloads() -> (Value, Value) {
-        let volume = serde_json::json!({
+    fn half_volume_payload() -> Value {
+        serde_json::json!({
             "status_code": 1,
             "results": {
                 "id": 5610778,
@@ -968,17 +968,34 @@ mod tests {
                 "site_detail_url": "https://comicvine.gamespot.com/volume/4050-5610778/",
                 "image": null,
             },
+        })
+    }
+
+    fn regular_issue_row(n: i32) -> Value {
+        serde_json::json!({
+            "id": 5611500 + n,
+            "issue_number": n.to_string(),
+            "name": format!("Issue {n}"),
+            "volume": {"id": 5610778},
+        })
+    }
+
+    /// Provider roster with unique matching regular issues 1..=99 and NO half
+    /// issue — matches the A5 "no half issue" acceptance scenario.
+    fn regular_provider_payloads() -> (Value, Value) {
+        let volume = half_volume_payload();
+        let issues: Vec<Value> = (1..=99_i32).map(regular_issue_row).collect();
+        let issues = serde_json::json!({
+            "status_code": 1,
+            "number_of_total_results": 99,
+            "results": issues,
         });
-        let mut issues: Vec<Value> = (1..=99_i32)
-            .map(|n| {
-                serde_json::json!({
-                    "id": 5611500 + n,
-                    "issue_number": n.to_string(),
-                    "name": format!("Issue {n}"),
-                    "volume": {"id": 5610778},
-                })
-            })
-            .collect();
+        (volume, issues)
+    }
+
+    fn half_provider_payloads() -> (Value, Value) {
+        let volume = half_volume_payload();
+        let mut issues: Vec<Value> = (1..=99_i32).map(regular_issue_row).collect();
         issues.push(serde_json::json!({
             "id": 5611600,
             "issue_number": "1/2",
@@ -1107,7 +1124,7 @@ mod tests {
             seed_half_mapping_thread(&connection).await;
         }
         let _env = ComicVineKeyEnv::install();
-        prime_half_provider_cache(&state, half_provider_payloads()).await;
+        prime_half_provider_cache(&state, regular_provider_payloads()).await;
 
         let Json(response) = load_half_mapping_preview(state.clone())
             .await
@@ -1157,26 +1174,7 @@ mod tests {
         }
         let _env = ComicVineKeyEnv::install();
         // Roster includes a unique half issue (issue_number "1/2").
-        let payloads = half_provider_payloads();
-        let roster = payloads
-            .1
-            .get("results")
-            .and_then(Value::as_array)
-            .cloned()
-            .expect("results array");
-        let mut issues: Vec<Value> = roster;
-        issues.push(serde_json::json!({
-            "id": 5611600,
-            "issue_number": "1/2",
-            "name": "Issue 1/2",
-            "volume": {"id": 5610778},
-        }));
-        let issues = serde_json::json!({
-            "status_code": 1,
-            "number_of_total_results": 101,
-            "results": issues,
-        });
-        prime_half_provider_cache(&state, (payloads.0, issues)).await;
+        prime_half_provider_cache(&state, half_provider_payloads()).await;
 
         let Json(response) = load_half_mapping_preview(state.clone())
             .await
