@@ -428,13 +428,7 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::dependency_groups::reading_order_groups_v2_openapi())
         // #5718: canonical AIP-133 Create; v1 is same-path-only.
         .merge_from(crate::bug_reports_create::bug_reports_v2_openapi())
-        .merge_from(crate::thread_eligibility::ThreadEligibilityV2Api::openapi());
-    // Deployed v2 contract; completed-threads v1 lives in same_path_openapi().
-    openapi
-        .paths
-        .paths
-        .remove("/api/v1/threads/completed/threads");
-    openapi
+        .merge_from(crate::thread_eligibility::ThreadEligibilityV2Api::openapi())
 }
 
 #[cfg(test)]

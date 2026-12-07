@@ -7,7 +7,6 @@
 //! * `PATCH` / `DELETE /api/v2/threads/{thread_id}` (#5703, canonical AIP-134/135
 //!   resource methods; the v1 pair remains mounted until live callers are
 //!   migrated and authenticated production proof exists)
-//! * `GET /api/v1/threads/stale`
 //!
 //! The v1 exclude, restore and reactivate writers are retired (#5934). Their
 //! canonical replacements are `POST /api/v2/queue-exclusions`,
@@ -16,7 +15,10 @@
 //! * `POST /api/v1/threads/check-duplicates`
 //! * `POST /api/v2/threads:checkDuplicates` (AIP-136 advisory collection
 //!   custom method, #5705; same bounded, owner-scoped wire contract)
-//! * `GET /api/v1/threads/excluded/threads`
+//!
+//! The v1 thread stale and excluded collection reads are retired (#5972);
+//! their canonical replacements are `GET /api/v2/threads?collection=stale` and
+//! `GET /api/v2/threads?collection=excluded`.
 //!
 //! The membership batch was retired from `/api/v1/threads/groups:batch` and is
 //! now the single v2 operation `POST /api/v2/reading-order-groups:resolveMemberships` (#5711).
@@ -1736,142 +1738,6 @@ pub async fn backdate_thread_for_testing(
         Ok(thread.id)
     })?;
     respond_thread(&state, user, updated_id, StatusCode::OK).await
-}
-
-// ---------------------------------------------------------------------------
-// GET /api/v1/threads/stale
-// ---------------------------------------------------------------------------
-
-/// `GET /api/v1/threads/stale`
-pub async fn list_stale_threads(
-    State(state): State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    RawQuery(raw): RawQuery,
-) -> HandlerResult {
-    let pairs = query_pairs(raw.as_deref());
-    let mut check = Check::default();
-    let days = match query_value(&pairs, "days") {
-        None => Some(DEFAULT_STALE_DAYS),
-        Some(text) => {
-            let value = Value::String(text);
-            match crate::thread_validation::coerce_int(&value) {
-                IntOutcome::Value(days) => Some(days),
-                IntOutcome::Invalid(kind, message) => {
-                    check.push(&["query", "days"], kind, message);
-                    None
-                }
-            }
-        }
-    };
-    let page_size = match query_value(&pairs, "page_size") {
-        None => Some(200),
-        Some(text) => int_field(
-            &mut check,
-            &["query", "page_size"],
-            Some(&Value::String(text)),
-            Bounds {
-                ge: Some(1),
-                le: Some(200),
-                ..Bounds::default()
-            },
-            false,
-            false,
-        ),
-    };
-    check.finish(Value::Null)?;
-    // Both stale reads share one bounded-horizon contract; this also prevents
-    // the v1 read from narrowing an out-of-range `days` into a wrapped `int4`.
-    let days = validate_stale_days(days.unwrap_or(DEFAULT_STALE_DAYS))?;
-    let page_size = page_size.unwrap_or(200);
-    let user_id = user.id();
-    // The evaluated snapshot is always authoritative (#5525 A16/A17): stored
-    // `is_blocked` never decides which threads are stale candidates. Load it
-    // before taking the write connection (the loader owns its own checkout).
-    let canonical = canonical_eligibility_inputs(&state, user).await?;
-    let available_ids: HashSet<i32> = canonical_available_ids(&canonical)?;
-    let available_list: Vec<i32> = available_ids.iter().copied().collect();
-    let views = with_tx!(&state, tx, db::tx_error, {
-        // Temporary snoozes are browser-owned and the legacy session snooze
-        // list and Fibonacci backoff carry no authority, so they never hide a
-        // stale series.
-        let ids: Vec<i32> = tx
-            .query(
-                "SELECT id FROM threads
-             WHERE user_id = $1 AND status = 'active'
-               AND id = ANY($4::int[])
-               AND (last_activity_at < NOW() - make_interval(days => $2::int)
-                    OR last_activity_at IS NULL)
-             ORDER BY last_activity_at ASC NULLS FIRST, id
-             LIMIT $3",
-                &[&user_id, &days, &page_size, &available_list],
-            )
-            .await
-            .map_err(db::tx_error)?
-            .iter()
-            .map(|row| row.get(0))
-            .collect();
-        Ok(load_views(&*tx, user_id, &ids, &available_ids).await?)
-    })?;
-    Ok(json_response(StatusCode::OK, views))
-}
-
-// ---------------------------------------------------------------------------
-// GET /api/v1/threads/excluded/threads
-// ---------------------------------------------------------------------------
-
-/// `GET /api/v1/threads/excluded/threads`
-pub async fn list_excluded_threads(
-    State(state): State<Arc<AppState>>,
-    claims: VerifiedAccessClaims,
-    RawQuery(raw): RawQuery,
-) -> HandlerResult {
-    let pairs = query_pairs(raw.as_deref());
-    let mut check = Check::default();
-    let search = str_field(
-        &mut check,
-        &["query", "search"],
-        query_value(&pairs, "search").map(Value::String).as_ref(),
-        StrRules {
-            min: Some(1),
-            max: None,
-        },
-        true,
-        false,
-    );
-    let sort = query_value(&pairs, "sort").unwrap_or_else(|| "created".to_string());
-    let page_size = match query_value(&pairs, "page_size") {
-        None => Some(50),
-        Some(text) => int_field(
-            &mut check,
-            &["query", "page_size"],
-            Some(&Value::String(text)),
-            Bounds {
-                ge: Some(1),
-                le: Some(200),
-                ..Bounds::default()
-            },
-            false,
-            false,
-        ),
-    };
-    let page_token = query_value(&pairs, "page_token");
-    check.finish(Value::Null)?;
-    if !matches!(sort.as_str(), "position" | "title" | "created") {
-        return Err(ApiError::BadRequest(
-            "sort must be one of: position, title, created".to_string(),
-        )
-        .into());
-    }
-    let response = threads::list_excluded_page(
-        &state,
-        &claims,
-        search.as_deref(),
-        &sort,
-        page_size.unwrap_or(50),
-        page_token.as_deref(),
-    )
-    .await?;
-    Ok(response.into_response())
 }
 
 // ---------------------------------------------------------------------------
