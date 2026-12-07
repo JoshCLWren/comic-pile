@@ -9,7 +9,7 @@ mod support;
 
 use axum::http::StatusCode;
 use comicpile_roll_service::test_support;
-use serde_json::json;
+use serde_json::{json, Value};
 use support::*;
 
 /// #5434 A39/C: em dash versus colon must not block an explicit volume
