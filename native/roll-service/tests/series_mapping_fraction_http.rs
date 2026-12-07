@@ -55,13 +55,14 @@ fn regular_only_roster(first_provider_id: i64) -> Vec<Value> {
         .collect()
 }
 
-/// Roster with regular issues 1..=99 plus one `1/2` issue.
+/// Roster with regular issues 1..=99 plus one provider half issue. The
+/// provider spells it with the vulgar fraction `½`; the local issue is `1/2`.
 fn regular_plus_single_half_roster(first_provider_id: i64) -> Vec<Value> {
     let mut roster = regular_only_roster(first_provider_id);
     roster.push(json!({
         "issue_id": first_provider_id + 99,
-        "issue_number": "1/2",
-        "title": "Issue 1/2",
+        "issue_number": "½",
+        "title": "Issue ½",
         "thread_id": null,
         "thread_title": null,
         "current_mapping_status": "unresolved",
@@ -70,21 +71,25 @@ fn regular_plus_single_half_roster(first_provider_id: i64) -> Vec<Value> {
         "classification": "unresolved",
         "_roster_only": true,
         "_provider_metadata": {
-            "name": "Issue 1/2",
-            "issue_number": "1/2",
+            "name": "Issue ½",
+            "issue_number": "½",
         },
     }));
     roster
 }
 
-/// Roster with regular issues 1..=99 plus two distinct `1/2` candidates.
+/// Roster with regular issues 1..=99 plus two plausible half candidates: the
+/// provider spells the same non-integer identity both as `1/2` and as `½`.
 fn regular_plus_double_half_roster(first_provider_id: i64) -> Vec<Value> {
     let mut roster = regular_only_roster(first_provider_id);
-    for half_id in [first_provider_id + 99, first_provider_id + 100] {
+    for (half_id, label) in [
+        (first_provider_id + 99, "1/2"),
+        (first_provider_id + 100, "½"),
+    ] {
         roster.push(json!({
             "issue_id": half_id,
-            "issue_number": "1/2",
-            "title": "Issue 1/2",
+            "issue_number": label,
+            "title": format!("Issue {label}"),
             "thread_id": null,
             "thread_title": null,
             "current_mapping_status": "unresolved",
@@ -93,8 +98,8 @@ fn regular_plus_double_half_roster(first_provider_id: i64) -> Vec<Value> {
             "classification": "unresolved",
             "_roster_only": true,
             "_provider_metadata": {
-                "name": "Issue 1/2",
-                "issue_number": "1/2",
+                "name": format!("Issue {label}"),
+                "issue_number": label,
             },
         }));
     }
@@ -243,8 +248,8 @@ async fn queue_bootstrap_regular_issues_plus_half_without_provider_half() {
     test_support::clear_test_volume_roster(FRACTION_VOLUME);
 }
 
-/// #6342: with a unique provider `1/2` issue, the half row is proposed as a
-/// safe exact match and commits alongside the regular rows.
+/// #6342: with a unique provider `½` issue, the local `1/2` row is proposed as
+/// a safe exact match and commits alongside the regular rows.
 #[tokio::test]
 async fn queue_bootstrap_unique_provider_half_proposes_and_commits() {
     let state = test_support::test_state(2)
@@ -316,8 +321,9 @@ async fn queue_bootstrap_unique_provider_half_proposes_and_commits() {
     test_support::clear_test_volume_roster(FRACTION_VOLUME);
 }
 
-/// #6342: with two plausible `1/2` candidates, the half row stays unselected
-/// and reviewable while the regular rows remain selectable and committable.
+/// #6342: with two plausible half candidates (`1/2` and `½`), the local half
+/// row stays unselected and reviewable while the regular rows remain
+/// selectable and committable.
 #[tokio::test]
 async fn queue_bootstrap_two_half_candidates_stays_reviewable() {
     let state = test_support::test_state(2)
