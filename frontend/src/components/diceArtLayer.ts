@@ -2,7 +2,7 @@ import type * as THREE from 'three'
 import { coverUrlForDisplay } from '../utils/coverImageSource'
 import type { ResolvedDiceFaceArt } from './diceFaceArt'
 import { getNumberFromUv } from './diceComicAtlas'
-import { buildFaceFrames, getFaceArtCrop, matMul, orientFaceArtFrame, planeMatrix, projectFace, type FaceFrame, type FaceArtCrop, type FrameProjection } from './diceArtProjection'
+import { buildFaceFrames, getFaceArtCrop, matMul, multiplyMatrices, orientFaceArtFrame, planeMatrix, projectFace, type FaceFrame, type FaceArtCrop, type FrameProjection } from './diceArtProjection'
 
 /** Edge of the unprojected image box in CSS px; matrix3d scales it to the face. */
 const BOX_SIZE = 128
