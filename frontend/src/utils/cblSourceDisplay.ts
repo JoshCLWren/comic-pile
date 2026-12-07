@@ -235,7 +235,7 @@ export function stripIssueNumberSuffix(
   const altSuffixPattern = new RegExp(`\\s*${escapeRegex(trimmedIssue)}\\s*$`, 'i')
   const altMatch = trimmedName.match(altSuffixPattern)
 
-  if (altMatch && altMatch.index > 0) {
+  if (altMatch && altMatch.index != null && altMatch.index > 0) {
     // Only strip if there's content before the issue number
     const before = trimmedName.slice(0, altMatch.index).trimEnd()
     if (before.length > 0) {
