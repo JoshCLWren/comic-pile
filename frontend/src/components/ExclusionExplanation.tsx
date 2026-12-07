@@ -48,8 +48,8 @@ export function ExclusionExplanation({ excludedIssues, totalExcluded }: Exclusio
   return (
     <div className="surface-panel rounded-xl p-4 border" style={{ borderColor: 'var(--theme-border)' }}>
       <div className="flex items-center justify-between mb-3">
-        <h3 className="text-sm font-semibold uppercase tracking-wide" style={{ color: 'var(--theme-text-dim)' }}>
-          Excluded Issues
+        <h3 className="text-sm font-semibold text-[var(--theme-text-muted)]">
+          Excluded issues
         </h3>
         <span className="text-sm font-semibold" style={{ color: 'var(--theme-text-primary)' }}>
           {totalExcluded} not included
