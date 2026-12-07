@@ -99,7 +99,7 @@ export function PotentialDuplicateAdvisory({
                 <span className="min-w-0 break-words text-sm font-semibold text-[var(--theme-text-primary)]">
                   {match.title}
                 </span>
-                <span className="shrink-0 text-[10px] font-bold uppercase tracking-widest text-[var(--theme-warning)]">
+                <span className="shrink-0 text-[10px] font-semibold text-[var(--theme-warning)]">
                   {confirmed ? 'Confirmed volume' : 'Uncertain title match'}
                 </span>
               </div>
