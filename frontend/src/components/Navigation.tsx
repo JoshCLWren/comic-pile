@@ -60,6 +60,21 @@ const EXPLORE_NAV_ITEMS: NavItem[] = [
   { path: '/search', label: 'Search', icon: 'search', ariaLabel: 'Search page' },
 ]
 
+const WHATS_NEW_NAV_ITEM: NavItem = {
+  path: '/whats-new',
+  label: "What's New",
+  icon: 'new',
+  ariaLabel: "What's new page",
+}
+
+const DESKTOP_DIRECT_PATHS = new Set([
+  ...READING_NAV_ITEMS.map((item) => item.path),
+  ...EXPLORE_NAV_ITEMS.map((item) => item.path),
+  '/settings',
+  WHATS_NEW_NAV_ITEM.path,
+  '/more',
+])
+
 function NavIcon({ name }: { name: NavIconName }) {
   const icons: Record<NavIconName, React.ReactNode> = {
     roll: (
@@ -194,7 +209,7 @@ export default function Navigation({ onBugReportSubmit }: NavigationProps) {
       title: 'Account & help',
       items: [
         { path: '/settings', label: 'Settings', icon: 'settings', ariaLabel: 'Settings page' },
-        { path: '/whats-new', label: "What's New", icon: 'new', ariaLabel: "What's new page" },
+        WHATS_NEW_NAV_ITEM,
         { path: '/glossary', label: 'Glossary & help', icon: 'glossary', ariaLabel: 'Glossary page' },
         { path: '/demo', label: 'Public demo', icon: 'demo', ariaLabel: 'Public demo page' },
       ],
@@ -203,6 +218,8 @@ export default function Navigation({ onBugReportSubmit }: NavigationProps) {
 
   const morePaths = new Set(moreGroups.flatMap((g) => g.items.map((i) => i.path)).concat(['/more']))
   const isMoreRoute = location.pathname === '/more' || [...morePaths].some((p) => isActive(p))
+  const isDesktopMoreRoute = location.pathname === '/more'
+    || [...morePaths].some((p) => !DESKTOP_DIRECT_PATHS.has(p) && isActive(p))
 
   useEffect(() => { setIsMoreOpen(false) }, [location.pathname])
 
@@ -316,7 +333,8 @@ export default function Navigation({ onBugReportSubmit }: NavigationProps) {
             <div className="my-2 border-t border-[var(--theme-border)]" aria-hidden="true" />
             {!effectiveCollapsed && <p className="px-1 text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">Manage</p>}
             {renderDesktopItem({ path: '/settings', label: 'Settings', icon: 'settings', ariaLabel: 'Settings page' })}
-            {renderDesktopItem({ path: '/more', label: 'More', icon: 'more', ariaLabel: 'More page' }, isMoreRoute)}
+            {renderDesktopItem(WHATS_NEW_NAV_ITEM)}
+            {renderDesktopItem({ path: '/more', label: 'More', icon: 'more', ariaLabel: 'More page' }, isDesktopMoreRoute)}
           </div>
         </div>
 
