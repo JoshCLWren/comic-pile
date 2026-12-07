@@ -87,7 +87,7 @@ export default function RegisterPage() {
       footer={
         <p>
           Already have an account?{' '}
-          <Link to="/login" className="rounded font-bold text-[var(--theme-primary-action)] underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]">
+          <Link to="/login" className="text-[var(--theme-primary-action)] hover:opacity-80 font-bold transition-opacity">
             Sign in
           </Link>
         </p>

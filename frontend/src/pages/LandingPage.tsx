@@ -11,23 +11,29 @@ export default function LandingPage() {
   return (
     <PublicPageFrame
       eyebrow="Comic Pile · Roll to read. Rotate your stack."
-      title="Let the dice pick your next read."
+      title="A dice-driven reading queue for your comic collection."
     >
       {/* Cover-led hero. The art is a decorative pile motif, not an owned library. */}
       <section className="surface-panel grid items-center gap-6 rounded-2xl p-6 md:grid-cols-[minmax(0,1fr)_auto] md:p-8" aria-label="Cover-first hero">
         <div className="space-y-4 text-center md:text-left">
+          <p className="text-[10px] font-black uppercase tracking-[0.24em] text-[var(--theme-comic-accent)]">
+            Cover-first reading
+          </p>
+          <p className="text-lg font-bold text-[var(--theme-text-primary)] md:text-xl">
+            Let the dice decide what comes next.
+          </p>
           <p className="text-sm leading-relaxed text-[var(--theme-text-muted)]">
             Add your series, set how many issues remain, and roll. Comic Pile picks the next thread
             from your queue — respecting what you're actively reading, your continuity plans, and
-            the series you've rated highest. Your stack stays yours.
+            the series you've rated highest. Choice paralysis solved; your stack stays yours.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3 md:justify-start">
             <Link
               to="/demo"
               data-landing-try-demo
-              className="action-quiet inline-flex h-11 items-center rounded-xl px-5 text-sm font-bold"
+              className="inline-flex h-11 items-center rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-hover)] px-5 text-sm font-bold text-[var(--theme-text-primary)] transition-colors hover:border-[var(--theme-comic-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
             >
-              Try the live demo
+              Try demo
             </Link>
             <Link
               to="/register"
@@ -36,63 +42,54 @@ export default function LandingPage() {
               Create your queue
             </Link>
           </div>
-          <p className="text-sm text-[var(--theme-text-muted)]">
-            {isReturning ? <span>Welcome back</span> : <span>Already have an account?</span>}{' '}
-            <Link
-              to="/login"
-              className="rounded font-bold text-[var(--theme-primary-action)] underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
-            >
-              Sign in
-            </Link>
-          </p>
         </div>
         <CoverStackHero />
       </section>
 
       {/* How it works - explains the roll mechanic concretely */}
       <section className="space-y-6" aria-labelledby="how-heading">
-        <h2 id="how-heading" className="text-center text-xl font-bold text-[var(--theme-text-primary)]">
+        <h2 id="how-heading" className="text-xl font-bold text-[var(--theme-text-primary)] text-center">
           How the roll works
         </h2>
-        <ol className="grid list-none gap-6 md:grid-cols-3">
-          <li className="space-y-3">
-            <CubeIcon className="h-7 w-7 text-[var(--theme-comic-accent)]" aria-hidden="true" />
+        <div className="grid gap-4 md:grid-cols-3">
+          <article className="surface-panel space-y-3 rounded-xl p-6">
+            <CubeIcon className="h-8 w-8 text-[var(--theme-comic-accent)]" aria-hidden="true" />
             <h3 className="text-base font-bold text-[var(--theme-text-primary)]">1. Build your queue</h3>
-            <p className="text-sm leading-relaxed text-[var(--theme-text-muted)]">
+            <p className="text-sm text-[var(--theme-text-muted)] leading-relaxed">
               Add each series you want to read. Set how many issues remain and leave yourself
               notes. Every thread keeps its own position, ratings, and progress.
             </p>
-          </li>
-          <li className="space-y-3">
-            <QueueListIcon className="h-7 w-7 text-[var(--theme-continuity-accent)]" aria-hidden="true" />
+          </article>
+          <article className="surface-panel space-y-3 rounded-xl p-6">
+            <QueueListIcon className="h-8 w-8 text-[var(--theme-continuity-accent)]" aria-hidden="true" />
             <h3 className="text-base font-bold text-[var(--theme-text-primary)]">2. Roll for your next read</h3>
-            <p className="text-sm leading-relaxed text-[var(--theme-text-muted)]">
+            <p className="text-sm text-[var(--theme-text-muted)] leading-relaxed">
               Hit Roll and the die draws from the top of your queue — the die size is the pool,
               so a smaller die means fewer, more deliberate picks. Rating a series 4.0 or higher
               moves it to the front of the queue and steps the die down; rating it lower slides
               it past the next roll and steps the die up. Ask for a light issue or a deep one and
               the draw is biased to match.
             </p>
-          </li>
-          <li className="space-y-3">
-            <ChartBarIcon className="h-7 w-7 text-[var(--theme-personal-accent)]" aria-hidden="true" />
+          </article>
+          <article className="surface-panel space-y-3 rounded-xl p-6">
+            <ChartBarIcon className="h-8 w-8 text-[var(--theme-personal-accent)]" aria-hidden="true" />
             <h3 className="text-base font-bold text-[var(--theme-text-primary)]">3. Read, rate, repeat</h3>
-            <p className="text-sm leading-relaxed text-[var(--theme-text-muted)]">
+            <p className="text-sm text-[var(--theme-text-muted)] leading-relaxed">
               The roll lands on a thread with its reading progress and the next issue already
               loaded. Read it, then rate it 0.5–5.0. Your rating changes where the thread sits
               tomorrow, and every session, rating, and continuity link stays stored — your place
               is never lost.
             </p>
-          </li>
-        </ol>
+          </article>
+        </div>
       </section>
 
       {/* What makes it different - concrete differentiators */}
       <section className="space-y-6 border-t border-[var(--theme-border)] pt-8" aria-labelledby="why-heading">
-        <h2 id="why-heading" className="text-center text-xl font-bold text-[var(--theme-text-primary)]">
-          What changes your roll
+        <h2 id="why-heading" className="text-xl font-bold text-[var(--theme-text-primary)] text-center">
+          Why it's not just a tracker
         </h2>
-        <dl className="mx-auto grid max-w-3xl gap-6 md:grid-cols-2">
+        <dl className="grid gap-4 md:grid-cols-2 max-w-3xl mx-auto">
           <div className="space-y-1">
             <dt className="text-sm font-bold text-[var(--theme-text-primary)]">Weighted by your history</dt>
             <dd className="text-sm text-[var(--theme-text-muted)]">
@@ -127,31 +124,46 @@ export default function LandingPage() {
         </dl>
       </section>
 
-      <footer
-        className="space-y-2 border-t border-[var(--theme-border)] pt-6 text-center text-xs text-[var(--theme-text-muted)]"
-        role="contentinfo"
-      >
-        <p>
-          Comic Pile is an open-source project by{' '}
+      {/* About / maintainer identity (issue #3071) */}
+      <section className="space-y-3 border-t border-[var(--theme-border)] pt-8" aria-labelledby="about-heading">
+        <h2 id="about-heading" className="text-xl font-bold text-[var(--theme-text-primary)] text-center">
+          About Comic Pile
+        </h2>
+        <p className="text-sm text-[var(--theme-text-muted)] leading-relaxed max-w-2xl mx-auto">
+          Comic Pile is a personal open-source project maintained by{' '}
           <a
             href="https://github.com/JoshCLWren"
             target="_blank"
             rel="noreferrer"
-            className="rounded font-bold text-[var(--theme-primary-action)] underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
+            className="text-[var(--theme-primary-action)] hover:opacity-80 font-bold transition-opacity"
           >
-            Josh (JoshCLWren)
-          </a>
-          . MIT-licensed.
+            Josh
+          </a>{' '}
+          (JoshCLWren on GitHub). It turns a comic backlog into an actual reading
+          habit: "what should I read next?" becomes a roll instead of another
+          round of sorting the pile.
         </p>
-        <p>
-          <a
-            href="https://github.com/JoshCLWren/comic-pile"
-            target="_blank"
-            rel="noreferrer"
-            className="rounded font-bold text-[var(--theme-primary-action)] underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
+      </section>
+
+      {/* CTA Section */}
+      <section className="surface-panel space-y-4 rounded-2xl p-6 text-center" aria-labelledby="cta-heading">
+        <h2 id="cta-heading" className="text-lg font-bold text-[var(--theme-text-primary)]">
+          Start your stack
+        </h2>
+        <p className="text-sm text-[var(--theme-text-muted)]">
+          {isReturning ? 'Welcome back' : 'Already have an account?'}{' '}
+          <Link
+            to="/login"
+            className="text-[var(--theme-primary-action)] hover:opacity-80 font-bold transition-opacity"
           >
-            Source on GitHub
-          </a>
+            Sign in
+          </Link>
+        </p>
+      </section>
+
+      <footer className="text-center space-y-2 pt-4 border-t border-[var(--theme-border)]" role="contentinfo">
+        <p className="text-xs text-[var(--theme-text-muted)]">
+          MIT-licensed · <a href="https://github.com/JoshCLWren/comic-pile" target="_blank" rel="noreferrer" className="text-[var(--theme-primary-action)] hover:opacity-80 font-bold transition-opacity">Source on GitHub</a>
         </p>
       </footer>
     </PublicPageFrame>
