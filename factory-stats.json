@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-07T17:48:38+00:00",
+  "generated_at": "2026-12-07T17:52:24+00:00",
   "models": [
     {
       "health": {
@@ -9834,7 +9834,7 @@
   },
   "counts_generated_at": "2026-12-07T17:10:36.316911+00:00",
   "model_exclusions": {
-    "generated_at": "2026-12-07T17:48:40Z",
+    "generated_at": "2026-12-07T17:52:25Z",
     "sources": {
       "nvidia": [
         "google/diffusiongemma-26b-a4b-it",
@@ -9864,8 +9864,8 @@
       "reads": false,
       "writes": false
     },
-    "checked_at": "2026-12-07T17:48:40.190217+00:00",
-    "days_elapsed": 6.742,
+    "checked_at": "2026-12-07T17:52:26.029579+00:00",
+    "days_elapsed": 6.745,
     "days_in_month": 31.0,
     "days_left": 24.26,
     "in_use": true,
@@ -9883,21 +9883,21 @@
       },
       "rows_read": {
         "allowance": 500000000,
-        "database": 90000985,
-        "organization": 90000985,
+        "database": 90048437,
+        "organization": 90048437,
         "owner_target": 50000000,
-        "projected_database": 413828320,
-        "projected_organization": 413828320,
+        "projected_database": 413862349,
+        "projected_organization": 413862349,
         "projected_share": 0.8277,
-        "share_used": 0.18
+        "share_used": 0.1801
       },
       "rows_written": {
         "allowance": 10000000,
-        "database": 269418,
-        "organization": 269418,
+        "database": 269477,
+        "organization": 269477,
         "owner_target": 1000000,
-        "projected_database": 1238795,
-        "projected_organization": 1238795,
+        "projected_database": 1238515,
+        "projected_organization": 1238515,
         "projected_share": 0.1239,
         "share_used": 0.0269
       },
@@ -9926,7 +9926,7 @@
     "top_queries": [
       {
         "query": "SELECT a.detail ->> ? AS pr, a.detail ->> ? AS head, r.created_at FROM factory_state_events AS r JOIN factory_state_events AS a ON a.event_id = ? || r.claim_id ",
-        "rows_read": 4755887,
+        "rows_read": 4767901,
         "rows_written": 0
       },
       {
@@ -9936,12 +9936,12 @@
       },
       {
         "query": "WITH workers(worker) AS MATERIALIZED (SELECT * FROM (WITH RECURSIVE w0(worker) AS (SELECT (SELECT min(worker) FROM factory_state_events WHERE repo = :repo AND w",
-        "rows_read": 1505871,
+        "rows_read": 1511681,
         "rows_written": 0
       },
       {
         "query": "SELECT created_at, detail ->> ? AS pr, detail ->> ? AS kind, detail ->> ? AS park, detail ->> ? AS text FROM factory_state_events WHERE repo = :repo AND event_t",
-        "rows_read": 549103,
+        "rows_read": 550727,
         "rows_written": 0
       },
       {
@@ -9951,12 +9951,12 @@
       },
       {
         "query": "SELECT created_at, detail ->> ? AS pr, detail ->> ? AS head FROM factory_state_events WHERE repo = :repo AND event_type = ? AND created_at > unixepoch() - :look",
-        "rows_read": 64094,
+        "rows_read": 64184,
         "rows_written": 0
       },
       {
         "query": "SELECT max(version) AS v FROM _schema_version",
-        "rows_read": 22864,
+        "rows_read": 22906,
         "rows_written": 0
       },
       {
@@ -9977,7 +9977,7 @@
     ]
   },
   "schema": {
-    "checked_at": "2026-12-07T17:48:43+00:00",
+    "checked_at": "2026-12-07T17:52:29+00:00",
     "code_version": 9,
     "last_upgrade": {
       "at": "2026-12-06T17:56:44+00:00",
@@ -10186,22 +10186,23 @@
     "stored_version": 9
   },
   "crashes": {
-    "generated_at": "2026-12-07T17:48:43Z",
+    "generated_at": "2026-12-07T17:52:29Z",
     "groups": [
       {
-        "count": 4,
+        "count": 5,
         "exception_type": "RuntimeError",
         "fatal": true,
         "fingerprint": "6297ae73ca8b",
         "first_at": "2026-12-07T11:28:37Z",
         "function": "attest_assignment",
         "kind": "python",
-        "last_at": "2026-12-07T15:42:25Z",
-        "last_run_url": "https://github.com/JoshCLWren/comic-pile/actions/runs/47856858201",
+        "last_at": "2026-12-07T17:49:45Z",
+        "last_run_url": "https://github.com/JoshCLWren/comic-pile/actions/runs/47883078908",
         "line": 95,
         "message": "Invalid exact PR assignment scope",
         "script": "factory_turso_events.py",
         "times": [
+          "2026-12-07T17:49:45Z",
           "2026-12-07T15:42:25Z",
           "2026-12-07T13:35:49Z",
           "2026-12-07T11:40:57Z",
@@ -10263,7 +10264,7 @@
   },
   "ready": {
     "cycles": [],
-    "generated_at": "2026-12-07T17:47:19+00:00",
+    "generated_at": "2026-12-07T17:50:56+00:00",
     "items": [
       {
         "action": "implement",
@@ -10286,48 +10287,9 @@
     ]
   },
   "gh_usage": {
-    "generated_at": "2026-12-07T17:48:45Z",
+    "generated_at": "2026-12-07T17:52:30Z",
     "jobs": {
       "dispatch": [
-        {
-          "at": 1796663134,
-          "buckets": {
-            "reader": 11,
-            "workflow": 5
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 4007,
-            "reset": 1796663412
-          },
-          "cache_hits": 0,
-          "github": 16,
-          "label": "dispatch pr:6387",
-          "paginated": 4,
-          "top": [
-            [
-              "api GET repos/R/issues/N",
-              3
-            ],
-            [
-              "api GET repos/R/issues",
-              2
-            ],
-            [
-              "api GET repos/R/actions/workflows/free-model-factory-entry.yml/runs paginate",
-              2
-            ],
-            [
-              "api GET repos/R/pulls",
-              1
-            ],
-            [
-              "api GET repos/R/actions/runs",
-              1
-            ]
-          ],
-          "writes": 0
-        },
         {
           "at": 1796663363,
           "buckets": {
@@ -10756,48 +10718,48 @@
             ]
           ],
           "writes": 13
-        }
-      ],
-      "merge": [
+        },
         {
-          "at": 1796662754,
+          "at": 1796665857,
           "buckets": {
-            "reader": 19,
-            "workflow": 6
+            "reader": 158,
+            "workflow": 36
           },
           "budget": {
             "limit": 5000,
-            "remaining": 4130,
-            "reset": 1796663412
+            "remaining": 4390,
+            "reset": 1796667013
           },
-          "cache_hits": 0,
-          "github": 25,
-          "label": "merge drain",
-          "paginated": 14,
+          "cache_hits": 6,
+          "github": 194,
+          "label": "dispatch roster",
+          "paginated": 48,
           "top": [
             [
-              "api GET repos/R/issues/N/comments paginate",
-              10
+              "api GET repos/R/issues/N",
+              42
             ],
             [
               "api GET repos/R/issues",
-              2
+              30
             ],
             [
-              "api GET repos/R/pulls paginate",
-              2
+              "api GET repos/R/issues/N/comments paginate",
+              30
             ],
             [
-              "api GET repos/R/actions/workflows/ci.yml/runs",
-              2
+              "api GET repos/R/issues/N/dependencies/blocked_by",
+              18
             ],
             [
-              "api GET repos/R/pulls",
-              1
+              "api GET rate_limit",
+              13
             ]
           ],
-          "writes": 0
-        },
+          "writes": 15
+        }
+      ],
+      "merge": [
         {
           "at": 1796663032,
           "buckets": {
@@ -11197,6 +11159,45 @@
           "budget": {
             "limit": 5000,
             "remaining": 4450,
+            "reset": 1796667013
+          },
+          "cache_hits": 0,
+          "github": 24,
+          "label": "merge drain",
+          "paginated": 15,
+          "top": [
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              10
+            ],
+            [
+              "api GET repos/R/pulls paginate",
+              3
+            ],
+            [
+              "api GET repos/R/issues",
+              2
+            ],
+            [
+              "api GET repos/R/pulls",
+              1
+            ],
+            [
+              "api GET repos/R/actions/runs",
+              1
+            ]
+          ],
+          "writes": 0
+        },
+        {
+          "at": 1796665818,
+          "buckets": {
+            "reader": 18,
+            "workflow": 6
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 4390,
             "reset": 1796667013
           },
           "cache_hits": 0,
