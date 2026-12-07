@@ -234,6 +234,46 @@ async fn normative_ninety_nine_plus_half_commits_all_regular_issues() {
         "the unmapped fraction claims no provider identity: {half}"
     );
 
+    // The selected series identity is saved for the thread, and the partial
+    // mapping never mutates reading progress or ratings.
+    let (series_link, reading_sessions, rating_events) = {
+        let connection = ctx.state.pool.get().await.unwrap();
+        let series_link: bool = connection
+            .query_one(
+                "SELECT EXISTS (
+                    SELECT 1 FROM thread_external_series_mappings tsm
+                    JOIN external_identities e ON e.id = tsm.external_identity_id
+                    WHERE tsm.thread_id = $1 AND tsm.status = 'confirmed'
+                      AND e.entity_type = 'series' AND e.external_id = $2
+                 )",
+                &[&ctx.thread_id, &volume],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        let reading_sessions: i64 = connection
+            .query_one(
+                "SELECT count(*) FROM reading_sessions WHERE thread_id = $1",
+                &[&ctx.thread_id],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        let rating_events: i64 = connection
+            .query_one(
+                "SELECT count(*) FROM events
+                 WHERE thread_id = $1 AND (rating IS NOT NULL OR session_id IS NOT NULL)",
+                &[&ctx.thread_id],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        (series_link, reading_sessions, rating_events)
+    };
+    assert!(series_link, "the selected series identity is saved");
+    assert_eq!(reading_sessions, 0, "no reading session is created");
+    assert_eq!(rating_events, 0, "no rating or reading event is created");
+
     // Order, reading state and the single receipt survive the partial commit.
     let (positions, statuses, receipts) = {
         let connection = ctx.state.pool.get().await.unwrap();
