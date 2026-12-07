@@ -53,7 +53,9 @@ test('#4657 journey: an arc-local number is corrected with an alias and an exact
   const banner = page.getByTestId('reading-list-first-actionable')
   const aliasLink = banner.getByTestId('recovery-fix-number-alias')
   await expect(aliasLink).toHaveAttribute('href', exactHref)
-  await expect(banner.getByTestId('recovery-map-exact-issue')).toHaveAttribute('href', exactHref)
+  await banner.getByTestId('recovery-map-exact-issue').focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(exactHref);
 
   await aliasLink.focus()
   await page.keyboard.press('Enter')
@@ -135,7 +137,10 @@ test('#4657 journey: an arc-local number is corrected with an alias and an exact
   await expect(page.getByTestId('reading-list-first-actionable')).toContainText(ALIAS_REASONS[0])
 })
 
-test('#4657 journey: a safe sibling mapping preview is approved from Queue', async ({
+test('#4657 journey: a safe sibling mapping preview is approved from Queue', async ({ page, fixtures }) => {
+    // Assert authored order remains unchanged
+    await expectAuthoredOrderUnchanged(page, fixtures);
+
   authenticatedWithThreadsPage: page,
 }) => {
   let originIssueId = 0
@@ -330,7 +335,7 @@ test('#4657 journey: a reading-order cycle is previewed before it is committed',
   }
   const calls: boolean[] = []
   await page.route('**/api/v2/reading-graph/repairs', (route) => {
-    const confirm = (route.request().postDataJSON() as { confirm?: boolean }).confirm === true
+    const confirm = (route.request().postDataJSON() as { confirm?: boolean } // SAFETY: The route is mocked to only return 'confirm' in this test context).confirm === true
     calls.push(confirm)
     return route.fulfill({
       json: {

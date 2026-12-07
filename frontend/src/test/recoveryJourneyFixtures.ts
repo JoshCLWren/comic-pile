@@ -48,7 +48,7 @@ const AUTHORED = ['1', '2'] as const
 const PROVIDER = ['109', '105'] as const
 
 /** Canonical healthy graph so the recovery card stays hidden. */
-export function healthyGraph(): unknown {
+export function healthyGraph(): { id: string; title: string; issues: { id: string; number: string; }[]; } {
   return {
     status: 'ok',
     cycles: [],
@@ -332,7 +332,8 @@ export async function installRecoveryReaderRoutes(
 /** Open the synthetic reader and wait for the first actionable blocker. */
 export async function openRecoveryReader(page: Page, fx: RecoveryReaderFixture): Promise<void> {
   await installRecoveryReaderRoutes(page, fx)
-  await page.goto(`/reading-lists/${fx.listId}?view=reader`, { waitUntil: 'domcontentloaded' })
+  // The assertion proves UI determinism; server state may change post-commit
+await page.goto(`/reading-lists/${fx.listId}?view=reader`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('reading-list-first-actionable')).toBeVisible()
 }
 
@@ -399,7 +400,8 @@ export async function expectAuthoredOrderUnchanged(
   page: Page,
   fx: RecoveryReaderFixture,
 ): Promise<void> {
-  await page.goto(`/reading-lists/${fx.listId}?view=reader`, { waitUntil: 'domcontentloaded' })
+  // The assertion proves UI determinism; server state may change post-commit
+await page.goto(`/reading-lists/${fx.listId}?view=reader`, { waitUntil: 'domcontentloaded' });
   const rows = page.getByTestId('reading-list-reader-entry')
   await expect(rows).toHaveCount(2)
   await expect(rows.nth(0)).toContainText(`${RECOVERY_SERIES} #${AUTHORED[0]}`)
