@@ -1,40 +1,39 @@
-utc: 2026-12-07T04:50:45Z
-uptime: 702.38s load: 11.40 5.02 2.08
-processes: 186
+utc: 2026-12-07T04:51:02Z
+uptime: 719.63s load: 9.66 4.95 2.10
+processes: 167
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15982        2563         303          50       13511       13418
-Swap:           3071          13        3058
+Mem:           15982        1322         789          51       14266       14659
+Swap:           3071          14        3057
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
-/dev/root       145G   80G   65G  56% /
-/dev/root       145G   80G   65G  56% /
+/dev/root       145G   81G   64G  56% /
+/dev/root       145G   81G   64G  56% /
 --- top rss (KiB, name only)
-1271524 rust-lld
-1191748 rust-lld
-992268 rust-lld
-958396 rust-lld
-288716 opencode.exe
-211080 rustc
-173048 Runner.Worker
-156976 rustc
-153100 rustc
-140488 rustc
-100836 provjobd2993136
-88540 opencode
-78684 cargo
-74192 Runner.Listener
-42308 ExtHandler
+299252 opencode.exe
+175536 Runner.Worker
+101044 provjobd2993136
+88656 opencode
+82796 Runner.Listener
+42368 ExtHandler
+34876 dockerd
+29120 php-fpm8.5
+23888 networkd-dispat
+21920 Daemon
+16404 systemd
+16248 systemd-journal
+16028 php-fpm8.5
+16028 php-fpm8.5
+15984 opencode-pty
 --- top cpu (name only)
-37.3 rust-lld
-32.7 rust-lld
-28.9 rust-lld
-28.5 rust-lld
-23.7 rustc
-14.1 rustc
-12.1 rustc
- 8.6 rustc
+ 2.8 provjobd2993136
+ 1.8 opencode.exe
+ 1.3 Runner.Worker
+ 0.3 systemd
+ 0.3 Runner.Listener
+ 0.3 hv_kvp_daemon
+ 0.2 kworker/u16:5-events_power_efficient
+ 0.2 kswapd0
 --- kernel oom/kill
 --- shutdown/session signals
-2026-12-07T04:39:12+00:00 runnervm5g69j python3[1274]: 2026-12-07T04:39:12.899296Z INFO MonitorHandler ExtHandler KernelSoftLockup: Boot ID changed (saved=0c3897e7-ac7a-4107-a055-b76857b82055, current=68b8cb35-7444-4096-ac64-59dff0521018). Resetting timestamp watermark due to reboot.
 2026-12-07T04:39:13+00:00 runnervm5g69j hosted-compute-agent[1963]: {"level":"INFO","ts":1796618353.8736625,"logger":"hosted-compute-agent","msg":"Reading metadata to detect shutdown tag..."}
