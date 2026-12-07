@@ -1,5 +1,12 @@
 import axios from 'axios'
-import { isNonNullObject, isNumber, isObject, hasProperty, isString } from './runtimeChecks'
+import {
+  isNonNullObject,
+  isNumber,
+  isObject,
+  hasProperty,
+  isString,
+  type JsonRecord,
+} from './runtimeChecks'
 
 export type ApiErrorPayload = { detail?: unknown }
 export type ApiLikeError = { response?: { status?: number; data?: ApiErrorPayload } }
@@ -64,13 +71,13 @@ export interface ApiErrorConflictDetail {
 /** Parsed server detail: plain text, structured conflict fields, or absent. */
 export type ApiErrorDetailValue = string | ApiErrorConflictDetail | null
 
-function optionalString(source: object, key: string): string | null {
+function optionalString(source: JsonRecord, key: string): string | null {
   if (!hasProperty(source, key)) return null
   const value: unknown = source[key]
   return isString(value) ? value : null
 }
 
-function optionalNumber(source: object, key: string): number | null {
+function optionalNumber(source: JsonRecord, key: string): number | null {
   if (!hasProperty(source, key)) return null
   const value: unknown = source[key]
   return isNumber(value) ? value : null
