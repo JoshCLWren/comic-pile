@@ -71,8 +71,11 @@ test('#4657 an accidental bulk completion is reopened from History and Roll elig
     'Marking 2 issues as read before #3',
   )
   await correction.getByRole('button', { name: 'Confirm bulk read' }).click()
-  await expect(correction.getByTestId('bulk-read-review')).toBeVisible()
-  await correction.getByRole('button', { name: 'Done' }).click()
+  // The Roll surface closes the committed correction and returns the reader to
+  // the rolled comic. The completion itself stays reviewable from the shared
+  // recovery surface (History), which is where this journey reopens it.
+  await expect(correction).toBeHidden()
+  await expect(page.getByTestId('roll-stage')).toBeVisible()
 
   // The bulk completion really settled: the earlier issues are read and the
   // series left the Roll pool.
@@ -187,9 +190,12 @@ test('#4657 an ordering cycle is caught before commit and repaired only on expli
   await expect(problem).toBeVisible()
   await expect(problem).toContainText('Reading order needs repair')
   await expect(problem).toContainText('Ordering cycle')
+  // The card renders the cycle from the stored edges, naming both ends of the
+  // wait so the reader knows exactly which rule loops.
   await expect(problem).toContainText(
-    `${seriesTitle} #3 waits for ${companionTitle} #1, which waits back.`,
+    `${seriesTitle} #3 starts a loop through 1 ordering steps.`,
   )
+  await expect(problem).toContainText(`${seriesTitle} #3 waits for ${companionTitle} #1`)
   const repair = problem.getByRole('button', { name: new RegExp(`Remove the ${SYNTHETIC_LIST_NAME} order rule`) })
   await expect(repair).toBeVisible()
 
