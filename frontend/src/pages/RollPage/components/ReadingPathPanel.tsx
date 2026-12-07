@@ -180,7 +180,7 @@ export function ReadingPathPanel({
             </ol>
           ))}
           {prerequisiteLanes.length > 1 && (
-            <p className="italic text-[var(--theme-text-muted)]" style={readingContextType('metaLabel')}>
+            <p className="text-[var(--theme-text-muted)]" style={readingContextType('metaLabel')}>
               All of these paths lead into {anchorLabel}.
             </p>
           )}
@@ -233,7 +233,7 @@ export function ReadingPathPanel({
           >
             Later continuity
           </div>
-          <p className="italic text-[var(--theme-text-muted)]" style={readingContextType('metaLabel')}>
+          <p className="text-[var(--theme-text-muted)]" style={readingContextType('metaLabel')}>
             These unlock after your current read — they don&apos;t block {anchorLabel}.
           </p>
           {later.map((edge) => (
@@ -243,7 +243,7 @@ export function ReadingPathPanel({
       )}
 
       {prerequisiteLanes.length === 0 && fromCurrent.length === 0 && later.length === 0 && (
-        <p className="mt-2 italic text-[var(--theme-text-muted)]" style={readingContextType('bodyCopy')}>
+        <p className="mt-2 text-[var(--theme-text-muted)]" style={readingContextType('bodyCopy')}>
           No continuity prerequisites are recorded around {anchorLabel}.
         </p>
       )}
@@ -305,7 +305,7 @@ function EdgeRow({
           )}
         </div>
         {copy ? (
-          <div className="break-words italic text-[var(--theme-text-muted)]" style={readingContextType('bodyCopy')}>
+          <div className="break-words text-[var(--theme-text-muted)]" style={readingContextType('bodyCopy')}>
             {copy}
           </div>
         ) : null}

@@ -141,7 +141,7 @@ export function ReadingContextPillar({
     if (!copy) return null
     return (
       <div
-        className="break-words italic text-[var(--theme-text-muted)]"
+        className="break-words text-[var(--theme-text-muted)]"
         style={readingContextType('bodyCopy')}
       >
         {copy}
