@@ -5,6 +5,7 @@ import type { RecoveryLink } from '../../utils/recoveryActions'
 import type { ReadingBoundaryExplanation as BoundaryExplanation } from '../../services/api-reading-boundaries'
 import { Link } from 'react-router-dom'
 import { Fragment, useState } from 'react'
+import { LockClosedIcon } from '@heroicons/react/24/outline'
 import Tooltip from '../../components/Tooltip'
 import { MarqueeTitle } from '../../components/MarqueeTitle'
 import PositionMenu from '../../components/PositionMenu'
@@ -214,8 +215,8 @@ export default function QueueThreadCard({
           <span
             className={
               isBlocked
-                ? 'rounded-md border border-[var(--theme-continuity-accent)]/40 bg-[var(--theme-bg-nav)]/90 px-2 py-1 text-[10px] font-black uppercase tracking-wider text-[var(--theme-continuity-accent)]'
-                : 'rounded-md border border-[var(--theme-border)] bg-[var(--theme-bg-nav)]/90 px-2 py-1 text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-muted)]'
+                ? 'rounded-md border border-[var(--theme-continuity-accent)]/40 bg-[var(--theme-bg-nav)]/90 px-2 py-1 text-[10px] font-semibold text-[var(--theme-continuity-accent)]'
+                : 'rounded-md border border-[var(--theme-border)] bg-[var(--theme-bg-nav)]/90 px-2 py-1 text-[10px] font-semibold text-[var(--theme-text-muted)]'
             }
           >
             {isBlocked ? 'Blocked' : (thread.queue_position ?? index + 1) === 1 ? 'Next' : 'Queued'}
@@ -249,7 +250,9 @@ export default function QueueThreadCard({
             </button>
             {isBlocked && (
               <Tooltip content={blockerLabels[0] ?? 'Waiting for reading requirements'}>
-                <span className="text-[var(--theme-continuity-accent)] text-sm" aria-label="Blocked series">🔒</span>
+                <span className="inline-flex text-[var(--theme-continuity-accent)]" aria-label="Blocked series">
+                  <LockClosedIcon className="h-4 w-4" aria-hidden="true" />
+                </span>
               </Tooltip>
             )}
           </div>
