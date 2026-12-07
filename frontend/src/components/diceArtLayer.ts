@@ -2,7 +2,7 @@ import type * as THREE from 'three'
 import { coverUrlForDisplay } from '../utils/coverImageSource'
 import type { ResolvedDiceFaceArt } from './diceFaceArt'
 import { getNumberFromUv } from './diceComicAtlas'
-import { buildFaceFrames, getFaceArtCrop, matMul, multiplyMatrices, orientFaceArtFrame, planeMatrix, projectFace, type FaceFrame, type FaceArtCrop, type FrameProjection } from './diceArtProjection'
+import { buildFaceFrames, faceFacing, getFaceBox, multiplyMatrices, orientFaceArtFrame, planeMatrix, type FaceBox, type FaceFrame } from './diceArtProjection'
 
 /** Edge of the unprojected image box in CSS px; matrix3d scales it to the face. */
 const BOX_SIZE = 128
@@ -31,15 +31,13 @@ interface ArtFace {
   frame: FaceFrame
   image: HTMLImageElement
   seam: HTMLDivElement
-  crop: FaceArtCrop
+  artBox: FaceBox
+  seamBox: FaceBox
+  lastSeamTransform: string
+  seamVisible: boolean
   lastTransform: string
   lastBrightness: string
   visible: boolean
-}
-
-/** Source-cover crop for a face whose artwork has not reported source size yet. */
-function fullBoxCrop(boxWidth: number, boxHeight: number): FaceArtCrop {
-  return { u: 0, v: 0, width: boxWidth, height: boxHeight }
 }
 
 /**
@@ -72,9 +70,9 @@ export class DiceArtLayer {
 
   /** Match the WebGL canvas box and its optical-centring transform. */
   syncBox(width: number, height: number, transform: string): void {
-    this.root.style.width = `${width}px`
-    this.root.style.height = `${height}px`
-    if (transform) this.root.style.transform = transform
+    if (this.root.style.width !== `${width}px`) this.root.style.width = `${width}px`
+    if (this.root.style.height !== `${height}px`) this.root.style.height = `${height}px`
+    if (transform && this.root.style.transform !== transform) this.root.style.transform = transform
   }
 
   /**
@@ -94,12 +92,14 @@ export class DiceArtLayer {
     for (const entry of art) {
       const frame = frames.get(entry.face)
       if (entry.state !== 'art' || !entry.coverUrl || !frame) continue
+      const artBox = getFaceBox(frame, SEAM_INSET, BOX_SIZE)
+      const seamBox = getFaceBox(frame, 1, BOX_SIZE)
       const seam = document.createElement('div')
       seam.dataset.dieSeam = String(entry.face)
       seam.style.cssText = [
-        'position:absolute', 'left:0', 'top:0', `width:${BOX_SIZE}px`, `height:${BOX_SIZE}px`,
+        'position:absolute', 'left:0', 'top:0', `width:${seamBox.width}px`, `height:${seamBox.height}px`,
         'transform-origin:0 0', 'pointer-events:none', 'visibility:hidden',
-        'background:var(--die-edge, #161c24)', `clip-path:${clipPath(frame, 1)}`,
+        'background:var(--die-edge, #161c24)', `clip-path:${seamBox.clip}`,
       ].join(';')
       const image = document.createElement('img')
       image.alt = ''
@@ -109,9 +109,9 @@ export class DiceArtLayer {
       image.dataset.dieFace = String(entry.face)
       image.dataset.state = 'loading'
       image.style.cssText = [
-        'position:absolute', 'left:0', 'top:0', `width:${BOX_SIZE}px`, `height:${BOX_SIZE}px`,
-        'object-fit:cover', 'transform-origin:0 0', 'pointer-events:none', 'user-select:none',
-        'visibility:hidden', `clip-path:${clipPath(frame, SEAM_INSET)}`,
+        'position:absolute', 'left:0', 'top:0', `width:${artBox.width}px`, `height:${artBox.height}px`,
+        'object-fit:cover', 'object-position:center top', 'max-width:none', 'transform-origin:0 0', 'pointer-events:none', 'user-select:none',
+        'visibility:hidden', `clip-path:${artBox.clip}`,
       ].join(';')
       settled.push(new Promise<void>((resolve) => {
         image.addEventListener('load', () => {
@@ -129,18 +129,8 @@ export class DiceArtLayer {
       }))
       image.src = coverUrlForDisplay(entry.coverUrl, 'compact') ?? entry.coverUrl
       this.root.append(seam, image)
-      const oriented = frame ? orientFaceArtFrame(frame) : null
-      this.faces.push({
-        frame: oriented ?? frame,
-        image,
-        seam,
-        crop: oriented && image.naturalWidth > 0 && image.naturalHeight > 0
-          ? getFaceArtCrop(oriented, image.naturalWidth, image.naturalHeight)
-          : fullBoxCrop(BOX_SIZE, BOX_SIZE),
-        lastTransform: '',
-        lastBrightness: '',
-        visible: false,
-      })
+      this.faces.push({ frame, image, seam, artBox, seamBox, lastTransform: '', lastSeamTransform: '',
+        lastBrightness: '', visible: false, seamVisible: false })
     }
     return Promise.all(settled).then(() => undefined)
   }
@@ -165,48 +155,39 @@ export class DiceArtLayer {
     if (this.faces.length === 0) return
     mesh.updateMatrixWorld(true)
     camera.updateMatrixWorld(true)
-    const view: FrameProjection = {
-      modelView: multiplyMatrices(camera.matrixWorldInverse.elements, mesh.matrixWorld.elements),
-      projection: camera.projectionMatrix.elements,
-      width,
-      height,
-    }
-    const clipMatrix = matMul(camera.projectionMatrix.elements, view.modelView)
+    const modelView = multiplyMatrices(camera.matrixWorldInverse.elements, mesh.matrixWorld.elements)
+    const clipMatrix = multiplyMatrices(camera.projectionMatrix.elements, modelView)
     for (const face of this.faces) {
       const shown = !this.winnerOnly || (!this.hidden && face.frame.face === this.winningFace)
-      const projected = shown ? projectFace(face.frame, view) : null
-      const matrix = projected && projected.facing > MIN_FACING
-        ? planeMatrix(
-          clipMatrix,
-          face.frame,
-          BOX_SIZE,
-          BOX_SIZE,
-          face.crop,
-          face.image.naturalWidth > 0 ? face.image.naturalWidth : BOX_SIZE,
-          face.image.naturalHeight > 0 ? face.image.naturalHeight : BOX_SIZE,
-        )
-        : null
+      const facing = shown ? faceFacing(face.frame, modelView) : -1
+      const matrix = facing > MIN_FACING
+        ? planeMatrix(clipMatrix, face.frame, face.artBox, width, height, BOX_SIZE) : null
+      const seamMatrix = matrix
+        ? planeMatrix(clipMatrix, face.frame, face.seamBox, width, height, BOX_SIZE) : null
       const style = face.image.style
-      if (!projected || !matrix) {
+      if (!matrix || !seamMatrix) {
         if (face.visible) style.visibility = 'hidden'
-        face.seam.style.visibility = 'hidden'
+        if (face.seamVisible) face.seam.style.visibility = 'hidden'
         face.visible = false
+        face.seamVisible = false
         continue
       }
       if (matrix !== face.lastTransform) {
         style.transform = matrix
-        face.seam.style.transform = matrix
         face.lastTransform = matrix
       }
-      // Cheap Lambert-style shading so art darkens as a face turns away.
-      const brightness = `brightness(${(0.55 + 0.45 * Math.min(1, projected.facing)).toFixed(2)})`
+      if (seamMatrix !== face.lastSeamTransform) {
+        face.seam.style.transform = seamMatrix
+        face.lastSeamTransform = seamMatrix
+      }
+      const brightness = `brightness(${(0.55 + 0.45 * Math.min(1, facing)).toFixed(2)})`
       if (brightness !== face.lastBrightness) {
         style.filter = brightness
         face.lastBrightness = brightness
       }
-      // Only cover the atlas numeral once a real image has loaded. The full
-      // projected polygon supplies a charcoal rim independent of atlas UVs.
-      face.seam.style.visibility = face.image.dataset.state === 'loaded' ? 'visible' : 'hidden'
+      const seamVisible = face.image.dataset.state === 'loaded'
+      if (seamVisible !== face.seamVisible) face.seam.style.visibility = seamVisible ? 'visible' : 'hidden'
+      face.seamVisible = seamVisible
       if (!face.visible) style.visibility = 'visible'
       face.visible = true
     }
@@ -223,15 +204,6 @@ export class DiceArtLayer {
   }
 }
 
-function clipPath(frame: FaceFrame, inset: number): string {
-  const points = frame.outline.map(([a, b]) => {
-    const x = (1 + a * inset) * 50
-    const y = (1 - b * inset) * 50
-    return `${x.toFixed(2)}% ${y.toFixed(2)}%`
-  })
-  return points.length >= 3 ? `polygon(${points.join(',')})` : 'none'
-}
-
 /** Reduce a built die geometry to per-face plane frames for the art layer. */
 export function buildFaceFramesForDie(
   geometry: THREE.BufferGeometry,
@@ -241,7 +213,7 @@ export function buildFaceFramesForDie(
 ): Map<number, FaceFrame> {
   const index = geometry.getIndex()
   const position = geometry.getAttribute('position')
-  return buildFaceFrames(
+  const frames = buildFaceFrames(
     {
       position,
       uv: geometry.getAttribute('uv'),
@@ -252,4 +224,5 @@ export function buildFaceFramesForDie(
     // Curved quad-sphere faces need a looser planar match than flat facets.
     sides >= 30 ? 0.5 : 0.9,
   )
+  return new Map([...frames].map(([face, frame]) => [face, orientFaceArtFrame(frame)]))
 }

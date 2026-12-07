@@ -229,10 +229,13 @@ export function createThreeMock() {
       return this
     }
     setFromEuler(euler: { x: number; y: number; z: number }) {
-      this.x = euler.x
-      this.y = euler.y
-      this.z = euler.z
-      this.w = 1
+      const [x, y, z] = [euler.x / 2, euler.y / 2, euler.z / 2]
+      const [a, b, c] = [Math.cos(x), Math.cos(y), Math.cos(z)]
+      const [d, e, f] = [Math.sin(x), Math.sin(y), Math.sin(z)]
+      this.x = d * b * c + a * e * f
+      this.y = a * e * c - d * b * f
+      this.z = a * b * f + d * e * c
+      this.w = a * b * c - d * e * f
       return this
     }
     slerp(target: Quaternion, t: number) {
@@ -264,9 +267,16 @@ export function createThreeMock() {
     }
 
     setFromQuaternion(quaternion: Quaternion) {
-      this.x = quaternion.x
-      this.y = quaternion.y
-      this.z = quaternion.z
+      const { x, y, z, w } = quaternion
+      const m13 = 2 * (x * z + y * w)
+      this.y = Math.asin(Math.min(1, Math.max(-1, m13)))
+      if (Math.abs(m13) < 0.9999999) {
+        this.x = Math.atan2(2 * (x * w - y * z), 1 - 2 * (x * x + y * y))
+        this.z = Math.atan2(2 * (z * w - x * y), 1 - 2 * (y * y + z * z))
+      } else {
+        this.x = Math.atan2(2 * (y * z + x * w), 1 - 2 * (x * x + z * z))
+        this.z = 0
+      }
       return this
     }
   }

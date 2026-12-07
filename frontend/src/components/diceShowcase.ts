@@ -3,6 +3,7 @@ import type { NumberNormals } from './diceComicAtlas'
 import type { FaceRotation } from './diceProjection'
 import * as THREE from 'three'
 import { getSettledFaceRotation } from './diceMotion'
+import type { FaceFrame } from './diceArtProjection'
 
 /**
  * Brisk idle showcase budget (#6046 owner regression): a readable hold of
@@ -49,19 +50,24 @@ export function getShowcaseFrame(
   order: readonly number[],
   sides: number,
   normals: NumberNormals | null,
+  frames?: ReadonlyMap<number, FaceFrame>,
 ) {
   const time = Math.max(0, elapsed)
   const count = Math.max(1, order.length)
   const index = Math.floor(time / STEP) % count
   const face = order[index] ?? 1
   const next = order[(index + 1) % count] ?? face
-  const from = getSettledFaceRotation(face, sides, normals)
-  const to = getSettledFaceRotation(next, sides, normals)
+  const from = getSettledFaceRotation(face, sides, normals, frames)
+  const to = getSettledFaceRotation(next, sides, normals, frames)
   const progress = Math.max(0, Math.min(1, (time % STEP - SHOWCASE_DWELL_MS) / SHOWCASE_TRANSITION_MS))
   const t = progress * progress * (3 - 2 * progress)
   // Shortest-path quaternion interpolation keeps the presented pose continuous
   // across dwell/transition and cycle boundaries; endpoints stay exact so the
   // d2 binary flip and every solid's settled face are preserved.
+  if (t === 0 || t === 1 || sides === 2) {
+    return { face: progress < 0.5 ? face : next, rotation: t === 0 ? from : t === 1 ? to :
+      { x: from.x + (to.x - from.x) * t, y: 0, z: 0 } }
+  }
   const fromQuaternion = new THREE.Quaternion().setFromEuler(new THREE.Euler(from.x, from.y, from.z))
   const toQuaternion = new THREE.Quaternion().setFromEuler(new THREE.Euler(to.x, to.y, to.z))
   const slerpQuaternion = fromQuaternion.slerp(toQuaternion, t)

@@ -48,7 +48,6 @@ export interface ProjectedFace {
 }
 
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 const scale = (a: Vec3, s: number): Vec3 => [a[0] * s, a[1] * s, a[2] * s]
 const cross = (a: Vec3, b: Vec3): Vec3 => [
@@ -57,7 +56,6 @@ const cross = (a: Vec3, b: Vec3): Vec3 => [
   a[0] * b[1] - a[1] * b[0],
 ]
 const length = (a: Vec3): number => Math.hypot(a[0], a[1], a[2])
-const negate = (a: Vec3): Vec3 => [0 - a[0], 0 - a[1], 0 - a[2]]
 
 function unit(a: Vec3): Vec3 | null {
   const len = length(a)
@@ -288,145 +286,90 @@ export function quadToMatrix3d(corners: [Vec2, Vec2, Vec2, Vec2], size: number):
   ].map(num).join(',')})`
 }
 
-/** A source-cover crop window in source-UV coordinates (v grows upward). */
-export interface FaceArtCrop {
-  /** Source-rect left edge, in source UV units. */
-  u: number
-  /** Source-rect bottom edge, in source UV units. */
-  v: number
-  /** Source-rect width, in source UV units. */
-  width: number
-  /** Source-rect height, in source UV units. */
-  height: number
-}
-
-/**
- * Orient a face frame's art basis so a broad flat top edge of the upright face
- * is the top (e.g. triangular d4 faces land apex-down after their atlas UV
- * turn, leaving the broad edge at -v). Both axes negate together to preserve
- * handedness, so the crop and the settle pose stay in one stable face-local
- * frame instead of rotating per frame.
- */
+/** Choose a fixed broad-edge-up orientation for triangular faces. */
 export function orientFaceArtFrame(frame: FaceFrame): FaceFrame {
-  const top = frame.outline.reduce((max, point) => Math.max(max, point[1]), -Infinity)
-  const topEdgeCount = frame.outline.reduce((count, point) => count + (point[1] === top ? 1 : 0), 0)
-  if (topEdgeCount > 1) return frame
-  if (top <= 0) return frame
+  if (frame.outline.length !== 3) return frame
+  const top = Math.max(...frame.outline.map((p) => p[1]))
+  const bottom = Math.min(...frame.outline.map((p) => p[1]))
+  const near = (a: number, b: number) => Math.abs(a - b) < 1e-5
+  if (frame.outline.filter((p) => near(p[1], top)).length !== 1 ||
+      frame.outline.filter((p) => near(p[1], bottom)).length !== 2) return frame
   return {
     ...frame,
-    axisU: negate(frame.axisU),
-    axisV: negate(frame.axisV),
-    outline: frame.outline.map(([u, v]) => [0 - u, 0 - v]),
+    axisU: scale(frame.axisU, -1),
+    axisV: scale(frame.axisV, -1),
+    outline: frame.outline.map(([u, v]) => [-u, -v]),
   }
 }
 
-/**
- * Source-cover crop for one face: top-aligned to the face's broad top edge,
- * preserving the source aspect ratio (no stretching) and prioritizing the
- * upper quarter of the source (masthead/title) while still showing the rest of
- * the artwork that fits.
- */
-export function getFaceArtCrop(frame: FaceFrame, sourceWidth: number, sourceHeight: number): FaceArtCrop {
-  const oriented = orientFaceArtFrame(frame)
-  const top = oriented.outline.reduce((max, point) => Math.max(max, point[1]), -Infinity)
-  const bottom = oriented.outline.reduce((min, point) => Math.min(min, point[1]), Infinity)
-  // Inset bounds of the actual polygon decide how much of the source this face can show.
-  const inset = Math.min(1, Math.max(0, (top - bottom) / 2))
-  const sourceAspect = sourceWidth > 0 && sourceHeight > 0 ? sourceWidth / sourceHeight : 1
-  const windowHeight = sourceHeight * inset
-  const width = Math.min(sourceWidth, windowHeight * sourceAspect)
-  const height = Math.min(sourceHeight, windowHeight)
-  // Top-aligned to the broad top edge, so the upper source quarter (title) leads.
-  const topFraction = (1 + top) / 2
-  const v = sourceHeight * (topFraction - inset)
-  const u = sourceWidth - width > 1e-9 ? (sourceWidth - width) / 2 : 0
-  return { u, v, width, height }
+/** The CSS image box has the same aspect ratio as the actual inset polygon. */
+export interface FaceBox {
+  left: number
+  top: number
+  width: number
+  height: number
+  clip: string
 }
 
-/**
- * Column-major 4x4 product `a * b` (element (row, col) lives at flat[row + 4 * col]).
- */
-export function matMul(a: ArrayLike<number>, b: ArrayLike<number>): number[] {
-  const out = new Array<number>(16).fill(0)
-  for (let row = 0; row < 4; row += 1) {
-    for (let col = 0; col < 4; col += 1) {
-      let sum = 0
-      for (let k = 0; k < 4; k += 1) sum += a[row + 4 * k] * b[k + 4 * col]
-      out[row + 4 * col] = sum
-    }
-  }
-  return out
+export function getFaceBox(frame: FaceFrame, inset: number, size: number): FaceBox {
+  const points = frame.outline.map(([u, v]): Vec2 => [u * inset, v * inset])
+  const left = Math.min(...points.map((p) => p[0]))
+  const right = Math.max(...points.map((p) => p[0]))
+  const top = Math.max(...points.map((p) => p[1]))
+  const bottom = Math.min(...points.map((p) => p[1]))
+  const width = (right - left) * size / 2
+  const height = (top - bottom) * size / 2
+  const clip = points.map(([u, v]) =>
+    `${((u - left) / (right - left) * 100).toFixed(4)}% ${((top - v) / (top - bottom) * 100).toFixed(4)}%`
+  ).join(', ')
+  return { left, top, width, height, clip: `polygon(${clip})` }
 }
 
-function matrixTo3dString(matrix: number[]): string {
-  const num = (n: number) => String(Number(n.toPrecision(9)))
-  const flat: number[] = []
-  for (let col = 0; col < 4; col += 1) {
-    for (let row = 0; row < 4; row += 1) flat.push(matrix[row + 4 * col])
-  }
-  return `matrix3d(${flat.map(num).join(',')})`
+/** Camera-facing score without allocating or projecting the face's four corners. */
+export function faceFacing(frame: FaceFrame, modelView: ArrayLike<number>): number {
+  const eyeCenter = transformPoint(modelView, frame.center)
+  const normal = unit(transformDirection(modelView, frame.normal))
+  const toCamera = unit([-eyeCenter[0], -eyeCenter[1], -eyeCenter[2]])
+  return normal && toCamera ? dot(normal, toCamera) : -1
 }
 
-/**
- * Direct plane projection (#6046 owner investigation): compute
- * `clipMatrix = projection * modelView` once per frame and derive the CSS
- * `matrix3d` from the face's local plane origin and its two fixed basis vectors,
- * composed with the requested source-cover crop. This is the mathematically
- * equivalent, cheaper replacement for the per-face 8-variable homography solve
- * and reproduces perspective foreshortening (including intermediate poses) exactly.
+/** Direct homogeneous projection of a fixed local face box onto the viewport.
+ * Unlike a per-frame homography solve, this uses the renderer's exact pose and
+ * camera matrix, including the perspective divide at every point on the face.
  */
 export function planeMatrix(
-  clipMatrix: ArrayLike<number>,
-  frame: FaceFrame,
-  boxWidth: number,
-  boxHeight: number,
-  crop: FaceArtCrop = { u: 0, v: 0, width: boxWidth, height: boxHeight },
-  sourceWidth = boxWidth,
-  sourceHeight = boxHeight,
+  clipMatrix: ArrayLike<number>, frame: FaceFrame, box: FaceBox,
+  width: number, height: number, size: number,
 ): string | null {
+  if (!(frame.radius > 0 && box.width > 0 && box.height > 0)) return null
   const { center, axisU, axisV, radius } = frame
-  if (!(boxWidth > 0) || !(boxHeight > 0) || !(radius > 0) || !(sourceWidth > 0) || !(sourceHeight > 0)) return null
-  const width = Math.min(Math.max(crop.width, 0), sourceWidth)
-  const height = Math.min(Math.max(crop.height, 0), sourceHeight)
-  const u = Math.min(Math.max(crop.u, 0), Math.max(0, sourceWidth - width))
-  const v = Math.min(Math.max(crop.v, 0), Math.max(0, sourceHeight - height))
-  const tMat: number[] = new Array<number>(16).fill(0)
-  tMat[0] = 1
-  tMat[5] = 1
-  tMat[10] = 1
-  tMat[15] = 1
-  const c0 = center[0] - 2 * radius * axisU[0] + 2 * radius * axisV[0]
-  const c1 = center[1] - 2 * radius * axisU[1] + 2 * radius * axisV[1]
-  const c2 = center[2] - 2 * radius * axisU[2] + 2 * radius * axisV[2]
-  tMat[12] = c0
-  tMat[13] = c1
-  tMat[14] = c2
-  const sMat: number[] = new Array<number>(16).fill(0)
-  sMat[0] = 4 * radius * axisU[0]
-  sMat[1] = 4 * radius * axisU[1]
-  sMat[2] = 4 * radius * axisU[2]
-  sMat[4] = -4 * radius * axisV[0]
-  sMat[5] = -4 * radius * axisV[1]
-  sMat[6] = -4 * radius * axisV[2]
-  sMat[15] = 1
-  const sourceToPlane = matMul(matMul(clipMatrix, tMat), sMat)
-  const tMatSrc: number[] = new Array<number>(16).fill(0)
-  tMatSrc[0] = 1
-  tMatSrc[5] = 1
-  tMatSrc[10] = 1
-  tMatSrc[15] = 1
-  tMatSrc[12] = u / sourceWidth
-  tMatSrc[13] = (sourceHeight - v - height) / sourceHeight
-  tMatSrc[14] = (sourceHeight - v - height) / sourceHeight
-  const sMatSrc: number[] = new Array<number>(16).fill(0)
-  sMatSrc[0] = width / (sourceWidth * boxWidth)
-  sMatSrc[1] = width / (sourceWidth * boxWidth)
-  sMatSrc[2] = width / (sourceWidth * boxWidth)
-  sMatSrc[4] = height / (sourceHeight * boxHeight)
-  sMatSrc[5] = height / (sourceHeight * boxHeight)
-  sMatSrc[6] = height / (sourceHeight * boxHeight)
-  sMatSrc[15] = 1
-  const elementToSource = matMul(tMatSrc, sMatSrc)
-  const m = matMul(sourceToPlane, elementToSource)
-  return matrixTo3dString(m)
+  const origin: Vec3 = [
+    center[0] + radius * (axisU[0] * box.left + axisV[0] * box.top),
+    center[1] + radius * (axisU[1] * box.left + axisV[1] * box.top),
+    center[2] + radius * (axisU[2] * box.left + axisV[2] * box.top),
+  ]
+  const direction = (p: Vec3) => [0, 1, 2, 3].map((i) =>
+    clipMatrix[i] * p[0] + clipMatrix[i + 4] * p[1] + clipMatrix[i + 8] * p[2])
+  const a = direction(scale(axisU, 2 * radius / size))
+  const b = direction(scale(axisV, -2 * radius / size))
+  const c = transformPoint(clipMatrix, origin)
+  if ([c[3], c[3] + box.width * a[3], c[3] + box.height * b[3],
+    c[3] + box.width * a[3] + box.height * b[3]].some((w) => !(w > 1e-6))) return null
+  const column = (p: number[]) => [
+    width * (p[0] + p[3]) / (2 * c[3]),
+    height * (p[3] - p[1]) / (2 * c[3]),
+    0, p[3] / c[3],
+  ]
+  const matrix = [...column(a), ...column(b), 0, 0, 1, 0, ...column(c)]
+  if (!matrix.every(Number.isFinite)) return null
+  return `matrix3d(${matrix.map((n) => Number(n.toPrecision(12))).join(',')})`
+}
+
+/** Face-local right/up/normal become camera right/up/forward, respectively. */
+export function getArtFaceRotation(frame: FaceFrame): { x: number; y: number; z: number } {
+  const { axisU: u, axisV: v, normal: n } = frame
+  const y = Math.asin(Math.max(-1, Math.min(1, u[2])))
+  return Math.abs(u[2]) < 0.9999999
+    ? { x: Math.atan2(-v[2], n[2]), y, z: Math.atan2(-u[1], u[0]) }
+    : { x: Math.atan2(n[1], v[1]), y, z: 0 }
 }

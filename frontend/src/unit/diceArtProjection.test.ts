@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  getFaceArtCrop,
-  matMul,
+  getFaceBox,
+  getArtFaceRotation,
   multiplyMatrices,
   orientFaceArtFrame,
   planeMatrix,
@@ -72,127 +72,47 @@ describe('projectFace', () => {
   })
 })
 
-describe('planeMatrix', () => {
+describe('direct face projection', () => {
   const frame: FaceFrame = {
-    face: 1,
-    center: [0, 0, 0],
-    normal: [0, 0, 1],
-    axisU: [1, 0, 0],
-    axisV: [0, 1, 0],
-    radius: 0.5,
+    face: 1, center: [0, 0, 0], normal: [0, 0, 1],
+    axisU: [1, 0, 0], axisV: [0, 1, 0], radius: 1,
     outline: [[-1, -1], [1, -1], [1, 1], [-1, 1]],
   }
-  // Camera 4 units down +z looking at the origin, orthographic-ish unit scale.
-  const modelView = matMul([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 4, 1], IDENTITY)
-  const view = {
-    modelView,
-    projection: IDENTITY,
-    width: 200,
-    height: 200,
-  }
 
-  it('maps the source box onto the projected quad exactly like quadToMatrix3d', () => {
+  it.each([0, 0.2, 0.6, 1.1])('matches the previous perspective mapping at rotation %s', (angle) => {
+    const cos = Math.cos(angle), sin = Math.sin(angle)
+    const modelView = [cos, 0, -sin, 0, 0, 1, 0, 0, sin, 0, cos, 0, 0, 0, -4, 1]
+    const projection = [1.5, 0, 0, 0, 0, 2, 0, 0, 0, 0, -1, -1, 0, 0, -0.2, 0]
+    const view = { modelView, projection, width: 640, height: 480 }
     const projected = projectFace(frame, view)
     expect(projected).not.toBeNull()
-    const viaPlane = planeMatrix(matMul(IDENTITY, modelView), frame, 128, 128)
-    const viaQuad = quadToMatrix3d(projected!.corners, 128)
-    expect(viaPlane).not.toBeNull()
-    expect(viaQuad).not.toBeNull()
-    const sourceCorners: [number, number][] = [
-      [0, 0],
-      [128, 0],
-      [128, 128],
-      [0, 128],
-    ]
-    sourceCorners.forEach(([x, y], i) => {
-      const fromPlane = applyMatrix3d(viaPlane ?? '', x, y)
-      const fromQuad = applyMatrix3d(viaQuad ?? '', x, y)
-      expect(fromPlane[0]).toBeCloseTo(fromQuad[0], 6)
-      expect(fromPlane[1]).toBeCloseTo(fromQuad[1], 6)
-      // The plane matrix must land the box corners on the projected quad corners.
-      expect(fromPlane[0]).toBeCloseTo(projected!.corners[i][0], 6)
-      expect(fromPlane[1]).toBeCloseTo(projected!.corners[i][1], 6)
-    })
+    if (!projected) return
+    const direct = planeMatrix(multiplyMatrices(projection, modelView), frame, getFaceBox(frame, 1, 128), 640, 480, 128)
+    const reference = quadToMatrix3d(projected.corners, 128)
+    expect(direct).not.toBeNull()
+    expect(reference).not.toBeNull()
+    for (const [x, y] of [[0, 0], [128, 0], [128, 128], [0, 128], [64, 64], [17, 93]]) {
+      const actual = applyMatrix3d(direct ?? '', x, y)
+      const expected = applyMatrix3d(reference ?? '', x, y)
+      expect(actual[0]).toBeCloseTo(expected[0], 4)
+      expect(actual[1]).toBeCloseTo(expected[1], 4)
+    }
   })
 
-  it('returns null for a degenerate frame', () => {
-    expect(planeMatrix(IDENTITY, { ...frame, radius: 0 }, 128, 128)).toBeNull()
-  })
-})
-
-describe('orientFaceArtFrame', () => {
-  const square: FaceFrame = {
-    face: 1,
-    center: [0, 0, 0],
-    normal: [0, 0, 1],
-    axisU: [1, 0, 0],
-    axisV: [0, 1, 0],
-    radius: 0.5,
-    outline: [[-1, -1], [1, -1], [1, 1], [-1, 1]],
-  }
-  const triangleApexUp: FaceFrame = {
-    ...square,
-    face: 4,
-    outline: [[-1, -1], [1, -1], [0, 1]],
-  }
-  const triangleBroadTop: FaceFrame = {
-    ...square,
-    face: 4,
-    outline: [[-1, 1], [1, 1], [0, -1]],
-  }
-
-  it('keeps flat-top faces and pointed faces already broad-edge-up stable', () => {
-    expect(orientFaceArtFrame(square)).toEqual(square)
-    expect(orientFaceArtFrame(triangleBroadTop)).toEqual(triangleBroadTop)
+  it('rejects an invalid plane', () => {
+    expect(planeMatrix(IDENTITY, { ...frame, radius: 0 }, getFaceBox(frame, 1, 128), 640, 480, 128)).toBeNull()
   })
 
-  it('rotates a pointed face 180 degrees to put its broad top edge at the top', () => {
-    const oriented = orientFaceArtFrame(triangleApexUp)
-    expect(oriented.face).toBe(4)
-    // Broad edge was at -v; both axes negate together to preserve handedness.
-    expect(oriented.axisU).toEqual([-1, 0, 0])
-    expect(oriented.axisV).toEqual([0, -1, 0])
-    expect(oriented.outline).toEqual([
-      [1, 1],
-      [-1, 1],
-      [0, -1],
-    ])
-  })
-})
-
-describe('getFaceArtCrop', () => {
-  const square: FaceFrame = {
-    face: 1,
-    center: [0, 0, 0],
-    normal: [0, 0, 1],
-    axisU: [1, 0, 0],
-    axisV: [0, 1, 0],
-    radius: 0.5,
-    outline: [[-1, -1], [1, -1], [1, 1], [-1, 1]],
-  }
-  const smallTriangle: FaceFrame = {
-    ...square,
-    face: 4,
-    outline: [[-0.5, -0.5], [0.5, -0.5], [0, 0.5]],
-  }
-
-  it('uses the full source window for a flat face and preserves its aspect', () => {
-    const crop = getFaceArtCrop(square, 400, 800)
-    expect(crop).toEqual({ u: 0, v: 0, width: 400, height: 800 })
-  })
-
-  it('top-aligns a pointed face crop to its broad top edge and preserves the source aspect', () => {
-    const crop = getFaceArtCrop(orientFaceArtFrame({
-      ...square,
-      face: 4,
-      outline: [[-1, -1], [1, -1], [0, 1]],
-    }), 400, 800)
-    expect(crop).toEqual({ u: 0, v: 0, width: 400, height: 800 })
-  })
-
-  it('derives the window from the polygon inset bounds, not an always-centered square', () => {
-    const crop = getFaceArtCrop(smallTriangle, 400, 800)
-    // Inset half-extent is 0.5 of the face height: a fifth of the source.
-    expect(crop).toEqual({ u: 100, v: 200, width: 200, height: 400 })
+  it('fixes triangular art to a broad upper edge with a proportional inset box', () => {
+    const triangle = orientFaceArtFrame({ ...frame, outline: [[-1, -0.5], [1, -0.5], [0, 0.8]] })
+    expect(triangle.axisV[1]).toBe(-1)
+    expect(triangle.outline.filter((p) => p[1] === 0.5)).toHaveLength(2)
+    const box = getFaceBox(triangle, 0.93, 128)
+    expect(box.top).toBeCloseTo(0.5 * 0.93)
+    expect(box.width / box.height).toBeCloseTo(2 / 1.3)
+    expect(box.clip).toContain('0.0000%')
+    const rotation = getArtFaceRotation(triangle)
+    expect(Math.abs(rotation.z)).toBeCloseTo(Math.PI)
+    expect(orientFaceArtFrame(triangle)).toEqual(triangle)
   })
 })
