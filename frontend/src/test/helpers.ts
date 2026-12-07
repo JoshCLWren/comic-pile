@@ -97,6 +97,17 @@ export function queueThreadTitle(page: Page, title: string): Locator {
 }
 
 /**
+ * The 390px phone contract for a recovery target: the actionable target stays
+ * at least 44px tall while the explanatory copy beside it stays visible.
+ */
+export async function expectPhoneTouchTarget(target: Locator, explanation: Locator): Promise<void> {
+  await expect(target).toBeVisible()
+  await expect(explanation).toBeVisible()
+  const box = await target.boundingBox()
+  expect(box?.height ?? 0).toBeGreaterThanOrEqual(44)
+}
+
+/**
  * Roll pool thread locator by title.
  *
  * Scoped to the `Roll candidates` dialog because the retired inline cover
