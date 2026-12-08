@@ -3090,6 +3090,12 @@ async fn import_issue_no_matching_thread_creates_new() {
 
     // The recorded mapping makes the next issue of the same volume join the
     // new thread, including the provider `4050-<id>` URL form.
+    conn.execute(
+        "UPDATE threads SET status = 'completed' WHERE id = $1",
+        &[&new_thread],
+    )
+    .await
+    .unwrap();
     let (status, second) = send(
         &state,
         call(
@@ -3106,6 +3112,12 @@ async fn import_issue_no_matching_thread_creates_new() {
     .await;
     assert_eq!(status, StatusCode::CREATED, "{second:?}");
     assert_eq!(second["thread_id"], new_thread);
+    let joined_status: String = conn
+        .query_one("SELECT status FROM threads WHERE id = $1", &[&new_thread])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(joined_status, "active", "a joined unread issue reactivates");
 }
 
 /// Import issue with comicvine_volume_id where multiple threads match creates new thread.

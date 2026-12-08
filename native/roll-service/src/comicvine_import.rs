@@ -161,6 +161,16 @@ pub async fn import_issue(
             )
         };
 
+    // Record the created/joined issue and re-evaluate dependency blocking for
+    // the reader exactly as the issue write paths do.
+    tx.execute(
+        "INSERT INTO events (type, timestamp, thread_id) VALUES ('issues_created', NOW(), $1)",
+        &[&thread_id],
+    )
+    .await
+    .map_err(db::query_error)?;
+    crate::issue_service::refresh_blocked_threads(&tx, user_id).await?;
+
     let mut response = ImportIssueResponse {
         thread_id,
         issue_id,
@@ -370,6 +380,16 @@ async fn join_existing_thread(
     let (external_identity_id, expected) =
         link_with_source(tx, issue_id, comicvine_issue_id, "user_confirmed").await?;
     apply_tracking_state(tx, thread_id).await?;
+    // The canonical helper leaves lifecycle status to its caller: an unread
+    // issue just joined into a completed series reactivates it (never an
+    // excluded thread) so it returns to the queue.
+    tx.execute(
+        "UPDATE threads SET status = CASE WHEN status = 'excluded' THEN status ELSE 'active' END \
+         WHERE id = $1",
+        &[&thread_id],
+    )
+    .await
+    .map_err(db::query_error)?;
     Ok(JoinedIssue {
         issue_id,
         external_identity_id,
