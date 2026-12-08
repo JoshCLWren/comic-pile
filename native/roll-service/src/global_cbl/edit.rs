@@ -122,6 +122,15 @@ async fn replace_definition_entries(
     Ok(())
 }
 
+/// One trusted authored edit, already validated at the transport layer.
+pub(crate) struct DefinitionEdit {
+    pub expected_revision: String,
+    pub name: Option<String>,
+    pub description: Option<Option<String>>,
+    pub mode: Option<String>,
+    pub entries: Option<Vec<AuthoredEntryWrite>>,
+}
+
 /// Trusted authored edit (#6288): lock the definition, fence on the expected
 /// revision, apply authored fields, then propagate into every adopter's
 /// participation in deterministic reader order. Personal state (skipped
@@ -131,12 +140,15 @@ pub(crate) async fn edit_definition(
     state: &Arc<AppState>,
     editor: AuthenticatedUser,
     definition_id: i32,
-    expected_revision: &str,
-    name: Option<String>,
-    description: Option<Option<String>>,
-    mode: Option<String>,
-    entries: Option<Vec<AuthoredEntryWrite>>,
+    edit: DefinitionEdit,
 ) -> Result<EditOutcome, ApiError> {
+    let DefinitionEdit {
+        expected_revision,
+        name,
+        description,
+        mode,
+        entries,
+    } = edit;
     let new_name = name.as_deref().map(validate_name).transpose()?;
     let new_mode = mode
         .as_deref()

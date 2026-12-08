@@ -380,11 +380,13 @@ pub async fn edit_global_cbl_definition(
         &state,
         user,
         definition_id,
-        &request.expected_revision,
-        request.name,
-        request.description,
-        request.mode,
-        entries,
+        edit::DefinitionEdit {
+            expected_revision: request.expected_revision,
+            name: request.name,
+            description: request.description,
+            mode: request.mode,
+            entries,
+        },
     )
     .await?;
     let detail = domain::load_detail(&state, user.id(), definition_id).await?;
