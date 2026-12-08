@@ -39,7 +39,6 @@ pub struct LinkedList {
     pub name: String,
     pub list_updated_at: String,
 }
-
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct PlanRecoveryPreview {
     pub plan_id: i32,
@@ -50,8 +49,7 @@ pub struct PlanRecoveryPreview {
     /// Populated only when exactly one list is linked; never inferred from a
     /// name or membership overlap.
     pub linked_list_id: Option<i32>,
-    /// Every owner-owned list linked as authoritative to this Plan; empty when
-    /// none or more than one is linked (ambiguous), additive to existing fields.
+    /// Every owner-owned list linked as authoritative to this Plan.
     pub linked_lists: Vec<LinkedList>,
     pub retained_steps: Vec<RecoveryStep>,
     pub candidates: Vec<RecoveryCandidate>,
