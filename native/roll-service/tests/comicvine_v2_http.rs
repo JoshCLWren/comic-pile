@@ -3576,7 +3576,11 @@ async fn import_issue_joins_the_confirmed_series_thread_by_volume() {
         .await
         .unwrap();
     assert_eq!(row.get::<_, String>(0), "active");
-    assert_eq!(row.get::<_, i32>(1), 1, "a completed thread reopens at the front");
+    assert_eq!(
+        row.get::<_, i32>(1),
+        1,
+        "a completed thread reopens at the front"
+    );
     assert_eq!(row.get::<_, Option<i32>>(2), Some(4));
     assert_eq!(row.get::<_, Option<i32>>(3), Some(2));
     assert_eq!(row.get::<_, Option<i32>>(4), Some(imported));
