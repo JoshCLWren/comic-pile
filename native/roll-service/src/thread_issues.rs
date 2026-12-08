@@ -877,6 +877,65 @@ async fn insert_issues(
         .collect())
 }
 
+/// Seat one new issue in a thread's natural order, shifting every later
+/// position under the deferred unique constraint. Falls back to appending when
+/// the existing labels are irregular (the same rule as
+/// [`natural_issue_order`]). Returns the created issue id.
+pub(crate) async fn insert_issue_in_natural_order(
+    tx: &Transaction<'_>,
+    thread_id: i32,
+    number: &str,
+) -> Result<i32, ApiError> {
+    let rows = tx
+        .query(
+            "SELECT issue_number, position FROM issues WHERE thread_id = $1 \
+             ORDER BY position, id FOR UPDATE",
+            &[&thread_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let existing: Vec<(String, i32)> = rows
+        .iter()
+        .map(|row| (row.get(0), row.get(1)))
+        .collect();
+    let max_position = existing
+        .iter()
+        .map(|(_, position)| *position)
+        .max()
+        .unwrap_or(0);
+    let existing_numbers: Vec<String> = existing
+        .iter()
+        .map(|(existing_number, _)| existing_number.clone())
+        .collect();
+    let target = match natural_issue_order(&existing_numbers, &[number.to_owned()]) {
+        Some(order) => order
+            .iter()
+            .position(|label| label == number)
+            .and_then(|index| existing.get(index).map(|(_, position)| *position))
+            .unwrap_or(max_position + 1),
+        None => max_position + 1,
+    };
+    tx.execute("SET CONSTRAINTS uq_issue_thread_position DEFERRED", &[])
+        .await
+        .map_err(db::query_error)?;
+    tx.execute(
+        "UPDATE issues SET position = position + 1 \
+         WHERE thread_id = $1 AND position >= $2",
+        &[&thread_id, &target],
+    )
+    .await
+    .map_err(db::query_error)?;
+    let row = tx
+        .query_one(
+            "INSERT INTO issues (thread_id, issue_number, position, status, created_at) \
+             VALUES ($1, $2, $3, 'unread', NOW()) RETURNING id",
+            &[&thread_id, &number, &target],
+        )
+        .await
+        .map_err(db::query_error)?;
+    Ok(row.get(0))
+}
+
 /// `POST /api/v1/threads/{thread_id}/issues`
 pub async fn create_thread_issues(
     State(state): State<Arc<AppState>>,

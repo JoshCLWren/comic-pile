@@ -29,7 +29,9 @@ use crate::{
     },
     comicvine_resolution::SeriesImportStatusResponse,
     db,
-    thread_issues::natural_issue_order,
+    thread_issues::{
+        insert_issue_in_natural_order, natural_issue_order, settle_thread_after_issue_insert,
+    },
     ApiError, AppState,
 };
 use axum::{
@@ -262,6 +264,11 @@ pub struct ImportIssueRequest {
     pub comicvine_issue_id: i32,
     #[serde(default)]
     pub issue_number: Option<String>,
+    /// ComicVine series reference (`4050-<id>` or a bare id). When it names
+    /// exactly one owned thread's confirmed series mapping, the issue joins
+    /// that thread instead of creating a duplicate series.
+    #[serde(default, deserialize_with = "de_opt_volume_id")]
+    pub comicvine_volume_id: Option<i32>,
     #[serde(default, deserialize_with = "de_lax_opt_i32")]
     pub reading_order_id: Option<i32>,
     #[serde(default, deserialize_with = "de_lax_opt_i32")]
@@ -424,6 +431,32 @@ where
             .map(Some)
             .ok_or_else(|| serde::de::Error::custom("invalid integer")),
     }
+}
+
+/// Normalize an optional ComicVine series reference to the bare volume id:
+/// `"4050-<id>"`, a bare numeric string and a JSON integer are equivalent.
+fn de_opt_volume_id<'de, D>(deserializer: D) -> Result<Option<i32>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = Value::deserialize(deserializer)?;
+    if value.is_null() {
+        return Ok(None);
+    }
+    let parsed = match &value {
+        Value::String(text) => {
+            let trimmed = text.trim();
+            let raw = trimmed.strip_prefix("4050-").unwrap_or(trimmed);
+            if raw.is_empty() || !raw.bytes().all(|byte| byte.is_ascii_digit()) {
+                return Err(serde::de::Error::custom("invalid comicvine_volume_id"));
+            }
+            raw.parse::<i64>().ok()
+        }
+        other => crate::bug_reports::pydantic_lax_int(other),
+    }
+    .and_then(|volume_id| i32::try_from(volume_id).ok())
+    .ok_or_else(|| serde::de::Error::custom("invalid comicvine_volume_id"))?;
+    Ok(Some(parsed))
 }
 
 /// FastAPI `int` path parameter: lax string coercion, otherwise 422.
