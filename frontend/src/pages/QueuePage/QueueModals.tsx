@@ -1,5 +1,6 @@
 import type { ChangeEvent, FormEvent, KeyboardEvent } from 'react'
 import { useEffect, useRef, useState } from 'react'
+import { ChartBarIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outline'
 import Modal from '../../components/Modal'
 import PositionSlider from '../../components/PositionSlider'
 import DependencyBuilder from '../../components/DependencyBuilder'
@@ -84,7 +85,7 @@ export function CreatorInput({
 
   return (
     <div className="space-y-2">
-      <label className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">
+      <label className="text-sm font-medium text-[var(--theme-text-primary)]">
         {label}
       </label>
       {creators.map((creator, index) => (
@@ -435,7 +436,7 @@ export function QueueModals({
           <div className="space-y-2">
             <label
               htmlFor="create-thread-title"
-              className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]"
+              className="text-sm font-medium text-[var(--theme-text-primary)]"
             >
               Title
             </label>
@@ -464,7 +465,7 @@ export function QueueModals({
           <div className="space-y-2">
             <label
               htmlFor="create-thread-issues"
-              className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]"
+              className="text-sm font-medium text-[var(--theme-text-primary)]"
             >
               Issues
             </label>
@@ -486,7 +487,7 @@ export function QueueModals({
                   <div className="space-y-1" data-testid="issue-parse-warnings">
                     {issueParseWarnings.map((warning, idx) => (
                       <p key={idx} className="text-xs text-[var(--theme-warning)] flex items-start gap-1">
-                        <span aria-hidden="true">⚠</span>
+                        <ExclamationTriangleIcon className="h-4 w-4 shrink-0 text-[var(--theme-warning)]" aria-hidden="true" />
                         {warning}
                       </p>
                     ))}
@@ -537,7 +538,7 @@ export function QueueModals({
           <div className="space-y-2">
             <label
               htmlFor="create-thread-last-read"
-              className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]"
+              className="text-sm font-medium text-[var(--theme-text-primary)]"
             >
               Issues already read (optional)
             </label>
@@ -594,7 +595,7 @@ export function QueueModals({
           <div className="space-y-2">
             <label
               htmlFor="create-thread-notes"
-              className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]"
+              className="text-sm font-medium text-[var(--theme-text-primary)]"
             >
               Notes
             </label>
@@ -641,7 +642,7 @@ export function QueueModals({
             <div className="space-y-2">
               <label
                 htmlFor="edit-thread-title"
-                className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]"
+                className="text-sm font-medium text-[var(--theme-text-primary)]"
               >
                 Title
               </label>
@@ -671,7 +672,7 @@ export function QueueModals({
               <div className="space-y-2">
                 <label
                   htmlFor="edit-thread-issues-remaining"
-                  className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]"
+                  className="text-sm font-medium text-[var(--theme-text-primary)]"
                 >
                   Issues Remaining
                 </label>
@@ -694,7 +695,7 @@ export function QueueModals({
             <div className="space-y-2">
               <label
                 htmlFor="edit-thread-notes"
-                className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]"
+                className="text-sm font-medium text-[var(--theme-text-primary)]"
               >
                 Notes
               </label>
@@ -717,7 +718,7 @@ export function QueueModals({
                   onClick={() => onOpenMigrationDialog(editingThread)}
                   className="edit-modal__migration-button w-full py-3 px-4 bg-[var(--theme-comic-accent)]/10 border border-[var(--theme-comic-accent)]/30 rounded-xl text-left text-xs font-black text-[var(--theme-comic-accent)] hover:bg-[var(--theme-comic-accent)]/20 transition-all flex items-center gap-3"
                 >
-                  <span className="text-lg">📊</span>
+                  <ChartBarIcon className="h-5 w-5 shrink-0 text-[var(--theme-comic-accent)]" aria-hidden="true" />
                   <div className="flex-1">
                     <div className="font-bold">Migrate to Issue Tracking</div>
                     <div className="font-normal text-[var(--theme-text-muted)] mt-0.5">
@@ -814,7 +815,7 @@ export function QueueModals({
       >
         <form className="space-y-4" onSubmit={onReactivateSubmit}>
           <div className="space-y-2">
-            <label className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">
+            <label className="text-sm font-medium text-[var(--theme-text-primary)]">
               Finished Series
             </label>
             <select
@@ -832,7 +833,7 @@ export function QueueModals({
             </select>
           </div>
           <div className="space-y-2">
-            <label className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">
+            <label className="text-sm font-medium text-[var(--theme-text-primary)]">
               Issues to Add
             </label>
             <input
