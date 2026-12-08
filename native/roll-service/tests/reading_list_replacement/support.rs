@@ -111,46 +111,51 @@ pub async fn setup() -> Fixture {
           (id, list_id, "position", series_name, issue_number, volume_year,
            publication_year, external_issue_identity_id, external_series_identity_id, created_at)
         VALUES
-          (4026101, {SOURCE_LIST_ID}, 0, 'Alpha Flight', '1', 1983, 1983, 4026110, 4026112, NOW()),
-          (4026102, {SOURCE_LIST_ID}, 1, 'Alpha Flight', '2', 1983, 1983, 4026111, 4026112, NOW());
+          (4026120, {SOURCE_LIST_ID}, 0, 'Alpha Flight', '1', 1983, 1983, 4026110, 4026112, NOW()),
+          (4026121, {SOURCE_LIST_ID}, 1, 'Alpha Flight', '2', 1983, 1983, 4026111, 4026112, NOW());
 
         INSERT INTO threads
-          (id, user_id, title, format, issues_remaining, queue_position, status,
-           created_at, total_issues, next_unread_issue_id)
-        VALUES
-          (4026401, {user_id}, 'Alpha Flight', 'series', 2, 0, 'active', NOW(), 2, NULL),
-          (4026402, {user_id}, 'Manual Extras', 'series', 1, 1, 'active', NOW(), 1, NULL);
-        INSERT INTO issues
-          (id, thread_id, issue_number, "position", status, read_at, created_at)
-        VALUES
-          ({ISSUE_A}, 4026401, '1', 1, 'unread', NULL, NOW()),
-          ({ISSUE_B}, 4026401, '2', 2, 'unread', NULL, NOW()),
-          ({ISSUE_MANUAL}, 4026402, '1', 1, 'unread', NULL, NOW());
+          (id, user_id, title, issues_remaining, queue_position, status,
+           manual_creator_credits, is_test, is_blocked, queue_position_is_manual, created_at)
+        VALUES (4026300, {user_id}, 'Alpha Flight', 3, 1, 'active',
+                '[]'::json, false, false, false, NOW());
+        INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
+        VALUES ({ISSUE_A}, 4026300, '1', 'unread', NOW(), 0),
+               ({ISSUE_B}, 4026300, '2', 'unread', NOW(), 1),
+               ({ISSUE_MANUAL}, 4026300, '3', 'unread', NOW(), 2);
         INSERT INTO issue_external_identity_mappings
-          (id, issue_id, external_identity_id, status, confidence, evidence_json, created_at, updated_at)
-        VALUES
-          (4026351, {ISSUE_A}, 4026110, 'confirmed', 1.0, '{{}}'::json, NOW(), NOW()),
-          (4026352, {ISSUE_B}, 4026111, 'confirmed', 1.0, '{{}}'::json, NOW(), NOW());
-        UPDATE threads SET next_unread_issue_id = {ISSUE_A} WHERE id = 4026401;
-        UPDATE threads SET next_unread_issue_id = {ISSUE_MANUAL} WHERE id = 4026402;
+          (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at)
+        SELECT {ISSUE_A}, ei.id, 'confirmed', 'test', '{{}}'::json, NOW(), NOW()
+          FROM external_identities ei
+          WHERE ei.provider = 'comicvine' AND ei.external_id = '4026-cv-a';
+        INSERT INTO issue_external_identity_mappings
+          (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at)
+        SELECT {ISSUE_B}, ei.id, 'confirmed', 'test', '{{}}'::json, NOW(), NOW()
+          FROM external_identities ei
+          WHERE ei.provider = 'comicvine' AND ei.external_id = '4026-cv-b';
 
+        -- Two identically named owned lists (the #3933 Alpha Flight fixture).
         INSERT INTO custom_cbl_lists
-          (id, user_id, name, description, mode, created_at, updated_at)
+          (id, user_id, name, description, mode, created_at, updated_at, overlap_decisions_updated_at)
         VALUES
-          ({TARGET_LIST_ID}, {user_id}, 'Alpha Flight', 'target', 'loose',
-           '2026-01-01T00:00:00Z'::timestamptz, '2026-01-01T00:00:00Z'::timestamptz),
-          ({OTHER_LIST_ID}, {user_id}, 'Alpha Flight', 'other same name', 'loose',
-           '2026-01-01T00:00:00Z'::timestamptz, '2026-01-01T00:00:00Z'::timestamptz);
+          ({TARGET_LIST_ID}, {user_id}, 'Alpha Flight', 'target', 'loose', NOW(), NOW(), NOW()),
+          ({OTHER_LIST_ID}, {user_id}, 'Alpha Flight', 'other', 'loose', NOW(), NOW(), NOW());
         INSERT INTO custom_cbl_entries
-          (list_id, issue_id, position, is_checkpoint, checkpoint_target_issue_ids, gate, skipped, created_at)
+          (id, list_id, issue_id, position, created_at, is_checkpoint,
+           checkpoint_target_issue_ids, gate, skipped)
         VALUES
-          ({TARGET_LIST_ID}, {ISSUE_A}, 0, FALSE, '[]'::json, 'none', FALSE, NOW()),
-          ({TARGET_LIST_ID}, {ISSUE_MANUAL}, 1, FALSE, '[]'::json, 'none', FALSE, NOW()),
-          ({OTHER_LIST_ID}, {ISSUE_A}, 0, FALSE, '[]'::json, 'none', FALSE, NOW());
+          (4026400, {TARGET_LIST_ID}, {ISSUE_MANUAL}, 0, NOW(), true, '[]'::json, 'hold', true),
+          (4026401, {TARGET_LIST_ID}, {ISSUE_B}, 1, NOW(), false, '[]'::json, 'none', false),
+          (4026402, {OTHER_LIST_ID}, {ISSUE_A}, 0, NOW(), false, '[]'::json, 'none', false);
+        INSERT INTO custom_cbl_overlap_decisions
+          (id, user_id, list_id, continuing_external_identity_id,
+           waiting_external_identity_id, created_at, updated_at)
+        VALUES (4026410, {user_id}, {TARGET_LIST_ID}, 4026110, 4026111, NOW(), NOW());
         "#
     ))
     .await
-    .unwrap();
+    .expect("seed replacement fixture");
+    drop(conn);
 
     Fixture {
         state,
@@ -163,12 +168,11 @@ pub async fn setup() -> Fixture {
 pub async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Value) {
     let response = router(state.clone()).oneshot(request).await.unwrap();
     let status = response.status();
-    let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+    let bytes = to_bytes(response.into_body(), 4 * 1024 * 1024).await.unwrap();
     let body = if bytes.is_empty() {
         Value::Null
     } else {
-        serde_json::from_slice(&bytes)
-            .unwrap_or(json!({"raw": String::from_utf8_lossy(&bytes).to_string()}))
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null)
     };
     (status, body)
 }
