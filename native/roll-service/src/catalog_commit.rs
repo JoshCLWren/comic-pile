@@ -1112,18 +1112,33 @@ fn dedupe_rows_by_issue(issues: &[Value]) -> Vec<Value> {
     rows.into_iter().map(|(_, row)| row).collect()
 }
 
+fn roster_labels(roster: &[Value]) -> Vec<crate::comicvine_matching::NormalizedIssueLabel> {
+    roster
+        .iter()
+        .map(|entry| {
+            normalized_issue_label(
+                entry
+                    .get("issue_number")
+                    .and_then(Value::as_str)
+                    .unwrap_or(""),
+            )
+        })
+        .collect()
+}
+
+fn matching_roster<'a>(
+    label: &crate::comicvine_matching::NormalizedIssueLabel,
+    roster: &'a [Value],
+    roster_labels: &[crate::comicvine_matching::NormalizedIssueLabel],
+) -> Vec<&'a Value> {
+    matching_label_indices(label, roster_labels)
+        .into_iter()
+        .map(|index| &roster[index])
+        .collect()
+}
+
 fn build_sibling_mapping_rows(siblings: &[Value], roster: &[Value], provider: &str) -> Vec<Value> {
-    let mut by_number: HashMap<String, Vec<&Value>> = HashMap::new();
-    for entry in roster {
-        let number = entry
-            .get("issue_number")
-            .and_then(Value::as_str)
-            .unwrap_or("");
-        let key = normalize_issue_number(number);
-        if !key.is_empty() {
-            by_number.entry(key).or_default().push(entry);
-        }
-    }
+    let roster_labels = roster_labels(roster);
     let mut result = Vec::new();
     for issue in siblings {
         let number = issue
@@ -1139,12 +1154,13 @@ fn build_sibling_mapping_rows(siblings: &[Value], roster: &[Value], provider: &s
             result.push(issue.clone());
             continue;
         }
-        let key = normalize_issue_number(number);
-        let matching = by_number.get(&key);
+        let label = normalized_issue_label(number);
+        let matching = matching_roster(&label, roster, &roster_labels);
+        let matching_len = matching.len();
         let mut row = issue.clone();
-        let state = match matching.map_or(0, Vec::len) {
+        let state = match matching_len {
             1 => {
-                if let Some(matched) = matching.and_then(|m| m.first()) {
+                if let Some(matched) = matching.first() {
                     if let Some(obj) = row.as_object_mut() {
                         obj.insert("provider".to_owned(), serde_json::json!(provider));
                         obj.insert(
