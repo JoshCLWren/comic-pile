@@ -312,10 +312,13 @@ test.describe('CBL replacement review', () => {
     await expect(ordered).toContainText(firstTitle)
     await expect(ordered).toContainText(manualTitle)
     await expect(ordered).not.toContainText(removedTitle)
+    const selectedListId = await page.getByLabel('Custom CBL', { exact: true }).inputValue()
+    expect(Number(selectedListId)).toBeGreaterThan(0)
 
     await builder.getByRole('button', { name: 'Undo last save' }).click()
     await expect(ordered).toContainText(removedTitle)
     await expect(builder.getByRole('status')).toContainText('Read history and ratings were not changed')
+    await expect(page.getByLabel('Custom CBL', { exact: true })).toHaveValue(selectedListId)
   })
 
   test('replaces one of two identically named Reading Lists without changing the other', async ({
@@ -640,16 +643,28 @@ test.describe('CBL replacement review', () => {
       builder.getByRole('list', { name: 'Custom CBL ordered issues' }),
     ).not.toContainText(manualTitle)
 
+    const sessionsBeforeUndo = await page.request.get('/api/v2/reading-sessions', { headers })
+    expect(sessionsBeforeUndo.ok(), await sessionsBeforeUndo.text()).toBeTruthy()
+    // SAFETY: the test compares session count before/after undo for read-history parity
+    const sessionsBeforeUndoCount = (((await sessionsBeforeUndo.json()) as { sessions?: unknown[] }).sessions ?? []).length
+
     await builder.getByRole('button', { name: 'Undo last save' }).click()
     await expect(builder.getByRole('status')).toContainText('Read history and ratings were not changed')
     await expect(
       builder.getByRole('list', { name: 'Custom CBL ordered issues' }),
     ).toContainText(manualTitle)
+    await expect(page.getByLabel('Custom CBL', { exact: true })).toHaveValue(String(listId))
 
     const threadAfterUndo = await page.request.get(`/api/v2/threads/${rated.id}`, { headers })
     expect(threadAfterUndo.ok(), await threadAfterUndo.text()).toBeTruthy()
     // SAFETY: the test reads only last_rating from the thread detail
     expect(((await threadAfterUndo.json()) as { last_rating: number | null }).last_rating).toBe(4.5)
+
+    const sessionsAfterUndo = await page.request.get('/api/v2/reading-sessions', { headers })
+    expect(sessionsAfterUndo.ok(), await sessionsAfterUndo.text()).toBeTruthy()
+    // SAFETY: the test compares session count before/after undo for read-history parity
+    const sessionsAfterUndoCount = (((await sessionsAfterUndo.json()) as { sessions?: unknown[] }).sessions ?? []).length
+    expect(sessionsAfterUndoCount).toBe(sessionsBeforeUndoCount)
   })
 
   test('replacement graph impact agrees with Roll blocking after the list is applied', async ({
