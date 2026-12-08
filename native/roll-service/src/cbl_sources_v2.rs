@@ -20,6 +20,7 @@ mod tests;
 use axum::{
     body::Bytes,
     extract::{rejection::PathRejection, Path, Query, State},
+    response::{IntoResponse, Response},
     Json,
 };
 use filter::{
