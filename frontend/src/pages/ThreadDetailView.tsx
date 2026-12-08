@@ -621,9 +621,9 @@ export default function ThreadDetailView() {
         )}
 
         <div className="surface-panel p-3 md:p-4 space-y-2">
-          <span className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
+          <h2 className="text-base font-bold text-[var(--theme-text-primary)]">
             Dependencies
-          </span>
+          </h2>
           {connectedError && (
             <p className="text-xs text-[var(--theme-error)]" role="alert">Unable to load dependencies.</p>
           )}
