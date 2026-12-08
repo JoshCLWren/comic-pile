@@ -33,9 +33,7 @@ use crate::{
     },
     comicvine_resolution::SeriesImportStatusResponse,
     db,
-    thread_issues::{
-        insert_issue_in_natural_order, natural_issue_order, settle_thread_after_issue_insert,
-    },
+    thread_issues::natural_issue_order,
     ApiError, AppState,
 };
 use axum::{
