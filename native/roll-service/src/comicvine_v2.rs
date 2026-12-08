@@ -1908,44 +1908,100 @@ pub async fn import_issue(
         });
     }
 
-    let next_position: i32 = tx
-        .query_one(
-            "SELECT COALESCE(MAX(queue_position), 0) + 1 FROM threads WHERE user_id = $1",
-            &[&user.id()],
-        )
-        .await
-        .map_err(db::query_error)?
-        .get(0);
-    let thread_row = tx
-        .query_one(
-            "INSERT INTO threads \
-                (title, issues_remaining, total_issues, queue_position, status, \
-                 user_id, created_at, is_test, is_blocked) \
-             VALUES ($1, 1, 1, $2, 'active', $3, now(), false, false) \
-             RETURNING id",
-            &[&title, &next_position, &user.id()],
-        )
-        .await
-        .map_err(db::query_error)?;
-    let thread_id: i32 = thread_row.get(0);
-    let issue_row = tx
-        .query_one(
-            "INSERT INTO issues \
-                (thread_id, issue_number, position, status, created_at) \
-             VALUES ($1, $2, 1, 'unread', now()) RETURNING id",
-            // Python `request.issue_number or "1"`: empty is "1" too (#4636390879).
-            &[
-                &thread_id,
-                &request
-                    .issue_number
-                    .as_deref()
-                    .filter(|number| !number.is_empty())
-                    .unwrap_or("1"),
-            ],
-        )
-        .await
-        .map_err(db::query_error)?;
-    let issue_id: i32 = issue_row.get(0);
+    // Join an owned thread confirmed to this volume instead of creating a
+    // near-duplicate second series (#6417). The lookup is the confirmed
+    // `thread_external_series_mappings` read series import performs; more
+    // than one matching thread stays a new-thread import rather than guessing.
+    let joined_thread_id: Option<i32> = match volume_id {
+        Some(volume) => {
+            let matches = confirmed_series_threads(&tx, user.id(), &volume.to_string()).await?;
+            (matches.len() == 1).then(|| matches[0])
+        }
+        None => None,
+    };
+    // Python `request.issue_number or "1"`: empty is "1" too (#4636390879).
+    let number = request
+        .issue_number
+        .as_deref()
+        .filter(|number| !number.is_empty())
+        .unwrap_or("1");
+    let (thread_id, issue_id) = match joined_thread_id {
+        Some(thread_id) => {
+            match insert_issue_in_natural_order(&tx, user.id(), thread_id, number).await? {
+                InsertIssueOutcome::Occupied {
+                    existing_issue_id,
+                    thread_title,
+                } => {
+                    // The joined thread already holds this issue number:
+                    // structured 409, and the transaction writes nothing.
+                    let message = format!(
+                        "Issue number {number} already exists in thread {thread_id} ({thread_title})"
+                    );
+                    return Err(ApiError::StructuredDetail {
+                        status: StatusCode::CONFLICT,
+                        message: message.clone(),
+                        detail: serde_json::json!({
+                            "code": "issue_number_conflict",
+                            "thread_id": thread_id,
+                            "thread_title": thread_title,
+                            "issue_number": number,
+                            "existing_issue_id": existing_issue_id,
+                            "message": message,
+                        }),
+                    });
+                }
+                InsertIssueOutcome::Inserted { issue_id, .. } => {
+                    tx.execute(
+                        "INSERT INTO events (type, timestamp, thread_id) \
+                         VALUES ('issues_created', NOW(), $1)",
+                        &[&thread_id],
+                    )
+                    .await
+                    .map_err(db::query_error)?;
+                    crate::issue_service::refresh_blocked_threads(&tx, user.id()).await?;
+                    (thread_id, issue_id)
+                }
+            }
+        }
+        None => {
+            let next_position: i32 = tx
+                .query_one(
+                    "SELECT COALESCE(MAX(queue_position), 0) + 1 FROM threads WHERE user_id = $1",
+                    &[&user.id()],
+                )
+                .await
+                .map_err(db::query_error)?
+                .get(0);
+            let thread_row = tx
+                .query_one(
+                    "INSERT INTO threads \
+                        (title, issues_remaining, total_issues, queue_position, status, \
+                         user_id, created_at, is_test, is_blocked) \
+                     VALUES ($1, 1, 1, $2, 'active', $3, now(), false, false) \
+                     RETURNING id",
+                    &[&title, &next_position, &user.id()],
+                )
+                .await
+                .map_err(db::query_error)?;
+            let thread_id: i32 = thread_row.get(0);
+            let issue_row = tx
+                .query_one(
+                    "INSERT INTO issues \
+                        (thread_id, issue_number, position, status, created_at) \
+                     VALUES ($1, $2, 1, 'unread', now()) RETURNING id",
+                    &[&thread_id, &number],
+                )
+                .await
+                .map_err(db::query_error)?;
+            let issue_id: i32 = issue_row.get(0);
+            // Record the confirmed volume mapping on the fresh thread so the
+            // next issue of that volume joins it (#6417).
+            if let Some(volume) = volume_id {
+                record_confirmed_series_mapping(&tx, thread_id, volume).await?;
+            }
+            (thread_id, issue_id)
+        }
+    };
     // Hydration for the exact imported issue runs after the commit below.
     let (external_identity_id, expected) =
         link_with_source(&tx, issue_id, request.comicvine_issue_id, "user_confirmed").await?;
