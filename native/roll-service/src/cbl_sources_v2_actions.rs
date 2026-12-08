@@ -1,10 +1,7 @@
 //! AIP-136 custom-method handlers and OpenAPI docs for the canonical
 //! `cblSources` collection (#5714).
 
-use crate::{
-    auth::AuthenticatedUser, issue_identity, issue_identity_cbl_reading_graph_preview,
-    ApiError, AppState,
-};
+use crate::{auth::AuthenticatedUser, ApiError, AppState};
 use axum::{
     body::Bytes,
     extract::{rejection::PathRejection, Path, State},
