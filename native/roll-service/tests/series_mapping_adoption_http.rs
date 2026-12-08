@@ -294,10 +294,7 @@ async fn repeated_adoption_title_maps_to_its_real_comicvine_volume() {
     test_support::clear_test_volume_roster(volume);
 }
 
-/// An unrelated volume against an adoption-titled series loads a reviewable
-/// preview instead of a hard refusal: the verified rows stay visible but none
-/// is pre-selected, so the reader must explicitly select before anything is
-/// committed.
+/// An unrelated volume is reviewable, but no verified row is pre-selected.
 #[tokio::test]
 async fn unrelated_volume_loads_reviewable_rows_for_an_adoption_titled_series() {
     let ctx = setup(ADOPTION_TITLE).await;
