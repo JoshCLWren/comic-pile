@@ -306,10 +306,7 @@ DECLARE
     v_mode character varying(6);
     v_authority_user_id integer;
 BEGIN
-    -- Build per-list keys from canonical comic identities and authored rules.
-    -- Local issue ids differ between readers, so they must not make equivalent
-    -- adopted definitions look distinct. Conversely, source provenance alone
-    -- is not enough: readers may intentionally customize the same source list.
+    -- Build per-list keys and pick authority per key.
     CREATE TEMP TABLE tmp_cbl_list_keys ON COMMIT DROP AS
     WITH entry_fingerprints AS (
         SELECT
@@ -317,50 +314,13 @@ BEGIN
             jsonb_agg(
                 jsonb_build_object(
                     'position', e."position",
-                    'comic', COALESCE(
-                        'identity:' || ei.provider || ':' || ei.entity_type || ':' || ei.external_id,
-                        'issue:' || i.issue_number
-                    ),
+                    'issue_id', e.issue_id,
                     'is_checkpoint', e.is_checkpoint,
-                    'checkpoint_target_issue_identities', COALESCE((
-                        SELECT jsonb_agg(
-                            COALESCE(
-                                'identity:' || target_identity.provider || ':' || target_identity.entity_type || ':' || target_identity.external_id,
-                                'issue:' || target_issue.issue_number
-                            ) ORDER BY target.ordinality
-                        )
-                        FROM jsonb_array_elements_text(e.checkpoint_target_issue_ids::jsonb)
-                            WITH ORDINALITY AS target(issue_id, ordinality)
-                        JOIN public.issues target_issue ON target_issue.id = target.issue_id::integer
-                        LEFT JOIN LATERAL (
-                            SELECT candidate.provider, candidate.entity_type, candidate.external_id
-                            FROM public.issue_external_identity_mappings target_mapping
-                            JOIN public.external_identities candidate
-                              ON candidate.id = target_mapping.external_identity_id
-                            WHERE target_mapping.issue_id = target_issue.id
-                              AND target_mapping.status = 'confirmed'
-                              AND candidate.provider = 'comicvine'
-                              AND candidate.entity_type = 'issue'
-                            ORDER BY target_mapping.id
-                            LIMIT 1
-                        ) target_identity ON TRUE
-                    ), '[]'::jsonb),
+                    'checkpoint_target_issue_ids', e.checkpoint_target_issue_ids::jsonb,
                     'gate', e.gate
                 ) ORDER BY e."position", e.id
             ) AS entries_json
         FROM public.custom_cbl_entries e
-        JOIN public.issues i ON i.id = e.issue_id
-        LEFT JOIN LATERAL (
-            SELECT candidate.provider, candidate.entity_type, candidate.external_id
-            FROM public.issue_external_identity_mappings m
-            JOIN public.external_identities candidate ON candidate.id = m.external_identity_id
-            WHERE m.issue_id = e.issue_id
-              AND m.status = 'confirmed'
-              AND candidate.provider = 'comicvine'
-              AND candidate.entity_type = 'issue'
-            ORDER BY m.id
-            LIMIT 1
-        ) ei ON TRUE
         GROUP BY e.list_id
     )
     SELECT
@@ -373,13 +333,7 @@ BEGIN
         sl.source_revision_sha,
         sl.source_content_hash,
         CASE
-            WHEN sl.cbl_source_list_id IS NOT NULL THEN
-                'source_list:' || sl.cbl_source_list_id::text || ':' || md5(
-                    jsonb_build_object(
-                        'mode', l.mode,
-                        'entries', COALESCE(ef.entries_json, '[]'::jsonb)
-                    )::text
-                )
+            WHEN sl.cbl_source_list_id IS NOT NULL THEN 'source_list:' || sl.cbl_source_list_id::text
             ELSE 'authored:' || md5(
                 jsonb_build_object(
                     'name', l.name,
@@ -424,16 +378,7 @@ BEGIN
             rec.cbl_source_list_id, rec.source_revision_sha, rec.source_content_hash,
             now(), now()
         )
-        ON CONFLICT (definition_key) DO UPDATE SET
-            name = EXCLUDED.name,
-            description = EXCLUDED.description,
-            mode = EXCLUDED.mode,
-            authority_user_id = EXCLUDED.authority_user_id,
-            authority_custom_cbl_list_id = EXCLUDED.authority_custom_cbl_list_id,
-            source_cbl_source_list_id = EXCLUDED.source_cbl_source_list_id,
-            source_revision_sha = EXCLUDED.source_revision_sha,
-            source_content_hash = EXCLUDED.source_content_hash,
-            updated_at = now();
+        ON CONFLICT (definition_key) DO NOTHING;
     END LOOP;
 
     -- Insert entries from authority list for each definition (idempotent).
@@ -486,9 +431,7 @@ BEGIN
     FROM public.global_cbl_definitions d
     WHERE d.source_cbl_source_list_id IS NOT NULL
       AND d.definition_key IN (SELECT definition_key FROM tmp_cbl_key_authority)
-        ON CONFLICT (definition_id, cbl_source_list_id) DO UPDATE SET
-            source_revision_sha = EXCLUDED.source_revision_sha,
-            source_content_hash = EXCLUDED.source_content_hash;
+    ON CONFLICT (definition_id, cbl_source_list_id) DO NOTHING;
 
     -- Insert adoptions for every legacy list (idempotent).
     INSERT INTO public.global_cbl_definition_adoptions (
