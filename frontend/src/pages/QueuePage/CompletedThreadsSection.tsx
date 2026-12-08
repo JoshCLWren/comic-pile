@@ -40,7 +40,7 @@ export default function CompletedThreadsSection<T extends CompletedThread>({
         <section className="space-y-4" aria-labelledby="finished-series-heading">
           <h2
             id="finished-series-heading"
-            className="text-lg md:text-xl font-black uppercase text-[var(--theme-text-primary)]"
+            className="text-lg md:text-xl font-black text-[var(--theme-text-primary)]"
           >
             Finished Series
           </h2>
@@ -69,11 +69,11 @@ export default function CompletedThreadsSection<T extends CompletedThread>({
         <div className="min-w-0">
           <h2
             id="finished-series-heading"
-            className="text-lg md:text-xl font-black uppercase text-[var(--theme-text-primary)]"
+            className="text-lg md:text-xl font-black text-[var(--theme-text-primary)]"
           >
             Finished Series
           </h2>
-          <p className="text-[10px] font-bold text-[var(--theme-text-dim)] uppercase tracking-widest">
+          <p className="text-xs text-[var(--theme-text-dim)]">
             {threads.length} finished series loaded{hasNextPage ? ', more available' : ''}
           </p>
         </div>
