@@ -141,12 +141,12 @@ pub async fn setup() -> Fixture {
            '2026-01-01T00:00:00Z'::timestamptz, '2026-01-01T00:00:00Z'::timestamptz),
           ({OTHER_LIST_ID}, {user_id}, 'Alpha Flight', 'other same name', 'loose',
            '2026-01-01T00:00:00Z'::timestamptz, '2026-01-01T00:00:00Z'::timestamptz);
-        INSERT INTO custom_cbl_list_items
-          (list_id, issue_id, position, is_checkpoint, checkpoint_target_issue_ids, gate, skipped)
+        INSERT INTO custom_cbl_entries
+          (list_id, issue_id, position, is_checkpoint, checkpoint_target_issue_ids, gate, skipped, created_at)
         VALUES
-          ({TARGET_LIST_ID}, {ISSUE_A}, 0, FALSE, '[]'::json, 'none', FALSE),
-          ({TARGET_LIST_ID}, {ISSUE_MANUAL}, 1, FALSE, '[]'::json, 'none', FALSE),
-          ({OTHER_LIST_ID}, {ISSUE_A}, 0, FALSE, '[]'::json, 'none', FALSE);
+          ({TARGET_LIST_ID}, {ISSUE_A}, 0, FALSE, '[]'::json, 'none', FALSE, NOW()),
+          ({TARGET_LIST_ID}, {ISSUE_MANUAL}, 1, FALSE, '[]'::json, 'none', FALSE, NOW()),
+          ({OTHER_LIST_ID}, {ISSUE_A}, 0, FALSE, '[]'::json, 'none', FALSE, NOW());
         "#
     ))
     .await
