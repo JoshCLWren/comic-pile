@@ -87,7 +87,7 @@ function QueueControlsInner({
     <header className="space-y-3 md:space-y-4 px-2">
       <div className="flex flex-wrap justify-between items-start gap-2 md:gap-4">
         <div className="min-w-0">
-          <h1 className="text-2xl md:text-4xl font-black tracking-tighter text-glow mb-1 uppercase">
+          <h1 className="text-2xl font-black leading-tight text-[var(--theme-text-primary)] mb-1">
             Queue
           </h1>
           <p className="text-base font-semibold text-[var(--theme-text-muted)]">
@@ -99,7 +99,7 @@ function QueueControlsInner({
             type="button"
             onClick={onShuffle}
             disabled={shuffleDisabled || shufflePending}
-            className="action-quiet h-9 md:h-12 px-3 md:px-5 rounded-lg text-[10px] md:text-xs font-black uppercase tracking-widest whitespace-nowrap"
+            className="action-quiet h-9 md:h-12 px-3 md:px-5 rounded-xl text-sm font-bold whitespace-nowrap"
           >
             Shuffle
           </button>
@@ -153,9 +153,9 @@ function QueueControlsInner({
               type="button"
               onClick={() => onSortChange(sort)}
               aria-pressed={sortBy === sort}
-              className={`px-2.5 md:px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] ${
+              className={`px-2.5 md:px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] ${
                 sortBy === sort
-                  ? 'bg-[var(--theme-bg-hover)] text-[var(--theme-comic-accent)] border border-[var(--theme-comic-accent)]/40'
+                  ? 'bg-[var(--theme-bg-panel)] text-[var(--theme-comic-accent)] border border-[var(--theme-comic-accent)]/40'
                   : 'action-quiet'
               }`}
             >
@@ -175,9 +175,9 @@ function QueueControlsInner({
               type="button"
               onClick={() => onBrowseFilterChange(filter.value)}
               aria-pressed={browseFilter === filter.value}
-              className={`px-2.5 md:px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] ${
+              className={`px-2.5 md:px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] ${
                 browseFilter === filter.value
-                  ? 'bg-[var(--theme-bg-hover)] text-[var(--theme-comic-accent)] border border-[var(--theme-comic-accent)]/40'
+                  ? 'bg-[var(--theme-bg-panel)] text-[var(--theme-comic-accent)] border border-[var(--theme-comic-accent)]/40'
                   : 'action-quiet'
               }`}
             >
