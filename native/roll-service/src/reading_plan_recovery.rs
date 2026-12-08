@@ -266,9 +266,7 @@ pub async fn relink(
         .filter_map(|row| row.get::<_, Option<i32>>(0))
         .collect();
     if linked.len() > 1 {
-        // Ambiguous authority: the reader made an explicit source decision.
-        // Detach every other authoritative list link so the chosen list becomes
-        // the sole authority. Provenance rows remain (custom_cbl_list_id NULL).
+        // Explicit source decision: detach other authorities; keep provenance.
         tx.execute(
             "UPDATE reading_plan_sources SET custom_cbl_list_id = NULL
              WHERE plan_id=$1 AND custom_cbl_list_id IS NOT NULL AND custom_cbl_list_id <> $2",
@@ -278,26 +276,14 @@ pub async fn relink(
         .map_err(db::query_error)?;
         if linked.contains(&request.list_id) {
             tx.commit().await.map_err(db::query_error)?;
-            return Ok(Json(PlanRelinkResult {
-                plan_id,
-                list_id: request.list_id,
-                status: "relinked".to_string(),
-            }));
+            return Ok(Json(PlanRelinkResult { plan_id, list_id: request.list_id, status: "relinked".to_string() }));
         }
-        // Chosen list was not among the ambiguous authorities; fall through to
-        // link it below.
     } else if linked.len() == 1 {
         if linked.contains(&request.list_id) {
             tx.rollback().await.map_err(db::query_error)?;
-            return Ok(Json(PlanRelinkResult {
-                plan_id,
-                list_id: request.list_id,
-                status: "already_linked".to_string(),
-            }));
+            return Ok(Json(PlanRelinkResult { plan_id, list_id: request.list_id, status: "already_linked".to_string() }));
         }
-        return Err(ApiError::Conflict(
-            "Reading Plan is already linked to another authoritative Reading List".to_string(),
-        ));
+        return Err(ApiError::Conflict("Reading Plan is already linked to another authoritative Reading List".to_string()));
     }
 
     let source_path = format!("custom-cbl:{}", request.list_id);
