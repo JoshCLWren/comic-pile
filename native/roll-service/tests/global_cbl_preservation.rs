@@ -68,7 +68,8 @@ async fn deleting_owner_thread_and_list_keeps_shared_definition() {
     .await
     .unwrap();
 
-    let migration_sql = include_str!("../../migrate/migrations/V13__global_cbl_backfill_identity_keys.sql");
+    let migration_sql =
+        include_str!("../../migrate/migrations/V13__global_cbl_backfill_identity_keys.sql");
     admin.batch_execute(migration_sql).await.unwrap();
 
     // Deleting the owner's own thread must not be blocked. The local issue link

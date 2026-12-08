@@ -44,7 +44,8 @@ async fn run_global_cbl_fixture(
     let conn = state.pool.get().await.unwrap();
     conn.batch_execute(fixture).await?;
     let admin = admin_connection().await;
-    let migration_sql = include_str!("../../migrate/migrations/V13__global_cbl_backfill_identity_keys.sql");
+    let migration_sql =
+        include_str!("../../migrate/migrations/V13__global_cbl_backfill_identity_keys.sql");
     admin.batch_execute(migration_sql).await?;
     Ok(())
 }

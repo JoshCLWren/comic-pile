@@ -28,7 +28,7 @@ BEGIN
     -- Local issue ids differ between readers, so they must not make equivalent
     -- adopted definitions look distinct. Conversely, source provenance alone
     -- is not enough: readers may intentionally customize the same source list.
-    CREATE TEMP TABLE tmp_cbl_list_keys ON COMMIT DROP AS
+    CREATE TEMP TABLE tmp_cbl_list_keys_v13 ON COMMIT DROP AS
     WITH entry_fingerprints AS (
         SELECT
             e.list_id,
@@ -111,7 +111,7 @@ BEGIN
     LEFT JOIN public.custom_cbl_source_links sl ON sl.custom_cbl_list_id = l.id
     LEFT JOIN entry_fingerprints ef ON ef.list_id = l.id;
 
-    CREATE TEMP TABLE tmp_cbl_key_authority ON COMMIT DROP AS
+    CREATE TEMP TABLE tmp_cbl_key_authority_v13 ON COMMIT DROP AS
     SELECT DISTINCT ON (definition_key)
         definition_key,
         list_id AS authority_list_id,
@@ -122,7 +122,7 @@ BEGIN
         cbl_source_list_id,
         source_revision_sha,
         source_content_hash
-    FROM tmp_cbl_list_keys
+    FROM tmp_cbl_list_keys_v13
     ORDER BY
         definition_key,
         CASE WHEN user_id = 1 THEN 0 ELSE 1 END,
@@ -134,7 +134,7 @@ BEGIN
     -- already-applied V12 backfill can be reconciled precisely: only keys the
     -- corrected derivation no longer produces are retired. Definitions whose
     -- legacy list has since been deleted appear in neither set and survive.
-    CREATE TEMP TABLE tmp_v12_definition_keys ON COMMIT DROP AS
+    CREATE TEMP TABLE tmp_v12_definition_keys_v13 ON COMMIT DROP AS
     WITH entry_fingerprints AS (
         SELECT
             e.list_id,
@@ -167,11 +167,11 @@ BEGIN
     LEFT JOIN entry_fingerprints ef ON ef.list_id = l.id;
 
     DELETE FROM public.global_cbl_definitions d
-    WHERE d.definition_key IN (SELECT definition_key FROM tmp_v12_definition_keys)
-      AND d.definition_key NOT IN (SELECT definition_key FROM tmp_cbl_key_authority);
+    WHERE d.definition_key IN (SELECT definition_key FROM tmp_v12_definition_keys_v13)
+      AND d.definition_key NOT IN (SELECT definition_key FROM tmp_cbl_key_authority_v13);
 
     -- Insert definitions (idempotent by definition_key).
-    FOR rec IN SELECT * FROM tmp_cbl_key_authority LOOP
+    FOR rec IN SELECT * FROM tmp_cbl_key_authority_v13 LOOP
         INSERT INTO public.global_cbl_definitions (
             definition_key, name, description, mode,
             authority_user_id, authority_custom_cbl_list_id,
@@ -199,7 +199,7 @@ BEGIN
     FOR rec IN
         SELECT d.id AS definition_id, d.definition_key, d.authority_custom_cbl_list_id
         FROM public.global_cbl_definitions d
-        WHERE d.definition_key IN (SELECT definition_key FROM tmp_cbl_key_authority)
+        WHERE d.definition_key IN (SELECT definition_key FROM tmp_cbl_key_authority_v13)
     LOOP
         INSERT INTO public.global_cbl_definition_entries (
             definition_id, "position", issue_id, external_issue_identity_id,
@@ -244,7 +244,7 @@ BEGIN
         now()
     FROM public.global_cbl_definitions d
     WHERE d.source_cbl_source_list_id IS NOT NULL
-      AND d.definition_key IN (SELECT definition_key FROM tmp_cbl_key_authority)
+      AND d.definition_key IN (SELECT definition_key FROM tmp_cbl_key_authority_v13)
         ON CONFLICT (definition_id, cbl_source_list_id) DO UPDATE SET
             source_revision_sha = EXCLUDED.source_revision_sha,
             source_content_hash = EXCLUDED.source_content_hash;
@@ -258,7 +258,7 @@ BEGIN
         k.user_id,
         k.list_id,
         now()
-    FROM tmp_cbl_list_keys k
+    FROM tmp_cbl_list_keys_v13 k
     JOIN public.global_cbl_definitions d ON d.definition_key = k.definition_key
     ON CONFLICT (custom_cbl_list_id) DO NOTHING;
 
@@ -272,8 +272,8 @@ BEGIN
         a.authority_list_id,
         'equivalent_definition_key_preferred_user_1',
         now()
-    FROM tmp_cbl_list_keys k
-    JOIN tmp_cbl_key_authority a ON a.definition_key = k.definition_key
+    FROM tmp_cbl_list_keys_v13 k
+    JOIN tmp_cbl_key_authority_v13 a ON a.definition_key = k.definition_key
     JOIN public.global_cbl_definitions d ON d.definition_key = k.definition_key
     WHERE k.list_id <> a.authority_list_id
     ON CONFLICT (definition_id, losing_custom_cbl_list_id) DO NOTHING;
@@ -310,7 +310,7 @@ BEGIN
             ), '[]'::jsonb)
         ),
         now()
-    FROM tmp_cbl_list_keys k
+    FROM tmp_cbl_list_keys_v13 k
     ON CONFLICT (custom_cbl_list_id) DO NOTHING;
 
     -- Durable unresolved references: source entries that have no external issue
@@ -340,7 +340,7 @@ BEGIN
             'reason', 'missing_external_issue_identity'
         ),
         now()
-    FROM tmp_cbl_key_authority a
+    FROM tmp_cbl_key_authority_v13 a
     JOIN public.global_cbl_definitions d ON d.definition_key = a.definition_key
     JOIN public.cbl_source_entries se ON se.list_id = a.cbl_source_list_id
     WHERE a.cbl_source_list_id IS NOT NULL

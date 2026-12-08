@@ -159,7 +159,8 @@ async fn global_cbl_definition_schema_exists_and_backfill_is_idempotent() {
 
     // Re-run the backfill SQL as admin: the canonical fixture already applied V13, so
     // this exercises the idempotent backfill a second time.
-    let migration_sql = include_str!("../../migrate/migrations/V13__global_cbl_backfill_identity_keys.sql");
+    let migration_sql =
+        include_str!("../../migrate/migrations/V13__global_cbl_backfill_identity_keys.sql");
     admin.batch_execute(migration_sql).await.unwrap();
 
     let def_count: i64 = conn
@@ -435,7 +436,8 @@ async fn backfill_authority_falls_back_deterministically_without_user_1() {
     .await
     .unwrap();
 
-    let migration_sql = include_str!("../../migrate/migrations/V13__global_cbl_backfill_identity_keys.sql");
+    let migration_sql =
+        include_str!("../../migrate/migrations/V13__global_cbl_backfill_identity_keys.sql");
     admin.batch_execute(migration_sql).await.unwrap();
 
     let defs: i64 = conn
