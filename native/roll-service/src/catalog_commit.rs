@@ -1492,9 +1492,12 @@ async fn build_queue_bootstrap_plan_db(
         classified.clear();
     }
     if !titles_match {
-        classified.iter_mut().filter_map(Value::as_object_mut).for_each(|row| {
-            row.insert("default_selected".to_owned(), Value::Bool(false));
-        });
+        classified
+            .iter_mut()
+            .filter_map(Value::as_object_mut)
+            .for_each(|row| {
+                row.insert("default_selected".to_owned(), Value::Bool(false));
+            });
     }
     let issue_numbers: Vec<String> = classified
         .iter()

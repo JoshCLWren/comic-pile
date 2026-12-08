@@ -318,7 +318,10 @@ async fn unrelated_volume_loads_reviewable_rows_for_an_adoption_titled_series() 
     assert_eq!(body["rows"].as_array().map(Vec::len), Some(4), "{body}");
     assert_eq!(body["counts"]["safe_exact_match"], json!(4), "{body}");
     let rows = body["rows"].as_array().unwrap();
-    assert!(rows.iter().all(|row| row["default_selected"] == false), "{body}");
+    assert!(
+        rows.iter().all(|row| row["default_selected"] == false),
+        "{body}"
+    );
     assert_no_mapping_writes(&ctx).await;
     test_support::clear_test_volume_roster(volume);
 }

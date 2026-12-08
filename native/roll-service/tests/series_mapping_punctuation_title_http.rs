@@ -254,12 +254,20 @@ fn confirmed_ids(body: &Value) -> Vec<i32> {
 }
 
 async fn confirmed_count(state: &Arc<AppState>, thread_id: i32) -> i64 {
-    state.pool.get().await.unwrap().query_one(
-        "SELECT count(*) FROM issues i
+    state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one(
+            "SELECT count(*) FROM issues i
          JOIN issue_external_identity_mappings m ON m.issue_id = i.id AND m.status = 'confirmed'
          WHERE i.thread_id = $1",
-        &[&thread_id],
-    ).await.unwrap().get(0)
+            &[&thread_id],
+        )
+        .await
+        .unwrap()
+        .get(0)
 }
 
 /// Verify the committed identities, covers, selected series and unchanged local state.
@@ -267,39 +275,69 @@ async fn assert_committed_roster(ctx: &Ctx, volume: &str, title: &str, numbers: 
     let connection = ctx.state.pool.get().await.unwrap();
     let actual_title: String = connection
         .query_one("SELECT title FROM threads WHERE id = $1", &[&ctx.thread_id])
-        .await.unwrap().get(0);
-    assert_eq!(actual_title, title, "the reader's thread title is never rewritten");
-    let rows = connection.query(
-        "SELECT i.issue_number, e.external_id, e.metadata_json->'image'->>'medium_url'
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        actual_title, title,
+        "the reader's thread title is never rewritten"
+    );
+    let rows = connection
+        .query(
+            "SELECT i.issue_number, e.external_id, e.metadata_json->'image'->>'medium_url'
          FROM issues i
          JOIN issue_external_identity_mappings m ON m.issue_id = i.id AND m.status = 'confirmed'
          JOIN external_identities e ON e.id = m.external_identity_id
          WHERE i.thread_id = $1 ORDER BY i.position",
-        &[&ctx.thread_id],
-    ).await.unwrap();
-    let actual: Vec<(String, String, String)> = rows.iter()
-        .map(|row| (row.get(0), row.get(1), row.get(2))).collect();
-    let expected: Vec<(String, String, String)> = numbers.iter().map(|number| (
-        (*number).to_owned(),
-        format!("{volume}-issue-{number}"),
-        format!("https://comicvine.example/{volume}/{number}.jpg"),
-    )).collect();
-    assert_eq!(actual, expected, "provider IDs and covers persist for every approved row");
-    let series_link: bool = connection.query_one(
-        "SELECT EXISTS (
+            &[&ctx.thread_id],
+        )
+        .await
+        .unwrap();
+    let actual: Vec<(String, String, String)> = rows
+        .iter()
+        .map(|row| (row.get(0), row.get(1), row.get(2)))
+        .collect();
+    let expected: Vec<(String, String, String)> = numbers
+        .iter()
+        .map(|number| {
+            (
+                (*number).to_owned(),
+                format!("{volume}-issue-{number}"),
+                format!("https://comicvine.example/{volume}/{number}.jpg"),
+            )
+        })
+        .collect();
+    assert_eq!(
+        actual, expected,
+        "provider IDs and covers persist for every approved row"
+    );
+    let series_link: bool = connection
+        .query_one(
+            "SELECT EXISTS (
              SELECT 1 FROM thread_external_series_mappings tsm
              JOIN external_identities e ON e.id = tsm.external_identity_id
              WHERE tsm.thread_id = $1 AND tsm.status = 'confirmed'
                AND e.entity_type = 'series' AND e.external_id = $2
          )",
-        &[&ctx.thread_id, &volume],
-    ).await.unwrap().get(0);
+            &[&ctx.thread_id, &volume],
+        )
+        .await
+        .unwrap()
+        .get(0);
     assert!(series_link, "the selected series identity is saved");
-    let unread: i64 = connection.query_one(
-        "SELECT count(*) FROM issues WHERE thread_id = $1 AND status = 'unread'",
-        &[&ctx.thread_id],
-    ).await.unwrap().get(0);
-    assert_eq!(unread, numbers.len() as i64, "reading state and order stay untouched");
+    let unread: i64 = connection
+        .query_one(
+            "SELECT count(*) FROM issues WHERE thread_id = $1 AND status = 'unread'",
+            &[&ctx.thread_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        unread,
+        numbers.len() as i64,
+        "reading state and order stay untouched"
+    );
 }
 
 #[tokio::test]
@@ -377,7 +415,11 @@ async fn deliberate_alias_does_not_silently_confirm_but_explicit_selection_commi
         .map(|row| row["row_id"].as_str().expect("row id").to_owned())
         .collect();
     assert_eq!(approved.len(), 3, "{body}");
-    assert_eq!(confirmed_count(&ctx.state, ctx.thread_id).await, 0, "preview must not confirm");
+    assert_eq!(
+        confirmed_count(&ctx.state, ctx.thread_id).await,
+        0,
+        "preview must not confirm"
+    );
 
     let (status, committed) =
         commit(&ctx, &preview_token, "explicit-alias-selection", approved).await;
@@ -395,7 +437,8 @@ async fn deliberate_alias_does_not_silently_confirm_but_explicit_selection_commi
 async fn same_numbered_issues_in_distinct_volumes_never_auto_merge() {
     let ctx = setup("batman-2011", "Batman (2011)", &["1", "2"]).await;
     let other_thread_id = seed_thread(&ctx.state, ctx.user_id, "Batman (1940)", &["1", "2"])
-        .await.0;
+        .await
+        .0;
     let volume = "4050-6344-batman-2011";
     test_support::install_test_volume_roster(
         volume,
@@ -406,10 +449,17 @@ async fn same_numbered_issues_in_distinct_volumes_never_auto_merge() {
     let (status, body) = preview(&ctx, volume).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["scope"]["status"], "available", "{body}");
-    assert_eq!(body["scope"]["basis"], "queue_thread_bootstrap_exact_match", "{body}");
+    assert_eq!(
+        body["scope"]["basis"], "queue_thread_bootstrap_exact_match",
+        "{body}"
+    );
     let rows = body["rows"].as_array().expect("rows");
     assert_eq!(rows.len(), 2, "{body}");
-    assert!(rows.iter().all(|row| row["thread_id"] == json!(ctx.thread_id)), "{body}");
+    assert!(
+        rows.iter()
+            .all(|row| row["thread_id"] == json!(ctx.thread_id)),
+        "{body}"
+    );
     assert_eq!(body["counts"]["safe_exact_match"], json!(2), "{body}");
     let preview_token = body["preview_token"].as_str().expect("token").to_string();
     let approved = default_selected_row_ids(&body);
@@ -421,11 +471,20 @@ async fn same_numbered_issues_in_distinct_volumes_never_auto_merge() {
     expected.sort_unstable();
     assert_eq!(confirmed_ids(&committed), expected, "{committed}");
     assert_committed_roster(&ctx, volume, "Batman (2011)", &["1", "2"]).await;
-    assert_eq!(confirmed_count(&ctx.state, other_thread_id).await, 0, "other volume untouched");
+    assert_eq!(
+        confirmed_count(&ctx.state, other_thread_id).await,
+        0,
+        "other volume untouched"
+    );
     let connection = ctx.state.pool.get().await.unwrap();
     let other_title: String = connection
-        .query_one("SELECT title FROM threads WHERE id = $1", &[&other_thread_id])
-        .await.unwrap().get(0);
+        .query_one(
+            "SELECT title FROM threads WHERE id = $1",
+            &[&other_thread_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
     assert_eq!(other_title, "Batman (1940)");
     test_support::clear_test_volume_roster(volume);
 }
