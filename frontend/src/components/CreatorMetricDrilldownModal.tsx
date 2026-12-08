@@ -176,7 +176,7 @@ export function CreatorMetricDrilldownModal({
                     : 'bg-[var(--theme-bg-panel)] text-[var(--theme-text-primary)] border border-[var(--theme-border)]'
                 }`}
               >
-                {rating}★ ({count})
+                {rating}/5 ({count})
               </button>
             ))}
           </div>
