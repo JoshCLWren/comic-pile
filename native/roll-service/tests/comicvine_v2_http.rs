@@ -3107,6 +3107,8 @@ async fn import_issue_no_matching_thread_creates_new() {
     assert_eq!(status, StatusCode::CREATED, "{second:?}");
     assert_eq!(second["thread_id"], new_thread);
 }
+
+/// Import issue with comicvine_volume_id where multiple threads match creates new thread.
 #[tokio::test]
 async fn import_issue_multiple_matching_threads_creates_new() {
     let (state, token, csrf, user_id, _guard) = setup_user("cvv2-join-multi").await;
