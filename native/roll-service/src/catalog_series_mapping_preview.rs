@@ -132,7 +132,7 @@ fn issue_preview_token(
     // row-level map lets the commit revalidate only the approved rows, so an
     // unrelated roster or classification change cannot invalidate an approval.
     let row_identities = catalog_commit::approval_validation::preview_row_identities(
-        plan.get("rows").and_then(Value::as_array).unwrap_or(&Vec::new()),
+        plan.get("rows").and_then(Value::as_array).unwrap_or_default(),
     );
     let payload = serde_json::json!({
         "user_id": user_id,
