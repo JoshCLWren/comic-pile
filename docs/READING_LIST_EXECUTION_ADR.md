@@ -153,3 +153,39 @@ The original text above is preserved as history. Amendments, with citations:
 - **Not verified here:** custom CBL authoring and dependency-group behavior were not re-audited in this pass; no amendment is claimed for them.
 
 The user-facing contract for these flows lives in [docs/manual-qa/](manual-qa/README.md).
+
+### Global CBL definitions and reader participation (#6288)
+
+The shared definition layer (#6287/#6289) keeps one canonical authored
+definition per logical CBL in `global_cbl_definitions`; a reader's
+participation is their own `custom_cbl_lists` row linked by a
+`global_cbl_definition_adoptions` row. The execution decision record
+classifies fields exactly once:
+
+- **Authored (definition-owned, propagated on trusted edit):** name,
+  description, mode, entry position, canonical comic references
+  (`external_issue_identity_id` / authority `issue_id`), checkpoints and
+  their targets, gates, and source links.
+- **Personal (participation-owned, never propagated over):** list-local
+  `skipped` entries, overlap decisions, read state, ratings, queue
+  position, exclusions, and personal progress.
+
+Adoption maps ordered definition entries to the adopter's own issues via
+confirmed external-identity mappings (falling back to an issue the adopter
+owns); entries that resolve to neither are recorded as durable
+reader-specific pending references in
+`global_cbl_definition_unresolved_references` with
+`evidence_json.scope = 'adopter_participation'`, never dropped and never
+silently marked read. Adoption creates only the caller's participation: it
+never marks issues read or unread, changes ratings, resets a queue, or
+edits another reader's graph. Removing an adoption deletes only that
+reader's participation list (cascading its entries, decisions, and pending
+references); the definition and other readers are unchanged.
+
+Definition edits require the definition authority and an
+`expected_revision` matching the revision last read (stale reads fail
+with 409; non-authorities fail with 403). The edit transaction locks the
+definition first, then affected readers in deterministic user order,
+rewrites each participation's authored projection, and preserves every
+adopter's personal skipped entries and overlap decisions. A propagation
+that would cycle any adopter's graph aborts the whole edit.

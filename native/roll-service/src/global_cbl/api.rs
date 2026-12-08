@@ -220,9 +220,7 @@ fn summary_dto(record: &DefinitionSummaryRecord, user_id: i32) -> GlobalCblDefin
     }
 }
 
-fn unresolved_dto(
-    record: &domain::UnresolvedReferenceRecord,
-) -> GlobalCblUnresolvedReference {
+fn unresolved_dto(record: &domain::UnresolvedReferenceRecord) -> GlobalCblUnresolvedReference {
     GlobalCblUnresolvedReference {
         id: record.id,
         definition_id: record.definition_id,

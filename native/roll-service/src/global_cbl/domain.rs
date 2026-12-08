@@ -222,10 +222,8 @@ fn entries_from_rows(rows: &[Row]) -> Vec<DefinitionEntryRecord> {
             issue_id: row.get(2),
             external_issue_identity_id: row.get(3),
             is_checkpoint: row.get(4),
-            checkpoint_target_issue_ids: serde_json::from_str::<Vec<i32>>(
-                &row.get::<_, String>(5),
-            )
-            .unwrap_or_default(),
+            checkpoint_target_issue_ids: serde_json::from_str::<Vec<i32>>(&row.get::<_, String>(5))
+                .unwrap_or_default(),
             gate: row.get(6),
         })
         .collect()
@@ -453,10 +451,7 @@ async fn validate_entry_references(
             ));
         }
     }
-    let issue_ids: Vec<i32> = entries
-        .iter()
-        .filter_map(|entry| entry.issue_id)
-        .collect();
+    let issue_ids: Vec<i32> = entries.iter().filter_map(|entry| entry.issue_id).collect();
     if !issue_ids.is_empty() {
         let found = tx
             .query_one(
@@ -502,7 +497,10 @@ async fn replace_definition_entries(
     let checkpoints: Vec<bool> = entries.iter().map(|entry| entry.is_checkpoint).collect();
     let targets: Vec<String> = entries
         .iter()
-        .map(|entry| serde_json::to_string(&entry.checkpoint_target_issue_ids).unwrap_or_else(|_| "[]".to_string()))
+        .map(|entry| {
+            serde_json::to_string(&entry.checkpoint_target_issue_ids)
+                .unwrap_or_else(|_| "[]".to_string())
+        })
         .collect();
     let gates: Vec<String> = entries.iter().map(|entry| entry.gate.clone()).collect();
     tx.execute(
@@ -543,10 +541,7 @@ pub(crate) async fn edit_definition(
     mode: Option<String>,
     entries: Option<Vec<AuthoredEntryWrite>>,
 ) -> Result<EditOutcome, ApiError> {
-    let new_name = name
-        .as_deref()
-        .map(validate_name)
-        .transpose()?;
+    let new_name = name.as_deref().map(validate_name).transpose()?;
     let new_mode = mode.as_deref().map(validate_mode).transpose()?;
     if let Some(some_entries) = entries.as_deref() {
         validate_entry_writes(some_entries)?;

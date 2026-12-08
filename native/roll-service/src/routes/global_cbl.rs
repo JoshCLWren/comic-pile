@@ -34,10 +34,7 @@ where
     T: 'static,
 {
     router
-        .route(
-            "/api/v2/globalCblDefinitions",
-            get(native_dispatch.clone()),
-        )
+        .route("/api/v2/globalCblDefinitions", get(native_dispatch.clone()))
         .route(
             "/api/v2/globalCblDefinitions/{definition_id}",
             get(native_dispatch.clone()).patch(native_dispatch.clone()),
@@ -71,10 +68,7 @@ mod tests {
             ("GET", "/api/v2/globalCblDefinitions/7"),
             ("PATCH", "/api/v2/globalCblDefinitions/7"),
             ("POST", "/api/v2/globalCblDefinitions/7/adoptions"),
-            (
-                "DELETE",
-                "/api/v2/globalCblDefinitions/7/adoptions/11",
-            ),
+            ("DELETE", "/api/v2/globalCblDefinitions/7/adoptions/11"),
         ] {
             let response = router
                 .clone()

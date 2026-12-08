@@ -262,9 +262,7 @@ pub(crate) async fn rebuild_participation(
         issue_ids.push(issue_id);
         positions.push(entry.position);
         checkpoints.push(entry.is_checkpoint);
-        targets.push(
-            serde_json::to_string(&entry_targets).unwrap_or_else(|_| "[]".to_string()),
-        );
+        targets.push(serde_json::to_string(&entry_targets).unwrap_or_else(|_| "[]".to_string()));
         gates.push(entry.gate);
         skipped_flags.push(preserved_skipped.get(&issue_id).copied().unwrap_or(false));
     }
@@ -460,12 +458,9 @@ pub(crate) async fn adopt_definition(
     .map_err(db::query_error)
     .ok();
 
-    let snapshot = crate::global_cbl::domain::load_snapshot_for_participation(
-        &tx,
-        definition_id,
-    )
-    .await?
-    .ok_or_else(not_found)?;
+    let snapshot = crate::global_cbl::domain::load_snapshot_for_participation(&tx, definition_id)
+        .await?
+        .ok_or_else(not_found)?;
     rebuild_participation(&tx, user.id(), list_id, &snapshot).await?;
     graph_preflight(&tx, user).await?;
     let participation = load_participation_in_tx(&tx, user.id(), list_id).await?;
