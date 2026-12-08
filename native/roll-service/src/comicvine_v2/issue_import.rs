@@ -29,12 +29,46 @@ use axum::{
     Json,
 };
 use serde::{Deserialize, Serialize};
-use std::{
-    collections::HashMap,
-    sync::Arc,
-    time::Instant,
-};
+use std::{collections::HashMap, sync::Arc, time::Instant};
 use tokio_postgres::Transaction;
+/// Python `ImportIssueRequest`: `title` 1-200 characters (stored stripped),
+/// `comicvine_issue_id > 0`, `issue_number` at most 50 characters, and the
+/// optional reading-order ids `> 0`.
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+pub struct ImportIssueRequest {
+    pub title: String,
+    #[serde(deserialize_with = "de_lax_i32")]
+    pub comicvine_issue_id: i32,
+    #[serde(default)]
+    pub issue_number: Option<String>,
+    /// ComicVine series reference (`4050-<id>` or a bare id). When it names
+    /// exactly one owned thread's confirmed series mapping, the issue joins
+    /// that thread instead of creating a duplicate series.
+    #[serde(default, deserialize_with = "de_opt_volume_id")]
+    pub comicvine_volume_id: Option<i32>,
+    #[serde(default, deserialize_with = "de_lax_opt_i32")]
+    pub reading_order_id: Option<i32>,
+    #[serde(default, deserialize_with = "de_lax_opt_i32")]
+    pub anchor_before_thread_id: Option<i32>,
+    #[serde(default, deserialize_with = "de_lax_opt_i32")]
+    pub anchor_after_thread_id: Option<i32>,
+}
+
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct ImportIssueResponse {
+    pub thread_id: i32,
+    pub issue_id: i32,
+    pub external_identity_id: i32,
+    pub reading_order_id: Option<i32>,
+    pub position: Option<i32>,
+    pub total_items: Option<i32>,
+    /// Truthful result of the synchronous metadata hydration attempted for the
+    /// exact imported issue after it commits (#5840). Omitted when no attempt was
+    /// made, which keeps the response contract unchanged for callers without it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub metadata_hydration: Option<MetadataHydration>,
+}
+
 /// Normalize an optional ComicVine series reference to the bare volume id:
 /// `"4050-<id>"`, a bare numeric string and a JSON integer are equivalent.
 fn de_opt_volume_id<'de, D>(deserializer: D) -> Result<Option<i32>, D::Error>
@@ -60,7 +94,6 @@ where
     .ok_or_else(|| serde::de::Error::custom("invalid comicvine_volume_id"))?;
     Ok(Some(parsed))
 }
-
 
 /// `POST /api/v2/comicvine/issues:import` (Python `import_comicvine_issue`).
 pub async fn import_issue(
@@ -361,43 +394,3 @@ async fn record_series_mapping(
     .map_err(db::query_error)?;
     Ok(())
 }
-
-
-/// Python `ImportIssueRequest`: `title` 1-200 characters (stored stripped),
-/// `comicvine_issue_id > 0`, `issue_number` at most 50 characters, and the
-/// optional reading-order ids `> 0`.
-#[derive(Debug, Deserialize, utoipa::ToSchema)]
-pub struct ImportIssueRequest {
-    pub title: String,
-    #[serde(deserialize_with = "de_lax_i32")]
-    pub comicvine_issue_id: i32,
-    #[serde(default)]
-    pub issue_number: Option<String>,
-    /// ComicVine series reference (`4050-<id>` or a bare id). When it names
-    /// exactly one owned thread's confirmed series mapping, the issue joins
-    /// that thread instead of creating a duplicate series.
-    #[serde(default, deserialize_with = "de_opt_volume_id")]
-    pub comicvine_volume_id: Option<i32>,
-    #[serde(default, deserialize_with = "de_lax_opt_i32")]
-    pub reading_order_id: Option<i32>,
-    #[serde(default, deserialize_with = "de_lax_opt_i32")]
-    pub anchor_before_thread_id: Option<i32>,
-    #[serde(default, deserialize_with = "de_lax_opt_i32")]
-    pub anchor_after_thread_id: Option<i32>,
-}
-
-#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
-pub struct ImportIssueResponse {
-    pub thread_id: i32,
-    pub issue_id: i32,
-    pub external_identity_id: i32,
-    pub reading_order_id: Option<i32>,
-    pub position: Option<i32>,
-    pub total_items: Option<i32>,
-    /// Truthful result of the synchronous metadata hydration attempted for the
-    /// exact imported issue after it commits (#5840). Omitted when no attempt was
-    /// made, which keeps the response contract unchanged for callers without it.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub metadata_hydration: Option<MetadataHydration>,
-}
-
