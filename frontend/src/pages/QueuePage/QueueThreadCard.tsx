@@ -1,5 +1,5 @@
 import { EligibilityExplanation } from '../../components/EligibilityExplanation'
-import { LockClosedIcon } from '@heroicons/react/24/outline'
+import { Bars3Icon, LockClosedIcon } from '@heroicons/react/24/outline'
 import { ReadingBoundaryExplanation } from '../../components/ReadingBoundaryExplanation'
 import { RecoveryActionLinks } from '../../components/RecoveryActionLinks'
 import type { RecoveryLink } from '../../utils/recoveryActions'
@@ -39,7 +39,6 @@ interface QueueThreadCardProps {
   crossoverGroupsLoading: boolean
   crossoverGroupsError: boolean
   isDragOver: boolean
-  snoozeIcon: string
   snoozeLabel: string
   snoozeDisabled: boolean
   onCardClick: () => void
@@ -106,7 +105,6 @@ export default function QueueThreadCard({
   crossoverGroupsLoading,
   crossoverGroupsError,
   isDragOver,
-  snoozeIcon,
   snoozeLabel,
   snoozeDisabled,
   onCardClick,
@@ -232,7 +230,7 @@ export default function QueueThreadCard({
               onDragEnd={onDragEnd}
               aria-label="Drag to reorder"
             >
-              ⠿
+              <Bars3Icon className="h-5 w-5" aria-hidden="true" />
             </button>
           </Tooltip>
         )}
@@ -412,7 +410,6 @@ export default function QueueThreadCard({
               onDelete={() => onDelete()}
               onRemoveFromQueue={onRemoveFromQueue}
               positionActionsAvailable={positionActionsAvailable}
-              snoozeIcon={snoozeIcon}
               snoozeLabel={snoozeLabel}
               snoozeDisabled={snoozeDisabled}
               onSnooze={onSnooze}

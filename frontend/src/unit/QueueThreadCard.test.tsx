@@ -333,7 +333,6 @@ describe('QueueThreadCard', () => {
       isBlocked: true,
       snoozeDisabled: true,
       snoozeLabel: 'Snooze',
-      snoozeIcon: '😴',
       blockingDependencies: [
         { thread_id: 42, thread_title: 'Prequel Thread', issue_number: '3', label: 'Needs Prequel Thread: #3' },
       ],
@@ -359,7 +358,6 @@ describe('QueueThreadCard', () => {
       isBlocked: true,
       snoozeDisabled: false,
       snoozeLabel: 'Snooze',
-      snoozeIcon: '😴',
       blockingDependencies: [
         { thread_id: 42, thread_title: 'Prequel Thread', issue_number: '3', label: 'Needs Prequel Thread: #3' },
       ],
@@ -376,7 +374,6 @@ describe('QueueThreadCard', () => {
       isBlocked: false,
       snoozeDisabled: false,
       snoozeLabel: 'Snooze',
-      snoozeIcon: '😴',
     })
 
     expect(screen.queryByTestId('queue-thread-blocked-detail')).not.toBeInTheDocument()
