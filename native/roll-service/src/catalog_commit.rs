@@ -6,7 +6,7 @@
 pub(crate) mod approval_validation;
 mod approved_row_guard;
 mod issue_label;
-mod volume_identity;
+pub(crate) mod volume_identity;
 
 use crate::comicvine_matching::NormalizedIssueLabel;
 use crate::{auth::AuthenticatedUser, db, ApiError, AppState};

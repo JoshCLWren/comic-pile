@@ -263,6 +263,8 @@ pub struct ImportIssueRequest {
     #[serde(default)]
     pub issue_number: Option<String>,
     #[serde(default, deserialize_with = "de_lax_opt_i32")]
+    pub comicvine_volume_id: Option<i32>,
+    #[serde(default, deserialize_with = "de_lax_opt_i32")]
     pub reading_order_id: Option<i32>,
     #[serde(default, deserialize_with = "de_lax_opt_i32")]
     pub anchor_before_thread_id: Option<i32>,
@@ -1748,6 +1750,9 @@ pub async fn import_issue(
     if request.comicvine_issue_id <= 0 {
         return Err(unprocessable("Invalid comicvine_issue_id"));
     }
+    if request.comicvine_volume_id.is_some_and(|id| id <= 0) {
+        return Err(unprocessable("Invalid comicvine_volume_id"));
+    }
     if request
         .issue_number
         .as_deref()
@@ -1773,40 +1778,25 @@ pub async fn import_issue(
     // Lock order: queue advisory lock first, then thread/issue row locks; it
     // also serializes the duplicate check and queue-position assignment.
     crate::queue::lock_queue(&tx, user.id()).await?;
-    let external_id = request.comicvine_issue_id.to_string();
     if let Some(order_id) = request.reading_order_id {
         owned_reading_order(&tx, user.id(), order_id).await?;
     }
-    let duplicate: Option<i32> = tx
-        .query_opt(
-            "SELECT i.id FROM external_identities e \
-             JOIN issue_external_identity_mappings m ON m.external_identity_id = e.id \
-             JOIN issues i ON i.id = m.issue_id \
-             JOIN threads t ON t.id = i.thread_id \
-             WHERE e.provider = 'comicvine' AND e.entity_type = 'issue' \
-               AND e.external_id = $1 AND m.status = 'confirmed' AND t.user_id = $2 \
-             ORDER BY (i.status = 'read') DESC, i.read_at ASC NULLS LAST, i.id \
-             LIMIT 1",
-            &[&external_id, &user.id()],
-        )
-        .await
-        .map_err(db::query_error)?
-        .map(|row| row.get(0));
-    if let Some(existing_issue_id) = duplicate {
-        let message = format!(
-            "ComicVine issue {} already exists as issue {}",
-            request.comicvine_issue_id, existing_issue_id
-        );
-        return Err(ApiError::StructuredDetail {
-            status: StatusCode::CONFLICT,
-            message: message.clone(),
-            detail: serde_json::json!({
-                "code": "duplicate_physical_issue",
-                "comicvine_issue_id": request.comicvine_issue_id,
-                "existing_issue_id": existing_issue_id,
-                "message": message,
-            }),
-        });
+    let issue_number = request
+        .issue_number
+        .as_deref()
+        .filter(|number| !number.is_empty())
+        .unwrap_or("1");
+    if let Some(conflict) = crate::comicvine_import_conflict::find_import_conflict(
+        &tx,
+        user.id(),
+        request.comicvine_issue_id,
+        title,
+        request.comicvine_volume_id,
+        issue_number,
+    )
+    .await?
+    {
+        return Err(conflict);
     }
 
     let next_position: i32 = tx
@@ -1835,14 +1825,7 @@ pub async fn import_issue(
                 (thread_id, issue_number, position, status, created_at) \
              VALUES ($1, $2, 1, 'unread', now()) RETURNING id",
             // Python `request.issue_number or "1"`: empty is "1" too (#4636390879).
-            &[
-                &thread_id,
-                &request
-                    .issue_number
-                    .as_deref()
-                    .filter(|number| !number.is_empty())
-                    .unwrap_or("1"),
-            ],
+            &[&thread_id, &issue_number],
         )
         .await
         .map_err(db::query_error)?;
