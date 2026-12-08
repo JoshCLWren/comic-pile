@@ -12,27 +12,40 @@ function renderLanding() {
   )
 }
 
-describe('LandingPage product voice (issue #2928)', () => {
+describe('LandingPage product voice (issues #2928, #6400)', () => {
   beforeEach(() => {
     localStorage.clear()
   })
 
-  it('leads with the roll/queue concept instead of a generic headline', () => {
+  it('leads with one verb-led H1 under the sanctioned brand eyebrow', () => {
     renderLanding()
-    expect(
-      screen.getByRole('heading', {
-        level: 1,
-        name: /dice-driven reading queue/i,
-      }),
-    ).toBeInTheDocument()
+    const h1s = screen.getAllByRole('heading', { level: 1 })
+    expect(h1s).toHaveLength(1)
+    expect(h1s[0]).toHaveTextContent('Let the dice pick your next read.')
+    expect(screen.getByText('Comic Pile · Roll to read. Rotate your stack.')).toBeInTheDocument()
   })
 
-  it('explains the roll mechanic as a numbered queue-then-roll-then-rate flow', () => {
+  it('drops the decorative hero eyebrow, the redundant tagline and the second CTA panel', () => {
+    renderLanding()
+    expect(screen.queryByText('Cover-first reading')).not.toBeInTheDocument()
+    expect(screen.queryByText('Let the dice decide what comes next.')).not.toBeInTheDocument()
+    expect(screen.queryByText('Start your stack')).not.toBeInTheDocument()
+  })
+
+  it('explains the roll mechanic as one ordered list of three steps', () => {
     renderLanding()
     const howItWorks = screen.getByRole('region', { name: 'How the roll works' })
-    expect(within(howItWorks).getByRole('heading', { name: /1\. Build your queue/ })).toBeInTheDocument()
-    expect(within(howItWorks).getByRole('heading', { name: /2\. Roll for your next read/ })).toBeInTheDocument()
-    expect(within(howItWorks).getByRole('heading', { name: /3\. Read, rate, repeat/ })).toBeInTheDocument()
+    const list = within(howItWorks).getByRole('list')
+    expect(list.tagName).toBe('OL')
+    const steps = within(list).getAllByRole('listitem')
+    expect(steps).toHaveLength(3)
+    expect(within(list).getByRole('heading', { name: 'Build your queue' })).toBeInTheDocument()
+    expect(
+      within(list).getByRole('heading', { name: 'Roll for your next read' }),
+    ).toBeInTheDocument()
+    expect(
+      within(list).getByRole('heading', { name: 'Read, rate, repeat' }),
+    ).toBeInTheDocument()
   })
 
   it('states the shipped rating range and rating threshold, not a vague benefit', () => {
@@ -44,7 +57,9 @@ describe('LandingPage product voice (issue #2928)', () => {
 
   it('describes continuity as a pool gate rather than claiming a crossover boost', () => {
     renderLanding()
-    const differentiators = screen.getByRole('region', { name: "Why it's not just a tracker" })
+    const differentiators = screen.getByRole('region', {
+      name: "Why it's not just a tracker",
+    })
     expect(differentiators).toHaveTextContent(/held out of the pool/i)
     expect(differentiators).not.toHaveTextContent(/get a boost/i)
   })
@@ -72,13 +87,24 @@ describe('LandingPage product voice (issue #2928)', () => {
     expect(sourceLinks[0]).toHaveAttribute('rel', 'noreferrer')
   })
 
-  it('routes a first-time visitor to register and offers the sign-in path', () => {
+  it('offers the live demo through the shared quiet action role', () => {
+    renderLanding()
+    const demo = screen.getByRole('link', { name: 'Try the live demo' })
+    expect(demo).toHaveAttribute('href', '/demo')
+    expect(demo).toHaveAttribute('data-landing-try-demo')
+    expect(demo.className).toContain('action-quiet')
+  })
+
+  it('routes a first-time visitor to register and offers the hero sign-in path', () => {
     renderLanding()
     expect(screen.getByRole('link', { name: /create your queue/i })).toHaveAttribute(
       'href',
       '/register',
     )
-    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login')
+    const signIn = screen.getByRole('link', { name: 'Sign in' })
+    expect(signIn).toHaveAttribute('href', '/login')
+    const hero = screen.getByRole('region', { name: 'Hero' })
+    expect(within(hero).getByRole('link', { name: 'Sign in' })).toBe(signIn)
     expect(screen.getByText(/already have an account\?/i)).toBeInTheDocument()
   })
 
@@ -92,5 +118,14 @@ describe('LandingPage product voice (issue #2928)', () => {
       '/register',
     )
     expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login')
+  })
+
+  it('keeps every text link on underline-hover with a focus-visible ring', () => {
+    const { container } = renderLanding()
+    expect(container.querySelectorAll('[class*="hover:opacity"]')).toHaveLength(0)
+    for (const link of Array.from(container.querySelectorAll('a[href^="http"]'))) {
+      expect(link.className).toContain('hover:underline')
+      expect(link.className).toContain('focus-visible:ring-2')
+    }
   })
 })
