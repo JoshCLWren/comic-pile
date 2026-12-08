@@ -266,10 +266,8 @@ pub async fn relink(
         .filter_map(|row| row.get::<_, Option<i32>>(0))
         .collect();
     if linked.len() > 1 {
-        // Explicit source decision: detach other authorities; keep provenance.
         tx.execute(
-            "UPDATE reading_plan_sources SET custom_cbl_list_id = NULL
-             WHERE plan_id=$1 AND custom_cbl_list_id IS NOT NULL AND custom_cbl_list_id <> $2",
+            "UPDATE reading_plan_sources SET custom_cbl_list_id = NULL WHERE plan_id=$1 AND custom_cbl_list_id IS NOT NULL AND custom_cbl_list_id <> $2",
             &[&plan_id, &request.list_id],
         )
         .await
