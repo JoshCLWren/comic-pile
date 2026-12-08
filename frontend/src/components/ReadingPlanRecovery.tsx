@@ -159,23 +159,28 @@ export function ReadingPlanRecovery({
   }
   const preview = recovery.data
   if (preview.status === 'linked') return null
-  if (preview.status === 'ambiguous') {
-    return <p role="alert">This plan has multiple authoritative sources. It needs an explicit source decision; nothing was changed.</p>
-  }
 
   const selected = preview.candidates.find((candidate) => candidate.list_id === selectedId)
+  const ambiguous = preview.status === 'ambiguous'
   return (
     <section
       className="mt-4 space-y-4 rounded-xl border border-[var(--theme-warning)] p-4 text-[var(--theme-text-primary)]"
-      aria-label="Recover missing Reading List"
+      aria-label={ambiguous ? 'Choose authoritative Reading List' : 'Recover missing Reading List'}
       data-testid="orphaned-plan-recovery"
     >
-      <h2 className="text-lg font-bold">Recover this Reading Plan</h2>
-      <p>
-        This Plan still exists, but its original Reading List identity was deleted.
-        The saved Plan has {preview.retained_steps.length} surviving issue references.
-        Creating another list with the same name does not restore its identity.
-      </p>
+      <h2 className="text-lg font-bold">{ambiguous ? 'Choose the authoritative Reading List' : 'Recover this Reading Plan'}</h2>
+      {ambiguous ? (
+        <p role="alert">
+          This plan has multiple authoritative sources. Choose one authoritative Reading List to keep;
+          nothing changes until you confirm. The saved Plan references below show what survives.
+        </p>
+      ) : (
+        <p>
+          This Plan still exists, but its original Reading List identity was deleted.
+          The saved Plan has {preview.retained_steps.length} surviving issue references.
+          Creating another list with the same name does not restore its identity.
+        </p>
+      )}
       <details
         open={showSavedRefs}
         onToggle={(event) => setShowSavedRefs(event.currentTarget.open)}

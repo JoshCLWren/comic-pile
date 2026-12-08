@@ -265,8 +265,29 @@ pub async fn relink(
         .iter()
         .filter_map(|row| row.get::<_, Option<i32>>(0))
         .collect();
-    if !linked.is_empty() {
-        if linked.len() == 1 && linked.contains(&request.list_id) {
+    if linked.len() > 1 {
+        // Ambiguous authority: the reader made an explicit source decision.
+        // Detach every other authoritative list link so the chosen list becomes
+        // the sole authority. Provenance rows remain (custom_cbl_list_id NULL).
+        tx.execute(
+            "UPDATE reading_plan_sources SET custom_cbl_list_id = NULL
+             WHERE plan_id=$1 AND custom_cbl_list_id IS NOT NULL AND custom_cbl_list_id <> $2",
+            &[&plan_id, &request.list_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+        if linked.contains(&request.list_id) {
+            tx.commit().await.map_err(db::query_error)?;
+            return Ok(Json(PlanRelinkResult {
+                plan_id,
+                list_id: request.list_id,
+                status: "relinked".to_string(),
+            }));
+        }
+        // Chosen list was not among the ambiguous authorities; fall through to
+        // link it below.
+    } else if linked.len() == 1 {
+        if linked.contains(&request.list_id) {
             tx.rollback().await.map_err(db::query_error)?;
             return Ok(Json(PlanRelinkResult {
                 plan_id,
