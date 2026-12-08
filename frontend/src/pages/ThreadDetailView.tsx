@@ -927,7 +927,7 @@ export default function ThreadDetailView() {
                   <button
                     type="button"
                     onClick={handleLoadMore}
-                    className="w-full py-2 rounded-lg border border-[var(--theme-border)] text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)] hover:border-[var(--theme-border)]"
+                    className="action-quiet min-h-11 w-full rounded-lg py-2 text-xs font-bold"
                   >
                     Load more
                   </button>
