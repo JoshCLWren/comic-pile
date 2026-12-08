@@ -37,10 +37,7 @@ where
     T: 'static,
 {
     router
-        .route(
-            "/api/v2/globalCblDefinitions",
-            get(native_dispatch.clone()),
-        )
+        .route("/api/v2/globalCblDefinitions", get(native_dispatch.clone()))
         .route(
             "/api/v2/globalCblDefinitions/{definition_id}",
             get(native_dispatch.clone()),

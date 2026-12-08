@@ -197,14 +197,7 @@ async fn two_readers_discover_and_adopt_the_same_definition() {
 
     // Discovery: both readers see the source-backed and custom definition,
     // neither adopted yet.
-    let (status, list) = send(
-        &state,
-        &user1,
-        "GET",
-        "/api/v2/globalCblDefinitions",
-        None,
-    )
-    .await;
+    let (status, list) = send(&state, &user1, "GET", "/api/v2/globalCblDefinitions", None).await;
     assert_eq!(status, StatusCode::OK);
     let list: Value = list;
     assert_eq!(list.as_array().unwrap().len(), 2);
@@ -300,14 +293,7 @@ async fn two_readers_discover_and_adopt_the_same_definition() {
     );
 
     // A single canonical definition remains; both readers now show adopted.
-    let (status, list) = send(
-        &state,
-        &user1,
-        "GET",
-        "/api/v2/globalCblDefinitions",
-        None,
-    )
-    .await;
+    let (status, list) = send(&state, &user1, "GET", "/api/v2/globalCblDefinitions", None).await;
     assert_eq!(status, StatusCode::OK);
     let list: Value = list;
     let by_key: std::collections::BTreeMap<&str, &Value> = list
@@ -445,4 +431,3 @@ async fn removing_one_adoption_leaves_definition_and_other_reader_unchanged() {
         "adoption never marks issues read/unread"
     );
 }
-
