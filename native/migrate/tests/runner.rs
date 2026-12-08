@@ -260,6 +260,7 @@ async fn fresh_database_gets_all_migrations_and_alembic_stamp() {
     db.drop_database().await;
 }
 
+#[tokio::test]
 async fn alembic_database_at_head_is_adopted_without_rerunning() {
     let db = Scratch::create().await;
     let mut client = db.client().await;
