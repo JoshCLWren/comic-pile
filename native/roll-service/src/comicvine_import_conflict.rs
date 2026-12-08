@@ -48,7 +48,8 @@ fn conflict(
     // Preserve the frozen legacy response for callers that only supplied an
     // issue id. CBL callers provide a volume id and receive the owned-series
     // context needed to name and open the conflicting thread.
-    let include_series_context = comicvine_volume_id.is_some() || code != "duplicate_physical_issue";
+    let include_series_context =
+        comicvine_volume_id.is_some() || code != "duplicate_physical_issue";
     let mut detail = json!({
         "code": code,
         "comicvine_issue_id": comicvine_issue_id,
@@ -58,7 +59,8 @@ fn conflict(
     if include_series_context {
         detail["existing_thread_id"] = json!(series.id);
         detail["existing_thread_title"] = json!(series.title);
-        detail["existing_issue_number"] = json!(issue.as_ref().map(|existing| existing.number.as_str()));
+        detail["existing_issue_number"] =
+            json!(issue.as_ref().map(|existing| existing.number.as_str()));
     }
     ApiError::StructuredDetail {
         status: StatusCode::CONFLICT,
@@ -230,7 +232,10 @@ mod tests {
 
     #[test]
     fn title_terms_keep_significant_unique_tokens() {
-        assert_eq!(title_search_terms("CBL: Gambit (1999)"), vec!["gambit", "1999", "cbl"]);
+        assert_eq!(
+            title_search_terms("CBL: Gambit (1999)"),
+            vec!["gambit", "1999", "cbl"]
+        );
         assert_eq!(title_search_terms("X-Men"), vec!["men"]);
         assert_eq!(title_search_terms("###"), Vec::<String>::new());
     }

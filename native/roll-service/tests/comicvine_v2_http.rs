@@ -3334,7 +3334,10 @@ async fn import_issue_names_volume_mapped_series_conflicts_without_duplicating()
     assert_eq!(status, StatusCode::CONFLICT, "{body:?}");
     assert_eq!(body["detail"]["code"], "duplicate_issue_number");
     assert_eq!(body["detail"]["existing_thread_id"], existing_thread);
-    assert_eq!(body["detail"]["existing_thread_title"], "CBL: Gambit (1999)");
+    assert_eq!(
+        body["detail"]["existing_thread_title"],
+        "CBL: Gambit (1999)"
+    );
     assert_eq!(body["detail"]["existing_issue_id"], existing_issue);
     assert_eq!(body["detail"]["existing_issue_number"], "5");
 
@@ -3359,11 +3362,17 @@ async fn import_issue_names_volume_mapped_series_conflicts_without_duplicating()
     assert_eq!(body["detail"]["existing_thread_id"], existing_thread);
     assert_eq!(body["detail"]["existing_issue_id"], Value::Null);
     let threads: i64 = conn
-        .query_one("SELECT count(*) FROM threads WHERE user_id = $1", &[&user_id])
+        .query_one(
+            "SELECT count(*) FROM threads WHERE user_id = $1",
+            &[&user_id],
+        )
         .await
         .unwrap()
         .get(0);
-    assert_eq!(threads, 1, "both conflicts left the original thread unchanged");
+    assert_eq!(
+        threads, 1,
+        "both conflicts left the original thread unchanged"
+    );
 }
 
 /// #6491: title-only existing threads (including CBL-prefixed titles) are also
@@ -3623,13 +3632,21 @@ async fn concurrent_imports_of_the_same_series_do_not_duplicate_it() {
     let (created, refused) = match (first.0, second.0) {
         (StatusCode::CREATED, StatusCode::CONFLICT) => (first.1, second.1),
         (StatusCode::CONFLICT, StatusCode::CREATED) => (second.1, first.1),
-        statuses => panic!("expected one create and one conflict, got {statuses:?}: {first:?} {second:?}"),
+        statuses => {
+            panic!("expected one create and one conflict, got {statuses:?}: {first:?} {second:?}")
+        }
     };
-    assert_eq!(refused["detail"]["existing_thread_id"], created["thread_id"]);
+    assert_eq!(
+        refused["detail"]["existing_thread_id"],
+        created["thread_id"]
+    );
     assert_eq!(refused["detail"]["code"], "duplicate_issue_number");
     let conn = state.pool.get().await.unwrap();
     let threads: i64 = conn
-        .query_one("SELECT count(*) FROM threads WHERE user_id = $1", &[&user_id])
+        .query_one(
+            "SELECT count(*) FROM threads WHERE user_id = $1",
+            &[&user_id],
+        )
         .await
         .unwrap()
         .get(0);
