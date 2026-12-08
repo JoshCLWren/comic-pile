@@ -162,6 +162,9 @@ describe('orphaned Reading Plan recovery', () => {
       confirm: true,
     }))
     cleanup()
+    // The confirmed ambiguous relink above is expected; the final assertion
+    // checks that an unavailable preview never mutates on its own.
+    relinkApi.mockClear()
     previewApi.mockRejectedValueOnce(new Error('preview unavailable'))
     renderRecovery()
     expect(await screen.findByText('The repair preview is unavailable. No changes were made.')).toBeInTheDocument()
