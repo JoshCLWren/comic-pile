@@ -7,11 +7,11 @@
 //! Queue use, so a persisted cycle cannot make this page fail globally.
 
 use crate::{
-    auth::AuthenticatedUser, db, option_inputs, reading_blocker_projection,
+    auth::AuthenticatedUser, db, issue_identity, option_inputs, reading_blocker_projection,
     reading_constraints::ValidatedReadingInputs, reading_eligibility, ApiError, AppState,
 };
 use axum::{
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::StatusCode,
     Json,
 };
@@ -1386,7 +1386,7 @@ pub async fn get_reading_list_cbl_candidates(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
     Path(list_id): Path<i32>,
-    Query(params): Query<issue_identity::ReadingListCandidatesQueryParams>,
+    Query(params): Query<issue_identity::CandidatesQueryParams>,
 ) -> Result<Json<issue_identity::CblReadingListCandidatesResponse>, ApiError> {
     use std::collections::{HashMap, HashSet};
 
