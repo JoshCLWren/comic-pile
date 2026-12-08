@@ -12,7 +12,15 @@ vi.mock('../components/Tooltip', () => ({ default: ({ children }: { children: Re
 vi.mock('../components/MarqueeTitle', () => ({ MarqueeTitle: ({ title }: { title: string }) => <span>{title}</span> }))
 vi.mock('../pages/QueuePage/QueueNextIssueCard', () => ({ default: () => null }))
 vi.mock('../components/QueueMapSeriesDialog', () => ({ default: () => null }))
-vi.mock('../components/PositionMenu', () => ({ default: () => <div data-testid="mock-position-menu" /> }))
+vi.mock('../components/PositionMenu', () => ({
+  default: ({ snoozeIcon, snoozeLabel }: { snoozeIcon?: string; snoozeLabel?: string }) => (
+    <div
+      data-testid="mock-position-menu"
+      data-snooze-icon={snoozeIcon ?? ''}
+      data-snooze-label={snoozeLabel ?? ''}
+    />
+  ),
+}))
 vi.mock('../hooks/useReadingBoundaries', () => ({ useReadingBoundaries: vi.fn() }))
 vi.mock('../pages/QueuePage/useQueueCrossovers', () => ({
   useQueueCrossovers: () => ({ groupsForThread: () => [], isPending: false, hasError: false }),

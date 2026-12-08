@@ -921,7 +921,6 @@ describe('QueueThreadCard', () => {
       renderCard(createMockThread(), {
         onCardClick,
         snoozeLabel: 'Snooze',
-        snoozeIcon: '😴',
       })
 
       const actionsContainer = screen.getByRole('group', { name: /Actions for Test Thread/i })
@@ -947,7 +946,6 @@ describe('QueueThreadCard', () => {
         onSnooze,
         onDelete,
         snoozeLabel: 'Snooze',
-        snoozeIcon: '😴',
       })
 
       const editBtn = screen.getByTestId('mock-position-edit')
@@ -1062,7 +1060,6 @@ describe('QueueThreadCard', () => {
       renderCard(createMockThread(), {
         snoozeDisabled: true,
         snoozeLabel: 'Snooze',
-        snoozeIcon: '😴',
       })
 
       const snoozeButton = screen.getByTestId('mock-position-snooze')
@@ -1073,7 +1070,6 @@ describe('QueueThreadCard', () => {
       renderCard(createMockThread(), {
         snoozeDisabled: false,
         snoozeLabel: 'Snooze',
-        snoozeIcon: '😴',
       })
 
       const snoozeButton = screen.getByTestId('mock-position-snooze')
