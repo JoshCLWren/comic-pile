@@ -154,7 +154,7 @@ fn split_sql_units(sql: &str) -> Vec<String> {
                         i += 2;
                         continue;
                     }
-                    in_single = false;
+    in_single = false;
                 }
                 i += 1;
                 continue;
