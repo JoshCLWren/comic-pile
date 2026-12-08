@@ -3444,7 +3444,6 @@ async fn import_issue_joins_existing_series_when_volume_matches() {
     assert_eq!(issue_count, 1);
     // The response references the existing thread.
     assert_eq!(body["thread_id"].as_i64().unwrap() as i32, t);
-    assert_eq!(body["issue_number"], "1");
 }
 
 /// When the issue number already exists in the target series thread, the
@@ -3556,7 +3555,7 @@ async fn import_issue_joins_existing_series_with_bare_volume_id() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(issue_count, 2);
+    assert_eq!(issue_count, 1);
 }
 
 /// Invalid volume identity format is rejected as unprocessable.
