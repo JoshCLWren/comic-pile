@@ -21,6 +21,7 @@ struct Ctx {
     state: Arc<AppState>,
     token: String,
     csrf: String,
+    user_id: i32,
     thread_id: i32,
     issue_ids: Vec<i32>,
     _guard: tokio::sync::MutexGuard<'static, ()>,
