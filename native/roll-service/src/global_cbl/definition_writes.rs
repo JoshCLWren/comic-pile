@@ -43,6 +43,7 @@ fn definition_key_for_manual(user_id: i32) -> String {
 /// Create one shared definition and adopt it for the caller in a single
 /// transaction. Returns the participation list that the Reading List surface
 /// reports to the client.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn create_and_adopt(
     state: &Arc<AppState>,
     user: AuthenticatedUser,
