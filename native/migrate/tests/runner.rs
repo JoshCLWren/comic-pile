@@ -194,22 +194,19 @@ async fn fresh_database_gets_all_migrations_and_alembic_stamp() {
         .get(0);
     assert_eq!(recorded, embedded_versions().len() as i64);
 
-    let threads: bool = client
-        .query_one("SELECT to_regclass('public.threads') IS NOT NULL", &[])
-        .await
-        .unwrap()
-        .get(0);
-    assert!(threads);
-
-    let queue_groups: bool = client
-        .query_one(
-            "SELECT to_regclass('public.queue_exclusion_groups') IS NOT NULL",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert!(queue_groups, "V2 must create the queue-exclusion schema");
+    for relation in [
+        "public.threads",
+        "public.queue_exclusion_groups",
+        "public.global_cbl_definitions",
+        "public.global_cbl_definition_reconciliation_v",
+    ] {
+        let exists: bool = client
+            .query_one("SELECT to_regclass($1) IS NOT NULL", &[&relation])
+            .await
+            .unwrap()
+            .get(0);
+        assert!(exists, "migration must create {relation}");
+    }
 
     let release_list_col: bool = client
         .query_one(
