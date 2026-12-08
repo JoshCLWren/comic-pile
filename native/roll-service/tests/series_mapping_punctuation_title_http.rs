@@ -346,7 +346,8 @@ async fn deliberate_alias_does_not_silently_confirm_but_explicit_selection_commi
     // No row is pre-selected: the mismatch is evidence to explain, not a silent
     // confirmation.
     assert!(
-        rows.iter().all(|row| row["default_selected"] == json!(false)),
+        rows.iter()
+            .all(|row| row["default_selected"] == json!(false)),
         "no row may be default-selected on a mismatched title: {body}"
     );
     let preview_token = body["preview_token"].as_str().expect("token").to_string();
@@ -358,7 +359,8 @@ async fn deliberate_alias_does_not_silently_confirm_but_explicit_selection_commi
         .collect();
     assert_eq!(approved.len(), 3, "{body}");
 
-    let (status, committed) = commit(&ctx, &preview_token, "explicit-alias-selection", approved).await;
+    let (status, committed) =
+        commit(&ctx, &preview_token, "explicit-alias-selection", approved).await;
     assert_eq!(status, StatusCode::OK, "{committed}");
     let mut expected = ctx.issue_ids.clone();
     expected.sort_unstable();
@@ -371,7 +373,10 @@ async fn deliberate_alias_does_not_silently_confirm_but_explicit_selection_commi
         .await
         .unwrap()
         .get(0);
-    assert_eq!(title, "Uncanny X-Men", "the reader's thread title is never renamed");
+    assert_eq!(
+        title, "Uncanny X-Men",
+        "the reader's thread title is never renamed"
+    );
     let series_link: bool = connection
         .query_one(
             "SELECT EXISTS (
@@ -422,7 +427,8 @@ async fn mismatched_title_never_auto_confirms_or_merges_issues() {
     let rows = body["rows"].as_array().expect("rows");
     assert_eq!(rows.len(), 2, "{body}");
     assert!(
-        rows.iter().all(|row| row["default_selected"] == json!(false)),
+        rows.iter()
+            .all(|row| row["default_selected"] == json!(false)),
         "no row is pre-selected on a mismatched title: {body}"
     );
     assert_eq!(body["counts"]["safe_exact_match"], json!(2), "{body}");
@@ -433,7 +439,8 @@ async fn mismatched_title_never_auto_confirms_or_merges_issues() {
         .map(|row| row["row_id"].as_str().expect("row id").to_owned())
         .collect();
 
-    let (status, committed) = commit(&ctx, &preview_token, "explicit-mystery-selection", approved).await;
+    let (status, committed) =
+        commit(&ctx, &preview_token, "explicit-mystery-selection", approved).await;
     assert_eq!(status, StatusCode::OK, "{committed}");
     let mut expected = ctx.issue_ids.clone();
     expected.sort_unstable();
@@ -446,7 +453,10 @@ async fn mismatched_title_never_auto_confirms_or_merges_issues() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(title, "Mystery Alias", "the reader's thread title is never renamed");
+    assert_eq!(
+        title, "Mystery Alias",
+        "the reader's thread title is never renamed"
+    );
     let mut external_ids: Vec<String> = connection
         .query(
             "SELECT e.external_id
@@ -465,7 +475,10 @@ async fn mismatched_title_never_auto_confirms_or_merges_issues() {
     external_ids.sort_unstable();
     assert_eq!(
         external_ids,
-        vec!["4050-6344-mystery-issue-1".to_owned(), "4050-6344-mystery-issue-2".to_owned()],
+        vec![
+            "4050-6344-mystery-issue-1".to_owned(),
+            "4050-6344-mystery-issue-2".to_owned()
+        ],
         "each issue keeps its own provider identity; none are merged"
     );
     test_support::clear_test_volume_roster(volume);

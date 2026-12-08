@@ -1149,13 +1149,15 @@ mod tests {
             Some("queue_thread_bootstrap_volume_identity_mismatch")
         );
         assert!(preview.preview_token.is_some(), "a token must be issued");
-        assert_eq!(preview.rows.len(), 3, "verified rows stay visible: {:?}", preview.rows);
+        assert_eq!(
+            preview.rows.len(),
+            3,
+            "verified rows stay visible: {:?}",
+            preview.rows
+        );
         assert_eq!(preview.counts.safe_exact_match, 3);
         assert!(
-            preview
-                .rows
-                .iter()
-                .all(|row| !row.default_selected),
+            preview.rows.iter().all(|row| !row.default_selected),
             "no row is pre-selected on a mismatched title: {:?}",
             preview.rows
         );

@@ -331,7 +331,8 @@ async fn unrelated_volume_loads_reviewable_rows_for_an_adoption_titled_series() 
     // No row is pre-selected: the reader must explicitly choose each row.
     let rows = body["rows"].as_array().unwrap();
     assert!(
-        rows.iter().all(|row| row["default_selected"] == json!(false)),
+        rows.iter()
+            .all(|row| row["default_selected"] == json!(false)),
         "no row is pre-selected on a mismatched title: {body}"
     );
     assert_no_mapping_writes(&ctx).await;
