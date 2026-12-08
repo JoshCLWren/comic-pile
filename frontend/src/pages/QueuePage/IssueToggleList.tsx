@@ -18,7 +18,6 @@ import type { ThreadIssueDependenciesResponse } from '../../services/api-depende
 import { getApiErrorDetail } from '../../utils/apiError'
 import { validateIssueRangeForStaging } from '../../utils/issueParser'
 import { isWindowDefined, isFunction } from '../../utils/runtimeChecks'
-import Tooltip from '../../components/Tooltip'
 import Modal from '../../components/Modal'
 import DeleteIssueDialog from './DeleteIssueDialog'
 import { PostCreateUndoBar } from './IssueEditPreviewParts'
@@ -943,7 +942,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
             <button
               type="button"
               onClick={() => setIsExpanded(!isExpanded)}
-              className="text-[10px] font-black uppercase tracking-widest text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)] transition-colors"
+              className="text-xs font-semibold text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)] transition-colors"
             >
               {isExpanded ? 'Show fewer' : `Show all ${displayIssues.length}`}
             </button>
@@ -968,7 +967,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
       <p className="sr-only" aria-live="polite">{reorderAnnouncement}</p>
       <p className="text-[11px] text-[var(--theme-text-dim)]">Read states: marked read = read without rating; read &amp; rated = read with rating; still unread = not read.</p>
       {hasHiddenIssues && (
-        <p className="text-xs text-[var(--theme-text-dim)] italic">Showing {visibleIssues.length} of {issues.length} issues around your current position</p>
+        <p className="text-xs text-[var(--theme-text-dim)]">Showing {visibleIssues.length} of {issues.length} issues around your current position</p>
       )}
       {issues.length === 0 && (
         <p className="text-xs text-[var(--theme-text-dim)]">No issues yet. Add the first range below.</p>
@@ -1297,7 +1296,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                 <p className="text-xs text-[var(--theme-text-dim)]">No dependencies found</p>
               )}
             <div className="pt-2 border-t border-[var(--theme-border)]">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)] mb-2">Manage dependencies</p>
+              <p className="text-xs font-semibold text-[var(--theme-text-muted)] mb-2">Manage dependencies</p>
               {onOpenDependencies ? (
                 <button
                   type="button"
