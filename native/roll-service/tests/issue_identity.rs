@@ -1085,6 +1085,149 @@ async fn adoption_plan_reports_title_number_ambiguity_statuses() {
     assert!(entry["resolved_issue_id"].is_null(), "{body}");
 }
 
+/// #6418: a CBL source entry naming a series without its volume year
+/// (`Nova #1`) must resolve through the batched title/number fallback against
+/// an owned thread that stores the year (`Nova (2007)`), while a sibling entry
+/// without a year suffix keeps matching exactly as before.
+#[tokio::test]
+async fn adoption_plan_resolves_year_less_cbl_series_to_owned_thread_issue_6418() {
+    let (state, token, csrf, _guard) = setup().await;
+
+    let (status, me) = get(&state, &token, "/api/v2/auth/me").await;
+    assert_eq!(status, StatusCode::OK, "{me}");
+    let user_id = me["id"].as_i64().unwrap() as i32;
+
+    let conn = state.pool.get().await.unwrap();
+    conn.batch_execute(&format!(
+        r#"
+        INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
+        VALUES (41, '{MIRROR_REPOSITORY}-nova', 'rev-41', NOW(), NOW(), NOW());
+        INSERT INTO cbl_source_lists
+          (id, source_id, source_path, name, declared_issue_count, content_hash,
+           revision_sha, active, created_at, updated_at)
+        VALUES
+          (41, 41, 'DC/Nova/Nova.cbl', 'Nova', 2, 'h-nova', 'rev-41', TRUE, NOW(), NOW());
+        INSERT INTO external_identities
+          (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+        VALUES
+          (41, 'comicvine', 'issue', '4000-nova', '{{}}'::json, NOW(), NOW()),
+          (43, 'comicvine', 'issue', '4000-exalted', '{{}}'::json, NOW(), NOW()),
+          (45, 'comicvine', 'series', '4050-exalted', '{{}}'::json, NOW(), NOW()),
+          (46, 'comicvine', 'series', '4050-nova', '{{}}'::json, NOW(), NOW());
+        INSERT INTO cbl_source_entries
+          (id, list_id, "position", series_name, issue_number, volume_year,
+           publication_year, external_issue_identity_id, external_series_identity_id, created_at)
+        VALUES
+          (41, 41, 0, 'Nova', '1', NULL, NULL, 41, 46, NOW()),
+          (43, 41, 1, 'Exalted', '1', 2001, 2001, 43, 45, NOW());
+        INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, total_issues, reading_progress, created_at)
+        VALUES
+          (931, {user_id}, 'Nova (2007)', 1, 90, 'active', 1, 'in_progress', NOW()),
+          (932, {user_id}, 'Exalted', 1, 91, 'active', 1, 'in_progress', NOW());
+        INSERT INTO issues (id, thread_id, issue_number, position, status, created_at)
+        VALUES (9311, 931, '1', 0, 'unread', NOW()),
+               (9321, 932, '1', 0, 'unread', NOW());
+        INSERT INTO thread_external_series_mappings (thread_id, external_identity_id, status, evidence_source, created_at, updated_at)
+        VALUES (931, 46, 'confirmed', 'test', NOW(), NOW()),
+               (932, 45, 'confirmed', 'test', NOW(), NOW());
+        "#
+    ))
+    .await
+    .unwrap();
+
+    let (status, body) = post_json(
+        &state,
+        &token,
+        &csrf,
+        "/api/v1/issue-identity/cbl/41/adoption-plan",
+        json!({"series_decisions": {}, "entry_decisions": {}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["total_positions"], 2, "{body}");
+    let entries = body["entries"].as_array().unwrap();
+    assert_eq!(entries[0]["series_name"], "Nova", "{body}");
+    assert_eq!(entries[0]["issue_number"], "1", "{body}");
+    assert_eq!(
+        entries[0]["resolution_status"], "resolved_via_title_number_fallback",
+        "{body}"
+    );
+    assert_eq!(entries[0]["adoption_decision"], "included_existing", "{body}");
+    assert_eq!(entries[0]["adopted"], true, "{body}");
+    assert_eq!(entries[0]["resolved_issue_id"], 9311, "{body}");
+    // A title without a year suffix keeps matching exactly as before.
+    assert_eq!(
+        entries[1]["resolution_status"], "resolved_via_title_number_fallback",
+        "{body}"
+    );
+    assert_eq!(entries[1]["adoption_decision"], "included_existing", "{body}");
+    assert_eq!(entries[1]["resolved_issue_id"], 9321, "{body}");
+}
+
+/// #6418: two same-named volumes holding the same issue number stay ambiguous
+/// and source-only instead of claiming one of them after year normalization.
+#[tokio::test]
+async fn adoption_plan_keeps_same_name_year_volumes_ambiguous_issue_6418() {
+    let (state, token, csrf, _guard) = setup().await;
+
+    let (status, me) = get(&state, &token, "/api/v2/auth/me").await;
+    assert_eq!(status, StatusCode::OK, "{me}");
+    let user_id = me["id"].as_i64().unwrap() as i32;
+
+    let conn = state.pool.get().await.unwrap();
+    conn.batch_execute(&format!(
+        r#"
+        INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
+        VALUES (42, '{MIRROR_REPOSITORY}-nova', 'rev-42', NOW(), NOW(), NOW());
+        INSERT INTO cbl_source_lists
+          (id, source_id, source_path, name, declared_issue_count, content_hash,
+           revision_sha, active, created_at, updated_at)
+        VALUES
+          (42, 42, 'DC/Nova2/Nova.cbl', 'Nova', 1, 'h-nova2', 'rev-42', TRUE, NOW(), NOW());
+        INSERT INTO external_identities
+          (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+        VALUES
+          (42, 'comicvine', 'issue', '4000-nova', '{{}}'::json, NOW(), NOW()),
+          (47, 'comicvine', 'series', '4050-nova', '{{}}'::json, NOW(), NOW());
+        INSERT INTO cbl_source_entries
+          (id, list_id, "position", series_name, issue_number, volume_year,
+           publication_year, external_issue_identity_id, external_series_identity_id, created_at)
+        VALUES
+          (42, 42, 0, 'Nova', '1', NULL, NULL, 42, 47, NOW());
+        INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, total_issues, reading_progress, created_at)
+        VALUES
+          (944, {user_id}, 'Nova (2007)', 1, 90, 'active', 1, 'in_progress', NOW()),
+          (945, {user_id}, 'Nova (2011)', 1, 91, 'active', 1, 'in_progress', NOW());
+        INSERT INTO issues (id, thread_id, issue_number, position, status, created_at)
+        VALUES (9441, 944, '1', 0, 'unread', NOW()),
+               (9451, 945, '1', 0, 'unread', NOW());
+        INSERT INTO thread_external_series_mappings (thread_id, external_identity_id, status, evidence_source, created_at, updated_at)
+        VALUES (944, 47, 'confirmed', 'test', NOW(), NOW()),
+               (945, 47, 'confirmed', 'test', NOW(), NOW());
+        "#
+    ))
+    .await
+    .unwrap();
+
+    let (status, body) = post_json(
+        &state,
+        &token,
+        &csrf,
+        "/api/v1/issue-identity/cbl/42/adoption-plan",
+        json!({"series_decisions": {}, "entry_decisions": {}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["total_positions"], 1, "{body}");
+    let entry = &body["entries"][0];
+    assert_eq!(
+        entry["resolution_status"], "ambiguous_title_number_multiple_matches",
+        "{body}"
+    );
+    assert_eq!(entry["adoption_decision"], "unresolved", "{body}");
+    assert!(entry["resolved_issue_id"].is_null(), "{body}");
+}
+
 #[tokio::test]
 async fn adoption_commit_materializes_missing_importable_issue() {
     let (state, token, csrf, _guard) = setup().await;
