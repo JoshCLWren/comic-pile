@@ -11,21 +11,8 @@ use axum::{body::Bytes, extract::State, Json};
 use serde_json::Value;
 use std::sync::Arc;
 
-#[utoipa::path(
-    post,
-    path = "/api/v1/catalog/series-mappings/preview",
-    operation_id = "preview_series_mapping_api_v1_catalog_series_mappings_preview_post",
-    request_body = SeriesMappingPreviewRequest,
-    responses(
-        (status = 200, description = "Read-only series mapping preview", body = SeriesMappingPreviewResponse),
-        (status = 401, description = "Unauthorized"),
-        (status = 422, description = "Validation failed"),
-    ),
-    security(("HTTPBearer" = []))
-)]
-pub fn documentation() {}
-
-/// Mounted handler for `POST /api/v1/catalog/series-mappings/preview`.pub async fn preview_series_mapping_handler(
+/// Mounted handler for `POST /api/v1/catalog/series-mappings/preview`.
+pub async fn preview_series_mapping_handler(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
     body: Bytes,
