@@ -1203,25 +1203,43 @@ fn classify_rows(
     counts: &mut Value,
 ) -> Vec<Value> {
     let candidates = dedupe_rows_by_issue(issues);
-    let mut normalized_counts: HashMap<String, usize> = HashMap::new();
-    for row in &candidates {
-        if row.get("_is_origin").and_then(Value::as_bool) == Some(true) {
-            continue;
-        }
-        let number = row
-            .get("issue_number")
-            .and_then(Value::as_str)
-            .unwrap_or("");
-        if !is_special_issue(number) && !is_ambiguous_issue(number) {
-            let normalized = normalize_issue_number(number);
-            if !normalized.is_empty() {
-                *normalized_counts.entry(normalized).or_default() += 1;
+    let labels: Vec<NormalizedIssueLabel> = candidates
+        .iter()
+        .map(|row| {
+            normalized_issue_label(
+                row.get("issue_number").and_then(Value::as_str).unwrap_or(""),
+            )
+        })
+        .collect();
+    let eligible_indices: Vec<usize> = candidates
+        .iter()
+        .enumerate()
+        .filter(|(index, row)| {
+            if row.get("_is_origin").and_then(Value::as_bool) == Some(true) {
+                return false;
             }
-        }
+            let number = row
+                .get("issue_number")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            !is_special_issue(number) && !issue_label_unidentifiable(&labels[*index])
+        })
+        .map(|(index, _)| index)
+        .collect();
+    let eligible_counts = equivalent_label_counts(
+        &eligible_indices
+            .iter()
+            .map(|&index| labels[index].clone())
+            .collect::<Vec<_>>(),
+    );
+    let mut label_counts: HashMap<usize, usize> = HashMap::new();
+    for (position, index) in eligible_indices.iter().enumerate() {
+        label_counts.insert(*index, eligible_counts[position]);
     }
+    let origin_label = normalized_issue_label(origin_issue_number);
 
     let mut out = Vec::with_capacity(candidates.len());
-    for mut row in candidates {
+    for (index, mut row) in candidates.into_iter().enumerate() {
         let number = row
             .get("issue_number")
             .and_then(Value::as_str)
@@ -1229,18 +1247,17 @@ fn classify_rows(
         let status = row.get("current_mapping_status").and_then(Value::as_str);
         let conflicting = status == Some("confirmed")
             && row.get("provider").and_then(Value::as_str) != Some(provider);
-        let normalized = normalize_issue_number(number);
-        let origin_normalized = normalize_issue_number(origin_issue_number);
+        let label = &labels[index];
         let classification = if is_special_issue(number) {
             "excluded_special"
         } else if conflicting {
             "needs_review_conflict"
-        } else if is_ambiguous_issue(number) {
+        } else if issue_label_unidentifiable(label) {
             "needs_review_ambiguous"
         } else if status == Some("confirmed") {
             "already_confirmed"
-        } else if !normalized.is_empty() && normalized == origin_normalized {
-            if normalized_counts.get(&normalized) == Some(&1) {
+        } else if issue_labels_match(label, &origin_label) {
+            if label_counts.get(&index) == Some(&1) {
                 "safe_exact_match"
             } else {
                 "needs_review_ambiguous"
