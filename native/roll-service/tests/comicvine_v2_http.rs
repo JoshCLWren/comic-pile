@@ -3597,7 +3597,7 @@ async fn import_issue_joins_the_thread_confirmed_to_the_volume() {
         .get(0);
     assert_eq!(events, 1);
     // The joined thread's reading order membership moved to the end instead
-    // of being duplicated.
+    // of being duplicated (Python `apply_insert`: move, never re-insert).
     let memberships: Vec<(i32, i32)> = conn
         .query(
             "SELECT thread_id, position FROM reading_order_items \
@@ -3609,8 +3609,8 @@ async fn import_issue_joins_the_thread_confirmed_to_the_volume() {
         .iter()
         .map(|r| (r.get(0), r.get(1)))
         .collect();
-    assert_eq!(memberships, vec![(other, 1), (joined, 2)]);
-    assert_eq!(body["position"], 2);
+    assert_eq!(memberships, vec![(other, 1), (joined, 3)]);
+    assert_eq!(body["position"], 3);
     assert_eq!(body["total_items"], 2);
 }
 
