@@ -79,7 +79,7 @@ pub async fn get_global_cbl_definition_reconciliation(
 ) -> Result<Json<Vec<GlobalCBLDefinitionReconciliation>>, ApiError> {
     let pool = checkout(&state).await?;
 
-    let sql = r#"
+    let base_sql = r#"
     SELECT
         l.id AS custom_cbl_list_id,
         l.user_id,
@@ -113,26 +113,26 @@ pub async fn get_global_cbl_definition_reconciliation(
     WHERE TRUE
     "#;
 
-    let mut query_parts: Vec<(&str, &dyn tokio_postgres::types::ToSql)> = Vec::new();
-    let mut base_sql = sql.to_string();
+    let mut final_sql = base_sql.to_string();
+    let mut params: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> = Vec::new();
 
     if let Some(ref key) = params.definition_key {
-        base_sql.push_str(" AND d.definition_key LIKE $1 ");
-        query_parts.push(("%".to_string() + key.as_str() + "%").to_string());
+        final_sql.push_str(" AND d.definition_key LIKE $1 ");
+        params.push((&*format!("%{}%", key.as_str() + "%")) as &dyn tokio_postgres::types::ToSql + Sync);
     }
     if let Some(ref mode) = params.mode {
-        base_sql.push_str(" AND d.mode = $2 ");
-        query_parts.push(mode.clone());
+        final_sql.push_str(" AND d.mode = $2 ");
+        params.push(mode.as_str() as &dyn tokio_postgres::types::ToSql + Sync);
     }
     if let Some(is_auth) = params.is_authority {
         if *is_auth {
-            base_sql.push_str(" AND d.authority_custom_cbl_list_id = l.id ");
+            final_sql.push_str(" AND d.authority_custom_cbl_list_id = l.id ");
         } else {
-            base_sql.push_str(" AND d.authority_custom_cbl_list_id IS DISTINCT FROM l.id ");
+            final_sql.push_str(" AND d.authority_custom_cbl_list_id IS DISTINCT FROM l.id ");
         }
     }
 
-    let rows = pool.query(&base_sql, &*query_parts).await.map_err(|error| {
+    let rows = pool.query(&final_sql, &*params).await.map_err(|error| {
         tracing::error!(
             error_kind = crate::error_kind(&error),
             "global CBL definition reconciliation failed"
