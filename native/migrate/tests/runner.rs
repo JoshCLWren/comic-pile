@@ -260,6 +260,18 @@ async fn fresh_database_gets_all_migrations_and_alembic_stamp() {
     db.drop_database().await;
 }
 
+async fn alembic_database_at_head_is_adopted_without_rerunning() {
+    let db = Scratch::create().await;
+    let mut client = db.client().await;
+    alembic_managed_at_head(&client).await;
+    client
+        .batch_execute("CREATE TABLE public.adopt_preserved (marker int PRIMARY KEY)")
+        .await
+        .unwrap();
+    client
+        .execute(
+            "INSERT INTO public.adopt_preserved (marker) VALUES (42)",
+            &[],
         )
         .await
         .unwrap();
