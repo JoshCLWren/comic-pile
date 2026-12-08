@@ -296,7 +296,11 @@ test('#4657 an authored-order numbering conflict is resolved only by a reviewed 
     data: {
       name: listName,
       description: 'Synthetic #6160 fixture',
-      mode: 'strict',
+      // A strict list placing 109 before 105 is rejected by the backend's
+      // cycle validation, so the conflict fixture uses a loose list with
+      // gate-free entries: authored order is preserved and the reader
+      // explains the numbering conflict instead of rejecting the write.
+      mode: 'loose',
       // Authored order places the higher number first, which is the conflict.
       issue_ids: [later.id, earlier.id],
       entry_intents: {
