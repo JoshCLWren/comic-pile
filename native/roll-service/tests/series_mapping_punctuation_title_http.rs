@@ -314,3 +314,159 @@ async fn punctuation_variant_title_previews_commits_and_keeps_thread_title() {
     assert_eq!(unread, 3, "reading state and order stay untouched");
     test_support::clear_test_volume_roster(volume);
 }
+
+/// Criterion: a deliberately different local alias plus an explicitly selected
+/// volume does not silently confirm a low-confidence automatic result, yet the
+/// explicit selection commits only that volume's verified rows without
+/// renaming the thread.
+#[tokio::test]
+async fn deliberate_alias_does_not_silently_confirm_but_explicit_selection_commits() {
+    let ctx = setup("xmen-alias", "Uncanny X-Men", &["1", "2", "3"]).await;
+    let volume = "4050-6344-uncanny-xmen";
+    test_support::install_test_volume_roster(
+        volume,
+        volume_fixture(volume, "X-Men: Legacy", 3),
+        roster_fixture(volume, &[("1", 701_001), ("2", 701_002), ("3", 701_003)]),
+    );
+
+    let (status, body) = preview(&ctx, volume).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["scope"]["status"], "available", "{body}");
+    assert_eq!(
+        body["scope"]["basis"], "queue_thread_bootstrap_volume_identity_mismatch",
+        "{body}"
+    );
+    assert!(
+        body["preview_token"].is_string(),
+        "a token must be issued on mismatch: {body}"
+    );
+    assert_eq!(body["counts"]["safe_exact_match"], json!(3), "{body}");
+    let rows = body["rows"].as_array().expect("rows");
+    assert_eq!(rows.len(), 3, "{body}");
+    // No row is pre-selected: the mismatch is evidence to explain, not a silent
+    // confirmation.
+    assert!(
+        rows.iter().all(|row| row["default_selected"] == json!(false)),
+        "no row may be default-selected on a mismatched title: {body}"
+    );
+    let preview_token = body["preview_token"].as_str().expect("token").to_string();
+
+    // The reader explicitly selects every verified row.
+    let approved: Vec<String> = rows
+        .iter()
+        .map(|row| row["row_id"].as_str().expect("row id").to_owned())
+        .collect();
+    assert_eq!(approved.len(), 3, "{body}");
+
+    let (status, committed) = commit(&ctx, &preview_token, "explicit-alias-selection", approved).await;
+    assert_eq!(status, StatusCode::OK, "{committed}");
+    let mut expected = ctx.issue_ids.clone();
+    expected.sort_unstable();
+    assert_eq!(confirmed_ids(&committed), expected, "{committed}");
+
+    // The thread title is never renamed.
+    let connection = ctx.state.pool.get().await.unwrap();
+    let title: String = connection
+        .query_one("SELECT title FROM threads WHERE id = $1", &[&ctx.thread_id])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(title, "Uncanny X-Men", "the reader's thread title is never renamed");
+    let series_link: bool = connection
+        .query_one(
+            "SELECT EXISTS (
+                SELECT 1 FROM thread_external_series_mappings tsm
+                JOIN external_identities e ON e.id = tsm.external_identity_id
+                WHERE tsm.thread_id = $1 AND tsm.status = 'confirmed'
+                  AND e.entity_type = 'series' AND e.external_id = $2
+             )",
+            &[&ctx.thread_id, &volume],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert!(series_link, "the selected series identity is saved");
+    let unread: i64 = connection
+        .query_one(
+            "SELECT count(*) FROM issues WHERE thread_id = $1 AND status = 'unread'",
+            &[&ctx.thread_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(unread, 3, "reading state and order stay untouched");
+    test_support::clear_test_volume_roster(volume);
+}
+
+/// Criterion: two same-numbered issues in different volumes never auto-merge.
+/// With a mismatched title no row is pre-selected, so nothing is automatically
+/// confirmed or merged; each explicitly selected issue commits to its own
+/// provider identity.
+#[tokio::test]
+async fn mismatched_title_never_auto_confirms_or_merges_issues() {
+    let ctx = setup("mystery-alias", "Mystery Alias", &["1", "2"]).await;
+    let volume = "4050-6344-mystery";
+    test_support::install_test_volume_roster(
+        volume,
+        volume_fixture(volume, "Other Series", 2),
+        roster_fixture(volume, &[("1", 801_001), ("2", 801_002)]),
+    );
+
+    let (status, body) = preview(&ctx, volume).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["scope"]["status"], "available", "{body}");
+    assert_eq!(
+        body["scope"]["basis"], "queue_thread_bootstrap_volume_identity_mismatch",
+        "{body}"
+    );
+    let rows = body["rows"].as_array().expect("rows");
+    assert_eq!(rows.len(), 2, "{body}");
+    assert!(
+        rows.iter().all(|row| row["default_selected"] == json!(false)),
+        "no row is pre-selected on a mismatched title: {body}"
+    );
+    assert_eq!(body["counts"]["safe_exact_match"], json!(2), "{body}");
+    let preview_token = body["preview_token"].as_str().expect("token").to_string();
+
+    let approved: Vec<String> = rows
+        .iter()
+        .map(|row| row["row_id"].as_str().expect("row id").to_owned())
+        .collect();
+
+    let (status, committed) = commit(&ctx, &preview_token, "explicit-mystery-selection", approved).await;
+    assert_eq!(status, StatusCode::OK, "{committed}");
+    let mut expected = ctx.issue_ids.clone();
+    expected.sort_unstable();
+    assert_eq!(confirmed_ids(&committed), expected, "{committed}");
+
+    // Each issue maps to its own provider external_id: none are merged.
+    let connection = ctx.state.pool.get().await.unwrap();
+    let title: String = connection
+        .query_one("SELECT title FROM threads WHERE id = $1", &[&ctx.thread_id])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(title, "Mystery Alias", "the reader's thread title is never renamed");
+    let mut external_ids: Vec<String> = connection
+        .query(
+            "SELECT e.external_id
+             FROM issue_external_identity_mappings m
+             JOIN external_identities e ON e.id = m.external_identity_id
+             JOIN issues i ON i.id = m.issue_id
+             WHERE i.thread_id = $1 AND m.status = 'confirmed'
+             ORDER BY i.issue_number",
+            &[&ctx.thread_id],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| row.get::<_, String>(0))
+        .collect();
+    external_ids.sort_unstable();
+    assert_eq!(
+        external_ids,
+        vec!["4050-6344-mystery-issue-1".to_owned(), "4050-6344-mystery-issue-2".to_owned()],
+        "each issue keeps its own provider identity; none are merged"
+    );
+    test_support::clear_test_volume_roster(volume);
+}
