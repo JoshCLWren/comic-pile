@@ -29,7 +29,7 @@ use crate::{
     },
     comicvine_resolution::SeriesImportStatusResponse,
     db,
-    thread_issues::natural_issue_order,
+    thread_issues::{insert_issue_in_natural_order, natural_issue_order, InsertIssueOutcome},
     ApiError, AppState,
 };
 use axum::{
@@ -2034,9 +2034,19 @@ pub async fn import_issue(
             items.len(),
         );
         insert_into_reading_order(&tx, order_id, thread_id, target).await?;
+        // Count after the write: a joined thread already in the order keeps
+        // one membership (moved, not duplicated).
+        let total: i64 = tx
+            .query_one(
+                "SELECT count(*) FROM reading_order_items WHERE reading_order_id = $1",
+                &[&order_id],
+            )
+            .await
+            .map_err(db::query_error)?
+            .get(0);
         response.reading_order_id = Some(order_id);
         response.position = Some(target);
-        response.total_items = Some(items.len() as i32 + 1);
+        response.total_items = Some(total as i32);
     }
     tx.commit().await.map_err(db::query_error)?;
     // One bounded, awaited provider fetch for this exact issue only. It runs
