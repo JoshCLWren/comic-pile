@@ -4,12 +4,15 @@ import ImageWithLoading from './ImageWithLoading'
 import { comicVineApi } from '../services/api-comicvine'
 import { readingOrdersApi, type ReadingOrderSummary } from '../services/api-reading-orders'
 import { useToast } from '../contexts/useToast'
+import { getApiErrorDetail } from '../utils/apiError'
 
 interface AddToComicPileDialogProps {
   isOpen: boolean
   seriesName: string | null
   issueNumber: string | null
   comicvineIssueId: string
+  /** Comic Vine volume identity (`4050-<id>` or a bare id) of the issue's series. */
+  comicvineVolumeId?: string | number | null
   imageUrl: string | null
   anchorBeforeThreadId?: number | null
   anchorAfterThreadId?: number | null
@@ -22,6 +25,7 @@ export default function AddToComicPileDialog({
   seriesName,
   issueNumber,
   comicvineIssueId,
+  comicvineVolumeId = null,
   imageUrl,
   anchorBeforeThreadId = null,
   anchorAfterThreadId = null,
@@ -39,11 +43,10 @@ export default function AddToComicPileDialog({
 
   useEffect(() => {
     if (isOpen) {
-      const computedTitle = [seriesName, issueNumber ? `#${issueNumber}` : '']
-        .filter(Boolean)
-        .join(' ')
-        .trim()
-      setTitle(computedTitle || '')
+      // The title names the series/thread, not the issue: appending the issue
+      // number here produced threads literally titled "Series #1" whose single
+      // issue then displayed as "Series #1 #1" (#6336).
+      setTitle(seriesName?.trim() ?? '')
       setSelectedOrderId('')
       setError(null)
 
@@ -56,7 +59,7 @@ export default function AddToComicPileDialog({
         setIsLoadingOrders(false)
       })
     }
-  }, [isOpen, seriesName, issueNumber])
+  }, [isOpen, seriesName])
 
   const handleSubmit = useCallback(async () => {
     if (!title.trim()) {
