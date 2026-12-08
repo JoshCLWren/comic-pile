@@ -41,3 +41,27 @@ pub(crate) fn collapse_thousands_separators(s: &str) -> Option<String> {
         None
     }
 }
+
+/// Collapse runs of ASCII whitespace into single spaces.
+pub(crate) fn normalize_ws(value: &str) -> String {
+    value.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Lowercase, `#`-stripped, whitespace-collapsed label text with no other
+/// interpretation applied.
+pub(crate) fn normalize_simple_label(value: &str) -> String {
+    normalize_ws(&value.trim().trim_start_matches('#').to_lowercase())
+}
+
+/// Parse a fractional issue label (`1/2`, `½`, …) into a reduced `(n, d)`
+/// pair. Never returns a zero denominator.
+pub(crate) fn parse_fraction(value: &str) -> Option<(u32, u32)> {
+    let s = normalize_simple_label(value)
+        .replace('\u{00BD}', "1/2")
+        .replace('\u{00BC}', "1/4")
+        .replace('\u{00BE}', "3/4");
+    let (n, d) = s.split_once('/')?;
+    let n = n.trim().parse::<u32>().ok()?;
+    let d = d.trim().parse::<u32>().ok()?;
+    simplify_fraction(n, d)
+}

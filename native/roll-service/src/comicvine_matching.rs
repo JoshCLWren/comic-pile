@@ -5,7 +5,9 @@
 //! and partial series-level match planning. It is pure logic over in-memory
 //! fixtures so tests can exercise the acceptance contract without provider I/O.
 
-use crate::comicvine_label_math::{collapse_thousands_separators, simplify_fraction};
+use crate::comicvine_label_math::{
+    collapse_thousands_separators, normalize_simple_label, normalize_ws, parse_fraction,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -89,10 +91,6 @@ const SOURCE_VOLUME_BONUS: f64 = 0.20;
 const ALIAS_BONUS: f64 = 0.12;
 const PUBLISHER_CONFLICT: f64 = -0.10;
 const AMBIGUITY_MARGIN: f64 = 0.08;
-
-fn normalize_ws(value: &str) -> String {
-    value.split_whitespace().collect::<Vec<_>>().join(" ")
-}
 
 pub fn normalize_title(value: &str) -> String {
     let lowered = normalize_ws(&value.to_lowercase().replace('&', " and "));
@@ -252,21 +250,6 @@ pub enum LabelKind {
     Special { value: Option<String> },
     PointOne { base: String, suffix: String },
     Text(String),
-}
-
-fn normalize_simple_label(value: &str) -> String {
-    normalize_ws(&value.trim().trim_start_matches('#').to_lowercase())
-}
-
-fn parse_fraction(value: &str) -> Option<(u32, u32)> {
-    let s = normalize_simple_label(value)
-        .replace('\u{00BD}', "1/2")
-        .replace('\u{00BC}', "1/4")
-        .replace('\u{00BE}', "3/4");
-    let (n, d) = s.split_once('/')?;
-    let n = n.trim().parse::<u32>().ok()?;
-    let d = d.trim().parse::<u32>().ok()?;
-    simplify_fraction(n, d)
 }
 
 fn parse_numeric(value: &str) -> Option<String> {
