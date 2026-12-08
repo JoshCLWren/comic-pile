@@ -89,8 +89,18 @@ test('#4657 an accidental bulk completion is reopened from History and Roll elig
   const reviewable = page.getByTestId('bulk-read-operations')
   await expect(reviewable).toBeVisible()
   await expect(reviewable).toContainText('Reviewable bulk reads')
-  await expect(reviewable.getByRole('button', { name: 'Undo', exact: true })).toBeVisible()
-  await reviewable.getByRole('button', { name: 'Undo', exact: true }).click()
+  const undo = reviewable.getByRole('button', { name: 'Undo', exact: true })
+  await expect(undo).toBeVisible()
+
+  // Phone width keeps the reopen control a 44px touch target beside the
+  // explanatory copy while the operation is still reviewable.
+  await page.setViewportSize(PHONE)
+  await expectPhoneTouchTarget(undo, reviewable)
+  await page.setViewportSize(DESKTOP)
+
+  // The undo itself is keyboard-operated like every other recovery control.
+  await undo.focus()
+  await page.keyboard.press('Enter')
   await expect(page.getByRole('status').filter({ hasText: /Bulk read undone/i })).toBeVisible()
   await expect(reviewable).toBeHidden()
 
@@ -104,15 +114,6 @@ test('#4657 an accidental bulk completion is reopened from History and Roll elig
   for (const issue of issues) {
     await expect(page.locator(`#issue-${issue.id}`)).toBeVisible()
   }
-
-  // Phone width keeps the reopen control a 44px touch target beside the
-  // explanatory copy.
-  await page.setViewportSize(PHONE)
-  await page.goto('/history')
-  await expectPhoneTouchTarget(
-    page.getByTestId('bulk-read-operations').getByRole('button', { name: 'Undo', exact: true }),
-    page.getByTestId('bulk-read-operations'),
-  )
 })
 
 test('#4657 an ordering cycle is caught before commit and repaired only on explicit confirmation', async ({ authenticatedPage: page }) => {
