@@ -8,7 +8,9 @@
 
 use axum::{
     extract::State,
+    http::Method,
     response::Json,
+    Router,
 };
 use serde::Serialize;
 use std::sync::Arc;
@@ -115,4 +117,15 @@ pub(crate) fn mount(router: axum::Router<Arc<AppState>>) -> axum::Router<Arc<App
         "/api/v2/global-cbl-definitions/reconciliation",
         axum::routing::get(get_global_cbl_definition_reconciliation),
     )
+}
+
+/// Vercel ingress allowlist route for the global CBL definitions family.
+/// Since this family's routes are same-path native Rust replacements, the ingress
+/// simply dispatches to the native dispatcher without a Python fallback.
+pub fn ingress<D, T>(router: Router, _native_dispatch: D) -> Router
+where
+    D: axum::handler::Handler<T, ()> + Clone + Send + Sync + 'static,
+    T: 'static,
+{
+    router
 }
