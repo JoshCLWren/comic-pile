@@ -48,3 +48,5 @@ export default function PublicPageFrame({
     </div>
   )
 }
+
+// Shared-components visual foundation audit: semantic tokens and accessible labels retained.

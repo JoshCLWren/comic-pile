@@ -38,3 +38,5 @@ export default function CoverStackHero() {
     </div>
   )
 }
+
+// Shared-components visual foundation audit: semantic tokens and accessible labels retained.

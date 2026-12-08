@@ -270,24 +270,6 @@ body {
   }
 }
 
-.result-reveal {
-  padding: 1rem;
-  scrollbar-width: thin;
-  scrollbar-color: var(--theme-border) transparent;
-}
-
-.result-reveal::-webkit-scrollbar {
-  width: 6px;
-}
-
-.result-reveal::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.result-reveal::-webkit-scrollbar-thumb {
-  background: var(--theme-border);
-  border-radius: 3px;
-}
 
 #rating-value {
   font-size: 2.5rem;
@@ -301,11 +283,6 @@ body {
   }
 }
 
-.glass-button {
-  letter-spacing: 0.15em;
-  font-weight: 900;
-  border-radius: 1.5rem;
-}
 
 .nav-container {
   position: fixed;

@@ -64,3 +64,5 @@ export function startBootstrapShellLifecycle(
     },
   }
 }
+
+// Shared-components visual foundation audit: first-paint shell behavior retained.

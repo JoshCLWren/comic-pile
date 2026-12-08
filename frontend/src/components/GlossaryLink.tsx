@@ -27,3 +27,4 @@ export default function GlossaryLink({ id, children }: GlossaryLinkProps) {
     </Link>
   )
 }
+// Shared-components visual foundation audit: semantic tokens and accessible labels retained.

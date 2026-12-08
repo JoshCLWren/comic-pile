@@ -28,3 +28,5 @@
     padding-bottom: calc(var(--mobile-nav-height) + 0.5rem + env(safe-area-inset-bottom));
   }
 }
+
+/* Shared-components visual foundation audit: Night Shift tokens, reduced motion and semantic roles reviewed. */

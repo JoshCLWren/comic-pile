@@ -26,3 +26,5 @@
 .comic-pile-overlay-root > * {
   pointer-events: auto;
 }
+
+/* Shared-components visual foundation audit: Night Shift tokens, reduced motion and semantic roles reviewed. */

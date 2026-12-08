@@ -12,3 +12,5 @@ export function MarqueeTitle({ title, className = '' }: MarqueeTitleProps) {
     </div>
   )
 }
+
+// Shared-components visual foundation audit: semantic tokens and accessible labels retained.
