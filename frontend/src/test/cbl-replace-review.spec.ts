@@ -167,6 +167,8 @@ function v2PreviewResponse(
   afterEntries: PreviewBodyEntry[],
   manualIssueIds: number[] = [],
 ) {
+  const beforeIssueIds = new Set(beforeEntries.map((e) => e.resolved_issue_id).filter((id): id is number => id !== null))
+
   const toEntryView = (entry: PreviewBodyEntry, saved = false) => ({
     cbl_position: entry.cbl_position,
     cbl_entry_id: entry.cbl_entry_id,
@@ -196,7 +198,7 @@ function v2PreviewResponse(
     revision_sha: `fixture-revision-${sourceListId}`,
     expected_updated_at: new Date().toISOString(),
     before: beforeEntries.map((e) => toEntryView(e, true)),
-    after: afterEntries.map((e) => toEntryView(e)),
+    after: afterEntries.map((e) => toEntryView(e, beforeIssueIds.has(e.resolved_issue_id ?? -1))),
     omitted_manual_issue_ids: manualIssueIds,
     unresolved_count: 0,
     adoption_entries: {},
