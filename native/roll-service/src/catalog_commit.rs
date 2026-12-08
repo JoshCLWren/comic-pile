@@ -4,6 +4,7 @@
 //! compatible with the Python preview implementation until #4842 migrates preview.
 
 pub(crate) mod approval_validation;
+mod approved_row_guard;
 mod issue_label;
 mod volume_identity;
 
@@ -1717,6 +1718,7 @@ async fn persist_commit_or_replay(
     all_rows: &[Value],
     series_metadata: Option<&Value>,
     refused_rows: &[RefusedRow],
+    correlation_id: &str,
 ) -> Result<CommitResponse, ApiError> {
     match persist_commit_series_mapping_handler(
         conn,
@@ -1729,6 +1731,7 @@ async fn persist_commit_or_replay(
         all_rows,
         series_metadata,
         refused_rows,
+        correlation_id,
     )
     .await
     {
