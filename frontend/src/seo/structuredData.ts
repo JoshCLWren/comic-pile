@@ -40,7 +40,7 @@ export const SITE_DESCRIPTION =
 export const LANDING_FEATURES: readonly string[] = [
   'your place is never lost',
   'continuity link',
-  'rating and progress',
+  'ratings, and progress',
   'choice paralysis solved',
 ]
 
