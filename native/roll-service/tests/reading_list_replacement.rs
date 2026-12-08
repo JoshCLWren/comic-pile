@@ -200,6 +200,19 @@ async fn post(fixture: &Fixture, uri: &str, body: Value) -> (StatusCode, Value) 
     .await
 }
 
+async fn get(fixture: &Fixture, uri: &str) -> (StatusCode, Value) {
+    send(
+        &fixture.state,
+        Request::builder()
+            .method("GET")
+            .uri(uri)
+            .header(header::AUTHORIZATION, format!("Bearer {}", fixture.token))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await
+}
+
 fn preview_body() -> Value {
     json!({
         "source_list_id": SOURCE_LIST_ID,
@@ -399,6 +412,112 @@ async fn omitted_manual_entry_requires_explicit_approval() {
     assert_eq!(
         list_ids(&fixture.state, TARGET_LIST_ID).await,
         vec![ISSUE_A, ISSUE_B]
+    );
+}
+
+#[tokio::test]
+async fn latest_snapshot_lookup_restores_the_exact_undo_token_until_a_newer_write() {
+    let fixture = setup().await;
+    let uri = format!("/api/v2/reading-lists/{TARGET_LIST_ID}/replacement-snapshots/latest");
+
+    // Before any replacement there is nothing to undo.
+    let (status, body) = get(&fixture, &uri).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{status} {body}");
+
+    let token = updated_at(&fixture.state, TARGET_LIST_ID).await;
+    let (status, commit) = post(
+        &fixture,
+        &format!("/api/v2/reading-lists/{TARGET_LIST_ID}/replacements"),
+        json!({
+            "source_list_id": SOURCE_LIST_ID,
+            "content_hash": HASH,
+            "revision_sha": REVISION,
+            "expected_updated_at": token,
+            "issue_ids": [ISSUE_A, ISSUE_B, ISSUE_MANUAL],
+            "idempotency_key": "snapshot-lookup-commit",
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{status} {commit}");
+
+    // Exactly the token the commit wrote is recoverable from durable state,
+    // independent of any client cache.
+    let (status, snapshot) = get(&fixture, &uri).await;
+    assert_eq!(status, StatusCode::OK, "{status} {snapshot}");
+    assert_eq!(snapshot["target_list_id"], TARGET_LIST_ID, "{snapshot}");
+    assert_eq!(snapshot["snapshot_id"], commit["snapshot_id"], "{snapshot}");
+    assert_eq!(
+        snapshot["expected_updated_at"], commit["updated_at"],
+        "{snapshot}"
+    );
+    assert_eq!(snapshot["source_label"], "Alpha Flight", "{snapshot}");
+
+    // A different list and a list this user does not own have no token.
+    for list_id in [OTHER_LIST_ID, 4026999] {
+        let other = format!(
+            "/api/v2/reading-lists/{list_id}/replacement-snapshots/latest"
+        );
+        let (status, body) = get(&fixture, &other).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{status} {body}");
+    }
+
+    // A newer save advances `updated_at`; the old snapshot can never be
+    // offered, so the lookup reports nothing to undo.
+    let conn = fixture.state.pool.get().await.unwrap();
+    conn.execute(
+        "UPDATE custom_cbl_lists SET updated_at = NOW() + INTERVAL '1 second'
+         WHERE id = $1",
+        &[&TARGET_LIST_ID],
+    )
+    .await
+    .unwrap();
+    drop(conn);
+    let (status, body) = get(&fixture, &uri).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{status} {body}");
+}
+
+#[tokio::test]
+async fn latest_snapshot_lookup_clears_after_undo() {
+    let fixture = setup().await;
+    let token = updated_at(&fixture.state, TARGET_LIST_ID).await;
+    let (status, commit) = post(
+        &fixture,
+        &format!("/api/v2/reading-lists/{TARGET_LIST_ID}/replacements"),
+        json!({
+            "source_list_id": SOURCE_LIST_ID,
+            "content_hash": HASH,
+            "revision_sha": REVISION,
+            "expected_updated_at": token,
+            "issue_ids": [ISSUE_A, ISSUE_B, ISSUE_MANUAL],
+            "idempotency_key": "snapshot-lookup-undo",
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{status} {commit}");
+
+    let (status, body) = post(
+        &fixture,
+        &format!("/api/v2/reading-lists/{TARGET_LIST_ID}/replacements:undo"),
+        json!({
+            "expected_updated_at": commit["updated_at"],
+            "snapshot_id": commit["snapshot_id"],
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{status} {body}");
+
+    // The consumed snapshot must no longer be offered, even though the list
+    // still exists and its entries were restored.
+    let (status, body) = get(
+        &fixture,
+        &format!("/api/v2/reading-lists/{TARGET_LIST_ID}/replacement-snapshots/latest"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{status} {body}");
+    assert_eq!(
+        list_ids(&fixture.state, TARGET_LIST_ID).await,
+        vec![ISSUE_MANUAL, ISSUE_B],
+        "the lookup must not change list membership"
     );
 }
 

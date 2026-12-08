@@ -1,3 +1,4 @@
+import axios from 'axios'
 import type { components } from '../generated/openapi'
 export type ReadingListReader = components['schemas']['ReadingListReader']
 import {
@@ -8,6 +9,7 @@ import {
   type ReplacementPreviewResponse as NativeReplacementPreviewResponse,
   type ReplacementUndoRequest as NativeReplacementUndoRequest,
   type ReplacementUndoResponse as NativeReplacementUndoResponse,
+  type ReplacementUndoSnapshotResponse as NativeReplacementUndoSnapshotResponse,
 } from '../generated/nativeV2Client'
 import { defaultHttpClient, type HttpClient } from './httpClient'
 import type { ContinuityPlan } from './api-continuity-plans'
@@ -177,6 +179,14 @@ export function buildReplacementUndoPayload(
 
 /** Gating intent retained for one entry when a replacement survives. */
 export type ReplacementEntryIntent = components['schemas']['ReplacementEntryIntent']
+
+/**
+ * A missing durable Undo token is an expected state (never replaced, already
+ * undone, or superseded by a newer save), not a request failure.
+ */
+function isNotFound(error: unknown): boolean {
+  return axios.isAxiosError(error) && error.response?.status === 404
+}
 
 /**
  * Build the custom-CBL service bound to an HTTP client.
