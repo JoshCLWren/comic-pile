@@ -94,6 +94,14 @@ async fn global_cbl_migration_fixture_runs_after_refinery_migrations() {
         .unwrap();
     assert_eq!(source_variants, 2, "migration runner preserves source customization");
 
+    let authority_user: i32 = client
+        .query_one(
+            "SELECT authority_user_id FROM public.global_cbl_definitions WHERE authority_custom_cbl_list_id=629001",
+            &[],
+        )
+        .await.unwrap();
+    assert_eq!(authority_user, 1, "user 1 wins despite later insertion");
+
     // F1 fix: scope unresolved count to definition with authority_custom_cbl_list_id=629001
     let unresolved_629001: i64 = client
         .query_one(
