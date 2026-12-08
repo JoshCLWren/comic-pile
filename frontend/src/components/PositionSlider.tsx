@@ -119,7 +119,7 @@ export default function PositionSlider({
   return (
     <div className="space-y-6">
       {/* Header with direction labels */}
-      <div className="flex justify-between text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">
+      <div className="flex justify-between text-xs text-[var(--theme-text-muted)]">
         <span>Front (Position 1)</span>
         <span>Back (Position {queueTotal})</span>
       </div>
@@ -143,19 +143,13 @@ export default function PositionSlider({
             [&::-webkit-slider-thumb]:h-5
             [&::-webkit-slider-thumb]:rounded-full
             [&::-webkit-slider-thumb]:bg-[var(--theme-primary-action)]
-            [&::-webkit-slider-thumb]:shadow-lg
-            [&::-webkit-slider-thumb]:shadow-[var(--theme-comic-accent)]/30
             [&::-webkit-slider-thumb]:cursor-grab
             [&::-webkit-slider-thumb]:active:cursor-grabbing
-            [&::-webkit-slider-thumb]:transition-transform
-            [&::-webkit-slider-thumb]:hover:scale-110
             [&::-moz-range-thumb]:w-5
             [&::-moz-range-thumb]:h-5
             [&::-moz-range-thumb]:rounded-full
             [&::-moz-range-thumb]:bg-[var(--theme-primary-action)]
             [&::-moz-range-thumb]:border-0
-            [&::-moz-range-thumb]:shadow-lg
-            [&::-moz-range-thumb]:shadow-[var(--theme-comic-accent)]/30
             [&::-moz-range-thumb]:cursor-grab
             [&::-moz-range-thumb]:active:cursor-grabbing"
         />
@@ -193,7 +187,7 @@ export default function PositionSlider({
 
       {/* Context threads preview */}
       <div className="space-y-2">
-        <div className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">Preview</div>
+        <div className="text-sm font-semibold text-[var(--theme-text-muted)]">Preview</div>
         <div className="surface-panel p-3 space-y-1 max-h-48 overflow-y-auto">
           {contextThreads.map(({ thread, position }) => {
             const isCurrentThread = thread?.id === currentThread.id
@@ -218,7 +212,7 @@ export default function PositionSlider({
                       ? 'text-[var(--theme-comic-accent)] font-bold'
                       : thread
                         ? 'text-[var(--theme-text-primary)]'
-                        : 'text-[var(--theme-text-dim)] italic'
+                        : 'text-[var(--theme-text-dim)]'
                   }`}
                 >
                   {thread ? thread.title : `Position ${position}`}
@@ -246,7 +240,7 @@ export default function PositionSlider({
           type="button"
           onClick={onCancel}
           data-testid="position-slider-cancel"
-          className="flex-1 py-3 bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl text-xs font-black uppercase tracking-widest text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-hover)] transition-all"
+          className="flex-1 py-3 bg-[var(--theme-bg-panel)] border border-[var(--theme-border)] rounded-xl text-sm font-bold text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-hover)] transition-colors"
         >
           Cancel
         </button>
@@ -255,7 +249,7 @@ export default function PositionSlider({
           onClick={handleConfirm}
           disabled={clampedValue === currentIndex}
           data-testid="position-slider-confirm"
-          className={`flex-1 py-3 bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl text-xs font-black uppercase tracking-widest transition-all hover:bg-[var(--theme-bg-hover)] ${
+          className={`flex-1 py-3 bg-[var(--theme-bg-panel)] border border-[var(--theme-border)] rounded-xl text-sm font-bold transition-colors hover:bg-[var(--theme-bg-hover)] ${
             clampedValue === currentIndex
               ? 'opacity-30 cursor-not-allowed'
               : 'opacity-100 cursor-pointer'
