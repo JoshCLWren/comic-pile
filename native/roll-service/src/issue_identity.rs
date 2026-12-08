@@ -3294,7 +3294,7 @@ async fn do_cbl_adoption_commit(
             }
         })?
         .into_iter()
-        .map(|row| row.get::<_, i32>(0))
+        .map(|row| row.get::<_, Option<i32>>(0).expect("filtered IS NOT NULL"))
         .collect();
 
     // Link plan to authoritative reading list via reading_plan_sources.
