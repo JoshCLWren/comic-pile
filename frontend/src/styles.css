@@ -270,18 +270,6 @@ body {
   }
 }
 
-@keyframes fade-in {
-  0% {
-    opacity: 0;
-    transform: translateY(-10px);
-  }
-
-  100% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 .result-reveal {
   padding: 1rem;
   scrollbar-width: thin;
@@ -311,12 +299,6 @@ body {
   #rating-value {
     font-size: 3.5rem;
   }
-}
-
-.glass-button {
-  letter-spacing: 0.15em;
-  font-weight: 900;
-  border-radius: 1.5rem;
 }
 
 .nav-container {
