@@ -1422,13 +1422,11 @@ async fn build_queue_bootstrap_plan_db(
         .get("name")
         .and_then(Value::as_str)
         .unwrap_or("");
-    if !volume_identity_matches(&thread_title, volume_title) {
-        return Ok(unavailable_plan(
-            origin_issue_id,
-            "queue_thread_bootstrap_volume_identity_mismatch",
-            "queue_thread_bootstrap",
-        ));
-    }
+    // A mismatched title is evidence to explain, not a hard authorization
+    // failure when the reader explicitly selected the volume. Keep the plan
+    // loadable so the verified rows can be reviewed and explicitly confirmed,
+    // but never pre-select them on a mismatch.
+    let titles_match = volume_identity_matches(&thread_title, volume_title);
     let db_rows = conn
         .query(
             "SELECT i.id, i.issue_number, i.thread_id, t.title, m.status,
@@ -1481,10 +1479,14 @@ async fn build_queue_bootstrap_plan_db(
     );
     attach_verified_roster_metadata(&mut classified, &roster);
     let scope_key = derive_scope_key(&classified, origin_issue_id);
-    let basis = if scope_key.is_some() {
-        "queue_thread_bootstrap_exact_match"
+    let basis = if titles_match {
+        if scope_key.is_some() {
+            "queue_thread_bootstrap_exact_match"
+        } else {
+            "queue_thread_bootstrap_no_exact_match"
+        }
     } else {
-        "queue_thread_bootstrap_no_exact_match"
+        "queue_thread_bootstrap_volume_identity_mismatch"
     };
     let status = if scope_key.is_some() {
         "available"
@@ -1494,6 +1496,16 @@ async fn build_queue_bootstrap_plan_db(
     if scope_key.is_none() {
         counts = empty_counts();
         classified.clear();
+    }
+    // Never silently confirm on a mismatched title: every verified row stays
+    // unselected until the reader explicitly approves it, and the thread title
+    // is never renamed by the commit.
+    if !titles_match {
+        for row in &mut classified {
+            if let Some(obj) = row.as_object_mut() {
+                obj.insert("default_selected".to_owned(), serde_json::json!(false));
+            }
+        }
     }
     let issue_numbers: Vec<String> = classified
         .iter()
