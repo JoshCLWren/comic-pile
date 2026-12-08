@@ -866,6 +866,7 @@ test.describe('CBL replacement review', () => {
     await dropSavedEntryAndConfirm(page, removeIssueId)
     await page.getByTestId('confirm-replace').click()
     await expect(builder.getByRole('status')).toContainText('Replaced this Reading List')
+    await expect(page.getByLabel('Custom CBL', { exact: true })).toHaveValue(String(listId))
 
     expect(commitPayload).not.toBeNull()
     const headers = await authHeaders(page)
@@ -879,8 +880,15 @@ test.describe('CBL replacement review', () => {
     expect(replayBody.snapshot_id).toBeGreaterThan(0)
     expect((await getReadingList(page, listId)).entries.map((entry) => entry.issue_id)).toEqual([keepIssueId])
 
-    // Stale source: same target/list version context but source fingerprint no longer matches.
-    const staleSource = await page.request.post(`/api/v2/reading-lists/${listId}/replacements:preview`, {
+    // Stale source rejection: a fresh list/version but tampered source fingerprint must not write.
+    const staleListId = await createReadingList(
+      page,
+      `Retry Stale Source ${suffix}`,
+      'stale source',
+      [keepIssueId, removeIssueId],
+      'strict',
+    )
+    const stalePreview = await page.request.post(`/api/v2/reading-lists/${staleListId}/replacements:preview`, {
       headers,
       data: {
         source_list_id: 9501,
@@ -888,15 +896,26 @@ test.describe('CBL replacement review', () => {
         entry_decisions: {},
       },
     })
-    // Preview may succeed (source is mocked at adoption layer) or fail; the commit stale-source guard is authoritative.
-    // Force a stale-source commit by tampering the captured content hash.
-    const staleCommit = await page.request.post(`/api/v2/reading-lists/${listId}/replacements`, {
+    expect(stalePreview.ok(), await stalePreview.text()).toBeTruthy()
+    // SAFETY: only the fields needed to build a stale-source commit are read
+    const stalePreviewBody = await stalePreview.json() as { content_hash: string; revision_sha: string; expected_updated_at: string }
+    const staleCommit = await page.request.post(`/api/v2/reading-lists/${staleListId}/replacements`, {
       headers,
-      data: { ...(commitPayload as Record<string, unknown>), content_hash: 'stale-hash-mismatch', idempotency_key: `stale-source-${suffix}` },
+      data: {
+        source_list_id: 9501,
+        content_hash: `stale-${stalePreviewBody.content_hash}`,
+        revision_sha: stalePreviewBody.revision_sha,
+        expected_updated_at: stalePreviewBody.expected_updated_at,
+        issue_ids: [keepIssueId],
+        entry_intents: { [keepIssueId]: { gate: 'after_previous', skipped: false } },
+        overlap_decisions: [],
+        allow_manual_extras_removal: true,
+        idempotency_key: `stale-source-${suffix}`,
+      },
     })
-    expect([409, 404]).toContain(staleCommit.status())
-    const staleBody = await staleCommit.text()
-    expect(staleBody.toLowerCase()).toMatch(/stale|source|mismatch|not found|changed/)
-    expect((await getReadingList(page, listId)).entries.map((entry) => entry.issue_id)).toEqual([keepIssueId])
+    expect(staleCommit.status(), await staleCommit.text()).toBe(409)
+    const staleBody = await staleCommit.text().toLowerCase()
+    expect(staleBody).toMatch(/stale|source|changed|mismatch/)
+    expect((await getReadingList(page, staleListId)).entries.map((entry) => entry.issue_id)).toEqual([keepIssueId, removeIssueId])
   })
 })
