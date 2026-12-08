@@ -120,9 +120,9 @@ pub async fn preview(
         .ok_or_else(|| ApiError::NotFound("Reading Plan not found".to_string()))?;
     let source_rows = conn
         .query(
-            "SELECT l.id, l.name, l.updated_at::text FROM reading_plan_sources s
+            "SELECT DISTINCT l.id, l.name, l.updated_at::text FROM reading_plan_sources s
          JOIN custom_cbl_lists l ON l.id=s.custom_cbl_list_id AND l.user_id=$2
-         WHERE s.plan_id=$1",
+         WHERE s.plan_id=$1 ORDER BY l.name, l.id",
             &[&plan_id, &user.id()],
         )
         .await
@@ -135,7 +135,7 @@ pub async fn preview(
             list_updated_at: row.get(2),
         })
         .collect();
-    let linked_ids: Vec<i32> = linked_lists.iter().map(|list| list.list_id).collect();
+    let linked_ids: BTreeSet<i32> = linked_lists.iter().map(|list| list.list_id).collect();
 
     let saved = conn.query(
         "SELECT r.issue_id, COALESCE(NULLIF(r.label,''), t.title || ' #' || i.issue_number, 'Issue #' || r.issue_id::text)
@@ -182,8 +182,9 @@ pub async fn preview(
             ApiError::Internal("Invalid Reading List snapshot".to_string())
         })?;
         let (added_steps, removed_steps, order_changed) = candidate_diff(&retained_steps, &steps);
+        let list_id: i32 = row.get(0);
         candidates.push(RecoveryCandidate {
-            list_id: row.get(0),
+            list_id,
             name: row.get(1),
             mode: row.get(2),
             list_updated_at: row.get(3),
@@ -191,6 +192,7 @@ pub async fn preview(
             added_steps,
             removed_steps,
             order_changed,
+            is_linked: linked_ids.contains(&list_id),
         });
     }
     Ok(Json(PlanRecoveryPreview {
@@ -206,7 +208,7 @@ pub async fn preview(
         }
         .to_string(),
         linked_list_id: if linked_ids.len() == 1 {
-            Some(linked_ids[0])
+            linked_ids.iter().next().copied()
         } else {
             None
         },
