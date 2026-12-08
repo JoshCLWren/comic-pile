@@ -277,7 +277,7 @@ async fn replay_receipt(
     responses(
         (status = 200, description = "Commit result", body = CommitResponse),
         (status = 401, description = "Authentication required"),
-        (status = 409, description = "preview_stale, preview_expired, confirmed_mapping_conflict, or idempotency_conflict"),
+        (status = 409, description = "preview_stale, preview_expired, confirmed_mapping_conflict, no_applicable_rows, or idempotency_conflict"),
         (status = 422, description = "invalid_approved_row"),
     ),
     tag = "catalog",
