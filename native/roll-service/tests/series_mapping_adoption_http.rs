@@ -460,7 +460,7 @@ async fn approved_rows_commit_past_a_conflicting_confirmed_mapping() {
     let refused = committed["refused_rows"].as_array().unwrap();
     assert_eq!(refused.len(), 1, "{committed}");
     assert_eq!(refused[0]["row_id"], first);
-    assert_eq!(refused[0]["reason_code"], "row_identity_changed");
+    assert_eq!(refused[0]["reason_code"], "row_not_approvable");
     assert_eq!(
         confirmed_external_id(&ctx.state, issue_ids[0])
             .await

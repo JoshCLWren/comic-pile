@@ -225,22 +225,23 @@ pub(crate) async fn validate_approved_rows(
                 // This row was never safe to approve in the signed preview.
                 return Err(unprocessable("invalid_approved_row"));
             }
+            let no_longer_approvable = super::resolve_approved_row(row_id, &rows_by_id).is_err();
+            if no_longer_approvable {
+                refuse(row, REASON_ROW_NOT_APPROVABLE, correlation_id, &mut refused);
+                continue;
+            }
             let Some(expected) = signed.and_then(|map| map.get(row_id)) else {
                 return Err(unprocessable("invalid_approved_row"));
             };
             if expected != &row_identity_digest(row) {
-                // The signed identity no longer matches the rebuilt row. Refuse
-                // this row precisely; never substitute its new provider id.
+                // The signed identity no longer matches the rebuilt row.
+                // Refuse this row precisely; never substitute its new id.
                 refuse(
                     row,
                     REASON_ROW_IDENTITY_CHANGED,
                     correlation_id,
                     &mut refused,
                 );
-                continue;
-            }
-            if super::resolve_approved_row(row_id, &rows_by_id).is_err() {
-                refuse(row, REASON_ROW_NOT_APPROVABLE, correlation_id, &mut refused);
                 continue;
             }
         } else {
