@@ -87,17 +87,16 @@ pub struct GlobalCblParticipationView {
     pub unresolved_count: i32,
 }
 
-/// `POST /api/v2/global-cbl-definitions/{definition_id}/adoptions`
+/// `POST /api/v2/globalCblDefinitions/{definition_id}/adoptions`
+///
+/// The request carries no fields: the participation list always takes the
+/// authored definition name, description and mode so later definition edits can
+/// propagate them consistently.
 #[derive(Debug, Clone, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-pub struct AdoptGlobalCblDefinitionRequest {
-    /// Optional personal list name for the participation copy. Defaults to the
-    /// definition name.
-    #[serde(default)]
-    pub list_name: Option<String>,
-}
+pub struct AdoptGlobalCblDefinitionRequest {}
 
-/// `POST /api/v2/global-cbl-definitions/{definition_id}/adoptions` response.
+/// `POST /api/v2/globalCblDefinitions/{definition_id}/adoptions` response.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct AdoptGlobalCblDefinitionResponse {
     pub definition_id: i32,

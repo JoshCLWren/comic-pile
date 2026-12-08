@@ -12,7 +12,6 @@ use axum::{
     Json,
 };
 use std::sync::Arc;
-use tokio_postgres::Transaction;
 
 /// `GET /api/v2/globalCblDefinitions` — discovery list for the calling reader.
 pub async fn list_global_cbl_definitions(
@@ -118,7 +117,7 @@ pub async fn adopt_global_cbl_definition(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
     Path(definition_id): Path<i32>,
-    Json(request): Json<crate::global_cbl::api::AdoptGlobalCblDefinitionRequest>,
+    Json(_request): Json<crate::global_cbl::api::AdoptGlobalCblDefinitionRequest>,
 ) -> Result<
     (
         StatusCode,
@@ -134,9 +133,10 @@ pub async fn adopt_global_cbl_definition(
         .await
         .map_err(db::query_error)?;
 
-    // The definition must exist.
+    // Lock the canonical definition first: concurrent adoptions and edits for
+    // the same definition then serialize deterministically.
     let (_authority_user_id, definition_name, definition_mode) =
-        get_definition_row(&tx, definition_id).await?;
+        participation::lock_definition(&tx, definition_id).await?;
 
     // Idempotent: a reader may adopt a definition once.
     let existing = adoption_for_user(&tx, definition_id, user.id()).await?;
@@ -147,9 +147,8 @@ pub async fn adopt_global_cbl_definition(
         ));
     }
 
-    // Personal participation list for this adoption.
-    let list_name = request.list_name.as_deref().unwrap_or(&definition_name);
-    validate_name(list_name)?;
+    // Personal participation list for this adoption. Authored metadata is
+    // authoritative and re-applied by the projection below.
     let mode = validate_mode(Some(&definition_mode))?;
     let list_row = tx
         .query_one(
@@ -157,7 +156,7 @@ pub async fn adopt_global_cbl_definition(
                (user_id, name, description, mode, created_at, updated_at)
              VALUES ($1,$2,$3,$4,NOW(),NOW())
              RETURNING id, created_at::text, updated_at::text",
-            &[&user.id(), &list_name, &Option::<String>::None, &mode],
+            &[&user.id(), &definition_name, &Option::<String>::None, &mode],
         )
         .await
         .map_err(db::query_error)?;
@@ -177,10 +176,13 @@ pub async fn adopt_global_cbl_definition(
     let adoption_id: i32 = adoption_row.get(0);
     let adopted_at: String = adoption_row.get(1);
 
-    // Participation projection: map authored entries to the reader's issues and
-    // record unresolved entries as durable reader-specific pending references.
+    // Participation projection: map authored entries to the reader's own
+    // issues and record unresolved entries as durable reader-specific pending
+    // references. Every adopter is re-synchronized in deterministic order, which
+    // preserves each reader's personal skipped/overlap state.
+    participation::sync_definition_into_adoptions(&tx, definition_id).await?;
     let (mapped_count, unresolved_count) =
-        participation::project_into_list(&tx, definition_id, custom_cbl_list_id).await?;
+        participation::participation_counts(&tx, custom_cbl_list_id).await?;
 
     tx.commit().await.map_err(db::query_error)?;
 
@@ -217,6 +219,10 @@ pub async fn remove_global_cbl_adoption(
         .start()
         .await
         .map_err(db::query_error)?;
+
+    // Lock the definition so a concurrent edit cannot re-project this list
+    // between removal and commit.
+    participation::lock_definition(&tx, definition_id).await?;
 
     let adoption = adoption_for_user(&tx, definition_id, user.id()).await?;
     let Some(adoption) = adoption else {
@@ -265,8 +271,10 @@ pub async fn edit_global_cbl_definition(
         .await
         .map_err(db::query_error)?;
 
+    // Lock the definition first; the participation projection later locks the
+    // affected readers in deterministic order.
     let (authority_user_id, current_name, current_mode) =
-        get_definition_row(&tx, definition_id).await?;
+        participation::lock_definition(&tx, definition_id).await?;
     if authority_user_id != user.id() {
         tx.rollback().await.map_err(db::query_error)?;
         return Err(ApiError::Forbidden(
@@ -313,6 +321,11 @@ pub async fn edit_global_cbl_definition(
         .await
         .map_err(db::query_error)?;
 
+    // Propagate authored name, description, mode, order, checkpoints and gates
+    // into every adopter's personal list, preserving personal skipped/overlap
+    // state.
+    participation::sync_definition_into_adoptions(&tx, definition_id).await?;
+
     tx.commit().await.map_err(db::query_error)?;
 
     Ok(Json(
@@ -350,24 +363,6 @@ fn validate_mode(mode: Option<&str>) -> Result<String, ApiError> {
     }
 }
 
-/// Returns `(authority_user_id, name, mode)` for an existing definition.
-async fn get_definition_row(
-    tx: &Transaction<'_>,
-    definition_id: i32,
-) -> Result<(i32, String, String), ApiError> {
-    let row = tx
-        .query_opt(
-            "SELECT authority_user_id, name, mode FROM public.global_cbl_definitions WHERE id = $1",
-            &[&definition_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    let Some(row) = row else {
-        return Err(ApiError::NotFound("Definition not found".to_string()));
-    };
-    Ok((row.get(0), row.get(1), row.get(2)))
-}
-
 /// The caller's adoption of a definition, if any.
 async fn adoption_for_user(
     tx: &Transaction<'_>,
@@ -392,24 +387,60 @@ async fn adoption_for_user(
     )
 }
 
-/// Load authored entries of a definition, joined to issue metadata when
-/// resolved, flagging unresolved references.
+/// Load authored entries of a definition resolved against the calling reader's
+/// own issues, flagging unresolved references.
 async fn load_definition_entries(
     conn: &deadpool_postgres::Object,
     definition_id: i32,
+    user_id: i32,
 ) -> Result<Vec<crate::global_cbl::api::GlobalCblDefinitionEntry>, ApiError> {
     let rows = conn
         .query(
-            "SELECT e.position, e.issue_id, e.external_issue_identity_id,
-                    i.issue_number, t.title AS series_name,
-                    e.is_checkpoint, e.checkpoint_target_issue_ids::text, e.gate,
-                    (e.issue_id IS NOT NULL) AS resolved
+            "SELECT
+                 e.position,
+                 m.reader_issue_id,
+                 e.external_issue_identity_id,
+                 COALESCE(i.issue_number, ur.issue_number) AS issue_number,
+                 COALESCE(t.title, ur.series_name) AS series_name,
+                 e.is_checkpoint, e.checkpoint_target_issue_ids::text, e.gate
              FROM public.global_cbl_definition_entries e
-             LEFT JOIN public.issues i ON i.id = e.issue_id
+             LEFT JOIN LATERAL (
+                 SELECT COALESCE(
+                     (
+                         SELECT map.issue_id
+                         FROM public.issue_external_identity_mappings map
+                         JOIN public.issues mi ON mi.id = map.issue_id
+                         JOIN public.threads mt ON mt.id = mi.thread_id
+                         WHERE e.external_issue_identity_id IS NOT NULL
+                           AND map.external_identity_id = e.external_issue_identity_id
+                           AND map.status = 'confirmed'
+                           AND mt.user_id = $2
+                         ORDER BY map.id
+                         LIMIT 1
+                     ),
+                     (
+                         SELECT own.id
+                         FROM public.issues own
+                         JOIN public.threads ot ON ot.id = own.thread_id
+                         WHERE own.id = e.issue_id
+                           AND ot.user_id = $2
+                         LIMIT 1
+                     )
+                 ) AS reader_issue_id
+             ) m ON TRUE
+             LEFT JOIN public.issues i ON i.id = m.reader_issue_id
              LEFT JOIN public.threads t ON t.id = i.thread_id
+             LEFT JOIN LATERAL (
+                 SELECT ur.issue_number, ur.series_name
+                 FROM public.global_cbl_definition_unresolved_references ur
+                 WHERE ur.definition_id = e.definition_id
+                   AND ur.position = e.position
+                 ORDER BY ur.id
+                 LIMIT 1
+             ) ur ON TRUE
              WHERE e.definition_id = $1
              ORDER BY e.position, e.id",
-            &[&definition_id],
+            &[&definition_id, &user_id],
         )
         .await
         .map_err(db::query_error)?;
@@ -419,13 +450,13 @@ async fn load_definition_entries(
             position: row.get(0),
             issue_id: row.get(1),
             external_issue_identity_id: row.get(2),
-            series_name: row.get(3),
-            issue_number: row.get(4),
+            series_name: row.get(4),
+            issue_number: row.get(3),
             is_checkpoint: row.get(5),
             checkpoint_target_issue_ids: serde_json::from_str::<Vec<i32>>(&row.get::<_, String>(6))
                 .unwrap_or_default(),
             gate: row.get(7),
-            resolved: row.get(8),
+            resolved: row.get::<_, Option<i32>>(1).is_some(),
         })
         .collect())
 }
