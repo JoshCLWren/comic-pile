@@ -2302,6 +2302,33 @@ fn normalize_title_number(value: &str) -> String {
         .to_lowercase()
 }
 
+/// Return the title with a trailing ` (YYYY)` volume-year suffix removed, or
+/// `None` when the title does not end in exactly that shape (a four-digit,
+/// ASCII-only year in parentheses preceded by whitespace).
+fn strip_trailing_volume_year(value: &str) -> Option<&str> {
+    let inner = value.strip_suffix(')')?;
+    let open = inner.rfind('(')?;
+    let year = &inner[open + 1..];
+    if year.len() == 4 && year.bytes().all(|b| b.is_ascii_digit()) && inner[..open].ends_with(' ') {
+        Some(inner[..open].trim_end())
+    } else {
+        None
+    }
+}
+
+/// Normalize a series title for the title/number ownership fallback. A
+/// trailing four-digit parenthesized volume year (`Nova (2007)`) is removed
+/// so a CBL entry that omits the year still matches an owned thread titled
+/// with it, and vice versa. Titles without a trailing year suffix normalize
+/// exactly like [`normalize_title_number`].
+fn normalize_series_title_for_match(value: &str) -> String {
+    let collapsed = value.split_whitespace().collect::<Vec<_>>().join(" ");
+    match strip_trailing_volume_year(&collapsed) {
+        Some(stripped) => stripped.to_lowercase(),
+        None => collapsed.to_lowercase(),
+    }
+}
+
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct CommitSeriesDecision {
     pub series_name: String,
@@ -3557,7 +3584,7 @@ fn title_number_fallback_batched(
     Option<String>,
     Option<String>,
 ) {
-    let want_series = normalize_title_number(series_name);
+    let want_series = normalize_series_title_for_match(series_name);
     let want_issue = normalize_title_number(issue_number);
     if want_series.is_empty() || want_issue.is_empty() {
         return no_owned_issue_resolution();
@@ -3807,7 +3834,7 @@ async fn reconcile_entries_impl<E: DbExec>(
         }
         let series_name: String = row.get(2);
         let issue_number: String = row.get(3);
-        let want_series = normalize_title_number(&series_name);
+        let want_series = normalize_series_title_for_match(&series_name);
         let want_issue = normalize_title_number(&issue_number);
         let matches: Vec<(i32, Option<String>, Option<String>, i32)> = if want_series.is_empty()
             || want_issue.is_empty()
@@ -4032,7 +4059,7 @@ async fn load_owned_issue_fallback_index<E: DbExec>(
             status: row.get(1),
             read_at: row.get(2),
             thread_id: row.get(3),
-            series_norm: normalize_title_number(&ttitle),
+            series_norm: normalize_series_title_for_match(&ttitle),
             issue_norm: normalize_title_number(&inum),
         });
     }
@@ -5550,5 +5577,95 @@ mod guard_db_tests {
             .rollback()
             .await
             .expect("rollback post-rollback transaction");
+    }
+}
+
+#[cfg(test)]
+mod title_year_match_tests {
+    use super::*;
+
+    fn empty_identity_index() -> AdoptionIdentityIndex {
+        AdoptionIdentityIndex::default()
+    }
+
+    fn row(
+        id: i32,
+        thread_id: i32,
+        thread_title: &str,
+        issue_number: &str,
+    ) -> OwnedIssueFallbackRow {
+        OwnedIssueFallbackRow {
+            id,
+            status: Some("unread".to_string()),
+            read_at: None,
+            thread_id,
+            series_norm: normalize_series_title_for_match(thread_title),
+            issue_norm: normalize_title_number(issue_number),
+        }
+    }
+
+    #[test]
+    fn normalize_series_title_strips_trailing_four_digit_year() {
+        assert_eq!(normalize_series_title_for_match("Nova (2007)"), "nova");
+        assert_eq!(
+            normalize_series_title_for_match("  Nova   (2007)  "),
+            "nova"
+        );
+        // No year suffix: unchanged (aside from whitespace/lowercasing).
+        assert_eq!(normalize_series_title_for_match("Nova"), "nova");
+        // Parentheses that are not a four-digit year stay part of the title.
+        assert_eq!(
+            normalize_series_title_for_match("Batman (Rebirth)"),
+            "batman (rebirth)"
+        );
+        assert_eq!(
+            normalize_series_title_for_match("X-Men (2099 A.D.)"),
+            "x-men (2099 a.d.)"
+        );
+        assert_eq!(
+            normalize_series_title_for_match("Spider-Man (Vol. 2)"),
+            "spider-man (vol. 2)"
+        );
+    }
+
+    #[test]
+    fn title_number_fallback_matches_yearless_cbl_entry_to_yeared_thread() {
+        let index = OwnedIssueFallbackIndex {
+            rows: vec![row(101, 10, "Nova (2007)", "1")],
+        };
+        let (resolved, canonical, reason, dup, _status, _read_at) =
+            title_number_fallback_batched("Nova", "1", None, &index, &empty_identity_index());
+        assert_eq!(resolved, Some(101));
+        assert_eq!(canonical, Some(101));
+        assert_eq!(reason, "resolved_via_title_number_fallback");
+        assert!(!dup);
+    }
+
+    #[test]
+    fn title_number_fallback_keeps_same_name_different_volumes_ambiguous() {
+        let index = OwnedIssueFallbackIndex {
+            rows: vec![
+                row(101, 10, "Nova (2007)", "1"),
+                row(202, 20, "Nova (2013)", "1"),
+            ],
+        };
+        let (resolved, canonical, reason, dup, _status, _read_at) =
+            title_number_fallback_batched("Nova", "1", None, &index, &empty_identity_index());
+        assert_eq!(resolved, None);
+        assert_eq!(canonical, None);
+        assert_eq!(reason, "ambiguous_title_number_multiple_matches");
+        assert!(!dup);
+    }
+
+    #[test]
+    fn title_number_fallback_still_matches_exact_titles_without_year() {
+        let index = OwnedIssueFallbackIndex {
+            rows: vec![row(303, 30, "Saga", "1")],
+        };
+        let (resolved, canonical, reason, _dup, _status, _read_at) =
+            title_number_fallback_batched("Saga", "1", None, &index, &empty_identity_index());
+        assert_eq!(resolved, Some(303));
+        assert_eq!(canonical, Some(303));
+        assert_eq!(reason, "resolved_via_title_number_fallback");
     }
 }
