@@ -839,11 +839,11 @@ pub async fn update_reading_list(
         )
         .await
         .map_err(db::query_error)?;
-    let Some(adoption) = adoption else {
-        tx.rollback().await.map_err(db::query_error)?;
-        return Err(ApiError::NotFound("Reading List not found".to_string()));
+    let definition_id: i32 = if let Some(adoption) = adoption {
+        adoption.get(0)
+    } else {
+        crate::global_cbl::definition_writes::adopt_existing_list_tx(&tx, user.id(), list_id).await?
     };
-    let definition_id: i32 = adoption.get(0);
 
     let def_row = tx
         .query_one(

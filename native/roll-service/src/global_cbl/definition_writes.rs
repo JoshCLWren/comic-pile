@@ -363,3 +363,93 @@ pub(crate) async fn ensure_source_definition_and_adopt_tx(
     .map_err(db::query_error)?;
     Ok(())
 }
+
+
+/// Upgrade a legacy (pre-adoption) Reading List into the shared definition
+/// layer on demand, creating one definition from its current authored state
+/// and adopting it for its owner. Returns the new definition id.
+pub(crate) async fn adopt_existing_list_tx(
+    tx: &Transaction<'_>,
+    user_id: i32,
+    list_id: i32,
+) -> Result<i32, ApiError> {
+    let row = tx
+        .query_opt(
+            "SELECT name, description, mode FROM custom_cbl_lists WHERE id = $1 AND user_id = $2",
+            &[&list_id, &user_id],
+        )
+        .await
+        .map_err(db::query_error)?
+        .ok_or_else(|| ApiError::NotFound("Reading List not found".to_string()))?;
+    let name: String = row.get(0);
+    let description: Option<String> = row.get(1);
+    let mode: String = row.get(2);
+
+    let entries_rows = tx
+        .query(
+            "SELECT issue_id, is_checkpoint, checkpoint_target_issue_ids::text, gate              FROM custom_cbl_entries WHERE list_id = $1 ORDER BY position, id",
+            &[&list_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let mut authored: Vec<crate::global_cbl::domain::AuthoredEntryWrite> = Vec::new();
+    for r in &entries_rows {
+        let issue_id: i32 = r.get(0);
+        let is_checkpoint: bool = r.get(1);
+        let targets: Vec<i32> =
+            serde_json::from_str::<Vec<i32>>(&r.get::<_, String>(2)).unwrap_or_default();
+        let gate: String = r.get(3);
+        authored.push(crate::global_cbl::domain::AuthoredEntryWrite {
+            external_issue_identity_id: None,
+            issue_id: Some(issue_id),
+            is_checkpoint,
+            checkpoint_target_issue_ids: targets,
+            gate,
+        });
+    }
+
+    let key = format!("legacy_list:{list_id}");
+    let def_row = tx
+        .query_one(
+            "INSERT INTO global_cbl_definitions                (definition_key, name, description, mode, authority_user_id,                 authority_custom_cbl_list_id, created_at, updated_at)              VALUES ($1,$2,$3,$4,$5,$6,NOW(),NOW())              RETURNING id",
+            &[&key, &name, &description, &mode, &user_id, &list_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let def_id: i32 = def_row.get(0);
+
+    // Insert entries.
+    let mut positions: Vec<i32> = Vec::new();
+    let mut issue_ids: Vec<i32> = Vec::new();
+    let mut checkpoints: Vec<bool> = Vec::new();
+    let mut targets_vec: Vec<String> = Vec::new();
+    let mut gates: Vec<String> = Vec::new();
+    for (idx, e) in authored.iter().enumerate() {
+        positions.push(idx as i32);
+        issue_ids.push(e.issue_id.unwrap_or(0));
+        checkpoints.push(e.is_checkpoint);
+        targets_vec.push(serde_json::to_string(&e.checkpoint_target_issue_ids).unwrap_or_else(|_| "[]".to_string()));
+        gates.push(e.gate.clone());
+    }
+    if !issue_ids.is_empty() {
+        tx.execute(
+            r#"INSERT INTO global_cbl_definition_entries
+                 (definition_id, "position", issue_id, external_issue_identity_id,
+                  is_checkpoint, checkpoint_target_issue_ids, gate, created_at)
+               SELECT $1, pos, NULLIF(issue_id,0), NULL, is_cp, targets::json, gate::varchar(14), NOW()
+               FROM unnest($2::int[], $3::int[], $4::bool[], $5::text[], $6::text[])
+                 AS e(pos, issue_id, is_cp, targets, gate)"#,
+            &[&def_id, &positions, &issue_ids, &checkpoints, &targets_vec, &gates],
+        )
+        .await
+        .map_err(db::query_error)?;
+    }
+
+    tx.execute(
+        "INSERT INTO global_cbl_definition_adoptions (definition_id, user_id, custom_cbl_list_id, adopted_at)          VALUES ($1,$2,$3,NOW()) ON CONFLICT (custom_cbl_list_id) DO NOTHING",
+        &[&def_id, &user_id, &list_id],
+    )
+    .await
+    .map_err(db::query_error)?;
+    Ok(def_id)
+}
