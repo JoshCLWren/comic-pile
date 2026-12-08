@@ -695,6 +695,113 @@ async fn adoption_commit_persists_canonical_reading_list_and_plan_projection_iss
     );
 }
 
+/// #6394: adopting a CBL source into a plan that already has an authoritative
+/// Reading List must leave exactly one authoritative list (the adopted one),
+/// not an ambiguous pair that blocks both recovery and deletion.
+#[tokio::test]
+async fn targeted_adoption_commit_replaces_prior_authoritative_list_link_issue_6394() {
+    let (state, token, csrf, _guard) = setup().await;
+    let (status, me) = get(&state, &token, "/api/v2/auth/me").await;
+    assert_eq!(status, StatusCode::OK, "{me}");
+    let user_id = me["id"].as_i64().unwrap() as i32;
+    let conn = state.pool.get().await.unwrap();
+
+    // Existing authoritative list + plan link (the pre-adoption state).
+    conn.execute(
+        "INSERT INTO custom_cbl_lists (id, user_id, name, mode, created_at, updated_at)
+         VALUES (639410, $1, 'America''s Best Comics (old)', 'loose', NOW(), NOW())",
+        &[&user_id],
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "INSERT INTO continuity_plans
+           (id, user_id, name, ordering_mode, lanes_json, nodes_json, created_at, updated_at)
+         VALUES
+           (639411, $1, 'America''s Best Comics', 'informational',
+            '[{\"id\":\"default\",\"name\":\"Default\",\"order\":0}]'::jsonb,
+            '[]'::jsonb, NOW(), NOW())",
+        &[&user_id],
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "INSERT INTO reading_plan_sources (plan_id, raw_source_path, custom_cbl_list_id, recorded_at)
+         VALUES (639411, 'custom-cbl:639410', 639410, NOW())",
+        &[],
+    )
+    .await
+    .unwrap();
+    drop(conn);
+
+    // Sanity: the plan is currently linked (single authority).
+    let (status, preview_before) = get(&state, &token, "/api/v2/continuity-plans/639411/recovery").await;
+    assert_eq!(status, StatusCode::OK, "{preview_before}");
+    assert_eq!(preview_before["status"], "linked");
+    assert_eq!(preview_before["linked_list_id"], 639410);
+
+    let (status, body) = post_json(
+        &state,
+        &token,
+        &csrf,
+        "/api/v2/reading-lists/1/reading-plans/639411/adoption-commits",
+        json!({
+            "entry_decisions": {},
+            "series_decisions": [],
+            "series_overrides": [
+                {"cbl_position": 0, "decision": "include"},
+                {"cbl_position": 1, "decision": "exclude"}
+            ],
+            "content_hash": "h-mm",
+            "revision_sha": "rev-1"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{status} {body}");
+
+    // The plan must have exactly one authoritative list after adoption.
+    let conn = state.pool.get().await.unwrap();
+    let linked_rows = conn
+        .query(
+            "SELECT custom_cbl_list_id FROM reading_plan_sources
+             WHERE plan_id = 639411 AND custom_cbl_list_id IS NOT NULL
+             ORDER BY custom_cbl_list_id",
+            &[],
+        )
+        .await
+        .unwrap();
+    let linked_ids: Vec<i32> = linked_rows.iter().map(|r| r.get::<_, i32>(0)).collect();
+    assert_eq!(
+        linked_ids.len(),
+        1,
+        "adoption must leave one authoritative list, got {linked_ids:?}; body={body}"
+    );
+    assert_ne!(
+        linked_ids[0], 639410,
+        "old list should no longer be authoritative; body={body}"
+    );
+
+    // Recovery preview must no longer report ambiguity.
+    let (status, preview_after) = get(&state, &token, "/api/v2/continuity-plans/639411/recovery").await;
+    assert_eq!(status, StatusCode::OK, "{preview_after}");
+    assert_eq!(preview_after["status"], "linked", "{preview_after}");
+    assert_eq!(preview_after["linked_list_id"], linked_ids[0], "{preview_after}");
+
+    // The superseded old list is no longer authoritative for the plan, so it
+    // is no longer the reason deletion would be blocked for this plan.
+    let linked_after: i64 = conn
+        .query_one(
+            "SELECT COUNT(*)::bigint FROM reading_plan_sources
+             WHERE custom_cbl_list_id = 639410",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(linked_after, 0, "old list must not remain authoritative");
+}
+
+
 #[tokio::test]
 async fn targeted_adoption_commit_uses_plan_lane_and_reconciles_exclusions_issue_5523() {
     let (state, token, csrf, _guard) = setup().await;
