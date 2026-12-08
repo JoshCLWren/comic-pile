@@ -639,3 +639,37 @@ describe('WhatsNewPage', () => {
       expect(api.list).toHaveBeenCalledTimes(2)
     })
   })
+
+  describe('WhatsNewPage presentation (issue #6403)', () => {
+    it('renders day sections and release cards without nested bordered panels', async () => {
+      api.list.mockResolvedValue({
+        releases: [release({ id: 10 })],
+        total: 1,
+        limit: RELEASE_PAGE_SIZE,
+        offset: 0,
+      })
+
+      renderPage()
+      expect(await screen.findByText('Queue cards open details')).toBeInTheDocument()
+
+      const section = document.querySelector('section[aria-labelledby^="release-day-"]')
+      expect(section).not.toBeNull()
+      expect(section?.className).not.toMatch(/border/)
+
+      const card = screen.getByText('Queue cards open details').closest('article')
+      expect(card).not.toBeNull()
+      expect(card?.className).not.toMatch(/border/)
+    })
+
+    it('uses primary text for the error message and the shared primary retry action', async () => {
+      api.list.mockRejectedValueOnce(new Error('release API unavailable'))
+      renderPage()
+
+      const message = await screen.findByText('release API unavailable')
+      expect(message.className).toContain('text-[var(--theme-text-primary)]')
+
+      const retry = screen.getByRole('button', { name: 'Try again' })
+      expect(retry.className).toContain('bg-[var(--theme-primary-action)]')
+    })
+  })
+})
