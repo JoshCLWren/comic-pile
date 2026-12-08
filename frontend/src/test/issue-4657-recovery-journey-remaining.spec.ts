@@ -27,6 +27,7 @@ import {
 import { installRecoveryJourneyApi, installSyntheticRollPool } from './recoveryJourneyApi'
 
 const PHONE = { width: 390, height: 844 }
+const DESKTOP = { width: 1280, height: 900 }
 
 test('#4657 an accidental bulk completion is reopened from History and Roll eligibility is restored', async ({ authenticatedPage: page }) => {
   const suffix = `${Date.now()}`
@@ -353,6 +354,7 @@ test('#4657 an authored-order numbering conflict is resolved only by a reviewed 
   await page.setViewportSize(PHONE)
   await expectPhoneTouchTarget(correction.getByTestId('keep-authored-order'), correction)
   await expectPhoneTouchTarget(correction.getByTestId('apply-reviewed-correction'), correction)
+  await page.setViewportSize(DESKTOP)
 
   // Keeping the authored order changes nothing at all.
   await correction.getByTestId('keep-authored-order').click()
