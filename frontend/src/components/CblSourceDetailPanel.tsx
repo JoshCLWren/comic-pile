@@ -252,7 +252,7 @@ export function CblSourceDetailPanel({
                 {entry.position}
               </span>
               <span className="font-semibold text-[var(--theme-text-primary)]">
-                {entry.series_name} #{entry.issue_number}
+                {stripIssueNumberSuffix(entry.series_name)} #{entry.issue_number}
               </span>
               <span className="font-mono text-[var(--theme-text-dim)]">
                 {entry.comicvine_issue_id}
@@ -266,7 +266,7 @@ export function CblSourceDetailPanel({
                 <div data-testid={`cbl-source-owned-${entry.position}`}>
                   <CompactIssueCardTrigger
                     issueId={ownedIssueId}
-                    threadTitle={entry.series_name}
+                    threadTitle={stripIssueNumberSuffix(entry.series_name)}
                     issueNumber={entry.issue_number}
                     card={ownedCard}
                     hideTitle
