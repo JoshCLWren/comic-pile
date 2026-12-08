@@ -2749,6 +2749,10 @@ async fn replay_cbl_adoption_receipt(
         list_version,
         selections,
         overlap_decisions,
+        // Legacy receipts without a stored response never retired an earlier
+        // authority. The stored response_json path above preserves the real
+        // retired IDs for receipts written after #6424.
+        retired_custom_cbl_list_ids: Vec::new(),
     }))
 }
 
@@ -3272,6 +3276,50 @@ async fn do_cbl_adoption_commit(
         })?;
     }
 
+    // #6424: a Plan resolves exactly one authoritative Reading List. When a
+    // different list supersedes the earlier one, retire every other
+    // authoritative source row as history inside this same locked transaction:
+    // clear both list FKs but keep the raw source path so the old order remains
+    // explainable and the reader no longer sees an ambiguous association.
+    // SELECT the IDs before the UPDATE: RETURNING would yield the new NULL
+    // values, not the list IDs the client needs in the commit response.
+    let old_authority_ids: Vec<i32> = tx
+        .run_query(
+            "SELECT custom_cbl_list_id FROM reading_plan_sources
+             WHERE plan_id = $1 AND raw_source_path <> $2 AND custom_cbl_list_id IS NOT NULL",
+            &[&plan_id, &canonical_source_path],
+        )
+        .await
+        .map_err(|e| {
+            if crate::db::is_transport_failure(&e) {
+                CommitErr::Db(ApiError::database_unavailable())
+            } else {
+                CommitErr::Unexpected(format!("retire previous reading plan sources: {e}"))
+            }
+        })?
+        .into_iter()
+        .filter_map(|row| row.get::<_, Option<i32>>(0))
+        .collect();
+    if !old_authority_ids.is_empty() {
+        tx.run_execute(
+            "UPDATE reading_plan_sources
+             SET custom_cbl_list_id = NULL, cbl_source_list_id = NULL
+             WHERE plan_id = $1 AND raw_source_path <> $2 AND custom_cbl_list_id IS NOT NULL",
+            &[&plan_id, &canonical_source_path],
+        )
+        .await
+        .map_err(|e| {
+            if crate::db::is_transport_failure(&e) {
+                CommitErr::Db(ApiError::database_unavailable())
+            } else {
+                CommitErr::Unexpected(format!("retire previous reading plan sources: {e}"))
+            }
+        })?;
+    }
+    let mut retired_custom_cbl_list_ids = old_authority_ids;
+    retired_custom_cbl_list_ids.sort_unstable();
+    retired_custom_cbl_list_ids.dedup();
+
     // Link plan to authoritative reading list via reading_plan_sources.
     tx.run_execute(
         "UPDATE reading_plan_sources
@@ -3390,6 +3438,7 @@ async fn do_cbl_adoption_commit(
         list_version,
         selections: Some(selections),
         overlap_decisions: Some(overlap_decisions),
+        retired_custom_cbl_list_ids,
     };
     store_cbl_adoption_receipt(&tx, user_id, list_id, plan_id, &request_fingerprint, &resp).await?;
     tx.commit().await.map_err(|e| {
