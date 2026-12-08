@@ -542,7 +542,10 @@ pub(crate) async fn edit_definition(
     entries: Option<Vec<AuthoredEntryWrite>>,
 ) -> Result<EditOutcome, ApiError> {
     let new_name = name.as_deref().map(validate_name).transpose()?;
-    let new_mode = mode.as_deref().map(validate_mode).transpose()?;
+    let new_mode = mode
+        .as_deref()
+        .map(|value| validate_mode(Some(value)))
+        .transpose()?;
     if let Some(some_entries) = entries.as_deref() {
         validate_entry_writes(some_entries)?;
     }
