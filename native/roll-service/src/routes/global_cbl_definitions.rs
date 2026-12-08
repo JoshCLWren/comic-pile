@@ -8,7 +8,6 @@
 
 use axum::{
     extract::State,
-    http::Method,
     response::Json,
     Router,
 };
