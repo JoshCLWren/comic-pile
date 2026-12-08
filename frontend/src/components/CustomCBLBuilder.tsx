@@ -1176,21 +1176,20 @@ export default function CustomCBLBuilder({
                       </div>
                     )}
 
-                    {cblSource && (cblPreviewQuery.isPending || replacementPreview.isPending) && (
+                    {cblSource && replacementPreview.isPending && (
                       <p role="status" className="text-sm text-[var(--theme-text-muted)]">
                         Reconciling the chosen CBL against this list…
                       </p>
                     )}
 
-                    {cblSource && (cblPreviewQuery.isError || replacementPreview.isError) && (
+                    {cblSource && replacementPreview.isError && (
                       <div className="space-y-2 rounded-xl border border-[var(--theme-border)] p-3">
                         <p role="alert" className="text-sm text-[var(--theme-danger)]">
-                          {describeReplacementError(cblPreviewQuery.error ?? replacementPreview.error, 'Unable to preview the chosen CBL source.')}
+                          {describeReplacementError(replacementPreview.error, 'Unable to preview the chosen CBL source.')}
                         </p>
                         <button
                           type="button"
                           onClick={() => {
-                            void cblPreviewQuery.refetch()
                             void replacementPreview.refetch()
                           }}
                           disabled={disabled || isPending}
