@@ -986,7 +986,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                   #{issue.issue_number}
                 </span>
                 <span className="text-[10px] text-[var(--theme-text-muted)]">
-                  {issue.status === 'read' ? '✅ Read' : '🟢 Unread'}
+                  {issue.status === 'read' ? 'Read' : 'Unread'}
                 </span>
                 <CompactIssueCardTrigger
                   issueId={issue.id}
@@ -1075,7 +1075,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                    aria-label={`Toggle issue #${issue.issue_number}`}
                    data-testid={`issue-toggle-${issue.id}`}
                  >
-                   #{issue.issue_number} {issue.status === 'read' ? '✅' : '🟢'}
+                   #{issue.issue_number} {issue.status === 'read' ? 'Read' : 'Unread'}
                  </button>
                  <CompactIssueCardTrigger
                    issueId={issue.id}
@@ -1301,7 +1301,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                 <p className="text-xs text-[var(--theme-text-dim)]">No dependencies found</p>
               )}
             <div className="pt-2 border-t border-[var(--theme-border)]">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)] mb-2">Manage dependencies</p>
+              <p className="text-[10px] font-bold text-[var(--theme-text-dim)] mb-2">Manage dependencies</p>
               {onOpenDependencies ? (
                 <button
                   type="button"
