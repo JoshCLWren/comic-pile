@@ -13,7 +13,7 @@
 mod comicvine_v2_support;
 
 use axum::{
-    body::{to_bytes, Body},
+    body::Body,
     http::{header, Request, StatusCode},
 };
 use bytes::Bytes;
@@ -21,15 +21,13 @@ use comicpile_roll_service::outbound::{
     OutboundError, OutboundFuture, OutboundHttp, OutboundRequest, OutboundResponse,
     RecordingFakeOutbound,
 };
-use comicpile_roll_service::{config::Config, router, test_support, AppState};
+use comicpile_roll_service::AppState;
+use comicvine_v2_support::*;
 use serde_json::{json, Value};
 use std::sync::{
     atomic::{AtomicUsize, Ordering},
     Arc,
 };
-use tower::ServiceExt;
-
-use comicvine_v2_support::*;
 
 async fn register_extra_user(state: &Arc<AppState>, prefix: &str) -> (String, String, i32) {
     let username = format!("{prefix}-{}-{}", std::process::id(), unique_suffix());
