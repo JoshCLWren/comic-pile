@@ -142,9 +142,13 @@ pub async fn import_issue(
             )
         } else {
             let thread_id = create_thread_and_issue(&tx, user_id, title, &issue_number).await?;
-            let (external_identity_id, expected) =
-                link_with_source(&tx, thread_id.1, request.comicvine_issue_id, "user_confirmed")
-                    .await?;
+            let (external_identity_id, expected) = link_with_source(
+                &tx,
+                thread_id.1,
+                request.comicvine_issue_id,
+                "user_confirmed",
+            )
+            .await?;
             if let Some(volume_id) = request.comicvine_volume_id {
                 record_confirmed_series_mapping(&tx, thread_id.0, volume_id).await?;
             }
