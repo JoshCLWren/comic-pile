@@ -22,6 +22,7 @@ use std::sync::Arc;
 use tokio_postgres::Transaction;
 
 /// Outcome of creating a shared definition plus the caller's adoption.
+#[allow(dead_code)]
 pub(crate) struct CreatedDefinition {
     pub definition_id: i32,
     pub adoption_id: i32,
@@ -284,6 +285,7 @@ pub(crate) async fn delete_participation(
 /// that `canonical_list_id` is recorded as an adoption of it. Used by the
 /// source adoption commit path so the participation list is linked to the
 /// shared definition layer without disturbing existing source/hash checks.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn ensure_source_definition_and_adopt_tx(
     tx: &Transaction<'_>,
     user_id: i32,

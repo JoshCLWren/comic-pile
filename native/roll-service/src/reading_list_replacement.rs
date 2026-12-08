@@ -1008,8 +1008,7 @@ pub async fn commit_replacement(
         &rev,
         &hash,
     )
-    .await
-    .map_err(|e| e)?;
+    .await?;
 
     tx.execute(
         "UPDATE custom_cbl_replacement_snapshots SET response_json = $1::jsonb WHERE id = $2",
