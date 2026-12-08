@@ -6,7 +6,8 @@
 //! availability from the same canonical Rust eligibility snapshot Roll and
 //! Queue use, so a persisted cycle cannot make this page fail globally.
 
-use crate::{auth::AuthenticatedUser, db, issue_identity, option_inputs, reading_blocker_projection,
+use crate::{
+    auth::AuthenticatedUser, db, issue_identity, option_inputs, reading_blocker_projection,
     reading_constraints::ValidatedReadingInputs, reading_eligibility, ApiError, AppState,
 };
 use axum::{
@@ -1433,11 +1434,15 @@ pub async fn get_reading_list_cbl_candidates(
 ) -> Result<Json<CblReadingListCandidatesResponse>, ApiError> {
     let limit = match parse_int("limit", params.limit.as_deref(), 50, 1, 100) {
         Ok(limit) => limit,
-        Err(errors) => return Err(ApiError::Unprocessable(serde_json::json!({"detail": errors}).to_string())),
+        Err(errors) => {
+            return Err(ApiError::Unprocessable(
+                serde_json::json!({"detail": errors}).to_string(),
+            ))
+        }
     };
 
     let pool = db::checkout(&state).await?;
-    
+
     // Owned reading list lookup: must be 404 if missing or not owned.
     let list_row = pool
         .query_opt(
@@ -1542,9 +1547,9 @@ pub async fn get_reading_list_cbl_candidates(
         .await
         .map_err(|error| match error {
             crate::issue_identity::IdentityError::Api(api_error) => api_error,
-            crate::issue_identity::IdentityError::Validation(errors) => ApiError::Unprocessable(
-                serde_json::json!({"detail": errors}).to_string(),
-            ),
+            crate::issue_identity::IdentityError::Validation(errors) => {
+                ApiError::Unprocessable(serde_json::json!({"detail": errors}).to_string())
+            }
         })?;
 
     Ok(Json(CblReadingListCandidatesResponse {
@@ -1589,7 +1594,8 @@ fn parse_int(
                 errors.push(crate::issue_identity::ValidationErrorItem {
                     error_type: "int_parsing".to_string(),
                     loc: vec!["query".to_string(), field.to_string()],
-                    msg: "Input should be a valid integer, unable to parse string as an integer".to_string(),
+                    msg: "Input should be a valid integer, unable to parse string as an integer"
+                        .to_string(),
                     input: serde_json::Value::String(raw.to_string()),
                     ctx: None,
                 });

@@ -38,8 +38,5 @@ where
             get(native_dispatch.clone()),
         )
         .route("/api/v2/cblOccurrences", get(native_dispatch.clone()))
-        .route(
-            "/api/v2/cblSources:compare",
-            post(native_dispatch.clone()),
-        )
+        .route("/api/v2/cblSources:compare", post(native_dispatch.clone()))
 }

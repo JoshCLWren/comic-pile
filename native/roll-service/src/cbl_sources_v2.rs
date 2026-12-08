@@ -12,8 +12,8 @@
 //! `page_token` is an opaque cursor replay-checked against the filter, ordering,
 //! page size and limit before it can affect an offset.
 
-use crate::{auth::AuthenticatedUser, cbl_catalog, db, ApiError, AppState};
 use crate::issue_identity;
+use crate::{auth::AuthenticatedUser, cbl_catalog, db, ApiError, AppState};
 use std::sync::Arc;
 
 mod filter;
@@ -445,19 +445,26 @@ pub async fn compare_cbl_sources_v2(
     // Same logic as v1 compare_cbl_sources, delegating to compute_source_comparison.
     let limit = match parse_int("limit", params.limit.as_deref(), 50, 1, 100) {
         Ok(limit) => limit,
-        Err(errors) => return Err(ApiError::Unprocessable(serde_json::json!({"detail": errors}).to_string())),
+        Err(errors) => {
+            return Err(ApiError::Unprocessable(
+                serde_json::json!({"detail": errors}).to_string(),
+            ))
+        }
     };
 
     if payload.comicvine_issue_ids.is_empty() {
-        return Err(ApiError::Unprocessable(serde_json::json!({"detail": [
-            {
-                "error_type": "too_short",
-                "loc": ["body", "comicvine_issue_ids"],
-                "msg": "List should have at least 1 item after validation, not 0",
-                "input": [],
-                "ctx": {"field_type": "List", "min_length": 1, "actual_length": 0}
-            }
-        ]}).to_string()));
+        return Err(ApiError::Unprocessable(
+            serde_json::json!({"detail": [
+                {
+                    "error_type": "too_short",
+                    "loc": ["body", "comicvine_issue_ids"],
+                    "msg": "List should have at least 1 item after validation, not 0",
+                    "input": [],
+                    "ctx": {"field_type": "List", "min_length": 1, "actual_length": 0}
+                }
+            ]})
+            .to_string(),
+        ));
     }
     if payload.comicvine_issue_ids.len() > 1000 {
         return Err(ApiError::Unprocessable(serde_json::json!({"detail": [
@@ -473,7 +480,11 @@ pub async fn compare_cbl_sources_v2(
 
     let input_ids = match issue_identity::normalize_comparison_ids(payload.comicvine_issue_ids) {
         Ok(ids) => ids,
-        Err(errors) => return Err(ApiError::Unprocessable(serde_json::json!({"detail": errors}).to_string())),
+        Err(errors) => {
+            return Err(ApiError::Unprocessable(
+                serde_json::json!({"detail": errors}).to_string(),
+            ))
+        }
     };
 
     if input_ids.is_empty() {
@@ -490,9 +501,9 @@ pub async fn compare_cbl_sources_v2(
         .await
         .map_err(|error| match error {
             issue_identity::IdentityError::Api(api_error) => api_error,
-            issue_identity::IdentityError::Validation(errors) => ApiError::Unprocessable(
-                serde_json::json!({"detail": errors}).to_string(),
-            ),
+            issue_identity::IdentityError::Validation(errors) => {
+                ApiError::Unprocessable(serde_json::json!({"detail": errors}).to_string())
+            }
         })?;
 
     Ok(Json(comparison))
@@ -527,7 +538,8 @@ fn parse_int(
                 errors.push(crate::issue_identity::ValidationErrorItem {
                     error_type: "int_parsing".to_string(),
                     loc: vec!["query".to_string(), field.to_string()],
-                    msg: "Input should be a valid integer, unable to parse string as an integer".to_string(),
+                    msg: "Input should be a valid integer, unable to parse string as an integer"
+                        .to_string(),
                     input: serde_json::Value::String(raw.to_string()),
                     ctx: None,
                 });
