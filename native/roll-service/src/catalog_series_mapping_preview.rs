@@ -1089,7 +1089,7 @@ mod tests {
         let approved_row_ids: Vec<String> =
             selected.iter().map(|row| row.row_id.clone()).collect();
         let committed = commit_selected_rows(
-            &state,
+            state.clone(),
             preview.preview_token.expect("available preview token"),
             approved_row_ids,
             "queue-half-row-no-provider-match",
@@ -1154,7 +1154,7 @@ mod tests {
         assert_eq!(approved_row_ids.len(), 100);
 
         let committed = commit_selected_rows(
-            &state,
+            state.clone(),
             preview.preview_token.expect("available preview token"),
             approved_row_ids,
             "queue-half-row-unique-match",
@@ -1217,7 +1217,7 @@ mod tests {
         let approved_row_ids: Vec<String> =
             selected.iter().map(|row| row.row_id.clone()).collect();
         let committed = commit_selected_rows(
-            &state,
+            state.clone(),
             preview.preview_token.expect("available preview token"),
             approved_row_ids,
             "queue-half-row-two-candidates",
