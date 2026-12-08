@@ -1,0 +1,9 @@
+name: PRT probe
+on:
+  pull_request_target:
+    types: [opened, synchronize]
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
