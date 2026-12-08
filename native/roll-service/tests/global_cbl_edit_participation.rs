@@ -27,10 +27,7 @@ struct Reader {
     csrf: String,
 }
 
-async fn send(
-    state: &Arc<AppState>,
-    request: Request<Body>,
-) -> (StatusCode, Value, Vec<String>) {
+async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Value, Vec<String>) {
     let response = router(state.clone()).oneshot(request).await.unwrap();
     let status = response.status();
     let cookies: Vec<String> = response
@@ -219,7 +216,11 @@ async fn create_reading_list_writes_one_shared_definition_and_adoption() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(entry_count, issue_ids.len() as i64, "definition entries mirror the list");
+    assert_eq!(
+        entry_count,
+        issue_ids.len() as i64,
+        "definition entries mirror the list"
+    );
 }
 
 #[tokio::test]
@@ -286,7 +287,10 @@ async fn update_reading_list_edits_shared_definition_and_propagates() {
         .await
         .unwrap()
         .get(0);
-    assert_ne!(new_revision, revision, "edit must advance the definition revision");
+    assert_ne!(
+        new_revision, revision,
+        "edit must advance the definition revision"
+    );
     let entry_count: i64 = conn
         .query_one(
             "SELECT count(*) FROM global_cbl_definition_entries WHERE definition_id = $1",
@@ -356,7 +360,10 @@ async fn delete_reading_list_removes_adoption_and_retires_unused_definition() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(def_count, 0, "unused shared definition retired by authority");
+    assert_eq!(
+        def_count, 0,
+        "unused shared definition retired by authority"
+    );
 }
 
 #[tokio::test]
@@ -417,7 +424,10 @@ async fn non_authority_cannot_overwrite_another_readers_definition() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(def_count, 1, "outsider could not remove the authority's definition");
+    assert_eq!(
+        def_count, 1,
+        "outsider could not remove the authority's definition"
+    );
 }
 
 #[tokio::test]
@@ -496,5 +506,8 @@ async fn delete_adoption_keeps_definition_when_other_adopters_exist() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(def_count, 1, "definition survives when another reader still adopts it");
+    assert_eq!(
+        def_count, 1,
+        "definition survives when another reader still adopts it"
+    );
 }
