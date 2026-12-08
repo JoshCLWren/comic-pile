@@ -14,6 +14,7 @@
 //! only list membership/order/gating/overlap choices, so Undo restores exactly
 //! those choices and cannot reverse a later read, rating or collection event.
 
+use crate::reading_list_shared::{load_entries, EntryRow};
 use crate::{
     auth::AuthenticatedUser,
     db,
@@ -191,71 +192,6 @@ fn identity_error(error: IdentityError) -> ApiError {
             serde_json::to_string(&items).unwrap_or_else(|_| "Validation failed".to_string()),
         ),
     }
-}
-
-#[derive(Debug, Clone)]
-struct EntryRow {
-    issue_id: i32,
-    position: i32,
-    series_name: String,
-    issue_number: String,
-    is_checkpoint: bool,
-    checkpoint_target_issue_ids: Vec<i32>,
-    gate: String,
-    skipped: bool,
-}
-
-impl EntryRow {
-    fn view(&self, saved: bool, manual: bool) -> ReplacementEntryView {
-        ReplacementEntryView {
-            issue_id: self.issue_id,
-            position: self.position,
-            series_name: self.series_name.clone(),
-            issue_number: self.issue_number.clone(),
-            is_checkpoint: self.is_checkpoint,
-            checkpoint_target_issue_ids: self.checkpoint_target_issue_ids.clone(),
-            gate: self.gate.clone(),
-            skipped: self.skipped,
-            saved,
-            manual,
-        }
-    }
-}
-
-async fn load_entries(
-    tx: &tokio_postgres::Transaction<'_>,
-    list_id: i32,
-) -> Result<Vec<EntryRow>, ApiError> {
-    let rows = tx
-        .query(
-            "SELECT e.issue_id, e.position, t.title, i.issue_number,
-                    e.is_checkpoint, e.checkpoint_target_issue_ids::text,
-                    e.gate, e.skipped
-             FROM custom_cbl_entries e
-             JOIN issues i ON i.id = e.issue_id
-             JOIN threads t ON t.id = i.thread_id
-             WHERE e.list_id = $1
-             ORDER BY e.position, e.id",
-            &[&list_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    rows.into_iter()
-        .map(|row| {
-            let targets: Vec<i32> =
-                serde_json::from_str(&row.get::<_, String>(5)).unwrap_or_default();
-            Ok(EntryRow {
-                issue_id: row.get(0),
-                position: row.get(1),
-                series_name: row.get(2),
-                issue_number: row.get(3),
-                is_checkpoint: row.get(4),
-                checkpoint_target_issue_ids: targets,
-                gate: row.get(6),
-                skipped: row.get(7),
-            })
-        })
-        .collect()
 }
 
 async fn load_overlap_decisions(
