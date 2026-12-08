@@ -6,7 +6,7 @@ import type { RollBootstrapThread, RollPoolReason } from '../../../types/rollBoo
 import type { IssueCardsResponse } from '../../../generated/nativeV2Client'
 import type { RollPoolStatus } from '../useRollCommittedPool'
 import { RollStage } from './RollStage'
-import { LockClosedIcon, BookOpenIcon, CubeIcon } from '@heroicons/react/24/outline'
+import { LockClosedIcon, BookOpenIcon, CubeIcon, ChevronRightIcon, XMarkIcon } from '@heroicons/react/24/outline'
 
 /** Presentation-only state for the Night Shift Roll surfaces (#5981). */
 export interface RollPresentationProps {
@@ -322,12 +322,11 @@ export function ThreadPool({
             aria-expanded={snoozedExpanded}
             className="w-full px-4 py-2 bg-[var(--theme-bg-panel)]/5 border border-[var(--theme-border)]/10 rounded-xl flex items-center gap-2 hover:bg-[var(--theme-bg-hover)] transition-colors"
           >
-            <span
-              className={`text-[var(--theme-text-muted)] text-xs transition-transform ${snoozedExpanded ? 'rotate-90' : ''}`}
-            >
-              ▶
-            </span>
-            <span className="text-[10px] font-black text-[var(--theme-text-muted)] uppercase tracking-widest cursor-help border-b border-dashed border-[var(--theme-border)]">
+            <ChevronRightIcon
+              className={`h-4 w-4 text-[var(--theme-text-muted)] transition-transform ${snoozedExpanded ? 'rotate-90' : ''}`}
+              aria-hidden="true"
+            />
+            <span className="text-sm font-semibold text-[var(--theme-text-muted)] cursor-help border-b border-dashed border-[var(--theme-border)]">
               Snoozed ({snoozedTotal})
             </span>
           </button>
@@ -350,11 +349,11 @@ export function ThreadPool({
                     type="button"
                     onClick={() => onUnsnooze(thread.id)}
                     disabled={unsnoozeIsPending}
-                    className="inline-flex min-h-7 min-w-7 items-center justify-center px-2 text-xs text-[var(--theme-error)] hover:text-[var(--theme-error)] hover:bg-[var(--theme-error)]/10 rounded-lg transition-colors disabled:opacity-50 focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
+                    className="inline-flex min-h-7 min-w-7 items-center justify-center px-2 text-[var(--theme-error)] hover:text-[var(--theme-error)] hover:bg-[var(--theme-error)]/10 rounded-lg transition-colors disabled:opacity-50 focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
                     title="Unsnooze this comic"
                     aria-label="Unsnooze this comic"
                   >
-                    ✕
+                    <XMarkIcon className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </div>
               ))}
