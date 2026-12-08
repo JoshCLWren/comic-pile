@@ -154,11 +154,11 @@ describe('CustomCBLBuilder replacement undo', () => {
       isAxiosError: true,
       response: { status: 409, data: { detail: { code: 'replacement_undo_stale', message: 'stale' } } },
     })
-    mocks.replacementUndoSnapshot.mockResolvedValue(null)
     const client = makeClient()
     renderEditor(client)
     fireEvent.click(await screen.findByRole('button', { name: 'Undo last save' }))
 
+    mocks.replacementUndoSnapshot.mockResolvedValue(null)
     expect(await screen.findByRole('alert')).toHaveTextContent('Undo is no longer available.')
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Undo last save' })).not.toBeInTheDocument())
     expect(client.getQueryData(queryKeys.customCBLs.replacementUndo(9))).toBeNull()
