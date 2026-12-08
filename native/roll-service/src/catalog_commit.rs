@@ -1792,68 +1792,9 @@ async fn persist_commit_series_mapping_handler(
 ) -> Result<CommitResponse, ApiError> {
     let tx = conn.transaction().await.map_err(db::query_error)?;
     // Re-read the approved issue rows and their confirmed mappings inside the
-    // transaction. Row-level revalidation runs before this point, so without
-    // this lock a concurrent commit could confirm a different provider
-    // identity for the same issue between validation and persistence. Issue
-    // row locks serialize sibling commits; a conflicting confirmed mapping is
-    // refused before any write.
-    let mut approved_issue_ids: Vec<i32> = approved_rows
-        .iter()
-        .filter_map(|row| {
-            row.get("issue_id")
-                .and_then(Value::as_i64)
-                .and_then(|id| i32::try_from(id).ok())
-        })
-        .collect();
-    approved_issue_ids.sort_unstable();
-    approved_issue_ids.dedup();
-    if !approved_issue_ids.is_empty() {
-        let owned = tx
-            .query(
-                "SELECT i.id FROM issues i JOIN threads t ON t.id = i.thread_id
-                 WHERE i.id = ANY($1) AND t.user_id = $2
-                 ORDER BY i.id FOR UPDATE OF i",
-                &[&approved_issue_ids, &user_id],
-            )
-            .await
-            .map_err(db::query_error)?;
-        if owned.len() != approved_issue_ids.len() {
-            tx.rollback().await.map_err(db::query_error)?;
-            return Err(unprocessable(ERROR_INVALID_APPROVED_ROW));
-        }
-        let confirmed = tx
-            .query(
-                "SELECT m.issue_id, e.provider, e.external_id
-                 FROM issue_external_identity_mappings m
-                 JOIN external_identities e ON e.id = m.external_identity_id
-                 WHERE m.issue_id = ANY($1) AND m.status = 'confirmed'",
-                &[&approved_issue_ids],
-            )
-            .await
-            .map_err(db::query_error)?;
-        let conflicting = approved_rows.iter().any(|row| {
-            let Some(issue_id) = row.get("issue_id").and_then(Value::as_i64) else {
-                return false;
-            };
-            let target_provider = row
-                .get("provider")
-                .and_then(Value::as_str)
-                .unwrap_or_default();
-            let target_external_id = row
-                .get("external_id")
-                .and_then(Value::as_str)
-                .unwrap_or_default();
-            confirmed.iter().any(|mapping| {
-                mapping.get::<_, i32>(0) as i64 == issue_id
-                    && (mapping.get::<_, String>(1) != target_provider
-                        || mapping.get::<_, String>(2) != target_external_id)
-            })
-        });
-        if conflicting {
-            tx.rollback().await.map_err(db::query_error)?;
-            return Err(conflict(ERROR_CONFIRMED_MAPPING_CONFLICT));
-        }
-    }
+    // transaction, under issue row locks, so a concurrent commit cannot confirm
+    // a different provider identity between validation and persistence.
+    approved_row_guard::refuse_confirmed_mapping_conflicts(&tx, user_id, approved_rows).await?;
     let mut confirmed_issue_ids: Vec<i32> = Vec::new();
     let mut thread_ids: Vec<i32> = Vec::new();
     let mut providers = vec![provider.to_owned()];
