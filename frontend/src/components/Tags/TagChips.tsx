@@ -138,7 +138,7 @@ function DirectChip({ tag, canEdit, onRemove, extraSources, onSourceNavigate }: 
           )}
         </span>
         {tag.scope === 'global' && (
-          <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-[var(--theme-text-dim)]">
+          <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-[var(--theme-text-muted)]">
             Global
           </span>
         )}
@@ -198,7 +198,7 @@ function InheritedChip({ entry, onSourceNavigate }: InheritedChipProps) {
           <ColorDot color={tag.color} label={tag.name} />
           <span className="min-w-0 truncate">{tag.name}</span>
         </span>
-        <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-[var(--theme-text-dim)]">
+        <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-[var(--theme-text-muted)]">
           Inherited
         </span>
         <button

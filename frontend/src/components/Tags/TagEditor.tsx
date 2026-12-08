@@ -634,7 +634,7 @@ export function TagEditor({
                           </span>
                         )}
                         {already ? (
-                          <span className="shrink-0 text-[11px] text-[var(--theme-text-dim)]">
+                          <span className="shrink-0 text-[11px] text-[var(--theme-text-muted)]">
                             Added
                           </span>
                         ) : inheritedFrom ? (
@@ -832,7 +832,7 @@ export function TagEditor({
             ) : confirmingDelete ? (
               <div className="mt-2 flex flex-col gap-2">
                 {usage.isPending ? (
-                  <p className="text-sm text-[var(--theme-text-dim)]">
+                  <p className="text-sm text-[var(--theme-text-muted)]">
                     Checking where this tag is used…
                   </p>
                 ) : usage.isError || !usage.data ? (
