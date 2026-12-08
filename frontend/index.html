@@ -50,7 +50,12 @@
         border-radius: 1rem;
         background: #222832;
         box-shadow: 0 1.5rem 4rem rgba(0, 0, 0, 0.35);
-        font-size: 2rem;
+        color: #9cdbe9;
+      }
+
+      .bootstrap-shell__mark svg {
+        width: 2rem;
+        height: 2rem;
       }
 
       .bootstrap-shell__title {
@@ -140,7 +145,11 @@
         display: grid;
         place-items: center;
         color: #b2bdcb;
-        font-size: 1.35rem;
+      }
+
+      .bootstrap-shell__nav svg {
+        width: 1.35rem;
+        height: 1.35rem;
       }
 
       @keyframes bootstrap-pulse {
@@ -156,7 +165,12 @@
   <body>
     <div id="bootstrap-shell" role="status" aria-live="polite" aria-label="ComicPile is starting">
       <main class="bootstrap-shell__main">
-        <div class="bootstrap-shell__mark" aria-hidden="true">📚</div>
+        <div class="bootstrap-shell__mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+            <path d="M8 7h6" />
+          </svg>
+        </div>
         <h1 class="bootstrap-shell__title">ComicPile</h1>
         <div data-prerendered-landing>
           <p class="bootstrap-shell__lede">
@@ -179,10 +193,42 @@
         <div class="bootstrap-shell__pulse" aria-hidden="true"></div>
       </main>
       <nav class="bootstrap-shell__nav" aria-label="ComicPile navigation loading">
-        <span aria-hidden="true">🎲</span>
-        <span aria-hidden="true">📚</span>
-        <span aria-hidden="true">📜</span>
-        <span aria-hidden="true">🔀</span>
+        <span aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="4" />
+            <circle cx="8" cy="8" r="1" fill="currentColor" stroke="none" />
+            <circle cx="16" cy="8" r="1" fill="currentColor" stroke="none" />
+            <circle cx="12" cy="12" r="1" fill="currentColor" stroke="none" />
+            <circle cx="8" cy="16" r="1" fill="currentColor" stroke="none" />
+            <circle cx="16" cy="16" r="1" fill="currentColor" stroke="none" />
+          </svg>
+        </span>
+        <span aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="5" cy="6" r="1" fill="currentColor" stroke="none" />
+            <circle cx="5" cy="12" r="1" fill="currentColor" stroke="none" />
+            <circle cx="5" cy="18" r="1" fill="currentColor" stroke="none" />
+            <path d="M9 6h11" />
+            <path d="M9 12h11" />
+            <path d="M9 18h11" />
+          </svg>
+        </span>
+        <span aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+            <path d="M3 3v5h5" />
+            <path d="M12 7v5l4 2" />
+          </svg>
+        </span>
+        <span aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M16 3h5v5" />
+            <path d="M4 20 21 3" />
+            <path d="M21 16v5h-5" />
+            <path d="M15 15 21 21" />
+            <path d="M4 4l5 5" />
+          </svg>
+        </span>
       </nav>
     </div>
     <div id="root"></div>
