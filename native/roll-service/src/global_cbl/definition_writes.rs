@@ -242,18 +242,25 @@ pub(crate) async fn delete_participation(
     if let Some(adoption) = adoption {
         let adoption_id: i32 = adoption.get(0);
         let definition_id: i32 = adoption.get(1);
+        
+        // Lock the definition row before counting/retiring to prevent race conditions
+        // where concurrent adoptions/deletes could cause issues.
+        let def_result = tx
+            .query_one(
+                "SELECT authority_user_id, id FROM global_cbl_definitions WHERE id = $1 FOR UPDATE",
+                &[&definition_id],
+            )
+            .await
+            .map_err(db::query_error)?;
+        let authority_user_id: i32 = def_result.get(0);
+        let _def_id_check: i32 = def_result.get(1);
+        
+        // Count sibling adoptions inside the same locked context.
+        // Using a single query with the locked definition ensures atomicity.
         let other_count: i64 = tx
             .query_one(
                 "SELECT count(*)::bigint FROM global_cbl_definition_adoptions                  WHERE definition_id = $1 AND id <> $2",
                 &[&definition_id, &adoption_id],
-            )
-            .await
-            .map_err(db::query_error)?
-            .get(0);
-        let authority_user_id: i32 = tx
-            .query_one(
-                "SELECT authority_user_id FROM global_cbl_definitions WHERE id = $1",
-                &[&definition_id],
             )
             .await
             .map_err(db::query_error)?
