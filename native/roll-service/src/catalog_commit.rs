@@ -65,7 +65,7 @@ pub struct CommitSeriesMapping {
 }
 
 /// A selected row that could not be applied, with a safe row-level reason.
-#[derive(Serialize, Deserialize, utoipa::ToSchema)]
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug, utoipa::ToSchema)]
 pub struct RefusedRow {
     pub row_id: String,
     pub issue_id: Option<i32>,
