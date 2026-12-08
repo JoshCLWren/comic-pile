@@ -3250,14 +3250,12 @@ async fn do_cbl_adoption_commit(
     // targets a plan that already points at a different owned list, retire the
     // old authority rows as history (keep raw source path) before linking the
     // new canonical source so the reader never sees ambiguous authority.
-    let retired_rows = tx
+    // Capture the old authority list IDs before clearing them: UPDATE RETURNING
+    // yields the new (NULL) values, so SELECT the old IDs first.
+    let old_authority_ids: Vec<i32> = tx
         .run_query(
-            "UPDATE reading_plan_sources
-             SET custom_cbl_list_id = NULL, cbl_source_list_id = NULL
-             WHERE plan_id = $1
-               AND raw_source_path <> $2
-               AND custom_cbl_list_id IS NOT NULL
-             RETURNING custom_cbl_list_id",
+            "SELECT custom_cbl_list_id FROM reading_plan_sources
+             WHERE plan_id = $1 AND raw_source_path <> $2 AND custom_cbl_list_id IS NOT NULL",
             &[&plan_id, &canonical_source_path],
         )
         .await
@@ -3267,11 +3265,27 @@ async fn do_cbl_adoption_commit(
             } else {
                 CommitErr::Unexpected(format!("retire previous reading plan sources: {e}"))
             }
-        })?;
-    let mut retired_custom_cbl_list_ids: Vec<i32> = retired_rows
+        })?
         .into_iter()
         .filter_map(|row| row.get::<_, Option<i32>>(0))
         .collect();
+
+    tx.run_execute(
+        "UPDATE reading_plan_sources
+         SET custom_cbl_list_id = NULL, cbl_source_list_id = NULL
+         WHERE plan_id = $1 AND raw_source_path <> $2 AND custom_cbl_list_id IS NOT NULL",
+        &[&plan_id, &canonical_source_path],
+    )
+    .await
+    .map_err(|e| {
+        if crate::db::is_transport_failure(&e) {
+            CommitErr::Db(ApiError::database_unavailable())
+        } else {
+            CommitErr::Unexpected(format!("retire previous reading plan sources: {e}"))
+        }
+    })?;
+
+    let mut retired_custom_cbl_list_ids: Vec<i32> = old_authority_ids;
     retired_custom_cbl_list_ids.sort_unstable();
     retired_custom_cbl_list_ids.dedup();
 
