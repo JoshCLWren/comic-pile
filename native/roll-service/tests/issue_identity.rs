@@ -3279,8 +3279,7 @@ async fn series_mapping_v2_safe_preview_commits_reloads_and_replays() {
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
     assert_eq!(body["detail"], "idempotency_conflict", "{body}");
 
-    // A previously valid token cannot be reused with a fresh key after the
-    // commit: every approved row is now confirmed, so no row is applicable.
+    // A previously valid token cannot be reused with a fresh key: no row applies.
     let (status, body) = post_json(
         &state,
         &token,
