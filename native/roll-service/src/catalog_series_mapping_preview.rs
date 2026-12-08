@@ -33,6 +33,9 @@ use utoipa::ToSchema;
 mod test_keys;
 #[cfg(test)]
 use test_keys::*;
+#[cfg(test)]
+#[path = "catalog_series_mapping_preview_half_tests.rs"]
+mod half_issue_tests;
 
 /// Small response error used instead of returning a large Axum `Response` from
 /// helpers (see `clippy::result_large_err`).
