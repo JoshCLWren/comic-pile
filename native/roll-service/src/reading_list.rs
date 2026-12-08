@@ -6,17 +6,16 @@
 //! availability from the same canonical Rust eligibility snapshot Roll and
 //! Queue use, so a persisted cycle cannot make this page fail globally.
 
-use crate::{
-    auth::AuthenticatedUser, db, option_inputs, reading_blocker_projection,
+use crate::{auth::AuthenticatedUser, db, issue_identity, option_inputs, reading_blocker_projection,
     reading_constraints::ValidatedReadingInputs, reading_eligibility, ApiError, AppState,
 };
 use axum::{
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::StatusCode,
     Json,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 use tokio_postgres::Transaction;
 
