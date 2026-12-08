@@ -1987,12 +1987,20 @@ pub async fn import_issue(
         for row in &items {
             positions.insert(row.get::<_, i32>(0), row.get::<_, i32>(1));
         }
+        let already_member = positions.contains_key(&thread_id);
         let target = resolve_anchored_position(
             &positions,
             request.anchor_before_thread_id,
             request.anchor_after_thread_id,
             items.len(),
         );
+        // Appending resolves to one past the end; an existing member already
+        // occupies a slot, so its move target cannot exceed the item count.
+        let target = if already_member {
+            target.min(items.len() as i32)
+        } else {
+            target
+        };
         insert_into_reading_order(&tx, order_id, thread_id, target).await?;
         // Count after the write: a joined thread already in the order is
         // moved, not duplicated.
