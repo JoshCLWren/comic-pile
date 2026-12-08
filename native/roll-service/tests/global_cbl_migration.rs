@@ -1,5 +1,5 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-//! #6287: global CBL definition schema/backfill contract (DB-backed).
+//! #6287/#6289: global CBL definition schema/backfill contract (DB-backed).
 
 use comicpile_roll_service::{config::Config, test_support, AppState};
 use std::sync::Arc;
@@ -176,7 +176,7 @@ async fn global_cbl_definition_schema_exists_and_backfill_is_idempotent() {
     // User 1 is authority for source_list:500 regardless of insertion order (user2 was inserted first).
     let row = conn
         .query_one(
-            "SELECT authority_user_id, authority_custom_cbl_list_id FROM public.global_cbl_definitions WHERE definition_key = 'source_list:500'",
+            "SELECT authority_user_id, authority_custom_cbl_list_id FROM public.global_cbl_definitions WHERE definition_key LIKE 'source_list:500:%'",
             &[],
         )
         .await
@@ -193,7 +193,7 @@ async fn global_cbl_definition_schema_exists_and_backfill_is_idempotent() {
             "SELECT e.\"position\", e.issue_id, e.external_issue_identity_id, e.is_checkpoint, e.checkpoint_target_issue_ids::text, e.gate::text \
              FROM public.global_cbl_definition_entries e \
              JOIN public.global_cbl_definitions d ON d.id = e.definition_id \
-             WHERE d.definition_key = 'source_list:500' ORDER BY e.\"position\"",
+             WHERE d.definition_key LIKE 'source_list:500:%' ORDER BY e.\"position\"",
             &[],
         )
         .await
@@ -273,7 +273,7 @@ async fn global_cbl_definition_schema_exists_and_backfill_is_idempotent() {
         .query_one(
             "SELECT count(*) FROM public.global_cbl_definition_adoptions a \
              JOIN public.global_cbl_definitions d ON d.id=a.definition_id \
-             WHERE d.definition_key='source_list:500'",
+             WHERE d.definition_key LIKE 'source_list:500:%'",
             &[],
         )
         .await
