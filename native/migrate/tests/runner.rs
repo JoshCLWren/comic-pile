@@ -154,7 +154,7 @@ fn split_sql_units(sql: &str) -> Vec<String> {
                         i += 2;
                         continue;
                     }
-                    in_single = false;
+    in_single = false;
                 }
                 i += 1;
                 continue;
@@ -415,7 +415,7 @@ async fn schema_drift_check_detects_dropped_foreign_key_constraint() {
             "CREATE TABLE public.some_table (id integer PRIMARY KEY);",
         )
         .await
-        .unwrap;
+        .unwrap();
 
     // Add a foreign key constraint
     client
@@ -495,7 +495,7 @@ async fn schema_drift_check_detects_unique_constraint_addition() {
             "ALTER TABLE public.threads ADD CONSTRAINT ck_threads_unique UNIQUE (some_column);",
         )
         .await
-        .unwrap();
+        .unwrap;
 
     let mutated_dump = pg_dump_schema(&db.url);
     assert_schema_dump_rejects_mutation(&mutated_dump);
