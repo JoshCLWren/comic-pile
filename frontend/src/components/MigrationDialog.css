@@ -37,6 +37,7 @@
   font-size: 1.125rem;
   font-weight: 800;
   letter-spacing: -0.025em;
+  text-transform: uppercase;
   color: var(--theme-text-primary);
   line-height: 1.4;
 }
