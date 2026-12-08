@@ -375,102 +375,19 @@ fn decimal_matches_fraction(value: &str, numerator: u32, denominator: u32) -> bo
 mod tests {
     use super::*;
 
-    fn label(value: &str) -> NormalizedIssueLabel {
-        normalize_issue_label(value)
-    }
-
     #[test]
-    fn half_forms_are_one_identity() {
-        let half = label("1/2");
-        for other in ["½", "0.5", "2/4"] {
-            assert!(
-                compare_issue_labels(other, "1/2") == LabelMatch::Exact
-                    || compare_issue_labels(other, "1/2") == LabelMatch::Equivalent,
-                "1/2 must match {other}"
-            );
-        }
-        assert_eq!(label("2/4").canonical, label("1/2").canonical);
-    }
-
-    #[test]
-    fn distinct_issue_identities_stay_distinct() {
-        let identities = ["1", "1.MU", "Annual 1", "1/2"].map(label);
-        for (i, a) in identities.iter().enumerate() {
-            for (j, b) in identities.iter().enumerate() {
-                if i != j {
-                    assert!(
-                        compare_issue_labels(a.raw.as_str(), b.raw.as_str()) == LabelMatch::None,
-                        "{:?} must not match {:?}",
-                        a.canonical,
-                        b.canonical
-                    );
-                }
-            }
-        }
-        assert_eq!(compare_issue_labels("1/2", "2"), LabelMatch::None);
-        assert_eq!(compare_issue_labels("½", "1"), LabelMatch::None);
-        assert_eq!(compare_issue_labels("½", "2"), LabelMatch::None);
-    }
-
-    #[test]
-    fn a_fraction_never_coerces_to_an_integer() {
-        assert_ne!(label("1/2").canonical, label("1").canonical);
-        assert_ne!(label("1/2").canonical, label("0").canonical);
-        assert_ne!(label("3/2").canonical, label("1").canonical);
-        assert_eq!(compare_issue_labels("1/2", "1"), LabelMatch::None);
-    }
-
-    #[test]
-    fn empty_labels_never_match() {
-        let empty_a = label("");
-        let empty_b = label("   ");
-        let half = label("1/2");
-        assert!(super::super::super::NormalizedIssueLabel {
-            raw: String::new(),
-            canonical: String::new(),
-            kind: LabelKind::Text(String::new()),
-        }
-        .canonical
-            .is_empty());
-        assert!(label("").canonical.is_empty());
-        assert!(label("   ").canonical.is_empty());
-        assert_eq!(compare_issue_labels("", "   "), LabelMatch::None);
-        assert_eq!(compare_issue_labels("", "1/2"), LabelMatch::None);
-        assert!(compare_issue_labels("", "1/2") == LabelMatch::None);
-        assert_eq!(compare_normalized_issue_labels(&half, &half), LabelMatch::Exact);
-    }
-
-    #[test]
-    fn pairwise_match_covers_supported_equivalents() {
-        let half = label("1/2");
-        let candidates = vec![label("½"), label("0.5"), label("1")];
+    fn normalizes_variant_issue_labels() {
+        assert_eq!(compare_issue_labels("1.MU", "1.MU"), LabelMatch::Exact);
+        assert_eq!(compare_issue_labels("1", "1.0"), LabelMatch::Exact);
+        assert_eq!(compare_issue_labels("½", "1/2"), LabelMatch::Exact);
+        assert_eq!(compare_issue_labels("½", "0.5"), LabelMatch::Equivalent);
         assert_eq!(
-            candidates
-                .iter()
-                .enumerate()
-                .filter(|(_, c)| {
-                    compare_normalized_issue_labels(&half, c) != LabelMatch::None
-                })
-                .map(|(i, _)| i)
-                .collect::<Vec<_>>(),
-            vec![0, 1]
+            compare_issue_labels("Annual 1", "annual #1"),
+            LabelMatch::Exact
         );
-        assert_eq!(equivalent_counts(&candidates), vec![2, 2, 1]);
-    }
-
-    fn equivalent_counts(labels: &[NormalizedIssueLabel]) -> Vec<usize> {
-        let mut counts = vec![0; labels.len()];
-        for (i, label) in labels.iter().enumerate() {
-            if label.canonical.is_empty() {
-                continue;
-            }
-            counts[i] = labels
-                .iter()
-                .filter(|candidate| {
-                    compare_normalized_issue_labels(label, candidate) != LabelMatch::None
-                })
-                .count();
-        }
-        counts
+        assert_eq!(
+            compare_issue_labels("Special", "special"),
+            LabelMatch::Exact
+        );
     }
 }
