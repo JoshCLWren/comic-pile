@@ -1,9 +1,11 @@
-//! Route registration for the canonical `cbl_sources_v2` family (#5712).
+//! Route registration for the `cbl_sources_v2` family (#5712, #5713).
 //!
 //! One AIP-122 List collection serves discovery and folder browse, one standard
 //! Get serves read-only detail, and one occurrence List serves exact Comic Vine
-//! issue lookup. The inner router (`mount`) and the Vercel ingress allowlist
-//! (`ingress`) live together so adding a route touches only this file.
+//! issue lookup. The compare custom method (POST :action) ranks shared sources
+//! by distinct coverage and relative order. The inner router (`mount`) and the
+//! Vercel ingress allowlist (`ingress`) live together so adding a route touches
+//! only this file.
 
 use crate::*;
 
@@ -17,6 +19,10 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         .route(
             "/api/v2/cblOccurrences",
             get(cbl_sources_v2::list_cbl_occurrences),
+        )
+        .route(
+            "/api/v2/cblSources:compare",
+            post(cbl_sources_v2::compare_cbl_sources_v2),
         )
 }
 
@@ -32,4 +38,8 @@ where
             get(native_dispatch.clone()),
         )
         .route("/api/v2/cblOccurrences", get(native_dispatch.clone()))
+        .route(
+            "/api/v2/cblSources:compare",
+            post(native_dispatch.clone()),
+        )
 }
