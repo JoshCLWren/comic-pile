@@ -471,8 +471,8 @@ async fn cbl_adoption_supersedes_previous_authoritative_reading_list_6424() {
             "content_hash": "hash-a",
             "revision_sha": "rev-a",
             "entry_decisions": {},
-            "series_decisions": {},
-            "series_overrides": {}
+            "series_decisions": [],
+            "series_overrides": []
         })),
     )
     .await;
@@ -494,8 +494,8 @@ async fn cbl_adoption_supersedes_previous_authoritative_reading_list_6424() {
             "content_hash": "hash-b",
             "revision_sha": "rev-b",
             "entry_decisions": {},
-            "series_decisions": {},
-            "series_overrides": {}
+            "series_decisions": [],
+            "series_overrides": []
         })),
     )
     .await;
@@ -584,8 +584,8 @@ async fn cbl_adoption_supersedes_previous_authoritative_reading_list_6424() {
             "content_hash": "hash-b",
             "revision_sha": "rev-b",
             "entry_decisions": {},
-            "series_decisions": {},
-            "series_overrides": {}
+            "series_decisions": [],
+            "series_overrides": []
         })),
     )
     .await;
