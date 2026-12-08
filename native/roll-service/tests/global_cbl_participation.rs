@@ -351,10 +351,10 @@ async fn definition_edit_requires_authorship_and_fresh_revision() {
     let conn = state.pool.get().await.unwrap();
     conn.batch_execute(
         "UPDATE public.global_cbl_definition_entries
-         SET position = CASE WHEN position = 1 THEN -1 ELSE 1 END,
-             gate = CASE WHEN position = 1 THEN 'hold' ELSE gate END,
-             is_checkpoint = CASE WHEN position = 1 THEN TRUE ELSE is_checkpoint END
-         WHERE definition_id = 1;
+         SET position = -1, gate = 'hold', is_checkpoint = TRUE
+         WHERE definition_id = 1 AND position = 1;
+         UPDATE public.global_cbl_definition_entries
+         SET position = 1 WHERE definition_id = 1 AND position = 2;
          UPDATE public.global_cbl_definition_entries
          SET position = 2 WHERE definition_id = 1 AND position = -1;",
     )
