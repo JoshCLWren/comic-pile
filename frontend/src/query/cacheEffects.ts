@@ -987,11 +987,14 @@ export async function applyUpdatedCustomCBL(
   await invalidateReadingEligibility(client)
 }
 
-/** Cache (or clear with null) one exact list's replacement Undo token. */
+/** Cache (or clear with an explicit null) one exact list's replacement Undo token. */
 export function setReplacementUndoSnapshot(client: QueryClient, listId: number, snapshot: ReplacementUndoSnapshot | null): void {
   const key = queryKeys.customCBLs.replacementUndo(listId)
-  if (snapshot) client.setQueryData(key, snapshot)
-  else client.removeQueries({ queryKey: key, exact: true })
+  client.setQueryData(key, snapshot)
+  if (snapshot === null) {
+    // Revalidate so mounted hooks converge on the server's cleared state.
+    void client.invalidateQueries({ queryKey: key, exact: true })
+  }
 }
 
 /**
