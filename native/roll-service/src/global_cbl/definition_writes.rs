@@ -1,0 +1,281 @@
+//! Shared-definition writes routed from the canonical Reading List surface.
+//!
+//! Create makes one shared definition and adopts it for the caller; update edits
+//! that shared definition through `global_cbl::edit`; delete removes only the
+//! caller's adoption unless the caller is authorized to retire an unused shared
+//! definition. Personal state stays on the participation list and is never
+//! touched here except to preserve it during projection rebuilds.
+
+use crate::{
+    auth::AuthenticatedUser,
+    db,
+    global_cbl::{
+        adoption::{self, load_participation_in_tx},
+        domain::{self, load_snapshot_for_participation, not_found, AuthoredEntryWrite},
+        edit::{replace_definition_entries, validate_entry_references},
+        participation::{lock_reader, rebuild_participation},
+    },
+    reading_list::{graph_preflight, validate_mode, validate_name, ReadingList},
+    ApiError, AppState,
+};
+use std::sync::Arc;
+use tokio_postgres::Transaction;
+
+/// Outcome of creating a shared definition plus the caller's adoption.
+pub(crate) struct CreatedDefinition {
+    pub definition_id: i32,
+    pub adoption_id: i32,
+    pub participation: ReadingList,
+    pub inputs: crate::option_inputs::OptionInputs,
+}
+
+fn definition_key_for_manual(user_id: i32) -> String {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    format!("authored:{user_id}:{nanos}")
+}
+
+/// Create one shared definition and adopt it for the caller in a single
+/// transaction. Returns the participation list that the Reading List surface
+/// reports to the client.
+pub(crate) async fn create_and_adopt(
+    state: &Arc<AppState>,
+    user: AuthenticatedUser,
+    name: String,
+    description: Option<String>,
+    mode: String,
+    entries: Vec<AuthoredEntryWrite>,
+    source: Option<(i32, String, String)>, // source_list_id, revision_sha, content_hash
+) -> Result<CreatedDefinition, ApiError> {
+    domain::validate_entry_writes(&entries)?;
+
+    let mut connection = db::checkout(state).await?;
+    let tx = connection
+        .build_transaction()
+        .isolation_level(tokio_postgres::IsolationLevel::ReadCommitted)
+        .start()
+        .await
+        .map_err(db::query_error)?;
+
+    validate_entry_references(&tx, user.id(), &entries).await?;
+    lock_reader(&tx, user.id()).await?;
+
+    let definition_key = match &source {
+        Some((source_list_id, _, _)) => format!("source_list:{source_list_id}"),
+        None => definition_key_for_manual(user.id()),
+    };
+
+    // Resolve an existing source-backed definition instead of duplicating it.
+    let existing_def_id = if let Some((source_list_id, _, _)) = &source {
+        let row = tx
+            .query_opt(
+                "SELECT id FROM global_cbl_definitions WHERE source_cbl_source_list_id = $1",
+                &[source_list_id],
+            )
+            .await
+            .map_err(db::query_error)?;
+        row.map(|r| r.get::<_, i32>(0))
+    } else {
+        None
+    };
+
+    let definition_id = if let Some(id) = existing_def_id {
+        id
+    } else {
+        let (source_list_id, revision_sha, content_hash) = match &source {
+            Some((a, b, c)) => (Some(*a), Some(b.clone()), Some(c.clone())),
+            None => (None, None, None),
+        };
+        let def_row = tx
+            .query_one(
+                "INSERT INTO global_cbl_definitions \
+                   (definition_key, name, description, mode, authority_user_id, \
+                    authority_custom_cbl_list_id, source_cbl_source_list_id, \
+                    source_revision_sha, source_content_hash, created_at, updated_at) \
+                 VALUES ($1,$2,$3,$4,$5,NULL,$6,$7,$8,NOW(),NOW()) \
+                 RETURNING id",
+                &[
+                    &definition_key,
+                    &name,
+                    &description,
+                    &mode,
+                    &user.id(),
+                    &source_list_id,
+                    &revision_sha,
+                    &content_hash,
+                ],
+            )
+            .await
+            .map_err(db::query_error)?;
+        let def_id: i32 = def_row.get(0);
+        replace_definition_entries(&tx, def_id, &entries).await?;
+        if let Some((sl, rev, hash)) = &source {
+            tx.execute(
+                "INSERT INTO global_cbl_definition_source_links \
+                   (definition_id, cbl_source_list_id, source_revision_sha, source_content_hash, created_at) \
+                 VALUES ($1,$2,$3,$4,NOW()) \
+                 ON CONFLICT (definition_id, cbl_source_list_id) DO NOTHING",
+                &[&def_id, sl, rev, hash],
+            )
+            .await
+            .map_err(db::query_error)?;
+        }
+        def_id
+    };
+
+    // If the definition already existed (source-backed reuse), adopt it rather
+    // than recreating. The caller still gets their own participation list.
+    // Adopt path: create list + adoption + rebuild.
+    let header = tx
+        .query_one(
+            "SELECT name, description, mode FROM global_cbl_definitions WHERE id = $1",
+            &[&definition_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let def_name: String = header.get(0);
+    let def_description: Option<String> = header.get(1);
+    let def_mode: String = header.get(2);
+
+    let list_row = tx
+        .query_one(
+            "INSERT INTO custom_cbl_lists (user_id, name, description, mode, created_at, updated_at) \
+             VALUES ($1,$2,$3,$4,NOW(),NOW()) RETURNING id",
+            &[&user.id(), &def_name, &def_description, &def_mode],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let list_id: i32 = list_row.get(0);
+
+    let adoption_row = tx
+        .query_one(
+            "INSERT INTO global_cbl_definition_adoptions (definition_id, user_id, custom_cbl_list_id, adopted_at) \
+             VALUES ($1,$2,$3,NOW()) RETURNING id",
+            &[&definition_id, &user.id(), &list_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let adoption_id: i32 = adoption_row.get(0);
+
+    // Authority provenance for a freshly created definition.
+    tx.execute(
+        "UPDATE global_cbl_definitions SET authority_custom_cbl_list_id = $2 WHERE id = $1 AND authority_custom_cbl_list_id IS NULL",
+        &[&definition_id, &list_id],
+    )
+    .await
+    .map_err(db::query_error)?;
+
+    if let Some((sl, rev, hash)) = &source {
+        tx.execute(
+            "INSERT INTO custom_cbl_source_links \
+               (user_id, cbl_source_list_id, custom_cbl_list_id, source_revision_sha, \
+                source_content_hash, created_at, updated_at, list_version) \
+             VALUES ($1,$2,$3,$4,$5,NOW(),NOW(),0) \
+             ON CONFLICT (user_id, cbl_source_list_id) DO NOTHING",
+            &[&user.id(), sl, &list_id, rev, hash],
+        )
+        .await
+        .map_err(db::query_error)?;
+    }
+
+    let snapshot = load_snapshot_for_participation(&tx, definition_id)
+        .await?
+        .ok_or_else(not_found)?;
+    rebuild_participation(&tx, user.id(), list_id, &snapshot).await?;
+    let inputs = graph_preflight(&tx, user).await?;
+    let participation = load_participation_in_tx(&tx, user.id(), list_id).await?;
+    tx.commit().await.map_err(db::query_error)?;
+    Ok(CreatedDefinition {
+        definition_id,
+        adoption_id,
+        participation,
+        inputs,
+    })
+}
+
+/// Remove the caller's adoption of the shared definition backing `list_id`.
+/// Retires the shared definition only when no other reader uses it and the
+/// caller is its authority.
+pub(crate) async fn delete_participation(
+    state: &Arc<AppState>,
+    user: AuthenticatedUser,
+    list_id: i32,
+) -> Result<(), ApiError> {
+    let mut connection = db::checkout(state).await?;
+    let tx = connection
+        .build_transaction()
+        .isolation_level(tokio_postgres::IsolationLevel::ReadCommitted)
+        .start()
+        .await
+        .map_err(db::query_error)?;
+    lock_reader(&tx, user.id()).await?;
+    crate::reading_list::ensure_list_unlinked(&tx, user.id(), list_id).await?;
+
+    let adoption = tx
+        .query_opt(
+            "SELECT id, definition_id FROM global_cbl_definition_adoptions              WHERE custom_cbl_list_id = $1 AND user_id = $2 FOR UPDATE",
+            &[&list_id, &user.id()],
+        )
+        .await
+        .map_err(db::query_error)?;
+    if let Some(adoption) = adoption {
+        let adoption_id: i32 = adoption.get(0);
+        let definition_id: i32 = adoption.get(1);
+        let other_count: i64 = tx
+            .query_one(
+                "SELECT count(*)::bigint FROM global_cbl_definition_adoptions                  WHERE definition_id = $1 AND id <> $2",
+                &[&definition_id, &adoption_id],
+            )
+            .await
+            .map_err(db::query_error)?
+            .get(0);
+        let authority_user_id: i32 = tx
+            .query_one(
+                "SELECT authority_user_id FROM global_cbl_definitions WHERE id = $1",
+                &[&definition_id],
+            )
+            .await
+            .map_err(db::query_error)?
+            .get(0);
+
+        let deleted = tx
+            .execute(
+                "DELETE FROM custom_cbl_lists WHERE id = $1 AND user_id = $2",
+                &[&list_id, &user.id()],
+            )
+            .await
+            .map_err(db::query_error)?;
+        if deleted == 0 {
+            tx.rollback().await.map_err(db::query_error)?;
+            return Err(ApiError::NotFound("Reading List not found".to_string()));
+        }
+        if other_count == 0 && authority_user_id == user.id() {
+            tx.execute(
+                "DELETE FROM global_cbl_definitions WHERE id = $1",
+                &[&definition_id],
+            )
+            .await
+            .map_err(db::query_error)?;
+        }
+        tx.commit().await.map_err(db::query_error)?;
+        Ok(())
+    } else {
+        // Legacy list without an adoption: keep the old direct delete.
+        let deleted = tx
+            .execute(
+                "DELETE FROM custom_cbl_lists WHERE id = $1 AND user_id = $2",
+                &[&list_id, &user.id()],
+            )
+            .await
+            .map_err(db::query_error)?;
+        if deleted == 0 {
+            tx.rollback().await.map_err(db::query_error)?;
+            return Err(ApiError::NotFound("Reading List not found".to_string()));
+        }
+        tx.commit().await.map_err(db::query_error)?;
+        Ok(())
+    }
+}

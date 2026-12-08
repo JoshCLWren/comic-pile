@@ -29,3 +29,4 @@ pub mod api_docs;
 pub mod domain;
 pub mod edit;
 pub mod participation;
+pub mod definition_writes;

@@ -27,7 +27,7 @@ fn not_found() -> ApiError {
     ApiError::NotFound("Global CBL definition not found".to_string())
 }
 
-async fn load_participation_in_tx(
+pub(crate) async fn load_participation_in_tx(
     tx: &Transaction<'_>,
     user_id: i32,
     list_id: i32,

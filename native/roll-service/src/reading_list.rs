@@ -461,112 +461,82 @@ pub async fn create_reading_list(
     }
     let name = validate_name(&request.name)?;
     let mode = validate_mode(request.mode.as_deref())?;
-    let mut conn = db::checkout(&state).await?;
-    let tx = conn
-        .build_transaction()
-        .isolation_level(tokio_postgres::IsolationLevel::ReadCommitted)
-        .start()
-        .await
-        .map_err(db::query_error)?;
-    lock_reader(&tx, user.id()).await?;
 
     let unique: BTreeSet<i32> = request.issue_ids.iter().copied().collect();
     if unique.len() != request.issue_ids.len() {
-        tx.rollback().await.map_err(db::query_error)?;
         return Err(ApiError::BadRequest("issue_ids must be unique".to_string()));
     }
-    let owned = owned_issue_ids(&tx, user.id(), &request.issue_ids).await?;
+
+    let mut conn = db::checkout(&state).await?;
+    let owned = owned_issue_ids_conn(&conn, user.id(), &request.issue_ids).await?;
+    drop(conn);
     if owned.len() != request.issue_ids.len() {
-        tx.rollback().await.map_err(db::query_error)?;
         return Err(ApiError::NotFound("Issue not found".to_string()));
     }
 
-    let row = tx
-        .query_one(
-            "INSERT INTO custom_cbl_lists (user_id, name, description, mode, created_at, updated_at)
-             VALUES ($1,$2,$3,$4,NOW(),NOW())
-             RETURNING id, created_at::text, updated_at::text",
-            &[
-                &user.id(),
-                &name,
-                &request.description,
-                &mode,
-            ],
-        )
-        .await
-        .map_err(db::query_error)?;
-    let list_id: i32 = row.get(0);
     let checkpoints: BTreeSet<i32> = request
         .checkpoint_issue_ids
         .clone()
         .unwrap_or_default()
         .into_iter()
         .collect();
-    for (position, issue_id) in request.issue_ids.iter().enumerate() {
+    let mut entries: Vec<crate::global_cbl::domain::AuthoredEntryWrite> = Vec::new();
+    for issue_id in &request.issue_ids {
         let intent = request
             .entry_intents
             .as_ref()
             .and_then(|intents| intents.get(issue_id));
         let gate = intent.map(|value| value.gate.as_str()).unwrap_or("none");
         if !matches!(gate, "none" | "hold" | "after_previous") {
-            tx.rollback().await.map_err(db::query_error)?;
             return Err(ApiError::BadRequest("Invalid gate".to_string()));
         }
-        let skipped = intent.is_some_and(|value| value.skipped);
         let targets = request
             .checkpoint_targets
             .as_ref()
             .and_then(|targets| targets.get(issue_id))
             .cloned()
             .unwrap_or_default();
-        tx.execute(
-            "INSERT INTO custom_cbl_entries
-               (list_id, issue_id, position, created_at, is_checkpoint,
-                checkpoint_target_issue_ids, gate, skipped)
-             VALUES ($1,$2,$3,NOW(),$4,$5::text::json,$6,$7)",
-            &[
-                &list_id,
-                issue_id,
-                &(position as i32),
-                &checkpoints.contains(issue_id),
-                &serde_json::to_string(&targets).map_err(|e| {
-                    tracing::debug!(
-                        error_kind = crate::error_kind(&e),
-                        "preserved underlying error before mapping"
-                    );
-                    ApiError::Internal("Invalid checkpoint".to_string())
-                })?,
-                &gate,
-                &skipped,
-            ],
-        )
-        .await
-        .map_err(db::query_error)?;
+        entries.push(crate::global_cbl::domain::AuthoredEntryWrite {
+            external_issue_identity_id: None,
+            issue_id: Some(*issue_id),
+            is_checkpoint: checkpoints.contains(issue_id),
+            checkpoint_target_issue_ids: targets,
+            gate: gate.to_string(),
+        });
     }
 
-    let inputs = graph_preflight(&tx, user).await?;
-    let entries = load_entries(&tx, list_id).await?;
-    let warnings = strict_coverage_warnings(&inputs, &entries, &mode);
-    let list = list_from_row(
-        (
-            list_id,
-            name,
-            request.description,
-            mode,
-            row.get(1),
-            row.get(2),
-            entries.len() as i32,
-            0,
-            None,
-            None,
-            None,
-            None,
-        ),
-        user.id(),
+    let created = crate::global_cbl::definition_writes::create_and_adopt(
+        &state,
+        user,
+        name.clone(),
+        request.description.clone(),
+        mode.clone(),
         entries,
-        warnings,
-    );
-    tx.commit().await.map_err(db::query_error)?;
+        None,
+    )
+    .await?;
+
+    // Preserve personal skipped flags from the request (shared definition entries
+    // carry no skipped state).
+    if let Some(intents) = &request.entry_intents {
+        let mut conn = db::checkout(&state).await?;
+        for (issue_id, intent) in intents {
+            if intent.skipped {
+                conn.execute(
+                    "UPDATE custom_cbl_entries SET skipped = true                      WHERE list_id = $1 AND issue_id = $2",
+                    &[&created.participation.id, issue_id],
+                )
+                .await
+                .map_err(db::query_error)?;
+            }
+        }
+    }
+
+    let inputs = created.inputs;
+    let entries_list = created.participation.entries.clone();
+    let warnings = strict_coverage_warnings(&inputs, &entries_list, &mode);
+    let mut list = created.participation;
+    list.warnings = warnings;
     Ok((StatusCode::CREATED, Json(list)))
 }
 

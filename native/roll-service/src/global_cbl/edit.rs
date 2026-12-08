@@ -23,7 +23,7 @@ use tokio_postgres::Transaction;
 /// Entry references must exist; an `issue_id` reference must belong to the
 /// editing authority (another reader's issue must never become a definition
 /// reference). One set-based probe per reference kind.
-async fn validate_entry_references(
+pub(crate) async fn validate_entry_references(
     tx: &Transaction<'_>,
     editor_user_id: i32,
     entries: &[AuthoredEntryWrite],
@@ -70,7 +70,7 @@ async fn validate_entry_references(
 }
 
 /// Replace the authored entry sequence with one set-based insert.
-async fn replace_definition_entries(
+pub(crate) async fn replace_definition_entries(
     tx: &Transaction<'_>,
     definition_id: i32,
     entries: &[AuthoredEntryWrite],
