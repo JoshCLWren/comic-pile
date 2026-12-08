@@ -1765,7 +1765,7 @@ pub async fn import_issue(
         .as_deref()
         .map(str::trim)
         .filter(|value| !value.is_empty());
-    let volume_identity = volume_raw.as_deref().and_then(normalize_volume_identity);
+    let volume_identity = volume_raw.and_then(normalize_volume_identity);
     if volume_raw.is_some() && volume_identity.is_none() {
         return Err(unprocessable("Invalid comicvine_volume_id"));
     }
