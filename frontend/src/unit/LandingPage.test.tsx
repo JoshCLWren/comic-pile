@@ -17,25 +17,40 @@ describe('LandingPage product voice (issue #2928)', () => {
     localStorage.clear()
   })
 
-  it('leads with the roll/queue concept instead of a generic headline', () => {
+  it('leads with the verb-led H1 "Let the dice pick your next read."', () => {
     renderLanding()
     expect(
       screen.getByRole('heading', {
         level: 1,
-        name: /dice-driven reading queue/i,
+        name: 'Let the dice pick your next read.',
       }),
     ).toBeInTheDocument()
   })
 
-  it('explains the roll mechanic as a numbered queue-then-roll-then-rate flow', () => {
+  it('does not render the decorative Cover-first reading eyebrow or a second Start your stack CTA', () => {
     renderLanding()
-    const howItWorks = screen.getByRole('region', { name: 'How the roll works' })
-    expect(within(howItWorks).getByRole('heading', { name: /1\. Build your queue/ })).toBeInTheDocument()
-    expect(within(howItWorks).getByRole('heading', { name: /2\. Roll for your next read/ })).toBeInTheDocument()
-    expect(within(howItWorks).getByRole('heading', { name: /3\. Read, rate, repeat/ })).toBeInTheDocument()
+    expect(screen.queryByText(/Cover-first reading/i)).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: /Start your stack/i }),
+    ).not.toBeInTheDocument()
   })
 
-  it('states the shipped rating range and rating threshold, not a vague benefit', () => {
+  it('explains the roll mechanic as a single ordered list of three steps', () => {
+    renderLanding()
+    const howItWorks = screen.getByRole('region', { name: 'How the roll works' })
+    const list = within(howItWorks).getByRole('list')
+    expect(list).toBeInTheDocument()
+    expect(within(list).getAllByRole('listitem')).toHaveLength(3)
+    expect(within(howItWorks).getByRole('heading', { name: /Build your queue/ })).toBeInTheDocument()
+    expect(
+      within(howItWorks).getByRole('heading', { name: /Roll for your next read/ }),
+    ).toBeInTheDocument()
+    expect(
+      within(howItWorks).getByRole('heading', { name: /Read, rate, repeat/ }),
+    ).toBeInTheDocument()
+  })
+
+  it('states the shipped rating range and rating threshold', () => {
     renderLanding()
     const howItWorks = screen.getByRole('region', { name: 'How the roll works' })
     expect(howItWorks).toHaveTextContent(/rate it 0\.5[–-]5\.0/i)
@@ -72,12 +87,20 @@ describe('LandingPage product voice (issue #2928)', () => {
     expect(sourceLinks[0]).toHaveAttribute('rel', 'noreferrer')
   })
 
-  it('routes a first-time visitor to register and offers the sign-in path', () => {
+  it('offers the live demo with data-landing-try-demo and a register path', () => {
     renderLanding()
+    expect(screen.getByRole('link', { name: /Try the live demo/i })).toHaveAttribute(
+      'data-landing-try-demo',
+      '',
+    )
     expect(screen.getByRole('link', { name: /create your queue/i })).toHaveAttribute(
       'href',
       '/register',
     )
+  })
+
+  it('routes a first-time visitor to register and offers the sign-in path', () => {
+    renderLanding()
     expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login')
     expect(screen.getByText(/already have an account\?/i)).toBeInTheDocument()
   })
