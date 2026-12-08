@@ -307,6 +307,52 @@ pub(crate) async fn delete_participation(
     }
 }
 
+/// Read-only conflict check mirroring `ensure_source_definition_and_adopt_tx`.
+///
+/// Preview must not mutate, but it must still resolve the shared-definition
+/// linkage so it fails the same way commit/undo would when a participation is
+/// already adopted to a different source definition.
+pub(crate) async fn check_source_definition_resolution_tx(
+    tx: &Transaction<'_>,
+    user_id: i32,
+    source_list_id: i32,
+    canonical_list_id: i32,
+) -> Result<(), ApiError> {
+    let existing_adoption = tx
+        .query_opt(
+            "SELECT definition_id, custom_cbl_list_id FROM global_cbl_definition_adoptions \
+             WHERE custom_cbl_list_id = $1 AND user_id = $2",
+            &[&canonical_list_id, &user_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+
+    if let Some(adoption) = existing_adoption {
+        let existing_def_id: i32 = adoption.get(0);
+        let existing_list_id: i32 = adoption.get(1);
+        if existing_list_id != canonical_list_id {
+            return Err(ApiError::Internal(
+                "List already adopted to different list ID".to_string(),
+            ));
+        }
+        let def_source_check = tx
+            .query_opt(
+                "SELECT 1 FROM global_cbl_definitions WHERE id = $1 AND source_cbl_source_list_id = $2",
+                &[&existing_def_id, &source_list_id],
+            )
+            .await
+            .map_err(db::query_error)?;
+        if def_source_check.is_none() {
+            return Err(ApiError::BadRequest(
+                "Cannot adopt a list to a different source definition".to_string(),
+            ));
+        }
+    }
+
+    // No mutation: preview does not create missing definitions/adoptions.
+    Ok(())
+}
+
 /// Ensure a source-backed shared definition exists for `source_list_id` and
 /// that `canonical_list_id` is recorded as an adoption of it. Used by the
 /// source adoption commit path so the participation list is linked to the

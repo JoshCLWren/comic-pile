@@ -654,3 +654,158 @@ async fn latest_snapshot_404_for_other_reader() {
     let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
     assert_eq!(status, StatusCode::NOT_FOUND, "{status} {body}");
 }
+
+#[tokio::test]
+async fn preview_commit_and_undo_resolve_shared_source_definition() {
+    let fixture = setup().await;
+    let token = updated_at(&fixture.state, TARGET_LIST_ID).await;
+
+    // Preview is read-only but must still resolve definition linkage conflicts.
+    let (status, preview) = post(
+        &fixture,
+        &format!("/api/v2/reading-lists/{TARGET_LIST_ID}/replacements:preview"),
+        preview_body(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{status} {preview}");
+    let conn = fixture.state.pool.get().await.unwrap();
+    let adoptions_before: i64 = conn
+        .query_one(
+            "SELECT COUNT(*)::bigint FROM global_cbl_definition_adoptions WHERE custom_cbl_list_id = $1",
+            &[&TARGET_LIST_ID],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(adoptions_before, 0, "preview must not create adoptions");
+
+    let (status, commit) = post(
+        &fixture,
+        &format!("/api/v2/reading-lists/{TARGET_LIST_ID}/replacements"),
+        json!({
+            "source_list_id": SOURCE_LIST_ID,
+            "content_hash": HASH,
+            "revision_sha": REVISION,
+            "expected_updated_at": token,
+            "issue_ids": [ISSUE_A, ISSUE_B, ISSUE_MANUAL],
+            "idempotency_key": "shared-def-commit",
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{status} {commit}");
+
+    let row = conn
+        .query_one(
+            "SELECT a.definition_id, d.source_cbl_source_list_id
+             FROM global_cbl_definition_adoptions a
+             JOIN global_cbl_definitions d ON d.id = a.definition_id
+             WHERE a.custom_cbl_list_id = $1",
+            &[&TARGET_LIST_ID],
+        )
+        .await
+        .unwrap();
+    let definition_id: i32 = row.get(0);
+    let source_list_id: i32 = row.get(1);
+    assert_eq!(source_list_id, SOURCE_LIST_ID);
+    let def_issue_ids: Vec<i32> = conn
+        .query(
+            "SELECT issue_id FROM global_cbl_definition_entries WHERE definition_id = $1 ORDER BY position ASC",
+            &[&definition_id],
+        )
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|r| r.get(0))
+        .collect();
+    assert_eq!(def_issue_ids, vec![ISSUE_A, ISSUE_B, ISSUE_MANUAL]);
+
+    let updated = updated_at(&fixture.state, TARGET_LIST_ID).await;
+    let snapshot_id = commit["snapshot_id"].as_i64().unwrap() as i32;
+    let (status, undo) = post(
+        &fixture,
+        &format!("/api/v2/reading-lists/{TARGET_LIST_ID}/replacements:undo"),
+        json!({
+            "snapshot_id": snapshot_id,
+            "expected_updated_at": updated,
+            "idempotency_key": "shared-def-undo",
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{status} {undo}");
+    assert_eq!(undo["restored_issue_ids"], json!([ISSUE_MANUAL, ISSUE_B]));
+
+    let def_issue_ids_after_undo: Vec<i32> = conn
+        .query(
+            "SELECT issue_id FROM global_cbl_definition_entries WHERE definition_id = $1 ORDER BY position ASC",
+            &[&definition_id],
+        )
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|r| r.get(0))
+        .collect();
+    assert_eq!(def_issue_ids_after_undo, vec![ISSUE_MANUAL, ISSUE_B]);
+}
+
+#[tokio::test]
+async fn preview_rejects_conflicting_source_definition_without_mutating() {
+    let fixture = setup().await;
+    let conn = fixture.state.pool.get().await.unwrap();
+    let user_id: i32 = conn
+        .query_one("SELECT user_id FROM custom_cbl_lists WHERE id = $1", &[&TARGET_LIST_ID])
+        .await
+        .unwrap()
+        .get(0);
+    conn.batch_execute(&format!(
+        r#"
+        INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
+        VALUES (40262, 'JoshCLWren/CBL-ReadingLists', 'other-rev', NOW(), NOW(), NOW())
+        ON CONFLICT DO NOTHING;
+        INSERT INTO cbl_source_lists
+          (id, source_id, source_path, name, declared_issue_count, content_hash, revision_sha, active, created_at, updated_at)
+        VALUES (4026101, 40262, 'Other.cbl', 'Other', 0, 'other-hash', 'other-rev', TRUE, NOW(), NOW())
+        ON CONFLICT DO NOTHING;
+        INSERT INTO global_cbl_definitions
+          (id, definition_key, name, mode, authority_user_id, source_cbl_source_list_id, source_revision_sha, source_content_hash, created_at, updated_at)
+        VALUES (4026900, 'source_list:4026101', 'Other def', 'loose', {user_id}, 4026101, 'other-rev', 'other-hash', NOW(), NOW());
+        INSERT INTO global_cbl_definition_adoptions (id, definition_id, user_id, custom_cbl_list_id, adopted_at)
+        VALUES (4026901, 4026900, {user_id}, {TARGET_LIST_ID}, NOW());
+        "#
+    ))
+    .await
+    .unwrap();
+    let defs_before: i64 = conn
+        .query_one("SELECT COUNT(*)::bigint FROM global_cbl_definitions", &[])
+        .await
+        .unwrap()
+        .get(0);
+
+    let (status, body) = post(
+        &fixture,
+        &format!("/api/v2/reading-lists/{TARGET_LIST_ID}/replacements:preview"),
+        preview_body(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{status} {body}");
+    assert_eq!(
+        body["detail"]["message"],
+        "Cannot adopt a list to a different source definition",
+        "{body}"
+    );
+
+    let defs_after: i64 = conn
+        .query_one("SELECT COUNT(*)::bigint FROM global_cbl_definitions", &[])
+        .await
+        .unwrap()
+        .get(0);
+    let adoptions_after: i64 = conn
+        .query_one(
+            "SELECT COUNT(*)::bigint FROM global_cbl_definition_adoptions WHERE custom_cbl_list_id = $1",
+            &[&TARGET_LIST_ID],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(defs_after, defs_before, "preview must not mutate definitions");
+    assert_eq!(adoptions_after, 1, "preview must not mutate adoptions");
+}

@@ -659,6 +659,16 @@ pub async fn preview_replacement(
     let expected_updated_at: String = row.get(3);
     let old = load_entries(&tx, list_id).await?;
     let overlaps = load_overlap_decisions(&tx, user.id(), list_id).await?;
+    // Resolve shared-definition linkage without mutating: preview must fail the
+    // same way commit/undo would when this participation is already adopted to a
+    // different source definition.
+    crate::global_cbl::definition_writes::check_source_definition_resolution_tx(
+        &tx,
+        user.id(),
+        request.source_list_id,
+        list_id,
+    )
+    .await?;
     tx.rollback().await.map_err(db::query_error)?;
     drop(conn);
 
