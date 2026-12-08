@@ -9,12 +9,11 @@ export function IssueStatusIndicators({
   dependencies,
 }: {
   issue: Issue
-  dependencies?: Record<number, { incoming?: number[]; outgoing?: number } | undefined>
+  dependencies?: Record<number, { incoming?: number[]; outgoing?: number }>
 ) {
   const issueDeps = dependencies?.[issue.id]
   const hasDeps =
-    (issueDeps?.incoming?.length > 0 ?? false) ||
-    (issueDeps?.outgoing?.length > 0 ?? false)
+    issueDeps != null && (issueDeps.incoming?.length > 0 || issueDeps.outgoing?.length > 0)
 
   const readTitle = `Issue #${issue.issue_number}: ${issue.status}. ${
     hasDeps ? 'Has dependencies' : 'No dependencies'
