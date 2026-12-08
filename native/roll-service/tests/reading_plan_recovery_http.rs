@@ -93,6 +93,7 @@ async fn post_json(
                 .header(header::AUTHORIZATION, format!("Bearer {token}"))
                 .header(header::CONTENT_TYPE, "application/json")
                 .header("x-csrf-token", csrf)
+                .header(header::COOKIE, format!("csrf_token={csrf}"))
                 .body(Body::from(serde_json::to_vec(&body).unwrap()))
                 .unwrap(),
         )
