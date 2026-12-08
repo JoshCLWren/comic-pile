@@ -71,6 +71,47 @@ pub async fn project_into_list(
     Ok((mapped, unresolved))
 }
 
+/// Re-propagate authored definition fields into every adopter's personal
+/// participation after an author edit: authored name and mode flow into the
+/// personal list, and authored order, checkpoints and gates flow into the
+/// personal entries. Personal fields — each reader's `skipped` flags and
+/// overlap decisions — are never written.
+pub async fn resync_authored_fields(
+    tx: &Transaction<'_>,
+    definition_id: i32,
+    name: &str,
+    mode: &str,
+) -> Result<(), ApiError> {
+    tx.execute(
+        "UPDATE public.custom_cbl_lists l
+         SET name = $2, mode = $3, updated_at = NOW()
+         FROM public.global_cbl_definition_adoptions a
+         WHERE a.definition_id = $1
+           AND a.custom_cbl_list_id = l.id",
+        &[&definition_id, &name, &mode],
+    )
+    .await
+    .map_err(db::query_error)?;
+    tx.execute(
+        "UPDATE public.custom_cbl_entries e
+         SET position = d.position,
+             is_checkpoint = d.is_checkpoint,
+             checkpoint_target_issue_ids = d.checkpoint_target_issue_ids,
+             gate = d.gate
+         FROM public.global_cbl_definition_entries d
+         JOIN public.global_cbl_definition_adoptions a
+           ON a.custom_cbl_list_id = e.list_id
+         WHERE a.definition_id = $1
+           AND d.definition_id = $1
+           AND d.issue_id IS NOT NULL
+           AND d.issue_id = e.issue_id",
+        &[&definition_id],
+    )
+    .await
+    .map_err(db::query_error)?;
+    Ok(())
+}
+
 /// Undo a reader's participation projection for one adoption: remove the
 /// personal entries and pending references, leaving the shared definition and
 /// every other adopter untouched.
