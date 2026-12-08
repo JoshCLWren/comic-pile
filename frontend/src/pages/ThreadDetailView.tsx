@@ -957,7 +957,7 @@ export default function ThreadDetailView() {
         )}
 
         <div className="surface-panel p-3 md:p-4 space-y-2">
-          <span className="text-xs font-semibold text-[var(--theme-text-dim)]">
+          <span className="text-base font-bold text-[var(--theme-text-primary)]">
             Status
           </span>
           <p className="text-sm font-semibold text-[var(--theme-text-primary)]">{thread.status}</p>
