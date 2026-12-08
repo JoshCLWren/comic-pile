@@ -179,8 +179,18 @@ async fn adoption_replaces_prior_authority_and_relink_resolves_ambiguity() {
     drop(conn);
     let (s, b) = delete(&state, &token, &csrf, "/api/v2/reading-lists/639410").await;
     assert_eq!(s, StatusCode::NO_CONTENT, "superseded list: {s} {b}");
-    let (s, b) = delete(&state, &token, &csrf, &format!("/api/v2/reading-lists/{surviving}")).await;
-    assert_eq!(s, StatusCode::CONFLICT, "active authority must stay protected: {s} {b}");
+    let (s, b) = delete(
+        &state,
+        &token,
+        &csrf,
+        &format!("/api/v2/reading-lists/{surviving}"),
+    )
+    .await;
+    assert_eq!(
+        s,
+        StatusCode::CONFLICT,
+        "active authority must stay protected: {s} {b}"
+    );
 
     let (s, preview) = get(&state, &token, "/api/v2/continuity-plans/639422/recovery").await;
     assert_eq!(s, StatusCode::OK, "{preview}");
@@ -206,5 +216,9 @@ async fn adoption_replaces_prior_authority_and_relink_resolves_ambiguity() {
     let (s, b) = delete(&state, &token, &csrf, "/api/v2/reading-lists/639421").await;
     assert_eq!(s, StatusCode::NO_CONTENT, "superseded list: {s} {b}");
     let (s, b) = delete(&state, &token, &csrf, "/api/v2/reading-lists/639420").await;
-    assert_eq!(s, StatusCode::CONFLICT, "chosen authority must stay protected: {s} {b}");
+    assert_eq!(
+        s,
+        StatusCode::CONFLICT,
+        "chosen authority must stay protected: {s} {b}"
+    );
 }
