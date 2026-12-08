@@ -17,6 +17,8 @@ describe('DependencyFlowchart', () => {
     fireEvent.mouseDown(svg, { clientX: 10, clientY: 10 }); fireEvent.mouseMove(svg, { clientX: 20, clientY: 30 }); fireEvent.mouseUp(svg)
     fireEvent.mouseEnter(view.getByTestId('flowchart-node-2'), { clientX: 20, clientY: 30 })
     expect(view.getByTestId('flowchart-tooltip')).toHaveTextContent('blocked')
+    // The blocked marker is drawn as an accessible SVG lock, not an emoji.
+    expect(view.getByTitle('Blocked')).toBeInTheDocument()
     fireEvent.mouseLeave(view.getByTestId('flowchart-node-2'))
     fireEvent.click(view.getByRole('button', { name: 'Zoom in' }))
     fireEvent.click(view.getByRole('button', { name: 'Zoom out' }))
