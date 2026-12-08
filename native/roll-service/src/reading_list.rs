@@ -685,13 +685,9 @@ fn strict_coverage_warnings(
 }
 
 /// An authoritative Reading List must not be removed while an owned Plan
-/// still points to its immutable identity. A same-name replacement is not a
-/// substitute: this would otherwise strand a Plan with HTTP 409 forever.
-/// A superseded `custom-cbl:<id>` row (NULL FK) only blocks while the Plan has
-/// no other active authority: once adoption or an explicit source decision
-/// relinked the Plan elsewhere, demanding "relink first" again would demand a
-/// relink that already happened and strand the displaced List forever (#6394).
-/// Reuse this preflight in graph repairs, not just the normal DELETE route.
+/// still points to its identity (FK or custom-cbl row) or it strands at HTTP
+/// 409 forever; a superseded row (NULL FK) blocks only while the Plan has no
+/// other active authority (#6394). Reuse in graph repairs, not just DELETE.
 pub(crate) async fn ensure_list_unlinked(
     tx: &Transaction<'_>,
     user_id: i32,
@@ -702,13 +698,7 @@ pub(crate) async fn ensure_list_unlinked(
         .query_opt(
             "SELECT p.id, p.name FROM reading_plan_sources s
          JOIN continuity_plans p ON p.id=s.plan_id
-         WHERE p.user_id=$1
-           AND (s.custom_cbl_list_id=$2
-                OR (s.raw_source_path=$3 AND NOT EXISTS (
-                    SELECT 1 FROM reading_plan_sources a
-                    WHERE a.plan_id=s.plan_id
-                      AND a.custom_cbl_list_id IS NOT NULL
-                      AND a.custom_cbl_list_id <> $2)))
+         WHERE p.user_id=$1 AND (s.custom_cbl_list_id=$2 OR (s.raw_source_path=$3 AND NOT EXISTS (SELECT 1 FROM reading_plan_sources a WHERE a.plan_id=s.plan_id AND a.custom_cbl_list_id IS NOT NULL AND a.custom_cbl_list_id <> $2)))
          ORDER BY p.id LIMIT 1",
             &[&user_id, &list_id, &raw_source_path],
         )
