@@ -894,10 +894,7 @@ pub(crate) async fn insert_issue_in_natural_order(
         )
         .await
         .map_err(db::query_error)?;
-    let existing: Vec<(String, i32)> = rows
-        .iter()
-        .map(|row| (row.get(0), row.get(1)))
-        .collect();
+    let existing: Vec<(String, i32)> = rows.iter().map(|row| (row.get(0), row.get(1))).collect();
     let max_position = existing
         .iter()
         .map(|(_, position)| *position)
