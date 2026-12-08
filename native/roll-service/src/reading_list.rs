@@ -1039,6 +1039,8 @@ pub async fn update_reading_list(
             .into_response());
     }
 
+    tx.commit().await.map_err(db::query_error)?;
+
     // Apply the shared definition edit (propagates to all adopters).
     let edit = crate::global_cbl::domain::DefinitionEdit {
         expected_revision: definition_revision,
@@ -1051,8 +1053,9 @@ pub async fn update_reading_list(
 
     // Apply personal skipped overrides for this caller's participation.
     if let Some(intents) = &request.entry_intents {
+        let mut conn = db::checkout(&state).await?;
         for (issue_id, intent) in intents {
-            tx.execute(
+            conn.execute(
                 "UPDATE custom_cbl_entries SET skipped = $1 WHERE list_id = $2 AND issue_id = $3",
                 &[&intent.skipped, &list_id, issue_id],
             )
@@ -1099,7 +1102,6 @@ pub async fn update_reading_list(
     }
     json["predecessor_changes"] = serde_json::to_value(&changes).unwrap_or_default();
     json["warnings"] = serde_json::to_value(&warnings).unwrap_or_default();
-    tx.commit().await.map_err(db::query_error)?;
     Ok((StatusCode::OK, Json(json)).into_response())
 }
 pub async fn delete_reading_list(
@@ -1107,27 +1109,7 @@ pub async fn delete_reading_list(
     user: AuthenticatedUser,
     Path(list_id): Path<i32>,
 ) -> Result<StatusCode, ApiError> {
-    let mut conn = db::checkout(&state).await?;
-    let tx = conn
-        .build_transaction()
-        .isolation_level(tokio_postgres::IsolationLevel::ReadCommitted)
-        .start()
-        .await
-        .map_err(db::query_error)?;
-    lock_reader(&tx, user.id()).await?;
-    ensure_list_unlinked(&tx, user.id(), list_id).await?;
-    let deleted = tx
-        .execute(
-            "DELETE FROM custom_cbl_lists WHERE id=$1 AND user_id=$2",
-            &[&list_id, &user.id()],
-        )
-        .await
-        .map_err(db::query_error)?;
-    if deleted == 0 {
-        tx.rollback().await.map_err(db::query_error)?;
-        return Err(ApiError::NotFound("Reading List not found".to_string()));
-    }
-    tx.commit().await.map_err(db::query_error)?;
+    crate::global_cbl::definition_writes::delete_participation(&state, user, list_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
