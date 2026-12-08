@@ -270,22 +270,6 @@ body {
   }
 }
 
-@keyframes bounce-in {
-  0% {
-    transform: scale(0.8);
-    opacity: 0;
-  }
-
-  50% {
-    transform: scale(1.02);
-  }
-
-  100% {
-    transform: scale(1);
-    opacity: 1;
-  }
-}
-
 #rating-value {
   font-size: 2.5rem;
   font-weight: 900;
@@ -296,12 +280,6 @@ body {
   #rating-value {
     font-size: 3.5rem;
   }
-}
-
-.glass-button {
-  letter-spacing: 0.15em;
-  font-weight: 900;
-  border-radius: 1.5rem;
 }
 
 .nav-container {
