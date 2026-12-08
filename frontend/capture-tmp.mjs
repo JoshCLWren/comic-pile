@@ -14,15 +14,27 @@ const user = {
   password: 'TestPass123!',
 };
 
+const cookieJar = new Map();
+const cookieHeader = () => [...cookieJar.entries()].map(([k, v]) => `${k}=${v}`).join('; ');
+const storeCookies = (res) => {
+  const setCookies = res.headers.getSetCookie ? res.headers.getSetCookie() : [];
+  for (const sc of setCookies) {
+    const [pair] = sc.split(';');
+    const idx = pair.indexOf('=');
+    if (idx > 0) cookieJar.set(pair.slice(0, idx).trim(), pair.slice(idx + 1).trim());
+  }
+};
 const api = async (path, { method = 'GET', token, csrf, body } = {}) => {
   const headers = { 'Content-Type': 'application/json' };
   if (token) headers['Authorization'] = `Bearer ${token}`;
   if (csrf) headers['X-CSRF-Token'] = csrf;
+  if (cookieJar.size) headers['Cookie'] = cookieHeader();
   const res = await fetch(`${baseURL}${path}`, {
     method,
     headers,
     body: body ? JSON.stringify(body) : undefined,
   });
+  storeCookies(res);
   const text = await res.text();
   let json = null;
   try { json = text ? JSON.parse(text) : null; } catch { /* non-JSON */ }
