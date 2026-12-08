@@ -153,11 +153,7 @@ async fn queue_bootstrap_half_row_unselected_without_provider_half() {
     seed_half_thread(&connection, &[("1/2", 10100)]).await;
     let regular_numbers: Vec<String> = (1..=99i32).map(|n| n.to_string()).collect();
     let regular: Vec<&str> = regular_numbers.iter().map(|s| s.as_str()).collect();
-    test_support::install_test_volume_roster(
-        HALF_VOLUME_ID,
-        half_series(),
-        half_roster(&regular),
-    );
+    test_support::install_test_volume_roster(HALF_VOLUME_ID, half_series(), half_roster(&regular));
 
     let Json(preview) = load_half_preview(state.clone(), HALF_ORIGIN_ISSUE_ID)
         .await
@@ -234,8 +230,7 @@ async fn queue_bootstrap_unique_half_row_proposed_and_commits() {
     let connection = state.pool.get().await.expect("connection");
     seed_half_thread(&connection, &[("1/2", 10100)]).await;
     let roster_number_strings: Vec<String> = (1..=99i32).map(|n| n.to_string()).collect();
-    let mut roster_numbers: Vec<&str> =
-        roster_number_strings.iter().map(|s| s.as_str()).collect();
+    let mut roster_numbers: Vec<&str> = roster_number_strings.iter().map(|s| s.as_str()).collect();
     roster_numbers.push("1/2");
     test_support::install_test_volume_roster(
         HALF_VOLUME_ID,
@@ -308,8 +303,7 @@ async fn queue_bootstrap_two_half_candidates_stay_reviewable() {
     let connection = state.pool.get().await.expect("connection");
     seed_half_thread(&connection, &[("1/2", 10100)]).await;
     let roster_number_strings: Vec<String> = (1..=99i32).map(|n| n.to_string()).collect();
-    let regular_refs: Vec<&str> =
-        roster_number_strings.iter().map(|s| s.as_str()).collect();
+    let regular_refs: Vec<&str> = roster_number_strings.iter().map(|s| s.as_str()).collect();
     let mut roster_entries: Vec<Value> = half_roster(&regular_refs);
     roster_entries.push(serde_json::json!({
         "issue_id": 20101,
