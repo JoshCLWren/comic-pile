@@ -254,7 +254,9 @@ pub struct MetadataCorrectionRequest {
 
 /// Python `ImportIssueRequest`: `title` 1-200 characters (stored stripped),
 /// `comicvine_issue_id > 0`, `issue_number` at most 50 characters, and the
-/// optional reading-order ids `> 0`.
+/// optional reading-order ids `> 0`. Optional `comicvine_volume_id` accepts
+/// both `4050-<id>` and bare id forms; when provided and exactly one owned
+/// thread is confirmed to that volume, the issue joins that thread.
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct ImportIssueRequest {
     pub title: String,
@@ -268,6 +270,8 @@ pub struct ImportIssueRequest {
     pub anchor_before_thread_id: Option<i32>,
     #[serde(default, deserialize_with = "de_lax_opt_i32")]
     pub anchor_after_thread_id: Option<i32>,
+    #[serde(default, deserialize_with = "de_lax_opt_i32")]
+    pub comicvine_volume_id: Option<i32>,
 }
 
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
