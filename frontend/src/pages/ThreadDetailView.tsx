@@ -717,7 +717,7 @@ export default function ThreadDetailView() {
                           className="flex items-center gap-2 p-2 rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-hover)] hover:bg-[var(--theme-bg-hover)] transition-colors"
                           aria-label={`Open ${t.title}`}
                         >
-                          <span aria-hidden="true">🔓</span>
+                          <LockOpenIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
                           <span className="text-sm text-[var(--theme-text-primary)] truncate">
                             {t.title}{t.issue_number ? `: #${t.issue_number}` : ''}
                           </span>
