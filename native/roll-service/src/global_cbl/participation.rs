@@ -19,7 +19,7 @@ pub async fn project_into_list(
 ) -> Result<(i32, i32), ApiError> {
     // Resolved entries: map each authored issue into the reader's participation
     // list as a personal entry (skipped=false, gate inherited from the author).
-    let mapped: i64 = tx
+    let mapped: i32 = tx
         .query_one(
             "WITH inserted AS (
                  INSERT INTO public.custom_cbl_entries
@@ -32,7 +32,7 @@ pub async fn project_into_list(
                    AND e.issue_id IS NOT NULL
                  RETURNING 1
                )
-               SELECT count(*)::int FROM inserted",
+               SELECT count(*) FROM inserted",
             &[&custom_cbl_list_id, &definition_id],
         )
         .await
@@ -41,7 +41,7 @@ pub async fn project_into_list(
 
     // Unresolved entries: reproduce each author-unresolved reference as a
     // durable reader-specific pending reference keyed to this reader's list.
-    let unresolved: i64 = tx
+    let unresolved: i32 = tx
         .query_one(
             "WITH inserted AS (
                  INSERT INTO public.global_cbl_definition_unresolved_references
@@ -61,14 +61,14 @@ pub async fn project_into_list(
                    AND e.issue_id IS NULL
                  RETURNING 1
                )
-               SELECT count(*)::int FROM inserted",
+               SELECT count(*) FROM inserted",
             &[&custom_cbl_list_id, &definition_id],
         )
         .await
         .map_err(db::query_error)?
         .get(0);
 
-    Ok((mapped as i32, unresolved as i32))
+    Ok((mapped, unresolved))
 }
 
 /// Undo a reader's participation projection for one adoption: remove the
