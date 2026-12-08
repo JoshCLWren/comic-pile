@@ -94,7 +94,10 @@ test('#4657 an accidental bulk completion is reopened from History and Roll elig
   await expect(reviewable).toContainText('Reviewable bulk reads')
   await expect(reviewable.getByRole('button', { name: 'Undo', exact: true })).toBeVisible()
   await reviewable.getByRole('button', { name: 'Undo', exact: true }).click()
-  await expect(page.getByRole('status').filter({ hasText: /Undid|restored/i })).toBeVisible()
+  // The hook's undo receipt is what History announces after the reversal.
+  await expect(
+    page.getByRole('status').filter({ hasText: /Bulk read undone|Undo skipped|restored/i }),
+  ).toBeVisible()
   await expect(reviewable).toBeHidden()
 
   // Roll eligibility is restored to the pre-bulk pool and the authored series
@@ -221,7 +224,7 @@ test('#4657 an ordering cycle is caught before commit and repaired only on expli
   // Only the explicit confirmation applies the repair and restores eligibility.
   await problem.getByRole('button', { name: new RegExp(`Remove the ${SYNTHETIC_LIST_NAME} order rule`) }).click()
   await problem.getByRole('button', { name: 'Apply repair' }).click()
-  expect(state.repairApplies).toBe(1)
+  await expect.poll(() => state.repairApplies).toBe(1)
   state.boundaries[thread.id] = availableBoundary(thread.id)
   await expect(problem).toBeHidden()
 

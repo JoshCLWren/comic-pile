@@ -223,6 +223,10 @@ function recoveryResponse(
   if (operationMatch) {
     const operationId = Number(operationMatch[1])
     const entry = state.bulkOperations.find((candidate) => Number(candidate.operation.id) === operationId)
+    // Only fixture-owned operations are answered here. An operation the real
+    // backend recorded (the journey's real bulk read) stays authoritative, so
+    // hydration and undo fall through to it instead of a synthetic 404/fake OK.
+    if (!entry) return null
     if (operationMatch[2] != null && method === 'POST') {
       state.bulkUndos += 1
       if (entry) entry.operation.undone_at = new Date().toISOString()
@@ -235,7 +239,6 @@ function recoveryResponse(
         },
       }
     }
-    if (!entry) return { status: 404, body: {} }
     return { status: 200, body: entry.operation }
   }
   return null
