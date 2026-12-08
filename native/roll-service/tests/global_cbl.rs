@@ -221,7 +221,7 @@ async fn successful_edit_propagates_authored_fields_and_preserves_personal_state
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{adopted}");
-    let b_list_id = adopted["custom_cbl_list_id"].as_i64().unwrap();
+    let b_list_id = adopted["custom_cbl_list_id"].as_i64().unwrap() as i32;
     let conn = state.pool.get().await.unwrap();
     conn.execute(
         "UPDATE custom_cbl_entries SET skipped = true WHERE list_id = $1 AND issue_id = 7202",

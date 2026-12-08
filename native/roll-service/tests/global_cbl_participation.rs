@@ -45,7 +45,7 @@ async fn two_readers_adopt_the_same_definitions_with_independent_participations(
             .len(),
         0
     );
-    let b_list_id = b_adopted["custom_cbl_list_id"].as_i64().unwrap();
+    let b_list_id = b_adopted["custom_cbl_list_id"].as_i64().unwrap() as i32;
     let b_adoption_id = b_adopted["adoption_id"].as_i64().unwrap();
 
     // C adopts the same definition: only the first entry maps (C has no
@@ -66,7 +66,7 @@ async fn two_readers_adopt_the_same_definitions_with_independent_participations(
     assert_eq!(pending[0]["position"], 1);
     assert_eq!(pending[0]["external_issue_identity_id"], 8102);
     assert_eq!(pending[1]["position"], 2);
-    let c_list_id = c_adopted["custom_cbl_list_id"].as_i64().unwrap();
+    let c_list_id = c_adopted["custom_cbl_list_id"].as_i64().unwrap() as i32;
 
     // One canonical definition, two independent participations.
     let conn = state.pool.get().await.unwrap();
@@ -100,7 +100,7 @@ async fn two_readers_adopt_the_same_definitions_with_independent_participations(
     .await;
     assert_eq!(status, StatusCode::OK, "{b_again}");
     assert_eq!(b_again["already_adopted"], true);
-    assert_eq!(b_again["custom_cbl_list_id"].as_i64().unwrap(), b_list_id);
+    assert_eq!(b_again["custom_cbl_list_id"].as_i64().unwrap(), i64::from(b_list_id));
     assert_eq!(b_again["adoption_id"].as_i64().unwrap(), b_adoption_id);
 
     // The custom definition also adopts independently: its second entry has
@@ -202,7 +202,7 @@ async fn removing_one_adoption_leaves_the_definition_and_other_reader_unchanged(
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{b_adopted}");
-    let b_list_id = b_adopted["custom_cbl_list_id"].as_i64().unwrap();
+    let b_list_id = b_adopted["custom_cbl_list_id"].as_i64().unwrap() as i32;
     let b_adoption_id = b_adopted["adoption_id"].as_i64().unwrap();
 
     let (status, c_adopted) = authed(
@@ -214,7 +214,7 @@ async fn removing_one_adoption_leaves_the_definition_and_other_reader_unchanged(
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{c_adopted}");
-    let c_list_id = c_adopted["custom_cbl_list_id"].as_i64().unwrap();
+    let c_list_id = c_adopted["custom_cbl_list_id"].as_i64().unwrap() as i32;
     let c_adoption_id = c_adopted["adoption_id"].as_i64().unwrap();
 
     let (status, before) = authed(
@@ -309,7 +309,7 @@ async fn removing_one_adoption_leaves_the_definition_and_other_reader_unchanged(
         revision_before,
         "removing an adoption must not revise the shared definition"
     );
-    assert_eq!(after["my_custom_cbl_list_id"].as_i64().unwrap(), c_list_id);
+    assert_eq!(after["my_custom_cbl_list_id"].as_i64().unwrap(), i64::from(c_list_id));
     assert_eq!(after["my_adoption_id"].as_i64().unwrap(), c_adoption_id);
     assert_eq!(after["my_unresolved_reference_count"], 2);
     assert_eq!(after["entries"].as_array().unwrap().len(), 3);
