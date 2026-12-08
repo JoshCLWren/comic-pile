@@ -312,8 +312,7 @@ async fn cbl_adoption_supersedes_previous_authoritative_reading_list_6424() {
         body_b["list_version"].as_i64()
     );
     assert_eq!(
-        body_retry["retired_custom_cbl_list_ids"],
-        body_b["retired_custom_cbl_list_ids"],
+        body_retry["retired_custom_cbl_list_ids"], body_b["retired_custom_cbl_list_ids"],
         "retry must return the stored receipt"
     );
 
