@@ -26,7 +26,6 @@ struct Ctx {
     state: Arc<AppState>,
     token: String,
     csrf: String,
-    user_id: i32,
     thread_id: i32,
     issue_ids: Vec<i32>,
     _guard: tokio::sync::MutexGuard<'static, ()>,
@@ -62,7 +61,7 @@ fn roster(external_id: &str, ids: &[i64]) -> Vec<Value> {
                 "thread_title": null,
                 "current_mapping_status": "unresolved",
                 "provider": "comicvine",
-                "external_id": format!("{external_id}-issue-{number}"),
+                "external_id": format!("issue-{provider_id}"),
                 "classification": "unresolved",
                 "_roster_only": true,
                 "_provider_metadata": {"name": format!("Issue {number}"), "issue_number": number},
@@ -145,7 +144,7 @@ async fn setup(pool_size: usize) -> Ctx {
                 .get::<_, i32>(0),
         );
     }
-    Ctx { state, token, csrf, user_id, thread_id, issue_ids, _guard: guard }
+    Ctx { state, token, csrf, thread_id, issue_ids, _guard: guard }
 }
 
 async fn request(ctx: &Ctx, uri: &str, body: Value) -> (StatusCode, Value) {
@@ -244,14 +243,16 @@ async fn unapproved_row_and_roster_changes_keep_the_approved_pair() {
 
     // The third owned row is not approved: reclassify it and add an unowned
     // roster issue. Neither belongs to the approved set.
-    let connection = ctx.state.pool.get().await.unwrap();
-    connection
-        .execute(
-            "UPDATE issues SET issue_number = '99' WHERE id = $1",
-            &[&ctx.issue_ids[2]],
-        )
-        .await
-        .unwrap();
+    {
+        let connection = ctx.state.pool.get().await.unwrap();
+        connection
+            .execute(
+                "UPDATE issues SET issue_number = '99' WHERE id = $1",
+                &[&ctx.issue_ids[2]],
+            )
+            .await
+            .unwrap();
+    }
     let mut changed_roster = roster(&volume_id, &[701, 702, 703]);
     changed_roster.push(json!({
         "issue_id": 704, "issue_number": "4", "provider": "comicvine",
@@ -264,12 +265,14 @@ async fn unapproved_row_and_roster_changes_keep_the_approved_pair() {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["confirmed_issue_ids"].as_array().unwrap().len(), 2, "{body}");
     assert!(body["refused_rows"].as_array().unwrap().is_empty(), "{body}");
-    for (index, external_id) in ["1", "2"].iter().enumerate() {
-        assert_eq!(
-            confirmed_external_id(&ctx, ctx.issue_ids[index]).await.as_deref(),
-            Some(format!("{volume_id}-issue-{external_id}").as_str()),
-        );
-    }
+    assert_eq!(
+        confirmed_external_id(&ctx, ctx.issue_ids[0]).await.as_deref(),
+        Some("issue-701"),
+    );
+    assert_eq!(
+        confirmed_external_id(&ctx, ctx.issue_ids[1]).await.as_deref(),
+        Some("issue-702"),
+    );
     assert_eq!(confirmed_external_id(&ctx, ctx.issue_ids[2]).await, None);
     assert_eq!(confirmed_external_id(&ctx, 704).await, None);
     test_support::clear_test_volume_roster(&volume_id);
@@ -309,7 +312,7 @@ async fn changed_approved_identity_is_refused_without_substitution() {
     assert_eq!(confirmed_external_id(&ctx, ctx.issue_ids[0]).await, None);
     assert_eq!(
         confirmed_external_id(&ctx, ctx.issue_ids[1]).await.as_deref(),
-        Some(format!("{volume_id}-issue-2").as_str()),
+        Some("issue-712"),
     );
 
     // With no applicable row the response is a conflict, not a success receipt.
