@@ -53,7 +53,6 @@ pub struct PlanRecoveryPreview {
     pub retained_steps: Vec<RecoveryStep>,
     pub candidates: Vec<RecoveryCandidate>,
 }
-
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PlanRelinkRequest {
