@@ -25,10 +25,7 @@ mod handler;
 mod request;
 mod response;
 
-pub use handler::{
-    documentation, preview_series_mapping_handler, preview_series_mappings_v2,
-    preview_series_mappings_v2_documentation,
-};
+pub use handler::{preview_series_mapping_handler, preview_series_mappings_v2};
 pub use request::{
     default_scope_mode, parse_request, SeriesMappingPreviewRequest, SCOPE_MODE_CONFIRMED_ORIGIN,
 };
@@ -142,6 +139,36 @@ fn issue_preview_token(
         catalog_commit::hmac_sha256_hex(secret, &catalog_commit::canonical_json(&payload))?;
     Ok(serde_json::json!({ "payload": payload, "signature": signature }).to_string())
 }
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/catalog/series-mappings/preview",
+    operation_id = "preview_series_mapping_api_v1_catalog_series_mappings_preview_post",
+    request_body = SeriesMappingPreviewRequest,
+    responses(
+        (status = 200, description = "Read-only series mapping preview", body = SeriesMappingPreviewResponse),
+        (status = 401, description = "Unauthorized"),
+        (status = 422, description = "Validation failed"),
+    ),
+    security(("HTTPBearer" = []))
+)]
+pub fn documentation() {}
+
+#[utoipa::path(
+    post,
+    path = "/api/v2/seriesMappings:preview",
+    operation_id = "preview_series_mappings",
+    tag = "catalog",
+    description = "Stateless AIP-136 collection custom method: build a read-only series-mapping preview and a signed idempotency token for the durable commit. No mappings, receipts, history or provider state are written.",
+    request_body = SeriesMappingPreviewRequest,
+    responses(
+        (status = 200, description = "Read-only series mapping preview", body = SeriesMappingPreviewResponse),
+        (status = 401, description = "Unauthorized"),
+        (status = 422, description = "Validation failed"),
+    ),
+    security(("HTTPBearer" = []))
+)]
+pub fn preview_series_mappings_v2_documentation() {}
 
 #[cfg(test)]
 mod tests {

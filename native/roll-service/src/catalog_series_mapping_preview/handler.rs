@@ -25,8 +25,7 @@ use std::sync::Arc;
 )]
 pub fn documentation() {}
 
-/// Mounted handler for `POST /api/v1/catalog/series-mappings/preview`.
-pub async fn preview_series_mapping_handler(
+/// Mounted handler for `POST /api/v1/catalog/series-mappings/preview`.pub async fn preview_series_mapping_handler(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
     body: Bytes,
@@ -133,19 +132,3 @@ pub async fn preview_series_mappings_v2(
 ) -> Result<Json<SeriesMappingPreviewResponse>, PreviewError> {
     preview_series_mapping_handler(state, user, body).await
 }
-
-#[utoipa::path(
-    post,
-    path = "/api/v2/seriesMappings:preview",
-    operation_id = "preview_series_mappings",
-    tag = "catalog",
-    description = "Stateless AIP-136 collection custom method: build a read-only series-mapping preview and a signed idempotency token for the durable commit. No mappings, receipts, history or provider state are written.",
-    request_body = SeriesMappingPreviewRequest,
-    responses(
-        (status = 200, description = "Read-only series mapping preview", body = SeriesMappingPreviewResponse),
-        (status = 401, description = "Unauthorized"),
-        (status = 422, description = "Validation failed"),
-    ),
-    security(("HTTPBearer" = []))
-)]
-pub fn preview_series_mappings_v2_documentation() {}
