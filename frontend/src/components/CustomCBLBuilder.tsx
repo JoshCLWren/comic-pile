@@ -22,7 +22,7 @@ import ReadingListOrderCorrection from './ReadingListOrderCorrection'
 import CustomCBLChangePreview from './CustomCBLChangePreview'
 import { ComicIssueCover } from './ComicIssueCard'
 import ReadingListSeriesSkipControls from './ReadingListSeriesSkipControls'
-import { buildReplacementModel } from '../utils/readingListReplacementModel'
+import { buildReplacementModel, buildReplacementModelFromV2 } from '../utils/readingListReplacementModel'
 import { describeReplacementError } from '../utils/readingListReplacementCommit'
 import { useReplacementCommit, useReplacementPreview } from '../hooks/useReadingListReplacement'
 import { getReadingListProgressIndex } from '../utils/readingListProgress'
@@ -155,16 +155,6 @@ export default function CustomCBLBuilder({
     queryKey: queryKeys.cblSources.search(cblSubmittedQuery),
     queryFn: () => cblSourcesApi.discover(cblSubmittedQuery),
     enabled: open && replaceOpen && cblSubmittedQuery.length > 0,
-  })
-  const cblPreviewQuery = useQuery({
-    queryKey: cblSource
-      ? queryKeys.cblSources.preview(cblSource.id)
-      : queryKeys.cblSources.preview(0),
-    queryFn: () => {
-      if (!cblSource) throw new Error('Choose a CBL source first.')
-      return cblSourcesApi.preview(cblSource.id)
-    },
-    enabled: open && replaceOpen && cblSource !== null,
   })
   // Version and source tokens for the transactional commit come from the
   // server preview of this exact list and source.
@@ -789,10 +779,10 @@ export default function CustomCBLBuilder({
   const warnings = persisted?.warnings ?? []
   const replacement = useMemo(
     () =>
-      persisted && cblPreviewQuery.data
-        ? buildReplacementModel(persisted, cblPreviewQuery.data)
+      persisted && replacementPreview.data
+        ? buildReplacementModelFromV2(persisted, replacementPreview.data)
         : null,
-    [persisted, cblPreviewQuery.data],
+    [persisted, replacementPreview.data],
   )
 
   const searchCblSources = (event: FormEvent) => {
@@ -808,7 +798,6 @@ export default function CustomCBLBuilder({
     setCblSource(source)
     setReplaceError(null)
     if (reload) {
-      void cblPreviewQuery.refetch()
       void replacementPreview.refetch()
     }
   }
