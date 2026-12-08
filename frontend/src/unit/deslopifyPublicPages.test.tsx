@@ -95,16 +95,16 @@ describe('public pages deslopify guard (#6404)', () => {
     it(`${page}.tsx carries no forbidden treatments`, () => {
       const source = pageSource(page)
       for (const { label, pattern } of FORBIDDEN_TREATMENTS) {
-        const match = source.match(pattern)
+        const found = source.match(pattern)?.[0] ?? null
         expect(
-          match,
-          `${page}.tsx must not use ${label} (found "${match?.[0]}")`,
+          found,
+          `${page}.tsx must not use ${label} (found "${found}")`,
         ).toBeNull()
       }
-      const emoji = source.match(EMOJI_PATTERN)
+      const emoji = source.match(EMOJI_PATTERN)?.[0] ?? null
       expect(
         emoji,
-        `${page}.tsx must not contain emoji (found ${JSON.stringify(emoji?.[0])}); use Heroicons instead`,
+        `${page}.tsx must not contain emoji (found ${JSON.stringify(emoji)}); use Heroicons instead`,
       ).toBeNull()
     })
   }
