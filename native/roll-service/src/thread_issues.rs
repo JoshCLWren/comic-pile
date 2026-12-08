@@ -443,8 +443,6 @@ fn sub_decimal(bigger: &str, smaller: &str) -> String {
     normalize_decimal(&diff.iter().map(|d| (b'0' + d) as char).collect::<String>())
 }
 
-/// `value + 1` on a normalized non-negative decimal string.
-
 /// Python `int(str)` for the strings the migration route can receive.
 fn python_int(text: &str) -> Option<i128> {
     let trimmed = text.trim();
