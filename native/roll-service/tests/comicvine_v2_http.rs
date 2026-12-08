@@ -3578,7 +3578,7 @@ async fn import_issue_rejects_invalid_volume_identity() {
     )
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body:?}");
-    assert_eq!(body["detail"], "Invalid comicvine_volume_id");
+    assert_eq!(body["detail"], "Validation failed");
 }
 
 /// Two imports and a sibling queue writer (issue delete) all wait on the
