@@ -441,36 +441,118 @@ async fn adoption_commit_supersedes_previous_authority_issue_6424() {
     "#)).await.expect("seed");
 
     let body_a = json!({"entry_decisions": {}, "series_decisions": [], "series_overrides": [{"cbl_position": 0, "decision": "include"}], "content_hash": "h-a", "revision_sha": "rev-6424"});
-    let (s, first_a) = authed_json(&state, "POST", "/api/v2/reading-lists/642401/adoption-commits", &token, &csrf, Some(body_a)).await;
+    let (s, first_a) = authed_json(
+        &state,
+        "POST",
+        "/api/v2/reading-lists/642401/adoption-commits",
+        &token,
+        &csrf,
+        Some(body_a),
+    )
+    .await;
     assert_eq!(s, StatusCode::CREATED, "{s} {first_a}");
     let plan_id = first_a["id"].as_i64().unwrap() as i32;
     let list_a_id = first_a["custom_cbl_list_id"].as_i64().unwrap() as i32;
 
     let body_b = json!({"entry_decisions": {}, "series_decisions": [], "series_overrides": [{"cbl_position": 0, "decision": "include"}], "content_hash": "h-b", "revision_sha": "rev-6424"});
-    let (s, first_b) = authed_json(&state, "POST", &format!("/api/v2/reading-lists/642402/reading-plans/{plan_id}/adoption-commits"), &token, &csrf, Some(body_b.clone())).await;
+    let (s, first_b) = authed_json(
+        &state,
+        "POST",
+        &format!("/api/v2/reading-lists/642402/reading-plans/{plan_id}/adoption-commits"),
+        &token,
+        &csrf,
+        Some(body_b.clone()),
+    )
+    .await;
     assert_eq!(s, StatusCode::OK, "{s} {first_b}");
     let list_b_id = first_b["custom_cbl_list_id"].as_i64().unwrap() as i32;
     assert!(list_b_id > 0 && list_b_id != list_a_id);
-    let retired: Vec<i32> = first_b["retired_source_list_ids"].as_array().unwrap().iter().map(|v| v.as_i64().unwrap() as i32).collect();
-    assert_eq!(retired, vec![list_a_id], "retired IDs must name previous authority: {first_b}");
+    let retired: Vec<i32> = first_b["retired_source_list_ids"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_i64().unwrap() as i32)
+        .collect();
+    assert_eq!(
+        retired,
+        vec![list_a_id],
+        "retired IDs must name previous authority: {first_b}"
+    );
 
     let sources: Vec<(Option<i32>, String)> = conn.query("SELECT custom_cbl_list_id, raw_source_path FROM reading_plan_sources WHERE plan_id = $1 ORDER BY id", &[&plan_id]).await.unwrap().iter().map(|r| (r.get(0), r.get(1))).collect();
     let non_null: Vec<&i32> = sources.iter().filter_map(|(id, _)| id.as_ref()).collect();
-    assert_eq!(non_null, vec![&list_b_id], "exactly one authority remains: {sources:?}");
-    assert!(sources.iter().any(|(_, p)| p == &format!("custom-cbl:{list_a_id}")), "list A raw path remains as history: {sources:?}");
+    assert_eq!(
+        non_null,
+        vec![&list_b_id],
+        "exactly one authority remains: {sources:?}"
+    );
+    assert!(
+        sources
+            .iter()
+            .any(|(_, p)| p == &format!("custom-cbl:{list_a_id}")),
+        "list A raw path remains as history: {sources:?}"
+    );
 
-    let (rs, reader) = authed_json(&state, "GET", &format!("/api/v2/continuity-plans/{plan_id}/reader"), &token, &csrf, None).await;
+    let (rs, reader) = authed_json(
+        &state,
+        "GET",
+        &format!("/api/v2/continuity-plans/{plan_id}/reader"),
+        &token,
+        &csrf,
+        None,
+    )
+    .await;
     assert_eq!(rs, StatusCode::OK, "{reader}");
-    assert_eq!(reader["reading_list_id"], list_b_id, "reader must resolve to list B: {reader}");
+    assert_eq!(
+        reader["reading_list_id"], list_b_id,
+        "reader must resolve to list B: {reader}"
+    );
 
-    let (rs2, retry) = authed_json(&state, "POST", &format!("/api/v2/reading-lists/642402/reading-plans/{plan_id}/adoption-commits"), &token, &csrf, Some(body_b.clone())).await;
-    assert!(rs2 == StatusCode::CREATED || rs2 == StatusCode::OK, "{rs2} {retry}");
-    assert_eq!(retry["retired_source_list_ids"], json!([list_a_id]), "retry replays same retired IDs: {retry}");
-    let source_count: i64 = conn.query_one("SELECT COUNT(*)::bigint FROM reading_plan_sources WHERE plan_id = $1", &[&plan_id]).await.unwrap().get(0);
+    let (rs2, retry) = authed_json(
+        &state,
+        "POST",
+        &format!("/api/v2/reading-lists/642402/reading-plans/{plan_id}/adoption-commits"),
+        &token,
+        &csrf,
+        Some(body_b.clone()),
+    )
+    .await;
+    assert!(
+        rs2 == StatusCode::CREATED || rs2 == StatusCode::OK,
+        "{rs2} {retry}"
+    );
+    assert_eq!(
+        retry["retired_source_list_ids"],
+        json!([list_a_id]),
+        "retry replays same retired IDs: {retry}"
+    );
+    let source_count: i64 = conn
+        .query_one(
+            "SELECT COUNT(*)::bigint FROM reading_plan_sources WHERE plan_id = $1",
+            &[&plan_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
     let non_null_after: i64 = conn.query_one("SELECT COUNT(*)::bigint FROM reading_plan_sources WHERE plan_id = $1 AND custom_cbl_list_id IS NOT NULL", &[&plan_id]).await.unwrap().get(0);
-    assert_eq!((source_count, non_null_after), (2, 1), "retry must not add/retire rows: {retry}");
+    assert_eq!(
+        (source_count, non_null_after),
+        (2, 1),
+        "retry must not add/retire rows: {retry}"
+    );
 
     let (token2, csrf2) = register_and_login(&state, "cp-6424-other").await;
-    let (fs, _) = authed_json(&state, "POST", &format!("/api/v2/reading-lists/642402/reading-plans/{plan_id}/adoption-commits"), &token2, &csrf2, Some(body_b)).await;
-    assert!(fs == StatusCode::NOT_FOUND || fs == StatusCode::UNPROCESSABLE_ENTITY, "{fs} must not reach another reader's plan");
+    let (fs, _) = authed_json(
+        &state,
+        "POST",
+        &format!("/api/v2/reading-lists/642402/reading-plans/{plan_id}/adoption-commits"),
+        &token2,
+        &csrf2,
+        Some(body_b),
+    )
+    .await;
+    assert!(
+        fs == StatusCode::NOT_FOUND || fs == StatusCode::UNPROCESSABLE_ENTITY,
+        "{fs} must not reach another reader's plan"
+    );
 }
