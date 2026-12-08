@@ -651,7 +651,10 @@ export default function ThreadDetailView() {
                   <>
                     {circular.length > 0 && (
                       <div className="space-y-1">
-                        <h3 className="text-base font-bold text-[var(--theme-warning)]">⚠️ Circular Dependencies</h3>
+                        <h3 className="flex items-center gap-2 text-base font-bold text-[var(--theme-warning)]">
+                          <ExclamationTriangleIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          Circular Dependencies
+                        </h3>
                         <p className="text-xs text-[var(--theme-text-muted)]">
                           These recorded prerequisite relationships form a cycle. Current reading
                           eligibility is explained above; recorded associations alone are not
