@@ -48,7 +48,7 @@ export function ExclusionExplanation({ excludedIssues, totalExcluded }: Exclusio
   return (
     <div className="surface-panel rounded-xl p-4 border" style={{ borderColor: 'var(--theme-border)' }}>
       <div className="flex items-center justify-between mb-3">
-        <h3 className="text-sm font-semibold uppercase tracking-wide" style={{ color: 'var(--theme-text-dim)' }}>
+        <h3 className="text-sm font-semibold" style={{ color: 'var(--theme-text-primary)' }}>
           Excluded Issues
         </h3>
         <span className="text-sm font-semibold" style={{ color: 'var(--theme-text-primary)' }}>
@@ -85,7 +85,7 @@ export function ExclusionExplanation({ excludedIssues, totalExcluded }: Exclusio
                       card={cardsByIssue.get(issue.issue_id) ?? null}
                       hideTitle
                     />
-                    <span className="min-w-0 truncate">• {issue.thread_title} #{issue.issue_number}</span>
+                    <span className="min-w-0 truncate">- {issue.thread_title} #{issue.issue_number}</span>
                   </div>
                 ))}
                 {issues.length > 5 && (
