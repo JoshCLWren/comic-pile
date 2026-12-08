@@ -79,7 +79,10 @@ async fn global_cbl_migration_fixture_runs_after_refinery_migrations() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(source_variants, 2, "migration runner preserves source customization");
+    assert_eq!(
+        source_variants, 2,
+        "migration runner preserves source customization"
+    );
 
     let authority_user: i32 = client
         .query_one(
@@ -101,7 +104,10 @@ async fn global_cbl_migration_fixture_runs_after_refinery_migrations() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(unresolved_629001, 1, "authority definition retains unresolved comic evidence");
+    assert_eq!(
+        unresolved_629001, 1,
+        "authority definition retains unresolved comic evidence"
+    );
 
     // Also verify 629003 retaining its own unresolved row
     let unresolved_629003: i64 = client
@@ -113,7 +119,10 @@ async fn global_cbl_migration_fixture_runs_after_refinery_migrations() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(unresolved_629003, 1, "customized definition 629003 retains its own unresolved comic evidence");
+    assert_eq!(
+        unresolved_629003, 1,
+        "customized definition 629003 retains its own unresolved comic evidence"
+    );
 
     drop(client);
     db.drop_database().await;
