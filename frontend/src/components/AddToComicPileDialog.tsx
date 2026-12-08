@@ -116,8 +116,17 @@ export default function AddToComicPileDialog({
     >
       <div className="space-y-4">
         {error && (
-          <div className="p-3 rounded-lg bg-[var(--theme-error)]/30 border border-[var(--theme-error)]/40 text-sm text-[var(--theme-error)]" role="alert">
-            {error}
+          <div className="space-y-2 p-3 rounded-lg bg-[var(--theme-error)]/30 border border-[var(--theme-error)]/40 text-sm text-[var(--theme-error)]" role="alert">
+            <p>{error}</p>
+            {conflictTarget && (
+              <Link
+                to={threadIssueRoutePath(conflictTarget.threadId, conflictTarget.issueId)}
+                onClick={onClose}
+                className="inline-flex min-h-9 items-center font-bold text-[var(--theme-comic-accent)] underline hover:text-[var(--theme-text-primary)]"
+              >
+                Open {conflictTarget.threadTitle}
+              </Link>
+            )}
           </div>
         )}
 
