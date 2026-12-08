@@ -36,27 +36,6 @@ async fn admin_connection() -> deadpool_postgres::Object {
     state.pool.get().await.unwrap()
 }
 
-async fn run_global_cbl_fixture(
-    state: &AppState,
-    fixture: &str,
-) -> Result<(), tokio_postgres::Error> {
-    let conn = state.pool.get().await.unwrap();
-    conn.batch_execute(fixture).await?;
-    let admin = admin_connection().await;
-    let migration_sql = include_str!("../../migrate/migrations/V12__global_cbl_definitions.sql");
-    admin.batch_execute(migration_sql).await?;
-    Ok(())
-}
-
-fn global_cbl_fixture(name: &str) -> &'static str {
-    match name {
-        "equivalent_user2_first" => {
-            include_str!("fixtures/global_cbl/equivalent_user2_first.sql")
-        }
-        _ => panic!("unknown global CBL migration fixture: {name}"),
-    }
-}
-
 #[tokio::test]
 async fn global_cbl_definition_schema_exists_and_backfill_is_idempotent() {
     let (state, _guard) = setup().await;
