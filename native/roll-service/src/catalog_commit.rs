@@ -1477,14 +1477,10 @@ async fn build_queue_bootstrap_plan_db(
     );
     attach_verified_roster_metadata(&mut classified, &roster);
     let scope_key = derive_scope_key(&classified, origin_issue_id);
-    let basis = if titles_match {
-        if scope_key.is_some() {
-            "queue_thread_bootstrap_exact_match"
-        } else {
-            "queue_thread_bootstrap_no_exact_match"
-        }
-    } else {
-        "queue_thread_bootstrap_volume_identity_mismatch"
+    let basis = match (titles_match, scope_key.is_some()) {
+        (true, true) => "queue_thread_bootstrap_exact_match",
+        (true, false) => "queue_thread_bootstrap_no_exact_match",
+        (false, _) => "queue_thread_bootstrap_volume_identity_mismatch",
     };
     let status = if scope_key.is_some() {
         "available"
