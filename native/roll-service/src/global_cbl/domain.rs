@@ -265,8 +265,27 @@ pub async fn edit_global_cbl_definition(
         .await
         .map_err(db::query_error)?;
 
-    let (authority_user_id, current_name, current_mode) =
-        get_definition_row(&tx, definition_id).await?;
+    // Lock the definition first (authoritative row) so concurrent edits
+    // serialize on the revision check below.
+    let def_row = tx
+        .query_opt(
+            "SELECT authority_user_id, name, mode, updated_at::text
+             FROM public.global_cbl_definitions
+             WHERE id = $1
+             FOR UPDATE",
+            &[&definition_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let Some(def_row) = def_row else {
+        tx.rollback().await.map_err(db::query_error)?;
+        return Err(ApiError::NotFound("Definition not found".to_string()));
+    };
+    let authority_user_id: i32 = def_row.get(0);
+    let current_name: String = def_row.get(1);
+    let current_mode: String = def_row.get(2);
+    let current_revision: String = def_row.get(3);
+
     if authority_user_id != user.id() {
         tx.rollback().await.map_err(db::query_error)?;
         return Err(ApiError::Forbidden(
@@ -274,14 +293,6 @@ pub async fn edit_global_cbl_definition(
         ));
     }
 
-    let current_revision: String = tx
-        .query_one(
-            "SELECT updated_at::text FROM public.global_cbl_definitions WHERE id = $1",
-            &[&definition_id],
-        )
-        .await
-        .map_err(db::query_error)?
-        .get(0);
     let expected = request.expected_revision.as_deref().unwrap_or("");
     if expected.is_empty() || expected != current_revision {
         tx.rollback().await.map_err(db::query_error)?;
@@ -302,6 +313,19 @@ pub async fn edit_global_cbl_definition(
         .transpose()?
         .unwrap_or_else(|| current_mode.clone());
 
+    // Lock affected readers in deterministic order before propagating authored
+    // fields, so concurrent adoption/removal cannot race the projection update.
+    tx.execute(
+        "SELECT a.id
+         FROM public.global_cbl_definition_adoptions a
+         WHERE a.definition_id = $1
+         ORDER BY a.user_id, a.id
+         FOR UPDATE",
+        &[&definition_id],
+    )
+    .await
+    .map_err(db::query_error)?;
+
     let row = tx
         .query_one(
             "UPDATE public.global_cbl_definitions
@@ -312,6 +336,20 @@ pub async fn edit_global_cbl_definition(
         )
         .await
         .map_err(db::query_error)?;
+
+    // Propagate authored name/mode into each adopter's personal participation
+    // list. Personal skipped entries and overlap decisions live on
+    // custom_cbl_entries / overlap records and are not touched here.
+    tx.execute(
+        "UPDATE public.custom_cbl_lists l
+         SET name = $2, mode = $3, updated_at = NOW()
+         FROM public.global_cbl_definition_adoptions a
+         WHERE a.definition_id = $1
+           AND a.custom_cbl_list_id = l.id",
+        &[&definition_id, &name, &mode],
+    )
+    .await
+    .map_err(db::query_error)?;
 
     tx.commit().await.map_err(db::query_error)?;
 
