@@ -3398,7 +3398,7 @@ async fn series_mapping_commit_makes_zero_provider_calls_for_a_large_roster() {
 }
 
 #[tokio::test]
-async fn series_mapping_v2_commit_rejects_unsafe_stale_and_foreign_requests_without_writes() {
+async fn series_mapping_v2_commit_rejects_unsafe_and_foreign_requests_without_writes() {
     let (state, token, csrf, _guard) = setup().await;
     let user_id = me_id(&state, &token).await;
     let fixture = SafeSeriesFixture::new("4050-5171", 51710, 517101);
@@ -3491,8 +3491,9 @@ async fn series_mapping_v2_commit_rejects_unsafe_stale_and_foreign_requests_with
     );
     assert!(other_preview["preview_token"].is_null(), "{other_preview}");
 
-    // Changing the underlying plan after preview makes the token stale. The
-    // commit is rejected with zero partial mutations, even with a fresh key.
+    // A newly added unapproved roster issue between preview and commit must not
+    // invalidate the approved rows. They still commit with 200 and the new,
+    // unapproved issue stays untouched.
     let conn = state.pool.get().await.unwrap();
     conn.execute(
         "INSERT INTO issues (id, thread_id, issue_number, position, status, created_at)
@@ -3509,18 +3510,31 @@ async fn series_mapping_v2_commit_rejects_unsafe_stale_and_foreign_requests_with
         fixture.commit_request(&preview_token, "qa-5170-stale-empty", approved.clone()),
     )
     .await;
-    assert_eq!(status, StatusCode::CONFLICT, "{body}");
-    assert_eq!(body["detail"], "preview_stale", "{body}");
-
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        body["confirmed_issue_ids"],
+        json!(fixture.safe_issue_ids()),
+        "{body}"
+    );
+    assert!(body["refused_rows"].as_array().unwrap().is_empty(), "{body}");
     assert_eq!(
         fixture.mapping_count(&state).await,
-        0,
-        "no partial mutation"
+        33,
+        "only approved rows commit"
     );
+    let unapproved_mapped: bool = conn
+        .query_one(
+            "SELECT EXISTS (SELECT 1 FROM issue_external_identity_mappings WHERE issue_id = 517199)",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert!(!unapproved_mapped, "the unapproved issue stays untouched");
     assert_eq!(
         fixture.receipt_count(&state).await,
-        0,
-        "no receipt on refusal"
+        1,
+        "the valid commit receives one receipt"
     );
     fixture.clear();
 }
