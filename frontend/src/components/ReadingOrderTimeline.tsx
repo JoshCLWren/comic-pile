@@ -109,7 +109,7 @@ function GateCard({ gate, card }: { gate: TimelineGateEntry; card?: IssueCard })
             </>
           )}
         </div>
-        <span className={`rounded-full border px-2 py-0.5 text-[11px] font-black uppercase tracking-wide ${statusMeta.classes}`}>
+        <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${statusMeta.classes}`}>
           {statusMeta.label}
         </span>
       </div>
@@ -121,7 +121,7 @@ function GateCard({ gate, card }: { gate: TimelineGateEntry; card?: IssueCard })
           ? gate.prerequisiteLabels[0]
           : `${prerequisiteCount} required`}
       </p>
-      <p className="mt-1 text-[11px] uppercase tracking-widest text-[var(--theme-text-dim)]">{statusMeta.description}</p>
+      <p className="mt-1 text-xs text-[var(--theme-text-muted)]">{statusMeta.description}</p>
       {gate.isCurrent && (
         <div className="mt-2 inline-flex items-center gap-1 rounded-full bg-[var(--theme-continuity-accent)]/10 px-2 py-0.5 text-[11px] font-bold text-[var(--theme-continuity-accent)]">
           Current position

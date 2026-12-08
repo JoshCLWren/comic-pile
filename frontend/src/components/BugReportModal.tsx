@@ -170,7 +170,7 @@ export default function BugReportModal({
         </fieldset>
 
         <div className="space-y-2">
-          <label htmlFor="report-title" className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">
+          <label htmlFor="report-title" className="text-sm font-medium text-[var(--theme-text-primary)]">
             Title
           </label>
           <input
@@ -183,11 +183,11 @@ export default function BugReportModal({
             maxLength={200}
             required
           />
-          <div className="text-[10px] text-[var(--theme-text-dim)] text-right">{title.length}/200 characters</div>
+          <div className="text-xs text-[var(--theme-text-muted)] text-right">{title.length}/200 characters</div>
         </div>
 
         <div className="space-y-2">
-          <label htmlFor="report-description" className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">
+          <label htmlFor="report-description" className="text-sm font-medium text-[var(--theme-text-primary)]">
             Description
           </label>
           <textarea
@@ -202,11 +202,11 @@ export default function BugReportModal({
             maxLength={2000}
             required
           />
-          <div className="text-[10px] text-[var(--theme-text-dim)] text-right">{description.length}/2000 characters</div>
+          <div className="text-xs text-[var(--theme-text-muted)] text-right">{description.length}/2000 characters</div>
         </div>
 
         {diagnosticData && (
-          <div className="text-[10px] text-[var(--theme-text-muted)] flex items-center gap-1">
+          <div className="text-xs text-[var(--theme-text-muted)] flex items-center gap-1">
             <span aria-hidden="true" className="text-[var(--theme-comic-accent)]">i</span>
             <span>Browser info and console errors will be included</span>
           </div>
@@ -220,7 +220,7 @@ export default function BugReportModal({
           <button type="button" onClick={onClose} disabled={isSubmitting} className="w-full rounded-xl border border-[var(--theme-border)] bg-transparent px-4 py-3 text-sm font-semibold text-[var(--theme-text-muted)] transition-colors hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] disabled:opacity-50">
             Cancel
           </button>
-          <button type="submit" disabled={isSubmitting || !title.trim() || !description.trim()} className="w-full py-3 bg-[var(--theme-comic-accent)]/20 hover:bg-[var(--theme-comic-accent)]/30 border border-[var(--theme-comic-accent)]/50 rounded-xl text-[10px] font-black uppercase tracking-[0.1em] min-[360px]:tracking-[0.2em] transition-all disabled:opacity-50">
+          <button type="submit" disabled={isSubmitting || !title.trim() || !description.trim()} className="w-full rounded-xl border border-[var(--theme-comic-accent)]/50 bg-[var(--theme-comic-accent)]/20 px-4 py-3 text-sm font-semibold text-[var(--theme-text-primary)] transition-colors hover:bg-[var(--theme-comic-accent)]/30 disabled:opacity-50">
             {isSubmitting ? 'Submitting...' : isFeature ? 'Submit Request' : 'Submit Report'}
           </button>
         </div>

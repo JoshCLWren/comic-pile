@@ -1277,7 +1277,7 @@ export default function CustomCBLBuilder({
 
           {warnings.length > 0 && (
             <div className="rounded-xl border border-[var(--theme-warning)]/60 p-3" aria-live="polite">
-              <p className="text-xs font-bold uppercase tracking-wider text-[var(--theme-warning)]">Coverage warnings</p>
+              <p className="text-sm font-semibold text-[var(--theme-warning)]">Coverage warnings</p>
               <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-[var(--theme-text-muted)]" aria-label="Strict list coverage warnings">
                 {warnings.map((warning) => <li key={warning}>{warning}</li>)}
               </ul>
