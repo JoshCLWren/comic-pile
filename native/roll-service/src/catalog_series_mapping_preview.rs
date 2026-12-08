@@ -128,6 +128,12 @@ fn issue_preview_token(
                 .collect()
         })
         .unwrap_or_default();
+    // The whole-plan digest is retained for legacy Python-minted tokens. A
+    // row-level map lets the commit revalidate only the approved rows, so an
+    // unrelated roster or classification change cannot invalidate an approval.
+    let row_identities = catalog_commit::approval_validation::preview_row_identities(
+        plan.get("rows").and_then(Value::as_array).unwrap_or(&Vec::new()),
+    );
     let payload = serde_json::json!({
         "user_id": user_id,
         "provider": request.provider,
@@ -136,6 +142,7 @@ fn issue_preview_token(
         "scope_key": scope_key,
         "issue_numbers": issue_numbers,
         "classification_digest": digest,
+        "row_identities": row_identities,
         "scope_mode": request.scope_mode,
         "issued_at": issued_at,
         "expires_at": expires_at,

@@ -2243,6 +2243,7 @@ mod tests {
             "catalog-commit-test-fingerprint",
             &approved_rows,
             Some(&serde_json::json!({"name": "Test Series"})),
+            &[],
         )
         .await
         .expect("identical receipt must replay after rollback");
@@ -2263,6 +2264,7 @@ mod tests {
             "different-request-fingerprint",
             &approved_rows,
             None,
+            &[],
         )
         .await;
         assert!(matches!(
@@ -2330,6 +2332,7 @@ mod tests {
                 "rich-fp",
                 &rich,
                 Some(&rich_series),
+                &[],
             ),
             persist_commit_series_mapping_handler(
                 &mut second,
@@ -2341,6 +2344,7 @@ mod tests {
                 "partial-fp",
                 &partial,
                 Some(&partial_series),
+                &[],
             ),
         );
         rich_result.expect("rich commit");
@@ -2359,6 +2363,7 @@ mod tests {
             "sparse-fp",
             &sparse,
             None,
+            &[],
         )
         .await
         .expect("sparse follow-up cannot erase metadata");
