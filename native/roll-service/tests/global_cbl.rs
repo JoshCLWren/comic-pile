@@ -200,7 +200,7 @@ async fn two_readers_discover_and_adopt_the_same_definition() {
         &state,
         &user1,
         "GET",
-        "/api/v2/global-cbl-definitions",
+        "/api/v2/globalCblDefinitions",
         None,
     )
     .await;
@@ -225,7 +225,7 @@ async fn two_readers_discover_and_adopt_the_same_definition() {
         &state,
         &user1,
         "POST",
-        "/api/v2/global-cbl-definitions/1/adoptions",
+        "/api/v2/globalCblDefinitions/1/adoptions",
         Some(json!({})),
     )
     .await;
@@ -236,7 +236,7 @@ async fn two_readers_discover_and_adopt_the_same_definition() {
         &state,
         &user2,
         "POST",
-        "/api/v2/global-cbl-definitions/1/adoptions",
+        "/api/v2/globalCblDefinitions/1/adoptions",
         Some(json!({})),
     )
     .await;
@@ -247,7 +247,7 @@ async fn two_readers_discover_and_adopt_the_same_definition() {
         &state,
         &user1,
         "GET",
-        "/api/v2/global-cbl-definitions",
+        "/api/v2/globalCblDefinitions",
         None,
     )
     .await;
@@ -293,7 +293,7 @@ async fn two_readers_discover_and_adopt_the_same_definition() {
         &state,
         &user2,
         "GET",
-        "/api/v2/global-cbl-definitions/1",
+        "/api/v2/globalCblDefinitions/1",
         None,
     )
     .await;
@@ -317,7 +317,7 @@ async fn removing_one_adoption_leaves_definition_and_other_reader_unchanged() {
             &state,
             auth,
             "POST",
-            "/api/v2/global-cbl-definitions/1/adoptions",
+            "/api/v2/globalCblDefinitions/1/adoptions",
             Some(json!({})),
         )
         .await;
@@ -342,7 +342,7 @@ async fn removing_one_adoption_leaves_definition_and_other_reader_unchanged() {
         &state,
         &user1,
         "DELETE",
-        "/api/v2/global-cbl-definitions/1/adoptions",
+        "/api/v2/globalCblDefinitions/1/adoptions",
         None,
     )
     .await;
@@ -354,7 +354,7 @@ async fn removing_one_adoption_leaves_definition_and_other_reader_unchanged() {
         &state,
         &user2,
         "GET",
-        "/api/v2/global-cbl-definitions/1",
+        "/api/v2/globalCblDefinitions/1",
         None,
     )
     .await;
@@ -397,7 +397,7 @@ async fn definition_edit_requires_authorship_and_fresh_revision() {
         &state,
         &user2,
         "PATCH",
-        "/api/v2/global-cbl-definitions/1",
+        "/api/v2/globalCblDefinitions/1",
         Some(json!({
             "name": "Hacked",
             "expected_revision": "anything"
@@ -411,7 +411,7 @@ async fn definition_edit_requires_authorship_and_fresh_revision() {
         &state,
         &user1,
         "PATCH",
-        "/api/v2/global-cbl-definitions/1",
+        "/api/v2/globalCblDefinitions/1",
         Some(json!({
             "name": "Renamed",
             "expected_revision": "stale-revision"
@@ -425,7 +425,7 @@ async fn definition_edit_requires_authorship_and_fresh_revision() {
         &state,
         &user1,
         "GET",
-        "/api/v2/global-cbl-definitions/1",
+        "/api/v2/globalCblDefinitions/1",
         None,
     )
     .await;
@@ -437,7 +437,7 @@ async fn definition_edit_requires_authorship_and_fresh_revision() {
         &state,
         &user2,
         "POST",
-        "/api/v2/global-cbl-definitions/1/adoptions",
+        "/api/v2/globalCblDefinitions/1/adoptions",
         Some(json!({})),
     )
     .await;
@@ -448,7 +448,7 @@ async fn definition_edit_requires_authorship_and_fresh_revision() {
         &state,
         &user1,
         "PATCH",
-        "/api/v2/global-cbl-definitions/1",
+        "/api/v2/globalCblDefinitions/1",
         Some(json!({
             "name": "Renamed X Event",
             "mode": "strict",
@@ -467,7 +467,7 @@ async fn definition_edit_requires_authorship_and_fresh_revision() {
         &state,
         &user2,
         "GET",
-        "/api/v2/global-cbl-definitions/1",
+        "/api/v2/globalCblDefinitions/1",
         None,
     )
     .await;

@@ -14,7 +14,7 @@ use axum::{
 use std::sync::Arc;
 use tokio_postgres::Transaction;
 
-/// `GET /api/v2/global-cbl-definitions` — discovery list for the calling reader.
+/// `GET /api/v2/globalCblDefinitions` — discovery list for the calling reader.
 pub async fn list_global_cbl_definitions(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -62,7 +62,7 @@ pub async fn list_global_cbl_definitions(
     ))
 }
 
-/// `GET /api/v2/global-cbl-definitions/{definition_id}` — full definition detail.
+/// `GET /api/v2/globalCblDefinitions/{definition_id}` — full definition detail.
 pub async fn get_global_cbl_definition(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -113,7 +113,7 @@ pub async fn get_global_cbl_definition(
     }))
 }
 
-/// `POST /api/v2/global-cbl-definitions/{definition_id}/adoptions`
+/// `POST /api/v2/globalCblDefinitions/{definition_id}/adoptions`
 pub async fn adopt_global_cbl_definition(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -204,7 +204,7 @@ pub async fn adopt_global_cbl_definition(
     ))
 }
 
-/// `DELETE /api/v2/global-cbl-definitions/{definition_id}/adoptions`
+/// `DELETE /api/v2/globalCblDefinitions/{definition_id}/adoptions`
 pub async fn remove_global_cbl_adoption(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -249,7 +249,7 @@ pub async fn remove_global_cbl_adoption(
     ))
 }
 
-/// `PATCH /api/v2/global-cbl-definitions/{definition_id}` — author-only edit
+/// `PATCH /api/v2/globalCblDefinitions/{definition_id}` — author-only edit
 /// with optimistic concurrency on the definition revision.
 pub async fn edit_global_cbl_definition(
     State(state): State<Arc<AppState>>,

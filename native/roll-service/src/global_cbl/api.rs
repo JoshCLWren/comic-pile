@@ -87,7 +87,7 @@ pub struct GlobalCblParticipationView {
     pub unresolved_count: i32,
 }
 
-/// `POST /api/v2/global-cbl-definitions/{definition_id}/adoptions`
+/// `POST /api/v2/globalCblDefinitions/{definition_id}/adoptions`
 #[derive(Debug, Clone, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AdoptGlobalCblDefinitionRequest {
@@ -97,7 +97,7 @@ pub struct AdoptGlobalCblDefinitionRequest {
     pub list_name: Option<String>,
 }
 
-/// `POST /api/v2/global-cbl-definitions/{definition_id}/adoptions` response.
+/// `POST /api/v2/globalCblDefinitions/{definition_id}/adoptions` response.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct AdoptGlobalCblDefinitionResponse {
     pub definition_id: i32,
@@ -105,14 +105,14 @@ pub struct AdoptGlobalCblDefinitionResponse {
     pub participation: GlobalCblParticipationView,
 }
 
-/// `DELETE /api/v2/global-cbl-definitions/{definition_id}/adoptions` response.
+/// `DELETE /api/v2/globalCblDefinitions/{definition_id}/adoptions` response.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct RemoveGlobalCblAdoptionResponse {
     pub definition_id: i32,
     pub removed: bool,
 }
 
-/// `PATCH /api/v2/global-cbl-definitions/{definition_id}` request.
+/// `PATCH /api/v2/globalCblDefinitions/{definition_id}` request.
 #[derive(Debug, Clone, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct EditGlobalCblDefinitionRequest {
@@ -124,7 +124,7 @@ pub struct EditGlobalCblDefinitionRequest {
     pub expected_revision: Option<String>,
 }
 
-/// `PATCH /api/v2/global-cbl-definitions/{definition_id}` response.
+/// `PATCH /api/v2/globalCblDefinitions/{definition_id}` response.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct EditGlobalCblDefinitionResponse {
     pub id: i32,
@@ -134,10 +134,10 @@ pub struct EditGlobalCblDefinitionResponse {
     pub revision: String,
 }
 
-/// `GET /api/v2/global-cbl-definitions`
+/// `GET /api/v2/globalCblDefinitions`
 #[utoipa::path(
     get,
-    path = "/api/v2/global-cbl-definitions",
+    path = "/api/v2/globalCblDefinitions",
     tag = "global-cbl",
     responses(
         (status = 200, description = "Shared CBL definitions visible to the reader, each annotated with the caller's adoption status", body = Vec<GlobalCblDefinitionListItem>),
@@ -149,10 +149,10 @@ pub struct EditGlobalCblDefinitionResponse {
 #[allow(dead_code)]
 pub fn list_global_cbl_definitions_documentation() {}
 
-/// `GET /api/v2/global-cbl-definitions/{definition_id}`
+/// `GET /api/v2/globalCblDefinitions/{definition_id}`
 #[utoipa::path(
     get,
-    path = "/api/v2/global-cbl-definitions/{definition_id}",
+    path = "/api/v2/globalCblDefinitions/{definition_id}",
     tag = "global-cbl",
     params(("definition_id" = i32, Path, description = "Shared CBL definition identifier")),
     responses(
@@ -166,10 +166,10 @@ pub fn list_global_cbl_definitions_documentation() {}
 #[allow(dead_code)]
 pub fn get_global_cbl_definition_documentation() {}
 
-/// `POST /api/v2/global-cbl-definitions/{definition_id}/adoptions`
+/// `POST /api/v2/globalCblDefinitions/{definition_id}/adoptions`
 #[utoipa::path(
     post,
-    path = "/api/v2/global-cbl-definitions/{definition_id}/adoptions",
+    path = "/api/v2/globalCblDefinitions/{definition_id}/adoptions",
     tag = "global-cbl",
     params(("definition_id" = i32, Path, description = "Shared CBL definition identifier")),
     request_body = AdoptGlobalCblDefinitionRequest,
@@ -185,10 +185,10 @@ pub fn get_global_cbl_definition_documentation() {}
 #[allow(dead_code)]
 pub fn adopt_global_cbl_definition_documentation() {}
 
-/// `DELETE /api/v2/global-cbl-definitions/{definition_id}/adoptions`
+/// `DELETE /api/v2/globalCblDefinitions/{definition_id}/adoptions`
 #[utoipa::path(
     delete,
-    path = "/api/v2/global-cbl-definitions/{definition_id}/adoptions",
+    path = "/api/v2/globalCblDefinitions/{definition_id}/adoptions",
     tag = "global-cbl",
     params(("definition_id" = i32, Path, description = "Shared CBL definition identifier")),
     responses(
@@ -202,10 +202,10 @@ pub fn adopt_global_cbl_definition_documentation() {}
 #[allow(dead_code)]
 pub fn remove_global_cbl_adoption_documentation() {}
 
-/// `PATCH /api/v2/global-cbl-definitions/{definition_id}`
+/// `PATCH /api/v2/globalCblDefinitions/{definition_id}`
 #[utoipa::path(
     patch,
-    path = "/api/v2/global-cbl-definitions/{definition_id}",
+    path = "/api/v2/globalCblDefinitions/{definition_id}",
     tag = "global-cbl",
     params(("definition_id" = i32, Path, description = "Shared CBL definition identifier")),
     request_body = EditGlobalCblDefinitionRequest,
