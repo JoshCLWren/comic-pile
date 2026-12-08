@@ -66,8 +66,9 @@ behavior, not the removed decoration.
 - The upward and downward arrow controls were kept on purpose: they are
   directional controls with explicit `aria-label` text, not emoji.
 
-Emoji scan by Unicode range (emoji blocks, variation selectors and joiners) over
-the four source files reports no matches.
+Emoji scan by Unicode range (`\p{Extended_Pictographic}`, variation selectors
+and joiners) over the four source files reports no matches; the remaining arrow
+glyphs (`↑`, `↓`, `←`, `→`) do not carry emoji presentation.
 
 ## Validation
 
