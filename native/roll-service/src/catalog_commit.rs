@@ -342,7 +342,8 @@ pub async fn commit_series_mapping_handler(
         .unwrap_or("")
         .to_string();
 
-    // Rebuild plan and validate digest - delegate to plan builder
+    // Rebuild plan from current DB state. Legacy tokens keep the whole-plan
+    // digest gate; row-level tokens only keep the signed provider scope.
     let plan = build_plan_for_commit(
         &state.comicvine_limits,
         &state.outbound,
@@ -356,16 +357,14 @@ pub async fn commit_series_mapping_handler(
     .await?;
 
     let scope_status = plan_scope_status(&plan);
-    let plan_scope_key = plan.get("scope_key").and_then(|v| v.as_str()).unwrap_or("");
-    let plan_digest = plan
-        .get("state_digest")
-        .and_then(|v| v.as_str())
-        .unwrap_or("");
-
-    if scope_status != "available"
-        || plan_scope_key != token_scope_key
-        || plan_digest != token_digest
-    {
+    let signed = approval_validation::signed_row_identities(&payload);
+    let provider_scope_ok = if signed.is_some() {
+        approval_validation::provider_scope_still_valid(&plan, &token_scope_key, origin_issue_id)
+    } else {
+        plan.get("scope_key").and_then(|v| v.as_str()).unwrap_or("") == token_scope_key
+            && plan.get("state_digest").and_then(|v| v.as_str()).unwrap_or("") == token_digest
+    };
+    if scope_status != "available" || !provider_scope_ok {
         // concurrent identical commit may have won
         if let Some(replay) =
             replay_receipt(&conn, user.id(), &normalized_key, &fingerprint).await?
@@ -376,34 +375,34 @@ pub async fn commit_series_mapping_handler(
     }
 
     let plan_rows = plan_rows_vec(&plan);
-    let rows_by_id: HashMap<String, Value> = plan_rows
-        .iter()
-        .filter_map(|r| {
-            r.get("row_id")
-                .and_then(|v| v.as_str())
-                .map(|id| (id.to_string(), r.clone()))
-        })
-        .collect();
-
-    let mut approved_rows: Vec<Value> = Vec::new();
-    for row_id in &canonical_rows {
-        let row = resolve_approved_row(row_id, &rows_by_id)?;
-        approved_rows.push(row);
+    let correlation_id = sha256_hex(&normalized_key);
+    let correlation_id = &correlation_id[..16];
+    let outcome = approval_validation::validate_approved_rows(
+        &conn,
+        user.id(),
+        &canonical_rows,
+        &plan_rows,
+        signed.as_ref(),
+        &provider,
+        correlation_id,
+    )
+    .await?;
+    approval_validation::log_refused_rows(&outcome.refused);
+    if outcome.applicable.is_empty() {
+        return Err(conflict(ERROR_NO_APPLICABLE_ROWS));
     }
-
-    assert_issues_owned(&conn, user.id(), &approved_rows).await?;
-    assert_no_confirmed_mapping_conflict(&conn, &approved_rows).await?;
 
     let response = persist_commit_or_replay(
         &mut conn,
         user.id(),
-        &approved_rows,
+        &outcome.applicable,
         &provider,
         &series_external_id,
         &normalized_key,
         &fingerprint,
         &plan_rows,
         plan.get("provider_series"),
+        &outcome.refused,
     )
     .await?;
     // A series-mapping commit persists the confirmed roster identities only.
@@ -503,69 +502,6 @@ async fn assert_issues_owned(
     for id in &issue_ids {
         if !owned.contains(id) {
             return Err(unprocessable(ERROR_INVALID_APPROVED_ROW));
-        }
-    }
-    Ok(())
-}
-
-async fn assert_no_confirmed_mapping_conflict(
-    conn: &tokio_postgres::Client,
-    approved_rows: &[Value],
-) -> Result<(), ApiError> {
-    let issue_ids: Vec<i32> = approved_rows
-        .iter()
-        .filter_map(|r| {
-            r.get("issue_id")
-                .and_then(|v| v.as_i64())
-                .and_then(|v| i32::try_from(v).ok())
-        })
-        .collect();
-    if issue_ids.is_empty() {
-        return Ok(());
-    }
-    let rows = conn
-        .query(
-            "SELECT m.issue_id, e.provider, e.external_id
-             FROM issue_external_identity_mappings m
-             JOIN external_identities e ON e.id = m.external_identity_id
-             WHERE m.issue_id = ANY($1) AND m.status = 'confirmed'",
-            &[&issue_ids],
-        )
-        .await
-        .map_err(db::query_error)?;
-    let mut confirmed: HashMap<i32, HashSet<(String, String)>> = HashMap::new();
-    for row in rows {
-        let issue_id: i32 = row.get(0);
-        let provider: String = row.get(1);
-        let external_id: String = row.get(2);
-        confirmed
-            .entry(issue_id)
-            .or_default()
-            .insert((provider, external_id));
-    }
-    for row in approved_rows {
-        let Some(issue_id) = row
-            .get("issue_id")
-            .and_then(|v| v.as_i64())
-            .and_then(|v| i32::try_from(v).ok())
-        else {
-            continue;
-        };
-        let target_provider = row
-            .get("provider")
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .to_string();
-        let target_eid = row
-            .get("external_id")
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .to_string();
-        if let Some(existing) = confirmed.get(&issue_id) {
-            let target = (target_provider, target_eid);
-            if existing.iter().any(|e| e != &target) {
-                return Err(conflict(ERROR_CONFIRMED_MAPPING_CONFLICT));
-            }
         }
     }
     Ok(())
@@ -1757,6 +1693,7 @@ async fn persist_commit_or_replay(
     request_fingerprint: &str,
     all_rows: &[Value],
     series_metadata: Option<&Value>,
+    refused_rows: &[RefusedRow],
 ) -> Result<CommitResponse, ApiError> {
     match persist_commit_series_mapping_handler(
         conn,
@@ -1768,6 +1705,7 @@ async fn persist_commit_or_replay(
         request_fingerprint,
         all_rows,
         series_metadata,
+        refused_rows,
     )
     .await
     {
@@ -1827,6 +1765,7 @@ async fn persist_commit_series_mapping_handler(
     request_fingerprint: &str,
     all_rows: &[Value],
     series_metadata: Option<&Value>,
+    refused_rows: &[RefusedRow],
 ) -> Result<CommitResponse, ApiError> {
     let tx = conn.transaction().await.map_err(db::query_error)?;
     let mut confirmed_issue_ids: Vec<i32> = Vec::new();
@@ -2037,6 +1976,7 @@ async fn persist_commit_series_mapping_handler(
             status: "confirmed".to_string(),
             evidence_source: USER_SERIES_CONFIRMATION_EVIDENCE_SOURCE.to_string(),
         },
+        refused_rows: refused_rows.to_vec(),
     };
     let response_json = serde_json::to_value(&response)
         .map_err(|_| ApiError::Internal("serialization failed".to_string()))?;
@@ -2193,6 +2133,7 @@ mod tests {
             &approved_rows,
             Some(&serde_json::json!({"name": "Test Series",
                 "publisher":{"id":9,"name":"Publisher"}})),
+            &[],
         )
         .await
         .expect("persist catalog commit");

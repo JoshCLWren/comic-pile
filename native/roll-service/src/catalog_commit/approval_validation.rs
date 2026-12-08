@@ -84,6 +84,50 @@ pub(crate) fn signed_row_identities(payload: &Value) -> Option<BTreeMap<String, 
     )
 }
 
+/// The signed provider scope remains valid when the selected volume and origin
+/// still support the token's scope key. A different unapproved row becoming
+/// the first exact match must not invalidate an otherwise valid approval.
+pub(crate) fn provider_scope_still_valid(
+    plan: &Value,
+    token_scope_key: &str,
+    origin_issue_id: i32,
+) -> bool {
+    if plan.get("scope_key").and_then(Value::as_str) == Some(token_scope_key) {
+        return true;
+    }
+    let Some(rows) = plan.get("rows").and_then(Value::as_array) else {
+        return false;
+    };
+    rows.iter()
+        .any(|row| {
+            row.get("classification").and_then(Value::as_str) == Some("safe_exact_match")
+                && format!(
+                    "exact:{origin_issue_id}:{}",
+                    row.get("issue_number").and_then(Value::as_str).unwrap_or("")
+                ) == token_scope_key
+        })
+        || (token_scope_key == format!("verified:{origin_issue_id}")
+            && rows.iter().any(|row| {
+                row.get("_roster_verified").and_then(Value::as_bool) == Some(true)
+            }))
+}
+
+/// Structured, non-sensitive diagnostics for refused rows. Tokens, API keys
+/// and request bodies are never logged; only safe internal identifiers.
+pub(crate) fn log_refused_rows(rows: &[RefusedRow]) {
+    for row in rows {
+        tracing::warn!(
+            event = "series_mapping_commit_row_refused",
+            reason_code = %row.reason_code,
+            correlation_id = %row.correlation_id,
+            row_id = %row.row_id,
+            issue_id = ?row.issue_id,
+            thread_id = ?row.thread_id,
+            "approved series-mapping row was not applied"
+        );
+    }
+}
+
 fn issue_ids(rows: &[Value]) -> Vec<i32> {
     let mut ids: Vec<i32> = rows
         .iter()
