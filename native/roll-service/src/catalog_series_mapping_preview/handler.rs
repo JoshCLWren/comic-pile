@@ -1,10 +1,10 @@
 //! Authenticated series-mapping preview handlers (v1 alias + canonical v2).
 
 use super::{
-    count, issue_preview_token, parse_request, PreviewError, SeriesMappingPreviewCounts,
-    SeriesMappingPreviewProviderSeries, SeriesMappingPreviewResponse, SeriesMappingPreviewRow,
-    SeriesMappingPreviewScope, SeriesMappingPreviewRequest, PREVIEW_TOKEN_TTL_SECONDS, typed_provider_series,
-    typed_row,
+    count, issue_preview_token, parse_request, typed_provider_series, typed_row, PreviewError,
+    SeriesMappingPreviewCounts, SeriesMappingPreviewProviderSeries, SeriesMappingPreviewRequest,
+    SeriesMappingPreviewResponse, SeriesMappingPreviewRow, SeriesMappingPreviewScope,
+    PREVIEW_TOKEN_TTL_SECONDS,
 };
 use crate::{auth::AuthenticatedUser, catalog_commit, db, AppState};
 use axum::{body::Bytes, extract::State, Json};
