@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { isNonNullObject, isObject, hasProperty, isString, type JsonValue } from './runtimeChecks'
+import { isNonNullObject, isObject, hasProperty, isNumber, isString, type JsonValue } from './runtimeChecks'
 
 export type ApiErrorPayload = { detail?: JsonValue }
 export type ApiLikeError = { response?: { status?: number; data?: ApiErrorPayload } }
