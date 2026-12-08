@@ -121,12 +121,16 @@ pub async fn setup() -> Fixture {
           (4026401, {user_id}, 'Alpha Flight', 'series', 2, 0, 'active', NOW(), 2, NULL),
           (4026402, {user_id}, 'Manual Extras', 'series', 1, 1, 'active', NOW(), 1, NULL);
         INSERT INTO issues
-          (id, thread_id, issue_number, "position", status, read_at, created_at,
-           external_identity_id, issue_number_normalized, publication_year)
+          (id, thread_id, issue_number, "position", status, read_at, created_at)
         VALUES
-          ({ISSUE_A}, 4026401, '1', 1, 'unread', NULL, NOW(), 4026110, '1', 1983),
-          ({ISSUE_B}, 4026401, '2', 2, 'unread', NULL, NOW(), 4026111, '2', 1983),
-          ({ISSUE_MANUAL}, 4026402, '1', 1, 'unread', NULL, NOW(), NULL, '1', 2001);
+          ({ISSUE_A}, 4026401, '1', 1, 'unread', NULL, NOW()),
+          ({ISSUE_B}, 4026401, '2', 2, 'unread', NULL, NOW()),
+          ({ISSUE_MANUAL}, 4026402, '1', 1, 'unread', NULL, NOW());
+        INSERT INTO issue_external_identity_mappings
+          (id, issue_id, external_identity_id, status, confidence, evidence_json, created_at, updated_at)
+        VALUES
+          (4026351, {ISSUE_A}, 4026110, 'confirmed', 1.0, '{{}}'::json, NOW(), NOW()),
+          (4026352, {ISSUE_B}, 4026111, 'confirmed', 1.0, '{{}}'::json, NOW(), NOW());
         UPDATE threads SET next_unread_issue_id = {ISSUE_A} WHERE id = 4026401;
         UPDATE threads SET next_unread_issue_id = {ISSUE_MANUAL} WHERE id = 4026402;
 
