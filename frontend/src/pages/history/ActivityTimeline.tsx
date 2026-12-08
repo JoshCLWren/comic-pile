@@ -167,7 +167,7 @@ export default function ActivityTimeline({
           className="surface-panel rounded-xl border border-[var(--theme-border)]"
           aria-label={`Activity on ${group.label}`}
         >
-          <h2 className="border-b border-[var(--theme-border)] px-3 py-2 text-xs font-bold uppercase tracking-wider text-[var(--theme-text-dim)] md:px-4">
+          <h2 className="border-b border-[var(--theme-border)] px-3 py-2 text-sm font-bold text-[var(--theme-text-primary)] md:px-4">
             {group.label}
           </h2>
           <div className="divide-y divide-[var(--theme-border)]">
@@ -190,7 +190,7 @@ export default function ActivityTimeline({
                     {item.session_id != null && (
                       <Link
                         to={`/sessions/${item.session_id}`}
-                        className="mt-2 inline-block text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-muted)] underline decoration-dotted underline-offset-2 hover:text-[var(--theme-text-primary)]"
+                        className="mt-2 inline-block text-xs font-medium text-[var(--theme-text-muted)] underline decoration-dotted underline-offset-2 hover:text-[var(--theme-text-primary)]"
                       >
                         Session
                       </Link>
@@ -228,13 +228,13 @@ export default function ActivityTimeline({
                       <div className="flex flex-wrap gap-x-3 gap-y-1 pt-1">
                         <Link
                           to={`/thread/${item.thread_id}`}
-                          className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)] hover:text-[var(--theme-text-primary)] underline"
+                          className="text-xs font-medium text-[var(--theme-text-dim)] hover:text-[var(--theme-text-primary)] underline"
                         >
                           Open series
                         </Link>
                         <button
                           type="button"
-                          className="min-h-8 text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)] hover:text-[var(--theme-text-primary)] underline disabled:opacity-50"
+                          className="min-h-8 text-xs font-medium text-[var(--theme-text-dim)] hover:text-[var(--theme-text-primary)] underline disabled:opacity-50"
                           disabled={restoringThreadId === item.thread_id}
                           onClick={() => onRestoreUnread(item.thread_id!)}
                         >
