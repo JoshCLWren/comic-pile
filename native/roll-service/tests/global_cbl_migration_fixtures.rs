@@ -372,6 +372,7 @@ async fn failed_migration_backfill_rolls_back_partial_definitions_and_keeps_sour
         ))
         .await
         .expect_err("the deliberately invalid source row must reject backfill");
+    panic!("DEBUG actual error: {error}");
     assert!(error.to_string().contains("ck_global_cbl_definitions_mode"));
     admin.batch_execute("ROLLBACK").await.unwrap();
 
