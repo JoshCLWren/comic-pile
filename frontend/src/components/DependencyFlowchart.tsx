@@ -437,23 +437,8 @@ export default function DependencyFlowchart({
                 {node.isBlocked && !node.isIssueNode && (
                   <g transform={`translate(${nodeW - 22}, 4)`} pointerEvents="none">
                     <title>Blocked</title>
-                    <rect
-                      x="5"
-                      y="7"
-                      width="10"
-                      height="8"
-                      rx="2"
-                      fill="none"
-                      stroke="var(--theme-warning)"
-                      strokeWidth="1.5"
-                    />
-                    <path
-                      d="M7.5 7V5.5a2.5 2.5 0 0 1 5 0V7"
-                      fill="none"
-                      stroke="var(--theme-warning)"
-                      strokeWidth="1.5"
-                      strokeLinecap="round"
-                    />
+                    <rect x="5" y="7" width="10" height="8" rx="2" fill="none" stroke="var(--theme-warning)" strokeWidth="1.5" />
+                    <path d="M7.5 7V5.5a2.5 2.5 0 0 1 5 0V7" fill="none" stroke="var(--theme-warning)" strokeWidth="1.5" strokeLinecap="round" />
                   </g>
                 )}
               </g>
@@ -518,8 +503,7 @@ export default function DependencyFlowchart({
             aria-label="Previous page"
           >
             <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12.5 5 7.5 10l5 5" />
-            </svg>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12.5 5 7.5 10l5 5" /></svg>
           </button>
           <span
             className="text-[var(--theme-text-muted)] text-xs font-bold"
@@ -534,8 +518,7 @@ export default function DependencyFlowchart({
             aria-label="Next page"
           >
             <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">
-              <path strokeLinecap="round" strokeLinejoin="round" d="m7.5 5 5 5-5 5" />
-            </svg>
+              <path strokeLinecap="round" strokeLinejoin="round" d="m7.5 5 5 5-5 5" /></svg>
           </button>
         </div>
       )}

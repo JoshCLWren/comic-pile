@@ -423,7 +423,6 @@ export default function DependencyBuilder({
             onClick={handleToggleReadingOrder}
             className="w-full py-3 rounded-lg border border-[var(--theme-border)] text-sm font-semibold text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] transition-colors"
             data-testid="toggle-reading-order"
-            aria-expanded={showReadingOrder}
           >
             {showReadingOrder ? 'Hide reading order' : 'View reading order'}
           </button>
