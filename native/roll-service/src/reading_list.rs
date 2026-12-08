@@ -1540,13 +1540,14 @@ pub async fn get_reading_list_cbl_candidates(
     }
 
     // Reuse compare logic over distinct confirmed input_ids.
-    let comparison = crate::cbl_sources_v2::compare_cbl_sources_v2_inner(
-        &pool,
-        &input_ids,
-        limit,
-    )
-    .await?;
-    let comparison = comparison.0;
+    let comparison = crate::issue_identity::compute_source_comparison(&pool, &input_ids, limit)
+        .await
+        .map_err(|error| match error {
+            crate::issue_identity::IdentityError::Api(api_error) => api_error,
+            crate::issue_identity::IdentityError::Validation(errors) => ApiError::Unprocessable(
+                serde_json::json!({"detail": errors}).to_string(),
+            ),
+        })?;
 
     Ok(Json(CblReadingListCandidatesResponse {
         list_id,
