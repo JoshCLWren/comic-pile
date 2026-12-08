@@ -98,6 +98,92 @@ function isTransportFailure(error: unknown): boolean {
   return false
 }
 
+function getApiErrorPayloadDetail(error: unknown): unknown {
+  if (axios.isAxiosError<ApiErrorPayload>(error)) {
+    return error.response?.data?.detail
+  }
+  if (isNonNullObject(error) && hasProperty(error, 'response')) {
+    const response = (error as ApiLikeError).response
+    if (isNonNullObject(response) && hasProperty(response, 'data')) {
+      const data = (response as { data?: ApiErrorPayload }).data
+      if (isNonNullObject(data) && hasProperty(data, 'detail')) return data.detail
+    }
+  }
+  return undefined
+}
+
+function issueLabel(seriesName: string | null | undefined, issueNumber: string | null | undefined): string {
+  const series = seriesName?.trim() || 'This issue'
+  const number = issueNumber?.trim()
+  return number ? `${series} #${number}` : series
+}
+
+export interface ImportConflictContext {
+  seriesName?: string | null
+  issueNumber?: string | null
+}
+
+/**
+ * Translate known ComicVine import conflicts into plain language.
+ *
+ * Known 409 conflicts name the existing series/issue so the reader can act
+ * without decoding transport text. Unknown failures keep the structured-detail
+ * fallback instead of Axios' bare "Request failed with status code ..." message.
+ */
+export function formatImportConflictMessage(
+  error: unknown,
+  context: ImportConflictContext = {},
+): string {
+  const status = getApiErrorStatus(error)
+  const detail = getApiErrorPayloadDetail(error)
+  const label = issueLabel(context.seriesName, context.issueNumber)
+  const series = context.seriesName?.trim() || 'this series'
+
+  if (status === 409 && isNonNullObject(detail)) {
+    const code = hasProperty(detail, 'code') && isString(detail.code) ? detail.code : null
+    if (code === 'duplicate_physical_issue') {
+      return `${label} is already in your ComicPile.`
+    }
+    if (code === 'duplicate_issue_number') {
+      return `Issue ${context.issueNumber?.trim() || 'number'} is already in ${series}. Open that series instead of adding a duplicate.`
+    }
+    const message = readableDetail(detail)
+    if (message && /already exists as issue/i.test(message)) {
+      return `${label} is already in your ComicPile.`
+    }
+    if (message && /issue number/i.test(message) && /already/i.test(message)) {
+      return `Issue ${context.issueNumber?.trim() || 'number'} is already in ${series}. Open that series instead of adding a duplicate.`
+    }
+  }
+
+  if (status === 409) {
+    const message = readableDetail(detail)
+    if (message && /already exists as issue/i.test(message)) {
+      return `${label} is already in your ComicPile.`
+    }
+    if (message && /issue number/i.test(message) && /already/i.test(message)) {
+      return `Issue ${context.issueNumber?.trim() || 'number'} is already in ${series}. Open that series instead of adding a duplicate.`
+    }
+  }
+
+  const detailMessage = readableDetail(detail)
+  if (detailMessage) return detailMessage
+
+  if (axios.isAxiosError<ApiErrorPayload>(error)) {
+    if (isGenericNetworkError(error.message ?? '')) {
+      return 'Network error. Please check your connection.'
+    }
+    if (status === 409) {
+      return 'Could not add this issue to ComicPile.'
+    }
+  }
+  if (error instanceof Error && isGenericNetworkError(error.message)) {
+    return 'Network error. Please check your connection.'
+  }
+  if (status === 409) return 'Could not add this issue to ComicPile.'
+  return getApiErrorDetail(error)
+}
+
 export function getApiErrorDetail(error: unknown): string {
   if (axios.isAxiosError<ApiErrorPayload>(error)) {
     const detail = readableDetail(error.response?.data?.detail)

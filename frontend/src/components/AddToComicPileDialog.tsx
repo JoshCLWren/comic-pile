@@ -1,15 +1,18 @@
 import { useState, useCallback, useEffect } from 'react'
 import Modal from './Modal'
 import ImageWithLoading from './ImageWithLoading'
-import { comicVineApi } from '../services/api-comicvine'
+import { comicVineApi, normalizeComicVineVolumeId } from '../services/api-comicvine'
 import { readingOrdersApi, type ReadingOrderSummary } from '../services/api-reading-orders'
 import { useToast } from '../contexts/useToast'
+import { formatImportConflictMessage } from '../utils/apiError'
 
 interface AddToComicPileDialogProps {
   isOpen: boolean
   seriesName: string | null
+  volumeYear?: number | null
   issueNumber: string | null
   comicvineIssueId: string
+  comicvineVolumeId?: string | number | null
   imageUrl: string | null
   anchorBeforeThreadId?: number | null
   anchorAfterThreadId?: number | null
@@ -20,8 +23,10 @@ interface AddToComicPileDialogProps {
 export default function AddToComicPileDialog({
   isOpen,
   seriesName,
+  volumeYear = null,
   issueNumber,
   comicvineIssueId,
+  comicvineVolumeId = null,
   imageUrl,
   anchorBeforeThreadId = null,
   anchorAfterThreadId = null,
@@ -39,11 +44,10 @@ export default function AddToComicPileDialog({
 
   useEffect(() => {
     if (isOpen) {
-      const computedTitle = [seriesName, issueNumber ? `#${issueNumber}` : '']
-        .filter(Boolean)
-        .join(' ')
-        .trim()
-      setTitle(computedTitle || '')
+      const computedTitle = seriesName?.trim()
+        ? (volumeYear ? `${seriesName.trim()} (${volumeYear})` : seriesName.trim())
+        : ''
+      setTitle(computedTitle)
       setSelectedOrderId('')
       setError(null)
 
@@ -56,7 +60,7 @@ export default function AddToComicPileDialog({
         setIsLoadingOrders(false)
       })
     }
-  }, [isOpen, seriesName, issueNumber])
+  }, [isOpen, seriesName, volumeYear])
 
   const handleSubmit = useCallback(async () => {
     if (!title.trim()) {
