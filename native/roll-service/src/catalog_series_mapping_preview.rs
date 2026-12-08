@@ -654,6 +654,7 @@ mod tests {
             seed_half_thread(&connection, &[("1/2", 10100)]).await;
             let regular: Vec<&str> = (1..=99i32)
                 .map(|n| n.to_string())
+                .collect::<Vec<_>>()
                 .iter()
                 .map(|s| s.as_str())
                 .collect();
@@ -739,6 +740,7 @@ mod tests {
             seed_half_thread(&connection, &[("1/2", 10100)]).await;
             let mut roster_numbers: Vec<&str> = (1..=99i32)
                 .map(|n| n.to_string())
+                .collect::<Vec<_>>()
                 .iter()
                 .map(|s| s.as_str())
                 .collect();
@@ -815,6 +817,7 @@ mod tests {
             seed_half_thread(&connection, &[("1/2", 10100)]).await;
             let mut roster_entries: Vec<Value> = half_roster(&(1..=99i32)
                 .map(|n| n.to_string())
+                .collect::<Vec<_>>()
                 .iter()
                 .map(|s| s.as_str())
                 .collect::<Vec<&str>>());
