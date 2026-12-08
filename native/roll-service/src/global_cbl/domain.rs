@@ -39,11 +39,11 @@ pub async fn list_global_cbl_definitions(
                         SELECT 1
                         FROM public.global_cbl_definition_adoptions a
                         WHERE a.definition_id = d.id
-                          AND a.user_id = $2
+                          AND a.user_id = $1
                     ) AS adopted_by_me
              FROM public.global_cbl_definitions d
              ORDER BY lower(d.name), d.id",
-            &[&user.id(), &user.id()],
+            &[&user.id()],
         )
         .await
         .map_err(db::query_error)?;
