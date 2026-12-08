@@ -80,7 +80,7 @@ export function InheritanceSources({
               </Link>
             ) : (
               <span
-                className="block max-w-full truncate rounded-lg border border-[var(--theme-border)] px-2 py-0.5 text-[11px] text-[var(--theme-text-dim)]"
+                className="block max-w-full truncate rounded-lg border border-[var(--theme-border)] px-2 py-0.5 text-[11px] text-[var(--theme-text-muted)]"
                 title={label}
               >
                 {label}
