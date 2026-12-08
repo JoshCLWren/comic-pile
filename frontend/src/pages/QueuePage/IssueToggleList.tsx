@@ -905,7 +905,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
   if (loadError) {
     return (
       <div className="space-y-2">
-        <p className="text-[10px] font-bold text-[var(--theme-text-dim)]">Issues</p>
+        <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Issues</h2>
         <p className="text-xs text-[var(--theme-error)]">Could not load issues: {loadError}</p>
         {actionError && (
           <p
@@ -935,15 +935,17 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
   return (
     <div className="space-y-2">
       <div className="flex justify-between items-center gap-2">
-        <p className="text-[10px] font-bold text-[var(--theme-text-dim)]">Issues</p>
+        <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Issues</h2>
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setIsExpanded(!isExpanded)}
-            className="text-[10px] font-bold transition-colors"
-          >
-            {isExpanded ? 'Show fewer' : `Show all ${displayIssues.length}`}
-          </button>
+          {displayIssues.length > 5 && (
+            <button
+              type="button"
+              onClick={() => setIsExpanded(!isExpanded)}
+              className="action-quiet min-h-[36px] md:min-h-[44px] rounded-lg px-2 text-xs font-bold"
+            >
+              {isExpanded ? 'Show fewer' : `Show all ${displayIssues.length}`}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setIsReorderMode((previous) => !previous)}
@@ -951,10 +953,8 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
             aria-label={isReorderMode ? 'Finish reordering issues' : 'Reorder issues'}
             data-testid="issue-reorder-toggle"
             className={[
-              'min-h-[36px] md:min-h-[44px] px-2 rounded-lg border text-xs font-bold transition-colors',
-              isReorderMode
-                ? 'border-[var(--theme-comic-accent)]/60 bg-[var(--theme-comic-accent)]/10 text-[var(--theme-comic-accent)]'
-                : 'border-[var(--theme-border)] text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)]',
+              'action-quiet min-h-[36px] md:min-h-[44px] rounded-lg px-2 text-xs font-bold',
+              isReorderMode ? 'action-quiet-emphasis' : '',
             ].join(' ')}
           >
             {isReorderMode ? 'Done' : 'Reorder'}
@@ -964,7 +964,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
       <p className="sr-only" aria-live="polite">{reorderAnnouncement}</p>
       <p className="text-[11px] text-[var(--theme-text-dim)]">Read states: marked read = read without rating; read &amp; rated = read with rating; still unread = not read.</p>
       {hasHiddenIssues && (
-        <p className="text-xs text-[var(--theme-text-dim)] italic">Showing {visibleIssues.length} of {issues.length} issues around your current position</p>
+        <p className="text-xs text-[var(--theme-text-dim)]">Showing {visibleIssues.length} of {issues.length} issues around your current position</p>
       )}
       {issues.length === 0 && (
         <p className="text-xs text-[var(--theme-text-dim)]">No issues yet. Add the first range below.</p>
@@ -981,7 +981,10 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                 data-issue-number={issue.issue_number}
                 className="surface-panel flex flex-wrap items-center gap-2 px-2 min-h-[44px]"
               >
-                  <IssueStatusIndicators issue={issue} dependencies={dependencies} />
+                <span className="text-xs font-bold text-[var(--theme-text-primary)]">
+                  #{issue.issue_number}
+                </span>
+                <IssueReadState issue={issue} />
                 <CompactIssueCardTrigger
                   issueId={issue.id}
                   card={cardsByIssue.get(issue.id)}
