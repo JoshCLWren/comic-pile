@@ -13,7 +13,7 @@ export interface TagSectionProps {
   targetLabel: string
   /** True when the viewer is an admin (global tags are admin-managed). */
   isAdmin?: boolean
-  /** Eyebrow label for the section. */
+  /** Section label for the tags block (plain heading treatment, not an eyebrow). */
   title?: string
   /**
    * Controlled editor visibility. Omit for the default internally managed
