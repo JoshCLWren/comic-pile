@@ -18,15 +18,6 @@ use crate::comicvine_matching::{
     compare_normalized_issue_labels, normalize_issue_label, LabelMatch, NormalizedIssueLabel,
 };
 
-/// The shared label identity for a raw issue label.
-///
-/// Returns the shared normalizer's canonical key, collapsing every equivalent
-/// spelling of the same issue (`1/2`, `½`, …) onto one key. The empty string
-/// means the label carries no identifiable content and must never match.
-pub(crate) fn issue_label_key(value: &str) -> String {
-    normalize_issue_label(value).canonical
-}
-
 /// Normalized label for pairwise identity checks.
 pub(crate) fn normalized_issue_label(value: &str) -> NormalizedIssueLabel {
     normalize_issue_label(value)
@@ -48,8 +39,13 @@ pub(crate) fn issue_labels_match(
     )
 }
 
+/// `true` when the label carries no identifiable issue identity.
+pub(crate) fn issue_label_unidentifiable(label: &NormalizedIssueLabel) -> bool {
+    label.canonical.is_empty()
+}
+
 /// Indices of `candidates` whose labels the shared matcher scores as the same
-/// issue as `label`. An empty `label` matches nothing.
+/// issue as `label`. An unidentifiable `label` matches nothing.
 pub(crate) fn matching_label_indices(
     label: &NormalizedIssueLabel,
     candidates: &[NormalizedIssueLabel],
@@ -66,7 +62,8 @@ pub(crate) fn matching_label_indices(
 }
 
 /// For each label, how many labels in `labels` the shared matcher scores as
-/// the same issue (counting the label itself). Empty labels score zero.
+/// the same issue (counting the label itself). Unidentifiable labels score
+/// zero so callers can distinguish "unique" from "unidentifiable".
 pub(crate) fn equivalent_label_counts(labels: &[NormalizedIssueLabel]) -> Vec<usize> {
     let mut counts = vec![0; labels.len()];
     for (i, count) in counts.iter_mut().enumerate() {
@@ -81,52 +78,61 @@ pub(crate) fn equivalent_label_counts(labels: &[NormalizedIssueLabel]) -> Vec<us
     counts
 }
 
-/// `true` when the label carries no identifiable issue identity.
-pub(crate) fn issue_label_unidentifiable(label: &NormalizedIssueLabel) -> bool {
-    label.canonical.is_empty()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn key(value: &str) -> String {
-        issue_label_key(value)
+    fn label(value: &str) -> NormalizedIssueLabel {
+        normalized_issue_label(value)
     }
 
     #[test]
-    fn half_forms_share_one_identity() {
-        assert_eq!(key("1/2"), key("½"));
-        assert_eq!(key("1/2"), key("0.5"));
-        assert_eq!(key("2/4"), key("1/2"));
+    fn half_forms_are_one_identity() {
+        let half = label("1/2");
+        for other in ["½", "0.5", "2/4"] {
+            assert!(
+                issue_labels_match(&half, &label(other)),
+                "1/2 must match {other}"
+            );
+        }
+        assert_eq!(label("2/4").canonical, label("1/2").canonical);
     }
 
     #[test]
     fn distinct_issue_identities_stay_distinct() {
-        let keys = [key("1"), key("1.MU"), key("Annual 1"), key("1/2")];
-        let mut unique = keys.to_vec();
-        unique.sort();
-        unique.dedup();
-        assert_eq!(unique.len(), 4, "1, 1.MU, Annual 1 and 1/2 must not collide");
-        assert_ne!(key("1/2"), key("1"));
-        assert_ne!(key("1/2"), key("2"));
-        assert_ne!(key("½"), key("1"));
-        assert_ne!(key("½"), key("2"));
+        let identities = ["1", "1.MU", "Annual 1", "1/2"].map(label);
+        for (i, a) in identities.iter().enumerate() {
+            for (j, b) in identities.iter().enumerate() {
+                if i != j {
+                    assert!(
+                        !issue_labels_match(a, b),
+                        "{:?} must not match {:?}",
+                        a.canonical,
+                        b.canonical
+                    );
+                }
+            }
+        }
+        assert!(!issue_labels_match(&label("1/2"), &label("2")));
+        assert!(!issue_labels_match(&label("½"), &label("1")));
+        assert!(!issue_labels_match(&label("½"), &label("2")));
     }
 
     #[test]
     fn a_fraction_never_coerces_to_an_integer() {
-        assert_ne!(key("1/2"), key("1"));
-        assert_ne!(key("1/2"), key("0"));
-        assert_ne!(key("3/2"), key("1"));
+        assert_ne!(label("1/2").canonical, label("1").canonical);
+        assert_ne!(label("1/2").canonical, label("0").canonical);
+        assert_ne!(label("3/2").canonical, label("1").canonical);
+        assert!(!issue_labels_match(&label("1/2"), &label("1")));
     }
 
     #[test]
     fn empty_labels_never_match() {
-        let empty_a = normalized_issue_label("");
-        let empty_b = normalized_issue_label("   ");
-        let half = normalized_issue_label("1/2");
-        assert_eq!(key(""), "");
+        let empty_a = label("");
+        let empty_b = label("   ");
+        let half = label("1/2");
+        assert!(issue_label_unidentifiable(&empty_a));
+        assert!(issue_label_unidentifiable(&empty_b));
         assert!(!issue_labels_match(&empty_a, &empty_b));
         assert!(!issue_labels_match(&empty_a, &half));
         assert!(matching_label_indices(&empty_a, &[half.clone()]).is_empty());
@@ -135,14 +141,8 @@ mod tests {
 
     #[test]
     fn pairwise_match_covers_supported_equivalents() {
-        let half = normalized_issue_label("1/2");
-        let unicode_half = normalized_issue_label("½");
-        let decimal_half = normalized_issue_label("0.5");
-        let one = normalized_issue_label("1");
-        assert!(issue_labels_match(&half, &unicode_half));
-        assert!(issue_labels_match(&half, &decimal_half));
-        assert!(!issue_labels_match(&half, &one));
-        let candidates = vec![unicode_half, decimal_half, one];
+        let half = label("1/2");
+        let candidates = vec![label("½"), label("0.5"), label("1")];
         assert_eq!(matching_label_indices(&half, &candidates), vec![0, 1]);
         assert_eq!(equivalent_label_counts(&candidates), vec![2, 2, 1]);
     }
