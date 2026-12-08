@@ -30,11 +30,34 @@ struct Reader {
 async fn send(
     state: &Arc<AppState>,
     request: Request<Body>,
-) -> (StatusCode, Value) {
+) -> (StatusCode, Value, Vec<String>) {
     let response = router(state.clone()).oneshot(request).await.unwrap();
+    let status = response.status();
+    let cookies: Vec<String> = response
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .filter_map(|value| {
+            value
+                .to_str()
+                .ok()
+                .map(|s| s.split(';').next().unwrap().to_owned())
+        })
+        .collect();
     let bytes = to_bytes(response.into_body(), 1 << 20).await.unwrap();
     let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-    (response.status(), body)
+    (status, body, cookies)
+}
+
+fn extract_csrf(cookies: &[String]) -> String {
+    cookies
+        .iter()
+        .find_map(|cookie| {
+            cookie
+                .strip_prefix("csrf_token=")
+                .map(|rest| rest.split(';').next().unwrap().to_owned())
+        })
+        .expect("csrf cookie in register response")
 }
 
 async fn register(state: &Arc<AppState>, label: &str) -> Reader {
@@ -44,7 +67,7 @@ async fn register(state: &Arc<AppState>, label: &str) -> Reader {
         .as_nanos();
     let username = format!("{label}-{suffix}");
     let ip = NEXT_IP.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let (status, body) = send(
+    let (status, body, cookies) = send(
         state,
         Request::builder()
             .method("POST")
@@ -63,20 +86,18 @@ async fn register(state: &Arc<AppState>, label: &str) -> Reader {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    let csrf = response_csrf(state, &username).await;
+    let csrf = extract_csrf(&cookies);
     let conn = state.pool.get().await.unwrap();
     let id: i32 = conn
         .query_one("SELECT id FROM users WHERE username = $1", &[&username])
         .await
         .unwrap()
         .get(0);
-    Reader { id, token: body["access_token"].as_str().unwrap().to_owned(), csrf }
-}
-
-async fn response_csrf(_state: &Arc<AppState>, _username: &str) -> String {
-    // CSRF is extracted from the register response cookies; re-derive by
-    // re-issuing is not possible, so capture it inline in register instead.
-    String::new()
+    Reader {
+        id,
+        token: body["access_token"].as_str().unwrap().to_owned(),
+        csrf,
+    }
 }
 
 async fn authed(
@@ -95,7 +116,7 @@ async fn authed(
     if body.is_some() {
         builder = builder.header(header::CONTENT_TYPE, "application/json");
     }
-    let (status, value) = send(
+    let (status, value, _) = send(
         state,
         builder
             .body(body.map_or_else(Body::empty, |value| Body::from(value.to_string())))
@@ -119,11 +140,6 @@ async fn setup() -> (Arc<AppState>, Reader) {
     let _guard = test_support::reset_for_test(&state).await;
     let reader = register(&state, "rcbl-reader").await;
     (state, reader)
-}
-
-fn seed_owned_issues(conn: &tokio_postgres::Client, user_id: i32, base_issue: i32, thread_id: i32) {
-    // Synchronous helper is not usable in async context; kept for clarity.
-    let _ = (conn, user_id, base_issue, thread_id);
 }
 
 async fn seed_issues(state: &Arc<AppState>, user_id: i32) -> Vec<i32> {
@@ -170,7 +186,6 @@ async fn create_reading_list_writes_one_shared_definition_and_adoption() {
     .await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     let list_id = body["id"].as_i64().unwrap() as i32;
-    assert!(body["participation_id"].is_some() || body["id"].is_number(), "{body}");
 
     let conn = state.pool.get().await.unwrap();
     // Exactly one shared definition exists for this manual list.
@@ -225,6 +240,7 @@ async fn update_reading_list_edits_shared_definition_and_propagates() {
     .await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     let list_id = body["id"].as_i64().unwrap() as i32;
+    let updated_at = body["updated_at"].as_str().unwrap().to_owned();
     let conn = state.pool.get().await.unwrap();
     let definition_id: i32 = conn
         .query_one(
@@ -244,16 +260,14 @@ async fn update_reading_list_edits_shared_definition_and_propagates() {
         .get(0);
     drop(conn);
 
-    // A second reader adopts the same definition by creating a list whose
-    // manual key coincidentally matches is not possible; instead the authority
-    // edits their own definition and the participation reflects it.
+    // The authority edits their own definition via the Reading List surface.
     let (status, body) = authed(
         &state,
         "PUT",
         &format!("/api/v2/reading-lists/{list_id}"),
         &reader,
         Some(json!({
-            "expected_updated_at": body["updated_at"].as_str(),
+            "expected_updated_at": updated_at,
             "name": "Renamed List",
             "issue_ids": vec![issue_ids[0]],
         })),
@@ -366,7 +380,6 @@ async fn non_authority_cannot_overwrite_another_readers_definition() {
     let updated_at = body["updated_at"].as_str().unwrap().to_owned();
 
     let outsider = register(&state, "rcbl-outsider").await;
-    let outsider_issues = seed_issues(&state, outsider.id).await;
 
     // Outsider cannot update the authority's list (not their list).
     let (status, body) = authed(
@@ -377,7 +390,7 @@ async fn non_authority_cannot_overwrite_another_readers_definition() {
         Some(json!({
             "expected_updated_at": updated_at,
             "name": "Hijacked",
-            "issue_ids": outsider_issues,
+            "issue_ids": issue_ids.clone(),
         })),
     )
     .await;
@@ -437,14 +450,10 @@ async fn delete_adoption_keeps_definition_when_other_adopters_exist() {
         .get(0);
     drop(conn);
 
-    // A second reader adopts the SAME definition via the global CBL adoption
-    // route (source-backed reuse path needs a source; here the manual path
-    // creates a distinct key, so instead the second reader adopts through
-    // their own list creation which yields a separate definition).
-    //
-    // To simulate co-adoption, insert a second adoption directly.
+    // Insert a second adoption directly to simulate a co-adopter.
     let b_list_id = 890001;
     let b_user_id = authority.id + 100000;
+    let conn = state.pool.get().await.unwrap();
     conn.execute(
         "INSERT INTO users (id, username, is_admin, created_at) VALUES ($1, 'rcbl-b', false, NOW())",
         &[&b_user_id],
