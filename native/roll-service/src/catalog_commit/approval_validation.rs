@@ -13,6 +13,7 @@ use crate::{db, ApiError};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+pub(crate) const REASON_ROW_NOT_APPROVABLE: &str = "row_not_approvable";
 pub(crate) const REASON_ROW_IDENTITY_CHANGED: &str = "row_identity_changed";
 pub(crate) const REASON_CONFIRMED_MAPPING_CONFLICT: &str = "confirmed_mapping_conflict";
 pub(crate) const REASON_DUPLICATE_IDENTITY: &str = "duplicate_identity";
@@ -68,6 +69,31 @@ pub(crate) fn preview_row_identities(rows: &[Value]) -> BTreeMap<String, String>
                 .map(|row_id| (row_id.to_owned(), row_identity_digest(row)))
         })
         .collect()
+}
+
+/// Row ids that were safe to approve when the preview was signed. A caller
+/// approving a row that was never approvable still fails closed; a row that
+/// used to be approvable but is no longer so becomes a row-level refusal.
+pub(crate) fn preview_approvable_row_ids(rows: &[Value]) -> Vec<String> {
+    let mut ids: Vec<String> = rows
+        .iter()
+        .filter(|row| {
+            matches!(
+                row.get("classification").and_then(Value::as_str),
+                Some("safe_exact_match")
+            ) || (row.get("classification").and_then(Value::as_str) == Some("already_confirmed")
+                && row.get("metadata_refresh_required").and_then(Value::as_bool) == Some(true)
+                && row.get("_roster_verified").and_then(Value::as_bool) == Some(true))
+        })
+        .filter_map(|row| row.get("row_id").and_then(Value::as_str).map(str::to_owned))
+        .collect();
+    ids.sort();
+    ids
+}
+
+pub(crate) fn signed_approvable_rows(payload: &Value) -> Option<HashSet<String>> {
+    let values = payload.get("approvable_row_ids")?.as_array()?;
+    Some(values.iter().filter_map(Value::as_str).map(str::to_owned).collect())
 }
 
 /// Read the signed per-row digest map from a preview payload.
@@ -195,6 +221,7 @@ pub(crate) async fn validate_approved_rows(
     canonical_rows: &[String],
     plan_rows: &[Value],
     signed: Option<&BTreeMap<String, String>>,
+    approvable: Option<&HashSet<String>>,
     provider: &str,
     correlation_id: &str,
 ) -> Result<ValidationOutcome, ApiError> {
@@ -207,34 +234,46 @@ pub(crate) async fn validate_approved_rows(
         })
         .collect();
 
+    let mut refused: Vec<RefusedRow> = Vec::new();
     let mut candidates: Vec<Value> = Vec::with_capacity(canonical_rows.len());
     for row_id in canonical_rows {
         let Some(row) = rows_by_id.get(row_id) else {
             // Foreign or forged row ids never resolve to an owned plan row.
             return Err(unprocessable("invalid_approved_row"));
         };
-        super::resolve_approved_row(row_id, &rows_by_id)?;
-        if let Some(signed) = signed {
-            let Some(expected) = signed.get(row_id) else {
-                // A row id that was not part of the signed preview.
+        if let Some(approvable) = approvable {
+            if !approvable.contains(row_id) {
+                // This row was never safe to approve in the signed preview.
+                return Err(unprocessable("invalid_approved_row"));
+            }
+            let no_longer_approvable = super::resolve_approved_row(row_id, &rows_by_id).is_err();
+            if no_longer_approvable {
+                refuse(row, REASON_ROW_NOT_APPROVABLE, correlation_id, &mut refused);
+                continue;
+            }
+            let Some(expected) = signed.and_then(|map| map.get(row_id)) else {
                 return Err(unprocessable("invalid_approved_row"));
             };
             if expected != &row_identity_digest(row) {
                 // Do not substitute the rebuilt row's new provider id.
                 continue;
             }
+        } else {
+            super::resolve_approved_row(row_id, &rows_by_id)?;
         }
         candidates.push(row.clone());
     }
 
     // Resolve stale rows after the identity gate so a row whose provider
     // identity changed is reported with its own reason, not silently remapped.
-    let mut refused: Vec<RefusedRow> = Vec::new();
     if signed.is_some() {
         for row_id in canonical_rows {
             let Some(row) = rows_by_id.get(row_id) else {
                 continue;
             };
+            if refused.iter().any(|item| item.row_id == row_id) {
+                continue;
+            }
             if let Some(expected) = signed.and_then(|map| map.get(row_id)) {
                 if expected != &row_identity_digest(row) {
                     refuse(
