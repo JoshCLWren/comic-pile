@@ -694,7 +694,7 @@ export function QueueModals({
             <div className="space-y-2">
               <label
                 htmlFor="edit-thread-notes"
-                className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]"
+                className="text-sm font-medium text-[var(--theme-text-primary)]"
               >
                 Notes
               </label>
@@ -814,7 +814,7 @@ export function QueueModals({
       >
         <form className="space-y-4" onSubmit={onReactivateSubmit}>
           <div className="space-y-2">
-            <label className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">
+            <label className="text-sm font-medium text-[var(--theme-text-primary)]">
               Finished Series
             </label>
             <select
@@ -832,7 +832,7 @@ export function QueueModals({
             </select>
           </div>
           <div className="space-y-2">
-            <label className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">
+            <label className="text-sm font-medium text-[var(--theme-text-primary)]">
               Issues to Add
             </label>
             <input
