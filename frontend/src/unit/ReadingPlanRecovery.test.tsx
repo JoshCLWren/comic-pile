@@ -138,10 +138,14 @@ describe('orphaned Reading Plan recovery', () => {
     expect(screen.queryByRole('heading', { name: 'Recover this Reading Plan' })).not.toBeInTheDocument()
     cleanup()
 
-    // Each render has its own query cache and never attempts a mutation.
+    // Ambiguous authority requires an explicit source decision: show the
+    // preview/choice UI but never mutate until the reader confirms.
     previewApi.mockResolvedValueOnce({ ...preview, status: 'ambiguous' })
     renderRecovery()
     expect(await screen.findByRole('alert')).toHaveTextContent('multiple authoritative sources')
+    expect(screen.getByRole('heading', { name: 'Choose the authoritative Reading List' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Relink to QA Destructive B - Tab2' })).toBeDisabled()
+    expect(relinkApi).not.toHaveBeenCalled()
     cleanup()
     previewApi.mockRejectedValueOnce(new Error('preview unavailable'))
     renderRecovery()

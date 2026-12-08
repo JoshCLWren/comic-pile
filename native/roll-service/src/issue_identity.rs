@@ -3284,6 +3284,28 @@ async fn do_cbl_adoption_commit(
         })?;
     }
 
+    // A plan must have at most one authoritative Reading List. Adoption makes
+    // the newly adopted canonical list authoritative for this plan, so detach
+    // any other list-authority links left by a previous adoption/source.
+    tx.run_execute(
+        "UPDATE reading_plan_sources
+         SET custom_cbl_list_id = NULL
+         WHERE plan_id = $1
+           AND custom_cbl_list_id IS NOT NULL
+           AND custom_cbl_list_id <> $2",
+        &[&plan_id, &canonical_list_id],
+    )
+    .await
+    .map_err(|e| {
+        if crate::db::is_transport_failure(&e) {
+            CommitErr::Db(ApiError::database_unavailable())
+        } else {
+            CommitErr::Unexpected(format!(
+                "detach superseded reading plan source links: {e}"
+            ))
+        }
+    })?;
+
     // Persist the committed source identity, checkbox decisions and approved
     // overlap decisions in the same transaction as the list entries. This is
     // the state a reopened list restores; uncommitted UI selections never
