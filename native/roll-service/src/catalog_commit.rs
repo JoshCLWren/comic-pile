@@ -1422,10 +1422,8 @@ async fn build_queue_bootstrap_plan_db(
         .get("name")
         .and_then(Value::as_str)
         .unwrap_or("");
-    // A mismatched title is evidence to explain, not a hard authorization
-    // failure when the reader explicitly selected the volume. Keep the plan
-    // loadable so the verified rows can be reviewed and explicitly confirmed,
-    // but never pre-select them on a mismatch.
+    // Explicit selection makes a title mismatch reviewable evidence, not an
+    // authorization failure; mismatched rows still require explicit approval.
     let titles_match = volume_identity_matches(&thread_title, volume_title);
     let db_rows = conn
         .query(
