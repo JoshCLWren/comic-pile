@@ -4,7 +4,10 @@
 //! search, pasted-URL resolve and a volume's issue roster). Every provider
 //! call goes through a fake outbound client; nothing here opens a socket.
 //! Requires `RUST_ROLL_TEST_DATABASE_URL` (a disposable local database, used
-//! for the authenticated user) and hard-fails without it.
+//! for the authenticated user) and hard-fails without it. The shared session,
+//! request and row-seeding harness lives in [`comicvine_v2_support`]; the
+//! volume-qualified single-issue import regressions live in
+//! `comicvine_issue_import_http.rs`.
 
 #[allow(dead_code)]
 mod comicvine_v2_support;
@@ -25,6 +28,8 @@ use std::sync::{
     Arc,
 };
 use tower::ServiceExt;
+
+use comicvine_v2_support::*;
 
 async fn register_extra_user(state: &Arc<AppState>, prefix: &str) -> (String, String, i32) {
     let username = format!("{prefix}-{}-{}", std::process::id(), unique_suffix());
