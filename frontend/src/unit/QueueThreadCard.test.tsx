@@ -389,7 +389,7 @@ describe('QueueThreadCard', () => {
       crossoverGroupsError: true,
     })
 
-    expect(screen.getByText('Crossovers unavailable')).toHaveClass('text-[var(--theme-error)]/80')
+    expect(screen.getByText('Crossovers unavailable')).toHaveClass('text-[var(--theme-error)]')
   })
 
   it('keeps manual Read & Rate enabled when the thread is blocked', () => {

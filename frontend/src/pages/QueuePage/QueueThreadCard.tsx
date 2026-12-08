@@ -224,7 +224,7 @@ export default function QueueThreadCard({
           <Tooltip content="Drag to reorder within the queue.">
             <button
               type="button"
-              className="absolute bottom-2 left-2 flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-nav)]/90 text-lg text-[var(--theme-text-muted)] transition-colors hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)]"
+              className="absolute bottom-2 left-2 flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-nav)]/90 text-[var(--theme-text-muted)] transition-colors hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)]"
               draggable
               onDragStart={onDragStart}
               onDragEnd={onDragEnd}
@@ -347,7 +347,7 @@ export default function QueueThreadCard({
             {crossoverGroupsLoading ? (
               <p className="text-xs text-[var(--theme-text-dim)]">Loading crossovers…</p>
             ) : crossoverGroupsError ? (
-              <p className="text-xs text-[var(--theme-error)]/80">Crossovers unavailable</p>
+              <p className="text-xs text-[var(--theme-error)]">Crossovers unavailable</p>
             ) : (
               <CrossoverTags groups={crossoverGroups} label={`Crossovers for ${thread.title}`} />
             )}
