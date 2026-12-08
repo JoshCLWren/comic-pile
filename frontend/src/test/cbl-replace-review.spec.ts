@@ -147,7 +147,7 @@ type ReadingListResponse = {
   entries: Array<{ issue_id: number; position: number }>
 }
 
-async function createReadingPlan(page: Page, name: string): Promise<void> {
+async function createReadingPlan(page: Page, name: string): Promise<number> {
   await page.goto('/continuity-plans', { waitUntil: 'domcontentloaded' })
   await page.getByRole('button', { name: 'New Reading Plan' }).click()
   await expect(page.getByRole('heading', { name: 'New Reading Plan' })).toBeVisible()
@@ -155,6 +155,7 @@ async function createReadingPlan(page: Page, name: string): Promise<void> {
   await page.getByRole('radio', { name: /^Strict/i }).check()
   await page.getByRole('button', { name: 'Save plan' }).click()
   await expect(page).toHaveURL(/\/continuity-plans\/\d+/)
+  return Number(page.url().match(/\/continuity-plans\/(\d+)/)?.[1])
 }
 
 async function createReadingList(
