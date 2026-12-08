@@ -1,5 +1,24 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { startBootstrapShellLifecycle } from '../bootstrapShell'
+
+describe('first-paint shell markup (#6452)', () => {
+  it('renders the pre-React shell without emoji icons', () => {
+    const html = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8')
+    const shellStart = html.indexOf('id="bootstrap-shell"')
+    const shellEnd = html.indexOf('<div id="root">')
+    expect(shellStart).toBeGreaterThanOrEqual(0)
+    expect(shellEnd).toBeGreaterThan(shellStart)
+    const shell = html.slice(shellStart, shellEnd)
+    // Emoji render differently per device and never match the app's icon set;
+    // first-paint decoration must be inline SVG (React is not loaded yet).
+    expect(shell).not.toMatch(
+      /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{1F1E6}-\u{1F1FF}\u{FE0F}]/u,
+    )
+    expect(shell).toContain('<svg')
+  })
+})
 
 describe('startBootstrapShellLifecycle', () => {
   beforeEach(() => {
