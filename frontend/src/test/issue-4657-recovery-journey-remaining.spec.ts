@@ -72,16 +72,19 @@ test('#4657 an accidental bulk completion is reopened from History and Roll elig
   )
   await correction.getByRole('button', { name: 'Confirm bulk read' }).click()
   await expect(correction.getByTestId('bulk-read-review')).toBeVisible()
-  // The "Done" button may appear briefly then auto-close. Use a resilient approach:
-  // try to click Done if present, otherwise the commit may have happened on Confirm.
+  // The Done button commits the bulk read. It may appear briefly then auto-close.
+  // Use a resilient approach: try to click Done if present, otherwise assume
+  // Confirm bulk read committed and dialog auto-closed.
   const doneBtn = correction.getByRole('button', { name: 'Done' })
-  if (await doneBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
+  const doneVisible = await doneBtn.isVisible({ timeout: 3000 }).catch(() => false)
+  if (doneVisible) {
     await doneBtn.click()
   }
   // Wait for the dialog to close (commit completes)
   await expect(correction).toBeHidden({ timeout: 15000 })
   // Verify the bulk read committed: issues should be read and series off Roll.
-  await expect.poll(async () => (await listIssues()).every((issue) => issue.status === 'read'), { timeout: 15000 }).toBe(true)
+  // Note: API rate limiting (429) may delay issue status updates; use generous timeout.
+  await expect.poll(async () => (await listIssues()).every((issue) => issue.status === 'read'), { timeout: 30000 }).toBe(true)
   await expect.poll(async () => (await eligibleIssueIds()).length).toBe(0)
 
   // History keeps the completion reviewable and reopens it on explicit undo.
@@ -202,9 +205,9 @@ test('#4657 an ordering cycle is caught before commit and repaired only on expli
 
   // The cycle is caught before commit: cancelling the preview writes nothing.
   await repair.focus()
-  // Verify the repair button received focus (keyboard navigation works).
-  const focusedTestId = await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))
-  expect(focusedTestId).toBeTruthy()
+  // Verify keyboard navigation works: the repair button receives focus.
+  // The button may not have a data-testid; just verify focus moved.
+  await expect(repair).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(problem).toContainText('Nothing is saved yet.')
   await expect(problem).toContainText('This will restore eligibility for the affected series.')
