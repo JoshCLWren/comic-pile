@@ -879,6 +879,362 @@ mod tests {
         assert_eq!(existing.get::<_, String>(1), "seed");
     }
 
+    const HALF_ISSUE_USER_ID: i32 = 9002;
+    const HALF_ISSUE_THREAD_ID: i32 = 561078;
+    const HALF_ISSUE_ID: i32 = 5611100;
+    const HALF_ISSUE_ORIGIN_ID: i32 = 5611001;
+
+    async fn seed_half_issue_queue_thread(connection: &tokio_postgres::Client) {
+        connection
+            .batch_execute(
+                r#"
+                INSERT INTO users (id, username, created_at, is_admin)
+                VALUES (9002, 'map-series-half', now(), false);
+                INSERT INTO threads
+                    (id, user_id, title, issues_remaining, queue_position, status,
+                     total_issues, created_at, is_blocked, is_test, manual_creator_credits,
+                     queue_position_is_manual)
+                VALUES (561078, 9002, 'Terra Obscura (2003)', 0, 1, 'active', 100,
+                        now(), false, false, '[]', false);
+                INSERT INTO issues
+                    (id, thread_id, issue_number, status, created_at, position)
+                SELECT 5611000 + n, 561078, n::text, 'unread', now(), n
+                FROM generate_series(1, 99) AS n;
+                INSERT INTO issues
+                    (id, thread_id, issue_number, status, created_at, position)
+                VALUES (5611100, 561078, '1/2', 'unread', now(), 100);
+                "#,
+            )
+            .await
+            .expect("seed 99+half Queue mapping thread");
+    }
+
+    fn half_queue_provider_pages(halves: &[&str]) -> Vec<Value> {
+        let mut issues: Vec<Value> = (1..=99_i32)
+            .map(|n| {
+                serde_json::json!({
+                    "id": 5610500 + n,
+                    "issue_number": n.to_string(),
+                    "name": format!("Issue {n}"),
+                    "volume": {"id": 5610777},
+                })
+            })
+            .collect();
+        for (index, half) in halves.iter().enumerate() {
+            issues.push(serde_json::json!({
+                "id": 5610601 + i64::try_from(index).expect("index fits i64"),
+                "issue_number": half,
+                "name": format!("Half Issue {index}"),
+                "volume": {"id": 5610777},
+            }));
+        }
+        let total = issues.len() as u64;
+        issues
+            .chunks(100)
+            .map(|chunk| {
+                serde_json::json!({
+                    "status_code": 1,
+                    "number_of_total_results": total,
+                    "results": chunk,
+                })
+            })
+            .collect()
+    }
+
+    async fn prime_half_queue_provider_cache(state: &AppState, halves: &[&str]) {
+        let volume = serde_json::json!({
+            "status_code": 1,
+            "results": {
+                "id": 5610777,
+                "name": "Terra Obscura",
+                "publisher": {"name": "DC Comics"},
+                "start_year": 2003,
+                "count_of_issues": 99 + halves.len(),
+                "site_detail_url": "https://comicvine.gamespot.com/volume/4050-5610777/",
+                "image": null,
+            },
+        });
+        let pages = half_queue_provider_pages(halves);
+        let fake = state.recording_fake().expect("recording provider fake");
+        fake.push_ok(
+            StatusCode::OK,
+            axum::http::HeaderMap::new(),
+            Bytes::from(serde_json::to_vec(&volume).expect("volume payload JSON")),
+        );
+        for page in &pages {
+            fake.push_ok(
+                StatusCode::OK,
+                axum::http::HeaderMap::new(),
+                Bytes::from(serde_json::to_vec(page).expect("issues payload JSON")),
+            );
+        }
+        state
+            .comicvine_limits
+            .call(
+                &state.outbound,
+                &format!("volume/4050-{QUEUE_MAPPING_VOLUME_ID}"),
+                "",
+                QUEUE_MAPPING_API_KEY,
+            )
+            .await
+            .expect("cache provider volume");
+        let mut offset = 0_usize;
+        for page in &pages {
+            state
+                .comicvine_limits
+                .call(
+                    &state.outbound,
+                    "issues",
+                    &format!("&filter=volume:{QUEUE_MAPPING_VOLUME_ID}&limit=100&offset={offset}"),
+                    QUEUE_MAPPING_API_KEY,
+                )
+                .await
+                .expect("cache provider roster page");
+            offset += page["results"].as_array().map_or(0, Vec::len);
+        }
+        assert_eq!(fake.calls().len(), 1 + pages.len(), "prime every page once");
+        fake.clear();
+    }
+
+    async fn load_half_queue_preview(
+        state: Arc<AppState>,
+    ) -> Result<Json<SeriesMappingPreviewResponse>, PreviewError> {
+        preview_series_mapping_handler(
+            State(state),
+            crate::auth::AuthenticatedUser::for_test(HALF_ISSUE_USER_ID),
+            Bytes::from_static(
+                br#"{"origin_issue_id":5611001,"provider":"comicvine","provider_series_external_id":"5610777","scope_mode":"queue_thread_bootstrap"}"#,
+            ),
+        )
+        .await
+    }
+
+    async fn commit_selected_rows(
+        state: &AppState,
+        preview_token: String,
+        row_ids: Vec<String>,
+        idempotency_key: &str,
+    ) -> catalog_commit::CommitResponse {
+        let Json(committed) = catalog_commit::commit_series_mapping_handler(
+            State(state.clone()),
+            crate::auth::AuthenticatedUser::for_test(HALF_ISSUE_USER_ID),
+            axum::Json(catalog_commit::CommitRequest {
+                preview_token,
+                idempotency_key: idempotency_key.to_string(),
+                approved_row_ids: row_ids,
+            }),
+        )
+        .await
+        .expect("selected safe rows should commit");
+        committed
+    }
+
+    async fn confirmed_half_issue_external_id(
+        connection: &tokio_postgres::Client,
+    ) -> Option<String> {
+        connection
+            .query_opt(
+                "SELECT e.external_id
+                 FROM issue_external_identity_mappings m
+                 JOIN external_identities e ON e.id = m.external_identity_id
+                 WHERE m.issue_id = $1 AND m.status = 'confirmed'",
+                &[&HALF_ISSUE_ID],
+            )
+            .await
+            .expect("lookup half issue mapping")
+            .map(|row| row.get(0))
+    }
+
+    /// #6342 acceptance: a local `1/2` row without a plausible provider half
+    /// issue stays unselected; the 99 regular issues still classify as safe
+    /// exact matches and commit.
+    #[tokio::test]
+    async fn half_issue_without_provider_match_stays_unselected_and_regular_rows_commit() {
+        let state = crate::test_support::test_state(2)
+            .await
+            .expect("disposable PostgreSQL required");
+        let _guard = crate::test_support::reset_for_test(&state).await;
+        {
+            let connection = state.pool.get().await.expect("connection");
+            seed_half_issue_queue_thread(&connection).await;
+        }
+        let _env = ComicVineKeyEnv::install();
+        prime_half_queue_provider_cache(&state, &[]).await;
+
+        let Json(preview) = load_half_queue_preview(state.clone())
+            .await
+            .expect("preview should load from the shared provider cache");
+
+        assert_eq!(preview.scope.status, "available");
+        assert_eq!(preview.counts.safe_exact_match, 99);
+        assert_eq!(preview.counts.needs_review_ambiguous, 0);
+        assert_eq!(preview.counts.unresolved, 1);
+        assert_eq!(preview.rows.len(), 100);
+        let half = preview
+            .rows
+            .iter()
+            .find(|row| row.issue_id == HALF_ISSUE_ID)
+            .expect("local 1/2 row is present");
+        assert_eq!(half.classification, "unresolved");
+        assert!(!half.default_selected);
+        assert!(!half.proposed_mapping);
+        let selected: Vec<&SeriesMappingPreviewRow> = preview
+            .rows
+            .iter()
+            .filter(|row| row.default_selected)
+            .collect();
+        assert_eq!(selected.len(), 99);
+        assert!(selected
+            .iter()
+            .all(|row| row.classification == "safe_exact_match" && row.issue_id != HALF_ISSUE_ID));
+
+        let approved_row_ids: Vec<String> =
+            selected.iter().map(|row| row.row_id.clone()).collect();
+        let committed = commit_selected_rows(
+            &state,
+            preview.preview_token.expect("available preview token"),
+            approved_row_ids,
+            "queue-half-row-no-provider-match",
+        )
+        .await;
+        assert_eq!(
+            committed.confirmed_issue_ids,
+            (5611001..=5611099).collect::<Vec<_>>()
+        );
+        assert!(committed.needs_review_issue_ids.contains(&HALF_ISSUE_ID));
+
+        let connection = state.pool.get().await.expect("connection");
+        assert_eq!(confirmed_half_issue_external_id(&connection).await, None);
+        let confirmed: i64 = connection
+            .query_one(
+                "SELECT count(*) FROM issue_external_identity_mappings
+                 WHERE status = 'confirmed' AND issue_id BETWEEN 5611001 AND 5611099",
+                &[],
+            )
+            .await
+            .expect("count confirmed regular mappings")
+            .get(0);
+        assert_eq!(confirmed, 99);
+    }
+
+    /// #6342 acceptance: a unique provider half issue is a safe exact match
+    /// for the local `1/2` row and commits with the regular rows.
+    #[tokio::test]
+    async fn half_issue_with_unique_provider_match_is_proposed_and_commits() {
+        let state = crate::test_support::test_state(2)
+            .await
+            .expect("disposable PostgreSQL required");
+        let _guard = crate::test_support::reset_for_test(&state).await;
+        {
+            let connection = state.pool.get().await.expect("connection");
+            seed_half_issue_queue_thread(&connection).await;
+        }
+        let _env = ComicVineKeyEnv::install();
+        prime_half_queue_provider_cache(&state, &["½"]).await;
+
+        let Json(preview) = load_half_queue_preview(state.clone())
+            .await
+            .expect("preview should load from the shared provider cache");
+
+        assert_eq!(preview.scope.status, "available");
+        assert_eq!(preview.counts.safe_exact_match, 100);
+        assert_eq!(preview.rows.len(), 100);
+        let half = preview
+            .rows
+            .iter()
+            .find(|row| row.issue_id == HALF_ISSUE_ID)
+            .expect("local 1/2 row is present");
+        assert_eq!(half.classification, "safe_exact_match");
+        assert!(half.default_selected);
+        assert_eq!(half.external_id.as_deref(), Some("5610601"));
+        let approved_row_ids: Vec<String> = preview
+            .rows
+            .iter()
+            .filter(|row| row.default_selected)
+            .map(|row| row.row_id.clone())
+            .collect();
+        assert_eq!(approved_row_ids.len(), 100);
+
+        let committed = commit_selected_rows(
+            &state,
+            preview.preview_token.expect("available preview token"),
+            approved_row_ids,
+            "queue-half-row-unique-match",
+        )
+        .await;
+        assert_eq!(committed.confirmed_issue_ids.len(), 100);
+        assert!(committed.confirmed_issue_ids.contains(&HALF_ISSUE_ID));
+        assert!(!committed.needs_review_issue_ids.contains(&HALF_ISSUE_ID));
+
+        let connection = state.pool.get().await.expect("connection");
+        assert_eq!(
+            confirmed_half_issue_external_id(&connection).await.as_deref(),
+            Some("5610601")
+        );
+    }
+
+    /// #6342 acceptance: two plausible provider half issues keep the local
+    /// `1/2` row in review while the regular rows stay selectable and
+    /// committable.
+    #[tokio::test]
+    async fn half_issue_with_two_plausible_candidates_stays_in_review() {
+        let state = crate::test_support::test_state(2)
+            .await
+            .expect("disposable PostgreSQL required");
+        let _guard = crate::test_support::reset_for_test(&state).await;
+        {
+            let connection = state.pool.get().await.expect("connection");
+            seed_half_issue_queue_thread(&connection).await;
+        }
+        let _env = ComicVineKeyEnv::install();
+        prime_half_queue_provider_cache(&state, &["1/2", "0.5"]).await;
+
+        let Json(preview) = load_half_queue_preview(state.clone())
+            .await
+            .expect("preview should load from the shared provider cache");
+
+        assert_eq!(preview.scope.status, "available");
+        assert_eq!(preview.counts.safe_exact_match, 99);
+        assert_eq!(preview.counts.needs_review_ambiguous, 1);
+        // 100 local rows plus the two unconsumed roster-only half issues.
+        assert_eq!(preview.rows.len(), 102);
+        let half = preview
+            .rows
+            .iter()
+            .find(|row| row.issue_id == HALF_ISSUE_ID)
+            .expect("local 1/2 row is present");
+        assert_eq!(half.classification, "needs_review_ambiguous");
+        assert!(!half.default_selected);
+        assert!(!half.proposed_mapping);
+        let selected: Vec<&SeriesMappingPreviewRow> = preview
+            .rows
+            .iter()
+            .filter(|row| row.default_selected)
+            .collect();
+        assert_eq!(selected.len(), 99);
+        assert!(selected
+            .iter()
+            .all(|row| row.classification == "safe_exact_match" && row.issue_id != HALF_ISSUE_ID));
+
+        let approved_row_ids: Vec<String> =
+            selected.iter().map(|row| row.row_id.clone()).collect();
+        let committed = commit_selected_rows(
+            &state,
+            preview.preview_token.expect("available preview token"),
+            approved_row_ids,
+            "queue-half-row-two-candidates",
+        )
+        .await;
+        assert_eq!(
+            committed.confirmed_issue_ids,
+            (5611001..=5611099).collect::<Vec<_>>()
+        );
+        assert!(committed.needs_review_issue_ids.contains(&HALF_ISSUE_ID));
+
+        let connection = state.pool.get().await.expect("connection");
+        assert_eq!(confirmed_half_issue_external_id(&connection).await, None);
+    }
+
     /// #5851: production starts each serverless invocation with a cold
     /// in-process provider cache, so a preview must load from live provider
     /// responses. ComicVine 301s slash-less singular URLs and the native
