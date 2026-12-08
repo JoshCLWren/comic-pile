@@ -572,7 +572,7 @@ describe('ComicIdentity', () => {
     fireEvent.click(addButton)
     expect(await screen.findByTestId('add-to-comicpile-dialog')).toBeInTheDocument()
     expect(screen.getByText('ComicVine Issue')).toBeInTheDocument()
-    expect(screen.getByDisplayValue('Batman #126')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('Batman')).toBeInTheDocument()
   })
 
   it('closes Add to ComicPile dialog when onClose is called', async () => {
