@@ -1,6 +1,7 @@
 import type { CustomCBL } from '../services/api-custom-cbl'
 import type { CBLAdoptionPreview } from '../services/api-cbl-sources'
 import type { ReplaceEntry } from '../components/CblReplaceReviewPanel'
+import type { ReplacementPreviewResult } from '../services/api-custom-cbl'
 
 /**
  * Exact before/after review projection for one Reading List replacement.
@@ -97,5 +98,59 @@ export function buildReplacementModel(
   }
 
   return { before, after, unresolvedCount }
+}
+
+/**
+ * Project one v2 replacement preview onto a Reading List replacement review.
+ *
+ * The v2 preview already returns exact before/after entries with all the
+ * metadata (gate, skipped, checkpoint intents, saved/manual flags) so we
+ * can use them directly instead of re-computing from raw source rows.
+ *
+ * @param list - The exact owned Reading List being replaced.
+ * @param preview - The v2 replacement preview result.
+ * @returns Exact before/after entries plus the count of unresolvable source rows.
+ */
+export function buildReplacementModelFromV2(
+  list: CustomCBL,
+  preview: ReplacementPreviewResult,
+): ReplacementModel {
+  const before: ReplaceEntry[] = preview.before.map((entry) => ({
+    comicId: entry.issue_id,
+    title: `${entry.series_name} #${entry.issue_number}`,
+    included: true,
+    saved: entry.saved ?? false,
+    gate: entry.gate,
+    skipped: entry.skipped,
+    position: entry.position,
+    issueNumber: entry.issue_number,
+    series_group_id: undefined,
+    series_name: entry.series_name,
+    volume_year: null,
+    defaultIncluded: true,
+    cblEntryId: undefined,
+    comicvineIssueId: undefined,
+    comicvineSeriesId: undefined,
+  }))
+
+  const after: ReplaceEntry[] = preview.after.map((entry) => ({
+    comicId: entry.issue_id,
+    title: `${entry.series_name} #${entry.issue_number}`,
+    included: true,
+    saved: entry.saved ?? false,
+    gate: entry.gate,
+    skipped: entry.skipped,
+    position: entry.position,
+    issueNumber: entry.issue_number,
+    series_group_id: undefined,
+    series_name: entry.series_name,
+    volume_year: null,
+    defaultIncluded: !entry.manual,
+    cblEntryId: undefined,
+    comicvineIssueId: undefined,
+    comicvineSeriesId: undefined,
+  }))
+
+  return { before, after, unresolvedCount: preview.unresolved_count }
 }
 
