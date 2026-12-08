@@ -270,37 +270,6 @@ body {
   }
 }
 
-@keyframes fade-in {
-  0% {
-    opacity: 0;
-    transform: translateY(-10px);
-  }
-
-  100% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.result-reveal {
-  padding: 1rem;
-  scrollbar-width: thin;
-  scrollbar-color: var(--theme-border) transparent;
-}
-
-.result-reveal::-webkit-scrollbar {
-  width: 6px;
-}
-
-.result-reveal::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.result-reveal::-webkit-scrollbar-thumb {
-  background: var(--theme-border);
-  border-radius: 3px;
-}
-
 #rating-value {
   font-size: 2.5rem;
   font-weight: 900;
@@ -311,12 +280,6 @@ body {
   #rating-value {
     font-size: 3.5rem;
   }
-}
-
-.glass-button {
-  letter-spacing: 0.15em;
-  font-weight: 900;
-  border-radius: 1.5rem;
 }
 
 .nav-container {
@@ -475,8 +438,17 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .animate-slide-up,
-  .animate-fade-in {
+  .animate-fade-in,
+  .animate-slide-in,
+  .dice-state-reroll,
+  .dice-state-rate-flow {
     animation: none;
+  }
+
+  /* Particles never fade out without their animation, so reduced motion hides
+     the decorative explosion entirely instead of leaving static dots. */
+  .particle {
+    display: none;
   }
 }
 

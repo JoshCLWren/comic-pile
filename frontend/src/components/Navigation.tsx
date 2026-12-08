@@ -342,10 +342,18 @@ export default function Navigation({ onBugReportSubmit }: NavigationProps) {
           {effectiveCollapsed ? (
             <div className="flex flex-col items-center gap-2">
               {authState.isLoading ? (
-                <span className="text-xs font-medium text-[var(--theme-text-muted)]">…</span>
+                <span className="text-xs font-medium text-[var(--theme-text-muted)]" aria-hidden="true">…</span>
               ) : authState.user?.username ? (
-                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--theme-bg-hover)] text-xs font-bold uppercase text-[var(--theme-text-primary)]" title={authState.user?.username}>
-                  {authState.user.username.charAt(0)}
+                <span
+                  className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--theme-bg-hover)] text-[var(--theme-text-primary)]"
+                  role="img"
+                  aria-label={`Signed in as ${authState.user.username}`}
+                  title={authState.user.username}
+                >
+                  <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="8" r="4" />
+                    <path d="M20 21v-1a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v1" />
+                  </svg>
                 </span>
               ) : null}
               {authState.status === 'authenticated' && (
