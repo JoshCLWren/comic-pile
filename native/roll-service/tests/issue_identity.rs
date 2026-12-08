@@ -735,7 +735,8 @@ async fn targeted_adoption_commit_replaces_prior_authoritative_list_link_issue_6
     drop(conn);
 
     // Sanity: the plan is currently linked (single authority).
-    let (status, preview_before) = get(&state, &token, "/api/v2/continuity-plans/639411/recovery").await;
+    let (status, preview_before) =
+        get(&state, &token, "/api/v2/continuity-plans/639411/recovery").await;
     assert_eq!(status, StatusCode::OK, "{preview_before}");
     assert_eq!(preview_before["status"], "linked");
     assert_eq!(preview_before["linked_list_id"], 639410);
@@ -782,10 +783,14 @@ async fn targeted_adoption_commit_replaces_prior_authoritative_list_link_issue_6
     );
 
     // Recovery preview must no longer report ambiguity.
-    let (status, preview_after) = get(&state, &token, "/api/v2/continuity-plans/639411/recovery").await;
+    let (status, preview_after) =
+        get(&state, &token, "/api/v2/continuity-plans/639411/recovery").await;
     assert_eq!(status, StatusCode::OK, "{preview_after}");
     assert_eq!(preview_after["status"], "linked", "{preview_after}");
-    assert_eq!(preview_after["linked_list_id"], linked_ids[0], "{preview_after}");
+    assert_eq!(
+        preview_after["linked_list_id"], linked_ids[0],
+        "{preview_after}"
+    );
 
     // The superseded old list is no longer authoritative for the plan, so it
     // is no longer the reason deletion would be blocked for this plan.
@@ -801,6 +806,84 @@ async fn targeted_adoption_commit_replaces_prior_authoritative_list_link_issue_6
     assert_eq!(linked_after, 0, "old list must not remain authoritative");
 }
 
+/// #6394: an existing ambiguous plan can be resolved by an explicit source
+/// decision (relink) that previews and then makes one list authoritative.
+#[tokio::test]
+async fn relink_resolves_ambiguous_authoritative_sources_issue_6394() {
+    let (state, token, csrf, _guard) = setup().await;
+    let (status, me) = get(&state, &token, "/api/v2/auth/me").await;
+    assert_eq!(status, StatusCode::OK, "{me}");
+    let user_id = me["id"].as_i64().unwrap() as i32;
+    let conn = state.pool.get().await.unwrap();
+    for (list_id, name) in [(639420_i32, "List A"), (639421_i32, "List B")] {
+        conn.execute(
+            "INSERT INTO custom_cbl_lists (id, user_id, name, mode, created_at, updated_at)
+             VALUES ($1, $2, $3, 'loose', NOW(), NOW())",
+            &[&list_id, &user_id, &name],
+        )
+        .await
+        .unwrap();
+    }
+    conn.execute(
+        "INSERT INTO continuity_plans (id, user_id, name, ordering_mode, lanes_json, nodes_json, created_at, updated_at)
+         VALUES (639422, $1, 'Ambiguous plan', 'informational', '[{\"id\":\"default\",\"name\":\"Default\",\"order\":0}]'::jsonb, '[]'::jsonb, NOW(), NOW())",
+        &[&user_id],
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "INSERT INTO reading_plan_sources (plan_id, raw_source_path, custom_cbl_list_id, recorded_at)
+         VALUES (639422,'custom-cbl:639420',639420,NOW())",
+        &[],
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "INSERT INTO reading_plan_sources (plan_id, raw_source_path, custom_cbl_list_id, recorded_at)
+         VALUES (639422,'custom-cbl:639421',639421,NOW())",
+        &[],
+    )
+    .await
+    .unwrap();
+    drop(conn);
+
+    let (status, preview) = get(&state, &token, "/api/v2/continuity-plans/639422/recovery").await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(preview["status"], "ambiguous");
+
+    let plan_updated_at = preview["plan_updated_at"].as_str().unwrap().to_string();
+    let list_updated_at = preview["candidates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|candidate| candidate["list_id"] == 639420)
+        .unwrap()["list_updated_at"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    let (status, body) = post_json(
+        &state,
+        &token,
+        &csrf,
+        "/api/v2/continuity-plans/639422/recovery",
+        json!({
+            "list_id": 639420,
+            "expected_plan_updated_at": plan_updated_at,
+            "expected_list_updated_at": list_updated_at,
+            "confirm": true
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{status} {body}");
+    assert_eq!(body["status"], "relinked");
+
+    let (status, preview_after) =
+        get(&state, &token, "/api/v2/continuity-plans/639422/recovery").await;
+    assert_eq!(status, StatusCode::OK, "{preview_after}");
+    assert_eq!(preview_after["status"], "linked", "{preview_after}");
+    assert_eq!(preview_after["linked_list_id"], 639420, "{preview_after}");
+}
 
 #[tokio::test]
 async fn targeted_adoption_commit_uses_plan_lane_and_reconciles_exclusions_issue_5523() {

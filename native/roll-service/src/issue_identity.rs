@@ -3300,9 +3300,7 @@ async fn do_cbl_adoption_commit(
         if crate::db::is_transport_failure(&e) {
             CommitErr::Db(ApiError::database_unavailable())
         } else {
-            CommitErr::Unexpected(format!(
-                "detach superseded reading plan source links: {e}"
-            ))
+            CommitErr::Unexpected(format!("detach superseded reading plan source links: {e}"))
         }
     })?;
 
