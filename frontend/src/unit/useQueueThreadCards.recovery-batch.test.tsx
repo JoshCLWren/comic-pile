@@ -12,7 +12,15 @@ vi.mock('../components/Tooltip', () => ({ default: ({ children }: { children: Re
 vi.mock('../components/MarqueeTitle', () => ({ MarqueeTitle: ({ title }: { title: string }) => <span>{title}</span> }))
 vi.mock('../pages/QueuePage/QueueNextIssueCard', () => ({ default: () => null }))
 vi.mock('../components/QueueMapSeriesDialog', () => ({ default: () => null }))
-vi.mock('../components/PositionMenu', () => ({ default: () => <div data-testid="mock-position-menu" /> }))
+vi.mock('../components/PositionMenu', () => ({
+  default: ({ snoozeIcon, snoozeLabel }: { snoozeIcon?: string; snoozeLabel?: string }) => (
+    <div
+      data-testid="mock-position-menu"
+      data-snooze-icon={snoozeIcon ?? ''}
+      data-snooze-label={snoozeLabel ?? ''}
+    />
+  ),
+}))
 vi.mock('../hooks/useReadingBoundaries', () => ({ useReadingBoundaries: vi.fn() }))
 vi.mock('../pages/QueuePage/useQueueCrossovers', () => ({
   useQueueCrossovers: () => ({ groupsForThread: () => [], isPending: false, hasError: false }),
@@ -127,6 +135,17 @@ describe('Queue recovery links batch their cards (#6158)', () => {
     await waitFor(() => expect(mockedFetchCards).toHaveBeenCalledTimes(1))
     // Both blocked rows share a single batch; the unblocked row adds no id.
     expect(mockedFetchCards).toHaveBeenCalledWith([56, 90])
+  })
+
+  it('renders the snooze action with its plain label and no emoji icon', async () => {
+    renderQueue()
+
+    const menus = await screen.findAllByTestId('mock-position-menu')
+    expect(menus).toHaveLength(threads.length)
+    for (const menu of menus) {
+      expect(menu).toHaveAttribute('data-snooze-label', 'Snooze')
+      expect(menu).toHaveAttribute('data-snooze-icon', '')
+    }
   })
 
   it('renders the boundary- and card-derived links the Reading List reader renders', async () => {

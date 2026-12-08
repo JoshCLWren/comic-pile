@@ -1,5 +1,5 @@
 import { EligibilityExplanation } from '../../components/EligibilityExplanation'
-import { LockClosedIcon } from '@heroicons/react/24/outline'
+import { Bars3Icon, LockClosedIcon } from '@heroicons/react/24/outline'
 import { ReadingBoundaryExplanation } from '../../components/ReadingBoundaryExplanation'
 import { RecoveryActionLinks } from '../../components/RecoveryActionLinks'
 import type { RecoveryLink } from '../../utils/recoveryActions'
@@ -39,7 +39,6 @@ interface QueueThreadCardProps {
   crossoverGroupsLoading: boolean
   crossoverGroupsError: boolean
   isDragOver: boolean
-  snoozeIcon: string
   snoozeLabel: string
   snoozeDisabled: boolean
   onCardClick: () => void
@@ -106,7 +105,6 @@ export default function QueueThreadCard({
   crossoverGroupsLoading,
   crossoverGroupsError,
   isDragOver,
-  snoozeIcon,
   snoozeLabel,
   snoozeDisabled,
   onCardClick,
@@ -226,13 +224,13 @@ export default function QueueThreadCard({
           <Tooltip content="Drag to reorder within the queue.">
             <button
               type="button"
-              className="absolute bottom-2 left-2 flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-nav)]/90 text-lg text-[var(--theme-text-muted)] transition-colors hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)]"
+              className="absolute bottom-2 left-2 flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-nav)]/90 text-[var(--theme-text-muted)] transition-colors hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)]"
               draggable
               onDragStart={onDragStart}
               onDragEnd={onDragEnd}
               aria-label="Drag to reorder"
             >
-              ⠿
+              <Bars3Icon className="h-5 w-5" aria-hidden="true" />
             </button>
           </Tooltip>
         )}
@@ -349,7 +347,7 @@ export default function QueueThreadCard({
             {crossoverGroupsLoading ? (
               <p className="text-xs text-[var(--theme-text-dim)]">Loading crossovers…</p>
             ) : crossoverGroupsError ? (
-              <p className="text-xs text-[var(--theme-error)]/80">Crossovers unavailable</p>
+              <p className="text-xs text-[var(--theme-error)]">Crossovers unavailable</p>
             ) : (
               <CrossoverTags groups={crossoverGroups} label={`Crossovers for ${thread.title}`} />
             )}
@@ -412,7 +410,6 @@ export default function QueueThreadCard({
               onDelete={() => onDelete()}
               onRemoveFromQueue={onRemoveFromQueue}
               positionActionsAvailable={positionActionsAvailable}
-              snoozeIcon={snoozeIcon}
               snoozeLabel={snoozeLabel}
               snoozeDisabled={snoozeDisabled}
               onSnooze={onSnooze}
