@@ -258,7 +258,7 @@ export default function HelpPage() {
               id={d.id}
               aria-current={highlighted ? 'location' : undefined}
               className={`surface-panel p-4 transition-shadow duration-300 motion-reduce:transition-none ${
-                highlighted ? 'ring-2 ring-[var(--theme-focus-ring)] border-[var(--theme-focus-ring)]' : ''
+                highlighted ? 'ring-2 ring-[var(--theme-focus-ring)]' : ''
               }`}
             >
               {(d.aliases ?? []).map((alias) => (
