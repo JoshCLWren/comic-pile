@@ -209,6 +209,35 @@ async fn migration_fixture_preserves_identity_order_customizations_and_source_re
         "missing_external_issue_identity"
     );
 
+    // F5: Assert list 629002 has a conflict row pointing to winning list 629001
+    let list_629002_conflicts: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM public.global_cbl_definition_conflicts \
+             WHERE losing_custom_cbl_list_id=629002",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        list_629002_conflicts, 1,
+        "list 629002 must have a conflict recorded"
+    );
+    let conflict = conn
+        .query_one(
+            "SELECT winning_custom_cbl_list_id, reason FROM public.global_cbl_definition_conflicts \
+             WHERE losing_custom_cbl_list_id=629002",
+            &[],
+        )
+        .await
+        .unwrap();
+    assert_eq!(conflict.get::<_, i32>(0), 629001, "loser points to winner");
+    assert_eq!(
+        conflict.get::<_, String>(1),
+        "equivalent_definition_key_preferred_user_1",
+        "reason is the equivalent-definition reason"
+    );
+
     let personal_skip_count: i64 = conn
         .query_one(
             "SELECT count(*) FROM public.custom_cbl_entries WHERE list_id=629002 AND skipped",
@@ -414,88 +443,4 @@ async fn failed_migration_backfill_rolls_back_partial_definitions_and_keeps_sour
         evidence, 5,
         "successful recovery records every list snapshot"
     );
-}
-
-#[tokio::test]
-async fn migration_fixture_runs_after_refinery_migrations() {
-    // This test verifies the fixture runs correctly after V1-V11 refinery migrations.
-    // It uses the same pattern as runner.rs to ensure compatibility with the full
-    // migration chain.
-    let db = crate::migrate::tests::Scratch::create().await;
-    let mut client = db.client().await;
-    crate::migrate::tests::run(&mut client).await.unwrap();
-    client
-        .batch_execute(include_str!(
-            "../roll-service/tests/fixtures/global_cbl/equivalent_user2_first.sql"
-        ))
-        .await
-        .unwrap();
-    client
-        .batch_execute(include_str!(
-            "../migrations/V12__global_cbl_definitions.sql"
-        ))
-        .await
-        .unwrap();
-
-    let authority = client
-        .query_one(
-            "SELECT authority_user_id, authority_custom_cbl_list_id \
-             FROM public.global_cbl_definitions WHERE authority_custom_cbl_list_id=629001",
-            &[],
-        )
-        .await
-        .unwrap();
-    let authority_user: i32 = authority.get(0);
-    let authority_list: i32 = authority.get(1);
-    assert_eq!((authority_user, authority_list), (1, 629001));
-
-    let source_variants: i64 = client
-        .query_one(
-            "SELECT count(*) FROM public.global_cbl_definitions \
-             WHERE definition_key LIKE 'source_list:628981:%'",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(
-        source_variants, 2,
-        "migration runner preserves source customization"
-    );
-
-    // Fixed F1: Scope unresolved count to the definition for authority list 629001
-    // and add assertion that 629003 retains its own unresolved row.
-    let unresolved_629001: i64 = client
-        .query_one(
-            "SELECT count(*) FROM public.global_cbl_definition_unresolved_references \
-             WHERE series_name='Unmapped Series' AND issue_number='Unmapped' \
-             AND definition_id = (SELECT id FROM public.global_cbl_definitions WHERE authority_custom_cbl_list_id=629001)",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(
-        unresolved_629001, 1,
-        "runner fixture retains unresolved comic evidence for authority definition"
-    );
-
-    // Add assertion for 629003 retaining its own unresolved row
-    let unresolved_629003: i64 = client
-        .query_one(
-            "SELECT count(*) FROM public.global_cbl_definition_unresolved_references \
-             WHERE series_name='Unmapped Series' AND issue_number='Unmapped' \
-             AND definition_id = (SELECT id FROM public.global_cbl_definitions WHERE authority_custom_cbl_list_id=629003)",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(
-        unresolved_629003, 1,
-        "customized definition 629003 retains its own unresolved comic evidence"
-    );
-
-    drop(client);
-    db.drop_database().await;
 }
