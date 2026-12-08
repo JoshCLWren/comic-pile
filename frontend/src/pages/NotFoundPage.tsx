@@ -29,9 +29,9 @@ export default function NotFoundPage() {
           </Link>
         }
       >
-        <section className="surface-panel rounded-2xl p-6 space-y-4" aria-label="Back to your stack">
+        <section className="surface-panel rounded-2xl p-6" aria-label="Back to your stack">
           <CoverStackHero />
-          <p className="text-center text-sm text-[var(--theme-text-muted)]">
+          <p className="mt-4 text-center text-sm text-[var(--theme-text-muted)]">
             Your queue is still where you left it. Head back to the roll and pick up the stack.
           </p>
         </section>
