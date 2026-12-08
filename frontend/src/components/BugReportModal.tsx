@@ -117,7 +117,7 @@ export default function BugReportModal({
           <button
             type="button"
             onClick={onClose}
-            className="w-full py-3 bg-[var(--theme-comic-accent)]/20 hover:bg-[var(--theme-comic-accent)]/30 border border-[var(--theme-comic-accent)]/50 rounded-xl text-[10px] font-black uppercase tracking-[0.1em] min-[360px]:tracking-[0.2em] transition-all"
+            className="w-full py-3 bg-[var(--theme-comic-accent)]/20 hover:bg-[var(--theme-comic-accent)]/30 border border-[var(--theme-comic-accent)]/50 rounded-xl text-sm font-semibold transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
           >
             Done
           </button>
@@ -142,7 +142,7 @@ export default function BugReportModal({
         )}
 
         <fieldset className="space-y-2">
-          <legend className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">
+          <legend className="text-sm font-medium text-[var(--theme-text-muted)]">
             What are you sending?
           </legend>
           <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Report type">
