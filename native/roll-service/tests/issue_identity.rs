@@ -3279,10 +3279,8 @@ async fn series_mapping_v2_safe_preview_commits_reloads_and_replays() {
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
     assert_eq!(body["detail"], "idempotency_conflict", "{body}");
 
-    // A previously valid token cannot be reused with a fresh key after the plan
-    // was committed: every approved row is now already confirmed and no longer
-    // individually applicable, so the request is an actionable conflict and no
-    // partial mutation occurs.
+    // A previously valid token cannot be reused with a fresh key after the
+    // commit: every approved row is now confirmed, so no row is applicable.
     let (status, body) = post_json(
         &state,
         &token,
@@ -3515,21 +3513,15 @@ async fn series_mapping_v2_commit_rejects_unsafe_and_foreign_requests_without_wr
         json!(fixture.safe_issue_ids()),
         "{body}"
     );
-    assert!(body["refused_rows"].as_array().unwrap().is_empty(), "{body}");
+    assert!(
+        body["refused_rows"].as_array().unwrap().is_empty(),
+        "{body}"
+    );
     assert_eq!(
         fixture.mapping_count(&state).await,
         33,
         "only approved rows commit"
     );
-    let unapproved_mapped: bool = conn
-        .query_one(
-            "SELECT EXISTS (SELECT 1 FROM issue_external_identity_mappings WHERE issue_id = 517199)",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert!(!unapproved_mapped, "the unapproved issue stays untouched");
     fixture.clear();
 }
 

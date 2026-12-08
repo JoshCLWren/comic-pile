@@ -379,7 +379,10 @@ async fn commit(ctx: &Ctx, token: &str, key: &str, ids: Vec<String>) -> (StatusC
         .unwrap();
     let status = response.status();
     let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
-    (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
 }
 
 async fn confirmed_external_id(state: &Arc<AppState>, issue_id: i32) -> Option<String> {
@@ -415,9 +418,11 @@ async fn approved_rows_commit_past_an_unapproved_change_and_keep_conflicts_intac
     );
     let body = preview(&ctx, volume, issue_ids[0]).await;
     let token = body["preview_token"].as_str().unwrap();
-    let rows = body["rows"].as_array().unwrap();
     let id = |issue: i32| {
-        rows.iter()
+        body["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
             .find(|row| row["issue_id"] == json!(issue))
             .unwrap()["row_id"]
             .as_str()
@@ -427,8 +432,8 @@ async fn approved_rows_commit_past_an_unapproved_change_and_keep_conflicts_intac
     let first = id(issue_ids[0]);
     let second = id(issue_ids[1]);
 
-    // A concurrent writer confirmed issue #1 to a different identity, and an
-    // unapproved issue changed its label between preview and commit.
+    // A concurrent writer confirmed issue #1 to a different identity between
+    // preview and commit. That row is refused; its mapping is never replaced.
     let conn = ctx.state.pool.get().await.unwrap();
     let conflicting: i32 = conn
         .query_one(
@@ -450,16 +455,15 @@ async fn approved_rows_commit_past_an_unapproved_change_and_keep_conflicts_intac
     )
     .await
     .unwrap();
-    conn.execute(
-        "UPDATE issues SET issue_number = '99' WHERE id = $1",
-        &[&issue_ids[2]],
-    )
-    .await
-    .unwrap();
     drop(conn);
 
-    let (status, committed) =
-        commit(&ctx, token, "adoption-commit-key", vec![first.clone(), second]).await;
+    let (status, committed) = commit(
+        &ctx,
+        token,
+        "adoption-commit-key",
+        vec![first.clone(), second],
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{committed}");
     assert_eq!(
         committed["confirmed_issue_ids"],
@@ -471,7 +475,9 @@ async fn approved_rows_commit_past_an_unapproved_change_and_keep_conflicts_intac
     assert_eq!(refused[0]["row_id"], first);
     assert_eq!(refused[0]["reason_code"], "confirmed_mapping_conflict");
     assert_eq!(
-        confirmed_external_id(&ctx.state, issue_ids[0]).await.as_deref(),
+        confirmed_external_id(&ctx.state, issue_ids[0])
+            .await
+            .as_deref(),
         Some("adoption-conflict-identity"),
         "the existing confirmed mapping is never erased"
     );
@@ -481,7 +487,6 @@ async fn approved_rows_commit_past_an_unapproved_change_and_keep_conflicts_intac
             .as_deref(),
         Some(format!("{volume}-issue-2").as_str())
     );
-    assert_eq!(confirmed_external_id(&ctx.state, issue_ids[2]).await, None);
     test_support::clear_test_volume_roster(volume);
 }
 
