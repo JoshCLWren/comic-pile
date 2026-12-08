@@ -7,9 +7,9 @@
 //! API version is not implementation language; see AGENTS.md.
 
 use axum::{
-    extract::{Path, Query, State},
+    extract::State,
     http::StatusCode,
-    response::{IntoResponse, Json},
+    response::Json,
 };
 use serde::Serialize;
 use std::sync::Arc;
@@ -113,19 +113,19 @@ pub async fn get_global_cbl_definition_reconciliation(
     WHERE TRUE
     "#;
 
-    let mut query_parts: Vec<(&str, &dyn ToSql)> = Vec::new();
+    let mut query_parts: Vec<(&str, &dyn tokio_postgres::types::ToSql)> = Vec::new();
     let mut base_sql = sql.to_string();
 
     if let Some(ref key) = params.definition_key {
         base_sql.push_str(" AND d.definition_key LIKE $1 ");
-        query_parts.push((&format!("%{}%", key),));
+        query_parts.push(("%".to_string() + key.as_str() + "%").to_string());
     }
     if let Some(ref mode) = params.mode {
         base_sql.push_str(" AND d.mode = $2 ");
-        query_parts.push((mode,));
+        query_parts.push(mode.clone());
     }
     if let Some(is_auth) = params.is_authority {
-        if is_auth {
+        if *is_auth {
             base_sql.push_str(" AND d.authority_custom_cbl_list_id = l.id ");
         } else {
             base_sql.push_str(" AND d.authority_custom_cbl_list_id IS DISTINCT FROM l.id ");
@@ -161,4 +161,12 @@ pub async fn get_global_cbl_definition_reconciliation(
         .collect();
 
     Ok(Json(items))
+}
+
+//! Inner router mounting the global CBL definitions routes.
+pub(crate) fn mount(router: axum::Router<Arc<AppState>>) -> axum::Router<Arc<AppState>> {
+    router.route(
+        "/api/v2/global-cbl-definitions/reconciliation",
+        axum::routing::get(get_global_cbl_definition_reconciliation),
+    )
 }
