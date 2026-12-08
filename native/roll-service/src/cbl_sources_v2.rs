@@ -18,7 +18,8 @@ pub mod openapi;
 mod tests;
 
 use axum::{
-    extract::{Path, Query, State},
+    body::Bytes,
+    extract::{rejection::PathRejection, Path, Query, State},
     Json,
 };
 use filter::{
@@ -557,3 +558,61 @@ pub fn plan_cbl_source_adoption_documentation() {}
 )]
 #[allow(dead_code)]
 pub fn preview_cbl_source_reading_graph_documentation() {}
+
+/// Dispatch `POST /api/v2/cblSources/{source_id}:{action}` custom methods.
+///
+/// axum/matchit cannot express a `{source_id}:action` segment, so this handler
+/// is mounted on `/api/v2/cblSources/{source_id}` and dispatches on the colon
+/// suffix, mirroring the v1 thread-action dispatcher.
+pub async fn post_cbl_source_v2_action(
+    State(state): State<Arc<AppState>>,
+    user: AuthenticatedUser,
+    segment: Result<Path<String>, PathRejection>,
+    body: Bytes,
+) -> Response {
+    use axum::extract::Path;
+    let Path(segment) = match segment {
+        Ok(path) => path,
+        Err(_) => return ApiError::Unprocessable("Validation failed".to_string()).into_response(),
+    };
+    match segment.split_once(':') {
+        Some((raw_id, "planAdoption")) => {
+            let list_id: i32 = match raw_id.trim().parse() {
+                Ok(value) => value,
+                Err(_) => {
+                    return ApiError::Unprocessable("Validation failed".to_string()).into_response()
+                }
+            };
+            let request: crate::issue_identity::CblAdoptionPlanRequest =
+                match serde_json::from_slice(&body) {
+                    Ok(value) => value,
+                    Err(_) => {
+                        return ApiError::Unprocessable("Validation failed".to_string())
+                            .into_response()
+                    }
+                };
+            match crate::issue_identity::cbl_adoption_plan(
+                State(state),
+                user,
+                Path(list_id),
+                Json(request),
+            )
+            .await
+            {
+                Ok(json) => json.into_response(),
+                Err(error) => error.into_response(),
+            }
+        }
+        Some((raw_id, "previewReadingGraph")) => {
+            crate::issue_identity_cbl_reading_graph_preview::preview_cbl_reading_graph_handler(
+                State(state),
+                user,
+                Ok(Path(raw_id.to_string())),
+                body,
+            )
+            .await
+            .into_response()
+        }
+        _ => ApiError::NotFound("Not Found".to_string()).into_response(),
+    }
+}
