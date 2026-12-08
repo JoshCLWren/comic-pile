@@ -285,8 +285,29 @@ fn parse_fraction(value: &str) -> Option<(u32, u32)> {
     simplify_fraction(n, d)
 }
 
+/// Collapse a US-style thousands-separated integer (`1,000` / `1,234,567`)
+/// into its digit form. Returns `None` when the group pattern is not a valid
+/// thousands grouping, so `1,2,3` is not silently reinterpreted as `123`.
+fn collapse_thousands_separators(s: &str) -> Option<String> {
+    if !s.contains(',') {
+        return Some(s.to_string());
+    }
+    let groups: Vec<&str> = s.split(',').collect();
+    let valid = !groups.is_empty()
+        && (1..=3).contains(&groups[0].len())
+        && groups[0].bytes().all(|b| b.is_ascii_digit())
+        && groups[1..]
+            .iter()
+            .all(|g| g.len() == 3 && g.bytes().all(|b| b.is_ascii_digit()));
+    if valid {
+        Some(groups.concat())
+    } else {
+        None
+    }
+}
+
 fn parse_numeric(value: &str) -> Option<String> {
-    let s = normalize_simple_label(value);
+    let s = collapse_thousands_separators(&normalize_simple_label(value))?;
     if s.is_empty() {
         return None;
     }
