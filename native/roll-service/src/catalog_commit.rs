@@ -2373,6 +2373,81 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn persist_rereads_confirmed_mappings_inside_the_transaction() {
+        let state = crate::test_support::test_state(1)
+            .await
+            .expect("disposable PostgreSQL required");
+        let _db = crate::test_support::reset_for_test(&state).await;
+        let mut connection = state.pool.get().await.expect("database connection");
+        connection
+            .batch_execute(
+                r#"INSERT INTO users (id, username, created_at, is_admin)
+                 VALUES (1, 'catalog-commit-guard', now(), false);
+                 INSERT INTO threads
+                     (id, user_id, title, issues_remaining, queue_position, status,
+                      total_issues, created_at, is_blocked, is_test, manual_creator_credits,
+                      queue_position_is_manual)
+                 VALUES (20, 1, 'Guarded Series', 1, 1, 'active', 1, now(), false, false,
+                         '[]', false);
+                 INSERT INTO issues
+                     (id, thread_id, issue_number, status, created_at, position)
+                 VALUES (200, 20, '1', 'unread', now(), 1);
+                 INSERT INTO external_identities
+                     (provider, entity_type, external_id, metadata_json, created_at, updated_at)
+                 VALUES ('comicvine', 'issue', 'confirmed-200', '{}'::json, now(), now()),
+                        ('comicvine', 'issue', 'other-200', '{}'::json, now(), now());
+                 INSERT INTO issue_external_identity_mappings
+                     (issue_id, external_identity_id, status, evidence_source, confidence,
+                      created_at, updated_at, evidence_json)
+                 SELECT 200, id, 'confirmed', 'test', 1.0, now(), now(), '{}'::json
+                 FROM external_identities WHERE external_id = 'confirmed-200';"#,
+            )
+            .await
+            .expect("seed guard scenario");
+        let approved = vec![serde_json::json!({
+            "issue_id": 200,
+            "issue_number": "1",
+            "thread_id": 20,
+            "provider": "comicvine",
+            "external_id": "other-200",
+            "classification": "safe_exact_match",
+            "row_id": "issue:200"
+        })];
+        let result = persist_commit_series_mapping_handler(
+            &mut connection,
+            1,
+            &approved,
+            "comicvine",
+            "series-20",
+            "guard-key",
+            "guard-fingerprint",
+            &approved,
+            None,
+            &[],
+        )
+        .await;
+        assert!(matches!(
+            result,
+            Err(ApiError::Conflict(code)) if code == ERROR_CONFIRMED_MAPPING_CONFLICT
+        ));
+        let mappings: i64 = connection
+            .query_one(
+                "SELECT count(*) FROM issue_external_identity_mappings WHERE issue_id = 200",
+                &[],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(mappings, 1, "the conflicting identity must not be written");
+        let receipts: i64 = connection
+            .query_one("SELECT count(*) FROM catalog_commit_receipts", &[])
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(receipts, 0, "a refused commit writes no receipt");
+    }
+
+    #[tokio::test]
     async fn concurrent_partial_commit_fills_missing_identity_metadata() {
         let state = crate::test_support::test_state(2)
             .await
