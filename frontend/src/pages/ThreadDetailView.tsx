@@ -598,9 +598,7 @@ export default function ThreadDetailView() {
         {showLegacyProgressPanel && (
           <div className="surface-panel p-3 md:p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-bold text-[var(--theme-text-primary)]">
-                Reading Progress
-              </h2>
+              <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Reading Progress</h2>
               <span className="text-sm font-black text-[var(--theme-warning)]">
                 Unknown/inconsistent progress
               </span>
@@ -613,17 +611,13 @@ export default function ThreadDetailView() {
 
         {thread.notes && (
           <div className="surface-panel p-3 md:p-4 space-y-2">
-            <h2 className="text-base font-bold text-[var(--theme-text-primary)]">
-              Notes
-            </h2>
+            <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Notes</h2>
             <p className="text-sm text-[var(--theme-text-primary)] whitespace-pre-wrap">{thread.notes}</p>
           </div>
         )}
 
         <div className="surface-panel p-3 md:p-4 space-y-2">
-          <h2 className="text-base font-bold text-[var(--theme-text-primary)]">
-            Dependencies
-          </h2>
+          <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Dependencies</h2>
           {connectedError && (
             <p className="text-xs text-[var(--theme-error)]" role="alert">Unable to load dependencies.</p>
           )}
@@ -732,9 +726,7 @@ export default function ThreadDetailView() {
         </div>
 
         <div className="surface-panel p-3 md:p-4 space-y-2">
-          <h2 className="text-base font-bold text-[var(--theme-text-primary)]">
-            Crossovers
-          </h2>
+          <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Crossovers</h2>
           {crossoversPending && <p className="text-xs text-[var(--theme-text-dim)]">Loading crossovers...</p>}
           {!crossoversPending && crossoversError && (
             <p className="text-xs text-[var(--theme-error)]">Unable to load crossover memberships.</p>
@@ -766,9 +758,7 @@ export default function ThreadDetailView() {
         {isMigrated && (
           <div className="surface-panel p-3 md:p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-bold text-[var(--theme-text-primary)]">
-                Issues ({issuesTotal > 0 ? issuesTotal : (thread.total_issues ?? issues.length)})
-              </h2>
+              <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Issues ({issuesTotal > 0 ? issuesTotal : (thread.total_issues ?? issues.length)})</h2>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -946,26 +936,20 @@ export default function ThreadDetailView() {
 
         {!isMigrated && (
           <div className="surface-panel p-3 md:p-4 space-y-2">
-            <h2 className="text-base font-bold text-[var(--theme-text-primary)]">
-              Issues Remaining
-            </h2>
+            <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Issues Remaining</h2>
             <p className="text-sm text-[var(--theme-text-primary)]">{thread.issues_remaining} issues</p>
           </div>
         )}
 
         {thread.status === 'active' && (
           <div className="surface-panel p-3 md:p-4 space-y-2">
-            <h2 className="text-base font-bold text-[var(--theme-text-primary)]">
-              Queue Position
-            </h2>
+            <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Queue Position</h2>
             <p className="text-sm text-[var(--theme-text-primary)]">Position #{thread.queue_position}</p>
           </div>
         )}
 
         <div className="surface-panel p-3 md:p-4 space-y-2">
-          <h2 className="text-base font-bold text-[var(--theme-text-primary)]">
-            Status
-          </h2>
+          <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Status</h2>
           <p className="text-sm font-black uppercase">{thread.status}</p>
         </div>
       </div>
