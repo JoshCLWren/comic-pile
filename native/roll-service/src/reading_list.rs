@@ -1040,6 +1040,7 @@ pub async fn update_reading_list(
     }
 
     tx.commit().await.map_err(db::query_error)?;
+    drop(conn);
 
     // Apply the shared definition edit (propagates to all adopters).
     let edit = crate::global_cbl::edit::DefinitionEdit {
@@ -1049,7 +1050,7 @@ pub async fn update_reading_list(
         mode: Some(mode.clone()),
         entries: Some(authored_entries),
     };
-    if let Err(e) = crate::global_cbl::edit::edit_definition(&state, user.clone(), definition_id, edit).await { eprintln!("EDITERR={:?}", e); return Err(e); }
+    crate::global_cbl::edit::edit_definition(&state, user.clone(), definition_id, edit).await?;
 
     // Apply personal skipped overrides for this caller's participation.
     if let Some(intents) = &request.entry_intents {
