@@ -1,4 +1,4 @@
-//! Route registration for the `reading_list` family.
+//! Route registration for the `reading_list` family (#5713).
 //!
 //! The inner router (`mount`) and the Vercel ingress allowlist (`ingress`) live
 //! together so adding or changing a route touches only this file; no shared
@@ -38,6 +38,10 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/reading-lists/{list_id}/reader",
             get(reading_list::read_reading_list),
         )
+        .route(
+            "/api/v2/readingLists/{list_id}/cblCandidates",
+            get(reading_list::get_reading_list_cbl_candidates),
+        )
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
@@ -66,6 +70,10 @@ where
         )
         .route(
             "/api/v2/reading-lists/{list_id}/reader",
+            get(native_dispatch.clone()),
+        )
+        .route(
+            "/api/v2/readingLists/{list_id}/cblCandidates",
             get(native_dispatch.clone()),
         )
 }
