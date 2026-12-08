@@ -386,40 +386,7 @@ async fn deliberate_alias_does_not_silently_confirm_but_explicit_selection_commi
     expected.sort_unstable();
     assert_eq!(confirmed_ids(&committed), expected, "{committed}");
 
-    // The thread title is never renamed.
-    let connection = ctx.state.pool.get().await.unwrap();
-    let title: String = connection
-        .query_one("SELECT title FROM threads WHERE id = $1", &[&ctx.thread_id])
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(
-        title, "Uncanny X-Men",
-        "the reader's thread title is never renamed"
-    );
-    let series_link: bool = connection
-        .query_one(
-            "SELECT EXISTS (
-                SELECT 1 FROM thread_external_series_mappings tsm
-                JOIN external_identities e ON e.id = tsm.external_identity_id
-                WHERE tsm.thread_id = $1 AND tsm.status = 'confirmed'
-                  AND e.entity_type = 'series' AND e.external_id = $2
-             )",
-            &[&ctx.thread_id, &volume],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert!(series_link, "the selected series identity is saved");
-    let unread: i64 = connection
-        .query_one(
-            "SELECT count(*) FROM issues WHERE thread_id = $1 AND status = 'unread'",
-            &[&ctx.thread_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(unread, 3, "reading state and order stay untouched");
+    assert_committed_roster(&ctx, volume, "Uncanny X-Men", &["1", "2", "3"]).await;
     test_support::clear_test_volume_roster(volume);
 }
 
