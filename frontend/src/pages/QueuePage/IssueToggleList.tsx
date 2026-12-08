@@ -1086,24 +1086,11 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                    status={issue.status === 'read' ? 'read' : 'unread'}
                    onMutated={onDirectIssueMutated}
                  />
-              {hasDeps && tooltipContent && (
-                <>
-                  <Tooltip content={tooltipContent}>
-                    <button
-                      type="button"
-                      className="dependency-indicator min-h-[36px] md:min-h-[44px] min-w-[28px] md:min-w-[44px] px-1 text-[10px] opacity-70 hover:opacity-100 cursor-help"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        setSelectedDepsIssue(issue)
-                      }}
-                      title="Has dependencies (click for details)"
-                      aria-label={`View dependencies for issue #${issue.issue_number}`}
-                    >
-                      Has dependencies
-                    </button>
-                  </Tooltip>
-                </>
-              )}
+              <IssueDependencyIndicator
+                issueNumber={issue.issue_number}
+                dependency={dependencies[issue.id]}
+                onSelect={() => setSelectedDepsIssue(issue)}
+              />
                <div className="hidden md:flex border-l border-[var(--theme-border)]">
                  <button
                    type="button"
@@ -1302,7 +1289,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                 <p className="text-xs text-[var(--theme-text-dim)]">No dependencies found</p>
               )}
             <div className="pt-2 border-t border-[var(--theme-border)]">
-              <p className="text-[10px] font-bold text-[var(--theme-text-dim)] mb-2">Manage dependencies</p>
+              <h3 className="text-sm font-bold text-[var(--theme-text-primary)] mb-2">Manage dependencies</h3>
               {onOpenDependencies ? (
                 <button
                   type="button"
