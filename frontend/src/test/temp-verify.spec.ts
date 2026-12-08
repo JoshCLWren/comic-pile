@@ -29,16 +29,8 @@ test('temp verify replacement flow with real backend', async ({ page }) => {
   const token = (await login.json()) as { access_token: string }
   expect(token.access_token).toBeTruthy()
 
-  // Install token like the fixture does
-  await page.evaluate((t: string) => {
-    localStorage.setItem('auth_token', t)
-    ;(window as Window & { __COMIC_PILE_ACCESS_TOKEN?: string }).__COMIC_PILE_ACCESS_TOKEN = t
-  }, token.access_token)
-
-  const headers = await authHeaders(page, token.access_token)
+  // Set up route mocks BEFORE navigation so they intercept requests
   const listId = 37
-
-  // Mock CBL source catalog
   await page.route('**/api/v2/cblSources*', (route) =>
     route.fulfill({
       json: {
@@ -49,9 +41,14 @@ test('temp verify replacement flow with real backend', async ({ page }) => {
     }),
   )
 
-  // Go to home to initialize the app
+  // Navigate home, then install auth token in localStorage
   await page.goto('/', { waitUntil: 'domcontentloaded' })
-  await page.locator('#root').waitFor({ state: 'visible' })
+  await page.evaluate((t: string) => {
+    localStorage.setItem('auth_token', t)
+    ;(window as Window & { __COMIC_PILE_ACCESS_TOKEN?: string }).__COMIC_PILE_ACCESS_TOKEN = t
+  }, token.access_token)
+
+  const headers = await authHeaders(page, token.access_token)
 
   const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
   await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
