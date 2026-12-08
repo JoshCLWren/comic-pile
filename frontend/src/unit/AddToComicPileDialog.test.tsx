@@ -207,7 +207,54 @@ describe('AddToComicPileDialog', () => {
     await user.click(screen.getByRole('button', { name: 'Add to ComicPile' }))
 
     const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent('Issue 1 is already in Astonishing X-Men. Open that series instead of adding a duplicate.')
+    expect(alert).toHaveTextContent('Issue 1 is already in CBL: Astonishing X-Men (1999). Open that series instead of adding a duplicate.')
     expect(alert).not.toHaveTextContent('Request failed with status code 409')
+    expect(screen.getByRole('link', { name: 'Open CBL: Astonishing X-Men (1999)' })).toHaveAttribute(
+      'href',
+      '/thread/152?issue=42#issue-42',
+    )
+  })
+
+  it('offers to open an existing series when the issue itself is not present yet', async () => {
+    const user = userEvent.setup()
+    const onAdded = vi.fn()
+    mocks.importIssue.mockRejectedValue({
+      isAxiosError: true,
+      response: {
+        status: 409,
+        data: {
+          detail: {
+            code: 'duplicate_series',
+            existing_thread_id: 152,
+            existing_thread_title: 'CBL: Gambit (1999)',
+            existing_issue_id: null,
+            existing_issue_number: null,
+            message: 'Series CBL: Gambit (1999) already exists in your ComicPile',
+          },
+        },
+      },
+      message: 'Request failed with status code 409',
+    })
+
+    renderDialog(
+      <AddToComicPileDialog
+        isOpen
+        seriesName="Gambit"
+        volumeYear={1999}
+        issueNumber="6"
+        comicvineIssueId="66894"
+        imageUrl={null}
+        onClose={vi.fn()}
+        onAdded={onAdded}
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Add to ComicPile' }))
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('CBL: Gambit (1999) is already in your ComicPile. Open that series to map this issue there instead of adding a duplicate.')
+    expect(screen.getByRole('link', { name: 'Open CBL: Gambit (1999)' })).toHaveAttribute('href', '/thread/152')
+    expect(onAdded).not.toHaveBeenCalled()
+    expect(mocks.showToast).not.toHaveBeenCalled()
   })
 })
