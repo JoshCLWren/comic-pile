@@ -717,7 +717,7 @@ export default function ThreadDetailView() {
                           className="flex items-center gap-2 p-2 rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-hover)] hover:bg-[var(--theme-bg-hover)] transition-colors"
                           aria-label={`Open ${t.title}`}
                         >
-                          <span aria-hidden="true">🔓</span>
+                          <LockOpenIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
                           <span className="text-sm text-[var(--theme-text-primary)] truncate">
                             {t.title}{t.issue_number ? `: #${t.issue_number}` : ''}
                           </span>
@@ -896,7 +896,7 @@ export default function ThreadDetailView() {
                               >
                                 Tags
                               </button>
-                              <span className="text-xs font-black uppercase tracking-widest">
+                              <span className="text-xs font-black">
                                 {issue.status === 'read' ? (
                                   <span className="text-[var(--theme-success)]">Read</span>
                                 ) : (
@@ -966,7 +966,7 @@ export default function ThreadDetailView() {
           <h2 className="text-base font-bold text-[var(--theme-text-primary)]">
             Status
           </h2>
-          <p className="text-sm font-black uppercase">{thread.status}</p>
+          <p className="text-sm font-black">{thread.status}</p>
         </div>
       </div>
 
