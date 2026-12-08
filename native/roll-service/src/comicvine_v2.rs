@@ -450,7 +450,7 @@ where
             if raw.is_empty() || !raw.bytes().all(|byte| byte.is_ascii_digit()) {
                 return Err(serde::de::Error::custom("invalid comicvine_volume_id"));
             }
-            raw.parse::<i64>().ok()
+            raw.parse::<i128>().ok()
         }
         other => crate::bug_reports::pydantic_lax_int(other),
     }
