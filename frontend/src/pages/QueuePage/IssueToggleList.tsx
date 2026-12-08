@@ -1088,15 +1088,11 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                    onMutated={onDirectIssueMutated}
                  />
               {hasDeps && tooltipContent && (
-                <>
                   <Tooltip content={tooltipContent}>
                     <button
                       type="button"
                       className="dependency-indicator min-h-[36px] md:min-h-[44px] min-w-[28px] md:min-w-[44px] px-1 text-[10px] opacity-70 hover:opacity-100 cursor-help"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        setSelectedDepsIssue(issue)
-                      }}
+                      onClick={(e) => { e.stopPropagation(); setSelectedDepsIssue(issue) }}
                       title="Has dependencies (click for details)"
                       aria-label={`View dependencies for issue #${issue.issue_number}`}
                     >
@@ -1106,7 +1102,6 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                       </svg>
                     </button>
                   </Tooltip>
-                </>
               )}
                <div className="hidden md:flex border-l border-[var(--theme-border)]">
                  <button
