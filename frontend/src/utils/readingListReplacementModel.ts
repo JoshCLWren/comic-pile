@@ -157,6 +157,7 @@ export function buildReplacementModelFromV2(
     series_name: entry.series_name,
     volume_year: null,
     defaultIncluded: !entry.manual,
+    manual: entry.manual,
     cblEntryId: undefined,
     comicvineIssueId: undefined,
     comicvineSeriesId: undefined,
