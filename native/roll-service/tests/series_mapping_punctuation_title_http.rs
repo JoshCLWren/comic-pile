@@ -119,6 +119,7 @@ async fn setup(label: &str, thread_title: &str, numbers: &[&str]) -> Ctx {
         state,
         token,
         csrf,
+        user_id,
         thread_id,
         issue_ids,
         _guard: guard,
