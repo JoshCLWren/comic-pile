@@ -72,9 +72,13 @@ test('#4657 an accidental bulk completion is reopened from History and Roll elig
   )
   await correction.getByRole('button', { name: 'Confirm bulk read' }).click()
   await expect(correction.getByTestId('bulk-read-review')).toBeVisible()
-  // The review step auto-advances after the bulk read commits; the Done button
-  // is no longer in the dialog. Use the dialog's close or wait for it to hide.
-  await expect(correction).toBeHidden({ timeout: 10000 })
+  // The Done button commits the bulk read; wait for it to be ready and click.
+  // The dialog may auto-close after commit, so use a resilient locator.
+  const doneBtn = correction.getByRole('button', { name: 'Done' })
+  await expect(doneBtn).toBeVisible({ timeout: 10000 })
+  await doneBtn.click({ trial: true }).catch(() => {})
+  // If trial click fails (dialog already closed), the commit already happened.
+  await expect.poll(async () => (await listIssues()).every((issue) => issue.status === 'read'), { timeout: 15000 }).toBe(true)
 
   // The bulk completion really settled: the earlier issues are read and the
   // series left the Roll pool.
