@@ -990,10 +990,13 @@ export async function applyUpdatedCustomCBL(
 /** Cache (or clear with an explicit null) one exact list's replacement Undo token. */
 export function setReplacementUndoSnapshot(client: QueryClient, listId: number, snapshot: ReplacementUndoSnapshot | null): void {
   const key = queryKeys.customCBLs.replacementUndo(listId)
-  if (snapshot === null) {
-    void client.cancelQueries({ queryKey: key, exact: true })
-  }
+  void client.cancelQueries({ queryKey: key, exact: true })
   client.setQueryData(key, snapshot)
+  if (snapshot === null) {
+    // Keep the explicit clear from being immediately overwritten by a stale
+    // refetch; refetchOnMount:'always' still revalidates on the next mount.
+    client.getQueryCache().find({ queryKey: key, exact: true })?.setState({ dataUpdatedAt: Date.now() + 60_000 })
+  }
 }
 
 /**
