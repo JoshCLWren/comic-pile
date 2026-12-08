@@ -3514,11 +3514,7 @@ async fn series_mapping_v2_commit_rejects_unsafe_and_foreign_requests_without_wr
         Some(33),
         "{body}"
     );
-    assert!(
-        body["refused_rows"].as_array().unwrap().is_empty(),
-        "{body}"
-    );
-    // 33 mappings for the approved rows: the unapproved new issue is untouched.
+    assert_eq!(body["refused_rows"], json!([]), "{body}");
     assert_eq!(fixture.mapping_count(&state).await, 33);
     assert_eq!(fixture.receipt_count(&state).await, 1);
     fixture.clear();
