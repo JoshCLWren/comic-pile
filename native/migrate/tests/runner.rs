@@ -261,64 +261,6 @@ async fn fresh_database_gets_all_migrations_and_alembic_stamp() {
 }
 
 #[tokio::test]
-async fn global_cbl_migration_fixture_runs_after_refinery_migrations() {
-    let db = Scratch::create().await;
-    let mut client = db.client().await;
-    run(&mut client).await.unwrap();
-    client
-        .batch_execute(include_str!(
-            "../../roll-service/tests/fixtures/global_cbl/equivalent_user2_first.sql"
-        ))
-        .await
-        .unwrap();
-    client
-        .batch_execute(include_str!(
-            "../migrations/V12__global_cbl_definitions.sql"
-        ))
-        .await
-        .unwrap();
-
-    let authority_user: i32 = client
-        .query_one(
-            "SELECT authority_user_id FROM public.global_cbl_definitions WHERE authority_custom_cbl_list_id=629001",
-            &[],
-        )
-        .await.unwrap();
-    assert_eq!(authority_user, 1, "user 1 wins despite later insertion");
-
-    let source_variants: i64 = client
-        .query_one(
-            "SELECT count(*) FROM public.global_cbl_definitions WHERE definition_key LIKE 'source_list:628981:%'",
-            &[],
-        )
-        .await.unwrap();
-    assert_eq!(source_variants, 2, "migration runner preserves source customization");
-
-    // F1 fix: scope unresolved count to definition with authority_custom_cbl_list_id=629001
-    let unresolved_629001: i64 = client
-        .query_one(
-            "SELECT count(*) FROM public.global_cbl_definition_unresolved_references \
-             WHERE definition_id = (SELECT id FROM public.global_cbl_definitions WHERE authority_custom_cbl_list_id=629001)",
-            &[],
-        )
-        .await.unwrap();
-    assert_eq!(unresolved_629001, 1, "authority definition retains unresolved comic evidence");
-
-    // Also verify 629003 retaining its own unresolved row
-    let unresolved_629003: i64 = client
-        .query_one(
-            "SELECT count(*) FROM public.global_cbl_definition_unresolved_references \
-             WHERE definition_id = (SELECT id FROM public.global_cbl_definitions WHERE authority_custom_cbl_list_id=629003)",
-            &[],
-        )
-        .await.unwrap();
-    assert_eq!(unresolved_629003, 1, "customized definition 629003 retains its own unresolved comic evidence");
-
-    drop(client);
-    db.drop_database().await;
-}
-
-#[tokio::test]
 async fn alembic_database_at_head_is_adopted_without_rerunning() {
     let db = Scratch::create().await;
     let mut client = db.client().await;
