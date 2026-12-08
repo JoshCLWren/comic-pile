@@ -1788,6 +1788,12 @@ pub async fn import_issue(
     {
         return Err(unprocessable("Invalid issue number"));
     }
+    if request
+        .comicvine_volume_id
+        .is_some_and(|volume_id| volume_id <= 0)
+    {
+        return Err(unprocessable("Invalid comicvine_volume_id"));
+    }
     for id in [
         request.reading_order_id,
         request.anchor_before_thread_id,
@@ -1800,6 +1806,13 @@ pub async fn import_issue(
             return Err(unprocessable("Invalid reading order anchor"));
         }
     }
+    // Python `request.issue_number or "1"`: empty is "1" too (#4636390879).
+    let issue_number = request
+        .issue_number
+        .as_deref()
+        .filter(|number| !number.is_empty())
+        .unwrap_or("1")
+        .to_owned();
 
     let mut connection = db::checkout(&state).await?;
     let tx = connection.transaction().await.map_err(db::query_error)?;
@@ -1842,47 +1855,116 @@ pub async fn import_issue(
         });
     }
 
-    let next_position: i32 = tx
-        .query_one(
-            "SELECT COALESCE(MAX(queue_position), 0) + 1 FROM threads WHERE user_id = $1",
-            &[&user.id()],
-        )
-        .await
-        .map_err(db::query_error)?
-        .get(0);
-    let thread_row = tx
-        .query_one(
-            "INSERT INTO threads \
-                (title, issues_remaining, total_issues, queue_position, status, \
-                 user_id, created_at, is_test, is_blocked) \
-             VALUES ($1, 1, 1, $2, 'active', $3, now(), false, false) \
-             RETURNING id",
-            &[&title, &next_position, &user.id()],
-        )
-        .await
-        .map_err(db::query_error)?;
-    let thread_id: i32 = thread_row.get(0);
-    let issue_row = tx
-        .query_one(
-            "INSERT INTO issues \
-                (thread_id, issue_number, position, status, created_at) \
-             VALUES ($1, $2, 1, 'unread', now()) RETURNING id",
-            // Python `request.issue_number or "1"`: empty is "1" too (#4636390879).
-            &[
-                &thread_id,
-                &request
-                    .issue_number
-                    .as_deref()
-                    .filter(|number| !number.is_empty())
-                    .unwrap_or("1"),
-            ],
-        )
-        .await
-        .map_err(db::query_error)?;
-    let issue_id: i32 = issue_row.get(0);
-    // Hydration for the exact imported issue runs after the commit below.
-    let (external_identity_id, expected) =
-        link_with_source(&tx, issue_id, request.comicvine_issue_id, "user_confirmed").await?;
+    // A confirmed series mapping joins exactly one owned thread. Zero or
+    // several matches keep the original new-thread import: guessing between
+    // sibling threads would put the issue on the wrong series.
+    let joined_thread_id = match request.comicvine_volume_id {
+        Some(volume_id) => {
+            let rows = tx
+                .query(
+                    "SELECT DISTINCT t.id FROM thread_external_series_mappings m \
+                     JOIN threads t ON t.id = m.thread_id \
+                     JOIN external_identities e ON e.id = m.external_identity_id \
+                     WHERE t.user_id = $1 AND m.status = 'confirmed' \
+                       AND e.entity_type = 'series' AND e.provider = 'comicvine' \
+                       AND e.external_id = $2 ORDER BY t.id",
+                    &[&user.id(), &volume_id.to_string()],
+                )
+                .await
+                .map_err(db::query_error)?;
+            if rows.len() == 1 {
+                Some(rows[0].get::<_, i32>(0))
+            } else {
+                None
+            }
+        }
+        None => None,
+    };
+
+    let (thread_id, issue_id, external_identity_id, expected) = if let Some(thread_id) =
+        joined_thread_id
+    {
+        let thread_title: String = tx
+            .query_one(
+                "SELECT title FROM threads WHERE id = $1 AND user_id = $2 FOR UPDATE",
+                &[&thread_id, &user.id()],
+            )
+            .await
+            .map_err(db::query_error)?
+            .get(0);
+        // The number is unique per thread; report the existing identity
+        // instead of letting the insert fail with a bare constraint error.
+        if let Some(existing_issue_id) = tx
+            .query_opt(
+                "SELECT id FROM issues WHERE thread_id = $1 AND issue_number = $2 \
+                 ORDER BY id LIMIT 1",
+                &[&thread_id, &issue_number],
+            )
+            .await
+            .map_err(db::query_error)?
+            .map(|row| row.get::<_, i32>(0))
+        {
+            let message =
+                format!("Issue number {issue_number} already exists in thread {thread_id}");
+            return Err(ApiError::structured(
+                StatusCode::CONFLICT,
+                serde_json::json!({
+                    "code": "issue_number_conflict",
+                    "thread_id": thread_id,
+                    "thread_title": thread_title,
+                    "issue_number": issue_number,
+                    "existing_issue_id": existing_issue_id,
+                    "message": message,
+                }),
+            ));
+        }
+        let issue_id = insert_issue_in_natural_order(&tx, thread_id, &issue_number).await?;
+        // Hydration for the exact imported issue runs after the commit below.
+        let (external_identity_id, expected) =
+            link_with_source(&tx, issue_id, request.comicvine_issue_id, "user_confirmed").await?;
+        settle_thread_after_issue_insert(&tx, user.id(), thread_id).await?;
+        (thread_id, issue_id, external_identity_id, expected)
+    } else {
+        let next_position: i32 = tx
+            .query_one(
+                "SELECT COALESCE(MAX(queue_position), 0) + 1 FROM threads WHERE user_id = $1",
+                &[&user.id()],
+            )
+            .await
+            .map_err(db::query_error)?
+            .get(0);
+        let thread_id: i32 = tx
+            .query_one(
+                "INSERT INTO threads \
+                    (title, issues_remaining, total_issues, queue_position, status, \
+                     user_id, created_at, is_test, is_blocked) \
+                 VALUES ($1, 1, 1, $2, 'active', $3, now(), false, false) \
+                 RETURNING id",
+                &[&title, &next_position, &user.id()],
+            )
+            .await
+            .map_err(db::query_error)?
+            .get(0);
+        let issue_id: i32 = tx
+            .query_one(
+                "INSERT INTO issues \
+                    (thread_id, issue_number, position, status, created_at) \
+                 VALUES ($1, $2, 1, 'unread', now()) RETURNING id",
+                &[&thread_id, &issue_number],
+            )
+            .await
+            .map_err(db::query_error)?
+            .get(0);
+        // Mirror series import: the next issue of this volume joins this
+        // thread instead of creating another near-duplicate series.
+        if let Some(volume_id) = request.comicvine_volume_id {
+            record_series_mapping(&tx, thread_id, volume_id).await?;
+        }
+        // Hydration for the exact imported issue runs after the commit below.
+        let (external_identity_id, expected) =
+            link_with_source(&tx, issue_id, request.comicvine_issue_id, "user_confirmed").await?;
+        (thread_id, issue_id, external_identity_id, expected)
+    };
     let mut response = ImportIssueResponse {
         thread_id,
         issue_id,
@@ -1912,9 +1994,19 @@ pub async fn import_issue(
             items.len(),
         );
         insert_into_reading_order(&tx, order_id, thread_id, target).await?;
+        // Count after the write: a joined thread already in the order is
+        // moved, not duplicated.
+        let total: i64 = tx
+            .query_one(
+                "SELECT count(*) FROM reading_order_items WHERE reading_order_id = $1",
+                &[&order_id],
+            )
+            .await
+            .map_err(db::query_error)?
+            .get(0);
         response.reading_order_id = Some(order_id);
         response.position = Some(target);
-        response.total_items = Some(items.len() as i32 + 1);
+        response.total_items = Some(total as i32);
     }
     tx.commit().await.map_err(db::query_error)?;
     // One bounded, awaited provider fetch for this exact issue only. It runs
