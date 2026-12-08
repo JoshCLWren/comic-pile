@@ -468,7 +468,9 @@ pub async fn create_reading_list(
     }
 
     let mut conn = db::checkout(&state).await?;
-    let owned = owned_issue_ids_conn(&conn, user.id(), &request.issue_ids).await?;
+    let tx = conn.build_transaction().isolation_level(tokio_postgres::IsolationLevel::ReadCommitted).start().await.map_err(db::query_error)?;
+    let owned = owned_issue_ids(&tx, user.id(), &request.issue_ids).await?;
+    tx.commit().await.map_err(db::query_error)?;
     drop(conn);
     if owned.len() != request.issue_ids.len() {
         return Err(ApiError::NotFound("Issue not found".to_string()));
@@ -798,10 +800,11 @@ pub async fn update_reading_list(
         .await
         .map_err(db::query_error)?;
     lock_reader(&tx, user.id()).await?;
+
     let row = tx
         .query_opt(
             "SELECT name,description,mode,created_at::text,updated_at::text FROM custom_cbl_lists
-         WHERE id=$1 AND user_id=$2 FOR UPDATE",
+             WHERE id=$1 AND user_id=$2 FOR UPDATE",
             &[&list_id, &user.id()],
         )
         .await
@@ -809,8 +812,10 @@ pub async fn update_reading_list(
         .ok_or_else(|| ApiError::NotFound("Reading List not found".to_string()))?;
     let current_mode: String = row.get(2);
     let current_updated_at: String = row.get(4);
+
     if let Some(expected) = request.expected_updated_at.as_deref() {
         if expected != current_updated_at {
+            tx.rollback().await.map_err(db::query_error)?;
             return Ok((
                 StatusCode::CONFLICT,
                 Json(serde_json::json!({
@@ -824,6 +829,38 @@ pub async fn update_reading_list(
                 .into_response());
         }
     }
+
+    // Resolve the shared definition backing this participation list.
+    let adoption = tx
+        .query_opt(
+            "SELECT definition_id FROM global_cbl_definition_adoptions \
+             WHERE custom_cbl_list_id = $1 AND user_id = $2",
+            &[&list_id, &user.id()],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let Some(adoption) = adoption else {
+        tx.rollback().await.map_err(db::query_error)?;
+        return Err(ApiError::NotFound("Reading List not found".to_string()));
+    };
+    let definition_id: i32 = adoption.get(0);
+
+    let def_row = tx
+        .query_one(
+            "SELECT authority_user_id, updated_at::text FROM global_cbl_definitions WHERE id = $1 FOR UPDATE",
+            &[&definition_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let authority_user_id: i32 = def_row.get(0);
+    let definition_revision: String = def_row.get(1);
+    if authority_user_id != user.id() {
+        tx.rollback().await.map_err(db::query_error)?;
+        return Err(ApiError::Forbidden(
+            "Only the definition authority may edit this definition".to_string(),
+        ));
+    }
+
     let mode = validate_mode(request.mode.as_deref().or(Some(&current_mode)))?;
     let old_entries = load_entries(&tx, list_id).await?;
     let old_requirements = stored_requirements(&current_mode, &old_entries);
@@ -835,10 +872,12 @@ pub async fn update_reading_list(
 
     let unique: BTreeSet<i32> = request.issue_ids.iter().copied().collect();
     if unique.len() != request.issue_ids.len() {
+        tx.rollback().await.map_err(db::query_error)?;
         return Err(ApiError::BadRequest("issue_ids must be unique".into()));
     }
     let owned = owned_issue_ids(&tx, user.id(), &request.issue_ids).await?;
     if owned != unique {
+        tx.rollback().await.map_err(db::query_error)?;
         return Err(ApiError::NotFound("Issue not found".into()));
     }
     let checkpoints: BTreeSet<i32> = request
@@ -853,25 +892,16 @@ pub async fn update_reading_list(
                 .collect()
         });
     if !checkpoints.is_subset(&unique) {
+        tx.rollback().await.map_err(db::query_error)?;
         return Err(ApiError::Unprocessable(
             "custom_cbl_invalid_checkpoint_targets".to_string(),
         ));
     }
-    tx.execute(
-        "UPDATE custom_cbl_lists
-         SET name=$3,description=$4,mode=$5,updated_at=NOW()
-         WHERE id=$1 AND user_id=$2",
-        &[&list_id, &user.id(), &name, &request.description, &mode],
-    )
-    .await
-    .map_err(db::query_error)?;
-    tx.execute(
-        "DELETE FROM custom_cbl_entries WHERE list_id=$1",
-        &[&list_id],
-    )
-    .await
-    .map_err(db::query_error)?;
 
+    // Compute targets + predecessor changes before any write, so an unconfirmed
+    // edit is a pure 409 with no mutation.
+    let mut authored_entries: Vec<crate::global_cbl::domain::AuthoredEntryWrite> = Vec::new();
+    let mut new_entries_for_warnings: Vec<ReadingListEntry> = Vec::new();
     for (position, issue_id) in request.issue_ids.iter().enumerate() {
         let old = old_by_issue.get(issue_id);
         let intent = request
@@ -883,12 +913,9 @@ pub async fn update_reading_list(
             .or_else(|| old.map(|entry| entry.gate.as_str()))
             .unwrap_or("none");
         if !matches!(gate, "none" | "hold" | "after_previous") {
+            tx.rollback().await.map_err(db::query_error)?;
             return Err(ApiError::BadRequest("Invalid gate".into()));
         }
-        let skipped = intent
-            .map(|entry| entry.skipped)
-            .or_else(|| old.map(|entry| entry.skipped))
-            .unwrap_or(false);
         let targets: Vec<i32> = match request.checkpoint_targets.as_ref() {
             Some(requested) => requested.get(issue_id).cloned().unwrap_or_default(),
             None => {
@@ -920,33 +947,64 @@ pub async fn update_reading_list(
             || valid.contains(issue_id)
             || (!checkpoints.contains(issue_id) && !targets.is_empty())
         {
+            tx.rollback().await.map_err(db::query_error)?;
             return Err(ApiError::Unprocessable(
                 "custom_cbl_invalid_checkpoint_targets".to_string(),
             ));
         }
-        let targets_json = serde_json::to_string(&targets).map_err(|e| {
-            tracing::debug!(
-                error_kind = crate::error_kind(&e),
-                "preserved underlying error before mapping"
-            );
-            ApiError::Internal("Invalid checkpoint".into())
-        })?;
-        tx.execute(
-            "INSERT INTO custom_cbl_entries
-             (list_id,issue_id,position,created_at,is_checkpoint,checkpoint_target_issue_ids,gate,skipped)
-             VALUES ($1,$2,$3,NOW(),$4,$5::text::json,$6,$7)",
-            &[&list_id, issue_id, &(position as i32), &(!targets.is_empty()),
-              &targets_json, &gate, &skipped],
-        ).await.map_err(db::query_error)?;
+        authored_entries.push(crate::global_cbl::domain::AuthoredEntryWrite {
+            external_issue_identity_id: None,
+            issue_id: Some(*issue_id),
+            is_checkpoint: !targets.is_empty(),
+            checkpoint_target_issue_ids: targets.clone(),
+            gate: gate.to_string(),
+        });
     }
 
     let inputs = graph_preflight(&tx, user).await?;
-    let entries = load_entries(&tx, list_id).await?;
-    let warnings = strict_coverage_warnings(&inputs, &entries, &mode);
-    let new_requirements = stored_requirements(&mode, &entries);
+    // reload entries after? We haven't changed yet; compute new requirements from request order
+    // Build a synthetic entries list to compute requirements.
+    let mut synthetic_entries: Vec<ReadingListEntry> = Vec::new();
+    for (position, issue_id) in request.issue_ids.iter().enumerate() {
+        // reconstruct targets for synthetic
+        let targets: Vec<i32> = match request.checkpoint_targets.as_ref() {
+            Some(requested) => requested.get(issue_id).cloned().unwrap_or_default(),
+            None => {
+                if checkpoints.contains(issue_id) {
+                    old_by_issue.get(issue_id).map(|e| {
+                        e.checkpoint_target_issue_ids
+                            .iter()
+                            .copied()
+                            .filter(|t| unique.contains(t))
+                            .collect()
+                    }).unwrap_or_default()
+                } else {
+                    vec![]
+                }
+            }
+        };
+        let old = old_by_issue.get(issue_id);
+        let intent = request.entry_intents.as_ref().and_then(|i| i.get(issue_id));
+        let gate = intent.map(|e| e.gate.clone()).or_else(|| old.map(|e| e.gate.clone())).unwrap_or_else(|| "none".to_string());
+        let skipped = intent.map(|e| e.skipped).or_else(|| old.map(|e| e.skipped)).unwrap_or(false);
+        synthetic_entries.push(ReadingListEntry {
+            id: 0,
+            position: position as i32,
+            issue_id: *issue_id,
+            thread_id: old.map(|e| e.thread_id).unwrap_or(0),
+            series_name: old.map(|e| e.series_name.clone()).unwrap_or_default(),
+            issue_number: old.map(|e| e.issue_number.clone()).unwrap_or_default(),
+            status: old.map(|e| e.status.clone()).unwrap_or_default(),
+            is_checkpoint: !targets.is_empty(),
+            gate,
+            skipped,
+            checkpoint_target_issue_ids: targets,
+        });
+    }
+    let new_requirements = stored_requirements(&mode, &synthetic_entries);
     let labels: BTreeMap<i32, String> = old_entries
         .iter()
-        .chain(entries.iter())
+        .chain(synthetic_entries.iter())
         .map(|entry| {
             (
                 entry.issue_id,
@@ -968,6 +1026,7 @@ pub async fn update_reading_list(
             })
         })?;
     if !changes.is_empty() && !confirmed_changes_match(&changes, &confirmation) {
+        tx.rollback().await.map_err(db::query_error)?;
         return Ok((
             StatusCode::CONFLICT,
             Json(serde_json::json!({
@@ -980,63 +1039,69 @@ pub async fn update_reading_list(
             .into_response());
     }
 
-    let list = list_from_row(
-        (
-            list_id,
-            name,
-            request.description,
-            mode,
-            row.get(3),
-            String::new(),
-            entries.len() as i32,
-            0,
-            None,
-            None,
-            None,
-            None,
-        ),
-        user.id(),
-        entries,
-        warnings.clone(),
-    );
-    let mut json = serde_json::to_value(&list).map_err(|e| {
-        tracing::debug!(
-            error_kind = crate::error_kind(&e),
-            "preserved underlying error before mapping"
-        );
+    // Apply the shared definition edit (propagates to all adopters).
+    let edit = crate::global_cbl::domain::DefinitionEdit {
+        expected_revision: definition_revision,
+        name: Some(name.clone()),
+        description: Some(request.description.clone()),
+        mode: Some(mode.clone()),
+        entries: Some(authored_entries),
+    };
+    crate::global_cbl::edit::edit_definition(&state, user.clone(), definition_id, edit).await?;
+
+    // Apply personal skipped overrides for this caller's participation.
+    if let Some(intents) = &request.entry_intents {
+        for (issue_id, intent) in intents {
+            tx.execute(
+                "UPDATE custom_cbl_entries SET skipped = $1 WHERE list_id = $2 AND issue_id = $3",
+                &[&intent.skipped, &list_id, issue_id],
+            )
+            .await
+            .map_err(db::query_error)?;
+        }
+    }
+
+    let entries = load_entries(&tx, list_id).await?;
+    let warnings = strict_coverage_warnings(&inputs, &entries, &mode);
+    let mut json = serde_json::to_value(ReadingList {
+        id: 0,
+        // placeholder, replaced below
+        user_id: user.id(),
+        name: name.clone(),
+        description: request.description.clone(),
+        mode: mode.clone(),
+        issue_count: entries.len() as i32,
+        created_at: row.get(3),
+        updated_at: String::new(),
+        entries: entries.clone(),
+        warnings: warnings.clone(),
+        list_version: 0,
+        source_revision_sha: None,
+        source_content_hash: None,
+        selections: None,
+        overlap_decisions: None,
+    })
+    .map_err(|e| {
+        tracing::debug!(error_kind = crate::error_kind(&e), "serialization failed");
         ApiError::Internal("Reading List serialization failed".into())
     })?;
+    // Fix id and updated_at from persisted row.
+    json["id"] = serde_json::json!(list_id);
+    let conn2 = db::checkout(&state).await?;
+    if let Some(row) = load_list(&conn2, list_id, user.id()).await? {
+        json["updated_at"] = serde_json::json!(row.5);
+        json["list_version"] = serde_json::json!(row.7);
+        json["source_revision_sha"] = serde_json::json!(row.8);
+        json["source_content_hash"] = serde_json::json!(row.9);
+        json["selections"] = serde_json::json!(row.10);
+        json["overlap_decisions"] = serde_json::json!(row.11);
+        json["created_at"] = serde_json::json!(row.4);
+    }
     json["predecessor_changes"] = serde_json::to_value(&changes).unwrap_or_default();
     json["warnings"] = serde_json::to_value(&warnings).unwrap_or_default();
     tx.commit().await.map_err(db::query_error)?;
-    // The metadata timestamp is selected after commit so clients get the
-    // actual persisted optimistic token rather than a manufactured clock.
-    let conn = db::checkout(&state).await?;
-    if let Some(row) = load_list(&conn, list_id, user.id()).await? {
-        json["updated_at"] = serde_json::json!(row.5);
-    }
     Ok((StatusCode::OK, Json(json)).into_response())
 }
-
-#[utoipa::path(
-    put,
-    path = "/api/v2/reading-lists/{list_id}",
-    tag = "reading-lists",
-    params(("list_id" = i32, Path, description = "Owned Reading List identifier")),
-    request_body = ReadingListWrite,
-    responses(
-        (status = 200, description = "Updated owner-scoped Reading List", body = ReadingList),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Reading List not found"),
-        (status = 409, description = "Predecessor changes must be acknowledged"),
-        (status = 422, description = "Invalid Issue or checkpoint")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn update_reading_list_documentation() {}
-
-/// `DELETE /api/v2/reading-lists/{list_id}`
 pub async fn delete_reading_list(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
