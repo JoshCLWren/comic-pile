@@ -3,14 +3,20 @@
 //! Preview token verification and plan/state-digest revalidation must remain
 //! compatible with the Python preview implementation until #4842 migrates preview.
 
+mod issue_label;
 mod volume_identity;
 
+use crate::comicvine_matching::NormalizedIssueLabel;
 use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
 use axum::{
     extract::{Json as AxumJson, State},
     Json,
 };
 use hmac::{digest::KeyInit, Hmac, Mac};
+use issue_label::{
+    equivalent_label_counts, issue_label_unidentifiable, issue_labels_match,
+    matching_label_indices, normalized_issue_label,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -1015,24 +1021,8 @@ fn series_info_from_meta(external_id: &str, meta: &Value, external_url: Option<&
 }
 
 // Mirror Python catalog.py's stable preview classification and dedupe rules.
-fn normalize_issue_number(value: &str) -> String {
-    let stripped = value.trim().strip_suffix('.').unwrap_or(value.trim());
-    if !stripped.is_empty() && stripped.bytes().all(|b| b.is_ascii_digit()) {
-        return stripped.to_string();
-    }
-    let groups: Vec<&str> = stripped.split(',').collect();
-    if groups.len() > 1
-        && (1..=3).contains(&groups[0].len())
-        && groups[0].bytes().all(|b| b.is_ascii_digit())
-        && groups[1..]
-            .iter()
-            .all(|g| g.len() == 3 && g.bytes().all(|b| b.is_ascii_digit()))
-    {
-        return groups.join("");
-    }
-    String::new()
-}
-
+// Issue-label identity is delegated to the shared matcher via
+// `issue_label`; the old integer-only key dropped `1/2`/`Annual 1` rows.
 fn is_special_issue(issue_number: &str) -> bool {
     let stripped = issue_number.trim().to_lowercase();
     if stripped.is_empty() {
@@ -1074,10 +1064,6 @@ fn is_special_issue(issue_number: &str) -> bool {
     stripped
         .rsplit_once('.')
         .is_some_and(|(_, tail)| !tail.is_empty() && !tail.bytes().any(|c| c.is_ascii_digit()))
-}
-
-fn is_ambiguous_issue(issue_number: &str) -> bool {
-    normalize_issue_number(issue_number).is_empty()
 }
 
 fn row_precedence_key(row: &Value) -> (u8, u8, u8, String, String) {
@@ -1127,18 +1113,33 @@ fn dedupe_rows_by_issue(issues: &[Value]) -> Vec<Value> {
     rows.into_iter().map(|(_, row)| row).collect()
 }
 
+fn roster_labels(roster: &[Value]) -> Vec<NormalizedIssueLabel> {
+    roster
+        .iter()
+        .map(|entry| {
+            normalized_issue_label(
+                entry
+                    .get("issue_number")
+                    .and_then(Value::as_str)
+                    .unwrap_or(""),
+            )
+        })
+        .collect()
+}
+
+fn matching_roster<'a>(
+    label: &NormalizedIssueLabel,
+    roster: &'a [Value],
+    roster_labels: &[NormalizedIssueLabel],
+) -> Vec<&'a Value> {
+    matching_label_indices(label, roster_labels)
+        .into_iter()
+        .map(|index| &roster[index])
+        .collect()
+}
+
 fn build_sibling_mapping_rows(siblings: &[Value], roster: &[Value], provider: &str) -> Vec<Value> {
-    let mut by_number: HashMap<String, Vec<&Value>> = HashMap::new();
-    for entry in roster {
-        let number = entry
-            .get("issue_number")
-            .and_then(Value::as_str)
-            .unwrap_or("");
-        let key = normalize_issue_number(number);
-        if !key.is_empty() {
-            by_number.entry(key).or_default().push(entry);
-        }
-    }
+    let roster_labels = roster_labels(roster);
     let mut result = Vec::new();
     for issue in siblings {
         let number = issue
@@ -1154,12 +1155,13 @@ fn build_sibling_mapping_rows(siblings: &[Value], roster: &[Value], provider: &s
             result.push(issue.clone());
             continue;
         }
-        let key = normalize_issue_number(number);
-        let matching = by_number.get(&key);
+        let label = normalized_issue_label(number);
+        let matching = matching_roster(&label, roster, &roster_labels);
+        let matching_len = matching.len();
         let mut row = issue.clone();
-        let state = match matching.map_or(0, Vec::len) {
+        let state = match matching_len {
             1 => {
-                if let Some(matched) = matching.and_then(|m| m.first()) {
+                if let Some(matched) = matching.first() {
                     if let Some(obj) = row.as_object_mut() {
                         obj.insert("provider".to_owned(), serde_json::json!(provider));
                         obj.insert(
@@ -1201,25 +1203,45 @@ fn classify_rows(
     counts: &mut Value,
 ) -> Vec<Value> {
     let candidates = dedupe_rows_by_issue(issues);
-    let mut normalized_counts: HashMap<String, usize> = HashMap::new();
-    for row in &candidates {
-        if row.get("_is_origin").and_then(Value::as_bool) == Some(true) {
-            continue;
-        }
-        let number = row
-            .get("issue_number")
-            .and_then(Value::as_str)
-            .unwrap_or("");
-        if !is_special_issue(number) && !is_ambiguous_issue(number) {
-            let normalized = normalize_issue_number(number);
-            if !normalized.is_empty() {
-                *normalized_counts.entry(normalized).or_default() += 1;
+    let labels: Vec<NormalizedIssueLabel> = candidates
+        .iter()
+        .map(|row| {
+            normalized_issue_label(
+                row.get("issue_number")
+                    .and_then(Value::as_str)
+                    .unwrap_or(""),
+            )
+        })
+        .collect();
+    let eligible_indices: Vec<usize> = candidates
+        .iter()
+        .enumerate()
+        .filter(|(index, row)| {
+            if row.get("_is_origin").and_then(Value::as_bool) == Some(true) {
+                return false;
             }
-        }
+            let number = row
+                .get("issue_number")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            !is_special_issue(number) && !issue_label_unidentifiable(&labels[*index])
+        })
+        .map(|(index, _)| index)
+        .collect();
+    let eligible_counts = equivalent_label_counts(
+        &eligible_indices
+            .iter()
+            .map(|&index| labels[index].clone())
+            .collect::<Vec<_>>(),
+    );
+    let mut label_counts: HashMap<usize, usize> = HashMap::new();
+    for (position, index) in eligible_indices.iter().enumerate() {
+        label_counts.insert(*index, eligible_counts[position]);
     }
+    let origin_label = normalized_issue_label(origin_issue_number);
 
     let mut out = Vec::with_capacity(candidates.len());
-    for mut row in candidates {
+    for (index, mut row) in candidates.into_iter().enumerate() {
         let number = row
             .get("issue_number")
             .and_then(Value::as_str)
@@ -1227,18 +1249,17 @@ fn classify_rows(
         let status = row.get("current_mapping_status").and_then(Value::as_str);
         let conflicting = status == Some("confirmed")
             && row.get("provider").and_then(Value::as_str) != Some(provider);
-        let normalized = normalize_issue_number(number);
-        let origin_normalized = normalize_issue_number(origin_issue_number);
+        let label = &labels[index];
         let classification = if is_special_issue(number) {
             "excluded_special"
         } else if conflicting {
             "needs_review_conflict"
-        } else if is_ambiguous_issue(number) {
+        } else if issue_label_unidentifiable(label) {
             "needs_review_ambiguous"
         } else if status == Some("confirmed") {
             "already_confirmed"
-        } else if !normalized.is_empty() && normalized == origin_normalized {
-            if normalized_counts.get(&normalized) == Some(&1) {
+        } else if issue_labels_match(label, &origin_label) {
+            if label_counts.get(&index) == Some(&1) {
                 "safe_exact_match"
             } else {
                 "needs_review_ambiguous"
@@ -1284,17 +1305,7 @@ fn classify_rows(
 }
 
 fn attach_verified_roster_metadata(rows: &mut [Value], roster: &[Value]) {
-    let mut by_number: HashMap<String, Vec<&Value>> = HashMap::new();
-    for record in roster {
-        let number = record
-            .get("issue_number")
-            .and_then(Value::as_str)
-            .unwrap_or("");
-        by_number
-            .entry(normalize_issue_number(number))
-            .or_default()
-            .push(record);
-    }
+    let roster_labels = roster_labels(roster);
     for row in rows {
         if row.get("thread_id").and_then(Value::as_i64).is_none() {
             continue;
@@ -1308,10 +1319,8 @@ fn attach_verified_roster_metadata(rows: &mut [Value], roster: &[Value]) {
             .get("issue_number")
             .and_then(Value::as_str)
             .unwrap_or("");
-        let normalized = normalize_issue_number(number);
-        let Some(matches) = by_number.get(&normalized) else {
-            continue;
-        };
+        let label = normalized_issue_label(number);
+        let matches = matching_roster(&label, roster, &roster_labels);
         if matches.len() != 1
             || matches[0].get("external_id").and_then(Value::as_str)
                 != row.get("external_id").and_then(Value::as_str)
@@ -1545,30 +1554,38 @@ fn classify_queue_bootstrap_rows(
     provider: &str,
     counts: &mut Value,
 ) -> Vec<Value> {
-    let mut by_number: HashMap<String, Vec<&Value>> = HashMap::new();
-    for item in roster {
-        let number = item
-            .get("issue_number")
-            .and_then(Value::as_str)
-            .unwrap_or("");
-        let normalized = normalize_issue_number(number);
-        if !normalized.is_empty() {
-            by_number.entry(normalized).or_default().push(item);
-        }
-    }
-    let mut local_number_counts: HashMap<String, usize> = HashMap::new();
-    for item in local_rows {
-        let number = item
-            .get("issue_number")
-            .and_then(Value::as_str)
-            .unwrap_or("");
-        if is_special_issue(number) || is_ambiguous_issue(number) {
-            continue;
-        }
-        let normalized = normalize_issue_number(number);
-        if !normalized.is_empty() {
-            *local_number_counts.entry(normalized).or_default() += 1;
-        }
+    let roster_labels = roster_labels(roster);
+    let local_labels: Vec<NormalizedIssueLabel> = local_rows
+        .iter()
+        .map(|row| {
+            normalized_issue_label(
+                row.get("issue_number")
+                    .and_then(Value::as_str)
+                    .unwrap_or(""),
+            )
+        })
+        .collect();
+    let local_eligible: Vec<usize> = local_rows
+        .iter()
+        .enumerate()
+        .filter(|(index, row)| {
+            let number = row
+                .get("issue_number")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            !is_special_issue(number) && !issue_label_unidentifiable(&local_labels[*index])
+        })
+        .map(|(index, _)| index)
+        .collect();
+    let local_eligible_counts = equivalent_label_counts(
+        &local_eligible
+            .iter()
+            .map(|&index| local_labels[index].clone())
+            .collect::<Vec<_>>(),
+    );
+    let mut local_number_counts: HashMap<usize, usize> = HashMap::new();
+    for (position, index) in local_eligible.iter().enumerate() {
+        local_number_counts.insert(*index, local_eligible_counts[position]);
     }
     let confirmed_external_ids: HashSet<String> = local_rows
         .iter()
@@ -1584,30 +1601,31 @@ fn classify_queue_bootstrap_rows(
         .collect();
     let mut consumed_ids: HashSet<String> = HashSet::new();
     let mut out = Vec::new();
-    for info in local_rows {
+    for (row_index, info) in local_rows.iter().enumerate() {
         let mut row = info.clone();
         let number = row
             .get("issue_number")
             .and_then(Value::as_str)
             .unwrap_or("");
-        let normalized = normalize_issue_number(number);
-        let matches = by_number.get(&normalized);
-        let match_count = matches.map_or(0, Vec::len);
+        let label = &local_labels[row_index];
+        let local_row_count = local_number_counts.get(&row_index).copied().unwrap_or(0);
+        let matching = matching_label_indices(label, &roster_labels);
+        let match_count = matching.len();
+        let match_row = matching.first().map(|&index| &roster[index]);
         let mapping_status = row.get("current_mapping_status").and_then(Value::as_str);
         let mapping_provider = row.get("provider").and_then(Value::as_str);
         let classification = if is_special_issue(number) {
             "excluded_special"
         } else if mapping_status == Some("confirmed") && mapping_provider != Some(provider) {
             "needs_review_conflict"
-        } else if is_ambiguous_issue(number) {
+        } else if issue_label_unidentifiable(label) {
             "needs_review_ambiguous"
         } else if mapping_status == Some("confirmed") {
             if match_count == 0 {
                 "unresolved"
             } else if match_count > 1 {
                 "needs_review_ambiguous"
-            } else if matches
-                .and_then(|v| v.first())
+            } else if match_row
                 .and_then(|r| r.get("external_id"))
                 .and_then(Value::as_str)
                 != row.get("external_id").and_then(Value::as_str)
@@ -1616,11 +1634,7 @@ fn classify_queue_bootstrap_rows(
             } else {
                 "already_confirmed"
             }
-        } else if !normalized.is_empty()
-            && local_number_counts.get(&normalized) == Some(&1)
-            && match_count == 1
-        {
-            let match_row = matches.and_then(|v| v.first());
+        } else if !issue_label_unidentifiable(label) && local_row_count == 1 && match_count == 1 {
             if let Some(match_row) = match_row {
                 if let Some(external_id) = match_row.get("external_id").and_then(Value::as_str) {
                     consumed_ids.insert(external_id.to_owned());
@@ -1647,9 +1661,7 @@ fn classify_queue_bootstrap_rows(
                 }
             }
             "safe_exact_match"
-        } else if !normalized.is_empty()
-            && (local_number_counts.get(&normalized).is_some_and(|v| *v > 1) || match_count > 1)
-        {
+        } else if !issue_label_unidentifiable(label) && (local_row_count > 1 || match_count > 1) {
             "needs_review_ambiguous"
         } else {
             "unresolved"
