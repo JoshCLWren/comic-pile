@@ -3,8 +3,13 @@
 //! Preview token verification and plan/state-digest revalidation must remain
 //! compatible with the Python preview implementation until #4842 migrates preview.
 
+mod issue_label;
 mod volume_identity;
 
+use issue_label::{
+    equivalent_label_counts, issue_label_unidentifiable, issue_labels_match,
+    matching_label_indices, normalized_issue_label,
+};
 use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
 use axum::{
     extract::{Json as AxumJson, State},
@@ -1015,24 +1020,8 @@ fn series_info_from_meta(external_id: &str, meta: &Value, external_url: Option<&
 }
 
 // Mirror Python catalog.py's stable preview classification and dedupe rules.
-fn normalize_issue_number(value: &str) -> String {
-    let stripped = value.trim().strip_suffix('.').unwrap_or(value.trim());
-    if !stripped.is_empty() && stripped.bytes().all(|b| b.is_ascii_digit()) {
-        return stripped.to_string();
-    }
-    let groups: Vec<&str> = stripped.split(',').collect();
-    if groups.len() > 1
-        && (1..=3).contains(&groups[0].len())
-        && groups[0].bytes().all(|b| b.is_ascii_digit())
-        && groups[1..]
-            .iter()
-            .all(|g| g.len() == 3 && g.bytes().all(|b| b.is_ascii_digit()))
-    {
-        return groups.join("");
-    }
-    String::new()
-}
-
+// Issue-label identity is delegated to the shared matcher via
+// `issue_label`; the old integer-only key dropped `1/2`/`Annual 1` rows.
 fn is_special_issue(issue_number: &str) -> bool {
     let stripped = issue_number.trim().to_lowercase();
     if stripped.is_empty() {
