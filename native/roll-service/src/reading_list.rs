@@ -526,7 +526,7 @@ pub async fn create_reading_list(
     // Preserve personal skipped flags from the request (shared definition entries
     // carry no skipped state).
     if let Some(intents) = &request.entry_intents {
-        let mut conn = db::checkout(&state).await?;
+        let conn = db::checkout(&state).await?;
         for (issue_id, intent) in intents {
             if intent.skipped {
                 conn.execute(
@@ -1064,11 +1064,11 @@ pub async fn update_reading_list(
         mode: Some(mode.clone()),
         entries: Some(authored_entries),
     };
-    crate::global_cbl::edit::edit_definition(&state, user.clone(), definition_id, edit).await?;
+    crate::global_cbl::edit::edit_definition(&state, user, definition_id, edit).await?;
 
     // Apply personal skipped overrides for this caller's participation.
     if let Some(intents) = &request.entry_intents {
-        let mut conn = db::checkout(&state).await?;
+        let conn = db::checkout(&state).await?;
         for (issue_id, intent) in intents {
             conn.execute(
                 "UPDATE custom_cbl_entries SET skipped = $1 WHERE list_id = $2 AND issue_id = $3",
