@@ -2409,6 +2409,11 @@ pub struct CblAdoptionCommitResponseWire {
     /// Committed overlap decisions, restored on reopen.
     #[serde(default)]
     pub overlap_decisions: Option<JsonValue>,
+    /// Prior authoritative Reading List IDs retired as history by this commit.
+    /// Their `reading_plan_sources` rows keep the raw source path but no longer
+    /// carry a live list FK, so the target Plan resolves exactly one authority.
+    #[serde(default)]
+    pub retired_custom_cbl_list_ids: Vec<i32>,
 }
 
 fn adoption_conflict(code: &str, message: &str) -> (StatusCode, Json<JsonValue>) {
