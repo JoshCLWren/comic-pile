@@ -965,7 +965,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
       <p className="sr-only" aria-live="polite">{reorderAnnouncement}</p>
       <p className="text-[11px] text-[var(--theme-text-dim)]">Read states: marked read = read without rating; read &amp; rated = read with rating; still unread = not read.</p>
       {hasHiddenIssues && (
-        <p className="text-xs text-[var(--theme-text-dim)] italic">Showing {visibleIssues.length} of {issues.length} issues around your current position</p>
+        <p className="text-xs text-[var(--theme-text-dim)]">Showing {visibleIssues.length} of {issues.length} issues around your current position</p>
       )}
       {issues.length === 0 && (
         <p className="text-xs text-[var(--theme-text-dim)]">No issues yet. Add the first range below.</p>
@@ -982,7 +982,14 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                 data-issue-number={issue.issue_number}
                 className="surface-panel flex flex-wrap items-center gap-2 px-2 min-h-[44px]"
               >
-                  <IssueStatusIndicators issue={issue} dependencies={dependencies} />
+                <span className="text-xs font-bold text-[var(--theme-text-primary)]">
+                  #{issue.issue_number}
+                </span>
+                <IssueReadStatusIndicator
+                  status={issue.status}
+                  showText
+                  className="text-xs text-[var(--theme-text-muted)]"
+                />
                 <CompactIssueCardTrigger
                   issueId={issue.id}
                   card={cardsByIssue.get(issue.id)}
@@ -1035,8 +1042,6 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
     const isDragged = draggedIssueId === issue.id
     const canMoveUp = fullIndex > 0
     const canMoveDown = fullIndex < displayIssues.length - 1
-    const hasDeps = dependencies[issue.id] !== undefined
-    const tooltipContent = getDependencyTooltip(dependencies[issue.id])
 
           return (
             <div
@@ -1063,14 +1068,15 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                    onClick={() => handleToggle(issue)}
                    disabled={isBusy}
                    className={[
-                     'min-h-[36px] md:min-h-[44px] min-w-[36px] md:min-w-[44px] flex items-center justify-center px-2 py-0.5 text-xs font-bold transition-all',
+                     'min-h-[36px] md:min-h-[44px] min-w-[36px] md:min-w-[44px] flex items-center justify-center gap-1 px-2 py-0.5 text-xs font-bold transition-all',
                      isBusy ? '' : 'hover:opacity-80 cursor-grab active:cursor-grabbing',
                    ].join(' ')}
                     title={`#${issue.issue_number}: ${issue.status}. Reorder with the arrow buttons or by dragging.`}
-                   aria-label={`Toggle issue #${issue.issue_number}`}
+                   aria-label={`Toggle issue #${issue.issue_number} (${issue.status === 'read' ? 'Read' : 'Unread'})`}
                    data-testid={`issue-toggle-${issue.id}`}
                  >
-                   #{issue.issue_number} {issue.status === 'read' ? 'Read' : 'Unread'}
+                   #{issue.issue_number}
+                   <IssueReadStatusIndicator status={issue.status} />
                  </button>
                  <CompactIssueCardTrigger
                    issueId={issue.id}
