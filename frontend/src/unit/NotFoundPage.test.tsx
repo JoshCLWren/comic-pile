@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
@@ -27,5 +29,10 @@ describe('NotFoundPage (issue #3242)', () => {
     expect(document.querySelector('[data-app-shell-ready]')?.textContent).toContain(
       'Page not found',
     )
+  })
+
+  it('does not pass a page eyebrow to the shared page frame', () => {
+    const source = readFileSync(resolve(__dirname, '../pages/NotFoundPage.tsx'), 'utf-8')
+    expect(source).not.toMatch(/eyebrow/)
   })
 })
