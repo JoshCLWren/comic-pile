@@ -132,7 +132,7 @@ pub async fn get_global_cbl_definition_reconciliation(
         }
     }
 
-    let rows = pool.run_query(&base_sql, &*query_parts).await.map_err(|error| {
+    let rows = pool.query(&base_sql, &*query_parts).await.map_err(|error| {
         tracing::error!(
             error_kind = crate::error_kind(&error),
             "global CBL definition reconciliation failed"
