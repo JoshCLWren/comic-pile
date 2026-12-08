@@ -516,7 +516,7 @@ export default function ThreadDetailView() {
       <div className="space-y-6 md:space-y-8 pb-20">
         <header className="px-2">
           <h1 className="text-2xl md:text-4xl font-black tracking-tighter mb-1 text-[var(--theme-text-primary)]">
-            Thread details
+            Thread Details
           </h1>
           <p className="text-base font-semibold text-[var(--theme-text-dim)]">
             View thread information
@@ -651,7 +651,7 @@ export default function ThreadDetailView() {
                   <>
                     {circular.length > 0 && (
                       <div className="space-y-1">
-                        <h3 className="text-base font-bold text-[var(--theme-warning)]">Circular dependencies</h3>
+                        <h3 className="text-base font-bold text-[var(--theme-warning)]">Circular Dependencies</h3>
                         <p className="text-xs text-[var(--theme-text-muted)]">
                           These recorded prerequisite relationships form a cycle. Current reading
                           eligibility is explained above; recorded associations alone are not
@@ -760,7 +760,7 @@ export default function ThreadDetailView() {
         {isMigrated && (
           <div className="surface-panel p-3 md:p-4 space-y-3">
             <div className="flex justify-between items-center gap-2">
-              <span className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
+              <span className="text-xs font-semibold text-[var(--theme-text-dim)]">
                 Issues ({issuesTotal > 0 ? issuesTotal : (thread.total_issues ?? issues.length)})
               </span>
               <div className="flex items-center gap-3">
@@ -768,14 +768,14 @@ export default function ThreadDetailView() {
                   type="button"
                   onClick={handleToggleBulkSelect}
                   aria-pressed={bulkSelectMode}
-                  className="text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)]"
+                  className="text-xs font-semibold text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)]"
                 >
                   {bulkSelectMode ? 'Done' : 'Select'}
                 </button>
                 <button
                   type="button"
                   onClick={handleToggleIssues}
-                  className="text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)]"
+                  className="text-xs font-semibold text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)]"
                 >
                   {issuesExpanded ? 'Collapse' : 'Expand'}
                 </button>
@@ -816,7 +816,7 @@ export default function ThreadDetailView() {
                       onClick={() => {
                         void issuesQuery.refetch()
                       }}
-                      className="text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)]"
+                      className="text-xs font-semibold text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)]"
                     >
                       Retry
                     </button>
@@ -886,11 +886,11 @@ export default function ThreadDetailView() {
                                 }
                                 aria-label={`Edit tags for issue #${issue.issue_number}`}
                                 title={`Edit tags for issue #${issue.issue_number}`}
-                                className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)] hover:text-[var(--theme-comic-accent)]"
+                                className="text-xs font-semibold text-[var(--theme-text-dim)] hover:text-[var(--theme-comic-accent)]"
                               >
                                 Tags
                               </button>
-                              <span className="text-xs font-black uppercase tracking-widest">
+                              <span className="text-xs font-semibold">
                                 {issue.status === 'read' ? (
                                   <span className="text-[var(--theme-success)]">Read</span>
                                 ) : (
@@ -924,7 +924,7 @@ export default function ThreadDetailView() {
                   <button
                     type="button"
                     onClick={handleLoadMore}
-                    className="w-full py-2 rounded-lg border border-[var(--theme-border)] text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)] hover:border-[var(--theme-border)]"
+                    className="w-full py-2 rounded-lg border border-[var(--theme-border)] text-xs font-semibold text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)] hover:border-[var(--theme-border)]"
                   >
                     Load more
                   </button>
@@ -940,8 +940,8 @@ export default function ThreadDetailView() {
 
         {!isMigrated && (
           <div className="surface-panel p-3 md:p-4 space-y-2">
-            <span className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
-              Issues Remaining
+            <span className="text-xs font-semibold text-[var(--theme-text-dim)]">
+              Issues remaining
             </span>
             <p className="text-sm text-[var(--theme-text-primary)]">{thread.issues_remaining} issues</p>
           </div>
