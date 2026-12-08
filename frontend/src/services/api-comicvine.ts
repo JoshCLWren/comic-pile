@@ -1,4 +1,5 @@
 import type { components } from '../generated/openapi'
+import { isNumber } from '../utils/runtimeChecks'
 import api from './api'
 
 /**
@@ -77,8 +78,8 @@ export interface ComicVineImportIssuePayload {
 export function normalizeComicVineVolumeId(
   value: string | number | null | undefined,
 ): number | null {
-  if (value == null) return null
-  if (typeof value === 'number') {
+  if (value === null || value === undefined) return null
+  if (isNumber(value)) {
     return Number.isFinite(value) && value > 0 ? Math.trunc(value) : null
   }
   const trimmed = value.trim()
