@@ -387,7 +387,7 @@ test.describe('CBL replacement review', () => {
     await expect(review).toBeVisible()
     await expect(review.getByTestId(`before-${firstIssueId}`)).toContainText(`${firstIssueId}`)
     await expect(review.getByTestId(`after-${removedIssueId}`)).toContainText(`${removedIssueId}`)
-    await expect(review.getByTestId(`manual-${manualIssueId}`)).toBeVisible()
+    await expect(review.getByTestId(`after-${manualIssueId}`)).toBeVisible()
     await expect(review.getByTestId(`saved-${firstIssueId}`)).toBeVisible()
     await expect(review.getByTestId('cbl-replace-graph-impact')).toContainText('Waits-on links')
 
