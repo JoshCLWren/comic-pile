@@ -1478,6 +1478,44 @@ async fn singly_linked_plan_recovery_keeps_single_linked_list() {
 
 #[tokio::test]
 async fn singly_linked_plan_recovery_deduplicates_provenance_rows() {
+    let Some((state, _db)) = database().await else {
+        return;
+    };
+    let (token, csrf, owner) = register(&state, "dedup-linked-plan").await;
+    let auth = (token.as_str(), csrf.as_str());
+    let conn = state.pool.get().await.unwrap();
+
+    let (_superman, su) = seed_thread(&state, owner, "Superman", 1, &["1"]).await;
+    let list_a = seed_list(&state, owner, "Dedup List", "strict", &[su["1"]]).await;
+
+    let plan: i32 = conn
+        .query_one(
+            "INSERT INTO continuity_plans
+               (user_id,name,ordering_mode,nodes_json,lanes_json,created_at,updated_at)
+             VALUES ($1,'Dedup Linked Plan','strict_sequential','[]'::json,'[]'::json,NOW(),NOW())
+             RETURNING id",
+            &[&owner],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "INSERT INTO reading_plan_sources
+           (plan_id,raw_source_path,custom_cbl_list_id,recorded_at)
+         VALUES ($1,'custom-cbl:a',$2,NOW()),($1,'custom-cbl:b',$2,NOW())",
+        &[&plan, &list_a],
+    )
+    .await
+    .unwrap();
+
+    let endpoint = format!("/api/v2/continuity-plans/{plan}/recovery");
+    let (status, preview) = send(&state, auth, "GET", &endpoint, None).await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(preview["status"], "linked");
+    assert_eq!(preview["linked_list_id"], json!(list_a));
+    let linked_lists = preview["linked_lists"].as_array().unwrap();
+    assert_eq!(linked_lists.len(), 1, "{preview}");
+}
 
 #[tokio::test]
 async fn orphaned_plan_recovery_keeps_empty_linked_lists() {
