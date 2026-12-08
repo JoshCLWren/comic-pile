@@ -119,8 +119,16 @@ export default function ReadingListEntryCard({
                             <path strokeLinecap="round" strokeLinejoin="round" d="M4 3.5v13M4 4.5h8.5l-1 3 3 1-1 3H4" />
                           </svg>
                         </button>
-                        <button type="button" aria-label={`Move ${label} earlier`} onClick={() => onMoveEarlier()} disabled={index === 0 || disabled} className="min-h-11 min-w-11 rounded-lg border border-[var(--theme-border)] text-lg text-[var(--theme-text-muted)] disabled:opacity-30">↑</button>
-                        <button type="button" aria-label={`Move ${label} later`} onClick={() => onMoveLater()} disabled={index === entryCount - 1 || disabled} className="min-h-11 min-w-11 rounded-lg border border-[var(--theme-border)] text-lg text-[var(--theme-text-muted)] disabled:opacity-30">↓</button>
+                        <button type="button" aria-label={`Move ${label} earlier`} onClick={() => onMoveEarlier()} disabled={index === 0 || disabled} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-[var(--theme-border)] text-[var(--theme-text-muted)] disabled:opacity-30">
+                          <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M10 15V5m0 0-4 4m4-4 4 4" />
+                          </svg>
+                        </button>
+                        <button type="button" aria-label={`Move ${label} later`} onClick={() => onMoveLater()} disabled={index === entryCount - 1 || disabled} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-[var(--theme-border)] text-[var(--theme-text-muted)] disabled:opacity-30">
+                          <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M10 5v10m0 0-4-4m4 4 4-4" />
+                          </svg>
+                        </button>
                         <button type="button" aria-label={`Remove ${label}`} onClick={() => onRemove()} disabled={disabled} className="min-h-11 rounded-lg border border-[var(--theme-danger)] px-3 text-xs font-bold text-[var(--theme-danger)] disabled:opacity-50">Remove</button>
                         <button
                           type="button"

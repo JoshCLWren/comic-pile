@@ -517,7 +517,9 @@ export default function DependencyFlowchart({
             className="w-8 h-8 flex items-center justify-center rounded-lg bg-[var(--theme-bg-page)] border border-[var(--theme-border)] text-[var(--theme-text-primary)] text-sm font-bold cursor-pointer transition-all duration-150 disabled:opacity-40"
             aria-label="Previous page"
           >
-            ←
+            <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12.5 5 7.5 10l5 5" />
+            </svg>
           </button>
           <span
             className="text-[var(--theme-text-muted)] text-xs font-bold"
@@ -531,7 +533,9 @@ export default function DependencyFlowchart({
             className="w-8 h-8 flex items-center justify-center rounded-lg bg-[var(--theme-bg-page)] border border-[var(--theme-border)] text-[var(--theme-text-primary)] text-sm font-bold cursor-pointer transition-all duration-150 disabled:opacity-40"
             aria-label="Next page"
           >
-            →
+            <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">
+              <path strokeLinecap="round" strokeLinejoin="round" d="m7.5 5 5 5-5 5" />
+            </svg>
           </button>
         </div>
       )}
