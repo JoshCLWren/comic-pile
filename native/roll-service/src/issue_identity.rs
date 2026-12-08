@@ -3294,7 +3294,7 @@ async fn do_cbl_adoption_commit(
             }
         })?
         .into_iter()
-        .map(|row| row.get::<_, Option<i32>>(0).expect("filtered IS NOT NULL"))
+        .map(|row| row.get::<_, Option<i32>>(0).unwrap_or_default())
         .collect();
     tx.run_execute(
         "UPDATE reading_plan_sources
