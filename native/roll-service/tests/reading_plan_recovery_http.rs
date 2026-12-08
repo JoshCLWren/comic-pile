@@ -39,7 +39,13 @@ async fn setup() -> Ctx {
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
     let username = format!("rp6394-{n}-{}", std::process::id());
     let (token, csrf, user_id) = register_user(&state, &username).await;
-    Ctx { state, token, csrf, user_id, _guard: guard }
+    Ctx {
+        state,
+        token,
+        csrf,
+        user_id,
+        _guard: guard,
+    }
 }
 
 async fn register_user(state: &Arc<AppState>, username: &str) -> (String, String, i32) {
@@ -95,7 +101,10 @@ async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Val
     let response = router(state.clone()).oneshot(request).await.unwrap();
     let status = response.status();
     let bytes = to_bytes(response.into_body(), 256 * 1024).await.unwrap();
-    (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
 }
 
 fn authed(method: &str, uri: &str, token: &str, csrf: &str, body: Option<Value>) -> Request<Body> {
@@ -169,7 +178,13 @@ async fn adoption_replaces_prior_authority_and_relink_resolves_ambiguity() {
     assert_eq!(linked.len(), 1, "one authority expected: {linked:?}");
     assert_ne!(linked[0], 639410);
 
-    let (s, preview) = get(&ctx.state, &ctx.token, &ctx.csrf, "/api/v2/continuity-plans/639422/recovery").await;
+    let (s, preview) = get(
+        &ctx.state,
+        &ctx.token,
+        &ctx.csrf,
+        "/api/v2/continuity-plans/639422/recovery",
+    )
+    .await;
     assert_eq!(s, StatusCode::OK, "{preview}");
     assert_eq!(preview["status"], "ambiguous");
     let plan_updated_at = preview["plan_updated_at"].as_str().unwrap().to_string();
@@ -184,7 +199,13 @@ async fn adoption_replaces_prior_authority_and_relink_resolves_ambiguity() {
         .to_string();
     let (s, b) = post_json(&ctx.state, &ctx.token, &ctx.csrf, "/api/v2/continuity-plans/639422/recovery", json!({"list_id":639420,"expected_plan_updated_at":plan_updated_at,"expected_list_updated_at":list_updated_at,"confirm":true})).await;
     assert_eq!(s, StatusCode::OK, "{s} {b}");
-    let (s, after) = get(&ctx.state, &ctx.token, &ctx.csrf, "/api/v2/continuity-plans/639422/recovery").await;
+    let (s, after) = get(
+        &ctx.state,
+        &ctx.token,
+        &ctx.csrf,
+        "/api/v2/continuity-plans/639422/recovery",
+    )
+    .await;
     assert_eq!(s, StatusCode::OK, "{after}");
     assert_eq!(after["status"], "linked");
     assert_eq!(after["linked_list_id"], 639420);
