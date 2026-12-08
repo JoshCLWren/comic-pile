@@ -4074,8 +4074,8 @@ async fn adoption_commit_supersedes_previous_authority_issue_6424() {
     );
     assert_eq!(
         retry_body["retired_source_list_ids"],
-        json!([]),
-        "retry must not retire anything again: {retry_body}"
+        json!([list_a_id]),
+        "retry replays the same retired IDs: {retry_body}"
     );
     let source_count: i64 = conn
         .query_one(
