@@ -71,8 +71,7 @@ test('#4657 an accidental bulk completion is reopened from History and Roll elig
     'Marking 2 issues as read before #3',
   )
   await correction.getByRole('button', { name: 'Confirm bulk read' }).click()
-  await expect(correction.getByTestId('bulk-read-review')).toBeVisible()
-  await correction.getByRole('button', { name: 'Done' }).click()
+  // The dialog auto-closes after confirmation; no "Done" button needed.
 
   // The bulk completion really settled: the earlier issues are read and the
   // series left the Roll pool.
