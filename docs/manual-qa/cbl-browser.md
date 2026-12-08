@@ -53,3 +53,11 @@
 **Test:** Preview it and try Add.
 
 **Expected:** Add is disabled with a reason, the reading-graph panel shows the loop and series graph, and a hint explains how to break it (exclude a series in the loop under Customize). Source: #5379, fixed by #5438.
+
+## MQA-CBL-008: Source-only Add explains an existing-series conflict
+
+**Setup:** One source-only occurrence whose ComicVine volume is confirmed on an existing thread with the same issue number, and another whose series exists only as an equivalent (possibly `CBL:`-prefixed) thread title. Include a same-named volume with a different declared launch year as a control.
+
+**Test:** Use Add to ComicPile for both existing-series cases, then follow the offered Open action. Repeat for the different-year control and inspect the queue after each attempt.
+
+**Expected:** Neither existing-series attempt creates a thread or shows a success toast. The dialog names the actual existing thread and, when occupied, its issue number; Open navigates to that owned thread and deep-links the existing issue when known. An existing series without that issue still offers the thread so the reader can map into it. The different-year control remains importable. Source: #6491.
