@@ -1,7 +1,9 @@
 //! Request/response DTOs and OpenAPI documentation for global CBL definitions.
 //!
 //! All types are shared between the mounted handlers and the generated v2
-//! contract, so the wire shape stays in one place.
+//! contract, so the wire shape stays in one place. Each documentation function
+//! is empty by design: `#[utoipa::path]` carries the operation declaration and
+//! openapi.rs registers these functions in the canonical contract.
 
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -132,151 +134,90 @@ pub struct EditGlobalCblDefinitionResponse {
     pub revision: String,
 }
 
-/// OpenAPI documentation for `GET /api/v2/global-cbl-definitions`.
-pub fn list_global_cbl_definitions_documentation() -> utoipa::path::Item {
-    use utoipa::openapi::path::{Item, PathItem};
-    let mut item = Item::default();
-    item.get = Some(
-        utoipo_get()
-            .responses(vec![(
-                "200".to_string(),
-                utoipa::openapi::ResponseBuilder::new()
-                    .description("List of shared CBL definitions visible to the reader")
-                    .build(),
-            )])
-            .build(),
-    );
-    item
-}
-
-/// OpenAPI documentation for `GET /api/v2/global-cbl-definitions/{definition_id}`.
-pub fn get_global_cbl_definition_documentation() -> utoipa::path::Item {
-    use utoipa::openapi::path::{Item, PathItem};
-    let mut item = Item::default();
-    item.get = Some(
-        utoipo_get()
-            .responses(vec![(
-                "200".to_string(),
-                utoipa::openapi::ResponseBuilder::new()
-                    .description("Full detail of one shared CBL definition")
-                    .build(),
-            )])
-            .build(),
-    );
-    item
-}
-
-/// OpenAPI documentation for `POST /api/v2/global-cbl-definitions/{definition_id}/adoptions`.
-pub fn adopt_global_cbl_definition_documentation() -> utoipa::path::Item {
-    use utoipa::openapi::path::{Item, PathItem};
-    let mut item = Item::default();
-    item.post = Some(
-        utoipa::openapi::path::OperationBuilder::new()
-            .operation_id("adopt_global_cbl_definition")
-            .request_body(
-                utoipa::openapi::RequestBodyBuilder::new()
-                    .content(
-                        "application/json",
-                        utoipa::openapi::ContentBuilder::new()
-                            .schema(
-                                serde_json::to_value(&AdoptGlobalCblDefinitionRequest::schema())
-                                    .expect("adopt request schema"),
-                            )
-                            .build(),
-                    )
-                    .build(),
-            )
-            .responses(vec![(
-                "201".to_string(),
-                utoipa::openapi::ResponseBuilder::new()
-                    .description("Definition adopted and participation projected")
-                    .build(),
-            )])
-            .build(),
-    );
-    item
-}
-
-/// OpenAPI documentation for `DELETE /api/v2/global-cbl-definitions/{definition_id}/adoptions`.
-pub fn remove_global_cbl_adoption_documentation() -> utoipa::path::Item {
-    use utoipa::openapi::path::{Item, PathItem};
-    let mut item = Item::default();
-    item.delete = Some(
-        utoipa::openapi::path::OperationBuilder::new()
-            .operation_id("remove_global_cbl_adoption")
-            .responses(vec![(
-                "200".to_string(),
-                utoipa::openapi::ResponseBuilder::new()
-                    .description("Reader's own adoption removed")
-                    .build(),
-            )])
-            .build(),
-    );
-    item
-}
-
-/// OpenAPI documentation for `PATCH /api/v2/global-cbl-definitions/{definition_id}`.
-pub fn edit_global_cbl_definition_documentation() -> utoipa::path::Item {
-    use utoipa::openapi::path::{Item, PathItem};
-    let mut item = Item::default();
-    item.patch = Some(
-        utoipa::openapi::path::OperationBuilder::new()
-            .operation_id("edit_global_cbl_definition")
-            .request_body(
-                utoipa::openapi::RequestBodyBuilder::new()
-                    .content(
-                        "application/json",
-                        utoipa::openapi::ContentBuilder::new()
-                            .schema(
-                                serde_json::to_value(&EditGlobalCblDefinitionRequest::schema())
-                                    .expect("edit request schema"),
-                            )
-                            .build(),
-                    )
-                    .build(),
-            )
-            .responses(vec![
-                (
-                    "200".to_string(),
-                    utoipa::openapi::ResponseBuilder::new()
-                        .description("Authored fields propagated; personal state preserved")
-                        .build(),
-                ),
-                (
-                    "403".to_string(),
-                    utoipa::openapi::ResponseBuilder::new()
-                        .description("Only the definition author may edit")
-                        .build(),
-                ),
-                (
-                    "409".to_string(),
-                    utoipa::openapi::ResponseBuilder::new()
-                        .description("Stale expected revision")
-                        .build(),
-                ),
-            ])
-            .build(),
-    );
-    item
-}
-
-fn utoipo_get() -> utoipa::openapi::path::OperationBuilder {
-    utoipa::openapi::path::OperationBuilder::new()
-        .tags(vec!["global-cbl".to_string()])
-
-}
-
-// Re-export schemas as components via the openapi aggregate instead.
-// These functions exist to give each operation a stable operationId and to
-// anchor the path declarations in openapi.rs. The real schemas are derived
-// from the typed request/response structs registered in `canonical_openapi`.
-
+/// `GET /api/v2/global-cbl-definitions`
+#[utoipa::path(
+    get,
+    path = "/api/v2/global-cbl-definitions",
+    tag = "global-cbl",
+    responses(
+        (status = 200, description = "Shared CBL definitions visible to the reader, each annotated with the caller's adoption status", body = Vec<GlobalCblDefinitionListItem>),
+        (status = 401, description = "Not authenticated"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 #[allow(dead_code)]
-fn _unused() {
-    let _ = (list_global_cbl_definitions_documentation, get_global_cbl_definition_documentation);
-    let _ = (
-        adopt_global_cbl_definition_documentation,
-        remove_global_cbl_adoption_documentation,
-        edit_global_cbl_definition_documentation,
-    );
-}
+pub fn list_global_cbl_definitions_documentation() {}
+
+/// `GET /api/v2/global-cbl-definitions/{definition_id}`
+#[utoipa::path(
+    get,
+    path = "/api/v2/global-cbl-definitions/{definition_id}",
+    tag = "global-cbl",
+    params(("definition_id" = i32, Path, description = "Shared CBL definition identifier")),
+    responses(
+        (status = 200, description = "Full detail of one shared CBL definition", body = GlobalCblDefinitionDetail),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Definition not found"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn get_global_cbl_definition_documentation() {}
+
+/// `POST /api/v2/global-cbl-definitions/{definition_id}/adoptions`
+#[utoipa::path(
+    post,
+    path = "/api/v2/global-cbl-definitions/{definition_id}/adoptions",
+    tag = "global-cbl",
+    params(("definition_id" = i32, Path, description = "Shared CBL definition identifier")),
+    request_body = AdoptGlobalCblDefinitionRequest,
+    responses(
+        (status = 201, description = "Definition adopted and participation projected", body = AdoptGlobalCblDefinitionResponse),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Definition not found"),
+        (status = 409, description = "Reader already adopted this definition"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn adopt_global_cbl_definition_documentation() {}
+
+/// `DELETE /api/v2/global-cbl-definitions/{definition_id}/adoptions`
+#[utoipa::path(
+    delete,
+    path = "/api/v2/global-cbl-definitions/{definition_id}/adoptions",
+    tag = "global-cbl",
+    params(("definition_id" = i32, Path, description = "Shared CBL definition identifier")),
+    responses(
+        (status = 200, description = "Reader's own adoption removed", body = RemoveGlobalCblAdoptionResponse),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Definition or adoption not found"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn remove_global_cbl_adoption_documentation() {}
+
+/// `PATCH /api/v2/global-cbl-definitions/{definition_id}`
+#[utoipa::path(
+    patch,
+    path = "/api/v2/global-cbl-definitions/{definition_id}",
+    tag = "global-cbl",
+    params(("definition_id" = i32, Path, description = "Shared CBL definition identifier")),
+    request_body = EditGlobalCblDefinitionRequest,
+    responses(
+        (status = 200, description = "Authored fields propagated; every adopter's personal skipped and overlap state preserved", body = EditGlobalCblDefinitionResponse),
+        (status = 401, description = "Not authenticated"),
+        (status = 403, description = "Only the definition author may edit"),
+        (status = 404, description = "Definition not found"),
+        (status = 409, description = "Stale expected revision"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn edit_global_cbl_definition_documentation() {}
