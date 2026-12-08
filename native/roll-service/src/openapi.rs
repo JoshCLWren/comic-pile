@@ -433,7 +433,7 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::bug_reports_create::bug_reports_v2_openapi())
         .merge_from(crate::thread_eligibility::ThreadEligibilityV2Api::openapi())
         // #6288: shared global CBL definition discovery, adoption, and edits.
-        .merge_from(crate::global_cbl::api::GlobalCblDefinitionsApi::openapi())
+        .merge_from(crate::global_cbl::api_docs::GlobalCblDefinitionsApi::openapi())
 }
 
 #[cfg(test)]

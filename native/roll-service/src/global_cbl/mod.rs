@@ -23,6 +23,9 @@
 //! authored projection of each participation list and preserves those
 //! personal fields by issue identity.
 
+pub mod adoption;
 pub mod api;
+pub mod api_docs;
 pub mod domain;
+pub mod edit;
 pub mod participation;

@@ -320,7 +320,10 @@ async fn discovery_lists_and_reads_definitions_with_revision_and_adoption_state(
     assert_eq!(entries[1]["gate"], "after_previous");
     assert_eq!(detail["unresolved_references"].as_array().unwrap().len(), 1);
     assert_eq!(detail["unresolved_references"][0]["issue_number"], "4");
-    assert_eq!(detail["my_unresolved_references"].as_array().unwrap().len(), 0);
+    assert_eq!(
+        detail["my_unresolved_references"].as_array().unwrap().len(),
+        0
+    );
     assert!(detail["authored_fields"]
         .as_array()
         .unwrap()
@@ -396,7 +399,8 @@ async fn unauthorized_and_stale_edits_fail_without_mutating_the_definition() {
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
     assert!(
-        body.to_string().contains("global_cbl_definition_revision_conflict"),
+        body.to_string()
+            .contains("global_cbl_definition_revision_conflict"),
         "conflict must name the fencing code: {body}"
     );
 
@@ -494,7 +498,10 @@ async fn successful_edit_propagates_authored_fields_and_preserves_personal_state
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{edited}");
-    assert_eq!(edited["propagated_adoption_count"], 2, "authority + reader B");
+    assert_eq!(
+        edited["propagated_adoption_count"], 2,
+        "authority + reader B"
+    );
     assert_eq!(edited["definition"]["name"], "Shared Source Event II");
     assert_ne!(
         edited["definition"]["revision"].as_str().unwrap(),
