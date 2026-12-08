@@ -227,17 +227,47 @@ describe('getApiErrorDetail structured detail fallbacks (#5951)', () => {
 })
 
 describe('getApiErrorDetailValue', () => {
-  it('returns the raw structured detail for Axios errors', () => {
-    const detail = { code: 'duplicate_physical_issue', existing_issue_id: 99 }
+  it('decodes the structured detail fields of Axios errors', () => {
     const error = {
       isAxiosError: true,
-      response: { status: 409, data: { detail } },
+      response: {
+        status: 409,
+        data: { detail: { code: 'duplicate_physical_issue', existing_issue_id: 99 } },
+      },
       message: 'Request failed with status code 409',
     }
-    expect(getApiErrorDetailValue(error)).toEqual(detail)
+    expect(getApiErrorDetailValue(error)).toEqual({
+      code: 'duplicate_physical_issue',
+      message: null,
+      threadTitle: null,
+      issueNumber: null,
+    })
   })
 
-  it('returns the raw detail from a plain response object', () => {
+  it('decodes the conflict fields the add dialog renders', () => {
+    expect(
+      getApiErrorDetailValue({
+        response: {
+          status: 409,
+          data: {
+            detail: {
+              code: 'issue_number_conflict',
+              thread_title: 'X-Men / Dr. Doom \'98 (1998)',
+              issue_number: '1',
+              message: 'Issue #1 already exists',
+            },
+          },
+        },
+      }),
+    ).toEqual({
+      code: 'issue_number_conflict',
+      message: 'Issue #1 already exists',
+      threadTitle: "X-Men / Dr. Doom '98 (1998)",
+      issueNumber: '1',
+    })
+  })
+
+  it('returns a string detail unchanged', () => {
     expect(
       getApiErrorDetailValue({ response: { status: 422, data: { detail: 'Invalid title' } } }),
     ).toBe('Invalid title')

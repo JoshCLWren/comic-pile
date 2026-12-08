@@ -15,6 +15,7 @@ pub mod comicvine_limits;
 pub mod comicvine_matching;
 pub mod comicvine_provider;
 pub mod comicvine_resolution;
+pub mod comicvine_import;
 pub mod comicvine_v2;
 pub mod config;
 pub mod continuity_plans;
