@@ -3941,7 +3941,7 @@ async fn adoption_commit_supersedes_previous_authority_issue_6424() {
     let (state, token, csrf, _guard) = setup().await;
     let (status, me) = get(&state, &token, "/api/v2/auth/me").await;
     assert_eq!(status, StatusCode::OK, "{me}");
-    let user_id = me["id"].as_i64().unwrap() as i32;
+    let _user_id = me["id"].as_i64().unwrap() as i32;
     let conn = state.pool.get().await.unwrap();
 
     // First adoption: list 1 into a new plan. This creates the canonical list
@@ -3996,7 +3996,7 @@ async fn adoption_commit_supersedes_previous_authority_issue_6424() {
         &token,
         &csrf,
         &format!("/api/v2/reading-lists/2/reading-plans/{plan_id}/adoption-commits"),
-        body_b,
+        body_b.clone(),
     )
     .await;
     assert_eq!(status_b, StatusCode::OK, "{status_b} {first_b}");
@@ -4065,7 +4065,7 @@ async fn adoption_commit_supersedes_previous_authority_issue_6424() {
         &token,
         &csrf,
         &format!("/api/v2/reading-lists/2/reading-plans/{plan_id}/adoption-commits"),
-        body_b,
+        body_b.clone(),
     )
     .await;
     assert!(
@@ -4110,7 +4110,7 @@ async fn adoption_commit_supersedes_previous_authority_issue_6424() {
         &token2,
         &csrf2,
         &format!("/api/v2/reading-lists/2/reading-plans/{plan_id}/adoption-commits"),
-        body_b,
+        body_b.clone(),
     )
     .await;
     assert!(
