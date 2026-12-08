@@ -30,6 +30,7 @@ use crate::{
     comicvine_resolution::SeriesImportStatusResponse,
     db,
     thread_issues::natural_issue_order,
+    comicvine_import::normalize_volume_identity,
     ApiError, AppState,
 };
 use axum::{
@@ -1103,7 +1104,7 @@ async fn upsert_issue_identity(
 /// the caller has locked: a different confirmed ComicVine identity on the
 /// same issue is the Python 400; otherwise the mapping is created or
 /// re-confirmed (`confidence 1.0`, no rejection reason).
-async fn link_with_source(
+pub(crate) async fn link_with_source(
     tx: &Transaction<'_>,
     issue_id: i32,
     comicvine_issue_id: i32,
@@ -1832,94 +1833,28 @@ pub async fn import_issue(
         .filter(|number| !number.is_empty())
         .unwrap_or("1")
         .to_owned();
-    let reused_thread = if let Some(volume) = volume_identity.as_deref() {
-        let prefixed = format!("4050-{volume}");
-        tx.query_opt(
-            "SELECT t.id, t.title, t.status, t.queue_position \
-             FROM thread_external_series_mappings m \
-             JOIN threads t ON t.id = m.thread_id \
-             JOIN external_identities e ON e.id = m.external_identity_id \
-             WHERE t.user_id = $1 AND m.status = 'confirmed' \
-               AND e.entity_type = 'series' AND e.provider = 'comicvine' \
-               AND e.external_id IN ($2, $3) \
-             ORDER BY m.id LIMIT 1 FOR UPDATE OF t",
-            &[&user.id(), &volume, &prefixed],
-        )
-        .await
-        .map_err(db::query_error)?
-    } else {
-        None
+    let reused_thread = match volume_identity.as_deref() {
+        Some(volume) => {
+            crate::comicvine_import::find_series_thread_for_update(&tx, user.id(), volume).await?
+        }
+        None => None,
     };
 
     let (thread_id, issue_id, external_identity_id, expected) = if let Some(row) = reused_thread {
-        let thread_id: i32 = row.get(0);
-        let thread_title: String = row.get(1);
-        let status: String = row.get(2);
-        let queue_position: i32 = row.get(3);
-        if let Some(existing) = tx
-            .query_opt(
-                "SELECT id FROM issues WHERE thread_id = $1 AND issue_number = $2 \
-                 ORDER BY id LIMIT 1",
-                &[&thread_id, &issue_number],
-            )
-            .await
-            .map_err(db::query_error)?
-        {
-            let existing_issue_id: i32 = existing.get(0);
-            let message = format!("Issue #{issue_number} already exists in \"{thread_title}\"");
-            return Err(ApiError::StructuredDetail {
-                status: StatusCode::CONFLICT,
-                message: message.clone(),
-                detail: serde_json::json!({
-                    "code": "issue_number_conflict",
-                    "thread_id": thread_id,
-                    "thread_title": thread_title,
-                    "issue_number": issue_number,
-                    "existing_issue_id": existing_issue_id,
-                    "message": message,
-                }),
-            });
-        }
-        let issue_id = insert_issue_into_thread(&tx, thread_id, &issue_number).await?;
-        // Hydration for the exact imported issue runs after the commit below.
-        let (external_identity_id, expected) =
-            link_with_source(&tx, issue_id, request.comicvine_issue_id, "user_confirmed").await?;
-        let tracking = crate::thread_issues::apply_tracking_state(&tx, thread_id).await?;
-        if tracking.next_unread.is_some() {
-            if status == "completed" {
-                // Reopen at the queue front, like the shared issue-create path.
-                tx.execute(
-                    "UPDATE threads SET queue_position = queue_position + 1 \
-                     WHERE user_id = $1 AND status = 'active'",
-                    &[&user.id()],
-                )
-                .await
-                .map_err(db::query_error)?;
-                tx.execute(
-                    "UPDATE threads SET status = 'active', queue_position = 1 WHERE id = $1",
-                    &[&thread_id],
-                )
-                .await
-                .map_err(db::query_error)?;
-            } else if status == "active" && queue_position < 1 {
-                let max: Option<i32> = tx
-                    .query_one(
-                        "SELECT max(queue_position) FROM threads \
-                         WHERE user_id = $1 AND status = 'active' AND queue_position >= 1",
-                        &[&user.id()],
-                    )
-                    .await
-                    .map_err(db::query_error)?
-                    .get(0);
-                tx.execute(
-                    "UPDATE threads SET queue_position = $2 WHERE id = $1",
-                    &[&thread_id, &(max.unwrap_or(0) + 1)],
-                )
-                .await
-                .map_err(db::query_error)?;
-            }
-        }
-        (thread_id, issue_id, external_identity_id, expected)
+        let outcome = crate::comicvine_import::join_series_thread(
+            &tx,
+            user.id(),
+            row,
+            &issue_number,
+            request.comicvine_issue_id,
+        )
+        .await?;
+        (
+            outcome.thread_id,
+            outcome.issue_id,
+            outcome.external_identity_id,
+            outcome.expected,
+        )
     } else {
         let next_position: i32 = tx
             .query_one(
@@ -1942,7 +1877,7 @@ pub async fn import_issue(
             .map_err(db::query_error)?;
         let thread_id: i32 = thread_row.get(0);
         if let Some(volume) = volume_identity.as_deref() {
-            ensure_thread_series_mapping(&tx, thread_id, volume).await?;
+            crate::comicvine_import::ensure_thread_series_mapping(&tx, thread_id, volume).await?;
         }
         let issue_row = tx
             .query_one(
