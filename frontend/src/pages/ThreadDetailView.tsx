@@ -729,9 +729,9 @@ export default function ThreadDetailView() {
         </div>
 
         <div className="surface-panel p-3 md:p-4 space-y-2">
-          <span className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
+          <h2 className="text-base font-bold text-[var(--theme-text-primary)]">
             Crossovers
-          </span>
+          </h2>
           {crossoversPending && <p className="text-xs text-[var(--theme-text-dim)]">Loading crossovers...</p>}
           {!crossoversPending && crossoversError && (
             <p className="text-xs text-[var(--theme-error)]">Unable to load crossover memberships.</p>
