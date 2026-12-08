@@ -2748,6 +2748,7 @@ async fn replay_cbl_adoption_receipt(
         list_version,
         selections,
         overlap_decisions,
+        retired_source_list_ids: Vec::new(),
     }))
 }
 
@@ -3271,6 +3272,31 @@ async fn do_cbl_adoption_commit(
         })?;
     }
 
+    // Retire any previous authoritative Reading List for this plan so that
+    // exactly one custom-cbl authority remains. The old row keeps its raw
+    // source path as history; only the FK to the canonical list is cleared.
+    let retired_source_list_ids: Vec<i32> = tx
+        .run_query(
+            "UPDATE reading_plan_sources
+             SET custom_cbl_list_id = NULL
+             WHERE plan_id = $1
+               AND custom_cbl_list_id IS NOT NULL
+               AND custom_cbl_list_id <> $2
+             RETURNING custom_cbl_list_id",
+            &[&plan_id, &canonical_list_id],
+        )
+        .await
+        .map_err(|e| {
+            if crate::db::is_transport_failure(&e) {
+                CommitErr::Db(ApiError::database_unavailable())
+            } else {
+                CommitErr::Unexpected(format!("retire previous authority: {e}"))
+            }
+        })?
+        .into_iter()
+        .map(|row| row.get::<_, i32>(0))
+        .collect();
+
     // Link plan to authoritative reading list via reading_plan_sources.
     tx.run_execute(
         "UPDATE reading_plan_sources
@@ -3389,6 +3415,7 @@ async fn do_cbl_adoption_commit(
         list_version,
         selections: Some(selections),
         overlap_decisions: Some(overlap_decisions),
+        retired_source_list_ids,
     };
     store_cbl_adoption_receipt(&tx, user_id, list_id, plan_id, &request_fingerprint, &resp).await?;
     tx.commit().await.map_err(|e| {
