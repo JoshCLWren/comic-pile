@@ -79,10 +79,6 @@ test('#4657 an accidental bulk completion is reopened from History and Roll elig
   await doneBtn.click({ trial: true }).catch(() => {})
   // If trial click fails (dialog already closed), the commit already happened.
   await expect.poll(async () => (await listIssues()).every((issue) => issue.status === 'read'), { timeout: 15000 }).toBe(true)
-
-  // The bulk completion really settled: the earlier issues are read and the
-  // series left the Roll pool.
-  await expect.poll(async () => (await listIssues()).every((issue) => issue.status === 'read')).toBe(true)
   await expect.poll(async () => (await eligibleIssueIds()).length).toBe(0)
 
   // History keeps the completion reviewable and reopens it on explicit undo.
