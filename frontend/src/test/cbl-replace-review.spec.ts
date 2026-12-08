@@ -1028,22 +1028,57 @@ test.describe('CBL replacement review', () => {
         ]),
       }),
     )
-    await page.route('**/api/v1/issue-identity/cbl/9501/adoption-preview', (route) =>
+    // Mock the v2 replacement preview endpoint
+    const beforeEntriesRetry: PreviewEntry[] = [
+      {
+        cbl_position: 0,
+        cbl_entry_id: 1,
+        series_name: keepTitle,
+        issue_number: '1',
+        series_group_id: `retry-keep-${suffix}`,
+        adoption_class: 'existing',
+        adoption_decision: 'included_existing',
+        adopted: true,
+        resolved_issue_id: keepIssueId,
+        resolution_status: 'resolved_exact',
+      },
+      {
+        cbl_position: 1,
+        cbl_entry_id: 2,
+        series_name: removeTitle,
+        issue_number: '1',
+        series_group_id: `retry-remove-${suffix}`,
+        adoption_class: 'existing',
+        adoption_decision: 'included_existing',
+        adopted: true,
+        resolved_issue_id: removeIssueId,
+        resolution_status: 'resolved_exact',
+      },
+    ]
+    const afterEntriesRetry: PreviewEntry[] = [
+      {
+        cbl_position: 0,
+        cbl_entry_id: 1,
+        series_name: keepTitle,
+        issue_number: '1',
+        series_group_id: `retry-keep-${suffix}`,
+        adoption_class: 'existing',
+        adoption_decision: 'included_existing',
+        adopted: true,
+        resolved_issue_id: keepIssueId,
+        resolution_status: 'resolved_exact',
+      },
+    ]
+    await page.route('**/api/v2/reading-lists/*/replacements:preview', (route) =>
       route.fulfill({
-        json: previewBody(9501, [
-          {
-            cbl_position: 0,
-            cbl_entry_id: 1,
-            series_name: keepTitle,
-            issue_number: '1',
-            series_group_id: `retry-keep-${suffix}`,
-            adoption_class: 'existing',
-            adoption_decision: 'included_existing',
-            adopted: true,
-            resolved_issue_id: keepIssueId,
-            resolution_status: 'resolved_exact',
-          },
-        ]),
+        json: v2PreviewResponse(
+          listId,
+          `Retry List ${suffix}`,
+          9501,
+          beforeEntriesRetry,
+          afterEntriesRetry,
+          [removeIssueId],
+        ),
       }),
     )
 
