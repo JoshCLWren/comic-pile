@@ -15,12 +15,33 @@ mod reading_plan_test_support;
 use incident_fixtures as fixture;
 
 use axum::http::StatusCode;
+use comicpile_roll_service::{config::Config, test_support, AppState};
 use reading_plan_test_support::{
-    bprd_list_order, cycle_edges, database, mark_read_and_rate, position_order, register,
-    seed_list, seed_plan, seed_thread, send,
+    bprd_list_order, cycle_edges, mark_read_and_rate, position_order, register, seed_list,
+    seed_plan, seed_thread, send,
 };
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
+use std::sync::Arc;
+
+fn state(url: &str) -> Arc<AppState> {
+    Arc::new(test_support::test_app_state(
+        Config::from_lookup(|key| match key {
+            "RUST_ROLL_DATABASE_URL" => Some(url.into()),
+            "RUST_ROLL_JWT_SECRET" => Some(test_support::TEST_JWT_SECRET.into()),
+            "RUST_ROLL_POOL_SIZE" => Some("4".into()),
+            _ => None,
+        })
+        .unwrap(),
+    ))
+}
+
+async fn database() -> Option<(Arc<AppState>, tokio::sync::MutexGuard<'static, ()>)> {
+    let url = test_support::database_url().await;
+    let state = state(&url);
+    let guard = test_support::reset_for_test(&state).await;
+    Some((state, guard))
+}
 
 #[tokio::test]
 async fn confirmed_repair_revalidates_after_waiting_for_a_graph_writer() {

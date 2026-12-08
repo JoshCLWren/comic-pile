@@ -7,32 +7,13 @@ use axum::{
     body::{to_bytes, Body},
     http::{header, Request, StatusCode},
 };
-use comicpile_roll_service::{config::Config, router, test_support, AppState};
+use comicpile_roll_service::{router, AppState};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use tower::ServiceExt;
 
 pub const PASSWORD: &str = "correct-horse-battery";
-
-pub fn state(url: &str) -> Arc<AppState> {
-    Arc::new(test_support::test_app_state(
-        Config::from_lookup(|key| match key {
-            "RUST_ROLL_DATABASE_URL" => Some(url.into()),
-            "RUST_ROLL_JWT_SECRET" => Some(test_support::TEST_JWT_SECRET.into()),
-            "RUST_ROLL_POOL_SIZE" => Some("4".into()),
-            _ => None,
-        })
-        .unwrap(),
-    ))
-}
-
-pub async fn database() -> Option<(Arc<AppState>, tokio::sync::MutexGuard<'static, ()>)> {
-    let url = test_support::database_url().await;
-    let state = state(&url);
-    let guard = test_support::reset_for_test(&state).await;
-    Some((state, guard))
-}
 
 pub async fn register(state: &Arc<AppState>, username: &str) -> (String, String, i32) {
     use std::sync::atomic::{AtomicU16, Ordering};
