@@ -98,15 +98,42 @@ function isTransportFailure(error: unknown): boolean {
   return false
 }
 
-function getApiErrorPayloadDetail(error: unknown): unknown {
+/** Structured `detail` payload from an API error body, parsed at the boundary. */
+export type ApiErrorDetail = JsonValue
+
+const MAX_DETAIL_DEPTH = 4
+
+/** Decode an untrusted error payload detail into a JSON domain value, or undefined. */
+function readJsonDetail(value: unknown, depth = 0): JsonValue | undefined {
+  if (value === undefined) return undefined
+  if (depth > MAX_DETAIL_DEPTH) return undefined
+  if (value === null || isString(value) || isNumber(value) || isBoolean(value)) return value
+  if (Array.isArray(value)) {
+    return value.map((item) => readJsonDetail(item, depth + 1) ?? null)
+  }
+  if (isObject(value)) {
+    const record: Record<string, JsonValue> = {}
+    for (const key of Object.keys(value)) {
+      record[key] = readJsonDetail(value[key], depth + 1) ?? null
+    }
+    return record
+  }
+  return undefined
+}
+
+function getApiErrorPayloadDetail(error: unknown): ApiErrorDetail | undefined {
   if (axios.isAxiosError<ApiErrorPayload>(error)) {
-    return error.response?.data?.detail
+    return readJsonDetail(error.response?.data?.detail)
   }
   if (isNonNullObject(error) && hasProperty(error, 'response')) {
+    // SAFETY: isNonNullObject and hasProperty('response') verify the optional response read is safe.
     const response = (error as ApiLikeError).response
     if (isNonNullObject(response) && hasProperty(response, 'data')) {
+      // SAFETY: isNonNullObject and hasProperty('data') verify the optional data read is safe.
       const data = (response as { data?: ApiErrorPayload }).data
-      if (isNonNullObject(data) && hasProperty(data, 'detail')) return data.detail
+      if (isNonNullObject(data) && hasProperty(data, 'detail')) {
+        return readJsonDetail(data.detail)
+      }
     }
   }
   return undefined
