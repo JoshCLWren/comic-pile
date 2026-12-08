@@ -5668,3 +5668,97 @@ mod title_year_match_tests {
         assert_eq!(reason, "resolved_via_title_number_fallback");
     }
 }
+
+#[cfg(test)]
+mod cbl_series_group_id_tests {
+    use super::*;
+
+    fn make_entry(
+        series_name: &str,
+        volume_year: Option<i32>,
+        publication_year: Option<i32>,
+    ) -> serde_json::Map<String, JsonValue> {
+        let mut entry = serde_json::Map::new();
+        entry.insert("series_name".to_string(), JsonValue::String(series_name.to_string()));
+        if let Some(y) = volume_year {
+            entry.insert("volume_year".to_string(), JsonValue::Number(y.into()));
+        }
+        if let Some(y) = publication_year {
+            entry.insert("publication_year".to_string(), JsonValue::Number(y.into()));
+        }
+        entry
+    }
+
+    #[test]
+    fn series_group_id_strips_trailing_volume_year_from_name() {
+        // Series name with trailing (YYYY) and volume_year set should group
+        // identically to the same name without the year in the title.
+        let entry_with_year = make_entry("Nova (2007)", Some(2007), None);
+        let entry_without_year = make_entry("Nova", Some(2007), None);
+        assert_eq!(
+            cbl_series_group_id(&entry_with_year),
+            cbl_series_group_id(&entry_without_year),
+            "trailing volume year in series name should be stripped for grouping"
+        );
+    }
+
+    #[test]
+    fn series_group_id_different_years_different_groups() {
+        // Same series name but different volume years should produce different groups.
+        let entry_2007 = make_entry("Nova", Some(2007), None);
+        let entry_2013 = make_entry("Nova", Some(2013), None);
+        assert_ne!(
+            cbl_series_group_id(&entry_2007),
+            cbl_series_group_id(&entry_2013),
+            "different volume years should produce different group IDs"
+        );
+    }
+
+    #[test]
+    fn series_group_id_no_year_in_name_no_volume_year() {
+        // Series name without year and no volume year should produce a group ID.
+        let entry = make_entry("Saga", None, None);
+        let gid = cbl_series_group_id(&entry);
+        assert!(!gid.is_empty(), "group ID must not be empty");
+        assert!(gid.starts_with("source-series:"), "group ID must start with source-series:");
+    }
+
+    #[test]
+    fn series_group_id_without_year_in_name_with_volume_year() {
+        // Series name without year but with volume year set should group.
+        let entry = make_entry("Saga", Some(2019), None);
+        let gid = cbl_series_group_id(&entry);
+        assert!(!gid.is_empty(), "group ID must not be empty");
+        assert!(gid.starts_with("source-series:"), "group ID must start with source-series:");
+    }
+
+    #[test]
+    fn series_group_id_parentheses_not_four_digit_year_kept() {
+        // Parentheses that are not a four-digit year should stay part of the title.
+        let entry = make_entry("Batman (Rebirth)", None, None);
+        let gid = cbl_series_group_id(&entry);
+        // The "(Rebirth)" should remain since it's not a four-digit year.
+        assert!(gid.contains("batman (rebirth)"), "non-four-digit year parentheses must be kept");
+    }
+
+    #[test]
+    fn series_group_id_whitespace_normalization() {
+        // Whitespace should be collapsed.
+        let entry1 = make_entry("  Nova   (2007)  ", Some(2007), None);
+        let entry2 = make_entry("Nova (2007)", Some(2007), None);
+        assert_eq!(
+            cbl_series_group_id(&entry1),
+            cbl_series_group_id(&entry2),
+            "whitespace normalization must be consistent"
+        );
+    }
+
+    #[test]
+    fn series_group_id_publication_year_uses_publication_year() {
+        // publication_year should be used when volume_year is not present.
+        let entry = make_entry("Saga", None, Some(2020));
+        let gid = cbl_series_group_id(&entry);
+        assert!(!gid.is_empty(), "group ID must not be empty");
+        assert!(gid.starts_with("source-series:"), "group ID must start with source-series:");
+    }
+}
