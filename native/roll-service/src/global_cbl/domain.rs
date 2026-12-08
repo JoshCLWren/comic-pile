@@ -337,19 +337,11 @@ pub async fn edit_global_cbl_definition(
         .await
         .map_err(db::query_error)?;
 
-    // Propagate authored name/mode into each adopter's personal participation
-    // list. Personal skipped entries and overlap decisions live on
-    // custom_cbl_entries / overlap records and are not touched here.
-    tx.execute(
-        "UPDATE public.custom_cbl_lists l
-         SET name = $2, mode = $3, updated_at = NOW()
-         FROM public.global_cbl_definition_adoptions a
-         WHERE a.definition_id = $1
-           AND a.custom_cbl_list_id = l.id",
-        &[&definition_id, &name, &mode],
-    )
-    .await
-    .map_err(db::query_error)?;
+    // Propagate authored name, mode, order, checkpoints and gates into each
+    // adopter's personal participation list and entries. Personal skipped
+    // entries and overlap decisions live on custom_cbl_entries / overlap
+    // records and are not touched here.
+    participation::resync_authored_fields(&tx, definition_id, &name, &mode).await?;
 
     tx.commit().await.map_err(db::query_error)?;
 

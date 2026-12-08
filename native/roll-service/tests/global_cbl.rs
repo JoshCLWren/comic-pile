@@ -421,7 +421,7 @@ async fn definition_edit_requires_authorship_and_fresh_revision() {
     // Adopt as user 2 first so the edit must preserve personal adoption state.
     let (status, _) = send(
         &state,
-        &user2,
+        "user2_placeholder",
         "POST",
         "/api/v2/globalCblDefinitions/1/adoptions",
         Some(json!({})),
