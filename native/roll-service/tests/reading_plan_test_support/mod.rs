@@ -162,3 +162,81 @@ pub fn bprd_list_order(ids: &BTreeMap<String, i32>) -> Vec<i32> {
     // fixture focused on the historical conflicting edge.
     ["142", "130"].iter().map(|label| ids[*label]).collect()
 }
+async fn register(state: &Arc<AppState>, username: &str) -> (String, String, i32) {
+    use std::sync::atomic::{AtomicU16, Ordering};
+    static NEXT_IP: AtomicU16 = AtomicU16::new(1);
+    let ip = NEXT_IP.fetch_add(1, Ordering::Relaxed);
+    let response = router(state.clone())
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v2/auth/register")
+                .header(header::CONTENT_TYPE, "application/json")
+                .header("x-forwarded-for", format!("198.51.100.{ip}"))
+                .body(Body::from(
+                    json!({
+                        "username": username,
+                        "email": format!("{username}@example.com"),
+                        "password": PASSWORD
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let csrf = response
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .find_map(|cookie| cookie.strip_prefix("csrf_token="))
+        .and_then(|rest| rest.split(';').next())
+        .expect("register sets a CSRF cookie")
+        .to_string();
+    let body = to_bytes(response.into_body(), 65536).await.unwrap();
+    let value: Value = serde_json::from_slice(&body).unwrap();
+    let token = value["access_token"].as_str().unwrap().to_string();
+    let id = user_id(state, username).await;
+    (token, csrf, id)
+}
+
+async fn user_id(state: &Arc<AppState>, username: &str) -> i32 {
+    let conn = state.pool.get().await.unwrap();
+    conn.query_one("SELECT id FROM users WHERE username=$1", &[&username])
+        .await
+        .unwrap()
+        .get(0)
+}
+
+async fn send(
+    state: &Arc<AppState>,
+    auth: (&str, &str),
+    method: &str,
+    path: &str,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
+    let (token, csrf) = auth;
+    let mut builder = Request::builder()
+        .method(method)
+        .uri(path)
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .header("x-csrf-token", csrf)
+        .header(header::COOKIE, format!("csrf_token={csrf}"));
+    if body.is_some() {
+        builder = builder.header(header::CONTENT_TYPE, "application/json");
+    }
+    let response = router(state.clone())
+        .oneshot(
+            builder
+                .body(body.map_or_else(Body::empty, |value| Body::from(value.to_string())))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 1 << 20).await.unwrap();
+    let value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    (status, value)
+}
