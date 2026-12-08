@@ -181,7 +181,11 @@ describe('AddToComicPileDialog', () => {
         data: {
           detail: {
             code: 'duplicate_issue_number',
-            message: 'Issue number 1 already exists in this thread',
+            existing_thread_id: 152,
+            existing_thread_title: 'CBL: Astonishing X-Men (1999)',
+            existing_issue_id: 42,
+            existing_issue_number: '1',
+            message: 'Issue number 1 already exists in CBL: Astonishing X-Men (1999)',
           },
         },
       },
