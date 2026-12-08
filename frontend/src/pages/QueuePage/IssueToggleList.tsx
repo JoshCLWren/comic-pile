@@ -1098,7 +1098,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                       title="Has dependencies (click for details)"
                       aria-label={`View dependencies for issue #${issue.issue_number}`}
                     >
-                      🔗
+                      Has dependencies
                     </button>
                   </Tooltip>
                 </>
