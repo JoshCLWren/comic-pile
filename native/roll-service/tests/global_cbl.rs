@@ -501,4 +501,49 @@ async fn definition_edit_requires_authorship_and_fresh_revision() {
     assert_eq!(status, StatusCode::OK);
     assert!(!detail["my_adoption"].is_null());
     assert_eq!(detail["name"].as_str().unwrap(), "Renamed X Event");
+
+    // Authored name and mode propagated into user 2's personal participation
+    // list, not just the canonical definition.
+    let personal = conn
+        .query_one(
+            "SELECT name, mode FROM public.custom_cbl_lists WHERE id = $1",
+            &[&list_id],
+        )
+        .await
+        .unwrap();
+    assert_eq!(personal.get::<_, String>(0), "Renamed X Event");
+    assert_eq!(personal.get::<_, String>(1), "strict");
+
+    // Authored order, checkpoints and gates re-synced into the personal entry
+    // while the personal skipped flag stays reader-owned.
+    let entry = conn
+        .query_one(
+            "SELECT position, is_checkpoint, gate, skipped
+             FROM public.custom_cbl_entries WHERE list_id = $1",
+            &[&list_id],
+        )
+        .await
+        .unwrap();
+    assert_eq!(entry.get::<_, i32>(0), 1);
+    assert!(!entry.get::<_, bool>(1));
+    assert_eq!(
+        entry.get::<_, String>(2),
+        "none",
+        "authored gate re-propagated"
+    );
+    assert!(
+        entry.get::<_, bool>(3),
+        "personal skipped flag preserved across the edit"
+    );
+
+    // The personal overlap decision survives the edit untouched.
+    let overlap: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM public.custom_cbl_overlap_decisions WHERE list_id = $1",
+            &[&list_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(overlap, 1, "personal overlap decision preserved");
 }

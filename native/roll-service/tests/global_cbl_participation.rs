@@ -169,6 +169,38 @@ async fn adoption_projects_resolved_entries_and_pending_unresolved_references() 
     let (state, token, csrf, _user_id, _guard) = setup().await;
     let router = comicpile_roll_service::router(state.clone());
 
+    // Snapshot the reading state adoption must never touch: read markers,
+    // ratings and queue position.
+    let conn = state.pool.get().await.unwrap();
+    let issues_before: Vec<(i32, String, Option<String>)> = conn
+        .query(
+            "SELECT id, status, read_at::text FROM public.issues
+             WHERE thread_id = 100 ORDER BY id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|r| (r.get(0), r.get(1), r.get(2)))
+        .collect();
+    let thread_before: (i32, i32, String, Option<f64>) = {
+        let row = conn
+            .query_one(
+                "SELECT queue_position, issues_remaining, status, last_rating
+                 FROM public.threads WHERE id = 100",
+                &[],
+            )
+            .await
+            .unwrap();
+        (row.get(0), row.get(1), row.get(2), row.get(3))
+    };
+    let events_before: i64 = conn
+        .query_one("SELECT count(*) FROM public.events", &[])
+        .await
+        .unwrap()
+        .get(0);
+    drop(conn);
+
     let response = router
         .clone()
         .oneshot(auth_request(
