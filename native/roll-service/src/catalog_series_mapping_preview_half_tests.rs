@@ -1,7 +1,7 @@
 //! Half-issue (fractional issue-number) acceptance coverage for the Queue
 //! bootstrap preview and the durable commit, split out of
 //! `catalog_series_mapping_preview.rs` to keep both files under the line cap.
-//! Mounted as `tests::half_issue_tests` inside the parent module.
+//! Mounted as `half_issue_tests` inside the parent module.
 
 use super::*;
 use crate::{auth::AuthenticatedUser, catalog_commit, test_support};
