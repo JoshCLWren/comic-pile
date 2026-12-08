@@ -277,7 +277,7 @@ async fn replay_receipt(
     responses(
         (status = 200, description = "Commit result", body = CommitResponse),
         (status = 401, description = "Authentication required"),
-        (status = 409, description = "preview_stale, preview_expired, confirmed_mapping_conflict, or idempotency_conflict"),
+        (status = 409, description = "preview_stale, preview_expired, confirmed_mapping_conflict, no_applicable_rows, or idempotency_conflict"),
         (status = 422, description = "invalid_approved_row"),
     ),
     tag = "catalog",
@@ -427,6 +427,7 @@ pub async fn commit_series_mapping_handler(
         &plan_rows,
         plan.get("provider_series"),
         &outcome.refused,
+        correlation_id,
     )
     .await?;
     // A series-mapping commit persists the confirmed roster identities only.
@@ -1792,8 +1793,30 @@ async fn persist_commit_series_mapping_handler(
     all_rows: &[Value],
     series_metadata: Option<&Value>,
     refused_rows: &[RefusedRow],
+    correlation_id: &str,
 ) -> Result<CommitResponse, ApiError> {
     let tx = conn.transaction().await.map_err(db::query_error)?;
+    // Re-read the approved rows' current issue identity and confirmed mapping
+    // inside the transaction. Rows that changed since preview are refused
+    // individually; the remaining valid approvals still persist.
+    let guard = approved_row_guard::revalidate_approved_rows(
+        &tx,
+        user_id,
+        approved_rows,
+        correlation_id,
+        provider,
+    )
+    .await?;
+    approval_validation::log_refused_rows(&guard.refused);
+    if guard.applicable.is_empty() {
+        // Nothing applies: never return a success receipt for a fully stale
+        // selection. Dropping `tx` without committing rolls every read back.
+        return Err(conflict(ERROR_NO_APPLICABLE_ROWS));
+    }
+    let approved_rows = &guard.applicable;
+    let mut all_refused = refused_rows.to_vec();
+    all_refused.extend(guard.refused);
+    let refused_rows = all_refused.as_slice();
     let mut confirmed_issue_ids: Vec<i32> = Vec::new();
     let mut thread_ids: Vec<i32> = Vec::new();
     let mut providers = vec![provider.to_owned()];
@@ -2160,6 +2183,7 @@ mod tests {
             Some(&serde_json::json!({"name": "Test Series",
                 "publisher":{"id":9,"name":"Publisher"}})),
             &[],
+            "test-correlation",
         )
         .await
         .expect("persist catalog commit");
@@ -2270,6 +2294,7 @@ mod tests {
             &approved_rows,
             Some(&serde_json::json!({"name": "Test Series"})),
             &[],
+            "test-correlation",
         )
         .await
         .expect("identical receipt must replay after rollback");
@@ -2291,6 +2316,7 @@ mod tests {
             &approved_rows,
             None,
             &[],
+            "test-correlation",
         )
         .await;
         assert!(matches!(
@@ -2359,6 +2385,7 @@ mod tests {
                 &rich,
                 Some(&rich_series),
                 &[],
+                "test-correlation",
             ),
             persist_commit_series_mapping_handler(
                 &mut second,
@@ -2371,6 +2398,7 @@ mod tests {
                 &partial,
                 Some(&partial_series),
                 &[],
+                "test-correlation",
             ),
         );
         rich_result.expect("rich commit");
@@ -2390,6 +2418,7 @@ mod tests {
             &sparse,
             None,
             &[],
+            "test-correlation",
         )
         .await
         .expect("sparse follow-up cannot erase metadata");

@@ -3279,8 +3279,10 @@ async fn series_mapping_v2_safe_preview_commits_reloads_and_replays() {
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
     assert_eq!(body["detail"], "idempotency_conflict", "{body}");
 
-    // A previously valid token is stale once the plan has been committed: a
-    // fresh key cannot bypass revalidation, and no partial mutation occurs.
+    // A previously valid token cannot be reused with a fresh key after the plan
+    // was committed: every approved row is now already confirmed and no longer
+    // individually applicable, so the request is an actionable conflict and no
+    // partial mutation occurs.
     let (status, body) = post_json(
         &state,
         &token,
@@ -3294,7 +3296,7 @@ async fn series_mapping_v2_safe_preview_commits_reloads_and_replays() {
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
-    assert_eq!(body["detail"], "preview_stale", "{body}");
+    assert_eq!(body["detail"], "no_applicable_rows", "{body}");
     assert_eq!(fixture.mapping_count(&state).await, 33);
     assert_eq!(fixture.receipt_count(&state).await, 1);
 
