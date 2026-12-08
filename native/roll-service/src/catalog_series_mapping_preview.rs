@@ -501,11 +501,7 @@ mod tests {
     /// issues must keep committing through all of it.
     mod half_issue_tests {
         use super::*;
-        use crate::{
-            auth::AuthenticatedUser,
-            catalog_commit,
-            test_support,
-        };
+        use crate::{auth::AuthenticatedUser, catalog_commit, test_support};
         use axum::body::Bytes;
         use serde_json::Value;
         use std::sync::Arc;
@@ -653,10 +649,7 @@ mod tests {
             let connection = state.pool.get().await.expect("connection");
             seed_half_thread(&connection, &[("1/2", 10100)]).await;
             let regular_numbers: Vec<String> = (1..=99i32).map(|n| n.to_string()).collect();
-            let regular: Vec<&str> = regular_numbers
-                .iter()
-                .map(|s| s.as_str())
-                .collect();
+            let regular: Vec<&str> = regular_numbers.iter().map(|s| s.as_str()).collect();
             test_support::install_test_volume_roster(
                 HALF_VOLUME_ID,
                 half_series(),
@@ -738,10 +731,8 @@ mod tests {
             let connection = state.pool.get().await.expect("connection");
             seed_half_thread(&connection, &[("1/2", 10100)]).await;
             let roster_number_strings: Vec<String> = (1..=99i32).map(|n| n.to_string()).collect();
-            let mut roster_numbers: Vec<&str> = roster_number_strings
-                .iter()
-                .map(|s| s.as_str())
-                .collect();
+            let mut roster_numbers: Vec<&str> =
+                roster_number_strings.iter().map(|s| s.as_str()).collect();
             roster_numbers.push("1/2");
             test_support::install_test_volume_roster(
                 HALF_VOLUME_ID,
@@ -814,10 +805,8 @@ mod tests {
             let connection = state.pool.get().await.expect("connection");
             seed_half_thread(&connection, &[("1/2", 10100)]).await;
             let roster_number_strings: Vec<String> = (1..=99i32).map(|n| n.to_string()).collect();
-            let regular_refs: Vec<&str> = roster_number_strings
-                .iter()
-                .map(|s| s.as_str())
-                .collect();
+            let regular_refs: Vec<&str> =
+                roster_number_strings.iter().map(|s| s.as_str()).collect();
             let mut roster_entries: Vec<Value> = half_roster(&regular_refs);
             roster_entries.push(serde_json::json!({
                 "issue_id": 20101,
@@ -845,11 +834,7 @@ mod tests {
                 "_roster_only": true,
                 "_provider_metadata": { "name": "Issue 1/2", "issue_number": "1/2" },
             }));
-            test_support::install_test_volume_roster(
-                HALF_VOLUME_ID,
-                half_series(),
-                roster_entries,
-            );
+            test_support::install_test_volume_roster(HALF_VOLUME_ID, half_series(), roster_entries);
 
             let Json(preview) = load_half_preview(state.clone(), HALF_ORIGIN_ISSUE_ID)
                 .await
