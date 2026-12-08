@@ -10,7 +10,7 @@ export function IssueStatusIndicators({
 }: {
   issue: Issue
   dependencies?: Record<number, { incoming?: number[]; outgoing?: number }>
-) {
+}) {
   const issueDeps = dependencies?.[issue.id]
   const hasDeps =
     issueDeps != null && (issueDeps.incoming?.length > 0 || issueDeps.outgoing?.length > 0)
