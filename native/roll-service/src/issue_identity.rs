@@ -3275,14 +3275,14 @@ async fn do_cbl_adoption_commit(
     // Retire any previous authoritative Reading List for this plan so that
     // exactly one custom-cbl authority remains. The old row keeps its raw
     // source path as history; only the FK to the canonical list is cleared.
+    // Collect the retired IDs first because RETURNING yields the post-update
+    // (NULL) value, not the old one.
     let retired_source_list_ids: Vec<i32> = tx
         .run_query(
-            "UPDATE reading_plan_sources
-             SET custom_cbl_list_id = NULL
+            "SELECT custom_cbl_list_id FROM reading_plan_sources
              WHERE plan_id = $1
                AND custom_cbl_list_id IS NOT NULL
-               AND custom_cbl_list_id <> $2
-             RETURNING custom_cbl_list_id",
+               AND custom_cbl_list_id <> $2",
             &[&plan_id, &canonical_list_id],
         )
         .await
@@ -3296,6 +3296,22 @@ async fn do_cbl_adoption_commit(
         .into_iter()
         .map(|row| row.get::<_, Option<i32>>(0).expect("filtered IS NOT NULL"))
         .collect();
+    tx.run_execute(
+        "UPDATE reading_plan_sources
+         SET custom_cbl_list_id = NULL
+         WHERE plan_id = $1
+           AND custom_cbl_list_id IS NOT NULL
+           AND custom_cbl_list_id <> $2",
+        &[&plan_id, &canonical_list_id],
+    )
+    .await
+    .map_err(|e| {
+        if crate::db::is_transport_failure(&e) {
+            CommitErr::Db(ApiError::database_unavailable())
+        } else {
+            CommitErr::Unexpected(format!("retire previous authority: {e}"))
+        }
+    })?;
 
     // Link plan to authoritative reading list via reading_plan_sources.
     tx.run_execute(
