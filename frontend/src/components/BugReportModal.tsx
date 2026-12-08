@@ -142,7 +142,7 @@ export default function BugReportModal({
         )}
 
         <fieldset className="space-y-2">
-          <legend className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">
+          <legend className="text-sm font-medium text-[var(--theme-text-primary)]">
             What are you sending?
           </legend>
           <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Report type">
