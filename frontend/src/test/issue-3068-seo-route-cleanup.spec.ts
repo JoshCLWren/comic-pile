@@ -109,7 +109,7 @@ test.describe('Issue #3068: SEO route cleanup', () => {
     // Check that the landing page contains links to public utility routes
     // These should be present for user discoverability (even if not indexable by search)
     const loginLink = page.getByRole('link', { name: /sign in/i })
-    const registerLink = page.getByRole('link', { name: /register/i })
+    const registerLink = page.getByRole('link', { name: /create your queue|register/i })
 
     // Verify links exist and point to correct destinations
     if (await loginLink.isVisible()) {
