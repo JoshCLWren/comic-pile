@@ -124,7 +124,7 @@ describe('CustomCBLBuilder replacement undo', () => {
 
   it('clears the affordance when a newer save succeeds', async () => {
     const client = makeClient()
-    renderEditor(client)
+    const view = renderEditor(client)
     expect(await screen.findByRole('button', { name: 'Undo last save' })).toBeInTheDocument()
 
     mocks.replacementUndoSnapshot.mockResolvedValue(null)
@@ -132,9 +132,12 @@ describe('CustomCBLBuilder replacement undo', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
 
     await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(1))
-    await client.refetchQueries({ queryKey: queryKeys.customCBLs.replacementUndo(9) })
+    await waitFor(() => expect(client.getQueryData(queryKeys.customCBLs.replacementUndo(9))).toBeNull())
+
+    view.unmount()
+    renderEditor(client)
+    await screen.findByText('Starman #55')
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Undo last save' })).not.toBeInTheDocument())
-    expect(client.getQueryData(queryKeys.customCBLs.replacementUndo(9))).toBeNull()
   })
 
   it('clears the affordance when the list is deleted', async () => {
