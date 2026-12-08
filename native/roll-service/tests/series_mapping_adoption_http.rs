@@ -217,6 +217,52 @@ async fn preview(ctx: &Ctx, external_id: &str, origin_issue_id: i32) -> Value {
     body
 }
 
+/// POST the commit exactly as `useQueueSeriesMapping` does.
+async fn commit(
+    ctx: &Ctx,
+    preview_token: &str,
+    idempotency_key: &str,
+    approved_row_ids: Vec<String>,
+) -> (StatusCode, Value) {
+    let response = router(ctx.state.clone())
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v2/series-mapping-commits")
+                .header(header::AUTHORIZATION, format!("Bearer {}", ctx.token))
+                .header(header::CONTENT_TYPE, "application/json")
+                .header("x-csrf-token", &ctx.csrf)
+                .header(header::COOKIE, format!("csrf_token={}", ctx.csrf))
+                .body(Body::from(
+                    json!({
+                        "preview_token": preview_token,
+                        "idempotency_key": idempotency_key,
+                        "approved_row_ids": approved_row_ids,
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    (status, body)
+}
+
+fn row_id_for_issue(preview: &Value, issue_id: i32) -> String {
+    preview["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["issue_id"].as_i64() == Some(i64::from(issue_id)))
+        .unwrap_or_else(|| panic!("missing preview row for issue {issue_id}: {preview}"))["row_id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
 async fn first_issue_id(state: &Arc<AppState>, thread_id: i32) -> i32 {
     state
         .pool
@@ -323,6 +369,91 @@ async fn unrelated_volume_is_still_refused_for_an_adoption_titled_series() {
     assert!(body["preview_token"].is_null(), "{body}");
     assert_eq!(body["rows"], json!([]), "{body}");
     assert_eq!(body["counts"]["safe_exact_match"], json!(0), "{body}");
+    test_support::clear_test_volume_roster(volume);
+}
+
+/// A commit revalidates only the approved rows: changing an unapproved row
+/// after preview must not discard an otherwise valid approval (#6343).
+#[tokio::test]
+async fn unapproved_row_change_does_not_invalidate_adoption_commit() {
+    let ctx = setup(ADOPTION_TITLE).await;
+    let thread_id = adoption_thread_id(&ctx).await;
+    let origin_issue_id = first_issue_id(&ctx.state, thread_id).await;
+    let volume = "4050-6259-cosmic-odyssey-commit";
+    test_support::install_test_volume_roster(
+        volume,
+        volume_fixture(volume, VOLUME_NAME),
+        roster_fixture(volume, 504_000),
+    );
+    let body = preview(&ctx, volume, origin_issue_id).await;
+    let preview_token = body["preview_token"].as_str().unwrap().to_owned();
+    let issue_ids: Vec<i32> = ctx
+        .state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query(
+            "SELECT id FROM issues WHERE thread_id = $1 ORDER BY position",
+            &[&thread_id],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| row.get(0))
+        .collect();
+    let approved = vec![
+        row_id_for_issue(&body, issue_ids[0]),
+        row_id_for_issue(&body, issue_ids[1]),
+    ];
+
+    // The third row is not approved; its classification change is irrelevant.
+    ctx.state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .execute(
+            "UPDATE issues SET issue_number = '99' WHERE id = $1",
+            &[&issue_ids[2]],
+        )
+        .await
+        .unwrap();
+
+    let (status, committed) = commit(&ctx, &preview_token, "adoption-unapproved", approved).await;
+    assert_eq!(status, StatusCode::OK, "{committed}");
+    assert_eq!(
+        committed["refused_rows"],
+        json!([]),
+        "unchanged approved rows all apply: {committed}"
+    );
+    let mut confirmed: Vec<i64> = committed["confirmed_issue_ids"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|id| id.as_i64().unwrap())
+        .collect();
+    confirmed.sort_unstable();
+    let mut expected = vec![i64::from(issue_ids[0]), i64::from(issue_ids[1])];
+    expected.sort_unstable();
+    assert_eq!(confirmed, expected, "{committed}");
+
+    let connection = ctx.state.pool.get().await.unwrap();
+    for (issue_id, should_be_mapped) in [
+        (issue_ids[0], true),
+        (issue_ids[1], true),
+        (issue_ids[2], false),
+    ] {
+        let mapped: bool = connection
+            .query_one(
+                "SELECT EXISTS (SELECT 1 FROM issue_external_identity_mappings WHERE issue_id = $1)",
+                &[&issue_id],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(mapped, should_be_mapped, "issue {issue_id} mapping state");
+    }
     test_support::clear_test_volume_roster(volume);
 }
 
