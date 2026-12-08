@@ -284,7 +284,7 @@ async fn assert_committed_roster(ctx: &Ctx, volume: &str, title: &str, numbers: 
     );
     let rows = connection
         .query(
-            "SELECT i.issue_number, e.external_id, e.metadata_json->'image'->>'medium_url'
+            "SELECT i.issue_number, e.external_id, e.metadata_json->>'primary_image'
          FROM issues i
          JOIN issue_external_identity_mappings m ON m.issue_id = i.id AND m.status = 'confirmed'
          JOIN external_identities e ON e.id = m.external_identity_id
