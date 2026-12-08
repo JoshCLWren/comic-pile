@@ -12,9 +12,9 @@
 //! of the same volume joins it (mirroring series import).
 
 use super::{
-    confirmed_series_threads, de_lax_i32, de_lax_opt_i32,
-    hydrate_confirmed_identity_if_configured, insert_into_reading_order, link_with_source,
-    not_found, owned_reading_order, resolve_anchored_position, unprocessable, validation_failed,
+    confirmed_series_threads, de_lax_i32, de_lax_opt_i32, hydrate_confirmed_identity_if_configured,
+    insert_into_reading_order, link_with_source, not_found, owned_reading_order,
+    resolve_anchored_position, unprocessable, validation_failed,
 };
 use crate::{
     auth::AuthenticatedUser,
@@ -29,6 +29,7 @@ use axum::{
     Json,
 };
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::{collections::HashMap, sync::Arc, time::Instant};
 use tokio_postgres::Transaction;
 /// Python `ImportIssueRequest`: `title` 1-200 characters (stored stripped),

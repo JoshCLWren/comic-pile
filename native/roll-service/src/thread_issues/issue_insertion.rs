@@ -10,7 +10,7 @@
 use super::EXCLUDED_STATUS;
 use crate::{db, ApiError};
 use tokio_postgres::Transaction;
-fn add_one_decimal(value: &str) -> String {
+pub(super) fn add_one_decimal(value: &str) -> String {
     let mut digits: Vec<u8> = value.bytes().collect();
     for i in (0..digits.len()).rev() {
         if digits[i] == b'9' {
@@ -99,14 +99,14 @@ pub(crate) fn natural_issue_order(existing: &[String], incoming: &[String]) -> O
 
 /// Counters derived from a thread's issue rows
 /// (`issue_tracking.derive_thread_issue_tracking_state`).
-struct TrackingState {
-    total: i32,
-    next_unread: Option<i32>,
+pub(super) struct TrackingState {
+    pub(super) total: i32,
+    pub(super) next_unread: Option<i32>,
 }
 
 /// Re-derive and persist the thread counters, then return them
 /// (`issue_tracking.apply_thread_issue_tracking_state`).
-async fn apply_tracking_state(
+pub(super) async fn apply_tracking_state(
     tx: &Transaction<'_>,
     thread_id: i32,
 ) -> Result<TrackingState, ApiError> {
