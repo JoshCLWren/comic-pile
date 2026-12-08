@@ -1,4 +1,6 @@
 import type { Ref } from 'react'
+import { ChevronDownIcon, ChevronUpIcon, FlagIcon } from '@heroicons/react/24/outline'
+import { FlagIcon as FlagIconSolid } from '@heroicons/react/24/solid'
 import type { CustomCBLEntry, ReadingListGate, ReadingListMode } from '../services/api-custom-cbl'
 import { ComicIssueReadingCard } from './ComicIssueReadingCard'
 import type { IssueCard, IssueReadRateResponse } from '../services/issueCardsApi'
@@ -106,12 +108,12 @@ export default function ReadingListEntryCard({
                           title="Crossover checkpoint metadata. It records where a crossover resumes and does not by itself make later entries wait."
                           aria-label={entry.is_checkpoint ? `Remove crossover checkpoint from ${label}` : `Mark ${label} as crossover checkpoint`}
                           disabled={disabled}
-                          className={`min-h-11 min-w-11 rounded-lg border px-2 text-base ${entry.is_checkpoint ? 'border-[var(--theme-comic-accent)] bg-[var(--theme-bg-panel)] text-[var(--theme-comic-accent)]' : 'border-[var(--theme-border)] text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)]'} disabled:opacity-50`}
+                          className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border px-2 ${entry.is_checkpoint ? 'border-[var(--theme-comic-accent)] bg-[var(--theme-bg-panel)] text-[var(--theme-comic-accent)]' : 'border-[var(--theme-border)] text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)]'} disabled:opacity-50`}
                         >
-                          {entry.is_checkpoint ? '⚑' : '⚐'}
+                          {entry.is_checkpoint ? <FlagIconSolid className="h-5 w-5" aria-hidden="true" /> : <FlagIcon className="h-5 w-5" aria-hidden="true" />}
                         </button>
-                        <button type="button" aria-label={`Move ${label} earlier`} onClick={() => onMoveEarlier()} disabled={index === 0 || disabled} className="min-h-11 min-w-11 rounded-lg border border-[var(--theme-border)] text-lg text-[var(--theme-text-muted)] disabled:opacity-30">↑</button>
-                        <button type="button" aria-label={`Move ${label} later`} onClick={() => onMoveLater()} disabled={index === entryCount - 1 || disabled} className="min-h-11 min-w-11 rounded-lg border border-[var(--theme-border)] text-lg text-[var(--theme-text-muted)] disabled:opacity-30">↓</button>
+                        <button type="button" aria-label={`Move ${label} earlier`} onClick={() => onMoveEarlier()} disabled={index === 0 || disabled} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-[var(--theme-border)] text-[var(--theme-text-muted)] disabled:opacity-30"><ChevronUpIcon className="h-5 w-5" aria-hidden="true" /></button>
+                        <button type="button" aria-label={`Move ${label} later`} onClick={() => onMoveLater()} disabled={index === entryCount - 1 || disabled} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-[var(--theme-border)] text-[var(--theme-text-muted)] disabled:opacity-30"><ChevronDownIcon className="h-5 w-5" aria-hidden="true" /></button>
                         <button type="button" aria-label={`Remove ${label}`} onClick={() => onRemove()} disabled={disabled} className="min-h-11 rounded-lg border border-[var(--theme-danger)] px-3 text-xs font-bold text-[var(--theme-danger)] disabled:opacity-50">Remove</button>
                         <button
                           type="button"

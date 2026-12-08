@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { MapPinIcon } from '@heroicons/react/24/outline'
 import type { Dependency, Thread, ThreadListItem } from '../types'
 import CompactIssueCardTrigger from './CompactIssueCardTrigger'
 import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'
@@ -64,12 +65,12 @@ export default function ReadingOrderTimeline({ thread, dependencies }: Props) {
 
   return (
     <div className="rounded-3xl border border-[var(--theme-border)] bg-[var(--theme-bg-hover)] surface-panel p-4 space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-black uppercase tracking-widest text-[var(--theme-text-muted)]">
-        <span>Reading Position</span>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-[var(--theme-text-muted)]">
+        <span className="font-semibold text-[var(--theme-text-primary)]">Reading position</span>
         <span className="text-[var(--theme-text-primary)]">{nextIssueLabel}</span>
       </div>
       {thread.total_issues == null && (
-        <div className="rounded-2xl border border-[var(--theme-comic-accent)]/30 bg-[var(--theme-comic-accent)]/10 p-3 text-[11px] font-semibold uppercase tracking-widest text-[var(--theme-comic-accent)]">
+        <div className="rounded-2xl border border-[var(--theme-comic-accent)]/30 bg-[var(--theme-comic-accent)]/10 p-3 text-xs font-medium text-[var(--theme-comic-accent)]">
           Reading order will be more precise after migrating this thread to per-issue tracking.
         </div>
       )}
@@ -90,7 +91,7 @@ function GateCard({ gate, card }: { gate: TimelineGateEntry; card?: IssueCard })
   const statusMeta = STATUS_STYLES[gate.status]
   const prerequisiteCount = gate.prerequisiteLabels.length
   return (
-    <div className="rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-page)]/40 p-3 text-sm text-[var(--theme-text-primary)] shadow-inner">
+    <div className="rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-page)]/40 p-3 text-sm text-[var(--theme-text-primary)]">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           {card && Number.isInteger(gate.targetIssueId) && gate.targetIssueId > 0 ? (
@@ -121,10 +122,10 @@ function GateCard({ gate, card }: { gate: TimelineGateEntry; card?: IssueCard })
           ? gate.prerequisiteLabels[0]
           : `${prerequisiteCount} required`}
       </p>
-      <p className="mt-1 text-[11px] uppercase tracking-widest text-[var(--theme-text-dim)]">{statusMeta.description}</p>
+      <p className="mt-1 text-xs text-[var(--theme-text-dim)]">{statusMeta.description}</p>
       {gate.isCurrent && (
         <div className="mt-2 inline-flex items-center gap-1 rounded-full bg-[var(--theme-continuity-accent)]/10 px-2 py-0.5 text-[11px] font-black uppercase tracking-widest text-[var(--theme-continuity-accent)]">
-          <span aria-hidden="true">📍</span>
+          <MapPinIcon className="h-3 w-3" aria-hidden="true" />
           Current position
         </div>
       )}
