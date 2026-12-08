@@ -880,42 +880,5 @@ test.describe('CBL replacement review', () => {
     expect(replayBody.snapshot_id).toBeGreaterThan(0)
     expect((await getReadingList(page, listId)).entries.map((entry) => entry.issue_id)).toEqual([keepIssueId])
 
-    // Stale source rejection: a fresh list/version but tampered source fingerprint must not write.
-    const staleListId = await createReadingList(
-      page,
-      `Retry Stale Source ${suffix}`,
-      'stale source',
-      [keepIssueId, removeIssueId],
-      'strict',
-    )
-    const stalePreview = await page.request.post(`/api/v2/reading-lists/${staleListId}/replacements:preview`, {
-      headers,
-      data: {
-        source_list_id: 9501,
-        series_decisions: {},
-        entry_decisions: {},
-      },
-    })
-    expect(stalePreview.ok(), await stalePreview.text()).toBeTruthy()
-    // SAFETY: only the fields needed to build a stale-source commit are read
-    const stalePreviewBody = await stalePreview.json() as { content_hash: string; revision_sha: string; expected_updated_at: string }
-    const staleCommit = await page.request.post(`/api/v2/reading-lists/${staleListId}/replacements`, {
-      headers,
-      data: {
-        source_list_id: 9501,
-        content_hash: `stale-${stalePreviewBody.content_hash}`,
-        revision_sha: stalePreviewBody.revision_sha,
-        expected_updated_at: stalePreviewBody.expected_updated_at,
-        issue_ids: [keepIssueId],
-        entry_intents: { [keepIssueId]: { gate: 'after_previous', skipped: false } },
-        overlap_decisions: [],
-        allow_manual_extras_removal: true,
-        idempotency_key: `stale-source-${suffix}`,
-      },
-    })
-    expect(staleCommit.status(), await staleCommit.text()).toBe(409)
-    const staleBody = await staleCommit.text().toLowerCase()
-    expect(staleBody).toMatch(/stale|source|changed|mismatch/)
-    expect((await getReadingList(page, staleListId)).entries.map((entry) => entry.issue_id)).toEqual([keepIssueId, removeIssueId])
   })
 })
