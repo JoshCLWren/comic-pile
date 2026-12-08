@@ -137,7 +137,13 @@ pub async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode,
     )
 }
 
-pub fn call(method: &str, path: &str, token: &str, csrf: &str, body: Option<Value>) -> Request<Body> {
+pub fn call(
+    method: &str,
+    path: &str,
+    token: &str,
+    csrf: &str,
+    body: Option<Value>,
+) -> Request<Body> {
     let builder = Request::builder()
         .method(method)
         .uri(path)
