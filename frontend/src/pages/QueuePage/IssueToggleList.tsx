@@ -987,10 +987,12 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                 <span className="text-xs font-bold text-[var(--theme-text-primary)]">
                   #{issue.issue_number}
                 </span>
-                <IssueReadStatusIndicator
-                  status={issue.status === 'read' ? 'read' : 'unread'}
-                  showLabel
-                />
+                <span className="text-xs text-[var(--theme-text-muted)]">
+                  <IssueReadStatusIndicator
+                    status={issue.status === 'read' ? 'read' : 'unread'}
+                    showLabel
+                  />
+                </span>
                 <CompactIssueCardTrigger
                   issueId={issue.id}
                   card={cardsByIssue.get(issue.id)}
