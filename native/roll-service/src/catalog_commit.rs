@@ -1601,7 +1601,7 @@ fn classify_queue_bootstrap_rows(
         .collect();
     let mut consumed_ids: HashSet<String> = HashSet::new();
     let mut out = Vec::new();
-    for (row_index, info) in local_rows.into_iter().enumerate() {
+    for (row_index, info) in local_rows.iter().enumerate() {
         let mut row = info.clone();
         let number = row
             .get("issue_number")
@@ -1635,7 +1635,6 @@ fn classify_queue_bootstrap_rows(
                 "already_confirmed"
             }
         } else if !issue_label_unidentifiable(label) && local_row_count == 1 && match_count == 1 {
-            let match_row = match_row;
             if let Some(match_row) = match_row {
                 if let Some(external_id) = match_row.get("external_id").and_then(Value::as_str) {
                     consumed_ids.insert(external_id.to_owned());

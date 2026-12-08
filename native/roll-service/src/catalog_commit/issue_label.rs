@@ -135,7 +135,7 @@ mod tests {
         assert!(issue_label_unidentifiable(&empty_b));
         assert!(!issue_labels_match(&empty_a, &empty_b));
         assert!(!issue_labels_match(&empty_a, &half));
-        assert!(matching_label_indices(&empty_a, &[half.clone()]).is_empty());
+        assert!(matching_label_indices(&empty_a, std::slice::from_ref(&half)).is_empty());
         assert_eq!(equivalent_label_counts(&[empty_a, half]), vec![0, 1]);
     }
 
