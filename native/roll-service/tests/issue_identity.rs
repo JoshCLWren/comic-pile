@@ -3280,7 +3280,8 @@ async fn series_mapping_v2_safe_preview_commits_reloads_and_replays() {
     assert_eq!(body["detail"], "idempotency_conflict", "{body}");
 
     // A previously valid token is stale once the plan has been committed: a
-    // fresh key cannot bypass revalidation, and no partial mutation occurs.
+    // fresh key cannot bypass row-level revalidation, and no partial mutation
+    // occurs. Every approved row's signed identity changed, so no row applies.
     let (status, body) = post_json(
         &state,
         &token,
@@ -3294,7 +3295,7 @@ async fn series_mapping_v2_safe_preview_commits_reloads_and_replays() {
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
-    assert_eq!(body["detail"], "preview_stale", "{body}");
+    assert_eq!(body["detail"], "no_applicable_rows", "{body}");
     assert_eq!(fixture.mapping_count(&state).await, 33);
     assert_eq!(fixture.receipt_count(&state).await, 1);
 
@@ -3489,8 +3490,8 @@ async fn series_mapping_v2_commit_rejects_unsafe_stale_and_foreign_requests_with
     );
     assert!(other_preview["preview_token"].is_null(), "{other_preview}");
 
-    // Changing the underlying plan after preview makes the token stale. The
-    // commit is rejected with zero partial mutations, even with a fresh key.
+    // Adding an unapproved roster issue after preview no longer invalidates the
+    // approved rows: they still commit, and the new row stays untouched.
     let conn = state.pool.get().await.unwrap();
     conn.execute(
         "INSERT INTO issues (id, thread_id, issue_number, position, status, created_at)
@@ -3507,18 +3508,35 @@ async fn series_mapping_v2_commit_rejects_unsafe_stale_and_foreign_requests_with
         fixture.commit_request(&preview_token, "qa-5170-stale-empty", approved.clone()),
     )
     .await;
-    assert_eq!(status, StatusCode::CONFLICT, "{body}");
-    assert_eq!(body["detail"], "preview_stale", "{body}");
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        body["confirmed_issue_ids"].as_array().map(Vec::len),
+        Some(33),
+        "{body}"
+    );
+    assert_eq!(
+        body["refused_rows"],
+        json!([]),
+        "unchanged approved rows all apply: {body}"
+    );
 
     assert_eq!(
         fixture.mapping_count(&state).await,
-        0,
-        "no partial mutation"
+        33,
+        "every approved row persists"
     );
-    assert_eq!(
-        fixture.receipt_count(&state).await,
-        0,
-        "no receipt on refusal"
+    assert_eq!(fixture.receipt_count(&state).await, 1);
+    let unapproved_mapped: bool = conn
+        .query_one(
+            "SELECT EXISTS (SELECT 1 FROM issue_external_identity_mappings WHERE issue_id = 517199)",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert!(
+        !unapproved_mapped,
+        "the newly added unapproved row is never mapped"
     );
     fixture.clear();
 }
