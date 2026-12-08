@@ -675,6 +675,62 @@ async fn apply_tracking_state(
     Ok(TrackingState { total, next_unread })
 }
 
+/// After a writer inserts unread issue rows into an existing thread, re-derive
+/// its counters and restore a valid active Queue slot. An excluded thread keeps
+/// its exclusion; a completed thread that receives unread work reopens at the
+/// front of the Queue, exactly like the thread issue creator.
+pub(crate) async fn settle_thread_after_issue_insert(
+    tx: &Transaction<'_>,
+    user_id: i32,
+    thread_id: i32,
+) -> Result<(), ApiError> {
+    let row = tx
+        .query_one(
+            "SELECT status, queue_position FROM threads WHERE id = $1 AND user_id = $2 FOR UPDATE",
+            &[&thread_id, &user_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let status: String = row.get(0);
+    let queue_position: i32 = row.get(1);
+    let tracking = apply_tracking_state(tx, thread_id).await?;
+    if tracking.next_unread.is_none() || status == EXCLUDED_STATUS {
+        return Ok(());
+    }
+    if status == "completed" {
+        tx.execute(
+            "UPDATE threads SET queue_position = queue_position + 1 \
+             WHERE user_id = $1 AND status = 'active'",
+            &[&user_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+        tx.execute(
+            "UPDATE threads SET status = 'active', queue_position = 1 WHERE id = $1",
+            &[&thread_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    } else if queue_position < 1 {
+        let max: Option<i32> = tx
+            .query_one(
+                "SELECT max(queue_position) FROM threads \
+                 WHERE user_id = $1 AND status = 'active' AND queue_position >= 1",
+                &[&user_id],
+            )
+            .await
+            .map_err(db::query_error)?
+            .get(0);
+        tx.execute(
+            "UPDATE threads SET status = 'active', queue_position = $2 WHERE id = $1",
+            &[&thread_id, &(max.unwrap_or(0) + 1)],
+        )
+        .await
+        .map_err(db::query_error)?;
+    }
+    Ok(())
+}
+
 /// The reader's dense Queue ordinal for one thread
 /// (`queue_display.display_position`), zero when outside the Queue.
 async fn display_position(
