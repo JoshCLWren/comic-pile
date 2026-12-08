@@ -314,7 +314,7 @@ pub async fn edit_global_cbl_definition(
     let row = tx
         .query_one(
             "UPDATE public.global_cbl_definitions
-             SET name = $2, description = $3, mode = $4, updated_at = NOW()
+             SET name = $2, description = $3, mode = $4, updated_at = clock_timestamp()
              WHERE id = $1
              RETURNING id, name, description, mode, updated_at::text",
             &[&definition_id, &name, &description, &mode],
