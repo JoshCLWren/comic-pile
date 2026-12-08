@@ -1,4 +1,6 @@
 import '@testing-library/jest-dom/vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
@@ -91,5 +93,10 @@ describe('WhatsNewPage presentation (issue #6403)', () => {
     expect(emptyState).toBeInTheDocument()
     expect(emptyState.tagName).toBe('P')
     expect(emptyState.className).not.toMatch(/border|bg-/)
+  })
+
+  it('does not pass an eyebrow to the shared page frame', () => {
+    const source = readFileSync(resolve(__dirname, '../pages/WhatsNewPage.tsx'), 'utf-8')
+    expect(source).not.toMatch(/eyebrow/)
   })
 })
