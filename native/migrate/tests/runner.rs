@@ -613,7 +613,7 @@ async fn schema_drift_check_detects_new_table_dropping() {
     client
         .batch_execute("DROP TABLE public.new_table;")
         .await
-        .unwrap;
+        .unwrap();
 
     let mutated_dump = pg_dump_schema(&db.url);
     assert_schema_dump_rejects_mutation(&mutated_dump);
