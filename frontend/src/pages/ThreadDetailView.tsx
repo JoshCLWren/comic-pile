@@ -949,8 +949,8 @@ export default function ThreadDetailView() {
 
         {thread.status === 'active' && (
           <div className="surface-panel p-3 md:p-4 space-y-2">
-            <span className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
-              Queue Position
+            <span className="text-xs font-semibold text-[var(--theme-text-dim)]">
+              Queue position
             </span>
             <p className="text-sm text-[var(--theme-text-primary)]">Position #{thread.queue_position}</p>
           </div>
