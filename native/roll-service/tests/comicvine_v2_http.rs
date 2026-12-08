@@ -3606,7 +3606,10 @@ async fn import_issue_joined_thread_issue_number_conflict() {
 
     // Verify nothing was written.
     let issue_count: i64 = conn
-        .query_one("SELECT count(*) FROM issues WHERE thread_id = $1", &[&thread_id])
+        .query_one(
+            "SELECT count(*) FROM issues WHERE thread_id = $1",
+            &[&thread_id],
+        )
         .await
         .unwrap()
         .get(0);
@@ -3765,8 +3768,7 @@ async fn import_issue_joined_thread_reading_order_no_duplicate() {
 /// Import issue with bare volume_id (not 4050- prefix) works the same.
 #[tokio::test]
 async fn import_issue_bare_volume_id_joins_thread() {
-    let (state, token, csrf, user_id, _guard) = setup_user("cvv2-join-bare").await
-    ;
+    let (state, token, csrf, user_id, _guard) = setup_user("cvv2-join-bare").await;
     set_key(false);
     let conn = state.pool.get().await.unwrap();
 
