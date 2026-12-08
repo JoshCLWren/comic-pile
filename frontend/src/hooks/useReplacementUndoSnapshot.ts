@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { queryKeys } from '../query/queryKeys'
 import {
@@ -37,6 +38,9 @@ export function useReplacementUndoSnapshot(
     staleTime: 0,
     retry: false,
   })
-  const snapshot = parseReplacementUndoSnapshot(query.data)
+  const snapshot = useMemo(
+    () => parseReplacementUndoSnapshot(query.data),
+    [query.data],
+  )
   return snapshot?.listId === selectedId ? snapshot : null
 }
