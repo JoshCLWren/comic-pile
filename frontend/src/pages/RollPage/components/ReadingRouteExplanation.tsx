@@ -54,9 +54,9 @@ export function ReadingRouteExplanation({
       data-testid="reading-route-explanation"
       overlayClassName="bg-[var(--theme-bg-page)]/70 backdrop-blur-sm surface-glass"
     >
-      <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[var(--theme-comic-accent)]">
+      <h2 className="text-lg font-bold text-[var(--theme-text-primary)]">
         Why this issue is next
-      </p>
+      </h2>
       <p className="mt-2 text-[11px] leading-relaxed text-[var(--theme-text-muted)]">
         Roll already selected this issue. The context below describes recorded reading-order and dependency relationships without running a second verification request.
       </p>

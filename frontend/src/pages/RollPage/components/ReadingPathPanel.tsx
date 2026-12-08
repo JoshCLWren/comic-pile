@@ -8,6 +8,7 @@ import { readingContextType } from '../readingContextTypography'
 import CompactIssueCardTrigger from '../../../components/CompactIssueCardTrigger'
 import { useIssueCards, indexIssueCards } from '../../../hooks/useIssueCards'
 import type { IssueCard } from '../../../services/issueCardsApi'
+import { MapPinIcon } from '@heroicons/react/24/outline'
 
 interface ReadingPathPanelProps {
   context: ReaderContextResponse
@@ -28,7 +29,7 @@ function EdgeEndpoint({
   const endpointStyle = readingContextType('primaryValue')
   if (threadId === null) {
     return (
-      <span className="min-w-0 break-words font-mono text-[var(--theme-text-primary)]" style={endpointStyle}>
+      <span className="min-w-0 break-words text-sm font-semibold text-[var(--theme-text-primary)]" style={endpointStyle}>
         {label ?? 'a missing issue'}
       </span>
     )
