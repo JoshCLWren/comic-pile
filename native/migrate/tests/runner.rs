@@ -407,7 +407,7 @@ async fn schema_drift_check_detects_foreign_key_constraint() {
 async fn schema_drift_check_detects_dropped_foreign_key_constraint() {
     let db = Scratch::create().await;
     let mut client = db.client().await;
-    run(&mut client).await.unwrap();
+    run(&mut client).await unwrap();
 
     // Create a table for the foreign key
     client
@@ -461,7 +461,7 @@ async fn schema_drift_check_detects_primary_key_addition() {
 async fn schema_drift_check_detects_primary_key_dropping() {
     let db = Scratch::create().await;
     let mut client = db.client().await;
-    run(&mut client).await.unwrap();
+    run(&mut client).await unwrap();
 
     // Add a primary key constraint
     client
@@ -475,7 +475,7 @@ async fn schema_drift_check_detects_primary_key_dropping() {
     client
         .batch_execute("ALTER TABLE public.threads DROP CONSTRAINT ck_threads_pk;")
         .await
-        .unwrap();
+        .unwrap;
 
     let mutated_dump = pg_dump_schema(&db.url);
     assert_schema_dump_rejects_mutation(&mutated_dump);
@@ -541,7 +541,7 @@ async fn schema_drift_check_detects_check_constraint_addition() {
             "ALTER TABLE public.threads ADD CONSTRAINT ck_threads_check CHECK (char_length(title) > 0);",
         )
         .await
-        .unwrap();
+        .unwrap;
 
     let mutated_dump = pg_dump_schema(&db.url);
     assert_schema_dump_rejects_mutation(&mutated_dump);
@@ -553,7 +553,7 @@ async fn schema_drift_check_detects_check_constraint_addition() {
 async fn schema_drift_check_detects_check_constraint_dropping() {
     let db = Scratch::create().await;
     let mut client = db.client().await;
-    run(&mut client).await.unwrap();
+    run(&mut client).await unwrap();
 
     // Add a CHECK constraint
     client
@@ -579,7 +579,7 @@ async fn schema_drift_check_detects_check_constraint_dropping() {
 async fn schema_drift_check_detects_new_table_addition() {
     let db = Scratch::create().await;
     let mut client = db.client().await;
-    run(&mut client).await.unwrap();
+    run(&mut client).await unwrap();
 
     // Add a new table
     client
@@ -587,7 +587,7 @@ async fn schema_drift_check_detects_new_table_addition() {
             "CREATE TABLE public.new_table (id integer PRIMARY key, name text);",
         )
         .await
-        .unwrap();
+        .unwrap;
 
     let mutated_dump = pg_dump_schema(&db.url);
     assert_schema_dump_rejects_mutation(&mutated_dump);
@@ -599,7 +599,7 @@ async fn schema_drift_check_detects_new_table_addition() {
 async fn schema_drift_check_detects_new_table_dropping() {
     let db = Scratch::create().await;
     let mut client = db.client().await;
-    run(&mut client).await.unwrap();
+    run(&mut client).await unwrap();
 
     // Add a new table
     client
@@ -625,7 +625,7 @@ async fn schema_drift_check_detects_new_table_dropping() {
 async fn schema_drift_check_detects_sequence_addition() {
     let db = Scratch::create().await;
     let mut client = db.client().await;
-    run(&mut client).await.unwrap();
+    run(&mut client).await unwrap();
 
     // Add a sequence
     client
@@ -645,7 +645,7 @@ async fn schema_drift_check_detects_sequence_addition() {
 async fn schema_drift_check_detects_column_default_addition() {
     let db = Scratch::create().await;
     let mut client = db.client().await;
-    run(&mut client).await.unwrap();
+    run(&mut client).await unwrap();
 
     // Add a default value to a column
     client
@@ -653,7 +653,7 @@ async fn schema_drift_check_detects_column_default_addition() {
             "ALTER TABLE public.threads ALTER COLUMN drift_probe_column SET DEFAULT 'default_value';",
         )
         .await
-        .unwrap();
+        .unwrap;
 
     let mutated_dump = pg_dump_schema(&db.url);
     assert_schema_dump_rejects_mutation(&mutated_dump);
@@ -665,7 +665,7 @@ async fn schema_drift_check_detects_column_default_addition() {
 async fn schema_drift_check_detects_trigger_addition() {
     let db = Scratch::create().await;
     let mut client = db.client().await;
-    run(&mut client).await.unwrap();
+    run(&mut client).await unwrap();
 
     // Add a trigger
     client
@@ -685,7 +685,7 @@ async fn schema_drift_check_detects_trigger_addition() {
 async fn schema_drift_check_detects_partition_addition() {
     let db = Scratch::create().await;
     let mut client = db.client().await;
-    run(&mut client).await.unwrap();
+    run(&mut client).await unwrap();
 
     // Add a partition
     client
@@ -693,7 +693,7 @@ async fn schema_drift_check_detects_partition_addition() {
             "CREATE TABLE public.threads_partition (LIKE public.threads INCLUDING ALL);",
         )
         .await
-        .unwrap();
+        .unwrap;
 
     let mutated_dump = pg_dump_schema(&db.url);
     assert_schema_dump_rejects_mutation(&mutated_dump);
@@ -705,7 +705,7 @@ async fn schema_drift_check_detects_partition_addition() {
 async fn schema_drift_check_detects_view_addition() {
     let db = Scratch::create().await;
     let mut client = db.client().await;
-    run(&mut client).await.unwrap();
+    run(&mut client).await unwrap();
 
     // Add a view
     client
@@ -725,7 +725,7 @@ async fn schema_drift_check_detects_view_addition() {
 async fn schema_drift_check_detects_column_type_change() {
     let db = Scratch::create().await;
     let mut client = db.client().await;
-    run(&mut client).await.unwrap();
+    run(&mut client).await unwrap();
 
     // Change column type from text to varchar
     client
@@ -745,7 +745,7 @@ async fn schema_drift_check_detects_column_type_change() {
 async fn schema_drift_check_detects_column_nullability_change() {
     let db = Scratch::create().await;
     let mut client = db.client().await;
-    run(&mut client).await.unwrap();
+    run(&mut client).await unwrap();
 
     // Make a column NOT NULL
     client
@@ -765,7 +765,7 @@ async fn schema_drift_check_detects_column_nullability_change() {
 async fn schema_drift_check_detects_column_default_change() {
     let db = Scratch::create().await;
     let mut client = db.client().await;
-    run(&mut client).await.unwrap();
+    run(&mut client).await unwrap();
 
     // Change column default
     client
