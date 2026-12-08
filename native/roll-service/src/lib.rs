@@ -11,6 +11,7 @@ pub mod cbl_catalog;
 pub mod cbl_ingest;
 pub mod cbl_sources_v2;
 pub mod comicvine_issue;
+pub mod comicvine_import;
 pub mod comicvine_limits;
 pub mod comicvine_matching;
 pub mod comicvine_provider;
