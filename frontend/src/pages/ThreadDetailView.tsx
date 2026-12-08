@@ -613,9 +613,9 @@ export default function ThreadDetailView() {
 
         {thread.notes && (
           <div className="surface-panel p-3 md:p-4 space-y-2">
-            <span className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
+            <h2 className="text-base font-bold text-[var(--theme-text-primary)]">
               Notes
-            </span>
+            </h2>
             <p className="text-sm text-[var(--theme-text-primary)] whitespace-pre-wrap">{thread.notes}</p>
           </div>
         )}
