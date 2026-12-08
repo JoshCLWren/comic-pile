@@ -831,13 +831,8 @@ pub(crate) enum InsertIssueOutcome {
         existing_issue_id: i32,
         thread_title: String,
     },
-    /// The issue was inserted at `position`; the thread counters were
-    /// re-derived and `total` is the new issue count.
-    Inserted {
-        issue_id: i32,
-        position: i32,
-        total: i32,
-    },
+    /// The issue was inserted and the thread counters were re-derived.
+    Inserted { issue_id: i32 },
 }
 
 /// Insert one new issue number into an owned thread at its natural order
