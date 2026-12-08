@@ -32,21 +32,15 @@ export default function LandingPage() {
             >
               Try the live demo
             </Link>
-            {isReturning ? (
-              <p className="text-sm text-[var(--theme-text-muted)]">Welcome back</p>
-            ) : (
-              <>
-                <p className="text-sm text-[var(--theme-text-muted)]">
-                  Already have an account?
-                </p>
-                <Link
-                  to="/login"
-                  className="text-[var(--theme-primary-action)] font-bold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
-                >
-                  Sign in
-                </Link>
-              </>
-            )}
+            <p className="text-sm text-[var(--theme-text-muted)]">
+              {isReturning ? 'Welcome back' : 'Already have an account?'}
+            </p>
+            <Link
+              to="/login"
+              className="text-[var(--theme-primary-action)] font-bold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
+            >
+              Sign in
+            </Link>
             <Link
               to="/register"
               className="inline-flex h-11 items-center rounded-xl bg-[var(--theme-primary-action)] px-5 text-sm font-bold text-[var(--theme-primary-action-text)] transition-colors hover:bg-[var(--theme-primary-action-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"

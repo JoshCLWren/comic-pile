@@ -16,7 +16,7 @@ test.describe('Issue #3068: SEO route cleanup', () => {
     await page.goto('/', { waitUntil: 'domcontentloaded' })
     await expect(page).toHaveTitle(/ComicPile/)
     await expect(
-      page.getByRole('heading', { name: /dice-driven reading queue for your comic collection/i }),
+      page.getByRole('heading', { name: /Let the dice pick your next read/i }),
     ).toBeVisible()
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'index, follow')
   })
