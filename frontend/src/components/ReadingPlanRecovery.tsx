@@ -189,7 +189,7 @@ export function ReadingPlanRecovery({
         with the issues and order you want. This does not recover deleted issues automatically.
       </p>
       <label className="block space-y-2">
-        <span className="font-semibold">Reading List to relink</span>
+        <span className="text-sm font-medium text-[var(--theme-text-primary)]">Reading List to relink</span>
         <select
           className="w-full rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-3"
           value={selectedId ?? ''}
