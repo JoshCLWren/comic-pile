@@ -16,7 +16,8 @@
 //! row (`FOR UPDATE OF i`), matching `thread_repository.py:155-158`.
 //! Chunk D adds the single-issue import (`import_comicvine_issue`), which
 //! takes the same queue lock before its duplicate check, queue-position
-//! assignment and reading-order insert. Chunk E adds the series import
+//! assignment and reading-order insert; its handler and the volume-qualified
+//! join live in [`issue_import`]. Chunk E adds the series import
 //! (`import_comicvine_series`) under the same lock order, and the canonical
 //! v2 import-status read.
 
@@ -1596,7 +1597,9 @@ pub async fn refresh_metadata(
 }
 
 // ---------------------------------------------------------------------------
-// Single-issue import (chunk D).
+// Reading-order placement shared by the single-issue import (chunk D, handler
+// in `issue_import`) and the series import (chunk E), plus the confirmed
+// series-mapping lookup both of them reuse.
 // ---------------------------------------------------------------------------
 
 /// 1-based insertion position between neighbor anchors. Mirrors the Python
