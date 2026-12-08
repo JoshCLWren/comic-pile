@@ -320,9 +320,8 @@ describe('QueueThreadCard', () => {
     expect(blocked.className).not.toMatch(/bg-red-500/)
     expect(blocked.className).not.toMatch(/theme-danger/)
     expect(screen.getByLabelText('Blocked series')).toHaveClass('text-[var(--theme-continuity-accent)]')
-    // Heroicons hide themselves from assistive tech by default; the blocked
-    // indicator must stay exposed because it is the only textual carrier of
-    // the blocked state on the card.
+    // Heroicons hide themselves from assistive tech by default, which would
+    // silently drop the "Blocked series" status marker.
     expect(screen.getByRole('img', { name: 'Blocked series' })).toHaveAttribute('aria-hidden', 'false')
 
     const detail = screen.getByTestId('queue-thread-blocked-detail')
