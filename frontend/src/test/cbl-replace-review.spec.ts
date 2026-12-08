@@ -379,6 +379,24 @@ test.describe('CBL replacement review', () => {
         ),
       }),
     )
+    // Mock the v2 replacement commit endpoint
+    await page.route(`**/api/v2/reading-lists/${selectedListId}/replacements`, async (route) => {
+      const req = route.request()
+      if (req.method() === 'POST') {
+        await route.fulfill({
+          json: {
+            target_list_id: selectedListId,
+            snapshot_id: 1,
+            updated_at: new Date().toISOString(),
+            applied_issue_ids: [firstIssueId, manualIssueId],
+            preserved_manual_issue_ids: [],
+            replayed: false,
+          },
+        })
+      } else {
+        await route.continue()
+      }
+    })
 
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
     await page.getByLabel('Search global CBL sources').fill('Replace Review')
