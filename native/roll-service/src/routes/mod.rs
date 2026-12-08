@@ -28,6 +28,7 @@ mod dice_api;
 mod dismiss_pending;
 mod factory_github_oauth;
 mod factory_github_runs;
+mod global_cbl_definitions;
 mod health;
 mod issue_duplicate_reconciliation;
 mod issue_handler;
@@ -83,6 +84,7 @@ pub(crate) fn mount_all(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> 
     let router = catalog_series_mapping_preview::mount(router);
     let router = cbl_catalog::mount(router);
     let router = cbl_sources_v2::mount(router);
+    let router = global_cbl_definitions::mount(router);
     let router = comicvine_issue::mount(router);
     let router = comicvine_v2::mount(router);
     let router = continuity_plans::mount(router);
@@ -157,6 +159,7 @@ where
     let router = catalog_series_mapping_preview::ingress(router, native_dispatch.clone());
     let router = cbl_catalog::ingress(router, native_dispatch.clone());
     let router = cbl_sources_v2::ingress(router, native_dispatch.clone());
+    let router = global_cbl_definitions::ingress(router, native_dispatch.clone());
     let router = comicvine_issue::ingress(router, native_dispatch.clone());
     let router = comicvine_v2::ingress(router, native_dispatch.clone());
     let router = continuity_plans::ingress(router, native_dispatch.clone());
