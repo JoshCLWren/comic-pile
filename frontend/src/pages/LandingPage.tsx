@@ -54,7 +54,7 @@ export default function LandingPage() {
         <h2 id="how-heading" className="text-xl font-bold text-[var(--theme-text-primary)] text-center">
           How the roll works
         </h2>
-        <ol className="mx-auto max-w-2xl list-decimal space-y-4 pl-5 text-[var(--theme-text-muted)] marker:font-bold marker:text-[var(--theme-text-primary)]">
+        <ol className="mx-auto max-w-2xl list-decimal space-y-4 pl-5 text-[var(--theme-text-muted)]">
           <li className="space-y-1">
             <h3 className="text-base font-bold text-[var(--theme-text-primary)]">Build your queue</h3>
             <p className="text-sm leading-relaxed">
