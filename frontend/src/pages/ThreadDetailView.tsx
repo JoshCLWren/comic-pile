@@ -819,7 +819,7 @@ export default function ThreadDetailView() {
                       onClick={() => {
                         void issuesQuery.refetch()
                       }}
-                      className="text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)]"
+                      className="action-quiet min-h-11 rounded-lg px-3 text-xs font-bold sm:min-h-9"
                     >
                       Retry
                     </button>
