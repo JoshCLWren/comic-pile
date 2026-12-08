@@ -20,7 +20,7 @@ use axum::{
 use serde_json::Value;
 
 #[cfg(test)]
-use crate::{auth::AuthenticatedUser, AppState};
+use crate::AppState;
 #[cfg(test)]
 use axum::{body::Bytes, extract::State};
 #[cfg(test)]
@@ -575,15 +575,6 @@ mod tests {
             assert!(!half_mapped, "ambiguous half row must not be confirmed");
 
             test_support::clear_test_volume_roster(HALF_VOLUME_ID);
-        }
-    }
-
-    fn valid_request() -> SeriesMappingPreviewRequest {
-        SeriesMappingPreviewRequest {
-            origin_issue_id: 42,
-            provider: "comicvine".to_string(),
-            provider_series_external_id: "4050-1".to_string(),
-            scope_mode: default_scope_mode(),
         }
     }
 

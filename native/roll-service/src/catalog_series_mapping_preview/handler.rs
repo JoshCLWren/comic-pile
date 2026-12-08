@@ -2,8 +2,7 @@
 
 use super::{
     count, issue_preview_token, parse_request, typed_provider_series, typed_row, PreviewError,
-    SeriesMappingPreviewCounts, SeriesMappingPreviewProviderSeries, SeriesMappingPreviewRequest,
-    SeriesMappingPreviewResponse, SeriesMappingPreviewRow, SeriesMappingPreviewScope,
+    SeriesMappingPreviewCounts, SeriesMappingPreviewResponse, SeriesMappingPreviewScope,
     PREVIEW_TOKEN_TTL_SECONDS,
 };
 use crate::{auth::AuthenticatedUser, catalog_commit, db, AppState};
