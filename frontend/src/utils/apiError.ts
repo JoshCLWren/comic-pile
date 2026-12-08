@@ -98,14 +98,14 @@ function isTransportFailure(error: unknown): boolean {
   return false
 }
 
-function getApiErrorPayloadDetail(error: unknown): unknown {
+function getApiErrorPayloadDetail(error: unknown): JsonValue | undefined {
   if (axios.isAxiosError<ApiErrorPayload>(error)) {
     return error.response?.data?.detail
   }
   if (isNonNullObject(error) && hasProperty(error, 'response')) {
-    const response = (error as ApiLikeError).response
+    const response = error.response
     if (isNonNullObject(response) && hasProperty(response, 'data')) {
-      const data = (response as { data?: ApiErrorPayload }).data
+      const data = response.data
       if (isNonNullObject(data) && hasProperty(data, 'detail')) return data.detail
     }
   }
