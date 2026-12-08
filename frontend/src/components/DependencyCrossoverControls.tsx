@@ -163,7 +163,7 @@ export default function DependencyCrossoverControls({
       aria-label="Crossover membership"
     >
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm font-semibold text-[var(--theme-text-primary)]">Crossover</span>
+        <span className="text-sm font-medium text-[var(--theme-text-primary)]">Crossover</span>
         <div aria-label="Crossover mode" className="flex flex-wrap items-center gap-2">
           <button
             type="button"
