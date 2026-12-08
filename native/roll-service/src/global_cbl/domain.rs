@@ -12,6 +12,7 @@ use axum::{
     Json,
 };
 use std::sync::Arc;
+use tokio_postgres::Transaction;
 
 /// `GET /api/v2/globalCblDefinitions` — discovery list for the calling reader.
 pub async fn list_global_cbl_definitions(

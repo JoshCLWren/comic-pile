@@ -175,7 +175,7 @@ async fn adoption_projects_resolved_entries_and_pending_unresolved_references() 
             &token,
             &csrf,
             "POST",
-            "/api/v2/global-cbl-definitions/1/adoptions",
+            "/api/v2/globalCblDefinitions/1/adoptions",
             Some(json!({})),
         ))
         .await
@@ -229,7 +229,7 @@ async fn removing_adoption_undoes_participation_without_touching_the_definition(
             &token,
             &csrf,
             "POST",
-            "/api/v2/global-cbl-definitions/1/adoptions",
+            "/api/v2/globalCblDefinitions/1/adoptions",
             Some(json!({})),
         ))
         .await
@@ -246,7 +246,7 @@ async fn removing_adoption_undoes_participation_without_touching_the_definition(
             &token,
             &csrf,
             "DELETE",
-            "/api/v2/global-cbl-definitions/1/adoptions",
+            "/api/v2/globalCblDefinitions/1/adoptions",
             None,
         ))
         .await

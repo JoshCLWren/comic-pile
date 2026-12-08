@@ -1,7 +1,7 @@
 {
   "family": "global-cbl",
   "owned_path_patterns": [
-    "^/api/v2/global-cbl-definitions(?::.*|/.*)?$"
+    "^/api/v2/globalCblDefinitions(?::.*|/.*)?$"
   ],
   "defaults": {
     "runtime": "native-rust",
@@ -15,9 +15,9 @@
     {
       "bucket": "operations",
       "method": "GET",
-      "path": "/api/v2/global-cbl-definitions",
+      "path": "/api/v2/globalCblDefinitions",
       "dest": "/api/native_api.rs",
-      "src": "^/api/v2/global-cbl-definitions$",
+      "src": "^/api/v2/globalCblDefinitions$",
       "runtime": "native-rust",
       "status": "target",
       "owning_issue": 6288
@@ -25,9 +25,9 @@
     {
       "bucket": "operations",
       "method": "GET",
-      "path": "/api/v2/global-cbl-definitions/{definition_id}",
+      "path": "/api/v2/globalCblDefinitions/{definition_id}",
       "dest": "/api/native_api.rs",
-      "src": "^/api/v2/global-cbl-definitions/[^/]+$",
+      "src": "^/api/v2/globalCblDefinitions/[^/]+$",
       "runtime": "native-rust",
       "status": "target",
       "owning_issue": 6288
@@ -35,9 +35,9 @@
     {
       "bucket": "operations",
       "method": "PATCH",
-      "path": "/api/v2/global-cbl-definitions/{definition_id}",
+      "path": "/api/v2/globalCblDefinitions/{definition_id}",
       "dest": "/api/native_api.rs",
-      "src": "^/api/v2/global-cbl-definitions/[^/]+$",
+      "src": "^/api/v2/globalCblDefinitions/[^/]+$",
       "runtime": "native-rust",
       "status": "target",
       "owning_issue": 6288
@@ -45,9 +45,9 @@
     {
       "bucket": "operations",
       "method": "POST",
-      "path": "/api/v2/global-cbl-definitions/{definition_id}/adoptions",
+      "path": "/api/v2/globalCblDefinitions/{definition_id}/adoptions",
       "dest": "/api/native_api.rs",
-      "src": "^/api/v2/global-cbl-definitions/[^/]+/adoptions$",
+      "src": "^/api/v2/globalCblDefinitions/[^/]+/adoptions$",
       "runtime": "native-rust",
       "status": "target",
       "owning_issue": 6288
@@ -55,9 +55,9 @@
     {
       "bucket": "operations",
       "method": "DELETE",
-      "path": "/api/v2/global-cbl-definitions/{definition_id}/adoptions",
+      "path": "/api/v2/globalCblDefinitions/{definition_id}/adoptions",
       "dest": "/api/native_api.rs",
-      "src": "^/api/v2/global-cbl-definitions/[^/]+/adoptions$",
+      "src": "^/api/v2/globalCblDefinitions/[^/]+/adoptions$",
       "runtime": "native-rust",
       "status": "target",
       "owning_issue": 6288

@@ -10,23 +10,23 @@ use crate::*;
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
         .route(
-            "/api/v2/global-cbl-definitions",
+            "/api/v2/globalCblDefinitions",
             get(global_cbl::domain::list_global_cbl_definitions),
         )
         .route(
-            "/api/v2/global-cbl-definitions/{definition_id}",
+            "/api/v2/globalCblDefinitions/{definition_id}",
             get(global_cbl::domain::get_global_cbl_definition),
         )
         .route(
-            "/api/v2/global-cbl-definitions/{definition_id}",
+            "/api/v2/globalCblDefinitions/{definition_id}",
             patch(global_cbl::domain::edit_global_cbl_definition),
         )
         .route(
-            "/api/v2/global-cbl-definitions/{definition_id}/adoptions",
+            "/api/v2/globalCblDefinitions/{definition_id}/adoptions",
             post(global_cbl::domain::adopt_global_cbl_definition),
         )
         .route(
-            "/api/v2/global-cbl-definitions/{definition_id}/adoptions",
+            "/api/v2/globalCblDefinitions/{definition_id}/adoptions",
             delete(global_cbl::domain::remove_global_cbl_adoption),
         )
 }
@@ -38,23 +38,23 @@ where
 {
     router
         .route(
-            "/api/v2/global-cbl-definitions",
+            "/api/v2/globalCblDefinitions",
             get(native_dispatch.clone()),
         )
         .route(
-            "/api/v2/global-cbl-definitions/{definition_id}",
+            "/api/v2/globalCblDefinitions/{definition_id}",
             get(native_dispatch.clone()),
         )
         .route(
-            "/api/v2/global-cbl-definitions/{definition_id}",
+            "/api/v2/globalCblDefinitions/{definition_id}",
             patch(native_dispatch.clone()),
         )
         .route(
-            "/api/v2/global-cbl-definitions/{definition_id}/adoptions",
+            "/api/v2/globalCblDefinitions/{definition_id}/adoptions",
             post(native_dispatch.clone()),
         )
         .route(
-            "/api/v2/global-cbl-definitions/{definition_id}/adoptions",
+            "/api/v2/globalCblDefinitions/{definition_id}/adoptions",
             delete(native_dispatch.clone()),
         )
 }
