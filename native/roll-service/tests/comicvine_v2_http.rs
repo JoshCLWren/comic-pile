@@ -3427,17 +3427,17 @@ async fn import_issue_joins_existing_series_when_volume_matches() {
     assert_eq!(status, StatusCode::CREATED, "{body:?}");
     // Joined the existing thread, no new thread was created.
     let thread_count: i64 = conn
-        .query_one("SELECT count(*) FROM threads WHERE user_id = $1", &[&user_id])
+        .query_one(
+            "SELECT count(*) FROM threads WHERE user_id = $1",
+            &[&user_id],
+        )
         .await
         .unwrap()
         .get(0);
     assert_eq!(thread_count, 1);
     // The new issue is in the existing thread.
     let issue_count: i64 = conn
-        .query_one(
-            "SELECT count(*) FROM issues WHERE thread_id = $1",
-            &[&t],
-        )
+        .query_one("SELECT count(*) FROM issues WHERE thread_id = $1", &[&t])
         .await
         .unwrap()
         .get(0);
@@ -3498,7 +3498,10 @@ async fn import_issue_issue_number_conflict_in_existing_series() {
     );
     // No new thread was created.
     let thread_count: i64 = conn
-        .query_one("SELECT count(*) FROM threads WHERE user_id = $1", &[&user_id])
+        .query_one(
+            "SELECT count(*) FROM threads WHERE user_id = $1",
+            &[&user_id],
+        )
         .await
         .unwrap()
         .get(0);
@@ -3548,10 +3551,7 @@ async fn import_issue_joins_existing_series_with_bare_volume_id() {
     assert_eq!(status, StatusCode::CREATED, "{body:?}");
     assert_eq!(body["thread_id"].as_i64().unwrap() as i32, t);
     let issue_count: i64 = conn
-        .query_one(
-            "SELECT count(*) FROM issues WHERE thread_id = $1",
-            &[&t],
-        )
+        .query_one("SELECT count(*) FROM issues WHERE thread_id = $1", &[&t])
         .await
         .unwrap()
         .get(0);
