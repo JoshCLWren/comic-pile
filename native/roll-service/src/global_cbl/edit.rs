@@ -158,7 +158,7 @@ pub(crate) async fn edit_definition(
         validate_entry_writes(some_entries)?;
     }
 
-    let mut connection = db::checkout(state).await.map_err(|e| { eprintln!("EDITCHECKOUT={:?}", e); e })?;
+    let mut connection = db::checkout(state).await?;
     let tx = connection
         .build_transaction()
         .isolation_level(tokio_postgres::IsolationLevel::ReadCommitted)

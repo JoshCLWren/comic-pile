@@ -901,7 +901,6 @@ pub async fn update_reading_list(
     // Compute targets + predecessor changes before any write, so an unconfirmed
     // edit is a pure 409 with no mutation.
     let mut authored_entries: Vec<crate::global_cbl::domain::AuthoredEntryWrite> = Vec::new();
-    let mut new_entries_for_warnings: Vec<ReadingListEntry> = Vec::new();
     for (position, issue_id) in request.issue_ids.iter().enumerate() {
         let old = old_by_issue.get(issue_id);
         let intent = request
@@ -1050,7 +1049,7 @@ pub async fn update_reading_list(
         mode: Some(mode.clone()),
         entries: Some(authored_entries),
     };
-    if let Err(e) = crate::global_cbl::edit::edit_definition(&state, user.clone(), definition_id, edit).await { eprintln!("EDITERR={:?}", e); return Err(e); }
+    crate::global_cbl::edit::edit_definition(&state, user.clone(), definition_id, edit).await?;
 
     // Apply personal skipped overrides for this caller's participation.
     if let Some(intents) = &request.entry_intents {
@@ -1065,7 +1064,7 @@ pub async fn update_reading_list(
         }
     }
 
-    let mut conn = db::checkout(&state).await.map_err(|e| { eprintln!("CHK1={:?}", e); e })?;
+    let mut conn = db::checkout(&state).await?;
     let tx2 = conn.build_transaction().isolation_level(tokio_postgres::IsolationLevel::ReadCommitted).start().await.map_err(db::query_error)?;
     let entries = load_entries(&tx2, list_id).await?;
     let warnings = strict_coverage_warnings(&inputs, &entries, &mode);
@@ -1095,7 +1094,7 @@ pub async fn update_reading_list(
     })?;
     // Fix id and updated_at from persisted row.
     json["id"] = serde_json::json!(list_id);
-    let conn2 = db::checkout(&state).await.map_err(|e| { eprintln!("CHK2={:?}", e); e })?;
+    let conn2 = db::checkout(&state).await?;
     if let Some(row) = load_list(&conn2, list_id, user.id()).await? {
         json["updated_at"] = serde_json::json!(row.5);
         json["list_version"] = serde_json::json!(row.7);
