@@ -283,26 +283,29 @@ describe('SiblingSeriesMappingOffer commit error', () => {
     )
   })
 
-  it('re-reads the preview when the commit fails with a stale preview', () => {
-    const refetch = vi.fn()
-    const reset = vi.fn()
-    const mutate = vi.fn()
-    const staleError = { response: { data: { detail: 'preview_expired' } } }
-    mockPreview(previewResponse([ORIGIN_ROW, SIBLING_ROW]), { refetch })
-    mockCommit({ mutate, isError: true, error: staleError, reset })
+  it.each(['preview_expired', 'preview_stale', 'no_applicable_rows'])(
+    're-reads the preview when the commit fails with a stale preview (%s)',
+    (detail) => {
+      const refetch = vi.fn()
+      const reset = vi.fn()
+      const mutate = vi.fn()
+      const staleError = { response: { data: { detail } } }
+      mockPreview(previewResponse([ORIGIN_ROW, SIBLING_ROW]), { refetch })
+      mockCommit({ mutate, isError: true, error: staleError, reset })
 
-    renderOffer()
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'That preview is out of date. Reviewing the series again.',
-    )
+      renderOffer()
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'That preview is out of date. Reviewing the series again.',
+      )
 
-    fireEvent.click(screen.getByTestId('sibling-mapping-approve'))
-    const [, handlers] = mutate.mock.calls[0]
-    handlers.onError(staleError)
+      fireEvent.click(screen.getByTestId('sibling-mapping-approve'))
+      const [, handlers] = mutate.mock.calls[0]
+      handlers.onError(staleError)
 
-    expect(reset).toHaveBeenCalled()
-    expect(refetch).toHaveBeenCalled()
-  })
+      expect(reset).toHaveBeenCalled()
+      expect(refetch).toHaveBeenCalled()
+    },
+  )
 
   it('does not re-read the preview for a non-stale commit failure', () => {
     const refetch = vi.fn()
