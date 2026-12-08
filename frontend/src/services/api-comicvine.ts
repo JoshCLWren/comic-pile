@@ -1,5 +1,6 @@
 import type { components } from '../generated/openapi'
 import api from './api'
+import { isNumber } from '../utils/runtimeChecks'
 
 /**
  * Request budget for one ComicVine series import.
@@ -77,9 +78,9 @@ export interface ComicVineImportIssuePayload {
 export function normalizeComicVineVolumeId(
   value: string | number | null | undefined,
 ): number | null {
-  if (value == null) return null
-  if (typeof value === 'number') {
-    return Number.isFinite(value) && value > 0 ? Math.trunc(value) : null
+  if (value === null || value === undefined) return null
+  if (isNumber(value)) {
+    return value > 0 ? Math.trunc(value) : null
   }
   const trimmed = value.trim()
   if (!trimmed) return null
