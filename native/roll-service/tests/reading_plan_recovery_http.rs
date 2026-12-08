@@ -93,6 +93,9 @@ async fn post_json(
                 .header(header::AUTHORIZATION, format!("Bearer {token}"))
                 .header(header::CONTENT_TYPE, "application/json")
                 .header("x-csrf-token", csrf)
+                // csrf_middleware requires the cookie/header pair to match
+                // (native/roll-service/src/auth/middleware.rs).
+                .header(header::COOKIE, format!("csrf_token={csrf}"))
                 .body(Body::from(serde_json::to_vec(&body).unwrap()))
                 .unwrap(),
         )

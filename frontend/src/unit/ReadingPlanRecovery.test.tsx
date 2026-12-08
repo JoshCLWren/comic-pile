@@ -144,6 +144,9 @@ describe('orphaned Reading Plan recovery', () => {
     renderRecovery()
     expect(await screen.findByRole('alert')).toHaveTextContent('multiple authoritative sources')
     expect(screen.getByRole('heading', { name: 'Choose the authoritative Reading List' })).toBeInTheDocument()
+    // Choosing a candidate still cannot mutate: the apply button stays
+    // disabled until the reader acknowledges the diff.
+    await user.selectOptions(screen.getByLabelText('Reading List to relink'), '1000109')
     expect(screen.getByRole('button', { name: 'Relink to QA Destructive B - Tab2' })).toBeDisabled()
     expect(relinkApi).not.toHaveBeenCalled()
     cleanup()
