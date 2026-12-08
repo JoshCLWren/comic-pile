@@ -123,6 +123,40 @@ export interface ImportConflictContext {
   issueNumber?: string | null
 }
 
+export interface ImportConflictTarget {
+  threadId: number
+  threadTitle: string
+  issueId: number | null
+}
+
+function positiveInteger(value: unknown): number | null {
+  return isNumber(value) && Number.isInteger(value) && value > 0 ? value : null
+}
+
+/** Owned thread/issue identified by a structured import conflict, when supplied. */
+export function getImportConflictTarget(error: unknown): ImportConflictTarget | null {
+  if (getApiErrorStatus(error) !== 409) return null
+  const detail = getApiErrorPayloadDetail(error)
+  if (!isNonNullObject(detail)) return null
+  const code = hasProperty(detail, 'code') && isString(detail.code) ? detail.code : null
+  if (!['duplicate_physical_issue', 'duplicate_issue_number', 'duplicate_series'].includes(code ?? '')) {
+    return null
+  }
+  const threadId = hasProperty(detail, 'existing_thread_id')
+    ? positiveInteger(detail.existing_thread_id)
+    : null
+  if (threadId === null) return null
+  const threadTitle = hasProperty(detail, 'existing_thread_title')
+    && isString(detail.existing_thread_title)
+    && detail.existing_thread_title.trim()
+    ? detail.existing_thread_title.trim()
+    : 'existing series'
+  const issueId = hasProperty(detail, 'existing_issue_id')
+    ? positiveInteger(detail.existing_issue_id)
+    : null
+  return { threadId, threadTitle, issueId }
+}
+
 /**
  * Translate known ComicVine import conflicts into plain language.
  *
