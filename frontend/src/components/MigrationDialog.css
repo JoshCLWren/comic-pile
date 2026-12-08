@@ -37,7 +37,6 @@
   font-size: 1.125rem;
   font-weight: 800;
   letter-spacing: -0.025em;
-  text-transform: uppercase;
   color: var(--theme-text-primary);
   line-height: 1.4;
 }
@@ -63,7 +62,7 @@
 
 .migration-dialog__close-btn:hover {
   color: var(--theme-text-primary);
-  background: color-mix(in srgb, white 10%, transparent);
+  background: var(--theme-bg-hover);
 }
 
 .migration-dialog__close-btn:disabled {
@@ -111,7 +110,7 @@
 }
 
 .migration-dialog__input:hover {
-  border-color: color-mix(in srgb, white 20%, transparent);
+  border-color: color-mix(in srgb, var(--theme-focus-ring) 40%, var(--theme-border));
 }
 
 .migration-dialog__input:focus {
@@ -198,11 +197,11 @@
 }
 
 .migration-dialog__btn--secondary:hover:not(:disabled) {
-  background: color-mix(in srgb, white 20%, transparent);
+  background: var(--theme-bg-hover);
 }
 
 .migration-dialog__btn--primary {
-  color: white;
+  color: var(--theme-primary-action-text);
   background: var(--accent-primary);
 }
 
