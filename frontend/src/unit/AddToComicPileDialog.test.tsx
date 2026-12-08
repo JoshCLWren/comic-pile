@@ -61,6 +61,7 @@ describe('AddToComicPileDialog', () => {
       />,
     )
 
+    // SAFETY: getByLabelText returns HTMLElement; this test asserts on the rendered input's value.
     const title = screen.getByLabelText('Thread Title') as HTMLInputElement
     expect(title.value).toBe('Astonishing X-Men (2004)')
     expect(title.value).not.toContain('#1')
