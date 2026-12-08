@@ -1,4 +1,6 @@
 import type { Ref } from 'react'
+import { ArrowDownIcon, ArrowUpIcon, FlagIcon } from '@heroicons/react/24/outline'
+import { FlagIcon as FlagSolidIcon } from '@heroicons/react/24/solid'
 import type { CustomCBLEntry, ReadingListGate, ReadingListMode } from '../services/api-custom-cbl'
 import { ComicIssueReadingCard } from './ComicIssueReadingCard'
 import type { IssueCard, IssueReadRateResponse } from '../services/issueCardsApi'
@@ -108,26 +110,15 @@ export default function ReadingListEntryCard({
                           disabled={disabled}
                           className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border px-2 ${entry.is_checkpoint ? 'border-[var(--theme-comic-accent)] bg-[var(--theme-bg-panel)] text-[var(--theme-comic-accent)]' : 'border-[var(--theme-border)] text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)]'} disabled:opacity-50`}
                         >
-                          <svg
-                            aria-hidden="true"
-                            viewBox="0 0 20 20"
-                            fill={entry.is_checkpoint ? 'currentColor' : 'none'}
-                            stroke="currentColor"
-                            strokeWidth="1.6"
-                            className="h-4 w-4"
-                          >
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M4 3.5v13M4 4.5h8.5l-1 3 3 1-1 3H4" />
-                          </svg>
+                          {entry.is_checkpoint
+                            ? <FlagSolidIcon aria-hidden="true" className="h-4 w-4" />
+                            : <FlagIcon aria-hidden="true" className="h-4 w-4" />}
                         </button>
                         <button type="button" aria-label={`Move ${label} earlier`} onClick={() => onMoveEarlier()} disabled={index === 0 || disabled} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-[var(--theme-border)] text-[var(--theme-text-muted)] disabled:opacity-30">
-                          <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M10 15V5m0 0-4 4m4-4 4 4" />
-                          </svg>
+                          <ArrowUpIcon aria-hidden="true" className="h-4 w-4" />
                         </button>
                         <button type="button" aria-label={`Move ${label} later`} onClick={() => onMoveLater()} disabled={index === entryCount - 1 || disabled} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-[var(--theme-border)] text-[var(--theme-text-muted)] disabled:opacity-30">
-                          <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M10 5v10m0 0-4-4m4 4 4-4" />
-                          </svg>
+                          <ArrowDownIcon aria-hidden="true" className="h-4 w-4" />
                         </button>
                         <button type="button" aria-label={`Remove ${label}`} onClick={() => onRemove()} disabled={disabled} className="min-h-11 rounded-lg border border-[var(--theme-danger)] px-3 text-xs font-bold text-[var(--theme-danger)] disabled:opacity-50">Remove</button>
                         <button
