@@ -1,4 +1,4 @@
-import type { CustomCBL } from '../services/api-custom-cbl'
+import type { CustomCBL, ReadingListGate } from '../services/api-custom-cbl'
 import type { CBLAdoptionPreview } from '../services/api-cbl-sources'
 import type { ReplaceEntry } from '../components/CblReplaceReviewPanel'
 import type { ReplacementPreviewResult } from '../services/api-custom-cbl'
@@ -115,12 +115,17 @@ export function buildReplacementModelFromV2(
   list: CustomCBL,
   preview: ReplacementPreviewResult,
 ): ReplacementModel {
+  const toGate = (gate: string): ReadingListGate | undefined => {
+    if (gate === 'none' || gate === 'hold' || gate === 'after_previous') return gate
+    return undefined
+  }
+
   const before: ReplaceEntry[] = preview.before.map((entry) => ({
     comicId: entry.issue_id,
     title: `${entry.series_name} #${entry.issue_number}`,
     included: true,
     saved: entry.saved ?? false,
-    gate: entry.gate,
+    gate: toGate(entry.gate),
     skipped: entry.skipped,
     position: entry.position,
     issueNumber: entry.issue_number,
@@ -138,7 +143,7 @@ export function buildReplacementModelFromV2(
     title: `${entry.series_name} #${entry.issue_number}`,
     included: true,
     saved: entry.saved ?? false,
-    gate: entry.gate,
+    gate: toGate(entry.gate),
     skipped: entry.skipped,
     position: entry.position,
     issueNumber: entry.issue_number,
