@@ -983,7 +983,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                 data-issue-number={issue.issue_number}
                 className="surface-panel flex flex-wrap items-center gap-2 px-2 min-h-[44px]"
               >
-                  <IssueStatusIndicators issue={issue} dependencies={dependencies} />
+                  <IssueStatusIndicators issue={issue} dependencies={dependencies[issue.id]} />
                 <CompactIssueCardTrigger
                   issueId={issue.id}
                   card={cardsByIssue.get(issue.id)}
