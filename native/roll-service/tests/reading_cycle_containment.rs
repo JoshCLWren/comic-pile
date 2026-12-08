@@ -1643,7 +1643,10 @@ async fn ambiguous_plan_recovery_names_all_linked_lists() {
     assert!(ids.contains(&list_a));
     assert!(ids.contains(&list_b));
     assert!(!ids.contains(&foreign_list));
-    let names: Vec<&str> = linked_lists.iter().map(|item| item["name"].as_str().unwrap()).collect();
+    let names: Vec<&str> = linked_lists
+        .iter()
+        .map(|item| item["name"].as_str().unwrap())
+        .collect();
     assert!(names.contains(&"Alpha List"));
     assert!(names.contains(&"Beta List"));
     for item in linked_lists {
@@ -1729,7 +1732,11 @@ async fn orphaned_plan_recovery_keeps_empty_linked_lists() {
     assert_eq!(status, StatusCode::OK, "{preview}");
     assert_eq!(preview["status"], "orphaned");
     assert_eq!(preview["linked_list_id"], Value::Null);
-    assert_eq!(preview["linked_lists"].as_array().unwrap().len(), 0, "{preview}");
+    assert_eq!(
+        preview["linked_lists"].as_array().unwrap().len(),
+        0,
+        "{preview}"
+    );
     assert_eq!(preview["retained_steps"].as_array().unwrap().len(), 1);
 }
 
