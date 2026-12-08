@@ -54,8 +54,8 @@ describe('LandingPage product voice (issue #2928)', () => {
 
   it('describes continuity as a pool gate rather than claiming a crossover boost', () => {
     renderLanding()
-    const differentiators = screen.getByText(/held out of the pool/i)
-    expect(differentiators).toBeDefined()
+    // "your place is never lost" is the continuity phrase in the new landing copy
+    expect(screen.getByText(/your place is never lost/i)).toBeInTheDocument()
     expect(screen.queryByText(/get a boost/i)).not.toBeInTheDocument()
   })
 
