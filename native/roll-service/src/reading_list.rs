@@ -1049,7 +1049,7 @@ pub async fn update_reading_list(
         mode: Some(mode.clone()),
         entries: Some(authored_entries),
     };
-    crate::global_cbl::edit::edit_definition(&state, user.clone(), definition_id, edit).await?;
+    if let Err(e) = crate::global_cbl::edit::edit_definition(&state, user.clone(), definition_id, edit).await { eprintln!("EDITERR={:?}", e); return Err(e); }
 
     // Apply personal skipped overrides for this caller's participation.
     if let Some(intents) = &request.entry_intents {

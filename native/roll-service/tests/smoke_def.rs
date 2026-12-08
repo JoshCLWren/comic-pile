@@ -31,7 +31,8 @@ async fn reg(state: Arc<AppState>) -> (String,String,i32) {
 fn auth_req(method:&str, uri:&str, token:&str, csrf:&str, body: Option<Value>) -> Request<Body> {
     let mut b = Request::builder().method(method).uri(uri)
         .header(header::AUTHORIZATION, format!("Bearer {token}"))
-        .header("x-csrf-token", csrf);
+        .header("x-csrf-token", csrf)
+            .header(header::COOKIE, format!("csrf_token={}", csrf));
     if body.is_some() { b = b.header(header::CONTENT_TYPE, "application/json"); }
     b.body(body.map(|v| Body::from(v.to_string())).unwrap_or(Body::empty())).unwrap()
 }
@@ -64,7 +65,7 @@ INSERT INTO issues (id,thread_id,issue_number,position,status,created_at) VALUES
     let list_id = body["id"].as_i64().unwrap();
     // check definition exists
     let conn = state.pool.get().await.unwrap();
-    let cnt: i64 = conn.query_one("SELECT count(*) FROM global_cbl_definitions d JOIN global_cbl_definition_adoptions a ON a.definition_id=d.id WHERE a.custom_cbl_list_id=$1",[&(list_id as i32)]).await.unwrap().get(0);
+    let cnt: i64 = conn.query_one("SELECT count(*) FROM global_cbl_definitions d JOIN global_cbl_definition_adoptions a ON a.definition_id=d.id WHERE a.custom_cbl_list_id=$1",&[&(list_id as i32)]).await.unwrap().get(0);
     println!("DEF COUNT {}", cnt);
     assert_eq!(cnt,1);
     // update
