@@ -307,7 +307,7 @@ async fn schema_fixture_matches_migrations() {
 async fn schema_drift_check_detects_added_column_index_and_constraint() {
     let db = Scratch::create().await;
     let mut client = db.client().await;
-    run(&mut client).await.unwrap();
+    run(&mut client).await unwrap();
 
     // Added column
     client
@@ -429,7 +429,7 @@ async fn schema_drift_check_detects_dropped_foreign_key_constraint() {
     client
         .batch_execute("ALTER TABLE public.threads DROP CONSTRAINT ck_threads_fk;")
         .await
-        .unwrap;
+        .unwrap();
 
     let mutated_dump = pg_dump_schema(&db.url);
     assert_schema_dump_rejects_mutation(&mutated_dump);
