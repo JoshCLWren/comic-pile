@@ -10,9 +10,9 @@
 #[allow(dead_code)]
 mod global_cbl_common;
 
-use axum::http::StatusCode;
+use axum::{body::Body, http::Request, http::StatusCode};
 use global_cbl_common::*;
-use serde_json::json;
+use serde_json::{json, Value};
 
 #[tokio::test]
 async fn discovery_lists_and_reads_definitions_with_revision_and_adoption_state() {
@@ -23,7 +23,7 @@ async fn discovery_lists_and_reads_definitions_with_revision_and_adoption_state(
     seed_world(&state, authority.id, reader_b.id, _reader_c.id).await;
 
     // Unauthenticated discovery is rejected.
-    let (status, _) = send(
+    let (status, ..) = send(
         &state,
         Request::builder()
             .method("GET")
