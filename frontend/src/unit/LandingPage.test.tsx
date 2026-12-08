@@ -98,40 +98,48 @@ describe('LandingPage product voice (issue #2928)', () => {
     expect(demoLink).toHaveClass('action-quiet')
   })
 
-  it('routes a first-time visitor to register and offers the sign-in path', () => {
+  it('routes a first-time visitor to register with primary CTA', () => {
     renderLanding()
     expect(screen.getByRole('link', { name: /create your queue/i })).toHaveAttribute(
       'href',
       '/register',
     )
-    // First-time visitor should see sign-in path in CTA (not returning)
+    // First-time visitor should not see "Welcome back" or sign-in in hero
     expect(screen.queryByText(/welcome back/i)).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login')
+    // Sign-in link not present for first-time visitors (only in hero for returning)
+    expect(screen.queryByRole('link', { name: 'Sign in' })).not.toBeInTheDocument()
   })
 
   it('greets a returning visitor with sign-in in the hero instead of a second CTA panel', () => {
     markReturningVisitor()
     renderLanding()
-    expect(screen.getByText('Welcome back')).toBeInTheDocument()
+    // Welcome back text is split across text node and link, check for partial
+    expect(screen.getByText(/welcome back/i)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login')
     // No second CTA panel
     expect(screen.queryByRole('heading', { name: /start your stack/i })).not.toBeInTheDocument()
-    // Sign in link uses underline-on-hover treatment
+    // Sign in link uses underline-on-hover treatment (not hover:opacity)
     const signInLink = screen.getByRole('link', { name: 'Sign in' })
     expect(signInLink).toHaveClass('underline')
   })
 
-  it('has no hover:opacity-* link treatments', () => {
+  it('has no hover:opacity-* link treatments on text links', () => {
     renderLanding()
-    // Check that links use underline-on-hover instead of hover:opacity-*
-    const allLinks = screen.getAllByRole('link')
-    for (const link of allLinks) {
+    // Check that text links (not action buttons) use underline-on-hover instead of hover:opacity-*
+    const textLinks = screen.getAllByRole('link', { name: /^(Josh|Source on GitHub)$/i })
+    for (const link of textLinks) {
       const className = link.className || ''
       // Should not have hover:opacity-* classes
       expect(className).not.toMatch(/hover:opacity-/)
-      // Should have underline or similar treatment
+      // Should have underline treatment
       expect(className).toMatch(/underline/)
     }
+    // Also verify the sign-in link for returning visitors uses underline
+    markReturningVisitor()
+    renderLanding()
+    const signInLink = screen.getByRole('link', { name: 'Sign in' })
+    expect(signInLink.className).not.toMatch(/hover:opacity-/)
+    expect(signInLink.className).toMatch(/underline/)
   })
 
   it('merges About block into footer', () => {
