@@ -296,7 +296,7 @@ fn assert_schema_dump_rejects_mutation(mutated_dump: &str) {
 async fn schema_fixture_matches_migrations() {
     let db = Scratch::create().await;
     let mut client = db.client().await;
-    run(&mut client).await.unwrap();
+    run(&mut client).await unwrap();
     drop(client);
     let actual = normalized_migrated_schema(&db);
     db.drop_database().await;
