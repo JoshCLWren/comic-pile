@@ -10,16 +10,15 @@ use crate::{
     auth::AuthenticatedUser,
     db,
     global_cbl::{
-        adoption::{self, load_participation_in_tx},
+        adoption::load_participation_in_tx,
         domain::{self, load_snapshot_for_participation, not_found, AuthoredEntryWrite},
         edit::{replace_definition_entries, validate_entry_references},
         participation::{lock_reader, rebuild_participation},
     },
-    reading_list::{graph_preflight, validate_mode, validate_name, ReadingList},
+    reading_list::{graph_preflight, ReadingList},
     ApiError, AppState,
 };
 use std::sync::Arc;
-use tokio_postgres::Transaction;
 
 /// Outcome of creating a shared definition plus the caller's adoption.
 pub(crate) struct CreatedDefinition {

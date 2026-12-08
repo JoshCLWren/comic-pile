@@ -1042,7 +1042,7 @@ pub async fn update_reading_list(
     tx.commit().await.map_err(db::query_error)?;
 
     // Apply the shared definition edit (propagates to all adopters).
-    let edit = crate::global_cbl::domain::DefinitionEdit {
+    let edit = crate::global_cbl::edit::DefinitionEdit {
         expected_revision: definition_revision,
         name: Some(name.clone()),
         description: Some(request.description.clone()),
@@ -1104,6 +1104,24 @@ pub async fn update_reading_list(
     json["warnings"] = serde_json::to_value(&warnings).unwrap_or_default();
     Ok((StatusCode::OK, Json(json)).into_response())
 }
+#[utoipa::path(
+    put,
+    path = "/api/v2/reading-lists/{list_id}",
+    tag = "reading-lists",
+    params(("list_id" = i32, Path, description = "Owned Reading List identifier")),
+    request_body = ReadingListWrite,
+    responses(
+        (status = 200, description = "Updated owner-scoped Reading List", body = ReadingList),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Reading List not found"),
+        (status = 409, description = "Predecessor changes must be acknowledged"),
+        (status = 422, description = "Invalid Issue or checkpoint")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn update_reading_list_documentation() {}
+
 pub async fn delete_reading_list(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
