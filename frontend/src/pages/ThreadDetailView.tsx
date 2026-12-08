@@ -667,7 +667,7 @@ export default function ThreadDetailView() {
                             className="flex items-center gap-2 p-2 rounded-lg border border-[var(--theme-warning)]/40 bg-[var(--theme-warning)]/10 hover:bg-[var(--theme-warning)]/20 transition-colors"
                             aria-label={`Open ${t.title} (circular dependency)`}
                           >
-                            <span aria-hidden="true">⚠️</span>
+                            <ExclamationTriangleIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
                             <span className="text-sm text-[var(--theme-warning)] truncate">
                               {t.title}{t.issue_number ? `: #${t.issue_number}` : ''}
                             </span>
