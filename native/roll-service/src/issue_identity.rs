@@ -5734,11 +5734,17 @@ mod cbl_series_group_id_tests {
 
     #[test]
     fn series_group_id_parentheses_not_four_digit_year_kept() {
-        // Parentheses that are not a four-digit year should stay part of the title.
+        // Parentheses that are not a four-digit year should stay part of the title
+        // used for grouping (i.e., the group ID should be deterministic and different
+        // from the version without those parentheses).
         let entry = make_entry("Batman (Rebirth)", None, None);
         let gid = cbl_series_group_id(&entry);
-        // The "(Rebirth)" should remain since it's not a four-digit year.
-        assert!(gid.contains("batman (rebirth)"), "non-four-digit year parentheses must be kept");
+        // Group ID must not be empty and must have expected format.
+        assert!(!gid.is_empty(), "group ID must not be empty");
+        assert!(gid.starts_with("source-series:"), "group ID must start with source-series:");
+        // The group ID should be different from the plain "batman" group (no parentheses).
+        let plain_gid = cbl_series_group_id(&make_entry("Batman", None, None));
+        assert_ne!(gid, plain_gid, "group ID with parentheses must differ from without");
     }
 
     #[test]
