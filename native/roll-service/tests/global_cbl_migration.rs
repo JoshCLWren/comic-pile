@@ -197,7 +197,7 @@ async fn global_cbl_definition_schema_exists_and_backfill_is_idempotent() {
     // User 1 is authority for source_list:500 regardless of insertion order (user2 was inserted first).
     let row = conn
         .query_one(
-            "SELECT authority_user_id, authority_custom_cbl_list_id FROM public.global_cbl_definitions WHERE definition_key = 'source_list:500'",
+            "SELECT authority_user_id, authority_custom_cbl_list_id FROM public.global_cbl_definitions WHERE definition_key LIKE 'source_list:500:%'",
             &[],
         )
         .await
@@ -214,7 +214,7 @@ async fn global_cbl_definition_schema_exists_and_backfill_is_idempotent() {
             "SELECT e.\"position\", e.issue_id, e.external_issue_identity_id, e.is_checkpoint, e.checkpoint_target_issue_ids::text, e.gate::text \
              FROM public.global_cbl_definition_entries e \
              JOIN public.global_cbl_definitions d ON d.id = e.definition_id \
-             WHERE d.definition_key = 'source_list:500' ORDER BY e.\"position\"",
+             WHERE d.definition_key LIKE 'source_list:500:%' ORDER BY e.\"position\"",
             &[],
         )
         .await
@@ -294,7 +294,7 @@ async fn global_cbl_definition_schema_exists_and_backfill_is_idempotent() {
         .query_one(
             "SELECT count(*) FROM public.global_cbl_definition_adoptions a \
              JOIN public.global_cbl_definitions d ON d.id=a.definition_id \
-             WHERE d.definition_key='source_list:500'",
+             WHERE d.definition_key LIKE 'source_list:500:%'",
             &[],
         )
         .await
@@ -514,7 +514,10 @@ async fn migration_fixture_preserves_identity_order_customizations_and_source_re
         .await
         .unwrap()
         .get(0);
-    assert_eq!(source_definitions, 2, "intentional source adaptation remains distinct");
+    assert_eq!(
+        source_definitions, 2,
+        "intentional source adaptation remains distinct"
+    );
 
     let authority = conn
         .query_one(
@@ -526,11 +529,21 @@ async fn migration_fixture_preserves_identity_order_customizations_and_source_re
         )
         .await
         .unwrap();
-    assert_eq!(authority.get::<_, i32>(0), 1, "user 1 wins despite later insertion");
+    assert_eq!(
+        authority.get::<_, i32>(0),
+        1,
+        "user 1 wins despite later insertion"
+    );
     assert_eq!(authority.get::<_, i32>(1), 629001);
     assert_eq!(authority.get::<_, String>(2), "loose");
-    assert_eq!(authority.get::<_, Option<String>>(3).as_deref(), Some("fixture-source-revision-2"));
-    assert_eq!(authority.get::<_, Option<String>>(4).as_deref(), Some("source-content-hash-2"));
+    assert_eq!(
+        authority.get::<_, Option<String>>(3).as_deref(),
+        Some("fixture-source-revision-2")
+    );
+    assert_eq!(
+        authority.get::<_, Option<String>>(4).as_deref(),
+        Some("source-content-hash-2")
+    );
 
     let identity_sequence: Vec<(i32, String, bool, String, String)> = conn
         .query(
@@ -550,9 +563,27 @@ async fn migration_fixture_preserves_identity_order_customizations_and_source_re
     assert_eq!(
         identity_sequence,
         vec![
-            (1, "fixture-issue-1".to_string(), false, "[]".to_string(), "none".to_string()),
-            (2, "fixture-annual-1".to_string(), true, "[628930]".to_string(), "after_previous".to_string()),
-            (3, "fixture-variant-a".to_string(), false, "[]".to_string(), "hold".to_string()),
+            (
+                1,
+                "fixture-issue-1".to_string(),
+                false,
+                "[]".to_string(),
+                "none".to_string()
+            ),
+            (
+                2,
+                "fixture-annual-1".to_string(),
+                true,
+                "[628930]".to_string(),
+                "after_previous".to_string()
+            ),
+            (
+                3,
+                "fixture-variant-a".to_string(),
+                false,
+                "[]".to_string(),
+                "hold".to_string()
+            ),
         ],
         "annuals and variants remain ordered as distinct canonical issue identities"
     );
@@ -592,7 +623,10 @@ async fn migration_fixture_preserves_identity_order_customizations_and_source_re
         .await
         .unwrap()
         .get(0);
-    assert_eq!(same_name_count, 2, "different same-name definitions are distinct");
+    assert_eq!(
+        same_name_count, 2,
+        "different same-name definitions are distinct"
+    );
 
     let unresolved = conn
         .query_one(
@@ -606,7 +640,10 @@ async fn migration_fixture_preserves_identity_order_customizations_and_source_re
         .unwrap();
     assert_eq!(unresolved.get::<_, String>(0), "Unmapped Series");
     assert_eq!(unresolved.get::<_, String>(1), "Unmapped");
-    assert_eq!(unresolved.get::<_, String>(2), "missing_external_issue_identity");
+    assert_eq!(
+        unresolved.get::<_, String>(2),
+        "missing_external_issue_identity"
+    );
 
     let personal_skip_count: i64 = conn
         .query_one(
@@ -616,7 +653,10 @@ async fn migration_fixture_preserves_identity_order_customizations_and_source_re
         .await
         .unwrap()
         .get(0);
-    assert_eq!(personal_skip_count, 1, "personal progress remains on its legacy adoption");
+    assert_eq!(
+        personal_skip_count, 1,
+        "personal progress remains on its legacy adoption"
+    );
 }
 
 #[tokio::test]
@@ -650,7 +690,10 @@ async fn migration_fixture_retries_changed_source_revision_without_changing_stab
         .await
         .unwrap()
         .get(0);
-    assert_eq!(before_entry_count, 4, "all authored positions, including unmapped, are retained");
+    assert_eq!(
+        before_entry_count, 4,
+        "all authored positions, including unmapped, are retained"
+    );
 
     // A newer source revision changes hashes without changing its stable source
     // identity. Existing definition/adoption/snapshot references must remain.
@@ -667,7 +710,9 @@ async fn migration_fixture_retries_changed_source_revision_without_changing_stab
     .unwrap();
     let admin = admin_connection().await;
     admin
-        .batch_execute(include_str!("../../migrate/migrations/V12__global_cbl_definitions.sql"))
+        .batch_execute(include_str!(
+            "../../migrate/migrations/V12__global_cbl_definitions.sql"
+        ))
         .await
         .unwrap();
 
@@ -687,9 +732,19 @@ async fn migration_fixture_retries_changed_source_revision_without_changing_stab
     assert_eq!(after.get::<_, i32>(0), before_id);
     assert_eq!(after.get::<_, String>(1), before_key);
     assert_eq!(after.get::<_, i32>(2), before_adoption_id);
-    assert_eq!(after.get::<_, Option<String>>(3).as_deref(), Some("fixture-source-revision-3"));
-    assert_eq!(after.get::<_, Option<String>>(4).as_deref(), Some("source-content-hash-3"));
-    assert_eq!(after.get::<_, String>(5), before_snapshot_name, "immutable evidence is unchanged");
+    assert_eq!(
+        after.get::<_, Option<String>>(3).as_deref(),
+        Some("fixture-source-revision-3")
+    );
+    assert_eq!(
+        after.get::<_, Option<String>>(4).as_deref(),
+        Some("source-content-hash-3")
+    );
+    assert_eq!(
+        after.get::<_, String>(5),
+        before_snapshot_name,
+        "immutable evidence is unchanged"
+    );
 
     let source_link_count: i64 = conn
         .query_one(
@@ -710,7 +765,10 @@ async fn migration_fixture_retries_changed_source_revision_without_changing_stab
         .await
         .unwrap()
         .get(0);
-    assert_eq!(unresolved_count, 1, "retry cannot erase unresolved evidence");
+    assert_eq!(
+        unresolved_count, 1,
+        "retry cannot erase unresolved evidence"
+    );
 }
 
 #[tokio::test]
@@ -725,12 +783,14 @@ async fn failed_migration_backfill_rolls_back_partial_definitions_and_keeps_sour
     let admin = admin_connection().await;
     let error = admin
         .batch_execute(&format!(
-            "BEGIN; UPDATE public.custom_cbl_lists SET mode='invalid' WHERE id=629001; {} COMMIT;",
+            "BEGIN; ALTER TABLE public.custom_cbl_lists DROP CONSTRAINT ck_custom_cbl_lists_mode; \
+             UPDATE public.custom_cbl_lists SET mode='invalid' WHERE id=629001; {} COMMIT;",
             include_str!("../../migrate/migrations/V12__global_cbl_definitions.sql")
         ))
         .await
         .expect_err("the deliberately invalid source row must reject backfill");
-    assert!(error.to_string().contains("ck_custom_cbl_lists_mode"));
+    assert!(error.to_string().contains("ck_global_cbl_definitions_mode"));
+    admin.batch_execute("ROLLBACK").await.unwrap();
 
     // PostgreSQL aborts the encompassing transaction: no shared artifacts or
     // modified source row leak from the failed attempt.
@@ -745,16 +805,27 @@ async fn failed_migration_backfill_rolls_back_partial_definitions_and_keeps_sour
         .unwrap()
         .get(0);
     let original_mode: String = conn
-        .query_one("SELECT mode FROM public.custom_cbl_lists WHERE id=629001", &[])
+        .query_one(
+            "SELECT mode FROM public.custom_cbl_lists WHERE id=629001",
+            &[],
+        )
         .await
         .unwrap()
         .get(0);
     assert_eq!(lists, 5);
-    assert_eq!(definitions, 0, "failed transaction must not leak definitions");
-    assert_eq!(original_mode, "loose", "fixture data rolls back with the failed migration");
+    assert_eq!(
+        definitions, 0,
+        "failed transaction must not leak definitions"
+    );
+    assert_eq!(
+        original_mode, "loose",
+        "fixture data rolls back with the failed migration"
+    );
 
     admin
-        .batch_execute(include_str!("../../migrate/migrations/V12__global_cbl_definitions.sql"))
+        .batch_execute(include_str!(
+            "../../migrate/migrations/V12__global_cbl_definitions.sql"
+        ))
         .await
         .unwrap();
     let recovered: i64 = conn
@@ -762,11 +833,20 @@ async fn failed_migration_backfill_rolls_back_partial_definitions_and_keeps_sour
         .await
         .unwrap()
         .get(0);
-    assert_eq!(recovered, 4, "retry recovers definitions after removing failure condition");
+    assert_eq!(
+        recovered, 4,
+        "retry recovers definitions after removing failure condition"
+    );
     let evidence: i64 = conn
-        .query_one("SELECT count(*) FROM public.global_cbl_migration_snapshots", &[])
+        .query_one(
+            "SELECT count(*) FROM public.global_cbl_migration_snapshots",
+            &[],
+        )
         .await
         .unwrap()
         .get(0);
-    assert_eq!(evidence, 5, "successful recovery records every list snapshot");
+    assert_eq!(
+        evidence, 5,
+        "successful recovery records every list snapshot"
+    );
 }
