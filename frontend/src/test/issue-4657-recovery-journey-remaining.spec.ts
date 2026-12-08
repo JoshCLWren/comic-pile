@@ -199,8 +199,9 @@ test('#4657 an ordering cycle is caught before commit and repaired only on expli
 
   // The cycle is caught before commit: cancelling the preview writes nothing.
   await repair.focus()
+  // The repair button itself receives focus, not the container.
   expect(await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))).toBe(
-    'reading-graph-problem',
+    'reading-graph-problem-repair',
   )
   await page.keyboard.press('Enter')
   await expect(problem).toContainText('Nothing is saved yet.')
