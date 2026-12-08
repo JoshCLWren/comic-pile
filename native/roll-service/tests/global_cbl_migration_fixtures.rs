@@ -372,7 +372,14 @@ async fn failed_migration_backfill_rolls_back_partial_definitions_and_keeps_sour
         ))
         .await
         .expect_err("the deliberately invalid source row must reject backfill");
-    assert!(error.to_string().contains("ck_global_cbl_definitions_mode"));
+    let db_error = error
+        .as_db_error()
+        .expect("invalid mode must be rejected by PostgreSQL, not a transport error");
+    assert_eq!(
+        db_error.constraint(),
+        Some("ck_global_cbl_definitions_mode"),
+        "the shared-definition mode constraint must be the failure point"
+    );
     admin.batch_execute("ROLLBACK").await.unwrap();
 
     // PostgreSQL aborts the encompassing transaction: no shared artifacts or
