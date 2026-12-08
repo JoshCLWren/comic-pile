@@ -573,6 +573,7 @@ async fn begin(
 
 /// The locked thread columns the issue-management operations read.
 struct LockedThread {
+    title: String,
     status: String,
     queue_position: i32,
     total_issues: Option<i32>,
@@ -593,7 +594,8 @@ async fn lock_owned_thread(
     queue::lock_queue(tx, user_id).await?;
     let row = tx
         .query_opt(
-            "SELECT status, queue_position, total_issues, issues_remaining, next_unread_issue_id \
+            "SELECT status, queue_position, total_issues, issues_remaining, \
+                    next_unread_issue_id, title \
              FROM threads WHERE id = $1 AND user_id = $2 FOR UPDATE",
             &[&thread_id, &user_id],
         )
@@ -601,6 +603,7 @@ async fn lock_owned_thread(
         .map_err(db::query_error)?
         .ok_or_else(|| thread_not_found(thread_id))?;
     Ok(LockedThread {
+        title: row.get(5),
         status: row.get(0),
         queue_position: row.get(1),
         total_issues: row.get(2),
