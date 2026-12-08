@@ -994,6 +994,23 @@ pub async fn commit_replacement(
         snapshot_id,
         ..response
     };
+    // Link the participation list to the shared definition layer (idempotent).
+    let list_name: String = list_row.get(0);
+    let rev = request.revision_sha.clone();
+    let hash = request.content_hash.clone();
+    crate::global_cbl::definition_writes::ensure_source_definition_and_adopt_tx(
+        &tx,
+        user.id(),
+        request.source_list_id,
+        list_id,
+        &list_name,
+        &request.issue_ids,
+        &rev,
+        &hash,
+    )
+    .await
+    .map_err(db::query_error)?;
+
     tx.execute(
         "UPDATE custom_cbl_replacement_snapshots SET response_json = $1::jsonb WHERE id = $2",
         &[&tokio_postgres::types::Json(&response), &snapshot_id],
