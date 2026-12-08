@@ -1,5 +1,5 @@
 import { EligibilityExplanation } from '../components/EligibilityExplanation'
-import { LockClosedIcon } from '@heroicons/react/24/outline'
+import { ExclamationTriangleIcon, LockClosedIcon, LockOpenIcon } from '@heroicons/react/24/outline'
 import { ReadingGraphProblemCard } from '../components/ReadingGraphProblemCard'
 import { useThreadBlockingInfo } from '../hooks/useDependencies'
 import { useReadingBoundaries } from '../hooks/useReadingBoundaries'
