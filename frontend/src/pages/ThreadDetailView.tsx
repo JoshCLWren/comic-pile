@@ -597,10 +597,10 @@ export default function ThreadDetailView() {
         </section>
         {showLegacyProgressPanel && (
           <div className="surface-panel p-3 md:p-4 space-y-3">
-            <div className="flex justify-between items-center">
-              <span className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-bold text-[var(--theme-text-primary)]">
                 Reading Progress
-              </span>
+              </h2>
               <span className="text-sm font-black text-[var(--theme-warning)]">
                 Unknown/inconsistent progress
               </span>
