@@ -257,6 +257,23 @@ fn normalize_simple_label(value: &str) -> String {
     normalize_ws(&value.trim().trim_start_matches('#').to_lowercase())
 }
 
+fn gcd_u32(mut a: u32, mut b: u32) -> u32 {
+    while b != 0 {
+        let r = a % b;
+        a = b;
+        b = r;
+    }
+    a.max(1)
+}
+
+fn simplify_fraction(numerator: u32, denominator: u32) -> Option<(u32, u32)> {
+    if denominator == 0 {
+        return None;
+    }
+    let divisor = gcd_u32(numerator, denominator);
+    Some((numerator / divisor, denominator / divisor))
+}
+
 fn parse_fraction(value: &str) -> Option<(u32, u32)> {
     let s = normalize_simple_label(value)
         .replace('\u{00BD}', "1/2")
@@ -265,11 +282,7 @@ fn parse_fraction(value: &str) -> Option<(u32, u32)> {
     let (n, d) = s.split_once('/')?;
     let n = n.trim().parse::<u32>().ok()?;
     let d = d.trim().parse::<u32>().ok()?;
-    if d == 0 {
-        None
-    } else {
-        Some((n, d))
-    }
+    simplify_fraction(n, d)
 }
 
 fn parse_numeric(value: &str) -> Option<String> {
