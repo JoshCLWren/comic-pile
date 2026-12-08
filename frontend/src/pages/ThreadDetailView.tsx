@@ -758,7 +758,9 @@ export default function ThreadDetailView() {
         {isMigrated && (
           <div className="surface-panel p-3 md:p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Issues ({issuesTotal > 0 ? issuesTotal : (thread.total_issues ?? issues.length)})</h2>
+              <h2 className="text-base font-bold text-[var(--theme-text-primary)]">
+                Issues ({issuesTotal > 0 ? issuesTotal : (thread.total_issues ?? issues.length)})
+              </h2>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
