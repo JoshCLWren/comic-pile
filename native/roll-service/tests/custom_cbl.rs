@@ -512,7 +512,10 @@ async fn apply_rebuilds_membership_without_compiling_rules() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(rules, 0, "apply must not compile plan-owned continuity rules");
+    assert_eq!(
+        rules, 0,
+        "apply must not compile plan-owned continuity rules"
+    );
 
     let dependencies: i64 = conn
         .query_one(
@@ -618,7 +621,10 @@ async fn apply_neither_inserts_nor_retires_dependencies() {
     );
 
     let rule_target: i32 = conn
-        .query_one("SELECT target_id FROM continuity_rules WHERE id=930001", &[])
+        .query_one(
+            "SELECT target_id FROM continuity_rules WHERE id=930001",
+            &[],
+        )
         .await
         .expect("seeded plan-owned rule survives")
         .get(0);
@@ -632,7 +638,10 @@ async fn apply_neither_inserts_nor_retires_dependencies() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(fresh_edges, 0, "apply must not compile a new checkpoint edge");
+    assert_eq!(
+        fresh_edges, 0,
+        "apply must not compile a new checkpoint edge"
+    );
     drop(conn);
 }
 
