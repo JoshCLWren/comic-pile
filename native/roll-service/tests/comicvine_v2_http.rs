@@ -3613,8 +3613,12 @@ async fn concurrent_imports_of_the_same_series_do_not_duplicate_it() {
     tx.commit().await.unwrap();
     drop(holder);
 
-    let first = imports[0].await.unwrap();
-    let second = imports[1].await.unwrap();
+    let mut responses = Vec::new();
+    for import in imports {
+        responses.push(import.await.unwrap());
+    }
+    let first = responses.remove(0);
+    let second = responses.remove(0);
     let (created, refused) = match (first.0, second.0) {
         (StatusCode::CREATED, StatusCode::CONFLICT) => (first.1, second.1),
         (StatusCode::CONFLICT, StatusCode::CREATED) => (second.1, first.1),
