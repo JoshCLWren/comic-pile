@@ -26,7 +26,11 @@ import { buildReplacementModel } from '../utils/readingListReplacementModel'
 import { describeReplacementError } from '../utils/readingListReplacementCommit'
 import { useReplacementCommit, useReplacementPreview } from '../hooks/useReadingListReplacement'
 import { getReadingListProgressIndex } from '../utils/readingListProgress'
-import { parseReplacementUndoSnapshot } from '../utils/cblAdoptionOwnership'
+import {
+  clearStoredReplacementUndoSnapshot,
+  parseReplacementUndoSnapshot,
+  readStoredReplacementUndoSnapshot,
+} from '../utils/cblAdoptionOwnership'
 import ConfirmDialog from './ConfirmDialog'
 import { computeEntryRequirements, decodeCustomCBLError, describeCyclePath, describePredecessorChange } from '../utils/readingListAuthoring'
 import {
@@ -211,9 +215,10 @@ export default function CustomCBLBuilder({
     if (!list || list.id !== selectedId) return
     setEntries((current) => reconcileEntryTitles(current, list.entries))
   }, [detailQuery.data, selectedId])
-  // A committed replacement's Undo token is cached for its exact list, so
-  // navigating back to that editor restores the affordance. A token for any
-  // other list (including a same-named one) is never adopted here.
+  // A committed replacement's Undo token is cached for its exact list and
+  // persisted in session storage, so navigating back to that editor or reloading
+  // restores the affordance. A token for any other list (including a same-named
+  // one) is never adopted here.
   useEffect(() => {
     if (selectedId === null) {
       setReplacementUndo(null)
@@ -221,9 +226,23 @@ export default function CustomCBLBuilder({
     }
     const cached = parseReplacementUndoSnapshot(
       queryClient.getQueryData(queryKeys.customCBLs.replacementUndo(selectedId)),
-    )
-    setReplacementUndo(cached?.listId === selectedId ? cached : null)
-  }, [queryClient, selectedId])
+    ) ?? readStoredReplacementUndoSnapshot(selectedId)
+    const token = cached?.listId === selectedId ? cached : null
+    if (!token) {
+      setReplacementUndo(null)
+      return
+    }
+    // The detail response is the server's authoritative version. A newer save
+    // or delete (including one made in another tab) makes a persisted token
+    // stale, so retire the affordance instead of offering a guaranteed 409.
+    const current = detailQuery.data
+    if (current && current.id === selectedId && current.updated_at !== token.expectedUpdatedAt) {
+      clearStoredReplacementUndoSnapshot(selectedId)
+      setReplacementUndo(null)
+      return
+    }
+    setReplacementUndo(token)
+  }, [queryClient, selectedId, detailQuery.data])
   const createMutation = useMutation({
     mutationFn: () => customCBLApi.create({ name: newName.trim(), issue_ids: [] }),
     onSuccess: async (created) => {

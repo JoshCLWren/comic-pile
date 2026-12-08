@@ -991,8 +991,13 @@ export async function applyUpdatedCustomCBL(
 /** Cache (or clear with null) one exact list's replacement Undo token. */
 export function setReplacementUndoSnapshot(client: QueryClient, listId: number, snapshot: ReplacementUndoSnapshot | null): void {
   const key = queryKeys.customCBLs.replacementUndo(listId)
-  if (snapshot) client.setQueryData(key, snapshot)
-  else client.removeQueries({ queryKey: key, exact: true })
+  if (snapshot) {
+    client.setQueryData(key, snapshot)
+    writeStoredReplacementUndoSnapshot(snapshot)
+  } else {
+    client.removeQueries({ queryKey: key, exact: true })
+    clearStoredReplacementUndoSnapshot(listId)
+  }
 }
 
 /**
