@@ -206,11 +206,7 @@ pub async fn preview(
             "ambiguous"
         }
         .to_string(),
-        linked_list_id: if linked_ids.len() == 1 {
-            Some(linked_ids[0])
-        } else {
-            None
-        },
+        linked_list_id: (linked_ids.len() == 1).then(|| linked_ids.iter().next().copied()),
         linked_lists,
         retained_steps,
         candidates,
