@@ -1082,7 +1082,7 @@ pub async fn update_reading_list(
         description: Some(request.description.clone()),
         mode: Some(mode.clone()),
         entries: Some(authored_entries),
-        caller_skipped_intents: skipped_intents.as_ref(),
+        caller_skipped_intents: skipped_intents.clone(),
     };
     crate::global_cbl::edit::edit_definition(&state, user, definition_id, edit).await?;
 

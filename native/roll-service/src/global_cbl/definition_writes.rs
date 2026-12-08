@@ -18,6 +18,7 @@ use crate::{
     reading_list::{graph_preflight, ReadingList},
     ApiError, AppState,
 };
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use tokio_postgres::Transaction;
 
@@ -359,7 +360,7 @@ pub(crate) async fn ensure_source_definition_and_adopt_tx(
             // and entries to match the current source state.
             tx.execute(
                 "UPDATE global_cbl_definitions SET source_revision_sha = $2, source_content_hash = $3, updated_at = clock_timestamp() WHERE id = $1",
-                &[&existing_def_id, revision_sha, content_hash],
+                &[&existing_def_id, &revision_sha, &content_hash],
             )
             .await
             .map_err(db::query_error)?;
@@ -391,7 +392,7 @@ pub(crate) async fn ensure_source_definition_and_adopt_tx(
             // or source-backed. Use COALESCE to preserve user-set name.
             tx.execute(
                 "UPDATE custom_cbl_lists SET name = COALESCE(NULLIF($2, ''), name), updated_at = clock_timestamp() WHERE id = $1",
-                &[&canonical_list_id, name],
+                &[&canonical_list_id, &name],
             )
             .await
             .map_err(db::query_error)?;

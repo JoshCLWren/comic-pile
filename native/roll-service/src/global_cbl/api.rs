@@ -386,6 +386,7 @@ pub async fn edit_global_cbl_definition(
             description: request.description,
             mode: request.mode,
             entries,
+            caller_skipped_intents: None,
         },
     )
     .await?;
