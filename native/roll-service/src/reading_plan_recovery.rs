@@ -11,6 +11,7 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::sync::Arc;
+
 const QUEUE_LOCK_NAMESPACE: i32 = 699001;
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, PartialEq, Eq)]
@@ -29,8 +30,10 @@ pub struct RecoveryCandidate {
     pub added_steps: Vec<RecoveryStep>,
     pub removed_steps: Vec<RecoveryStep>,
     pub order_changed: bool,
+    /// True only when this exact owner-owned list is linked to the Plan.
     pub is_linked: bool,
 }
+
 /// A Reading List linked as authoritative to this Plan, owner-scoped.
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct LinkedList {
