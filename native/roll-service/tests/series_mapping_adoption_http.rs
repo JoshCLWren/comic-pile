@@ -314,19 +314,11 @@ async fn unrelated_volume_loads_reviewable_rows_for_an_adoption_titled_series() 
         body["scope"]["basis"], "queue_thread_bootstrap_volume_identity_mismatch",
         "{body}"
     );
-    assert!(
-        body["preview_token"].is_string(),
-        "a token must be issued on mismatch: {body}"
-    );
+    assert!(body["preview_token"].is_string(), "{body}");
     assert_eq!(body["rows"].as_array().map(Vec::len), Some(4), "{body}");
     assert_eq!(body["counts"]["safe_exact_match"], json!(4), "{body}");
-    // No row is pre-selected: the reader must explicitly choose each row.
     let rows = body["rows"].as_array().unwrap();
-    assert!(
-        rows.iter()
-            .all(|row| row["default_selected"] == json!(false)),
-        "no row is pre-selected on a mismatched title: {body}"
-    );
+    assert!(rows.iter().all(|row| row["default_selected"] == false), "{body}");
     assert_no_mapping_writes(&ctx).await;
     test_support::clear_test_volume_roster(volume);
 }
