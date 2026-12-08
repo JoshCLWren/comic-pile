@@ -259,12 +259,9 @@ async fn two_readers_discover_and_adopt_the_same_definition() {
         .iter()
         .map(|d| (d["definition_key"].as_str().unwrap(), d))
         .collect();
-    assert_eq!(
-        by_key["source_list:500"]["adopted_by_me"]
-            .as_bool()
-            .unwrap(),
-        true
-    );
+    assert!(by_key["source_list:500"]["adopted_by_me"]
+        .as_bool()
+        .unwrap());
     let source_def = &by_key["source_list:500"];
 
     // Each reader has an independent adoption record.
