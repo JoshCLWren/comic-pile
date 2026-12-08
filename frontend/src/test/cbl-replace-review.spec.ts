@@ -478,7 +478,7 @@ test.describe('CBL replacement review', () => {
       },
     })
     expect(rating.ok(), await rating.text()).toBeTruthy()
-    const sessionsBeforeUndo = await page.request.get('/api/v2/reading-sessions', { headers })
+    const sessionsBeforeUndo = await page.request.get('/api/v2/readingSessions', { headers })
     expect(sessionsBeforeUndo.ok(), await sessionsBeforeUndo.text()).toBeTruthy()
     // SAFETY: the canonical collection exposes reading_sessions, not a synthetic fallback field.
     const historyBefore = await sessionsBeforeUndo.json() as {
@@ -500,7 +500,7 @@ test.describe('CBL replacement review', () => {
     // SAFETY: the issue was marked read after replacement and must remain read after Undo.
     const issueBody = await issuesAfterUndo.json() as { issues: Array<{ status: string }> }
     expect(issueBody.issues[0].status).toBe('read')
-    const sessionsAfterUndo = await page.request.get('/api/v2/reading-sessions', { headers })
+    const sessionsAfterUndo = await page.request.get('/api/v2/readingSessions', { headers })
     expect(sessionsAfterUndo.ok(), await sessionsAfterUndo.text()).toBeTruthy()
     // SAFETY: compare the same canonical history projection before and after Undo.
     expect(await sessionsAfterUndo.json()).toEqual(historyBefore)
