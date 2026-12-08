@@ -172,14 +172,32 @@ export function formatImportConflictMessage(
   const detail = getApiErrorPayloadDetail(error)
   const label = issueLabel(context.seriesName, context.issueNumber)
   const series = context.seriesName?.trim() || 'this series'
+  const serverSeries = isNonNullObject(detail)
+    && hasProperty(detail, 'existing_thread_title')
+    && isString(detail.existing_thread_title)
+    && detail.existing_thread_title.trim()
+    ? detail.existing_thread_title.trim()
+    : null
+  const existingSeries = serverSeries ?? series
+  const existingIssueNumber = isNonNullObject(detail)
+    && hasProperty(detail, 'existing_issue_number')
+    && isString(detail.existing_issue_number)
+    && detail.existing_issue_number.trim()
+    ? detail.existing_issue_number.trim()
+    : context.issueNumber?.trim()
 
   if (status === 409 && isNonNullObject(detail)) {
     const code = hasProperty(detail, 'code') && isString(detail.code) ? detail.code : null
     if (code === 'duplicate_physical_issue') {
-      return `${label} is already in your ComicPile.`
+      return serverSeries
+        ? `${issueLabel(serverSeries, existingIssueNumber)} is already in your ComicPile.`
+        : `${label} is already in your ComicPile.`
     }
     if (code === 'duplicate_issue_number') {
-      return `Issue ${context.issueNumber?.trim() || 'number'} is already in ${series}. Open that series instead of adding a duplicate.`
+      return `Issue ${existingIssueNumber || 'number'} is already in ${existingSeries}. Open that series instead of adding a duplicate.`
+    }
+    if (code === 'duplicate_series') {
+      return `${existingSeries} is already in your ComicPile. Open that series to map this issue there instead of adding a duplicate.`
     }
     const message = readableDetail(detail)
     if (message && /already exists as issue/i.test(message)) {
