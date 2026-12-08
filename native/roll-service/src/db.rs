@@ -403,7 +403,7 @@ async fn acquire(state: &AppState, attempt_timeout: Duration) -> Result<Object, 
         }
         match state.pool.get().await {
             Ok(connection) => Ok(connection),
-            Err(error) => { eprintln!("POOL ERR: {error:?}"); Err(classify_pool_error(error)) },
+            Err(error) => Err(classify_pool_error(error)),
         }
     })
     .await;

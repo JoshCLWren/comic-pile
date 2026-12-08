@@ -82,7 +82,7 @@ const SCHEMA_LOAD_LOCK: i64 = 4_535_000_001;
 pub async fn ensure_schema(state: &AppState) {
     assert_safe_test_database(&required_test_admin_url());
     for _ in 0..3 {
-        let connection = match db::checkout(state).await { Ok(c)=>c, Err(e)=>{ eprintln!("CHECKOUT ERR: {e:?}"); panic!("schema connection: {e}"); } };
+        let connection = db::checkout(state).await.expect("schema connection");
         connection
             .batch_execute("BEGIN")
             .await
