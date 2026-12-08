@@ -3279,8 +3279,7 @@ async fn series_mapping_v2_safe_preview_commits_reloads_and_replays() {
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
     assert_eq!(body["detail"], "idempotency_conflict", "{body}");
 
-    // A previously valid token is stale once the plan has been committed: a
-    // fresh key cannot bypass revalidation, and no partial mutation occurs.
+    // A previously valid token cannot be reused with a fresh key: no row applies.
     let (status, body) = post_json(
         &state,
         &token,
@@ -3294,7 +3293,7 @@ async fn series_mapping_v2_safe_preview_commits_reloads_and_replays() {
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
-    assert_eq!(body["detail"], "preview_stale", "{body}");
+    assert_eq!(body["detail"], "no_applicable_rows", "{body}");
     assert_eq!(fixture.mapping_count(&state).await, 33);
     assert_eq!(fixture.receipt_count(&state).await, 1);
 
@@ -3396,7 +3395,7 @@ async fn series_mapping_commit_makes_zero_provider_calls_for_a_large_roster() {
 }
 
 #[tokio::test]
-async fn series_mapping_v2_commit_rejects_unsafe_stale_and_foreign_requests_without_writes() {
+async fn series_mapping_v2_commit_rejects_unsafe_and_foreign_requests_without_writes() {
     let (state, token, csrf, _guard) = setup().await;
     let user_id = me_id(&state, &token).await;
     let fixture = SafeSeriesFixture::new("4050-5171", 51710, 517101);
@@ -3489,8 +3488,7 @@ async fn series_mapping_v2_commit_rejects_unsafe_stale_and_foreign_requests_with
     );
     assert!(other_preview["preview_token"].is_null(), "{other_preview}");
 
-    // Changing the underlying plan after preview makes the token stale. The
-    // commit is rejected with zero partial mutations, even with a fresh key.
+    // A newly added unapproved roster issue must not invalidate approved rows.
     let conn = state.pool.get().await.unwrap();
     conn.execute(
         "INSERT INTO issues (id, thread_id, issue_number, position, status, created_at)
@@ -3507,18 +3505,20 @@ async fn series_mapping_v2_commit_rejects_unsafe_stale_and_foreign_requests_with
         fixture.commit_request(&preview_token, "qa-5170-stale-empty", approved.clone()),
     )
     .await;
-    assert_eq!(status, StatusCode::CONFLICT, "{body}");
-    assert_eq!(body["detail"], "preview_stale", "{body}");
-
+    assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(
-        fixture.mapping_count(&state).await,
-        0,
-        "no partial mutation"
+        body["confirmed_issue_ids"],
+        json!(fixture.safe_issue_ids()),
+        "{body}"
+    );
+    assert!(
+        body["refused_rows"].as_array().unwrap().is_empty(),
+        "{body}"
     );
     assert_eq!(
-        fixture.receipt_count(&state).await,
-        0,
-        "no receipt on refusal"
+        fixture.mapping_count(&state).await,
+        33,
+        "only approved rows commit"
     );
     fixture.clear();
 }
