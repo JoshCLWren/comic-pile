@@ -853,23 +853,26 @@ describe('QueueMapSeriesDialog', () => {
     expect(onMapped).toHaveBeenCalledWith([2])
   })
 
-  it('re-reads the plan when the commit reports a stale preview', async () => {
-    const user = userEvent.setup()
-    mockedCommit.mockRejectedValueOnce({
-      response: { status: 409, data: { detail: 'preview_expired' } },
-    })
-    const { onMapped } = renderDialog()
+  it.each(['preview_expired', 'preview_stale', 'no_applicable_rows'])(
+    're-reads the plan when the commit reports a stale preview (%s)',
+    async (detail) => {
+      const user = userEvent.setup()
+      mockedCommit.mockRejectedValueOnce({
+        response: { status: 409, data: { detail } },
+      })
+      const { onMapped } = renderDialog()
 
-    await user.click(await screen.findByTestId('queue-map-series-result'))
-    await user.click(await screen.findByTestId('queue-map-series-approve'))
+      await user.click(await screen.findByTestId('queue-map-series-result'))
+      await user.click(await screen.findByTestId('queue-map-series-approve'))
 
-    await waitFor(() => expect(mockedPreview).toHaveBeenCalledTimes(2))
-    // A 409 is a definitive refusal, not an indeterminate outcome: the commit
-    // must not be replayed against a preview the server already rejected.
-    expect(mockedCommit).toHaveBeenCalledTimes(1)
-    expect(onMapped).not.toHaveBeenCalled()
-    expect(invalidateQueueSpy).not.toHaveBeenCalled()
-  })
+      await waitFor(() => expect(mockedPreview).toHaveBeenCalledTimes(2))
+      // A 409 is a definitive refusal, not an indeterminate outcome: the commit
+      // must not be replayed against a preview the server already rejected.
+      expect(mockedCommit).toHaveBeenCalledTimes(1)
+      expect(onMapped).not.toHaveBeenCalled()
+      expect(invalidateQueueSpy).not.toHaveBeenCalled()
+    },
+  )
 
   it('uses plural wording when multiple issues map and some still need review', async () => {
     const user = userEvent.setup()

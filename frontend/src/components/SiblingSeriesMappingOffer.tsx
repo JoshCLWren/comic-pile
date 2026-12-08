@@ -52,7 +52,11 @@ const STATUS_ACCENT_CLASS: Record<SeriesMappingClassification, string> = {
  * The preview token is single-use in effect and expires, so these re-read the plan
  * instead of retrying a request the server will refuse again.
  */
-const STALE_PREVIEW_DETAILS = new Set(['preview_expired', 'preview_stale'])
+const STALE_PREVIEW_DETAILS = new Set([
+  'preview_expired',
+  'preview_stale',
+  'no_applicable_rows',
+])
 
 function issueNumberLabel(row: SeriesMappingPreviewRow): string {
   return row.issue_number ? `#${row.issue_number}` : 'Unnumbered'
