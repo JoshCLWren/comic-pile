@@ -50,8 +50,6 @@ async fn database() -> Option<(Arc<AppState>, tokio::sync::MutexGuard<'static, (
     Some((state, guard))
 }
 
-
-
 #[tokio::test]
 async fn confirmed_repair_revalidates_after_waiting_for_a_graph_writer() {
     let Some((state, _db)) = database().await else {
