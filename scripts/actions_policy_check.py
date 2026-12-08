@@ -5,9 +5,11 @@ Source of truth: .github/actions-policies/pull-request-target.json
 
 Modes:
   lint   offline; every workflow using pull_request_target must be covered by the
-         policy, and the policy must not reference stale or over-broad entries.
+         policy, and the policy must not reference stale entries or allow triggers
+         no included workflow uses.
   drift  online; the live policy (matched by name) must equal the committed file.
   apply  online; create (POST) or update (PUT) the live policy from the file.
+         Matching is by policy name (see apply()).
 
 Online modes read a token from GH_TOKEN / GITHUB_TOKEN, falling back to
 `gh auth token`. Managing Actions policies needs repository administration
@@ -24,7 +26,7 @@ import sys
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import TypedDict, cast
 
 import yaml
 
@@ -36,13 +38,56 @@ API_VERSION = "2026-03-10"
 TARGET_EVENT = "pull_request_target"
 COMPARED_FIELDS = ("enforcement", "conditions", "rules")
 
-Json = dict[str, Any]
-Requester = Callable[[str, str, Json | None], Json]
+
+class WorkflowPath(TypedDict):
+    """Workflow path conditions."""
+
+    include: list[str]
+    exclude: list[str]
 
 
-def load_policy(path: Path) -> Json:
+class Conditions(TypedDict):
+    """Policy conditions."""
+
+    workflow_path: WorkflowPath
+
+
+class RuleParameters(TypedDict, total=False):
+    """Parameters of a restrict_action_events rule."""
+
+    allowed_events: list[str]
+
+
+class Rule(TypedDict, total=False):
+    """One policy rule."""
+
+    type: str
+    parameters: RuleParameters
+
+
+class Policy(TypedDict, total=False):
+    """A policy as stored in the file or returned by the API (extra API fields ignored)."""
+
+    id: int
+    name: str
+    enforcement: str
+    conditions: Conditions
+    rules: list[Rule]
+
+
+class PolicyList(TypedDict):
+    """The list endpoint response."""
+
+    policies: list[Policy]
+
+
+Requester = Callable[[str, str, Policy | None], object]
+PAGE_SIZE = 100
+
+
+def load_policy(path: Path) -> Policy:
     """Load the committed policy JSON."""
-    return json.loads(path.read_text())
+    return cast(Policy, json.loads(path.read_text()))
 
 
 def workflow_events(path: Path) -> set[str]:
@@ -61,7 +106,7 @@ def workflow_events(path: Path) -> set[str]:
     return set()
 
 
-def allowed_events(policy: Json) -> set[str]:
+def allowed_events(policy: Policy) -> set[str]:
     """Union of allowed_events across restrict_action_events rules."""
     events: set[str] = set()
     for rule in policy.get("rules", []):
@@ -73,9 +118,9 @@ def allowed_events(policy: Json) -> set[str]:
 def lint(root: Path, policy_file: Path = POLICY_FILE) -> list[str]:
     """Return human-readable problems; empty means the policy covers the workflows."""
     policy = load_policy(root / policy_file)
-    paths = policy.get("conditions", {}).get("workflow_path", {})
-    excluded = set(paths.get("exclude", []))
-    included = [p for p in paths.get("include", []) if p not in excluded]
+    paths = policy["conditions"]["workflow_path"]
+    excluded = set(paths["exclude"])
+    included = [p for p in paths["include"] if p not in excluded]
     allowed = allowed_events(policy)
     fix = f"Update {policy_file} and apply it (python3 scripts/actions_policy_check.py apply)."
     events_by_path: dict[str, set[str]] = {}
@@ -109,33 +154,61 @@ def lint(root: Path, policy_file: Path = POLICY_FILE) -> list[str]:
                 f"{wf_path} uses trigger(s) {', '.join(extra)} not in the policy's "
                 f"allowed_events; GitHub will block those runs. Add them to allowed_events. {fix}"
             )
+    if not problems:
+        # Only meaningful once every include entry resolves to a live workflow.
+        used = set().union(*(events_by_path[p] for p in included)) if included else set()
+        unused = sorted(allowed - used)
+        if unused:
+            problems.append(
+                f"allowed_events lists {', '.join(unused)} but no included workflow uses "
+                f"them, so the policy is looser than needed. Remove them. {fix}"
+            )
     return problems
 
 
-def normalize(policy: Json) -> Json:
+def normalize(policy: Policy) -> dict[str, object]:
     """Reduce a policy to the compared fields with order-insensitive sets sorted."""
-    out: Json = {k: json.loads(json.dumps(policy.get(k))) for k in COMPARED_FIELDS}
-    wf = (out.get("conditions") or {}).get("workflow_path")
-    if isinstance(wf, dict):
+    out = cast(
+        dict[str, object], json.loads(json.dumps({k: policy.get(k) for k in COMPARED_FIELDS}))
+    )
+    wf = cast(Policy, out).get("conditions", {}).get("workflow_path")
+    if wf is not None:
         for key in ("include", "exclude"):
             wf[key] = sorted(wf.get(key) or [])
-    for rule in out.get("rules") or []:
+    for rule in cast(Policy, out).get("rules") or []:
         params = rule.get("parameters") or {}
         if "allowed_events" in params:
             params["allowed_events"] = sorted(params["allowed_events"])
     return out
 
 
-def find_live(requester: Requester, repo: str, name: str) -> Json | None:
-    """Fetch the live policy with this name (list omits rules, so GET by id)."""
-    listing = requester("GET", f"repos/{repo}/actions/policies", None)
-    for item in listing.get("policies", []):
+def list_policies(requester: Requester, repo: str) -> list[Policy]:
+    """Return every policy, following pagination."""
+    found: list[Policy] = []
+    page = 1
+    while True:
+        endpoint = f"repos/{repo}/actions/policies?per_page={PAGE_SIZE}&page={page}"
+        batch = cast(PolicyList, requester("GET", endpoint, None))["policies"]
+        found.extend(batch)
+        if len(batch) < PAGE_SIZE:
+            return found
+        page += 1
+
+
+def get_policy(requester: Requester, repo: str, policy_id: int) -> Policy:
+    """Fetch one policy in full (the list omits conditions and rules)."""
+    return cast(Policy, requester("GET", f"repos/{repo}/actions/policies/{policy_id}", None))
+
+
+def find_live(requester: Requester, repo: str, name: str) -> Policy | None:
+    """Fetch the live policy with this name."""
+    for item in list_policies(requester, repo):
         if item.get("name") == name:
-            return requester("GET", f"repos/{repo}/actions/policies/{item['id']}", None)
+            return get_policy(requester, repo, item["id"])
     return None
 
 
-def drift(requester: Requester, repo: str, policy_file: Path, policy: Json) -> list[str]:
+def drift(requester: Requester, repo: str, policy_file: Path, policy: Policy) -> list[str]:
     """Return drift problems between the committed file and the live policy."""
     live = find_live(requester, repo, policy["name"])
     if live is None:
@@ -161,13 +234,38 @@ def drift(requester: Requester, repo: str, policy_file: Path, policy: Json) -> l
     return problems
 
 
-def apply(requester: Requester, repo: str, policy: Json) -> Json:
-    """Create or update the live policy from the committed file."""
-    body = {k: policy[k] for k in ("name", "enforcement", "conditions", "rules")}
+def apply(requester: Requester, repo: str, policy: Policy) -> object:
+    """Create or update the live policy from the committed file.
+
+    Policies are matched by NAME. Renaming the policy in the JSON therefore does
+    not rename the live one: apply would POST a duplicate. To guard against that,
+    if the live repo has exactly one other-named policy covering the same
+    workflows, apply refuses; rename or delete that policy first.
+    """
+    body: Policy = {
+        "name": policy["name"],
+        "enforcement": policy["enforcement"],
+        "conditions": policy["conditions"],
+        "rules": policy["rules"],
+    }
     live = find_live(requester, repo, policy["name"])
-    if live is None:
-        return requester("POST", f"repos/{repo}/actions/policies", body)
-    return requester("PUT", f"repos/{repo}/actions/policies/{live['id']}", body)
+    if live is not None:
+        return requester("PUT", f"repos/{repo}/actions/policies/{live['id']}", body)
+    wanted = set(policy["conditions"]["workflow_path"]["include"])
+    lookalikes = [
+        full
+        for item in list_policies(requester, repo)
+        if (full := get_policy(requester, repo, item["id"]))
+        and set(full.get("conditions", {}).get("workflow_path", {}).get("include", [])) == wanted
+    ]
+    if len(lookalikes) == 1:
+        other = lookalikes[0]
+        raise SystemExit(
+            f"Refusing to create {policy['name']!r}: live policy {other.get('name')!r} "
+            f"(id {other.get('id')}) already covers the same workflows. Rename it in the "
+            f"GitHub UI to match the file (or delete it), then rerun apply."
+        )
+    return requester("POST", f"repos/{repo}/actions/policies", body)
 
 
 def _token() -> str:
@@ -180,7 +278,7 @@ def _token() -> str:
     return result.stdout.strip()
 
 
-def http_requester(method: str, endpoint: str, body: Json | None) -> Json:
+def http_requester(method: str, endpoint: str, body: Policy | None) -> object:
     """Call the GitHub REST API."""
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(
@@ -195,7 +293,7 @@ def http_requester(method: str, endpoint: str, body: Json | None) -> Json:
         },
     )
     with urllib.request.urlopen(req, timeout=30) as resp:
-        return json.loads(resp.read())
+        return cast(object, json.loads(resp.read()))
 
 
 def main(argv: list[str] | None = None) -> int:

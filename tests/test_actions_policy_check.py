@@ -66,7 +66,7 @@ class LintTest(unittest.TestCase):
 
     def test_plain_pull_request_workflow_ignored(self) -> None:
         """Workflows without pull_request_target need no coverage."""
-        self.workflow("covered.yml", "on: [pull_request_target]\n")
+        self.workflow("covered.yml", "on: [pull_request_target, push]\n")
         self.workflow("other.yml", "on:\n  pull_request:\n  schedule:\n    - cron: '0 0 * * *'\n")
         self.assertEqual(check.lint(self.root), [])
 
@@ -77,6 +77,14 @@ class LintTest(unittest.TestCase):
         self.assertEqual(len(problems), 1)
         self.assertIn("issues", problems[0])
         self.assertIn("allowed_events", problems[0])
+
+    def test_unused_allowed_event_fails(self) -> None:
+        """allowed_events no included workflow uses make the policy too loose."""
+        self.workflow("covered.yml", "on:\n  pull_request_target:\n")
+        problems = check.lint(self.root)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("looser than needed", problems[0])
+        self.assertIn("push", problems[0])
 
     def test_stale_include_missing_file_fails(self) -> None:
         """Include entry whose workflow file was deleted fails."""
@@ -101,7 +109,7 @@ class DriftTest(unittest.TestCase):
 
         def requester(method: str, endpoint: str, body: object) -> dict:
             calls.append((method, endpoint, body))
-            if method == "GET" and endpoint.endswith("/actions/policies"):
+            if method == "GET" and "/actions/policies?" in endpoint:
                 return {"policies": [] if live is None else [{"id": 7, "name": "p"}]}
             if method == "GET":
                 return {"id": 7, **(live or {})}
@@ -149,6 +157,60 @@ class DriftTest(unittest.TestCase):
         requester, calls = self.fake(POLICY)
         check.apply(requester, "o/r", POLICY)
         self.assertEqual(calls[-1][:2], ("PUT", "repos/o/r/actions/policies/7"))
+
+
+class PaginationAndApplyGuardTest(unittest.TestCase):
+    """Pagination and duplicate-policy guard."""
+
+    def test_find_live_follows_pages(self) -> None:
+        """A policy on the second page is still found."""
+        full = check.PAGE_SIZE
+        pages = {
+            1: [{"id": i, "name": f"other{i}"} for i in range(full)],
+            2: [{"id": 999, "name": "p"}],
+        }
+
+        def requester(method: str, endpoint: str, body: object) -> dict:
+            if endpoint.endswith("/actions/policies/999"):
+                return {"id": 999, **POLICY}
+            page = int(endpoint.rsplit("page=", 1)[1])
+            return {"policies": pages.get(page, [])}
+
+        live = check.find_live(requester, "o/r", "p")
+        self.assertIsNotNone(live)
+        self.assertEqual(live["id"], 999)
+
+    def test_apply_refuses_renamed_duplicate(self) -> None:
+        """A single differently named policy covering the same workflows blocks POST."""
+        calls: list[str] = []
+        other = {**POLICY, "name": "old name", "id": 5}
+
+        def requester(method: str, endpoint: str, body: object) -> dict:
+            calls.append(method)
+            if endpoint.endswith("/actions/policies/5"):
+                return other
+            return {"policies": [{"id": 5, "name": "old name"}]}
+
+        with self.assertRaises(SystemExit) as ctx:
+            check.apply(requester, "o/r", POLICY)
+        self.assertIn("old name", str(ctx.exception))
+        self.assertNotIn("POST", calls)
+
+    def test_apply_creates_when_other_policy_unrelated(self) -> None:
+        """A differently named policy covering other workflows does not block POST."""
+        calls: list[str] = []
+        other = json.loads(json.dumps(POLICY))
+        other.update(name="unrelated", id=5)
+        other["conditions"]["workflow_path"]["include"] = [".github/workflows/z.yml"]
+
+        def requester(method: str, endpoint: str, body: object) -> dict:
+            calls.append(method)
+            if endpoint.endswith("/actions/policies/5"):
+                return other
+            return {"policies": [{"id": 5, "name": "unrelated"}]}
+
+        check.apply(requester, "o/r", POLICY)
+        self.assertEqual(calls[-1], "POST")
 
 
 class RealRepoTest(unittest.TestCase):

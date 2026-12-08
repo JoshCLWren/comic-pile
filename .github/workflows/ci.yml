@@ -906,7 +906,7 @@ jobs:
       - name: Install PyYAML
         run: |
           python3 -m venv "$RUNNER_TEMP/policy-venv"
-          "$RUNNER_TEMP/policy-venv/bin/pip" install --quiet pyyaml
+          "$RUNNER_TEMP/policy-venv/bin/pip" install --quiet pyyaml==6.0.4
       - name: Test actions policy guard
         run: '"$RUNNER_TEMP/policy-venv/bin/python" -m unittest discover -s tests -p test_actions_policy_check.py'
       - name: Lint actions policy against workflows
