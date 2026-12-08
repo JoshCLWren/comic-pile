@@ -21,10 +21,7 @@ export function IssueStatusIndicators({
 
   return (
     <span className="flex items-center gap-1">
-      <span
-        className="text-xs font-bold"
-        title={readTitle}
-        >
+      <span className="text-xs font-bold" title={readTitle}>
         {issue.status === 'read' ? 'Read' : 'Unread'}
       </span>
       {hasDeps && (
