@@ -143,7 +143,7 @@ pub(crate) async fn find_import_conflict(
                  JOIN external_identities e ON e.id = m.external_identity_id \
                  WHERE t.user_id = $1 AND m.status = 'confirmed' \
                    AND e.entity_type = 'series' AND e.provider = 'comicvine' \
-                   AND e.external_id = $2 ORDER BY t.id, m.id",
+                   AND e.external_id = $2 ORDER BY t.id",
                 &[&user_id, &volume_id.to_string()],
             )
             .await
