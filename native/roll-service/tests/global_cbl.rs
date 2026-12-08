@@ -11,7 +11,25 @@
 mod global_cbl_common;
 
 use axum::{body::Body, http::Request, http::StatusCode};
+use comicpile_roll_service::{config::Config, test_support, AppState};
 use global_cbl_common::*;
+use std::sync::Arc;
+
+async fn setup() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
+    let url = test_support::database_url().await;
+    let state = Arc::new(test_support::test_app_state(
+        Config::from_lookup(|key| match key {
+            "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
+            "RUST_ROLL_JWT_SECRET" => Some(test_support::TEST_JWT_SECRET.into()),
+            "RUST_ROLL_POOL_SIZE" => Some("4".into()),
+            _ => None,
+        })
+        .unwrap(),
+    ));
+    let guard = test_support::reset_for_test(&state).await;
+    (state, guard)
+}
+
 use serde_json::{json, Value};
 
 #[tokio::test]

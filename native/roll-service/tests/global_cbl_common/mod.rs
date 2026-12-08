@@ -31,21 +31,6 @@ pub struct Reader {
     pub csrf: String,
 }
 
-pub async fn setup() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
-    let url = test_support::database_url().await;
-    let state = Arc::new(test_support::test_app_state(
-        Config::from_lookup(|key| match key {
-            "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
-            "RUST_ROLL_JWT_SECRET" => Some(test_support::TEST_JWT_SECRET.into()),
-            "RUST_ROLL_POOL_SIZE" => Some("4".into()),
-            _ => None,
-        })
-        .unwrap(),
-    ));
-    let guard = test_support::reset_for_test(&state).await;
-    (state, guard)
-}
-
 pub async fn send(
     state: &Arc<AppState>,
     request: Request<Body>,

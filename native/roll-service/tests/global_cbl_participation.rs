@@ -12,7 +12,24 @@
 mod global_cbl_common;
 
 use axum::http::StatusCode;
+use comicpile_roll_service::{config::Config, test_support, AppState};
 use global_cbl_common::*;
+use std::sync::Arc;
+
+async fn setup() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
+    let url = test_support::database_url().await;
+    let state = Arc::new(test_support::test_app_state(
+        Config::from_lookup(|key| match key {
+            "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
+            "RUST_ROLL_JWT_SECRET" => Some(test_support::TEST_JWT_SECRET.into()),
+            "RUST_ROLL_POOL_SIZE" => Some("4".into()),
+            _ => None,
+        })
+        .unwrap(),
+    ));
+    let guard = test_support::reset_for_test(&state).await;
+    (state, guard)
+}
 
 #[tokio::test]
 async fn two_readers_adopt_the_same_definitions_with_independent_participations() {
@@ -100,7 +117,10 @@ async fn two_readers_adopt_the_same_definitions_with_independent_participations(
     .await;
     assert_eq!(status, StatusCode::OK, "{b_again}");
     assert_eq!(b_again["already_adopted"], true);
-    assert_eq!(b_again["custom_cbl_list_id"].as_i64().unwrap(), i64::from(b_list_id));
+    assert_eq!(
+        b_again["custom_cbl_list_id"].as_i64().unwrap(),
+        i64::from(b_list_id)
+    );
     assert_eq!(b_again["adoption_id"].as_i64().unwrap(), b_adoption_id);
 
     // The custom definition also adopts independently: its second entry has
@@ -309,7 +329,10 @@ async fn removing_one_adoption_leaves_the_definition_and_other_reader_unchanged(
         revision_before,
         "removing an adoption must not revise the shared definition"
     );
-    assert_eq!(after["my_custom_cbl_list_id"].as_i64().unwrap(), i64::from(c_list_id));
+    assert_eq!(
+        after["my_custom_cbl_list_id"].as_i64().unwrap(),
+        i64::from(c_list_id)
+    );
     assert_eq!(after["my_adoption_id"].as_i64().unwrap(), c_adoption_id);
     assert_eq!(after["my_unresolved_reference_count"], 2);
     assert_eq!(after["entries"].as_array().unwrap().len(), 3);
