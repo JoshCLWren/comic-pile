@@ -100,11 +100,13 @@ pub(crate) fn provider_scope_still_valid(
     };
     rows.iter()
         .any(|row| {
-            row.get("classification").and_then(Value::as_str) == Some("safe_exact_match")
-                && format!(
-                    "exact:{origin_issue_id}:{}",
-                    row.get("issue_number").and_then(Value::as_str).unwrap_or("")
-                ) == token_scope_key
+            matches!(
+                row.get("classification").and_then(Value::as_str),
+                Some("safe_exact_match" | "already_confirmed")
+            ) && format!(
+                "exact:{origin_issue_id}:{}",
+                row.get("issue_number").and_then(Value::as_str).unwrap_or("")
+            ) == token_scope_key
         })
         || (token_scope_key == format!("verified:{origin_issue_id}")
             && rows.iter().any(|row| {

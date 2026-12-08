@@ -126,7 +126,7 @@ async fn setup(pool_size: usize) -> Ctx {
                                   queue_position_is_manual, created_at)
              VALUES ($1, $2, 1, 1, 'active', '[]'::json, false, false, false, NOW())
              RETURNING id",
-            &[&user_id, VOLUME_NAME],
+            &[&user_id, &VOLUME_NAME],
         )
         .await
         .unwrap()
@@ -314,7 +314,7 @@ async fn changed_approved_identity_is_refused_without_substitution() {
 
     // With no applicable row the response is a conflict, not a success receipt.
     let (status, body) = commit(&ctx, token, "changed-identity-only-key", vec![first]).await;
-    assert_eq!(status, StatusCode::Conflict, "{body}");
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
     assert_eq!(confirmed_external_id(&ctx, ctx.issue_ids[0]).await, None);
     test_support::clear_test_volume_roster(&volume_id);
 }
