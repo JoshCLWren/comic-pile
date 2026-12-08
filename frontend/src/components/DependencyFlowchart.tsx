@@ -436,7 +436,15 @@ export default function DependencyFlowchart({
                 </text>
 
                 {node.isBlocked && !node.isIssueNode && (
-                  <LockClosedIcon x={nodeW - 22} y={3} width={14} height={14} pointerEvents="none" aria-hidden="true" />
+                  <LockClosedIcon
+                    x={nodeW - 22}
+                    y={3}
+                    width={14}
+                    height={14}
+                    className="text-[var(--theme-danger)]"
+                    pointerEvents="none"
+                    aria-hidden="true"
+                  />
                 )}
               </g>
             )
