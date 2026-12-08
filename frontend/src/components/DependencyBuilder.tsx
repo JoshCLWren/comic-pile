@@ -425,8 +425,7 @@ export default function DependencyBuilder({
             className="flex w-full items-center justify-center gap-2 rounded-lg border border-[var(--theme-border)] py-3 text-xs font-bold text-[var(--theme-text-muted)] transition-colors hover:text-[var(--theme-text-primary)]"
             data-testid="toggle-reading-order"
           >
-            {showReadingOrder ? <ChevronUpIcon className="h-4 w-4" aria-hidden="true" /> : <ChevronDownIcon className="h-4 w-4" aria-hidden="true" />}
-            <span>{showReadingOrder ? 'Hide Reading Order' : 'View Reading Order'}</span>
+            {showReadingOrder ? <ChevronUpIcon className="h-4 w-4" aria-hidden="true" /> : <ChevronDownIcon className="h-4 w-4" aria-hidden="true" />}<span>{showReadingOrder ? 'Hide Reading Order' : 'View Reading Order'}</span>
           </button>
 
             {showReadingOrder && (
@@ -525,9 +524,7 @@ export default function DependencyBuilder({
         )}
 
         <div className="space-y-2">
-          <p className="text-xs font-semibold text-[var(--theme-text-primary)]">
-            Dependency type
-          </p>
+          <p className="text-xs font-semibold text-[var(--theme-text-primary)]">Dependency type</p>
           <p className="text-xs text-[var(--theme-text-muted)]">
             Issue-level: blocks only when the target issue becomes next unread.
           </p>

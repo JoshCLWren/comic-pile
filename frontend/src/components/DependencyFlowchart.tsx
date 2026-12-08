@@ -6,15 +6,7 @@
  */
 
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react'
-import {
-  ArrowLeftIcon,
-  ArrowPathIcon,
-  ArrowRightIcon,
-  ExclamationTriangleIcon,
-  LockClosedIcon,
-  MinusIcon,
-  PlusIcon,
-} from '@heroicons/react/24/outline'
+import { ArrowLeftIcon, ArrowPathIcon, ArrowRightIcon, ExclamationTriangleIcon, LockClosedIcon, MinusIcon, PlusIcon } from '@heroicons/react/24/outline'
 import { layoutGraph, NODE_WIDTH, NODE_HEIGHT, ISSUE_NODE_WIDTH, ISSUE_NODE_HEIGHT } from '../utils/graphLayout'
 import type { ThreadListItem, FlowchartDependency, FlowchartNode } from '../types'
 
