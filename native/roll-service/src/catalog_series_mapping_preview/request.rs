@@ -1,8 +1,8 @@
 //! Request contract for `app/schemas/catalog.py::SeriesMappingPreviewRequest`.
 
 use crate::{
-    ApiError,
     preview_validation::{parse_body_object, required_int, required_str, validation_failed},
+    ApiError,
 };
 use serde::{Deserialize, ToSchema};
 use serde_json::Value;

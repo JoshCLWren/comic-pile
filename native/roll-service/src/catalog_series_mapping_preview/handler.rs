@@ -2,8 +2,8 @@
 
 use super::{
     count, issue_preview_token, parse_request, PreviewError, SeriesMappingPreviewCounts,
-    SeriesMappingPreviewProviderSeries, SeriesMappingPreviewResponse, SeriesMappingPreviewRow,
-    SeriesMappingPreviewScope, SeriesMappingPreviewRequest, PREVIEW_TOKEN_TTL_SECONDS,
+    SeriesMappingPreviewProviderSeries, SeriesMappingPreviewRequest, SeriesMappingPreviewResponse,
+    SeriesMappingPreviewRow, SeriesMappingPreviewScope, PREVIEW_TOKEN_TTL_SECONDS,
 };
 use crate::{auth::AuthenticatedUser, catalog_commit, db, AppState};
 use axum::{body::Bytes, extract::State, Json};
@@ -76,7 +76,10 @@ pub async fn preview_series_mapping_handler(
                 .and_then(Value::as_str)
                 .unwrap_or("unavailable")
                 .to_string(),
-            scope_key: scope.get("scope_key").and_then(Value::as_str).map(str::to_string),
+            scope_key: scope
+                .get("scope_key")
+                .and_then(Value::as_str)
+                .map(str::to_string),
             origin_issue_id: scope
                 .get("origin_issue_id")
                 .and_then(Value::as_i64)
@@ -86,7 +89,10 @@ pub async fn preview_series_mapping_handler(
                 .get("series_label")
                 .and_then(Value::as_str)
                 .map(str::to_string),
-            basis: scope.get("basis").and_then(Value::as_str).map(str::to_string),
+            basis: scope
+                .get("basis")
+                .and_then(Value::as_str)
+                .map(str::to_string),
         },
         provider_series: typed_provider_series(plan.get("provider_series")),
         counts: SeriesMappingPreviewCounts {
