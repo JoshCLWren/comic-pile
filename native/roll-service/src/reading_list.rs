@@ -468,7 +468,12 @@ pub async fn create_reading_list(
     }
 
     let mut conn = db::checkout(&state).await?;
-    let tx = conn.build_transaction().isolation_level(tokio_postgres::IsolationLevel::ReadCommitted).start().await.map_err(db::query_error)?;
+    let tx = conn
+        .build_transaction()
+        .isolation_level(tokio_postgres::IsolationLevel::ReadCommitted)
+        .start()
+        .await
+        .map_err(db::query_error)?;
     let owned = owned_issue_ids(&tx, user.id(), &request.issue_ids).await?;
     tx.commit().await.map_err(db::query_error)?;
     drop(conn);
@@ -842,7 +847,8 @@ pub async fn update_reading_list(
     let definition_id: i32 = if let Some(adoption) = adoption {
         adoption.get(0)
     } else {
-        crate::global_cbl::definition_writes::adopt_existing_list_tx(&tx, user.id(), list_id).await?
+        crate::global_cbl::definition_writes::adopt_existing_list_tx(&tx, user.id(), list_id)
+            .await?
     };
 
     let def_row = tx
@@ -970,13 +976,16 @@ pub async fn update_reading_list(
             Some(requested) => requested.get(issue_id).cloned().unwrap_or_default(),
             None => {
                 if checkpoints.contains(issue_id) {
-                    old_by_issue.get(issue_id).map(|e| {
-                        e.checkpoint_target_issue_ids
-                            .iter()
-                            .copied()
-                            .filter(|t| unique.contains(t))
-                            .collect()
-                    }).unwrap_or_default()
+                    old_by_issue
+                        .get(issue_id)
+                        .map(|e| {
+                            e.checkpoint_target_issue_ids
+                                .iter()
+                                .copied()
+                                .filter(|t| unique.contains(t))
+                                .collect()
+                        })
+                        .unwrap_or_default()
                 } else {
                     vec![]
                 }
@@ -984,8 +993,14 @@ pub async fn update_reading_list(
         };
         let old = old_by_issue.get(issue_id);
         let intent = request.entry_intents.as_ref().and_then(|i| i.get(issue_id));
-        let gate = intent.map(|e| e.gate.clone()).or_else(|| old.map(|e| e.gate.clone())).unwrap_or_else(|| "none".to_string());
-        let skipped = intent.map(|e| e.skipped).or_else(|| old.map(|e| e.skipped)).unwrap_or(false);
+        let gate = intent
+            .map(|e| e.gate.clone())
+            .or_else(|| old.map(|e| e.gate.clone()))
+            .unwrap_or_else(|| "none".to_string());
+        let skipped = intent
+            .map(|e| e.skipped)
+            .or_else(|| old.map(|e| e.skipped))
+            .unwrap_or(false);
         synthetic_entries.push(ReadingListEntry {
             id: 0,
             position: position as i32,
@@ -1065,7 +1080,12 @@ pub async fn update_reading_list(
     }
 
     let mut conn = db::checkout(&state).await?;
-    let tx2 = conn.build_transaction().isolation_level(tokio_postgres::IsolationLevel::ReadCommitted).start().await.map_err(db::query_error)?;
+    let tx2 = conn
+        .build_transaction()
+        .isolation_level(tokio_postgres::IsolationLevel::ReadCommitted)
+        .start()
+        .await
+        .map_err(db::query_error)?;
     let entries = load_entries(&tx2, list_id).await?;
     let warnings = strict_coverage_warnings(&inputs, &entries, &mode);
     drop(tx2);

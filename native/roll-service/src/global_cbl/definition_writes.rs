@@ -280,7 +280,6 @@ pub(crate) async fn delete_participation(
     }
 }
 
-
 /// Ensure a source-backed shared definition exists for `source_list_id` and
 /// that `canonical_list_id` is recorded as an adoption of it. Used by the
 /// source adoption commit path so the participation list is linked to the
@@ -364,7 +363,6 @@ pub(crate) async fn ensure_source_definition_and_adopt_tx(
     Ok(())
 }
 
-
 /// Upgrade a legacy (pre-adoption) Reading List into the shared definition
 /// layer on demand, creating one definition from its current authored state
 /// and adopting it for its owner. Returns the new definition id.
@@ -428,7 +426,10 @@ pub(crate) async fn adopt_existing_list_tx(
         positions.push(idx as i32);
         issue_ids.push(e.issue_id.unwrap_or(0));
         checkpoints.push(e.is_checkpoint);
-        targets_vec.push(serde_json::to_string(&e.checkpoint_target_issue_ids).unwrap_or_else(|_| "[]".to_string()));
+        targets_vec.push(
+            serde_json::to_string(&e.checkpoint_target_issue_ids)
+                .unwrap_or_else(|_| "[]".to_string()),
+        );
         gates.push(e.gate.clone());
     }
     if !issue_ids.is_empty() {

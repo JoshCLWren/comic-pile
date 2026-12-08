@@ -26,7 +26,7 @@
 pub mod adoption;
 pub mod api;
 pub mod api_docs;
+pub mod definition_writes;
 pub mod domain;
 pub mod edit;
 pub mod participation;
-pub mod definition_writes;
