@@ -432,6 +432,8 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         // #5718: canonical AIP-133 Create; v1 is same-path-only.
         .merge_from(crate::bug_reports_create::bug_reports_v2_openapi())
         .merge_from(crate::thread_eligibility::ThreadEligibilityV2Api::openapi())
+        // #6288: shared global CBL definition discovery, adoption, and edits.
+        .merge_from(crate::global_cbl::api::GlobalCblDefinitionsApi::openapi())
 }
 
 #[cfg(test)]

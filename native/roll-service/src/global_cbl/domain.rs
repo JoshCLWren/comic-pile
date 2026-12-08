@@ -366,6 +366,16 @@ pub(crate) fn validate_entry_writes(entries: &[AuthoredEntryWrite]) -> Result<()
     Ok(())
 }
 
+/// Snapshot read for the participation builder (no revision needed there).
+pub(crate) async fn load_snapshot_for_participation(
+    tx: &Transaction<'_>,
+    definition_id: i32,
+) -> Result<Option<DefinitionSnapshot>, ApiError> {
+    Ok(load_snapshot(tx, definition_id, false)
+        .await?
+        .map(|(snapshot, _revision)| snapshot))
+}
+
 async fn load_snapshot(
     tx: &Transaction<'_>,
     definition_id: i32,

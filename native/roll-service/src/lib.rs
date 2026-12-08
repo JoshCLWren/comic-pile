@@ -36,6 +36,7 @@ pub mod factory_github_artifact;
 pub mod factory_github_oauth;
 pub mod factory_github_runs;
 pub mod frontier_audit;
+pub mod global_cbl;
 pub mod http_cache;
 pub(crate) mod issue_cover;
 pub mod issue_duplicate_reconciliation;
