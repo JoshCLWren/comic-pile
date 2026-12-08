@@ -865,7 +865,7 @@ pub(crate) async fn insert_issue_in_natural_order(
         .iter()
         .map(|row| (row.get(0), row.get(1), row.get(2)))
         .collect();
-    if let Some((existing_id, _)) = existing
+    if let Some((existing_id, _, _)) = existing
         .iter()
         .find(|(_, label, _)| label.as_str() == number)
     {
