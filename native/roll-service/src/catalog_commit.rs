@@ -1422,8 +1422,7 @@ async fn build_queue_bootstrap_plan_db(
         .get("name")
         .and_then(Value::as_str)
         .unwrap_or("");
-    // Explicit selection makes a title mismatch reviewable evidence, not an
-    // authorization failure; mismatched rows still require explicit approval.
+    // Explicit selection makes a title mismatch reviewable; every row still needs approval.
     let titles_match = volume_identity_matches(&thread_title, volume_title);
     let db_rows = conn
         .query(
