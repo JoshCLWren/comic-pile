@@ -43,7 +43,7 @@ pub async fn list_global_cbl_definitions(
                     ) AS adopted_by_me
              FROM public.global_cbl_definitions d
              ORDER BY lower(d.name), d.id",
-            &[&user.id()],
+            &[&user.id(), &user.id()],
         )
         .await
         .map_err(db::query_error)?;
