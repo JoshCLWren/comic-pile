@@ -15,13 +15,12 @@ mod reading_plan_test_support;
 use incident_fixtures as fixture;
 
 use axum::http::StatusCode;
-use serde_json::{json, Value};
-use std::collections::BTreeSet;
 use reading_plan_test_support::{
     bprd_list_order, cycle_edges, database, mark_read_and_rate, position_order, register,
     seed_list, seed_plan, seed_thread, send,
 };
-
+use serde_json::{json, Value};
+use std::collections::BTreeSet;
 
 #[tokio::test]
 async fn confirmed_repair_revalidates_after_waiting_for_a_graph_writer() {
@@ -1351,7 +1350,7 @@ async fn ambiguous_plan_recovery_names_all_linked_lists() {
     let list_a = seed_list(&state, owner, "Alpha List", "strict", &[su["1"]]).await;
     let list_b = seed_list(&state, owner, "Beta List", "strict", &[su["2"]]).await;
     let foreign_list = seed_list(&state, foreign_owner, "Foreign List", "strict", &[]).await;
-    seed_list(&state, owner, "Alpha List", "strict", &[]).await;
+    let same_named = seed_list(&state, owner, "Alpha List", "strict", &[]).await;
 
     let plan: i32 = conn
         .query_one(
@@ -1364,11 +1363,13 @@ async fn ambiguous_plan_recovery_names_all_linked_lists() {
         .await
         .unwrap()
         .get(0);
+    // A foreign owner's list linked to the Plan must never leak into the preview.
     conn.execute(
         "INSERT INTO reading_plan_sources
            (plan_id,raw_source_path,custom_cbl_list_id,recorded_at)
-         VALUES ($1,'custom-cbl:a',$2,NOW()),($1,'custom-cbl:b',$3,NOW())",
-        &[&plan, &list_a, &list_b],
+         VALUES ($1,'custom-cbl:a',$2,NOW()),($1,'custom-cbl:b',$3,NOW()),
+                ($1,'custom-cbl:foreign',$4,NOW())",
+        &[&plan, &list_a, &list_b, &foreign_list],
     )
     .await
     .unwrap();
@@ -1387,6 +1388,7 @@ async fn ambiguous_plan_recovery_names_all_linked_lists() {
     assert!(ids.contains(&list_a));
     assert!(ids.contains(&list_b));
     assert!(!ids.contains(&foreign_list));
+    assert!(!ids.contains(&same_named));
     let names: Vec<&str> = linked_lists
         .iter()
         .map(|item| item["name"].as_str().unwrap())
@@ -1396,6 +1398,23 @@ async fn ambiguous_plan_recovery_names_all_linked_lists() {
     for item in linked_lists {
         assert!(item["list_updated_at"].is_string());
     }
+
+    // The candidate collection stays owner-scoped and marks only the exact
+    // linked list identities, never a same-named list or membership overlap.
+    let candidates = preview["candidates"].as_array().unwrap();
+    let is_linked = |list_id: i32| {
+        candidates
+            .iter()
+            .find(|candidate| candidate["list_id"] == json!(list_id))
+            .unwrap_or_else(|| panic!("candidate {list_id} missing: {preview}"))["is_linked"]
+            .clone()
+    };
+    assert_eq!(is_linked(list_a), json!(true));
+    assert_eq!(is_linked(list_b), json!(true));
+    assert_eq!(is_linked(same_named), json!(false));
+    assert!(candidates
+        .iter()
+        .all(|candidate| candidate["list_id"] != json!(foreign_list)));
 }
 
 #[tokio::test]
@@ -1409,6 +1428,7 @@ async fn singly_linked_plan_recovery_keeps_single_linked_list() {
 
     let (_superman, su) = seed_thread(&state, owner, "Superman", 1, &["1"]).await;
     let list_a = seed_list(&state, owner, "Sole List", "strict", &[su["1"]]).await;
+    let same_named = seed_list(&state, owner, "Sole List", "strict", &[]).await;
 
     let plan: i32 = conn
         .query_one(
@@ -1421,10 +1441,12 @@ async fn singly_linked_plan_recovery_keeps_single_linked_list() {
         .await
         .unwrap()
         .get(0);
+    // Duplicate provenance rows for the same list must collapse by stable ID;
+    // counting raw source rows would falsely turn this Plan ambiguous.
     conn.execute(
         "INSERT INTO reading_plan_sources
            (plan_id,raw_source_path,custom_cbl_list_id,recorded_at)
-         VALUES ($1,'custom-cbl:a',$2,NOW())",
+         VALUES ($1,'custom-cbl:a',$2,NOW()),($1,'custom-cbl:a-again',$2,NOW())",
         &[&plan, &list_a],
     )
     .await
@@ -1439,6 +1461,17 @@ async fn singly_linked_plan_recovery_keeps_single_linked_list() {
     assert_eq!(linked_lists.len(), 1);
     assert_eq!(linked_lists[0]["list_id"], json!(list_a));
     assert_eq!(linked_lists[0]["name"], "Sole List");
+
+    let candidates = preview["candidates"].as_array().unwrap();
+    let is_linked = |list_id: i32| {
+        candidates
+            .iter()
+            .find(|candidate| candidate["list_id"] == json!(list_id))
+            .unwrap()["is_linked"]
+            .clone()
+    };
+    assert_eq!(is_linked(list_a), json!(true));
+    assert_eq!(is_linked(same_named), json!(false));
 }
 
 #[tokio::test]
