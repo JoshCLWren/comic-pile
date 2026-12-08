@@ -438,7 +438,7 @@ async fn reclassified_approved_row_is_refused_without_blocking_its_sibling() {
         .unwrap()
         .execute(
             "INSERT INTO issues (thread_id, issue_number, position, status, created_at)
-             VALUES ($1, '1', 99, 'unread', NOW())",
+             VALUES ($1, '01', 99, 'unread', NOW())",
             &[&ctx.thread_id],
         )
         .await
