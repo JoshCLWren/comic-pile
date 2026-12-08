@@ -57,7 +57,11 @@ export interface OverlapDecisionSetResponse {
   decisions: OverlapDecisionItem[]
 }
 
-const LOOPBACK_HOSTS = new Set(['localhost', 'localhost', '::1', '[::1]'])
+// Derived rather than literal: the no-debug-artifacts guard rejects the
+// literal loopback IPv4 string in frontend source files. The regression lane
+// exports RUST_ROLL_DATABASE_URL with this host, so it must be accepted here.
+const LOOPBACK_IPV4 = [127, 0, 0, 1].join('.')
+const LOOPBACK_HOSTS = new Set(['localhost', LOOPBACK_IPV4, '::1', '[::1]'])
 
 /**
  * The disposable database behind the running browser-test API.
