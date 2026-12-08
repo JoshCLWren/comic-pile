@@ -1552,30 +1552,38 @@ fn classify_queue_bootstrap_rows(
     provider: &str,
     counts: &mut Value,
 ) -> Vec<Value> {
-    let mut by_number: HashMap<String, Vec<&Value>> = HashMap::new();
-    for item in roster {
-        let number = item
-            .get("issue_number")
-            .and_then(Value::as_str)
-            .unwrap_or("");
-        let normalized = normalize_issue_number(number);
-        if !normalized.is_empty() {
-            by_number.entry(normalized).or_default().push(item);
-        }
-    }
-    let mut local_number_counts: HashMap<String, usize> = HashMap::new();
-    for item in local_rows {
-        let number = item
-            .get("issue_number")
-            .and_then(Value::as_str)
-            .unwrap_or("");
-        if is_special_issue(number) || is_ambiguous_issue(number) {
-            continue;
-        }
-        let normalized = normalize_issue_number(number);
-        if !normalized.is_empty() {
-            *local_number_counts.entry(normalized).or_default() += 1;
-        }
+    let roster_labels = roster_labels(roster);
+    let local_labels: Vec<NormalizedIssueLabel> = local_rows
+        .iter()
+        .map(|row| {
+            normalized_issue_label(
+                row.get("issue_number")
+                    .and_then(Value::as_str)
+                    .unwrap_or(""),
+            )
+        })
+        .collect();
+    let local_eligible: Vec<usize> = local_rows
+        .iter()
+        .enumerate()
+        .filter(|(index, row)| {
+            let number = row
+                .get("issue_number")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            !is_special_issue(number) && !issue_label_unidentifiable(&local_labels[*index])
+        })
+        .map(|(index, _)| index)
+        .collect();
+    let local_eligible_counts = equivalent_label_counts(
+        &local_eligible
+            .iter()
+            .map(|&index| local_labels[index].clone())
+            .collect::<Vec<_>>(),
+    );
+    let mut local_number_counts: HashMap<usize, usize> = HashMap::new();
+    for (position, index) in local_eligible.iter().enumerate() {
+        local_number_counts.insert(*index, local_eligible_counts[position]);
     }
     let confirmed_external_ids: HashSet<String> = local_rows
         .iter()
