@@ -270,18 +270,6 @@ body {
   }
 }
 
-@keyframes fade-in {
-  0% {
-    opacity: 0;
-    transform: translateY(-10px);
-  }
-
-  100% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 .result-reveal {
   padding: 1rem;
   scrollbar-width: thin;
@@ -475,8 +463,16 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .animate-slide-up,
-  .animate-fade-in {
+  .animate-fade-in,
+  .animate-slide-in,
+  .dice-state-reroll,
+  .dice-state-rate-flow {
     animation: none;
+  }
+
+  .particle {
+    animation: none;
+    display: none;
   }
 }
 

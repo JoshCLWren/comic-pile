@@ -370,6 +370,14 @@
     transition-duration: 0.001ms;
     animation-duration: 0.001ms;
   }
+
+  .roll-reverse-fade {
+    animation: none;
+  }
+
+  .dice-3d-loading::after {
+    animation: none;
+  }
 }
 
 /* Cover art resolves before the die is shown, so the numeral atlas never
