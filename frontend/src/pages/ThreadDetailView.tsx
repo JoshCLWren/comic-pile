@@ -889,7 +889,7 @@ export default function ThreadDetailView() {
                                 }
                                 aria-label={`Edit tags for issue #${issue.issue_number}`}
                                 title={`Edit tags for issue #${issue.issue_number}`}
-                                className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)] hover:text-[var(--theme-comic-accent)]"
+                                className="action-quiet min-h-9 rounded-lg px-3 text-xs font-bold"
                               >
                                 Tags
                               </button>
