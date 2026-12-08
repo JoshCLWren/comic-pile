@@ -48,7 +48,8 @@ test.describe('issue 6369 evidence capture', () => {
       await settle(page)
       await page.getByRole('button', { name: /^Open / }).first().click()
       await page.waitForURL(/\/thread\/\d+/)
-      await expect(page.getByRole('heading', { name: 'Thread Details' })).toBeVisible()
+      await expect(page.locator('[aria-label="Next issue availability"]')).toBeVisible()
+      await expect(page.getByText('Dependencies', { exact: true })).toBeVisible()
       await settle(page)
       await page.screenshot({
         path: join(OUTPUT, 'thread-detail', `thread-detail-${viewport.name}.png`),
