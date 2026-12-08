@@ -321,6 +321,10 @@ pub(crate) async fn validate_approved_rows(
         if duplicate[index] {
             continue;
         }
+        let row_id = row.get("row_id").and_then(Value::as_str).unwrap_or("");
+        if refused.iter().any(|item| item.row_id == row_id) {
+            continue;
+        }
         let Some(issue_id) = row
             .get("issue_id")
             .and_then(Value::as_i64)
