@@ -70,7 +70,7 @@ export function DrilldownIssueList({ issues }: DrilldownIssueListProps) {
                     color: 'white',
                   }}
                 >
-                  {issue.effective_rating}/5
+                  {issue.effective_rating}★
                 </span>
               )}
               

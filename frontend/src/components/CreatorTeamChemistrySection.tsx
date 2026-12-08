@@ -30,7 +30,7 @@ function RatingValue({ value, label }: { value: number; label: string }) {
       style={{ color: 'var(--theme-personal-accent)' }}
       aria-label={label}
     >
-      {formatRating(value)}/5
+      {formatRating(value)}★
     </span>
   )
 }
