@@ -33,12 +33,6 @@ use crate::{
     ApiError, AppState,
 };
 
-/// Counters derived from a thread's issue rows (mirrored from thread_issues).
-#[allow(dead_code)]
-struct TrackingState {
-    total: i32,
-    next_unread: Option<i32>,
-}
 use axum::{
     extract::{
         rejection::{JsonRejection, PathRejection, QueryRejection},
@@ -277,7 +271,7 @@ pub struct ImportIssueRequest {
     pub anchor_before_thread_id: Option<i32>,
     #[serde(default, deserialize_with = "de_lax_opt_i32")]
     pub anchor_after_thread_id: Option<i32>,
-    #[serde(default, deserialize_with = "de_lax_opt_i32")]
+    #[serde(default, deserialize_with = "de_comicvine_volume_id")]
     pub comicvine_volume_id: Option<i32>,
 }
 
@@ -388,16 +382,16 @@ const RESOLVE_FAILED: &str = "We couldn't resolve that ComicVine link right now.
 /// Production `RequestValidationError` body (`app/exception_handlers.py`):
 /// every 422 is the generic `{"detail": "Validation failed"}`; the specific
 /// reason is only logged.
-fn unprocessable(reason: &'static str) -> ApiError {
+pub(crate) fn unprocessable(reason: &'static str) -> ApiError {
     tracing::debug!(reason, "comicvine request validation failed");
     ApiError::Unprocessable("Validation failed".to_owned())
 }
 
-fn validation_failed() -> ApiError {
+pub(crate) fn validation_failed() -> ApiError {
     unprocessable("extractor rejection")
 }
 
-fn not_found(detail: impl Into<String>) -> ApiError {
+pub(crate) fn not_found(detail: impl Into<String>) -> ApiError {
     ApiError::NotFound(detail.into())
 }
 
@@ -435,6 +429,26 @@ where
             .map(Some)
             .ok_or_else(|| serde::de::Error::custom("invalid integer")),
     }
+}
+
+/// Accept a bare ComicVine series id or the provider's `4050-<id>` URL form,
+/// then normalize both to the bare id stored in `external_identities`.
+fn de_comicvine_volume_id<'de, D>(deserializer: D) -> Result<Option<i32>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = Value::deserialize(deserializer)?;
+    let normalized = match &value {
+        Value::Null => return Ok(None),
+        Value::String(text) => {
+            let text = text.trim();
+            Value::String(text.strip_prefix("4050-").unwrap_or(text).to_owned())
+        }
+        _ => value,
+    };
+    lax_i32(&normalized)
+        .map(Some)
+        .ok_or_else(|| serde::de::Error::custom("invalid comicvine_volume_id"))
 }
 
 /// FastAPI `int` path parameter: lax string coercion, otherwise 422.
@@ -1109,7 +1123,7 @@ async fn upsert_issue_identity(
 /// the caller has locked: a different confirmed ComicVine identity on the
 /// same issue is the Python 400; otherwise the mapping is created or
 /// re-confirmed (`confidence 1.0`, no rejection reason).
-async fn link_with_source(
+pub(crate) async fn link_with_source(
     tx: &Transaction<'_>,
     issue_id: i32,
     comicvine_issue_id: i32,
@@ -1379,7 +1393,7 @@ pub async fn confirm_identity(
 /// the response must omit its hydration field and keep the frozen wire shape.
 /// `expected_external_id` is the identity the caller's response describes; a
 /// remap before hydration's first lookup is rejected as `not_confirmed`.
-async fn hydrate_confirmed_identity_if_configured(
+pub(crate) async fn hydrate_confirmed_identity_if_configured(
     state: &AppState,
     user_id: i32,
     issue_id: i32,
@@ -1641,7 +1655,7 @@ pub async fn refresh_metadata(
 
 /// 1-based insertion position between neighbor anchors. Mirrors the Python
 /// `resolve_anchored_position` rules exactly.
-fn resolve_anchored_position(
+pub(crate) fn resolve_anchored_position(
     positions: &HashMap<i32, i32>,
     before: Option<i32>,
     after: Option<i32>,
@@ -1658,7 +1672,7 @@ fn resolve_anchored_position(
 }
 
 /// Verify that a reading order belongs to the caller.
-async fn owned_reading_order(
+pub(crate) async fn owned_reading_order(
     tx: &Transaction<'_>,
     user: i32,
     order_id: i32,
@@ -1681,7 +1695,7 @@ async fn owned_reading_order(
 /// Shift an existing reading order and insert the new thread at `target_pos`
 /// (Python `apply_insert`: a thread already in the order is moved, not
 /// duplicated).
-async fn insert_into_reading_order(
+pub(crate) async fn insert_into_reading_order(
     tx: &Transaction<'_>,
     order_id: i32,
     thread_id: i32,
