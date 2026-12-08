@@ -170,6 +170,49 @@ export function parseReplacementUndoSnapshot(
   return { listId, snapshotId, expectedUpdatedAt, sourceLabel }
 }
 
+const REPLACEMENT_UNDO_STORAGE_PREFIX = 'comicpile.replacement-undo.v1.'
+
+/**
+ * Read the last server-issued replacement Undo token for one exact owned list.
+ *
+ * The token itself is produced by the transactional commit, so no new server
+ * state is invented here; session storage only keeps it across editor remounts
+ * and reloads. A malformed or cross-list value is rejected just like a cached
+ * value, so a different list can never inherit another list's token.
+ */
+export function readStoredReplacementUndoSnapshot(listId: number): ReplacementUndoSnapshot | null {
+  try {
+    const raw = sessionStorage.getItem(`${REPLACEMENT_UNDO_STORAGE_PREFIX}${listId}`)
+    if (!raw) return null
+    const snapshot = parseReplacementUndoSnapshot(JSON.parse(raw))
+    return snapshot?.listId === listId ? snapshot : null
+  } catch {
+    return null
+  }
+}
+
+/** Persist one committed replacement Undo token so reload/navigation can restore it. */
+export function writeStoredReplacementUndoSnapshot(snapshot: ReplacementUndoSnapshot): void {
+  try {
+    sessionStorage.setItem(
+      `${REPLACEMENT_UNDO_STORAGE_PREFIX}${snapshot.listId}`,
+      JSON.stringify(snapshot),
+    )
+  } catch {
+    // Storage can be unavailable (private mode, quota); the in-memory query
+    // cache still supports Undo for the current session.
+  }
+}
+
+/** Clear a persisted replacement Undo token for one exact owned list. */
+export function clearStoredReplacementUndoSnapshot(listId: number): void {
+  try {
+    sessionStorage.removeItem(`${REPLACEMENT_UNDO_STORAGE_PREFIX}${listId}`)
+  } catch {
+    // Ignore storage failures; the in-memory cache was already cleared.
+  }
+}
+
 /**
  * Project the server's committed `selections` document back onto the browser's
  * checklist state. Entry overrides win over position/series overrides, exactly
