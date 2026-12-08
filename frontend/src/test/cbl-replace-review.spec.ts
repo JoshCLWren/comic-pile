@@ -373,7 +373,7 @@ test.describe('CBL replacement review', () => {
           9001,
           beforeEntries,
           afterEntries,
-          [manualIssueId],
+          [], // manual entry is included in afterEntries, so not omitted
         ),
       }),
     )
