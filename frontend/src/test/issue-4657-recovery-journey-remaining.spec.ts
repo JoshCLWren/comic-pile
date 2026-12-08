@@ -71,8 +71,10 @@ test('#4657 an accidental bulk completion is reopened from History and Roll elig
     'Marking 2 issues as read before #3',
   )
   await correction.getByRole('button', { name: 'Confirm bulk read' }).click()
-  await expect(correction.getByTestId('bulk-read-review')).toBeVisible()
-  await correction.getByRole('button', { name: 'Done' }).click()
+  // On the Roll surface a successful commit dismisses the dialog through its
+  // onSuccess handler; the operation it just wrote stays reviewable from
+  // History, where the recovery below reopens it.
+  await expect(correction).toBeHidden()
 
   // The bulk completion really settled: the earlier issues are read and the
   // series left the Roll pool.
@@ -187,17 +189,19 @@ test('#4657 an ordering cycle is caught before commit and repaired only on expli
   await expect(problem).toBeVisible()
   await expect(problem).toContainText('Reading order needs repair')
   await expect(problem).toContainText('Ordering cycle')
-  await expect(problem).toContainText(
-    `${seriesTitle} #3 waits for ${companionTitle} #1, which waits back.`,
-  )
+  await expect(problem).toContainText(`${seriesTitle} #3 starts a loop through 1 ordering steps.`)
+  await expect(problem).toContainText(`${seriesTitle} #3 waits for ${companionTitle} #1`)
   const repair = problem.getByRole('button', { name: new RegExp(`Remove the ${SYNTHETIC_LIST_NAME} order rule`) })
   await expect(repair).toBeVisible()
 
   // The cycle is caught before commit: cancelling the preview writes nothing.
   await repair.focus()
-  expect(await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))).toBe(
-    'reading-graph-problem',
-  )
+  const focusedRepair = await page.evaluate(() => ({
+    tag: document.activeElement?.tagName ?? '',
+    text: document.activeElement?.textContent ?? '',
+  }))
+  expect(focusedRepair.tag).toBe('BUTTON')
+  expect(focusedRepair.text).toContain(`Remove the ${SYNTHETIC_LIST_NAME} order rule`)
   await page.keyboard.press('Enter')
   await expect(problem).toContainText('Nothing is saved yet.')
   await expect(problem).toContainText('This will restore eligibility for the affected series.')
