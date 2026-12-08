@@ -1069,6 +1069,8 @@ pub async fn update_reading_list(
     let tx2 = conn.build_transaction().isolation_level(tokio_postgres::IsolationLevel::ReadCommitted).start().await.map_err(db::query_error)?;
     let entries = load_entries(&tx2, list_id).await?;
     let warnings = strict_coverage_warnings(&inputs, &entries, &mode);
+    drop(tx2);
+    drop(conn);
     let mut json = serde_json::to_value(ReadingList {
         id: 0,
         // placeholder, replaced below
