@@ -1008,13 +1008,13 @@ mod tests {
     }
 
     async fn commit_selected_rows(
-        state: &AppState,
+        state: Arc<AppState>,
         preview_token: String,
         row_ids: Vec<String>,
         idempotency_key: &str,
     ) -> catalog_commit::CommitResponse {
         let Json(committed) = catalog_commit::commit_series_mapping_handler(
-            State(state.clone()),
+            State(state),
             crate::auth::AuthenticatedUser::for_test(HALF_ISSUE_USER_ID),
             axum::Json(catalog_commit::CommitRequest {
                 preview_token,
