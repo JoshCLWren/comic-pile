@@ -1106,7 +1106,8 @@ pub async fn undo_replacement(
     let snapshot = tx
         .query_opt(
             r#"
-            SELECT id, before_state_json::text, after_state_json::text
+            SELECT id, before_state_json::text, after_state_json::text,
+                   source_list_id, source_revision_sha, source_content_hash
             FROM custom_cbl_replacement_snapshots
             WHERE user_id = $1 AND list_id = $2 AND undone_at IS NULL
               AND ($3::int IS NULL OR id = $3::int)
@@ -1128,6 +1129,10 @@ pub async fn undo_replacement(
         .map_err(|error| ApiError::Internal(error.to_string()))?;
     let after: JsonValue = serde_json::from_str(&snapshot.get::<_, String>(2))
         .map_err(|error| ApiError::Internal(error.to_string()))?;
+    // Extract source info for definition linking
+    let source_list_id: i32 = snapshot.get(3);
+    let revision_sha: String = snapshot.get(4);
+    let content_hash: String = snapshot.get(5);
     // The snapshot must be the state that produced the version token the
     // client reviewed. Otherwise a later replacement already changed the list.
     let after_updated_marker = after
@@ -1145,6 +1150,25 @@ pub async fn undo_replacement(
     let entries = entries_from_state(&before)?;
     let ids: Vec<i32> = entries.iter().map(|entry| entry.issue_id).collect();
     let intents = intent_json(&entries, &None);
+    
+    // Ensure the participation is linked to the shared source-backed definition.
+    // This is required for the undo to properly maintain the definition link.
+    let list_name = before
+        .get("name")
+        .and_then(|value| value.as_str())
+        .unwrap_or_default();
+    crate::global_cbl::definition_writes::ensure_source_definition_and_adopt_tx(
+        &tx,
+        user.id(),
+        source_list_id,
+        list_id,
+        list_name,
+        &ids,
+        &revision_sha,
+        &content_hash,
+    )
+    .await?;
+    
     write_entries(&tx, list_id, &ids, &intents).await?;
     let before_overlaps = before
         .get("overlap_decisions")
