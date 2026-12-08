@@ -907,7 +907,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
   if (loadError) {
     return (
       <div className="space-y-2">
-        <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">Issues</p>
+        <p className="text-xs font-semibold text-[var(--theme-text-muted)]">Issues</p>
         <p className="text-xs text-[var(--theme-error)]">Could not load issues: {loadError}</p>
         {actionError && (
           <p
@@ -937,7 +937,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
   return (
     <div className="space-y-2">
       <div className="flex justify-between items-center gap-2">
-        <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">Issues</p>
+        <p className="text-xs font-semibold text-[var(--theme-text-muted)]">Issues</p>
         <div className="flex items-center gap-2">
           {displayIssues.length > 5 && (
             <button
@@ -989,7 +989,10 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                   #{issue.issue_number}
                 </span>
                 <span className="text-[10px] text-[var(--theme-text-muted)]">
-                  {issue.status === 'read' ? '✅ Read' : '🟢 Unread'}
+                  <IssueReadStatusIndicator
+                    status={issue.status === 'read' ? 'read' : 'unread'}
+                    showLabel
+                  />
                 </span>
                 <CompactIssueCardTrigger
                   issueId={issue.id}
@@ -1071,14 +1074,15 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                    onClick={() => handleToggle(issue)}
                    disabled={isBusy}
                    className={[
-                     'min-h-[36px] md:min-h-[44px] min-w-[36px] md:min-w-[44px] flex items-center justify-center px-2 py-0.5 text-xs font-bold transition-all',
+                     'min-h-[36px] md:min-h-[44px] min-w-[36px] md:min-w-[44px] flex items-center justify-center gap-1 px-2 py-0.5 text-xs font-bold transition-all',
                      isBusy ? '' : 'hover:opacity-80 cursor-grab active:cursor-grabbing',
                    ].join(' ')}
                     title={`#${issue.issue_number}: ${issue.status}. Reorder with the arrow buttons or by dragging.`}
                    aria-label={`Toggle issue #${issue.issue_number}`}
                    data-testid={`issue-toggle-${issue.id}`}
                  >
-                   #{issue.issue_number} {issue.status === 'read' ? '✅' : '🟢'}
+                   #{issue.issue_number}
+                   <IssueReadStatusIndicator status={issue.status === 'read' ? 'read' : 'unread'} />
                  </button>
                  <CompactIssueCardTrigger
                    issueId={issue.id}
@@ -1089,22 +1093,11 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                    onMutated={onDirectIssueMutated}
                  />
               {hasDeps && tooltipContent && (
-                <>
-                  <Tooltip content={tooltipContent}>
-                    <button
-                      type="button"
-                      className="dependency-indicator min-h-[36px] md:min-h-[44px] min-w-[28px] md:min-w-[44px] px-1 text-[10px] opacity-70 hover:opacity-100 cursor-help"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        setSelectedDepsIssue(issue)
-                      }}
-                      title="Has dependencies (click for details)"
-                      aria-label={`View dependencies for issue #${issue.issue_number}`}
-                    >
-                      🔗
-                    </button>
-                  </Tooltip>
-                </>
+                <IssueDependencyIndicator
+                  issueNumber={issue.issue_number}
+                  tooltipContent={tooltipContent}
+                  onOpen={() => setSelectedDepsIssue(issue)}
+                />
               )}
                <div className="hidden md:flex border-l border-[var(--theme-border)]">
                  <button
