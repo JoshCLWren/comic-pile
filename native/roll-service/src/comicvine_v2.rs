@@ -2386,34 +2386,7 @@ pub async fn import_series(
         }
     };
 
-    let series_identity_id: i32 = tx
-        .query_one(
-            "INSERT INTO external_identities \
-                (provider, entity_type, external_id, external_url, metadata_json, created_at, updated_at) \
-             VALUES ('comicvine', 'series', $1, $2, '{}'::json, now(), now()) \
-             ON CONFLICT ON CONSTRAINT uq_external_identity_provider_entity \
-             DO UPDATE SET external_url = EXCLUDED.external_url \
-             RETURNING id",
-            &[
-                &external_volume_id,
-                &format!("https://comicvine.gamespot.com/volume/4050-{volume_id}/"),
-            ],
-        )
-        .await
-        .map_err(db::query_error)?
-        .get(0);
-    tx.execute(
-        "INSERT INTO thread_external_series_mappings \
-            (thread_id, external_identity_id, status, evidence_source, confidence, \
-             created_at, updated_at) \
-         VALUES ($1, $2, 'confirmed', 'comicvine_series_import', 1.0, now(), now()) \
-         ON CONFLICT ON CONSTRAINT uq_thread_external_series_mapping \
-         DO UPDATE SET status = 'confirmed', evidence_source = EXCLUDED.evidence_source, \
-                       confidence = 1.0, updated_at = now()",
-        &[&thread_id, &series_identity_id],
-    )
-    .await
-    .map_err(db::query_error)?;
+    record_confirmed_series_mapping(&tx, thread_id, volume_id).await?;
 
     // ---- Preload every fact the per-issue adoption decisions need. --------
     struct Roster {
