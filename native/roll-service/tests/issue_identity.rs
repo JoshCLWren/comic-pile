@@ -3964,7 +3964,10 @@ async fn adoption_commit_supersedes_previous_authority_issue_6424() {
     assert_eq!(status_a, StatusCode::CREATED, "{status_a} {first_a}");
     let plan_id = first_a["id"].as_i64().unwrap() as i32;
     let list_a_id = first_a["custom_cbl_list_id"].as_i64().unwrap() as i32;
-    assert!(list_a_id > 0, "first adoption must create a canonical list: {first_a}");
+    assert!(
+        list_a_id > 0,
+        "first adoption must create a canonical list: {first_a}"
+    );
 
     // Verify the plan is linked to list A's canonical list.
     let source_a: Option<i32> = conn
@@ -4001,8 +4004,14 @@ async fn adoption_commit_supersedes_previous_authority_issue_6424() {
     .await;
     assert_eq!(status_b, StatusCode::OK, "{status_b} {first_b}");
     let list_b_id = first_b["custom_cbl_list_id"].as_i64().unwrap() as i32;
-    assert!(list_b_id > 0, "second adoption must create a canonical list: {first_b}");
-    assert_ne!(list_a_id, list_b_id, "different sources must get distinct lists");
+    assert!(
+        list_b_id > 0,
+        "second adoption must create a canonical list: {first_b}"
+    );
+    assert_ne!(
+        list_a_id, list_b_id,
+        "different sources must get distinct lists"
+    );
 
     // The commit response must report the retired previous authority.
     let retired: Vec<i32> = first_b["retired_source_list_ids"]
@@ -4031,17 +4040,16 @@ async fn adoption_commit_supersedes_previous_authority_issue_6424() {
         .iter()
         .map(|row| (row.get(0), row.get(1)))
         .collect();
-    let non_null: Vec<&i32> = sources
-        .iter()
-        .filter_map(|(id, _)| id.as_ref())
-        .collect();
+    let non_null: Vec<&i32> = sources.iter().filter_map(|(id, _)| id.as_ref()).collect();
     assert_eq!(
         non_null,
         vec![&list_b_id],
         "exactly one authority must remain: {sources:?}"
     );
     assert!(
-        sources.iter().any(|(_, path)| path == &format!("custom-cbl:{list_a_id}")),
+        sources
+            .iter()
+            .any(|(_, path)| path == &format!("custom-cbl:{list_a_id}")),
         "list A's raw path must remain as history: {sources:?}"
     );
 
@@ -4054,8 +4062,7 @@ async fn adoption_commit_supersedes_previous_authority_issue_6424() {
     .await;
     assert_eq!(reader_status, StatusCode::OK, "{reader_body}");
     assert_eq!(
-        reader_body["reading_list_id"],
-        list_b_id,
+        reader_body["reading_list_id"], list_b_id,
         "reader must resolve to list B: {reader_body}"
     );
 
@@ -4114,7 +4121,8 @@ async fn adoption_commit_supersedes_previous_authority_issue_6424() {
     )
     .await;
     assert!(
-        foreign_status == StatusCode::NOT_FOUND || foreign_status == StatusCode::UNPROCESSABLE_ENTITY,
+        foreign_status == StatusCode::NOT_FOUND
+            || foreign_status == StatusCode::UNPROCESSABLE_ENTITY,
         "{foreign_status} must not reach another reader's plan"
     );
 
