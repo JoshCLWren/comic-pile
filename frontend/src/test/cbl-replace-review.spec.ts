@@ -158,6 +158,52 @@ function previewBody(sourceListId: number, entries: PreviewBodyEntry[]) {
   }
 }
 
+/** Build a v2 replacement preview response matching ReplacementPreviewResult. */
+function v2PreviewResponse(
+  targetListId: number,
+  targetListName: string,
+  sourceListId: number,
+  beforeEntries: PreviewBodyEntry[],
+  afterEntries: PreviewBodyEntry[],
+  manualIssueIds: number[] = [],
+) {
+  const toEntryView = (entry: PreviewBodyEntry, saved = false) => ({
+    cbl_position: entry.cbl_position,
+    cbl_entry_id: entry.cbl_entry_id,
+    series_name: entry.series_name,
+    issue_number: entry.issue_number,
+    series_group_id: entry.series_group_id,
+    adoption_class: entry.adoption_class,
+    adoption_decision: entry.adoption_decision,
+    adopted: entry.adopted,
+    resolved_issue_id: entry.resolved_issue_id,
+    resolution_status: entry.resolution_status,
+    issue_id: entry.resolved_issue_id ?? 0,
+    position: entry.cbl_position,
+    gate: 'none' as const,
+    skipped: false,
+    is_checkpoint: false,
+    manual: false,
+    saved,
+    checkpoint_target_issue_ids: [],
+  })
+
+  return {
+    target_list_id: targetListId,
+    target_list_name: targetListName,
+    source_list_id: sourceListId,
+    content_hash: `fixture-hash-${sourceListId}`,
+    revision_sha: `fixture-revision-${sourceListId}`,
+    expected_updated_at: new Date().toISOString(),
+    before: beforeEntries.map((e) => toEntryView(e, true)),
+    after: afterEntries.map((e) => toEntryView(e)),
+    omitted_manual_issue_ids: manualIssueIds,
+    unresolved_count: 0,
+    adoption_entries: {},
+    overlap_decisions: {},
+  }
+}
+
 type PreviewEntry = {
   cbl_position: number
   cbl_entry_id: number
