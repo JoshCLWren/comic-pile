@@ -131,6 +131,7 @@ describe('orphaned Reading Plan recovery', () => {
   })
 
   it('does not invent a repair for linked, ambiguous, or unavailable plans', async () => {
+    const user = userEvent.setup()
     previewApi.mockResolvedValueOnce({ ...preview, status: 'linked', linked_list_id: 1000109 })
     renderRecovery()
     await waitFor(() => expect(previewApi).toHaveBeenCalled())
