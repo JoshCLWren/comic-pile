@@ -94,7 +94,7 @@ export function useQueueThreadCards({
       // Manual exact-issue actions do not consult this value at all.
       const blockingDependencies = EMPTY_DEPENDENCIES
       const isSnoozed = snoozedThreadIds?.includes(thread.id) ?? false
-      const snoozeIcon = isSnoozed ? '🔔' : '😴'
+      const snoozeIcon = ''
       const snoozeLabel = isSnoozed ? 'Unsnooze' : 'Snooze'
       const snoozeDisabled = !canSnoozeSeries({
         threadId: thread.id,

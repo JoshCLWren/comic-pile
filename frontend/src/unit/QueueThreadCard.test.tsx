@@ -333,7 +333,7 @@ describe('QueueThreadCard', () => {
       isBlocked: true,
       snoozeDisabled: true,
       snoozeLabel: 'Snooze',
-      snoozeIcon: '😴',
+      snoozeIcon: '',
       blockingDependencies: [
         { thread_id: 42, thread_title: 'Prequel Thread', issue_number: '3', label: 'Needs Prequel Thread: #3' },
       ],
@@ -359,7 +359,7 @@ describe('QueueThreadCard', () => {
       isBlocked: true,
       snoozeDisabled: false,
       snoozeLabel: 'Snooze',
-      snoozeIcon: '😴',
+      snoozeIcon: '',
       blockingDependencies: [
         { thread_id: 42, thread_title: 'Prequel Thread', issue_number: '3', label: 'Needs Prequel Thread: #3' },
       ],
@@ -376,7 +376,7 @@ describe('QueueThreadCard', () => {
       isBlocked: false,
       snoozeDisabled: false,
       snoozeLabel: 'Snooze',
-      snoozeIcon: '😴',
+      snoozeIcon: '',
     })
 
     expect(screen.queryByTestId('queue-thread-blocked-detail')).not.toBeInTheDocument()
@@ -924,7 +924,7 @@ describe('QueueThreadCard', () => {
       renderCard(createMockThread(), {
         onCardClick,
         snoozeLabel: 'Snooze',
-        snoozeIcon: '😴',
+        snoozeIcon: '',
       })
 
       const actionsContainer = screen.getByRole('group', { name: /Actions for Test Thread/i })
@@ -950,7 +950,7 @@ describe('QueueThreadCard', () => {
         onSnooze,
         onDelete,
         snoozeLabel: 'Snooze',
-        snoozeIcon: '😴',
+        snoozeIcon: '',
       })
 
       const editBtn = screen.getByTestId('mock-position-edit')
@@ -1065,7 +1065,7 @@ describe('QueueThreadCard', () => {
       renderCard(createMockThread(), {
         snoozeDisabled: true,
         snoozeLabel: 'Snooze',
-        snoozeIcon: '😴',
+        snoozeIcon: '',
       })
 
       const snoozeButton = screen.getByTestId('mock-position-snooze')
@@ -1076,7 +1076,7 @@ describe('QueueThreadCard', () => {
       renderCard(createMockThread(), {
         snoozeDisabled: false,
         snoozeLabel: 'Snooze',
-        snoozeIcon: '😴',
+        snoozeIcon: '',
       })
 
       const snoozeButton = screen.getByTestId('mock-position-snooze')

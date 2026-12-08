@@ -590,7 +590,7 @@ describe('PositionMenu', () => {
         onEdit={vi.fn()}
         onDependencies={vi.fn()}
         onDelete={vi.fn()}
-        snoozeIcon="😴"
+        snoozeIcon=""
         snoozeLabel="Snooze"
         snoozeDisabled
         onSnooze={onSnooze}
@@ -616,7 +616,7 @@ describe('PositionMenu', () => {
         onEdit={vi.fn()}
         onDependencies={vi.fn()}
         onDelete={vi.fn()}
-        snoozeIcon="😴"
+        snoozeIcon=""
         snoozeLabel="Snooze"
         snoozeDisabled={false}
         onSnooze={vi.fn()}
@@ -641,7 +641,7 @@ describe('PositionMenu', () => {
         onEdit={vi.fn()}
         onDependencies={vi.fn()}
         onDelete={vi.fn()}
-        snoozeIcon="😴"
+        snoozeIcon=""
         snoozeLabel="Unsnooze"
         snoozeDisabled
         snoozeDisabledReason="Backoff has not elapsed"
