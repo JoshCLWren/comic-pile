@@ -617,9 +617,7 @@ export default function ThreadDetailView() {
         )}
 
         <div className="surface-panel p-3 md:p-4 space-y-2">
-          <h2 className="text-base font-bold text-[var(--theme-text-primary)]">
-            Dependencies
-          </h2>
+          <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Dependencies</h2>
           {connectedError && (
             <p className="text-xs text-[var(--theme-error)]" role="alert">Unable to load dependencies.</p>
           )}
@@ -728,9 +726,7 @@ export default function ThreadDetailView() {
         </div>
 
         <div className="surface-panel p-3 md:p-4 space-y-2">
-          <h2 className="text-base font-bold text-[var(--theme-text-primary)]">
-            Crossovers
-          </h2>
+          <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Crossovers</h2>
           {crossoversPending && <p className="text-xs text-[var(--theme-text-dim)]">Loading crossovers...</p>}
           {!crossoversPending && crossoversError && (
             <p className="text-xs text-[var(--theme-error)]">Unable to load crossover memberships.</p>
@@ -942,26 +938,20 @@ export default function ThreadDetailView() {
 
         {!isMigrated && (
           <div className="surface-panel p-3 md:p-4 space-y-2">
-            <h2 className="text-base font-bold text-[var(--theme-text-primary)]">
-              Issues Remaining
-            </h2>
+            <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Issues Remaining</h2>
             <p className="text-sm text-[var(--theme-text-primary)]">{thread.issues_remaining} issues</p>
           </div>
         )}
 
         {thread.status === 'active' && (
           <div className="surface-panel p-3 md:p-4 space-y-2">
-            <h2 className="text-base font-bold text-[var(--theme-text-primary)]">
-              Queue Position
-            </h2>
+            <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Queue Position</h2>
             <p className="text-sm text-[var(--theme-text-primary)]">Position #{thread.queue_position}</p>
           </div>
         )}
 
         <div className="surface-panel p-3 md:p-4 space-y-2">
-          <h2 className="text-base font-bold text-[var(--theme-text-primary)]">
-            Status
-          </h2>
+          <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Status</h2>
           <p className="text-sm font-black uppercase">{thread.status}</p>
         </div>
       </div>
