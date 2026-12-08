@@ -429,7 +429,7 @@ async fn schema_drift_check_detects_dropped_foreign_key_constraint() {
     client
         .batch_execute("ALTER TABLE public.threads DROP CONSTRAINT ck_threads_fk;")
         .await
-        .unwrap;
+        .unwrap();
 
     let mutated_dump = pg_dump_schema(&db.url);
     assert_schema_dump_rejects_mutation(&mutated_dump);
