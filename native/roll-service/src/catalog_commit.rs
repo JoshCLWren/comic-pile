@@ -1599,43 +1599,44 @@ fn classify_queue_bootstrap_rows(
         .collect();
     let mut consumed_ids: HashSet<String> = HashSet::new();
     let mut out = Vec::new();
-    for info in local_rows {
+    for (row_index, info) in local_rows.into_iter().enumerate() {
         let mut row = info.clone();
         let number = row
             .get("issue_number")
             .and_then(Value::as_str)
             .unwrap_or("");
-        let normalized = normalize_issue_number(number);
-        let matches = by_number.get(&normalized);
-        let match_count = matches.map_or(0, Vec::len);
+        let label = &local_labels[row_index];
+        let local_row_count = local_number_counts.get(&row_index).copied().unwrap_or(0);
+        let matching = matching_label_indices(label, &roster_labels);
+        let match_count = matching.len();
+        let match_row = matching
+            .first()
+            .map(|&index| &roster[index]);
         let mapping_status = row.get("current_mapping_status").and_then(Value::as_str);
         let mapping_provider = row.get("provider").and_then(Value::as_str);
         let classification = if is_special_issue(number) {
             "excluded_special"
         } else if mapping_status == Some("confirmed") && mapping_provider != Some(provider) {
             "needs_review_conflict"
-        } else if is_ambiguous_issue(number) {
+        } else if issue_label_unidentifiable(label) {
             "needs_review_ambiguous"
         } else if mapping_status == Some("confirmed") {
             if match_count == 0 {
                 "unresolved"
             } else if match_count > 1 {
                 "needs_review_ambiguous"
-            } else if matches
-                .and_then(|v| v.first())
-                .and_then(|r| r.get("external_id"))
-                .and_then(Value::as_str)
+            } else if match_row.and_then(|r| r.get("external_id")).and_then(Value::as_str)
                 != row.get("external_id").and_then(Value::as_str)
             {
                 "needs_review_conflict"
             } else {
                 "already_confirmed"
             }
-        } else if !normalized.is_empty()
-            && local_number_counts.get(&normalized) == Some(&1)
+        } else if !issue_label_unidentifiable(label)
+            && local_row_count == 1
             && match_count == 1
         {
-            let match_row = matches.and_then(|v| v.first());
+            let match_row = match_row;
             if let Some(match_row) = match_row {
                 if let Some(external_id) = match_row.get("external_id").and_then(Value::as_str) {
                     consumed_ids.insert(external_id.to_owned());
