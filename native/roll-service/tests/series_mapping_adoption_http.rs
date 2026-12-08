@@ -3,13 +3,11 @@
 //! adoption-created series (#6259).
 //!
 //! CBL adoption names the thread it creates `CBL: <series> (<launch year>)`,
-//! and appends ` (run N)` when the same series is adopted twice. The Queue
-//! bootstrap plan compared the thread title to the provider volume name with
-//! exact normalized equality, so the correct volume was refused with
-//! `queue_thread_bootstrap_volume_identity_mismatch` until the reader renamed
-//! the series to the exact volume name. Both tests drive the mounted router
-//! against the canonical disposable PostgreSQL schema with a synthetic volume
-//! roster, and hard-fail without `RUST_ROLL_TEST_DATABASE_URL`.
+//! appending ` (run N)` when the same series is adopted twice. The Queue
+//! bootstrap plan used to refuse a correct volume whose title differed only in
+//! punctuation. These tests drive the mounted router against the canonical
+//! disposable PostgreSQL schema with a synthetic volume roster, and hard-fail
+//! without `RUST_ROLL_TEST_DATABASE_URL`.
 
 use axum::{
     body::{to_bytes, Body},
@@ -342,7 +340,7 @@ async fn unrelated_volume_loads_reviewable_rows_for_an_adoption_titled_series() 
     let rows = body["rows"].as_array().unwrap();
     assert!(
         rows.iter()
-            .all(|row| row["default_selected"] == json!(false)),
+            .all(|row| !row["default_selected"].as_bool().unwrap()),
         "no row is pre-selected on a mismatched title: {body}"
     );
     assert_no_mapping_writes(&ctx).await;
