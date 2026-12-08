@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-08T06:32:51.432898+00:00",
+  "generated_at": "2026-12-08T06:35:01+00:00",
   "models": [
     {
       "health": {
@@ -9869,7 +9869,7 @@
   },
   "counts_generated_at": "2026-12-08T06:32:51.432898+00:00",
   "model_exclusions": {
-    "generated_at": "2026-12-08T06:32:51Z",
+    "generated_at": "2026-12-08T06:35:02Z",
     "sources": {
       "experiential-free": [
         "deepseek-v4.1-flash:free"
@@ -9909,8 +9909,8 @@
       "reads": false,
       "writes": false
     },
-    "checked_at": "2026-12-08T06:32:51.827485+00:00",
-    "days_elapsed": 7.273,
+    "checked_at": "2026-12-08T06:35:02.714945+00:00",
+    "days_elapsed": 7.274,
     "days_in_month": 31.0,
     "days_left": 23.73,
     "in_use": true,
@@ -9931,9 +9931,9 @@
         "database": 93967919,
         "organization": 93967919,
         "owner_target": 50000000,
-        "projected_database": 400523235,
-        "projected_organization": 400523235,
-        "projected_share": 0.801,
+        "projected_database": 400468173,
+        "projected_organization": 400468173,
+        "projected_share": 0.8009,
         "share_used": 0.1879
       },
       "rows_written": {
@@ -9941,8 +9941,8 @@
         "database": 302288,
         "organization": 302288,
         "owner_target": 1000000,
-        "projected_database": 1288454,
-        "projected_organization": 1288454,
+        "projected_database": 1288277,
+        "projected_organization": 1288277,
         "projected_share": 0.1288,
         "share_used": 0.0302
       },
@@ -10022,7 +10022,7 @@
     ]
   },
   "schema": {
-    "checked_at": "2026-12-08T06:32:54+00:00",
+    "checked_at": "2026-12-08T06:35:06+00:00",
     "code_version": 9,
     "last_upgrade": {
       "at": "2026-12-06T17:56:44+00:00",
@@ -10231,7 +10231,7 @@
     "stored_version": 9
   },
   "crashes": {
-    "generated_at": "2026-12-08T06:32:54Z",
+    "generated_at": "2026-12-08T06:35:06Z",
     "groups": [
       {
         "count": 1,
@@ -10309,7 +10309,7 @@
   },
   "ready": {
     "cycles": [],
-    "generated_at": "2026-12-08T06:30:10+00:00",
+    "generated_at": "2026-12-08T06:33:49+00:00",
     "items": [
       {
         "action": "implement",
@@ -10332,48 +10332,9 @@
     ]
   },
   "gh_usage": {
-    "generated_at": "2026-12-08T06:32:54Z",
+    "generated_at": "2026-12-08T06:35:07Z",
     "jobs": {
       "dispatch": [
-        {
-          "at": 1796709419,
-          "buckets": {
-            "reader": 23,
-            "workflow": 8
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 3027,
-            "reset": 1796710367
-          },
-          "cache_hits": 0,
-          "github": 31,
-          "label": "dispatch split:6394",
-          "paginated": 0,
-          "top": [
-            [
-              "api GET repos/R/pulls/N",
-              12
-            ],
-            [
-              "api GET repos/R/issues/N",
-              5
-            ],
-            [
-              "api GET repos/R/issues",
-              4
-            ],
-            [
-              "api GET repos/R/pulls",
-              1
-            ],
-            [
-              "api GET repos/R/actions/runs",
-              1
-            ]
-          ],
-          "writes": 1
-        },
         {
           "at": 1796709615,
           "buckets": {
@@ -10802,48 +10763,48 @@
             ]
           ],
           "writes": 21
-        }
-      ],
-      "merge": [
+        },
         {
-          "at": 1796708755,
+          "at": 1796711630,
           "buckets": {
-            "reader": 18,
-            "workflow": 6
+            "reader": 117,
+            "workflow": 46
           },
           "budget": {
             "limit": 5000,
-            "remaining": 3606,
-            "reset": 1796710367
+            "remaining": 4277,
+            "reset": 1796713968
           },
-          "cache_hits": 0,
-          "github": 24,
-          "label": "merge drain",
-          "paginated": 15,
+          "cache_hits": 4,
+          "github": 163,
+          "label": "dispatch roster",
+          "paginated": 29,
           "top": [
             [
-              "api GET repos/R/issues/N/comments paginate",
-              10
-            ],
-            [
-              "api GET repos/R/pulls paginate",
-              3
+              "api GET repos/R/issues/N",
+              34
             ],
             [
               "api GET repos/R/issues",
-              2
+              24
             ],
             [
-              "api GET repos/R/pulls",
-              1
+              "api GET repos/R/pulls/N",
+              17
             ],
             [
-              "api GET repos/R/actions/runs",
-              1
+              "api POST graphql",
+              16
+            ],
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              16
             ]
           ],
-          "writes": 0
-        },
+          "writes": 20
+        }
+      ],
+      "merge": [
         {
           "at": 1796708973,
           "buckets": {
@@ -11268,6 +11229,45 @@
             ],
             [
               "api GET repos/R/pulls",
+              1
+            ]
+          ],
+          "writes": 0
+        },
+        {
+          "at": 1796711634,
+          "buckets": {
+            "reader": 18,
+            "workflow": 6
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 4269,
+            "reset": 1796713968
+          },
+          "cache_hits": 0,
+          "github": 24,
+          "label": "merge drain",
+          "paginated": 15,
+          "top": [
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              10
+            ],
+            [
+              "api GET repos/R/pulls paginate",
+              3
+            ],
+            [
+              "api GET repos/R/issues",
+              2
+            ],
+            [
+              "api GET repos/R/pulls",
+              1
+            ],
+            [
+              "api GET repos/R/actions/runs",
               1
             ]
           ],
