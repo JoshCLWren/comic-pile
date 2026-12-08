@@ -1835,7 +1835,8 @@ pub async fn import_issue(
 
     // If comicvine_volume_id provided, look for exactly one confirmed thread
     // for that volume. Normalize "4050-<id>" to bare id.
-    let thread_id = if let Some(volume_id) = request.comicvine_volume_id {
+    let mut joined_thread_id: Option<i32> = None;
+    if let Some(volume_id) = request.comicvine_volume_id {
         let external_volume_id = volume_id.to_string();
         let matching_threads: Vec<i32> = tx
             .query(
@@ -1854,8 +1855,19 @@ pub async fn import_issue(
             .collect();
 
         if matching_threads.len() == 1 {
+            joined_thread_id = Some(matching_threads[0]);
+        }
+        // Zero or multiple matching threads: fall through to new-thread creation.
+    }
+
+    let (thread_id, issue_id, external_identity_id, expected, response_reading_order_id, response_position, response_total_items) =
+        if let Some(thread_id) = joined_thread_id {
             // Exactly one thread: join it.
-            let thread_id = matching_threads[0];
+            let external_volume_id = request
+                .comicvine_volume_id
+                .map(|v| v.to_string())
+                .expect("volume_id present when joined_thread_id is Some");
+
             // Lock the thread row for update.
             let thread_row = tx
                 .query_opt(
@@ -1868,11 +1880,6 @@ pub async fn import_issue(
                 .ok_or_else(|| not_found(format!("Thread {thread_id} not found")))?;
 
             let thread_title: String = thread_row.get(1);
-            let total_issues: Option<i32> = thread_row.get(2);
-            let _issues_remaining: Option<i32> = thread_row.get(3);
-            let _next_unread: Option<i32> = thread_row.get(4);
-            let _queue_position: i32 = thread_row.get(5);
-            let _status: String = thread_row.get(6);
 
             // Check if issue number already exists in this thread.
             let existing_issue: Option<i32> = tx
@@ -1986,7 +1993,7 @@ pub async fn import_issue(
                 link_with_source(&tx, issue_id, request.comicvine_issue_id, "user_confirmed").await?;
 
             // Re-derive thread tracking counters and next unread.
-            let tracking = apply_tracking_state_comicvine(&tx, thread_id).await?;
+            apply_tracking_state_comicvine(&tx, thread_id).await?;
 
             // Ensure the series mapping is recorded for this thread/volume.
             let series_identity_id: i32 = tx
@@ -1999,7 +2006,7 @@ pub async fn import_issue(
                      RETURNING id",
                     &[
                         &external_volume_id,
-                        &format!("https://comicvine.gamespot.com/volume/4050-{volume_id}/"),
+                        &format!("https://comicvine.gamespot.com/volume/4050-{}/", request.comicvine_volume_id.unwrap()),
                     ],
                 )
                 .await
@@ -2018,17 +2025,10 @@ pub async fn import_issue(
             .await
             .map_err(db::query_error)?;
 
-            let mut response = ImportIssueResponse {
-                thread_id,
-                issue_id,
-                external_identity_id,
-                reading_order_id: None,
-                position: None,
-                total_items: None,
-                metadata_hydration: None,
-            };
-
             // Handle reading order placement if requested.
+            let mut response_reading_order_id = None;
+            let mut response_position = None;
+            let mut response_total_items = None;
             if let Some(order_id) = request.reading_order_id {
                 let items = tx
                     .query(
@@ -2054,8 +2054,8 @@ pub async fn import_issue(
                         items.len(),
                     );
                     insert_into_reading_order(&tx, order_id, thread_id, target).await?;
-                    response.reading_order_id = Some(order_id);
-                    response.position = Some(target);
+                    response_reading_order_id = Some(order_id);
+                    response_position = Some(target);
                     let total: i64 = tx
                         .query_one(
                             "SELECT count(*) FROM reading_order_items WHERE reading_order_id = $1",
@@ -2064,7 +2064,7 @@ pub async fn import_issue(
                         .await
                         .map_err(db::query_error)?
                         .get(0);
-                    response.total_items = Some(total as i32);
+                    response_total_items = Some(total as i32);
                 } else {
                     // Thread already in reading order: keep existing membership.
                     let existing_pos = items
@@ -2072,8 +2072,8 @@ pub async fn import_issue(
                         .find(|row| row.get::<_, i32>(0) == thread_id)
                         .map(|row| row.get::<_, i32>(1));
                     if let Some(pos) = existing_pos {
-                        response.reading_order_id = Some(order_id);
-                        response.position = Some(pos);
+                        response_reading_order_id = Some(order_id);
+                        response_position = Some(pos);
                         let total: i64 = tx
                             .query_one(
                                 "SELECT count(*) FROM reading_order_items WHERE reading_order_id = $1",
@@ -2082,7 +2082,7 @@ pub async fn import_issue(
                             .await
                             .map_err(db::query_error)?
                             .get(0);
-                        response.total_items = Some(total as i32);
+                        response_total_items = Some(total as i32);
                     }
                 }
             }
@@ -2097,55 +2097,144 @@ pub async fn import_issue(
 
             crate::issue_service::refresh_blocked_threads(&tx, user_id).await?;
 
-            tx.commit().await.map_err(db::query_error)?;
-            drop(connection);
+            (thread_id, issue_id, external_identity_id, expected, response_reading_order_id, response_position, response_total_items)
+        } else {
+            // New thread creation (original behavior, plus recording series mapping if volume_id provided).
+            let next_position: i32 = tx
+                .query_one(
+                    "SELECT COALESCE(MAX(queue_position), 0) + 1 FROM threads WHERE user_id = $1",
+                    &[&user_id],
+                )
+                .await
+                .map_err(db::query_error)?
+                .get(0);
+            let thread_row = tx
+                .query_one(
+                    "INSERT INTO threads \
+                        (title, issues_remaining, total_issues, queue_position, status, \
+                         user_id, created_at, is_test, is_blocked) \
+                     VALUES ($1, 1, 1, $2, 'active', $3, now(), false, false) \
+                     RETURNING id",
+                    &[&title, &next_position, &user_id],
+                )
+                .await
+                .map_err(db::query_error)?;
+            let thread_id: i32 = thread_row.get(0);
+            let issue_row = tx
+                .query_one(
+                    "INSERT INTO issues \
+                        (thread_id, issue_number, position, status, created_at) \
+                     VALUES ($1, $2, 1, 'unread', now()) RETURNING id",
+                    &[&thread_id, &issue_number],
+                )
+                .await
+                .map_err(db::query_error)?;
+            let issue_id: i32 = issue_row.get(0);
 
-            response.metadata_hydration = hydrate_confirmed_identity_if_configured(
-                &state,
-                user_id,
-                issue_id,
-                Some(&expected),
-                started,
-                false,
+            // If comicvine_volume_id was provided, record the confirmed series mapping
+            // so the next issue of that volume joins this thread.
+            if let Some(volume_id) = request.comicvine_volume_id {
+                let external_volume_id = volume_id.to_string();
+                let series_identity_id: i32 = tx
+                    .query_one(
+                        "INSERT INTO external_identities \
+                            (provider, entity_type, external_id, external_url, metadata_json, created_at, updated_at) \
+                         VALUES ('comicvine', 'series', $1, $2, '{}'::json, now(), now()) \
+                         ON CONFLICT ON CONSTRAINT uq_external_identity_provider_entity \
+                         DO UPDATE SET external_url = EXCLUDED.external_url \
+                         RETURNING id",
+                        &[
+                            &external_volume_id,
+                            &format!("https://comicvine.gamespot.com/volume/4050-{volume_id}/"),
+                        ],
+                    )
+                    .await
+                    .map_err(db::query_error)?
+                    .get(0);
+                tx.execute(
+                    "INSERT INTO thread_external_series_mappings \
+                        (thread_id, external_identity_id, status, evidence_source, confidence, \
+                         created_at, updated_at) \
+                     VALUES ($1, $2, 'confirmed', 'comicvine_issue_import', 1.0, now(), now()) \
+                     ON CONFLICT ON CONSTRAINT uq_thread_external_series_mapping \
+                     DO UPDATE SET status = 'confirmed', evidence_source = EXCLUDED.evidence_source, \
+                                   confidence = 1.0, updated_at = now()",
+                    &[&thread_id, &series_identity_id],
+                )
+                .await
+                .map_err(db::query_error)?;
+            }
+
+            let (external_identity_id, expected) =
+                link_with_source(&tx, issue_id, request.comicvine_issue_id, "user_confirmed").await?;
+
+            // Handle reading order placement if requested.
+            let mut response_reading_order_id = None;
+            let mut response_position = None;
+            let mut response_total_items = None;
+            if let Some(order_id) = request.reading_order_id {
+                let items = tx
+                    .query(
+                        "SELECT thread_id, position FROM reading_order_items \
+                         WHERE reading_order_id = $1 ORDER BY position, id",
+                        &[&order_id],
+                    )
+                    .await
+                    .map_err(db::query_error)?;
+                let mut positions = HashMap::new();
+                for row in &items {
+                    positions.insert(row.get::<_, i32>(0), row.get::<_, i32>(1));
+                }
+                let target = resolve_anchored_position(
+                    &positions,
+                    request.anchor_before_thread_id,
+                    request.anchor_after_thread_id,
+                    items.len(),
+                );
+                insert_into_reading_order(&tx, order_id, thread_id, target).await?;
+                response_reading_order_id = Some(order_id);
+                response_position = Some(target);
+                response_total_items = Some(items.len() as i32 + 1);
+            }
+
+            // Record event for the created issue.
+            tx.execute(
+                "INSERT INTO events (type, timestamp, thread_id) VALUES ('issues_created', NOW(), $1)",
+                &[&thread_id],
             )
-            .await;
+            .await
+            .map_err(db::query_error)?;
 
-            return Ok((StatusCode::CREATED, Json(response)));
-        }
-        // Zero or multiple matching threads: fall through to new-thread creation.
-    }
+            crate::issue_service::refresh_blocked_threads(&tx, user_id).await?;
 
-    // New thread creation (original behavior, plus recording series mapping if volume_id provided).
-    let next_position: i32 = tx
-        .query_one(
-            "SELECT COALESCE(MAX(queue_position), 0) + 1 FROM threads WHERE user_id = $1",
-            &[&user_id],
-        )
-        .await
-        .map_err(db::query_error)?
-        .get(0);
-    let thread_row = tx
-        .query_one(
-            "INSERT INTO threads \
-                (title, issues_remaining, total_issues, queue_position, status, \
-                 user_id, created_at, is_test, is_blocked) \
-             VALUES ($1, 1, 1, $2, 'active', $3, now(), false, false) \
-             RETURNING id",
-            &[&title, &next_position, &user_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    let thread_id: i32 = thread_row.get(0);
-    let issue_row = tx
-        .query_one(
-            "INSERT INTO issues \
-                (thread_id, issue_number, position, status, created_at) \
-             VALUES ($1, $2, 1, 'unread', now()) RETURNING id",
-            &[&thread_id, &issue_number],
-        )
-        .await
-        .map_err(db::query_error)?;
-    let issue_id: i32 = issue_row.get(0);
+            (thread_id, issue_id, external_identity_id, expected, response_reading_order_id, response_position, response_total_items)
+        };
+
+    let mut response = ImportIssueResponse {
+        thread_id,
+        issue_id,
+        external_identity_id,
+        reading_order_id: response_reading_order_id,
+        position: response_position,
+        total_items: response_total_items,
+        metadata_hydration: None,
+    };
+
+    tx.commit().await.map_err(db::query_error)?;
+    drop(connection);
+
+    response.metadata_hydration = hydrate_confirmed_identity_if_configured(
+        &state,
+        user_id,
+        issue_id,
+        Some(&expected),
+        started,
+        false,
+    )
+    .await;
+
+    Ok((StatusCode::CREATED, Json(response)))
+}
 
     // If comicvine_volume_id was provided, record the confirmed series mapping
     // so the next issue of that volume joins this thread.
