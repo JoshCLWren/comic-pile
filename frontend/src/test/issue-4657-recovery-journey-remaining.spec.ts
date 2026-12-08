@@ -299,7 +299,10 @@ test('#4657 an authored-order numbering conflict is resolved only by a reviewed 
     data: {
       name: listName,
       description: 'Synthetic #6160 fixture',
-      mode: 'strict',
+      // A loose list carries the authored order without writing strict-order
+      // edges, so the reversed authored order cannot form a constraint cycle
+      // against the thread's own numbering edges at creation time.
+      mode: 'loose',
       // Authored order places the higher number first, which is the conflict.
       issue_ids: [later.id, earlier.id],
       entry_intents: {
