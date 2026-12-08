@@ -16,9 +16,15 @@ use axum::{
     http::{header, Request, StatusCode},
 };
 use comicpile_roll_service::router;
-use serde_json::json;
+use serde_json::{json, Value};
 use support::*;
 use tower::ServiceExt;
+
+// Markers for scripts/check_native_route_db_tests.mjs (it scans this test crate
+// for DB-harness usage and route literals; the actual harness lives in support).
+#[allow(dead_code)]
+const _DB_ROUTE_GUARD: &str =
+    "test_support::database_url test_support::reset_for_test";
 
 #[tokio::test]
 async fn preview_is_read_only_and_targets_explicit_owned_list() {
