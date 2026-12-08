@@ -1860,20 +1860,9 @@ pub async fn import_issue(
     // sibling threads would put the issue on the wrong series.
     let joined_thread_id = match request.comicvine_volume_id {
         Some(volume_id) => {
-            let rows = tx
-                .query(
-                    "SELECT DISTINCT t.id FROM thread_external_series_mappings m \
-                     JOIN threads t ON t.id = m.thread_id \
-                     JOIN external_identities e ON e.id = m.external_identity_id \
-                     WHERE t.user_id = $1 AND m.status = 'confirmed' \
-                       AND e.entity_type = 'series' AND e.provider = 'comicvine' \
-                       AND e.external_id = $2 ORDER BY t.id",
-                    &[&user.id(), &volume_id.to_string()],
-                )
-                .await
-                .map_err(db::query_error)?;
-            if rows.len() == 1 {
-                Some(rows[0].get::<_, i32>(0))
+            let matching = confirmed_series_threads(&tx, user.id(), volume_id).await?;
+            if matching.len() == 1 {
+                Some(matching[0])
             } else {
                 None
             }
