@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-08T22:14:05+00:00",
+  "generated_at": "2026-12-08T22:19:07+00:00",
   "models": [
     {
       "health": {
@@ -9220,7 +9220,7 @@
   },
   "counts_generated_at": "2026-12-08T21:50:31.244075+00:00",
   "model_exclusions": {
-    "generated_at": "2026-12-08T22:14:06Z",
+    "generated_at": "2026-12-08T22:19:08Z",
     "sources": {
       "cheapllm-free": [
         "deepseek-v4.1-flash-1017"
@@ -9285,8 +9285,8 @@
       "reads": false,
       "writes": false
     },
-    "checked_at": "2026-12-08T22:14:06.164247+00:00",
-    "days_elapsed": 7.926,
+    "checked_at": "2026-12-08T22:19:08.527881+00:00",
+    "days_elapsed": 7.93,
     "days_in_month": 31.0,
     "days_left": 23.07,
     "in_use": true,
@@ -9304,31 +9304,31 @@
       },
       "rows_read": {
         "allowance": 500000000,
-        "database": 101085528,
-        "organization": 101085528,
+        "database": 101154560,
+        "organization": 101154560,
         "owner_target": 50000000,
-        "projected_database": 395363534,
-        "projected_organization": 395363534,
-        "projected_share": 0.7907,
-        "share_used": 0.2022
+        "projected_database": 395433967,
+        "projected_organization": 395433967,
+        "projected_share": 0.7909,
+        "share_used": 0.2023
       },
       "rows_written": {
         "allowance": 10000000,
-        "database": 370120,
-        "organization": 370120,
+        "database": 370220,
+        "organization": 370220,
         "owner_target": 1000000,
-        "projected_database": 1447605,
-        "projected_organization": 1447605,
-        "projected_share": 0.1448,
+        "projected_database": 1447266,
+        "projected_organization": 1447266,
+        "projected_share": 0.1447,
         "share_used": 0.037
       },
       "storage_bytes": {
         "allowance": 5000000000,
-        "database": 66805760,
-        "organization": 66805760,
+        "database": 66809856,
+        "organization": 66809856,
         "owner_target": 250000000,
-        "projected_database": 66805760,
-        "projected_organization": 66805760,
+        "projected_database": 66809856,
+        "projected_organization": 66809856,
         "projected_share": 0.0134,
         "share_used": 0.0134
       }
@@ -9347,22 +9347,22 @@
     "top_queries": [
       {
         "query": "SELECT a.detail ->> ? AS pr, a.detail ->> ? AS head, r.created_at FROM factory_state_events AS r JOIN factory_state_events AS a ON a.event_id = ? || r.claim_id ",
-        "rows_read": 5174948,
+        "rows_read": 5191111,
         "rows_written": 0
       },
       {
         "query": "WITH workers(worker) AS MATERIALIZED (SELECT * FROM (WITH RECURSIVE w0(worker) AS (SELECT (SELECT min(worker) FROM factory_state_events WHERE repo = :repo AND w",
-        "rows_read": 1578388,
-        "rows_written": 0
-      },
-      {
-        "query": "SELECT created_at, detail ->> ? AS pr, detail ->> ? AS head, detail ->> ? AS stage, detail ->> ? AS kind FROM factory_state_events INDEXED BY idx_factory_events",
-        "rows_read": 906088,
+        "rows_read": 1586929,
         "rows_written": 0
       },
       {
         "query": "SELECT created_at, detail ->> ? AS kind, detail ->> ? AS number, detail ->> ? AS action, detail ->> ? AS delivery, detail ->> ? AS infra, detail ->> ? AS head, ",
-        "rows_read": 905512,
+        "rows_read": 922448,
+        "rows_written": 0
+      },
+      {
+        "query": "SELECT created_at, detail ->> ? AS pr, detail ->> ? AS head, detail ->> ? AS stage, detail ->> ? AS kind FROM factory_state_events INDEXED BY idx_factory_events",
+        "rows_read": 910624,
         "rows_written": 0
       },
       {
@@ -9377,12 +9377,12 @@
       },
       {
         "query": "SELECT max(version) AS v FROM _schema_version",
-        "rows_read": 23154,
+        "rows_read": 23177,
         "rows_written": 0
       },
       {
         "query": "SELECT claim_id, targets FROM factory_lease WHERE lease_key = :k AND (:any = ? OR expires_at > unixepoch())",
-        "rows_read": 1631,
+        "rows_read": 1634,
         "rows_written": 0
       },
       {
@@ -9398,216 +9398,13 @@
     ]
   },
   "schema": {
-    "checked_at": "2026-12-08T22:14:09+00:00",
-    "code_version": 9,
-    "last_upgrade": {
-      "at": "2026-12-06T17:56:44+00:00",
-      "created": [
-        "factory_model_reservation",
-        "idx_factory_model_reservation_claim",
-        "idx_factory_model_reservation_active"
-      ],
-      "error": null,
-      "result": "ok",
-      "run_id": "47681861648",
-      "source": "runtime",
-      "version": 9,
-      "workflow": "Factory Ready Merge Drain"
-    },
-    "missing": [],
-    "objects": [
-      {
-        "kind": "table",
-        "name": "_schema_version",
-        "present": true
-      },
-      {
-        "kind": "table",
-        "name": "_schema_upgrade",
-        "present": true
-      },
-      {
-        "kind": "table",
-        "name": "factory_lease",
-        "present": true
-      },
-      {
-        "kind": "index",
-        "name": "idx_factory_lease_claim",
-        "present": true
-      },
-      {
-        "kind": "index",
-        "name": "idx_factory_lease_repo_kind",
-        "present": true
-      },
-      {
-        "kind": "table",
-        "name": "factory_provider_reservation",
-        "present": true
-      },
-      {
-        "kind": "index",
-        "name": "idx_factory_provider_reservation_active",
-        "present": true
-      },
-      {
-        "kind": "table",
-        "name": "factory_model_reservation",
-        "present": true
-      },
-      {
-        "kind": "index",
-        "name": "idx_factory_model_reservation_claim",
-        "present": true
-      },
-      {
-        "kind": "index",
-        "name": "idx_factory_model_reservation_active",
-        "present": true
-      },
-      {
-        "kind": "table",
-        "name": "factory_provider_budget",
-        "present": true
-      },
-      {
-        "kind": "table",
-        "name": "factory_backoff",
-        "present": true
-      },
-      {
-        "kind": "index",
-        "name": "idx_factory_backoff_repo_kind",
-        "present": true
-      },
-      {
-        "kind": "table",
-        "name": "factory_repo_state",
-        "present": true
-      },
-      {
-        "kind": "table",
-        "name": "factory_model_health",
-        "present": true
-      },
-      {
-        "kind": "index",
-        "name": "idx_factory_model_health_blocking",
-        "present": true
-      },
-      {
-        "kind": "table",
-        "name": "factory_pr_stage_retry",
-        "present": true
-      },
-      {
-        "kind": "table",
-        "name": "factory_worker_metrics",
-        "present": true
-      },
-      {
-        "kind": "table",
-        "name": "factory_runtime_event_keys",
-        "present": true
-      },
-      {
-        "kind": "table",
-        "name": "factory_state_events",
-        "present": true
-      },
-      {
-        "kind": "index",
-        "name": "idx_factory_events_type_time",
-        "present": true
-      },
-      {
-        "kind": "index",
-        "name": "idx_factory_events_run",
-        "present": true
-      },
-      {
-        "kind": "index",
-        "name": "idx_factory_events_model",
-        "present": true
-      },
-      {
-        "kind": "index",
-        "name": "idx_factory_events_worker",
-        "present": true
-      },
-      {
-        "kind": "index",
-        "name": "idx_factory_events_worker_terminal",
-        "present": true
-      },
-      {
-        "kind": "index",
-        "name": "idx_factory_events_worker_heartbeat",
-        "present": true
-      },
-      {
-        "kind": "index",
-        "name": "idx_factory_events_assigned",
-        "present": true
-      },
-      {
-        "kind": "index",
-        "name": "idx_factory_events_loop_parks",
-        "present": true
-      },
-      {
-        "kind": "table",
-        "name": "factory_model_attempt_daily",
-        "present": true
-      },
-      {
-        "kind": "table",
-        "name": "factory_cursor",
-        "present": true
-      },
-      {
-        "kind": "table",
-        "name": "factory_crash",
-        "present": true
-      },
-      {
-        "kind": "index",
-        "name": "idx_factory_crash_recent",
-        "present": true
-      },
-      {
-        "kind": "index",
-        "name": "idx_factory_crash_group",
-        "present": true
-      },
-      {
-        "kind": "table",
-        "name": "factory_dep",
-        "present": true
-      },
-      {
-        "kind": "index",
-        "name": "idx_factory_dep_dst",
-        "present": true
-      },
-      {
-        "kind": "table",
-        "name": "factory_memory",
-        "present": true
-      },
-      {
-        "kind": "index",
-        "name": "idx_factory_memory_closed",
-        "present": true
-      }
-    ],
-    "reasons": [],
-    "status": "ok",
-    "stored_version": 9
+    "status": "unavailable",
+    "reasons": [
+      "libSQL response lost (RemoteDisconnected)"
+    ]
   },
   "crashes": {
-    "generated_at": "2026-12-08T22:14:09Z",
+    "generated_at": "2026-12-08T22:19:16Z",
     "groups": [
       {
         "count": 2,
@@ -9744,48 +9541,9 @@
     ]
   },
   "gh_usage": {
-    "generated_at": "2026-12-08T22:14:10Z",
+    "generated_at": "2026-12-08T22:19:16Z",
     "jobs": {
       "dispatch": [
-        {
-          "at": 1796765888,
-          "buckets": {
-            "reader": 87,
-            "workflow": 44
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 4169,
-            "reset": 1796768001
-          },
-          "cache_hits": 2,
-          "github": 131,
-          "label": "dispatch roster",
-          "paginated": 25,
-          "top": [
-            [
-              "api GET repos/R/issues",
-              21
-            ],
-            [
-              "api GET repos/R/pulls/N",
-              20
-            ],
-            [
-              "api POST graphql",
-              19
-            ],
-            [
-              "api GET repos/R/issues/N",
-              16
-            ],
-            [
-              "api GET repos/R/issues/N/comments paginate",
-              15
-            ]
-          ],
-          "writes": 21
-        },
         {
           "at": 1796766035,
           "buckets": {
@@ -10195,6 +9953,45 @@
             [
               "api GET repos/R/issues",
               26
+            ],
+            [
+              "api GET repos/R/issues/N/dependencies/blocked_by",
+              24
+            ],
+            [
+              "api GET repos/R/pulls/N",
+              19
+            ],
+            [
+              "api GET repos/R/issues/N",
+              12
+            ],
+            [
+              "api GET repos/R/issues/comments paginate",
+              8
+            ]
+          ],
+          "writes": 1
+        },
+        {
+          "at": 1796768274,
+          "buckets": {
+            "reader": 105,
+            "workflow": 8
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 4930,
+            "reset": 1796771608
+          },
+          "cache_hits": 0,
+          "github": 113,
+          "label": "dispatch issue:6499",
+          "paginated": 20,
+          "top": [
+            [
+              "api GET repos/R/issues",
+              27
             ],
             [
               "api GET repos/R/issues/N/dependencies/blocked_by",
