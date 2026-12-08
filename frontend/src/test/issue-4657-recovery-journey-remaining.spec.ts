@@ -189,7 +189,7 @@ test('#4657 an ordering cycle is caught before commit and repaired only on expli
   await expect(problem).toContainText('Reading order needs repair')
   await expect(problem).toContainText('Ordering cycle')
   await expect(problem).toContainText(
-    `${seriesTitle} #3 waits for ${companionTitle} #1, which waits back.`,
+    `${seriesTitle} #3 waits for ${companionTitle} #1 (reading_list)`,
   )
   const repair = problem.getByRole('button', { name: new RegExp(`Remove the ${SYNTHETIC_LIST_NAME} order rule`) })
   await expect(repair).toBeVisible()
