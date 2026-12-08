@@ -78,7 +78,7 @@ function OptionalCardShell({
           {icon}
         </span>
         <div className="min-w-0 flex-1">
-          <h3 className="text-[10px] font-black uppercase tracking-[0.18em] text-[var(--theme-text-dim)]">
+          <h3 className="text-sm font-bold text-[var(--theme-text-primary)]">
             {label}
           </h3>
           <p className="mt-0.5 min-w-0 break-words text-[11px] leading-relaxed text-[var(--theme-text-muted)]">

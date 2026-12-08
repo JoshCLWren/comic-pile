@@ -230,17 +230,17 @@ function EventRecord({
           ))}
         </ul>
       ) : !isThreadlessEvent(event) && detail ? (
-        <p className="mt-1 text-xs text-[var(--theme-text-dim)] break-words">{detail}</p>
+        <p className="mt-1 text-xs text-[var(--theme-text-muted)] break-words">{detail}</p>
       ) : !isThreadlessEvent(event) && !hasRecordedDescription ? (
-        <p className="mt-1 text-xs text-[var(--theme-text-dim)]">No additional event details recorded.</p>
+        <p className="mt-1 text-xs text-[var(--theme-text-muted)]">No additional event details recorded.</p>
       ) : null}
       {metadata.length > 0 &&
       (event.type === 'undo' || event.type === 'restore') &&
       detail ? (
-        <p className="mt-1 text-xs text-[var(--theme-text-dim)] break-words">{detail}</p>
+        <p className="mt-1 text-xs text-[var(--theme-text-muted)] break-words">{detail}</p>
       ) : null}
       {event.queue_move && (
-        <p className="mt-1 break-words text-xs text-[var(--theme-text-dim)]">Queue move: {event.queue_move}</p>
+        <p className="mt-1 break-words text-xs text-[var(--theme-text-muted)]">Queue move: {event.queue_move}</p>
       )}
       {/* A legacy session event carries only a title/number hint, which is not
           an owned issue identity. Mount the shared card only when the owner
@@ -294,7 +294,7 @@ export default function SessionPage() {
   }
 
   if (!details) {
-    return <div className="text-center text-[var(--theme-text-dim)]">Session not found</div>
+    return <div className="text-center text-[var(--theme-text-muted)]">Session not found</div>
   }
 
   const isEmptySession = details.events.length === 0
@@ -368,7 +368,7 @@ export default function SessionPage() {
         <div className="grid gap-3 md:gap-4 md:grid-cols-3">
           {Object.entries(details.narrative_summary || {}).map(([key, values]) => (
             <div key={key} className="space-y-2 min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">{narrativeSectionLabel(key)}</p>
+              <p className="text-sm font-semibold text-[var(--theme-text-muted)]">{narrativeSectionLabel(key)}</p>
               {values && values.length > 0 ? (
                 <ul className="space-y-1 text-xs text-[var(--theme-text-primary)]">
                   {values.map((value) => (

@@ -123,7 +123,7 @@ export function RollRecoveryCard({
                     <span aria-hidden="true" className="text-[var(--theme-text-muted)]">↳</span>
                     <span className="min-w-0 flex-1">
                       {node.label}
-                      <span className="ml-2 text-[10px] font-bold uppercase tracking-wider text-[var(--theme-text-dim)]">
+                      <span className="ml-2 text-xs font-medium text-[var(--theme-text-muted)]">
                         {node.node_type}
                       </span>
                     </span>

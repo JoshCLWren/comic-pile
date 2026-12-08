@@ -109,7 +109,7 @@ export function ReadingRouteExplanation({
             {sortedReadingOrders.map((order) => (
               <li key={order.id} className="rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-page)]/20 p-2 text-[11px] text-[var(--theme-text-primary)]">
                 <span className="font-bold text-[var(--theme-text-primary)]">{order.name}</span>
-                <span className="ml-2 text-[var(--theme-text-dim)]">{order.completed_items}/{order.total_items}</span>
+                <span className="ml-2 text-[var(--theme-text-muted)]">{order.completed_items}/{order.total_items}</span>
               </li>
             ))}
           </ul>
