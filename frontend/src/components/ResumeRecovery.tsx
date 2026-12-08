@@ -181,7 +181,7 @@ export default function ResumeRecovery({
           role={recoveryState === 'failed' ? 'alert' : 'status'}
         >
           {recoveryState === 'reconnecting' ? (
-            <p className="text-sm font-medium text-[var(--theme-text-muted)]">Reconnecting ComicPile...</p>
+            <p className="text-sm font-semibold text-[var(--theme-text-muted)]">Reconnecting ComicPile...</p>
           ) : (
             <>
               <p className="font-semibold text-[var(--theme-text-primary)]">ComicPile could not reconnect</p>

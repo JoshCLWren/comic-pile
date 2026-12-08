@@ -27,7 +27,7 @@ export function AuthoredOrderExplanation({ entries, listId, threadId }: Props) {
       data-testid="authored-order-conflict"
       className="rounded-xl border border-[var(--theme-warning)]/40 bg-[var(--theme-warning)]/10 p-3"
     >
-      <h3 id="authored-order-heading" className="text-sm font-bold text-[var(--theme-warning)]">
+      <h3 id="authored-order-heading" className="text-sm font-semibold text-[var(--theme-warning)]">
         Order differs from publication numbering
       </h3>
       <ul className="mt-2 space-y-1" aria-label="Numbering conflicts">

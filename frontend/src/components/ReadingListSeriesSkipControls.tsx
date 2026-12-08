@@ -100,7 +100,7 @@ export default function ReadingListSeriesSkipControls({
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h4
           id={headingId}
-          className="text-sm font-bold text-[var(--theme-text-primary)]"
+          className="text-sm font-semibold text-[var(--theme-text-primary)]"
         >
           Skip or restore a whole series
         </h4>

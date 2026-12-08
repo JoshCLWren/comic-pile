@@ -170,7 +170,7 @@ export function ReadingPlanRecovery({
       aria-label="Recover missing Reading List"
       data-testid="orphaned-plan-recovery"
     >
-      <h2 className="text-lg font-bold">Recover this Reading Plan</h2>
+      <h2 className="text-lg font-semibold">Recover this Reading Plan</h2>
       <p>
         This Plan still exists, but its original Reading List identity was deleted.
         The saved Plan has {preview.retained_steps.length} surviving issue references.

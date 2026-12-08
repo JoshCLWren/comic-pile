@@ -212,7 +212,7 @@ export function ReadingListOrderCorrection({ list, disabled = false, onCorrected
             onClick={() => mutation.mutate({ confirmed: null })}
             disabled={disabled || mutation.isPending}
             data-testid="confirm-order-correction"
-            className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--theme-focus-ring)] disabled:opacity-50"
+            className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-bold text-[var(--theme-primary-action-text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--theme-focus-ring)] disabled:opacity-50"
           >
             {mutation.isPending ? 'Saving…' : 'Confirm and save corrected order'}
           </button>
@@ -226,7 +226,7 @@ export function ReadingListOrderCorrection({ list, disabled = false, onCorrected
             }}
             disabled={disabled || !proposal}
             data-testid="apply-reviewed-correction"
-            className="min-h-11 rounded-xl border border-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-continuity-accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--theme-focus-ring)] disabled:opacity-50"
+            className="min-h-11 rounded-xl border border-[var(--theme-continuity-accent)] px-4 text-sm font-bold text-[var(--theme-continuity-accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--theme-focus-ring)] disabled:opacity-50"
           >
             Apply reviewed correction
           </button>
@@ -266,7 +266,7 @@ export function ReadingListOrderCorrection({ list, disabled = false, onCorrected
               type="button"
               onClick={() => mutation.mutate({ confirmed: confirmationChanges })}
               disabled={mutation.isPending}
-              className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50"
+              className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-bold text-[var(--theme-primary-action-text)] disabled:opacity-50"
             >
               {mutation.isPending ? 'Saving…' : 'Confirm and save'}
             </button>
