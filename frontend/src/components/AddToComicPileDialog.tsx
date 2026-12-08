@@ -79,6 +79,10 @@ export default function AddToComicPileDialog({
         title: title.trim(),
         comicvine_issue_id: parsedComicvineIssueId,
         issue_number: issueNumber,
+        comicvine_volume_id:
+          comicvineVolumeId == null || String(comicvineVolumeId).trim() === ''
+            ? null
+            : String(comicvineVolumeId),
         reading_order_id: selectedOrderId ? Number(selectedOrderId) : null,
         anchor_before_thread_id: anchorBeforeThreadId,
         anchor_after_thread_id: anchorAfterThreadId,
@@ -88,12 +92,11 @@ export default function AddToComicPileDialog({
       onAdded(result.thread_id)
       onClose()
     } catch (err: unknown) {
-      const detail = err instanceof Error ? err.message : 'Failed to add to ComicPile'
-      setError(detail)
+      setError(getApiErrorDetail(err))
     } finally {
       setIsSubmitting(false)
     }
-  }, [title, comicvineIssueId, issueNumber, selectedOrderId, anchorBeforeThreadId, anchorAfterThreadId, onAdded, onClose, showToast])
+  }, [title, comicvineIssueId, comicvineVolumeId, issueNumber, selectedOrderId, anchorBeforeThreadId, anchorAfterThreadId, onAdded, onClose, seriesName, showToast])
 
   return (
     <Modal
@@ -146,7 +149,7 @@ export default function AddToComicPileDialog({
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="e.g. Batman #125"
+            placeholder="e.g. Batman"
             className="w-full min-h-11 rounded-xl px-4 text-sm text-[var(--theme-text-primary)] bg-[var(--theme-bg-panel)] border border-[var(--theme-border)] focus:border-[var(--theme-comic-accent)] focus:ring-1 focus:ring-[var(--theme-focus-ring)] outline-none transition"
           />
         </div>
