@@ -344,6 +344,10 @@ test('#4657 an authored-order numbering conflict is resolved only by a reviewed 
   await expect(rows.nth(0)).toContainText('#109')
   await expect(rows.nth(1)).toContainText('#105')
 
+  // Phone width keeps the recovery link a 44px target beside the explanation.
+  await page.setViewportSize(PHONE)
+  await expectPhoneTouchTarget(conflict.getByTestId('recovery-review-reading-order'), conflict)
+
   // Keyboard-only navigation into the editor the explanation points at.
   await activateRecoveryLinkByKeyboard(
     page,
@@ -353,6 +357,9 @@ test('#4657 an authored-order numbering conflict is resolved only by a reviewed 
   const correction = page.getByTestId('reading-list-order-correction')
   await expect(correction).toBeVisible()
   await expect(correction).toContainText('Nothing changes until you review and confirm a correction.')
+  // Phone width keeps both reviewed choices 44px targets beside the copy.
+  await expectPhoneTouchTarget(correction.getByTestId('apply-reviewed-correction'), correction)
+  await expectPhoneTouchTarget(correction.getByTestId('keep-authored-order'), correction)
 
   // Keeping the authored order changes nothing at all.
   await correction.getByTestId('keep-authored-order').click()
@@ -383,16 +390,4 @@ test('#4657 an authored-order numbering conflict is resolved only by a reviewed 
     },
   ])
   await assertRollOffersFace(page, `${SYNTHETIC_SERIES} ${suffix}`)
-
-  // Phone width keeps both reviewed choices 44px targets beside the conflict copy.
-  await page.setViewportSize(PHONE)
-  await page.goto(`/reading-lists/${list.id}`)
-  await expectPhoneTouchTarget(
-    page.getByTestId('apply-reviewed-correction'),
-    page.getByTestId('reading-list-order-correction'),
-  )
-  await expectPhoneTouchTarget(
-    page.getByTestId('keep-authored-order'),
-    page.getByTestId('reading-list-order-correction'),
-  )
 })
