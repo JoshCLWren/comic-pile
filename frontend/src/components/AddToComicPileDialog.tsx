@@ -115,8 +115,8 @@ export default function AddToComicPileDialog({
             />
           )}
           <div className="min-w-0">
-            <p className="text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-dim)]">
-              ComicVine Issue
+            <p className="text-xs font-semibold text-[var(--theme-text-muted)]">
+              ComicVine issue
             </p>
             <p className="text-sm font-bold text-[var(--theme-text-primary)] truncate">
               {seriesName ?? 'Unknown Series'}{issueNumber ? ` #${issueNumber}` : ''}
@@ -135,8 +135,8 @@ export default function AddToComicPileDialog({
         )}
 
         <div>
-          <label htmlFor="add-thread-title" className="block text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-dim)] mb-1.5">
-            Thread Title
+          <label htmlFor="add-thread-title" className="mb-1.5 block text-sm font-medium text-[var(--theme-text-muted)]">
+            Thread title
           </label>
           <input
             id="add-thread-title"
@@ -149,8 +149,8 @@ export default function AddToComicPileDialog({
         </div>
 
         <div>
-          <label htmlFor="reading-order-select" className="block text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-dim)] mb-1.5">
-            Add to Reading Order (optional)
+          <label htmlFor="reading-order-select" className="mb-1.5 block text-sm font-medium text-[var(--theme-text-muted)]">
+            Add to reading order (optional)
           </label>
           <select
             id="reading-order-select"
