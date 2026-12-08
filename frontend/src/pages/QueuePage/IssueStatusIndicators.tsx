@@ -15,18 +15,21 @@ export function IssueStatusIndicators({
     dependencies?.[issue.id]?.incoming?.length > 0 ||
     dependencies?.[issue.id]?.outgoing?.length > 0
 
+  const readTitle = `Issue #${issue.issue_number}: ${issue.status}. ${
+    hasDeps ? 'Has dependencies' : 'No dependencies'
+  }`
+
   return (
     <span className="flex items-center gap-1">
       <span
         className="text-xs font-bold"
-        title={`Issue #${issue.issue_number}: ${issue.status}. ${
-          hasDeps ? 'Has dependencies' : 'No dependencies'}
-        `>
+        title={readTitle}
+        >
         {issue.status === 'read' ? 'Read' : 'Unread'}
       </span>
       {hasDeps && (
         <span
-          title={`Has dependencies (click for details)`}
+          title="Has dependencies (click for details)"
           className="cursor-help text-[10px] opacity-70"
         >
           Has dependencies
