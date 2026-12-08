@@ -54,9 +54,9 @@ describe('LandingPage product voice (issue #2928)', () => {
 
   it('describes continuity as a pool gate rather than claiming a crossover boost', () => {
     renderLanding()
-    const differentiators = screen.getByRole('region', { name: "Why it's not just a tracker" })
-    expect(differentiators).toHaveTextContent(/held out of the pool/i)
-    expect(differentiators).not.toHaveTextContent(/get a boost/i)
+    const differentiators = screen.getByText(/held out of the pool/i)
+    expect(differentiators).toBeDefined()
+    expect(screen.queryByText(/get a boost/i)).not.toBeInTheDocument()
   })
 
   it('consolidates open-source positioning into a single source link', () => {

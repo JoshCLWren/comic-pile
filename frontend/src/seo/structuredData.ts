@@ -38,7 +38,7 @@ export const SITE_DESCRIPTION =
  * more than the page shows.
  */
 export const LANDING_FEATURES: readonly string[] = [
-  'Weighted by your history',
+  'Continuity as a pool gate',
   'Continuity-aware',
   'No external dependencies',
   'Built for the long stack',
