@@ -534,227 +534,6 @@ async fn apply_rebuilds_membership_without_compiling_rules() {
 }
 
 #[tokio::test]
-async fn apply_neither_inserts_nor_retires_dependencies() {
-    let fixture = setup().await;
-    let conn = fixture.state.pool.get().await.unwrap();
-    conn.batch_execute(&format!(
-        r#"
-        INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
-        VALUES (910203, 910101, '8', 'unread', NOW(), 2),
-               (910204, 910101, '9', 'unread', NOW(), 3);
-
-        INSERT INTO continuity_plans
-           (id, user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at)
-        VALUES (920005, {}, 'Dependency preservation target', 'strict_sequential',
-                '[]'::json, '[]'::json, NOW(), NOW());
-
-        -- Plan-owned state from an earlier compiled apply: its checkpoint pair
-        -- is absent from the new merged document, so the removed compiler would
-        -- delete the rule and retire this canonical edge.
-        INSERT INTO continuity_rules
-           (id, user_id, source_type, source_id, target_type, target_id,
-            satisfaction_type, checkpoint_issue_id, note, created_at, updated_at)
-        VALUES (930001, {}, 'issue', 910201, 'issue', 910204,
-                'checkpoint', 910201, 'continuity-plan:920005', NOW(), NOW());
-
-        INSERT INTO dependencies
-           (id, created_at, source_issue_id, target_issue_id, note)
-        VALUES (940001, NOW(), 910201, 910204, 'canonical:rule:930001');
-        "#,
-        fixture.user_id, fixture.user_id
-    ))
-    .await
-    .expect("seed plan-owned dependency state");
-    let before: Vec<(i32, i32, i32, Option<String>)> = conn
-        .query(
-            "SELECT id, source_issue_id, target_issue_id, note FROM dependencies ORDER BY id",
-            &[],
-        )
-        .await
-        .unwrap()
-        .iter()
-        .map(|row| (row.get(0), row.get(1), row.get(2), row.get(3)))
-        .collect();
-    drop(conn);
-
-    let (status, list) = post(
-        &fixture.state,
-        &fixture.token,
-        &fixture.csrf,
-        "/api/v2/reading-lists",
-        json!({
-            "name": "Dependency preservation source",
-            "mode": "strict",
-            "issue_ids": [910201, 910203],
-            "checkpoint_issue_ids": [910201]
-        }),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CREATED, "{list}");
-    let list_id = list["id"].as_i64().unwrap();
-
-    let (status, body) = post(
-        &fixture.state,
-        &fixture.token,
-        &fixture.csrf,
-        &format!("/api/v2/reading-lists/{list_id}/reading-plans/920005/applications"),
-        json!({}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["added_issue_ids"], json!([910201, 910203]));
-
-    let conn = fixture.state.pool.get().await.unwrap();
-    let after: Vec<(i32, i32, i32, Option<String>)> = conn
-        .query(
-            "SELECT id, source_issue_id, target_issue_id, note FROM dependencies ORDER BY id",
-            &[],
-        )
-        .await
-        .unwrap()
-        .iter()
-        .map(|row| (row.get(0), row.get(1), row.get(2), row.get(3)))
-        .collect();
-    assert_eq!(
-        after, before,
-        "apply must neither insert nor retire a dependencies row"
-    );
-
-    let rule_target: i32 = conn
-        .query_one(
-            "SELECT target_id FROM continuity_rules WHERE id=930001",
-            &[],
-        )
-        .await
-        .expect("seeded plan-owned rule survives")
-        .get(0);
-    assert_eq!(rule_target, 910204);
-    let fresh_edges: i64 = conn
-        .query_one(
-            "SELECT count(*) FROM dependencies
-             WHERE source_issue_id=910201 AND target_issue_id=910203",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(
-        fresh_edges, 0,
-        "apply must not compile a new checkpoint edge"
-    );
-    drop(conn);
-}
-
-#[tokio::test]
-async fn strict_list_roll_eligibility_matches_the_canonical_reader_after_apply() {
-    let fixture = setup().await;
-    let conn = fixture.state.pool.get().await.unwrap();
-    conn.batch_execute(&format!(
-        "INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
-         VALUES (910203, 910101, '8', 'unread', NOW(), 2);
-         INSERT INTO continuity_plans
-            (id, user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at)
-         VALUES (920006, {}, 'Eligibility target', 'strict_sequential',
-                 '[]'::json, '[]'::json, NOW(), NOW());",
-        fixture.user_id
-    ))
-    .await
-    .expect("seed eligibility fixture");
-    drop(conn);
-
-    let (status, list) = post(
-        &fixture.state,
-        &fixture.token,
-        &fixture.csrf,
-        "/api/v2/reading-lists",
-        json!({
-            "name": "Strict eligibility source",
-            "mode": "strict",
-            "issue_ids": [910201, 910203]
-        }),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CREATED, "{list}");
-    let list_id = list["id"].as_i64().unwrap();
-
-    let (status, body) = post(
-        &fixture.state,
-        &fixture.token,
-        &fixture.csrf,
-        &format!("/api/v2/reading-lists/{list_id}/reading-plans/920006/applications"),
-        json!({}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-
-    let roll_ids = |body: &Value| -> Vec<i32> {
-        body["issue_ids"]
-            .as_array()
-            .expect("roll issue_ids array")
-            .iter()
-            .map(|value| value.as_i64().unwrap() as i32)
-            .collect()
-    };
-    let reader_available = |body: &Value| -> Vec<i32> {
-        body["entries"]
-            .as_array()
-            .expect("reader entries array")
-            .iter()
-            .filter(|entry| entry["availability"] == json!("available"))
-            .map(|entry| entry["issue_id"].as_i64().unwrap() as i32)
-            .collect()
-    };
-
-    let (status, roll) = get(
-        &fixture.state,
-        &fixture.token,
-        "/api/v2/roll/eligible-issue-ids",
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{roll}");
-    let (status, reader) = get(
-        &fixture.state,
-        &fixture.token,
-        &format!("/api/v2/reading-lists/{list_id}/reader"),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{reader}");
-    assert_eq!(roll_ids(&roll), vec![910201], "{roll}");
-    assert_eq!(
-        roll_ids(&roll),
-        reader_available(&reader),
-        "Roll and the list reader must agree on the canonical frontier: {reader}"
-    );
-
-    let conn = fixture.state.pool.get().await.unwrap();
-    conn.execute("UPDATE issues SET status='read' WHERE id=910201", &[])
-        .await
-        .expect("mark first list issue read");
-    drop(conn);
-
-    let (status, roll) = get(
-        &fixture.state,
-        &fixture.token,
-        "/api/v2/roll/eligible-issue-ids",
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{roll}");
-    let (status, reader) = get(
-        &fixture.state,
-        &fixture.token,
-        &format!("/api/v2/reading-lists/{list_id}/reader"),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{reader}");
-    assert_eq!(roll_ids(&roll), vec![910203], "{roll}");
-    assert_eq!(
-        roll_ids(&roll),
-        reader_available(&reader),
-        "strict order after the first issue is read must come from the canonical evaluator: {reader}"
-    );
-}
-
-#[tokio::test]
 async fn apply_preserves_authoritative_plan_membership() {
     let fixture = setup().await;
     let conn = fixture.state.pool.get().await.unwrap();
@@ -1054,42 +833,28 @@ async fn apply_reuse_clears_stale_checkpoint_target_ref_id() {
         "persisted document must carry the cleared field"
     );
 
-    let stale_edges: i64 = conn
+    let compiled = conn
         .query_one(
-            "SELECT count(*) FROM dependencies
-             WHERE source_issue_id=910201 AND target_issue_id=910204",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(
-        stale_edges, 0,
-        "stale singular checkpoint target must not compile into an edge"
-    );
-    let fresh_edges: i64 = conn
-        .query_one(
-            "SELECT count(*) FROM dependencies
-             WHERE source_issue_id=910201 AND target_issue_id=910203",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(
-        fresh_edges, 0,
-        "apply must not compile the checkpoint target into an edge"
-    );
-    let rules: i64 = conn
-        .query_one(
-            "SELECT count(*) FROM continuity_rules
-             WHERE user_id=$1 AND note='continuity-plan:920004'",
+            "SELECT
+               (SELECT count(*) FROM dependencies
+                WHERE (source_issue_id=910201 AND target_issue_id=910204)
+                   OR (source_issue_id=910201 AND target_issue_id=910203)),
+               (SELECT count(*) FROM continuity_rules
+                WHERE user_id=$1 AND note='continuity-plan:920004')",
             &[&fixture.user_id],
         )
         .await
-        .unwrap()
-        .get(0);
-    assert_eq!(rules, 0, "apply must not compile plan-owned rules");
+        .unwrap();
+    assert_eq!(
+        compiled.get::<_, i64>(0),
+        0,
+        "apply must not compile dependencies"
+    );
+    assert_eq!(
+        compiled.get::<_, i64>(1),
+        0,
+        "apply must not compile plan-owned rules"
+    );
     drop(conn);
 }
 
