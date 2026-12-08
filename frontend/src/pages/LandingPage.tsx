@@ -40,7 +40,7 @@ export default function LandingPage() {
               Welcome back.{' '}
               <Link
                 to="/login"
-                className="underline hover:no-underline font-bold text-[var(--theme-primary-action)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--theme-bg-page)]"
+                className="no-underline hover:underline font-bold text-[var(--theme-primary-action)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--theme-bg-page)]"
               >
                 Sign in
               </Link>
@@ -132,7 +132,7 @@ export default function LandingPage() {
             href="https://github.com/JoshCLWren"
             target="_blank"
             rel="noreferrer"
-            className="underline hover:no-underline font-bold text-[var(--theme-primary-action)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--theme-bg-page)]"
+            className="no-underline hover:underline font-bold text-[var(--theme-primary-action)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--theme-bg-page)]"
           >
             Josh
           </a>{' '}
@@ -146,7 +146,7 @@ export default function LandingPage() {
             href="https://github.com/JoshCLWren/comic-pile"
             target="_blank"
             rel="noreferrer"
-            className="underline hover:no-underline font-bold text-[var(--theme-primary-action)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--theme-bg-page)]"
+            className="no-underline hover:underline font-bold text-[var(--theme-primary-action)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--theme-bg-page)]"
           >
             Source on GitHub
           </a>
