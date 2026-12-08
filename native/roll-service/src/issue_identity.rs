@@ -3250,6 +3250,20 @@ async fn do_cbl_adoption_commit(
     // targets a plan that already points at a different owned list, retire the
     // old authority rows as history (keep raw source path) before linking the
     // new canonical source so the reader never sees ambiguous authority.
+    let before_rows: Vec<(String, Option<i32>)> = tx
+        .run_query(
+            "SELECT raw_source_path, custom_cbl_list_id FROM reading_plan_sources WHERE plan_id = $1 ORDER BY raw_source_path",
+            &[&plan_id],
+        )
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|r| (r.get(0), r.get(1)))
+        .collect();
+    eprintln!(
+        "DEBUG6424 plan_id={} canonical_source_path={:?} before={:?}",
+        plan_id, canonical_source_path, before_rows
+    );
     let retired_rows = tx
         .run_query(
             "UPDATE reading_plan_sources
