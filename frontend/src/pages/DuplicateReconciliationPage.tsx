@@ -25,7 +25,7 @@ function IssueEvidenceCard({
   return (
     <div className={`surface-panel rounded-xl p-4 ${className ?? ''}`}>
       <div className="mb-2 flex items-center justify-between gap-2">
-        <span className="text-xs font-bold uppercase tracking-wider text-[var(--theme-text-dim)]">{label}</span>
+        <span className="text-xs font-semibold text-[var(--theme-text-muted)]">{label}</span>
         <span className="text-xs text-[var(--theme-text-dim)]">ID {evidence.issue_id}</span>
       </div>
       <div className="text-sm font-semibold text-[var(--theme-text-primary)]">
@@ -221,7 +221,7 @@ export default function DuplicateReconciliationPage() {
       <div className="grid gap-6 lg:grid-cols-[320px_1fr]">
         <section className="rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-4">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-bold uppercase tracking-wider text-[var(--theme-text-dim)]">Detected groups</h2>
+            <h2 className="text-sm font-bold text-[var(--theme-text-primary)]">Detected groups</h2>
             <button
               type="button"
               className="text-xs text-[var(--theme-primary-action)]"
@@ -266,9 +266,9 @@ export default function DuplicateReconciliationPage() {
           {selectedGroup && (
             <>
               <div className="rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-4">
-                <h2 className="mb-2 text-sm font-bold uppercase tracking-wider text-[var(--theme-text-dim)]">Resolve duplicate</h2>
+                <h2 className="mb-2 text-sm font-bold text-[var(--theme-text-primary)]">Resolve duplicate</h2>
                 <p className="text-sm text-[var(--theme-text-muted)]">{selectedGroup.reason}</p>
-                <p className="mt-3 text-[10px] font-black uppercase tracking-[0.2em] text-[var(--theme-comic-accent)]">
+                <p className="mt-3 text-xs font-semibold text-[var(--theme-comic-accent)]">
                   Keep · canonical record
                 </p>
                 <div className="mt-2 flex flex-wrap gap-2">
@@ -291,7 +291,7 @@ export default function DuplicateReconciliationPage() {
                     </button>
                   ))}
                 </div>
-                <p className="mt-4 text-[10px] font-black uppercase tracking-[0.2em] text-[var(--theme-text-muted)]">
+                <p className="mt-4 text-xs font-semibold text-[var(--theme-text-muted)]">
                   Candidate duplicate
                 </p>
                 <div className="mt-2 flex flex-wrap gap-2">
@@ -349,7 +349,7 @@ export default function DuplicateReconciliationPage() {
           {preview && (
             <div className="rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-4">
               <div className="mb-2 flex flex-wrap items-center gap-3">
-                <h3 className="text-sm font-bold uppercase tracking-wider text-[var(--theme-text-dim)]">Preview</h3>
+                <h3 className="text-sm font-bold text-[var(--theme-text-primary)]">Preview</h3>
                 {selectedGroup && (
                   <span className="text-xs text-[var(--theme-text-muted)]">
                     {selectedGroup.confidence} confidence · {selectedGroup.reason}
