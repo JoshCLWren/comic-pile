@@ -11,6 +11,7 @@ import {
 } from '../generated/nativeV2Client'
 import { defaultHttpClient, type HttpClient } from './httpClient'
 import type { ContinuityPlan } from './api-continuity-plans'
+import { getApiErrorStatus } from '../utils/apiError'
 
 /** Strict lists gate every entry on all earlier entries; loose lists only gate explicit intents. */
 export type ReadingListMode = 'strict' | 'loose'
