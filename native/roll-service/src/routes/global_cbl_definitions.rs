@@ -16,7 +16,7 @@ use std::sync::Arc;
 use tracing::instrument;
 
 use crate::{
-    auth::AuthenticatedUser, db::checkout, ApiError, AppState,
+    auth::AuthenticatedUser, db::checkout, issue_identity::DbExec, ApiError, AppState,
 };
 
 // ============================================================================
@@ -79,7 +79,7 @@ LEFT JOIN public.global_cbl_definition_adoptions a ON a.custom_cbl_list_id = l.i
 LEFT JOIN public.global_cbl_definitions d ON d.id = a.definition_id \
 LEFT JOIN public.global_cbl_migration_snapshots s ON s.custom_cbl_list_id = l.id";
 
-    let rows = pool.query(&sql, &[]).await.map_err(|error| {
+    let rows = pool.run_query(&sql, &[]).await.map_err(|error| {
         tracing::error!(
             error_kind = crate::error_kind(&error),
             "global CBL definition reconciliation failed"
