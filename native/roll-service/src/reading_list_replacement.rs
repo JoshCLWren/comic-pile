@@ -428,7 +428,7 @@ async fn write_entries(
         &[&list_id],
     )
     .await
-    .map_err(db::query_error)?;
+    .map_err(|e| e)?;
     if ids.is_empty() {
         return Ok(());
     }
@@ -1009,7 +1009,7 @@ pub async fn commit_replacement(
         &hash,
     )
     .await
-    .map_err(db::query_error)?;
+    .map_err(|e| e)?;
 
     tx.execute(
         "UPDATE custom_cbl_replacement_snapshots SET response_json = $1::jsonb WHERE id = $2",
