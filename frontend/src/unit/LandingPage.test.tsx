@@ -12,12 +12,6 @@ function renderLanding() {
   )
 }
 
-function linkTreatments(container: HTMLElement): string[] {
-  return Array.from(container.querySelectorAll('a')).map(
-    (anchor) => anchor.getAttribute('class') ?? '',
-  )
-}
-
 describe('LandingPage product voice (issue #2928)', () => {
   beforeEach(() => {
     localStorage.clear()
