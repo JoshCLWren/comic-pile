@@ -1,4 +1,4 @@
-import type { Issue } from '../../types'
+import type { Issue, IssueDependenciesResponse } from '../../types'
 
 /**
  * Read/unread badge for a single issue.
@@ -9,11 +9,11 @@ export function IssueStatusIndicators({
   dependencies,
 }: {
   issue: Issue
-  dependencies?: Record<number, { incoming?: number[]; outgoing?: number[] }>
+  dependencies?: IssueDependenciesResponse
 }) {
-  const hasDeps =
-    dependencies?.[issue.id]?.incoming?.length > 0 ||
-    dependencies?.[issue.id]?.outgoing?.length > 0
+  const incoming = dependencies?.incoming?.length ?? 0
+  const outgoing = dependencies?.outgoing?.length ?? 0
+  const hasDeps = incoming > 0 || outgoing > 0
 
   const readTitle = `Issue #${issue.issue_number}: ${issue.status}. ${
     hasDeps ? 'Has dependencies' : 'No dependencies'
