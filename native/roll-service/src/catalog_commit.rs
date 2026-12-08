@@ -1303,17 +1303,7 @@ fn classify_rows(
 }
 
 fn attach_verified_roster_metadata(rows: &mut [Value], roster: &[Value]) {
-    let mut by_number: HashMap<String, Vec<&Value>> = HashMap::new();
-    for record in roster {
-        let number = record
-            .get("issue_number")
-            .and_then(Value::as_str)
-            .unwrap_or("");
-        by_number
-            .entry(normalize_issue_number(number))
-            .or_default()
-            .push(record);
-    }
+    let roster_labels = roster_labels(roster);
     for row in rows {
         if row.get("thread_id").and_then(Value::as_i64).is_none() {
             continue;
@@ -1327,10 +1317,8 @@ fn attach_verified_roster_metadata(rows: &mut [Value], roster: &[Value]) {
             .get("issue_number")
             .and_then(Value::as_str)
             .unwrap_or("");
-        let normalized = normalize_issue_number(number);
-        let Some(matches) = by_number.get(&normalized) else {
-            continue;
-        };
+        let label = normalized_issue_label(number);
+        let matches = matching_roster(&label, roster, &roster_labels);
         if matches.len() != 1
             || matches[0].get("external_id").and_then(Value::as_str)
                 != row.get("external_id").and_then(Value::as_str)
