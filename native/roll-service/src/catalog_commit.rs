@@ -1491,15 +1491,10 @@ async fn build_queue_bootstrap_plan_db(
         counts = empty_counts();
         classified.clear();
     }
-    // Never silently confirm on a mismatched title: every verified row stays
-    // unselected until the reader explicitly approves it, and the thread title
-    // is never renamed by the commit.
     if !titles_match {
-        for row in &mut classified {
-            if let Some(obj) = row.as_object_mut() {
-                obj.insert("default_selected".to_owned(), serde_json::json!(false));
-            }
-        }
+        classified.iter_mut().filter_map(Value::as_object_mut).for_each(|row| {
+            row.insert("default_selected".to_owned(), Value::Bool(false));
+        });
     }
     let issue_numbers: Vec<String> = classified
         .iter()
