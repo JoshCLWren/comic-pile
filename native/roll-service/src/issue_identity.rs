@@ -3587,7 +3587,7 @@ fn title_number_fallback_batched(
     Option<String>,
     Option<String>,
 ) {
-    let want_series = normalize_title_number(series_name);
+    let want_series = normalize_series_title_for_match(series_name);
     let want_issue = normalize_title_number(issue_number);
     if want_series.is_empty() || want_issue.is_empty() {
         return no_owned_issue_resolution();
@@ -3837,7 +3837,7 @@ async fn reconcile_entries_impl<E: DbExec>(
         }
         let series_name: String = row.get(2);
         let issue_number: String = row.get(3);
-        let want_series = normalize_title_number(&series_name);
+        let want_series = normalize_series_title_for_match(&series_name);
         let want_issue = normalize_title_number(&issue_number);
         let matches: Vec<(i32, Option<String>, Option<String>, i32)> = if want_series.is_empty()
             || want_issue.is_empty()
@@ -4062,7 +4062,7 @@ async fn load_owned_issue_fallback_index<E: DbExec>(
             status: row.get(1),
             read_at: row.get(2),
             thread_id: row.get(3),
-            series_norm: normalize_title_number(&ttitle),
+            series_norm: normalize_series_title_for_match(&ttitle),
             issue_norm: normalize_title_number(&inum),
         });
     }
