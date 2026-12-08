@@ -159,6 +159,9 @@ const TAGS_CATALOG = GET('/api/v2/tags')
 const CUSTOM_LISTS = GET('/api/v2/reading-lists')
 const CUSTOM_LIST_SEVEN = GET('/api/v2/reading-lists/7')
 const CUSTOM_LIST_SEVEN_READER = GET('/api/v2/reading-lists/7/reader')
+// #6333: the editor restores a still-valid replacement Undo token from the
+// server on every cold load, so this durable read is a required route request.
+const CUSTOM_LIST_SEVEN_UNDO_SNAPSHOT = GET('/api/v2/reading-lists/7/replacement-snapshots/latest')
 
 beforeEach(() => {
   requests.length = 0
@@ -344,10 +347,10 @@ describe('/reading-lists', () => {
 })
 
 describe('/reading-lists/:id', () => {
-  it('cold load requests the list index and the selected list once', async () => {
+  it('cold load requests the list index, the selected list, and its durable Undo snapshot once', async () => {
     renderRoute('/reading-lists/7')
     await screen.findByRole('heading', { name: 'Edit Reading List' })
-    await settle(2)
-    expectExact([CUSTOM_LISTS, CUSTOM_LIST_SEVEN])
+    await settle(3)
+    expectExact([CUSTOM_LISTS, CUSTOM_LIST_SEVEN, CUSTOM_LIST_SEVEN_UNDO_SNAPSHOT])
   })
 })
