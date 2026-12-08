@@ -31,18 +31,6 @@ test('temp verify replacement flow with real backend', async ({ page }) => {
 
   const listId = 37
 
-  // Create a reading plan via API so we land on a plan page where
-  // CustomCBLBuilder starts closed (no initiallyOpen prop).
-  const headers = await authHeaders(page, token.access_token)
-  const planResp = await page.request.post('/api/v2/continuity-plans/', {
-    headers,
-    data: { name: 'Temp Verify Plan', ordering_mode: 'strict_sequential' },
-  })
-  expect(planResp.ok(), await planResp.text()).toBeTruthy()
-  const planData = await planResp.json()
-  const planId = planData.id
-  expect(planId).toBeGreaterThan(0)
-
   // Set up route mocks BEFORE navigation so they intercept all requests
   await page.route('**/api/v2/cblSources*', (route) =>
     route.fulfill({
@@ -95,8 +83,17 @@ test('temp verify replacement flow with real backend', async ({ page }) => {
     ;(window as Window & { __COMIC_PILE_ACCESS_TOKEN?: string }).__COMIC_PILE_ACCESS_TOKEN = t
   }, token.access_token)
 
-  await page.goto(`/continuity-plans/${planId}`, { waitUntil: 'domcontentloaded' })
-  await page.locator('#root').waitFor({ state: 'visible' })
+  // Navigate to continuity-plans and create a plan via UI
+  await page.goto('/continuity-plans', { waitUntil: 'domcontentloaded' })
+  await page.getByRole('button', { name: 'New Reading Plan' }).click()
+  await page.getByLabel('Plan name').fill('Temp Verify Plan')
+  await page.getByRole('radio', { name: /^Strict/i }).check()
+  await page.getByRole('button', { name: 'Save plan' }).click()
+  await expect(page).toHaveURL(/\/continuity-plans\/\d+/)
+  const planId = Number(page.url().match(/\/continuity-plans\/(\d+)/)?.[1])
+  expect(planId).toBeGreaterThan(0)
+
+  const headers = await authHeaders(page, token.access_token)
 
   const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
   await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
