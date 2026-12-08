@@ -449,7 +449,7 @@ async fn schema_drift_check_detects_primary_key_addition() {
             "ALTER TABLE public.threads ADD CONSTRAINT ck_threads_pk PRIMARY KEY (id);",
         )
         .await
-        .unwrap();
+        .unwrap;
 
     let mutated_dump = pg_dump_schema(&db.url);
     assert_schema_dump_rejects_mutation(&mutated_dump);
@@ -475,7 +475,7 @@ async fn schema_drift_check_detects_primary_key_dropping() {
     client
         .batch_execute("ALTER TABLE public.threads DROP CONSTRAINT ck_threads_pk;")
         .await
-        .unwrap();
+        .unwrap;
 
     let mutated_dump = pg_dump_schema(&db.url);
     assert_schema_dump_rejects_mutation(&mutated_dump);
@@ -567,7 +567,7 @@ async fn schema_drift_check_detects_check_constraint_dropping() {
     client
         .batch_execute("ALTER TABLE public.threads DROP CONSTRAINT ck_threads_check;")
         .await
-        .unwrap();
+        .unwrap;
 
     let mutated_dump = pg_dump_schema(&db.url);
     assert_schema_dump_rejects_mutation(&mutated_dump);
