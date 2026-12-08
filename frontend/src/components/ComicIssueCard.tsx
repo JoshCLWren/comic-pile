@@ -67,7 +67,7 @@ function ComicIssueCoverArtwork({
           data-testid={placeholderTestId}
           aria-label={`No cover for ${issueLabel}`}
         >
-          <span className="text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-dim)]">
+          <span className="text-[10px] font-semibold text-[var(--theme-text-dim)]">
             No cover
           </span>
         </div>
@@ -217,7 +217,7 @@ export function ComicIssueIdentity({
 export function ComicIssueAvailability({ advisory }: { advisory: string | null | undefined }) {
   if (!advisory) return null
   return (
-    <p className="text-xs italic text-[var(--theme-continuity-accent)]" data-testid="comic-issue-availability">
+    <p className="text-xs text-[var(--theme-continuity-accent)]" data-testid="comic-issue-availability">
       {advisory}
     </p>
   )
