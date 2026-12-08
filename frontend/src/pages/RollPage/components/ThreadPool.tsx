@@ -328,11 +328,10 @@ export function ThreadPool({
             aria-expanded={snoozedExpanded}
             className="w-full px-4 py-2 bg-[var(--theme-bg-panel)]/5 border border-[var(--theme-border)]/10 rounded-xl flex items-center gap-2 hover:bg-[var(--theme-bg-hover)] transition-colors"
           >
-            <span
-              className={`text-[var(--theme-text-muted)] text-xs transition-transform ${snoozedExpanded ? 'rotate-90' : ''}`}
-            >
-              ▶
-            </span>
+            <ChevronRightIcon
+              className={`h-4 w-4 shrink-0 text-[var(--theme-text-muted)] transition-transform ${snoozedExpanded ? 'rotate-90' : ''}`}
+              aria-hidden="true"
+            />
             <span className="text-[10px] font-black text-[var(--theme-text-muted)] uppercase tracking-widest cursor-help border-b border-dashed border-[var(--theme-border)]">
               Snoozed ({snoozedTotal})
             </span>
@@ -360,7 +359,7 @@ export function ThreadPool({
                     title="Unsnooze this comic"
                     aria-label="Unsnooze this comic"
                   >
-                    ✕
+                    <XMarkIcon className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </div>
               ))}

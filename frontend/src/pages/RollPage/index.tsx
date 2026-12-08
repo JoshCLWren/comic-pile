@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { queryKeys } from '../../query/queryKeys'
 import ImageWithLoading from '../../components/ImageWithLoading'
+import { ExclamationTriangleIcon } from '@heroicons/react/24/outline'
 import { useRollBootstrap } from '../../hooks/useRollBootstrap'
 import { useIssueCover } from '../../hooks/useIssueCover'
 import { coverUrlForDisplay } from '../../utils/coverImageSource'
@@ -487,14 +488,14 @@ export default function RollPage() {
           <div className="text-center space-y-4">
             <p
               role="status"
-              className="text-center text-[var(--theme-text-muted)] font-black uppercase tracking-widest text-[10px]"
+              className="text-center text-sm text-[var(--theme-text-muted)]"
             >
               Still loading… your library is safe.
             </p>
             <button
               type="button"
               onClick={() => refetchBootstrap()}
-              className="px-4 py-2 bg-[var(--theme-warning)]/20 border border-[var(--theme-warning)]/50 rounded-lg text-xs font-black uppercase tracking-widest text-[var(--theme-warning)] hover:bg-[var(--theme-warning)]/30 transition-colors"
+              className="px-4 py-2 bg-[var(--theme-warning)]/20 border border-[var(--theme-warning)]/50 rounded-lg text-xs font-semibold text-[var(--theme-warning)] hover:bg-[var(--theme-warning)]/30 transition-colors"
             >
               Retry
             </button>
@@ -503,7 +504,7 @@ export default function RollPage() {
       )
     }
     return (
-      <div className="text-center py-10 text-[var(--theme-text-dim)] font-black uppercase tracking-widest text-[10px]">
+      <div className="text-center py-10 text-sm text-[var(--theme-text-muted)]">
         Loading...
       </div>
     )
@@ -518,20 +519,20 @@ export default function RollPage() {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center p-4">
         <div className="text-center space-y-4">
-          <div className="text-4xl">⚠️</div>
-          <h2 className="text-xl font-black text-[var(--theme-text-primary)] uppercase tracking-wider">Session Error</h2>
+          <ExclamationTriangleIcon className="mx-auto h-12 w-12 text-[var(--theme-warning)]" aria-hidden="true" />
+          <h2 className="text-xl font-bold text-[var(--theme-text-primary)]">Session Error</h2>
           <p className="text-sm text-[var(--theme-text-muted)]">{errorDetail}</p>
           {status === 401 ? (
             <button
               onClick={() => navigate('/login')}
-              className="px-4 py-2 bg-[var(--theme-warning)]/20 border border-[var(--theme-warning)]/50 rounded-lg text-xs font-black uppercase tracking-widest text-[var(--theme-warning)] hover:bg-[var(--theme-warning)]/30 transition-colors"
+              className="px-4 py-2 bg-[var(--theme-warning)]/20 border border-[var(--theme-warning)]/50 rounded-lg text-xs font-semibold text-[var(--theme-warning)] hover:bg-[var(--theme-warning)]/30 transition-colors"
             >
               Go to Login
             </button>
           ) : (
             <button
               onClick={() => refetchBootstrap()}
-              className="px-4 py-2 bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/50 rounded-lg text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] hover:bg-[var(--theme-comic-accent)]/30 transition-colors"
+              className="px-4 py-2 bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/50 rounded-lg text-xs font-semibold text-[var(--theme-comic-accent)] hover:bg-[var(--theme-comic-accent)]/30 transition-colors"
             >
               Retry
             </button>
