@@ -540,7 +540,10 @@ pub fn compare_normalized_issue_labels(
 /// [`compare_normalized_issue_labels`] when one side is matched against many
 /// candidates.
 pub fn compare_issue_labels(local: &str, provider: &str) -> LabelMatch {
-    compare_normalized_issue_labels(&normalize_issue_label(local), &normalize_issue_label(provider))
+    compare_normalized_issue_labels(
+        &normalize_issue_label(local),
+        &normalize_issue_label(provider),
+    )
 }
 
 fn normalize_decimal(value: &str) -> String {

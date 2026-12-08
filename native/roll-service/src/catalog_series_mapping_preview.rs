@@ -1086,8 +1086,7 @@ mod tests {
             .iter()
             .all(|row| row.classification == "safe_exact_match" && row.issue_id != HALF_ISSUE_ID));
 
-        let approved_row_ids: Vec<String> =
-            selected.iter().map(|row| row.row_id.clone()).collect();
+        let approved_row_ids: Vec<String> = selected.iter().map(|row| row.row_id.clone()).collect();
         let committed = commit_selected_rows(
             state.clone(),
             preview.preview_token.expect("available preview token"),
@@ -1166,7 +1165,9 @@ mod tests {
 
         let connection = state.pool.get().await.expect("connection");
         assert_eq!(
-            confirmed_half_issue_external_id(&connection).await.as_deref(),
+            confirmed_half_issue_external_id(&connection)
+                .await
+                .as_deref(),
             Some("5610601")
         );
     }
@@ -1214,8 +1215,7 @@ mod tests {
             .iter()
             .all(|row| row.classification == "safe_exact_match" && row.issue_id != HALF_ISSUE_ID));
 
-        let approved_row_ids: Vec<String> =
-            selected.iter().map(|row| row.row_id.clone()).collect();
+        let approved_row_ids: Vec<String> = selected.iter().map(|row| row.row_id.clone()).collect();
         let committed = commit_selected_rows(
             state.clone(),
             preview.preview_token.expect("available preview token"),

@@ -7,16 +7,16 @@ mod issue_label;
 mod volume_identity;
 
 use crate::comicvine_matching::NormalizedIssueLabel;
-use issue_label::{
-    equivalent_label_counts, issue_label_unidentifiable, issue_labels_match,
-    matching_label_indices, normalized_issue_label,
-};
 use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
 use axum::{
     extract::{Json as AxumJson, State},
     Json,
 };
 use hmac::{digest::KeyInit, Hmac, Mac};
+use issue_label::{
+    equivalent_label_counts, issue_label_unidentifiable, issue_labels_match,
+    matching_label_indices, normalized_issue_label,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -1207,7 +1207,9 @@ fn classify_rows(
         .iter()
         .map(|row| {
             normalized_issue_label(
-                row.get("issue_number").and_then(Value::as_str).unwrap_or(""),
+                row.get("issue_number")
+                    .and_then(Value::as_str)
+                    .unwrap_or(""),
             )
         })
         .collect();
@@ -1609,9 +1611,7 @@ fn classify_queue_bootstrap_rows(
         let local_row_count = local_number_counts.get(&row_index).copied().unwrap_or(0);
         let matching = matching_label_indices(label, &roster_labels);
         let match_count = matching.len();
-        let match_row = matching
-            .first()
-            .map(|&index| &roster[index]);
+        let match_row = matching.first().map(|&index| &roster[index]);
         let mapping_status = row.get("current_mapping_status").and_then(Value::as_str);
         let mapping_provider = row.get("provider").and_then(Value::as_str);
         let classification = if is_special_issue(number) {
@@ -1625,17 +1625,16 @@ fn classify_queue_bootstrap_rows(
                 "unresolved"
             } else if match_count > 1 {
                 "needs_review_ambiguous"
-            } else if match_row.and_then(|r| r.get("external_id")).and_then(Value::as_str)
+            } else if match_row
+                .and_then(|r| r.get("external_id"))
+                .and_then(Value::as_str)
                 != row.get("external_id").and_then(Value::as_str)
             {
                 "needs_review_conflict"
             } else {
                 "already_confirmed"
             }
-        } else if !issue_label_unidentifiable(label)
-            && local_row_count == 1
-            && match_count == 1
-        {
+        } else if !issue_label_unidentifiable(label) && local_row_count == 1 && match_count == 1 {
             let match_row = match_row;
             if let Some(match_row) = match_row {
                 if let Some(external_id) = match_row.get("external_id").and_then(Value::as_str) {
@@ -1663,9 +1662,7 @@ fn classify_queue_bootstrap_rows(
                 }
             }
             "safe_exact_match"
-        } else if !issue_label_unidentifiable(label)
-            && (local_row_count > 1 || match_count > 1)
-        {
+        } else if !issue_label_unidentifiable(label) && (local_row_count > 1 || match_count > 1) {
             "needs_review_ambiguous"
         } else {
             "unresolved"
