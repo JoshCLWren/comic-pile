@@ -336,3 +336,135 @@ async fn cbl_adoption_supersedes_previous_authoritative_reading_list_6424() {
         "retry must not create or retire more rows"
     );
 }
+
+/// #6424 writer concurrency: two sibling superseding commits for the same
+/// source and Plan serialize on the existing reader/Plan locks. One commits
+/// the retirement, the other replays the stored receipt, and neither leaves a
+/// second authoritative row or a partially retired history row.
+#[tokio::test]
+async fn concurrent_superseding_adoptions_keep_one_authority_6424() {
+    let (state, _db) = database().await;
+    let (token, csrf) = register_and_login(&state, "cp-6424-concurrent").await;
+    let user_id = user_id_for(&state, "cp-6424-concurrent").await;
+    let conn = db::checkout(&state).await.expect("seed db");
+
+    conn.batch_execute(&format!(
+        r#"
+        INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
+        VALUES (642501, '/mnt/bigdata/CBL-ReadingLists', 'rev-ca', NOW(), NOW(), NOW());
+
+        INSERT INTO cbl_source_lists
+          (id, source_id, source_path, name, declared_issue_count, content_hash,
+           revision_sha, active, created_at, updated_at)
+        VALUES
+          (642501, 642501, 'DC/Test/ListA2.cbl', 'List A2', 1, 'hash-ca', 'rev-ca', TRUE, NOW(), NOW()),
+          (642502, 642501, 'DC/Test/ListB2.cbl', 'List B2', 1, 'hash-cb', 'rev-cb', TRUE, NOW(), NOW());
+
+        INSERT INTO external_identities
+          (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+        VALUES
+          (642501, 'comicvine', 'issue', '4000-6425-a', '{{}}'::json, NOW(), NOW()),
+          (642502, 'comicvine', 'series', '4050-6425-a', '{{}}'::json, NOW(), NOW()),
+          (642503, 'comicvine', 'issue', '4000-6425-b', '{{}}'::json, NOW(), NOW()),
+          (642504, 'comicvine', 'series', '4050-6425-b', '{{}}'::json, NOW(), NOW());
+
+        INSERT INTO cbl_source_entries
+          (id, list_id, "position", series_name, issue_number, volume_year,
+           publication_year, external_issue_identity_id, external_series_identity_id, created_at)
+        VALUES
+          (642501, 642501, 0, 'Alpha2 Series', '1', 2020, 2020, 642501, 642502, NOW()),
+          (642502, 642502, 0, 'Beta2 Series', '1', 2021, 2021, 642503, 642504, NOW());
+
+        INSERT INTO threads
+          (id, user_id, title, issues_remaining, queue_position, status, total_issues,
+           reading_progress, created_at)
+        VALUES
+          (642510, {user_id}, 'Alpha2 Series', 1, 1, 'active', 1, 'not_started', NOW()),
+          (642520, {user_id}, 'Beta2 Series', 1, 2, 'active', 1, 'not_started', NOW());
+        INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
+        VALUES
+          (642511, 642510, '1', 'unread', NOW(), 1),
+          (642521, 642520, '1', 'unread', NOW(), 1);
+        INSERT INTO thread_external_series_mappings
+          (thread_id, external_identity_id, status, evidence_source, created_at, updated_at)
+        VALUES
+          (642510, 642502, 'confirmed', 'test', NOW(), NOW()),
+          (642520, 642504, 'confirmed', 'test', NOW(), NOW());
+        INSERT INTO issue_external_identity_mappings
+          (issue_id, external_identity_id, status, evidence_source, evidence_json,
+           created_at, updated_at)
+        VALUES
+          (642511, 642501, 'confirmed', 'test', '{{}}'::json, NOW(), NOW()),
+          (642521, 642503, 'confirmed', 'test', '{{}}'::json, NOW(), NOW());
+        "#
+    ))
+    .await
+    .expect("seed two CBL lists");
+    drop(conn);
+
+    let (status_a, body_a) = authed_json(
+        &state,
+        "POST",
+        "/api/v2/reading-lists/642501/adoption-commits",
+        &token,
+        &csrf,
+        Some(json!({
+            "content_hash": "hash-ca",
+            "revision_sha": "rev-ca",
+            "entry_decisions": {},
+            "series_decisions": [],
+            "series_overrides": []
+        })),
+    )
+    .await;
+    assert_eq!(status_a, StatusCode::CREATED, "{body_a}");
+    let plan_id = body_a["id"].as_i64().expect("plan id") as i32;
+    let list_a_canonical = body_a["custom_cbl_list_id"]
+        .as_i64()
+        .expect("list A canonical") as i32;
+
+    let uri = format!("/api/v2/reading-lists/642502/reading-plans/{plan_id}/adoption-commits");
+    let body = json!({
+        "content_hash": "hash-cb",
+        "revision_sha": "rev-cb",
+        "entry_decisions": {},
+        "series_decisions": [],
+        "series_overrides": []
+    });
+    let first = authed_json(&state, "POST", &uri, &token, &csrf, Some(body.clone()));
+    let second = authed_json(&state, "POST", &uri, &token, &csrf, Some(body));
+    let ((first_status, first_body), (second_status, second_body)) = tokio::join!(first, second);
+    assert_eq!(first_status, StatusCode::OK, "{first_body}");
+    assert_eq!(second_status, StatusCode::OK, "{second_body}");
+    assert_eq!(
+        first_body["custom_cbl_list_id"], second_body["custom_cbl_list_id"],
+        "sibling writers must converge on the same authority"
+    );
+    assert_eq!(
+        first_body["retired_custom_cbl_list_ids"],
+        json!([list_a_canonical]),
+        "sibling writers must report exactly one retirement"
+    );
+    assert_eq!(
+        second_body["retired_custom_cbl_list_ids"], first_body["retired_custom_cbl_list_ids"],
+        "receipt replay must report the same retired IDs"
+    );
+
+    let conn = db::checkout(&state).await.expect("verify db");
+    let authoritative: Vec<i32> = conn
+        .query(
+            "SELECT custom_cbl_list_id FROM reading_plan_sources
+             WHERE plan_id = $1 AND custom_cbl_list_id IS NOT NULL",
+            &[&plan_id],
+        )
+        .await
+        .expect("query authorities")
+        .into_iter()
+        .map(|row| row.get(0))
+        .collect();
+    assert_eq!(
+        authoritative,
+        vec![first_body["custom_cbl_list_id"].as_i64().unwrap() as i32],
+        "concurrent commits must leave exactly one authoritative row"
+    );
+}
