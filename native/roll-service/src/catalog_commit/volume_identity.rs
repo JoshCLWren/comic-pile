@@ -82,6 +82,29 @@ pub(crate) fn equivalent_title(thread_title: &str, volume_title: &str) -> bool {
     !matches!((thread_year, volume_year), (Some(a), Some(b)) if a != b)
 }
 
+/// Clear every row's default selection when the thread and provider titles
+/// disagree.
+///
+/// A mismatch is evidence to explain, not silent authorization: the verified
+/// rows stay reviewable, but the reader must explicitly approve each one and
+/// the commit never renames the thread.
+pub(crate) fn require_explicit_selection_on_mismatch(
+    rows: &mut [serde_json::Value],
+    titles_match: bool,
+) {
+    if titles_match {
+        return;
+    }
+    for row in rows {
+        if let Some(object) = row.as_object_mut() {
+            object.insert(
+                "default_selected".to_owned(),
+                serde_json::Value::Bool(false),
+            );
+        }
+    }
+}
+
 /// Punctuation-tolerant comparison key: non-alphanumeric runs collapse to a
 /// single space. Case and whitespace are already normalized by the caller.
 fn punctuation_key(value: &str) -> String {
