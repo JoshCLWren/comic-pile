@@ -72,6 +72,7 @@ export default function AddToComicPileDialog({
       setError('This issue has no usable ComicVine identity to preserve')
       return
     }
+    const normalizedVolumeId = normalizeComicVineVolumeId(comicvineVolumeId)
 
     setError(null)
     setIsSubmitting(true)
@@ -80,6 +81,7 @@ export default function AddToComicPileDialog({
         title: title.trim(),
         comicvine_issue_id: parsedComicvineIssueId,
         issue_number: issueNumber,
+        comicvine_volume_id: normalizedVolumeId,
         reading_order_id: selectedOrderId ? Number(selectedOrderId) : null,
         anchor_before_thread_id: anchorBeforeThreadId,
         anchor_after_thread_id: anchorAfterThreadId,
@@ -89,12 +91,11 @@ export default function AddToComicPileDialog({
       onAdded(result.thread_id)
       onClose()
     } catch (err: unknown) {
-      const detail = err instanceof Error ? err.message : 'Failed to add to ComicPile'
-      setError(detail)
+      setError(formatImportConflictMessage(err, { seriesName, issueNumber }))
     } finally {
       setIsSubmitting(false)
     }
-  }, [title, comicvineIssueId, issueNumber, selectedOrderId, anchorBeforeThreadId, anchorAfterThreadId, onAdded, onClose, showToast])
+  }, [title, comicvineIssueId, comicvineVolumeId, issueNumber, selectedOrderId, anchorBeforeThreadId, anchorAfterThreadId, onAdded, onClose, showToast, seriesName])
 
   return (
     <Modal

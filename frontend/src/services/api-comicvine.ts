@@ -68,9 +68,26 @@ export interface ComicVineImportIssuePayload {
   title: string
   comicvine_issue_id: number
   issue_number?: string | null
+  comicvine_volume_id?: number | null
   reading_order_id?: number | null
   anchor_before_thread_id?: number | null
   anchor_after_thread_id?: number | null
+}
+
+export function normalizeComicVineVolumeId(
+  value: string | number | null | undefined,
+): number | null {
+  if (value == null) return null
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && value > 0 ? Math.trunc(value) : null
+  }
+  const trimmed = value.trim()
+  if (!trimmed) return null
+  const match = /^4050-(\d+)$/.exec(trimmed)
+  const raw = match ? match[1] : trimmed
+  if (!/^\d+$/.test(raw)) return null
+  const parsed = Number.parseInt(raw, 10)
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null
 }
 
 export interface ComicVineImportIssueResult {
