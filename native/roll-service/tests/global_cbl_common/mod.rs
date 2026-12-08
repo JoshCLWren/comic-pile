@@ -11,7 +11,7 @@ use axum::{
     body::{to_bytes, Body},
     http::{header, Request, StatusCode},
 };
-use comicpile_roll_service::{config::Config, router, test_support, AppState};
+use comicpile_roll_service::{router, AppState};
 use serde_json::{json, Value};
 use std::sync::{
     atomic::{AtomicU16, Ordering},
