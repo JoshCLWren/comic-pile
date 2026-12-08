@@ -1065,7 +1065,7 @@ pub async fn update_reading_list(
         }
     }
 
-    let mut conn = db::checkout(&state).await?;
+    let mut conn = db::checkout(&state).await.map_err(|e| { eprintln!("CHK1={:?}", e); e })?;
     let tx2 = conn.build_transaction().isolation_level(tokio_postgres::IsolationLevel::ReadCommitted).start().await.map_err(db::query_error)?;
     let entries = load_entries(&tx2, list_id).await?;
     let warnings = strict_coverage_warnings(&inputs, &entries, &mode);
@@ -1093,7 +1093,7 @@ pub async fn update_reading_list(
     })?;
     // Fix id and updated_at from persisted row.
     json["id"] = serde_json::json!(list_id);
-    let conn2 = db::checkout(&state).await?;
+    let conn2 = db::checkout(&state).await.map_err(|e| { eprintln!("CHK2={:?}", e); e })?;
     if let Some(row) = load_list(&conn2, list_id, user.id()).await? {
         json["updated_at"] = serde_json::json!(row.5);
         json["list_version"] = serde_json::json!(row.7);
