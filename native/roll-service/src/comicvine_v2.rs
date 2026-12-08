@@ -2328,13 +2328,7 @@ async fn apply_tracking_state_comicvine(
         "UPDATE threads SET total_issues = $2, issues_remaining = $3, next_unread_issue_id = $4, \
          reading_progress = $5, is_blocked = CASE WHEN $3 = 0 THEN false ELSE is_blocked END \
          WHERE id = $1",
-        &[
-            &thread_id,
-            &total,
-            &remaining,
-            &next_unread,
-            &progress,
-        ],
+        &[&thread_id, &total, &remaining, &next_unread, &progress],
     )
     .await
     .map_err(db::query_error)?;
