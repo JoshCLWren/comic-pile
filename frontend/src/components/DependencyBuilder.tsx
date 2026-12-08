@@ -860,7 +860,7 @@ function DependencyRow({
         </div>
       ) : dependency.note ? (
         <div className="flex items-center gap-2">
-          <p className="text-xs text-[var(--theme-text-muted)] italic flex-1">{dependency.note}</p>
+          <p className="text-xs text-[var(--theme-text-muted)] flex-1">{dependency.note}</p>
           <button
             type="button"
             onClick={() => onEditNote(dependency)}
