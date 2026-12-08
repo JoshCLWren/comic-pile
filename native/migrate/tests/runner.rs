@@ -415,7 +415,7 @@ async fn schema_drift_check_detects_dropped_foreign_key_constraint() {
             "CREATE TABLE public.some_table (id integer PRIMARY KEY);",
         )
         .await
-        .unwrap();
+        .unwrap;
 
     // Add a foreign key constraint
     client
@@ -423,7 +423,7 @@ async fn schema_drift_check_detects_dropped_foreign_key_constraint() {
             "ALTER TABLE public.threads ADD CONSTRAINT ck_threads_fk FOREIGN KEY (some_id) REFERENCES public.some_table(id);",
         )
         .await
-        .unwrap();
+        .unwrap;
 
     // Drop the foreign key constraint
     client
@@ -469,7 +469,7 @@ async fn schema_drift_check_detects_primary_key_dropping() {
             "ALTER TABLE public.threads ADD CONSTRAINT ck_threads_pk PRIMARY KEY (id);",
         )
         .await
-        .unwrap();
+        .unwrap;
 
     // Drop the primary key constraint
     client
@@ -607,7 +607,7 @@ async fn schema_drift_check_detects_new_table_dropping() {
             "CREATE TABLE public.new_table (id integer PRIMARY key, name text);",
         )
         .await
-        .unwrap();
+        .unwrap;
 
     // Drop the new table
     client
