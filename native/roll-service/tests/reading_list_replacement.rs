@@ -752,7 +752,10 @@ async fn preview_rejects_conflicting_source_definition_without_mutating() {
     let fixture = setup().await;
     let conn = fixture.state.pool.get().await.unwrap();
     let user_id: i32 = conn
-        .query_one("SELECT user_id FROM custom_cbl_lists WHERE id = $1", &[&TARGET_LIST_ID])
+        .query_one(
+            "SELECT user_id FROM custom_cbl_lists WHERE id = $1",
+            &[&TARGET_LIST_ID],
+        )
         .await
         .unwrap()
         .get(0);
@@ -788,8 +791,7 @@ async fn preview_rejects_conflicting_source_definition_without_mutating() {
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{status} {body}");
     assert_eq!(
-        body["detail"]["message"],
-        "Cannot adopt a list to a different source definition",
+        body["detail"]["message"], "Cannot adopt a list to a different source definition",
         "{body}"
     );
 
@@ -806,6 +808,9 @@ async fn preview_rejects_conflicting_source_definition_without_mutating() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(defs_after, defs_before, "preview must not mutate definitions");
+    assert_eq!(
+        defs_after, defs_before,
+        "preview must not mutate definitions"
+    );
     assert_eq!(adoptions_after, 1, "preview must not mutate adoptions");
 }
