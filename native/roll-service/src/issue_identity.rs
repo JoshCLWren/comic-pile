@@ -3260,9 +3260,19 @@ async fn do_cbl_adoption_commit(
         .into_iter()
         .map(|r| (r.get(0), r.get(1)))
         .collect();
+    let where_match: Vec<(String, Option<i32>)> = tx
+        .run_query(
+            "SELECT raw_source_path, custom_cbl_list_id FROM reading_plan_sources WHERE plan_id = $1 AND raw_source_path <> $2 AND custom_cbl_list_id IS NOT NULL",
+            &[&plan_id, &canonical_source_path],
+        )
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|r| (r.get(0), r.get(1)))
+        .collect();
     eprintln!(
-        "DEBUG6424 plan_id={} canonical_source_path={:?} before={:?}",
-        plan_id, canonical_source_path, before_rows
+        "DEBUG6424 plan_id={} canonical_source_path={:?} before={:?} where_match={:?}",
+        plan_id, canonical_source_path, before_rows, where_match
     );
     let retired_rows = tx
         .run_query(
