@@ -14,7 +14,7 @@ export default function LandingPage() {
       title="Let the dice pick your next read."
     >
       {/* Cover-led hero. The art is a decorative pile motif, not an owned library. */}
-      <section className="surface-panel grid items-center gap-6 rounded-2xl p-6 md:grid-cols-[minmax(0,1fr)_auto] md:p-8" aria-label="Cover-first hero">
+      <section className="surface-panel grid items-center gap-6 rounded-2xl p-6 md:grid-cols-[minmax(0,1fr)_auto] md:p-8">
         <div className="space-y-4 text-center md:text-left">
           <p className="text-sm leading-relaxed text-[var(--theme-text-muted)]">
             Add your series, set how many issues remain, and roll. Comic Pile picks the next thread
