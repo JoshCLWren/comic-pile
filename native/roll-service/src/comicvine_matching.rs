@@ -5,6 +5,7 @@
 //! and partial series-level match planning. It is pure logic over in-memory
 //! fixtures so tests can exercise the acceptance contract without provider I/O.
 
+use crate::comicvine_label_math::{collapse_thousands_separators, simplify_fraction};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
