@@ -1433,7 +1433,7 @@ pub async fn get_reading_list_cbl_candidates(
 ) -> Result<Json<CblReadingListCandidatesResponse>, ApiError> {
     let limit = match parse_int("limit", params.limit.as_deref(), 50, 1, 100) {
         Ok(limit) => limit,
-        Err(errors) => return Err(ApiError::Unprocessable(serde_json::json!({"detail": errors}))),
+        Err(errors) => return Err(ApiError::Unprocessable(serde_json::json!({"detail": errors}).to_string())),
     };
 
     let pool = db::checkout(&state).await?;

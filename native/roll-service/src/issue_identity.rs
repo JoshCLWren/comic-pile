@@ -533,7 +533,7 @@ pub struct CompareQueryParams {
     pub limit: Option<String>,
 }
 
-fn normalize_comparison_ids(raw: Vec<String>) -> Result<Vec<String>, Vec<ValidationErrorItem>> {
+pub(crate) fn normalize_comparison_ids(raw: Vec<String>) -> Result<Vec<String>, Vec<ValidationErrorItem>> {
     // Mirrors Pydantic field_validator normalize_issue_ids for CBLSourceComparisonRequest
     let mut normalized = Vec::new();
     let mut seen = HashSet::new();
