@@ -19,6 +19,13 @@ use axum::{
 };
 use serde_json::Value;
 
+#[cfg(test)]
+use crate::{auth::AuthenticatedUser, AppState};
+#[cfg(test)]
+use axum::{body::Bytes, extract::State};
+#[cfg(test)]
+use std::sync::Arc;
+
 mod handler;
 mod request;
 mod response;
