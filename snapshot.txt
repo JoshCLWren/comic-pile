@@ -1,9 +1,9 @@
-utc: 2026-12-08T06:56:31Z
-uptime: 225.54s load: 0.39 0.68 0.33
+utc: 2026-12-08T06:56:48Z
+uptime: 242.15s load: 0.30 0.64 0.32
 processes: 177
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15983         936       11523          50        3906       15046
+Mem:           15983         934       11525          50        3906       15048
 Swap:           3071           0        3071
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
@@ -11,8 +11,8 @@ Filesystem      Size  Used Avail Use% Mounted on
 /dev/root       145G   60G   85G  42% /
 --- top rss (KiB, name only)
 154156 Runner.Worker
-116548 provjobd3518778
-106032 Runner.Listener
+115824 provjobd3518778
+104136 Runner.Listener
 82676 dockerd
 56112 php-fpm8.5
 49464 containerd
@@ -26,14 +26,14 @@ Filesystem      Size  Used Avail Use% Mounted on
 16152 hosted-compute-
 14828 udisksd
 --- top cpu (name only)
- 5.8 provjobd3518778
- 2.6 Runner.Worker
- 1.2 systemd
- 0.5 Runner.Listener
+ 5.4 provjobd3518778
+ 2.4 Runner.Worker
+ 1.1 systemd
+ 0.4 Runner.Listener
  0.3 kworker/2:1-events
  0.3 pr/ttyS0
- 0.3 ExtHandler
- 0.2 kworker/u16:4-mlx5_fc
+ 0.2 ExtHandler
+ 0.2 hv_kvp_daemon
 --- kernel oom/kill
 --- shutdown/session signals
 2026-12-08T06:52:58+00:00 runnervm5g69j python3[1270]: 2026-12-08T06:52:58.522234Z INFO MonitorHandler ExtHandler KernelSoftLockup: Boot ID changed (saved=0c3897e7-ac7a-4107-a055-b76857b82055, current=300aa6d5-4e42-47be-8c79-a97e264b11b2). Resetting timestamp watermark due to reboot.
