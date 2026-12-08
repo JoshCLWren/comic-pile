@@ -3583,6 +3583,54 @@ async fn imports_serialize_with_sibling_queue_writers() {
     );
 }
 
+/// Competing CBL adds serialize on the reader's queue lock: exactly one new
+/// series survives and the loser names that winner instead of duplicating it.
+#[tokio::test]
+async fn concurrent_imports_of_the_same_series_do_not_duplicate_it() {
+    let (state, token, csrf, user_id, _guard) = setup_user_with("cvv2-imp-race", 8, None).await;
+    set_key(false);
+    let mut holder = state.pool.get().await.unwrap();
+    let tx = hold_queue_lock(&mut holder, user_id).await;
+    let imports: Vec<Pending> = [9661, 9662]
+        .into_iter()
+        .map(|cv| {
+            spawn_send(
+                &state,
+                call(
+                    "POST",
+                    "/api/v2/comicvine/issues:import",
+                    &token,
+                    &csrf,
+                    Some(json!({
+                        "title": "Concurrent X-Men (2000)", "comicvine_issue_id": cv,
+                        "comicvine_volume_id": 9660, "issue_number": "1"
+                    })),
+                ),
+            )
+        })
+        .collect();
+    wait_for_queue_lock_waiters(&tx, user_id, 2, &[&imports[0], &imports[1]]).await;
+    tx.commit().await.unwrap();
+    drop(holder);
+
+    let first = imports[0].await.unwrap();
+    let second = imports[1].await.unwrap();
+    let (created, refused) = match (first.0, second.0) {
+        (StatusCode::CREATED, StatusCode::CONFLICT) => (first.1, second.1),
+        (StatusCode::CONFLICT, StatusCode::CREATED) => (second.1, first.1),
+        statuses => panic!("expected one create and one conflict, got {statuses:?}: {first:?} {second:?}"),
+    };
+    assert_eq!(refused["detail"]["existing_thread_id"], created["thread_id"]);
+    assert_eq!(refused["detail"]["code"], "duplicate_issue_number");
+    let conn = state.pool.get().await.unwrap();
+    let threads: i64 = conn
+        .query_one("SELECT count(*) FROM threads WHERE user_id = $1", &[&user_id])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(threads, 1);
+}
+
 // ---------------------------------------------------------------------------
 // Chunk E: series import and v2 import status.
 // ---------------------------------------------------------------------------
