@@ -267,7 +267,49 @@ test.describe('CBL replacement review', () => {
     await page.getByRole('button', { name: 'Save custom CBL' }).click()
     await expect(builder.getByRole('status')).toContainText('Custom CBL saved.')
 
-    const entries: PreviewEntry[] = [
+    // Get the list ID that was just created and is now selected in the dropdown
+    const selectedListId = Number(await page.getByLabel('Custom CBL', { exact: true }).inputValue())
+    expect(selectedListId).toBeGreaterThan(0)
+
+    const beforeEntries: PreviewEntry[] = [
+      {
+        cbl_position: 0,
+        cbl_entry_id: 1,
+        series_name: firstTitle,
+        issue_number: '1',
+        series_group_id: `first-${suffix}`,
+        adoption_class: 'existing',
+        adoption_decision: 'included_existing',
+        adopted: true,
+        resolved_issue_id: firstIssueId,
+        resolution_status: 'resolved_exact',
+      },
+      {
+        cbl_position: 1,
+        cbl_entry_id: 2,
+        series_name: removedTitle,
+        issue_number: '1',
+        series_group_id: `removed-${suffix}`,
+        adoption_class: 'existing',
+        adoption_decision: 'included_existing',
+        adopted: true,
+        resolved_issue_id: removedIssueId,
+        resolution_status: 'resolved_exact',
+      },
+      {
+        cbl_position: 2,
+        cbl_entry_id: 3,
+        series_name: manualTitle,
+        issue_number: '1',
+        series_group_id: `manual-${suffix}`,
+        adoption_class: 'manual',
+        adoption_decision: 'included_manual',
+        adopted: true,
+        resolved_issue_id: manualIssueId,
+        resolution_status: 'resolved_exact',
+      },
+    ]
+    const afterEntries: PreviewEntry[] = [
       {
         cbl_position: 0,
         cbl_entry_id: 1,
@@ -293,6 +335,7 @@ test.describe('CBL replacement review', () => {
         resolution_status: 'resolved_exact',
       },
     ]
+
     await page.route('**/api/v2/cblSources*', (route) =>
       route.fulfill({
         json: catalogPage([
@@ -308,33 +351,17 @@ test.describe('CBL replacement review', () => {
         ]),
       }),
     )
-    await page.route('**/api/v1/issue-identity/cbl/9001/adoption-preview', (route) =>
+    // Mock the v2 replacement preview endpoint
+    await page.route('**/api/v2/reading-lists/*/replacements:preview', (route) =>
       route.fulfill({
-        json: {
-          source: {
-            source_list_id: 9001,
-            source_repository: 'shared/cbls',
-            source_path: `review-${suffix}.cbl`,
-            content_hash: 'review-hash',
-            revision_sha: 'review-revision',
-          },
-          total_positions: entries.length,
-          entries,
-          summary: {
-            reused_existing_count: 2,
-            missing_would_create_count: 0,
-            excluded_count: 0,
-            unresolved_count: 0,
-            awaiting_opt_in_count: 0,
-            final_adopted_count: 2,
-            final_adopted_order: [0, 1],
-            reused_existing_positions: [0, 1],
-            missing_would_create_positions: [],
-            excluded_positions: [],
-            unresolved_positions: [],
-            awaiting_opt_in_positions: [],
-          },
-        },
+        json: v2PreviewResponse(
+          selectedListId,
+          `Replace Review List ${suffix}`,
+          9001,
+          beforeEntries,
+          afterEntries,
+          [manualIssueId],
+        ),
       }),
     )
 
@@ -425,22 +452,45 @@ test.describe('CBL replacement review', () => {
         ]),
       }),
     )
-    await page.route('**/api/v1/issue-identity/cbl/9101/adoption-preview', (route) =>
+    // Mock the v2 replacement preview endpoint for the selected list (firstListId)
+    const beforeEntriesSameName: PreviewEntry[] = [
+      {
+        cbl_position: 0,
+        cbl_entry_id: 1,
+        series_name: firstTitle,
+        issue_number: '1',
+        series_group_id: `same-name-first-${suffix}`,
+        adoption_class: 'existing',
+        adoption_decision: 'included_existing',
+        adopted: true,
+        resolved_issue_id: firstIssueId,
+        resolution_status: 'resolved_exact',
+      },
+    ]
+    const afterEntriesSameName: PreviewEntry[] = [
+      {
+        cbl_position: 0,
+        cbl_entry_id: 1,
+        series_name: replacementTitle,
+        issue_number: '1',
+        series_group_id: `same-name-replacement-${suffix}`,
+        adoption_class: 'existing',
+        adoption_decision: 'included_existing',
+        adopted: true,
+        resolved_issue_id: replacementIssueId,
+        resolution_status: 'resolved_exact',
+      },
+    ]
+    await page.route('**/api/v2/reading-lists/*/replacements:preview', (route) =>
       route.fulfill({
-        json: previewBody(9101, [
-          {
-            cbl_position: 0,
-            cbl_entry_id: 1,
-            series_name: replacementTitle,
-            issue_number: '1',
-            series_group_id: `same-name-replacement-${suffix}`,
-            adoption_class: 'existing',
-            adoption_decision: 'included_existing',
-            adopted: true,
-            resolved_issue_id: replacementIssueId,
-            resolution_status: 'resolved_exact',
-          },
-        ]),
+        json: v2PreviewResponse(
+          firstListId,
+          sharedName,
+          9101,
+          beforeEntriesSameName,
+          afterEntriesSameName,
+          [],
+        ),
       }),
     )
 
