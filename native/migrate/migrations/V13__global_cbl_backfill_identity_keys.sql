@@ -129,18 +129,46 @@ BEGIN
         user_id,
         list_id;
 
-    -- Reconcile definitions created by V12's pre-identity key scheme. A stale
-    -- definition cascades to its derived entries, source links, adoptions,
-    -- conflicts, and unresolved evidence; all of it is rebuilt below from the
-    -- retained legacy custom_cbl_* rows. Definitions whose key already matches
-    -- the corrected authority set (for example an empty authored list) keep
-    -- their existing row and stable id.
+    -- V12 keyed definitions by reader-local issue ids (and by the bare
+    -- source-list id). Rebuild that key set so definitions created by the
+    -- already-applied V12 backfill can be reconciled precisely: only keys the
+    -- corrected derivation no longer produces are retired. Definitions whose
+    -- legacy list has since been deleted appear in neither set and survive.
+    CREATE TEMP TABLE tmp_v12_definition_keys ON COMMIT DROP AS
+    WITH entry_fingerprints AS (
+        SELECT
+            e.list_id,
+            jsonb_agg(
+                jsonb_build_object(
+                    'position', e."position",
+                    'issue_id', e.issue_id,
+                    'is_checkpoint', e.is_checkpoint,
+                    'checkpoint_target_issue_ids', e.checkpoint_target_issue_ids::jsonb,
+                    'gate', e.gate
+                ) ORDER BY e."position", e.id
+            ) AS entries_json
+        FROM public.custom_cbl_entries e
+        GROUP BY e.list_id
+    )
+    SELECT
+        CASE
+            WHEN sl.cbl_source_list_id IS NOT NULL THEN 'source_list:' || sl.cbl_source_list_id::text
+            ELSE 'authored:' || md5(
+                jsonb_build_object(
+                    'name', l.name,
+                    'description', l.description,
+                    'mode', l.mode,
+                    'entries', COALESCE(ef.entries_json, '[]'::jsonb)
+                )::text
+            )
+        END AS definition_key
+    FROM public.custom_cbl_lists l
+    LEFT JOIN public.custom_cbl_source_links sl ON sl.custom_cbl_list_id = l.id
+    LEFT JOIN entry_fingerprints ef ON ef.list_id = l.id;
+
     DELETE FROM public.global_cbl_definitions d
-    WHERE NOT EXISTS (
-        SELECT 1
-        FROM tmp_cbl_key_authority a
-        WHERE a.definition_key = d.definition_key
-    );
+    WHERE d.definition_key IN (SELECT definition_key FROM tmp_v12_definition_keys)
+      AND d.definition_key NOT IN (SELECT definition_key FROM tmp_cbl_key_authority);
 
     -- Insert definitions (idempotent by definition_key).
     FOR rec IN SELECT * FROM tmp_cbl_key_authority LOOP

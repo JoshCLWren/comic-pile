@@ -19,7 +19,7 @@ async fn setup() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
     (state, guard)
 }
 
-/// Admin connection used only to re-run the idempotent migration SQL.
+/// Admin connection used only to re-run the idempotent backfill SQL.
 /// The DML-only test role deliberately cannot issue schema DDL.
 async fn admin_connection() -> deadpool_postgres::Object {
     let url = test_support::process_admin_url();
@@ -157,9 +157,9 @@ async fn global_cbl_definition_schema_exists_and_backfill_is_idempotent() {
     .await
     .unwrap();
 
-    // Re-run the migration SQL as admin: the canonical fixture already applied
-    // V12, so this exercises the idempotent DDL and backfill a second time.
-    let migration_sql = include_str!("../../migrate/migrations/V12__global_cbl_definitions.sql");
+    // Re-run the backfill SQL as admin: the canonical fixture already applied V13, so
+    // this exercises the idempotent backfill a second time.
+    let migration_sql = include_str!("../../migrate/migrations/V13__global_cbl_backfill_identity_keys.sql");
     admin.batch_execute(migration_sql).await.unwrap();
 
     let def_count: i64 = conn
@@ -435,7 +435,7 @@ async fn backfill_authority_falls_back_deterministically_without_user_1() {
     .await
     .unwrap();
 
-    let migration_sql = include_str!("../../migrate/migrations/V12__global_cbl_definitions.sql");
+    let migration_sql = include_str!("../../migrate/migrations/V13__global_cbl_backfill_identity_keys.sql");
     admin.batch_execute(migration_sql).await.unwrap();
 
     let defs: i64 = conn

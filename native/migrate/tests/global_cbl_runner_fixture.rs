@@ -1,5 +1,5 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-//! Deterministic DB-backed fixture coverage for V12 global CBL backfill,
+//! Deterministic DB-backed fixture coverage for the global CBL backfill migration,
 //! exercised through the refinery migration runner (issue #6289).
 
 use comicpile_migrate::{connect, run};
@@ -107,7 +107,7 @@ async fn global_cbl_migration_fixture_runs_after_refinery_migrations() {
         .unwrap();
     client
         .batch_execute(include_str!(
-            "../migrations/V12__global_cbl_definitions.sql"
+            "../migrations/V13__global_cbl_backfill_identity_keys.sql"
         ))
         .await
         .unwrap();

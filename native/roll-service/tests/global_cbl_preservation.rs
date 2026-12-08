@@ -20,7 +20,7 @@ async fn setup() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
     (state, guard)
 }
 
-/// Admin connection used only to re-run the idempotent migration SQL.
+/// Admin connection used only to re-run the idempotent backfill SQL.
 /// The DML-only test role deliberately cannot issue schema DDL.
 async fn admin_connection() -> deadpool_postgres::Object {
     let url = test_support::process_admin_url();
@@ -68,7 +68,7 @@ async fn deleting_owner_thread_and_list_keeps_shared_definition() {
     .await
     .unwrap();
 
-    let migration_sql = include_str!("../../migrate/migrations/V12__global_cbl_definitions.sql");
+    let migration_sql = include_str!("../../migrate/migrations/V13__global_cbl_backfill_identity_keys.sql");
     admin.batch_execute(migration_sql).await.unwrap();
 
     // Deleting the owner's own thread must not be blocked. The local issue link

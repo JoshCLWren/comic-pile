@@ -1,5 +1,5 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-//! #6289: deterministic DB-backed fixture suite for the V12 shared-definition
+//! #6289: deterministic DB-backed fixture suite for the V13 shared-definition
 //! backfill, retry, and rollback/recovery path.
 
 use comicpile_roll_service::{config::Config, test_support, AppState};
@@ -20,7 +20,7 @@ async fn setup() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
     (state, guard)
 }
 
-/// Admin connection used only to re-run the idempotent migration SQL.
+/// Admin connection used only to re-run the idempotent backfill SQL.
 /// The DML-only test role deliberately cannot issue schema DDL.
 async fn admin_connection() -> deadpool_postgres::Object {
     let url = test_support::process_admin_url();
@@ -44,7 +44,7 @@ async fn run_global_cbl_fixture(
     let conn = state.pool.get().await.unwrap();
     conn.batch_execute(fixture).await?;
     let admin = admin_connection().await;
-    let migration_sql = include_str!("../../migrate/migrations/V12__global_cbl_definitions.sql");
+    let migration_sql = include_str!("../../migrate/migrations/V13__global_cbl_backfill_identity_keys.sql");
     admin.batch_execute(migration_sql).await?;
     Ok(())
 }
@@ -294,7 +294,7 @@ async fn migration_fixture_retries_changed_source_revision_without_changing_stab
     let admin = admin_connection().await;
     admin
         .batch_execute(include_str!(
-            "../../migrate/migrations/V12__global_cbl_definitions.sql"
+            "../../migrate/migrations/V13__global_cbl_backfill_identity_keys.sql"
         ))
         .await
         .unwrap();
@@ -368,7 +368,7 @@ async fn failed_migration_backfill_rolls_back_partial_definitions_and_keeps_sour
         .batch_execute(&format!(
             "BEGIN; ALTER TABLE public.custom_cbl_lists DROP CONSTRAINT ck_custom_cbl_lists_mode; \
              UPDATE public.custom_cbl_lists SET mode='broken' WHERE id=629001; {} COMMIT;",
-            include_str!("../../migrate/migrations/V12__global_cbl_definitions.sql")
+            include_str!("../../migrate/migrations/V13__global_cbl_backfill_identity_keys.sql")
         ))
         .await
         .expect_err("the deliberately invalid source row must reject backfill");
@@ -414,7 +414,7 @@ async fn failed_migration_backfill_rolls_back_partial_definitions_and_keeps_sour
 
     admin
         .batch_execute(include_str!(
-            "../../migrate/migrations/V12__global_cbl_definitions.sql"
+            "../../migrate/migrations/V13__global_cbl_backfill_identity_keys.sql"
         ))
         .await
         .unwrap();
