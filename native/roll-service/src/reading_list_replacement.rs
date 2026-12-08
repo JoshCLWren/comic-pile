@@ -1150,7 +1150,7 @@ pub async fn undo_replacement(
     let entries = entries_from_state(&before)?;
     let ids: Vec<i32> = entries.iter().map(|entry| entry.issue_id).collect();
     let intents = intent_json(&entries, &None);
-    
+
     // Ensure the participation is linked to the shared source-backed definition.
     // This is required for the undo to properly maintain the definition link.
     let list_name = before
@@ -1168,7 +1168,7 @@ pub async fn undo_replacement(
         &content_hash,
     )
     .await?;
-    
+
     write_entries(&tx, list_id, &ids, &intents).await?;
     let before_overlaps = before
         .get("overlap_decisions")

@@ -244,7 +244,7 @@ pub(crate) async fn delete_participation(
     if let Some(adoption) = adoption {
         let adoption_id: i32 = adoption.get(0);
         let definition_id: i32 = adoption.get(1);
-        
+
         // Lock the definition row before counting/retiring to prevent race conditions
         // where concurrent adoptions/deletes could cause issues.
         let def_result = tx
@@ -256,7 +256,7 @@ pub(crate) async fn delete_participation(
             .map_err(db::query_error)?;
         let authority_user_id: i32 = def_result.get(0);
         let _def_id_check: i32 = def_result.get(1);
-        
+
         // Count sibling adoptions inside the same locked context.
         // Using a single query with the locked definition ensures atomicity.
         let other_count: i64 = tx
@@ -311,7 +311,7 @@ pub(crate) async fn delete_participation(
 /// that `canonical_list_id` is recorded as an adoption of it. Used by the
 /// source adoption commit path so the participation list is linked to the
 /// shared definition layer without disturbing existing source/hash checks.
-/// 
+///
 /// When a definition already exists, locks it, verifies/updates revision/hash,
 /// replaces entries, and uses the request's name for the participation.
 /// Fails if the list is already adopted to a different definition.
@@ -336,7 +336,7 @@ pub(crate) async fn ensure_source_definition_and_adopt_tx(
         )
         .await
         .map_err(db::query_error)?;
-    
+
     if let Some(adoption) = existing_adoption {
         let existing_def_id: i32 = adoption.get(0);
         let existing_list_id: i32 = adoption.get(1);
@@ -355,7 +355,7 @@ pub(crate) async fn ensure_source_definition_and_adopt_tx(
             )
             .await
             .map_err(db::query_error)?;
-        
+
         if def_source_check.is_some() {
             // Definition exists and is linked to this source. Update its revision/hash
             // and entries to match the current source state.
@@ -365,7 +365,7 @@ pub(crate) async fn ensure_source_definition_and_adopt_tx(
             )
             .await
             .map_err(db::query_error)?;
-            
+
             // Replace entries with the current adopted issues.
             let positions: Vec<i32> = (0..adopted_issue_ids.len() as i32).collect();
             let issue_ids = adopted_issue_ids.to_vec();
@@ -375,7 +375,7 @@ pub(crate) async fn ensure_source_definition_and_adopt_tx(
             )
             .await
             .map_err(db::query_error)?;
-            
+
             if !issue_ids.is_empty() {
                 tx.execute(
                     r#"INSERT INTO global_cbl_definition_entries
@@ -388,7 +388,7 @@ pub(crate) async fn ensure_source_definition_and_adopt_tx(
                 .await
                 .map_err(db::query_error)?;
             }
-            
+
             // Update the list's name to use the request's name if it was previously empty
             // or source-backed. Use COALESCE to preserve user-set name.
             tx.execute(
@@ -397,7 +397,7 @@ pub(crate) async fn ensure_source_definition_and_adopt_tx(
             )
             .await
             .map_err(db::query_error)?;
-            
+
             return Ok(());
         } else {
             // There's a definition with a different source; fail closed since
@@ -416,7 +416,7 @@ pub(crate) async fn ensure_source_definition_and_adopt_tx(
         )
         .await
         .map_err(db::query_error)?;
-    
+
     let definition_id = if let Some(row) = existing {
         row.get::<_, i32>(0)
     } else {

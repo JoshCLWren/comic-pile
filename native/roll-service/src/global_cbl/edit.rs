@@ -265,7 +265,7 @@ pub(crate) async fn edit_definition(
         }
         participation::rebuild_participation(&tx, adopter_user_id, list_id, &updated_snapshot)
             .await?;
-        
+
         // Apply the caller's personal skipped flags after rebuild, if this is
         // the editor and they provided skipped intents.
         if adopter_user_id == editor.id() {
@@ -284,7 +284,7 @@ pub(crate) async fn edit_definition(
                 }
             }
         }
-        
+
         crate::reading_list::graph_preflight(&tx, AuthenticatedUser::from_id(adopter_user_id))
             .await?;
         propagated += 1;

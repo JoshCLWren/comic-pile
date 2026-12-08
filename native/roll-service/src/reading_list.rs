@@ -513,10 +513,8 @@ pub async fn create_reading_list(
     }
 
     // Extract skipped intents to pass to create_and_adopt for atomic transaction.
-    let skipped_intents: Option<std::collections::BTreeMap<i32, bool>> = request
-        .entry_intents
-        .as_ref()
-        .map(|intents| {
+    let skipped_intents: Option<std::collections::BTreeMap<i32, bool>> =
+        request.entry_intents.as_ref().map(|intents| {
             intents
                 .iter()
                 .filter_map(|(issue_id, intent)| {
@@ -1059,10 +1057,8 @@ pub async fn update_reading_list(
     drop(conn);
 
     // Extract skipped intents for the caller's own participation.
-    let skipped_intents: Option<std::collections::BTreeMap<i32, bool>> = request
-        .entry_intents
-        .as_ref()
-        .map(|intents| {
+    let skipped_intents: Option<std::collections::BTreeMap<i32, bool>> =
+        request.entry_intents.as_ref().map(|intents| {
             intents
                 .iter()
                 .filter_map(|(issue_id, intent)| {
