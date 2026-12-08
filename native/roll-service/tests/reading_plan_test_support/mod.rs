@@ -1,0 +1,164 @@
+//! Shared owner-scoped fixtures and harness helpers for the reading-cycle
+//! regression tests (issue #6425 recovery previews).
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+use comicpile_roll_service::AppState;
+use serde_json::Value;
+
+pub async fn insert_thread(state: &Arc<AppState>, owner: i32, title: &str, queue: i32) -> i32 {
+    let conn = state.pool.get().await.unwrap();
+    conn.query_one(
+        "INSERT INTO threads
+           (title, issues_remaining, queue_position, status, user_id, created_at)
+         VALUES ($1,0,$2,'active',$3,NOW())
+         RETURNING id",
+        &[&title, &queue, &owner],
+    )
+    .await
+    .unwrap()
+    .get(0)
+}
+
+/// Insert a thread with an explicit persisted order and return `label -> id`.
+pub async fn seed_thread(
+    state: &Arc<AppState>,
+    owner: i32,
+    title: &str,
+    queue: i32,
+    labels: &[&str],
+) -> (i32, BTreeMap<String, i32>) {
+    let thread = insert_thread(state, owner, title, queue).await;
+    let conn = state.pool.get().await.unwrap();
+    let mut ids = BTreeMap::new();
+    for (position, label) in labels.iter().enumerate() {
+        let id: i32 = conn
+            .query_one(
+                "INSERT INTO issues (thread_id, issue_number, status, created_at, position)
+                 VALUES ($1,$2,'unread',NOW(),$3) RETURNING id",
+                &[&thread, label, &(position as i32 + 1)],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        ids.insert((*label).to_string(), id);
+    }
+    (thread, ids)
+}
+
+pub async fn seed_list(
+    state: &Arc<AppState>,
+    owner: i32,
+    name: &str,
+    mode: &str,
+    issue_ids: &[i32],
+) -> i32 {
+    let conn = state.pool.get().await.unwrap();
+    let list_id: i32 = conn
+        .query_one(
+            "INSERT INTO custom_cbl_lists (user_id, name, mode, created_at, updated_at)
+             VALUES ($1,$2,$3,NOW(),NOW()) RETURNING id",
+            &[&owner, &name, &mode],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    for (position, issue_id) in issue_ids.iter().enumerate() {
+        conn.execute(
+            "INSERT INTO custom_cbl_entries (list_id, issue_id, position, created_at)
+             VALUES ($1,$2,$3,NOW())",
+            &[&list_id, issue_id, &(position as i32)],
+        )
+        .await
+        .unwrap();
+    }
+    list_id
+}
+
+pub async fn seed_plan(state: &Arc<AppState>, owner: i32, name: &str, source_list_id: i32) -> i32 {
+    let conn = state.pool.get().await.unwrap();
+    let plan_id: i32 = conn
+        .query_one(
+            "INSERT INTO continuity_plans
+               (user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at)
+             VALUES ($1,$2,'strict_sequential','[]'::json,'[]'::json,NOW(),NOW())
+             RETURNING id",
+            &[&owner, &name],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "INSERT INTO reading_plan_sources
+           (plan_id, raw_source_path, custom_cbl_list_id, recorded_at)
+         VALUES ($1,$2,$3,NOW())",
+        &[&plan_id, &format!("fixture://{name}"), &source_list_id],
+    )
+    .await
+    .unwrap();
+    plan_id
+}
+
+pub async fn mark_read_and_rate(
+    state: &Arc<AppState>,
+    owner: i32,
+    issue_id: i32,
+    rating: Option<f64>,
+) -> i32 {
+    let conn = state.pool.get().await.unwrap();
+    conn.execute(
+        "UPDATE issues SET status='read', read_at=NOW() WHERE id=$1",
+        &[&issue_id],
+    )
+    .await
+    .unwrap();
+    let event_id: i32 = conn
+        .query_one(
+            "INSERT INTO events (type, user_id, issue_id, rating, timestamp)
+             VALUES ('rate',$1,$2,$3,NOW()) RETURNING id",
+            &[&owner, &issue_id, &rating],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    event_id
+}
+
+pub async fn position_order(state: &Arc<AppState>, thread: i32) -> Vec<(String, i32)> {
+    let conn = state.pool.get().await.unwrap();
+    conn.query(
+        "SELECT issue_number, id FROM issues WHERE thread_id=$1 ORDER BY position, id",
+        &[&thread],
+    )
+    .await
+    .unwrap()
+    .iter()
+    .map(|row| (row.get(0), row.get(1)))
+    .collect()
+}
+
+pub fn cycle_edges(graph: &Value) -> BTreeSet<(String, String, String, String, String)> {
+    graph["cycles"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|cycle| cycle["edges"].as_array().into_iter().flatten())
+        .map(|edge| {
+            (
+                edge["source"]["series_title"].as_str().unwrap().to_string(),
+                edge["source"]["issue_number"].as_str().unwrap().to_string(),
+                edge["target"]["series_title"].as_str().unwrap().to_string(),
+                edge["target"]["issue_number"].as_str().unwrap().to_string(),
+                edge["kind"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect()
+}
+
+pub fn bprd_list_order(ids: &BTreeMap<String, i32>) -> Vec<i32> {
+    // The canonical Julix relation that matters here: #142 precedes #130.
+    // Additional list entries would add their own adjacent edges; keep the
+    // fixture focused on the historical conflicting edge.
+    ["142", "130"].iter().map(|label| ids[*label]).collect()
+}
