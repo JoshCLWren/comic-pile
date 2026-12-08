@@ -109,7 +109,7 @@ describe('startBootstrapShellLifecycle', () => {
     expect(() => startBootstrapShellLifecycle(root, null).disconnect()).not.toThrow()
   })
 
-  it('hides the footer navigation while resuming or logging in (issue #1245)', async () => {
+  it('removes the loading navigation shell when the app becomes ready (issue #1245)', async () => {
     // SAFETY: the queried node is the element the component rendered under test
     const root = document.getElementById('root') as HTMLElement
     // SAFETY: the queried node is the element the component rendered under test
@@ -118,12 +118,7 @@ describe('startBootstrapShellLifecycle', () => {
       <main>
         <p data-bootstrap-status data-state="loading">Opening your reading desk and checking your session…</p>
       </main>
-      <nav class="bootstrap-shell__nav" aria-label="ComicPile navigation loading">
-        <span aria-hidden="true">🎲</span>
-        <span aria-hidden="true">📚</span>
-        <span aria-hidden="true">📜</span>
-        <span aria-hidden="true">🔀</span>
-      </nav>
+      <nav class="bootstrap-shell__nav" aria-label="ComicPile navigation loading"></nav>
     `
 
     startBootstrapShellLifecycle(root, shell)
