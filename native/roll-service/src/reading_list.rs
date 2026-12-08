@@ -1426,7 +1426,6 @@ pub struct ReadingListCandidatesQueryParams {
 ///
 /// Reports gaps and conflicts in the reader's confirmed Comic Vine identities,
 /// then ranks shared sources by coverage and order agreement.
-#[instrument(skip(state))]
 pub async fn get_reading_list_cbl_candidates(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
