@@ -422,9 +422,13 @@ pub enum LabelMatch {
     None,
 }
 
-pub fn compare_issue_labels(local: &str, provider: &str) -> LabelMatch {
-    let l = normalize_issue_label(local);
-    let p = normalize_issue_label(provider);
+/// Compare two pre-normalized labels. Equivalent to [`compare_issue_labels`]
+/// but reuses labels the caller already normalized, so callers matching one
+/// label against many candidates do not re-parse their inputs.
+pub fn compare_normalized_issue_labels(
+    l: &NormalizedIssueLabel,
+    p: &NormalizedIssueLabel,
+) -> LabelMatch {
     if l.canonical.is_empty() || p.canonical.is_empty() {
         return LabelMatch::None;
     }
