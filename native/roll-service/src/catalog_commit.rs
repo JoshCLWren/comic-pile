@@ -2361,12 +2361,12 @@ mod tests {
             .await
             .expect("seed concurrent commit");
         let rich = vec![serde_json::json!({
-            "issue_id":100, "thread_id":10, "provider":"comicvine",
+            "issue_id":100, "issue_number":"1", "thread_id":10, "provider":"comicvine",
             "external_id":"issue-100", "classification":"safe_exact_match",
             "row_id":"issue:100", "_provider_metadata":{"name":"Rich Issue","issue_number":"1"}
         })];
         let partial = vec![serde_json::json!({
-            "issue_id":100, "thread_id":10, "provider":"comicvine",
+            "issue_id":100, "issue_number":"1", "thread_id":10, "provider":"comicvine",
             "external_id":"issue-100", "classification":"safe_exact_match",
             "row_id":"issue:100", "_provider_metadata":{"name":"Partial Issue"}
         })];
@@ -2404,7 +2404,7 @@ mod tests {
         rich_result.expect("rich commit");
         partial_result.expect("partial concurrent commit");
         let sparse = vec![serde_json::json!({
-            "issue_id":100, "thread_id":10, "provider":"comicvine",
+            "issue_id":100, "issue_number":"1", "thread_id":10, "provider":"comicvine",
             "external_id":"issue-100", "classification":"safe_exact_match", "row_id":"issue:100"
         })];
         persist_commit_series_mapping_handler(
