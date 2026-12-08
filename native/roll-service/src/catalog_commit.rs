@@ -6,6 +6,7 @@
 mod issue_label;
 mod volume_identity;
 
+use crate::comicvine_matching::NormalizedIssueLabel;
 use issue_label::{
     equivalent_label_counts, issue_label_unidentifiable, issue_labels_match,
     matching_label_indices, normalized_issue_label,
@@ -1112,7 +1113,7 @@ fn dedupe_rows_by_issue(issues: &[Value]) -> Vec<Value> {
     rows.into_iter().map(|(_, row)| row).collect()
 }
 
-fn roster_labels(roster: &[Value]) -> Vec<crate::comicvine_matching::NormalizedIssueLabel> {
+fn roster_labels(roster: &[Value]) -> Vec<NormalizedIssueLabel> {
     roster
         .iter()
         .map(|entry| {
@@ -1127,9 +1128,9 @@ fn roster_labels(roster: &[Value]) -> Vec<crate::comicvine_matching::NormalizedI
 }
 
 fn matching_roster<'a>(
-    label: &crate::comicvine_matching::NormalizedIssueLabel,
+    label: &NormalizedIssueLabel,
     roster: &'a [Value],
-    roster_labels: &[crate::comicvine_matching::NormalizedIssueLabel],
+    roster_labels: &[NormalizedIssueLabel],
 ) -> Vec<&'a Value> {
     matching_label_indices(label, roster_labels)
         .into_iter()
