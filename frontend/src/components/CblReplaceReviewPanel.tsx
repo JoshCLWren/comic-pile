@@ -39,7 +39,7 @@ function EntryIdentity({ entry, side }: { entry: ReplaceEntry; side: 'before' | 
       {entry.issueNumber ? (
         <span
           data-testid={`${side}-issue-number-${entry.comicId}`}
-          className="ml-2 font-mono text-[10px] text-[var(--theme-text-dim)]"
+          className="ml-2 tabular-nums text-[10px] text-[var(--theme-text-dim)]"
         >
           #{entry.issueNumber}
         </span>
@@ -47,7 +47,7 @@ function EntryIdentity({ entry, side }: { entry: ReplaceEntry; side: 'before' | 
       {entry.comicvineIssueId ? (
         <span
           data-testid={`${side}-cv-issue-${entry.comicId}`}
-          className="ml-2 font-mono text-[10px] text-[var(--theme-text-dim)]"
+          className="ml-2 tabular-nums text-[10px] text-[var(--theme-text-dim)]"
         >
           CV {entry.comicvineIssueId}
         </span>
@@ -179,7 +179,7 @@ export function CblReplaceReviewPanel({
           <ul className="space-y-1 text-xs" aria-label="Before replacement">
             {before.map((entry) => (
               <li key={entry.comicId} data-testid={`before-${entry.comicId}`}>
-                <span className="font-mono text-[var(--theme-text-dim)]">{entry.comicId}</span>{' '}
+                <span className="tabular-nums text-[var(--theme-text-dim)]">{entry.comicId}</span>{' '}
                 {entry.title}
                 <EntryIdentity entry={entry} side="before" />
               </li>
@@ -222,7 +222,7 @@ export function CblReplaceReviewPanel({
                           className="mt-0.5 h-4 w-4"
                         />
                         <span>
-                          <span className="font-mono text-[var(--theme-text-dim)]">{entry.comicId}</span>{' '}
+                          <span className="tabular-nums text-[var(--theme-text-dim)]">{entry.comicId}</span>{' '}
                           {entry.title}
                           <EntryIdentity entry={entry} side="after" />
                           {entry.position != null ? (
@@ -281,7 +281,7 @@ export function CblReplaceReviewPanel({
                           className="mt-0.5 h-4 w-4"
                         />
                         <span>
-                          <span className="font-mono text-[var(--theme-text-dim)]">{entry.comicId}</span>{' '}
+                          <span className="tabular-nums text-[var(--theme-text-dim)]">{entry.comicId}</span>{' '}
                           {entry.title}
                           <EntryIdentity entry={entry} side="after" />
                           {entry.position != null ? (
