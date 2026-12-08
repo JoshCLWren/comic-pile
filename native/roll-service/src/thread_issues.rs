@@ -894,7 +894,7 @@ pub(crate) async fn insert_issue_in_natural_order(
                         target
                             .get(label.as_str())
                             .filter(|wanted| **wanted != *position)
-                            .map(|wanted| (*id, **wanted))
+                            .map(|wanted| (*id, *wanted))
                     })
                     .collect();
                 (target[number], moved)
