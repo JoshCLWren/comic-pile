@@ -428,7 +428,7 @@ async fn write_entries(
         &[&list_id],
     )
     .await
-    .map_err(|e| e)?;
+    .map_err(db::query_error)?;
     if ids.is_empty() {
         return Ok(());
     }
