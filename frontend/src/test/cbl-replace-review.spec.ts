@@ -879,34 +879,69 @@ test.describe('CBL replacement review', () => {
         ]),
       }),
     )
-    await page.route('**/api/v1/issue-identity/cbl/9401/adoption-preview', (route) =>
+    // Mock the v2 replacement preview endpoint
+    const beforeEntriesOverlap: PreviewEntry[] = [
+      {
+        cbl_position: 0,
+        cbl_entry_id: 1,
+        series_name: firstTitle,
+        issue_number: '1',
+        series_group_id: `overlap-first-${suffix}`,
+        adoption_class: 'existing',
+        adoption_decision: 'included_existing',
+        adopted: true,
+        resolved_issue_id: firstIssueId,
+        resolution_status: 'resolved_exact',
+      },
+      {
+        cbl_position: 1,
+        cbl_entry_id: 2,
+        series_name: secondTitle,
+        issue_number: '1',
+        series_group_id: `overlap-second-${suffix}`,
+        adoption_class: 'existing',
+        adoption_decision: 'included_existing',
+        adopted: true,
+        resolved_issue_id: secondIssueId,
+        resolution_status: 'resolved_exact',
+      },
+    ]
+    const afterEntriesOverlap: PreviewEntry[] = [
+      {
+        cbl_position: 0,
+        cbl_entry_id: 1,
+        series_name: secondTitle,
+        issue_number: '1',
+        series_group_id: `overlap-second-${suffix}`,
+        adoption_class: 'existing',
+        adoption_decision: 'included_existing',
+        adopted: true,
+        resolved_issue_id: secondIssueId,
+        resolution_status: 'resolved_exact',
+      },
+      {
+        cbl_position: 1,
+        cbl_entry_id: 2,
+        series_name: firstTitle,
+        issue_number: '1',
+        series_group_id: `overlap-first-${suffix}`,
+        adoption_class: 'existing',
+        adoption_decision: 'included_existing',
+        adopted: true,
+        resolved_issue_id: firstIssueId,
+        resolution_status: 'resolved_exact',
+      },
+    ]
+    await page.route('**/api/v2/reading-lists/*/replacements:preview', (route) =>
       route.fulfill({
-        json: previewBody(9401, [
-          {
-            cbl_position: 0,
-            cbl_entry_id: 1,
-            series_name: secondTitle,
-            issue_number: '1',
-            series_group_id: `overlap-second-${suffix}`,
-            adoption_class: 'existing',
-            adoption_decision: 'included_existing',
-            adopted: true,
-            resolved_issue_id: secondIssueId,
-            resolution_status: 'resolved_exact',
-          },
-          {
-            cbl_position: 1,
-            cbl_entry_id: 2,
-            series_name: firstTitle,
-            issue_number: '1',
-            series_group_id: `overlap-first-${suffix}`,
-            adoption_class: 'existing',
-            adoption_decision: 'included_existing',
-            adopted: true,
-            resolved_issue_id: firstIssueId,
-            resolution_status: 'resolved_exact',
-          },
-        ]),
+        json: v2PreviewResponse(
+          listId,
+          `Overlap List ${suffix}`,
+          9401,
+          beforeEntriesOverlap,
+          afterEntriesOverlap,
+          [],
+        ),
       }),
     )
 
