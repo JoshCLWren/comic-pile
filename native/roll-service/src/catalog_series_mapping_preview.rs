@@ -652,9 +652,8 @@ mod tests {
             let _guard = test_support::reset_for_test(&state).await;
             let connection = state.pool.get().await.expect("connection");
             seed_half_thread(&connection, &[("1/2", 10100)]).await;
-            let regular: Vec<&str> = (1..=99i32)
-                .map(|n| n.to_string())
-                .collect::<Vec<_>>()
+            let regular_numbers: Vec<String> = (1..=99i32).map(|n| n.to_string()).collect();
+            let regular: Vec<&str> = regular_numbers
                 .iter()
                 .map(|s| s.as_str())
                 .collect();
@@ -738,9 +737,8 @@ mod tests {
             let _guard = test_support::reset_for_test(&state).await;
             let connection = state.pool.get().await.expect("connection");
             seed_half_thread(&connection, &[("1/2", 10100)]).await;
-            let mut roster_numbers: Vec<&str> = (1..=99i32)
-                .map(|n| n.to_string())
-                .collect::<Vec<_>>()
+            let roster_number_strings: Vec<String> = (1..=99i32).map(|n| n.to_string()).collect();
+            let mut roster_numbers: Vec<&str> = roster_number_strings
                 .iter()
                 .map(|s| s.as_str())
                 .collect();
@@ -815,12 +813,12 @@ mod tests {
             let _guard = test_support::reset_for_test(&state).await;
             let connection = state.pool.get().await.expect("connection");
             seed_half_thread(&connection, &[("1/2", 10100)]).await;
-            let mut roster_entries: Vec<Value> = half_roster(&(1..=99i32)
-                .map(|n| n.to_string())
-                .collect::<Vec<_>>()
+            let roster_number_strings: Vec<String> = (1..=99i32).map(|n| n.to_string()).collect();
+            let regular_refs: Vec<&str> = roster_number_strings
                 .iter()
                 .map(|s| s.as_str())
-                .collect::<Vec<&str>>());
+                .collect();
+            let mut roster_entries: Vec<Value> = half_roster(&regular_refs);
             roster_entries.push(serde_json::json!({
                 "issue_id": 20101,
                 "issue_number": "1/2",
