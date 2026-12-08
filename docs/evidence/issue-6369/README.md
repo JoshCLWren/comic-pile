@@ -1,8 +1,13 @@
 # Issue #6369 evidence — Queue and thread detail deslopify
 
+<!-- docs-path-check: historical -->
+
 Before/after captures for the two views changed by this slice, attached to the
-PR as required by the issue method. No source outside the slice was modified;
-this directory only carries the screenshots.
+PR as required by the issue method. No product source outside the slice was
+modified; the only repository file outside the slice is `.gitignore`, whose
+single new whitelist line makes these evidence PNGs commit-able (the repository
+ignores `*.png` by default). This directory carries the screenshots plus this
+README.
 
 ## Views captured
 
@@ -25,11 +30,13 @@ which registers a throwaway user and seeds the same three deterministic
 ten-issue threads used by the rendered UI audit. No owner data, shared account
 or production database was touched.
 
-- **Queue before** — `rendered-ui-audit-a0b8cf552cf9cbab43b3c403a69858014e01d77f`
-  artifact from the `Rendered UI Audit (Chromium)` job on `main` at the merge
-  base (`a0b8cf5`, run `47812322515`). Captured at the same two viewports.
-- **Queue after** — the same `/queue` route against a local build of this
-  branch at the same viewports, same fixture, full page.
+- **Queue before / after** — the `Rendered UI Audit (Chromium)` artifact from
+  `main` at the merge base (`a0b8cf5`, run `47812322515`, artifact
+  `rendered-ui-audit-a0b8cf552cf9cbab43b3c403a69858014e01d77f`) and from this
+  head (run `47841391125`, artifact
+  `rendered-ui-audit-d0cee3e6c4e53eedd0cfe64c57d1d8bb326e9ecd`). Both runs use
+  the same topologies and viewports, so the queue diff compares identical
+  environments; the `/queue` fixture is the deterministic three-thread set.
 - **Thread detail before** — this branch with only
   `frontend/src/pages/ThreadDetailView.tsx` and
   `frontend/src/pages/SeriesDetailHero.tsx` checked out from `main` (`a0b8cf5`).
@@ -48,10 +55,10 @@ Pixel diff of the committed pairs (channel delta > 12 counts as changed):
 
 | Pair | Size | Changed pixels |
 | --- | --- | --- |
-| `queue-desktop` | 1280x900 | 19,572 (1.70%) |
-| `queue-phone` | 390x844 | 13,941 (4.24%) |
-| `thread-detail-desktop` | 1280x900 | 8,266 (0.72%) |
-| `thread-detail-phone` | 390x844 | 15,366 (4.67%) |
+| `queue-desktop` | 1280x900 | 14,904 (1.29%) |
+| `queue-phone` | 390x844 | 12,852 (3.90%) |
+| `thread-detail-desktop` | 1280x900 | 8,132 (0.71%) |
+| `thread-detail-phone` | 390x844 | 23,576 (7.16%) |
 
 The visible changes are the ones listed in the issue audit table: section
 headings, buttons, form labels and helper copy moved off all-caps/tracking
