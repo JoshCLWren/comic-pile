@@ -762,23 +762,23 @@ export default function ThreadDetailView() {
 
         {isMigrated && (
           <div className="surface-panel p-3 md:p-4 space-y-3">
-            <div className="flex justify-between items-center gap-2">
-              <span className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-bold text-[var(--theme-text-primary)]">
                 Issues ({issuesTotal > 0 ? issuesTotal : (thread.total_issues ?? issues.length)})
-              </span>
-              <div className="flex items-center gap-3">
+              </h2>
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={handleToggleBulkSelect}
                   aria-pressed={bulkSelectMode}
-                  className="text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)]"
+                  className="action-quiet min-h-11 rounded-lg px-3 text-xs font-bold sm:min-h-9"
                 >
                   {bulkSelectMode ? 'Done' : 'Select'}
                 </button>
                 <button
                   type="button"
                   onClick={handleToggleIssues}
-                  className="text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)]"
+                  className="action-quiet min-h-11 rounded-lg px-3 text-xs font-bold sm:min-h-9"
                 >
                   {issuesExpanded ? 'Collapse' : 'Expand'}
                 </button>
