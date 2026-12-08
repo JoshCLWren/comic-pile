@@ -268,6 +268,35 @@ async fn punctuation_variant_title_previews_commits_and_keeps_thread_title() {
         .unwrap()
         .get(0);
     assert!(series_link, "the selected series identity is saved");
+    // Every verified roster row persisted its own provider id and cover.
+    let persisted: Vec<(String, Option<String>)> = connection
+        .query(
+            "SELECT e.external_id, e.metadata_json->>'primary_image'
+             FROM issue_external_identity_mappings m
+             JOIN external_identities e ON e.id = m.external_identity_id
+             WHERE m.issue_id = ANY($1) AND m.status = 'confirmed'
+             ORDER BY e.external_id",
+            &[&ctx.issue_ids],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| (row.get(0), row.get(1)))
+        .collect();
+    assert_eq!(persisted.len(), 3, "every verified row is persisted");
+    for (index, (external_id, cover)) in persisted.iter().enumerate() {
+        let number = index + 1;
+        assert_eq!(
+            external_id,
+            &format!("{volume}-issue-{number}"),
+            "provider ids are persisted, not merged"
+        );
+        assert_eq!(
+            cover.as_deref(),
+            Some(format!("https://comicvine.example/{volume}/{number}.jpg").as_str()),
+            "the provider cover is persisted for {external_id}"
+        );
+    }
     let unread: i64 = connection
         .query_one(
             "SELECT count(*) FROM issues WHERE thread_id = $1 AND status = 'unread'",
