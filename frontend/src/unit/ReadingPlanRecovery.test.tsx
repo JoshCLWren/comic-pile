@@ -25,6 +25,7 @@ const preview: PlanRecoveryPreview = {
   plan_updated_at: '2026-11-05 13:39:52+00',
   status: 'orphaned',
   linked_list_id: null,
+  linked_lists: [],
   retained_steps: [
     { issue_id: 1121029, label: 'Superman #1' },
     { issue_id: 1121031, label: 'Superman #3' },

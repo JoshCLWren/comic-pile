@@ -1623,7 +1623,8 @@ async fn ambiguous_plan_recovery_names_all_linked_lists() {
     conn.execute(
         "INSERT INTO reading_plan_sources
            (plan_id,raw_source_path,custom_cbl_list_id,recorded_at)
-         VALUES ($1,'custom-cbl:a',$2,NOW()),($1,'custom-cbl:b',$3,NOW())",
+         VALUES ($1,'custom-cbl:a',$2,NOW()),($1,'custom-cbl:b',$3,NOW()),
+                ($1,'custom-cbl:a-duplicate',$2,NOW())",
         &[&plan, &list_a, &list_b],
     )
     .await
