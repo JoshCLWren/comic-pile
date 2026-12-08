@@ -72,7 +72,7 @@ export function ContinuityThreadSelector({
 
   return (
     <div className="space-y-2">
-      <label className="block text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">
+      <label className="block text-sm font-medium text-[var(--theme-text-muted)]">
         {label}
         <input
           type="search"
@@ -94,7 +94,7 @@ export function ContinuityThreadSelector({
           data-testid="selected-thread-value"
           className="rounded-xl border border-solid border-[var(--theme-border)] bg-[var(--theme-bg-hover)] px-3 py-2"
         >
-          <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">
+          <p className="text-xs font-semibold text-[var(--theme-text-muted)]">
             Selected series
           </p>
           <p
@@ -167,7 +167,7 @@ export function ContinuityIssueSelector({
 }: ContinuityIssueSelectorProps) {
   return (
     <div className="space-y-1">
-      <label className="block text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">
+      <label className="block text-sm font-medium text-[var(--theme-text-muted)]">
         {label}
         <select
           value={value?.id ?? ''}
@@ -247,7 +247,7 @@ export function ContinuityIssueRangeSelector({
 
   return (
     <fieldset className="space-y-2" disabled={disabled}>
-      <legend className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">{label}</legend>
+      <legend className="text-sm font-medium text-[var(--theme-text-muted)]">{label}</legend>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <ContinuityIssueSelector
           label="First issue"

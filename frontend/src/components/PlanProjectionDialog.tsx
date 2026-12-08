@@ -109,7 +109,7 @@ export default function PlanProjectionDialog({
       </p>
 
       <div className="mt-4">
-        <span id="projection-reading-order-label" className="text-xs font-bold uppercase tracking-wider text-[var(--theme-text-muted)]">Reading order</span>
+        <span id="projection-reading-order-label" className="text-sm font-medium text-[var(--theme-text-muted)]">Reading order</span>
         <div
           role="radiogroup"
           aria-labelledby="projection-reading-order-label"

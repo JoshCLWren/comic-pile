@@ -7,7 +7,7 @@ interface Props {
 export default function CustomCBLChangePreview({ preview }: Props) {
   return (
     <div className="rounded-xl border border-[var(--theme-border)] p-3" aria-live="polite">
-      <p className="text-xs font-bold uppercase tracking-wider text-[var(--theme-text-muted)]">Pending change preview</p>
+      <p className="text-sm font-semibold text-[var(--theme-text-muted)]">Pending change preview</p>
       <p className="mt-1 text-xs text-[var(--theme-text-muted)]">
         First unread before save: {preview.oldFirstUnread ?? 'None'}. After save: {preview.newFirstUnread ?? 'None'}.
       </p>

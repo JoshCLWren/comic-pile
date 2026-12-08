@@ -855,7 +855,7 @@ export default function CustomCBLBuilder({
           </form>
 
           {(listsQuery.data?.length ?? 0) > 0 && (
-            <label className="block text-xs font-bold uppercase tracking-widest text-[var(--theme-text-muted)]">
+            <label className="block text-sm font-medium text-[var(--theme-text-muted)]">
               Custom CBL
               <select
                 aria-label="Custom CBL"
@@ -873,8 +873,8 @@ export default function CustomCBLBuilder({
           {selectedId && persisted && (
             <div className="space-y-4 rounded-xl border border-[var(--theme-border)] p-3">
               <div className="grid gap-3 sm:grid-cols-2">
-                <label className="text-xs font-bold uppercase tracking-widest text-[var(--theme-text-muted)]">Name<input value={name} onChange={(event) => setName(event.target.value)} maxLength={200} disabled={disabled || isPending} className="mt-1 min-h-11 w-full rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-sm normal-case tracking-normal text-[var(--theme-text-primary)] disabled:opacity-50" /></label>
-                <label className="text-xs font-bold uppercase tracking-widest text-[var(--theme-text-muted)]">Description<input value={description} onChange={(event) => setDescription(event.target.value)} maxLength={2000} disabled={disabled || isPending} className="mt-1 min-h-11 w-full rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-sm normal-case tracking-normal text-[var(--theme-text-primary)] disabled:opacity-50" /></label>
+                <label className="text-sm font-medium text-[var(--theme-text-muted)]">Name<input value={name} onChange={(event) => setName(event.target.value)} maxLength={200} disabled={disabled || isPending} className="mt-1 min-h-11 w-full rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-sm text-[var(--theme-text-primary)] disabled:opacity-50" /></label>
+                <label className="text-sm font-medium text-[var(--theme-text-muted)]">Description<input value={description} onChange={(event) => setDescription(event.target.value)} maxLength={2000} disabled={disabled || isPending} className="mt-1 min-h-11 w-full rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-sm text-[var(--theme-text-primary)] disabled:opacity-50" /></label>
               </div>
 
               <fieldset disabled={disabled || isPending} className="rounded-xl border border-[var(--theme-border)] p-3">
@@ -1277,7 +1277,7 @@ export default function CustomCBLBuilder({
 
           {warnings.length > 0 && (
             <div className="rounded-xl border border-[var(--theme-warning)]/60 p-3" aria-live="polite">
-              <p className="text-xs font-bold uppercase tracking-wider text-[var(--theme-warning)]">Coverage warnings</p>
+              <p className="text-sm font-semibold text-[var(--theme-warning)]">Coverage warnings</p>
               <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-[var(--theme-text-muted)]" aria-label="Strict list coverage warnings">
                 {warnings.map((warning) => <li key={warning}>{warning}</li>)}
               </ul>

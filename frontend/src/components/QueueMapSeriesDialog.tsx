@@ -440,7 +440,7 @@ export default function QueueMapSeriesDialog({
           >
             <div className="min-w-0">
               {/* Status readout for the bulk run, so a long batch stays navigable. */}
-              <p className="text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
+              <p className="text-xs font-semibold text-[var(--theme-text-muted)]">
                 Series {batchProgress.position} of {batchProgress.total}
               </p>
               <p
@@ -580,7 +580,7 @@ export default function QueueMapSeriesDialog({
               type="button"
               onClick={handleBackToSearch}
               data-testid="queue-map-series-back"
-              className="text-xs font-bold uppercase tracking-wider text-[var(--theme-text-muted)] underline underline-offset-2 hover:text-[var(--theme-text-primary)] transition-colors"
+              className="text-sm font-semibold text-[var(--theme-text-muted)] underline underline-offset-2 transition-colors hover:text-[var(--theme-text-primary)]"
             >
               Choose a different volume
             </button>
