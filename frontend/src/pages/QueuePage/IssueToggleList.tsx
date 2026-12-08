@@ -27,6 +27,7 @@ import { IssuePreviewErrorModal } from './IssuePreviewErrorModal'
 import { IssueStructurePreviewModal } from './IssueStructurePreviewModal'
 import { useIssueStructurePreview } from './useIssueStructurePreview'
 import type { StructuralEdit } from './useIssueStructurePreview'
+import { IssueReadStatusIndicator, IssueDependencyIndicator } from './IssueStatusIndicators'
 import type { IssueToggleListApi, IssueToggleListDependenciesApi, IssueToggleListHandle } from './IssueToggleList.api'
 export type { IssueToggleListApi, IssueToggleListDependenciesApi, IssueToggleListHandle } from './IssueToggleList.api'
 import CompactIssueCardTrigger from '../../components/CompactIssueCardTrigger'
@@ -987,9 +988,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                 <span className="text-xs font-bold text-[var(--theme-text-primary)]">
                   #{issue.issue_number}
                 </span>
-                <span className="text-[10px] text-[var(--theme-text-muted)]">
-                  {issue.status === 'read' ? '✅ Read' : '🟢 Unread'}
-                </span>
+                <IssueReadStatusIndicator status={issue.status} showLabel />
                 <CompactIssueCardTrigger
                   issueId={issue.id}
                   card={cardsByIssue.get(issue.id)}
@@ -1077,7 +1076,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                    aria-label={`Toggle issue #${issue.issue_number}`}
                    data-testid={`issue-toggle-${issue.id}`}
                  >
-                   #{issue.issue_number} {issue.status === 'read' ? '✅' : '🟢'}
+                   #{issue.issue_number} <IssueReadStatusIndicator status={issue.status} showLabel={false} />
                  </button>
                  <CompactIssueCardTrigger
                    issueId={issue.id}
@@ -1088,22 +1087,11 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                    onMutated={onDirectIssueMutated}
                  />
               {hasDeps && tooltipContent && (
-                <>
-                  <Tooltip content={tooltipContent}>
-                    <button
-                      type="button"
-                      className="dependency-indicator min-h-[36px] md:min-h-[44px] min-w-[28px] md:min-w-[44px] px-1 text-[10px] opacity-70 hover:opacity-100 cursor-help"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        setSelectedDepsIssue(issue)
-                      }}
-                      title="Has dependencies (click for details)"
-                      aria-label={`View dependencies for issue #${issue.issue_number}`}
-                    >
-                      🔗
-                    </button>
-                  </Tooltip>
-                </>
+                <IssueDependencyIndicator
+                  issueNumber={issue.issue_number}
+                  tooltipContent={tooltipContent}
+                  onOpen={() => setSelectedDepsIssue(issue)}
+                />
               )}
                <div className="hidden md:flex border-l border-[var(--theme-border)]">
                  <button
