@@ -515,6 +515,13 @@ pub fn compare_normalized_issue_labels(
     }
 }
 
+/// Compare two raw labels with the shared matcher. Prefer
+/// [`compare_normalized_issue_labels`] when one side is matched against many
+/// candidates.
+pub fn compare_issue_labels(local: &str, provider: &str) -> LabelMatch {
+    compare_normalized_issue_labels(&normalize_issue_label(local), &normalize_issue_label(provider))
+}
+
 fn normalize_decimal(value: &str) -> String {
     if let Some((a, b)) = value.split_once('.') {
         let a_trim = a.trim_start_matches('0');
