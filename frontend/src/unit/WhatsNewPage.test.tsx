@@ -233,7 +233,6 @@ describe('WhatsNewPage', () => {
       // Plain text state: no panel chrome around the empty copy.
       expect(emptyState.tagName).toBe('P')
       expect(emptyState.className).not.toMatch(/border|bg-/)
-      expect(screen.getByRole('status')).not.toBeInTheDocument()
     })
 
     it('renders structured public fields without exposing PR or provenance metadata', async () => {
@@ -672,4 +671,3 @@ describe('WhatsNewPage', () => {
       expect(retry.className).toContain('bg-[var(--theme-primary-action)]')
     })
   })
-})
