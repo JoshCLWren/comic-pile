@@ -1388,8 +1388,8 @@ async fn ambiguous_plan_recovery_names_all_linked_lists() {
     conn.execute(
         "INSERT INTO reading_plan_sources
            (plan_id,raw_source_path,custom_cbl_list_id,recorded_at)
-         VALUES ($1,'custom-cbl:a',$2,NOW()),($1,'custom-cbl:b',$3,NOW())",
-        &[&plan, &list_a, &list_b],
+         VALUES ($1,'custom-cbl:a',$2,NOW()),($1,'custom-cbl:b',$3,NOW()),($1,'custom-cbl:c',$4,NOW())",
+        &[&plan, &list_a, &list_b, &foreign_list],
     )
     .await
     .unwrap();
@@ -1416,6 +1416,13 @@ async fn ambiguous_plan_recovery_names_all_linked_lists() {
     assert!(names.contains(&"Beta List"));
     for item in linked_lists {
         assert!(item["list_updated_at"].is_string());
+    }
+    let candidates = preview["candidates"].as_array().unwrap();
+    for candidate in candidates {
+        let list_id = candidate["list_id"].as_i64().unwrap() as i32;
+        let linked = candidate["is_linked"].as_bool().unwrap();
+        let expected_linked = list_id == list_a || list_id == list_b;
+        assert_eq!(linked, expected_linked, "{candidate}");
     }
 }
 
@@ -1460,7 +1467,17 @@ async fn singly_linked_plan_recovery_keeps_single_linked_list() {
     assert_eq!(linked_lists.len(), 1);
     assert_eq!(linked_lists[0]["list_id"], json!(list_a));
     assert_eq!(linked_lists[0]["name"], "Sole List");
+    let linked_candidate = preview["candidates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|candidate| candidate["list_id"] == json!(list_a))
+        .expect("linked candidate");
+    assert_eq!(linked_candidate["is_linked"], json!(true));
 }
+
+#[tokio::test]
+async fn singly_linked_plan_recovery_deduplicates_provenance_rows() {
 
 #[tokio::test]
 async fn orphaned_plan_recovery_keeps_empty_linked_lists() {
