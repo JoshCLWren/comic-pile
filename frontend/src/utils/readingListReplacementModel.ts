@@ -120,6 +120,12 @@ export function buildReplacementModelFromV2(
     return undefined
   }
 
+  // Derive a series group ID from the series name for grouping in the UI.
+  // The v2 preview doesn't include series_group_id, so we create a simple one.
+  const deriveSeriesGroupId = (seriesName: string): string => {
+    return seriesName.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+  }
+
   const before: ReplaceEntry[] = preview.before.map((entry) => ({
     comicId: entry.issue_id,
     title: `${entry.series_name} #${entry.issue_number}`,
@@ -129,7 +135,7 @@ export function buildReplacementModelFromV2(
     skipped: entry.skipped,
     position: entry.position,
     issueNumber: entry.issue_number,
-    series_group_id: undefined,
+    series_group_id: deriveSeriesGroupId(entry.series_name),
     series_name: entry.series_name,
     volume_year: null,
     defaultIncluded: true,
@@ -147,7 +153,7 @@ export function buildReplacementModelFromV2(
     skipped: entry.skipped,
     position: entry.position,
     issueNumber: entry.issue_number,
-    series_group_id: undefined,
+    series_group_id: entry.manual ? undefined : deriveSeriesGroupId(entry.series_name),
     series_name: entry.series_name,
     volume_year: null,
     defaultIncluded: !entry.manual,
