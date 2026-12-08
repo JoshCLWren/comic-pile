@@ -138,7 +138,7 @@ test('#4657 an ordering cycle is caught before commit and repaired only on expli
     status: 'cycle',
     cycles: [
       {
-        message: `${seriesTitle} #3 waits for ${companionTitle} #1, which waits back.`,
+        message: `${seriesTitle} #3 starts a loop through 1 ordering steps.`,
         edges: [
           {
             kind: 'strict_order',
@@ -187,7 +187,7 @@ test('#4657 an ordering cycle is caught before commit and repaired only on expli
   await expect(problem).toContainText('Reading order needs repair')
   await expect(problem).toContainText('Ordering cycle')
   await expect(problem).toContainText(
-    `${seriesTitle} #3 waits for ${companionTitle} #1, which waits back.`,
+    `${seriesTitle} #3 starts a loop through 1 ordering steps.`,
   )
   const repair = problem.getByRole('button', { name: new RegExp(`Remove the ${SYNTHETIC_LIST_NAME} order rule`) })
   await expect(repair).toBeVisible()
@@ -225,7 +225,7 @@ test('#4657 an ordering cycle is caught before commit and repaired only on expli
     status: 'cycle',
     cycles: [
       {
-        message: `${seriesTitle} #3 waits for ${companionTitle} #1, which waits back.`,
+        message: `${seriesTitle} #3 starts a loop through 1 ordering steps.`,
         edges: [
           {
             kind: 'strict_order',
@@ -277,10 +277,12 @@ test('#4657 an ordering cycle is caught before commit and repaired only on expli
 test('#4657 an authored-order numbering conflict is resolved only by a reviewed choice', async ({ authenticatedPage: page }) => {
   const suffix = `${Date.now()}`
   const listName = `${SYNTHETIC_LIST_NAME} ${suffix}`
+  // Create a thread with only 2 issues (105 and 109) to avoid implicit ordering
+  // conflicts with intermediate issues that would create a cycle.
   const thread = await createThread(page, {
     title: `${SYNTHETIC_SERIES} ${suffix}`,
-    issues_remaining: 3,
-    issue_range: '105-109',
+    issues_remaining: 2,
+    issue_range: '105,109',
   })
   const headers = await authHeaders(page)
   const issuesResponse = await page.request.get(`/api/v2/threads/${thread.id}/issues`, { headers })
@@ -288,7 +290,7 @@ test('#4657 an authored-order numbering conflict is resolved only by a reviewed 
   const issues = (await issuesResponse.json()).issues as Array<{ id: number; issue_number: string }>
   const later = issues.find((issue) => issue.issue_number === '109')
   const earlier = issues.find((issue) => issue.issue_number === '105')
-  if (!later || !earlier) throw new Error('Synthetic 105-109 fixture issues were not created')
+  if (!later || !earlier) throw new Error('Synthetic 105,109 fixture issues were not created')
   const created = await page.request.post('/api/v2/reading-lists', {
     headers,
     data: {
