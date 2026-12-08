@@ -3,6 +3,7 @@
 //! Preview token verification and plan/state-digest revalidation must remain
 //! compatible with the Python preview implementation until #4842 migrates preview.
 
+pub(crate) mod approval_validation;
 mod issue_label;
 mod volume_identity;
 
@@ -43,6 +44,7 @@ const ERROR_PREVIEW_EXPIRED: &str = "preview_expired";
 const ERROR_CONFIRMED_MAPPING_CONFLICT: &str = "confirmed_mapping_conflict";
 const ERROR_IDEMPOTENCY_CONFLICT: &str = "idempotency_conflict";
 const ERROR_INVALID_APPROVED_ROW: &str = "invalid_approved_row";
+const ERROR_NO_APPLICABLE_ROWS: &str = "no_applicable_rows";
 const USER_SERIES_CONFIRMATION_EVIDENCE_SOURCE: &str = "user_series_confirmation";
 const SCOPE_MODE_CONFIRMED_ORIGIN: &str = "confirmed_origin";
 
@@ -62,6 +64,16 @@ pub struct CommitSeriesMapping {
     pub evidence_source: String,
 }
 
+/// A selected row that could not be applied, with a safe row-level reason.
+#[derive(Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RefusedRow {
+    pub row_id: String,
+    pub issue_id: Option<i32>,
+    pub thread_id: Option<i32>,
+    pub reason_code: String,
+    pub correlation_id: String,
+}
+
 #[derive(Serialize, Deserialize, utoipa::ToSchema)]
 pub struct CommitResponse {
     pub idempotency_key: String,
@@ -70,6 +82,10 @@ pub struct CommitResponse {
     pub needs_review_issue_ids: Vec<i32>,
     pub hydration_queued_issue_ids: Vec<i32>,
     pub series_mapping: CommitSeriesMapping,
+    /// Refused approved rows are reported instead of silently remapped. Old
+    /// receipts predate this field and deserialize it as an empty list.
+    #[serde(default)]
+    pub refused_rows: Vec<RefusedRow>,
 }
 
 fn conflict(code: &str) -> ApiError {
