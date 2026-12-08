@@ -2059,9 +2059,9 @@ pub async fn import_issue(
             .map_err(db::query_error)?;
         let issue_id: i32 = issue_row.get(0);
         // Hydration for the exact imported issue runs after the commit below.
-        let (external_identity_id, _expected) =
+        let (external_identity_id, expected) =
             link_with_source(&tx, issue_id, request.comicvine_issue_id, "user_confirmed").await?;
-        (thread_id, issue_id, external_identity_id)
+        (thread_id, issue_id, external_identity_id, expected)
     };
     let mut response = ImportIssueResponse {
         thread_id,
