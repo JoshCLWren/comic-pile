@@ -2302,6 +2302,40 @@ fn normalize_title_number(value: &str) -> String {
         .to_lowercase()
 }
 
+/// Series titles may omit the volume year while owned threads keep it
+/// (`Nova` on a CBL source entry vs `Nova (2007)` on an owned thread). Strip a
+/// trailing four-digit parenthesized year before comparing series titles so
+/// both sides normalize identically. Titles without a year suffix, or whose
+/// parentheses do not hold a four-digit year, keep their normalized value.
+fn normalize_series_title(value: &str) -> String {
+    let normalized = value
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase();
+    let trimmed = normalized.trim_end();
+    match strip_trailing_year(trimmed) {
+        Some(stripped) => stripped,
+        None => normalized,
+    }
+}
+
+/// Strip a trailing `<digits>` parenthesized year such as `(2007)` from an
+/// already whitespace-collapsed, lowercased series title. Returns `None` when
+/// the value does not end with such a year, leaving the title untouched.
+fn strip_trailing_year(value: &str) -> Option<String> {
+    let open = value.rfind('(')?;
+    let close = value.rfind(')')?;
+    if close != value.len() - 1 {
+        return None;
+    }
+    let year = &value[open + 1..close];
+    if year.len() != 4 || !year.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    Some(value[..open].trim_end().to_string())
+}
+
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct CommitSeriesDecision {
     pub series_name: String,
@@ -3557,7 +3591,7 @@ fn title_number_fallback_batched(
     Option<String>,
     Option<String>,
 ) {
-    let want_series = normalize_title_number(series_name);
+    let want_series = normalize_series_title(series_name);
     let want_issue = normalize_title_number(issue_number);
     if want_series.is_empty() || want_issue.is_empty() {
         return no_owned_issue_resolution();
@@ -3807,7 +3841,7 @@ async fn reconcile_entries_impl<E: DbExec>(
         }
         let series_name: String = row.get(2);
         let issue_number: String = row.get(3);
-        let want_series = normalize_title_number(&series_name);
+        let want_series = normalize_series_title(&series_name);
         let want_issue = normalize_title_number(&issue_number);
         let matches: Vec<(i32, Option<String>, Option<String>, i32)> = if want_series.is_empty()
             || want_issue.is_empty()
@@ -4032,7 +4066,7 @@ async fn load_owned_issue_fallback_index<E: DbExec>(
             status: row.get(1),
             read_at: row.get(2),
             thread_id: row.get(3),
-            series_norm: normalize_title_number(&ttitle),
+            series_norm: normalize_series_title(&ttitle),
             issue_norm: normalize_title_number(&inum),
         });
     }
