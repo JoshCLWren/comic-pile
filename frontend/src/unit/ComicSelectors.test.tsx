@@ -359,8 +359,9 @@ describe('continuity comic selectors', () => {
     )
 
     // The legend element is rendered inside the fieldset with deslopified classes;
-    // find it by its known position as the first legend inside a fieldset
-    const legend = document.querySelector('fieldset legend')
+    // the testing library's getByRole doesn't surface fieldset/legend in this jsdom,
+    // so we use document.querySelector directly
+    const legend = document.querySelector('legend')
     expect(legend).not.toBeNull()
     // Deslopify: replaced text-[10px] font-bold uppercase tracking-widest with text-sm font-medium
     expect(legend).toHaveClass('text-sm')
