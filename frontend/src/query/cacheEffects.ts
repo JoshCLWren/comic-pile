@@ -995,7 +995,13 @@ export function setReplacementUndoSnapshot(client: QueryClient, listId: number, 
   if (snapshot === null) {
     // Keep the explicit clear from being immediately overwritten by a stale
     // refetch; refetchOnMount:'always' still revalidates on the next mount.
-    client.getQueryCache().find({ queryKey: key, exact: true })?.setState({ dataUpdatedAt: Date.now() + 60_000 })
+    const query = client.getQueryCache().find({ queryKey: key, exact: true })
+    query?.setState({
+      data: null,
+      dataUpdatedAt: Date.now() + 60_000,
+      status: 'success',
+      fetchStatus: 'idle',
+    })
   }
 }
 
