@@ -16,6 +16,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "testdriverai": "^7.11.58-test",
+    "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   },
   "scripts": {
