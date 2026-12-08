@@ -302,11 +302,11 @@ async fn two_readers_discover_and_adopt_the_same_definition() {
     .await;
     assert_eq!(status, StatusCode::OK);
     let detail: Value = detail;
-    assert_eq!(detail["my_adoption"].is_null(), false);
+    assert!(!detail["my_adoption"].is_null());
     assert_eq!(detail["entries"].as_array().unwrap().len(), 2);
     // One entry resolved to issue 1000, one unresolved.
-    assert_eq!(detail["entries"][0]["resolved"].as_bool().unwrap(), true);
-    assert_eq!(detail["entries"][1]["resolved"].as_bool().unwrap(), false);
+    assert!(detail["entries"][0]["resolved"].as_bool().unwrap());
+    assert!(!detail["entries"][1]["resolved"].as_bool().unwrap());
     let _ = source_def;
 }
 
@@ -350,7 +350,7 @@ async fn removing_one_adoption_leaves_definition_and_other_reader_unchanged() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(removed["removed"].as_bool().unwrap(), true);
+    assert!(removed["removed"].as_bool().unwrap());
 
     // The definition and user 2's adoption are unchanged.
     let (status, detail) = send(
@@ -362,7 +362,7 @@ async fn removing_one_adoption_leaves_definition_and_other_reader_unchanged() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(detail["my_adoption"].is_null(), false);
+    assert!(!detail["my_adoption"].is_null());
 
     let adoption_count: i64 = conn
         .query_one(
@@ -475,6 +475,6 @@ async fn definition_edit_requires_authorship_and_fresh_revision() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(detail["my_adoption"].is_null(), false);
+    assert!(!detail["my_adoption"].is_null());
     assert_eq!(detail["name"].as_str().unwrap(), "Renamed X Event");
 }
