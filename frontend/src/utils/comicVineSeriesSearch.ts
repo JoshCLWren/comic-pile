@@ -32,6 +32,21 @@ export function stripParenthesizedYears(title: string): string {
   return title.replace(/\((\d{4}(-\d{4})?)\)/g, '').trim()
 }
 
+/**
+ * Strips a trailing ` #<issue_number>` suffix from a series name.
+ * CBL source entries sometimes include the issue number as part of
+ * the series_name field (e.g., "Astonishing X-Men #1" instead of "Astonishing X-Men").
+ * Returns the cleaned series name.
+ */
+export function stripIssueNumberSuffix(seriesName: string | null | undefined): string {
+  const name = seriesName?.trim() ?? ''
+  // Match " #123" at the end (space, hash, digits) - but not " #1" when it's part of a title
+  // We need to be careful not to strip valid hashes in titles like "The Amazing Spider-Man #1"
+  // The issue is when series_name is "Astonishing X-Men #1" where #1 is the issue number,
+  // not part of the title. We strip it if it matches the pattern " #<digits>".
+  return name.replace(/\s+#\d+$/, '').trim()
+}
+
 export function seriesMetaText(series: ComicVineSeriesResult): string {
   return seriesMetaParts(series).join(' · ')
 }

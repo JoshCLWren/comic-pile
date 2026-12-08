@@ -14,6 +14,7 @@ import CompactIssueCardTrigger from './CompactIssueCardTrigger'
 import { indexIssueCards, useIssueCards } from '../hooks/useIssueCards'
 import { displayCblRepository, displayCblSourcePath, displayCblSourceTitle } from '../utils/cblSourceDisplay'
 import { isObject, isString, type JsonRecord } from '../utils/runtimeChecks'
+import { stripIssueNumberSuffix } from '../utils/comicVineSeriesSearch'
 
 /** One bounded page of source occurrences. */
 const PAGE_SIZE = 200
@@ -276,7 +277,7 @@ export function CblSourceDetailPanel({
                 <ComicIssueMappingAction
                   issueId={null}
                   isOwned={false}
-                  threadTitle={entry.series_name}
+                  threadTitle={stripIssueNumberSuffix(entry.series_name)}
                   issueNumber={entry.issue_number}
                   onAddToLibrary={() => setAddTarget(entry)}
                 />
@@ -302,7 +303,7 @@ export function CblSourceDetailPanel({
       {addTarget != null && (
         <AddToComicPileDialog
           isOpen
-          seriesName={addTarget.series_name}
+          seriesName={stripIssueNumberSuffix(addTarget.series_name)}
           issueNumber={addTarget.issue_number}
           comicvineIssueId={addTarget.comicvine_issue_id ?? ''}
           comicvineVolumeId={addTarget.comicvine_volume_id}
