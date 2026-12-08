@@ -66,8 +66,8 @@ function renderElement(client: QueryClient, element: ReactElement) {
 }
 function renderBuilder(onApplied = vi.fn()) {
   const client = makeQueryClient()
-  renderElement(client, <CustomCBLBuilder planId={18} onApplied={onApplied} />)
-  return { client, onApplied }
+  const view = renderElement(client, <CustomCBLBuilder planId={18} onApplied={onApplied} />)
+  return { client, onApplied, unmount: view.unmount }
 }
 import {
   commitResult,
@@ -125,6 +125,7 @@ describe('CustomCBLBuilder replacement flows', () => {
   const fetchCards = vi.spyOn(issueCardsApi, 'fetchCards')
   beforeEach(() => {
     vi.resetAllMocks()
+    sessionStorage.clear()
     fetchCards.mockResolvedValue([])
     mocks.replacementPreview.mockResolvedValue(serverReplacementPreview)
     mocks.replacementCommit.mockResolvedValue(commitResult)
@@ -466,6 +467,47 @@ describe('CustomCBLBuilder replacement flows', () => {
     expect(mocks.replacementUndo).not.toHaveBeenCalled()
     expect(mocks.update).toHaveBeenCalledTimes(1)
   })
+  it('restores replacement Undo after reload when the server snapshot token is still valid', async () => {
+    const user = userEvent.setup()
+    cblMocks.discover.mockResolvedValue([globalSource])
+    cblMocks.preview.mockResolvedValue(
+      previewResponse([
+        {
+          cbl_position: 0,
+          cbl_entry_id: 1,
+          series_name: 'Starman',
+          issue_number: '55',
+          series_group_id: 'starman',
+          adoption_class: 'existing',
+          adoption_decision: 'included_existing',
+          adopted: true,
+          resolved_issue_id: 26360,
+          resolution_status: 'resolved_exact',
+        },
+      ]),
+    )
+    mocks.get.mockResolvedValue({ ...existingList, updated_at: commitResult.updated_at })
+
+    const first = renderBuilder()
+    await user.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
+    await user.selectOptions(await screen.findByLabelText('Custom CBL'), '9')
+    expect(await screen.findByText('Starman #55')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Replace using CBL' }))
+    await user.type(screen.getByLabelText('Search global CBL sources'), 'Starman')
+    await user.click(screen.getByRole('button', { name: 'Find CBLs' }))
+    await user.click(await screen.findByRole('button', { name: /Global Starman CBL/ }))
+    await user.click(await screen.findByTestId('confirm-replace'))
+    expect(await screen.findByRole('button', { name: 'Undo last save' })).toBeInTheDocument()
+
+    first.unmount()
+
+    // Simulate reload/navigation back: fresh QueryClient, no in-memory cache.
+    renderBuilder()
+    await user.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
+    await user.selectOptions(await screen.findByLabelText('Custom CBL'), '9')
+    expect(await screen.findByRole('button', { name: 'Undo last save' })).toBeInTheDocument()
+  })
+
   it('refuses a stale Undo snapshot without writing the old membership', async () => {
     const user = userEvent.setup()
     cblMocks.discover.mockResolvedValue([globalSource])
