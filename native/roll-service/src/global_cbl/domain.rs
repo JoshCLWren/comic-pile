@@ -5,15 +5,13 @@
 //! helpers in `crate::db`.
 
 use crate::{
-    auth::AuthenticatedUser, db, option_inputs, ApiError, AppState,
+    auth::AuthenticatedUser, db, ApiError, AppState,
 };
 use axum::{
     extract::{Path, State},
     http::StatusCode,
     Json,
 };
-use serde_json::json;
-use std::collections::BTreeSet;
 use std::sync::Arc;
 use tokio_postgres::Transaction;
 
@@ -132,8 +130,8 @@ pub async fn adopt_global_cbl_definition(
         .map_err(db::query_error)?;
 
     // The definition must exist.
-    let definition = get_definition_row(&tx, definition_id).await?;
-    let (authority_user_id, definition_name, definition_mode) = definition;
+    let (_authority_user_id, definition_name, definition_mode) =
+        get_definition_row(&tx, definition_id).await?;
 
     // Idempotent: a reader may adopt a definition once.
     let existing = adoption_for_user(&tx, definition_id, user.id()).await?;
@@ -258,8 +256,8 @@ pub async fn edit_global_cbl_definition(
         .await
         .map_err(db::query_error)?;
 
-    let row = get_definition_row(&tx, definition_id).await?;
-    let (authority_user_id, _name, _mode) = row;
+    let (authority_user_id, current_name, current_mode) =
+        get_definition_row(&tx, definition_id).await?;
     if authority_user_id != user.id() {
         tx.rollback().await.map_err(db::query_error)?;
         return Err(ApiError::Forbidden(
@@ -275,10 +273,7 @@ pub async fn edit_global_cbl_definition(
         .await
         .map_err(db::query_error)?
         .get(0);
-    let expected = request
-        .expected_revision
-        .as_deref()
-        .unwrap_or("");
+    let expected = request.expected_revision.as_deref().unwrap_or("");
     if expected.is_empty() || expected != current_revision {
         tx.rollback().await.map_err(db::query_error)?;
         return Err(ApiError::Conflict("Stale expected revision".to_string()));
@@ -289,14 +284,14 @@ pub async fn edit_global_cbl_definition(
         .as_deref()
         .map(validate_name)
         .transpose()?
-        .unwrap_or_else(|| _name.clone());
+        .unwrap_or_else(|| current_name.clone());
     let description = request.description;
     let mode = request
         .mode
         .as_deref()
         .map(validate_mode)
         .transpose()?
-        .unwrap_or_else(|| _mode.clone());
+        .unwrap_or_else(|| current_mode.clone());
 
     let row = tx
         .query_one(
@@ -446,11 +441,4 @@ async fn load_definition_source_links(
             source_content_hash: row.get(2),
         })
         .collect())
-}
-
-// `option_inputs` is imported to keep the module aligned with the reading-list
-// validation surface; it is not directly used by these read/adoption flows.
-#[allow(dead_code)]
-fn _option_inputs_align() {
-    let _ = std::option::Option::<option_inputs::OptionInputs>::None;
 }
