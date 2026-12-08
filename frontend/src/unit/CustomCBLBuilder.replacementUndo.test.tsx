@@ -126,7 +126,7 @@ describe('CustomCBLBuilder replacement undo', () => {
     renderEditor(client)
     expect(await screen.findByRole('button', { name: 'Undo last save' })).toBeInTheDocument()
 
-    fireEvent.change(screen.getByLabelText('Custom CBL name'), { target: { value: 'Renamed list' } })
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Renamed list' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
 
     await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(1))
