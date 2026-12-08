@@ -8,6 +8,7 @@
 //! list membership on Undo without reversing later read events, and exposes
 //! the latest reversible snapshot only while it still applies.
 
+#[path = "reading_list_replacement/support.rs"]
 mod support;
 
 use axum::{
