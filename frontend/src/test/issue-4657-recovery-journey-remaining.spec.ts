@@ -76,10 +76,12 @@ test('#4657 an accidental bulk completion is reopened from History and Roll elig
   // History, where the recovery below reopens it.
   await expect(correction).toBeHidden()
 
-  // The bulk completion really settled: the earlier issues are read and the
-  // series left the Roll pool.
-  await expect.poll(async () => (await listIssues()).every((issue) => issue.status === 'read')).toBe(true)
-  await expect.poll(async () => (await eligibleIssueIds()).length).toBe(0)
+  // The bulk completion really settled: the two earlier issues are read, only
+  // the current issue is left in the Roll pool.
+  await expect.poll(async () =>
+    (await listIssues()).filter((issue) => issue.status === 'read').map((issue) => issue.issue_number).sort(),
+  ).toEqual(['1', '2'])
+  await expect.poll(async () => (await eligibleIssueIds())).toEqual([current.id])
 
   // History keeps the completion reviewable and reopens it on explicit undo.
   await page.goto('/history')
@@ -88,7 +90,7 @@ test('#4657 an accidental bulk completion is reopened from History and Roll elig
   await expect(reviewable).toContainText('Reviewable bulk reads')
   await expect(reviewable.getByRole('button', { name: 'Undo', exact: true })).toBeVisible()
   await reviewable.getByRole('button', { name: 'Undo', exact: true }).click()
-  await expect(page.getByRole('status').filter({ hasText: /Undid|restored/i })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: /Bulk read undone/i })).toBeVisible()
   await expect(reviewable).toBeHidden()
 
   // Roll eligibility is restored and the authored series order is untouched.
@@ -213,7 +215,7 @@ test('#4657 an ordering cycle is caught before commit and repaired only on expli
   // Only the explicit confirmation applies the repair and restores eligibility.
   await problem.getByRole('button', { name: new RegExp(`Remove the ${SYNTHETIC_LIST_NAME} order rule`) }).click()
   await problem.getByRole('button', { name: 'Apply repair' }).click()
-  expect(state.repairApplies).toBe(1)
+  await expect.poll(() => state.repairApplies).toBe(1)
   state.boundaries[thread.id] = availableBoundary(thread.id)
   await expect(problem).toBeHidden()
 
@@ -346,6 +348,12 @@ test('#4657 an authored-order numbering conflict is resolved only by a reviewed 
   await expect(correction).toBeVisible()
   await expect(correction).toContainText('Nothing changes until you review and confirm a correction.')
 
+  // Phone width keeps both reviewed choices 44px targets beside the
+  // explanatory copy, before either choice is taken.
+  await page.setViewportSize(PHONE)
+  await expectPhoneTouchTarget(correction.getByTestId('keep-authored-order'), correction)
+  await expectPhoneTouchTarget(correction.getByTestId('apply-reviewed-correction'), correction)
+
   // Keeping the authored order changes nothing at all.
   await correction.getByTestId('keep-authored-order').click()
   await expect(correction).toContainText('Keeping the authored order. Nothing was changed.')
@@ -375,16 +383,4 @@ test('#4657 an authored-order numbering conflict is resolved only by a reviewed 
     },
   ])
   await assertRollOffersFace(page, `${SYNTHETIC_SERIES} ${suffix}`)
-
-  // Phone width keeps both reviewed choices 44px targets beside the conflict copy.
-  await page.setViewportSize(PHONE)
-  await page.goto(`/reading-lists/${list.id}`)
-  await expectPhoneTouchTarget(
-    page.getByTestId('apply-reviewed-correction'),
-    page.getByTestId('reading-list-order-correction'),
-  )
-  await expectPhoneTouchTarget(
-    page.getByTestId('keep-authored-order'),
-    page.getByTestId('reading-list-order-correction'),
-  )
 })
