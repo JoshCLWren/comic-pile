@@ -139,13 +139,28 @@ describe('orphaned Reading Plan recovery', () => {
     cleanup()
 
     // Ambiguous authority requires an explicit source decision: show the
-    // preview/choice UI but never mutate until the reader confirms.
+    // preview/choice UI but never mutate until the reader chooses and confirms.
+    const user = userEvent.setup()
     previewApi.mockResolvedValueOnce({ ...preview, status: 'ambiguous' })
     renderRecovery()
     expect(await screen.findByRole('alert')).toHaveTextContent('multiple authoritative sources')
     expect(screen.getByRole('heading', { name: 'Choose the authoritative Reading List' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Relink to QA Destructive B - Tab2' })).toBeDisabled()
+    expect(screen.getByText('Show saved Plan references')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Reading List to relink')).toBeInTheDocument()
     expect(relinkApi).not.toHaveBeenCalled()
+    await user.selectOptions(screen.getByLabelText('Reading List to relink'), '1000109')
+    expect(screen.getByText('Newly authoritative issues (1):')).toBeInTheDocument()
+    const apply = screen.getByRole('button', { name: 'Relink to QA Destructive B - Tab2' })
+    expect(apply).toBeDisabled()
+    await user.click(screen.getByRole('checkbox'))
+    expect(apply).toBeEnabled()
+    await user.click(apply)
+    await waitFor(() => expect(relinkApi).toHaveBeenCalledWith(1000096, {
+      list_id: 1000109,
+      expected_plan_updated_at: preview.plan_updated_at,
+      expected_list_updated_at: preview.candidates[0].list_updated_at,
+      confirm: true,
+    }))
     cleanup()
     previewApi.mockRejectedValueOnce(new Error('preview unavailable'))
     renderRecovery()
