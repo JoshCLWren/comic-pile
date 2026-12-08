@@ -23,9 +23,6 @@ use std::sync::{
 };
 use tower::ServiceExt;
 
-#[path = "series_mapping_support/mod.rs"]
-mod support;
-
 static NEXT_TEST_CLIENT: AtomicUsize = AtomicUsize::new(1);
 
 /// The reported production title: the series was created by adopting it from a
@@ -189,33 +186,44 @@ fn roster_fixture(external_id: &str, first_provider_id: i64) -> Vec<Value> {
         .collect()
 }
 
-/// POST the Queue bootstrap preview exactly as `useQueueSeriesMapping` does.
-async fn preview(ctx: &Ctx, external_id: &str, origin_issue_id: i32) -> Value {
+/// POST a JSON body through the mounted router with the reader's auth, CSRF
+/// header and CSRF cookie, exactly as the frontend client does.
+async fn post_json(ctx: &Ctx, uri: &str, body: Value) -> (StatusCode, Value) {
     let response = router(ctx.state.clone())
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/api/v2/seriesMappings:preview")
+                .uri(uri)
                 .header(header::AUTHORIZATION, format!("Bearer {}", ctx.token))
                 .header(header::CONTENT_TYPE, "application/json")
                 .header("x-csrf-token", &ctx.csrf)
                 .header(header::COOKIE, format!("csrf_token={}", ctx.csrf))
-                .body(Body::from(
-                    json!({
-                        "origin_issue_id": origin_issue_id,
-                        "provider": "comicvine",
-                        "provider_series_external_id": external_id,
-                        "scope_mode": "queue_thread_bootstrap",
-                    })
-                    .to_string(),
-                ))
+                .body(Body::from(body.to_string()))
                 .unwrap(),
         )
         .await
         .unwrap();
     let status = response.status();
     let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
-    let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+/// POST the Queue bootstrap preview exactly as `useQueueSeriesMapping` does.
+async fn preview(ctx: &Ctx, external_id: &str, origin_issue_id: i32) -> Value {
+    let (status, body) = post_json(
+        ctx,
+        "/api/v2/seriesMappings:preview",
+        json!({
+            "origin_issue_id": origin_issue_id,
+            "provider": "comicvine",
+            "provider_series_external_id": external_id,
+            "scope_mode": "queue_thread_bootstrap",
+        }),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     body
 }
@@ -275,7 +283,7 @@ async fn adoption_titled_series_maps_to_its_real_comicvine_volume() {
             .all(|row| row["thread_id"].as_i64() == Some(i64::from(thread_id))),
         "every owned row stays owned: {body}"
     );
-    support::assert_no_mapping_writes(&ctx.state).await;
+    assert_no_mapping_writes(&ctx).await;
     test_support::clear_test_volume_roster(volume);
 }
 
@@ -338,7 +346,7 @@ async fn unrelated_volume_loads_reviewable_rows_for_an_adoption_titled_series() 
             .all(|row| row["default_selected"] == json!(false)),
         "no row is pre-selected on a mismatched title: {body}"
     );
-    support::assert_no_mapping_writes(&ctx.state).await;
+    assert_no_mapping_writes(&ctx).await;
     test_support::clear_test_volume_roster(volume);
 }
 
@@ -355,33 +363,16 @@ async fn adoption_thread_id(ctx: &Ctx) -> i32 {
 }
 
 async fn commit(ctx: &Ctx, token: &str, key: &str, ids: Vec<String>) -> (StatusCode, Value) {
-    let response = router(ctx.state.clone())
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/v2/series-mapping-commits")
-                .header(header::AUTHORIZATION, format!("Bearer {}", ctx.token))
-                .header(header::CONTENT_TYPE, "application/json")
-                .header("x-csrf-token", &ctx.csrf)
-                .header(header::COOKIE, format!("csrf_token={}", ctx.csrf))
-                .body(Body::from(
-                    json!({
-                        "preview_token": token,
-                        "idempotency_key": key,
-                        "approved_row_ids": ids,
-                    })
-                    .to_string(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    let status = response.status();
-    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
-    (
-        status,
-        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    post_json(
+        ctx,
+        "/api/v2/series-mapping-commits",
+        json!({
+            "preview_token": token,
+            "idempotency_key": key,
+            "approved_row_ids": ids,
+        }),
     )
+    .await
 }
 
 async fn confirmed_external_id(state: &Arc<AppState>, issue_id: i32) -> Option<String> {
@@ -485,4 +476,28 @@ async fn approved_rows_commit_past_a_conflicting_confirmed_mapping() {
         "the existing confirmed mapping is never erased"
     );
     test_support::clear_test_volume_roster(volume);
+}
+
+/// A preview is read-only: approving a scope never happens here, and nothing
+/// may be written on the reader's behalf.
+async fn assert_no_mapping_writes(ctx: &Ctx) {
+    let connection = ctx.state.pool.get().await.unwrap();
+    for (sql, label) in [
+        (
+            "SELECT count(*) FROM thread_external_series_mappings",
+            "series mappings",
+        ),
+        (
+            "SELECT count(*) FROM issue_external_identity_mappings",
+            "issue mappings",
+        ),
+        ("SELECT count(*) FROM external_identities", "identities"),
+        (
+            "SELECT count(*) FROM catalog_commit_receipts",
+            "commit receipts",
+        ),
+    ] {
+        let count: i64 = connection.query_one(sql, &[]).await.unwrap().get(0);
+        assert_eq!(count, 0, "{label} must stay empty after a preview");
+    }
 }

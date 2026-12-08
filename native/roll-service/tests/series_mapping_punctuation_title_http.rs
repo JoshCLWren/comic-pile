@@ -216,8 +216,11 @@ async fn commit(
     key: &str,
     approved: Vec<String>,
 ) -> (StatusCode, Value) {
-    support_placeholder!();
-
+    post_json(
+        &ctx.state,
+        &ctx.token,
+        &ctx.csrf,
+        COMMIT_URI,
         json!({
             "preview_token": preview_token,
             "idempotency_key": key,
