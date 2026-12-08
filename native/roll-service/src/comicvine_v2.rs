@@ -1835,7 +1835,8 @@ pub async fn import_issue(
                 items.len(),
             )
         };
-        crate::comicvine_import::insert_into_reading_order(&tx, order_id, thread_id, target).await?;
+        crate::comicvine_import::insert_into_reading_order(&tx, order_id, thread_id, target)
+            .await?;
         response.reading_order_id = Some(order_id);
         response.position = Some(target);
         response.total_items = Some(items.len() as i32 + i32::from(!already_linked));
@@ -2651,7 +2652,8 @@ pub async fn import_series(
             request.anchor_after_thread_id,
             items.len(),
         );
-        crate::comicvine_import::insert_into_reading_order(&tx, order_id, thread_id, target).await?;
+        crate::comicvine_import::insert_into_reading_order(&tx, order_id, thread_id, target)
+            .await?;
         // Count after the write: a retry moves the existing entry instead of
         // adding one.
         let total: i64 = tx
