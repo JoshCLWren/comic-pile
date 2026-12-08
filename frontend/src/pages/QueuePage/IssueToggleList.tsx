@@ -906,7 +906,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
   if (loadError) {
     return (
       <div className="space-y-2">
-        <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">Issues</p>
+        <p className="text-[10px] font-bold text-[var(--theme-text-dim)]">Issues</p>
         <p className="text-xs text-[var(--theme-error)]">Could not load issues: {loadError}</p>
         {actionError && (
           <p
@@ -982,12 +982,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                 data-issue-number={issue.issue_number}
                 className="surface-panel flex flex-wrap items-center gap-2 px-2 min-h-[44px]"
               >
-                <span className="text-xs font-bold text-[var(--theme-text-primary)]">
-                  #{issue.issue_number}
-                </span>
-                <span className="text-[10px] text-[var(--theme-text-muted)]">
-                  {issue.status === 'read' ? 'Read' : 'Unread'}
-                </span>
+                  <IssueStatusIndicators issue={issue} dependencies={dependencies} />
                 <CompactIssueCardTrigger
                   issueId={issue.id}
                   card={cardsByIssue.get(issue.id)}
