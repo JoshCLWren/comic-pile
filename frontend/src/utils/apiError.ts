@@ -1,8 +1,19 @@
 import axios from 'axios'
-import { isNonNullObject, isObject, hasProperty, isString } from './runtimeChecks'
+import { isNonNullObject, isObject, hasProperty, isString, type JsonRecord } from './runtimeChecks'
 
 export type ApiErrorPayload = { detail?: unknown }
 export type ApiLikeError = { response?: { status?: number; data?: ApiErrorPayload } }
+
+/** Structured fields of a FastAPI-style error `detail` that a caller acts on. */
+export interface ApiErrorDetail {
+  code: string | null
+  message: string | null
+  threadTitle: string | null
+  issueNumber: string | null
+}
+
+/** Parsed `detail`: a rendered sentence, the structured fields, or nothing. */
+export type ApiErrorDetailValue = string | ApiErrorDetail | null
 
 const GENERIC_NETWORK_ERRORS = ['Network Error', 'Failed to fetch', 'Network request failed']
 
@@ -52,17 +63,40 @@ function readableDetail(value: unknown, depth = 0): string | null {
   return null
 }
 
-/**
- * Raw `detail` value of an API error, for callers that need structured fields
- * (a conflict code, the existing row) instead of one rendered sentence.
- */
-export function getApiErrorDetailValue(error: unknown): unknown {
+/** Raw `detail` of an API error; external input, parsed by its caller. */
+function rawApiErrorDetail(error: unknown) {
   if (axios.isAxiosError<ApiErrorPayload>(error)) {
     return error.response?.data?.detail
   }
   if (isNonNullObject(error) && hasProperty(error, 'response')) {
     // SAFETY: isNonNullObject and hasProperty(response) above guarantee the optional response read is safe.
     return (error as ApiLikeError).response?.data?.detail
+  }
+  return null
+}
+
+function detailString(record: JsonRecord, key: string): string | null {
+  const value = record[key]
+  return isString(value) && value.length > 0 ? value : null
+}
+
+/**
+ * Parsed `detail` of an API error, for callers that need structured fields
+ * (a conflict code, the existing row) instead of one rendered sentence.
+ *
+ * `detail` is a union of string, object and array shapes; only the object
+ * fields the UI acts on are decoded here, so callers never handle a raw value.
+ */
+export function getApiErrorDetailValue(error: unknown): ApiErrorDetailValue {
+  const detail = rawApiErrorDetail(error)
+  if (isString(detail)) return detail
+  if (isObject(detail)) {
+    return {
+      code: detailString(detail, 'code'),
+      message: detailString(detail, 'message'),
+      threadTitle: detailString(detail, 'thread_title'),
+      issueNumber: detailString(detail, 'issue_number'),
+    }
   }
   return null
 }
