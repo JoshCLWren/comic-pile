@@ -193,6 +193,7 @@ pub async fn preview(
             order_changed,
             is_linked: linked_ids.contains(&row.get(0)),
         });
+    }
     Ok(Json(PlanRecoveryPreview {
         plan_id,
         plan_name: plan.get(0),
