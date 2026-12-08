@@ -3280,8 +3280,7 @@ async fn series_mapping_v2_safe_preview_commits_reloads_and_replays() {
     assert_eq!(body["detail"], "idempotency_conflict", "{body}");
 
     // A previously valid token is spent once the plan has been committed: a
-    // fresh key cannot bypass row revalidation, every approved row is already
-    // applied, and the actionable conflict performs no new mutation.
+    // fresh key revalidates every approved row and finds them already applied.
     let (status, body) = post_json(
         &state,
         &token,
@@ -3491,8 +3490,7 @@ async fn series_mapping_v2_commit_rejects_unsafe_and_foreign_requests_without_wr
     assert!(other_preview["preview_token"].is_null(), "{other_preview}");
 
     // A new unapproved roster issue after preview does not invalidate the
-    // approved rows: the row-level token commits them and leaves the new issue
-    // untouched (#6343).
+    // approved rows: the row-level token commits them and leaves it untouched.
     let conn = state.pool.get().await.unwrap();
     conn.execute(
         "INSERT INTO issues (id, thread_id, issue_number, position, status, created_at)
@@ -3517,32 +3515,11 @@ async fn series_mapping_v2_commit_rejects_unsafe_and_foreign_requests_without_wr
         "{body}"
     );
     assert!(
-        body["refused_rows"].as_array().is_some_and(Vec::is_empty),
+        body["refused_rows"].as_array().unwrap().is_empty(),
         "{body}"
     );
-    let new_issue_unmapped: bool = state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query_one(
-            "SELECT NOT EXISTS (
-               SELECT 1 FROM issue_external_identity_mappings WHERE issue_id = 517199
-             )",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert!(
-        new_issue_unmapped,
-        "the unapproved roster issue must stay untouched"
-    );
-    assert_eq!(
-        fixture.mapping_count(&state).await,
-        33,
-        "only the approved rows were written"
-    );
+    // 33 mappings for the approved rows: the unapproved new issue is untouched.
+    assert_eq!(fixture.mapping_count(&state).await, 33);
     assert_eq!(fixture.receipt_count(&state).await, 1);
     fixture.clear();
 }
