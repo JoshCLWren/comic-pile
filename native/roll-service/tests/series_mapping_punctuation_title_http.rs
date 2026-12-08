@@ -5,13 +5,17 @@
 //! schema with a synthetic volume roster; hard-fails without
 //! `RUST_ROLL_TEST_DATABASE_URL`.
 
-use axum::http::StatusCode;
-use comicpile_roll_service::{test_support, AppState};
+use axum::{
+    body::{to_bytes, Body},
+    http::{header, Request, StatusCode},
+};
+use comicpile_roll_service::{router, test_support, AppState};
 use serde_json::{json, Value};
 use std::sync::Arc;
+use tower::ServiceExt;
 
-#[path = "series_mapping_support/mod.rs"]
-mod support;
+const PREVIEW_URI: &str = "/api/v2/seriesMappings:preview";
+const COMMIT_URI: &str = "/api/v2/series-mapping-commits";
 
 struct Ctx {
     state: Arc<AppState>,
@@ -158,13 +162,44 @@ fn roster_fixture(external_id: &str, entries: &[(&str, i64)]) -> Vec<Value> {
         .collect()
 }
 
+async fn post_json(
+    state: &Arc<AppState>,
+    token: &str,
+    csrf: &str,
+    uri: &str,
+    body: Value,
+) -> (StatusCode, Value) {
+    let response = router(state.clone())
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(uri)
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .header("x-csrf-token", csrf)
+                .header(header::COOKIE, format!("csrf_token={csrf}"))
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 4 * 1024 * 1024)
+        .await
+        .unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
 /// POST the Queue bootstrap preview exactly as `useQueueSeriesMapping` does.
 async fn preview(ctx: &Ctx, external_id: &str) -> (StatusCode, Value) {
-    support::post_json(
+    post_json(
         &ctx.state,
         &ctx.token,
         &ctx.csrf,
-        support::PREVIEW_URI,
+        PREVIEW_URI,
         json!({
             "origin_issue_id": ctx.issue_ids[0],
             "provider": "comicvine",
@@ -181,11 +216,8 @@ async fn commit(
     key: &str,
     approved: Vec<String>,
 ) -> (StatusCode, Value) {
-    support::post_json(
-        &ctx.state,
-        &ctx.token,
-        &ctx.csrf,
-        support::COMMIT_URI,
+    support_placeholder!();
+
         json!({
             "preview_token": preview_token,
             "idempotency_key": key,
