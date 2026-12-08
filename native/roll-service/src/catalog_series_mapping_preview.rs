@@ -880,9 +880,7 @@ mod tests {
     }
 
     const HALF_ISSUE_USER_ID: i32 = 9002;
-    const HALF_ISSUE_THREAD_ID: i32 = 561078;
     const HALF_ISSUE_ID: i32 = 5611100;
-    const HALF_ISSUE_ORIGIN_ID: i32 = 5611001;
 
     async fn seed_half_issue_queue_thread(connection: &tokio_postgres::Client) {
         connection
