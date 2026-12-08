@@ -379,7 +379,7 @@ async fn failed_migration_backfill_rolls_back_partial_definitions_and_keeps_sour
     let conn = state.pool.get().await.unwrap();
     conn.batch_execute(fixture).await.unwrap();
 
-    // An invalid mode makes the backfill fail after schema DDL has begun. The
+    // An invalid mode makes the corrected backfill fail partway through. The
     // explicit transaction models refinery's per-migration atomic boundary.
     let admin = admin_connection().await;
     let error = admin
