@@ -248,6 +248,48 @@ async fn adoption_projects_resolved_entries_and_pending_unresolved_references() 
         pending, 1,
         "unresolved entry becomes a pending reader reference"
     );
+
+    // Adoption never marked issues read or unread, changed ratings, or reset
+    // a queue.
+    let issues_after: Vec<(i32, String, Option<String>)> = conn
+        .query(
+            "SELECT id, status, read_at::text FROM public.issues
+             WHERE thread_id = 100 ORDER BY id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|r| (r.get(0), r.get(1), r.get(2)))
+        .collect();
+    assert_eq!(
+        issues_before, issues_after,
+        "adoption never marks issues read or unread"
+    );
+    let thread_after: (i32, i32, String, Option<f64>) = {
+        let row = conn
+            .query_one(
+                "SELECT queue_position, issues_remaining, status, last_rating
+                 FROM public.threads WHERE id = 100",
+                &[],
+            )
+            .await
+            .unwrap();
+        (row.get(0), row.get(1), row.get(2), row.get(3))
+    };
+    assert_eq!(
+        thread_before, thread_after,
+        "adoption never changes ratings or resets a queue"
+    );
+    let events_after: i64 = conn
+        .query_one("SELECT count(*) FROM public.events", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        events_before, events_after,
+        "adoption records no rating or queue events"
+    );
 }
 
 #[tokio::test]

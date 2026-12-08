@@ -468,7 +468,10 @@ async fn definition_edit_requires_authorship_and_fresh_revision() {
         .await
         .unwrap();
     let personal_before: (String, String) = (personal_row.get(0), personal_row.get(1));
-    assert_eq!(personal_before.0, "X Event", "personal list starts authored");
+    assert_eq!(
+        personal_before.0, "X Event",
+        "personal list starts authored"
+    );
 
     // Author edits with the fresh revision: 200, authored fields propagated.
     let (status, updated) = send(
