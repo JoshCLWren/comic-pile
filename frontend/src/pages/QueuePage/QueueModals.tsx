@@ -486,8 +486,7 @@ export function QueueModals({
                   <div className="space-y-1" data-testid="issue-parse-warnings">
                     {issueParseWarnings.map((warning, idx) => (
                       <p key={idx} className="text-xs text-[var(--theme-warning)] flex items-start gap-1">
-                        <span aria-hidden="true">⚠</span>
-                        {warning}
+                        Warning: {warning}
                       </p>
                     ))}
                   </div>
@@ -495,12 +494,6 @@ export function QueueModals({
                 {issueParseBreakdown.length > 0 && (
                   <details className="group" data-testid="issue-parse-breakdown">
                     <summary className="text-xs text-[var(--theme-text-dim)] cursor-pointer hover:text-[var(--theme-text-muted)] flex items-center gap-1 select-none">
-                      <span
-                        aria-hidden="true"
-                        className="transition-transform motion-reduce:transition-none group-open:rotate-90"
-                      >
-                        ▸
-                      </span>
                       Show issue breakdown
                     </summary>
                     <div className="mt-1 ml-4 space-y-0.5 border-l border-[var(--theme-border)] pl-2">
@@ -717,7 +710,6 @@ export function QueueModals({
                   onClick={() => onOpenMigrationDialog(editingThread)}
                   className="edit-modal__migration-button w-full py-3 px-4 bg-[var(--theme-comic-accent)]/10 border border-[var(--theme-comic-accent)]/30 rounded-xl text-left text-xs font-black text-[var(--theme-comic-accent)] hover:bg-[var(--theme-comic-accent)]/20 transition-all flex items-center gap-3"
                 >
-                  <span className="text-lg">📊</span>
                   <div className="flex-1">
                     <div className="font-bold">Migrate to Issue Tracking</div>
                     <div className="font-normal text-[var(--theme-text-muted)] mt-0.5">
