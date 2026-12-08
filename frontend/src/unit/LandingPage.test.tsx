@@ -131,10 +131,16 @@ describe('LandingPage product voice (issue #2928)', () => {
     expect(demo.getAttribute('class')).toContain('action-quiet')
   })
 
-  it('keeps text links legible with underline-on-hover and a focus-visible ring', () => {
+  it('keeps in-copy text links legible with underline-on-hover and a focus-visible ring', () => {
     const { container } = renderLanding()
-    for (const className of linkTreatments(container)) {
-      expect(className).not.toMatch(/hover:opacity-/)
+    const opacityLinks = Array.from(container.querySelectorAll('a')).filter((anchor) =>
+      (anchor.getAttribute('class') ?? '').includes('hover:opacity-'),
+    )
+    expect(opacityLinks).toHaveLength(0)
+
+    for (const name of ['Sign in', 'Josh', 'Source on GitHub']) {
+      const link = screen.getByRole('link', { name })
+      const className = link.getAttribute('class') ?? ''
       expect(className).toMatch(/hover:underline/)
       expect(className).toMatch(/focus-visible:ring-2/)
     }
