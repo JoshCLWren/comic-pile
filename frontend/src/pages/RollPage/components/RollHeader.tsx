@@ -194,7 +194,7 @@ export function RollHeader({
                   aria-label={`Current die d${effectiveDie}`}
                   className="min-h-11 min-w-11 rounded-xl border border-transparent bg-[var(--theme-primary-action)] px-3 py-1 text-[var(--theme-primary-action-text)] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
                 >
-                  <span className="block text-[11px] font-black">d{effectiveDie}</span>
+                  <span className="block text-sm font-semibold">d{effectiveDie}</span>
                 </button>
               </div>
               <div className="hidden items-center md:flex">
@@ -215,7 +215,7 @@ export function RollHeader({
               onClick={onOpenDieModal}
               disabled={setDiePending}
               aria-haspopup="dialog"
-              className="hidden md:inline-flex min-h-11 items-center rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-primary)] focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
+              className="hidden md:inline-flex min-h-11 items-center rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-1.5 text-sm font-semibold text-[var(--theme-text-primary)] focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
             >
               Reset Dice
             </button>
@@ -240,7 +240,7 @@ export function RollHeader({
                 onClick={onOpenOverride}
                 data-roll-primary-action="pick-manually"
                 aria-haspopup="dialog"
-                className="min-h-11 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-primary)] transition-colors hover:border-[var(--theme-comic-accent)]/40 hover:text-[var(--theme-comic-accent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] md:px-4 md:py-2"
+                className="min-h-11 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-1.5 text-sm font-semibold text-[var(--theme-text-primary)] transition-colors hover:border-[var(--theme-comic-accent)]/40 hover:text-[var(--theme-comic-accent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] md:px-4 md:py-2"
               >
                 Pick manually
               </button>
