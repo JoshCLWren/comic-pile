@@ -374,4 +374,3 @@ async fn removing_one_adoption_leaves_definition_and_other_reader_unchanged() {
         "adoption never marks issues read/unread"
     );
 }
-
