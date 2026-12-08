@@ -1874,7 +1874,7 @@ pub async fn import_issue(
         let external_volume_id = request
             .comicvine_volume_id
             .map(|v| v.to_string())
-            .expect("volume_id present when joined_thread_id is Some");
+            .unwrap_or_else(|| "".to_string());
 
         // Lock the thread row for update.
         let thread_row = tx
@@ -2014,7 +2014,10 @@ pub async fn import_issue(
                      RETURNING id",
                     &[
                         &external_volume_id,
-                        &format!("https://comicvine.gamespot.com/volume/4050-{}/", request.comicvine_volume_id.unwrap()),
+                        &format!(
+                            "https://comicvine.gamespot.com/volume/4050-{}/",
+                            request.comicvine_volume_id.unwrap_or(0)
+                        ),
                     ],
                 )
                 .await
