@@ -12,12 +12,10 @@
 //! `page_token` is an opaque cursor replay-checked against the filter, ordering,
 //! page size and limit before it can affect an offset.
 
-use crate::{auth::AuthenticatedUser, cbl_catalog, db, issue_identity, ApiError, AppState};
-use crate::issue_identity::{
-    CblSourceComparisonMatch, CblSourceComparisonResponse, normalize_comparison_ids,
-    ValidationErrorItem,
-};
-use std::collections::{HashMap, HashSet};
+use crate::{auth::AuthenticatedUser, cbl_catalog, db, ApiError, AppState};
+use crate::issue_identity;
+use std::sync::Arc;
+
 mod filter;
 pub(crate) mod loaders;
 pub mod openapi;
@@ -35,7 +33,6 @@ use filter::{
     MAX_OCCURRENCE_PAGE_SIZE, MAX_PAGE_SIZE,
 };
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
 use utoipa::ToSchema;
 
 /// One root-through-folder breadcrumb.
