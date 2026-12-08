@@ -129,6 +129,8 @@ pub(crate) struct DefinitionEdit {
     pub description: Option<Option<String>>,
     pub mode: Option<String>,
     pub entries: Option<Vec<AuthoredEntryWrite>>,
+    /// Personal skipped flags for the caller's own participation only.
+    pub caller_skipped_intents: Option<std::collections::BTreeMap<i32, bool>>,
 }
 
 /// Trusted authored edit (#6288): lock the definition, fence on the expected
@@ -148,6 +150,7 @@ pub(crate) async fn edit_definition(
         description,
         mode,
         entries,
+        caller_skipped_intents,
     } = edit;
     let new_name = name.as_deref().map(validate_name).transpose()?;
     let new_mode = mode
@@ -262,6 +265,26 @@ pub(crate) async fn edit_definition(
         }
         participation::rebuild_participation(&tx, adopter_user_id, list_id, &updated_snapshot)
             .await?;
+        
+        // Apply the caller's personal skipped flags after rebuild, if this is
+        // the editor and they provided skipped intents.
+        if adopter_user_id == editor.id() {
+            if let Some(intents) = &caller_skipped_intents {
+                if !intents.is_empty() {
+                    let issue_ids: Vec<i32> = intents.keys().copied().collect();
+                    let skipped_values: Vec<bool> = intents.values().copied().collect();
+                    tx.execute(
+                        r#"UPDATE custom_cbl_entries SET skipped = v.skipped
+                           FROM (SELECT UNNEST($2::int[]) AS issue_id, UNNEST($3::bool[]) AS skipped) AS v
+                           WHERE custom_cbl_entries.list_id = $1 AND custom_cbl_entries.issue_id = v.issue_id"#,
+                        &[&list_id, &issue_ids, &skipped_values],
+                    )
+                    .await
+                    .map_err(db::query_error)?;
+                }
+            }
+        }
+        
         crate::reading_list::graph_preflight(&tx, AuthenticatedUser::from_id(adopter_user_id))
             .await?;
         propagated += 1;
