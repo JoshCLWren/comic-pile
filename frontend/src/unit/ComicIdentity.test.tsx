@@ -572,7 +572,6 @@ describe('ComicIdentity', () => {
     fireEvent.click(addButton)
     expect(await screen.findByTestId('add-to-comicpile-dialog')).toBeInTheDocument()
     expect(screen.getByText('ComicVine Issue')).toBeInTheDocument()
-    // Exact-match getByDisplayValue fails for 'Batman #126', so this covers the no-issue-number prefill.
     expect(screen.getByDisplayValue('Batman')).toBeInTheDocument()
   })
 
