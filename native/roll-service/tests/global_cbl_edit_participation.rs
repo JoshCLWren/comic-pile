@@ -126,7 +126,7 @@ async fn authed(
     (status, value)
 }
 
-async fn setup() -> (Arc<AppState>, Reader) {
+async fn setup() -> (Arc<AppState>, Reader, tokio::sync::MutexGuard<'static, ()>) {
     let url = test_support::database_url().await;
     let state = Arc::new(test_support::test_app_state(
         Config::from_lookup(|key| match key {
@@ -137,9 +137,9 @@ async fn setup() -> (Arc<AppState>, Reader) {
         })
         .unwrap(),
     ));
-    let _guard = test_support::reset_for_test(&state).await;
+    let guard = test_support::reset_for_test(&state).await;
     let reader = register(&state, "rcbl-reader").await;
-    (state, reader)
+    (state, reader, guard)
 }
 
 async fn seed_issues(state: &Arc<AppState>, user_id: i32) -> Vec<i32> {
@@ -148,7 +148,7 @@ async fn seed_issues(state: &Arc<AppState>, user_id: i32) -> Vec<i32> {
     conn.execute(
         "INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, manual_creator_credits, is_test, is_blocked, queue_position_is_manual, created_at)
          VALUES ($1, $2, 'Test Series', 3, 1, 'active', '[]'::json, false, false, false, NOW())",
-        &[&thread_id],
+        &[&thread_id, &user_id],
     )
     .await
     .unwrap();
@@ -170,7 +170,7 @@ async fn seed_issues(state: &Arc<AppState>, user_id: i32) -> Vec<i32> {
 
 #[tokio::test]
 async fn create_reading_list_writes_one_shared_definition_and_adoption() {
-    let (state, reader) = setup().await;
+    let (state, reader, _guard) = setup().await;
     let issue_ids = seed_issues(&state, reader.id).await;
 
     let (status, body) = authed(
@@ -224,7 +224,7 @@ async fn create_reading_list_writes_one_shared_definition_and_adoption() {
 
 #[tokio::test]
 async fn update_reading_list_edits_shared_definition_and_propagates() {
-    let (state, reader) = setup().await;
+    let (state, reader, _guard) = setup().await;
     let issue_ids = seed_issues(&state, reader.id).await;
 
     let (status, body) = authed(
@@ -300,7 +300,7 @@ async fn update_reading_list_edits_shared_definition_and_propagates() {
 
 #[tokio::test]
 async fn delete_reading_list_removes_adoption_and_retires_unused_definition() {
-    let (state, reader) = setup().await;
+    let (state, reader, _guard) = setup().await;
     let issue_ids = seed_issues(&state, reader.id).await;
 
     let (status, body) = authed(
@@ -361,7 +361,7 @@ async fn delete_reading_list_removes_adoption_and_retires_unused_definition() {
 
 #[tokio::test]
 async fn non_authority_cannot_overwrite_another_readers_definition() {
-    let (state, authority) = setup().await;
+    let (state, authority, _guard) = setup().await;
     let issue_ids = seed_issues(&state, authority.id).await;
 
     let (status, body) = authed(
@@ -422,7 +422,7 @@ async fn non_authority_cannot_overwrite_another_readers_definition() {
 
 #[tokio::test]
 async fn delete_adoption_keeps_definition_when_other_adopters_exist() {
-    let (state, authority) = setup().await;
+    let (state, authority, _guard) = setup().await;
     let issue_ids = seed_issues(&state, authority.id).await;
 
     // Authority creates a list and adopts a definition.
