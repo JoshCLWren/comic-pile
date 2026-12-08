@@ -140,7 +140,7 @@ export default function AddToComicPileDialog({
         )}
 
         <div>
-          <label htmlFor="add-thread-title" className="block text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-dim)] mb-1.5">
+          <label htmlFor="add-thread-title" className="block text-sm font-semibold text-[var(--theme-text-muted)] mb-1.5">
             Thread Title
           </label>
           <input
@@ -154,7 +154,7 @@ export default function AddToComicPileDialog({
         </div>
 
         <div>
-          <label htmlFor="reading-order-select" className="block text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-dim)] mb-1.5">
+          <label htmlFor="reading-order-select" className="block text-sm font-semibold text-[var(--theme-text-muted)] mb-1.5">
             Add to Reading Order (optional)
           </label>
           <select

@@ -599,12 +599,12 @@ export default function AddSeriesFromComicVineDialog({
             <button
               type="button"
               onClick={handleBackToSearch}
-              className="text-sm text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)] font-bold"
+              className="text-sm font-bold text-[var(--theme-comic-accent)] hover:underline"
             >
               ← Back to search
             </button>
             <div className="p-4 rounded-xl bg-[var(--theme-bg-panel)]/50 border border-[var(--theme-border)]/50 space-y-3" data-testid="add-series-confirm-card">
-              <p className="text-xs font-black uppercase tracking-wider text-[var(--theme-text-muted)]">Selected series</p>
+              <p className="text-sm font-semibold text-[var(--theme-text-muted)]">Selected series</p>
               <div className="flex items-start gap-3">
                 {selectedSeries.image_url && (
                   <ImageWithLoading
@@ -630,7 +630,7 @@ export default function AddSeriesFromComicVineDialog({
               <div className="space-y-2">
                 <label
                   htmlFor="already-read-count"
-                  className="text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-dim)]"
+                  className="block text-sm font-semibold text-[var(--theme-text-muted)]"
                 >
                   Issues already read (optional)
                 </label>

@@ -217,7 +217,7 @@ export function ComicIssueIdentity({
 export function ComicIssueAvailability({ advisory }: { advisory: string | null | undefined }) {
   if (!advisory) return null
   return (
-    <p className="text-xs italic text-[var(--theme-continuity-accent)]" data-testid="comic-issue-availability">
+    <p className="text-xs text-[var(--theme-continuity-accent)]" data-testid="comic-issue-availability">
       {advisory}
     </p>
   )
