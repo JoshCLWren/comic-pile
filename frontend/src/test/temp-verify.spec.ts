@@ -41,6 +41,42 @@ test('temp verify replacement flow with real backend', async ({ page }) => {
     }),
   )
 
+  // Mock v1 adoption-preview (used by cblSourcesApi.preview during replace flow)
+  await page.route('**/api/v1/issue-identity/cbl/9001/adoption-preview', (route) =>
+    route.fulfill({
+      json: {
+        source: { source_list_id: 9001, source_repository: 'shared/cbls', source_path: 'seed.cbl', content_hash: 'review-hash', revision_sha: 'review-revision' },
+        total_positions: 1,
+        entries: [{
+          cbl_position: 0,
+          cbl_entry_id: 1,
+          series_name: 'Seed First Thread',
+          issue_number: '1',
+          series_group_id: 'seed-first-1',
+          adoption_class: 'existing',
+          adoption_decision: 'included_existing',
+          adopted: true,
+          resolved_issue_id: 90,
+          resolution_status: 'resolved_exact',
+        }],
+        summary: {
+          reused_existing_count: 1,
+          missing_would_create_count: 0,
+          excluded_count: 0,
+          unresolved_count: 0,
+          awaiting_opt_in_count: 0,
+          final_adopted_count: 1,
+          final_adopted_order: [0],
+          reused_existing_positions: [0],
+          missing_would_create_positions: [],
+          excluded_positions: [],
+          unresolved_positions: [],
+          awaiting_opt_in_positions: [],
+        },
+      },
+    }),
+  )
+
   // Navigate home, then install auth token in localStorage
   await page.goto('/', { waitUntil: 'domcontentloaded' })
   await page.evaluate((t: string) => {
