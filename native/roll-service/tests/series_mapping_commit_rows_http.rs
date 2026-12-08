@@ -416,6 +416,50 @@ async fn replay_is_read_only_and_forged_inputs_write_nothing() {
 }
 
 #[tokio::test]
+async fn reclassified_approved_row_is_refused_without_blocking_its_sibling() {
+    let ctx = setup(1).await;
+    let volume_id = format!("6343-reclassified-{}", unique_suffix());
+    test_support::install_test_volume_roster(
+        &volume_id,
+        volume(&volume_id),
+        roster(&volume_id, &[751, 752, 753]),
+    );
+    let preview_body = preview(&ctx, &volume_id).await;
+    let token = preview_body["preview_token"].as_str().unwrap();
+    let first = row_id(&preview_body, ctx.issue_ids[0]);
+    let second = row_id(&preview_body, ctx.issue_ids[1]);
+
+    // A second, unapproved local #1 makes the approved #1 ambiguous. Its
+    // provider identity is not remapped and the still-valid #2 is committed.
+    ctx.state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .execute(
+            "INSERT INTO issues (thread_id, issue_number, position, status, created_at)
+             VALUES ($1, '1', 99, 'unread', NOW())",
+            &[&ctx.thread_id],
+        )
+        .await
+        .unwrap();
+    let (status, body) =
+        commit(&ctx, token, "reclassified-key", vec![first.clone(), second.clone()]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["confirmed_issue_ids"], json!([ctx.issue_ids[1]]), "{body}");
+    let refused = body["refused_rows"].as_array().unwrap();
+    assert_eq!(refused.len(), 1, "{body}");
+    assert_eq!(refused[0]["row_id"], first);
+    assert_eq!(refused[0]["reason_code"], "row_not_approvable");
+    assert_eq!(confirmed_external_id(&ctx, ctx.issue_ids[0]).await, None);
+    assert_eq!(
+        confirmed_external_id(&ctx, ctx.issue_ids[1]).await.as_deref(),
+        Some("issue-752")
+    );
+    test_support::clear_test_volume_roster(&volume_id);
+}
+
+#[tokio::test]
 async fn concurrent_distinct_approvals_each_persist_their_row() {
     let ctx = setup(2).await;
     let volume_id = format!("6343-concurrent-{}", unique_suffix());

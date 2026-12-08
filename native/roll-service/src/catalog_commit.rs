@@ -367,8 +367,16 @@ pub async fn commit_series_mapping_handler(
 
     let scope_status = plan_scope_status(&plan);
     let signed = approval_validation::signed_row_identities(&payload);
+    // Row-level tokens are bound to the selected provider volume by their
+    // signature and by the rows resolved from the rebuilt plan. A scope key
+    // can legitimately move when an unapproved or selected row changes, so it
+    // must not invalidate the remaining approvals.
     let provider_scope_ok = if signed.is_some() {
-        approval_validation::provider_scope_still_valid(&plan, &token_scope_key, origin_issue_id)
+        plan.get("provider_series")
+            .and_then(|series| series.get("id"))
+            .and_then(Value::as_str)
+            .map(|id| id == series_external_id)
+            .unwrap_or(true)
     } else {
         plan.get("scope_key").and_then(|v| v.as_str()).unwrap_or("") == token_scope_key
             && plan
@@ -388,6 +396,7 @@ pub async fn commit_series_mapping_handler(
     }
 
     let plan_rows = plan_rows_vec(&plan);
+    let approvable = approval_validation::signed_approvable_rows(&payload);
     let correlation_id = sha256_hex(&normalized_key);
     let correlation_id = &correlation_id[..16];
     let outcome = approval_validation::validate_approved_rows(
@@ -396,6 +405,7 @@ pub async fn commit_series_mapping_handler(
         &canonical_rows,
         &plan_rows,
         signed.as_ref(),
+        approvable.as_ref(),
         &provider,
         correlation_id,
     )
