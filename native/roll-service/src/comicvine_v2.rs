@@ -2023,7 +2023,7 @@ pub async fn import_issue(
                 .map_err(db::query_error)?;
             }
         }
-        (thread_id, issue_id, external_identity_id)
+        (thread_id, issue_id, external_identity_id, expected)
     } else {
         let next_position: i32 = tx
             .query_one(
