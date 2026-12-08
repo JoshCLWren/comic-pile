@@ -9,8 +9,7 @@ use axum::{
     Json,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
-use std::sync::Arc;
+use std::{collections::BTreeSet, sync::Arc};
 
 const QUEUE_LOCK_NAMESPACE: i32 = 699001;
 
@@ -198,12 +197,10 @@ pub async fn preview(
         plan_id,
         plan_name: plan.get(0),
         plan_updated_at: plan.get(1),
-        status: if linked_ids.len() == 1 {
-            "linked"
-        } else if linked_ids.is_empty() {
-            "orphaned"
-        } else {
-            "ambiguous"
+        status: match linked_ids.len() {
+            1 => "linked",
+            0 => "orphaned",
+            _ => "ambiguous",
         }
         .to_string(),
         linked_list_id: if linked_ids.len() == 1 {
