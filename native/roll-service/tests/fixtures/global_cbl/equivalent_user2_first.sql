@@ -72,6 +72,16 @@ VALUES
   (629004, 628902, 'Shared Name', 'first authored definition', NOW(), NOW(), 'loose'),
   (629005, 628903, 'Shared Name', 'different authored definition', NOW(), NOW(), 'strict');
 
+-- A durable adoption receipt must survive the shared-definition backfill and
+-- retry; the migration layer never rewrites user-authored receipts.
+INSERT INTO public.continuity_plans
+  (id, user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at)
+VALUES (629010, 1, 'Fixture receipt plan', 'informational', '[]'::json, '[]'::json, NOW(), NOW());
+INSERT INTO public.cbl_adoption_receipts
+  (id, user_id, cbl_source_list_id, plan_id, request_fingerprint, created_at, response_json)
+VALUES (629020, 1, 628981, 629010, 'fixture-request-fingerprint', NOW(),
+        '{"plan_id": 629010, "source": "fixture"}'::jsonb);
+
 INSERT INTO public.custom_cbl_source_links
   (id, user_id, cbl_source_list_id, custom_cbl_list_id, source_revision_sha, source_content_hash, created_at, updated_at)
 VALUES

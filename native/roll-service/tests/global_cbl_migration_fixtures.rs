@@ -241,6 +241,23 @@ async fn migration_fixture_preserves_identity_order_customizations_and_source_re
         "equivalent_definition_key_preferred_user_1",
         "conflict must retain the equivalent-definition precedence reason"
     );
+
+    // A source adoption receipt is a user-owned durable reference and must not
+    // be rewritten or dropped by the shared-definition backfill.
+    let receipt = conn
+        .query_one(
+            "SELECT plan_id, response_json->>'plan_id' \
+             FROM public.cbl_adoption_receipts WHERE cbl_source_list_id = 628981",
+            &[],
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        receipt.get::<_, i32>(0),
+        629010,
+        "receipt plan reference is stable"
+    );
+    assert_eq!(receipt.get::<_, String>(1), "629010");
 }
 
 #[tokio::test]
