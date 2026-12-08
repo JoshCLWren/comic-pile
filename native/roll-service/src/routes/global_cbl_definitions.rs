@@ -56,83 +56,30 @@ pub struct GlobalCBLDefinitionReconciliation {
     pub migration_snapshot_id: Option<i32>,
 }
 
-/// Query parameters for filtering the reconciliation view.
-#[derive(Debug, Deserialize, utoipa::ToSchema)]
-pub struct ReconcileQueryParams {
-    /// Filter by definition key prefix (e.g., "source_list:500").
-    #[serde(default)]
-    pub definition_key: Option<String>,
-    /// Filter by definition mode ('loose' or 'strict').
-    #[serde(default)]
-    pub mode: Option<String>,
-    /// Filter by whether the list is the authority.
-    #[serde(default)]
-    pub is_authority: Option<bool>,
-}
-
 /// Handler that returns the global CBL definition reconciliation view.
 #[instrument(skip(state, _auth))]
 pub async fn get_global_cbl_definition_reconciliation(
     State(state): State<Arc<AppState>>,
     _auth: AuthenticatedUser,
-    Query(params): Query<ReconcileQueryParams>,
 ) -> Result<Json<Vec<GlobalCBLDefinitionReconciliation>>, ApiError> {
     let pool = checkout(&state).await?;
 
-    let base_sql = r#"
-    SELECT
-        l.id AS custom_cbl_list_id,
-        l.user_id,
-        l.name AS legacy_name,
-        a.definition_id,
-        d.definition_key,
-        d.name AS definition_name,
-        d.mode AS definition_mode,
-        d.source_cbl_source_list_id,
-        d.source_revision_sha,
-        d.source_content_hash,
-        (d.authority_custom_cbl_list_id = l.id) AS is_authority_list,
-        EXISTS (
-            SELECT 1
-            FROM public.global_cbl_definition_conflicts c
-            WHERE c.losing_custom_cbl_list_id = l.id
-        ) AS has_conflict,
-        (
-            SELECT COUNT(*)
-            FROM public.global_cbl_definition_unresolved_references ur
-            WHERE ur.definition_id = a.definition_id
-        ) AS unresolved_reference_count,
-        s.id AS migration_snapshot_id
-    FROM public.custom_cbl_lists l
-    LEFT JOIN public.global_cbl_definition_adoptions a
-        ON a.custom_cbl_list_id = l.id
-    LEFT JOIN public.global_cbl_definitions d
-        ON d.id = a.definition_id
-    LEFT JOIN public.global_cbl_migration_snapshots s
-        ON s.custom_cbl_list_id = l.id
-    WHERE TRUE
-    "#;
+    let sql = "SELECT l.id AS custom_cbl_list_id, l.user_id, l.name AS legacy_name, \
+a.definition_id, d.definition_key, d.name AS definition_name, \
+d.mode AS definition_mode, d.source_cbl_source_list_id, \
+d.source_revision_sha, d.source_content_hash, \
+(d.authority_custom_cbl_list_id = l.id) AS is_authority_list, \
+EXISTS (SELECT 1 FROM public.global_cbl_definition_conflicts c \
+WHERE c.losing_custom_cbl_list_id = l.id) AS has_conflict, \
+(SELECT COUNT(*) FROM public.global_cbl_definition_unresolved_references ur \
+WHERE ur.definition_id = a.definition_id) AS unresolved_reference_count, \
+s.id AS migration_snapshot_id \
+FROM public.custom_cbl_lists l \
+LEFT JOIN public.global_cbl_definition_adoptions a ON a.custom_cbl_list_id = l.id \
+LEFT JOIN public.global_cbl_definitions d ON d.id = a.definition_id \
+LEFT JOIN public.global_cbl_migration_snapshots s ON s.custom_cbl_list_id = l.id";
 
-    let mut final_sql = base_sql.to_string();
-    let mut params: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> = Vec::new();
-
-    if let Some(ref key) = params.definition_key {
-        final_sql.push_str(" AND d.definition_key LIKE $1 ");
-        params.push((&*format!("%{}%", key.as_str() + "%")) as &dyn tokio_postgres::types::ToSql + Sync);
-    }
-    if let Some(ref mode) = params.mode {
-        final_sql.push_str(" AND d.mode = $2 ");
-        params.push(mode.as_str() as &dyn tokio_postgres::types::ToSql + Sync);
-    }
-    if let Some(is_auth) = params.is_authority {
-        if *is_auth {
-            final_sql.push_str(" AND d.authority_custom_cbl_list_id = l.id ");
-        } else {
-            final_sql.push_str(" AND d.authority_custom_cbl_list_id IS DISTINCT FROM l.id ");
-        }
-    }
-
-    let rows = pool.query(&final_sql, &*params).await.map_err(|error| {
+    let rows = pool.query(&sql, &[]).await.map_err(|error| {
         tracing::error!(
             error_kind = crate::error_kind(&error),
             "global CBL definition reconciliation failed"
