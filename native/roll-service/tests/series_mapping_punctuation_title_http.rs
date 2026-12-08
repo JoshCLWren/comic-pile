@@ -390,83 +390,42 @@ async fn deliberate_alias_does_not_silently_confirm_but_explicit_selection_commi
     test_support::clear_test_volume_roster(volume);
 }
 
-/// Criterion: two same-numbered issues in different volumes never auto-merge.
-/// With a mismatched title no row is pre-selected, so nothing is automatically
-/// confirmed or merged; each explicitly selected issue commits to its own
-/// provider identity.
+/// Same-numbered issues in a different volume stay unmapped when this volume commits.
 #[tokio::test]
-async fn mismatched_title_never_auto_confirms_or_merges_issues() {
-    let ctx = setup("mystery-alias", "Mystery Alias", &["1", "2"]).await;
-    let volume = "4050-6344-mystery";
+async fn same_numbered_issues_in_distinct_volumes_never_auto_merge() {
+    let ctx = setup("batman-2011", "Batman (2011)", &["1", "2"]).await;
+    let other_thread_id = seed_thread(&ctx.state, ctx.user_id, "Batman (1940)", &["1", "2"])
+        .await.0;
+    let volume = "4050-6344-batman-2011";
     test_support::install_test_volume_roster(
         volume,
-        volume_fixture(volume, "Other Series", 2),
+        volume_fixture(volume, "Batman (2011)", 2),
         roster_fixture(volume, &[("1", 801_001), ("2", 801_002)]),
     );
 
     let (status, body) = preview(&ctx, volume).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["scope"]["status"], "available", "{body}");
-    assert_eq!(
-        body["scope"]["basis"], "queue_thread_bootstrap_volume_identity_mismatch",
-        "{body}"
-    );
+    assert_eq!(body["scope"]["basis"], "queue_thread_bootstrap_exact_match", "{body}");
     let rows = body["rows"].as_array().expect("rows");
     assert_eq!(rows.len(), 2, "{body}");
-    assert!(
-        rows.iter()
-            .all(|row| row["default_selected"] == json!(false)),
-        "no row is pre-selected on a mismatched title: {body}"
-    );
+    assert!(rows.iter().all(|row| row["thread_id"] == json!(ctx.thread_id)), "{body}");
     assert_eq!(body["counts"]["safe_exact_match"], json!(2), "{body}");
     let preview_token = body["preview_token"].as_str().expect("token").to_string();
+    let approved = default_selected_row_ids(&body);
+    assert_eq!(approved.len(), 2, "{body}");
 
-    let approved: Vec<String> = rows
-        .iter()
-        .map(|row| row["row_id"].as_str().expect("row id").to_owned())
-        .collect();
-
-    let (status, committed) =
-        commit(&ctx, &preview_token, "explicit-mystery-selection", approved).await;
+    let (status, committed) = commit(&ctx, &preview_token, "batman-2011", approved).await;
     assert_eq!(status, StatusCode::OK, "{committed}");
     let mut expected = ctx.issue_ids.clone();
     expected.sort_unstable();
     assert_eq!(confirmed_ids(&committed), expected, "{committed}");
-
-    // Each issue maps to its own provider external_id: none are merged.
+    assert_committed_roster(&ctx, volume, "Batman (2011)", &["1", "2"]).await;
+    assert_eq!(confirmed_count(&ctx.state, other_thread_id).await, 0, "other volume untouched");
     let connection = ctx.state.pool.get().await.unwrap();
-    let title: String = connection
-        .query_one("SELECT title FROM threads WHERE id = $1", &[&ctx.thread_id])
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(
-        title, "Mystery Alias",
-        "the reader's thread title is never renamed"
-    );
-    let mut external_ids: Vec<String> = connection
-        .query(
-            "SELECT e.external_id
-             FROM issue_external_identity_mappings m
-             JOIN external_identities e ON e.id = m.external_identity_id
-             JOIN issues i ON i.id = m.issue_id
-             WHERE i.thread_id = $1 AND m.status = 'confirmed'
-             ORDER BY i.issue_number",
-            &[&ctx.thread_id],
-        )
-        .await
-        .unwrap()
-        .iter()
-        .map(|row| row.get::<_, String>(0))
-        .collect();
-    external_ids.sort_unstable();
-    assert_eq!(
-        external_ids,
-        vec![
-            "4050-6344-mystery-issue-1".to_owned(),
-            "4050-6344-mystery-issue-2".to_owned()
-        ],
-        "each issue keeps its own provider identity; none are merged"
-    );
+    let other_title: String = connection
+        .query_one("SELECT title FROM threads WHERE id = $1", &[&other_thread_id])
+        .await.unwrap().get(0);
+    assert_eq!(other_title, "Batman (1940)");
     test_support::clear_test_volume_roster(volume);
 }
