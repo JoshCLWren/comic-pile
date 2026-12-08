@@ -14,6 +14,7 @@
 #[allow(dead_code)]
 mod comicvine_v2_support;
 
+use axum::http::StatusCode;
 use comicvine_v2_support::*;
 use serde_json::json;
 /// Confirm one ComicVine series identity on an owned thread.
