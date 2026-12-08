@@ -122,17 +122,22 @@ pub async fn preview(
         .ok_or_else(|| ApiError::NotFound("Reading Plan not found".to_string()))?;
     let source_rows = conn
         .query(
-            "SELECT DISTINCT s.custom_cbl_list_id FROM reading_plan_sources s
+            "SELECT l.id, l.name, l.updated_at::text FROM reading_plan_sources s
          JOIN custom_cbl_lists l ON l.id=s.custom_cbl_list_id AND l.user_id=$2
          WHERE s.plan_id=$1",
             &[&plan_id, &user.id()],
         )
         .await
         .map_err(db::query_error)?;
-    let linked_ids: Vec<i32> = source_rows
+    let linked_lists: Vec<LinkedList> = source_rows
         .iter()
-        .filter_map(|row| row.get::<_, Option<i32>>(0))
+        .map(|row| LinkedList {
+            list_id: row.get(0),
+            name: row.get(1),
+            list_updated_at: row.get(2),
+        })
         .collect();
+    let linked_ids: Vec<i32> = linked_lists.iter().map(|list| list.list_id).collect();
 
     let saved = conn.query(
         "SELECT r.issue_id, COALESCE(NULLIF(r.label,''), t.title || ' #' || i.issue_number, 'Issue #' || r.issue_id::text)
@@ -207,6 +212,7 @@ pub async fn preview(
         } else {
             None
         },
+        linked_lists,
         retained_steps,
         candidates,
     }))
