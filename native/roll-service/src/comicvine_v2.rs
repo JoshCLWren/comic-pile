@@ -1903,12 +1903,13 @@ pub async fn import_issue(
         joined_thread_id
     {
         let thread_title: String = tx
-            .query_one(
+            .query_opt(
                 "SELECT title FROM threads WHERE id = $1 AND user_id = $2 FOR UPDATE",
                 &[&thread_id, &user.id()],
             )
             .await
             .map_err(db::query_error)?
+            .ok_or_else(|| not_found(format!("Thread {thread_id} not found")))?
             .get(0);
         // The number is unique per thread; report the existing identity
         // instead of letting the insert fail with a bare constraint error.
