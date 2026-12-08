@@ -108,6 +108,27 @@ async fn post_json(
     (status, v)
 }
 
+async fn delete(state: &Arc<AppState>, token: &str, csrf: &str, path: &str) -> (StatusCode, Value) {
+    let resp = router(state.clone())
+        .oneshot(
+            Request::builder()
+                .method("DELETE")
+                .uri(path)
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .header("x-csrf-token", csrf)
+                .header(header::COOKIE, format!("csrf_token={csrf}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = resp.status();
+    let body = to_bytes(resp.into_body(), usize::MAX).await.unwrap();
+    let v = serde_json::from_slice(&body)
+        .unwrap_or_else(|_| json!({"raw": String::from_utf8_lossy(&body).to_string()}));
+    (status, v)
+}
+
 async fn seed_cbl(state: &Arc<AppState>) {
     let conn = state.pool.get().await.unwrap();
     conn.batch_execute(
@@ -151,6 +172,15 @@ async fn adoption_replaces_prior_authority_and_relink_resolves_ambiguity() {
     let linked: Vec<i32> = conn.query("SELECT custom_cbl_list_id FROM reading_plan_sources WHERE plan_id=639411 AND custom_cbl_list_id IS NOT NULL", &[]).await.unwrap().iter().map(|r| r.get(0)).collect();
     assert_eq!(linked.len(), 1, "one authority expected: {linked:?}");
     assert_ne!(linked[0], 639410);
+    // #6394: the superseded authority is removable ("relink first" must not be
+    // demanded of a plan adoption already resolved), while the surviving
+    // authority stays protected.
+    let surviving = linked[0];
+    drop(conn);
+    let (s, b) = delete(&state, &token, &csrf, "/api/v2/reading-lists/639410").await;
+    assert_eq!(s, StatusCode::NO_CONTENT, "superseded list: {s} {b}");
+    let (s, b) = delete(&state, &token, &csrf, &format!("/api/v2/reading-lists/{surviving}")).await;
+    assert_eq!(s, StatusCode::CONFLICT, "active authority must stay protected: {s} {b}");
 
     let (s, preview) = get(&state, &token, "/api/v2/continuity-plans/639422/recovery").await;
     assert_eq!(s, StatusCode::OK, "{preview}");
@@ -171,4 +201,10 @@ async fn adoption_replaces_prior_authority_and_relink_resolves_ambiguity() {
     assert_eq!(s, StatusCode::OK, "{after}");
     assert_eq!(after["status"], "linked");
     assert_eq!(after["linked_list_id"], 639420);
+    // The explicit source decision also makes the displaced authority
+    // removable, while the chosen authority stays protected.
+    let (s, b) = delete(&state, &token, &csrf, "/api/v2/reading-lists/639421").await;
+    assert_eq!(s, StatusCode::NO_CONTENT, "superseded list: {s} {b}");
+    let (s, b) = delete(&state, &token, &csrf, "/api/v2/reading-lists/639420").await;
+    assert_eq!(s, StatusCode::CONFLICT, "chosen authority must stay protected: {s} {b}");
 }
