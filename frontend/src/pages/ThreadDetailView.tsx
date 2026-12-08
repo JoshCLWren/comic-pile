@@ -1,10 +1,11 @@
 import { EligibilityExplanation } from '../components/EligibilityExplanation'
+import { LockClosedIcon } from '@heroicons/react/24/outline'
 import { ReadingGraphProblemCard } from '../components/ReadingGraphProblemCard'
 import { useThreadBlockingInfo } from '../hooks/useDependencies'
 import { useReadingBoundaries } from '../hooks/useReadingBoundaries'
 import { ReadingBoundaryExplanation } from '../components/ReadingBoundaryExplanation'
 import { BoundaryRecoveryLinks } from '../components/RecoveryActionLinks'
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import Modal from '../components/Modal'
@@ -24,7 +25,6 @@ import {
 import { getApiErrorDetail } from '../utils/apiError'
 import { evaluateReadingProgress } from '../utils/readingProgress'
 import { parseRequestedIssueId } from '../utils/threadRoutes'
-import type { ChangeEvent, FormEvent } from 'react'
 import { getManualCreatorCreditList } from '../types'
 import type { ManualCreatorCredit, Thread } from '../types'
 import { getCreatorDisplayText } from '../utils/creatorUtils'
@@ -697,7 +697,7 @@ export default function ThreadDetailView() {
                           className="flex items-center gap-2 p-2 rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-hover)] hover:bg-[var(--theme-bg-hover)] transition-colors"
                           aria-label={`Open ${t.title}`}
                         >
-                          <span aria-hidden="true">🔒</span>
+                          <LockClosedIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
                           <span className="text-sm text-[var(--theme-text-primary)] truncate">
                             {t.title}{t.issue_number ? `: #${t.issue_number}` : ''}
                           </span>

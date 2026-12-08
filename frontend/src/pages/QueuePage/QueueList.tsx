@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { CubeIcon } from '@heroicons/react/24/outline'
 import type { QueueBrowseFilter, ThreadListItem } from '../../types'
 import { BREAKPOINTS, useMatchMedia, useResponsive } from '../../utils/responsive'
 import VirtualizedThreadList, {
@@ -179,9 +180,7 @@ export function QueueList({
         className="flex flex-col items-center px-4 py-6 text-center"
         data-testid="queue-empty"
       >
-        <div className="text-4xl" aria-hidden="true">
-          🎲
-        </div>
+        <CubeIcon className="mx-auto h-10 w-10 text-[var(--theme-text-muted)]" aria-hidden="true" />
         <div className="mt-4 space-y-1">
           <p className="text-base font-bold text-[var(--theme-text-primary)]">
             Nothing to roll yet
