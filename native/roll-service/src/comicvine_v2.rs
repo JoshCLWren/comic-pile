@@ -1762,6 +1762,70 @@ async fn insert_into_reading_order(
     Ok(())
 }
 
+/// Owned threads confirmed to a ComicVine series, lowest mapping id first.
+/// This is the confirmed `thread_external_series_mappings` lookup series
+/// import performs (it adopts the first match); the single-issue import
+/// (#6417) joins the thread only when exactly one match exists.
+async fn confirmed_series_threads(
+    tx: &Transaction<'_>,
+    user_id: i32,
+    external_volume_id: &str,
+) -> Result<Vec<i32>, ApiError> {
+    let rows = tx
+        .query(
+            "SELECT t.id FROM thread_external_series_mappings m \
+             JOIN threads t ON t.id = m.thread_id \
+             JOIN external_identities e ON e.id = m.external_identity_id \
+             WHERE t.user_id = $1 AND m.status = 'confirmed' \
+               AND e.entity_type = 'series' AND e.provider = 'comicvine' \
+               AND e.external_id = $2 ORDER BY m.id",
+            &[&user_id, &external_volume_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    Ok(rows.iter().map(|row| row.get(0)).collect())
+}
+
+/// Record the confirmed series mapping for a freshly created import thread,
+/// mirroring `import_series`, so the next issue of the same volume joins the
+/// thread (#6417).
+async fn record_confirmed_series_mapping(
+    tx: &Transaction<'_>,
+    thread_id: i32,
+    volume_id: i32,
+) -> Result<(), ApiError> {
+    let external_volume_id = volume_id.to_string();
+    let series_identity_id: i32 = tx
+        .query_one(
+            "INSERT INTO external_identities \
+                (provider, entity_type, external_id, external_url, metadata_json, created_at, updated_at) \
+             VALUES ('comicvine', 'series', $1, $2, '{}'::json, now(), now()) \
+             ON CONFLICT ON CONSTRAINT uq_external_identity_provider_entity \
+             DO UPDATE SET external_url = EXCLUDED.external_url \
+             RETURNING id",
+            &[
+                &external_volume_id,
+                &format!("https://comicvine.gamespot.com/volume/4050-{volume_id}/"),
+            ],
+        )
+        .await
+        .map_err(db::query_error)?
+        .get(0);
+    tx.execute(
+        "INSERT INTO thread_external_series_mappings \
+            (thread_id, external_identity_id, status, evidence_source, confidence, \
+             created_at, updated_at) \
+         VALUES ($1, $2, 'confirmed', 'comicvine_series_import', 1.0, now(), now()) \
+         ON CONFLICT ON CONSTRAINT uq_thread_external_series_mapping \
+         DO UPDATE SET status = 'confirmed', evidence_source = EXCLUDED.evidence_source, \
+                       confidence = 1.0, updated_at = now()",
+        &[&thread_id, &series_identity_id],
+    )
+    .await
+    .map_err(db::query_error)?;
+    Ok(())
+}
+
 /// `POST /api/v2/comicvine/issues:import` (Python `import_comicvine_issue`).
 pub async fn import_issue(
     State(state): State<Arc<AppState>>,
