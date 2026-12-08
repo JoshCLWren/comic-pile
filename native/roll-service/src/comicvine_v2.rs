@@ -32,6 +32,12 @@ use crate::{
     thread_issues::natural_issue_order,
     ApiError, AppState,
 };
+
+/// Counters derived from a thread's issue rows (mirrored from thread_issues).
+struct TrackingState {
+    total: i32,
+    next_unread: Option<i32>,
+}
 use axum::{
     extract::{
         rejection::{JsonRejection, PathRejection, QueryRejection},
