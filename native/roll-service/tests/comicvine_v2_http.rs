@@ -3518,7 +3518,7 @@ async fn import_issue_joins_existing_series_thread() {
     .await;
     assert_eq!(status, StatusCode::CREATED, "{body:?}");
     assert_eq!(body["thread_id"], thread_id);
-    assert_eq!(body["issue_number"], "2");
+    let issue_id = body["issue_id"].as_i64().unwrap() as i32;
 
     // Verify the issue was inserted in natural order (between 1 and 3).
     let numbers: Vec<String> = conn
@@ -3532,6 +3532,17 @@ async fn import_issue_joins_existing_series_thread() {
         .map(|r| r.get(0))
         .collect();
     assert_eq!(numbers, vec!["1", "2", "3"]);
+
+    // Verify the imported issue has the correct issue_number.
+    let imported_number: String = conn
+        .query_one(
+            "SELECT issue_number FROM issues WHERE id = $1",
+            &[&issue_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(imported_number, "2");
 
     // Verify thread counters were re-derived.
     let row = conn
