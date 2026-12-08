@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-08T23:14:21+00:00",
+  "generated_at": "2026-12-08T23:15:51+00:00",
   "models": [
     {
       "health": {
@@ -9032,7 +9032,7 @@
   },
   "counts_generated_at": "2026-12-08T22:55:35.869176+00:00",
   "model_exclusions": {
-    "generated_at": "2026-12-08T23:14:21Z",
+    "generated_at": "2026-12-08T23:15:52Z",
     "sources": {
       "experiential-free": [
         "deepseek-v4.1-flash:free"
@@ -9083,8 +9083,8 @@
       "reads": false,
       "writes": false
     },
-    "checked_at": "2026-12-08T23:14:21.780647+00:00",
-    "days_elapsed": 7.968,
+    "checked_at": "2026-12-08T23:15:52.416825+00:00",
+    "days_elapsed": 7.969,
     "days_in_month": 31.0,
     "days_left": 23.03,
     "in_use": true,
@@ -9105,9 +9105,9 @@
         "database": 101653530,
         "organization": 101653530,
         "owner_target": 50000000,
-        "projected_database": 395489386,
-        "projected_organization": 395489386,
-        "projected_share": 0.791,
+        "projected_database": 395439758,
+        "projected_organization": 395439758,
+        "projected_share": 0.7909,
         "share_used": 0.2033
       },
       "rows_written": {
@@ -9115,18 +9115,18 @@
         "database": 370936,
         "organization": 370936,
         "owner_target": 1000000,
-        "projected_database": 1443150,
-        "projected_organization": 1443150,
+        "projected_database": 1442969,
+        "projected_organization": 1442969,
         "projected_share": 0.1443,
         "share_used": 0.0371
       },
       "storage_bytes": {
         "allowance": 5000000000,
-        "database": 66879488,
-        "organization": 66879488,
+        "database": 66871296,
+        "organization": 66871296,
         "owner_target": 250000000,
-        "projected_database": 66879488,
-        "projected_organization": 66879488,
+        "projected_database": 66871296,
+        "projected_organization": 66871296,
         "projected_share": 0.0134,
         "share_used": 0.0134
       }
@@ -9196,7 +9196,7 @@
     ]
   },
   "schema": {
-    "checked_at": "2026-12-08T23:14:24+00:00",
+    "checked_at": "2026-12-08T23:15:55+00:00",
     "code_version": 9,
     "last_upgrade": {
       "at": "2026-12-06T17:56:44+00:00",
@@ -9405,7 +9405,7 @@
     "stored_version": 9
   },
   "crashes": {
-    "generated_at": "2026-12-08T23:14:24Z",
+    "generated_at": "2026-12-08T23:15:55Z",
     "groups": [
       {
         "count": 2,
@@ -9542,48 +9542,9 @@
     ]
   },
   "gh_usage": {
-    "generated_at": "2026-12-08T23:14:25Z",
+    "generated_at": "2026-12-08T23:15:55Z",
     "jobs": {
       "dispatch": [
-        {
-          "at": 1796769716,
-          "buckets": {
-            "reader": 123,
-            "workflow": 8
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 4474,
-            "reset": 1796771608
-          },
-          "cache_hits": 0,
-          "github": 131,
-          "label": "dispatch issue:5714",
-          "paginated": 24,
-          "top": [
-            [
-              "api GET repos/R/issues",
-              33
-            ],
-            [
-              "api GET repos/R/issues/N/dependencies/blocked_by",
-              30
-            ],
-            [
-              "api GET repos/R/pulls/N",
-              19
-            ],
-            [
-              "api GET repos/R/issues/N",
-              14
-            ],
-            [
-              "api GET repos/R/issues/comments paginate",
-              10
-            ]
-          ],
-          "writes": 1
-        },
         {
           "at": 1796769810,
           "buckets": {
@@ -10012,6 +9973,45 @@
             ]
           ],
           "writes": 1
+        },
+        {
+          "at": 1796771682,
+          "buckets": {
+            "reader": 35,
+            "workflow": 5
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 4906,
+            "reset": 1796775210
+          },
+          "cache_hits": 0,
+          "github": 40,
+          "label": "dispatch issue:6515",
+          "paginated": 5,
+          "top": [
+            [
+              "api GET repos/R/pulls/N",
+              24
+            ],
+            [
+              "api GET repos/R/issues",
+              2
+            ],
+            [
+              "api GET repos/R/actions/workflows/free-model-factory-entry.yml/runs paginate",
+              2
+            ],
+            [
+              "api GET repos/R/actions/runs/N/jobs paginate",
+              2
+            ],
+            [
+              "api GET repos/R/pulls",
+              1
+            ]
+          ],
+          "writes": 0
         }
       ],
       "merge": [
