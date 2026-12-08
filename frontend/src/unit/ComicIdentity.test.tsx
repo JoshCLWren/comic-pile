@@ -17,7 +17,6 @@ function renderWithToast(ui: ReactElement) {
   return render(ui, { wrapper: ToastWrapper })
 }
 
-
 vi.mock('../services/api-comicvine', async () => {
   const actual = await vi.importActual<typeof import('../services/api-comicvine')>('../services/api-comicvine')
   return { ...actual, comicVineApi: { getIssueIntelligence: vi.fn(), importIssue: vi.fn(), refreshMetadata: vi.fn() } }
@@ -572,7 +571,8 @@ describe('ComicIdentity', () => {
     fireEvent.click(addButton)
     expect(await screen.findByTestId('add-to-comicpile-dialog')).toBeInTheDocument()
     expect(screen.getByText('ComicVine Issue')).toBeInTheDocument()
-    expect(screen.getByDisplayValue('Batman #126')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('Batman')).toBeInTheDocument()
+    expect(screen.queryByDisplayValue('Batman #126')).not.toBeInTheDocument()
   })
 
   it('closes Add to ComicPile dialog when onClose is called', async () => {

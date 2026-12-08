@@ -303,8 +303,10 @@ export function CblSourceDetailPanel({
         <AddToComicPileDialog
           isOpen
           seriesName={addTarget.series_name}
+          volumeYear={addTarget.volume_year}
           issueNumber={addTarget.issue_number}
           comicvineIssueId={addTarget.comicvine_issue_id ?? ''}
+          comicvineVolumeId={addTarget.comicvine_volume_id}
           imageUrl={null}
           onClose={() => setAddTarget(null)}
           onAdded={handleAdded}
