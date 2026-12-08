@@ -4,8 +4,9 @@ use crate::{
     preview_validation::{parse_body_object, required_int, required_str, validation_failed},
     ApiError,
 };
-use serde::{Deserialize, ToSchema};
+use serde::Deserialize;
 use serde_json::Value;
+use utoipa::ToSchema;
 
 /// Scope mode used when the caller does not pin one.
 pub const SCOPE_MODE_CONFIRMED_ORIGIN: &str = "confirmed_origin";
@@ -25,7 +26,7 @@ pub struct SeriesMappingPreviewRequest {
     pub scope_mode: String,
 }
 
-fn parse_request(body: &[u8]) -> Result<SeriesMappingPreviewRequest, ApiError> {
+pub fn parse_request(body: &[u8]) -> Result<SeriesMappingPreviewRequest, ApiError> {
     let map = parse_body_object(body)?;
     let origin_issue_id = i32::try_from(required_int(&map, "origin_issue_id")?)
         .ok()

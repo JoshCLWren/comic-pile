@@ -2,8 +2,9 @@
 
 use super::{
     count, issue_preview_token, parse_request, PreviewError, SeriesMappingPreviewCounts,
-    SeriesMappingPreviewProviderSeries, SeriesMappingPreviewRequest, SeriesMappingPreviewResponse,
-    SeriesMappingPreviewRow, SeriesMappingPreviewScope, PREVIEW_TOKEN_TTL_SECONDS,
+    SeriesMappingPreviewProviderSeries, SeriesMappingPreviewResponse, SeriesMappingPreviewRow,
+    SeriesMappingPreviewScope, SeriesMappingPreviewRequest, PREVIEW_TOKEN_TTL_SECONDS, typed_provider_series,
+    typed_row,
 };
 use crate::{auth::AuthenticatedUser, catalog_commit, db, AppState};
 use axum::{body::Bytes, extract::State, Json};

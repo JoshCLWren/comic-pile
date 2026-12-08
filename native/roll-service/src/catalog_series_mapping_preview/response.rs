@@ -1,7 +1,8 @@
 //! Internal preview plan value to typed wire response conversion.
 
-use serde::{Serialize, ToSchema};
+use serde::Serialize;
 use serde_json::Value;
+use utoipa::ToSchema;
 
 /// Wire-exact mirror of `app/schemas/catalog.py::SeriesMappingPreviewResponse`.
 ///
