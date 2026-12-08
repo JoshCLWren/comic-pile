@@ -1,7 +1,7 @@
 import axios from 'axios'
-import { isNonNullObject, isObject, hasProperty, isString } from './runtimeChecks'
+import { isNonNullObject, isObject, hasProperty, isString, type JsonValue } from './runtimeChecks'
 
-export type ApiErrorPayload = { detail?: unknown }
+export type ApiErrorPayload = { detail?: JsonValue }
 export type ApiLikeError = { response?: { status?: number; data?: ApiErrorPayload } }
 
 const GENERIC_NETWORK_ERRORS = ['Network Error', 'Failed to fetch', 'Network request failed']
