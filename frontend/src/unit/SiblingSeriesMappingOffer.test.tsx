@@ -301,7 +301,6 @@ describe('SiblingSeriesMappingOffer commit error', () => {
       fireEvent.click(screen.getByTestId('sibling-mapping-approve'))
       const [, handlers] = mutate.mock.calls[0]
       handlers.onError(staleError)
-
       expect(reset).toHaveBeenCalled()
       expect(refetch).toHaveBeenCalled()
     },

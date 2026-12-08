@@ -857,14 +857,10 @@ describe('QueueMapSeriesDialog', () => {
     're-reads the plan when the commit reports a stale preview (%s)',
     async (detail) => {
       const user = userEvent.setup()
-      mockedCommit.mockRejectedValueOnce({
-        response: { status: 409, data: { detail } },
-      })
+      mockedCommit.mockRejectedValueOnce({ response: { status: 409, data: { detail } } })
       const { onMapped } = renderDialog()
-
       await user.click(await screen.findByTestId('queue-map-series-result'))
       await user.click(await screen.findByTestId('queue-map-series-approve'))
-
       await waitFor(() => expect(mockedPreview).toHaveBeenCalledTimes(2))
       // A 409 is a definitive refusal, not an indeterminate outcome: the commit
       // must not be replayed against a preview the server already rejected.
