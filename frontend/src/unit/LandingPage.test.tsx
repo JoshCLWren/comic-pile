@@ -91,7 +91,7 @@ describe('LandingPage product voice (issue #2928)', () => {
     renderLanding()
     expect(screen.getByRole('link', { name: /Try the live demo/i })).toHaveAttribute(
       'data-landing-try-demo',
-      '',
+      'true',
     )
     expect(screen.getByRole('link', { name: /create your queue/i })).toHaveAttribute(
       'href',
