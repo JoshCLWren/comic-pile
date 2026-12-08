@@ -52,7 +52,7 @@ export function ReadingListReader({
     ]),
     { enabled: query.isSuccess },
   )
-  if (query.isPending) return <p>Loading Reading List…</p>
+  if (query.isPending) return <p role="status">Loading Reading List…</p>
   if (query.isError) return <div role="alert"><p>Unable to load this Reading List.</p><button type="button" onClick={() => void query.refetch()}>Retry list</button></div>
   const view = query.data
   const cardsByIssue = indexIssueCards(issueCards.data)

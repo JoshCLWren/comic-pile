@@ -93,7 +93,7 @@ export default function ReadingListSeriesSkipControls({
 
   return (
     <section
-      className="space-y-2 rounded-xl border border-[var(--theme-border)] p-3"
+      className="space-y-2 surface-panel rounded-xl p-3"
       aria-labelledby={headingId}
       data-testid="series-skip-controls"
     >
