@@ -2382,6 +2382,11 @@ pub struct CblAdoptionCommitResponseWire {
     /// Committed overlap decisions, restored on reopen.
     #[serde(default)]
     pub overlap_decisions: Option<JsonValue>,
+    /// Prior authoritative Reading List IDs retired by this adoption so the
+    /// target Plan keeps exactly one active authority. Retired rows remain as
+    /// history with their raw source path preserved.
+    #[serde(default)]
+    pub retired_custom_cbl_list_ids: Vec<i32>,
 }
 
 fn adoption_conflict(code: &str, message: &str) -> (StatusCode, Json<JsonValue>) {
@@ -2717,6 +2722,7 @@ async fn replay_cbl_adoption_receipt(
         list_version,
         selections,
         overlap_decisions,
+        retired_custom_cbl_list_ids: Vec::new(),
     }))
 }
 
@@ -3240,6 +3246,35 @@ async fn do_cbl_adoption_commit(
         })?;
     }
 
+    // A plan may have at most one authoritative Reading List. If this adoption
+    // targets a plan that already points at a different owned list, retire the
+    // old authority rows as history (keep raw source path) before linking the
+    // new canonical source so the reader never sees ambiguous authority.
+    let retired_rows = tx
+        .run_query(
+            "UPDATE reading_plan_sources
+             SET custom_cbl_list_id = NULL, cbl_source_list_id = NULL
+             WHERE plan_id = $1
+               AND raw_source_path <> $2
+               AND custom_cbl_list_id IS NOT NULL
+             RETURNING custom_cbl_list_id",
+            &[&plan_id, &canonical_source_path],
+        )
+        .await
+        .map_err(|e| {
+            if crate::db::is_transport_failure(&e) {
+                CommitErr::Db(ApiError::database_unavailable())
+            } else {
+                CommitErr::Unexpected(format!("retire previous reading plan sources: {e}"))
+            }
+        })?;
+    let mut retired_custom_cbl_list_ids: Vec<i32> = retired_rows
+        .into_iter()
+        .filter_map(|row| row.get::<_, Option<i32>>(0))
+        .collect();
+    retired_custom_cbl_list_ids.sort_unstable();
+    retired_custom_cbl_list_ids.dedup();
+
     // Link plan to authoritative reading list via reading_plan_sources.
     tx.run_execute(
         "UPDATE reading_plan_sources
@@ -3358,6 +3393,7 @@ async fn do_cbl_adoption_commit(
         list_version,
         selections: Some(selections),
         overlap_decisions: Some(overlap_decisions),
+        retired_custom_cbl_list_ids,
     };
     store_cbl_adoption_receipt(&tx, user_id, list_id, plan_id, &request_fingerprint, &resp).await?;
     tx.commit().await.map_err(|e| {
