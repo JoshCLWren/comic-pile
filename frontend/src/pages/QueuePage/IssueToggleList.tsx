@@ -34,6 +34,7 @@ import { useIssueCards, indexIssueCards } from '../../hooks/useIssueCards'
 import type { IssueReadRateResponse } from '../../services/issueCardsApi'
 import { getDependencyTooltip } from '../../utils/dependencyHelpers'
 import { collectAllPages, MAX_ISSUE_COLLECTION_PAGES } from '../../pagination/collectAllPages'
+import { IssueDependencyIndicator, IssueReadStatusIndicator } from './IssueStatusIndicators'
 import {
   reorderIssuesForDrop,
   moveIssueByStep,
