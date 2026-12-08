@@ -88,8 +88,18 @@ describe('DemoRollPage', () => {
   it('offers the signup and login conversion CTAs', async () => {
     renderPage(createApi(() => Promise.resolve(seededRoll)))
 
-    expect(await screen.findByTestId('demo-signup-cta')).toHaveAttribute('href', '/register')
-    expect(screen.getByTestId('demo-login-cta')).toHaveAttribute('href', '/login')
+    const signup = await screen.findByTestId('demo-signup-cta')
+    expect(signup).toHaveAttribute('href', '/register')
+    expect(signup.className).toContain('bg-[var(--theme-primary-action)]')
+    expect(signup.className).not.toContain('action-quiet')
+
+    const login = screen.getByTestId('demo-login-cta')
+    expect(login).toHaveAttribute('href', '/login')
+    expect(login.className).toContain('action-quiet')
+
+    const back = screen.getByRole('link', { name: /Back to Comic Pile/ })
+    expect(back).toHaveAttribute('href', '/')
+    expect(back.className).toContain('action-quiet')
   })
 
   it('distinguishes a failed roll and recovers on retry', async () => {
