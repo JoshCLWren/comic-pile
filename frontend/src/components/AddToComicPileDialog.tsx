@@ -1,10 +1,16 @@
 import { useState, useCallback, useEffect } from 'react'
+import { Link } from 'react-router-dom'
 import Modal from './Modal'
 import ImageWithLoading from './ImageWithLoading'
 import { comicVineApi, normalizeComicVineVolumeId } from '../services/api-comicvine'
 import { readingOrdersApi, type ReadingOrderSummary } from '../services/api-reading-orders'
 import { useToast } from '../contexts/useToast'
-import { formatImportConflictMessage } from '../utils/apiError'
+import {
+  formatImportConflictMessage,
+  getImportConflictTarget,
+  type ImportConflictTarget,
+} from '../utils/apiError'
+import { threadIssueRoutePath } from '../utils/threadRoutes'
 
 interface AddToComicPileDialogProps {
   isOpen: boolean
@@ -40,6 +46,7 @@ export default function AddToComicPileDialog({
   const [selectedOrderId, setSelectedOrderId] = useState<string>('')
   const [isLoadingOrders, setIsLoadingOrders] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [conflictTarget, setConflictTarget] = useState<ImportConflictTarget | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   useEffect(() => {
@@ -50,6 +57,7 @@ export default function AddToComicPileDialog({
       setTitle(computedTitle)
       setSelectedOrderId('')
       setError(null)
+      setConflictTarget(null)
 
       setIsLoadingOrders(true)
       readingOrdersApi.list().then((response) => {
@@ -75,6 +83,7 @@ export default function AddToComicPileDialog({
     const normalizedVolumeId = normalizeComicVineVolumeId(comicvineVolumeId)
 
     setError(null)
+    setConflictTarget(null)
     setIsSubmitting(true)
     try {
       const result = await comicVineApi.importIssue({
@@ -92,6 +101,7 @@ export default function AddToComicPileDialog({
       onClose()
     } catch (err: unknown) {
       setError(formatImportConflictMessage(err, { seriesName, issueNumber }))
+      setConflictTarget(getImportConflictTarget(err))
     } finally {
       setIsSubmitting(false)
     }
@@ -147,7 +157,11 @@ export default function AddToComicPileDialog({
             id="add-thread-title"
             type="text"
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => {
+              setTitle(e.target.value)
+              setError(null)
+              setConflictTarget(null)
+            }}
             placeholder="e.g. Batman #125"
             className="w-full min-h-11 rounded-xl px-4 text-sm text-[var(--theme-text-primary)] bg-[var(--theme-bg-panel)] border border-[var(--theme-border)] focus:border-[var(--theme-comic-accent)] focus:ring-1 focus:ring-[var(--theme-focus-ring)] outline-none transition"
           />
