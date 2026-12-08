@@ -457,8 +457,16 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .animate-slide-up,
-  .animate-fade-in {
+  .animate-slide-in,
+  .animate-fade-in,
+  .dice-state-reroll,
+  .dice-state-rate-flow {
     animation: none;
+  }
+
+  .particle {
+    animation: none;
+    opacity: 0;
   }
 }
 
