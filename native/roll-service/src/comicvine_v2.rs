@@ -1867,8 +1867,8 @@ pub async fn import_issue(
     // If comicvine_volume_id provided, look for exactly one confirmed thread
     // for that volume. Normalize "4050-<id>" to bare id.
     let mut joined_thread_id: Option<i32> = None;
-    if let Some(volume_id) = request.comicvine_volume_id {
-        let external_volume_id = volume_id.to_string();
+    if let Some(volume_id) = request.comicvine_volume_id.clone() {
+        let external_volume_id = volume_id.clone();
         let matching_threads: Vec<i32> = tx
             .query(
                 "SELECT t.id FROM thread_external_series_mappings m \
