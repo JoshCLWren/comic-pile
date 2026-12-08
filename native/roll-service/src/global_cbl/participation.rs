@@ -63,7 +63,7 @@ async fn resolve_entries(
                    COALESCE(targets.mapped_targets, '[]'::jsonb)::text
             FROM global_cbl_definition_entries e
             LEFT JOIN LATERAL (
-                SELECT i.id
+                SELECT i.id AS issue_id
                 FROM issues i
                 JOIN threads t ON t.id = i.thread_id AND t.user_id = $2
                 LEFT JOIN issue_external_identity_mappings m
