@@ -5,10 +5,10 @@
 //! after the issue. Kept in a dedicated module so `comicvine_v2.rs` stays
 //! within its file-size budget.
 
+use crate::comicvine_v2::link_with_source;
 use crate::db;
 use crate::thread_issues;
 use crate::thread_issues::natural_issue_order;
-use crate::comicvine_v2::link_with_source;
 use crate::ApiError;
 use axum::http::StatusCode;
 use std::collections::HashMap;
