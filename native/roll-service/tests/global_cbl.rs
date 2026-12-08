@@ -126,9 +126,7 @@ async fn send(
 /// source catalog, issues and identities they reference.
 async fn seed_global_cbl_fixtures(state: &Arc<AppState>, user1_id: i32, user2_id: i32) {
     let conn = state.pool.get().await.unwrap();
-    conn.batch_execute(
-        &format!(
-            r#"
+    let sql = r#"
         INSERT INTO public.users (id, username, email, password_hash, created_at)
         VALUES
           ({user1_id}, 'gcbl-user-one', 'one@example.com', 'hash', NOW()),
@@ -159,16 +157,14 @@ async fn seed_global_cbl_fixtures(state: &Arc<AppState>, user1_id: i32, user2_id
            created_at, updated_at, evidence_json)
         VALUES
           (9500, 1000, 9001, 'confirmed', 'comicvine', 1.0, NOW(), NOW(), '{}'::json);
-        "#,
-        )
-    .await
-    .unwrap();
+    "#
+    .replace("{user1_id}", &user1_id.to_string())
+    .replace("{user2_id}", &user2_id.to_string());
+    conn.batch_execute(&sql).await.unwrap();
 
     // Source-backed definition owned by user 1 (the authority), plus a custom
     // authored definition owned by user 1.
-    conn.batch_execute(
-        &format!(
-            r#"
+    let def_sql = r#"
         INSERT INTO public.global_cbl_definitions
           (definition_key, name, description, mode, authority_user_id,
            authority_custom_cbl_list_id, source_cbl_source_list_id,
@@ -189,10 +185,9 @@ async fn seed_global_cbl_fixtures(state: &Arc<AppState>, user1_id: i32, user2_id
           (1, 1, 1000, 9001, false, '[]'::json, 'none', NOW()),
           (1, 2, NULL, 9002, true, '[]'::json, 'hold', NOW()),
           (2, 1, 1000, NULL, false, '[]'::json, 'none', NOW());
-        "#,
-        )
-    .await
-    .unwrap();
+    "#
+    .replace("{user1_id}", &user1_id.to_string());
+    conn.batch_execute(&def_sql).await.unwrap();
 }
 
 #[tokio::test]
