@@ -17,14 +17,21 @@ describe('LandingPage product voice (issue #2928)', () => {
     localStorage.clear()
   })
 
-  it('leads with the roll/queue concept instead of a generic headline', () => {
+  it('renders exactly one H1 with the verb-led title', () => {
     renderLanding()
     expect(
       screen.getByRole('heading', {
         level: 1,
-        name: /dice-driven reading queue/i,
+        name: 'Let the dice pick your next read.',
       }),
     ).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+  })
+
+  it('drops the decorative cover-first eyebrow and the second CTA panel', () => {
+    renderLanding()
+    expect(screen.queryByText('Cover-first reading')).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /start your stack/i })).not.toBeInTheDocument()
   })
 
   it('explains the roll mechanic as a numbered queue-then-roll-then-rate flow', () => {
@@ -33,6 +40,13 @@ describe('LandingPage product voice (issue #2928)', () => {
     expect(within(howItWorks).getByRole('heading', { name: /1\. Build your queue/ })).toBeInTheDocument()
     expect(within(howItWorks).getByRole('heading', { name: /2\. Roll for your next read/ })).toBeInTheDocument()
     expect(within(howItWorks).getByRole('heading', { name: /3\. Read, rate, repeat/ })).toBeInTheDocument()
+  })
+
+  it('presents the how-it-works steps as a single ordered list', () => {
+    renderLanding()
+    const howItWorks = screen.getByRole('region', { name: 'How the roll works' })
+    expect(within(howItWorks).getByRole('list')).toBeInTheDocument()
+    expect(within(howItWorks).getAllByRole('listitem')).toHaveLength(3)
   })
 
   it('states the shipped rating range and rating threshold, not a vague benefit', () => {
@@ -70,6 +84,26 @@ describe('LandingPage product voice (issue #2928)', () => {
     expect(sourceLinks).toHaveLength(1)
     expect(sourceLinks[0]).toHaveAttribute('href', 'https://github.com/JoshCLWren/comic-pile')
     expect(sourceLinks[0]).toHaveAttribute('rel', 'noreferrer')
+  })
+
+  it('keeps the demo action on its data hook with the updated label', () => {
+    renderLanding()
+    const demo = screen.getByRole('link', { name: 'Try the live demo' })
+    expect(demo).toHaveAttribute('data-landing-try-demo')
+    expect(demo).toHaveAttribute('href', '/demo')
+  })
+
+  it('uses the shared action-quiet role for the demo action', () => {
+    renderLanding()
+    const demo = screen.getByRole('link', { name: 'Try the live demo' })
+    expect(demo.className).toContain('action-quiet')
+  })
+
+  it('replaces hover:opacity link treatment with underline-on-hover', () => {
+    renderLanding()
+    for (const link of screen.getAllByRole('link')) {
+      expect(link.className).not.toMatch(/hover:opacity/)
+    }
   })
 
   it('routes a first-time visitor to register and offers the sign-in path', () => {
