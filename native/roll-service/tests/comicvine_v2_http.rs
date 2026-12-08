@@ -1068,6 +1068,29 @@ async fn mapping(
     identity
 }
 
+async fn map_series_volume(conn: &Conn, thread_id: i32, comicvine_volume_id: i32) {
+    let identity: i32 = conn
+        .query_one(
+            "INSERT INTO external_identities \
+                (provider, entity_type, external_id, metadata_json, created_at, updated_at) \
+             VALUES ('comicvine', 'series', $1, '{}'::json, now(), now()) \
+             ON CONFLICT ON CONSTRAINT uq_external_identity_provider_entity \
+             DO UPDATE SET updated_at = now() RETURNING id",
+            &[&comicvine_volume_id.to_string()],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "INSERT INTO thread_external_series_mappings \
+            (thread_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at) \
+         VALUES ($1, $2, 'confirmed', 'seed', 1.0, now(), now())",
+        &[&thread_id, &identity],
+    )
+    .await
+    .unwrap();
+}
+
 async fn correction(
     conn: &Conn,
     issue_id: i32,
