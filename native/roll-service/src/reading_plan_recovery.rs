@@ -118,7 +118,7 @@ pub async fn preview(
         .ok_or_else(|| ApiError::NotFound("Reading Plan not found".to_string()))?;
     let source_rows = conn
         .query(
-            "SELECT DISTINCT l.id, l.name, l.updated_at::text FROM reading_plan_sources s
+            "SELECT l.id, l.name, l.updated_at::text FROM reading_plan_sources s
          JOIN custom_cbl_lists l ON l.id=s.custom_cbl_list_id AND l.user_id=$2
          WHERE s.plan_id=$1",
             &[&plan_id, &user.id()],
