@@ -61,6 +61,7 @@ describe('AddToComicPileDialog', () => {
       />,
     )
 
+    // SAFETY: getByLabelText returns HTMLElement; the dialog renders a labelled input.
     const title = screen.getByLabelText('Thread Title') as HTMLInputElement
     expect(title.value).toBe('Astonishing X-Men (2004)')
     expect(title.value).not.toContain('#1')
@@ -81,6 +82,7 @@ describe('AddToComicPileDialog', () => {
       />,
     )
 
+    // SAFETY: getByLabelText returns HTMLElement; the dialog renders a labelled input.
     const title = screen.getByLabelText('Thread Title') as HTMLInputElement
     await user.clear(title)
     await user.type(title, 'My Custom Title')
