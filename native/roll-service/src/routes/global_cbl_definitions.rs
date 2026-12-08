@@ -110,7 +110,8 @@ LEFT JOIN public.global_cbl_migration_snapshots s ON s.custom_cbl_list_id = l.id
     Ok(Json(items))
 }
 
-//! Inner router mounting the global CBL definitions routes.
+/// Inner router mounting the global CBL definitions routes.
+/// Inner router mounting the global CBL definitions routes.
 pub(crate) fn mount(router: axum::Router<Arc<AppState>>) -> axum::Router<Arc<AppState>> {
     router.route(
         "/api/v2/global-cbl-definitions/reconciliation",
