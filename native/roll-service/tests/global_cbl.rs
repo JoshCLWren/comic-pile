@@ -196,7 +196,14 @@ async fn two_readers_discover_and_adopt_the_same_definition() {
 
     // Discovery: both readers see the source-backed and custom definition,
     // neither adopted yet.
-    let (status, list) = send(&state, &user1, "GET", "/api/v2/global-cbl-definitions", None).await;
+    let (status, list) = send(
+        &state,
+        &user1,
+        "GET",
+        "/api/v2/global-cbl-definitions",
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     let list: Value = list;
     assert_eq!(list.as_array().unwrap().len(), 2);
@@ -206,8 +213,12 @@ async fn two_readers_discover_and_adopt_the_same_definition() {
         .iter()
         .map(|d| (d["definition_key"].as_str().unwrap(), d))
         .collect();
-    assert!(!by_key["source_list:500"]["adopted_by_me"].as_bool().unwrap());
-    assert!(!by_key["authored:custom-x"]["adopted_by_me"].as_bool().unwrap());
+    assert!(!by_key["source_list:500"]["adopted_by_me"]
+        .as_bool()
+        .unwrap());
+    assert!(!by_key["authored:custom-x"]["adopted_by_me"]
+        .as_bool()
+        .unwrap());
 
     // User 1 adopts the source-backed definition.
     let (status, _) = send(
@@ -216,7 +227,8 @@ async fn two_readers_discover_and_adopt_the_same_definition() {
         "POST",
         "/api/v2/global-cbl-definitions/1/adoptions",
         Some(json!({})),
-    ).await;
+    )
+    .await;
     assert_eq!(status, StatusCode::CREATED);
 
     // User 2 adopts the same source-backed definition.
@@ -226,11 +238,19 @@ async fn two_readers_discover_and_adopt_the_same_definition() {
         "POST",
         "/api/v2/global-cbl-definitions/1/adoptions",
         Some(json!({})),
-    ).await;
+    )
+    .await;
     assert_eq!(status, StatusCode::CREATED);
 
     // A single canonical definition remains; both readers now show adopted.
-    let (status, list) = send(&state, &user1, "GET", "/api/v2/global-cbl-definitions", None).await;
+    let (status, list) = send(
+        &state,
+        &user1,
+        "GET",
+        "/api/v2/global-cbl-definitions",
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     let list: Value = list;
     let by_key: std::collections::BTreeMap<&str, &Value> = list
@@ -239,7 +259,12 @@ async fn two_readers_discover_and_adopt_the_same_definition() {
         .iter()
         .map(|d| (d["definition_key"].as_str().unwrap(), d))
         .collect();
-    assert_eq!(by_key["source_list:500"]["adopted_by_me"].as_bool().unwrap(), true);
+    assert_eq!(
+        by_key["source_list:500"]["adopted_by_me"]
+            .as_bool()
+            .unwrap(),
+        true
+    );
     let source_def = &by_key["source_list:500"];
 
     // Each reader has an independent adoption record.
@@ -252,16 +277,29 @@ async fn two_readers_discover_and_adopt_the_same_definition() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(adoption_count, 2, "two independent adoptions for one definition");
+    assert_eq!(
+        adoption_count, 2,
+        "two independent adoptions for one definition"
+    );
     let def_count: i64 = conn
-        .query_one("SELECT count(*) FROM public.global_cbl_definitions WHERE id=1", &[])
+        .query_one(
+            "SELECT count(*) FROM public.global_cbl_definitions WHERE id=1",
+            &[],
+        )
         .await
         .unwrap()
         .get(0);
     assert_eq!(def_count, 1, "single canonical definition remains");
 
     // Each reader's detail shows their own adoption and the authored entries.
-    let (status, detail) = send(&state, &user2, "GET", "/api/v2/global-cbl-definitions/1", None).await;
+    let (status, detail) = send(
+        &state,
+        &user2,
+        "GET",
+        "/api/v2/global-cbl-definitions/1",
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     let detail: Value = detail;
     assert_eq!(detail["my_adoption"].is_null(), false);
@@ -284,7 +322,8 @@ async fn removing_one_adoption_leaves_definition_and_other_reader_unchanged() {
             "POST",
             "/api/v2/global-cbl-definitions/1/adoptions",
             Some(json!({})),
-        ).await;
+        )
+        .await;
         assert_eq!(status, StatusCode::CREATED);
     }
 
@@ -308,12 +347,20 @@ async fn removing_one_adoption_leaves_definition_and_other_reader_unchanged() {
         "DELETE",
         "/api/v2/global-cbl-definitions/1/adoptions",
         None,
-    ).await;
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(removed["removed"].as_bool().unwrap(), true);
 
     // The definition and user 2's adoption are unchanged.
-    let (status, detail) = send(&state, &user2, "GET", "/api/v2/global-cbl-definitions/1", None).await;
+    let (status, detail) = send(
+        &state,
+        &user2,
+        "GET",
+        "/api/v2/global-cbl-definitions/1",
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(detail["my_adoption"].is_null(), false);
 
@@ -338,7 +385,10 @@ async fn removing_one_adoption_leaves_definition_and_other_reader_unchanged() {
         .into_iter()
         .map(|r| (r.get(0), r.get(1)))
         .collect();
-    assert_eq!(issues_before, issues_after, "adoption never marks issues read/unread");
+    assert_eq!(
+        issues_before, issues_after,
+        "adoption never marks issues read/unread"
+    );
 }
 
 #[tokio::test]
@@ -355,7 +405,8 @@ async fn definition_edit_requires_authorship_and_fresh_revision() {
             "name": "Hacked",
             "expected_revision": "anything"
         })),
-    ).await;
+    )
+    .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 
     // User 1 is the author but sends a stale revision: 409.
@@ -368,11 +419,19 @@ async fn definition_edit_requires_authorship_and_fresh_revision() {
             "name": "Renamed",
             "expected_revision": "stale-revision"
         })),
-    ).await;
+    )
+    .await;
     assert_eq!(status, StatusCode::CONFLICT);
 
     // Fetch the current revision.
-    let (status, detail) = send(&state, &user1, "GET", "/api/v2/global-cbl-definitions/1", None).await;
+    let (status, detail) = send(
+        &state,
+        &user1,
+        "GET",
+        "/api/v2/global-cbl-definitions/1",
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     let revision: String = detail["revision"].as_str().unwrap().to_string();
 
@@ -383,7 +442,8 @@ async fn definition_edit_requires_authorship_and_fresh_revision() {
         "POST",
         "/api/v2/global-cbl-definitions/1/adoptions",
         Some(json!({})),
-    ).await;
+    )
+    .await;
     assert_eq!(status, StatusCode::CREATED);
 
     // Author edits with the fresh revision: 200, authored fields propagated.
@@ -397,7 +457,8 @@ async fn definition_edit_requires_authorship_and_fresh_revision() {
             "mode": "strict",
             "expected_revision": revision
         })),
-    ).await;
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(updated["name"].as_str().unwrap(), "Renamed X Event");
     assert_eq!(updated["mode"].as_str().unwrap(), "strict");
@@ -405,7 +466,14 @@ async fn definition_edit_requires_authorship_and_fresh_revision() {
     assert_ne!(new_revision, revision, "revision must advance on edit");
 
     // User 2's adoption survives the edit (personal state preserved).
-    let (status, detail) = send(&state, &user2, "GET", "/api/v2/global-cbl-definitions/1", None).await;
+    let (status, detail) = send(
+        &state,
+        &user2,
+        "GET",
+        "/api/v2/global-cbl-definitions/1",
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(detail["my_adoption"].is_null(), false);
     assert_eq!(detail["name"].as_str().unwrap(), "Renamed X Event");

@@ -4,10 +4,8 @@
 //! result into an HTTP response. All SQL is written through the shared
 //! helpers in `crate::db`.
 
-use crate::{
-    auth::AuthenticatedUser, db, ApiError, AppState,
-};
 use crate::global_cbl::participation;
+use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
 use axum::{
     extract::{Path, State},
     http::StatusCode,
@@ -93,13 +91,13 @@ pub async fn get_global_cbl_definition(
     let entries = load_definition_entries(&conn, definition_id).await?;
     let source_links = load_definition_source_links(&conn, definition_id).await?;
 
-    let my_adoption = row.get::<_, Option<i32>>(7).map(|_| {
-        crate::global_cbl::api::GlobalCblAdoptionView {
-            id: row.get(7),
-            custom_cbl_list_id: row.get(8),
-            adopted_at: row.get(9),
-        }
-    });
+    let my_adoption =
+        row.get::<_, Option<i32>>(7)
+            .map(|_| crate::global_cbl::api::GlobalCblAdoptionView {
+                id: row.get(7),
+                custom_cbl_list_id: row.get(8),
+                adopted_at: row.get(9),
+            });
 
     Ok(Json(crate::global_cbl::api::GlobalCblDefinitionDetail {
         id: row.get(0),
@@ -121,7 +119,13 @@ pub async fn adopt_global_cbl_definition(
     user: AuthenticatedUser,
     Path(definition_id): Path<i32>,
     Json(request): Json<crate::global_cbl::api::AdoptGlobalCblDefinitionRequest>,
-) -> Result<(StatusCode, Json<crate::global_cbl::api::AdoptGlobalCblDefinitionResponse>), ApiError> {
+) -> Result<
+    (
+        StatusCode,
+        Json<crate::global_cbl::api::AdoptGlobalCblDefinitionResponse>,
+    ),
+    ApiError,
+> {
     let mut conn = db::checkout(&state).await?;
     let tx = conn
         .build_transaction()
@@ -138,7 +142,9 @@ pub async fn adopt_global_cbl_definition(
     let existing = adoption_for_user(&tx, definition_id, user.id()).await?;
     if existing.is_some() {
         tx.rollback().await.map_err(db::query_error)?;
-        return Err(ApiError::Conflict("Reader already adopted this definition".to_string()));
+        return Err(ApiError::Conflict(
+            "Reader already adopted this definition".to_string(),
+        ));
     }
 
     // Personal participation list for this adoption.
@@ -235,10 +241,12 @@ pub async fn remove_global_cbl_adoption(
     .map_err(db::query_error)?;
 
     tx.commit().await.map_err(db::query_error)?;
-    Ok(Json(crate::global_cbl::api::RemoveGlobalCblAdoptionResponse {
-        definition_id,
-        removed: true,
-    }))
+    Ok(Json(
+        crate::global_cbl::api::RemoveGlobalCblAdoptionResponse {
+            definition_id,
+            removed: true,
+        },
+    ))
 }
 
 /// `PATCH /api/v2/global-cbl-definitions/{definition_id}` — author-only edit
@@ -307,13 +315,15 @@ pub async fn edit_global_cbl_definition(
 
     tx.commit().await.map_err(db::query_error)?;
 
-    Ok(Json(crate::global_cbl::api::EditGlobalCblDefinitionResponse {
-        id: row.get(0),
-        name: row.get(1),
-        description: row.get(2),
-        mode: row.get(3),
-        revision: row.get(4),
-    }))
+    Ok(Json(
+        crate::global_cbl::api::EditGlobalCblDefinitionResponse {
+            id: row.get(0),
+            name: row.get(1),
+            description: row.get(2),
+            mode: row.get(3),
+            revision: row.get(4),
+        },
+    ))
 }
 
 // ---------------------------------------------------------------------------
@@ -373,11 +383,13 @@ async fn adoption_for_user(
         )
         .await
         .map_err(db::query_error)?;
-    Ok(row.map(|row| crate::global_cbl::api::GlobalCblAdoptionView {
-        id: row.get(0),
-        custom_cbl_list_id: row.get(1),
-        adopted_at: row.get(2),
-    }))
+    Ok(
+        row.map(|row| crate::global_cbl::api::GlobalCblAdoptionView {
+            id: row.get(0),
+            custom_cbl_list_id: row.get(1),
+            adopted_at: row.get(2),
+        }),
+    )
 }
 
 /// Load authored entries of a definition, joined to issue metadata when
@@ -410,10 +422,8 @@ async fn load_definition_entries(
             series_name: row.get(3),
             issue_number: row.get(4),
             is_checkpoint: row.get(5),
-            checkpoint_target_issue_ids: serde_json::from_str::<Vec<i32>>(
-                &row.get::<_, String>(6),
-            )
-            .unwrap_or_default(),
+            checkpoint_target_issue_ids: serde_json::from_str::<Vec<i32>>(&row.get::<_, String>(6))
+                .unwrap_or_default(),
             gate: row.get(7),
             resolved: row.get(8),
         })
@@ -436,10 +446,12 @@ async fn load_definition_source_links(
         .map_err(db::query_error)?;
     Ok(rows
         .iter()
-        .map(|row| crate::global_cbl::api::GlobalCblDefinitionSourceLink {
-            cbl_source_list_id: row.get(0),
-            source_revision_sha: row.get(1),
-            source_content_hash: row.get(2),
-        })
+        .map(
+            |row| crate::global_cbl::api::GlobalCblDefinitionSourceLink {
+                cbl_source_list_id: row.get(0),
+                source_revision_sha: row.get(1),
+                source_content_hash: row.get(2),
+            },
+        )
         .collect())
 }

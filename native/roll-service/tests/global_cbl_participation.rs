@@ -7,11 +7,24 @@
 //! without marking issues read/unread, changing ratings, resetting queues, or
 //! editing another reader's graph.
 
-use comicpile_roll_service::{config::Config, test_support, AppState};
-use serde_json::json;
+use axum::{
+    body::{to_bytes, Body},
+    http::{header, Request, StatusCode},
+};
+use comicpile_roll_service::{config::Config, router, test_support, AppState};
+use serde_json::{json, Value};
 use std::sync::Arc;
+use tower::ServiceExt;
 
-async fn setup() -> (Arc<AppState>, i32, tokio::sync::MutexGuard<'static, ()>) {
+const PASSWORD: &str = "correct-horse-battery";
+
+async fn setup() -> (
+    Arc<AppState>,
+    String,
+    String,
+    i32,
+    tokio::sync::MutexGuard<'static, ()>,
+) {
     let url = test_support::database_url().await;
     let state = Arc::new(test_support::test_app_state(
         Config::from_lookup(|key| match key {
@@ -23,24 +36,65 @@ async fn setup() -> (Arc<AppState>, i32, tokio::sync::MutexGuard<'static, ()>) {
         .unwrap(),
     ));
     let guard = test_support::reset_for_test(&state).await;
-    seed(&state).await;
-    let conn = state.pool.get().await.unwrap();
-    let user_id: i32 = conn
-        .query_one("SELECT id FROM public.users WHERE username='gcp-user'", &[])
-        .await
-        .unwrap()
-        .get(0);
-    (state, user_id, guard)
+
+    // Register the reader first so the seeded threads/issues reference the
+    // actual registered user id.
+    let (token, csrf, user_id) = register_user(&state, "gcp-user").await;
+    seed_rest(&state, user_id).await;
+    (state, token, csrf, user_id, guard)
 }
 
-async fn seed(state: &Arc<AppState>) {
+async fn register_user(state: &Arc<AppState>, username: &str) -> (String, String, i32) {
+    let response = router(state.clone())
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v2/auth/register")
+                .header(header::CONTENT_TYPE, "application/json")
+                .header("x-forwarded-for", "198.51.100.10")
+                .body(Body::from(
+                    json!({
+                        "username": username,
+                        "email": format!("{username}@example.com"),
+                        "password": PASSWORD,
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let csrf = response
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .find_map(|cookie| cookie.strip_prefix("csrf_token="))
+        .and_then(|rest| rest.split(';').next())
+        .expect("csrf cookie")
+        .to_string();
+    let bytes = to_bytes(response.into_body(), 1 << 20).await.unwrap();
+    let body: Value = serde_json::from_slice(&bytes).unwrap();
+    let token = body["access_token"].as_str().unwrap().to_string();
     let conn = state.pool.get().await.unwrap();
-    conn.batch_execute(
-        r#"
-        INSERT INTO public.users (id, username, email, password_hash, created_at)
-        VALUES (1, 'gcp-user', 'gcp@example.com', 'hash', NOW());
+    let id = conn
+        .query_one(
+            "SELECT id FROM public.users WHERE username=$1",
+            &[&username],
+        )
+        .await
+        .unwrap()
+        .get::<_, i32>(0);
+    (token, csrf, id)
+}
+
+/// Seed everything except the reader row (created by register above).
+async fn seed_rest(state: &Arc<AppState>, user_id: i32) {
+    let conn = state.pool.get().await.unwrap();
+    let sql = r#"
         INSERT INTO public.threads (id, user_id, title, format, issues_remaining, queue_position, status, created_at, total_issues)
-        VALUES (100, 1, 'T', 'Comic', 0, 1, 'active', NOW(), 3);
+        VALUES (100, {user_id}, 'T', 'Comic', 0, 1, 'active', NOW(), 3);
         INSERT INTO public.issues (id, thread_id, issue_number, position, status, read_at, created_at)
         VALUES
           (1000, 100, '1', 1, 'unread', NULL, NOW()),
@@ -66,7 +120,7 @@ async fn seed(state: &Arc<AppState>) {
           (definition_key, name, description, mode, authority_user_id,
            source_cbl_source_list_id, source_revision_sha, source_content_hash, created_at, updated_at)
         VALUES
-          ('source_list:500', 'X Event', 'source-backed', 'loose', 1, 500, 'rev-a', 'hash-x', NOW(), NOW());
+          ('source_list:500', 'X Event', 'source-backed', 'loose', {user_id}, 500, 'rev-a', 'hash-x', NOW(), NOW());
         INSERT INTO public.global_cbl_definition_source_links
           (definition_id, cbl_source_list_id, source_revision_sha, source_content_hash, created_at)
         VALUES (1, 500, 'rev-a', 'hash-x', NOW());
@@ -82,78 +136,44 @@ async fn seed(state: &Arc<AppState>) {
            series_name, issue_number, volume_year, publication_year, evidence_json, created_at)
         VALUES
           (1, 2, NULL, 9002, 'X-Men', '2', 2019, 2019, '{}'::jsonb, NOW());
-        "#,
-    )
-    .await
-    .unwrap();
+    "#
+    .replace("{user_id}", &user_id.to_string());
+    conn.batch_execute(&sql).await.unwrap();
+}
+
+fn auth_request(
+    token: &str,
+    csrf: &str,
+    method: &str,
+    path: &str,
+    body: Option<Value>,
+) -> Request<Body> {
+    let builder = Request::builder()
+        .method(method)
+        .uri(path)
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .header("x-csrf-token", csrf)
+        .header(header::COOKIE, format!("csrf_token={csrf}"));
+    if let Some(body) = body {
+        builder
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap()
+    } else {
+        builder.body(Body::empty()).unwrap()
+    }
 }
 
 #[tokio::test]
 async fn adoption_projects_resolved_entries_and_pending_unresolved_references() {
-    let (state, user_id, _guard) = setup().await;
-
+    let (state, token, csrf, _user_id, _guard) = setup().await;
     let router = comicpile_roll_service::router(state.clone());
-    use axum::{
-        body::Body,
-        http::{header, Request, StatusCode},
-    };
-    use tower::ServiceExt;
-
-    // Register and authenticate via the auth endpoint.
-    let response = router
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/v2/auth/register")
-                .header(header::CONTENT_TYPE, "application/json")
-                .header("x-forwarded-for", "198.51.100.1")
-                .body(Body::from(
-                    json!({
-                        "username": "gcp-user",
-                        "email": "gcp@example.com",
-                        "password": "correct-horse-battery",
-                    })
-                    .to_string(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    let csrf = response
-        .headers()
-        .get_all(header::SET_COOKIE)
-        .iter()
-        .filter_map(|value| value.to_str().ok())
-        .find_map(|cookie| cookie.strip_prefix("csrf_token="))
-        .and_then(|rest| rest.split(';').next())
-        .expect("csrf cookie")
-        .to_string();
-    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20).await.unwrap();
-    let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-    let token = body["access_token"].as_str().unwrap().to_string();
-
-    let auth_request = |method: &str, path: &str, body: Option<serde_json::Value>| {
-        let builder = Request::builder()
-            .method(method)
-            .uri(path)
-            .header(header::AUTHORIZATION, format!("Bearer {token}"))
-            .header("x-csrf-token", &csrf)
-            .header(header::COOKIE, format!("csrf_token={csrf}"));
-        if let Some(body) = body {
-            builder
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(body.to_string()))
-                .unwrap()
-        } else {
-            builder.body(Body::empty()).unwrap()
-        }
-    };
 
     let response = router
         .clone()
         .oneshot(auth_request(
+            &token,
+            &csrf,
             "POST",
             "/api/v2/global-cbl-definitions/1/adoptions",
             Some(json!({})),
@@ -161,12 +181,11 @@ async fn adoption_projects_resolved_entries_and_pending_unresolved_references() 
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::CREATED);
-    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20).await.unwrap();
-    let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    let bytes = to_bytes(response.into_body(), 1 << 20).await.unwrap();
+    let body: Value = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(body["participation"]["mapped_entry_count"], 2);
     assert_eq!(body["participation"]["unresolved_count"], 1);
-    let adoption_id: i32 = body["adoption"]["id"].as_i32().unwrap();
-    let list_id: i32 = body["adoption"]["custom_cbl_list_id"].as_i32().unwrap();
+    let list_id: i32 = body["adoption"]["custom_cbl_list_id"].as_i64().unwrap() as i32;
 
     // The reader's personal list holds the mapped entries.
     let conn = state.pool.get().await.unwrap();
@@ -178,7 +197,10 @@ async fn adoption_projects_resolved_entries_and_pending_unresolved_references() 
         .await
         .unwrap()
         .get(0);
-    assert_eq!(entries, 2, "resolved definition entries become personal entries");
+    assert_eq!(
+        entries, 2,
+        "resolved definition entries become personal entries"
+    );
 
     // The unresolved entry is a durable reader-specific pending reference.
     let pending: i64 = conn
@@ -190,85 +212,22 @@ async fn adoption_projects_resolved_entries_and_pending_unresolved_references() 
         .await
         .unwrap()
         .get(0);
-    assert_eq!(pending, 1, "unresolved entry becomes a pending reader reference");
-    let ref_row = conn
-        .query_one(
-            "SELECT series_name, issue_number FROM public.global_cbl_definition_unresolved_references
-             WHERE custom_cbl_list_id=$1",
-            &[&list_id],
-        )
-        .await
-        .unwrap();
-    let _: (String, String) = (ref_row.get(0), ref_row.get(1));
-    let _ = adoption_id;
+    assert_eq!(
+        pending, 1,
+        "unresolved entry becomes a pending reader reference"
+    );
 }
 
 #[tokio::test]
 async fn removing_adoption_undoes_participation_without_touching_the_definition() {
-    let (state, _user_id, _guard) = setup().await;
-
+    let (state, token, csrf, _user_id, _guard) = setup().await;
     let router = comicpile_roll_service::router(state.clone());
-    use axum::{
-        body::Body,
-        http::{header, Request, StatusCode},
-    };
-    use tower::ServiceExt;
 
-    let response = router
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/v2/auth/register")
-                .header(header::CONTENT_TYPE, "application/json")
-                .header("x-forwarded-for", "198.51.100.2")
-                .body(Body::from(
-                    json!({
-                        "username": "gcp-user",
-                        "email": "gcp@example.com",
-                        "password": "correct-horse-battery",
-                    })
-                    .to_string(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    let csrf = response
-        .headers()
-        .get_all(header::SET_COOKIE)
-        .iter()
-        .filter_map(|value| value.to_str().ok())
-        .find_map(|cookie| cookie.strip_prefix("csrf_token="))
-        .and_then(|rest| rest.split(';').next())
-        .expect("csrf cookie")
-        .to_string();
-    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20).await.unwrap();
-    let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-    let token = body["access_token"].as_str().unwrap().to_string();
-
-    let auth_request = |method: &str, path: &str, body: Option<serde_json::Value>| {
-        let builder = Request::builder()
-            .method(method)
-            .uri(path)
-            .header(header::AUTHORIZATION, format!("Bearer {token}"))
-            .header("x-csrf-token", &csrf)
-            .header(header::COOKIE, format!("csrf_token={csrf}"));
-        if let Some(body) = body {
-            builder
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(body.to_string()))
-                .unwrap()
-        } else {
-            builder.body(Body::empty()).unwrap()
-        }
-    };
-
-    // Adopt.
     let response = router
         .clone()
         .oneshot(auth_request(
+            &token,
+            &csrf,
             "POST",
             "/api/v2/global-cbl-definitions/1/adoptions",
             Some(json!({})),
@@ -276,14 +235,16 @@ async fn removing_adoption_undoes_participation_without_touching_the_definition(
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::CREATED);
-    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20).await.unwrap();
-    let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-    let list_id: i32 = body["adoption"]["custom_cbl_list_id"].as_i32().unwrap();
+    let bytes = to_bytes(response.into_body(), 1 << 20).await.unwrap();
+    let body: Value = serde_json::from_slice(&bytes).unwrap();
+    let list_id: i32 = body["adoption"]["custom_cbl_list_id"].as_i64().unwrap() as i32;
 
     // Remove the adoption.
     let response = router
         .clone()
         .oneshot(auth_request(
+            &token,
+            &csrf,
             "DELETE",
             "/api/v2/global-cbl-definitions/1/adoptions",
             None,
@@ -325,10 +286,12 @@ async fn removing_adoption_undoes_participation_without_touching_the_definition(
         .get(0);
     assert_eq!(def_entries, 3, "shared definition entries remain");
     let def_count: i64 = conn
-        .query_one("SELECT count(*) FROM public.global_cbl_definitions WHERE id=1", &[])
+        .query_one(
+            "SELECT count(*) FROM public.global_cbl_definitions WHERE id=1",
+            &[],
+        )
         .await
         .unwrap()
         .get(0);
     assert_eq!(def_count, 1, "canonical definition remains");
-    let _ = json!({});
 }
