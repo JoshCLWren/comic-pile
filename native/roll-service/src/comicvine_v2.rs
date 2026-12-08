@@ -2337,19 +2337,13 @@ pub async fn import_series(
     }
     let user_id = user.id();
     let external_volume_id = volume_id.to_string();
-    let reused_thread_id: Option<i32> = tx
-        .query_opt(
-            "SELECT t.id FROM thread_external_series_mappings m \
-             JOIN threads t ON t.id = m.thread_id \
-             JOIN external_identities e ON e.id = m.external_identity_id \
-             WHERE t.user_id = $1 AND m.status = 'confirmed' \
-               AND e.entity_type = 'series' AND e.provider = 'comicvine' \
-               AND e.external_id = $2 ORDER BY m.id LIMIT 1",
-            &[&user_id, &external_volume_id],
-        )
-        .await
-        .map_err(db::query_error)?
-        .map(|row| row.get(0));
+    // Shared confirmed-series lookup (#6417): series import adopts the first
+    // confirmed match.
+    let reused_thread_id: Option<i32> =
+        confirmed_series_threads(&tx, user_id, &external_volume_id)
+            .await?
+            .into_iter()
+            .next();
     let thread_created = reused_thread_id.is_none();
 
     // (status, total_issues, next_unread_issue_id) of a reused thread, used for
