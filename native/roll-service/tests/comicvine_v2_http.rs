@@ -7,21 +7,19 @@
 //! for the authenticated user) and hard-fails without it.
 
 use axum::{
-    body::{to_bytes, Body},
+    body::Body,
     http::{header, Request, StatusCode},
 };
 use bytes::Bytes;
 use comicpile_roll_service::outbound::{
     OutboundError, OutboundFuture, OutboundHttp, OutboundRequest, OutboundResponse,
-    RecordingFakeOutbound,
 };
-use comicpile_roll_service::{config::Config, router, test_support, AppState};
+use comicpile_roll_service::AppState;
 use serde_json::{json, Value};
 use std::sync::{
     atomic::{AtomicUsize, Ordering},
     Arc,
 };
-use tower::ServiceExt;
 
 mod common;
 
@@ -2915,6 +2913,7 @@ async fn import_issue_joins_existing_series_thread() {
     seed_series_mapping(&conn, thread_id, 4242).await;
 
     // Import issue #2 of the same volume - should join the existing thread.
+    // The provider URL form `4050-<id>` normalizes to the bare series id.
     let (status, body) = send(
         &state,
         call(
@@ -2924,7 +2923,7 @@ async fn import_issue_joins_existing_series_thread() {
             &csrf,
             Some(json!({
                 "title": "Issue 2", "comicvine_issue_id": 1002, "issue_number": "2",
-                "comicvine_volume_id": 4242
+                "comicvine_volume_id": "4050-4242"
             })),
         ),
     )
@@ -3017,7 +3016,7 @@ async fn import_issue_joined_thread_issue_number_conflict() {
     assert_eq!(body["detail"]["issue_number"], "2");
     assert_eq!(body["detail"]["existing_issue_id"], existing_issue);
 
-    // Verify nothing was written.
+    // Verify nothing was written: no issue, no issue identity, mapping intact.
     let issue_count: i64 = conn
         .query_one(
             "SELECT count(*) FROM issues WHERE thread_id = $1",
@@ -3027,6 +3026,25 @@ async fn import_issue_joined_thread_issue_number_conflict() {
         .unwrap()
         .get(0);
     assert_eq!(issue_count, 1);
+    let identity_count: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM external_identities \
+             WHERE provider = 'comicvine' AND entity_type = 'issue' AND external_id = '1003'",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(identity_count, 0);
+    let thread_mapping_count: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM thread_external_series_mappings WHERE thread_id = $1",
+            &[&thread_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(thread_mapping_count, 1);
 }
 
 /// Import issue with comicvine_volume_id where zero threads match creates new thread.
@@ -3069,9 +3087,26 @@ async fn import_issue_no_matching_thread_creates_new() {
         .unwrap()
         .get(0);
     assert_eq!(mapping_count, 1);
-}
 
-/// Import issue with comicvine_volume_id where multiple threads match creates new thread.
+    // The recorded mapping makes the next issue of the same volume join the
+    // new thread, including the provider `4050-<id>` URL form.
+    let (status, second) = send(
+        &state,
+        call(
+            "POST",
+            "/api/v2/comicvine/issues:import",
+            &token,
+            &csrf,
+            Some(json!({
+                "title": "New Series", "comicvine_issue_id": 1002, "issue_number": "2",
+                "comicvine_volume_id": "4050-9999"
+            })),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{second:?}");
+    assert_eq!(second["thread_id"], new_thread);
+}
 #[tokio::test]
 async fn import_issue_multiple_matching_threads_creates_new() {
     let (state, token, csrf, user_id, _guard) = setup_user("cvv2-join-multi").await;
@@ -3739,59 +3774,6 @@ async fn series_import_retry_into_a_reading_order_does_not_overcount_items() {
         totals.push(body["total_items"].as_i64().unwrap());
     }
     assert_eq!(totals, vec![3, 3], "retry moves the entry; it adds none");
-}
-
-/// Concurrent sibling writers: while one session holds the reader's queue
-/// lock, `identity:confirm`, `issues:import` (twice) and the native
-/// `DELETE /api/v2/issues/{id}` writer all wait on that same lock (none takes
-/// a row lock first), then all complete once it is released: no deadlock, and
-/// the two imports get distinct queue positions.
-#[tokio::test]
-async fn malformed_roster_pages_fail_instead_of_truncating_the_import() {
-    let paged = PagedComicVine::new(88, 200, Some(100));
-    let (state, token, csrf, user_id, _guard) = paged_state("cvv2-malformed", &paged).await;
-    set_key(true);
-    let (status, body) = send(
-        &state,
-        call(
-            "POST",
-            "/api/v2/comicvine/series:import",
-            &token,
-            &csrf,
-            Some(json!({"comicvine_volume_id": 88})),
-        ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::BAD_GATEWAY, "{body:?}");
-    assert_eq!(
-        body["detail"],
-        json!({"code": "provider_failure", "message": "Failed to fetch series issues: ComicVineError"})
-    );
-    let conn = state.pool.get().await.unwrap();
-    let threads: i64 = conn
-        .query_one(
-            "SELECT count(*) FROM threads WHERE user_id = $1",
-            &[&user_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(threads, 0, "a failed roster creates no thread or issues");
-    drop(conn);
-    let (status, body) = send(
-        &state,
-        call(
-            "GET",
-            "/api/v2/comicvine/series/88/issues?series_name=Named",
-            &token,
-            &csrf,
-            None,
-        ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    assert_eq!(body["series_name"], "Named");
-    assert_eq!(body["issues"], json!([]));
 }
 
 /// Golden values measured from the frozen Python request models (Pydantic v2

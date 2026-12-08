@@ -5,10 +5,7 @@
 
 mod common;
 
-use axum::{
-    body::Body,
-    http::StatusCode,
-};
+use axum::{body::Body, http::StatusCode};
 use comicpile_roll_service::outbound::{
     OutboundError, OutboundFuture, OutboundHttp, OutboundRequest, OutboundResponse,
 };
@@ -262,3 +259,53 @@ async fn malformed_roster_pages_fail_the_roster_instead_of_truncating_it() {
     assert_eq!(body["issues"], json!([]));
 }
 
+/// A roster page without a `results` list fails the whole series import
+/// instead of importing a truncated roster: no thread is written, and the
+/// browse read degrades to an empty roster.
+#[tokio::test]
+async fn malformed_roster_pages_fail_instead_of_truncating_the_import() {
+    let paged = PagedComicVine::new(88, 200, Some(100));
+    let (state, token, csrf, user_id, _guard) = paged_state("cvv2-malformed", &paged).await;
+    set_key(true);
+    let (status, body) = send(
+        &state,
+        call(
+            "POST",
+            "/api/v2/comicvine/series:import",
+            &token,
+            &csrf,
+            Some(json!({"comicvine_volume_id": 88})),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY, "{body:?}");
+    assert_eq!(
+        body["detail"],
+        json!({"code": "provider_failure", "message": "Failed to fetch series issues: ComicVineError"})
+    );
+    let conn = state.pool.get().await.unwrap();
+    let threads: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM threads WHERE user_id = $1",
+            &[&user_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(threads, 0, "a failed roster creates no thread or issues");
+    drop(conn);
+    let (status, body) = send(
+        &state,
+        call(
+            "GET",
+            "/api/v2/comicvine/series/88/issues?series_name=Named",
+            &token,
+            &csrf,
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["series_name"], "Named");
+    assert_eq!(body["issues"], json!([]));
+}
