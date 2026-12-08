@@ -228,7 +228,7 @@ export function CblReplaceReviewPanel({
                           {entry.position != null ? (
                             <span
                               data-testid={`position-${entry.comicId}`}
-                              className="ml-2 font-mono text-[10px] text-[var(--theme-text-muted)]"
+                              className="ml-2 tabular-nums text-[10px] text-[var(--theme-text-muted)]"
                             >
                               pos {entry.position + 1}
                             </span>
@@ -262,9 +262,7 @@ export function CblReplaceReviewPanel({
             {manualEntries.length > 0 && (
               <li className="rounded-lg border border-[var(--theme-border)] p-2">
                 <div className="flex items-center gap-2 mb-2">
-                  <span
-                    className="text-xs font-semibold uppercase tracking-wider text-[var(--theme-text-muted)]"
-                  >
+                  <span className="text-sm font-semibold text-[var(--theme-text-primary)]">
                     Manual additions
                   </span>
                 </div>
@@ -287,7 +285,7 @@ export function CblReplaceReviewPanel({
                           {entry.position != null ? (
                             <span
                               data-testid={`position-${entry.comicId}`}
-                              className="ml-2 font-mono text-[10px] text-[var(--theme-text-muted)]"
+                              className="ml-2 tabular-nums text-[10px] text-[var(--theme-text-muted)]"
                             >
                               pos {entry.position + 1}
                             </span>
@@ -332,7 +330,7 @@ export function CblReplaceReviewPanel({
           </p>
           <ul className="space-y-1" aria-label="Manual entries to be dropped">
             {omittedManual.map((entry) => (
-              <li key={entry.comicId} className="font-mono text-[var(--theme-text-dim)]">
+              <li key={entry.comicId} className="tabular-nums text-[var(--theme-text-dim)]">
                 {entry.comicId} · {entry.title}
               </li>
             ))}
