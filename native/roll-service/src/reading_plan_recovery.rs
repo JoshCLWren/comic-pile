@@ -32,6 +32,14 @@ pub struct RecoveryCandidate {
     pub order_changed: bool,
 }
 
+/// A Reading List linked as authoritative to this Plan, owner-scoped.
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct LinkedList {
+    pub list_id: i32,
+    pub name: String,
+    pub list_updated_at: String,
+}
+
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct PlanRecoveryPreview {
     pub plan_id: i32,
@@ -39,7 +47,12 @@ pub struct PlanRecoveryPreview {
     pub plan_updated_at: String,
     /// A linked plan is not eligible for destructive association changes.
     pub status: String,
+    /// Populated only when exactly one list is linked; never inferred from a
+    /// name or membership overlap.
     pub linked_list_id: Option<i32>,
+    /// Every owner-owned list linked as authoritative to this Plan; empty when
+    /// none or more than one is linked (ambiguous), additive to existing fields.
+    pub linked_lists: Vec<LinkedList>,
     pub retained_steps: Vec<RecoveryStep>,
     pub candidates: Vec<RecoveryCandidate>,
 }
