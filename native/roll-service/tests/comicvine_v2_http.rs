@@ -3449,6 +3449,453 @@ async fn imports_serialize_with_sibling_queue_writers() {
     );
 }
 
+// Chunk D extension (#6417): issue import joins the thread confirmed to the
+// ComicVine volume instead of creating a near-duplicate second series.
+// ---------------------------------------------------------------------------
+
+/// Seed one confirmed ComicVine series mapping for `thread_id` (#6417).
+async fn confirm_series(conn: &Conn, thread_id: i32, volume: i32) {
+    let identity: i32 = conn
+        .query_one(
+            "INSERT INTO external_identities \
+                (provider, entity_type, external_id, external_url, metadata_json, created_at, updated_at) \
+             VALUES ('comicvine', 'series', $1, $2, '{}'::json, now(), now()) \
+             ON CONFLICT ON CONSTRAINT uq_external_identity_provider_entity \
+             DO UPDATE SET external_url = EXCLUDED.external_url RETURNING id",
+            &[
+                &volume.to_string(),
+                &format!("https://comicvine.gamespot.com/volume/4050-{volume}/"),
+            ],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "INSERT INTO thread_external_series_mappings \
+            (thread_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at) \
+         VALUES ($1, $2, 'confirmed', 'comicvine_series_import', 1.0, now(), now()) \
+         ON CONFLICT ON CONSTRAINT uq_thread_external_series_mapping \
+         DO UPDATE SET status = 'confirmed'",
+        &[&thread_id, &identity],
+    )
+    .await
+    .unwrap();
+}
+
+/// The import joins the single thread confirmed to the volume: natural order
+/// placement shifts later issues, counters and next-unread re-derive, and a
+/// thread already in the selected reading order keeps one membership.
+#[tokio::test]
+async fn import_issue_joins_the_thread_confirmed_to_the_volume() {
+    let (state, token, csrf, user_id, _guard) = setup_user("cvv2-impjoin").await;
+    set_key(false);
+    let conn = state.pool.get().await.unwrap();
+    let joined = thread(&conn, user_id, "The Series").await;
+    // Existing issues 1 and 3; importing 2 must slot between them and shift 3.
+    let issue_one = issue(&conn, joined, "1", 1).await;
+    let issue_three = issue(&conn, joined, "3", 2).await;
+    confirm_series(&conn, joined, 4242).await;
+    let other = thread(&conn, user_id, "Other").await;
+    let order: i32 = conn
+        .query_one(
+            "INSERT INTO reading_orders (user_id, name) VALUES ($1, 'Arc') RETURNING id",
+            &[&user_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    for (thread_id, pos) in [(joined, 1), (other, 2)] {
+        conn.execute(
+            "INSERT INTO reading_order_items (reading_order_id, thread_id, position) VALUES ($1, $2, $3)",
+            &[&order, &thread_id, &pos],
+        )
+        .await
+        .unwrap();
+    }
+
+    let (status, body) = send(
+        &state,
+        call(
+            "POST",
+            "/api/v2/comicvine/issues:import",
+            &token,
+            &csrf,
+            Some(json!({
+                "title": "The Series 2", "comicvine_issue_id": 3100, "issue_number": "2",
+                "comicvine_volume_id": "4050-4242", "reading_order_id": order
+            })),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body:?}");
+    let issue_two = body["issue_id"].as_i64().unwrap() as i32;
+    assert_eq!(body["thread_id"], joined);
+    // No second series thread was forked.
+    let threads: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM threads WHERE user_id = $1",
+            &[&user_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(threads, 2);
+    // Natural order: 1, 2, 3 with issue 3 shifted behind the new issue.
+    let placed: Vec<(i32, String, i32)> = conn
+        .query(
+            "SELECT id, issue_number, position FROM issues WHERE thread_id = $1 ORDER BY position",
+            &[&joined],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| (r.get(0), r.get(1), r.get(2)))
+        .collect();
+    assert_eq!(
+        placed,
+        vec![
+            (issue_one, "1".to_owned(), 1),
+            (issue_two, "2".to_owned(), 2),
+            (issue_three, "3".to_owned(), 3)
+        ]
+    );
+    // Counters, progress and next-unread re-derived.
+    let row = conn
+        .query_one(
+            "SELECT total_issues, issues_remaining, next_unread_issue_id, reading_progress, \
+                    status, queue_position \
+             FROM threads WHERE id = $1",
+            &[&joined],
+        )
+        .await
+        .unwrap();
+    assert_eq!(row.get::<_, Option<i32>>(0), Some(3));
+    assert_eq!(row.get::<_, Option<i32>>(1), Some(3));
+    assert_eq!(row.get::<_, Option<i32>>(2), Some(issue_one));
+    assert_eq!(row.get::<_, Option<String>>(3).as_deref(), Some("not_started"));
+    assert_eq!(row.get::<_, String>(4), "active");
+    assert_eq!(row.get::<_, i32>(5), 1, "queue position stays valid");
+    // The imported issue carries its confirmed ComicVine identity.
+    let mapped: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM issue_external_identity_mappings \
+             WHERE issue_id = $1 AND status = 'confirmed'",
+            &[&issue_two],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(mapped, 1);
+    // The join is journaled like every other thread-issue insertion.
+    let events: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM events WHERE type = 'issues_created' AND thread_id = $1",
+            &[&joined],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(events, 1);
+    // The joined thread's reading order membership moved to the end instead
+    // of being duplicated.
+    let memberships: Vec<(i32, i32)> = conn
+        .query(
+            "SELECT thread_id, position FROM reading_order_items \
+             WHERE reading_order_id = $1 ORDER BY position",
+            &[&order],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| (r.get(0), r.get(1)))
+        .collect();
+    assert_eq!(memberships, vec![(other, 1), (joined, 2)]);
+    assert_eq!(body["position"], 2);
+    assert_eq!(body["total_items"], 2);
+}
+
+/// Importing an occupied issue number into the joined thread answers the
+/// structured `issue_number_conflict` 409 and writes nothing.
+#[tokio::test]
+async fn import_issue_conflicts_on_an_occupied_number_in_the_joined_thread() {
+    let (state, token, csrf, user_id, _guard) = setup_user("cvv2-impconflict").await;
+    set_key(false);
+    let conn = state.pool.get().await.unwrap();
+    let joined = thread(&conn, user_id, "Owned Series").await;
+    let existing = issue(&conn, joined, "2", 1).await;
+    confirm_series(&conn, joined, 4242).await;
+    let threads_before: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM threads WHERE user_id = $1",
+            &[&user_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+
+    let (status, body) = send(
+        &state,
+        call(
+            "POST",
+            "/api/v2/comicvine/issues:import",
+            &token,
+            &csrf,
+            Some(json!({
+                "title": "Another 2", "comicvine_issue_id": 3200, "issue_number": "2",
+                "comicvine_volume_id": 4242
+            })),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body:?}");
+    assert_eq!(body["detail"]["code"], "issue_number_conflict");
+    assert_eq!(body["detail"]["thread_id"], joined);
+    assert_eq!(body["detail"]["thread_title"], "Owned Series");
+    assert_eq!(body["detail"]["issue_number"], "2");
+    assert_eq!(body["detail"]["existing_issue_id"], existing);
+
+    // Nothing was written: no second thread, no issue, no identity, no event.
+    let threads: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM threads WHERE user_id = $1",
+            &[&user_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(threads, threads_before);
+    let issues: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM issues WHERE thread_id = $1",
+            &[&joined],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(issues, 1);
+    let mappings: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM issue_external_identity_mappings m \
+             JOIN external_identities e ON e.id = m.external_identity_id \
+             WHERE e.provider = 'comicvine' AND e.entity_type = 'issue' \
+               AND e.external_id = '3200'",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(mappings, 0);
+    let events: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM events WHERE type = 'issues_created' AND thread_id = $1",
+            &[&joined],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(events, 0);
+}
+
+/// A newly created import thread records the confirmed volume mapping so the
+/// next issue of that volume joins it; two confirmed threads for one volume
+/// stay a new-thread import rather than guessing, and a malformed volume id
+/// is a validation error.
+#[tokio::test]
+async fn import_issue_records_the_series_mapping_for_new_threads() {
+    let (state, token, csrf, user_id, _guard) = setup_user("cvv2-impmap").await;
+    set_key(false);
+    let conn = state.pool.get().await.unwrap();
+
+    // First import of volume 4242: a fresh thread that records the mapping.
+    let (status, body) = send(
+        &state,
+        call(
+            "POST",
+            "/api/v2/comicvine/issues:import",
+            &token,
+            &csrf,
+            Some(json!({
+                "title": "Fresh", "comicvine_issue_id": 3300, "issue_number": "1",
+                "comicvine_volume_id": 4242
+            })),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body:?}");
+    let first = body["thread_id"].as_i64().unwrap() as i32;
+    let mapping_thread: Option<i32> = conn
+        .query_opt(
+            "SELECT m.thread_id FROM thread_external_series_mappings m \
+             JOIN external_identities e ON e.id = m.external_identity_id \
+             WHERE e.provider = 'comicvine' AND e.entity_type = 'series' \
+               AND e.external_id = '4242' AND m.status = 'confirmed'",
+            &[],
+        )
+        .await
+        .unwrap()
+        .map(|row| row.get(0));
+    assert_eq!(mapping_thread, Some(first));
+
+    // The next issue of the same volume joins the recorded thread.
+    let (status, body) = send(
+        &state,
+        call(
+            "POST",
+            "/api/v2/comicvine/issues:import",
+            &token,
+            &csrf,
+            Some(json!({
+                "title": "Fresh 2", "comicvine_issue_id": 3301, "issue_number": "2",
+                "comicvine_volume_id": "4050-4242"
+            })),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body:?}");
+    assert_eq!(body["thread_id"], first);
+    let threads: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM threads WHERE user_id = $1",
+            &[&user_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(threads, 1);
+    let numbers: Vec<String> = conn
+        .query(
+            "SELECT issue_number FROM issues WHERE thread_id = $1 ORDER BY position",
+            &[&first],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| r.get(0))
+        .collect();
+    assert_eq!(numbers, ["1", "2"]);
+
+    // A malformed volume id is a validation error, not a new thread.
+    let (status, body) = send(
+        &state,
+        call(
+            "POST",
+            "/api/v2/comicvine/issues:import",
+            &token,
+            &csrf,
+            Some(json!({
+                "title": "Bad", "comicvine_issue_id": 3303, "comicvine_volume_id": "4050-abc"
+            })),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body:?}");
+    assert_eq!(body["detail"], "Validation failed");
+
+    // Two confirmed threads for one volume: no guessing, still a new thread.
+    let second = thread(&conn, user_id, "Another copy").await;
+    confirm_series(&conn, second, 4242).await;
+    let (status, body) = send(
+        &state,
+        call(
+            "POST",
+            "/api/v2/comicvine/issues:import",
+            &token,
+            &csrf,
+            Some(json!({
+                "title": "Third copy", "comicvine_issue_id": 3302, "issue_number": "3",
+                "comicvine_volume_id": 4242
+            })),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body:?}");
+    let third = body["thread_id"].as_i64().unwrap() as i32;
+    assert_ne!(third, first);
+    assert_ne!(third, second);
+    let threads: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM threads WHERE user_id = $1",
+            &[&user_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(threads, 3);
+    let lone: Option<i32> = conn
+        .query_opt(
+            "SELECT id FROM issues WHERE thread_id = $1",
+            &[&third],
+        )
+        .await
+        .unwrap()
+        .map(|row| row.get(0));
+    assert!(lone.is_some(), "the new thread holds the imported issue");
+}
+
+/// Joining a completed thread reactivates it: the queue position returns to
+/// the reader's active queue and the counters re-derive.
+#[tokio::test]
+async fn import_issue_reactivates_a_completed_joined_thread() {
+    let (state, token, csrf, user_id, _guard) = setup_user("cvv2-impreopen").await;
+    set_key(false);
+    let conn = state.pool.get().await.unwrap();
+    let completed = thread(&conn, user_id, "Finished").await;
+    let read_issue = issue(&conn, completed, "1", 1).await;
+    conn.execute(
+        "UPDATE issues SET status = 'read', read_at = now() WHERE id = $1",
+        &[&read_issue],
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "UPDATE threads SET status = 'completed', queue_position = 0, \
+            total_issues = 1, issues_remaining = 0, next_unread_issue_id = NULL, \
+            reading_progress = 'completed' WHERE id = $1",
+        &[&completed],
+    )
+    .await
+    .unwrap();
+    confirm_series(&conn, completed, 4051).await;
+
+    let (status, body) = send(
+        &state,
+        call(
+            "POST",
+            "/api/v2/comicvine/issues:import",
+            &token,
+            &csrf,
+            Some(json!({
+                "title": "Finished 2", "comicvine_issue_id": 3400, "issue_number": "2",
+                "comicvine_volume_id": "4050-4051"
+            })),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body:?}");
+    assert_eq!(body["thread_id"], completed);
+    let row = conn
+        .query_one(
+            "SELECT status, queue_position, total_issues, issues_remaining, \
+                    next_unread_issue_id, reading_progress \
+             FROM threads WHERE id = $1",
+            &[&completed],
+        )
+        .await
+        .unwrap();
+    assert_eq!(row.get::<_, String>(0), "active");
+    assert!(
+        row.get::<_, i32>(1) >= 1,
+        "the reactivated thread is back in the queue"
+    );
+    assert_eq!(row.get::<_, Option<i32>>(2), Some(2));
+    assert_eq!(row.get::<_, Option<i32>>(3), Some(1));
+    assert_eq!(
+        row.get::<_, Option<i32>>(4),
+        Some(body["issue_id"].as_i64().unwrap() as i32)
+    );
+    assert_eq!(row.get::<_, Option<String>>(5).as_deref(), Some("in_progress"));
+}
+
 // ---------------------------------------------------------------------------
 // Chunk E: series import and v2 import status.
 // ---------------------------------------------------------------------------
