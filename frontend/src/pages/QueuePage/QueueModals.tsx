@@ -435,7 +435,7 @@ export function QueueModals({
           <div className="space-y-2">
             <label
               htmlFor="create-thread-title"
-              className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]"
+              className="text-sm font-medium text-[var(--theme-text-primary)]"
             >
               Title
             </label>
@@ -464,7 +464,7 @@ export function QueueModals({
           <div className="space-y-2">
             <label
               htmlFor="create-thread-issues"
-              className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]"
+              className="text-sm font-medium text-[var(--theme-text-primary)]"
             >
               Issues
             </label>
@@ -537,7 +537,7 @@ export function QueueModals({
           <div className="space-y-2">
             <label
               htmlFor="create-thread-last-read"
-              className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]"
+              className="text-sm font-medium text-[var(--theme-text-primary)]"
             >
               Issues already read (optional)
             </label>
@@ -594,7 +594,7 @@ export function QueueModals({
           <div className="space-y-2">
             <label
               htmlFor="create-thread-notes"
-              className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]"
+              className="text-sm font-medium text-[var(--theme-text-primary)]"
             >
               Notes
             </label>
@@ -641,7 +641,7 @@ export function QueueModals({
             <div className="space-y-2">
               <label
                 htmlFor="edit-thread-title"
-                className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]"
+                className="text-sm font-medium text-[var(--theme-text-primary)]"
               >
                 Title
               </label>
@@ -671,7 +671,7 @@ export function QueueModals({
               <div className="space-y-2">
                 <label
                   htmlFor="edit-thread-issues-remaining"
-                  className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]"
+                  className="text-sm font-medium text-[var(--theme-text-primary)]"
                 >
                   Issues Remaining
                 </label>
