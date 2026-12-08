@@ -53,7 +53,8 @@ test('#4657 an accidental bulk completion is reopened from History and Roll elig
   const issues = await listIssues()
   const earlier = issues.slice(0, 2)
   const current = issues[2]
-  expect((await eligibleIssueIds()).length).toBeGreaterThan(0)
+  const eligibleBefore = await eligibleIssueIds()
+  expect(eligibleBefore.length).toBeGreaterThan(0)
 
   // The accidental bulk completion happens on Roll: the correction dialog marks
   // every earlier issue read so the current issue becomes next.
