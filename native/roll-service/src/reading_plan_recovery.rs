@@ -47,8 +47,7 @@ pub struct PlanRecoveryPreview {
     pub plan_updated_at: String,
     /// A linked plan is not eligible for destructive association changes.
     pub status: String,
-    /// Populated only when exactly one list is linked; never inferred from a
-    /// name or membership overlap.
+    /// Populated only when exactly one list is linked; never inferred from a name or membership overlap.
     pub linked_list_id: Option<i32>,
     /// Every owner-owned list linked as authoritative to this Plan.
     pub linked_lists: Vec<LinkedList>,
