@@ -561,7 +561,7 @@ async fn schema_drift_check_detects_check_constraint_dropping() {
             "ALTER TABLE public.threads ADD CONSTRAINT ck_threads_check CHECK (char_length(title) > 0);",
         )
         .await
-        .unwrap();
+        .unwrap;
 
     // Drop the CHECK constraint
     client
@@ -584,7 +584,7 @@ async fn schema_drift_check_detects_new_table_addition() {
     // Add a new table
     client
         .batch_execute(
-            "CREATE TABLE public.new_table (id integer PRIMARY KEY, name text);",
+            "CREATE TABLE public.new_table (id integer PRIMARY key, name text);",
         )
         .await
         .unwrap();
