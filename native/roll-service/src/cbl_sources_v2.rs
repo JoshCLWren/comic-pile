@@ -453,61 +453,22 @@ pub struct CblSourceCompareQueryParams {
 ///
 /// Ranks shared CBL source lists by their coverage and order agreement with the
 /// provided Comic Vine issue IDs. No Roll automatic gating is performed from this comparison.
-#[instrument(skip(state, _auth, _payload))]
+#[tracing::instrument(skip(state, _auth, payload))]
 pub async fn compare_cbl_sources_v2(
     State(state): State<Arc<AppState>>,
     _auth: AuthenticatedUser,
-    Query(params): Query<CblSourceCompareQueryParams>,
-    Json(payload): Json<CblSourceCompareRequest>,
-) -> Result<Json<CblSourceComparisonResponse>, ApiError> {
-    let limit = match parse_int("limit", params.limit.as_deref(), 50, 1, 100) {
-        Ok(limit) => limit,
-        Err(errors) => return Err(ApiError::Unprocessable(serde_json::json!({"detail": errors}))),
-    };
-
-    if payload.comicvine_issue_ids.is_empty() {
-        return Err(ApiError::Unprocessable(serde_json::json!({
-            "detail": [{
-                "type": "too_short",
-                "loc": ["body", "comicvine_issue_ids"],
-                "msg": "List should have at least 1 item after validation, not 0",
-                "input": [],
-                "ctx": {"field_type": "List", "min_length": 1, "actual_length": 0}
-            }]
-        })));
+    Query(params): Query<issue_identity::CompareQueryParams>,
+    Json(payload): Json<issue_identity::CblSourceComparisonRequest>,
+) -> Result<Json<issue_identity::CblSourceComparisonResponse>, ApiError> {
+    // Delegate to the v1 implementation which returns the same wire format.
+    // Convert IdentityError to ApiError for the v2 endpoint.
+    match issue_identity::compare_cbl_sources(state, _auth, params, payload).await {
+        Ok(response) => Ok(response),
+        Err(issue_identity::IdentityError::Api(error)) => Err(error),
+        Err(issue_identity::IdentityError::Validation(errors)) => Err(ApiError::Unprocessable(
+            serde_json::json!({"detail": errors}).to_string(),
+        )),
     }
-    if payload.comicvine_issue_ids.len() > 1000 {
-        return Err(ApiError::Unprocessable(serde_json::json!({
-            "detail": [{
-                "type": "too_long",
-                "loc": ["body", "comicvine_issue_ids"],
-                "msg": "List should have at most 1000 items after validation, not more",
-                "input": [],
-                "ctx": {
-                    "field_type": "List",
-                    "max_length": 1000,
-                    "actual_length": payload.comicvine_issue_ids.len()
-                }
-            }]
-        })));
-    }
-
-    let input_ids = match normalize_comparison_ids(payload.comicvine_issue_ids) {
-        Ok(ids) => ids,
-        Err(errors) => return Err(ApiError::Unprocessable(serde_json::json!({"detail": errors}))),
-    };
-
-    if input_ids.is_empty() {
-        return Ok(Json(CblSourceComparisonResponse {
-            comicvine_issue_ids: vec![],
-            input_total: 0,
-            candidates_total: 0,
-            candidates: vec![],
-        }));
-    }
-
-    let conn = db::checkout(&state).await?;
-    compare_cbl_sources_v2_inner(&conn, &input_ids, limit as i64).await
 }
 
 /// Internal implementation for CBL source comparison.
