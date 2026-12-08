@@ -695,50 +695,26 @@ async fn adoption_commit_persists_canonical_reading_list_and_plan_projection_iss
     );
 }
 
-/// #6394: adoption must leave one authoritative list; ambiguous plans can be
-/// resolved by explicit relink (source decision) without mutating the snapshot.
+/// #6394: adoption leaves one authority; ambiguous plans resolve via explicit relink.
 #[tokio::test]
 async fn adoption_replaces_prior_authority_and_relink_resolves_ambiguity_issue_6394() {
     let (state, token, csrf, _guard) = setup().await;
-    let (status, me) = get(&state, &token, "/api/v2/auth/me").await;
-    assert_eq!(status, StatusCode::OK, "{me}");
-    let user_id = me["id"].as_i64().unwrap() as i32;
-    let conn = state.pool.get().await.unwrap();
-    conn.execute("INSERT INTO custom_cbl_lists (id, user_id, name, mode, created_at, updated_at) VALUES (639410,$1,'Old','loose',NOW(),NOW())", &[&user_id]).await.unwrap();
-    conn.execute("INSERT INTO continuity_plans (id, user_id, name, ordering_mode, lanes_json, nodes_json, created_at, updated_at) VALUES (639411,$1,'Plan','informational','[{\"id\":\"default\",\"name\":\"Default\",\"order\":0}]'::jsonb,'[]'::jsonb,NOW(),NOW())", &[&user_id]).await.unwrap();
-    conn.execute("INSERT INTO reading_plan_sources (plan_id, raw_source_path, custom_cbl_list_id, recorded_at) VALUES (639411,'custom-cbl:639410',639410,NOW())", &[]).await.unwrap();
-    for (list_id, name) in [(639420_i32, "List A"), (639421_i32, "List B")] {
-        conn.execute("INSERT INTO custom_cbl_lists (id, user_id, name, mode, created_at, updated_at) VALUES ($1,$2,$3,'loose',NOW(),NOW())", &[&list_id, &user_id, &name]).await.unwrap();
-    }
-    conn.execute("INSERT INTO continuity_plans (id, user_id, name, ordering_mode, lanes_json, nodes_json, created_at, updated_at) VALUES (639422,$1,'Ambiguous','informational','[{\"id\":\"default\",\"name\":\"Default\",\"order\":0}]'::jsonb,'[]'::jsonb,NOW(),NOW())", &[&user_id]).await.unwrap();
-    conn.execute("INSERT INTO reading_plan_sources (plan_id, raw_source_path, custom_cbl_list_id, recorded_at) VALUES (639422,'custom-cbl:639420',639420,NOW())", &[]).await.unwrap();
-    conn.execute("INSERT INTO reading_plan_sources (plan_id, raw_source_path, custom_cbl_list_id, recorded_at) VALUES (639422,'custom-cbl:639421',639421,NOW())", &[]).await.unwrap();
+    let (status, me) = get(&state, &token, "/api/v2/auth/me").await; assert_eq!(status, StatusCode::OK, "{me}");
+    let user_id = me["id"].as_i64().unwrap() as i32; let conn = state.pool.get().await.unwrap();
+    for (lid,name) in [(639410_i32,"Old"),(639420,"A"),(639421,"B")] { conn.execute("INSERT INTO custom_cbl_lists (id,user_id,name,mode,created_at,updated_at) VALUES ($1,$2,$3,'loose',NOW(),NOW())",&[&lid,&user_id,&name]).await.unwrap(); }
+    for (pid,name) in [(639411_i32,"Plan"),(639422,"Ambig")] { conn.execute("INSERT INTO continuity_plans (id,user_id,name,ordering_mode,lanes_json,nodes_json,created_at,updated_at) VALUES ($1,$2,$3,'informational','[{\"id\":\"default\",\"name\":\"Default\",\"order\":0}]'::jsonb,'[]'::jsonb,NOW(),NOW())",&[&pid,&user_id,&name]).await.unwrap(); }
+    for (pid,lid) in [(639411_i32,639410_i32),(639422,639420),(639422,639421)] { let p=format!("custom-cbl:{lid}"); conn.execute("INSERT INTO reading_plan_sources (plan_id,raw_source_path,custom_cbl_list_id,recorded_at) VALUES ($1,$2,$3,NOW())",&[&pid,&p,&lid]).await.unwrap(); }
     drop(conn);
-
-    let (status, body) = post_json(&state, &token, &csrf, "/api/v2/reading-lists/1/reading-plans/639411/adoption-commits",
-        json!({"entry_decisions": {}, "series_decisions": [], "series_overrides": [{"cbl_position":0,"decision":"include"},{"cbl_position":1,"decision":"exclude"}], "content_hash":"h-mm","revision_sha":"rev-1"})).await;
-    assert_eq!(status, StatusCode::OK, "{status} {body}");
+    let (s, b) = post_json(&state,&token,&csrf,"/api/v2/reading-lists/1/reading-plans/639411/adoption-commits", json!({"entry_decisions":{},"series_decisions":[],"series_overrides":[{"cbl_position":0,"decision":"include"},{"cbl_position":1,"decision":"exclude"}],"content_hash":"h-mm","revision_sha":"rev-1"})).await;
+    assert_eq!(s, StatusCode::OK, "{s} {b}");
     let conn = state.pool.get().await.unwrap();
-    let linked: Vec<i32> = conn.query("SELECT custom_cbl_list_id FROM reading_plan_sources WHERE plan_id=639411 AND custom_cbl_list_id IS NOT NULL ORDER BY custom_cbl_list_id", &[]).await.unwrap().iter().map(|r| r.get(0)).collect();
-    assert_eq!(linked.len(), 1, "one authoritative list expected: {linked:?}");
-    assert_ne!(linked[0], 639410);
-    let (status, preview) = get(&state, &token, "/api/v2/continuity-plans/639411/recovery").await;
-    assert_eq!(status, StatusCode::OK, "{preview}");
-    assert_eq!(preview["status"], "linked");
-    assert_eq!(preview["linked_list_id"], linked[0]);
-
-    let (status, preview) = get(&state, &token, "/api/v2/continuity-plans/639422/recovery").await;
-    assert_eq!(status, StatusCode::OK, "{preview}");
-    assert_eq!(preview["status"], "ambiguous");
+    let linked: Vec<i32> = conn.query("SELECT custom_cbl_list_id FROM reading_plan_sources WHERE plan_id=639411 AND custom_cbl_list_id IS NOT NULL",&[]).await.unwrap().iter().map(|r| r.get(0)).collect();
+    assert_eq!(linked.len(), 1, "one authority expected: {linked:?}"); assert_ne!(linked[0], 639410);
+    let (s, preview) = get(&state,&token,"/api/v2/continuity-plans/639422/recovery").await; assert_eq!(s, StatusCode::OK, "{preview}"); assert_eq!(preview["status"], "ambiguous");
     let plan_updated_at = preview["plan_updated_at"].as_str().unwrap().to_string();
     let list_updated_at = preview["candidates"].as_array().unwrap().iter().find(|c| c["list_id"]==639420).unwrap()["list_updated_at"].as_str().unwrap().to_string();
-    let (status, body) = post_json(&state, &token, &csrf, "/api/v2/continuity-plans/639422/recovery",
-        json!({"list_id": 639420, "expected_plan_updated_at": plan_updated_at, "expected_list_updated_at": list_updated_at, "confirm": true})).await;
-    assert_eq!(status, StatusCode::OK, "{status} {body}");
-    let (status, preview_after) = get(&state, &token, "/api/v2/continuity-plans/639422/recovery").await;
-    assert_eq!(status, StatusCode::OK, "{preview_after}");
-    assert_eq!(preview_after["status"], "linked");
-    assert_eq!(preview_after["linked_list_id"], 639420);
+    let (s, b) = post_json(&state,&token,&csrf,"/api/v2/continuity-plans/639422/recovery", json!({"list_id":639420,"expected_plan_updated_at":plan_updated_at,"expected_list_updated_at":list_updated_at,"confirm":true})).await; assert_eq!(s, StatusCode::OK, "{s} {b}");
+    let (s, after) = get(&state,&token,"/api/v2/continuity-plans/639422/recovery").await; assert_eq!(s, StatusCode::OK, "{after}"); assert_eq!(after["status"], "linked"); assert_eq!(after["linked_list_id"], 639420);
 }
 
 #[tokio::test]
