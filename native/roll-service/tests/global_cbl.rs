@@ -156,7 +156,8 @@ async fn seed_global_cbl_fixtures(state: &Arc<AppState>, user1_id: i32, user2_id
           (id, issue_id, external_identity_id, status, evidence_source, confidence,
            created_at, updated_at, evidence_json)
         VALUES
-          (9500, 1000, 9001, 'confirmed', 'comicvine', 1.0, NOW(), NOW(), '{}'::json);
+          (9500, 1000, 9001, 'confirmed', 'comicvine', 1.0, NOW(), NOW(), '{}'::json),
+          (9501, 2000, 9001, 'confirmed', 'comicvine', 1.0, NOW(), NOW(), '{}'::json);
     "#
     .replace("{user1_id}", &user1_id.to_string())
     .replace("{user2_id}", &user2_id.to_string());
@@ -184,7 +185,7 @@ async fn seed_global_cbl_fixtures(state: &Arc<AppState>, user1_id: i32, user2_id
         VALUES
           (1, 1, 1000, 9001, false, '[]'::json, 'none', NOW()),
           (1, 2, NULL, 9002, true, '[]'::json, 'hold', NOW()),
-          (2, 1, 1000, NULL, false, '[]'::json, 'none', NOW());
+          (2, 1, NULL, 9001, false, '[]'::json, 'none', NOW());
     "#
     .replace("{user1_id}", &user1_id.to_string());
     conn.batch_execute(&def_sql).await.unwrap();
@@ -232,7 +233,7 @@ async fn two_readers_discover_and_adopt_the_same_definition() {
     assert_eq!(status, StatusCode::CREATED);
 
     // User 2 adopts the same source-backed definition.
-    let (status, _) = send(
+    let (status, user2_source) = send(
         &state,
         &user2,
         "POST",
@@ -241,6 +242,62 @@ async fn two_readers_discover_and_adopt_the_same_definition() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED);
+    let user2_source_list_id = user2_source["adoption"]["custom_cbl_list_id"]
+        .as_i64()
+        .unwrap() as i32;
+
+    // Both readers also adopt the custom authored definition.
+    for auth in [&user1, &user2] {
+        let (status, _) = send(
+            &state,
+            auth,
+            "POST",
+            "/api/v2/globalCblDefinitions/2/adoptions",
+            Some(json!({})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+    }
+
+    // Each reader's personal entries reference that reader's own issues, even
+    // though a single canonical definition remains.
+    let conn = state.pool.get().await.unwrap();
+    let user2_issues: Vec<i32> = conn
+        .query(
+            "SELECT issue_id FROM public.custom_cbl_entries
+             WHERE list_id = $1 ORDER BY position",
+            &[&user2_source_list_id],
+        )
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|row| row.get(0))
+        .collect();
+    assert_eq!(
+        user2_issues,
+        vec![2000],
+        "user 2's participation maps to user 2's issue, not the author's"
+    );
+    let user1_issues: Vec<i32> = conn
+        .query(
+            "SELECT e.issue_id
+             FROM public.custom_cbl_entries e
+             JOIN public.global_cbl_definition_adoptions a
+               ON a.custom_cbl_list_id = e.list_id
+             WHERE a.definition_id = 1 AND a.user_id = $1
+             ORDER BY e.position",
+            &[&user1.2],
+        )
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|row| row.get(0))
+        .collect();
+    assert_eq!(
+        user1_issues,
+        vec![1000],
+        "user 1's participation maps to user 1's issue"
+    );
 
     // A single canonical definition remains; both readers now show adopted.
     let (status, list) = send(
@@ -301,8 +358,9 @@ async fn two_readers_discover_and_adopt_the_same_definition() {
     let detail: Value = detail;
     assert!(!detail["my_adoption"].is_null());
     assert_eq!(detail["entries"].as_array().unwrap().len(), 2);
-    // One entry resolved to issue 1000, one unresolved.
+    // Entry 1 resolves to user 2's own issue 2000; entry 2 stays unresolved.
     assert!(detail["entries"][0]["resolved"].as_bool().unwrap());
+    assert_eq!(detail["entries"][0]["issue_id"], 2000);
     assert!(!detail["entries"][1]["resolved"].as_bool().unwrap());
     let _ = source_def;
 }
@@ -420,7 +478,66 @@ async fn definition_edit_requires_authorship_and_fresh_revision() {
     .await;
     assert_eq!(status, StatusCode::CONFLICT);
 
-    // Fetch the current revision.
+    // Both readers adopt before the edit so propagation covers adopters.
+    for auth in [&user1, &user2] {
+        let (status, _) = send(
+            &state,
+            auth,
+            "POST",
+            "/api/v2/globalCblDefinitions/1/adoptions",
+            Some(json!({})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+    }
+
+    // Simulate an authored order/checkpoint/gate change (as a source sync would
+    // write) while the readers' personal state stays personal.
+    let conn = state.pool.get().await.unwrap();
+    conn.batch_execute(
+        "UPDATE public.global_cbl_definition_entries
+         SET position = CASE WHEN position = 1 THEN -1 ELSE 1 END,
+             gate = CASE WHEN position = 1 THEN 'hold' ELSE gate END,
+             is_checkpoint = CASE WHEN position = 1 THEN TRUE ELSE is_checkpoint END
+         WHERE definition_id = 1;
+         UPDATE public.global_cbl_definition_entries
+         SET position = 2 WHERE definition_id = 1 AND position = -1;",
+    )
+    .await
+    .unwrap();
+
+    let user2_list_id: i32 = conn
+        .query_one(
+            "SELECT custom_cbl_list_id FROM public.global_cbl_definition_adoptions
+             WHERE definition_id = 1 AND user_id = $1",
+            &[&user2.2],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let user1_list_id: i32 = conn
+        .query_one(
+            "SELECT custom_cbl_list_id FROM public.global_cbl_definition_adoptions
+             WHERE definition_id = 1 AND user_id = $1",
+            &[&user1.2],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    // Personal state: a skipped entry and a personal overlap decision.
+    conn.batch_execute(&format!(
+        "UPDATE public.custom_cbl_entries SET skipped = TRUE
+           WHERE list_id = {user2_list_id} AND issue_id = 2000;
+         INSERT INTO public.custom_cbl_overlap_decisions
+           (user_id, list_id, continuing_external_identity_id,
+            waiting_external_identity_id, created_at, updated_at)
+         VALUES ({}, {user2_list_id}, 9001, 9002, NOW(), NOW());",
+        user2.2
+    ))
+    .await
+    .unwrap();
+
+    // Fetch the current revision after the authored change.
     let (status, detail) = send(
         &state,
         &user1,
@@ -431,17 +548,6 @@ async fn definition_edit_requires_authorship_and_fresh_revision() {
     .await;
     assert_eq!(status, StatusCode::OK);
     let revision: String = detail["revision"].as_str().unwrap().to_string();
-
-    // Adopt as user 2 first so the edit must preserve personal adoption state.
-    let (status, _) = send(
-        &state,
-        &user2,
-        "POST",
-        "/api/v2/globalCblDefinitions/1/adoptions",
-        Some(json!({})),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CREATED);
 
     // Author edits with the fresh revision: 200, authored fields propagated.
     let (status, updated) = send(
@@ -461,6 +567,57 @@ async fn definition_edit_requires_authorship_and_fresh_revision() {
     assert_eq!(updated["mode"].as_str().unwrap(), "strict");
     let new_revision: String = updated["revision"].as_str().unwrap().to_string();
     assert_ne!(new_revision, revision, "revision must advance on edit");
+
+    // Both adopters' lists take the authored name and mode.
+    for list_id in [user1_list_id, user2_list_id] {
+        let list = conn
+            .query_one(
+                "SELECT name, mode FROM public.custom_cbl_lists WHERE id = $1",
+                &[&list_id],
+            )
+            .await
+            .unwrap();
+        assert_eq!(list.get::<_, String>(0), "Renamed X Event");
+        assert_eq!(list.get::<_, String>(1), "strict");
+    }
+
+    // Authored order, checkpoint and gate reach user 2's participation while
+    // the personal skipped flag and overlap decision survive untouched.
+    let entry = conn
+        .query_one(
+            "SELECT position, gate, is_checkpoint, skipped
+             FROM public.custom_cbl_entries
+             WHERE list_id = $1 AND issue_id = 2000",
+            &[&user2_list_id],
+        )
+        .await
+        .unwrap();
+    assert_eq!(entry.get::<_, i32>(0), 2, "authored order propagated");
+    assert_eq!(entry.get::<_, String>(1), "hold", "authored gate propagated");
+    assert!(entry.get::<_, bool>(2), "authored checkpoint propagated");
+    assert!(entry.get::<_, bool>(3), "personal skipped flag preserved");
+
+    let overlap_count: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM public.custom_cbl_overlap_decisions WHERE list_id = $1",
+            &[&user2_list_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(overlap_count, 1, "personal overlap decision preserved");
+
+    // User 1's own personal skipped flag is not invented by propagation.
+    let user1_skipped: bool = conn
+        .query_one(
+            "SELECT skipped FROM public.custom_cbl_entries
+             WHERE list_id = $1 AND issue_id = 1000",
+            &[&user1_list_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert!(!user1_skipped, "propagation never marks another reader's entry skipped");
 
     // User 2's adoption survives the edit (personal state preserved).
     let (status, detail) = send(
