@@ -152,12 +152,12 @@ pub struct CblOccurrenceParams {
 #[derive(Debug, Serialize)]
 pub struct ValidationErrorItem {
     #[serde(rename = "type")]
-    error_type: String,
-    loc: Vec<String>,
-    msg: String,
-    input: serde_json::Value,
+    pub error_type: String,
+    pub loc: Vec<String>,
+    pub msg: String,
+    pub input: serde_json::Value,
     #[serde(skip_serializing_if = "Option::is_none")]
-    ctx: Option<serde_json::Value>,
+    pub ctx: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Serialize)]
