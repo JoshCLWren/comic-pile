@@ -206,7 +206,9 @@ pub async fn preview(
             "ambiguous"
         }
         .to_string(),
-        linked_list_id: (linked_ids.len() == 1).then(|| linked_ids.iter().next().copied()),
+        linked_list_id: (linked_ids.len() == 1)
+            .then(|| linked_ids.iter().next().copied())
+            .flatten(),
         linked_lists,
         retained_steps,
         candidates,
