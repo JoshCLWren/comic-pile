@@ -3933,6 +3933,194 @@ async fn adoption_commit_source_link_is_the_canonical_identity_issue_4022() {
     assert_eq!(entry_count, 1, "retry must not duplicate issues: {retry}");
 }
 
+/// #6424: adopting a CBL source into a Plan that already has an authoritative
+/// Reading List supersedes the previous authority instead of inserting a second
+/// one. The old row keeps its raw source path as history; only its FK is cleared.
+#[tokio::test]
+async fn adoption_commit_supersedes_previous_authority_issue_6424() {
+    let (state, token, csrf, _guard) = setup().await;
+    let (status, me) = get(&state, &token, "/api/v2/auth/me").await;
+    assert_eq!(status, StatusCode::OK, "{me}");
+    let user_id = me["id"].as_i64().unwrap() as i32;
+    let conn = state.pool.get().await.unwrap();
+
+    // First adoption: list 1 into a new plan. This creates the canonical list
+    // and links the plan to it as its sole authority.
+    let body_a = json!({
+        "entry_decisions": {},
+        "series_decisions": [],
+        "series_overrides": [{"cbl_position": 0, "decision": "include"}],
+        "content_hash": "h-mm",
+        "revision_sha": "rev-1"
+    });
+    let (status_a, first_a) = post_json(
+        &state,
+        &token,
+        &csrf,
+        "/api/v2/reading-lists/1/adoption-commits",
+        body_a,
+    )
+    .await;
+    assert_eq!(status_a, StatusCode::CREATED, "{status_a} {first_a}");
+    let plan_id = first_a["id"].as_i64().unwrap() as i32;
+    let list_a_id = first_a["custom_cbl_list_id"].as_i64().unwrap() as i32;
+    assert!(list_a_id > 0, "first adoption must create a canonical list: {first_a}");
+
+    // Verify the plan is linked to list A's canonical list.
+    let source_a: Option<i32> = conn
+        .query_opt(
+            "SELECT custom_cbl_list_id FROM reading_plan_sources
+             WHERE plan_id = $1 AND custom_cbl_list_id IS NOT NULL",
+            &[&plan_id],
+        )
+        .await
+        .unwrap()
+        .map(|row| row.get(0));
+    assert_eq!(
+        source_a,
+        Some(list_a_id),
+        "plan must start linked to list A's canonical list"
+    );
+
+    // Second adoption: list 2 (JLI) targeted into the same plan. This must
+    // retire list A's authority and become the sole authority instead.
+    let body_b = json!({
+        "entry_decisions": {},
+        "series_decisions": [],
+        "series_overrides": [{"cbl_position": 0, "decision": "include"}],
+        "content_hash": "h-jli",
+        "revision_sha": "rev-1"
+    });
+    let (status_b, first_b) = post_json(
+        &state,
+        &token,
+        &csrf,
+        &format!("/api/v2/reading-lists/2/reading-plans/{plan_id}/adoption-commits"),
+        body_b,
+    )
+    .await;
+    assert_eq!(status_b, StatusCode::OK, "{status_b} {first_b}");
+    let list_b_id = first_b["custom_cbl_list_id"].as_i64().unwrap() as i32;
+    assert!(list_b_id > 0, "second adoption must create a canonical list: {first_b}");
+    assert_ne!(list_a_id, list_b_id, "different sources must get distinct lists");
+
+    // The commit response must report the retired previous authority.
+    let retired: Vec<i32> = first_b["retired_source_list_ids"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_i64().unwrap() as i32)
+        .collect();
+    assert_eq!(
+        retired,
+        vec![list_a_id],
+        "retired source list IDs must name the previous authority: {first_b}"
+    );
+
+    // reading_plan_sources must have exactly one row with non-null
+    // custom_cbl_list_id, and it must be list B. List A's row remains as
+    // history with the FK cleared.
+    let sources: Vec<(Option<i32>, String)> = conn
+        .query(
+            "SELECT custom_cbl_list_id, raw_source_path FROM reading_plan_sources
+             WHERE plan_id = $1 ORDER BY id",
+            &[&plan_id],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| (row.get(0), row.get(1)))
+        .collect();
+    let non_null: Vec<&i32> = sources
+        .iter()
+        .filter_map(|(id, _)| id.as_ref())
+        .collect();
+    assert_eq!(
+        non_null,
+        vec![&list_b_id],
+        "exactly one authority must remain: {sources:?}"
+    );
+    assert!(
+        sources.iter().any(|(_, path)| path == &format!("custom-cbl:{list_a_id}")),
+        "list A's raw path must remain as history: {sources:?}"
+    );
+
+    // The reader must resolve exactly one authority (list B) and return 200.
+    let (reader_status, reader_body) = get(
+        &state,
+        &token,
+        &format!("/api/v2/continuity-plans/{plan_id}/reader"),
+    )
+    .await;
+    assert_eq!(reader_status, StatusCode::OK, "{reader_body}");
+    assert_eq!(
+        reader_body["reading_list_id"],
+        list_b_id,
+        "reader must resolve to list B: {reader_body}"
+    );
+
+    // An exact retry replays the stored receipt without retiring more rows.
+    let (retry_status, retry_body) = post_json(
+        &state,
+        &token,
+        &csrf,
+        &format!("/api/v2/reading-lists/2/reading-plans/{plan_id}/adoption-commits"),
+        body_b,
+    )
+    .await;
+    assert!(
+        retry_status == StatusCode::CREATED || retry_status == StatusCode::OK,
+        "{retry_status} {retry_body}"
+    );
+    assert_eq!(
+        retry_body["retired_source_list_ids"],
+        json!([]),
+        "retry must not retire anything again: {retry_body}"
+    );
+    let source_count: i64 = conn
+        .query_one(
+            "SELECT COUNT(*)::bigint FROM reading_plan_sources WHERE plan_id = $1",
+            &[&plan_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        source_count, 2,
+        "retry must not add more source rows: {retry_body}"
+    );
+    let non_null_after: i64 = conn
+        .query_one(
+            "SELECT COUNT(*)::bigint FROM reading_plan_sources
+             WHERE plan_id = $1 AND custom_cbl_list_id IS NOT NULL",
+            &[&plan_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        non_null_after, 1,
+        "exactly one authority after retry: {retry_body}"
+    );
+
+    // User isolation: another reader cannot target this plan.
+    let (token2, csrf2) = create_test_user(&state, "issue-6424-other").await;
+    let (foreign_status, _foreign_body) = post_json(
+        &state,
+        &token2,
+        &csrf2,
+        &format!("/api/v2/reading-lists/2/reading-plans/{plan_id}/adoption-commits"),
+        body_b,
+    )
+    .await;
+    assert!(
+        foreign_status == StatusCode::NOT_FOUND || foreign_status == StatusCode::UNPROCESSABLE_ENTITY,
+        "{foreign_status} must not reach another reader's plan"
+    );
+
+    drop(conn);
+}
+
 #[tokio::test]
 async fn adoption_commit_revision_and_list_version_guards_are_atomic_issue_4022() {
     let (state, token, csrf, _guard) = setup().await;
