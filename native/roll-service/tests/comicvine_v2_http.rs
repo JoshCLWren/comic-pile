@@ -3412,8 +3412,9 @@ async fn import_issue_title_fallback_prevents_unmapped_duplicates() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{body:?}");
-    assert_eq!(body["thread_id"].as_i64().unwrap() as i32 != first, true);
-    assert_eq!(body["thread_id"].as_i64().unwrap() as i32 != second, true);
+    let new_thread = body["thread_id"].as_i64().unwrap() as i32;
+    assert_ne!(new_thread, first);
+    assert_ne!(new_thread, second);
 }
 
 #[tokio::test]
