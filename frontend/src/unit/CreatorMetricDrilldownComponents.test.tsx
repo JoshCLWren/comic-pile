@@ -111,7 +111,9 @@ describe('DrilldownIssueList', () => {
     // Metric drilldown rows deep-link to the exact canonical issue (#3626).
     expect(links[0].getAttribute('href')).toBe('/thread/7?issue=11#issue-11')
     expect(links[1].getAttribute('href')).toBe('/thread/7?issue=12#issue-12')
-    expect(screen.getByText('4.5★')).toBeInTheDocument()
+    // The rating badge carries the effective rating value and its scale, not a
+    // decorative glyph; the drilldown row still links to the canonical issue.
+    expect(screen.getByText('4.5/5')).toBeInTheDocument()
     expect(screen.getByText('writer')).toBeInTheDocument()
     expect(screen.getByText('Read')).toBeInTheDocument()
     expect(screen.getByText('Unread')).toBeInTheDocument()
