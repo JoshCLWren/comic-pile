@@ -19,12 +19,10 @@ use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-const PASSWORD: &str = "correct-horse-battery";
-
 mod reading_plan_test_support;
 use reading_plan_test_support::{
-    bprd_list_order, cycle_edges, mark_read_and_rate, position_order, register, seed_list, seed_plan,
-    seed_thread, send,
+    bprd_list_order, cycle_edges, mark_read_and_rate, position_order, register, seed_list,
+    seed_plan, seed_thread, send,
 };
 
 fn state(url: &str) -> Arc<AppState> {
