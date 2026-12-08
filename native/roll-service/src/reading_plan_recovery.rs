@@ -31,7 +31,6 @@ pub struct RecoveryCandidate {
     pub removed_steps: Vec<RecoveryStep>,
     pub order_changed: bool,
 }
-
 /// A Reading List linked as authoritative to this Plan, owner-scoped.
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct LinkedList {
@@ -54,7 +53,6 @@ pub struct PlanRecoveryPreview {
     pub retained_steps: Vec<RecoveryStep>,
     pub candidates: Vec<RecoveryCandidate>,
 }
-
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PlanRelinkRequest {
