@@ -282,10 +282,13 @@ test('#4657 an ordering cycle is caught before commit and repaired only on expli
 test('#4657 an authored-order numbering conflict is resolved only by a reviewed choice', async ({ authenticatedPage: page }) => {
   const suffix = `${Date.now()}`
   const listName = `${SYNTHETIC_LIST_NAME} ${suffix}`
+  // Create only 2 issues (105 and 109) to avoid the thread's natural series order
+  // creating a chain 105->106->107->108->109 that would cycle with the reading list's
+  // authored order (109 before 105).
   const thread = await createThread(page, {
     title: `${SYNTHETIC_SERIES} ${suffix}`,
-    issues_remaining: 3,
-    issue_range: '105-109',
+    issues_remaining: 2,
+    issue_range: '105,109',
   })
   const headers = await authHeaders(page)
   const issuesResponse = await page.request.get(`/api/v2/threads/${thread.id}/issues`, { headers })
@@ -293,7 +296,7 @@ test('#4657 an authored-order numbering conflict is resolved only by a reviewed 
   const issues = (await issuesResponse.json()).issues as Array<{ id: number; issue_number: string }>
   const later = issues.find((issue) => issue.issue_number === '109')
   const earlier = issues.find((issue) => issue.issue_number === '105')
-  if (!later || !earlier) throw new Error('Synthetic 105-109 fixture issues were not created')
+  if (!later || !earlier) throw new Error('Synthetic 105 and 109 fixture issues were not created')
   const created = await page.request.post('/api/v2/reading-lists', {
     headers,
     data: {

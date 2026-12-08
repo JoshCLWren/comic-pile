@@ -469,6 +469,32 @@ test('#4657 a duplicate group is resolved by reviewed choice and the row returns
     reason: 'Potential duplicate issue detected',
     summary: `Waiting on ${seriesTitle} #3: a possible duplicate issue was detected`,
   })
+  // The duplicate preview state must also be restored for the reconciliation page.
+  state.duplicatePreview = {
+    canonical_issue_id: canonical.id,
+    duplicate_issue_ids: [duplicate.id],
+    canonical: evidence(canonical, '3'),
+    duplicates: [evidence(duplicate, '4')],
+    actions: [
+      {
+        kind: 'merge_read_events',
+        description: `Move the read history of ${seriesTitle} #4 into ${seriesTitle} #3.`,
+        safe: true,
+        requires_decision: false,
+        decision_key: null,
+      },
+      {
+        kind: 'alias',
+        description: `${seriesTitle} #4 also matches the same provider issue.`,
+        safe: false,
+        requires_decision: true,
+        decision_key: 'alias-108',
+      },
+    ],
+    warnings: ['One read event will move to the canonical issue.'],
+    can_apply: false,
+    preview_token: 'synthetic-duplicate-token',
+  }
   await page.goto('/queue')
   await waitForQueueReady(page)
   await expectPhoneTouchTarget(
