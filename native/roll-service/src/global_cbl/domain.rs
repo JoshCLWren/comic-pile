@@ -1,0 +1,495 @@
+//! Domain rules and transactions for shared global CBL definitions.
+//!
+//! Handlers are thin: they authenticate, delegate here, and translate the
+//! result into an HTTP response. All SQL is written through the shared
+//! helpers in `crate::db`.
+
+use crate::global_cbl::participation;
+use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
+use axum::{
+    extract::{Path, State},
+    http::StatusCode,
+    Json,
+};
+use std::sync::Arc;
+use tokio_postgres::Transaction;
+
+/// `GET /api/v2/globalCblDefinitions` — discovery list for the calling reader.
+pub async fn list_global_cbl_definitions(
+    State(state): State<Arc<AppState>>,
+    user: AuthenticatedUser,
+) -> Result<Json<Vec<crate::global_cbl::api::GlobalCblDefinitionListItem>>, ApiError> {
+    let conn = db::checkout(&state).await?;
+    let rows = conn
+        .query(
+            "SELECT d.id, d.definition_key, d.name, d.description, d.mode,
+                    d.updated_at::text,
+                    (d.source_cbl_source_list_id IS NOT NULL) AS source_backed,
+                    (
+                        SELECT sl.name
+                        FROM public.cbl_source_lists sl
+                        JOIN public.global_cbl_definition_source_links slink
+                          ON slink.cbl_source_list_id = sl.id
+                         AND slink.definition_id = d.id
+                        LIMIT 1
+                    ) AS source_name,
+                    EXISTS (
+                        SELECT 1
+                        FROM public.global_cbl_definition_adoptions a
+                        WHERE a.definition_id = d.id
+                          AND a.user_id = $1
+                    ) AS adopted_by_me
+             FROM public.global_cbl_definitions d
+             ORDER BY lower(d.name), d.id",
+            &[&user.id()],
+        )
+        .await
+        .map_err(db::query_error)?;
+    Ok(Json(
+        rows.iter()
+            .map(|row| crate::global_cbl::api::GlobalCblDefinitionListItem {
+                id: row.get(0),
+                definition_key: row.get(1),
+                name: row.get(2),
+                description: row.get(3),
+                mode: row.get(4),
+                updated_at: row.get(5),
+                source_backed: row.get(6),
+                source_name: row.get(7),
+                adopted_by_me: row.get(8),
+            })
+            .collect(),
+    ))
+}
+
+/// `GET /api/v2/globalCblDefinitions/{definition_id}` — full definition detail.
+pub async fn get_global_cbl_definition(
+    State(state): State<Arc<AppState>>,
+    user: AuthenticatedUser,
+    Path(definition_id): Path<i32>,
+) -> Result<Json<crate::global_cbl::api::GlobalCblDefinitionDetail>, ApiError> {
+    let conn = db::checkout(&state).await?;
+    let row = conn
+        .query_opt(
+            "SELECT d.id, d.definition_key, d.name, d.description, d.mode,
+                    d.authority_user_id, d.updated_at::text,
+                    a.id AS my_adoption_id,
+                    a.custom_cbl_list_id AS my_adoption_list_id,
+                    a.adopted_at::text AS my_adoption_adopted_at
+             FROM public.global_cbl_definitions d
+             LEFT JOIN public.global_cbl_definition_adoptions a
+               ON a.definition_id = d.id AND a.user_id = $2
+             WHERE d.id = $1",
+            &[&definition_id, &user.id()],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let Some(row) = row else {
+        return Err(ApiError::NotFound("Definition not found".to_string()));
+    };
+
+    let entries = load_definition_entries(&conn, definition_id).await?;
+    let source_links = load_definition_source_links(&conn, definition_id).await?;
+
+    let my_adoption =
+        row.get::<_, Option<i32>>(7)
+            .map(|_| crate::global_cbl::api::GlobalCblAdoptionView {
+                id: row.get(7),
+                custom_cbl_list_id: row.get(8),
+                adopted_at: row.get(9),
+            });
+
+    Ok(Json(crate::global_cbl::api::GlobalCblDefinitionDetail {
+        id: row.get(0),
+        definition_key: row.get(1),
+        name: row.get(2),
+        description: row.get(3),
+        mode: row.get(4),
+        authority_user_id: row.get(5),
+        my_adoption,
+        revision: row.get(6),
+        entries,
+        source_links,
+    }))
+}
+
+/// `POST /api/v2/globalCblDefinitions/{definition_id}/adoptions`
+pub async fn adopt_global_cbl_definition(
+    State(state): State<Arc<AppState>>,
+    user: AuthenticatedUser,
+    Path(definition_id): Path<i32>,
+    Json(request): Json<crate::global_cbl::api::AdoptGlobalCblDefinitionRequest>,
+) -> Result<
+    (
+        StatusCode,
+        Json<crate::global_cbl::api::AdoptGlobalCblDefinitionResponse>,
+    ),
+    ApiError,
+> {
+    let mut conn = db::checkout(&state).await?;
+    let tx = conn
+        .build_transaction()
+        .isolation_level(tokio_postgres::IsolationLevel::ReadCommitted)
+        .start()
+        .await
+        .map_err(db::query_error)?;
+
+    // The definition must exist.
+    let (_authority_user_id, definition_name, definition_mode) =
+        get_definition_row(&tx, definition_id).await?;
+
+    // Idempotent: a reader may adopt a definition once.
+    let existing = adoption_for_user(&tx, definition_id, user.id()).await?;
+    if existing.is_some() {
+        tx.rollback().await.map_err(db::query_error)?;
+        return Err(ApiError::Conflict(
+            "Reader already adopted this definition".to_string(),
+        ));
+    }
+
+    // Personal participation list for this adoption.
+    let list_name = request.list_name.as_deref().unwrap_or(&definition_name);
+    validate_name(list_name)?;
+    let mode = validate_mode(Some(&definition_mode))?;
+    let list_row = tx
+        .query_one(
+            "INSERT INTO public.custom_cbl_lists
+               (user_id, name, description, mode, created_at, updated_at)
+             VALUES ($1,$2,$3,$4,NOW(),NOW())
+             RETURNING id, created_at::text, updated_at::text",
+            &[&user.id(), &list_name, &Option::<String>::None, &mode],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let custom_cbl_list_id: i32 = list_row.get(0);
+
+    // The adoption record itself.
+    let adoption_row = tx
+        .query_one(
+            "INSERT INTO public.global_cbl_definition_adoptions
+               (definition_id, user_id, custom_cbl_list_id, adopted_at)
+             VALUES ($1,$2,$3,NOW())
+             RETURNING id, adopted_at::text",
+            &[&definition_id, &user.id(), &custom_cbl_list_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let adoption_id: i32 = adoption_row.get(0);
+    let adopted_at: String = adoption_row.get(1);
+
+    // Participation projection: map authored entries to the reader's issues and
+    // record unresolved entries as durable reader-specific pending references.
+    let (mapped_count, unresolved_count) =
+        participation::project_into_list(&tx, definition_id, custom_cbl_list_id).await?;
+
+    tx.commit().await.map_err(db::query_error)?;
+
+    Ok((
+        StatusCode::CREATED,
+        Json(crate::global_cbl::api::AdoptGlobalCblDefinitionResponse {
+            definition_id,
+            adoption: crate::global_cbl::api::GlobalCblAdoptionView {
+                id: adoption_id,
+                custom_cbl_list_id,
+                adopted_at,
+            },
+            participation: crate::global_cbl::api::GlobalCblParticipationView {
+                definition_id,
+                adoption_id,
+                custom_cbl_list_id,
+                mapped_entry_count: mapped_count,
+                unresolved_count,
+            },
+        }),
+    ))
+}
+
+/// `DELETE /api/v2/globalCblDefinitions/{definition_id}/adoptions`
+pub async fn remove_global_cbl_adoption(
+    State(state): State<Arc<AppState>>,
+    user: AuthenticatedUser,
+    Path(definition_id): Path<i32>,
+) -> Result<Json<crate::global_cbl::api::RemoveGlobalCblAdoptionResponse>, ApiError> {
+    let mut conn = db::checkout(&state).await?;
+    let tx = conn
+        .build_transaction()
+        .isolation_level(tokio_postgres::IsolationLevel::ReadCommitted)
+        .start()
+        .await
+        .map_err(db::query_error)?;
+
+    let adoption = adoption_for_user(&tx, definition_id, user.id()).await?;
+    let Some(adoption) = adoption else {
+        tx.rollback().await.map_err(db::query_error)?;
+        return Err(ApiError::NotFound("Adoption not found".to_string()));
+    };
+    let custom_cbl_list_id: i32 = adoption.custom_cbl_list_id;
+
+    // Undo the reader's participation projection, then the adoption and list.
+    participation::unproject_from_list(&tx, custom_cbl_list_id).await?;
+    tx.execute(
+        "DELETE FROM public.custom_cbl_lists WHERE id = $1 AND user_id = $2",
+        &[&custom_cbl_list_id, &user.id()],
+    )
+    .await
+    .map_err(db::query_error)?;
+    tx.execute(
+        "DELETE FROM public.global_cbl_definition_adoptions WHERE id = $1",
+        &[&adoption.id],
+    )
+    .await
+    .map_err(db::query_error)?;
+
+    tx.commit().await.map_err(db::query_error)?;
+    Ok(Json(
+        crate::global_cbl::api::RemoveGlobalCblAdoptionResponse {
+            definition_id,
+            removed: true,
+        },
+    ))
+}
+
+/// `PATCH /api/v2/globalCblDefinitions/{definition_id}` — author-only edit
+/// with optimistic concurrency on the definition revision.
+pub async fn edit_global_cbl_definition(
+    State(state): State<Arc<AppState>>,
+    user: AuthenticatedUser,
+    Path(definition_id): Path<i32>,
+    Json(request): Json<crate::global_cbl::api::EditGlobalCblDefinitionRequest>,
+) -> Result<Json<crate::global_cbl::api::EditGlobalCblDefinitionResponse>, ApiError> {
+    let mut conn = db::checkout(&state).await?;
+    let tx = conn
+        .build_transaction()
+        .isolation_level(tokio_postgres::IsolationLevel::ReadCommitted)
+        .start()
+        .await
+        .map_err(db::query_error)?;
+
+    // Lock the definition first (authoritative row) so concurrent edits
+    // serialize on the revision check below.
+    let def_row = tx
+        .query_opt(
+            "SELECT authority_user_id, name, mode, updated_at::text
+             FROM public.global_cbl_definitions
+             WHERE id = $1
+             FOR UPDATE",
+            &[&definition_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let Some(def_row) = def_row else {
+        tx.rollback().await.map_err(db::query_error)?;
+        return Err(ApiError::NotFound("Definition not found".to_string()));
+    };
+    let authority_user_id: i32 = def_row.get(0);
+    let current_name: String = def_row.get(1);
+    let current_mode: String = def_row.get(2);
+    let current_revision: String = def_row.get(3);
+
+    if authority_user_id != user.id() {
+        tx.rollback().await.map_err(db::query_error)?;
+        return Err(ApiError::Forbidden(
+            "Only the definition author may edit".to_string(),
+        ));
+    }
+
+    let expected = request.expected_revision.as_deref().unwrap_or("");
+    if expected.is_empty() || expected != current_revision {
+        tx.rollback().await.map_err(db::query_error)?;
+        return Err(ApiError::Conflict("Stale expected revision".to_string()));
+    }
+
+    let name = request
+        .name
+        .as_deref()
+        .map(validate_name)
+        .transpose()?
+        .unwrap_or_else(|| current_name.clone());
+    let description = request.description;
+    let mode = request
+        .mode
+        .as_deref()
+        .map(|m| validate_mode(Some(m)))
+        .transpose()?
+        .unwrap_or_else(|| current_mode.clone());
+
+    // Lock affected readers in deterministic order before propagating authored
+    // fields, so concurrent adoption/removal cannot race the projection update.
+    tx.execute(
+        "SELECT a.id
+         FROM public.global_cbl_definition_adoptions a
+         WHERE a.definition_id = $1
+         ORDER BY a.user_id, a.id
+         FOR UPDATE",
+        &[&definition_id],
+    )
+    .await
+    .map_err(db::query_error)?;
+
+    let row = tx
+        .query_one(
+            "UPDATE public.global_cbl_definitions
+             SET name = $2, description = $3, mode = $4, updated_at = NOW()
+             WHERE id = $1
+             RETURNING id, name, description, mode, updated_at::text",
+            &[&definition_id, &name, &description, &mode],
+        )
+        .await
+        .map_err(db::query_error)?;
+
+    // Propagate authored name/mode into each adopter's personal participation
+    // list. Personal skipped entries and overlap decisions live on
+    // custom_cbl_entries / overlap records and are not touched here.
+    tx.execute(
+        "UPDATE public.custom_cbl_lists l
+         SET name = $2, mode = $3, updated_at = NOW()
+         FROM public.global_cbl_definition_adoptions a
+         WHERE a.definition_id = $1
+           AND a.custom_cbl_list_id = l.id",
+        &[&definition_id, &name, &mode],
+    )
+    .await
+    .map_err(db::query_error)?;
+
+    tx.commit().await.map_err(db::query_error)?;
+
+    Ok(Json(
+        crate::global_cbl::api::EditGlobalCblDefinitionResponse {
+            id: row.get(0),
+            name: row.get(1),
+            description: row.get(2),
+            mode: row.get(3),
+            revision: row.get(4),
+        },
+    ))
+}
+
+// ---------------------------------------------------------------------------
+// Domain helpers
+// ---------------------------------------------------------------------------
+
+fn validate_name(name: &str) -> Result<String, ApiError> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > 200 {
+        return Err(ApiError::BadRequest(
+            "Definition name must be between 1 and 200 characters".to_string(),
+        ));
+    }
+    Ok(name.to_string())
+}
+
+fn validate_mode(mode: Option<&str>) -> Result<String, ApiError> {
+    match mode.unwrap_or("loose") {
+        "strict" => Ok("strict".to_string()),
+        "loose" => Ok("loose".to_string()),
+        other => Err(ApiError::BadRequest(format!(
+            "mode must be strict or loose, got {other:?}"
+        ))),
+    }
+}
+
+/// Returns `(authority_user_id, name, mode)` for an existing definition.
+async fn get_definition_row(
+    tx: &Transaction<'_>,
+    definition_id: i32,
+) -> Result<(i32, String, String), ApiError> {
+    let row = tx
+        .query_opt(
+            "SELECT authority_user_id, name, mode FROM public.global_cbl_definitions WHERE id = $1",
+            &[&definition_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let Some(row) = row else {
+        return Err(ApiError::NotFound("Definition not found".to_string()));
+    };
+    Ok((row.get(0), row.get(1), row.get(2)))
+}
+
+/// The caller's adoption of a definition, if any.
+async fn adoption_for_user(
+    tx: &Transaction<'_>,
+    definition_id: i32,
+    user_id: i32,
+) -> Result<Option<crate::global_cbl::api::GlobalCblAdoptionView>, ApiError> {
+    let row = tx
+        .query_opt(
+            "SELECT id, custom_cbl_list_id, adopted_at::text
+             FROM public.global_cbl_definition_adoptions
+             WHERE definition_id = $1 AND user_id = $2",
+            &[&definition_id, &user_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    Ok(
+        row.map(|row| crate::global_cbl::api::GlobalCblAdoptionView {
+            id: row.get(0),
+            custom_cbl_list_id: row.get(1),
+            adopted_at: row.get(2),
+        }),
+    )
+}
+
+/// Load authored entries of a definition, joined to issue metadata when
+/// resolved, flagging unresolved references.
+async fn load_definition_entries(
+    conn: &deadpool_postgres::Object,
+    definition_id: i32,
+) -> Result<Vec<crate::global_cbl::api::GlobalCblDefinitionEntry>, ApiError> {
+    let rows = conn
+        .query(
+            "SELECT e.position, e.issue_id, e.external_issue_identity_id,
+                    i.issue_number, t.title AS series_name,
+                    e.is_checkpoint, e.checkpoint_target_issue_ids::text, e.gate,
+                    (e.issue_id IS NOT NULL) AS resolved
+             FROM public.global_cbl_definition_entries e
+             LEFT JOIN public.issues i ON i.id = e.issue_id
+             LEFT JOIN public.threads t ON t.id = i.thread_id
+             WHERE e.definition_id = $1
+             ORDER BY e.position, e.id",
+            &[&definition_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    Ok(rows
+        .iter()
+        .map(|row| crate::global_cbl::api::GlobalCblDefinitionEntry {
+            position: row.get(0),
+            issue_id: row.get(1),
+            external_issue_identity_id: row.get(2),
+            series_name: row.get(3),
+            issue_number: row.get(4),
+            is_checkpoint: row.get(5),
+            checkpoint_target_issue_ids: serde_json::from_str::<Vec<i32>>(&row.get::<_, String>(6))
+                .unwrap_or_default(),
+            gate: row.get(7),
+            resolved: row.get(8),
+        })
+        .collect())
+}
+
+async fn load_definition_source_links(
+    conn: &deadpool_postgres::Object,
+    definition_id: i32,
+) -> Result<Vec<crate::global_cbl::api::GlobalCblDefinitionSourceLink>, ApiError> {
+    let rows = conn
+        .query(
+            "SELECT cbl_source_list_id, source_revision_sha, source_content_hash
+             FROM public.global_cbl_definition_source_links
+             WHERE definition_id = $1
+             ORDER BY cbl_source_list_id",
+            &[&definition_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    Ok(rows
+        .iter()
+        .map(
+            |row| crate::global_cbl::api::GlobalCblDefinitionSourceLink {
+                cbl_source_list_id: row.get(0),
+                source_revision_sha: row.get(1),
+                source_content_hash: row.get(2),
+            },
+        )
+        .collect())
+}
