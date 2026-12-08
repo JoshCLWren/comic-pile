@@ -1152,7 +1152,10 @@ async fn adoption_plan_resolves_year_less_cbl_series_to_owned_thread_issue_6418(
         entries[0]["resolution_status"], "resolved_via_title_number_fallback",
         "{body}"
     );
-    assert_eq!(entries[0]["adoption_decision"], "included_existing", "{body}");
+    assert_eq!(
+        entries[0]["adoption_decision"], "included_existing",
+        "{body}"
+    );
     assert_eq!(entries[0]["adopted"], true, "{body}");
     assert_eq!(entries[0]["resolved_issue_id"], 9311, "{body}");
     // A title without a year suffix keeps matching exactly as before.
@@ -1160,7 +1163,10 @@ async fn adoption_plan_resolves_year_less_cbl_series_to_owned_thread_issue_6418(
         entries[1]["resolution_status"], "resolved_via_title_number_fallback",
         "{body}"
     );
-    assert_eq!(entries[1]["adoption_decision"], "included_existing", "{body}");
+    assert_eq!(
+        entries[1]["adoption_decision"], "included_existing",
+        "{body}"
+    );
     assert_eq!(entries[1]["resolved_issue_id"], 9321, "{body}");
 }
 
