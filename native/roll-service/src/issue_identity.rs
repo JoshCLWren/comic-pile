@@ -3250,38 +3250,17 @@ async fn do_cbl_adoption_commit(
     // targets a plan that already points at a different owned list, retire the
     // old authority rows as history (keep raw source path) before linking the
     // new canonical source so the reader never sees ambiguous authority.
-    let before_rows: Vec<(String, Option<i32>)> = tx
+    //
+    // Capture the ids being retired BEFORE clearing them: `UPDATE ... SET
+    // custom_cbl_list_id = NULL RETURNING custom_cbl_list_id` yields the
+    // post-update (NULL) value, so the ids must be read first. Both statements
+    // run inside the same locked transaction.
+    let mut retired_custom_cbl_list_ids: Vec<i32> = tx
         .run_query(
-            "SELECT raw_source_path, custom_cbl_list_id FROM reading_plan_sources WHERE plan_id = $1 ORDER BY raw_source_path",
-            &[&plan_id],
-        )
-        .await
-        .unwrap()
-        .into_iter()
-        .map(|r| (r.get(0), r.get(1)))
-        .collect();
-    let where_match: Vec<(String, Option<i32>)> = tx
-        .run_query(
-            "SELECT raw_source_path, custom_cbl_list_id FROM reading_plan_sources WHERE plan_id = $1 AND raw_source_path <> $2 AND custom_cbl_list_id IS NOT NULL",
-            &[&plan_id, &canonical_source_path],
-        )
-        .await
-        .unwrap()
-        .into_iter()
-        .map(|r| (r.get(0), r.get(1)))
-        .collect();
-    eprintln!(
-        "DEBUG6424 plan_id={} canonical_source_path={:?} before={:?} where_match={:?}",
-        plan_id, canonical_source_path, before_rows, where_match
-    );
-    let retired_rows = tx
-        .run_query(
-            "UPDATE reading_plan_sources
-             SET custom_cbl_list_id = NULL, cbl_source_list_id = NULL
+            "SELECT custom_cbl_list_id FROM reading_plan_sources
              WHERE plan_id = $1
                AND raw_source_path <> $2
-               AND custom_cbl_list_id IS NOT NULL
-             RETURNING custom_cbl_list_id",
+               AND custom_cbl_list_id IS NOT NULL",
             &[&plan_id, &canonical_source_path],
         )
         .await
@@ -3291,12 +3270,26 @@ async fn do_cbl_adoption_commit(
             } else {
                 CommitErr::Unexpected(format!("retire previous reading plan sources: {e}"))
             }
-        })?;
-    let mut retired_custom_cbl_list_ids: Vec<i32> = retired_rows
+        })?
         .into_iter()
         .filter_map(|row| row.get::<_, Option<i32>>(0))
         .collect();
-    eprintln!("DEBUG6424 retired={:?}", retired_custom_cbl_list_ids);
+    tx.run_execute(
+        "UPDATE reading_plan_sources
+         SET custom_cbl_list_id = NULL, cbl_source_list_id = NULL
+         WHERE plan_id = $1
+           AND raw_source_path <> $2
+           AND custom_cbl_list_id IS NOT NULL",
+        &[&plan_id, &canonical_source_path],
+    )
+    .await
+    .map_err(|e| {
+        if crate::db::is_transport_failure(&e) {
+            CommitErr::Db(ApiError::database_unavailable())
+        } else {
+            CommitErr::Unexpected(format!("retire previous reading plan sources: {e}"))
+        }
+    })?;
     retired_custom_cbl_list_ids.sort_unstable();
     retired_custom_cbl_list_ids.dedup();
 
