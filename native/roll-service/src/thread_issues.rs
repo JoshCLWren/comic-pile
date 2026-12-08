@@ -824,6 +824,161 @@ async fn insert_issues(
         .collect())
 }
 
+/// Outcome of [`insert_issue_in_natural_order`].
+pub(crate) enum InsertIssueOutcome {
+    /// The issue number already exists in the thread; nothing was written.
+    Occupied {
+        existing_issue_id: i32,
+        thread_title: String,
+    },
+    /// The issue was inserted at `position`; the thread counters were
+    /// re-derived and `total` is the new issue count.
+    Inserted {
+        issue_id: i32,
+        position: i32,
+        total: i32,
+    },
+}
+
+/// Insert one new issue number into an owned thread at its natural order
+/// slot (or the end when no natural order exists), shifting later positions
+/// under the deferred `uq_issue_thread_position` constraint, then re-derive
+/// the thread tracking counters and keep the queue position valid. This is
+/// the single-issue form of `create_thread_issues`' natural insertion,
+/// shared with the ComicVine issue import's confirmed-series join (#6417).
+pub(crate) async fn insert_issue_in_natural_order(
+    tx: &Transaction<'_>,
+    user_id: i32,
+    thread_id: i32,
+    number: &str,
+) -> Result<InsertIssueOutcome, ApiError> {
+    let thread = lock_owned_thread(tx, user_id, thread_id).await?;
+    let rows = tx
+        .query(
+            "SELECT id, issue_number, position FROM issues WHERE thread_id = $1 \
+             ORDER BY position FOR UPDATE",
+            &[&thread_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let existing: Vec<(i32, String, i32)> = rows
+        .iter()
+        .map(|row| (row.get(0), row.get(1), row.get(2)))
+        .collect();
+    if let Some((existing_id, _)) = existing
+        .iter()
+        .find(|(_, label, _)| label.as_str() == number)
+    {
+        return Ok(InsertIssueOutcome::Occupied {
+            existing_issue_id: *existing_id,
+            thread_title: thread.title,
+        });
+    }
+    let max_position = existing
+        .iter()
+        .map(|(_, _, position)| *position)
+        .max()
+        .unwrap_or(0);
+    let labels: Vec<String> = existing.iter().map(|(_, label, _)| label.clone()).collect();
+    let (position, moved): (i32, Vec<(i32, i32)>) =
+        match natural_issue_order(&labels, &[number.to_owned()]) {
+            Some(order) => {
+                let target: BTreeMap<&str, i32> = order
+                    .iter()
+                    .enumerate()
+                    .map(|(index, label)| (label.as_str(), index as i32 + 1))
+                    .collect();
+                let moved = existing
+                    .iter()
+                    .filter_map(|(id, label, position)| {
+                        target
+                            .get(label.as_str())
+                            .filter(|wanted| **wanted != *position)
+                            .map(|wanted| (*id, **wanted))
+                    })
+                    .collect();
+                (target[number], moved)
+            }
+            None => (max_position + 1, Vec::new()),
+        };
+    if !moved.is_empty() {
+        // Later issues shift inside the deferred unique constraint, exactly
+        // like the bulk `create_thread_issues` insertion.
+        tx.execute("SET CONSTRAINTS uq_issue_thread_position DEFERRED", &[])
+            .await
+            .map_err(db::query_error)?;
+        let (ids, positions): (Vec<i32>, Vec<i32>) = moved.into_iter().unzip();
+        tx.execute(
+            "UPDATE issues SET position = moved.position \
+             FROM unnest($2::int[], $3::int[]) AS moved(id, position) \
+             WHERE issues.id = moved.id AND issues.thread_id = $1",
+            &[&thread_id, &ids, &positions],
+        )
+        .await
+        .map_err(db::query_error)?;
+    }
+    let created = insert_issues(tx, thread_id, &[number.to_owned()], &[position]).await?;
+    let issue_id = created[0].id;
+
+    // Re-derive the tracking counters and keep the queue position valid,
+    // applying the same rules `create_thread_issues` applies.
+    let was_unmigrated = thread.total_issues.is_none();
+    let had_next_unread = thread.next_unread_issue_id.is_some();
+    let tracking = apply_tracking_state(tx, thread_id).await?;
+    let mut status = thread.status.clone();
+    let mut queue_position = thread.queue_position;
+    if tracking.next_unread.is_none() {
+        if status != EXCLUDED_STATUS {
+            tx.execute(
+                "UPDATE threads SET status = 'completed', queue_position_is_manual = false, \
+                 queue_position = 0 WHERE id = $1",
+                &[&thread_id],
+            )
+            .await
+            .map_err(db::query_error)?;
+            renormalize_queue_positions(tx, user_id).await?;
+        }
+    } else if was_unmigrated || !had_next_unread {
+        if !was_unmigrated && status == "completed" {
+            tx.execute(
+                "UPDATE threads SET queue_position = queue_position + 1 \
+                 WHERE user_id = $1 AND status = 'active'",
+                &[&user_id],
+            )
+            .await
+            .map_err(db::query_error)?;
+            queue_position = 1;
+        }
+        if status != EXCLUDED_STATUS {
+            status = "active".to_string();
+        }
+        if queue_position < 1 {
+            let max: Option<i32> = tx
+                .query_one(
+                    "SELECT max(queue_position) FROM threads \
+                     WHERE user_id = $1 AND status = 'active' AND queue_position >= 1",
+                    &[&user_id],
+                )
+                .await
+                .map_err(db::query_error)?
+                .get(0);
+            queue_position = max.unwrap_or(0) + 1;
+        }
+        tx.execute(
+            "UPDATE threads SET status = $2, queue_position = $3 WHERE id = $1",
+            &[&thread_id, &status, &queue_position],
+        )
+        .await
+        .map_err(db::query_error)?;
+        renormalize_queue_positions(tx, user_id).await?;
+    }
+    Ok(InsertIssueOutcome::Inserted {
+        issue_id,
+        position,
+        total: tracking.total,
+    })
+}
+
 /// `POST /api/v1/threads/{thread_id}/issues`
 pub async fn create_thread_issues(
     State(state): State<Arc<AppState>>,
