@@ -13,22 +13,18 @@
 mod incident_fixtures;
 use incident_fixtures as fixture;
 
-use axum::{
-    body::{to_bytes, Body},
-    http::{header, Request, StatusCode},
-};
-use comicpile_roll_service::{config::Config, router, test_support, AppState};
+use axum::http::StatusCode;
+use comicpile_roll_service::{config::Config, test_support, AppState};
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::sync::Arc;
-use tower::ServiceExt;
 
 const PASSWORD: &str = "correct-horse-battery";
 
 mod reading_plan_test_support;
 use reading_plan_test_support::{
-    bprd_list_order, cycle_edges, insert_thread, mark_read_and_rate, position_order, seed_list,
-    seed_plan, seed_thread,
+    bprd_list_order, cycle_edges, mark_read_and_rate, position_order, register, seed_list, seed_plan,
+    seed_thread, send,
 };
 
 fn state(url: &str) -> Arc<AppState> {

@@ -167,7 +167,9 @@ pub fn bprd_list_order(ids: &BTreeMap<String, i32>) -> Vec<i32> {
     // fixture focused on the historical conflicting edge.
     ["142", "130"].iter().map(|label| ids[*label]).collect()
 }
-async fn register(state: &Arc<AppState>, username: &str) -> (String, String, i32) {
+const PASSWORD: &str = "correct-horse-battery";
+
+pub async fn register(state: &Arc<AppState>, username: &str) -> (String, String, i32) {
     use std::sync::atomic::{AtomicU16, Ordering};
     static NEXT_IP: AtomicU16 = AtomicU16::new(1);
     let ip = NEXT_IP.fetch_add(1, Ordering::Relaxed);
@@ -207,7 +209,7 @@ async fn register(state: &Arc<AppState>, username: &str) -> (String, String, i32
     (token, csrf, id)
 }
 
-async fn user_id(state: &Arc<AppState>, username: &str) -> i32 {
+pub async fn user_id(state: &Arc<AppState>, username: &str) -> i32 {
     let conn = state.pool.get().await.unwrap();
     conn.query_one("SELECT id FROM users WHERE username=$1", &[&username])
         .await
@@ -215,7 +217,7 @@ async fn user_id(state: &Arc<AppState>, username: &str) -> i32 {
         .get(0)
 }
 
-async fn send(
+pub async fn send(
     state: &Arc<AppState>,
     auth: (&str, &str),
     method: &str,
