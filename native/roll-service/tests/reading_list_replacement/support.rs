@@ -34,8 +34,12 @@ pub struct Fixture {
     _guard: tokio::sync::MutexGuard<'static, ()>,
 }
 
-pub async fn setup() -> Fixture {
-    let url = test_support::database_url().await;
+/// Build the disposable fixture against an explicit database URL.
+///
+/// The top-level regression file obtains the URL through the real test harness
+/// and passes it here, so the shared fixture never hides which database a test
+/// touched.
+pub async fn setup_with_url(url: String) -> Fixture {
     let state = Arc::new(test_support::test_app_state(
         Config::from_lookup(|key| match key {
             "RUST_ROLL_DATABASE_URL" => Some(url.clone()),

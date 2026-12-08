@@ -8,12 +8,18 @@
 //! list membership on Undo without reversing later read events.
 
 use axum::http::StatusCode;
+use comicpile_roll_service::test_support;
 use serde_json::json;
 
 #[path = "reading_list_replacement/support.rs"]
 mod support;
 
 use support::*;
+
+/// Bind the shared fixture to the canonical disposable PostgreSQL database.
+async fn setup() -> Fixture {
+    support::setup_with_url(test_support::database_url().await).await
+}
 
 #[tokio::test]
 async fn preview_is_read_only_and_targets_explicit_owned_list() {
