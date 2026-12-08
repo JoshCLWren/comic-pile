@@ -2324,17 +2324,9 @@ async fn apply_tracking_state_comicvine(
     } else {
         "in_progress"
     };
-    let derived_status = if next_unread.is_none() {
-        "completed"
-    } else {
-        "active"
-    };
     tx.execute(
         "UPDATE threads SET total_issues = $2, issues_remaining = $3, next_unread_issue_id = $4, \
-         reading_progress = $5, is_blocked = CASE WHEN $3 = 0 THEN false ELSE is_blocked END, \
-         status = CASE WHEN status = 'excluded' THEN status ELSE $6 END, \
-         queue_position_is_manual = CASE WHEN status <> 'excluded' AND $6 = 'completed' \
-                                         THEN false ELSE queue_position_is_manual END \
+         reading_progress = $5, is_blocked = CASE WHEN $3 = 0 THEN false ELSE is_blocked END \
          WHERE id = $1",
         &[
             &thread_id,
@@ -2342,7 +2334,6 @@ async fn apply_tracking_state_comicvine(
             &remaining,
             &next_unread,
             &progress,
-            &derived_status,
         ],
     )
     .await
