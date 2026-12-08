@@ -138,7 +138,7 @@ describe('LandingPage product voice (issue #2928)', () => {
     markReturningVisitor()
     renderLanding()
     const signInLink = screen.getByRole('link', { name: 'Sign in' })
-    expect(signInLink.className).not.toMatch(/hover:opacity-/)
+    expect(signInLink.className).not.toMatch(/hover:no-underline/)
     expect(signInLink.className).toMatch(/underline/)
   })
 
