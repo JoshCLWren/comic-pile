@@ -6,7 +6,15 @@
  */
 
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react'
-import { LockClosedIcon } from '@heroicons/react/24/outline'
+import {
+  ArrowLeftIcon,
+  ArrowPathIcon,
+  ArrowRightIcon,
+  ExclamationTriangleIcon,
+  LockClosedIcon,
+  MinusIcon,
+  PlusIcon,
+} from '@heroicons/react/24/outline'
 import { layoutGraph, NODE_WIDTH, NODE_HEIGHT, ISSUE_NODE_WIDTH, ISSUE_NODE_HEIGHT } from '../utils/graphLayout'
 import type { ThreadListItem, FlowchartDependency, FlowchartNode } from '../types'
 
@@ -287,7 +295,7 @@ export default function DependencyFlowchart({
 
   if (adjustedNodes.length === 0) {
     return (
-      <div className="p-8 text-center text-[var(--theme-text-muted)] text-sm font-semibold uppercase tracking-wide" data-testid="flowchart-empty">
+      <div className="p-8 text-center text-[var(--theme-text-muted)] text-sm font-semibold" data-testid="flowchart-empty">
         No dependency relationships to visualize
       </div>
     )
@@ -317,7 +325,10 @@ export default function DependencyFlowchart({
       
       {isLargeGraph && (
         <div className="p-4 border border-[color-mix(in_srgb,var(--theme-warning)_30%,transparent)] rounded-lg bg-[color-mix(in_srgb,var(--theme-warning)_8%,transparent)] text-center" data-testid="flowchart-warning">
-          <h3 className="m-0 mb-2 text-[var(--theme-warning)] text-sm font-extrabold uppercase tracking-wide">⚠️ Large Dependency Graph</h3>
+          <h3 className="m-0 mb-2 flex items-center justify-center gap-2 text-[var(--theme-warning)] text-sm font-extrabold">
+            <ExclamationTriangleIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Large Dependency Graph</span>
+          </h3>
           <p className="m-0 text-[var(--theme-text-muted)] text-xs">
             This view has {threads.length} related threads. Showing {PAGE_SIZE} threads per page for performance.
           </p>
@@ -436,7 +447,7 @@ export default function DependencyFlowchart({
                 </text>
 
                 {node.isBlocked && !node.isIssueNode && (
-                  <LockClosedIcon x={nodeW - 22} y={3} width={14} height={14} pointerEvents="none" aria-hidden="true" />
+                  <LockClosedIcon x={nodeW - 22} y={3} width={14} height={14} pointerEvents="none" aria-hidden="true" style={{ color: 'var(--theme-warning)' }} />
                 )}
               </g>
             )
@@ -467,7 +478,7 @@ export default function DependencyFlowchart({
           aria-label="Zoom in"
           className="w-8 h-8 flex items-center justify-center rounded-lg bg-[var(--theme-bg-page)] border border-[var(--theme-border)] text-[var(--theme-text-primary)] text-sm font-bold cursor-pointer transition-all duration-150 hover:bg-[var(--theme-bg-panel)] hover:border-[color-mix(in_srgb,white_25%,transparent)]"
         >
-          +
+          <PlusIcon className="h-4 w-4" aria-hidden="true" />
         </button>
         <button 
           type="button" 
@@ -475,7 +486,7 @@ export default function DependencyFlowchart({
           aria-label="Zoom out"
           className="w-8 h-8 flex items-center justify-center rounded-lg bg-[var(--theme-bg-page)] border border-[var(--theme-border)] text-[var(--theme-text-primary)] text-sm font-bold cursor-pointer transition-all duration-150 hover:bg-[var(--theme-bg-panel)] hover:border-[color-mix(in_srgb,white_25%,transparent)]"
         >
-          −
+          <MinusIcon className="h-4 w-4" aria-hidden="true" />
         </button>
         <button 
           type="button" 
@@ -483,7 +494,7 @@ export default function DependencyFlowchart({
           aria-label="Reset view"
           className="w-8 h-8 flex items-center justify-center rounded-lg bg-[var(--theme-bg-page)] border border-[var(--theme-border)] text-[var(--theme-text-primary)] text-sm font-bold cursor-pointer transition-all duration-150 hover:bg-[var(--theme-bg-panel)] hover:border-[color-mix(in_srgb,white_25%,transparent)]"
         >
-          ⟳
+          <ArrowPathIcon className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
 
@@ -499,7 +510,7 @@ export default function DependencyFlowchart({
             className="w-8 h-8 flex items-center justify-center rounded-lg bg-[var(--theme-bg-page)] border border-[var(--theme-border)] text-[var(--theme-text-primary)] text-sm font-bold cursor-pointer transition-all duration-150 disabled:opacity-40"
             aria-label="Previous page"
           >
-            ←
+            <ArrowLeftIcon className="h-4 w-4" aria-hidden="true" />
           </button>
           <span
             className="text-[var(--theme-text-muted)] text-xs font-bold"
@@ -513,7 +524,7 @@ export default function DependencyFlowchart({
             className="w-8 h-8 flex items-center justify-center rounded-lg bg-[var(--theme-bg-page)] border border-[var(--theme-border)] text-[var(--theme-text-primary)] text-sm font-bold cursor-pointer transition-all duration-150 disabled:opacity-40"
             aria-label="Next page"
           >
-            →
+            <ArrowRightIcon className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
       )}
