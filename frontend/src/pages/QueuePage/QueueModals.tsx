@@ -1,5 +1,6 @@
 import type { ChangeEvent, FormEvent, KeyboardEvent } from 'react'
 import { useEffect, useRef, useState } from 'react'
+import { ExclamationTriangleIcon, ChartBarIcon } from '@heroicons/react/24/outline'
 import Modal from '../../components/Modal'
 import PositionSlider from '../../components/PositionSlider'
 import DependencyBuilder from '../../components/DependencyBuilder'
@@ -486,7 +487,7 @@ export function QueueModals({
                   <div className="space-y-1" data-testid="issue-parse-warnings">
                     {issueParseWarnings.map((warning, idx) => (
                       <p key={idx} className="text-xs text-[var(--theme-warning)] flex items-start gap-1">
-                        <span aria-hidden="true">⚠</span>
+                        <ExclamationTriangleIcon className="flex-shrink-0 w-4 h-4 mt-0.5" aria-hidden="true" />
                         {warning}
                       </p>
                     ))}
@@ -717,7 +718,7 @@ export function QueueModals({
                   onClick={() => onOpenMigrationDialog(editingThread)}
                   className="edit-modal__migration-button w-full py-3 px-4 bg-[var(--theme-comic-accent)]/10 border border-[var(--theme-comic-accent)]/30 rounded-xl text-left text-xs font-black text-[var(--theme-comic-accent)] hover:bg-[var(--theme-comic-accent)]/20 transition-all flex items-center gap-3"
                 >
-                  <span className="text-lg">📊</span>
+                  <ChartBarIcon className="w-5 h-5 flex-shrink-0" aria-hidden="true" />
                   <div className="flex-1">
                     <div className="font-bold">Migrate to Issue Tracking</div>
                     <div className="font-normal text-[var(--theme-text-muted)] mt-0.5">
