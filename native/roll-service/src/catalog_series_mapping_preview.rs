@@ -133,7 +133,10 @@ fn issue_preview_token(
     // unrelated roster or classification change cannot invalidate an approval.
     let empty_rows: &[Value] = &[];
     let row_identities = catalog_commit::approval_validation::preview_row_identities(
-        plan.get("rows").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(empty_rows),
+        plan.get("rows")
+            .and_then(Value::as_array)
+            .map(Vec::as_slice)
+            .unwrap_or(empty_rows),
     );
     let payload = serde_json::json!({
         "user_id": user_id,

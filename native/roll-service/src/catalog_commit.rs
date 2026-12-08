@@ -371,7 +371,11 @@ pub async fn commit_series_mapping_handler(
         approval_validation::provider_scope_still_valid(&plan, &token_scope_key, origin_issue_id)
     } else {
         plan.get("scope_key").and_then(|v| v.as_str()).unwrap_or("") == token_scope_key
-            && plan.get("state_digest").and_then(|v| v.as_str()).unwrap_or("") == token_digest
+            && plan
+                .get("state_digest")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                == token_digest
     };
     if scope_status != "available" || !provider_scope_ok {
         // concurrent identical commit may have won

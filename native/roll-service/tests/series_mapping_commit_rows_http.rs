@@ -84,7 +84,10 @@ async fn setup(pool_size: usize) -> Ctx {
                 .uri("/api/v2/auth/register")
                 .header(
                     "x-forwarded-for",
-                    format!("2001:db8::{:x}", NEXT_CLIENT.fetch_add(1, Ordering::Relaxed)),
+                    format!(
+                        "2001:db8::{:x}",
+                        NEXT_CLIENT.fetch_add(1, Ordering::Relaxed)
+                    ),
                 )
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(
@@ -145,7 +148,14 @@ async fn setup(pool_size: usize) -> Ctx {
                 .get::<_, i32>(0),
         );
     }
-    Ctx { state, token, csrf, thread_id, issue_ids, _guard: guard }
+    Ctx {
+        state,
+        token,
+        csrf,
+        thread_id,
+        issue_ids,
+        _guard: guard,
+    }
 }
 
 async fn request(ctx: &Ctx, uri: &str, body: Value) -> (StatusCode, Value) {
@@ -192,8 +202,7 @@ fn row_id(body: &Value, issue_id: i32) -> String {
         .unwrap()
         .iter()
         .find(|row| row["issue_id"].as_i64() == Some(i64::from(issue_id)))
-        .unwrap_or_else(|| panic!("missing preview row for issue {issue_id}: {body}"))
-        ["row_id"]
+        .unwrap_or_else(|| panic!("missing preview row for issue {issue_id}: {body}"))["row_id"]
         .as_str()
         .unwrap()
         .to_owned()
@@ -240,7 +249,10 @@ async fn unapproved_row_and_roster_changes_keep_the_approved_pair() {
     );
     let preview_body = preview(&ctx, &volume_id).await;
     let token = preview_body["preview_token"].as_str().unwrap();
-    let approved = vec![row_id(&preview_body, ctx.issue_ids[0]), row_id(&preview_body, ctx.issue_ids[1])];
+    let approved = vec![
+        row_id(&preview_body, ctx.issue_ids[0]),
+        row_id(&preview_body, ctx.issue_ids[1]),
+    ];
 
     // The third owned row is not approved: reclassify it and add an unowned
     // roster issue. Neither belongs to the approved set.
@@ -264,14 +276,25 @@ async fn unapproved_row_and_roster_changes_keep_the_approved_pair() {
 
     let (status, body) = commit(&ctx, token, "unapproved-changes-key", approved).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["confirmed_issue_ids"].as_array().unwrap().len(), 2, "{body}");
-    assert!(body["refused_rows"].as_array().unwrap().is_empty(), "{body}");
     assert_eq!(
-        confirmed_external_id(&ctx, ctx.issue_ids[0]).await.as_deref(),
+        body["confirmed_issue_ids"].as_array().unwrap().len(),
+        2,
+        "{body}"
+    );
+    assert!(
+        body["refused_rows"].as_array().unwrap().is_empty(),
+        "{body}"
+    );
+    assert_eq!(
+        confirmed_external_id(&ctx, ctx.issue_ids[0])
+            .await
+            .as_deref(),
         Some("issue-701"),
     );
     assert_eq!(
-        confirmed_external_id(&ctx, ctx.issue_ids[1]).await.as_deref(),
+        confirmed_external_id(&ctx, ctx.issue_ids[1])
+            .await
+            .as_deref(),
         Some("issue-702"),
     );
     assert_eq!(confirmed_external_id(&ctx, ctx.issue_ids[2]).await, None);
@@ -300,19 +323,33 @@ async fn changed_approved_identity_is_refused_without_substitution() {
         volume(&volume_id),
         roster(&volume_id, &[911, 712, 713]),
     );
-    let (status, body) = commit(&ctx, token, "changed-identity-key", vec![first.clone(), second.clone()]).await;
+    let (status, body) = commit(
+        &ctx,
+        token,
+        "changed-identity-key",
+        vec![first.clone(), second.clone()],
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["confirmed_issue_ids"], json!([ctx.issue_ids[1]]), "{body}");
+    assert_eq!(
+        body["confirmed_issue_ids"],
+        json!([ctx.issue_ids[1]]),
+        "{body}"
+    );
     let refused = body["refused_rows"].as_array().unwrap();
     assert_eq!(refused.len(), 1, "{body}");
     assert_eq!(refused[0]["row_id"], first);
     assert_eq!(refused[0]["issue_id"], json!(ctx.issue_ids[0]));
     assert_eq!(refused[0]["thread_id"], json!(ctx.thread_id));
     assert_eq!(refused[0]["reason_code"], "row_identity_changed");
-    assert!(refused[0]["correlation_id"].as_str().is_some_and(|id| !id.is_empty()));
+    assert!(refused[0]["correlation_id"]
+        .as_str()
+        .is_some_and(|id| !id.is_empty()));
     assert_eq!(confirmed_external_id(&ctx, ctx.issue_ids[0]).await, None);
     assert_eq!(
-        confirmed_external_id(&ctx, ctx.issue_ids[1]).await.as_deref(),
+        confirmed_external_id(&ctx, ctx.issue_ids[1])
+            .await
+            .as_deref(),
         Some("issue-712"),
     );
 
@@ -334,27 +371,46 @@ async fn replay_is_read_only_and_forged_inputs_write_nothing() {
     );
     let preview_body = preview(&ctx, &volume_id).await;
     let token = preview_body["preview_token"].as_str().unwrap();
-    let rows = vec![row_id(&preview_body, ctx.issue_ids[0]), row_id(&preview_body, ctx.issue_ids[1])];
+    let rows = vec![
+        row_id(&preview_body, ctx.issue_ids[0]),
+        row_id(&preview_body, ctx.issue_ids[1]),
+    ];
     let (status, original) = commit(&ctx, token, "replay-key", rows.clone()).await;
     assert_eq!(status, StatusCode::OK, "{original}");
     let (status, replayed) = commit(&ctx, token, "replay-key", rows.clone()).await;
     assert_eq!(status, StatusCode::OK, "{replayed}");
-    assert_eq!(original, replayed, "replay must return the original receipt");
+    assert_eq!(
+        original, replayed,
+        "replay must return the original receipt"
+    );
 
     // Forged row id, duplicate rows and a tampered token fail closed.
     let mut forged = rows.clone();
     forged.push("issue:999999".to_owned());
     let (status, body) = commit(&ctx, token, "forged-key", forged).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
-    let (status, body) = commit(&ctx, token, "duplicate-key", vec![rows[0].clone(), rows[0].clone()]).await;
+    let (status, body) = commit(
+        &ctx,
+        token,
+        "duplicate-key",
+        vec![rows[0].clone(), rows[0].clone()],
+    )
+    .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
     let tampered = format!("{}x", &token[..token.len() - 1]);
     let (status, body) = commit(&ctx, &tampered, "tampered-key", rows.clone()).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
 
-    let count: i64 = ctx.state.pool.get().await.unwrap()
+    let count: i64 = ctx
+        .state
+        .pool
+        .get()
+        .await
+        .unwrap()
         .query_one("SELECT count(*) FROM issue_external_identity_mappings", &[])
-        .await.unwrap().get(0);
+        .await
+        .unwrap()
+        .get(0);
     assert_eq!(count, 2, "only the original commit wrote mappings");
     test_support::clear_test_volume_roster(&volume_id);
 }
@@ -378,8 +434,12 @@ async fn concurrent_distinct_approvals_each_persist_their_row() {
     );
     assert_eq!(one.0, StatusCode::OK, "{}", one.1);
     assert_eq!(two.0, StatusCode::OK, "{}", two.1);
-    assert!(confirmed_external_id(&ctx, ctx.issue_ids[0]).await.is_some());
-    assert!(confirmed_external_id(&ctx, ctx.issue_ids[1]).await.is_some());
+    assert!(confirmed_external_id(&ctx, ctx.issue_ids[0])
+        .await
+        .is_some());
+    assert!(confirmed_external_id(&ctx, ctx.issue_ids[1])
+        .await
+        .is_some());
     assert_eq!(confirmed_external_id(&ctx, ctx.issue_ids[2]).await, None);
     test_support::clear_test_volume_roster(&volume_id);
 }

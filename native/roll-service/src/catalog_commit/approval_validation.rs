@@ -79,7 +79,11 @@ pub(crate) fn signed_row_identities(payload: &Value) -> Option<BTreeMap<String, 
     let map = payload.get("row_identities")?.as_object()?;
     Some(
         map.iter()
-            .filter_map(|(row_id, value)| value.as_str().map(|digest| (row_id.clone(), digest.to_owned())))
+            .filter_map(|(row_id, value)| {
+                value
+                    .as_str()
+                    .map(|digest| (row_id.clone(), digest.to_owned()))
+            })
             .collect(),
     )
 }
@@ -98,20 +102,20 @@ pub(crate) fn provider_scope_still_valid(
     let Some(rows) = plan.get("rows").and_then(Value::as_array) else {
         return false;
     };
-    rows.iter()
-        .any(|row| {
-            matches!(
-                row.get("classification").and_then(Value::as_str),
-                Some("safe_exact_match" | "already_confirmed")
-            ) && format!(
-                "exact:{origin_issue_id}:{}",
-                row.get("issue_number").and_then(Value::as_str).unwrap_or("")
-            ) == token_scope_key
-        })
-        || (token_scope_key == format!("verified:{origin_issue_id}")
-            && rows.iter().any(|row| {
-                row.get("_roster_verified").and_then(Value::as_bool) == Some(true)
-            }))
+    rows.iter().any(|row| {
+        matches!(
+            row.get("classification").and_then(Value::as_str),
+            Some("safe_exact_match" | "already_confirmed")
+        ) && format!(
+            "exact:{origin_issue_id}:{}",
+            row.get("issue_number")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+        ) == token_scope_key
+    }) || (token_scope_key == format!("verified:{origin_issue_id}")
+        && rows
+            .iter()
+            .any(|row| row.get("_roster_verified").and_then(Value::as_bool) == Some(true)))
 }
 
 /// Structured, non-sensitive diagnostics for refused rows. Tokens, API keys
@@ -164,7 +168,10 @@ fn refuse(row: &Value, reason_code: &str, correlation_id: &str, refused: &mut Ve
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_owned(),
-        issue_id: row.get("issue_id").and_then(Value::as_i64).and_then(|id| i32::try_from(id).ok()),
+        issue_id: row
+            .get("issue_id")
+            .and_then(Value::as_i64)
+            .and_then(|id| i32::try_from(id).ok()),
         thread_id: row
             .get("thread_id")
             .and_then(Value::as_i64)
@@ -230,7 +237,12 @@ pub(crate) async fn validate_approved_rows(
             };
             if let Some(expected) = signed.and_then(|map| map.get(row_id)) {
                 if expected != &row_identity_digest(row) {
-                    refuse(row, REASON_ROW_IDENTITY_CHANGED, correlation_id, &mut refused);
+                    refuse(
+                        row,
+                        REASON_ROW_IDENTITY_CHANGED,
+                        correlation_id,
+                        &mut refused,
+                    );
                 }
             }
         }
@@ -282,13 +294,20 @@ pub(crate) async fn validate_approved_rows(
         let issue_id: i32 = row.get(0);
         let provider: String = row.get(1);
         let external_id: String = row.get(2);
-        confirmed.entry(issue_id).or_default().insert((provider, external_id));
+        confirmed
+            .entry(issue_id)
+            .or_default()
+            .insert((provider, external_id));
     }
     for (index, row) in candidates.iter().enumerate() {
         if duplicate[index] {
             continue;
         }
-        let Some(issue_id) = row.get("issue_id").and_then(Value::as_i64).and_then(|id| i32::try_from(id).ok()) else {
+        let Some(issue_id) = row
+            .get("issue_id")
+            .and_then(Value::as_i64)
+            .and_then(|id| i32::try_from(id).ok())
+        else {
             continue;
         };
         let target = target_identity(row);
@@ -297,7 +316,12 @@ pub(crate) async fn validate_approved_rows(
             .is_some_and(|existing| existing.iter().any(|identity| identity != &target))
         {
             if signed.is_some() {
-                refuse(row, REASON_CONFIRMED_MAPPING_CONFLICT, correlation_id, &mut refused);
+                refuse(
+                    row,
+                    REASON_CONFIRMED_MAPPING_CONFLICT,
+                    correlation_id,
+                    &mut refused,
+                );
             } else {
                 return Err(crate::ApiError::Conflict(
                     ERROR_CONFIRMED_MAPPING_CONFLICT.to_owned(),
@@ -313,14 +337,23 @@ pub(crate) async fn validate_approved_rows(
             !refused.iter().any(|item| item.row_id == row_id)
         })
         .collect();
-    Ok(ValidationOutcome { applicable, refused })
+    Ok(ValidationOutcome {
+        applicable,
+        refused,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn row(row_id: &str, issue_id: i32, number: &str, external_id: &str, classification: &str) -> Value {
+    fn row(
+        row_id: &str,
+        issue_id: i32,
+        number: &str,
+        external_id: &str,
+        classification: &str,
+    ) -> Value {
         serde_json::json!({
             "row_id": row_id,
             "issue_id": issue_id,
