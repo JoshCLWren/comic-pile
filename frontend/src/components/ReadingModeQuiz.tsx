@@ -100,10 +100,10 @@ export default function ReadingModeQuiz({ isOpen, onClose, onComplete }: Reading
                 aria-checked={checked}
                 data-testid={`quiz-answer-${currentQuestion.id}-${answer.id}`}
                 onClick={() => selectAnswer(answer.id)}
-                className={`w-full text-left rounded-lg border px-4 py-3 text-[var(--theme-text-primary)] transition-colors ${
+                className={`w-full text-left rounded-lg border px-4 py-3 text-[var(--theme-text-primary)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] ${
                   checked
                     ? 'border-[var(--theme-comic-accent)] bg-[var(--theme-comic-accent)]/10'
-                    : 'border-[var(--theme-border)] hover:border-[var(--theme-comic-accent)]'
+                    : 'border-[var(--theme-border)] hover:border-[var(--theme-comic-accent)]/60 hover:bg-[var(--theme-bg-hover)]'
                 }`}
               >
                 {answer.label}
@@ -118,7 +118,7 @@ export default function ReadingModeQuiz({ isOpen, onClose, onComplete }: Reading
           type="button"
           onClick={handleBack}
           data-testid="reading-mode-quiz-back"
-          className="rounded-lg border border-[var(--theme-border)] px-4 py-2 text-[var(--theme-text-primary)] hover:border-[var(--theme-comic-accent)]"
+          className="action-quiet rounded-lg px-4 py-2 text-sm font-semibold"
         >
           {step === 0 ? 'Cancel' : 'Back'}
         </button>
@@ -127,7 +127,7 @@ export default function ReadingModeQuiz({ isOpen, onClose, onComplete }: Reading
           onClick={handleNext}
           disabled={!canAdvance}
           data-testid="reading-mode-quiz-next"
-          className="rounded-lg bg-[var(--theme-primary-action)] px-4 py-2 font-bold text-[var(--theme-primary-action-text)] disabled:opacity-40"
+          className="rounded-lg bg-[var(--theme-primary-action)] px-4 py-2 font-bold text-[var(--theme-primary-action-text)] transition-colors hover:bg-[var(--theme-primary-action-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] disabled:cursor-not-allowed disabled:opacity-40"
         >
           {isLastStep ? 'Set my mode' : 'Next'}
         </button>
