@@ -250,7 +250,12 @@ export default function QueueThreadCard({
             </button>
             {isBlocked && (
               <Tooltip content={blockerLabels[0] ?? 'Waiting for reading requirements'}>
-                <LockClosedIcon className="h-4 w-4 text-[var(--theme-continuity-accent)]" role="img" aria-label="Blocked series" />
+                <LockClosedIcon
+                  className="h-4 w-4 text-[var(--theme-continuity-accent)]"
+                  role="img"
+                  aria-label="Blocked series"
+                  aria-hidden={false}
+                />
               </Tooltip>
             )}
           </div>
