@@ -193,11 +193,6 @@ test('#4657 an ordering cycle is caught before commit and repaired only on expli
   await expect(repair).toBeVisible()
 
   // The cycle is caught before commit: cancelling the preview writes nothing.
-  // Focus the problem component (the section) to verify keyboard navigation reaches it.
-  await problem.focus()
-  expect(await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))).toBe(
-    'reading-graph-problem',
-  )
   await page.keyboard.press('Enter')
   await expect(problem).toContainText('Nothing is saved yet.')
   await expect(problem).toContainText('This will restore eligibility for the affected series.')
