@@ -21,7 +21,7 @@ async function authHeaders(page: Page, token: string) {
 }
 
 test('temp verify replacement flow with real backend', async ({ page }) => {
-  // Log in as the pre-seeded user
+  // Log in as the pre-seeded user via API
   const login = await page.request.post('/api/v2/auth/login', {
     data: { username: 'seedtest', password: 'TestPass123!' },
   })
@@ -77,14 +77,15 @@ test('temp verify replacement flow with real backend', async ({ page }) => {
     }),
   )
 
-  // Install auth token in localStorage via a public page first,
-  // then navigate to Reading Lists (which requires auth).
-  await page.goto('/', { waitUntil: 'domcontentloaded' })
-  await page.evaluate((t: string) => {
+  // Install auth token via init script BEFORE navigation
+  await page.addInitScript((t: string) => {
     localStorage.setItem('auth_token', t)
     ;(window as Window & { __COMIC_PILE_ACCESS_TOKEN?: string }).__COMIC_PILE_ACCESS_TOKEN = t
   }, token.access_token)
+
+  // Reading Lists index page has CustomCBLBuilder with initiallyOpen
   await page.goto('/reading-lists', { waitUntil: 'domcontentloaded' })
+  await page.locator('#root').waitFor({ state: 'visible' })
 
   const headers = await authHeaders(page, token.access_token)
 
