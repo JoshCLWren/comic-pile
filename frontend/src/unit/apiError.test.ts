@@ -411,4 +411,38 @@ describe('formatImportConflictMessage', () => {
       'Could not add this issue to ComicPile.',
     )
   })
+
+  it('uses the server-owned thread and issue as the conflict destination', () => {
+    const error = {
+      isAxiosError: true,
+      response: {
+        status: 409,
+        data: {
+          detail: {
+            code: 'duplicate_issue_number',
+            existing_thread_id: 152,
+            existing_thread_title: 'CBL: Gambit (1999)',
+            existing_issue_id: 42,
+            existing_issue_number: '5',
+          },
+        },
+      },
+    }
+
+    expect(formatImportConflictMessage(error, { seriesName: 'Gambit', issueNumber: '5' })).toBe(
+      'Issue 5 is already in CBL: Gambit (1999). Open that series instead of adding a duplicate.',
+    )
+    expect(getImportConflictTarget(error)).toEqual({
+      threadId: 152,
+      threadTitle: 'CBL: Gambit (1999)',
+      issueId: 42,
+    })
+  })
+
+  it('does not invent a destination from a malformed conflict', () => {
+    expect(getImportConflictTarget({
+      isAxiosError: true,
+      response: { status: 409, data: { detail: { code: 'duplicate_series', existing_thread_id: -1 } } },
+    })).toBeNull()
+  })
 })
