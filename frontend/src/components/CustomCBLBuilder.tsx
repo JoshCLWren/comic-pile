@@ -25,8 +25,8 @@ import ReadingListSeriesSkipControls from './ReadingListSeriesSkipControls'
 import { buildReplacementModel } from '../utils/readingListReplacementModel'
 import { describeReplacementError } from '../utils/readingListReplacementCommit'
 import { useReplacementCommit, useReplacementPreview } from '../hooks/useReadingListReplacement'
+import { useReplacementUndoSnapshot } from '../hooks/useReplacementUndoSnapshot'
 import { getReadingListProgressIndex } from '../utils/readingListProgress'
-import { parseReplacementUndoSnapshot } from '../utils/cblAdoptionOwnership'
 import ConfirmDialog from './ConfirmDialog'
 import { computeEntryRequirements, decodeCustomCBLError, describeCyclePath, describePredecessorChange } from '../utils/readingListAuthoring'
 import {
@@ -215,28 +215,10 @@ export default function CustomCBLBuilder({
   // reload or route remount must still offer Undo for the exact replacement
   // snapshot, and a newer save or delete must clear it. The lookup is scoped to
   // this list id, so a same-named other list is never adopted here.
-  const replacementUndoQuery = useQuery({
-    queryKey: selectedId !== null
-      ? queryKeys.customCBLs.replacementUndo(selectedId)
-      : queryKeys.customCBLs.replacementUndo(0),
-    queryFn: () => {
-      if (selectedId === null) throw new Error('Choose a custom CBL first.')
-      return customCBLApi.replacementUndoSnapshot(selectedId)
-    },
-    enabled: selectedId !== null,
-    // The cached token may be newer than the last fetch (a just-committed
-    // replacement), so always confirm it against the server on mount.
-    staleTime: 0,
-    retry: false,
-  })
+  const durableReplacementUndo = useReplacementUndoSnapshot(selectedId)
   useEffect(() => {
-    if (selectedId === null) {
-      setReplacementUndo(null)
-      return
-    }
-    const snapshot = parseReplacementUndoSnapshot(replacementUndoQuery.data)
-    setReplacementUndo(snapshot?.listId === selectedId ? snapshot : null)
-  }, [selectedId, replacementUndoQuery.data])
+    setReplacementUndo(durableReplacementUndo)
+  }, [durableReplacementUndo])
   const createMutation = useMutation({
     mutationFn: () => customCBLApi.create({ name: newName.trim(), issue_ids: [] }),
     onSuccess: async (created) => {

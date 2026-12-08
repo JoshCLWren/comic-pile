@@ -27,7 +27,7 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         // affordance survives leaving the editor or a full page reload.
         .route(
             "/api/v2/reading-lists/{list_id}/replacement-snapshots/latest",
-            get(reading_list_replacement::latest_replacement_snapshot),
+            get(crate::reading_list_replacement_snapshot::latest_replacement_snapshot),
         )
 }
 
