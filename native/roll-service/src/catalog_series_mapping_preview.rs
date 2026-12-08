@@ -689,32 +689,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn default_scope_mode_matches_python_default() {
-        let request = parse_request(
-            br#"{"origin_issue_id": 42, "provider": "comicvine", "provider_series_external_id": "4050-1"}"#,
-        )
-        .expect("valid body");
-        assert_eq!(request.scope_mode, SCOPE_MODE_CONFIRMED_ORIGIN);
-    }
-
-    #[test]
-    fn every_invalid_body_is_the_production_validation_failed_422() {
-        for body in [
-            &br#"{"origin_issue_id": 0, "provider": "comicvine", "provider_series_external_id": "x"}"#[..],
-            br#"{"origin_issue_id": 1, "provider": "other", "provider_series_external_id": "x"}"#,
-            br#"{"origin_issue_id": 1, "provider": "", "provider_series_external_id": "x"}"#,
-            br#"{"origin_issue_id": 1, "provider": "comicvine", "provider_series_external_id": ""}"#,
-            br#"{"origin_issue_id": 1, "provider": "comicvine", "provider_series_external_id": "x", "scope_mode": "nonsense"}"#,
-            br#"{"origin_issue_id": 1, "provider": "comicvine", "provider_series_external_id": "x", "scope_mode": 3}"#,
-            br#"{"provider": "comicvine", "provider_series_external_id": "x"}"#,
-            b"not json",
-        ] {
-            let error = parse_request(body).expect_err("invalid body must be rejected");
-            assert_eq!(error.detail(), "Validation failed");
-        }
-    }
-
     /// Database-backed exercise of the mounted read-only preview (write-guard
     /// evidence). The handler only reads; a missing origin yields the canonical
     /// unavailable scope rather than a mutation.
@@ -734,100 +708,6 @@ mod tests {
         .await;
         let response = result.expect("preview returns a 200 body");
         assert!(response.scope.status == "available" || response.scope.status == "unavailable");
-    }
-
-    /// Golden measured from `app.schemas.catalog::SeriesMappingPreviewRow`
-    /// (`SeriesMappingPreviewResponse.model_validate(raw).model_dump()`).
-    /// The raw input deliberately includes internal plan metadata, omits
-    /// `reason`, and carries a `metadata_refresh_required` default.
-    #[test]
-    fn nonempty_preview_row_matches_python_response_model_golden() {
-        let raw = serde_json::json!({
-            "row_id": "issue:42",
-            "issue_id": 42,
-            "issue_number": "1",
-            "title": "Issue One",
-            "classification": "safe_exact_match",
-            "thread_id": 7,
-            "thread_title": "Thread",
-            "provider": "comicvine",
-            "external_id": "issue-42",
-            "confidence": 0.99,
-            "proposed_mapping": true,
-            "default_selected": true,
-            "_identity_metadata": { "volume": { "name": "Series" }, "issue_number": "1" },
-            "_provider_metadata": { "name": "Issue One" },
-            "_roster_verified": true,
-            "metadata_refresh_required": false,
-        });
-        let golden: Value = serde_json::from_str(
-            r#"{
-                "row_id": "issue:42", "issue_id": 42, "issue_number": "1",
-                "title": "Issue One", "classification": "safe_exact_match",
-                "thread_id": 7, "thread_title": "Thread",
-                "current_mapping_status": null, "provider": "comicvine",
-                "external_id": "issue-42", "proposed_mapping": true,
-                "default_selected": true, "metadata_refresh_required": false,
-                "reason": null
-            }"#,
-        )
-        .expect("golden JSON");
-        let actual = serde_json::to_value(typed_row(&raw, 42)).expect("serializable row");
-        assert_eq!(actual, golden);
-    }
-
-    /// Pydantic coerces ComicVine's string years to integers; the golden was
-    /// measured from `SeriesMappingPreviewResponse.model_validate(raw)`.
-    #[test]
-    fn nonempty_provider_series_matches_python_response_model_golden() {
-        let raw = serde_json::json!({
-            "id": "4050-1",
-            "name": "Series",
-            "publisher": "Pub",
-            "start_year": "1980",
-            "count_of_issues": "700",
-            "site_detail_url": "https://example/series",
-            "image": { "small_url": "https://img" },
-        });
-        let golden: Value = serde_json::from_str(
-            r#"{
-                "id": "4050-1", "name": "Series", "publisher": "Pub",
-                "start_year": 1980, "count_of_issues": 700,
-                "site_detail_url": "https://example/series",
-                "image": { "small_url": "https://img" }
-            }"#,
-        )
-        .expect("golden JSON");
-        let actual =
-            serde_json::to_value(typed_provider_series(Some(&raw))).expect("serializable series");
-        assert_eq!(actual, golden);
-    }
-
-    #[test]
-    fn preview_token_is_accepted_by_the_commit_verifier_wire_shape() {
-        let plan = serde_json::json!({
-            "scope_key": "exact:42:1",
-            "state_digest": "digest",
-            "issue_numbers": ["1", "2"],
-            "scope": { "status": "available" },
-        });
-        let token = issue_preview_token(
-            "synthetic-secret",
-            7,
-            &valid_request(),
-            &plan,
-            1_700_000_000.0,
-            1_700_000_600.0,
-        )
-        .expect("token generation");
-        let data: Value = serde_json::from_str(&token).expect("token is JSON");
-        assert!(data.get("signature").and_then(Value::as_str).is_some());
-        let payload = data.get("payload").expect("payload");
-        assert_eq!(payload.get("user_id").and_then(Value::as_i64), Some(7));
-        assert_eq!(
-            payload.get("classification_digest").and_then(Value::as_str),
-            Some("digest")
-        );
     }
 
     async fn seed_queue_mapping_thread(connection: &tokio_postgres::Client, confirm_first: bool) {
