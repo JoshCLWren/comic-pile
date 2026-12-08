@@ -1663,8 +1663,8 @@ fn classify_queue_bootstrap_rows(
                 }
             }
             "safe_exact_match"
-        } else if !normalized.is_empty()
-            && (local_number_counts.get(&normalized).is_some_and(|v| *v > 1) || match_count > 1)
+        } else if !issue_label_unidentifiable(label)
+            && (local_row_count > 1 || match_count > 1)
         {
             "needs_review_ambiguous"
         } else {
