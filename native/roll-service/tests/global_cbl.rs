@@ -333,13 +333,14 @@ async fn successful_edit_propagates_authored_fields_and_preserves_personal_state
         .unwrap()
         .get(0);
     assert_eq!(a_decisions, 1, "authority overlap decision preserved");
-    let b_issue: (String, bool) = conn
+    let b_issue_row = conn
         .query_one(
             "SELECT status, read_at IS NOT NULL FROM issues WHERE id = 7201",
             &[],
         )
         .await
         .unwrap();
+    let b_issue: (String, bool) = (b_issue_row.get(0), b_issue_row.get(1));
     assert_eq!(
         b_issue,
         ("read".to_string(), true),
