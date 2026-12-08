@@ -1,4 +1,4 @@
-import { chromium } from 'playwright'
+import { chromium } from '@playwright/test'
 
 const url = process.argv[2] ?? 'http://127.0.0.1:4174/'
 const out = process.argv[3] ?? '/tmp/opencode/shots/dice-after.png'
