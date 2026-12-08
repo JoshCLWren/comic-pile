@@ -138,7 +138,7 @@ pub(crate) async fn find_import_conflict(
     if let Some(volume_id) = comicvine_volume_id {
         let rows = tx
             .query(
-                "SELECT t.id, t.title FROM thread_external_series_mappings m \
+                "SELECT DISTINCT t.id, t.title FROM thread_external_series_mappings m \
                  JOIN threads t ON t.id = m.thread_id \
                  JOIN external_identities e ON e.id = m.external_identity_id \
                  WHERE t.user_id = $1 AND m.status = 'confirmed' \
