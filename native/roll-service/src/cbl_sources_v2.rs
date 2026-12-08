@@ -442,15 +442,118 @@ pub async fn compare_cbl_sources_v2(
     Query(params): Query<issue_identity::CompareQueryParams>,
     Json(payload): Json<issue_identity::CblSourceComparisonRequest>,
 ) -> Result<Json<issue_identity::CblSourceComparisonResponse>, ApiError> {
-    // Delegate to the v1 implementation which returns the same wire format.
-    // Convert IdentityError to ApiError for the v2 endpoint.
-    match issue_identity::compare_cbl_sources(state, _auth, params, payload).await {
-        Ok(response) => Ok(response),
-        Err(issue_identity::IdentityError::Api(error)) => Err(error),
-        Err(issue_identity::IdentityError::Validation(errors)) => Err(ApiError::Unprocessable(
-            serde_json::json!({"detail": errors}).to_string(),
-        )),
+    // Same logic as v1 compare_cbl_sources, delegating to compute_source_comparison.
+    let limit = match parse_int("limit", params.limit.as_deref(), 50, 1, 100) {
+        Ok(limit) => limit,
+        Err(errors) => return Err(ApiError::Unprocessable(serde_json::json!({"detail": errors}).to_string())),
+    };
+
+    if payload.comicvine_issue_ids.is_empty() {
+        return Err(ApiError::Unprocessable(serde_json::json!({"detail": [
+            {
+                "error_type": "too_short",
+                "loc": ["body", "comicvine_issue_ids"],
+                "msg": "List should have at least 1 item after validation, not 0",
+                "input": [],
+                "ctx": {"field_type": "List", "min_length": 1, "actual_length": 0}
+            }
+        ]}).to_string()));
     }
+    if payload.comicvine_issue_ids.len() > 1000 {
+        return Err(ApiError::Unprocessable(serde_json::json!({"detail": [
+            {
+                "error_type": "too_long",
+                "loc": ["body", "comicvine_issue_ids"],
+                "msg": "List should have at most 1000 items after validation, not more",
+                "input": [],
+                "ctx": {"field_type": "List", "max_length": 1000, "actual_length": payload.comicvine_issue_ids.len()}
+            }
+        ]}).to_string()));
+    }
+
+    let input_ids = match issue_identity::normalize_comparison_ids(payload.comicvine_issue_ids) {
+        Ok(ids) => ids,
+        Err(errors) => return Err(ApiError::Unprocessable(serde_json::json!({"detail": errors}).to_string())),
+    };
+
+    if input_ids.is_empty() {
+        return Ok(Json(issue_identity::CblSourceComparisonResponse {
+            comicvine_issue_ids: vec![],
+            input_total: 0,
+            candidates_total: 0,
+            candidates: vec![],
+        }));
+    }
+
+    let pool = db::checkout(&state).await?;
+    let comparison = issue_identity::compute_source_comparison(&pool, &input_ids, limit)
+        .await
+        .map_err(|error| match error {
+            issue_identity::IdentityError::Api(api_error) => api_error,
+            issue_identity::IdentityError::Validation(errors) => ApiError::Unprocessable(
+                serde_json::json!({"detail": errors}).to_string(),
+            ),
+        })?;
+
+    Ok(Json(comparison))
+}
+
+/// Helper function to parse bounded integers with error details.
+fn parse_int(
+    field: &str,
+    raw: Option<&str>,
+    default: i64,
+    ge: i64,
+    le: i64,
+) -> Result<i64, Vec<crate::issue_identity::ValidationErrorItem>> {
+    let Some(raw) = raw else {
+        return Ok(default);
+    };
+    let parsed = match raw.parse::<i64>() {
+        Ok(parsed) => parsed,
+        Err(_) => {
+            let mut errors = Vec::new();
+            if !raw.is_empty() && raw.chars().all(|c| c.is_ascii_digit() || c == '-') {
+                if raw.parse::<i64>().map(|v| v > le).unwrap_or(true) {
+                    errors.push(crate::issue_identity::ValidationErrorItem {
+                        error_type: "less_than_equal".to_string(),
+                        loc: vec!["query".to_string(), field.to_string()],
+                        msg: format!("Input should be less than or equal to {le}"),
+                        input: serde_json::Value::String(raw.to_string()),
+                        ctx: Some(serde_json::json!({"le": le})),
+                    });
+                }
+            } else {
+                errors.push(crate::issue_identity::ValidationErrorItem {
+                    error_type: "int_parsing".to_string(),
+                    loc: vec!["query".to_string(), field.to_string()],
+                    msg: "Input should be a valid integer, unable to parse string as an integer".to_string(),
+                    input: serde_json::Value::String(raw.to_string()),
+                    ctx: None,
+                });
+            }
+            return Err(errors);
+        }
+    };
+    if parsed < ge {
+        return Err(vec![crate::issue_identity::ValidationErrorItem {
+            error_type: "greater_than_equal".to_string(),
+            loc: vec!["query".to_string(), field.to_string()],
+            msg: format!("Input should be greater than or equal to {ge}"),
+            input: serde_json::Value::String(raw.to_string()),
+            ctx: Some(serde_json::json!({"ge": ge})),
+        }]);
+    }
+    if parsed > le {
+        return Err(vec![crate::issue_identity::ValidationErrorItem {
+            error_type: "less_than_equal".to_string(),
+            loc: vec!["query".to_string(), field.to_string()],
+            msg: format!("Input should be less than or equal to {le}"),
+            input: serde_json::Value::String(raw.to_string()),
+            ctx: Some(serde_json::json!({"le": le})),
+        }]);
+    }
+    Ok(parsed)
 }
 
 /// Documentation-only Compare operation.
@@ -458,10 +561,7 @@ pub async fn compare_cbl_sources_v2(
     post,
     path = "/api/v2/cblSources:compare",
     tag = "cbl-sources",
-    request_body = (
-        content = issue_identity::CblSourceComparisonRequest,
-        description = "Comic Vine issue IDs to match against shared source lists"
-    ),
+    request_body = issue_identity::CblSourceComparisonRequest,
     params(
         ("limit" = Option<String>, Query, description = "Bounded result limit (1-100, default 50)")
     ),
