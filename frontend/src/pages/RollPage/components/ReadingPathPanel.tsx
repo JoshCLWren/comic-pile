@@ -8,6 +8,7 @@ import { readingContextType } from '../readingContextTypography'
 import CompactIssueCardTrigger from '../../../components/CompactIssueCardTrigger'
 import { useIssueCards, indexIssueCards } from '../../../hooks/useIssueCards'
 import type { IssueCard } from '../../../services/issueCardsApi'
+import { MapPinIcon } from '@heroicons/react/24/outline'
 
 interface ReadingPathPanelProps {
   context: ReaderContextResponse
@@ -28,7 +29,7 @@ function EdgeEndpoint({
   const endpointStyle = readingContextType('primaryValue')
   if (threadId === null) {
     return (
-      <span className="min-w-0 break-words font-mono text-[var(--theme-text-primary)]" style={endpointStyle}>
+      <span className="min-w-0 break-words text-sm font-semibold text-[var(--theme-text-primary)]" style={endpointStyle}>
         {label ?? 'a missing issue'}
       </span>
     )
@@ -36,7 +37,7 @@ function EdgeEndpoint({
   return (
     <button
       type="button"
-      className="inline-flex min-h-6 items-center break-words text-left font-mono underline decoration-dotted underline-offset-2 text-[var(--theme-text-primary)]"
+      className="inline-flex min-h-6 items-center break-words text-left text-sm font-semibold underline decoration-dotted underline-offset-2 text-[var(--theme-text-primary)]"
       style={endpointStyle}
       onClick={() => onOpen(threadId)}
       aria-label={`Open series for ${label ?? 'a missing issue'}`}
@@ -168,7 +169,7 @@ export function ReadingPathPanel({
                   {step.explanations.map((copy) => (
                     <div
                       key={copy}
-                      className="break-words pl-6 italic text-[var(--theme-text-muted)]"
+                      className="break-words pl-6 text-[var(--theme-text-muted)]"
                       style={readingContextType('bodyCopy')}
                     >
                       {copy}
@@ -179,7 +180,7 @@ export function ReadingPathPanel({
             </ol>
           ))}
           {prerequisiteLanes.length > 1 && (
-            <p className="italic text-[var(--theme-text-muted)]" style={readingContextType('metaLabel')}>
+            <p className="text-[var(--theme-text-muted)]" style={readingContextType('metaLabel')}>
               All of these paths lead into {anchorLabel}.
             </p>
           )}
@@ -195,9 +196,9 @@ export function ReadingPathPanel({
         data-testid="reading-path-anchor"
         aria-label={`Current issue: ${anchorLabel}`}
       >
-        <span aria-hidden="true">📍</span>
+        <MapPinIcon className="h-4 w-4 shrink-0 text-[var(--theme-continuity-accent)]" aria-hidden="true" />
         <span
-          className="font-mono font-bold text-[var(--theme-text-primary)]"
+          className="text-sm font-bold text-[var(--theme-text-primary)]"
           style={readingContextType('primaryValue')}
         >
           {anchorLabel}
@@ -232,7 +233,7 @@ export function ReadingPathPanel({
           >
             Later continuity
           </div>
-          <p className="italic text-[var(--theme-text-muted)]" style={readingContextType('metaLabel')}>
+          <p className="text-[var(--theme-text-muted)]" style={readingContextType('metaLabel')}>
             These unlock after your current read — they don&apos;t block {anchorLabel}.
           </p>
           {later.map((edge) => (
@@ -242,7 +243,7 @@ export function ReadingPathPanel({
       )}
 
       {prerequisiteLanes.length === 0 && fromCurrent.length === 0 && later.length === 0 && (
-        <p className="mt-2 italic text-[var(--theme-text-muted)]" style={readingContextType('bodyCopy')}>
+        <p className="mt-2 text-[var(--theme-text-muted)]" style={readingContextType('bodyCopy')}>
           No continuity prerequisites are recorded around {anchorLabel}.
         </p>
       )}
@@ -304,7 +305,7 @@ function EdgeRow({
           )}
         </div>
         {copy ? (
-          <div className="break-words italic text-[var(--theme-text-muted)]" style={readingContextType('bodyCopy')}>
+          <div className="break-words text-[var(--theme-text-muted)]" style={readingContextType('bodyCopy')}>
             {copy}
           </div>
         ) : null}

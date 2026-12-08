@@ -54,9 +54,9 @@ export function ReadingRouteExplanation({
       data-testid="reading-route-explanation"
       overlayClassName="bg-[var(--theme-bg-page)]/70 backdrop-blur-sm surface-glass"
     >
-      <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[var(--theme-comic-accent)]">
+      <h2 className="text-lg font-bold text-[var(--theme-text-primary)]">
         Why this issue is next
-      </p>
+      </h2>
       <p className="mt-2 text-[11px] leading-relaxed text-[var(--theme-text-muted)]">
         Roll already selected this issue. The context below describes recorded reading-order and dependency relationships without running a second verification request.
       </p>
@@ -75,7 +75,7 @@ export function ReadingRouteExplanation({
 
       {upstreamThreads.length > 0 ? (
         <section className="mt-4 rounded-2xl border border-[var(--theme-continuity-accent)]/30 bg-[var(--theme-continuity-accent)]/15 p-3" aria-labelledby="upstream-heading">
-          <h3 id="upstream-heading" className="text-xs font-black text-[var(--theme-continuity-accent)]">Recorded prerequisites</h3>
+          <h3 id="upstream-heading" className="text-sm font-bold text-[var(--theme-text-primary)]">Recorded prerequisites</h3>
           <ul className="mt-2 flex flex-wrap gap-2" aria-label="Recorded prerequisite series">
             {upstreamThreads.map((thread) => (
               <li key={`${thread.thread_id}-${thread.dependency_id}`} className="rounded-full border border-[var(--theme-continuity-accent)]/40 px-3 py-1 text-[11px] font-bold text-[var(--theme-continuity-accent)]">
@@ -88,7 +88,7 @@ export function ReadingRouteExplanation({
 
       {downstreamThreads.length > 0 ? (
         <section className="mt-4 rounded-2xl border border-[var(--theme-success)]/30 bg-[var(--theme-success)]/15 p-3" aria-labelledby="downstream-heading">
-          <h3 id="downstream-heading" className="text-xs font-black text-[var(--theme-success)]">Related later series</h3>
+          <h3 id="downstream-heading" className="text-sm font-bold text-[var(--theme-text-primary)]">Related later series</h3>
           <ul className="mt-2 flex flex-wrap gap-2" aria-label="Related later series">
             {downstreamThreads.map((thread) => (
               <li key={`${thread.thread_id}-${thread.dependency_id}`} className="rounded-full border border-[var(--theme-success)]/40 px-3 py-1 text-[11px] font-bold text-[var(--theme-success)]">
@@ -101,7 +101,7 @@ export function ReadingRouteExplanation({
 
       {sortedReadingOrders.length > 0 ? (
         <section className="mt-4 rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-hover)] p-3" aria-labelledby="routes-heading">
-          <h3 id="routes-heading" className="text-xs font-black text-[var(--theme-text-primary)]">Reading-order context</h3>
+          <h3 id="routes-heading" className="text-sm font-bold text-[var(--theme-text-primary)]">Reading-order context</h3>
           <p className="mt-1 text-[11px] text-[var(--theme-text-muted)]">
             Membership is informational here. Roll remains the source of truth for what is next.
           </p>
@@ -109,7 +109,7 @@ export function ReadingRouteExplanation({
             {sortedReadingOrders.map((order) => (
               <li key={order.id} className="rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-page)]/20 p-2 text-[11px] text-[var(--theme-text-primary)]">
                 <span className="font-bold text-[var(--theme-text-primary)]">{order.name}</span>
-                <span className="ml-2 text-[var(--theme-text-dim)]">{order.completed_items}/{order.total_items}</span>
+                <span className="ml-2 text-[var(--theme-text-muted)]">{order.completed_items}/{order.total_items}</span>
               </li>
             ))}
           </ul>

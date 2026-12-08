@@ -1,5 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
 import Modal from '../../../components/Modal'
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  BellIcon,
+  BookOpenIcon,
+  CursorArrowRaysIcon,
+  MoonIcon,
+  PencilSquareIcon,
+} from '@heroicons/react/24/outline'
 import { ComicIssueReadingCard } from '../../../components/ComicIssueReadingCard'
 import {
   canSnoozeSeries,
@@ -130,7 +139,7 @@ export function RollCandidateActionsModal({
               </p>
             )}
             <button type="button" onClick={() => onAction('read')} className={secondaryClass}>
-              <span aria-hidden="true">📖</span>
+              <BookOpenIcon className="h-5 w-5 shrink-0" aria-hidden="true" />
               <span>Read in the reader</span>
             </button>
             {lookupError && (
@@ -163,7 +172,7 @@ export function RollCandidateActionsModal({
               onClick={() => onAction('read', issueId)}
               className="w-full py-3 px-4 rounded-xl bg-[var(--theme-primary-action)] text-left text-sm font-black text-[var(--theme-primary-action-text)] hover:bg-[var(--theme-primary-action-hover)] transition-colors flex items-center gap-3"
             >
-              <span aria-hidden="true">📖</span>
+              <BookOpenIcon className="h-5 w-5 shrink-0" aria-hidden="true" />
               <span>Read in the reader</span>
             </button>
             <ComicIssueReadingCard
@@ -184,15 +193,15 @@ export function RollCandidateActionsModal({
             Series actions
           </h3>
           <button type="button" onClick={() => onAction('set-current-issue')} className={secondaryClass}>
-            <span aria-hidden="true">🎯</span>
+            <CursorArrowRaysIcon className="h-5 w-5 shrink-0" aria-hidden="true" />
             <span>Set Current Issue</span>
           </button>
           <button type="button" onClick={() => onAction('move-front')} className={secondaryClass}>
-            <span aria-hidden="true">⬆️</span>
+            <ArrowUpIcon className="h-5 w-5 shrink-0" aria-hidden="true" />
             <span>Move to Front</span>
           </button>
           <button type="button" onClick={() => onAction('move-back')} className={secondaryClass}>
-            <span aria-hidden="true">⬇️</span>
+            <ArrowDownIcon className="h-5 w-5 shrink-0" aria-hidden="true" />
             <span>Move to Back</span>
           </button>
           <button
@@ -202,11 +211,13 @@ export function RollCandidateActionsModal({
             title={snoozeDisabled ? SNOOZE_REQUIRES_PENDING_SERIES_REASON : undefined}
             className={secondaryClass}
           >
-            <span aria-hidden="true">{isSnoozed ? '🔔' : '😴'}</span>
+            {isSnoozed
+              ? <BellIcon className="h-5 w-5 shrink-0" aria-hidden="true" />
+              : <MoonIcon className="h-5 w-5 shrink-0" aria-hidden="true" />}
             <span>{isSnoozed ? 'Unsnooze' : 'Snooze'}</span>
           </button>
           <button type="button" onClick={() => onAction('edit')} className={secondaryClass}>
-            <span aria-hidden="true">✏️</span>
+            <PencilSquareIcon className="h-5 w-5 shrink-0" aria-hidden="true" />
             <span>Edit Series</span>
           </button>
         </section>
