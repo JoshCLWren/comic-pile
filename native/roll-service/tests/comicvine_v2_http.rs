@@ -3444,6 +3444,7 @@ async fn import_issue_requires_auth_csrf_and_uses_the_validation_contract() {
         json!({"title": "", "comicvine_issue_id": 1}),
         json!({"title": "t".repeat(201), "comicvine_issue_id": 1}),
         json!({"title": "x", "comicvine_issue_id": 0}),
+        json!({"title": "x", "comicvine_issue_id": 1, "comicvine_volume_id": 0}),
         json!({"title": "x", "comicvine_issue_id": "abc"}),
         json!({"title": "x", "comicvine_issue_id": 1, "issue_number": "9".repeat(51)}),
         json!({"title": "x", "comicvine_issue_id": 1, "reading_order_id": 0}),
