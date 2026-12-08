@@ -17,14 +17,24 @@ describe('LandingPage product voice (issue #2928)', () => {
     localStorage.clear()
   })
 
-  it('leads with the roll/queue concept instead of a generic headline', () => {
+  it('leads with the verb-led roll headline', () => {
     renderLanding()
     expect(
       screen.getByRole('heading', {
         level: 1,
-        name: /dice-driven reading queue/i,
+        name: /Let the dice pick your next read/i,
       }),
     ).toBeInTheDocument()
+    // Exactly one top-level headline on the page.
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+  })
+
+  it('removes the hero eyebrow and the redundant tagline line', () => {
+    renderLanding()
+    expect(screen.queryByText(/Cover-first reading/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Let the dice decide what comes next/i)).not.toBeInTheDocument()
+    // The sanctioned brand/tagline eyebrow lives on the shared page frame.
+    expect(screen.getByText('Comic Pile · Roll to read. Rotate your stack.')).toBeInTheDocument()
   })
 
   it('explains the roll mechanic as a numbered queue-then-roll-then-rate flow', () => {
