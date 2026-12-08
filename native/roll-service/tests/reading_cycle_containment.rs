@@ -1641,7 +1641,7 @@ async fn ambiguous_plan_recovery_names_all_linked_lists() {
     assert_eq!(linked_lists.len(), 2, "{preview}");
     let ids: Vec<i32> = linked_lists
         .iter()
-        .map(|item| item["list_id"].as_i32().unwrap())
+        .map(|item| item["list_id"].as_i64().unwrap() as i32)
         .collect();
     assert!(ids.contains(&list_a));
     assert!(ids.contains(&list_b));
