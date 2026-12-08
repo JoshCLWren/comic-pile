@@ -200,4 +200,31 @@ describe('customCBLApi', () => {
     await expect(customCBLApi.replacementUndo(9, payload)).resolves.toEqual(result)
     expect(client.post).toHaveBeenCalledWith('/v2/reading-lists/9/replacements:undo', payload)
   })
+
+  it('reads the durable replacement Undo token for the exact list', async () => {
+    client.get.mockResolvedValueOnce({
+      target_list_id: 9,
+      snapshot_id: 12,
+      expected_updated_at: '2026-09-14T03:05:00Z',
+      source_label: 'Alpha Flight',
+    })
+
+    await expect(customCBLApi.replacementUndoSnapshot(9)).resolves.toEqual({
+      listId: 9,
+      snapshotId: 12,
+      expectedUpdatedAt: '2026-09-14T03:05:00Z',
+      sourceLabel: 'Alpha Flight',
+    })
+    expect(client.get).toHaveBeenCalledWith('/v2/reading-lists/9/replacement-snapshots/latest')
+  })
+
+  it('treats a missing durable snapshot as no Undo, not a failure', async () => {
+    client.get.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: { status: 404 },
+    })
+
+    await expect(customCBLApi.replacementUndoSnapshot(9)).resolves.toBeNull()
+    expect(client.get).toHaveBeenCalledWith('/v2/reading-lists/9/replacement-snapshots/latest')
+  })
 })
