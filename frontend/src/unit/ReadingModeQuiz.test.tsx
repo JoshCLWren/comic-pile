@@ -127,6 +127,7 @@ it('selects an answer from the keyboard and enables advancing', async () => {
   const user = userEvent.setup()
   render(<Harness />)
 
+  // SAFETY: the selector matches only the control the component rendered
   const next = screen.getByTestId('reading-mode-quiz-next') as HTMLButtonElement
   expect(next).toBeDisabled()
 

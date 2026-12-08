@@ -317,7 +317,8 @@ describe('DOM-projected die cover art', () => {
  * the solid, not decorative glow, so it must stay bounded and face-dependent.
  */
 describe('die face lighting follows the presented pose', () => {
-  function brightnessOf(image: HTMLImageElement): number {
+  function brightnessOf(image: HTMLImageElement | undefined): number {
+    if (!image) return Number.NaN
     return Number.parseFloat(image.style.filter.replace(/[^0-9.]/g, ''))
   }
 
@@ -327,7 +328,7 @@ describe('die face lighting follows the presented pose', () => {
 
     const winner = visibleImages(container).find((image) => image.dataset.dieFace === '1')
     expect(winner).toBeDefined()
-    expect(brightnessOf(winner as HTMLImageElement)).toBeCloseTo(1, 2)
+    expect(brightnessOf(winner)).toBeCloseTo(1, 2)
   })
 
   it('dims faces as they turn away from the reader', () => {

@@ -12,13 +12,17 @@ import type { ReadingModeState } from '../types'
  * behavior and the quiet secondary treatment of the dismissal control, not any
  * decoration string.
  */
-const hoisted = vi.hoisted(() => ({
-  state: { current: null as ReadingModeState | null },
-  dismiss: vi.fn(),
-}))
+const hoisted = vi.hoisted(() => {
+  let modeState: ReadingModeState | null = null
+  return {
+    getState: (): ReadingModeState | null => modeState,
+    setState: (next: ReadingModeState | null) => { modeState = next },
+    dismiss: vi.fn(),
+  }
+})
 
 vi.mock('../services/readingMode', () => ({
-  getReadingMode: vi.fn(async () => hoisted.state.current),
+  getReadingMode: vi.fn(async () => hoisted.getState()),
   dismissReadingModeSuggestion: hoisted.dismiss,
   getQuizQuestions: vi.fn(() => []),
   setReadingModeFromQuiz: vi.fn(),
@@ -38,7 +42,7 @@ const suggested: ReadingModeState = {
 const dismissed: ReadingModeState = { ...suggested, suggested: false }
 
 beforeEach(() => {
-  hoisted.state.current = suggested
+  hoisted.setState(suggested)
   hoisted.dismiss.mockReset()
   hoisted.dismiss.mockResolvedValue(dismissed)
 })
@@ -93,7 +97,7 @@ describe('ReadingModeLauncher suggestion surface (#6454)', () => {
   })
 
   it('renders no suggestion until the server flags one', async () => {
-    hoisted.state.current = null
+    hoisted.setState(null)
     render(<ReadingModeLauncher />)
 
     expect(await screen.findByTestId('open-reading-mode-quiz')).toBeInTheDocument()
