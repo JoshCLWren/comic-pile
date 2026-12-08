@@ -228,6 +228,72 @@ async fn import_issue_joins_existing_series_when_volume_matches() {
     assert_eq!(body["thread_id"].as_i64().unwrap() as i32, t);
 }
 
+/// Joining a series thread inserts the issue in natural order and shifts
+/// later positions instead of appending.
+#[tokio::test]
+async fn import_issue_joins_existing_series_in_natural_issue_order() {
+    let (state, token, csrf, user_id, _guard) = setup_user("cvv2-imporder").await;
+    set_key(false);
+    let conn = state.pool.get().await.unwrap();
+    let t = thread(&conn, user_id, "Astonishing X-Men").await;
+    issue(&conn, t, "2", 1).await;
+    issue(&conn, t, "3", 2).await;
+    let series_identity: i32 = conn
+        .query_one(
+            "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, \
+             created_at, updated_at) VALUES ('comicvine', 'series', '4050-777', $1, NOW(), NOW()) RETURNING id",
+            &[&json!({"volume": {"id": 777, "name": "Astonishing X-Men (1999)"}})],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "INSERT INTO thread_external_series_mappings (thread_id, external_identity_id, status, \
+         confidence, created_at, updated_at) VALUES ($1, $2, 'confirmed', 1.0, NOW(), NOW())",
+        &[&t, &series_identity],
+    )
+    .await
+    .unwrap();
+
+    let (status, body) = send(
+        &state,
+        call(
+            "POST",
+            "/api/v2/comicvine/issues:import",
+            &token,
+            &csrf,
+            Some(json!({
+                "title": "Astonishing X-Men",
+                "comicvine_issue_id": 7770,
+                "issue_number": "1",
+                "comicvine_volume_id": "4050-777",
+            })),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body:?}");
+    assert_eq!(body["thread_id"].as_i64().unwrap() as i32, t);
+    let rows = conn
+        .query(
+            "SELECT issue_number, position FROM issues WHERE thread_id = $1 ORDER BY position",
+            &[&t],
+        )
+        .await
+        .unwrap();
+    let positions: Vec<(String, i32)> = rows
+        .iter()
+        .map(|row| (row.get::<_, String>(0), row.get::<_, i32>(1)))
+        .collect();
+    assert_eq!(
+        positions,
+        vec![
+            ("1".to_string(), 1),
+            ("2".to_string(), 2),
+            ("3".to_string(), 3),
+        ]
+    );
+}
+
 /// When the issue number already exists in the target series thread, the
 /// import refuses with a structured `issue_number_conflict` 409.
 #[tokio::test]
