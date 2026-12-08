@@ -541,7 +541,7 @@ async fn schema_drift_check_detects_check_constraint_addition() {
             "ALTER TABLE public.threads ADD CONSTRAINT ck_threads_check CHECK (char_length(title) > 0);",
         )
         .await
-        .unwrap;
+        .unwrap();
 
     let mutated_dump = pg_dump_schema(&db.url);
     assert_schema_dump_rejects_mutation(&mutated_dump);
