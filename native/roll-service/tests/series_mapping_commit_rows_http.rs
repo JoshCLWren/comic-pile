@@ -64,7 +64,8 @@ fn roster(external_id: &str, ids: &[i64]) -> Vec<Value> {
                 "external_id": format!("issue-{provider_id}"),
                 "classification": "unresolved",
                 "_roster_only": true,
-                "_provider_metadata": {"name": format!("Issue {number}"), "issue_number": number},
+                "_provider_metadata": {"name": format!("Issue {number}"), "issue_number": number,
+                                       "volume": {"id": external_id}},
             })
         })
         .collect()
