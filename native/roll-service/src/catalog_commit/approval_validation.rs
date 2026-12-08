@@ -390,4 +390,54 @@ mod tests {
         let payload = serde_json::json!({"provider": "comicvine"});
         assert!(signed_row_identities(&payload).is_none());
     }
+
+    #[test]
+    fn refused_row_diagnostics_log_reason_correlation_and_safe_ids() {
+        use std::io::Write;
+        use std::sync::{Arc, Mutex};
+        use tracing_subscriber::fmt::MakeWriter;
+
+        #[derive(Clone, Default)]
+        struct Buffer(Arc<Mutex<Vec<u8>>>);
+        impl Write for Buffer {
+            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                self.0.lock().unwrap().extend_from_slice(bytes);
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        impl<'a> MakeWriter<'a> for Buffer {
+            type Writer = Self;
+            fn make_writer(&'a self) -> Self::Writer {
+                self.clone()
+            }
+        }
+
+        let buffer = Buffer::default();
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer(buffer.clone())
+            .with_ansi(false)
+            .finish();
+        let _guard = tracing::subscriber::set_default(subscriber);
+        log_refused_rows(&[RefusedRow {
+            row_id: "issue:42".to_owned(),
+            issue_id: Some(42),
+            thread_id: Some(7),
+            reason_code: REASON_ROW_IDENTITY_CHANGED.to_owned(),
+            correlation_id: "correlation-abc".to_owned(),
+        }]);
+        let text = String::from_utf8(buffer.0.lock().unwrap().clone()).unwrap();
+        for expected in [
+            "row_identity_changed",
+            "correlation-abc",
+            "issue:42",
+            "Some(42)",
+            "Some(7)",
+        ] {
+            assert!(text.contains(expected), "missing {expected}: {text}");
+        }
+        assert!(!text.contains("preview_token"), "tokens are never logged");
+    }
 }
