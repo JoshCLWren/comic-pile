@@ -1,6 +1,7 @@
 import { BookOpenIcon, CheckCircleIcon, LinkIcon } from '@heroicons/react/24/outline'
 import Tooltip from '../../components/Tooltip'
-import type { IssueReadStatus } from './IssueToggleList.api'
+
+type IssueReadStatus = 'read' | 'unread'
 
 export function IssueReadStatusIndicator({
   status,

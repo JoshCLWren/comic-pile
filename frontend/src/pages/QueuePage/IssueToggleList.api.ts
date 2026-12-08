@@ -1,25 +1,12 @@
-import type { Issue, IssueListResponse } from '../../types'
+import type { IssueListResponse } from '../../types'
 import type { IssueCreateOptions, IssueEditPreviewResponse } from '../../services/api-issues'
 import type { ThreadIssueDependenciesResponse } from '../../services/api-dependencies'
-
-/** Canonical read/unread state shared by the list and its status indicators. */
-export type IssueReadStatus = 'read' | 'unread'
-
-/** A structural edit awaiting a before/after preview (#4654). */
-export type StructuralEdit =
-  | { type: 'delete'; issueId: number }
-  | {
-      type: 'reorder'
-      nextIssues: Issue[]
-      announcement?: string
-      focusTarget?: { issueId: number; direction: 'up' | 'down' }
-    }
 
 /** The issue-API surface IssueToggleList consumes, injectable for tests. */
 export interface IssueToggleListApi {
   list: (
     threadId: number,
-    params?: { status?: IssueReadStatus; page_size?: number; page_token?: string },
+    params?: { status?: 'unread' | 'read'; page_size?: number; page_token?: string },
   ) => Promise<IssueListResponse>
   create: (
     threadId: number,

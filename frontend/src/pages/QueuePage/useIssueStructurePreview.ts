@@ -2,7 +2,16 @@ import { useCallback, useState } from 'react'
 import type { Issue } from '../../types'
 import type { IssueEditPreviewResponse } from '../../services/api-issues'
 import { getApiErrorDetail } from '../../utils/apiError'
-import type { StructuralEdit } from './IssueToggleList.api'
+
+/** A structural edit awaiting a before/after preview (#4654). */
+export type StructuralEdit =
+  | { type: 'delete'; issueId: number }
+  | {
+      type: 'reorder'
+      nextIssues: Issue[]
+      announcement?: string
+      focusTarget?: { issueId: number; direction: 'up' | 'down' }
+    }
 
 /**
  * Queues delete/reorder edits only after their exact projected before/after

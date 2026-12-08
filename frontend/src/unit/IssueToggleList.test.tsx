@@ -153,17 +153,6 @@ describe('IssueToggleList', () => {
     Object.defineProperty(window, 'requestAnimationFrame', { configurable: true, value: original })
   })
 
-  it('conveys read state through the toggle accessible name', async () => {
-    await renderIssueToggleList()
-
-    expect(screen.getByTestId('issue-toggle-1')).toHaveAccessibleName(
-      'Toggle issue #1, currently unread',
-    )
-    expect(screen.getByTestId('issue-toggle-3')).toHaveAccessibleName(
-      'Toggle issue #3, currently read',
-    )
-  })
-
   it('keeps boundary move controls in place and ignores an empty add request', async () => {
     await renderIssueToggleList()
     fireEvent.click(screen.getByTestId('issue-move-up-1'))

@@ -18,6 +18,7 @@ import type { ThreadIssueDependenciesResponse } from '../../services/api-depende
 import { getApiErrorDetail } from '../../utils/apiError'
 import { validateIssueRangeForStaging } from '../../utils/issueParser'
 import { isWindowDefined, isFunction } from '../../utils/runtimeChecks'
+import Tooltip from '../../components/Tooltip'
 import Modal from '../../components/Modal'
 import DeleteIssueDialog from './DeleteIssueDialog'
 import { PostCreateUndoBar } from './IssueEditPreviewParts'
@@ -25,13 +26,8 @@ import { IssueCreatePreviewModal } from './IssueCreatePreviewModal'
 import { IssuePreviewErrorModal } from './IssuePreviewErrorModal'
 import { IssueStructurePreviewModal } from './IssueStructurePreviewModal'
 import { useIssueStructurePreview } from './useIssueStructurePreview'
-import { IssueDependencyIndicator, IssueReadStatusIndicator } from './IssueStatusIndicators'
-import type {
-  IssueToggleListApi,
-  IssueToggleListDependenciesApi,
-  IssueToggleListHandle,
-  StructuralEdit,
-} from './IssueToggleList.api'
+import type { StructuralEdit } from './useIssueStructurePreview'
+import type { IssueToggleListApi, IssueToggleListDependenciesApi, IssueToggleListHandle } from './IssueToggleList.api'
 export type { IssueToggleListApi, IssueToggleListDependenciesApi, IssueToggleListHandle } from './IssueToggleList.api'
 import CompactIssueCardTrigger from '../../components/CompactIssueCardTrigger'
 import { useIssueCards, indexIssueCards } from '../../hooks/useIssueCards'
@@ -910,7 +906,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
   if (loadError) {
     return (
       <div className="space-y-2">
-        <p className="text-base font-bold text-[var(--theme-text-primary)]">Issues</p>
+        <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">Issues</p>
         <p className="text-xs text-[var(--theme-error)]">Could not load issues: {loadError}</p>
         {actionError && (
           <p
@@ -940,13 +936,13 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
   return (
     <div className="space-y-2">
       <div className="flex justify-between items-center gap-2">
-        <p className="text-base font-bold text-[var(--theme-text-primary)]">Issues</p>
+        <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">Issues</p>
         <div className="flex items-center gap-2">
           {displayIssues.length > 5 && (
             <button
               type="button"
               onClick={() => setIsExpanded(!isExpanded)}
-              className="text-xs font-bold text-[var(--theme-comic-accent)] hover:text-[var(--theme-text-primary)] transition-colors"
+              className="text-[10px] font-black uppercase tracking-widest text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)] transition-colors"
             >
               {isExpanded ? 'Show fewer' : `Show all ${displayIssues.length}`}
             </button>
@@ -971,7 +967,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
       <p className="sr-only" aria-live="polite">{reorderAnnouncement}</p>
       <p className="text-[11px] text-[var(--theme-text-dim)]">Read states: marked read = read without rating; read &amp; rated = read with rating; still unread = not read.</p>
       {hasHiddenIssues && (
-        <p className="text-xs text-[var(--theme-text-dim)]">Showing {visibleIssues.length} of {issues.length} issues around your current position</p>
+        <p className="text-xs text-[var(--theme-text-dim)] italic">Showing {visibleIssues.length} of {issues.length} issues around your current position</p>
       )}
       {issues.length === 0 && (
         <p className="text-xs text-[var(--theme-text-dim)]">No issues yet. Add the first range below.</p>
@@ -991,11 +987,8 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                 <span className="text-xs font-bold text-[var(--theme-text-primary)]">
                   #{issue.issue_number}
                 </span>
-                <span className="text-xs text-[var(--theme-text-muted)]">
-                  <IssueReadStatusIndicator
-                    status={issue.status === 'read' ? 'read' : 'unread'}
-                    showLabel
-                  />
+                <span className="text-[10px] text-[var(--theme-text-muted)]">
+                  {issue.status === 'read' ? '✅ Read' : '🟢 Unread'}
                 </span>
                 <CompactIssueCardTrigger
                   issueId={issue.id}
@@ -1081,11 +1074,10 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                      isBusy ? '' : 'hover:opacity-80 cursor-grab active:cursor-grabbing',
                    ].join(' ')}
                     title={`#${issue.issue_number}: ${issue.status}. Reorder with the arrow buttons or by dragging.`}
-                   aria-label={`Toggle issue #${issue.issue_number}, currently ${issue.status}`}
+                   aria-label={`Toggle issue #${issue.issue_number}`}
                    data-testid={`issue-toggle-${issue.id}`}
                  >
-                   #{issue.issue_number}{' '}
-                   <IssueReadStatusIndicator status={issue.status === 'read' ? 'read' : 'unread'} />
+                   #{issue.issue_number} {issue.status === 'read' ? '✅' : '🟢'}
                  </button>
                  <CompactIssueCardTrigger
                    issueId={issue.id}
@@ -1096,11 +1088,22 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                    onMutated={onDirectIssueMutated}
                  />
               {hasDeps && tooltipContent && (
-                <IssueDependencyIndicator
-                  issueNumber={issue.issue_number}
-                  tooltipContent={tooltipContent}
-                  onOpen={() => setSelectedDepsIssue(issue)}
-                />
+                <>
+                  <Tooltip content={tooltipContent}>
+                    <button
+                      type="button"
+                      className="dependency-indicator min-h-[36px] md:min-h-[44px] min-w-[28px] md:min-w-[44px] px-1 text-[10px] opacity-70 hover:opacity-100 cursor-help"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setSelectedDepsIssue(issue)
+                      }}
+                      title="Has dependencies (click for details)"
+                      aria-label={`View dependencies for issue #${issue.issue_number}`}
+                    >
+                      🔗
+                    </button>
+                  </Tooltip>
+                </>
               )}
                <div className="hidden md:flex border-l border-[var(--theme-border)]">
                  <button
@@ -1300,7 +1303,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                 <p className="text-xs text-[var(--theme-text-dim)]">No dependencies found</p>
               )}
             <div className="pt-2 border-t border-[var(--theme-border)]">
-              <p className="text-sm font-bold text-[var(--theme-text-primary)] mb-2">Manage dependencies</p>
+              <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)] mb-2">Manage dependencies</p>
               {onOpenDependencies ? (
                 <button
                   type="button"
