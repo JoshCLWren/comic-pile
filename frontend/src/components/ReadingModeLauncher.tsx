@@ -77,7 +77,7 @@ export default function ReadingModeLauncher() {
             type="button"
             onClick={() => setQuizOpen(true)}
             data-testid="reading-mode-suggestion-take"
-            className="rounded-lg bg-[var(--theme-primary-action)] px-3 py-1.5 font-bold text-[var(--theme-primary-action-text)] transition-colors hover:bg-[var(--theme-primary-action-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-lg bg-[var(--theme-primary-action)] px-3 py-1.5 font-bold text-[var(--theme-primary-action-text)] transition-colors hover:bg-[var(--theme-primary-action-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
           >
             Take the quiz
           </button>
