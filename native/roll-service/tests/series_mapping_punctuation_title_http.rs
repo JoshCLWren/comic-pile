@@ -330,39 +330,7 @@ async fn punctuation_variant_title_previews_commits_and_keeps_thread_title() {
     expected.sort_unstable();
     assert_eq!(confirmed_ids(&committed), expected, "{committed}");
 
-    let connection = ctx.state.pool.get().await.unwrap();
-    let title: String = connection
-        .query_one("SELECT title FROM threads WHERE id = $1", &[&ctx.thread_id])
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(
-        title, "X-Men — Legacy",
-        "the reader's thread title is never rewritten"
-    );
-    let series_link: bool = connection
-        .query_one(
-            "SELECT EXISTS (
-                SELECT 1 FROM thread_external_series_mappings tsm
-                JOIN external_identities e ON e.id = tsm.external_identity_id
-                WHERE tsm.thread_id = $1 AND tsm.status = 'confirmed'
-                  AND e.entity_type = 'series' AND e.external_id = $2
-             )",
-            &[&ctx.thread_id, &volume],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert!(series_link, "the selected series identity is saved");
-    let unread: i64 = connection
-        .query_one(
-            "SELECT count(*) FROM issues WHERE thread_id = $1 AND status = 'unread'",
-            &[&ctx.thread_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(unread, 3, "reading state and order stay untouched");
+    assert_committed_roster(&ctx, volume, "X-Men — Legacy", &["1", "2", "3"]).await;
     test_support::clear_test_volume_roster(volume);
 }
 
