@@ -1058,6 +1058,23 @@ pub async fn update_reading_list(
     tx.commit().await.map_err(db::query_error)?;
     drop(conn);
 
+    // Extract skipped intents for the caller's own participation.
+    let skipped_intents: Option<std::collections::BTreeMap<i32, bool>> = request
+        .entry_intents
+        .as_ref()
+        .map(|intents| {
+            intents
+                .iter()
+                .filter_map(|(issue_id, intent)| {
+                    if intent.skipped {
+                        Some((*issue_id, true))
+                    } else {
+                        None
+                    }
+                })
+                .collect()
+        });
+
     // Apply the shared definition edit (propagates to all adopters).
     let edit = crate::global_cbl::edit::DefinitionEdit {
         expected_revision: definition_revision,
@@ -1065,21 +1082,9 @@ pub async fn update_reading_list(
         description: Some(request.description.clone()),
         mode: Some(mode.clone()),
         entries: Some(authored_entries),
+        caller_skipped_intents: skipped_intents.as_ref(),
     };
     crate::global_cbl::edit::edit_definition(&state, user, definition_id, edit).await?;
-
-    // Apply personal skipped overrides for this caller's participation.
-    if let Some(intents) = &request.entry_intents {
-        let conn = db::checkout(&state).await?;
-        for (issue_id, intent) in intents {
-            conn.execute(
-                "UPDATE custom_cbl_entries SET skipped = $1 WHERE list_id = $2 AND issue_id = $3",
-                &[&intent.skipped, &list_id, issue_id],
-            )
-            .await
-            .map_err(db::query_error)?;
-        }
-    }
 
     let mut conn = db::checkout(&state).await?;
     let tx2 = conn
