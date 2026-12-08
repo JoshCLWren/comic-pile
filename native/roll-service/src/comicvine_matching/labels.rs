@@ -344,7 +344,7 @@ fn normalize_decimal(value: &str) -> String {
             format!("{a_norm}.{b_trim}")
         }
     } else {
-        super::parse_numeric(value).unwrap_or_else(|| value.to_string())
+        parse_numeric(value).unwrap_or_else(|| value.to_string())
     }
 }
 
