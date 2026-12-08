@@ -2,9 +2,9 @@
 //!
 //! The Queue bootstrap plan and the commit row resolver both need the same
 //! issue-label identity rules the matcher uses for provider candidates, so
-//! the rules live in `comicvine_matching` and this module adapts them to the
-//! commit planners' data flow. Keeping the wrapper here keeps
-//! `catalog_commit.rs` from growing.
+//! the rules live in the `comicvine_matching::labels` module and this module
+//! adapts them to the commit planners' data flow. Keeping the wrapper here
+//! keeps `catalog_commit.rs` from growing.
 //!
 //! Identity rules inherited from the shared normalizer:
 //!

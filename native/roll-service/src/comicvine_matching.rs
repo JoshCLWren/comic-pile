@@ -604,22 +604,6 @@ mod tests {
     }
 
     #[test]
-    fn normalizes_variant_issue_labels() {
-        assert_eq!(compare_issue_labels("1.MU", "1.MU"), LabelMatch::Exact);
-        assert_eq!(compare_issue_labels("1", "1.0"), LabelMatch::Exact);
-        assert_eq!(compare_issue_labels("½", "1/2"), LabelMatch::Exact);
-        assert_eq!(compare_issue_labels("½", "0.5"), LabelMatch::Equivalent);
-        assert_eq!(
-            compare_issue_labels("Annual 1", "annual #1"),
-            LabelMatch::Exact
-        );
-        assert_eq!(
-            compare_issue_labels("Special", "special"),
-            LabelMatch::Exact
-        );
-    }
-
-    #[test]
     fn mismatched_series_name_uses_fuzzy_title_and_alias() {
         let mut local = issue(1, "BPRD", "1");
         local.aliases.push("B.P.R.D.".to_string());
