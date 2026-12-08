@@ -30,7 +30,7 @@ export function IssueStatusIndicators({
           title={`Has dependencies (click for details)`}
           className="cursor-help text-[10px] opacity-70"
         >
-          🔗
+          Has dependencies
         </span>
       )}
     </span>
