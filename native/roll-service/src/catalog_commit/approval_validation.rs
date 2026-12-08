@@ -82,7 +82,10 @@ pub(crate) fn preview_approvable_row_ids(rows: &[Value]) -> Vec<String> {
                 row.get("classification").and_then(Value::as_str),
                 Some("safe_exact_match")
             ) || (row.get("classification").and_then(Value::as_str) == Some("already_confirmed")
-                && row.get("metadata_refresh_required").and_then(Value::as_bool) == Some(true)
+                && row
+                    .get("metadata_refresh_required")
+                    .and_then(Value::as_bool)
+                    == Some(true)
                 && row.get("_roster_verified").and_then(Value::as_bool) == Some(true))
         })
         .filter_map(|row| row.get("row_id").and_then(Value::as_str).map(str::to_owned))
@@ -93,7 +96,13 @@ pub(crate) fn preview_approvable_row_ids(rows: &[Value]) -> Vec<String> {
 
 pub(crate) fn signed_approvable_rows(payload: &Value) -> Option<HashSet<String>> {
     let values = payload.get("approvable_row_ids")?.as_array()?;
-    Some(values.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+    Some(
+        values
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect(),
+    )
 }
 
 /// Read the signed per-row digest map from a preview payload.
@@ -241,7 +250,7 @@ pub(crate) async fn validate_approved_rows(
             let Some(row) = rows_by_id.get(row_id) else {
                 continue;
             };
-            if refused.iter().any(|item| item.row_id == row_id) {
+            if refused.iter().any(|item| item.row_id == *row_id) {
                 continue;
             }
             if let Some(expected) = signed.and_then(|map| map.get(row_id)) {

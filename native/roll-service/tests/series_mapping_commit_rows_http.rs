@@ -443,17 +443,28 @@ async fn reclassified_approved_row_is_refused_without_blocking_its_sibling() {
         )
         .await
         .unwrap();
-    let (status, body) =
-        commit(&ctx, token, "reclassified-key", vec![first.clone(), second.clone()]).await;
+    let (status, body) = commit(
+        &ctx,
+        token,
+        "reclassified-key",
+        vec![first.clone(), second.clone()],
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["confirmed_issue_ids"], json!([ctx.issue_ids[1]]), "{body}");
+    assert_eq!(
+        body["confirmed_issue_ids"],
+        json!([ctx.issue_ids[1]]),
+        "{body}"
+    );
     let refused = body["refused_rows"].as_array().unwrap();
     assert_eq!(refused.len(), 1, "{body}");
     assert_eq!(refused[0]["row_id"], first);
     assert_eq!(refused[0]["reason_code"], "row_not_approvable");
     assert_eq!(confirmed_external_id(&ctx, ctx.issue_ids[0]).await, None);
     assert_eq!(
-        confirmed_external_id(&ctx, ctx.issue_ids[1]).await.as_deref(),
+        confirmed_external_id(&ctx, ctx.issue_ids[1])
+            .await
+            .as_deref(),
         Some("issue-752")
     );
     test_support::clear_test_volume_roster(&volume_id);
