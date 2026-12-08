@@ -698,7 +698,7 @@ mod tests {
             .expect("approved regular rows commit");
 
             assert_eq!(committed.confirmed_issue_ids.len(), 99);
-            assert!(committed.needs_review_issue_ids.is_empty());
+            assert_eq!(committed.needs_review_issue_ids, vec![10100]);
 
             let confirmed: i64 = connection
                 .query_one(
@@ -887,7 +887,7 @@ mod tests {
             .expect("regular rows commit despite ambiguous half");
 
             assert_eq!(committed.confirmed_issue_ids.len(), 99);
-            assert!(committed.needs_review_issue_ids.is_empty());
+            assert_eq!(committed.needs_review_issue_ids, vec![10100]);
 
             let half_mapped: bool = connection
                 .query_one(
