@@ -221,10 +221,19 @@ describe('WhatsNewPage', () => {
       api.list.mockImplementation(() => new Promise(resolve => { resolveList = resolve }))
 
       renderPage()
-      expect(screen.getByRole('status')).toHaveTextContent('Loading release notes')
+      const loadingStatus = screen.getByRole('status')
+      expect(loadingStatus).toHaveTextContent('Loading release notes')
+      // Plain text state: no panel chrome around the loading copy.
+      expect(loadingStatus.tagName).toBe('P')
+      expect(loadingStatus.className).not.toMatch(/border|bg-/)
 
       resolveList?.({ releases: [], total: 0, limit: RELEASE_PAGE_SIZE, offset: 0 })
-      expect(await screen.findByText('No release notes have been published yet.')).toBeInTheDocument()
+      const emptyState = await screen.findByText('No release notes have been published yet.')
+      expect(emptyState).toBeInTheDocument()
+      // Plain text state: no panel chrome around the empty copy.
+      expect(emptyState.tagName).toBe('P')
+      expect(emptyState.className).not.toMatch(/border|bg-/)
+      expect(screen.getByRole('status')).not.toBeInTheDocument()
     })
 
     it('renders structured public fields without exposing PR or provenance metadata', async () => {
