@@ -32,7 +32,7 @@ pub async fn project_into_list(
                    AND e.issue_id IS NOT NULL
                  RETURNING 1
                )
-               SELECT count(*) FROM inserted",
+               SELECT count(*)::int FROM inserted",
             &[&custom_cbl_list_id, &definition_id],
         )
         .await
@@ -61,7 +61,7 @@ pub async fn project_into_list(
                    AND e.issue_id IS NULL
                  RETURNING 1
                )
-               SELECT count(*) FROM inserted",
+               SELECT count(*)::int FROM inserted",
             &[&custom_cbl_list_id, &definition_id],
         )
         .await
