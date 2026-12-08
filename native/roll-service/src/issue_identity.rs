@@ -1289,13 +1289,12 @@ fn cbl_series_group_id(entry: &serde_json::Map<String, JsonValue>) -> String {
             return format!("provider-series:{}:{}", provider, id_str);
         }
     }
-    let name = entry
-        .get("series_name")
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .trim()
-        .to_lowercase();
-    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    let name = normalize_series_title_for_match(
+        entry
+            .get("series_name")
+            .and_then(|v| v.as_str())
+            .unwrap_or(""),
+    );
     let year = entry
         .get("volume_year")
         .and_then(|v| if v.is_null() { None } else { Some(v.clone()) })
