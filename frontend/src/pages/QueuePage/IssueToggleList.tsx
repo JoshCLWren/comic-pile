@@ -906,7 +906,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
   if (loadError) {
     return (
       <div className="space-y-2">
-        <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">Issues</p>
+        <p className="text-xs font-semibold text-[var(--theme-text-dim)]">Issues</p>
         <p className="text-xs text-[var(--theme-error)]">Could not load issues: {loadError}</p>
         {actionError && (
           <p
@@ -936,7 +936,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
   return (
     <div className="space-y-2">
       <div className="flex justify-between items-center gap-2">
-        <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">Issues</p>
+        <p className="text-xs font-semibold text-[var(--theme-text-dim)]">Issues</p>
         <div className="flex items-center gap-2">
           {displayIssues.length > 5 && (
             <button
@@ -967,7 +967,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
       <p className="sr-only" aria-live="polite">{reorderAnnouncement}</p>
       <p className="text-[11px] text-[var(--theme-text-dim)]">Read states: marked read = read without rating; read &amp; rated = read with rating; still unread = not read.</p>
       {hasHiddenIssues && (
-        <p className="text-xs text-[var(--theme-text-dim)] italic">Showing {visibleIssues.length} of {issues.length} issues around your current position</p>
+        <p className="text-xs text-[var(--theme-text-dim)]">Showing {visibleIssues.length} of {issues.length} issues around your current position.</p>
       )}
       {issues.length === 0 && (
         <p className="text-xs text-[var(--theme-text-dim)]">No issues yet. Add the first range below.</p>
@@ -988,7 +988,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                   #{issue.issue_number}
                 </span>
                 <span className="text-[10px] text-[var(--theme-text-muted)]">
-                  {issue.status === 'read' ? '✅ Read' : '🟢 Unread'}
+                  {issue.status === 'read' ? 'Read' : 'Unread'}
                 </span>
                 <CompactIssueCardTrigger
                   issueId={issue.id}
@@ -1077,7 +1077,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                    aria-label={`Toggle issue #${issue.issue_number}`}
                    data-testid={`issue-toggle-${issue.id}`}
                  >
-                   #{issue.issue_number} {issue.status === 'read' ? '✅' : '🟢'}
+                   #{issue.issue_number}<span className="sr-only"> {issue.status === 'read' ? 'read' : 'unread'}</span>
                  </button>
                  <CompactIssueCardTrigger
                    issueId={issue.id}
@@ -1100,7 +1100,10 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                       title="Has dependencies (click for details)"
                       aria-label={`View dependencies for issue #${issue.issue_number}`}
                     >
-                      🔗
+                      <svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                        <path d="M12.232 4.232a2.5 2.5 0 0 1 3.536 3.536l-1.225 1.224a.75.75 0 0 0 1.061 1.06l1.224-1.224a4 4 0 0 0-5.656-5.656l-3 3a4 4 0 0 0 .225 5.865.75.75 0 0 0 .977-1.138 2.5 2.5 0 0 1-.142-3.667l3-3Z" />
+                        <path d="M11.603 7.963a.75.75 0 0 0-.977 1.138 2.5 2.5 0 0 1 .142 3.667l-3 3a2.5 2.5 0 0 1-3.536-3.536l1.225-1.224a.75.75 0 0 0-1.061-1.06l-1.224 1.224a4 4 0 1 0 5.656 5.656l3-3a4 4 0 0 0-.225-5.865Z" />
+                      </svg>
                     </button>
                   </Tooltip>
                 </>
@@ -1303,7 +1306,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                 <p className="text-xs text-[var(--theme-text-dim)]">No dependencies found</p>
               )}
             <div className="pt-2 border-t border-[var(--theme-border)]">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)] mb-2">Manage dependencies</p>
+              <p className="text-xs font-semibold text-[var(--theme-text-dim)] mb-2">Manage dependencies</p>
               {onOpenDependencies ? (
                 <button
                   type="button"
