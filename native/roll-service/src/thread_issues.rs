@@ -967,11 +967,7 @@ pub(crate) async fn insert_issue_in_natural_order(
         .map_err(db::query_error)?;
         renormalize_queue_positions(tx, user_id).await?;
     }
-    Ok(InsertIssueOutcome::Inserted {
-        issue_id,
-        position,
-        total: tracking.total,
-    })
+    Ok(InsertIssueOutcome::Inserted { issue_id })
 }
 
 /// `POST /api/v1/threads/{thread_id}/issues`
