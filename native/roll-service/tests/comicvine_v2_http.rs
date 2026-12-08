@@ -3450,6 +3450,353 @@ async fn imports_serialize_with_sibling_queue_writers() {
 }
 
 // ---------------------------------------------------------------------------
+// Issue #6417: Import issue joins existing series thread by ComicVine volume.
+// ---------------------------------------------------------------------------
+
+/// Helper to seed a confirmed series mapping for a thread.
+async fn seed_series_mapping(
+    conn: &deadpool_postgres::Object,
+    thread_id: i32,
+    volume_id: i32,
+) -> i32 {
+    let external_volume_id = volume_id.to_string();
+    let series_identity: i32 = conn
+        .query_one(
+            "INSERT INTO external_identities \
+                (provider, entity_type, external_id, external_url, metadata_json, created_at, updated_at) \
+             VALUES ('comicvine', 'series', $1, $2, '{}'::json, now(), now()) \
+             ON CONFLICT ON CONSTRAINT uq_external_identity_provider_entity \
+             DO UPDATE SET external_url = EXCLUDED.external_url \
+             RETURNING id",
+            &[
+                &external_volume_id,
+                &format!("https://comicvine.gamespot.com/volume/4050-{volume_id}/"),
+            ],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "INSERT INTO thread_external_series_mappings \
+            (thread_id, external_identity_id, status, evidence_source, confidence, \
+             created_at, updated_at) \
+         VALUES ($1, $2, 'confirmed', 'comicvine_series_import', 1.0, now(), now())",
+        &[&thread_id, &series_identity],
+    )
+    .await
+    .unwrap();
+    series_identity
+}
+
+/// Import issue with comicvine_volume_id joins the thread confirmed to that volume.
+#[tokio::test]
+async fn import_issue_joins_existing_series_thread() {
+    let (state, token, csrf, user_id, _guard) = setup_user("cvv2-join").await;
+    set_key(false);
+    let conn = state.pool.get().await.unwrap();
+
+    // Create a thread with a confirmed series mapping for volume 4242.
+    let thread_id = thread(&conn, user_id, "The Series").await;
+    issue(&conn, thread_id, "1", 1).await;
+    issue(&conn, thread_id, "3", 2).await;
+    seed_series_mapping(&conn, thread_id, 4242).await;
+
+    // Import issue #2 of the same volume - should join the existing thread.
+    let (status, body) = send(
+        &state,
+        call(
+            "POST",
+            "/api/v2/comicvine/issues:import",
+            &token,
+            &csrf,
+            Some(json!({
+                "title": "Issue 2", "comicvine_issue_id": 1002, "issue_number": "2",
+                "comicvine_volume_id": 4242
+            })),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body:?}");
+    assert_eq!(body["thread_id"], thread_id);
+    let issue_id = body["issue_id"].as_i64().unwrap() as i32;
+
+    // Verify the issue was inserted in natural order (between 1 and 3).
+    let numbers: Vec<String> = conn
+        .query(
+            "SELECT issue_number FROM issues WHERE thread_id = $1 ORDER BY position",
+            &[&thread_id],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| r.get(0))
+        .collect();
+    assert_eq!(numbers, vec!["1", "2", "3"]);
+
+    // Verify the imported issue has the correct issue_number.
+    let imported_number: String = conn
+        .query_one(
+            "SELECT issue_number FROM issues WHERE id = $1",
+            &[&issue_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(imported_number, "2");
+
+    // Verify thread counters were re-derived.
+    let row = conn
+        .query_one(
+            "SELECT total_issues, issues_remaining, next_unread_issue_id FROM threads WHERE id = $1",
+            &[&thread_id],
+        )
+        .await
+        .unwrap();
+    assert_eq!(row.get::<_, Option<i32>>(0), Some(3));
+    assert_eq!(row.get::<_, Option<i32>>(1), Some(3));
+    assert!(row.get::<_, Option<i32>>(2).is_some());
+
+    // Verify the series mapping is still there.
+    let mapping_count: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM thread_external_series_mappings m \
+             JOIN external_identities e ON e.id = m.external_identity_id \
+             WHERE m.thread_id = $1 AND m.status = 'confirmed' AND e.external_id = '4242'",
+            &[&thread_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(mapping_count, 1);
+}
+
+/// Import issue with comicvine_volume_id where issue number already exists returns 409.
+#[tokio::test]
+async fn import_issue_joined_thread_issue_number_conflict() {
+    let (state, token, csrf, user_id, _guard) = setup_user("cvv2-join-conflict").await;
+    set_key(false);
+    let conn = state.pool.get().await.unwrap();
+
+    // Create a thread with a confirmed series mapping for volume 4242 and issue #2.
+    let thread_id = thread(&conn, user_id, "The Series").await;
+    let existing_issue = issue(&conn, thread_id, "2", 1).await;
+    seed_series_mapping(&conn, thread_id, 4242).await;
+
+    // Try to import another issue with the same number - should return 409.
+    let (status, body) = send(
+        &state,
+        call(
+            "POST",
+            "/api/v2/comicvine/issues:import",
+            &token,
+            &csrf,
+            Some(json!({
+                "title": "Another Issue 2", "comicvine_issue_id": 1003, "issue_number": "2",
+                "comicvine_volume_id": 4242
+            })),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body:?}");
+    assert_eq!(body["detail"]["code"], "issue_number_conflict");
+    assert_eq!(body["detail"]["thread_id"], thread_id);
+    assert_eq!(body["detail"]["thread_title"], "The Series");
+    assert_eq!(body["detail"]["issue_number"], "2");
+    assert_eq!(body["detail"]["existing_issue_id"], existing_issue);
+
+    // Verify nothing was written.
+    let issue_count: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM issues WHERE thread_id = $1",
+            &[&thread_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(issue_count, 1);
+}
+
+/// Import issue with comicvine_volume_id where zero threads match creates new thread.
+#[tokio::test]
+async fn import_issue_no_matching_thread_creates_new() {
+    let (state, token, csrf, _user_id, _guard) = setup_user("cvv2-join-none").await;
+    set_key(false);
+
+    // Import with a volume_id that has no confirmed mapping.
+    let (status, body) = send(
+        &state,
+        call(
+            "POST",
+            "/api/v2/comicvine/issues:import",
+            &token,
+            &csrf,
+            Some(json!({
+                "title": "New Series", "comicvine_issue_id": 1001, "issue_number": "1",
+                "comicvine_volume_id": 9999
+            })),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body:?}");
+
+    // Verify a new thread was created.
+    let new_thread = body["thread_id"].as_i64().unwrap() as i32;
+    assert_ne!(new_thread, 0);
+
+    // Verify the series mapping was recorded for the new thread.
+    let conn = state.pool.get().await.unwrap();
+    let mapping_count: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM thread_external_series_mappings m \
+             JOIN external_identities e ON e.id = m.external_identity_id \
+             WHERE m.thread_id = $1 AND m.status = 'confirmed' AND e.external_id = '9999'",
+            &[&new_thread],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(mapping_count, 1);
+}
+
+/// Import issue with comicvine_volume_id where multiple threads match creates new thread.
+#[tokio::test]
+async fn import_issue_multiple_matching_threads_creates_new() {
+    let (state, token, csrf, user_id, _guard) = setup_user("cvv2-join-multi").await;
+    set_key(false);
+    let conn = state.pool.get().await.unwrap();
+
+    // Create two threads both confirmed to volume 4242.
+    let thread1 = thread(&conn, user_id, "Series 1").await;
+    let thread2 = thread(&conn, user_id, "Series 2").await;
+    seed_series_mapping(&conn, thread1, 4242).await;
+    seed_series_mapping(&conn, thread2, 4242).await;
+
+    // Import with that volume_id - should create a new thread (not guess).
+    let (status, body) = send(
+        &state,
+        call(
+            "POST",
+            "/api/v2/comicvine/issues:import",
+            &token,
+            &csrf,
+            Some(json!({
+                "title": "New Series", "comicvine_issue_id": 1001, "issue_number": "1",
+                "comicvine_volume_id": 4242
+            })),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body:?}");
+
+    // Verify a new thread was created (not thread1 or thread2).
+    let new_thread = body["thread_id"].as_i64().unwrap() as i32;
+    assert_ne!(new_thread, thread1);
+    assert_ne!(new_thread, thread2);
+
+    // Verify the series mapping was recorded for the new thread.
+    let mapping_count: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM thread_external_series_mappings m \
+             JOIN external_identities e ON e.id = m.external_identity_id \
+             WHERE m.thread_id = $1 AND m.status = 'confirmed' AND e.external_id = '4242'",
+            &[&new_thread],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(mapping_count, 1);
+}
+
+/// Import issue joins thread and respects reading order membership (no duplicate).
+#[tokio::test]
+async fn import_issue_joined_thread_reading_order_no_duplicate() {
+    let (state, token, csrf, user_id, _guard) = setup_user("cvv2-join-ro").await;
+    set_key(false);
+    let conn = state.pool.get().await.unwrap();
+
+    // Create a reading order with the target thread already in it.
+    let order: i32 = conn
+        .query_one(
+            "INSERT INTO reading_orders (user_id, name) VALUES ($1, 'Arc') RETURNING id",
+            &[&user_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let thread_id = thread(&conn, user_id, "The Series").await;
+    issue(&conn, thread_id, "1", 1).await;
+    seed_series_mapping(&conn, thread_id, 4242).await;
+    conn.execute(
+        "INSERT INTO reading_order_items (reading_order_id, thread_id, position) VALUES ($1, $2, 1)",
+        &[&order, &thread_id],
+    )
+    .await
+    .unwrap();
+
+    // Import issue #2 with reading_order_id - should not create duplicate membership.
+    let (status, body) = send(
+        &state,
+        call(
+            "POST",
+            "/api/v2/comicvine/issues:import",
+            &token,
+            &csrf,
+            Some(json!({
+                "title": "Issue 2", "comicvine_issue_id": 1002, "issue_number": "2",
+                "comicvine_volume_id": 4242, "reading_order_id": order
+            })),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body:?}");
+    assert_eq!(body["thread_id"], thread_id);
+    assert_eq!(body["reading_order_id"], order);
+    assert_eq!(body["position"], 1); // Existing position in reading order.
+
+    // Verify only one membership exists.
+    let memberships: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM reading_order_items WHERE reading_order_id = $1 AND thread_id = $2",
+            &[&order, &thread_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(memberships, 1);
+}
+
+/// Import issue with bare volume_id (not 4050- prefix) works the same.
+#[tokio::test]
+async fn import_issue_bare_volume_id_joins_thread() {
+    let (state, token, csrf, user_id, _guard) = setup_user("cvv2-join-bare").await;
+    set_key(false);
+    let conn = state.pool.get().await.unwrap();
+
+    // Create a thread with a confirmed series mapping for volume 4242.
+    let thread_id = thread(&conn, user_id, "The Series").await;
+    issue(&conn, thread_id, "1", 1).await;
+    seed_series_mapping(&conn, thread_id, 4242).await;
+
+    // Import with bare volume_id (4242 instead of 4050-4242).
+    let (status, body) = send(
+        &state,
+        call(
+            "POST",
+            "/api/v2/comicvine/issues:import",
+            &token,
+            &csrf,
+            Some(json!({
+                "title": "Issue 2", "comicvine_issue_id": 1002, "issue_number": "2",
+                "comicvine_volume_id": 4242
+            })),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body:?}");
+    assert_eq!(body["thread_id"], thread_id);
+}
+
+// ---------------------------------------------------------------------------
 // Chunk E: series import and v2 import status.
 // ---------------------------------------------------------------------------
 
