@@ -194,16 +194,14 @@ pub(crate) async fn edit_definition(
         None => snapshot.description.clone(),
     };
     let final_mode = new_mode.unwrap_or_else(|| snapshot.mode.clone());
-    let updated = tx
-        .query_one(
-            "UPDATE global_cbl_definitions \
-             SET name = $2, description = $3, mode = $4, updated_at = clock_timestamp() \
-             WHERE id = $1 RETURNING updated_at::text",
-            &[&definition_id, &final_name, &final_description, &final_mode],
-        )
-        .await
-        .map_err(db::query_error)?;
-    let revision: String = updated.get(0);
+    tx.execute(
+        "UPDATE global_cbl_definitions \
+         SET name = $2, description = $3, mode = $4, updated_at = clock_timestamp() \
+         WHERE id = $1",
+        &[&definition_id, &final_name, &final_description, &final_mode],
+    )
+    .await
+    .map_err(db::query_error)?;
 
     if let Some(some_entries) = entries.as_deref() {
         replace_definition_entries(&tx, definition_id, some_entries).await?;
@@ -259,7 +257,6 @@ pub(crate) async fn edit_definition(
 
     tx.commit().await.map_err(db::query_error)?;
     Ok(EditOutcome {
-        revision,
         propagated_adoption_count: propagated,
     })
 }

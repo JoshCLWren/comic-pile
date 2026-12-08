@@ -106,7 +106,9 @@ pub(crate) struct DefinitionDetailRecord {
     pub my_unresolved_references: Vec<UnresolvedReferenceRecord>,
 }
 
-/// Frozen definition snapshot used to (re)build participation projections.
+/// Frozen definition header used to (re)build participation projections.
+/// Entries are resolved live from the database by the projection builder,
+/// so the snapshot carries only the authored header fields.
 #[derive(Debug, Clone)]
 pub(crate) struct DefinitionSnapshot {
     pub id: i32,
@@ -114,8 +116,6 @@ pub(crate) struct DefinitionSnapshot {
     pub description: Option<String>,
     pub mode: String,
     pub authority_user_id: i32,
-    pub source_cbl_source_list_id: Option<i32>,
-    pub entries: Vec<DefinitionEntryRecord>,
 }
 
 /// One authored entry supplied by a trusted definition edit.
@@ -131,7 +131,6 @@ pub(crate) struct AuthoredEntryWrite {
 /// Outcome of a successful trusted edit.
 #[derive(Debug, Clone)]
 pub(crate) struct EditOutcome {
-    pub revision: String,
     pub propagated_adoption_count: i32,
 }
 
@@ -379,7 +378,7 @@ pub(crate) async fn load_snapshot(
         .query_opt(
             &format!(
                 "SELECT id, name, description, mode, authority_user_id, \
-                        source_cbl_source_list_id, updated_at::text \
+                        updated_at::text \
                  FROM global_cbl_definitions WHERE id = $1{lock}"
             ),
             &[&definition_id],
@@ -389,11 +388,7 @@ pub(crate) async fn load_snapshot(
     let Some(row) = row else {
         return Ok(None);
     };
-    let revision: String = row.get(6);
-    let entry_rows = tx
-        .query(ENTRY_SELECT, &[&definition_id])
-        .await
-        .map_err(db::query_error)?;
+    let revision: String = row.get(5);
     Ok(Some((
         DefinitionSnapshot {
             id: row.get(0),
@@ -401,8 +396,6 @@ pub(crate) async fn load_snapshot(
             description: row.get(2),
             mode: row.get(3),
             authority_user_id: row.get(4),
-            source_cbl_source_list_id: row.get(5),
-            entries: entries_from_rows(&entry_rows),
         },
         revision,
     )))

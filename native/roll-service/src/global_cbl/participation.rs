@@ -21,10 +21,6 @@ use serde_json::json;
 use std::collections::{BTreeSet, HashMap};
 use tokio_postgres::Transaction;
 
-fn not_found() -> ApiError {
-    ApiError::NotFound("Global CBL definition not found".to_string())
-}
-
 pub(crate) async fn lock_reader(tx: &Transaction<'_>, user_id: i32) -> Result<(), ApiError> {
     tx.execute(
         "SELECT pg_advisory_xact_lock($1,$2)",
