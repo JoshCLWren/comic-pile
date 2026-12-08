@@ -30,6 +30,8 @@ pub struct RecoveryCandidate {
     pub added_steps: Vec<RecoveryStep>,
     pub removed_steps: Vec<RecoveryStep>,
     pub order_changed: bool,
+    /// True only when this exact owner-owned list is linked to the Plan.
+    pub is_linked: bool,
 }
 /// A Reading List linked as authoritative to this Plan, owner-scoped.
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
