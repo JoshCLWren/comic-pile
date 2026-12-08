@@ -587,7 +587,7 @@ async fn schema_drift_check_detects_new_table_addition() {
             "CREATE TABLE public.new_table (id integer PRIMARY key, name text);",
         )
         .await
-        .unwrap;
+        .unwrap();
 
     let mutated_dump = pg_dump_schema(&db.url);
     assert_schema_dump_rejects_mutation(&mutated_dump);
