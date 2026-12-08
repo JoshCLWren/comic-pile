@@ -197,6 +197,9 @@ async fn two_readers_discover_and_adopt_the_same_definition() {
     // Discovery: both readers see the source-backed and custom definition,
     // neither adopted yet.
     let (status, list) = send(&state, &user1, "GET", "/api/v2/global-cbl-definitions", None).await;
+    if status != StatusCode::OK {
+        eprintln!("LIST DEBUG status={} body={:?}", status, list);
+    }
     assert_eq!(status, StatusCode::OK);
     let list: Value = list;
     assert_eq!(list.as_array().unwrap().len(), 2);
@@ -292,7 +295,7 @@ async fn removing_one_adoption_leaves_definition_and_other_reader_unchanged() {
     let conn = state.pool.get().await.unwrap();
     let issues_before: Vec<(i32, Option<String>)> = conn
         .query(
-            "SELECT id, read_at FROM public.issues WHERE thread_id=101 ORDER BY id",
+            "SELECT id, read_at::text FROM public.issues WHERE thread_id=101 ORDER BY id",
             &[],
         )
         .await
