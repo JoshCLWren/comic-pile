@@ -18,9 +18,7 @@ pub mod openapi;
 mod tests;
 
 use axum::{
-    body::Bytes,
-    extract::{rejection::PathRejection, Path, Query, State},
-    response::{IntoResponse, Response},
+    extract::{Path, Query, State},
     Json,
 };
 use filter::{
