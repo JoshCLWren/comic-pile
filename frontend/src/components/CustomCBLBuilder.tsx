@@ -217,12 +217,19 @@ export default function CustomCBLBuilder({
   useEffect(() => {
     if (selectedId === null) {
       setReplacementUndo(null)
+      localStorage.removeItem(`replacementUndo_${selectedId}`)
       return
     }
     const cached = parseReplacementUndoSnapshot(
       queryClient.getQueryData(queryKeys.customCBLs.replacementUndo(selectedId)),
     )
-    setReplacementUndo(cached?.listId === selectedId ? cached : null)
+    const newCached = cached?.listId === selectedId ? cached : null
+    setReplacementUndo(newCached)
+    if (newCached) {
+      localStorage.setItem(`replacementUndo_${selectedId}`, JSON.stringify(newCached))
+    } else {
+      localStorage.removeItem(`replacementUndo_${selectedId}`)
+    }
   }, [queryClient, selectedId])
   const createMutation = useMutation({
     mutationFn: () => customCBLApi.create({ name: newName.trim(), issue_ids: [] }),
