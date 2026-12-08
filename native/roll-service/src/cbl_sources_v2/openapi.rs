@@ -6,6 +6,9 @@
         crate::cbl_sources_v2::list_cbl_sources_documentation,
         crate::cbl_sources_v2::get_cbl_source_documentation,
         crate::cbl_sources_v2::list_cbl_occurrences_documentation,
+        crate::cbl_sources_v2::get_cbl_source_adoption_preview_documentation,
+        crate::cbl_sources_v2::plan_cbl_source_adoption_documentation,
+        crate::cbl_sources_v2::preview_cbl_source_reading_graph_documentation,
     ),
     components(schemas(
         crate::cbl_sources_v2::ListCblSourcesResponse,
@@ -15,6 +18,10 @@
         crate::cbl_sources_v2::CBLBreadcrumb,
         crate::issue_identity::CblSourceListDetail,
         crate::issue_identity::CblComicvineOccurrence,
+        crate::issue_identity::CblAdoptionPreviewResponse,
+        crate::issue_identity::CblAdoptionPlanRequest,
+        crate::issue_identity_cbl_reading_graph_preview::ReadingGraphPreview,
+        crate::issue_identity_cbl_reading_graph_preview::ReadingGraphPreviewRequest,
     ))
 )]
 pub struct CblSourcesApi;

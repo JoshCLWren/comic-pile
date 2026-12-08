@@ -249,8 +249,8 @@ async function mockApis(page: Page, scenario: Scenario) {
     }
     if (request.method() === 'POST' && path.endsWith('/issues/cards')) return json({ items: CARDS })
     if (path.endsWith('/cblSources')) return json(CBL_BROWSE)
-    if (path.endsWith('/adoption-preview')) return json(cblPreview())
-    if (path.endsWith('/reading-graph-preview')) return json(CBL_GRAPH)
+    if (path.endsWith('/adoptionPreview')) return json(cblPreview())
+    if (path.endsWith(':previewReadingGraph')) return json(CBL_GRAPH)
     const cblDetailMatch = path.match(/\/cblSources\/(\d+)$/)
     if (cblDetailMatch) return json(CBL_DETAIL)
     const readerMatch = path.match(/\/reading-lists\/(\d+)\/reader$/)

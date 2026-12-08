@@ -495,3 +495,65 @@ pub fn get_cbl_source_documentation() {}
 )]
 #[allow(dead_code)]
 pub fn list_cbl_occurrences_documentation() {}
+
+/// Documentation-only read-only adoption preview singleton.
+#[utoipa::path(
+    get,
+    path = "/api/v2/cblSources/{source_id}/adoptionPreview",
+    tag = "cbl-sources",
+    params(
+        ("source_id" = i32, Path, description = "Shared catalog source list id")
+    ),
+    responses(
+        (status = 200, description = "Adoption preview for the active CBL list", body = crate::issue_identity::CblAdoptionPreviewResponse),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Source not found"),
+        (status = 422, description = "Invalid source id"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn get_cbl_source_adoption_preview_documentation() {}
+
+/// Documentation-only AIP-136 adoption plan calculation.
+#[utoipa::path(
+    post,
+    path = "/api/v2/cblSources/{source_id}:planAdoption",
+    tag = "cbl-sources",
+    params(
+        ("source_id" = i32, Path, description = "Shared catalog source list id")
+    ),
+    request_body = crate::issue_identity::CblAdoptionPlanRequest,
+    responses(
+        (status = 200, description = "Adoption plan for the active CBL list", body = crate::issue_identity::CblAdoptionPreviewResponse),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Source not found"),
+        (status = 422, description = "Invalid request"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn plan_cbl_source_adoption_documentation() {}
+
+/// Documentation-only AIP-136 reading-graph preview calculation.
+#[utoipa::path(
+    post,
+    path = "/api/v2/cblSources/{source_id}:previewReadingGraph",
+    tag = "cbl-sources",
+    params(
+        ("source_id" = i32, Path, description = "Shared catalog source list id")
+    ),
+    request_body = crate::issue_identity_cbl_reading_graph_preview::ReadingGraphPreviewRequest,
+    responses(
+        (status = 200, description = "Prospective reading graph preview", body = crate::issue_identity_cbl_reading_graph_preview::ReadingGraphPreview),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Source not found"),
+        (status = 422, description = "Invalid request"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn preview_cbl_source_reading_graph_documentation() {}
