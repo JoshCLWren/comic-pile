@@ -1,5 +1,4 @@
 import type { Issue } from '../../types'
-import { getDependencyTooltip } from '../../utils/dependencyHelpers'
 
 /**
  * Read/unread badge for a single issue.
