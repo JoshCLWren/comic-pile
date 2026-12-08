@@ -29,8 +29,9 @@ test('temp verify replacement flow with real backend', async ({ page }) => {
   const token = (await login.json()) as { access_token: string }
   expect(token.access_token).toBeTruthy()
 
-  // Set up route mocks BEFORE navigation so they intercept requests
   const listId = 37
+
+  // Set up route mocks BEFORE navigation so they intercept all requests
   await page.route('**/api/v2/cblSources*', (route) =>
     route.fulfill({
       json: {
@@ -41,7 +42,6 @@ test('temp verify replacement flow with real backend', async ({ page }) => {
     }),
   )
 
-  // Mock v1 adoption-preview (used by cblSourcesApi.preview during replace flow)
   await page.route('**/api/v1/issue-identity/cbl/9001/adoption-preview', (route) =>
     route.fulfill({
       json: {
@@ -77,12 +77,14 @@ test('temp verify replacement flow with real backend', async ({ page }) => {
     }),
   )
 
-  // Navigate home, then install auth token in localStorage
+  // Install auth token in localStorage via a public page first,
+  // then navigate to Reading Lists (which requires auth).
   await page.goto('/', { waitUntil: 'domcontentloaded' })
   await page.evaluate((t: string) => {
     localStorage.setItem('auth_token', t)
     ;(window as Window & { __COMIC_PILE_ACCESS_TOKEN?: string }).__COMIC_PILE_ACCESS_TOKEN = t
   }, token.access_token)
+  await page.goto('/reading-lists', { waitUntil: 'domcontentloaded' })
 
   const headers = await authHeaders(page, token.access_token)
 
