@@ -278,15 +278,16 @@ async fn global_cbl_migration_fixture_runs_after_refinery_migrations() {
         .await
         .unwrap();
 
-    let (authority_user, authority_list): (i32, i32) = client
+    let authority = client
         .query_one(
             "SELECT authority_user_id, authority_custom_cbl_list_id \
              FROM public.global_cbl_definitions WHERE authority_custom_cbl_list_id=629001",
             &[],
         )
         .await
-        .unwrap()
-        .get(0);
+        .unwrap();
+    let authority_user: i32 = authority.get(0);
+    let authority_list: i32 = authority.get(1);
     assert_eq!((authority_user, authority_list), (1, 629001));
 
     let source_variants: i64 = client
