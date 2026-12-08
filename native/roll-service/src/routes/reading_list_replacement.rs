@@ -23,6 +23,12 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/reading-lists/{list_id}/replacements:undo",
             post(reading_list_replacement::undo_replacement),
         )
+        // #6333: durable lookup of the one still-valid Undo token so the
+        // affordance survives leaving the editor or a full page reload.
+        .route(
+            "/api/v2/reading-lists/{list_id}/replacement-snapshots/latest",
+            get(reading_list_replacement::latest_replacement_snapshot),
+        )
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
@@ -45,5 +51,9 @@ where
         .route(
             "/api/v2/reading-lists/{list_id}/replacements:undo",
             post(native_dispatch.clone()),
+        )
+        .route(
+            "/api/v2/reading-lists/{list_id}/replacement-snapshots/latest",
+            get(native_dispatch.clone()),
         )
 }
