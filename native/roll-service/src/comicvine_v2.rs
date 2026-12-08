@@ -1850,6 +1850,9 @@ pub async fn import_issue(
     {
         return Err(unprocessable("Invalid issue number"));
     }
+    if request.comicvine_volume_id.is_some_and(|id| id <= 0) {
+        return Err(unprocessable("Invalid comicvine_volume_id"));
+    }
     for id in [
         request.reading_order_id,
         request.anchor_before_thread_id,
@@ -1862,6 +1865,7 @@ pub async fn import_issue(
             return Err(unprocessable("Invalid reading order anchor"));
         }
     }
+    let volume_id = request.comicvine_volume_id;
 
     let mut connection = db::checkout(&state).await?;
     let tx = connection.transaction().await.map_err(db::query_error)?;
