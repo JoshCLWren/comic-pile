@@ -1065,10 +1065,6 @@ fn is_special_issue(issue_number: &str) -> bool {
         .is_some_and(|(_, tail)| !tail.is_empty() && !tail.bytes().any(|c| c.is_ascii_digit()))
 }
 
-fn is_ambiguous_issue(issue_number: &str) -> bool {
-    normalize_issue_number(issue_number).is_empty()
-}
-
 fn row_precedence_key(row: &Value) -> (u8, u8, u8, String, String) {
     let status = row
         .get("current_mapping_status")
