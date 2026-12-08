@@ -14,6 +14,10 @@
 #[allow(dead_code)]
 mod comicvine_v2_support;
 
+// ---------------------------------------------------------------------------
+// Volume-qualified single-issue import (issue #6417).
+// ---------------------------------------------------------------------------
+
 use axum::http::StatusCode;
 use comicvine_v2_support::*;
 use serde_json::json;
