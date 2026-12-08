@@ -276,14 +276,24 @@ pub async fn relink(
         .map_err(db::query_error)?;
         if linked.contains(&request.list_id) {
             tx.commit().await.map_err(db::query_error)?;
-            return Ok(Json(PlanRelinkResult { plan_id, list_id: request.list_id, status: "relinked".to_string() }));
+            return Ok(Json(PlanRelinkResult {
+                plan_id,
+                list_id: request.list_id,
+                status: "relinked".to_string(),
+            }));
         }
     } else if linked.len() == 1 {
         if linked.contains(&request.list_id) {
             tx.rollback().await.map_err(db::query_error)?;
-            return Ok(Json(PlanRelinkResult { plan_id, list_id: request.list_id, status: "already_linked".to_string() }));
+            return Ok(Json(PlanRelinkResult {
+                plan_id,
+                list_id: request.list_id,
+                status: "already_linked".to_string(),
+            }));
         }
-        return Err(ApiError::Conflict("Reading Plan is already linked to another authoritative Reading List".to_string()));
+        return Err(ApiError::Conflict(
+            "Reading Plan is already linked to another authoritative Reading List".to_string(),
+        ));
     }
 
     let source_path = format!("custom-cbl:{}", request.list_id);
