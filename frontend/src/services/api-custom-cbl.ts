@@ -242,6 +242,32 @@ export function createCustomCBLApi(client: HttpClient) {
     /** List-only Undo of a committed replacement snapshot. */
     replacementUndo: (listId: number, payload: ReplacementUndoPayload) =>
       nativeV2.replacementUndo({ path: { list_id: listId }, body: payload }),
+
+    /**
+     * Read the newest replacement Undo token still valid for this exact list.
+     *
+     * The server snapshot is durable state, so returning to the editor or
+     * reloading the page can restore Undo. A missing snapshot (404) means there
+     * is nothing reversible: no replacement, an already-consumed Undo, a newer
+     * save, or a deleted list.
+     */
+    replacementUndoSnapshot: async (
+      listId: number,
+    ): Promise<ReplacementUndoSnapshot | null> => {
+      try {
+        const snapshot: NativeReplacementUndoSnapshotResponse =
+          await nativeV2.replacementUndoSnapshot({ path: { list_id: listId } })
+        return {
+          listId: snapshot.target_list_id,
+          snapshotId: snapshot.snapshot_id,
+          expectedUpdatedAt: snapshot.expected_updated_at,
+          sourceLabel: snapshot.source_label,
+        }
+      } catch (error) {
+        if (isNotFound(error)) return null
+        throw error
+      }
+    },
   }
 }
 

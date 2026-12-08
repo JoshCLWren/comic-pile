@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   replacementPreview: vi.fn(),
   replacementCommit: vi.fn(),
   replacementUndo: vi.fn(),
+  replacementUndoSnapshot: vi.fn(),
 }))
 vi.mock('../services/api-custom-cbl', async () => {
   const actual = await vi.importActual<typeof import('../services/api-custom-cbl')>(
@@ -129,6 +130,7 @@ describe('CustomCBLBuilder replacement flows', () => {
     mocks.replacementPreview.mockResolvedValue(serverReplacementPreview)
     mocks.replacementCommit.mockResolvedValue(commitResult)
     mocks.replacementUndo.mockResolvedValue(undoResult)
+    mocks.replacementUndoSnapshot.mockResolvedValue(null)
     mocks.list.mockResolvedValue([
       {
         id: 9,
@@ -813,6 +815,12 @@ describe('CustomCBLBuilder replacement flows', () => {
     const client = makeQueryClient()
     const onListSelected = vi.fn()
     const replaced = { ...existingList, updated_at: commitResult.updated_at }
+    mocks.replacementUndoSnapshot.mockResolvedValue({
+      listId: 9,
+      snapshotId: commitResult.snapshot_id,
+      expectedUpdatedAt: commitResult.updated_at,
+      sourceLabel: 'Global Starman CBL',
+    })
     mocks.get.mockResolvedValueOnce(existingList).mockResolvedValue(replaced)
     const first = renderElement(client, <CustomCBLBuilder initialListId={9} lockListSelection onListSelected={onListSelected} />)
     await openReplacementReview(false, () => {}, true)
@@ -832,6 +840,47 @@ describe('CustomCBLBuilder replacement flows', () => {
     )
     expect(mocks.update).not.toHaveBeenCalled()
   })
+  it('restores Undo from the durable server snapshot after a reload', async () => {
+    // A brand-new client has no TanStack cache entry at all, exactly like a
+    // full page reload or a remount after gcTime elapsed.
+    const client = makeQueryClient()
+    mocks.get.mockResolvedValue({ ...existingList, updated_at: commitResult.updated_at })
+    mocks.replacementUndoSnapshot.mockResolvedValue({
+      listId: 9,
+      snapshotId: commitResult.snapshot_id,
+      expectedUpdatedAt: commitResult.updated_at,
+      sourceLabel: 'Global Starman CBL',
+    })
+    renderElement(
+      client,
+      <CustomCBLBuilder planId={18} initialListId={9} lockListSelection />,
+    )
+    expect(await screen.findByRole('button', { name: 'Undo last save' })).toBeInTheDocument()
+    expect(mocks.replacementUndoSnapshot).toHaveBeenCalledWith(9)
+    fireEvent.click(screen.getByRole('button', { name: 'Undo last save' }))
+    await waitFor(() =>
+      expect(mocks.replacementUndo).toHaveBeenCalledWith(9, {
+        snapshot_id: commitResult.snapshot_id,
+        expected_updated_at: commitResult.updated_at,
+        idempotency_key: `undo-9-${commitResult.snapshot_id}-${commitResult.updated_at}`,
+      }),
+    )
+    expect(mocks.update).not.toHaveBeenCalled()
+  })
+
+  it('does not offer Undo when the server reports no reversible snapshot', async () => {
+    const client = makeQueryClient()
+    mocks.get.mockResolvedValue({ ...existingList, updated_at: commitResult.updated_at })
+    mocks.replacementUndoSnapshot.mockResolvedValue(null)
+    renderElement(
+      client,
+      <CustomCBLBuilder planId={18} initialListId={9} lockListSelection />,
+    )
+    expect(await screen.findByText('Starman #55')).toBeInTheDocument()
+    await waitFor(() => expect(mocks.replacementUndoSnapshot).toHaveBeenCalledWith(9))
+    expect(screen.queryByRole('button', { name: 'Undo last save' })).not.toBeInTheDocument()
+  })
+
   it('never offers a replacement Undo token on a different list with the same name', async () => {
     const client = makeQueryClient()
     const replaced = { ...existingList, updated_at: commitResult.updated_at }

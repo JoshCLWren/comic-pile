@@ -211,19 +211,32 @@ export default function CustomCBLBuilder({
     if (!list || list.id !== selectedId) return
     setEntries((current) => reconcileEntryTitles(current, list.entries))
   }, [detailQuery.data, selectedId])
-  // A committed replacement's Undo token is cached for its exact list, so
-  // navigating back to that editor restores the affordance. A token for any
-  // other list (including a same-named one) is never adopted here.
+  // The Undo token is durable server state, not an in-memory cache entry. A
+  // reload or route remount must still offer Undo for the exact replacement
+  // snapshot, and a newer save or delete must clear it. The lookup is scoped to
+  // this list id, so a same-named other list is never adopted here.
+  const replacementUndoQuery = useQuery({
+    queryKey: selectedId !== null
+      ? queryKeys.customCBLs.replacementUndo(selectedId)
+      : queryKeys.customCBLs.replacementUndo(0),
+    queryFn: () => {
+      if (selectedId === null) throw new Error('Choose a custom CBL first.')
+      return customCBLApi.replacementUndoSnapshot(selectedId)
+    },
+    enabled: selectedId !== null,
+    // The cached token may be newer than the last fetch (a just-committed
+    // replacement), so always confirm it against the server on mount.
+    staleTime: 0,
+    retry: false,
+  })
   useEffect(() => {
     if (selectedId === null) {
       setReplacementUndo(null)
       return
     }
-    const cached = parseReplacementUndoSnapshot(
-      queryClient.getQueryData(queryKeys.customCBLs.replacementUndo(selectedId)),
-    )
-    setReplacementUndo(cached?.listId === selectedId ? cached : null)
-  }, [queryClient, selectedId])
+    const snapshot = parseReplacementUndoSnapshot(replacementUndoQuery.data)
+    setReplacementUndo(snapshot?.listId === selectedId ? snapshot : null)
+  }, [selectedId, replacementUndoQuery.data])
   const createMutation = useMutation({
     mutationFn: () => customCBLApi.create({ name: newName.trim(), issue_ids: [] }),
     onSuccess: async (created) => {

@@ -454,9 +454,7 @@ async fn latest_snapshot_lookup_restores_the_exact_undo_token_until_a_newer_writ
 
     // A different list and a list this user does not own have no token.
     for list_id in [OTHER_LIST_ID, 4026999] {
-        let other = format!(
-            "/api/v2/reading-lists/{list_id}/replacement-snapshots/latest"
-        );
+        let other = format!("/api/v2/reading-lists/{list_id}/replacement-snapshots/latest");
         let (status, body) = get(&fixture, &other).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{status} {body}");
     }
