@@ -413,6 +413,11 @@ pub async fn commit_series_mapping_handler(
     .await?;
     approval_validation::log_refused_rows(&outcome.refused);
     if outcome.applicable.is_empty() {
+        if let Some(replay) =
+            replay_receipt(&conn, user.id(), &normalized_key, &fingerprint).await?
+        {
+            return Ok(Json(replay));
+        }
         return Err(conflict(ERROR_NO_APPLICABLE_ROWS));
     }
 
@@ -1737,10 +1742,13 @@ async fn persist_commit_or_replay(
     .await
     {
         Ok(response) => Ok(response),
-        Err(ApiError::Conflict(code)) if code == ERROR_IDEMPOTENCY_CONFLICT => {
-            replay_receipt(conn, user_id, idempotency_key, request_fingerprint)
-                .await?
-                .ok_or_else(|| conflict(ERROR_IDEMPOTENCY_CONFLICT))
+        Err(ApiError::Conflict(code))
+            if code == ERROR_IDEMPOTENCY_CONFLICT || code == ERROR_NO_APPLICABLE_ROWS =>
+        {
+            match replay_receipt(conn, user_id, idempotency_key, request_fingerprint).await? {
+                Some(replay) => Ok(replay),
+                None => Err(conflict(&code)),
+            }
         }
         Err(err) => Err(err),
     }
