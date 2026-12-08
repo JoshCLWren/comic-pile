@@ -39,9 +39,9 @@ export const SITE_DESCRIPTION =
  */
 export const LANDING_FEATURES: readonly string[] = [
   'your place is never lost',
-  'Continuity-aware',
-  'No external dependencies',
-  'Built for the long stack',
+  'continuity link',
+  'rating and progress',
+  'choice paralysis solved',
 ]
 
 export interface WebSiteNode {
