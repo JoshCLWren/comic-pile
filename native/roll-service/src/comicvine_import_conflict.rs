@@ -26,6 +26,7 @@ struct ExistingIssue {
 fn conflict(
     code: &'static str,
     comicvine_issue_id: i32,
+    comicvine_volume_id: Option<i32>,
     requested_issue_number: &str,
     series: &ExistingSeries,
     issue: Option<ExistingIssue>,
@@ -44,18 +45,25 @@ fn conflict(
         ),
         _ => format!("Series {} already exists in your ComicPile", series.title),
     };
+    // Preserve the frozen legacy response for callers that only supplied an
+    // issue id. CBL callers provide a volume id and receive the owned-series
+    // context needed to name and open the conflicting thread.
+    let include_series_context = comicvine_volume_id.is_some() || code != "duplicate_physical_issue";
+    let mut detail = json!({
+        "code": code,
+        "comicvine_issue_id": comicvine_issue_id,
+        "existing_issue_id": issue.as_ref().map(|existing| existing.id),
+        "message": message,
+    });
+    if include_series_context {
+        detail["existing_thread_id"] = json!(series.id);
+        detail["existing_thread_title"] = json!(series.title);
+        detail["existing_issue_number"] = json!(issue.as_ref().map(|existing| existing.number.as_str()));
+    }
     ApiError::StructuredDetail {
         status: StatusCode::CONFLICT,
         message: message.clone(),
-        detail: json!({
-            "code": code,
-            "comicvine_issue_id": comicvine_issue_id,
-            "existing_thread_id": series.id,
-            "existing_thread_title": series.title,
-            "existing_issue_id": issue.as_ref().map(|existing| existing.id),
-            "existing_issue_number": issue.as_ref().map(|existing| existing.number.as_str()),
-            "message": message,
-        }),
+        detail,
     }
 }
 
