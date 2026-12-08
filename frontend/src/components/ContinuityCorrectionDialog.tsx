@@ -226,7 +226,7 @@ export default function ContinuityCorrectionDialog({
               className={`flex-1 rounded-lg border py-2 text-xs font-semibold transition-colors ${
                 mode === option
                   ? 'border-[var(--theme-comic-accent)] bg-[var(--theme-comic-accent)]/20 text-[var(--theme-comic-accent)]'
-                  : 'border-[var(--theme-border)] bg-[var(--theme-bg-hover)] text-[var(--theme-text-muted)]'
+                  : 'border-[var(--theme-border)] bg-[var(--theme-bg-panel)] text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-hover)]'
               }`}
               aria-pressed={mode === option}
             >
