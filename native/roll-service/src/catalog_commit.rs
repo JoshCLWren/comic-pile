@@ -1818,6 +1818,7 @@ async fn persist_commit_series_mapping_handler(
             .await
             .map_err(db::query_error)?;
         if owned.len() != approved_issue_ids.len() {
+            tx.rollback().await.map_err(db::query_error)?;
             return Err(unprocessable(ERROR_INVALID_APPROVED_ROW));
         }
         let confirmed = tx
@@ -1830,9 +1831,9 @@ async fn persist_commit_series_mapping_handler(
             )
             .await
             .map_err(db::query_error)?;
-        for row in approved_rows {
+        let conflicting = approved_rows.iter().any(|row| {
             let Some(issue_id) = row.get("issue_id").and_then(Value::as_i64) else {
-                continue;
+                return false;
             };
             let target_provider = row
                 .get("provider")
@@ -1842,14 +1843,15 @@ async fn persist_commit_series_mapping_handler(
                 .get("external_id")
                 .and_then(Value::as_str)
                 .unwrap_or_default();
-            let conflicting = confirmed.iter().any(|mapping| {
+            confirmed.iter().any(|mapping| {
                 mapping.get::<_, i32>(0) as i64 == issue_id
                     && (mapping.get::<_, String>(1) != target_provider
                         || mapping.get::<_, String>(2) != target_external_id)
-            });
-            if conflicting {
-                return Err(conflict(ERROR_CONFIRMED_MAPPING_CONFLICT));
-            }
+            })
+        });
+        if conflicting {
+            tx.rollback().await.map_err(db::query_error)?;
+            return Err(conflict(ERROR_CONFIRMED_MAPPING_CONFLICT));
         }
     }
     let mut confirmed_issue_ids: Vec<i32> = Vec::new();
