@@ -50,6 +50,7 @@ pub(crate) async fn create_and_adopt(
     mode: String,
     entries: Vec<AuthoredEntryWrite>,
     source: Option<(i32, String, String)>, // source_list_id, revision_sha, content_hash
+    skipped_intents: Option<&BTreeMap<i32, bool>>, // issue_id -> skipped flag
 ) -> Result<CreatedDefinition, ApiError> {
     domain::validate_entry_writes(&entries)?;
 
@@ -70,21 +71,31 @@ pub(crate) async fn create_and_adopt(
     };
 
     // Resolve an existing source-backed definition instead of duplicating it.
-    let existing_def_id = if let Some((source_list_id, _, _)) = &source {
-        let row = tx
-            .query_opt(
-                "SELECT id FROM global_cbl_definitions WHERE source_cbl_source_list_id = $1",
+    // When reusing an existing definition, lock it and verify/update its
+    // revision and hash, replacing entries with the requested ones.
+    let definition_id = if let Some((source_list_id, revision_sha, content_hash)) = &source {
+        // Lock the existing definition for update to prevent concurrent modifications.
+        let existing_def_id: i32 = tx
+            .query_one(
+                "SELECT id FROM global_cbl_definitions WHERE source_cbl_source_list_id = $1 FOR UPDATE",
                 &[source_list_id],
             )
             .await
-            .map_err(db::query_error)?;
-        row.map(|r| r.get::<_, i32>(0))
-    } else {
-        None
-    };
+            .map_err(db::query_error)?
+            .get(0);
 
-    let definition_id = if let Some(id) = existing_def_id {
-        id
+        // Update the definition's source revision and hash with the request's values.
+        tx.execute(
+            "UPDATE global_cbl_definitions SET source_revision_sha = $2, source_content_hash = $3, updated_at = clock_timestamp() WHERE id = $1",
+            &[&existing_def_id, revision_sha, content_hash],
+        )
+        .await
+        .map_err(db::query_error)?;
+
+        // Replace the definition's entries with the request's entries.
+        replace_definition_entries(&tx, existing_def_id, &entries).await?;
+
+        existing_def_id
     } else {
         let (source_list_id, revision_sha, content_hash) = match &source {
             Some((a, b, c)) => (Some(*a), Some(b.clone()), Some(c.clone())),
@@ -127,25 +138,13 @@ pub(crate) async fn create_and_adopt(
         def_id
     };
 
-    // If the definition already existed (source-backed reuse), adopt it rather
-    // than recreating. The caller still gets their own participation list.
-    // Adopt path: create list + adoption + rebuild.
-    let header = tx
-        .query_one(
-            "SELECT name, description, mode FROM global_cbl_definitions WHERE id = $1",
-            &[&definition_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    let def_name: String = header.get(0);
-    let def_description: Option<String> = header.get(1);
-    let def_mode: String = header.get(2);
-
+    // Use the request's metadata for the new participation list (authoring
+    // always comes from the request, even when reusing an existing definition).
     let list_row = tx
         .query_one(
             "INSERT INTO custom_cbl_lists (user_id, name, description, mode, created_at, updated_at) \
              VALUES ($1,$2,$3,$4,NOW(),NOW()) RETURNING id",
-            &[&user.id(), &def_name, &def_description, &def_mode],
+            &[&user.id(), &name, &description, &mode],
         )
         .await
         .map_err(db::query_error)?;
@@ -186,6 +185,24 @@ pub(crate) async fn create_and_adopt(
         .await?
         .ok_or_else(not_found)?;
     rebuild_participation(&tx, user.id(), list_id, &snapshot).await?;
+
+    // Apply personal skipped overrides for this caller's participation using
+    // a set-based UPDATE inside the same transaction as the creation.
+    if let Some(intents) = skipped_intents {
+        if !intents.is_empty() {
+            let issue_ids: Vec<i32> = intents.keys().copied().collect();
+            let skipped_values: Vec<bool> = intents.values().copied().collect();
+            tx.execute(
+                r#"UPDATE custom_cbl_entries SET skipped = v.skipped
+                   FROM (SELECT UNNEST($2::int[]) AS issue_id, UNNEST($3::bool[]) AS skipped) AS v
+                   WHERE custom_cbl_entries.list_id = $1 AND custom_cbl_entries.issue_id = v.issue_id"#,
+                &[&list_id, &issue_ids, &skipped_values],
+            )
+            .await
+            .map_err(db::query_error)?;
+        }
+    }
+
     let inputs = graph_preflight(&tx, user).await?;
     let participation = load_participation_in_tx(&tx, user.id(), list_id).await?;
     tx.commit().await.map_err(db::query_error)?;

@@ -512,6 +512,23 @@ pub async fn create_reading_list(
         });
     }
 
+    // Extract skipped intents to pass to create_and_adopt for atomic transaction.
+    let skipped_intents: Option<std::collections::BTreeMap<i32, bool>> = request
+        .entry_intents
+        .as_ref()
+        .map(|intents| {
+            intents
+                .iter()
+                .filter_map(|(issue_id, intent)| {
+                    if intent.skipped {
+                        Some((*issue_id, true))
+                    } else {
+                        None
+                    }
+                })
+                .collect()
+        });
+
     let created = crate::global_cbl::definition_writes::create_and_adopt(
         &state,
         user,
@@ -520,24 +537,9 @@ pub async fn create_reading_list(
         mode.clone(),
         entries,
         None,
+        skipped_intents.as_ref(),
     )
     .await?;
-
-    // Preserve personal skipped flags from the request (shared definition entries
-    // carry no skipped state).
-    if let Some(intents) = &request.entry_intents {
-        let conn = db::checkout(&state).await?;
-        for (issue_id, intent) in intents {
-            if intent.skipped {
-                conn.execute(
-                    "UPDATE custom_cbl_entries SET skipped = true                      WHERE list_id = $1 AND issue_id = $2",
-                    &[&created.participation.id, issue_id],
-                )
-                .await
-                .map_err(db::query_error)?;
-            }
-        }
-    }
 
     let inputs = created.inputs;
     let entries_list = created.participation.entries.clone();
