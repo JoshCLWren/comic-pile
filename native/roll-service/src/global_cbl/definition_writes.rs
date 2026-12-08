@@ -19,6 +19,7 @@ use crate::{
     ApiError, AppState,
 };
 use std::sync::Arc;
+use tokio_postgres::Transaction;
 
 /// Outcome of creating a shared definition plus the caller's adoption.
 pub(crate) struct CreatedDefinition {
@@ -277,4 +278,88 @@ pub(crate) async fn delete_participation(
         tx.commit().await.map_err(db::query_error)?;
         Ok(())
     }
+}
+
+
+/// Ensure a source-backed shared definition exists for `source_list_id` and
+/// that `canonical_list_id` is recorded as an adoption of it. Used by the
+/// source adoption commit path so the participation list is linked to the
+/// shared definition layer without disturbing existing source/hash checks.
+pub(crate) async fn ensure_source_definition_and_adopt_tx(
+    tx: &Transaction<'_>,
+    user_id: i32,
+    source_list_id: i32,
+    canonical_list_id: i32,
+    name: &str,
+    adopted_issue_ids: &[i32],
+    revision_sha: &str,
+    content_hash: &str,
+) -> Result<(), ApiError> {
+    let existing = tx
+        .query_opt(
+            "SELECT id FROM global_cbl_definitions WHERE source_cbl_source_list_id = $1",
+            &[&source_list_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let definition_id = if let Some(row) = existing {
+        row.get::<_, i32>(0)
+    } else {
+        let display_name = if name.is_empty() {
+            format!("CBL adoption for source {source_list_id}")
+        } else {
+            name.to_string()
+        };
+        let key = format!("source_list:{source_list_id}");
+        let def_row = tx
+            .query_one(
+                "INSERT INTO global_cbl_definitions                    (definition_key, name, description, mode, authority_user_id,                     authority_custom_cbl_list_id, source_cbl_source_list_id,                     source_revision_sha, source_content_hash, created_at, updated_at)                  VALUES ($1,$2,NULL,'loose',$3,$4,$5,$6,$7,NOW(),NOW())                  RETURNING id",
+                &[
+                    &key,
+                    &display_name,
+                    &user_id,
+                    &canonical_list_id,
+                    &source_list_id,
+                    &revision_sha,
+                    &content_hash,
+                ],
+            )
+            .await
+            .map_err(db::query_error)?;
+        let def_id: i32 = def_row.get(0);
+        // Entries from adopted issues.
+        let mut positions: Vec<i32> = Vec::new();
+        let mut issue_ids: Vec<i32> = Vec::new();
+        for (idx, issue_id) in adopted_issue_ids.iter().enumerate() {
+            positions.push(idx as i32);
+            issue_ids.push(*issue_id);
+        }
+        if !issue_ids.is_empty() {
+            tx.execute(
+                r#"INSERT INTO global_cbl_definition_entries
+                     (definition_id, "position", issue_id, external_issue_identity_id,
+                      is_checkpoint, checkpoint_target_issue_ids, gate, created_at)
+                   SELECT $1, pos, issue_id, NULL, false, '[]'::json, 'none', NOW()
+                   FROM unnest($2::int[], $3::int[]) AS e(pos, issue_id)"#,
+                &[&def_id, &positions, &issue_ids],
+            )
+            .await
+            .map_err(db::query_error)?;
+        }
+        tx.execute(
+            "INSERT INTO global_cbl_definition_source_links                (definition_id, cbl_source_list_id, source_revision_sha, source_content_hash, created_at)              VALUES ($1,$2,$3,$4,NOW()) ON CONFLICT (definition_id, cbl_source_list_id) DO NOTHING",
+            &[&def_id, &source_list_id, &revision_sha, &content_hash],
+        )
+        .await
+        .map_err(db::query_error)?;
+        def_id
+    };
+
+    tx.execute(
+        "INSERT INTO global_cbl_definition_adoptions (definition_id, user_id, custom_cbl_list_id, adopted_at)          VALUES ($1,$2,$3,NOW()) ON CONFLICT (custom_cbl_list_id) DO NOTHING",
+        &[&definition_id, &user_id, &canonical_list_id],
+    )
+    .await
+    .map_err(db::query_error)?;
+    Ok(())
 }
