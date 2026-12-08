@@ -127,6 +127,7 @@ pub(crate) async fn find_import_conflict(
         return Ok(Some(conflict(
             "duplicate_physical_issue",
             comicvine_issue_id,
+            comicvine_volume_id,
             requested_issue_number,
             &series,
             Some(issue),
