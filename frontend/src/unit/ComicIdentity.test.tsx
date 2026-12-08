@@ -17,7 +17,6 @@ function renderWithToast(ui: ReactElement) {
   return render(ui, { wrapper: ToastWrapper })
 }
 
-
 vi.mock('../services/api-comicvine', async () => {
   const actual = await vi.importActual<typeof import('../services/api-comicvine')>('../services/api-comicvine')
   return { ...actual, comicVineApi: { getIssueIntelligence: vi.fn(), importIssue: vi.fn(), refreshMetadata: vi.fn() } }
