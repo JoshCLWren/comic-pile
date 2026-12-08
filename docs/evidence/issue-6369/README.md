@@ -4,7 +4,7 @@
 
 Before/after captures for the two views changed by this slice, attached to the
 PR as required by the issue method. No product source outside the slice was
-modified; the only repository file outside the slice is `.gitignore`, whose
+modified. The only non-evidence file outside the slice is `.gitignore`, whose
 single new whitelist line makes these evidence PNGs commit-able (the repository
 ignores `*.png` by default). This directory carries the screenshots plus this
 README.
