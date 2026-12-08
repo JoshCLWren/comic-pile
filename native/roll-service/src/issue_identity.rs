@@ -3286,6 +3286,7 @@ async fn do_cbl_adoption_commit(
         .into_iter()
         .filter_map(|row| row.get::<_, Option<i32>>(0))
         .collect();
+    eprintln!("DEBUG6424 retired={:?}", retired_custom_cbl_list_ids);
     retired_custom_cbl_list_ids.sort_unstable();
     retired_custom_cbl_list_ids.dedup();
 
