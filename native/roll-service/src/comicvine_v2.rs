@@ -254,7 +254,10 @@ pub struct MetadataCorrectionRequest {
 
 /// Python `ImportIssueRequest`: `title` 1-200 characters (stored stripped),
 /// `comicvine_issue_id > 0`, `issue_number` at most 50 characters, and the
-/// optional reading-order ids `> 0`.
+/// optional reading-order ids `> 0`. `comicvine_volume_id` (optional, Rust
+/// extension #6417) names the issue's ComicVine series as `4050-<id>` or the
+/// bare id: when exactly one owned thread is confirmed to that series the
+/// import joins it instead of creating a second one.
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct ImportIssueRequest {
     pub title: String,
@@ -262,6 +265,8 @@ pub struct ImportIssueRequest {
     pub comicvine_issue_id: i32,
     #[serde(default)]
     pub issue_number: Option<String>,
+    #[serde(default, deserialize_with = "de_opt_volume_id")]
+    pub comicvine_volume_id: Option<i32>,
     #[serde(default, deserialize_with = "de_lax_opt_i32")]
     pub reading_order_id: Option<i32>,
     #[serde(default, deserialize_with = "de_lax_opt_i32")]
@@ -423,6 +428,32 @@ where
         value => lax_i32(&value)
             .map(Some)
             .ok_or_else(|| serde::de::Error::custom("invalid integer")),
+    }
+}
+
+/// `comicvine_volume_id` accepts the ComicVine resource form `4050-<id>`
+/// (what the browser stores) or the bare series id, as a JSON integer or
+/// string; both normalize to the bare id. Pydantic-lax for the bare number,
+/// exactly like `ImportSeriesRequest.comicvine_volume_id`.
+fn de_opt_volume_id<'de, D>(deserializer: D) -> Result<Option<i32>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    match Value::deserialize(deserializer)? {
+        Value::Null => Ok(None),
+        Value::String(text) => {
+            let raw = text.trim();
+            let bare = raw.strip_prefix("4050-").unwrap_or(raw);
+            if bare.is_empty() {
+                return Err(serde::de::Error::custom("invalid comicvine_volume_id"));
+            }
+            lax_i32(&Value::String(bare.to_owned()))
+                .map(Some)
+                .ok_or_else(|| serde::de::Error::custom("invalid comicvine_volume_id"))
+        }
+        value => lax_i32(&value)
+            .map(Some)
+            .ok_or_else(|| serde::de::Error::custom("invalid comicvine_volume_id")),
     }
 }
 
