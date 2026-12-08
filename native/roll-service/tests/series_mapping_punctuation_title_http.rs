@@ -426,6 +426,7 @@ async fn mismatched_title_never_auto_confirms_or_merges_issues() {
         "no row is pre-selected on a mismatched title: {body}"
     );
     assert_eq!(body["counts"]["safe_exact_match"], json!(2), "{body}");
+    support::assert_no_mapping_writes(&ctx.state).await;
     let preview_token = body["preview_token"].as_str().expect("token").to_string();
 
     let approved: Vec<String> = rows
