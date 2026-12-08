@@ -942,7 +942,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
             <button
               type="button"
               onClick={() => setIsExpanded(!isExpanded)}
-              className="text-[10px] font-black uppercase tracking-widest text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)] transition-colors"
+              className="text-xs font-semibold text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)] transition-colors"
             >
               {isExpanded ? 'Show fewer' : `Show all ${displayIssues.length}`}
             </button>

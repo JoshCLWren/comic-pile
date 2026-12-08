@@ -515,8 +515,8 @@ export default function ThreadDetailView() {
     return (
       <div className="space-y-6 md:space-y-8 pb-20">
         <header className="px-2">
-          <h1 className="text-2xl md:text-4xl font-black tracking-tighter text-glow mb-1 uppercase">
-            Thread Details
+          <h1 className="text-2xl md:text-4xl font-black tracking-tighter mb-1 text-[var(--theme-text-primary)]">
+            Thread details
           </h1>
           <p className="text-base font-semibold text-[var(--theme-text-dim)]">
             View thread information
@@ -598,8 +598,8 @@ export default function ThreadDetailView() {
         {showLegacyProgressPanel && (
           <div className="surface-panel p-3 md:p-4 space-y-3">
             <div className="flex justify-between items-center">
-              <span className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
-                Reading Progress
+              <span className="text-xs font-semibold text-[var(--theme-text-dim)]">
+                Reading progress
               </span>
               <span className="text-sm font-black text-[var(--theme-warning)]">
                 Unknown/inconsistent progress
@@ -613,7 +613,7 @@ export default function ThreadDetailView() {
 
         {thread.notes && (
           <div className="surface-panel p-3 md:p-4 space-y-2">
-            <span className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
+            <span className="text-xs font-semibold text-[var(--theme-text-dim)]">
               Notes
             </span>
             <p className="text-sm text-[var(--theme-text-primary)] whitespace-pre-wrap">{thread.notes}</p>
@@ -621,7 +621,7 @@ export default function ThreadDetailView() {
         )}
 
         <div className="surface-panel p-3 md:p-4 space-y-2">
-          <span className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
+          <span className="text-xs font-semibold text-[var(--theme-text-dim)]">
             Dependencies
           </span>
           {connectedError && (
@@ -651,7 +651,7 @@ export default function ThreadDetailView() {
                   <>
                     {circular.length > 0 && (
                       <div className="space-y-1">
-                        <h3 className="text-base font-bold text-[var(--theme-warning)]">⚠️ Circular Dependencies</h3>
+                        <h3 className="text-base font-bold text-[var(--theme-warning)]">Circular dependencies</h3>
                         <p className="text-xs text-[var(--theme-text-muted)]">
                           These recorded prerequisite relationships form a cycle. Current reading
                           eligibility is explained above; recorded associations alone are not
@@ -664,7 +664,6 @@ export default function ThreadDetailView() {
                             className="flex items-center gap-2 p-2 rounded-lg border border-[var(--theme-warning)]/40 bg-[var(--theme-warning)]/10 hover:bg-[var(--theme-warning)]/20 transition-colors"
                             aria-label={`Open ${t.title} (circular dependency)`}
                           >
-                            <span aria-hidden="true">⚠️</span>
                             <span className="text-sm text-[var(--theme-warning)] truncate">
                               {t.title}{t.issue_number ? `: #${t.issue_number}` : ''}
                             </span>
@@ -697,7 +696,6 @@ export default function ThreadDetailView() {
                           className="flex items-center gap-2 p-2 rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-hover)] hover:bg-[var(--theme-bg-hover)] transition-colors"
                           aria-label={`Open ${t.title}`}
                         >
-                          <span aria-hidden="true">🔒</span>
                           <span className="text-sm text-[var(--theme-text-primary)] truncate">
                             {t.title}{t.issue_number ? `: #${t.issue_number}` : ''}
                           </span>
@@ -714,7 +712,6 @@ export default function ThreadDetailView() {
                           className="flex items-center gap-2 p-2 rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-hover)] hover:bg-[var(--theme-bg-hover)] transition-colors"
                           aria-label={`Open ${t.title}`}
                         >
-                          <span aria-hidden="true">🔓</span>
                           <span className="text-sm text-[var(--theme-text-primary)] truncate">
                             {t.title}{t.issue_number ? `: #${t.issue_number}` : ''}
                           </span>
@@ -729,7 +726,7 @@ export default function ThreadDetailView() {
         </div>
 
         <div className="surface-panel p-3 md:p-4 space-y-2">
-          <span className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
+          <span className="text-xs font-semibold text-[var(--theme-text-dim)]">
             Crossovers
           </span>
           {crossoversPending && <p className="text-xs text-[var(--theme-text-dim)]">Loading crossovers...</p>}
@@ -960,10 +957,10 @@ export default function ThreadDetailView() {
         )}
 
         <div className="surface-panel p-3 md:p-4 space-y-2">
-          <span className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
+          <span className="text-xs font-semibold text-[var(--theme-text-dim)]">
             Status
           </span>
-          <p className="text-sm font-black uppercase">{thread.status}</p>
+          <p className="text-sm font-semibold text-[var(--theme-text-primary)]">{thread.status}</p>
         </div>
       </div>
 

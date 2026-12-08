@@ -249,7 +249,7 @@ export default function QueueThreadCard({
             </button>
             {isBlocked && (
               <Tooltip content={blockerLabels[0] ?? 'Waiting for reading requirements'}>
-                <span className="text-[var(--theme-continuity-accent)] text-sm" aria-label="Blocked series">🔒</span>
+                <span className="text-[var(--theme-continuity-accent)] text-xs font-semibold" aria-label="Blocked series">Blocked</span>
               </Tooltip>
             )}
           </div>
