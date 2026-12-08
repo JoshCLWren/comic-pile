@@ -514,12 +514,11 @@ test.describe('CBL replacement review', () => {
     const first = await createIssue(page, `Overlap First ${suffix}`)
     const second = await createIssue(page, `Overlap Second ${suffix}`)
     const sourceName = `Overlap Source ${suffix}`
-    const planName = `Overlap Plan ${suffix}`
-    await createReadingPlan(page, planName)
+    const planId = await createReadingPlan(page, `Overlap Plan ${suffix}`)
     const listId = await createReadingList(
       page, `Overlap List ${suffix}`, 'graph and roll agreement', [first.issueId, second.issueId],
     )
-    await applyReadingList(page, listId, planName)
+    await applyReadingList(page, listId, planId)
     expect(await isThreadBlocked(page, second.threadId)).toBe(true)
     await seedReplacementSource(sourceName, suffix, [
       { ...second, seriesName: `Overlap Second ${suffix}` },
