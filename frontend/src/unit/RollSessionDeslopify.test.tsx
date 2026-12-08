@@ -157,9 +157,11 @@ describe('Roll and Session deslopify regression (#6368)', () => {
   })
 
   it('exposes the route explanation title and its sections as real headings', () => {
+    // SAFETY: the route fixture supplies only the fields the explanation reads.
     const routes = [
       { id: 1, name: 'Avengers path', completed_items: 2, total_items: 8 },
     ] as ReadingOrder[]
+    // SAFETY: the connection fixture supplies only the fields the explanation reads.
     const connections = [
       { thread_id: 9, dependency_id: 4, title: 'Prelude', connection_type: 'blocked_by' as const },
     ] as ConnectedThreadInfo[]
