@@ -183,7 +183,7 @@ function v2PreviewResponse(
     gate: 'none' as const,
     skipped: false,
     is_checkpoint: false,
-    manual: false,
+    manual: entry.adoption_class === 'manual',
     saved,
     checkpoint_target_issue_ids: [],
   })
