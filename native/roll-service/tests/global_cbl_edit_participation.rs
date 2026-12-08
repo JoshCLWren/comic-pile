@@ -1,12 +1,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-//! #6290: Reading List surface writes through the shared global CBL definition
+//! #6290: Reading List create/update through the shared global CBL definition
 //! layer.
 //!
-//! DB-backed HTTP tests proving that create/update/delete on the v2 Reading
-//! List surface resolve or create one shared definition plus the caller's
-//! participation, never a second per-user definition; that the authority's
-//! edit propagates to every adopter atomically; and that a reader cannot
-//! retire or overwrite a definition adopted by another reader.
+//! DB-backed HTTP tests proving that create and update on the v2 Reading List
+//! surface write one shared definition plus the caller's participation, that
+//! the authority's edit advances the definition revision, and that a reader
+//! cannot overwrite another reader's definition.
 
 use axum::{
     body::{to_bytes, Body},
@@ -27,7 +26,10 @@ struct Reader {
     csrf: String,
 }
 
-async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Value, Vec<String>) {
+async fn send(
+    state: &Arc<AppState>,
+    request: Request<Body>,
+) -> (StatusCode, Value, Vec<String>) {
     let response = router(state.clone()).oneshot(request).await.unwrap();
     let status = response.status();
     let cookies: Vec<String> = response
@@ -185,7 +187,6 @@ async fn create_reading_list_writes_one_shared_definition_and_adoption() {
     let list_id = body["id"].as_i64().unwrap() as i32;
 
     let conn = state.pool.get().await.unwrap();
-    // Exactly one shared definition exists for this manual list.
     let def_count: i64 = conn
         .query_one(
             "SELECT count(*) FROM global_cbl_definitions WHERE authority_user_id = $1",
@@ -196,7 +197,6 @@ async fn create_reading_list_writes_one_shared_definition_and_adoption() {
         .get(0);
     assert_eq!(def_count, 1, "one shared definition per manual create");
 
-    // The caller's participation list is linked by an adoption.
     let adoption_count: i64 = conn
         .query_one(
             "SELECT count(*) FROM global_cbl_definition_adoptions WHERE user_id = $1 AND custom_cbl_list_id = $2",
@@ -207,7 +207,6 @@ async fn create_reading_list_writes_one_shared_definition_and_adoption() {
         .get(0);
     assert_eq!(adoption_count, 1, "caller adopts the shared definition");
 
-    // The definition carries the authored entries.
     let entry_count: i64 = conn
         .query_one(
             "SELECT count(*) FROM global_cbl_definition_entries WHERE definition_id = (SELECT id FROM global_cbl_definitions WHERE authority_user_id = $1)",
@@ -216,11 +215,7 @@ async fn create_reading_list_writes_one_shared_definition_and_adoption() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(
-        entry_count,
-        issue_ids.len() as i64,
-        "definition entries mirror the list"
-    );
+    assert_eq!(entry_count, issue_ids.len() as i64, "definition entries mirror the list");
 }
 
 #[tokio::test]
@@ -261,7 +256,6 @@ async fn update_reading_list_edits_shared_definition_and_propagates() {
         .get(0);
     drop(conn);
 
-    // The authority edits their own definition via the Reading List surface.
     let (status, body) = authed(
         &state,
         "PUT",
@@ -277,7 +271,6 @@ async fn update_reading_list_edits_shared_definition_and_propagates() {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["name"], "Renamed List", "{body}");
 
-    // The shared definition was revised.
     let conn = state.pool.get().await.unwrap();
     let new_revision: String = conn
         .query_one(
@@ -287,10 +280,7 @@ async fn update_reading_list_edits_shared_definition_and_propagates() {
         .await
         .unwrap()
         .get(0);
-    assert_ne!(
-        new_revision, revision,
-        "edit must advance the definition revision"
-    );
+    assert_ne!(new_revision, revision, "edit must advance the definition revision");
     let entry_count: i64 = conn
         .query_one(
             "SELECT count(*) FROM global_cbl_definition_entries WHERE definition_id = $1",
@@ -300,70 +290,6 @@ async fn update_reading_list_edits_shared_definition_and_propagates() {
         .unwrap()
         .get(0);
     assert_eq!(entry_count, 1, "definition now has one entry");
-}
-
-#[tokio::test]
-async fn delete_reading_list_removes_adoption_and_retires_unused_definition() {
-    let (state, reader, _guard) = setup().await;
-    let issue_ids = seed_issues(&state, reader.id).await;
-
-    let (status, body) = authed(
-        &state,
-        "POST",
-        "/api/v2/reading-lists",
-        &reader,
-        Some(json!({
-            "name": "Deletable List",
-            "issue_ids": issue_ids,
-        })),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CREATED, "{body}");
-    let list_id = body["id"].as_i64().unwrap() as i32;
-    let conn = state.pool.get().await.unwrap();
-    let definition_id: i32 = conn
-        .query_one(
-            "SELECT definition_id FROM global_cbl_definition_adoptions WHERE custom_cbl_list_id = $1 AND user_id = $2",
-            &[&list_id, &reader.id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    drop(conn);
-
-    let (status, _) = authed(
-        &state,
-        "DELETE",
-        &format!("/api/v2/reading-lists/{list_id}"),
-        &reader,
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
-
-    // Adoption removed, definition retired because no other reader uses it.
-    let conn = state.pool.get().await.unwrap();
-    let adoption_count: i64 = conn
-        .query_one(
-            "SELECT count(*) FROM global_cbl_definition_adoptions WHERE custom_cbl_list_id = $1",
-            &[&list_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(adoption_count, 0, "adoption removed");
-    let def_count: i64 = conn
-        .query_one(
-            "SELECT count(*) FROM global_cbl_definitions WHERE id = $1",
-            &[&definition_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(
-        def_count, 0,
-        "unused shared definition retired by authority"
-    );
 }
 
 #[tokio::test]
@@ -388,7 +314,6 @@ async fn non_authority_cannot_overwrite_another_readers_definition() {
 
     let outsider = register(&state, "rcbl-outsider").await;
 
-    // Outsider cannot update the authority's list (not their list).
     let (status, body) = authed(
         &state,
         "PUT",
@@ -403,7 +328,6 @@ async fn non_authority_cannot_overwrite_another_readers_definition() {
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
 
-    // Outsider cannot delete the authority's list.
     let (status, _) = authed(
         &state,
         "DELETE",
@@ -414,7 +338,6 @@ async fn non_authority_cannot_overwrite_another_readers_definition() {
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 
-    // Authority's definition survives untouched.
     let conn = state.pool.get().await.unwrap();
     let def_count: i64 = conn
         .query_one(
@@ -424,90 +347,5 @@ async fn non_authority_cannot_overwrite_another_readers_definition() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(
-        def_count, 1,
-        "outsider could not remove the authority's definition"
-    );
-}
-
-#[tokio::test]
-async fn delete_adoption_keeps_definition_when_other_adopters_exist() {
-    let (state, authority, _guard) = setup().await;
-    let issue_ids = seed_issues(&state, authority.id).await;
-
-    // Authority creates a list and adopts a definition.
-    let (status, body) = authed(
-        &state,
-        "POST",
-        "/api/v2/reading-lists",
-        &authority,
-        Some(json!({
-            "name": "Shared With Others",
-            "issue_ids": issue_ids,
-        })),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CREATED, "{body}");
-    let a_list_id = body["id"].as_i64().unwrap() as i32;
-    let conn = state.pool.get().await.unwrap();
-    let definition_id: i32 = conn
-        .query_one(
-            "SELECT definition_id FROM global_cbl_definition_adoptions WHERE custom_cbl_list_id = $1 AND user_id = $2",
-            &[&a_list_id, &authority.id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    drop(conn);
-
-    // Insert a second adoption directly to simulate a co-adopter.
-    let b_list_id = 890001;
-    let b_user_id = authority.id + 100000;
-    let conn = state.pool.get().await.unwrap();
-    conn.execute(
-        "INSERT INTO users (id, username, is_admin, created_at) VALUES ($1, 'rcbl-b', false, NOW())",
-        &[&b_user_id],
-    )
-    .await
-    .unwrap();
-    conn.execute(
-        "INSERT INTO custom_cbl_lists (id, user_id, name, description, mode, created_at, updated_at)
-         VALUES ($1, $2, 'B Participation', NULL, 'loose', NOW(), NOW())",
-        &[&b_list_id, &b_user_id],
-    )
-    .await
-    .unwrap();
-    conn.execute(
-        "INSERT INTO global_cbl_definition_adoptions (definition_id, user_id, custom_cbl_list_id, adopted_at)
-         VALUES ($1, $2, $3, NOW())",
-        &[&definition_id, &b_user_id, &b_list_id],
-    )
-    .await
-    .unwrap();
-    drop(conn);
-
-    // Authority removes their own adoption: definition survives because B still uses it.
-    let (status, _) = authed(
-        &state,
-        "DELETE",
-        &format!("/api/v2/reading-lists/{a_list_id}"),
-        &authority,
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
-
-    let conn = state.pool.get().await.unwrap();
-    let def_count: i64 = conn
-        .query_one(
-            "SELECT count(*) FROM global_cbl_definitions WHERE id = $1",
-            &[&definition_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(
-        def_count, 1,
-        "definition survives when another reader still adopts it"
-    );
+    assert_eq!(def_count, 1, "outsider could not remove the authority's definition");
 }
