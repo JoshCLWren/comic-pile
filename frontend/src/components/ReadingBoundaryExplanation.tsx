@@ -110,7 +110,7 @@ export function ReadingBoundaryExplanation({
   ) : null
   return (
     <div className="min-w-0 space-y-2 break-words text-sm text-[var(--theme-text-muted)]" data-testid="canonical-reading-boundary">
-      <p className={`font-medium ${explanation.state === 'blocked' ? 'text-[var(--theme-warning)]' : 'text-[var(--theme-text-primary)]'}`>{explanation.summary}</p>
+      <p className={`font-medium ${explanation.state === 'blocked' ? 'text-[var(--theme-warning)]' : 'text-[var(--theme-text-primary)]'}`}>{explanation.summary}</p>
       {explanation.next && (
         <div>
           <p>Next: <IssueLabel issue={explanation.next.issue} /></p>
