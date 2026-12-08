@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 //! DB-backed fixture suite for the shared-definition backfill and retry path (issue #6289).
 //!
 //! Covers: equivalent duplicate definitions from multiple readers, user 1 precedence
