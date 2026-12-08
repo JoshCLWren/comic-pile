@@ -1593,6 +1593,147 @@ async fn plan_a_orphan_recovery_preserves_history_and_plan_b_authority() {
 }
 
 #[tokio::test]
+async fn ambiguous_plan_recovery_names_all_linked_lists() {
+    let Some((state, _db)) = database().await else {
+        return;
+    };
+    let (token, csrf, owner) = register(&state, "ambiguous-plan").await;
+    let auth = (token.as_str(), csrf.as_str());
+    let (_other_token, _other_csrf, foreign_owner) = register(&state, "ambiguous-foreign").await;
+
+    let (_superman, su) = seed_thread(&state, owner, "Superman", 1, &["1", "2"]).await;
+    let conn = state.pool.get().await.unwrap();
+
+    let list_a = seed_list(&state, owner, "Alpha List", "strict", &[su["1"]]).await;
+    let list_b = seed_list(&state, owner, "Beta List", "strict", &[su["2"]]).await;
+    let foreign_list = seed_list(&state, foreign_owner, "Foreign List", "strict", &[]).await;
+    seed_list(&state, owner, "Alpha List", "strict", &[]).await;
+
+    let plan: i32 = conn
+        .query_one(
+            "INSERT INTO continuity_plans
+               (user_id,name,ordering_mode,nodes_json,lanes_json,created_at,updated_at)
+             VALUES ($1,'Ambiguous Plan','strict_sequential','[]'::json,'[]'::json,NOW(),NOW())
+             RETURNING id",
+            &[&owner],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "INSERT INTO reading_plan_sources
+           (plan_id,raw_source_path,custom_cbl_list_id,recorded_at)
+         VALUES ($1,'custom-cbl:a',$2,NOW()),($1,'custom-cbl:b',$3,NOW())",
+        &[&plan, &list_a, &list_b],
+    )
+    .await
+    .unwrap();
+
+    let endpoint = format!("/api/v2/continuity-plans/{plan}/recovery");
+    let (status, preview) = send(&state, auth, "GET", &endpoint, None).await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(preview["status"], "ambiguous");
+    assert_eq!(preview["linked_list_id"], Value::Null);
+    let linked_lists = preview["linked_lists"].as_array().unwrap();
+    assert_eq!(linked_lists.len(), 2, "{preview}");
+    let ids: Vec<i32> = linked_lists
+        .iter()
+        .map(|item| item["list_id"].as_i64().unwrap() as i32)
+        .collect();
+    assert!(ids.contains(&list_a));
+    assert!(ids.contains(&list_b));
+    assert!(!ids.contains(&foreign_list));
+    let names: Vec<&str> = linked_lists.iter().map(|item| item["name"].as_str().unwrap()).collect();
+    assert!(names.contains(&"Alpha List"));
+    assert!(names.contains(&"Beta List"));
+    for item in linked_lists {
+        assert!(item["list_updated_at"].is_string());
+    }
+}
+
+#[tokio::test]
+async fn singly_linked_plan_recovery_keeps_single_linked_list() {
+    let Some((state, _db)) = database().await else {
+        return;
+    };
+    let (token, csrf, owner) = register(&state, "singly-linked-plan").await;
+    let auth = (token.as_str(), csrf.as_str());
+    let conn = state.pool.get().await.unwrap();
+
+    let (_superman, su) = seed_thread(&state, owner, "Superman", 1, &["1"]).await;
+    let list_a = seed_list(&state, owner, "Sole List", "strict", &[su["1"]]).await;
+
+    let plan: i32 = conn
+        .query_one(
+            "INSERT INTO continuity_plans
+               (user_id,name,ordering_mode,nodes_json,lanes_json,created_at,updated_at)
+             VALUES ($1,'Singly Linked Plan','strict_sequential','[]'::json,'[]'::json,NOW(),NOW())
+             RETURNING id",
+            &[&owner],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "INSERT INTO reading_plan_sources
+           (plan_id,raw_source_path,custom_cbl_list_id,recorded_at)
+         VALUES ($1,'custom-cbl:a',$2,NOW())",
+        &[&plan, &list_a],
+    )
+    .await
+    .unwrap();
+
+    let endpoint = format!("/api/v2/continuity-plans/{plan}/recovery");
+    let (status, preview) = send(&state, auth, "GET", &endpoint, None).await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(preview["status"], "linked");
+    assert_eq!(preview["linked_list_id"], json!(list_a));
+    let linked_lists = preview["linked_lists"].as_array().unwrap();
+    assert_eq!(linked_lists.len(), 1);
+    assert_eq!(linked_lists[0]["list_id"], json!(list_a));
+    assert_eq!(linked_lists[0]["name"], "Sole List");
+}
+
+#[tokio::test]
+async fn orphaned_plan_recovery_keeps_empty_linked_lists() {
+    let Some((state, _db)) = database().await else {
+        return;
+    };
+    let (token, csrf, owner) = register(&state, "orphaned-plan").await;
+    let auth = (token.as_str(), csrf.as_str());
+    let conn = state.pool.get().await.unwrap();
+
+    let (_superman, su) = seed_thread(&state, owner, "Superman", 1, &["1"]).await;
+    let plan: i32 = conn
+        .query_one(
+            "INSERT INTO continuity_plans
+               (user_id,name,ordering_mode,nodes_json,lanes_json,created_at,updated_at)
+             VALUES ($1,'Orphaned Plan','strict_sequential','[]'::json,'[]'::json,NOW(),NOW())
+             RETURNING id",
+            &[&owner],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "INSERT INTO reading_plan_issues
+           (plan_id,occurrence_id,issue_id,lane_id,display_position,label,is_checkpoint)
+         VALUES ($1,'issue-1',$2,'main',1,'Superman #1',false)",
+        &[&plan, &su["1"]],
+    )
+    .await
+    .unwrap();
+
+    let endpoint = format!("/api/v2/continuity-plans/{plan}/recovery");
+    let (status, preview) = send(&state, auth, "GET", &endpoint, None).await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(preview["status"], "orphaned");
+    assert_eq!(preview["linked_list_id"], Value::Null);
+    assert_eq!(preview["linked_lists"].as_array().unwrap().len(), 0, "{preview}");
+    assert_eq!(preview["retained_steps"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
 async fn list_update_requires_exact_predecessor_review_and_preserves_plan_reference() {
     let Some((state, _db)) = database().await else {
         return;
