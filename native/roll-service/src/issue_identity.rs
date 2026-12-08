@@ -2309,7 +2309,10 @@ fn strip_trailing_volume_year(value: &str) -> Option<&str> {
     let inner = value.strip_suffix(')')?;
     let open = inner.rfind('(')?;
     let year = &inner[open + 1..];
-    if year.len() == 4 && year.bytes().all(|b| b.is_ascii_digit()) && inner[..open].ends_with(' ') {
+    if year.len() == 4
+        && year.bytes().all(|b| b.is_ascii_digit())
+        && inner[..open].ends_with(' ')
+    {
         Some(inner[..open].trim_end())
     } else {
         None
