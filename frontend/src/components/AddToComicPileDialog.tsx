@@ -46,7 +46,8 @@ export default function AddToComicPileDialog({
       // The title names the series/thread, not the issue: appending the issue
       // number here produced threads literally titled "Series #1" whose single
       // issue then displayed as "Series #1 #1" (#6336).
-      setTitle(seriesName?.trim() ?? '')
+      const cleanSeriesName = seriesName?.split('#')[0].trim();
+setTitle(cleanSeriesName ?? '');
       setSelectedOrderId('')
       setError(null)
 
