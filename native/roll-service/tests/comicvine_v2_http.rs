@@ -3460,7 +3460,9 @@ async fn series_mapping(conn: &Conn, thread_id: i32, volume: &str) {
         .query_one(
             "INSERT INTO external_identities \
                 (provider, entity_type, external_id, metadata_json, created_at, updated_at) \
-             VALUES ('comicvine', 'series', $1, '{}'::json, NOW(), NOW()) RETURNING id",
+             VALUES ('comicvine', 'series', $1, '{}'::json, NOW(), NOW()) \
+             ON CONFLICT ON CONSTRAINT uq_external_identity_provider_entity \
+             DO UPDATE SET updated_at = NOW() RETURNING id",
             &[&volume],
         )
         .await
