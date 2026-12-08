@@ -377,6 +377,7 @@ async fn deliberate_alias_does_not_silently_confirm_but_explicit_selection_commi
         .map(|row| row["row_id"].as_str().expect("row id").to_owned())
         .collect();
     assert_eq!(approved.len(), 3, "{body}");
+    assert_eq!(confirmed_count(&ctx.state, ctx.thread_id).await, 0, "preview must not confirm");
 
     let (status, committed) =
         commit(&ctx, &preview_token, "explicit-alias-selection", approved).await;
