@@ -421,13 +421,54 @@ async fn definition_edit_requires_authorship_and_fresh_revision() {
     // Adopt as user 2 first so the edit must preserve personal adoption state.
     let (status, _) = send(
         &state,
-        "user2_placeholder",
+        &user2,
         "POST",
         "/api/v2/globalCblDefinitions/1/adoptions",
         Some(json!({})),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED);
+
+    // Give user 2 real personal state the edit must preserve: a skipped
+    // participation entry, a deliberately desynced personal gate, and an
+    // overlap decision on their personal list.
+    let conn = state.pool.get().await.unwrap();
+    let list_id: i32 = conn
+        .query_one(
+            "SELECT a.custom_cbl_list_id
+             FROM public.global_cbl_definition_adoptions a
+             WHERE a.definition_id = 1 AND a.user_id = $1",
+            &[&user2.2],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "UPDATE public.custom_cbl_entries
+         SET skipped = true, gate = 'hold'
+         WHERE list_id = $1",
+        &[&list_id],
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "INSERT INTO public.custom_cbl_overlap_decisions
+           (user_id, list_id, continuing_external_identity_id,
+            waiting_external_identity_id, created_at, updated_at)
+         VALUES ($1, $2, 9001, 9002, NOW(), NOW())",
+        &[&user2.2, &list_id],
+    )
+    .await
+    .unwrap();
+    let personal_row = conn
+        .query_one(
+            "SELECT name, mode FROM public.custom_cbl_lists WHERE id = $1",
+            &[&list_id],
+        )
+        .await
+        .unwrap();
+    let personal_before: (String, String) = (personal_row.get(0), personal_row.get(1));
+    assert_eq!(personal_before.0, "X Event", "personal list starts authored");
 
     // Author edits with the fresh revision: 200, authored fields propagated.
     let (status, updated) = send(
