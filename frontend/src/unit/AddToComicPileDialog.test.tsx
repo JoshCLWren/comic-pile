@@ -1,7 +1,13 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
+import type { ReactElement } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import AddToComicPileDialog from '../components/AddToComicPileDialog'
+
+function renderDialog(ui: ReactElement) {
+  return render(<MemoryRouter>{ui}</MemoryRouter>)
+}
 
 const mocks = vi.hoisted(() => ({
   importIssue: vi.fn(),
@@ -47,7 +53,7 @@ describe('AddToComicPileDialog', () => {
   })
 
   it('prefills Thread Title with series name and volume year only, never issue number', () => {
-    render(
+    renderDialog(
       <AddToComicPileDialog
         isOpen
         seriesName="Astonishing X-Men"
@@ -69,7 +75,7 @@ describe('AddToComicPileDialog', () => {
 
   it('keeps the prefilled title editable', async () => {
     const user = userEvent.setup()
-    render(
+    renderDialog(
       <AddToComicPileDialog
         isOpen
         seriesName="Astonishing X-Men"
@@ -91,7 +97,7 @@ describe('AddToComicPileDialog', () => {
 
   it('sends the normalized ComicVine volume identity when present', async () => {
     const user = userEvent.setup()
-    render(
+    renderDialog(
       <AddToComicPileDialog
         isOpen
         seriesName="Astonishing X-Men"
@@ -136,7 +142,7 @@ describe('AddToComicPileDialog', () => {
       message: 'Request failed with status code 409',
     })
 
-    render(
+    renderDialog(
       <AddToComicPileDialog
         isOpen
         seriesName="Astonishing X-Men"
@@ -172,7 +178,7 @@ describe('AddToComicPileDialog', () => {
       message: 'Request failed with status code 409',
     })
 
-    render(
+    renderDialog(
       <AddToComicPileDialog
         isOpen
         seriesName="Astonishing X-Men"
