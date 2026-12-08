@@ -114,6 +114,7 @@ describe('CustomCBLBuilder replacement undo', () => {
   it('clears the affordance after a successful Undo', async () => {
     const client = makeClient()
     renderEditor(client)
+    mocks.replacementUndoSnapshot.mockResolvedValue(null)
     fireEvent.click(await screen.findByRole('button', { name: 'Undo last save' }))
 
     await waitFor(() => expect(mocks.replacementUndo).toHaveBeenCalledTimes(1))
@@ -126,6 +127,7 @@ describe('CustomCBLBuilder replacement undo', () => {
     renderEditor(client)
     expect(await screen.findByRole('button', { name: 'Undo last save' })).toBeInTheDocument()
 
+    mocks.replacementUndoSnapshot.mockResolvedValue(null)
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Renamed list' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
 
@@ -139,6 +141,7 @@ describe('CustomCBLBuilder replacement undo', () => {
     renderEditor(client)
     expect(await screen.findByRole('button', { name: 'Undo last save' })).toBeInTheDocument()
 
+    mocks.replacementUndoSnapshot.mockResolvedValue(null)
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Delete custom CBL' }))
 
@@ -151,6 +154,7 @@ describe('CustomCBLBuilder replacement undo', () => {
       isAxiosError: true,
       response: { status: 409, data: { detail: { code: 'replacement_undo_stale', message: 'stale' } } },
     })
+    mocks.replacementUndoSnapshot.mockResolvedValue(null)
     const client = makeClient()
     renderEditor(client)
     fireEvent.click(await screen.findByRole('button', { name: 'Undo last save' }))
