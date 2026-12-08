@@ -170,7 +170,7 @@ export default function BugReportModal({
         </fieldset>
 
         <div className="space-y-2">
-          <label htmlFor="report-title" className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">
+          <label htmlFor="report-title" className="text-sm font-medium text-[var(--theme-text-muted)]">
             Title
           </label>
           <input
