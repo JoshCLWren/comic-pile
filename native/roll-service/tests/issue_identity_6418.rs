@@ -16,10 +16,8 @@ use std::sync::Arc;
 use tower::ServiceExt;
 
 const MIRROR_REPOSITORY: &str = "/mnt/bigdata/CBL-ReadingLists";
-const PUBLIC_REPOSITORY: &str = "JoshCLWren/CBL-ReadingLists";
 const MIRROR_SOURCE_PATH: &str =
     "/mnt/bigdata/CBL-ReadingLists/DC/Mister Miracle (1989)/Mister Miracle.cbl";
-const PUBLIC_SOURCE_PATH: &str = "DC/Mister Miracle (1989)/Mister Miracle.cbl";
 const ISSUE_ID: &str = "4000-123";
 const VOLUME_ID: &str = "4050-9";
 
@@ -242,8 +240,7 @@ async fn adoption_plan_resolves_year_less_cbl_series_to_owned_thread_issue_6418(
         "{body}"
     );
     assert_eq!(
-        entries[0]["adoption_decision"],
-        "included_existing",
+        entries[0]["adoption_decision"], "included_existing",
         "{body}"
     );
     assert_eq!(entries[0]["adopted"], true, "{body}");
@@ -254,8 +251,7 @@ async fn adoption_plan_resolves_year_less_cbl_series_to_owned_thread_issue_6418(
         "{body}"
     );
     assert_eq!(
-        entries[1]["adoption_decision"],
-        "included_existing",
+        entries[1]["adoption_decision"], "included_existing",
         "{body}"
     );
     assert_eq!(entries[1]["resolved_issue_id"], 9321, "{body}");
