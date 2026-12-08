@@ -93,7 +93,7 @@ setTitle(cleanSeriesName ?? '');
       onAdded(result.thread_id)
       onClose()
     } catch (err: unknown) {
-      setError(getApiErrorDetail(err))
+      setError(err?.response?.status === 409 ? "This series already exists in your ComicPile" : getApiErrorDetail(err))
     } finally {
       setIsSubmitting(false)
     }
