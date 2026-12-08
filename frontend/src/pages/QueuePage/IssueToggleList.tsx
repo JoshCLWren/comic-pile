@@ -25,9 +25,13 @@ import { IssueCreatePreviewModal } from './IssueCreatePreviewModal'
 import { IssuePreviewErrorModal } from './IssuePreviewErrorModal'
 import { IssueStructurePreviewModal } from './IssueStructurePreviewModal'
 import { useIssueStructurePreview } from './useIssueStructurePreview'
-import type { StructuralEdit } from './useIssueStructurePreview'
 import { IssueDependencyIndicator, IssueReadStatusIndicator } from './IssueStatusIndicators'
-import type { IssueToggleListApi, IssueToggleListDependenciesApi, IssueToggleListHandle } from './IssueToggleList.api'
+import type {
+  IssueToggleListApi,
+  IssueToggleListDependenciesApi,
+  IssueToggleListHandle,
+  StructuralEdit,
+} from './IssueToggleList.api'
 export type { IssueToggleListApi, IssueToggleListDependenciesApi, IssueToggleListHandle } from './IssueToggleList.api'
 import CompactIssueCardTrigger from '../../components/CompactIssueCardTrigger'
 import { useIssueCards, indexIssueCards } from '../../hooks/useIssueCards'
