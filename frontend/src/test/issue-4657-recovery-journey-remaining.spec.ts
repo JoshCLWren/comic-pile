@@ -71,8 +71,9 @@ test('#4657 an accidental bulk completion is reopened from History and Roll elig
     'Marking 2 issues as read before #3',
   )
   await correction.getByRole('button', { name: 'Confirm bulk read' }).click()
-  await expect(correction.getByTestId('bulk-read-review')).toBeVisible()
-  await correction.getByRole('button', { name: 'Done' }).click()
+  // On Roll the successful commit closes the correction dialog (ComicPillar's
+  // onSuccess); a failure would leave the dialog open with an error instead.
+  await expect(correction).toBeHidden()
 
   // The bulk completion really settled: the earlier issues are read and the
   // series left the Roll pool.
@@ -187,8 +188,13 @@ test('#4657 an ordering cycle is caught before commit and repaired only on expli
   await expect(problem).toBeVisible()
   await expect(problem).toContainText('Reading order needs repair')
   await expect(problem).toContainText('Ordering cycle')
+  // The card composes the loop summary and each edge from the edge endpoints;
+  // the fixture's cycle message is only the list key, never rendered copy.
   await expect(problem).toContainText(
-    `${seriesTitle} #3 waits for ${companionTitle} #1, which waits back.`,
+    `${seriesTitle} #3 starts a loop through 1 ordering steps.`,
+  )
+  await expect(problem).toContainText(
+    `${seriesTitle} #3 waits for ${companionTitle} #1 (reading_list)`,
   )
   const repair = problem.getByRole('button', { name: new RegExp(`Remove the ${SYNTHETIC_LIST_NAME} order rule`) })
   await expect(repair).toBeVisible()
@@ -295,7 +301,10 @@ test('#4657 an authored-order numbering conflict is resolved only by a reviewed 
     data: {
       name: listName,
       description: 'Synthetic #6160 fixture',
-      mode: 'strict',
+      // Loose keeps the authored order authoritative without list-order edges:
+      // a strict list in reversed numbering order is rejected as a reading
+      // constraint cycle, so the reversed conflict can only be authored loose.
+      mode: 'loose',
       // Authored order places the higher number first, which is the conflict.
       issue_ids: [later.id, earlier.id],
       entry_intents: {
