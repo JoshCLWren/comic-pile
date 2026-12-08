@@ -306,11 +306,6 @@ pub(crate) async fn load_detail(
 /// Validate authored entry writes before any mutation: bounded, gated
 /// correctly, referencing a comic, and free of duplicate canonical refs.
 pub(crate) fn validate_entry_writes(entries: &[AuthoredEntryWrite]) -> Result<(), ApiError> {
-    if entries.is_empty() {
-        return Err(ApiError::BadRequest(
-            "entries must not be empty when supplied".to_string(),
-        ));
-    }
     if entries.len() > MAX_DEFINITION_ENTRIES {
         return Err(ApiError::BadRequest(format!(
             "entries must contain at most {MAX_DEFINITION_ENTRIES} items"
