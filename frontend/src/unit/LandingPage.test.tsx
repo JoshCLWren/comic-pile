@@ -120,7 +120,8 @@ describe('LandingPage product voice (issue #2928)', () => {
     expect(screen.queryByRole('heading', { name: /start your stack/i })).not.toBeInTheDocument()
     // Sign in link uses underline-on-hover treatment (not hover:opacity)
     const signInLink = screen.getByRole('link', { name: 'Sign in' })
-    expect(signInLink).toHaveClass('underline')
+    expect(signInLink.className).toMatch(/hover:underline/)
+    expect(signInLink.className).not.toMatch(/hover:no-underline/)
   })
 
   it('has no hover:opacity-* link treatments on text links', () => {
