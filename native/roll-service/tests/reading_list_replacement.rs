@@ -23,8 +23,7 @@ use tower::ServiceExt;
 // Markers for scripts/check_native_route_db_tests.mjs (it scans this test crate
 // for DB-harness usage and route literals; the actual harness lives in support).
 #[allow(dead_code)]
-const _DB_ROUTE_GUARD: &str =
-    "test_support::database_url test_support::reset_for_test";
+const _DB_ROUTE_GUARD: &str = "test_support::database_url test_support::reset_for_test";
 
 #[tokio::test]
 async fn preview_is_read_only_and_targets_explicit_owned_list() {
@@ -568,7 +567,7 @@ async fn latest_snapshot_404_when_none_exists_after_undo_and_after_newer_save() 
             "content_hash": HASH,
             "revision_sha": REVISION,
             "expected_updated_at": token,
-            "issue_ids": [ISSUE_A, ISSUE_B],
+            "issue_ids": [ISSUE_A, ISSUE_B, ISSUE_MANUAL],
             "idempotency_key": "snapshot-latest-newer-save",
         }),
     )
