@@ -84,7 +84,7 @@ export function CreatorInput({
 
   return (
     <div className="space-y-2">
-      <label className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">
+      <label className="text-sm font-medium text-[var(--theme-text-primary)]">
         {label}
       </label>
       {creators.map((creator, index) => (
