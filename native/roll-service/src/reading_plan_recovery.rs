@@ -9,8 +9,7 @@ use axum::{
     Json,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
-use std::sync::Arc;
+use std::{collections::BTreeSet, sync::Arc};
 
 const QUEUE_LOCK_NAMESPACE: i32 = 699001;
 
@@ -30,8 +29,17 @@ pub struct RecoveryCandidate {
     pub added_steps: Vec<RecoveryStep>,
     pub removed_steps: Vec<RecoveryStep>,
     pub order_changed: bool,
+    /// True only when this exact owner-owned list is linked to the Plan.
+    pub is_linked: bool,
 }
 
+/// A Reading List linked as authoritative to this Plan, owner-scoped.
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct LinkedList {
+    pub list_id: i32,
+    pub name: String,
+    pub list_updated_at: String,
+}
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct PlanRecoveryPreview {
     pub plan_id: i32,
@@ -39,11 +47,12 @@ pub struct PlanRecoveryPreview {
     pub plan_updated_at: String,
     /// A linked plan is not eligible for destructive association changes.
     pub status: String,
+    /// Populated only when exactly one list is linked; never inferred by name.
     pub linked_list_id: Option<i32>,
+    pub linked_lists: Vec<LinkedList>,
     pub retained_steps: Vec<RecoveryStep>,
     pub candidates: Vec<RecoveryCandidate>,
 }
-
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PlanRelinkRequest {
@@ -109,17 +118,22 @@ pub async fn preview(
         .ok_or_else(|| ApiError::NotFound("Reading Plan not found".to_string()))?;
     let source_rows = conn
         .query(
-            "SELECT DISTINCT s.custom_cbl_list_id FROM reading_plan_sources s
+            "SELECT DISTINCT l.id, l.name, l.updated_at::text FROM reading_plan_sources s
          JOIN custom_cbl_lists l ON l.id=s.custom_cbl_list_id AND l.user_id=$2
-         WHERE s.plan_id=$1",
+         WHERE s.plan_id=$1 ORDER BY l.name, l.id",
             &[&plan_id, &user.id()],
         )
         .await
         .map_err(db::query_error)?;
-    let linked_ids: Vec<i32> = source_rows
+    let linked_lists: Vec<LinkedList> = source_rows
         .iter()
-        .filter_map(|row| row.get::<_, Option<i32>>(0))
+        .map(|row| LinkedList {
+            list_id: row.get(0),
+            name: row.get(1),
+            list_updated_at: row.get(2),
+        })
         .collect();
+    let linked_ids: BTreeSet<i32> = linked_lists.iter().map(|list| list.list_id).collect();
 
     let saved = conn.query(
         "SELECT r.issue_id, COALESCE(NULLIF(r.label,''), t.title || ' #' || i.issue_number, 'Issue #' || r.issue_id::text)
@@ -166,8 +180,9 @@ pub async fn preview(
             ApiError::Internal("Invalid Reading List snapshot".to_string())
         })?;
         let (added_steps, removed_steps, order_changed) = candidate_diff(&retained_steps, &steps);
+        let list_id: i32 = row.get(0);
         candidates.push(RecoveryCandidate {
-            list_id: row.get(0),
+            list_id,
             name: row.get(1),
             mode: row.get(2),
             list_updated_at: row.get(3),
@@ -175,25 +190,25 @@ pub async fn preview(
             added_steps,
             removed_steps,
             order_changed,
+            is_linked: linked_ids.contains(&list_id),
         });
     }
     Ok(Json(PlanRecoveryPreview {
         plan_id,
         plan_name: plan.get(0),
         plan_updated_at: plan.get(1),
-        status: if linked_ids.len() == 1 {
-            "linked"
-        } else if linked_ids.is_empty() {
-            "orphaned"
-        } else {
-            "ambiguous"
+        status: match linked_ids.len() {
+            1 => "linked",
+            0 => "orphaned",
+            _ => "ambiguous",
         }
         .to_string(),
         linked_list_id: if linked_ids.len() == 1 {
-            Some(linked_ids[0])
+            linked_ids.iter().next().copied()
         } else {
             None
         },
+        linked_lists,
         retained_steps,
         candidates,
     }))

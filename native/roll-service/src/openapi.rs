@@ -237,6 +237,7 @@ use utoipa::OpenApi;
         crate::reading_list::ReadingListPredecessorChange,
         crate::reading_plan_recovery::RecoveryStep,
         crate::reading_plan_recovery::RecoveryCandidate,
+        crate::reading_plan_recovery::LinkedList,
         crate::reading_plan_recovery::PlanRecoveryPreview,
         crate::reading_plan_recovery::PlanRelinkRequest,
         crate::reading_plan_recovery::PlanRelinkResult,
