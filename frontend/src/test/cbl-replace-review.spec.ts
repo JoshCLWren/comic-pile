@@ -268,7 +268,8 @@ test.describe('CBL replacement review', () => {
     await expect(builder.getByRole('status')).toContainText('Custom CBL saved.')
 
     // Get the list ID that was just created and is now selected in the dropdown
-    const selectedListId = Number(await page.getByLabel('Custom CBL', { exact: true }).inputValue())
+    const selectedListIdStr = await page.getByLabel('Custom CBL', { exact: true }).inputValue()
+    const selectedListId = Number(selectedListIdStr)
     expect(selectedListId).toBeGreaterThan(0)
 
     const beforeEntries: PreviewEntry[] = [
@@ -385,13 +386,11 @@ test.describe('CBL replacement review', () => {
     await expect(ordered).toContainText(firstTitle)
     await expect(ordered).toContainText(manualTitle)
     await expect(ordered).not.toContainText(removedTitle)
-    const selectedListId = await page.getByLabel('Custom CBL', { exact: true }).inputValue()
-    expect(Number(selectedListId)).toBeGreaterThan(0)
 
     await builder.getByRole('button', { name: 'Undo last save' }).click()
     await expect(ordered).toContainText(removedTitle)
     await expect(builder.getByRole('status')).toContainText('Read history and ratings were not changed')
-    await expect(page.getByLabel('Custom CBL', { exact: true })).toHaveValue(selectedListId)
+    await expect(page.getByLabel('Custom CBL', { exact: true })).toHaveValue(selectedListIdStr)
   })
 
   test('replaces one of two identically named Reading Lists without changing the other', async ({
