@@ -212,14 +212,8 @@ async function openReplacementReview(page: Page, sourceName: string): Promise<vo
   await expect(page.getByTestId('cbl-replace-review')).toBeVisible()
 }
 
-async function applyReadingList(page: Page, listId: number, planName: string): Promise<void> {
+async function applyReadingList(page: Page, listId: number, planId: number): Promise<void> {
   const headers = await authHeaders(page)
-  const plans = await page.request.get('/api/v2/continuity-plans/', { headers })
-  expect(plans.ok(), await plans.text()).toBeTruthy()
-  // SAFETY: the test locates only the plan it created by its unique name.
-  const body = await plans.json() as { plans?: Array<{ id: number; name: string }> }
-  const planId = body.plans?.find((plan) => plan.name === planName)?.id
-  expect(planId).toBeDefined()
   const response = await page.request.post(
     `/api/v2/reading-lists/${listId}/reading-plans/${planId}/applications`,
     { headers, data: { lane_id: null } },
