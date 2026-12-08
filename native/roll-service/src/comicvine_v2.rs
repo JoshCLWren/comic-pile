@@ -34,6 +34,7 @@ use crate::{
 };
 
 /// Counters derived from a thread's issue rows (mirrored from thread_issues).
+#[allow(dead_code)]
 struct TrackingState {
     total: i32,
     next_unread: Option<i32>,
