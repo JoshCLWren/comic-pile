@@ -23,10 +23,10 @@ export default function PublicAuthShell({
     <div className="flex min-h-[70vh] items-center justify-center py-6" data-testid={testId}>
       <div className="w-full max-w-md space-y-6">
         <header className="space-y-2 text-center">
-          <p className="text-[10px] font-black uppercase tracking-[0.24em] text-[var(--theme-primary-action)]">
+          <p className="text-sm font-medium text-[var(--theme-primary-action)]">
             Comic Pile · Roll to read. Rotate your stack.
           </p>
-          <h1 className="text-2xl font-black uppercase tracking-tight text-[var(--theme-text-primary)] md:text-3xl">
+          <h1 className="text-2xl font-black tracking-tight text-[var(--theme-text-primary)] md:text-3xl">
             {title}
           </h1>
           {description && (

@@ -117,7 +117,7 @@ export default function BugReportModal({
           <button
             type="button"
             onClick={onClose}
-            className="w-full py-3 bg-[var(--theme-comic-accent)]/20 hover:bg-[var(--theme-comic-accent)]/30 border border-[var(--theme-comic-accent)]/50 rounded-xl text-[10px] font-black uppercase tracking-[0.1em] min-[360px]:tracking-[0.2em] transition-all"
+            className="w-full py-3 bg-[var(--theme-comic-accent)]/20 hover:bg-[var(--theme-comic-accent)]/30 border border-[var(--theme-comic-accent)]/50 rounded-xl text-sm font-semibold transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
           >
             Done
           </button>
@@ -142,7 +142,7 @@ export default function BugReportModal({
         )}
 
         <fieldset className="space-y-2">
-          <legend className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">
+          <legend className="text-sm font-medium text-[var(--theme-text-muted)]">
             What are you sending?
           </legend>
           <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Report type">
@@ -170,7 +170,7 @@ export default function BugReportModal({
         </fieldset>
 
         <div className="space-y-2">
-          <label htmlFor="report-title" className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">
+          <label htmlFor="report-title" className="text-sm font-medium text-[var(--theme-text-muted)]">
             Title
           </label>
           <input
@@ -187,7 +187,7 @@ export default function BugReportModal({
         </div>
 
         <div className="space-y-2">
-          <label htmlFor="report-description" className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">
+          <label htmlFor="report-description" className="text-sm font-medium text-[var(--theme-text-muted)]">
             Description
           </label>
           <textarea
@@ -217,10 +217,10 @@ export default function BugReportModal({
         </p>
 
         <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-3 pt-2">
-          <button type="button" onClick={onClose} disabled={isSubmitting} className="w-full py-3 bg-[var(--theme-bg-hover)] hover:bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl text-[10px] font-black uppercase tracking-[0.1em] min-[360px]:tracking-[0.2em] transition-all disabled:opacity-50">
+          <button type="button" onClick={onClose} disabled={isSubmitting} className="w-full py-3 bg-[var(--theme-bg-hover)] hover:bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl text-sm font-semibold transition-all disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]">
             Cancel
           </button>
-          <button type="submit" disabled={isSubmitting || !title.trim() || !description.trim()} className="w-full py-3 bg-[var(--theme-comic-accent)]/20 hover:bg-[var(--theme-comic-accent)]/30 border border-[var(--theme-comic-accent)]/50 rounded-xl text-[10px] font-black uppercase tracking-[0.1em] min-[360px]:tracking-[0.2em] transition-all disabled:opacity-50">
+          <button type="submit" disabled={isSubmitting || !title.trim() || !description.trim()} className="w-full py-3 bg-[var(--theme-comic-accent)]/20 hover:bg-[var(--theme-comic-accent)]/30 border border-[var(--theme-comic-accent)]/50 rounded-xl text-sm font-semibold transition-all disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]">
             {isSubmitting ? 'Submitting...' : isFeature ? 'Submit Request' : 'Submit Report'}
           </button>
         </div>
