@@ -16,7 +16,6 @@ import { undoApi as defaultUndoApi } from '../../services/api-undo'
 import { issueDependenciesApi } from '../../services/api-dependencies'
 import type { ThreadIssueDependenciesResponse } from '../../services/api-dependencies'
 import { getApiErrorDetail } from '../../utils/apiError'
-import { getDependencyTooltip } from '../../utils/dependencyHelpers'
 import { validateIssueRangeForStaging } from '../../utils/issueParser'
 import { isWindowDefined, isFunction } from '../../utils/runtimeChecks'
 import Tooltip from '../../components/Tooltip'
@@ -30,7 +29,7 @@ import { useIssueStructurePreview } from './useIssueStructurePreview'
 import type { StructuralEdit } from './useIssueStructurePreview'
 import type { IssueToggleListApi, IssueToggleListDependenciesApi, IssueToggleListHandle } from './IssueToggleList.api'
 export type { IssueToggleListApi, IssueToggleListDependenciesApi, IssueToggleListHandle } from './IssueToggleList.api'
-import { IssueStatusIndicators } from './IssueStatusIndicators'
+import IssueStatusIndicators from './IssueStatusIndicators'
 import CompactIssueCardTrigger from '../../components/CompactIssueCardTrigger'
 import { useIssueCards, indexIssueCards } from '../../hooks/useIssueCards'
 import type { IssueReadRateResponse } from '../../services/issueCardsApi'
@@ -983,7 +982,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                 data-issue-number={issue.issue_number}
                 className="surface-panel flex flex-wrap items-center gap-2 px-2 min-h-[44px]"
               >
-                  <IssueStatusIndicators issue={issue} dependencies={dependencies[issue.id]} />
+                  <IssueStatusIndicators issue={issue} dependencies={dependencies} />
                 <CompactIssueCardTrigger
                   issueId={issue.id}
                   card={cardsByIssue.get(issue.id)}
