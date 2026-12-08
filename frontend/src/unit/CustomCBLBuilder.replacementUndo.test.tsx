@@ -128,10 +128,13 @@ describe('CustomCBLBuilder replacement undo', () => {
     expect(await screen.findByRole('button', { name: 'Undo last save' })).toBeInTheDocument()
 
     mocks.replacementUndoSnapshot.mockResolvedValue(null)
-    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Renamed list' } })
+    fireEvent.click(screen.getByLabelText(/Strict/))
     fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
 
     await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(1))
+    // debug
+    console.log('qdata=', JSON.stringify(client.getQueryData(queryKeys.customCBLs.replacementUndo(9))))
+    console.log('all=', JSON.stringify(client.getQueryCache().getAll().filter(q=>String(q.queryKey).includes('replacementUndo')).map(q=>({k:q.queryKey,d:q.state.data,st:q.state.status,fu:q.state.fetchStatus,ua:q.state.dataUpdatedAt}))))
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Undo last save' })).not.toBeInTheDocument())
     expect(client.getQueryData(queryKeys.customCBLs.replacementUndo(9))).toBeNull()
   })
