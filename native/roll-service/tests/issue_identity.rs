@@ -3488,8 +3488,7 @@ async fn series_mapping_v2_commit_rejects_unsafe_and_foreign_requests_without_wr
     );
     assert!(other_preview["preview_token"].is_null(), "{other_preview}");
 
-    // A newly added unapproved roster issue between preview and commit must not
-    // invalidate the approved rows; the changed issue stays untouched.
+    // A newly added unapproved roster issue must not invalidate approved rows.
     let conn = state.pool.get().await.unwrap();
     conn.execute(
         "INSERT INTO issues (id, thread_id, issue_number, position, status, created_at)
