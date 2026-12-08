@@ -790,4 +790,113 @@ test.describe('CBL replacement review', () => {
     const restored = await getReadingList(page, listId)
     expect(restored.entries.map((entry) => entry.issue_id)).toEqual([firstIssueId, secondIssueId])
   })
+
+  test('replacement commit retry is idempotent and stale source is rejected', async ({
+    authenticatedPage,
+  }) => {
+    const page = authenticatedPage
+    const suffix = Date.now()
+    const keepTitle = `Retry Keep ${suffix}`
+    const removeTitle = `Retry Remove ${suffix}`
+    const keep = await createThread(page, { title: keepTitle, issues_remaining: 1, total_issues: 1 })
+    const remove = await createThread(page, { title: removeTitle, issues_remaining: 1, total_issues: 1 })
+    const keepIssueId = await getFirstIssueId(page, keep.id)
+    const removeIssueId = await getFirstIssueId(page, remove.id)
+
+    await createReadingPlan(page, `Retry Plan ${suffix}`)
+    const listId = await createReadingList(
+      page,
+      `Retry List ${suffix}`,
+      'retry and stale source',
+      [keepIssueId, removeIssueId],
+      'strict',
+    )
+
+    await page.route('**/api/v2/cblSources*', (route) =>
+      route.fulfill({
+        json: catalogPage([
+          {
+            id: 9501,
+            name: 'Retry Source',
+            source_path: `retry-${suffix}.cbl`,
+            source_repository: 'shared/cbls',
+            declared_issue_count: 1,
+            content_hash: 'retry-hash',
+            revision_sha: 'retry-revision',
+          },
+        ]),
+      }),
+    )
+    await page.route('**/api/v1/issue-identity/cbl/9501/adoption-preview', (route) =>
+      route.fulfill({
+        json: previewBody(9501, [
+          {
+            cbl_position: 0,
+            cbl_entry_id: 1,
+            series_name: keepTitle,
+            issue_number: '1',
+            series_group_id: `retry-keep-${suffix}`,
+            adoption_class: 'existing',
+            adoption_decision: 'included_existing',
+            adopted: true,
+            resolved_issue_id: keepIssueId,
+            resolution_status: 'resolved_exact',
+          },
+        ]),
+      }),
+    )
+
+    let commitPayload: Record<string, unknown> | null = null
+    await page.route(`**/api/v2/reading-lists/${listId}/replacements`, async (route) => {
+      const req = route.request()
+      if (req.method() === 'POST') {
+        // SAFETY: capture the real browser commit payload for replay/idempotency checks
+        commitPayload = req.postDataJSON() as Record<string, unknown>
+      }
+      await route.continue()
+    })
+
+    const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
+    await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
+    await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
+    await builder.getByRole('button', { name: 'Replace using CBL' }).click()
+    await page.getByLabel('Search global CBL sources').fill('Retry')
+    await page.getByRole('button', { name: 'Find CBLs' }).click()
+    await page.getByRole('button', { name: /Retry Source/ }).click()
+    await dropSavedEntryAndConfirm(page, removeIssueId)
+    await page.getByTestId('confirm-replace').click()
+    await expect(builder.getByRole('status')).toContainText('Replaced this Reading List')
+
+    expect(commitPayload).not.toBeNull()
+    const headers = await authHeaders(page)
+    const replay = await page.request.post(`/api/v2/reading-lists/${listId}/replacements`, {
+      headers,
+      data: commitPayload,
+    })
+    expect(replay.ok(), await replay.text()).toBeTruthy()
+    const replayBody = await replay.json() as { list: { entries: Array<{ issue_id: number }> }; snapshot_id: number }
+    expect(replayBody.list.entries.map((entry) => entry.issue_id)).toEqual([keepIssueId])
+    expect(replayBody.snapshot_id).toBeGreaterThan(0)
+    expect((await getReadingList(page, listId)).entries.map((entry) => entry.issue_id)).toEqual([keepIssueId])
+
+    // Stale source: same target/list version context but source fingerprint no longer matches.
+    const staleSource = await page.request.post(`/api/v2/reading-lists/${listId}/replacements:preview`, {
+      headers,
+      data: {
+        source_list_id: 9501,
+        series_decisions: {},
+        entry_decisions: {},
+      },
+    })
+    // Preview may succeed (source is mocked at adoption layer) or fail; the commit stale-source guard is authoritative.
+    // Force a stale-source commit by tampering the captured content hash.
+    const staleCommit = await page.request.post(`/api/v2/reading-lists/${listId}/replacements`, {
+      headers,
+      data: { ...(commitPayload as Record<string, unknown>), content_hash: 'stale-hash-mismatch', idempotency_key: `stale-source-${suffix}` },
+    })
+    expect([409, 404]).toContain(staleCommit.status())
+    const staleBody = await staleCommit.text()
+    expect(staleBody.toLowerCase()).toMatch(/stale|source|mismatch|not found|changed/)
+    expect((await getReadingList(page, listId)).entries.map((entry) => entry.issue_id)).toEqual([keepIssueId])
+  })
 })
