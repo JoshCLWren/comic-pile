@@ -131,6 +131,7 @@ describe('orphaned Reading Plan recovery', () => {
   })
 
   it('does not invent a repair for linked, ambiguous, or unavailable plans', async () => {
+    const user = userEvent.setup()
     previewApi.mockResolvedValueOnce({ ...preview, status: 'linked', linked_list_id: 1000109 })
     renderRecovery()
     await waitFor(() => expect(previewApi).toHaveBeenCalled())
@@ -144,6 +145,7 @@ describe('orphaned Reading Plan recovery', () => {
     renderRecovery()
     expect(await screen.findByRole('alert')).toHaveTextContent('multiple authoritative sources')
     expect(screen.getByRole('heading', { name: 'Choose the authoritative Reading List' })).toBeInTheDocument()
+    await user.selectOptions(screen.getByLabelText('Reading List to relink'), '1000109')
     expect(screen.getByRole('button', { name: 'Relink to QA Destructive B - Tab2' })).toBeDisabled()
     expect(relinkApi).not.toHaveBeenCalled()
     cleanup()
