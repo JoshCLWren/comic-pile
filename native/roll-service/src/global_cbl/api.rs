@@ -8,6 +8,7 @@ use crate::{
     global_cbl::{
         adoption,
         domain::{self, AuthoredEntryWrite, DefinitionDetailRecord, DefinitionSummaryRecord},
+        edit,
     },
     reading_list::ReadingList,
     ApiError, AppState,
@@ -375,7 +376,7 @@ pub async fn edit_global_cbl_definition(
             })
             .collect()
     });
-    let outcome = domain::edit_definition(
+    let outcome = edit::edit_definition(
         &state,
         user,
         definition_id,

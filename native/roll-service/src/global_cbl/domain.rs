@@ -407,13 +407,3 @@ pub(crate) async fn load_snapshot(
         revision,
     )))
 }
-
-async fn lock_reader(tx: &Transaction<'_>, user_id: i32) -> Result<(), ApiError> {
-    tx.execute(
-        "SELECT pg_advisory_xact_lock($1,$2)",
-        &[&QUEUE_LOCK_NAMESPACE, &user_id],
-    )
-    .await
-    .map_err(db::query_error)?;
-    Ok(())
-}

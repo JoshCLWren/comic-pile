@@ -13,7 +13,7 @@ use crate::{
         },
         participation,
     },
-    reading_list::{validate_mode, validate_name, QUEUE_LOCK_NAMESPACE},
+    reading_list::{validate_mode, validate_name},
     ApiError, AppState,
 };
 use serde_json::json;
@@ -228,7 +228,7 @@ pub(crate) async fn edit_definition(
         let adoption_id: i32 = adopter.get(0);
         let adopter_user_id: i32 = adopter.get(1);
         let list_id: i32 = adopter.get(2);
-        lock_reader(&tx, adopter_user_id).await?;
+        participation::lock_reader(&tx, adopter_user_id).await?;
         let still_adopted = tx
             .query_opt(
                 "SELECT id FROM global_cbl_definition_adoptions \

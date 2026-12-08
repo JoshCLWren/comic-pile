@@ -1,9 +1,10 @@
 //! OpenAPI documentation for the global CBL definition operations (#6288).
 
 use crate::global_cbl::api::{
-    GlobalCblAdoption, GlobalCblDefinitionDetail, GlobalCblDefinitionEdit, GlobalCblDefinitionList,
-    GlobalCblDefinitionListQuery, GlobalCblDefinitionSummary, GlobalCblDefinitionWrite,
-    GlobalCblEntryWrite, GlobalCblUnresolvedReference,
+    GlobalCblAdoption, GlobalCblDefinitionDetail, GlobalCblDefinitionEdit,
+    GlobalCblDefinitionEntry, GlobalCblDefinitionList, GlobalCblDefinitionListQuery,
+    GlobalCblDefinitionSummary, GlobalCblDefinitionWrite, GlobalCblEntryWrite,
+    GlobalCblUnresolvedReference,
 };
 
 /// Canonical v2 domain contract for global CBL definition operations.
