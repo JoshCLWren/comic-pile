@@ -29,35 +29,10 @@ use std::sync::Arc;
 use utoipa::ToSchema;
 
 #[cfg(test)]
-const QUEUE_MAPPING_USER_ID: i32 = 9001;
+#[path = "catalog_series_mapping_preview_test_keys.rs"]
+mod test_keys;
 #[cfg(test)]
-const QUEUE_MAPPING_VOLUME_ID: &str = "5610777";
-#[cfg(test)]
-const QUEUE_MAPPING_API_KEY: &str = "TESTKEY123";
-
-#[cfg(test)]
-struct ComicVineKeyEnv {
-    previous: Option<String>,
-}
-
-#[cfg(test)]
-impl ComicVineKeyEnv {
-    fn install() -> Self {
-        let previous = std::env::var("COMICVINE_API_KEY").ok();
-        std::env::set_var("COMICVINE_API_KEY", QUEUE_MAPPING_API_KEY);
-        Self { previous }
-    }
-}
-
-#[cfg(test)]
-impl Drop for ComicVineKeyEnv {
-    fn drop(&mut self) {
-        match &self.previous {
-            Some(value) => std::env::set_var("COMICVINE_API_KEY", value),
-            None => std::env::remove_var("COMICVINE_API_KEY"),
-        }
-    }
-}
+use test_keys::*;
 
 /// Small response error used instead of returning a large Axum `Response` from
 /// helpers (see `clippy::result_large_err`).
