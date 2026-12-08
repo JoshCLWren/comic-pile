@@ -261,6 +261,68 @@ async fn fresh_database_gets_all_migrations_and_alembic_stamp() {
 }
 
 #[tokio::test]
+async fn global_cbl_migration_fixture_runs_after_refinery_migrations() {
+    let db = Scratch::create().await;
+    let mut client = db.client().await;
+    run(&mut client).await.unwrap();
+    client
+        .batch_execute(include_str!(
+            "../../roll-service/tests/fixtures/global_cbl/equivalent_user2_first.sql"
+        ))
+        .await
+        .unwrap();
+    client
+        .batch_execute(include_str!(
+            "../migrations/V12__global_cbl_definitions.sql"
+        ))
+        .await
+        .unwrap();
+
+    let authority = client
+        .query_one(
+            "SELECT authority_user_id, authority_custom_cbl_list_id \
+             FROM public.global_cbl_definitions WHERE authority_custom_cbl_list_id=629001",
+            &[],
+        )
+        .await
+        .unwrap();
+    let authority_user: i32 = authority.get(0);
+    let authority_list: i32 = authority.get(1);
+    assert_eq!((authority_user, authority_list), (1, 629001));
+
+    let source_variants: i64 = client
+        .query_one(
+            "SELECT count(*) FROM public.global_cbl_definitions \
+             WHERE definition_key LIKE 'source_list:628981:%'",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        source_variants, 2,
+        "migration runner preserves source customization"
+    );
+
+    let unresolved: i64 = client
+        .query_one(
+            "SELECT count(*) FROM public.global_cbl_definition_unresolved_references \
+             WHERE series_name='Unmapped Series' AND issue_number='Unmapped'",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        unresolved, 1,
+        "runner fixture retains unresolved comic evidence"
+    );
+
+    drop(client);
+    db.drop_database().await;
+}
+
+#[tokio::test]
 async fn alembic_database_at_head_is_adopted_without_rerunning() {
     let db = Scratch::create().await;
     let mut client = db.client().await;
