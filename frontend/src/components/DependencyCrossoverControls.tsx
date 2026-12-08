@@ -211,7 +211,7 @@ export default function DependencyCrossoverControls({
         <div className="mt-3 space-y-3">
           {mode === 'existing' ? (
             <>
-              <label className="block text-xs text-[var(--theme-text-muted)]">
+              <label className="block text-xs font-medium text-[var(--theme-text-primary)]">
                 Search crossovers
                 <input
                   className="mt-1 w-full rounded border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-2 py-1 text-sm text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
@@ -220,7 +220,7 @@ export default function DependencyCrossoverControls({
                   disabled={controlsDisabled}
                 />
               </label>
-              <label className="block text-xs text-[var(--theme-text-muted)]">
+              <label className="block text-xs font-medium text-[var(--theme-text-primary)]">
                 Existing crossover
                 <select
                   className="mt-1 w-full rounded border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-2 py-1 text-sm text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
@@ -238,7 +238,7 @@ export default function DependencyCrossoverControls({
               </label>
             </>
           ) : (
-            <label className="block text-xs text-[var(--theme-text-muted)]">
+            <label className="block text-xs font-medium text-[var(--theme-text-primary)]">
               Crossover name
               <input
                 className="mt-1 w-full rounded border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-2 py-1 text-sm text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"

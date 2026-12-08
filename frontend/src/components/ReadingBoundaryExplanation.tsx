@@ -8,7 +8,7 @@ import type { IssueCard } from '../services/issueCardsApi'
 
 function EditorLink({ editor }: { editor?: BoundaryEditorTarget | null }) {
   const href = editor ? readingBoundaryEditorHref(editor) : null
-  return href && editor ? <Link to={href} className="text-[var(--theme-continuity-accent)] underline">Edit {editor.label}</Link> : null
+  return href && editor ? <Link to={href} className="text-[var(--theme-continuity-accent)] underline hover:text-[var(--theme-text-primary)]">Edit {editor.label}</Link> : null
 }
 
 /** Existing exact issue deep link remains available independently of actions. */
@@ -16,7 +16,7 @@ function IssueLabel({ issue }: { issue: BoundaryIssue }) {
   return <Link
     to={threadIssueRoutePath(issue.thread_id, issue.issue_id)}
     aria-label={`Open ${issue.thread_title} issue #${issue.issue_number}`}
-    className="text-[var(--theme-continuity-accent)] underline"
+    className="text-[var(--theme-continuity-accent)] underline hover:text-[var(--theme-text-primary)]"
   >{issue.label}{issue.volume_label && !issue.label.includes(issue.volume_label) ? ` · ${issue.volume_label}` : ''}</Link>
 }
 

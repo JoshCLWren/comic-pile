@@ -25,7 +25,7 @@ export function AuthoredOrderExplanation({ entries, listId, threadId }: Props) {
     <section
       aria-labelledby="authored-order-heading"
       data-testid="authored-order-conflict"
-      className="rounded-xl border border-[var(--theme-warning)]/40 bg-[var(--theme-warning)]/10 p-3"
+      className="rounded-xl border border-[var(--theme-warning)]/50 bg-[var(--theme-warning)]/10 p-3"
     >
       <h3 id="authored-order-heading" className="text-sm font-bold text-[var(--theme-warning)]">
         Order differs from publication numbering
@@ -50,7 +50,7 @@ export function AuthoredOrderExplanation({ entries, listId, threadId }: Props) {
         <Link
           to={editorHref}
           data-testid="recovery-review-reading-order"
-          className="mt-2 inline-block min-h-11 text-sm font-bold text-[var(--theme-continuity-accent)] underline"
+          className="mt-2 inline-flex min-h-11 items-center text-sm font-bold text-[var(--theme-continuity-accent)] underline hover:text-[var(--theme-text-primary)]"
         >
           Review reading order
         </Link>

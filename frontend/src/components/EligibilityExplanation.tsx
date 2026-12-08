@@ -19,7 +19,7 @@ export function EligibilityExplanation({ isBlocked, reasons = [], dependencies =
   const remainingReasons = reasons.filter((reason) => !labels.has(reason))
   return (
     <div className="min-w-0 text-sm text-[var(--theme-text-muted)]" data-testid="eligibility-explanation">
-      <p className="font-semibold">{isBlocked ? 'Waiting' : emptyLabel}</p>
+      <p className="font-semibold text-[var(--theme-text-primary)]">{isBlocked ? 'Waiting' : emptyLabel}</p>
       {(dependencies.length > 0 || remainingReasons.length > 0) && (
         <ul className="mt-1 space-y-1" aria-label="Reading requirements">
           {dependencies.map((dependency, index) => (
