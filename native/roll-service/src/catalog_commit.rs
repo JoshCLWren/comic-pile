@@ -3,8 +3,8 @@
 //! Preview token verification and plan/state-digest revalidation must remain
 //! compatible with the Python preview implementation until #4842 migrates preview.
 
-mod approved_row_guard;
 pub(crate) mod approval_validation;
+mod approved_row_guard;
 mod issue_label;
 mod volume_identity;
 
