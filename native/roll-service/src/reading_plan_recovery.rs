@@ -30,6 +30,8 @@ pub struct RecoveryCandidate {
     pub added_steps: Vec<RecoveryStep>,
     pub removed_steps: Vec<RecoveryStep>,
     pub order_changed: bool,
+    /// True when this owner-owned candidate is the authoritative linked list.
+    pub is_linked: bool,
 }
 /// A Reading List linked as authoritative to this Plan, owner-scoped.
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
@@ -118,7 +120,7 @@ pub async fn preview(
         .ok_or_else(|| ApiError::NotFound("Reading Plan not found".to_string()))?;
     let source_rows = conn
         .query(
-            "SELECT l.id, l.name, l.updated_at::text FROM reading_plan_sources s
+            "SELECT DISTINCT l.id, l.name, l.updated_at::text FROM reading_plan_sources s
          JOIN custom_cbl_lists l ON l.id=s.custom_cbl_list_id AND l.user_id=$2
          WHERE s.plan_id=$1",
             &[&plan_id, &user.id()],
@@ -133,7 +135,7 @@ pub async fn preview(
             list_updated_at: row.get(2),
         })
         .collect();
-    let linked_ids: Vec<i32> = linked_lists.iter().map(|list| list.list_id).collect();
+    let linked_ids: BTreeSet<i32> = linked_lists.iter().map(|list| list.list_id).collect();
 
     let saved = conn.query(
         "SELECT r.issue_id, COALESCE(NULLIF(r.label,''), t.title || ' #' || i.issue_number, 'Issue #' || r.issue_id::text)
@@ -189,8 +191,8 @@ pub async fn preview(
             added_steps,
             removed_steps,
             order_changed,
+            is_linked: linked_ids.contains(&row.get(0)),
         });
-    }
     Ok(Json(PlanRecoveryPreview {
         plan_id,
         plan_name: plan.get(0),
