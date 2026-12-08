@@ -470,14 +470,6 @@ pub fn preview_series_mappings_v2_documentation() {}
 mod tests {
     use super::*;
 
-    /// Half-issue (fractional issue-number) acceptance coverage for the Queue
-    /// bootstrap preview and the durable commit.
-    ///
-    /// `1/2` must share one identity with provider `½`, stay distinct from `1`,
-    /// `2` and `Annual 1`, and never be auto-confirmed when the roster is
-    /// missing it or offers two plausible candidates. The regular integer
-    /// issues must keep committing through all of it.
-
     fn valid_request() -> SeriesMappingPreviewRequest {
         SeriesMappingPreviewRequest {
             origin_issue_id: 42,
