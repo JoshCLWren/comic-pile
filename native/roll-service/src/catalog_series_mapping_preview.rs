@@ -10,16 +10,14 @@
 //! intelligible with the retained commit handler and carries the idempotency
 //! evidence without writing any state itself.
 
-use crate::{auth::AuthenticatedUser, catalog_commit, db, ApiError, AppState};
+use crate::catalog_commit;
+use crate::ApiError;
 use axum::{
-    body::Bytes,
-    extract::State,
     http::StatusCode,
     response::{IntoResponse, Response},
     Json,
 };
 use serde_json::Value;
-use std::sync::Arc;
 
 mod handler;
 mod request;
