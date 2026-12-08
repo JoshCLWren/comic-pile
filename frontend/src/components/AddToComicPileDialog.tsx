@@ -96,7 +96,7 @@ export default function AddToComicPileDialog({
     } finally {
       setIsSubmitting(false)
     }
-  }, [title, comicvineIssueId, comicvineVolumeId, issueNumber, selectedOrderId, anchorBeforeThreadId, anchorAfterThreadId, onAdded, onClose, seriesName, showToast])
+  }, [title, comicvineIssueId, comicvineVolumeId, issueNumber, selectedOrderId, anchorBeforeThreadId, anchorAfterThreadId, onAdded, onClose, showToast])
 
   return (
     <Modal
