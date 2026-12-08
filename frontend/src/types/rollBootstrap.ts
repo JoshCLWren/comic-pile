@@ -1,13 +1,11 @@
 import type {
-  ReadingBandwidth,
-  ReadingIntent,
   RollLastReadPayload,
   SessionMode,
   SessionThread,
 } from './index'
 import type { Tag } from '../services/api-tags'
 
-export type { ReadingBandwidth, ReadingIntent, SessionMode, SessionModeCorrectionGuidance } from './index'
+export type { SessionMode, SessionModeCorrectionGuidance } from './index'
 
 /**
  * Why the Roll pool has no in-play faces. One minimal reason derived from the
@@ -95,39 +93,6 @@ export interface RollPrerequisiteSwitchResponse {
   target_issue_id: number
   target_issue_number: string
   changed: boolean
-}
-
-/**
- * Canonical session reading-mode snapshot returned by Roll bootstrap.
- * Raw confidence is metadata for other surfaces and must not render in compact controls.
- */
-export interface SessionModeState {
-  bandwidth: ReadingBandwidth | string | null
-  intent: ReadingIntent | string | null
-  source?: string | null
-  confidence?: number | null
-  version?: string | number | null
-}
-
-/** Human-readable label for a bandwidth or intent value; falls back to the raw value. */
-export function readingModeLabel(value: string | null | undefined): string {
-  if (!value) return ''
-  const normalized = value.trim().toLowerCase()
-  if (normalized === 'balanced') return 'Balanced'
-  if (normalized === 'light') return 'Light'
-  if (normalized === 'deep') return 'Deep'
-  if (normalized === 'momentum') return 'Momentum'
-  if (normalized === 'familiar') return 'Familiar'
-  if (normalized === 'explore') return 'Explore'
-  if (normalized === 'random') return 'Random'
-  return value.trim()
-}
-
-/** Compact `Bandwidth · Intent` summary for header-scale mode controls. */
-export function formatSessionMode(mode: SessionModeState | null | undefined): string {
-  if (!mode) return ''
-  const parts = [readingModeLabel(mode.bandwidth), readingModeLabel(mode.intent)].filter(Boolean)
-  return parts.join(' · ')
 }
 
 /** Bounded bootstrap payload for the Roll initial render. */

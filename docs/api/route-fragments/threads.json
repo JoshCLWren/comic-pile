@@ -36,7 +36,8 @@
         "transaction_control_statements": 0,
         "total_statements": 1,
         "basis": "default legacy path: one page statement including auth, total, lists and rows; option_e preview adds auth 1 + one-statement Option E snapshot 1 (+2 tx control) when activated; set-based, independent of library size, no per-row N+1"
-      }
+      },
+      "comment": "#5971: the collection read also accepts `collection=active|completed|excluded|stale` (default active), `order_by` as the alias of `sort`, and `days` for the stale horizon (1-3650, default 30). Completed and excluded reuse the bounded cursor page contract; stale uses a stale-specific keyset cursor bound to search/sort/days and the canonical Option E eligible projection, never the stored block flag. `collection=excluded` is not a plain status filter: it enumerates through the authoritative queue-exclusion resource helper and includes bulk exclusion provenance when present."
     },
     {
       "bucket": "operations",
@@ -204,72 +205,9 @@
     {
       "bucket": "v1_operations",
       "method": "GET",
-      "path": "/api/v1/threads/excluded/threads",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/v1/threads/excluded/threads$",
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 4832
-    },
-    {
-      "bucket": "v1_operations",
-      "method": "GET",
-      "path": "/api/v1/threads/stale",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/v1/threads/stale$",
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 4832
-    },
-    {
-      "bucket": "v1_operations",
-      "method": "GET",
-      "path": "/api/v1/threads/{thread_id}",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/v1/threads/[0-9]+$",
-      "exclude_from_inventory": true
-    },
-    {
-      "bucket": "v1_operations",
-      "method": "GET",
-      "path": "/api/v1/threads/{thread_id}/connected",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/v1/threads/[^/]+/connected$",
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 4832,
-      "exclude_from_inventory": true
-    },
-    {
-      "bucket": "v1_operations",
-      "method": "GET",
       "path": "/api/v1/threads/{thread_id}/dependency-order-check",
       "dest": "/api/native_api.rs",
       "src": "^/api/v1/threads/[^/]+/dependency\\-order\\-check$",
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 4832,
-      "exclude_from_inventory": true
-    },
-    {
-      "bucket": "v1_operations",
-      "method": "POST",
-      "path": "/api/v1/threads/{thread_id}/set-pending",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/v1/threads/[^/]+/set\\-pending$",
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 4832
-    },
-    {
-      "bucket": "v1_operations",
-      "method": "POST",
-      "path": "/api/v1/threads:getBlockingInfo",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/v1/threads:getBlockingInfo$",
-      "consumers": [
-        "frontend/src/services/api-dependencies.ts"
-      ],
       "runtime": "native-rust",
       "status": "target",
       "owning_issue": 4832,
@@ -317,17 +255,6 @@
       "runtime": "native-rust",
       "status": "retired-404-tombstone",
       "owning_issue": 5958,
-      "exclude_from_inventory": true
-    },
-    {
-      "bucket": "v1_operations",
-      "method": "POST",
-      "path": "/api/v1/threads/{thread_id}:getBlockingInfo",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/v1/threads/[^/]+:getBlockingInfo$",
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 5709,
       "exclude_from_inventory": true
     },
     {

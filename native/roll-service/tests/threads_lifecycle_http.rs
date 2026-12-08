@@ -28,39 +28,6 @@ fn unique_suffix() -> u128 {
         .as_nanos()
 }
 
-/// Queue advisory-lock namespace mirrored from `queue::QUEUE_LOCK_NAMESPACE`.
-const QUEUE_LOCK_NAMESPACE: i32 = 699001;
-type Conn = deadpool_postgres::Object;
-
-/// Number of sessions currently waiting on this reader's queue advisory lock.
-async fn queue_lock_waiters(conn: &Conn, user_id: i32) -> i64 {
-    conn.query_one(
-        "SELECT count(*) FROM pg_locks
-         WHERE locktype = 'advisory' AND NOT granted
-           AND classid::int = $1 AND objid::int = $2",
-        &[&QUEUE_LOCK_NAMESPACE, &user_id],
-    )
-    .await
-    .unwrap()
-    .get(0)
-}
-
-/// Block until at least `expected` sessions wait on the queue lock. This spins
-/// on `yield_now` rather than sleeping: PostgreSQL records a lock wait the
-/// moment the request issues its lock statement, so the condition is
-/// guaranteed to become true and no elapsed-time window is involved. The bound
-/// only fails a hung run. Matches the sibling lock-order tests in
-/// `thread_issues_v1_http.rs`.
-async fn wait_for_queue_lock_waiters(conn: &Conn, user_id: i32, expected: i64) {
-    for _ in 0..1_000_000 {
-        if queue_lock_waiters(conn, user_id).await >= expected {
-            return;
-        }
-        tokio::task::yield_now().await;
-    }
-    panic!("expected {expected} queue-lock waiters");
-}
-
 struct Ctx {
     state: Arc<AppState>,
     token: String,
@@ -347,12 +314,9 @@ async fn every_lifecycle_route_requires_auth() {
         // auth extractor (401), never the inner router's JSON 404 fallback.
         ("POST", "/api/v2/threads"),
         ("POST", "/api/v2/threads:checkDuplicates"),
-        ("GET", "/api/v1/threads/excluded/threads"),
         ("POST", "/api/v2/reading-order-groups:resolveMemberships"),
-        ("GET", "/api/v1/threads/stale"),
         ("PATCH", "/api/v2/threads/1"),
         ("DELETE", "/api/v2/threads/1"),
-        ("POST", "/api/v1/threads/1/set-pending"),
         ("GET", "/api/v2/threads/1/creatorCredits"),
     ];
     for (method, path) in routes {
@@ -1404,502 +1368,44 @@ async fn retired_v1_lifecycle_writers_return_json_404_without_mutation() {
     assert_eq!(thread_row(&ctx, completed).await.unwrap(), completed_before);
 }
 
-// ---------------------------------------------------------------------------
-// set-pending
-// ---------------------------------------------------------------------------
-
+/// #5972: the obsolete v1 thread detail/completed/excluded/stale reads are
+/// retired. Their canonical replacements are `GET /api/v2/threads/{thread_id}`
+/// and `GET /api/v2/threads?collection=completed|excluded|stale`.
 #[tokio::test]
-async fn set_pending_selects_the_thread_and_records_the_manual_roll() {
-    let ctx = setup("lcpend").await;
-    let first = seed_thread(&ctx, ctx.user_id, "First", "active", 1, 0).await;
-    let issues = track(&ctx, first, &["unread", "unread"]).await;
-    let (status, body) = call(
-        &ctx,
-        "POST",
-        &format!("/api/v1/threads/{first}/set-pending"),
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    assert_eq!(
-        keys(&body),
-        vec![
-            "die_size",
-            "explanation",
-            "issue_id",
-            "issue_number",
-            "issues_remaining",
-            "next_issue_id",
-            "next_issue_number",
-            "offset",
-            "queue_position",
-            "reading_progress",
-            "result",
-            "snoozed_count",
-            "thread_id",
-            "title",
-            "total_issues"
-        ]
-    );
-    assert_eq!(body["thread_id"], first);
-    assert_eq!(body["issue_id"], issues[0]);
-    assert_eq!(body["issue_number"], "1");
-    assert_eq!(body["next_issue_id"], issues[0]);
-    assert_eq!(body["issues_remaining"], 2);
-    assert_eq!(body["queue_position"], 1);
-    assert_eq!(body["result"], 0);
-    assert_eq!(body["die_size"], 6);
-    assert_eq!(body["explanation"], Value::Null);
-
-    let pool = ctx.state.pool.get().await.unwrap();
-    let pending: Option<i32> = pool
-        .query_one(
-            "SELECT pending_thread_id FROM sessions WHERE user_id = $1",
-            &[&ctx.user_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(pending, Some(first));
-    let event = pool
-        .query_one(
-            "SELECT type, selection_method, selected_thread_id, issue_id, issue_number, die, result,
-                    user_id, session_id IS NOT NULL
-             FROM events WHERE type = 'roll'",
-            &[],
-        )
-        .await
-        .unwrap();
-    assert_eq!(event.get::<_, String>(0), "roll");
-    assert_eq!(event.get::<_, String>(1), "manual");
-    assert_eq!(event.get::<_, i32>(2), first);
-    assert_eq!(event.get::<_, Option<i32>>(3), Some(issues[0]));
-    assert_eq!(event.get::<_, Option<String>>(4).as_deref(), Some("1"));
-    assert_eq!(event.get::<_, i32>(5), 6);
-    assert_eq!(event.get::<_, i32>(6), 0);
-    assert_eq!(event.get::<_, i32>(7), ctx.user_id);
-    assert!(event.get::<_, bool>(8));
-}
-
-#[tokio::test]
-async fn set_pending_accepts_omitted_and_null_body() {
-    let ctx = setup("lcpendnull").await;
-    let omitted = seed_thread(&ctx, ctx.user_id, "Omitted", "active", 1, 2).await;
-    let (status, body) = call(
-        &ctx,
-        "POST",
-        &format!("/api/v1/threads/{omitted}/set-pending"),
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    assert_eq!(body["thread_id"], omitted);
-
-    let null_body = seed_thread(&ctx, ctx.user_id, "Null", "active", 2, 2).await;
-    let (status, body) = call(
-        &ctx,
-        "POST",
-        &format!("/api/v1/threads/{null_body}/set-pending"),
-        Some(Value::Null),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    assert_eq!(body["thread_id"], null_body);
-}
-
-#[tokio::test]
-async fn set_pending_ignores_the_legacy_session_snooze_list() {
-    let ctx = setup("lcsnooze").await;
-    let thread = seed_thread(&ctx, ctx.user_id, "Snoozed", "active", 1, 3).await;
-    let other = seed_thread(&ctx, ctx.user_id, "Other", "active", 2, 3).await;
-    // Create the session through the same route, then snooze both threads.
-    let (status, _) = call(
-        &ctx,
-        "POST",
-        &format!("/api/v1/threads/{other}/set-pending"),
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    ctx.state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .execute(
-            "UPDATE sessions SET snoozed_thread_ids = $2::text::json WHERE user_id = $1",
-            &[&ctx.user_id, &format!("[{thread},{other}]")],
-        )
-        .await
-        .unwrap();
-    let (status, body) = call(
-        &ctx,
-        "POST",
-        &format!("/api/v1/threads/{thread}/set-pending"),
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    // #6029: temporary snoozes are browser-owned. The server neither reads nor
-    // rewrites the legacy session list; the browser drops its cookie entry.
-    assert_eq!(body["snoozed_count"], 0);
-    assert_eq!(body["offset"], 0);
-    let pool = ctx.state.pool.get().await.unwrap();
-    let snoozed: String = pool
-        .query_one(
-            "SELECT snoozed_thread_ids::text FROM sessions WHERE user_id = $1",
-            &[&ctx.user_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(
-        serde_json::from_str::<Vec<i32>>(&snoozed).unwrap(),
-        vec![thread, other],
-        "the legacy session list is inert"
-    );
-    let unsnoozes: i64 = pool
-        .query_one(
-            "SELECT count(*) FROM events WHERE type = 'unsnooze' AND thread_id = $1",
-            &[&thread],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(unsnoozes, 0, "no legacy unsnooze boundary event");
-}
-
-#[tokio::test]
-async fn set_pending_rejections_match_python_details() {
-    let ctx = setup("lcpendrej").await;
-    let done = seed_thread(&ctx, ctx.user_id, "Done", "completed", 0, 0).await;
-    let (status, body) = call(
-        &ctx,
-        "POST",
-        &format!("/api/v1/threads/{done}/set-pending"),
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(body["detail"], format!("Thread {done} is not active"));
-
-    let empty = seed_thread(&ctx, ctx.user_id, "Empty", "active", 1, 0).await;
-    let (status, body) = call(
-        &ctx,
-        "POST",
-        &format!("/api/v1/threads/{empty}/set-pending"),
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(
-        body["detail"],
-        format!("Thread {empty} has no issues remaining")
-    );
-
-    // A blocked thread reports its first unread canonical blocker.
-    let source = seed_thread(&ctx, ctx.user_id, "Source Series", "active", 2, 0).await;
-    let source_issues = track(&ctx, source, &["unread"]).await;
-    let target = seed_thread(&ctx, ctx.user_id, "Target", "active", 3, 0).await;
-    let target_issues = track(&ctx, target, &["unread"]).await;
-    let pool = ctx.state.pool.get().await.unwrap();
-    // Canonical authority: an authored reader prerequisite is the blocker; the
-    // stored `is_blocked` flag is deliberately left false (#5525 A16/A17).
-    pool.execute(
-        "INSERT INTO dependencies
-            (source_issue_id, target_issue_id, origin, classification, provenance, created_at)
-         VALUES ($1, $2, 'reader', 'A', 'Reader-authored through Dependency Builder', NOW())",
-        &[&source_issues[0], &target_issues[0]],
-    )
-    .await
-    .unwrap();
-    drop(pool);
-    let (status, body) = call(
-        &ctx,
-        "POST",
-        &format!("/api/v1/threads/{target}/set-pending"),
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(
-        body["detail"],
-        format!("Thread {target} is blocked by a dependency: Blocked by Source Series: #1")
-    );
-
-    // A stale plan selection conflicts instead of picking the successor.
-    let (status, body) = call(
-        &ctx,
-        "POST",
-        &format!("/api/v1/threads/{source}/set-pending"),
-        Some(json!({"expected_issue_id": source_issues[0] + 1000})),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CONFLICT, "{body:?}");
-    assert_eq!(
-        body["detail"],
-        "This issue is no longer next and available. Refresh the reading plan and try again."
-    );
-    let (status, body) = call(
-        &ctx,
-        "POST",
-        &format!("/api/v1/threads/{source}/set-pending"),
-        Some(json!({"expected_issue_id": 0})),
-    )
-    .await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert_eq!(body["errors"][0]["field"], "body.expected_issue_id");
-    let (status, _) = call(
-        &ctx,
-        "POST",
-        &format!("/api/v1/threads/{source}/set-pending"),
-        Some(json!({"expected_issue_id": source_issues[0]})),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-
-    let pool = ctx.state.pool.get().await.unwrap();
-    let rolls: i64 = pool
-        .query_one("SELECT count(*) FROM events WHERE type = 'roll'", &[])
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(rolls, 1, "rejected selections record no roll event");
-}
-
-#[tokio::test]
-async fn set_pending_rejects_stale_expected_issue_without_creating_checkpoint() {
-    let ctx = setup("lcpendckpt").await;
-    let thread = seed_thread(&ctx, ctx.user_id, "Series", "active", 1, 0).await;
-    let issues = track(&ctx, thread, &["unread", "unread"]).await;
-    let (status, body) = call(
-        &ctx,
-        "POST",
-        &format!("/api/v1/threads/{thread}/set-pending"),
-        Some(json!({"expected_issue_id": issues[0] + 1000})),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CONFLICT, "{body:?}");
-    assert_eq!(
-        body["detail"],
-        "This issue is no longer next and available. Refresh the reading plan and try again."
-    );
-    let pool = ctx.state.pool.get().await.unwrap();
-    let snapshots: i64 = pool
-        .query_one(
-            "SELECT count(*) FROM snapshots s
-             JOIN sessions sess ON sess.id = s.session_id
-             WHERE sess.user_id = $1",
-            &[&ctx.user_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(
-        snapshots, 0,
-        "rejected set-pending must not create a session-start checkpoint"
-    );
-    let sessions: i64 = pool
-        .query_one(
-            "SELECT count(*) FROM sessions WHERE user_id = $1",
-            &[&ctx.user_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(
-        sessions, 0,
-        "rejected set-pending must not create a session"
-    );
-}
-
-#[tokio::test]
-async fn set_pending_is_owner_scoped() {
-    let ctx = setup("lcpendiso").await;
-    let (_, _, other_id) = second_user(&ctx).await;
-    let theirs = seed_thread(&ctx, other_id, "Theirs", "active", 1, 2).await;
-    let (status, body) = call(
-        &ctx,
-        "POST",
-        &format!("/api/v1/threads/{theirs}/set-pending"),
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::NOT_FOUND, "{body:?}");
-    let pending: i64 = ctx
-        .state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query_one(
-            "SELECT count(*) FROM sessions WHERE pending_thread_id = $1",
-            &[&theirs],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(pending, 0);
-}
-
-/// The changed set-pending writer must take the per-reader queue advisory lock
-/// before its validation transaction locks the thread row. Hold both locks in a
-/// sibling writer's canonical order, then prove set-pending and exclude both
-/// queue on the advisory lock rather than set-pending grabbing the row first.
-#[tokio::test]
-async fn set_pending_and_exclude_do_not_deadlock() {
-    let ctx = setup_with_pool("lcpendexdead", "8").await;
-    let mut holder = ctx.state.pool.get().await.unwrap();
-    let conn = ctx.state.pool.get().await.unwrap();
-    let id = seed_thread(&ctx, ctx.user_id, "Contended", "active", 1, 0).await;
-    track(&ctx, id, &["unread"]).await;
-
-    let hold = holder.transaction().await.unwrap();
-    hold.execute(
-        "SELECT pg_advisory_xact_lock($1, $2)",
-        &[&QUEUE_LOCK_NAMESPACE, &ctx.user_id],
-    )
-    .await
-    .unwrap();
-    hold.query_one(
-        "SELECT id FROM threads WHERE id = $1 AND user_id = $2 FOR UPDATE",
-        &[&id, &ctx.user_id],
-    )
-    .await
-    .unwrap();
-
-    let set_pending = {
-        let state = ctx.state.clone();
-        let token = ctx.token.clone();
-        let csrf = ctx.csrf.clone();
-        tokio::spawn(async move {
-            send(
-                &state,
-                authed(
-                    "POST",
-                    &format!("/api/v1/threads/{id}/set-pending"),
-                    &token,
-                    &csrf,
-                    None,
-                ),
-            )
-            .await
-        })
-    };
-    wait_for_queue_lock_waiters(&conn, ctx.user_id, 1).await;
-    let exclude = {
-        let state = ctx.state.clone();
-        let token = ctx.token.clone();
-        let csrf = ctx.csrf.clone();
-        tokio::spawn(async move {
-            send(
-                &state,
-                authed(
-                    "POST",
-                    "/api/v2/queue-exclusions",
-                    &token,
-                    &csrf,
-                    Some(json!({ "thread_ids": [id] })),
-                ),
-            )
-            .await
-        })
-    };
-    wait_for_queue_lock_waiters(&conn, ctx.user_id, 2).await;
-    hold.commit().await.unwrap();
-
-    let (pending, excluded) = tokio::join!(set_pending, exclude);
-    let (p_status, p_body) = pending.expect("set-pending task");
-    let (e_status, e_body) = excluded.expect("exclude task");
-    assert_ne!(
-        p_status,
-        StatusCode::INTERNAL_SERVER_ERROR,
-        "set-pending deadlocked or errored: {p_status} {p_body:?}"
-    );
-    assert!(
-        matches!(p_status, StatusCode::OK | StatusCode::BAD_REQUEST),
-        "set-pending: {p_status} {p_body:?}"
-    );
-    if p_status == StatusCode::BAD_REQUEST {
-        assert_eq!(p_body["detail"], format!("Thread {id} is not active"));
+async fn retired_v1_thread_reads_return_json_404() {
+    let ctx = setup("lcretiredreads").await;
+    let thread = seed_thread(&ctx, ctx.user_id, "Retired Read", "active", 1, 1).await;
+    let paths = [
+        format!("/api/v1/threads/{thread}"),
+        "/api/v1/threads/completed/threads".to_string(),
+        "/api/v1/threads/excluded/threads".to_string(),
+        "/api/v1/threads/stale".to_string(),
+    ];
+    for path in &paths {
+        let (status, response) = call(&ctx, "GET", path, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "GET {path}: {response:?}");
+        assert_eq!(response["detail"], "Not Found", "GET {path}");
     }
-    assert_ne!(
-        e_status,
-        StatusCode::INTERNAL_SERVER_ERROR,
-        "exclude deadlocked or errored: {e_status} {e_body:?}"
-    );
-    assert_eq!(e_status, StatusCode::OK, "exclude: {e_status} {e_body:?}");
-}
 
-/// Production fixture: `set-pending` is
-/// authorized by canonical Reading List eligibility, never by the stored
-/// `is_blocked` flag and never by the retired 503 guard (#5525 A16/A17).
-#[tokio::test]
-async fn set_pending_uses_canonical_eligibility_without_a_mode_switch() {
-    let ctx = setup("lcpendcanon").await;
-    let source = seed_thread(&ctx, ctx.user_id, "Prerequisite Series", "active", 1, 0).await;
-    let source_issues = track(&ctx, source, &["unread"]).await;
-    let blocked = seed_thread(&ctx, ctx.user_id, "Blocked Target", "active", 2, 0).await;
-    let blocked_issues = track(&ctx, blocked, &["unread"]).await;
-    let free = seed_thread(&ctx, ctx.user_id, "Free Series", "active", 3, 0).await;
-    let free_issues = track(&ctx, free, &["unread"]).await;
-
-    let pool = ctx.state.pool.get().await.unwrap();
-    pool.execute(
-        "INSERT INTO dependencies
-            (source_issue_id, target_issue_id, origin, classification, provenance, created_at)
-         VALUES ($1, $2, 'reader', 'A', 'Reader-authored through Dependency Builder', NOW())",
-        &[&source_issues[0], &blocked_issues[0]],
-    )
-    .await
-    .unwrap();
-    let stored_blocked: bool = pool
-        .query_one("SELECT is_blocked FROM threads WHERE id = $1", &[&blocked])
-        .await
-        .unwrap()
-        .get(0);
-    assert!(!stored_blocked, "the stale flag must not be the authority");
-    drop(pool);
-
-    let (status, body) = call(
-        &ctx,
-        "POST",
-        &format!("/api/v1/threads/{blocked}/set-pending"),
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "{body:?}");
-    assert!(
-        body["detail"]
-            .as_str()
-            .unwrap()
-            .contains("Prerequisite Series"),
-        "the authentic canonical blocker must be named: {body:?}"
-    );
-    let sessions: i64 = ctx
-        .state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query_one(
-            "SELECT count(*) FROM sessions WHERE user_id = $1",
-            &[&ctx.user_id],
+    // The tombstones answer before authentication: the still-owned POST action
+    // dispatcher on the detail path must not turn the retired GET into a 401.
+    for path in &paths {
+        let (status, response) = send(
+            &ctx.state,
+            Request::builder()
+                .method("GET")
+                .uri(path.as_str())
+                .body(Body::empty())
+                .unwrap(),
         )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(sessions, 0, "a rejected selection must not open a session");
-
-    let (status, body) = call(
-        &ctx,
-        "POST",
-        &format!("/api/v1/threads/{free}/set-pending"),
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    assert_eq!(body["issue_id"], free_issues[0]);
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::NOT_FOUND,
+            "anonymous GET {path}: {response:?}"
+        );
+        assert_eq!(response["detail"], "Not Found", "anonymous GET {path}");
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1923,6 +1429,11 @@ async fn stale_lists_old_unblocked_threads_oldest_first_ignoring_legacy_snoozes(
     let prerequisite = seed_thread(&ctx, ctx.user_id, "Prerequisite", "active", 7, 0).await;
     let prerequisite_issues = track(&ctx, prerequisite, &["unread"]).await;
     let blocked_issues = track(&ctx, blocked, &["unread"]).await;
+    // The v2 stale collection uses the canonical Option E candidate
+    // projection, so a series needs a real unread issue row to be eligible.
+    for id in [never, old, older, snoozed, fresh] {
+        track(&ctx, id, &["unread"]).await;
+    }
     let pool = ctx.state.pool.get().await.unwrap();
     pool.execute(
         "UPDATE threads SET last_activity_at = NOW() WHERE id = $1",
@@ -1968,46 +1479,75 @@ async fn stale_lists_old_unblocked_threads_oldest_first_ignoring_legacy_snoozes(
     .unwrap();
     drop(pool);
 
-    let (status, body) = call(&ctx, "GET", "/api/v1/threads/stale", None).await;
+    let (status, body) = call(&ctx, "GET", "/api/v2/threads?collection=stale", None).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
-    let ids: Vec<i64> = body
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|t| t["id"].as_i64().unwrap())
-        .collect();
+    let stale = body["threads"].as_array().unwrap();
+    let ids: Vec<i64> = stale.iter().map(|t| t["id"].as_i64().unwrap()).collect();
     assert_eq!(
         ids,
         vec![never as i64, older as i64, snoozed as i64, old as i64],
         "NULL activity first, then oldest; blocked/fresh/foreign excluded. The \
          legacy session snooze list carries no authority (#6029)"
     );
-    assert_eq!(body[0]["queue_position"], 1);
-    assert!(body[1]["last_activity_at"].as_str().unwrap().ends_with('Z'));
+    assert_eq!(stale[0]["queue_position"], 1);
+    assert!(stale[1]["last_activity_at"]
+        .as_str()
+        .unwrap()
+        .ends_with('Z'));
 
     let (_, wider) = call(
         &ctx,
         "GET",
-        "/api/v1/threads/stale?days=60&page_size=1",
+        "/api/v2/threads?collection=stale&days=60&page_size=1",
         None,
     )
     .await;
-    assert_eq!(wider.as_array().unwrap().len(), 1);
-    assert_eq!(wider[0]["id"], never);
+    assert_eq!(wider["threads"].as_array().unwrap().len(), 1);
+    assert_eq!(wider["threads"][0]["id"], never);
 }
 
 #[tokio::test]
 async fn stale_rejects_invalid_parameters() {
     let ctx = setup("lcstalebad").await;
-    for query in ["days=abc", "page_size=0", "page_size=201"] {
-        let (status, body) =
-            call(&ctx, "GET", &format!("/api/v1/threads/stale?{query}"), None).await;
+    // A non-numeric `days` is rejected by query deserialization.
+    let (status, _) = call(
+        &ctx,
+        "GET",
+        "/api/v2/threads?collection=stale&days=abc",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    for query in ["page_size=0", "page_size=201"] {
+        let (status, body) = call(
+            &ctx,
+            "GET",
+            &format!("/api/v2/threads?collection=stale&{query}"),
+            None,
+        )
+        .await;
         assert_eq!(
             status,
             StatusCode::UNPROCESSABLE_ENTITY,
             "{query}: {body:?}"
         );
-        assert_eq!(body["detail"], "Validation failed");
+        assert_eq!(body["detail"], "page_size must be between 1 and 200");
+    }
+    // An out-of-range `days` cannot wrap into a zero or negative SQL interval.
+    for days in ["0", "3651", "-1"] {
+        let (status, body) = call(
+            &ctx,
+            "GET",
+            &format!("/api/v2/threads?collection=stale&days={days}"),
+            None,
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "days={days}: {body:?}"
+        );
+        assert_eq!(body["detail"], "days must be between 1 and 3650");
     }
 }
 
@@ -2048,9 +1588,9 @@ async fn stale_uses_canonical_eligibility_without_a_mode_switch() {
     assert!(!stored_blocked, "the stale flag must not be the authority");
     drop(pool);
 
-    let (status, body) = call(&ctx, "GET", "/api/v1/threads/stale", None).await;
+    let (status, body) = call(&ctx, "GET", "/api/v2/threads?collection=stale", None).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
-    let ids: Vec<i64> = body
+    let ids: Vec<i64> = body["threads"]
         .as_array()
         .unwrap()
         .iter()
@@ -2145,7 +1685,7 @@ async fn excluded_list_is_owner_scoped_paginated_and_searchable() {
     let (status, page) = call(
         &ctx,
         "GET",
-        "/api/v1/threads/excluded/threads?sort=title&page_size=2",
+        "/api/v2/threads?collection=excluded&sort=title&page_size=2",
         None,
     )
     .await;
@@ -2168,7 +1708,7 @@ async fn excluded_list_is_owner_scoped_paginated_and_searchable() {
     let (status, second) = call(
         &ctx,
         "GET",
-        &format!("/api/v1/threads/excluded/threads?sort=title&page_size=2&page_token={token}"),
+        &format!("/api/v2/threads?collection=excluded&sort=title&page_size=2&page_token={token}"),
         None,
     )
     .await;
@@ -2179,7 +1719,7 @@ async fn excluded_list_is_owner_scoped_paginated_and_searchable() {
     let (_, searched) = call(
         &ctx,
         "GET",
-        "/api/v1/threads/excluded/threads?search=saga",
+        "/api/v2/threads?collection=excluded&search=saga",
         None,
     )
     .await;
@@ -2190,7 +1730,7 @@ async fn excluded_list_is_owner_scoped_paginated_and_searchable() {
     let (_, created) = call(
         &ctx,
         "GET",
-        "/api/v1/threads/excluded/threads?sort=position",
+        "/api/v2/threads?collection=excluded&sort=position",
         None,
     )
     .await;
@@ -2201,7 +1741,7 @@ async fn excluded_list_is_owner_scoped_paginated_and_searchable() {
     let (status, mismatch) = call(
         &ctx,
         "GET",
-        &format!("/api/v1/threads/excluded/threads?sort=created&page_token={token}"),
+        &format!("/api/v2/threads?collection=excluded&sort=created&page_token={token}"),
         None,
     )
     .await;
@@ -2214,7 +1754,7 @@ async fn excluded_list_rejects_invalid_parameters() {
     let (status, body) = call(
         &ctx,
         "GET",
-        "/api/v1/threads/excluded/threads?sort=bogus",
+        "/api/v2/threads?collection=excluded&sort=bogus",
         None,
     )
     .await;
@@ -2227,7 +1767,7 @@ async fn excluded_list_rejects_invalid_parameters() {
         let (status, body) = call(
             &ctx,
             "GET",
-            &format!("/api/v1/threads/excluded/threads?{query}"),
+            &format!("/api/v2/threads?collection=excluded&{query}"),
             None,
         )
         .await;
@@ -2787,4 +2327,250 @@ async fn test_backdate_route_is_retired_without_a_v2_successor() {
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{body:?}");
     assert_eq!(body["detail"], "Not Found");
+}
+
+#[tokio::test]
+async fn queue_list_supports_collection_filters_order_by_alias_and_stale_cursor() {
+    let ctx = setup("lcqueuefilters").await;
+    let (_, _, other_id) = second_user(&ctx).await;
+
+    let active = seed_thread(&ctx, ctx.user_id, "Active One", "active", 1, 1).await;
+    let completed = seed_thread(&ctx, ctx.user_id, "Done Saga", "completed", 0, 0).await;
+    let excluded = seed_thread(&ctx, ctx.user_id, "Excluded Saga", "excluded", 0, 1).await;
+    let stale_old = seed_thread(&ctx, ctx.user_id, "Old Stale", "active", 2, 1).await;
+    let stale_older = seed_thread(&ctx, ctx.user_id, "Older Stale", "active", 3, 1).await;
+    let fresh = seed_thread(&ctx, ctx.user_id, "Fresh Active", "active", 4, 1).await;
+    let _theirs = seed_thread(&ctx, other_id, "Other Excluded", "excluded", 0, 1).await;
+    // Canonical eligibility requires real unread issue rows; `issues_remaining`
+    // alone does not put a thread in the Option E candidate projection.
+    track(&ctx, stale_old, &["unread"]).await;
+    track(&ctx, stale_older, &["unread"]).await;
+
+    let pool = ctx.state.pool.get().await.unwrap();
+    for (id, days) in [(stale_old, 40_i32), (stale_older, 90_i32)] {
+        pool.execute(
+            "UPDATE threads SET last_activity_at = NOW() - make_interval(days => $2::int) WHERE id = $1",
+            &[&id, &days],
+        )
+        .await
+        .unwrap();
+    }
+    // The stored block flag is never the stale authority: a row flagged
+    // blocked must still be listed while the Option E projection is eligible.
+    pool.execute(
+        "UPDATE threads SET is_blocked = true WHERE id = $1",
+        &[&stale_old],
+    )
+    .await
+    .unwrap();
+    pool.execute(
+        "UPDATE threads SET last_activity_at = NOW() - interval '1 day' WHERE id = $1",
+        &[&fresh],
+    )
+    .await
+    .unwrap();
+    drop(pool);
+
+    // completed collection (v2) + order_by alias
+    let (status, body) = call(
+        &ctx,
+        "GET",
+        "/api/v2/threads?collection=completed&order_by=title&page_size=50",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    let ids: Vec<i64> = body["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(ids, vec![completed as i64]);
+    assert_eq!(body["next_page_token"], Value::Null);
+
+    // excluded collection (v2) enumerates through queue exclusion semantics endpoint surface
+    let (status, body) = call(
+        &ctx,
+        "GET",
+        "/api/v2/threads?collection=excluded&search=Excluded&sort=created&page_size=10",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    let ids: Vec<i64> = body["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(ids, vec![excluded as i64]);
+    assert_eq!(body["threads"][0]["queue_position"], 0);
+
+    // stale collection uses canonical eligibility projection + stable keyset cursor
+    let (status, first) = call(
+        &ctx,
+        "GET",
+        "/api/v2/threads?collection=stale&days=30&order_by=created&page_size=1",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{first:?}");
+    assert_eq!(first["filtered_count"], 2);
+    let first_ids: Vec<i64> = first["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(first_ids, vec![stale_older as i64], "oldest activity first");
+    let token = first["next_page_token"].as_str().unwrap().to_string();
+
+    let (status, second) = call(
+        &ctx,
+        "GET",
+        &format!("/api/v2/threads?collection=stale&days=30&order_by=created&page_size=1&page_token={token}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{second:?}");
+    let second_ids: Vec<i64> = second["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(second_ids, vec![stale_old as i64]);
+    assert_eq!(second["next_page_token"], Value::Null);
+
+    // active default unchanged
+    let (status, body) = call(&ctx, "GET", "/api/v2/threads?search=active", None).await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    let ids: Vec<i64> = body["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_i64().unwrap())
+        .collect();
+    assert!(ids.contains(&(active as i64)));
+    assert!(!ids.contains(&(completed as i64)));
+}
+
+#[tokio::test]
+async fn queue_list_stale_cursor_never_repeats_null_activity_rows() {
+    let ctx = setup("lcstalenull").await;
+    let null_activity = seed_thread(&ctx, ctx.user_id, "Null Activity", "active", 1, 1).await;
+    let older = seed_thread(&ctx, ctx.user_id, "Very Old", "active", 2, 1).await;
+    let old = seed_thread(&ctx, ctx.user_id, "Old", "active", 3, 1).await;
+    for id in [null_activity, older, old] {
+        track(&ctx, id, &["unread"]).await;
+    }
+    let pool = ctx.state.pool.get().await.unwrap();
+    pool.execute(
+        "UPDATE threads SET last_activity_at = NULL WHERE id = $1",
+        &[&null_activity],
+    )
+    .await
+    .unwrap();
+    for (id, days) in [(older, 90_i32), (old, 40_i32)] {
+        pool.execute(
+            "UPDATE threads SET last_activity_at = NOW() - make_interval(days => $2::int) WHERE id = $1",
+            &[&id, &days],
+        )
+        .await
+        .unwrap();
+    }
+    drop(pool);
+
+    let mut seen = Vec::new();
+    let mut token: Option<String> = None;
+    for _ in 0..4 {
+        let path = match token.as_deref() {
+            Some(token) => {
+                format!("/api/v2/threads?collection=stale&days=30&page_size=1&page_token={token}")
+            }
+            None => "/api/v2/threads?collection=stale&days=30&page_size=1".to_string(),
+        };
+        let (status, body) = call(&ctx, "GET", &path, None).await;
+        assert_eq!(status, StatusCode::OK, "{body:?}");
+        let ids: Vec<i64> = body["threads"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["id"].as_i64().unwrap())
+            .collect();
+        assert!(ids.len() <= 1, "{body:?}");
+        seen.extend(ids);
+        token = body["next_page_token"].as_str().map(str::to_owned);
+        if token.is_none() {
+            break;
+        }
+    }
+    assert_eq!(
+        seen,
+        vec![null_activity as i64, older as i64, old as i64],
+        "NULL activity sorts first and must never reappear after a non-NULL cursor"
+    );
+}
+
+#[tokio::test]
+async fn queue_list_rejects_unbounded_stale_days() {
+    let ctx = setup("lcbaddays").await;
+    for days in ["0", "3651", "4294967296", "-1"] {
+        let (status, body) = call(
+            &ctx,
+            "GET",
+            &format!("/api/v2/threads?collection=stale&days={days}"),
+            None,
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "days={days}: {body:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn queue_list_completed_and_excluded_pages_follow_the_bounded_cursor_contract() {
+    let ctx = setup("lccollectionpages").await;
+    seed_thread(&ctx, ctx.user_id, "Done Alpha", "completed", 0, 0).await;
+    seed_thread(&ctx, ctx.user_id, "Done Beta", "completed", 0, 0).await;
+    seed_thread(&ctx, ctx.user_id, "Shelf Alpha", "excluded", 0, 1).await;
+    seed_thread(&ctx, ctx.user_id, "Shelf Beta", "excluded", 0, 1).await;
+    seed_thread(&ctx, ctx.user_id, "Still Active", "active", 1, 1).await;
+
+    for (collection, first_title, second_title) in [
+        ("completed", "Done Alpha", "Done Beta"),
+        ("excluded", "Shelf Alpha", "Shelf Beta"),
+    ] {
+        let (status, first) = call(
+            &ctx,
+            "GET",
+            &format!("/api/v2/threads?collection={collection}&sort=title&page_size=1"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{collection}: {first:?}");
+        assert_eq!(first["threads"].as_array().unwrap().len(), 1);
+        assert_eq!(first["threads"][0]["title"], first_title);
+        let token = first["next_page_token"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{collection} must issue a continuation cursor: {first:?}"));
+
+        let (status, second) = call(
+            &ctx,
+            "GET",
+            &format!(
+                "/api/v2/threads?collection={collection}&sort=title&page_size=1&page_token={token}"
+            ),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{collection}: {second:?}");
+        assert_eq!(second["threads"].as_array().unwrap().len(), 1);
+        assert_eq!(second["threads"][0]["title"], second_title);
+        assert_eq!(second["next_page_token"], Value::Null);
+    }
 }

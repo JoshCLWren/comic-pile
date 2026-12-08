@@ -38,6 +38,7 @@ mod issue_mutation;
 mod issue_read;
 mod issue_read_state;
 mod legacy_dependencies;
+mod library_search;
 mod metrics;
 mod preferences;
 mod queue;
@@ -64,7 +65,6 @@ mod session_history;
 mod session_list;
 mod story_arc_groups;
 mod tags;
-mod taste_discoveries;
 mod thread_issues;
 mod thread_lifecycle;
 mod thread_ordering;
@@ -106,6 +106,7 @@ pub(crate) fn mount_all(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> 
     let router = issue_read::mount(router);
     let router = issue_read_state::mount(router);
     let router = legacy_dependencies::mount(router);
+    let router = library_search::mount(router);
     let router = metrics::mount(router);
     let router = preferences::mount(router);
     let router = queue::mount(router);
@@ -132,7 +133,6 @@ pub(crate) fn mount_all(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> 
     let router = session_list::mount(router);
     let router = story_arc_groups::mount(router);
     let router = tags::mount(router);
-    let router = taste_discoveries::mount(router);
     let router = thread_issues::mount(router);
     let router = thread_lifecycle::mount(router);
     let router = thread_ordering::mount(router);
@@ -177,6 +177,7 @@ where
     let router = issue_read::ingress(router, native_dispatch.clone());
     let router = issue_read_state::ingress(router, native_dispatch.clone());
     let router = legacy_dependencies::ingress(router, native_dispatch.clone());
+    let router = library_search::ingress(router, native_dispatch.clone());
     let router = metrics::ingress(router, native_dispatch.clone());
     let router = preferences::ingress(router, native_dispatch.clone());
     let router = queue::ingress(router, native_dispatch.clone());
@@ -202,7 +203,6 @@ where
     let router = session_list::ingress(router, native_dispatch.clone());
     let router = story_arc_groups::ingress(router, native_dispatch.clone());
     let router = tags::ingress(router, native_dispatch.clone());
-    let router = taste_discoveries::ingress(router, native_dispatch.clone());
     let router = thread_issues::ingress(router, native_dispatch.clone());
     let router = thread_lifecycle::ingress(router, native_dispatch.clone());
     let router = thread_ordering::ingress(router, native_dispatch.clone());

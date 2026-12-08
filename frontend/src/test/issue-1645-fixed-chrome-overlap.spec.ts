@@ -241,9 +241,6 @@ test.describe('Fixed chrome overlap (#1645)', () => {
       const pickElement = headerElement.querySelector<HTMLElement>(
         '[data-roll-primary-action="pick-manually"]',
       )
-      const modeElement = headerElement.querySelector<HTMLElement>(
-        '[data-testid="reading-mode-control"]',
-      )
       const dieSelector = headerElement.querySelector<HTMLElement>('#die-selector')
       const dieButtons = dieSelector
         ? Array.from(dieSelector.querySelectorAll<HTMLElement>('button'))
@@ -261,7 +258,6 @@ test.describe('Fixed chrome overlap (#1645)', () => {
         header: rect(headerElement),
         ladder: rect(ladderElement),
         pickManually: rect(pickElement),
-        readingMode: modeElement ? rect(modeElement) : null,
         dieButtons,
         documentScrollWidth: document.documentElement.scrollWidth,
       }
@@ -273,7 +269,6 @@ test.describe('Fixed chrome overlap (#1645)', () => {
       geometry!.ladder,
       geometry!.pickManually,
       ...geometry!.dieButtons,
-      ...(geometry!.readingMode ? [geometry!.readingMode] : []),
     ]
     expect(actions.length).toBeGreaterThanOrEqual(8)
     for (const action of actions) {

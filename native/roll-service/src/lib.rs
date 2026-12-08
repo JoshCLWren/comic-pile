@@ -48,6 +48,7 @@ pub mod issue_read;
 pub mod issue_read_state;
 pub mod issue_service;
 pub mod legacy_dependencies;
+pub mod library_search;
 pub mod metrics;
 pub mod openapi;
 pub mod option_inputs;
@@ -72,11 +73,13 @@ pub mod reading_mode;
 pub mod reading_orders;
 pub mod reading_plan_reader;
 pub mod reading_plan_recovery;
+pub(crate) mod reading_plan_repair;
 pub mod reading_plan_sync;
 pub(crate) mod reading_preview_eval;
 pub mod reading_session;
 pub mod recommendation_explanation;
 pub mod releases;
+mod request_timeout;
 pub mod roll_exclusions;
 pub mod roll_offer;
 pub mod roll_pool;
@@ -92,7 +95,6 @@ pub mod session_history;
 pub mod session_list;
 pub mod story_arc_groups;
 pub mod tags;
-pub mod taste_discoveries;
 pub mod thread_eligibility;
 pub mod thread_issues;
 pub mod thread_lifecycle;
@@ -105,8 +107,7 @@ pub mod threads_v2;
 pub mod undo_apply;
 pub mod undo_snapshots;
 
-/// Test scaffolding shared by unit and integration tests (not `#[cfg(test)]`:
-/// integration tests link the library without that cfg; nothing runs unless called.
+/// Test scaffolding shared by unit and integration tests; nothing runs unless called.
 pub mod test_support;
 use axum::{
     extract::{Request, State},
@@ -119,6 +120,7 @@ use axum::{
 use config::{Config, ConfigError, JwtSecret};
 use deadpool_postgres::{Manager, ManagerConfig, Pool, RecyclingMethod, Runtime, Timeouts};
 use postgres_native_tls::MakeTlsConnector;
+use request_timeout::request_timeout_for_uri;
 use serde::Serialize;
 use std::{
     future::{Future, IntoFuture},
@@ -520,26 +522,6 @@ pub(crate) fn request_deadline() -> Option<Instant> {
     REQUEST_DEADLINE.try_with(|deadline| *deadline).ok()
 }
 
-/// Per-route request deadlines used by `bound_request`. Cron drains run longer
-/// than ordinary requests. The release-sync deadline is derived from the
-/// handler's own wall-clock budget (`CRON_MAX_DURATION`) with a margin so the
-/// budget-exhaustion branch can actually return its truncated 200 report
-/// (Python parity: `ScheduledSyncResponse{truncated: true}`) instead of a 503.
-fn request_timeout_for(path: &str, default_timeout: Duration) -> Duration {
-    match path {
-        "/api/v2/cron/release-sync" => {
-            reading_plan_sync::CRON_MAX_DURATION + Duration::from_secs(10)
-        }
-        // Series import fetches the volume and its full roster, then adopts
-        // every issue in one transaction; the browser allows 120 s
-        // (`SERIES_IMPORT_TIMEOUT_MS`), so the server must too (#4631578684).
-        "/api/v2/comicvine/series:import" => comicvine_v2::SERIES_IMPORT_REQUEST_DEADLINE,
-        // Volume rosters page through ComicVine before answering (#4835).
-        path if comicvine_v2::needs_roster_deadline(path) => comicvine_v2::ROSTER_REQUEST_DEADLINE,
-        _ => default_timeout,
-    }
-}
-
 async fn bound_request(
     State(state): State<Arc<AppState>>,
     request: Request,
@@ -548,7 +530,7 @@ async fn bound_request(
     let method = request.method().clone();
     let started = Instant::now();
     // Cron drains are explicitly awaited, and bounded by the Vercel invocation.
-    let timeout = request_timeout_for(request.uri().path(), state.request_timeout);
+    let timeout = request_timeout_for_uri(request.uri(), state.request_timeout);
     // One deadline for the whole request. Database phases read it through
     // `request_deadline()` and cap their own waits to the time actually left,
     // so recovery retries cannot consume a fresh budget at every layer (#6039).
@@ -650,6 +632,7 @@ pub fn router(state: Arc<AppState>) -> Router {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::request_timeout::request_timeout_for;
     use axum::body::{to_bytes, Body};
     use tower::ServiceExt;
 
@@ -805,6 +788,11 @@ mod tests {
                 "POST",
                 "/api/v1/continuity-plans/7/reading-orders/project-preview",
             ),
+            // #5972: retired v1 thread read surface (detail/completed/excluded/stale).
+            ("GET", "/api/v1/threads/21"),
+            ("GET", "/api/v1/threads/completed/threads"),
+            ("GET", "/api/v1/threads/excluded/threads"),
+            ("GET", "/api/v1/threads/stale"),
         ];
         for (method, uri) in retired {
             let response = router(Arc::clone(&state))

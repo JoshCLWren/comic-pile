@@ -2,17 +2,15 @@ import OverflowMenu from '../../../components/OverflowMenu'
 import Tooltip from '../../../components/Tooltip'
 import GlossaryLink from '../../../components/GlossaryLink'
 import { DICE_LADDER } from '../../../components/diceLadder'
-import type { RollBootstrapResponse, RollBootstrapThread, SessionModeState } from '../../../types/rollBootstrap'
+import type { RollBootstrapThread } from '../../../types/rollBootstrap'
 import {
   ROLL_WORKSPACE_GUTTER,
   ROLL_WORKSPACE_MAX_WIDTH,
   ROLL_WORKSPACE_TRACKS,
 } from '../workspaceLayout'
-import { ReadingModeControl } from './ReadingModeControl'
 import type { DieStateResponse } from '../../../generated/nativeV2Client'
 
 interface RollHeaderProps {
-  bootstrap: RollBootstrapResponse
   currentDie: number
   dieSize: number
   snoozedThreads: RollBootstrapThread[]
@@ -36,8 +34,7 @@ interface RollHeaderProps {
  *   1. Begin        - the Roll CTA under the die is the single dominant primary
  *                      action for the default happy path (#2197)
  *   2. die-size selection  - one segmented-control group; items have no border
- *   3. reading mode - the ReadingModeControl remains a quiet status chip
- *   4. manual pick   - demoted to a secondary control in the header row (#2197)
+ *   3. manual pick   - demoted to a secondary control in the header row (#2197)
  *
  * Rating chrome (issue #2712): the rating workspace is the visual contract, so
  * the header resolves to the same bounded shell and the same Comic/Decision
@@ -55,7 +52,6 @@ interface RollHeaderProps {
  * expressed in CSS so a resize never needs a re-render to stay correct.
  */
 export function RollHeader({
-  bootstrap,
   currentDie,
   dieSize,
   snoozedThreads,
@@ -75,16 +71,6 @@ export function RollHeader({
   const effectiveLadder =
     dieState?.ladder && dieState.ladder.length > 0 ? dieState.ladder : DICE_LADDER
   const maxLadderDie = effectiveLadder[effectiveLadder.length - 1]
-  const rawMode = bootstrap.session_mode
-  const sessionMode: SessionModeState | null | undefined = rawMode
-    ? {
-        bandwidth: rawMode.active_bandwidth,
-        intent: rawMode.active_intent,
-        source: rawMode.bandwidth_source,
-        confidence: rawMode.bandwidth_confidence,
-        version: rawMode.bandwidth_version,
-      }
-    : null
 
   // The page title, its supporting copy, and the die-context notices share one
   // block so the die view keeps its existing header copy and the rating view can
@@ -233,7 +219,6 @@ export function RollHeader({
             >
               Reset Dice
             </button>
-            <ReadingModeControl mode={sessionMode} />
             <div className="md:hidden">
               <OverflowMenu
                 label="More Roll actions"

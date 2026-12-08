@@ -34,7 +34,7 @@ test.describe('Auth Outage Recovery', () => {
    * Mock every non-auth request the authenticated shell fires on `/` and
    * `/queue`: Queue reads (active/completed/excluded), the Roll bootstrap
    * chain (CSRF setup, reading-session resolution, bootstrap, die-state,
-   * eligible ids, issue cards), prefs, reading mode, taste, identity inbox and
+   * eligible ids, issue cards), prefs, reading mode, identity inbox and
    * the reading graph.
    *
    * Any request left unmocked reaches the real backend with the fake token,
@@ -43,9 +43,10 @@ test.describe('Auth Outage Recovery', () => {
    * button) that collides with the degraded overlay's locators.
    */
   function mockShellRequests(mockApi: MockApi): void {
+    // `mockApi` matches by path substring, so this single canonical v2
+    // collection matcher covers the active, completed, excluded and stale
+    // reads (all distinguished by the `collection` query parameter).
     mockApi.get('/api/v2/threads').as('threads').replyAlways(200, { threads: [], next_page_token: null })
-    mockApi.get('/api/v1/threads/completed/threads').as('completedThreads').replyAlways(200, { threads: [], next_page_token: null })
-    mockApi.get('/api/v1/threads/excluded/threads').as('excludedThreads').replyAlways(200, { threads: [], next_page_token: null })
     mockApi.get('/api/v2/reading-graph').as('readingGraph').replyAlways(200, {
       status: 'ok',
       cycles: [],
@@ -107,7 +108,6 @@ test.describe('Auth Outage Recovery', () => {
       source: 'manual',
       suggested: false,
     })
-    mockApi.get('/api/v2/users/me/tasteDiscoveries').as('tasteDiscoveries').replyAlways(200, { discoveries: [], generated_at: '' })
   }
 
   test('reproduces incident: authenticated visit -> auth/me failure -> degraded state -> recovery -> original route', async ({

@@ -109,3 +109,71 @@ export function findAuthoredOrderConflicts(
   }
   return conflicts
 }
+
+type NumberingScale = (entry: AuthoredOrderEntry) => string | null
+
+/**
+ * Scales are tried from the most specific numbering to the authored fallback,
+ * matching the order used when reporting conflicts. A run only accepts a scale
+ * when the reorder actually clears every conflict in that series.
+ */
+const NUMBERING_SCALES: readonly NumberingScale[] = [
+  (entry) => numericLabel(entry.provider_issue_number),
+  (entry) => numericLabel(entry.issue_number_alias),
+  (entry) => numericLabel(entry.issue_number),
+]
+
+function reorderRun<T extends AuthoredOrderEntry>(
+  run: readonly T[],
+  scale: NumberingScale,
+): T[] | null {
+  const slots = run.flatMap((entry, index) => {
+    const label = scale(entry)
+    return label === null ? [] : [{ entry, index, label }]
+  })
+  if (slots.length < 2) return null
+  const sorted = [...slots].sort(
+    (left, right) => compareIssueNumbers(left.label, right.label) ?? 0,
+  )
+  const next = [...run]
+  slots.forEach((slot, slotIndex) => {
+    next[slot.index] = sorted[slotIndex].entry
+  })
+  return next.some((entry, index) => entry !== run[index]) ? next : null
+}
+
+/**
+ * Compute the smallest local correction for the reported numbering conflicts.
+ *
+ * Only entries whose numbering is comparable move; non-numeric entries such as
+ * `Annual` keep their exact position. Other series never move. The returned
+ * array is a proposal for explicit review — this helper never saves, and it
+ * returns `null` when the authored order already agrees with numbering.
+ */
+export function proposeAuthoredOrderCorrection<T extends AuthoredOrderEntry>(
+  entries: readonly T[],
+): T[] | null {
+  const originalConflicts = findAuthoredOrderConflicts(entries).length
+  if (originalConflicts === 0) return null
+  const indicesByThread = new Map<number, number[]>()
+  entries.forEach((entry, index) => {
+    const indices = indicesByThread.get(entry.thread_id)
+    if (indices) indices.push(index)
+    else indicesByThread.set(entry.thread_id, [index])
+  })
+  const next = [...entries]
+  for (const indices of indicesByThread.values()) {
+    if (indices.length < 2) continue
+    const run = indices.map((index) => entries[index])
+    if (findAuthoredOrderConflicts(run).length === 0) continue
+    const corrected = NUMBERING_SCALES.map((scale) => reorderRun(run, scale)).find(
+      (candidate) => candidate !== null && findAuthoredOrderConflicts(candidate).length === 0,
+    )
+    if (!corrected) continue
+    indices.forEach((index, runIndex) => {
+      next[index] = corrected[runIndex]
+    })
+  }
+  if (next.every((entry, index) => entry === entries[index])) return null
+  return findAuthoredOrderConflicts(next).length < originalConflicts ? next : null
+}

@@ -20,10 +20,6 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/threads/{thread_id}/dependencies",
             get(dependencies::get_thread_dependencies),
         )
-        .route(
-            "/api/v1/threads/{thread_id}/dependencies",
-            get(dependencies::get_thread_dependencies),
-        )
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
@@ -41,10 +37,6 @@ where
         )
         .route(
             "/api/v2/threads/{thread_id}/dependencies",
-            get(native_dispatch.clone()),
-        )
-        .route(
-            "/api/v1/threads/{thread_id}/dependencies",
             get(native_dispatch.clone()),
         )
 }

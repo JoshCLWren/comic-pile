@@ -2,8 +2,8 @@
 //! DB-backed HTTP regressions for the v2 thread dependency reads (#5978).
 //!
 //! The mounted router serves `GET /api/v2/threads/{id}/dependencies` and
-//! `GET /api/v2/threads/{id}/issueDependencies` with the same bodies as the
-//! retained v1 aliases, scoped to the owning reader.
+//! `GET /api/v2/threads/{id}/issueDependencies` scoped to the owning reader.
+//! #5979 retired the v1 aliases; they now terminate at the native JSON 404.
 
 use axum::{
     body::{to_bytes, Body},
@@ -140,7 +140,7 @@ async fn seed(state: &Arc<AppState>, owner: i32) -> (i32, i32) {
 }
 
 #[tokio::test]
-async fn v2_thread_dependency_reads_match_v1_aliases_and_stay_owner_scoped() {
+async fn v2_thread_dependency_reads_replace_retired_v1_aliases_and_stay_owner_scoped() {
     let (state, _guard) = database().await;
     let owner = register(&state, "dep-reads-owner").await;
     let other = register(&state, "dep-reads-other").await;
@@ -157,13 +157,14 @@ async fn v2_thread_dependency_reads_match_v1_aliases_and_stay_owner_scoped() {
     assert_eq!(v2["blocking"].as_array().unwrap().len(), 1);
     assert_eq!(v2["blocked_by"].as_array().unwrap().len(), 0);
     assert_eq!(v2["blocking"][0]["target_label"], "Beta #1");
-    let (_, v1) = send(
+    let (status, v1) = send(
         &state,
         auth,
         &format!("/api/v1/threads/{alpha}/dependencies"),
     )
     .await;
-    assert_eq!(v1, v2);
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(v1["detail"], "Not Found");
     let (_, beta_deps) = send(
         &state,
         auth,
@@ -180,13 +181,14 @@ async fn v2_thread_dependency_reads_match_v1_aliases_and_stay_owner_scoped() {
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(issues_v2["issues"].as_array().map(Vec::len), Some(1));
-    let (_, issues_v1) = send(
+    let (status, issues_v1) = send(
         &state,
         auth,
         &format!("/api/v1/threads/{alpha}/issue-dependencies"),
     )
     .await;
-    assert_eq!(issues_v1, issues_v2);
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(issues_v1["detail"], "Not Found");
 
     let foreign = (other.0.as_str(), other.1.as_str());
     for path in [

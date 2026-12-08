@@ -365,7 +365,7 @@ pub async fn delete_dependency(
     Ok(Json(serde_json::json!({"message": "Dependency deleted"})))
 }
 
-/// `GET /api/v2/threads/{thread_id}/dependencies` (v1 alias retained until #5979)
+/// `GET /api/v2/threads/{thread_id}/dependencies`
 ///
 /// Lists dependencies where this thread blocks others (`blocking`) and where
 /// it is blocked (`blocked_by`). Owner-scoped: a missing or foreign thread is
@@ -446,7 +446,7 @@ pub fn delete_dependency_documentation() {}
     get,
     path = "/api/v2/threads/{thread_id}/dependencies",
     tag = "dependencies",
-    description = "List owner-scoped dependency edges where one thread blocks others and where it is blocked. Also served on the v1 alias. Wire parity with the retired Python read: {blocking, blocked_by} of enriched DependencyResponse entries ordered by dependency id.",
+    description = "List owner-scoped dependency edges where one thread blocks others and where it is blocked. Wire parity with the retired Python read: {blocking, blocked_by} of enriched DependencyResponse entries ordered by dependency id.",
     params(
         ("thread_id" = i32, Path, description = "Owned thread identifier")
     ),

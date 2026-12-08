@@ -15,6 +15,14 @@ export const SERIES_IMPORT_TIMEOUT_MS = 120_000
 // keep above the server-side 50s roster deadline so the browser does not cancel early.
 export const COMICVINE_ROSTER_TIMEOUT_MS = 60_000
 
+// Related-issue discovery reads one exact issue's story-arc, character, team and
+// creator relationships together. That projection is materially more expensive
+// than the ordinary intelligence read, so the shared 10s browser budget expired
+// while the server was still working (#6102, #6194). Give the opt-in read the
+// same headroom as the roster deadline and let the explicit Retry action own
+// genuine failures instead of a silent spinner.
+export const COMICVINE_RELATED_TIMEOUT_MS = 60_000
+
 export interface ComicVineCreator {
   creator_id?: number | null
   name: string
@@ -257,7 +265,10 @@ export interface MetadataCorrectionsResponse {
 export const comicVineApi = {
   getIssueIntelligence: (issueId: number, includeRelated = false) =>
     includeRelated
-      ? api.get<ComicVineIssueIntelligence | null>(`/v2/issues/${issueId}/comicvine`, { params: { include_related: true } })
+      ? api.get<ComicVineIssueIntelligence | null>(`/v2/issues/${issueId}/comicvine`, {
+        params: { include_related: true },
+        timeout: COMICVINE_RELATED_TIMEOUT_MS,
+      })
       : api.get<ComicVineIssueIntelligence | null>(`/v2/issues/${issueId}/comicvine`),
   importIssue: (payload: ComicVineImportIssuePayload) =>
     api.post<ComicVineImportIssueResult, ComicVineImportIssuePayload>('/v2/comicvine/issues:import', payload),

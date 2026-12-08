@@ -234,8 +234,8 @@ fn app() -> Router {
         )
         .route("/api/v2/demo-roll", get(native_demo))
         // #5958: retired method pins matching the inner router. They overlap
-        // the still-owned GET /api/v1/threads/{thread_id} alias, so an explicit
-        // native_not_found is required for a 404 rather than a 405.
+        // the still-owned v1 thread paths, so an explicit native_not_found is
+        // required for a 404 rather than a 405.
         .route("/api/v1/threads/check-duplicates", post(native_not_found))
         .route("/api/v1/threads/groups:batch", post(native_not_found))
         // #5934: the retired reactivate writer overlaps the still-owned
@@ -243,7 +243,10 @@ fn app() -> Router {
         // ingress to the Rust JSON 404 as well as the inner router.
         .route("/api/v1/threads/reactivate", post(native_not_found))
         .route("/api/v1/threads/{thread_id}", put(native_not_found))
-        .route("/api/v1/threads/{thread_id}", delete(native_not_found));
+        .route("/api/v1/threads/{thread_id}", delete(native_not_found))
+        // #5972: the v1 thread detail read is retired but the POST action
+        // dispatcher still owns this path; pin GET to the JSON 404.
+        .route("/api/v1/threads/{thread_id}", get(native_not_found));
     comicpile_roll_service::routes::ingress_all(router, native_dispatch)
         .fallback(native_not_found)
         .layer(axum::middleware::from_fn(
@@ -531,65 +534,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn v1_taste_discovery_list_ingress_preserves_same_path_and_requires_auth() {
-        let mut router = app();
-        let response = router
-            .call(
-                Request::builder()
-                    .method("GET")
-                    .uri("/api/v1/taste/discoveries")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .expect("router response");
-        assert!(
-            response.status() == StatusCode::UNAUTHORIZED
-                || response.status() == StatusCode::SERVICE_UNAVAILABLE,
-            "taste discovery list must require auth and reach Rust, got {}",
-            response.status()
-        );
-        assert_eq!(
-            response.headers().get("x-comicpile-api-runtime").unwrap(),
-            "rust"
-        );
-    }
-
-    #[tokio::test]
-    async fn v1_taste_dismiss_ingress_preserves_same_path_and_requires_auth() {
-        let mut router = app();
-        let response = router
-            .call(
-                Request::builder()
-                    .method("POST")
-                    .uri("/api/v1/taste/discoveries/7/dismiss")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .expect("router response");
-        assert!(
-            response.status() == StatusCode::UNAUTHORIZED
-                || response.status() == StatusCode::SERVICE_UNAVAILABLE
-                || response.status() == StatusCode::FORBIDDEN,
-            "taste dismiss must require auth and reach Rust, got {}",
-            response.status()
-        );
-        assert_eq!(
-            response.headers().get("x-comicpile-api-runtime").unwrap(),
-            "rust"
-        );
-        let bytes = to_bytes(response.into_body(), 8192)
-            .await
-            .expect("body bytes");
-        let text = String::from_utf8_lossy(&bytes);
-        assert!(
-            !text.contains("Wrong number of path arguments"),
-            "numeric signal ids must not fail Path extraction: {text}"
-        );
-    }
-
-    #[tokio::test]
     async fn v1_cbl_adoption_preview_ingress_reaches_rust_and_requires_auth() {
         let mut router = app();
         let response = router
@@ -793,7 +737,33 @@ mod tests {
             ("POST", "/api/v1/threads/21/exclude"),
             ("POST", "/api/v1/threads/21/restore"),
             ("POST", "/api/v1/threads/reactivate"),
+            // #5979: thread dependency/blocking/connected aliases retired.
+            // The `{thread_id}:getBlockingInfo` action shares the still-owned
+            // dispatcher and is covered by the DB-backed retirement test.
+            ("GET", "/api/v1/threads/21/dependencies"),
+            ("GET", "/api/v1/threads/21/issue-dependencies"),
+            ("POST", "/api/v1/threads:getBlockingInfo"),
+            ("GET", "/api/v1/threads/21/connected"),
+            // #5972: obsolete v1 thread reads retired; the canonical reads are
+            // the v2 Thread resource and the v2 list collection filters.
+            ("GET", "/api/v1/threads/21"),
+            ("GET", "/api/v1/threads/completed/threads"),
+            ("GET", "/api/v1/threads/excluded/threads"),
+            ("GET", "/api/v1/threads/stale"),
             ("GET", "/api/v1/metrics"),
+            // #6284: the dead Roll taste surface is retired. Its read, dismiss
+            // and verdict aliases (v1 and v2) must terminate at the Rust JSON
+            // 404 rather than dispatch to a removed handler.
+            ("GET", "/api/v1/taste/discoveries"),
+            ("POST", "/api/v1/taste/discoveries/7/dismiss"),
+            ("GET", "/api/v1/users/me/taste-signals"),
+            (
+                "PUT",
+                "/api/v1/users/me/taste-signals/creator/jim-lee/verdict",
+            ),
+            ("GET", "/api/v2/users/me/tasteDiscoveries"),
+            ("POST", "/api/v2/users/me/tasteDiscoveries/7:dismiss"),
+            ("PATCH", "/api/v2/users/me/tasteSignals/1"),
         ];
         for (method, uri) in retired {
             let mut router = app();

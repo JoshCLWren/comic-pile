@@ -9,20 +9,12 @@ use crate::*;
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
         // #5958: the `{thread_id}:action` dispatcher stays mounted only for
-        // the still-open #5707 (migrate/current-issue) and #5709
-        // (blocking-info) migrations. Closed-owner actions were retired; no
-        // new caller may use these v1 custom methods.
+        // the still-open #5707 (migrate/current-issue) migration. #5979
+        // retired the blocking-info action after its v2 eligibility
+        // replacements landed; no new caller may use these v1 custom methods.
         .route(
             "/api/v1/threads/{thread_id}",
             post(thread_ordering::post_thread_action),
-        )
-        .route(
-            "/api/v1/threads:getBlockingInfo",
-            post(thread_ordering::get_threads_blocking_info),
-        )
-        .route(
-            "/api/v1/threads/{thread_id}/connected",
-            get(thread_ordering::get_thread_connected_threads),
         )
         .route(
             "/api/v1/threads/{thread_id}/dependency-order-check",
@@ -57,14 +49,6 @@ where
     T: 'static,
 {
     router
-        .route(
-            "/api/v1/threads:getBlockingInfo",
-            post(native_dispatch.clone()),
-        )
-        .route(
-            "/api/v1/threads/{thread_id}/connected",
-            get(native_dispatch.clone()),
-        )
         .route(
             "/api/v1/threads/{thread_id}/dependency-order-check",
             get(native_dispatch.clone()),

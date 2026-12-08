@@ -3,7 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { issueDuplicateReconciliationApi } from '../services/api-issue-duplicate-reconciliation'
 import { queryKeys } from '../query/queryKeys'
 import { queryClient } from '../query/queryClient'
-import { invalidateAfterDuplicateReconciliation } from '../query/cacheEffects'
+import { invalidateAfterDuplicateReconciliation } from '../query/recoveryCacheEffects'
 import type {
   DuplicateCandidateGroup,
   DuplicateIssueEvidence,

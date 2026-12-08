@@ -376,12 +376,14 @@ pub async fn read(
     };
     drop(conn);
 
-    // The list reader is the actual authoritative Reading List read evaluator.
-    // Never run an independent projection that can diverge from Roll/Queue.
+    // #6314: fill a missing linked-List projection before the canonical read.
+    crate::reading_plan_repair::repair_missing_list_projection(&state, user.id(), plan_id, list_id)
+        .await?;
+
+    // The List reader is the authoritative evaluator; never run a divergent projection.
     let list = reading_list::read_reading_list(State(state.clone()), user, Path(list_id))
         .await?
         .0;
-    let path = format!("custom-cbl:{list_id}");
     let mut steps = Vec::new();
     for entry in list.entries {
         let blockers = entry
@@ -417,7 +419,7 @@ pub async fn read(
             is_checkpoint: entry.is_checkpoint,
             availability: entry.availability,
             blockers,
-            source_paths: vec![path.clone()],
+            source_paths: vec![format!("custom-cbl:{list_id}")],
         });
     }
 
@@ -540,13 +542,9 @@ pub async fn read(
         reading_list_id: Some(list_id),
         plan_id,
         name: plan_name,
-        // The order mode is the plan's explicit saved intent, also shown by the
-        // plans index and the planner editor. Deriving it from the linked List's
-        // mode here silently downgraded a saved `strict_sequential` plan to
-        // `informational` whenever the List was loose or stale (#4724). The
-        // List remains the sole authority for the *effective* execution
-        // (availability, blockers and explanations come from the shared Rust
-        // Reading List evaluator above), not for this display field.
+        // The order mode is the Plan's saved intent, not the linked List's
+        // mode: deriving it silently downgraded `strict_sequential` (#4724).
+        // The List stays authoritative for effective execution, not this field.
         ordering_mode: plan_ordering_mode,
         progress,
         available_now,

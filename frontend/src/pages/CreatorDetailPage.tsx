@@ -142,7 +142,11 @@ export default function CreatorDetailPage() {
       >
         <h2 id="creator-summary-heading" className="sr-only">Summary</h2>
         {covers.length > 0 && (
-          <div className="flex gap-2" data-testid="creator-cover-strip" aria-label="Comics by this creator">
+          /* The strip hugs its own content on the cross axis: the summary grid
+             row is sized by the text column, and a stretched flex row would
+             override the frames' 2:3 aspect ratio and squeeze the artwork
+             (#6329). */
+          <div className="flex items-start gap-2 self-start" data-testid="creator-cover-strip" aria-label="Comics by this creator">
             {covers.map((cover) => (
               <ComicIssueCover
                 key={cover.issueId}
@@ -160,7 +164,7 @@ export default function CreatorDetailPage() {
         <div className="min-w-0">
           <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
             <div className="min-w-0">
-              <p className="text-[10px] font-black uppercase tracking-[0.18em]" style={{ color: 'var(--theme-text-dim)' }}>
+              <p className="text-xs" style={{ color: 'var(--theme-text-muted)' }}>
                 Your average
               </p>
               {summary.average_rating != null ? (

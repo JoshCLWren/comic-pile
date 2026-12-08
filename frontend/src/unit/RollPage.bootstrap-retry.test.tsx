@@ -33,13 +33,6 @@ vi.mock('../hooks/useQueue', () => ({
   useRestoreExclusionGroup: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
 }))
 vi.mock('../hooks', () => ({ useRate: () => ({ mutate: vi.fn(), isPending: false }) }))
-vi.mock('../services/api-taste', () => ({
-  tasteApi: {
-    getDiscoveries: vi.fn().mockResolvedValue({ discoveries: [], generated_at: new Date().toISOString() }),
-    dismiss: vi.fn().mockResolvedValue({ dismissed: true }),
-    submitVerdict: vi.fn().mockResolvedValue({}),
-  },
-}))
 vi.mock('../services/api', () => ({
   default: {},
   threadsApi: {

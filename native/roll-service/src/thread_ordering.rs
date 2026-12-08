@@ -7,16 +7,18 @@
 //! `app/services/reading_order_service.py`) at the identical HTTP methods and
 //! paths:
 //!
-//! * `POST /api/v1/threads/{thread_id}:getBlockingInfo`
-//! * `POST /api/v1/threads:getBlockingInfo`
-//! * `GET  /api/v1/threads/{thread_id}/connected`
 //! * `GET  /api/v1/threads/{thread_id}/dependency-order-check`
-//! * `GET  /api/v1/threads/{thread_id}/issues:validateOrder`
-//! * `GET  /api/v1/threads/{thread_id}/reading-orders`
 //!
-//! All six are reads (the two `getBlockingInfo` POSTs are idempotent
-//! queries), so there are no transactions or side effects to preserve; each
-//! handler is owner-scoped on every statement.
+//! The canonical v2 replacements are the only surface for blocking and related
+//! threads: `GET /api/v2/threads/{thread_id}/eligibility`,
+//! `POST /api/v2/threads:explainEligibility` and
+//! `GET /api/v2/threads/{thread_id}/connections`. Their v1 aliases
+//! (`POST /api/v1/threads/{thread_id}:getBlockingInfo`,
+//! `POST /api/v1/threads:getBlockingInfo`, `GET /api/v1/threads/{thread_id}/connected`)
+//! retired in #5979 and now terminate at the native JSON 404.
+//!
+//! Every handler is a read, so there are no transactions or side effects to
+//! preserve; each handler is owner-scoped on every statement.
 //!
 //! Parity notes:
 //!
@@ -39,7 +41,7 @@ use crate::{
 };
 use axum::{
     extract::{rejection::PathRejection, Path, State},
-    response::{IntoResponse, Response},
+    response::Response,
     Json,
 };
 use serde::{ser::SerializeMap, Serialize, Serializer};
@@ -331,9 +333,6 @@ pub async fn post_thread_action(
 ) -> Result<Response, ApiError> {
     let Path(segment) = segment.map_err(|_| validation_failed())?;
     match segment.split_once(':') {
-        Some((raw_id, "getBlockingInfo")) => get_thread_blocking_info(&state, user, raw_id)
-            .await
-            .map(IntoResponse::into_response),
         Some((raw_id, "migrateToIssues")) => {
             thread_issues::migrate_to_issues(&state, user, raw_id, &body).await
         }
@@ -345,24 +344,6 @@ pub async fn post_thread_action(
         }
         _ => Err(ApiError::NotFound("Not Found".to_string())),
     }
-}
-
-async fn get_thread_blocking_info(
-    state: &Arc<AppState>,
-    user: AuthenticatedUser,
-    raw_id: &str,
-) -> Result<Json<BlockingExplanation>, ApiError> {
-    let thread_id = parse_int_text(raw_id).ok_or_else(validation_failed)?;
-    let state = state.as_ref();
-    {
-        let connection = db::checkout(state).await?;
-        require_owned_thread(&**connection, user, thread_id).await?;
-    }
-    let mut details = blocking_details(state, user, &[thread_id]).await?;
-    let (_, explanation) = details
-        .pop()
-        .ok_or_else(|| ApiError::Internal("Internal Server Error".into()))?;
-    Ok(Json(explanation))
 }
 
 /// Coerce one JSON element the way pydantic's lax `int` does for plain values.
@@ -406,42 +387,6 @@ pub(crate) fn parse_batch_thread_ids(body: &[u8]) -> Result<Vec<i64>, ApiError> 
         }
     }
     Ok(ids)
-}
-
-/// Serve `POST /api/v1/threads:getBlockingInfo`.
-pub async fn get_threads_blocking_info(
-    State(state): State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    body: axum::body::Bytes,
-) -> Result<Json<BatchBlockingExplanationResponse>, ApiError> {
-    let requested = parse_batch_thread_ids(&body)?;
-    // Ids outside the integer column range cannot name a stored thread.
-    let thread_ids: Vec<i32> = requested
-        .iter()
-        .filter_map(|id| i32::try_from(*id).ok())
-        .collect();
-    let not_found = || ApiError::NotFound("One or more threads not found".to_string());
-    if thread_ids.len() != requested.len() {
-        return Err(not_found());
-    }
-    {
-        let connection = db::checkout(&state).await?;
-        let owned: i64 = connection
-            .query_one(
-                "SELECT count(*) FROM threads WHERE id = ANY($1) AND user_id = $2",
-                &[&thread_ids, &user.id()],
-            )
-            .await
-            .map_err(db::query_error)?
-            .get(0);
-        if owned != thread_ids.len() as i64 {
-            return Err(not_found());
-        }
-    }
-    let details = blocking_details(&state, user, &thread_ids).await?;
-    Ok(Json(BatchBlockingExplanationResponse {
-        threads: OrderedExplanations(details),
-    }))
 }
 
 // ---------------------------------------------------------------------------
@@ -688,7 +633,10 @@ fn dependency_rows(rows: &[tokio_postgres::Row]) -> Vec<DependencyRow> {
         .collect()
 }
 
-/// Serve `GET /api/v1/threads/{thread_id}/connected`.
+/// Shared owner-scoped related-thread derivation served by
+/// `GET /api/v2/threads/{thread_id}/connections`.
+///
+/// The v1 `.../connected` alias retired in #5979.
 pub async fn get_thread_connected_threads(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -1028,63 +976,6 @@ pub fn thread_reading_orders_v2_documentation() {}
 // OpenAPI documentation
 // ---------------------------------------------------------------------------
 
-/// Documentation-only operation for the single-thread blocking explanation.
-#[utoipa::path(
-    post,
-    path = "/api/v1/threads/{thread_id}:getBlockingInfo",
-    tag = "dependencies",
-    operation_id = "thread_ordering_get_blocking_info",
-    params(("thread_id" = i32, Path, description = "Owned Thread identifier")),
-    responses(
-        (status = 200, description = "Blocked status and reasons", body = BlockingExplanation),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread not found"),
-        (status = 422, description = "Request validation failed"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn get_blocking_info_documentation() {}
-
-/// Documentation-only operation for the batch blocking explanation.
-#[utoipa::path(
-    post,
-    path = "/api/v1/threads:getBlockingInfo",
-    tag = "dependencies",
-    operation_id = "thread_ordering_get_threads_blocking_info",
-    request_body = BatchBlockingExplanationRequest,
-    responses(
-        (status = 200, description = "Blocking explanations keyed by thread id", body = BatchBlockingExplanationResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "One or more threads not found"),
-        (status = 422, description = "Request validation failed"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn get_threads_blocking_info_documentation() {}
-
-/// Documentation-only operation for connected threads.
-#[utoipa::path(
-    get,
-    path = "/api/v1/threads/{thread_id}/connected",
-    tag = "dependencies",
-    operation_id = "thread_ordering_connected_threads",
-    params(("thread_id" = i32, Path, description = "Owned Thread identifier")),
-    responses(
-        (status = 200, description = "Threads connected through dependencies", body = ThreadConnectedResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread not found"),
-        (status = 422, description = "Request validation failed"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn connected_documentation() {}
-
 /// Documentation-only operation for the dependency order check.
 #[utoipa::path(
     get,
@@ -1150,21 +1041,11 @@ pub fn thread_reading_orders_documentation() {}
         description = "Generated contract for the native thread ordering and dependency-inspection handlers that retain their original method and path."
     ),
     paths(
-        get_blocking_info_documentation,
-        get_threads_blocking_info_documentation,
-        connected_documentation,
         dependency_order_check_documentation,
         validate_order_documentation,
         thread_reading_orders_documentation
     ),
     components(schemas(
-        BlockingDependency,
-        BlockingExplanation,
-        OrderedExplanations,
-        BatchBlockingExplanationRequest,
-        BatchBlockingExplanationResponse,
-        ConnectedThreadInfo,
-        ThreadConnectedResponse,
         DependencyOrderRequirement,
         DependencyOrderConflict,
         ThreadDependencyOrderCheckResponse,
@@ -1287,14 +1168,21 @@ mod tests {
     fn contract_documents_every_operation_and_stays_current() {
         let document = serde_json::to_value(thread_ordering_openapi()).unwrap();
         for path in [
-            "/api/v1/threads/{thread_id}:getBlockingInfo",
-            "/api/v1/threads:getBlockingInfo",
-            "/api/v1/threads/{thread_id}/connected",
             "/api/v1/threads/{thread_id}/dependency-order-check",
             "/api/v1/threads/{thread_id}/issues:validateOrder",
             "/api/v1/threads/{thread_id}/reading-orders",
         ] {
             assert!(document["paths"].get(path).is_some(), "{path}");
+        }
+        for retired in [
+            "/api/v1/threads/{thread_id}:getBlockingInfo",
+            "/api/v1/threads:getBlockingInfo",
+            "/api/v1/threads/{thread_id}/connected",
+        ] {
+            assert!(
+                document["paths"].get(retired).is_none(),
+                "retired v1 operation {retired} must not be published"
+            );
         }
         let expected = include_str!("../../contracts/thread-ordering-v1.openapi.json");
         let generated = thread_ordering_openapi().to_pretty_json().unwrap();

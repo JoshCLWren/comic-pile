@@ -3,7 +3,7 @@ import type { InfiniteData } from '@tanstack/react-query'
 import type { Thread, ThreadListResponse, Issue } from '../types'
 import type { IssueListResponse } from '../services/api-issues'
 import type { ContinuityPlan } from '../services/api-continuity-plans'
-import type { CustomCBL, CustomCBLListItem } from '../services/api-custom-cbl'
+import type { CustomCBL, CustomCBLListItem, ReplacementUndoSnapshot } from '../services/api-custom-cbl'
 import type { IssueMutationSnapshot } from '../pages/thread-detail/issueMutationState'
 import type { RateResponsePayload } from '../types'
 import type { RollBootstrapResponse } from '../types/rollBootstrap'
@@ -376,7 +376,7 @@ export async function invalidateAfterResumeRecovery(client: QueryClient): Promis
 
 /**
  * Drop the cached roll bootstrap after a manual thread selection
- * (the retired set-pending route, #2153) so the next Roll mount fetches the new
+ * (the retired manual thread-pick route, #2153) so the next Roll mount fetches the new
  * pending thread instead of replaying a still-fresh snapshot with no pending
  * selection (#2153). `resetQueries` (not `invalidateQueries`) is deliberate:
  * an invalidated-but-cached bootstrap would still be handed to Roll on mount
@@ -987,6 +987,13 @@ export async function applyUpdatedCustomCBL(
   await invalidateReadingEligibility(client)
 }
 
+/** Cache (or clear with null) one exact list's replacement Undo token. */
+export function setReplacementUndoSnapshot(client: QueryClient, listId: number, snapshot: ReplacementUndoSnapshot | null): void {
+  const key = queryKeys.customCBLs.replacementUndo(listId)
+  if (snapshot) client.setQueryData(key, snapshot)
+  else client.removeQueries({ queryKey: key, exact: true })
+}
+
 /**
  * Remove a custom CBL from the cache and refresh the list view.
  * Mirrors the pattern used in CustomCBLBuilder.tsx delete mutation.
@@ -1014,18 +1021,6 @@ export async function invalidateSessionRecoveryCache(
     client.invalidateQueries({ queryKey: queryKeys.queue.pages() }),
     client.invalidateQueries({ queryKey: queryKeys.readingPlans.all }),
   ])
-}
-
-/**
- * Invalidate duplicate-reconciliation detections after an apply or undo so the
- * detection list refetches against the canonical/alias state that just changed.
- */
-export async function invalidateAfterDuplicateReconciliation(
-  client: QueryClient,
-): Promise<void> {
-  await client.invalidateQueries({
-    queryKey: queryKeys.issueDuplicateReconciliation.all,
-  })
 }
 
 export type IssueCacheRollback = () => void

@@ -12,7 +12,7 @@ import {
   findBulkReadReceipt,
   writeBulkReadReceipt,
 } from '../hooks/useBulkReadOperations'
-import { invalidateAfterIssueEdit } from '../query/cacheEffects'
+import { invalidateAfterBulkReadCommit, invalidateAfterRecoveryUndo } from '../query/recoveryCacheEffects'
 import { queryClient } from '../query/queryClient'
 import { collectAllPages, MAX_ISSUE_COLLECTION_PAGES } from '../pagination/collectAllPages'
 import type { Issue, IssueListResponse } from '../types'
@@ -313,7 +313,7 @@ export default function IssueCorrectionDialog({
       }
       setPreview(null)
 
-      await invalidateAfterIssueEdit(queryClient, threadId)
+      await invalidateAfterBulkReadCommit(queryClient, threadId)
       onSuccess()
       if (!operation) onClose()
     } catch (_err) {
@@ -431,9 +431,9 @@ export default function IssueCorrectionDialog({
         undoResponse = await issuesApi.undoReadOperation(lastOperation.id)
       }
       try { clearBulkReadReceipt(threadId, lastOperation.id) } catch { /* ignore */ }
-      // An undo restores read state, so History and reader-owned stats must
-      // stop showing the undone read without a hard reload (#5694).
-      await invalidateAfterIssueEdit(queryClient, threadId)
+      // An undo restores read state, so History, stats, undo lists and Roll
+      // must reconcile without a hard reload (#5694/#6159).
+      await invalidateAfterRecoveryUndo(queryClient)
       if (undoResponse && undoResponse.skipped_issue_ids.length > 0) {
         setError(`Undo skipped ${undoResponse.skipped_issue_ids.length} issue(s) changed later.`)
       }

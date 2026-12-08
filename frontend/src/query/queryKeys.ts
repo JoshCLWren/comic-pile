@@ -389,6 +389,8 @@ export const queryKeys = {
     list: () => ['customCBLs', 'list'] as const,
     detail: (listId: number) => ['customCBLs', 'detail', listId] as const,
     replacementPreview: (listId: number, sourceId: number) => ['customCBLs', 'replacementPreview', listId, sourceId] as const,
+    /** Committed replacement Undo token, keyed by the exact owned list ID. */
+    replacementUndo: (listId: number) => ['customCBLs', 'replacementUndo', listId] as const,
     issueSearch: (query: string) =>
       ['customCBLs', 'issueSearch', normalizedSearch(query)] as const,
     /**
@@ -402,10 +404,6 @@ export const queryKeys = {
         [...new Set(threadIds)].sort((a, b) => a - b),
         excludeListId ?? null,
       ] as const,
-  },
-  taste: {
-    all: ['taste'] as const,
-    discoveries: () => ['taste', 'discoveries'] as const,
   },
   tags: {
     all: ['tags'] as const,

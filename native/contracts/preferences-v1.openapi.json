@@ -9,20 +9,20 @@
     "version": "0.1.0"
   },
   "paths": {
-    "/api/v1/users/me/taste-signals": {
+    "/api/v2/users/me/preferences": {
       "get": {
         "tags": [
-          "taste-signals"
+          "users"
         ],
-        "summary": "Documentation-only operation for listing Taste Bank signals.",
-        "operationId": "list_taste_signals_documentation",
+        "summary": "Documentation-only operation for reading user preferences.",
+        "operationId": "get_user_preferences_documentation",
         "responses": {
           "200": {
-            "description": "Every Taste Bank signal owned by the authenticated user",
+            "description": "The authenticated user's preferences",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TasteSignalListResponse"
+                  "$ref": "#/components/schemas/UserPreferencesResponse"
                 }
               }
             }
@@ -39,40 +39,18 @@
             "HTTPBearer": []
           }
         ]
-      }
-    },
-    "/api/v1/users/me/taste-signals/{signal_type}/{external_key}/verdict": {
-      "put": {
+      },
+      "patch": {
         "tags": [
-          "taste-signals"
+          "users"
         ],
-        "summary": "Documentation-only operation for recording a Taste Bank verdict.",
-        "operationId": "set_taste_signal_verdict_documentation",
-        "parameters": [
-          {
-            "name": "signal_type",
-            "in": "path",
-            "description": "Category of the targeted signal",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "external_key",
-            "in": "path",
-            "description": "Stable normalized key of the targeted feature",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "summary": "Documentation-only operation for updating user preferences.",
+        "operationId": "patch_user_preferences_documentation",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TasteVerdictRequest"
+                "$ref": "#/components/schemas/UserPreferencesPatchRequest"
               }
             }
           },
@@ -80,11 +58,11 @@
         },
         "responses": {
           "200": {
-            "description": "The canonical updated signal after the verdict is persisted",
+            "description": "The authenticated user's preferences",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TasteSignalResponse"
+                  "$ref": "#/components/schemas/UserPreferencesResponse"
                 }
               }
             }
@@ -93,7 +71,7 @@
             "description": "Not authenticated"
           },
           "422": {
-            "description": "Unknown signal type, verdict, or oversized external key"
+            "description": "Invalid request body"
           },
           "503": {
             "description": "Database temporarily unavailable"
@@ -109,114 +87,20 @@
   },
   "components": {
     "schemas": {
-      "TasteSignalListResponse": {
+      "UserPreferencesPatchRequest": {
         "type": "object",
-        "description": "All Taste Bank signals owned by the authenticated user.",
-        "required": [
-          "signals"
-        ],
-        "properties": {
-          "signals": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/TasteSignalResponse"
-            }
-          }
-        }
+        "description": "Partial update of the authenticated user's preferences.\n\nThe request is intentionally empty. Serde ignores legacy unknown fields, so\nan older client that still sends `theme` cannot restore or persist a retired\nappearance preference."
       },
-      "TasteSignalResponse": {
+      "UserPreferencesResponse": {
         "type": "object",
-        "description": "Canonical representation of one persisted Taste Bank signal.",
+        "description": "Current preference values for the authenticated user.\n\nNight Shift is fixed, so no appearance field is exposed. The user id keeps\nthe existing endpoint shape available for unrelated preference fields.",
         "required": [
-          "id",
-          "user_id",
-          "signal_type",
-          "external_key",
-          "display_name",
-          "evidence_count",
-          "distinct_thread_count"
+          "user_id"
         ],
         "properties": {
-          "affinity_estimate": {
-            "type": [
-              "number",
-              "null"
-            ],
-            "format": "double"
-          },
-          "confidence": {
-            "type": [
-              "number",
-              "null"
-            ],
-            "format": "double"
-          },
-          "display_name": {
-            "type": "string"
-          },
-          "distinct_thread_count": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "evidence_count": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "external_key": {
-            "type": "string"
-          },
-          "first_observed_at": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "id": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "last_observed_at": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "last_prompted_at": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "signal_type": {
-            "type": "string"
-          },
           "user_id": {
             "type": "integer",
             "format": "int32"
-          },
-          "user_verdict": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "verdict_at": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        }
-      },
-      "TasteVerdictRequest": {
-        "type": "object",
-        "description": "Explicit user verdict on one Taste Bank signal.",
-        "required": [
-          "verdict"
-        ],
-        "properties": {
-          "verdict": {
-            "type": "string"
           }
         }
       }

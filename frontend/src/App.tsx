@@ -13,7 +13,7 @@ import { lazyRoute } from './routes/routeModules'
 import Seo from './seo/Seo'
 import { useRoutePrefetch } from './hooks/useRoutePrefetch'
 import Navigation from './components/Navigation'
-import type { ReportType } from './components/BugReportModal'
+import type { BugReportReceipt, ReportType } from './components/BugReportModal'
 import ResumeRecovery from './components/ResumeRecovery'
 import api, {
   clearAccessToken,
@@ -27,6 +27,7 @@ import { isDefinitiveAuthenticationFailure, createAuthError, type AuthState, cal
 import type { AuthUser } from './types'
 import { useBugReport } from './hooks/useBugReport'
 import { useScrollRestoration } from './hooks/useScrollRestoration'
+import { useReaderProgressCrossTabSync } from './hooks/useReaderProgressCrossTabSync'
 import ReadingPlanEditRoute from './pages/ReadingPlanEditRoute'
 import { useAuthDegradedState, ServiceUnavailableWrapper } from './hooks/useAuthDegradedState'
 import type { DiagnosticData } from './hooks/useDiagnostics'
@@ -51,7 +52,7 @@ type BugReportSubmit = (
   title: string,
   description: string,
   diagnosticData: DiagnosticData | null,
-) => Promise<void>
+) => Promise<BugReportReceipt>
 
 const RollPage = lazyRoute('roll')
 const QueuePage = lazyRoute('queue')
@@ -774,7 +775,10 @@ function AppRoutes() {
 }
 
 function AuthResumeBoundary({ children }: { children: ReactNode }) {
-  const { revalidateSession, recoverSession } = useAuth()
+  const { authState, revalidateSession, recoverSession } = useAuth()
+  // Keep every open surface consistent when another tab commits read progress
+  // (bulk read, undo or restore) without adding a fetch hook (#6159).
+  useReaderProgressCrossTabSync(authState.status === 'authenticated')
   return (
     <ResumeRecovery revalidateSession={revalidateSession} recoverSession={recoverSession}>
       {children}

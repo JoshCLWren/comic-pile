@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import BugReportModal from './BugReportModal'
-import type { ReportType } from './BugReportModal'
+import type { BugReportReceipt, ReportType } from './BugReportModal'
 import { useDiagnostics } from '../hooks/useDiagnostics'
 import type { DiagnosticData } from '../hooks/useDiagnostics'
 import { useBugReportRestore } from '../contexts/useBugReportRestore'
@@ -11,7 +11,7 @@ interface BugReportButtonProps {
     title: string,
     description: string,
     diagnosticData: DiagnosticData | null,
-  ) => Promise<void>
+  ) => Promise<BugReportReceipt>
   variant?: 'floating' | 'nav' | 'sidebar'
   collapsed?: boolean
 }
@@ -23,10 +23,12 @@ export default function BugReportButton({
 }: BugReportButtonProps) {
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [diagnosticData, setDiagnosticData] = useState<DiagnosticData | null>(null)
+  const [submittedReport, setSubmittedReport] = useState<BugReportReceipt | null>(null)
   const { collectDiagnostics } = useDiagnostics()
   const { restoreLastView } = useBugReportRestore()
 
   const handleClick = () => {
+    setSubmittedReport(null)
     setDiagnosticData(collectDiagnostics())
     setIsModalOpen(true)
   }
@@ -34,12 +36,16 @@ export default function BugReportButton({
   const handleClose = () => {
     setIsModalOpen(false)
     setDiagnosticData(null)
+    if (submittedReport) {
+      setSubmittedReport(null)
+      restoreLastView()
+    }
   }
 
   const handleSubmit = async (reportType: ReportType, title: string, description: string) => {
-    await onSubmit(reportType, title, description, diagnosticData)
-    handleClose()
-    restoreLastView()
+    const receipt = await onSubmit(reportType, title, description, diagnosticData)
+    setSubmittedReport(receipt)
+    return receipt
   }
 
   const isFloating = variant === 'floating'

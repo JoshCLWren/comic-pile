@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   activity: [] as ActivityItem[],
   list: vi.fn(),
   bulkMarkUnread: vi.fn(),
+  invalidateAfterRecoveryUndo: vi.fn(),
 }))
 
 vi.mock('../hooks/useBulkReadOperations', () => ({
@@ -49,6 +50,10 @@ vi.mock('../services/api-issues', () => ({
   issuesApi: { list: mocks.list, bulkMarkUnread: mocks.bulkMarkUnread },
 }))
 
+vi.mock('../query/recoveryCacheEffects', () => ({
+  invalidateAfterRecoveryUndo: mocks.invalidateAfterRecoveryUndo,
+}))
+
 const activityItem: ActivityItem = {
   event_id: 9001,
   type: 'roll',
@@ -77,6 +82,7 @@ describe('HistoryPage bulk read undo and restore', () => {
     mocks.undo.mockClear()
     mocks.list.mockReset()
     mocks.bulkMarkUnread.mockReset()
+    mocks.invalidateAfterRecoveryUndo.mockReset()
     mocks.activity = [activityItem]
   })
 
@@ -102,6 +108,7 @@ describe('HistoryPage bulk read undo and restore', () => {
 
     await waitFor(() => expect(mocks.bulkMarkUnread).toHaveBeenCalledWith([900]))
     expect(await screen.findByText('Restored read issues to unread.')).toBeInTheDocument()
+    expect(mocks.invalidateAfterRecoveryUndo).toHaveBeenCalledTimes(1)
     expect(mocks.list).toHaveBeenCalledWith(3153, {
       status: 'read', page_size: 100, page_token: undefined,
     })
@@ -125,5 +132,6 @@ describe('HistoryPage bulk read undo and restore', () => {
 
     expect(await screen.findByText('Failed to restore unread issues.')).toBeInTheDocument()
     expect(mocks.bulkMarkUnread).not.toHaveBeenCalled()
+    expect(mocks.invalidateAfterRecoveryUndo).not.toHaveBeenCalled()
   })
 })

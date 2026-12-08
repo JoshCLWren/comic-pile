@@ -18,6 +18,8 @@ For original owner-requested engineering objectives, follow [`docs/OBJECTIVE_FIR
 
 Scheduled factories, local coding agents, reviewers and automated controllers **must not open new GitHub issues or sub-issues, split existing issues, or convert CI/test findings into new backlog tickets without an explicit owner instruction for that exact creation**. Continue repairing problems within the approved issue/PR/objective when safe. When genuine out-of-scope work is encountered, attach compact evidence to the existing canonical issue or PR comment and leave ownership and acceptance truthful; do not manufacture a second executable parent or a swarm of children. Keep existing issues and PRs moving and close completed work normally. An owner-directed interactive change may explicitly authorize a bounded split with a parent checklist and a clearly designated execution owner. This freeze does not change the existing single-incident production deployment recovery mechanism; main CI failures must remain check/run failures, never new main-breakage issues.
 
+**2026-12-06 owner decision:** Percentage-based test coverage requirements are retired. CI must execute and pass the existing tests and behavioral checks, but must not collect or enforce numerical coverage metrics as a merge or release gate. Optional local coverage diagnostics are non-gating. Preserve meaningful tests and add regression tests for actual behavior; do not reintroduce a coverage threshold without explicit owner authorization.
+
 ## Continuous delivery cycle
 
 The delivery factory follows this permanent cycle:

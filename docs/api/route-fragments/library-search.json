@@ -1,0 +1,30 @@
+{
+  "family": "library-search",
+  "owned_path_patterns": [
+    "^/api/v2/library/(?:facets|issueMatches)$"
+  ],
+  "defaults": {
+    "runtime": "native-rust",
+    "status": "target",
+    "owning_issue": 5959,
+    "consumers": [
+      "frontend/src/services/api-library-search.ts"
+    ]
+  },
+  "operations": [
+    {
+      "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/library/facets",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/library/facets$"
+    },
+    {
+      "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/library/issueMatches",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/library/issueMatches$"
+    }
+  ]
+}

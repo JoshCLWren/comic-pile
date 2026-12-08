@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import DuplicateReconciliationPage from '../pages/DuplicateReconciliationPage'
 import { issueDuplicateReconciliationApi } from '../services/api-issue-duplicate-reconciliation'
+import { queryClient } from '../query/queryClient'
+import { queryKeys } from '../query/queryKeys'
 import type {
   DuplicateCandidateGroup,
   DuplicateDetectionResponse,
@@ -328,5 +330,52 @@ describe('DuplicateReconciliationPage', () => {
     await screen.findByText('Move a conflicting genuine rating')
     await userEvent.click(screen.getByRole('button', { name: 'Apply reconciliation' }))
     expect(await screen.findByText('Reconciled. Undo ID: n/a')).toBeInTheDocument()
+  })
+
+  it('reconciles reader surfaces after apply and undo, but never after failures', async () => {
+    await renderWithGroup()
+    await userEvent.click(screen.getByRole('button', { name: 'Preview resolution' }))
+    await screen.findByText('Move a conflicting genuine rating')
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue()
+    const reset = vi.spyOn(queryClient, 'resetQueries').mockResolvedValue()
+    try {
+      apply.mockRejectedValueOnce(new Error('apply failed'))
+      await userEvent.click(screen.getByRole('button', { name: 'Apply reconciliation' }))
+      expect(await screen.findByText('apply failed')).toBeInTheDocument()
+      expect(invalidate).not.toHaveBeenCalled()
+      expect(reset).not.toHaveBeenCalled()
+
+      await userEvent.click(screen.getByRole('button', { name: 'Apply reconciliation' }))
+      expect(await screen.findByRole('button', { name: 'Undo #55' })).toBeInTheDocument()
+      expect(reset).toHaveBeenCalledWith({ queryKey: queryKeys.queue.pages() })
+      for (const key of [
+        queryKeys.issueDuplicateReconciliation.all,
+        queryKeys.readingGraph.all,
+        queryKeys.activity.all,
+        queryKeys.roll.bootstrap(),
+        queryKeys.customCBLs.all,
+      ]) {
+        expect(invalidate).toHaveBeenCalledWith(
+          expect.objectContaining({ queryKey: key }),
+        )
+      }
+
+      invalidate.mockClear()
+      reset.mockClear()
+      undo.mockRejectedValueOnce(new Error('undo failed'))
+      await userEvent.click(screen.getByRole('button', { name: 'Undo #55' }))
+      expect(await screen.findByText('undo failed')).toBeInTheDocument()
+      expect(invalidate).not.toHaveBeenCalled()
+      expect(reset).not.toHaveBeenCalled()
+
+      await userEvent.click(screen.getByRole('button', { name: 'Undo #55' }))
+      expect(await screen.findByText('Undid reconciliation 55')).toBeInTheDocument()
+      expect(invalidate).toHaveBeenCalledWith({
+        queryKey: queryKeys.issueDuplicateReconciliation.all,
+      })
+    } finally {
+      invalidate.mockRestore()
+      reset.mockRestore()
+    }
   })
 })

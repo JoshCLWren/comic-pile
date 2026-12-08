@@ -6,6 +6,7 @@ import { getDiceRenderConfigForSides, NIGHT_SHIFT_DIE_COLOR } from './diceRender
 import { DiceFallbackSurface } from './DiceFallbackSurface'
 import { getWinningDiceFaceArt, resolveDiceFaceArt } from './diceFaceArt'
 import { DiceArtLayer, buildFaceFramesForDie } from './diceArtLayer'
+import type { FaceFrame } from './diceArtProjection'
 import { getShowcaseFrame, getFocusedFace, getShowcaseOrder } from './diceShowcase'
 import {
   buildNumberNormals,
@@ -673,6 +674,7 @@ export default function Dice3D({
   const artLayerRef = useRef<DiceArtLayer | null>(null)
   const artGenerationRef = useRef(0)
   const targetRotationRef = useRef<FaceRotation | null>(null)
+  const faceFramesRef = useRef<ReadonlyMap<number, FaceFrame>>(new Map())
   const numberNormalsRef = useRef<NumberNormals | null>(null)
   const previousSidesRef = useRef<number>(sides)
   const opticalOffsetRef = useRef<ProjectedOffset>({ x: 0, y: 0 })
@@ -859,10 +861,10 @@ export default function Dice3D({
     const artGeneration = ++artGenerationRef.current
     setArtReady(false)
     const artLayer = artLayerRef.current
+    faceFramesRef.current = currentFaceArt !== null ? buildFaceFramesForDie(geometry, atlasInfo.cols, atlasInfo.rows, sides) : new Map()
     if (artLayer && currentFaceArt !== null) {
-      const frames = buildFaceFramesForDie(geometry, atlasInfo.cols, atlasInfo.rows, sides)
       void artLayer
-        .setFaces(frames, resolveDiceFaceArt(currentFaceArt, sides), sides)
+        .setFaces(faceFramesRef.current, resolveDiceFaceArt(currentFaceArt, sides), sides)
         .then(() => {
           if (artGenerationRef.current === artGeneration) setArtReady(true)
         })
@@ -971,7 +973,7 @@ export default function Dice3D({
         const elapsed = timestamp - active.startedAt
         const progress = reduced ? 1 : Math.min(1, elapsed / SPIN_DURATION_MS)
         const eased = easeInOutCubic(progress)
-        const target = getSettledFaceRotation(active.face, sides, numberNormalsRef.current)
+        const target = getSettledFaceRotation(active.face, sides, numberNormalsRef.current, faceFramesRef.current)
         // A sinusoidal bump adds actual revolutions while vanishing at the
         // endpoints, so acceleration/deceleration finish on the exact face.
         const bump = reduced ? 0 : Math.PI * (sides === 2 ? 4 : 2) * Math.sin(Math.PI * eased)
@@ -1029,7 +1031,7 @@ export default function Dice3D({
         setPhase('idle')
         idleElapsedRef.current += deltaMs
         if (onPreviewFaceRef.current && showcaseOrderRef.current.length > 0) {
-          const frame = getShowcaseFrame(idleElapsedRef.current, showcaseOrderRef.current, sides, numberNormalsRef.current)
+          const frame = getShowcaseFrame(idleElapsedRef.current, showcaseOrderRef.current, sides, numberNormalsRef.current, faceFramesRef.current)
           currentMesh.rotation.x = frame.rotation.x
           currentMesh.rotation.y = frame.rotation.y
           currentMesh.rotation.z = frame.rotation.z
@@ -1103,7 +1105,7 @@ export default function Dice3D({
     if (!isRolling && meshRef.current && phaseRef.current !== 'spin') {
       if (spin != null && settledTokenRef.current === spin.token && value === spin.face) return
       // Keep d2 strictly binary and settle on an upright face after a flip.
-      const nextRotation = getSettledFaceRotation(value, sides, numberNormalsRef.current)
+      const nextRotation = getSettledFaceRotation(value, sides, numberNormalsRef.current, faceFramesRef.current)
       if (lockMotion) {
         meshRef.current.rotation.set(nextRotation.x, nextRotation.y, nextRotation.z)
         targetRotationRef.current = null

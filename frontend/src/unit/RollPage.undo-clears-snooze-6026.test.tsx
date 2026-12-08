@@ -110,7 +110,6 @@ function Harness({ bootstrapApi }: { bootstrapApi: RollBootstrapApi }) {
         />
       ) : null}
       <RollHeader
-        bootstrap={data}
         currentDie={20}
         dieSize={20}
         snoozedThreads={snoozedThreads}

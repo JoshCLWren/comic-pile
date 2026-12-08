@@ -19,9 +19,8 @@ Content before the generated block must be preserved verbatim.
 - Full-surface inventory (v2, v1, unversioned, catch-all) and per-operation callers: see `docs/api/v2-route-inventory.json` `full_surface` (authoritative).
 
 Deployed runtime by cutover owner (`METHOD path -> runtime`):
-
-- #7 (1): `GET /api/v2/unicode -> python-fastapi`
-- #42 (1): `GET /api/v2/alpha -> native-rust`
+- #7 (1, python-fastapi): `GET /api/v2/unicode`
+- #42 (1, native-rust): `GET /api/v2/alpha`
 <!-- route-burndown:end -->
 
 Content after the generated block must also be preserved.

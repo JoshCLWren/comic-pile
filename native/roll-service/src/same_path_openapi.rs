@@ -5,8 +5,9 @@ use utoipa::OpenApi;
 #[derive(utoipa::OpenApi)]
 // Both v1 same-path documentation families intentionally dropped from this list:
 // #5532 moved issue read-state reads to canonical v2 (identity-inbox retired in
-// #6205), and #5528 moved continuity-plans/reading-plan-sync/undo to v2. Keep
-// both removals; those operations now live only in the v2 contract.
+// #6205), and #5528 moved continuity-plans/reading-plan-sync/undo to v2. The
+// taste discovery read/dismiss contract retired with the dead Roll taste
+// surface in #6284. Keep these removals; those operations have no live surface.
 #[openapi(paths(
     crate::dismiss_pending::dismiss_pending_documentation,
     crate::reading_mode::get_reading_mode_documentation,
@@ -31,10 +32,7 @@ use utoipa::OpenApi;
     crate::session_details::get_session_details_documentation,
     crate::undo_snapshots::list_undo_snapshots_documentation,
     crate::undo_apply::undo_to_snapshot_documentation,
-    crate::threads::get_thread_detail_documentation,
     crate::threads::get_bare_thread_detail_documentation,
-    crate::taste_discoveries::list_documentation,
-    crate::taste_discoveries::dismiss_documentation,
     crate::creators::list_creators_documentation,
     crate::creators::get_summaries_documentation,
     crate::catalog_series_mapping_preview::documentation,
@@ -88,9 +86,10 @@ pub fn same_path_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::threads::ThreadsApi::openapi())
         .merge_from(crate::cbl_catalog::CblCatalogApi::openapi())
         .merge_from(crate::issue_identity::IssueIdentityApi::openapi())
-        // The browser still calls these v1 thread dependency URLs, which now
-        // run in Rust. Publishing their contract here keeps the generated TS
-        // client types after the shadowed Python handlers retire (#5440).
+        // The remaining v1 thread-ordering compatibility reads run in Rust.
+        // Publishing their contract here keeps the generated TS client types
+        // after the shadowed Python handlers retire (#5440); #5979 retired the
+        // blocking and connected aliases once their v2 replacements landed.
         .merge_from(crate::thread_ordering::ThreadOrderingApi::openapi())
         .merge_from(crate::thread_issues::ThreadIssuesApi::openapi())
         .merge_from(crate::dependency_groups::DependencyGroupsApi::openapi())
@@ -107,16 +106,8 @@ pub fn same_path_openapi() -> utoipa::openapi::OpenApi {
             "/api/v1/issues/{issue_id}/comicvine",
         ),
         (
-            "/api/v2/threads/{thread_id}/dependencies",
-            "/api/v1/threads/{thread_id}/dependencies",
-        ),
-        (
             "/api/v2/issues/{issue_id}/dependencies",
             "/api/v1/issues/{issue_id}/dependencies",
-        ),
-        (
-            "/api/v2/threads/{thread_id}/issueDependencies",
-            "/api/v1/threads/{thread_id}/issue-dependencies",
         ),
     ] {
         if let Some(item) = document.paths.paths.get(source).cloned() {
@@ -124,21 +115,6 @@ pub fn same_path_openapi() -> utoipa::openapi::OpenApi {
                 .paths
                 .paths
                 .insert(alias.to_string(), alias_item(item, alias));
-        }
-    }
-
-    // utoipa's `schema_with` supplies the full `limit` schema but suppresses the
-    // parameter-level description. Restore the Python `Query(description=...)`
-    // text so the generated client contract matches the retired FastAPI route.
-    if let Some(item) = document.paths.paths.get_mut("/api/v1/taste/discoveries") {
-        if let Some(operation) = item.get.as_mut() {
-            for parameter in operation.parameters.iter_mut().flatten() {
-                if let utoipa::openapi::RefOr::T(parameter) = parameter {
-                    if parameter.name == "limit" {
-                        parameter.description = Some("Maximum discoveries to return.".to_string());
-                    }
-                }
-            }
         }
     }
 
@@ -178,32 +154,38 @@ mod tests {
         }
     }
 
-    /// The thread dependency operations moved to native Rust but their browser
-    /// URLs stay on v1. Their response component schemas must stay in the
-    /// same-path document so retiring the Python handlers does not erase the
-    /// `components['schemas'][...]` aliases in the generated TS client (#5440).
+    /// #5979: retired thread blocking/connected/dependency v1 aliases stay out
+    /// of the same-path contract; their shared schemas survive through v2.
     #[test]
-    fn same_path_contract_documents_thread_dependency_schemas() {
+    fn same_path_contract_retires_thread_dependency_aliases() {
         let document = serde_json::to_value(same_path_openapi()).expect("OpenAPI");
         let schemas = document["components"]["schemas"]
             .as_object()
             .expect("schemas");
-        for name in [
-            "BatchBlockingExplanationResponse",
-            "ConnectedThreadInfo",
-            "ThreadConnectedResponse",
+        assert!(
+            schemas["ConnectedThreadInfo"].is_object(),
+            "missing ConnectedThreadInfo"
+        );
+        let paths = document["paths"].as_object().expect("paths");
+        for path in [
+            "/api/v1/threads/{thread_id}:getBlockingInfo",
+            "/api/v1/threads:getBlockingInfo",
+            "/api/v1/threads/{thread_id}/connected",
+            "/api/v1/threads/{thread_id}/dependencies",
+            "/api/v1/threads/{thread_id}/issue-dependencies",
         ] {
             assert!(
-                schemas[name].is_object(),
-                "missing {name} in same-path contract schemas"
+                !paths.contains_key(path),
+                "retired v1 operation {path} must not be published"
             );
         }
-        let paths = document["paths"].as_object().expect("paths");
         for (path, method) in [
-            ("/api/v1/threads/{thread_id}:getBlockingInfo", "post"),
-            ("/api/v1/threads:getBlockingInfo", "post"),
             ("/api/v1/threads/{thread_id}/dependency-order-check", "get"),
-            ("/api/v1/threads/{thread_id}/connected", "get"),
+            ("/api/v2/threads/{thread_id}/eligibility", "get"),
+            ("/api/v2/threads:explainEligibility", "post"),
+            ("/api/v2/threads/{thread_id}/connections", "get"),
+            ("/api/v2/threads/{thread_id}/dependencies", "get"),
+            ("/api/v2/threads/{thread_id}/issueDependencies", "get"),
         ] {
             assert!(
                 paths[path][method]["responses"]["200"].is_object(),
@@ -459,67 +441,32 @@ mod tests {
         }
     }
 
-    /// Both browser-called taste-discovery operations (#4853) must keep their
-    /// wire contract in the native same-path document. Without the GET listing
-    /// here, retiring the shadowed Python handler would drop it from the
-    /// generated TypeScript client contract.
+    /// #6284 retired the dead Roll taste surface. Its v1 read/dismiss paths
+    /// must stay out of the published same-path contract, not merely undocumented.
     #[test]
-    fn same_path_contract_documents_both_taste_discovery_operations() {
+    fn same_path_contract_retires_taste_discovery_operations() {
         let document = serde_json::to_value(same_path_openapi()).expect("OpenAPI");
         let paths = document["paths"].as_object().expect("paths");
-
-        let listing = &paths["/api/v1/taste/discoveries"]["get"];
-        assert_eq!(listing["operationId"], "taste_discoveries_list");
-        assert!(listing["responses"]["200"].is_object());
-        assert_eq!(
-            listing["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
-            "#/components/schemas/TasteDiscoveryListResponse"
-        );
-        let params = listing["parameters"].as_array().expect("limit param");
-        let limit = params
-            .iter()
-            .find(|param| param["name"] == "limit" && param["in"] == "query")
-            .expect("GET listing must document its bounded limit query parameter");
-        assert_eq!(limit["description"], "Maximum discoveries to return.");
-        assert_eq!(limit["schema"]["type"], "integer");
-        assert_eq!(limit["schema"]["title"], "Limit");
-        assert_eq!(limit["schema"]["minimum"], 1);
-        assert_eq!(limit["schema"]["maximum"], 3);
-        assert_eq!(limit["schema"]["default"], 3);
-
-        let dismiss = &paths["/api/v1/taste/discoveries/{signal_id}/dismiss"]["post"];
-        assert_eq!(dismiss["operationId"], "dismiss_documentation");
-        assert!(dismiss["responses"]["200"].is_object());
-        assert!(dismiss["responses"]["404"].is_object());
-        assert_eq!(
-            dismiss["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
-            "#/components/schemas/TasteDismissResponse"
-        );
-
-        let schemas = document["components"]["schemas"]
-            .as_object()
-            .expect("schemas");
-        let list_response = &schemas["TasteDiscoveryListResponse"];
-        assert_eq!(
-            list_response["required"],
-            serde_json::json!(["discoveries", "generated_at"])
-        );
-        let discovery = &schemas["TasteDiscovery"];
-        for field in [
-            "id",
-            "signal_type",
-            "external_key",
-            "display_name",
-            "prompt",
-            "evidence_count",
-            "distinct_thread_count",
+        for path in [
+            "/api/v1/taste/discoveries",
+            "/api/v1/taste/discoveries/{signal_id}/dismiss",
+            "/api/v1/users/me/taste-signals",
+            "/api/v1/users/me/taste-signals/{signal_type}/{external_key}/verdict",
         ] {
             assert!(
-                discovery["required"]
-                    .as_array()
-                    .is_some_and(|required| required.iter().any(|name| name == field)),
-                "TasteDiscovery must keep required wire field {field}"
+                !paths.contains_key(path),
+                "retired taste operation {path} must not be published"
             );
         }
+        let taste_schemas: Vec<&String> = document["components"]["schemas"]
+            .as_object()
+            .expect("schemas")
+            .keys()
+            .filter(|name| name.contains("Taste"))
+            .collect();
+        assert!(
+            taste_schemas.is_empty(),
+            "retired taste schemas must not be published: {taste_schemas:?}"
+        );
     }
 }

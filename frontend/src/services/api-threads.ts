@@ -15,6 +15,15 @@ import type {
   ThreadQueryParams,
 } from '../types'
 
+/** Named query contract for completed/excluded collection list bindings. */
+interface CollectionListQueryParams {
+  collection: 'completed' | 'excluded'
+  search?: string
+  sort?: ThreadQueryParams['sort']
+  page_size?: number
+  page_token?: string
+}
+
 /**
  * Build the thread service bound to an HTTP client.
  *
@@ -33,27 +42,27 @@ export function createThreadsApi(client: HttpClient) {
       })
       return response
     },
-    listCompleted: async (search?: string, sort?: string, pageToken?: string | null, pageSize?: number): Promise<ThreadListResponse> => {
-      const queryParams: Record<string, string | number> = {};
+    listCompleted: async (search?: string, sort?: ThreadQueryParams['sort'], pageToken?: string | null, pageSize?: number): Promise<ThreadListResponse> => {
+      const queryParams: CollectionListQueryParams = { collection: 'completed' };
       if (search) queryParams.search = search;
       if (sort) queryParams.sort = sort;
       if (pageSize) queryParams.page_size = pageSize;
       if (pageToken) queryParams.page_token = pageToken;
 
-      const response = await client.get<ThreadListResponse>('/v1/threads/completed/threads', {
-        params: Object.keys(queryParams).length ? queryParams : undefined,
+      const response = await client.get<ThreadListResponse>('/v2/threads', {
+        params: queryParams,
       })
       return response
     },
-    listExcluded: async (search?: string, sort?: string, pageToken?: string | null, pageSize?: number): Promise<ThreadListResponse> => {
-      const queryParams: Record<string, string | number> = {};
+    listExcluded: async (search?: string, sort?: ThreadQueryParams['sort'], pageToken?: string | null, pageSize?: number): Promise<ThreadListResponse> => {
+      const queryParams: CollectionListQueryParams = { collection: 'excluded' };
       if (search) queryParams.search = search;
       if (sort) queryParams.sort = sort;
       if (pageSize) queryParams.page_size = pageSize;
       if (pageToken) queryParams.page_token = pageToken;
 
-      const response = await client.get<ThreadListResponse>('/v1/threads/excluded/threads', {
-        params: Object.keys(queryParams).length ? queryParams : undefined,
+      const response = await client.get<ThreadListResponse>('/v2/threads', {
+        params: queryParams,
       })
       return response
     },
@@ -135,7 +144,12 @@ export function createThreadsApi(client: HttpClient) {
         `/v2/threads/${data.thread_id}:reactivate`,
         { issues_to_add: data.issues_to_add },
       ),
-    listStale: (days = 30) => client.get<Thread[]>('/v1/threads/stale', { params: { days } }),
+    listStale: async (days = 30): Promise<ThreadListResponse> => {
+      const response = await client.get<ThreadListResponse>('/v2/threads', {
+        params: { collection: 'stale', days },
+      })
+      return response
+    },
     setCurrentIssue: (id: number, issueNumber: string): Promise<SetCurrentIssueResponse> =>
       setThreadCurrentIssue(client, id, issueNumber),
     /**

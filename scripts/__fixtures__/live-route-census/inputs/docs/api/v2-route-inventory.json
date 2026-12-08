@@ -22,14 +22,6 @@
   "full_surface": {
     "v1_operations": [
       {
-        "method": "POST",
-        "path": "/api/v1/threads/{thread_id}/set-pending",
-        "runtime": "native-rust",
-        "status": "target",
-        "owning_issue": 4832,
-        "consumers": []
-      },
-      {
         "method": "GET",
         "path": "/api/v1/threads/stale",
         "runtime": "native-rust",

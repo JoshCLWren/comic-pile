@@ -165,13 +165,6 @@ vi.mock('../hooks/useQueue', () => ({
 vi.mock('../hooks', () => ({
   useRate: () => ({ mutate: spies.rate, isPending: false }),
 }))
-vi.mock('../services/api-taste', () => ({
-  tasteApi: {
-    getDiscoveries: vi.fn().mockResolvedValue({ discoveries: [], generated_at: new Date().toISOString() }),
-    dismiss: vi.fn().mockResolvedValue({ dismissed: true }),
-    submitVerdict: vi.fn().mockResolvedValue({}),
-  },
-}))
 vi.mock('../hooks/useReaderContext', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../hooks/useReaderContext')>()
   return {

@@ -5,10 +5,20 @@ import type { DiagnosticData } from '../hooks/useDiagnostics'
 
 export type ReportType = 'bug' | 'feature'
 
+/** Stable identity of the GitHub issue created for a submitted report. */
+export interface BugReportReceipt {
+  /** GitHub issue number (the AIP-122 resource id). */
+  id: string
+  /** AIP-122 resource name, `bugReports/<issue number>`. */
+  name: string
+  /** HTML URL of the created GitHub issue. */
+  issueUrl: string
+}
+
 interface BugReportModalProps {
   isOpen: boolean
   onClose: () => void
-  onSubmit: (reportType: ReportType, title: string, description: string) => Promise<void>
+  onSubmit: (reportType: ReportType, title: string, description: string) => Promise<BugReportReceipt>
   diagnosticData: DiagnosticData | null
 }
 
@@ -23,6 +33,7 @@ export default function BugReportModal({
   const [description, setDescription] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [createdReport, setCreatedReport] = useState<BugReportReceipt | null>(null)
 
   useEffect(() => {
     if (isOpen) {
@@ -31,6 +42,7 @@ export default function BugReportModal({
       setDescription('')
       setError(null)
       setIsSubmitting(false)
+      setCreatedReport(null)
     }
   }, [isOpen])
 
@@ -45,7 +57,8 @@ export default function BugReportModal({
     setError(null)
 
     try {
-      await onSubmit(reportType, title.trim(), description.trim())
+      const receipt = await onSubmit(reportType, title.trim(), description.trim())
+      setCreatedReport(receipt)
     } catch (err) {
       console.error('Failed to submit report:', err)
       setError(getApiErrorDetail(err))
@@ -71,6 +84,47 @@ export default function BugReportModal({
   }
 
   const isFeature = reportType === 'feature'
+  const reportLabel = isFeature ? 'Feature request' : 'Bug report'
+
+  if (createdReport) {
+    return (
+      <Modal
+        isOpen={isOpen}
+        title="Feedback Sent"
+        onClose={onClose}
+        overlayClassName="bug-report-modal__overlay"
+        data-testid="bug-report-modal"
+      >
+        <div className="space-y-4" data-testid="bug-report-success">
+          <div className="rounded-xl border border-[var(--theme-success)]/30 bg-[var(--theme-success)]/10 p-4">
+            <div role="status">
+              <p className="text-sm font-bold text-[var(--theme-success)]">{reportLabel} sent</p>
+              <p className="mt-1 text-sm text-[var(--theme-text-muted)]">
+                {reportLabel}{' '}
+                <span className="font-bold text-[var(--theme-text-primary)]">#{createdReport.id}</span>{' '}
+                was created.
+              </p>
+            </div>
+            <a
+              href={createdReport.issueUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-2 inline-block rounded text-sm font-bold text-[var(--theme-comic-accent)] underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
+            >
+              View issue #{createdReport.id} on GitHub
+            </a>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-full py-3 bg-[var(--theme-comic-accent)]/20 hover:bg-[var(--theme-comic-accent)]/30 border border-[var(--theme-comic-accent)]/50 rounded-xl text-[10px] font-black uppercase tracking-[0.1em] min-[360px]:tracking-[0.2em] transition-all"
+          >
+            Done
+          </button>
+        </div>
+      </Modal>
+    )
+  }
 
   return (
     <Modal

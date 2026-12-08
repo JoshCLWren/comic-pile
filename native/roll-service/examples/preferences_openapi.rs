@@ -1,5 +1,5 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-//! Emit the native same-path Taste Bank signal OpenAPI contract.
+//! Emit the native users/me preferences OpenAPI contract.
 use comicpile_roll_service::preferences::PreferencesApi;
 use utoipa::OpenApi;
 

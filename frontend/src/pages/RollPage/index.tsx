@@ -21,7 +21,6 @@ import {
 } from '../../hooks/useRoll'
 import { useSnooze } from '../../hooks/useSnooze'
 import { useMoveToBack, useMoveToFront, useShuffleQueue, useActiveSeriesCount } from '../../hooks/useQueue'
-import { useTasteDiscoveries } from '../../hooks/useTasteDiscoveries'
 import { useRate } from '../../hooks'
 import { getApiErrorDetail, getApiErrorStatus } from '../../utils/apiError'
 import { isDiceSide } from '../../components/diceTypes'
@@ -62,7 +61,6 @@ import { resolveSnoozedSeriesCovers } from './resolveSnoozedSeriesCovers'
 import { RollHeader } from './components/RollHeader'
 import { RollFooter } from './components/RollFooter'
 import { RollModals } from './components/RollModals'
-import { TasteDiscoveryCard } from './components/TasteDiscoveryCard'
 import { CoverFlight } from './components/CoverFlight'
 import { resolveSettleSignal, withExitTransition } from './rateTransition'
 import { useRateTransition } from './useRateTransition'
@@ -173,7 +171,6 @@ export default function RollPage() {
   const shuffleQueueMutation = useShuffleQueue()
   const rateMutation = useRate()
   const { setRestoreAction, clearRestoreAction } = useBugReportRestore()
-  const tasteDiscoveries = useTasteDiscoveries()
   const { showToast } = useToast()
   const undo = useUndo()
 
@@ -552,7 +549,6 @@ export default function RollPage() {
     <div className="flex min-h-0 flex-1 flex-col md:h-[calc(100dvh-3rem)] md:overflow-y-auto">
       <p className="sr-only" role="status" aria-atomic="true" data-testid="roll-winner-announcement">{winner ? `Rolled ${winner.title}${winnerIssue != null && winnerIssue !== '' ? ` #${winnerIssue}` : ''}` : ''}</p>
       <RollHeader
-        bootstrap={bootstrap}
         currentDie={selectedDie}
         dieSize={dieSize}
         snoozedThreads={snoozedThreads}
@@ -674,14 +670,6 @@ export default function RollPage() {
                   canUndo={canUndoLastRating}
                 />
               ))}
-
-            {!rateWorkspaceOpen && (
-              <TasteDiscoveryCard
-                discovery={tasteDiscoveries.current}
-                onRespond={tasteDiscoveries.respond}
-                onDismiss={tasteDiscoveries.dismiss}
-              />
-            )}
 
             {!manualReadOpen && <ThreadPool
               pool={pool}
