@@ -36,11 +36,10 @@
 
 mod issue_insertion;
 
-use issue_insertion::{
-    add_one_decimal, apply_tracking_state, insert_issue_in_natural_order,
-    settle_thread_after_issue_insert,
+use issue_insertion::{add_one_decimal, apply_tracking_state};
+pub(crate) use issue_insertion::{
+    insert_issue_in_natural_order, natural_issue_order, settle_thread_after_issue_insert,
 };
-pub(crate) use issue_insertion::natural_issue_order;
 
 use crate::{
     auth::AuthenticatedUser,
@@ -547,7 +546,6 @@ async fn renormalize_queue_positions(tx: &Transaction<'_>, user_id: i32) -> Resu
     Ok(())
 }
 
-
 /// The reader's dense Queue ordinal for one thread
 /// (`queue_display.display_position`), zero when outside the Queue.
 async fn display_position(
@@ -693,7 +691,6 @@ async fn insert_issues(
         })
         .collect())
 }
-
 
 /// `POST /api/v1/threads/{thread_id}/issues`
 pub async fn create_thread_issues(
