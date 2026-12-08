@@ -598,9 +598,7 @@ export default function ThreadDetailView() {
         {showLegacyProgressPanel && (
           <div className="surface-panel p-3 md:p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-bold text-[var(--theme-text-primary)]">
-                Reading Progress
-              </h2>
+              <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Reading Progress</h2>
               <span className="text-sm font-black text-[var(--theme-warning)]">
                 Unknown/inconsistent progress
               </span>
@@ -613,9 +611,7 @@ export default function ThreadDetailView() {
 
         {thread.notes && (
           <div className="surface-panel p-3 md:p-4 space-y-2">
-            <h2 className="text-base font-bold text-[var(--theme-text-primary)]">
-              Notes
-            </h2>
+            <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Notes</h2>
             <p className="text-sm text-[var(--theme-text-primary)] whitespace-pre-wrap">{thread.notes}</p>
           </div>
         )}
@@ -896,7 +892,7 @@ export default function ThreadDetailView() {
                               >
                                 Tags
                               </button>
-                              <span className="text-xs font-black">
+                              <span className="text-xs font-black uppercase tracking-widest">
                                 {issue.status === 'read' ? (
                                   <span className="text-[var(--theme-success)]">Read</span>
                                 ) : (
@@ -966,7 +962,7 @@ export default function ThreadDetailView() {
           <h2 className="text-base font-bold text-[var(--theme-text-primary)]">
             Status
           </h2>
-          <p className="text-sm font-black">{thread.status}</p>
+          <p className="text-sm font-black uppercase">{thread.status}</p>
         </div>
       </div>
 
