@@ -94,7 +94,7 @@ async fn resolve_entries(
                         ORDER BY m.id LIMIT 1
                     ) ti ON TRUE
                     LEFT JOIN LATERAL (
-                        SELECT i.id
+                        SELECT i.id AS issue_id
                         FROM issues i
                         JOIN threads tt ON tt.id = i.thread_id AND tt.user_id = $2
                         LEFT JOIN issue_external_identity_mappings mm

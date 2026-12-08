@@ -235,6 +235,7 @@ pub(crate) async fn load_summaries(
     limit: i32,
 ) -> Result<Vec<DefinitionSummaryRecord>, ApiError> {
     let conn = db::checkout(state).await?;
+    let limit = i64::from(limit);
     let rows = conn
         .query(
             &format!("{SUMMARY_SELECT} ORDER BY lower(d.name), d.id OFFSET $2 LIMIT $3"),
