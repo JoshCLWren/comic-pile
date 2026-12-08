@@ -908,9 +908,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/policy-venv"
           "$RUNNER_TEMP/policy-venv/bin/pip" install --quiet pyyaml
       - name: Test actions policy guard
-        run: |
-          "$RUNNER_TEMP/policy-venv/bin/pip" install --quiet pytest
-          "$RUNNER_TEMP/policy-venv/bin/python" -m pytest -q --no-cov -p no:cacheprovider tests/test_actions_policy_check.py
+        run: '"$RUNNER_TEMP/policy-venv/bin/python" -m unittest discover -s tests -p test_actions_policy_check.py'
       - name: Lint actions policy against workflows
         run: '"$RUNNER_TEMP/policy-venv/bin/python" scripts/actions_policy_check.py lint'
 
