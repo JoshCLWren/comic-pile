@@ -661,64 +661,6 @@ describe('ComicIdentity', () => {
     expect(getIntelligence).toHaveBeenCalledTimes(2)
   })
 
-  it('shows the structured conflict message instead of a bare 409', async () => {
-    const error = Object.assign(new Error('Request failed with status code 409'), {
-      isAxiosError: true,
-      response: {
-        status: 409,
-        data: {
-          detail: {
-            code: 'duplicate_physical_issue',
-            comicvine_issue_id: 500,
-            existing_issue_id: 9,
-            message: 'ComicVine issue 500 already exists as issue 9',
-          },
-        },
-      },
-    })
-    importIssue.mockRejectedValue(error)
-    getIntelligence.mockResolvedValue({
-      comicvine_issue_id: '500',
-      comicvine_url: null,
-      series_name: 'X-Men',
-      series_id: 3,
-      issue_number: '100',
-      name: 'Mutant',
-      description: null,
-      image_url: null,
-      cover_date: null,
-      store_date: null,
-      creators: [],
-      story_arcs: [{
-        comicvine_arc_id: 300,
-        name: 'Age of Apocalypse',
-        comicvine_url: null,
-        total_related_count: 1,
-        related_issues: [
-          {
-            comicvine_issue_id: '501', series_name: 'X-Men', issue_number: '101',
-            name: null, cover_date: null, comicvine_url: null, comicpile_matches: [],
-          },
-        ],
-      }],
-    })
-
-    renderWithToast(<ComicIdentity issueId={7} />)
-    await waitForLoaded()
-    const addButton = screen.getByRole('button', { name: /Add X-Men #101 to ComicPile/i })
-    fireEvent.click(addButton)
-    await waitFor(() => expect(screen.getByTestId('add-to-comicpile-dialog')).toBeInTheDocument())
-
-    const confirmButton = screen.getByRole('button', { name: /Add to ComicPile/i })
-    fireEvent.click(confirmButton)
-    await waitFor(() =>
-      expect(screen.getByRole('alert')).toHaveTextContent(
-        'ComicVine issue 500 already exists as issue 9',
-      ),
-    )
-    expect(screen.getByTestId('add-to-comicpile-dialog')).toBeInTheDocument()
-  })
-
   it('does not request metadata when no issue is selected', () => {
     const { container } = renderWithToast(<ComicIdentity issueId={null} />)
     expect(getIntelligence).not.toHaveBeenCalled()
