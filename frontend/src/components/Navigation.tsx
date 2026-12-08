@@ -344,8 +344,11 @@ export default function Navigation({ onBugReportSubmit }: NavigationProps) {
               {authState.isLoading ? (
                 <span className="text-xs font-medium text-[var(--theme-text-muted)]">…</span>
               ) : authState.user?.username ? (
-                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--theme-bg-hover)] text-xs font-bold uppercase text-[var(--theme-text-primary)]" title={authState.user?.username}>
-                  {authState.user.username.charAt(0)}
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--theme-bg-hover)] text-[var(--theme-text-primary)]" title={authState.user?.username}>
+                  <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="8" r="3.5" />
+                    <path d="M5 20a7 7 0 0 1 14 0" />
+                  </svg>
                 </span>
               ) : null}
               {authState.status === 'authenticated' && (
