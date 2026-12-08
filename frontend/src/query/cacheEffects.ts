@@ -4,6 +4,7 @@ import type { Thread, ThreadListResponse, Issue } from '../types'
 import type { IssueListResponse } from '../services/api-issues'
 import type { ContinuityPlan } from '../services/api-continuity-plans'
 import type { CustomCBL, CustomCBLListItem, ReplacementUndoSnapshot } from '../services/api-custom-cbl'
+import { clearStoredReplacementUndoSnapshot, writeStoredReplacementUndoSnapshot } from '../utils/cblAdoptionOwnership'
 import type { IssueMutationSnapshot } from '../pages/thread-detail/issueMutationState'
 import type { RateResponsePayload } from '../types'
 import type { RollBootstrapResponse } from '../types/rollBootstrap'
@@ -990,8 +991,13 @@ export async function applyUpdatedCustomCBL(
 /** Cache (or clear with null) one exact list's replacement Undo token. */
 export function setReplacementUndoSnapshot(client: QueryClient, listId: number, snapshot: ReplacementUndoSnapshot | null): void {
   const key = queryKeys.customCBLs.replacementUndo(listId)
-  if (snapshot) client.setQueryData(key, snapshot)
-  else client.removeQueries({ queryKey: key, exact: true })
+  if (snapshot) {
+    client.setQueryData(key, snapshot)
+    writeStoredReplacementUndoSnapshot(snapshot)
+  } else {
+    client.removeQueries({ queryKey: key, exact: true })
+    clearStoredReplacementUndoSnapshot(listId)
+  }
 }
 
 /**

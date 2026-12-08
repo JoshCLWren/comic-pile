@@ -26,7 +26,7 @@ import { buildReplacementModel } from '../utils/readingListReplacementModel'
 import { describeReplacementError } from '../utils/readingListReplacementCommit'
 import { useReplacementCommit, useReplacementPreview } from '../hooks/useReadingListReplacement'
 import { getReadingListProgressIndex } from '../utils/readingListProgress'
-import { parseReplacementUndoSnapshot } from '../utils/cblAdoptionOwnership'
+import { parseReplacementUndoSnapshot, readStoredReplacementUndoSnapshot } from '../utils/cblAdoptionOwnership'
 import ConfirmDialog from './ConfirmDialog'
 import { computeEntryRequirements, decodeCustomCBLError, describeCyclePath, describePredecessorChange } from '../utils/readingListAuthoring'
 import {
@@ -221,7 +221,7 @@ export default function CustomCBLBuilder({
     }
     const cached = parseReplacementUndoSnapshot(
       queryClient.getQueryData(queryKeys.customCBLs.replacementUndo(selectedId)),
-    )
+    ) ?? readStoredReplacementUndoSnapshot(selectedId)
     setReplacementUndo(cached?.listId === selectedId ? cached : null)
   }, [queryClient, selectedId])
   const createMutation = useMutation({

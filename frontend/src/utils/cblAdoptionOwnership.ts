@@ -170,6 +170,41 @@ export function parseReplacementUndoSnapshot(
   return { listId, snapshotId, expectedUpdatedAt, sourceLabel }
 }
 
+const REPLACEMENT_UNDO_KEY_PREFIX = 'comicpile.replacement-undo.v1.'
+
+/** Read the persisted replacement Undo token for one exact owned list. */
+export function readStoredReplacementUndoSnapshot(listId: number): ReplacementUndoSnapshot | null {
+  try {
+    const raw = sessionStorage.getItem(`${REPLACEMENT_UNDO_KEY_PREFIX}${listId}`)
+    if (!raw) return null
+    const parsed = parseReplacementUndoSnapshot(JSON.parse(raw))
+    return parsed?.listId === listId ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+/** Persist one committed replacement Undo token so reload/navigation can restore it. */
+export function writeStoredReplacementUndoSnapshot(snapshot: ReplacementUndoSnapshot): void {
+  try {
+    sessionStorage.setItem(
+      `${REPLACEMENT_UNDO_KEY_PREFIX}${snapshot.listId}`,
+      JSON.stringify(snapshot),
+    )
+  } catch {
+    // Storage can be unavailable; in-session cache still works.
+  }
+}
+
+/** Clear a persisted replacement Undo token for one exact owned list. */
+export function clearStoredReplacementUndoSnapshot(listId: number): void {
+  try {
+    sessionStorage.removeItem(`${REPLACEMENT_UNDO_KEY_PREFIX}${listId}`)
+  } catch {
+    // Ignore storage failures.
+  }
+}
+
 /**
  * Project the server's committed `selections` document back onto the browser's
  * checklist state. Entry overrides win over position/series overrides, exactly
