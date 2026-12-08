@@ -168,8 +168,7 @@ pub(crate) async fn adopt_definition(
         &[&definition_id, &user.id(), &list_id],
     )
     .await
-    .map_err(db::query_error)
-    .ok();
+    .map_err(db::query_error)?;
 
     let snapshot = load_snapshot_for_participation(&tx, definition_id)
         .await?

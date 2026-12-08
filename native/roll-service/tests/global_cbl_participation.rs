@@ -106,6 +106,19 @@ async fn two_readers_adopt_the_same_definitions_with_independent_participations(
         .get(0);
     assert_eq!(adoptions, 2);
 
+    // Source provenance carried onto each participation's source link.
+    let b_source_links: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM custom_cbl_source_links \
+             WHERE custom_cbl_list_id = $1 AND cbl_source_list_id = 9201 \
+               AND source_revision_sha = 'rev-global' AND source_content_hash = 'hash-global'",
+            &[&b_list_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(b_source_links, 1);
+
     // Re-adopting is idempotent: same participation, no duplicate adoption.
     let (status, b_again) = authed(
         &state,
