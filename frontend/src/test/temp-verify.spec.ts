@@ -34,9 +34,9 @@ test('temp verify replacement flow with real backend', async ({ page }) => {
   // Create a reading plan via API so we land on a plan page where
   // CustomCBLBuilder starts closed (no initiallyOpen prop).
   const headers = await authHeaders(page, token.access_token)
-  const planResp = await page.request.post('/api/v2/continuity-plans', {
+  const planResp = await page.request.post('/api/v2/continuity-plans/', {
     headers,
-    data: { name: 'Temp Verify Plan', mode: 'strict_sequential' },
+    data: { name: 'Temp Verify Plan', ordering_mode: 'strict_sequential' },
   })
   expect(planResp.ok(), await planResp.text()).toBeTruthy()
   const planData = await planResp.json()
