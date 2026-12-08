@@ -235,7 +235,7 @@ fn too_long(field: &str, input: &str, max: usize, loc_kind: &str) -> ValidationE
 
 /// Parse an optional integer query parameter with Python `Query(ge=…, le=…)`
 /// semantics, returning a FastAPI-style validation item on any failure.
-fn parse_int(
+pub(crate) fn parse_int(
     field: &str,
     raw: Option<&str>,
     default: i64,

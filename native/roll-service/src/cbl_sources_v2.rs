@@ -443,7 +443,7 @@ pub async fn compare_cbl_sources_v2(
     Json(payload): Json<issue_identity::CblSourceComparisonRequest>,
 ) -> Result<Json<issue_identity::CblSourceComparisonResponse>, ApiError> {
     // Same logic as v1 compare_cbl_sources, delegating to compute_source_comparison.
-    let limit = match parse_int("limit", params.limit.as_deref(), 50, 1, 100) {
+    let limit = match issue_identity::parse_int("limit", params.limit.as_deref(), 50, 1, 100) {
         Ok(limit) => limit,
         Err(errors) => {
             return Err(ApiError::Unprocessable(
@@ -507,65 +507,6 @@ pub async fn compare_cbl_sources_v2(
         })?;
 
     Ok(Json(comparison))
-}
-
-/// Helper function to parse bounded integers with error details.
-fn parse_int(
-    field: &str,
-    raw: Option<&str>,
-    default: i64,
-    ge: i64,
-    le: i64,
-) -> Result<i64, Vec<crate::issue_identity::ValidationErrorItem>> {
-    let Some(raw) = raw else {
-        return Ok(default);
-    };
-    let parsed = match raw.parse::<i64>() {
-        Ok(parsed) => parsed,
-        Err(_) => {
-            let mut errors = Vec::new();
-            if !raw.is_empty() && raw.chars().all(|c| c.is_ascii_digit() || c == '-') {
-                if raw.parse::<i64>().map(|v| v > le).unwrap_or(true) {
-                    errors.push(crate::issue_identity::ValidationErrorItem {
-                        error_type: "less_than_equal".to_string(),
-                        loc: vec!["query".to_string(), field.to_string()],
-                        msg: format!("Input should be less than or equal to {le}"),
-                        input: serde_json::Value::String(raw.to_string()),
-                        ctx: Some(serde_json::json!({"le": le})),
-                    });
-                }
-            } else {
-                errors.push(crate::issue_identity::ValidationErrorItem {
-                    error_type: "int_parsing".to_string(),
-                    loc: vec!["query".to_string(), field.to_string()],
-                    msg: "Input should be a valid integer, unable to parse string as an integer"
-                        .to_string(),
-                    input: serde_json::Value::String(raw.to_string()),
-                    ctx: None,
-                });
-            }
-            return Err(errors);
-        }
-    };
-    if parsed < ge {
-        return Err(vec![crate::issue_identity::ValidationErrorItem {
-            error_type: "greater_than_equal".to_string(),
-            loc: vec!["query".to_string(), field.to_string()],
-            msg: format!("Input should be greater than or equal to {ge}"),
-            input: serde_json::Value::String(raw.to_string()),
-            ctx: Some(serde_json::json!({"ge": ge})),
-        }]);
-    }
-    if parsed > le {
-        return Err(vec![crate::issue_identity::ValidationErrorItem {
-            error_type: "less_than_equal".to_string(),
-            loc: vec!["query".to_string(), field.to_string()],
-            msg: format!("Input should be less than or equal to {le}"),
-            input: serde_json::Value::String(raw.to_string()),
-            ctx: Some(serde_json::json!({"le": le})),
-        }]);
-    }
-    Ok(parsed)
 }
 
 /// Documentation-only Compare operation.
