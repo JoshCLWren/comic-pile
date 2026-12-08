@@ -355,18 +355,6 @@ async fn thread_issue_ids(state: &Arc<AppState>, thread_id: i32) -> Vec<i32> {
         .collect()
 }
 
-fn row_id(body: &Value, issue_id: i32) -> String {
-    body["rows"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|row| row["issue_id"].as_i64() == Some(i64::from(issue_id)))
-        .unwrap_or_else(|| panic!("missing preview row for issue {issue_id}: {body}"))["row_id"]
-        .as_str()
-        .unwrap()
-        .to_owned()
-}
-
 async fn commit(ctx: &Ctx, token: &str, key: &str, ids: Vec<String>) -> (StatusCode, Value) {
     let response = router(ctx.state.clone())
         .oneshot(
@@ -427,13 +415,22 @@ async fn approved_rows_commit_past_an_unapproved_change_and_keep_conflicts_intac
     );
     let body = preview(&ctx, volume, issue_ids[0]).await;
     let token = body["preview_token"].as_str().unwrap();
-    let first = row_id(&body, issue_ids[0]);
-    let second = row_id(&body, issue_ids[1]);
+    let rows = body["rows"].as_array().unwrap();
+    let id = |issue: i32| {
+        rows.iter()
+            .find(|row| row["issue_id"] == json!(issue))
+            .unwrap()["row_id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let first = id(issue_ids[0]);
+    let second = id(issue_ids[1]);
 
     // A concurrent writer confirmed issue #1 to a different identity, and an
     // unapproved issue changed its label between preview and commit.
-    let connection = ctx.state.pool.get().await.unwrap();
-    let conflicting_identity: i32 = connection
+    let conn = ctx.state.pool.get().await.unwrap();
+    let conflicting: i32 = conn
         .query_one(
             "INSERT INTO external_identities
                (provider, entity_type, external_id, metadata_json, created_at, updated_at)
@@ -444,24 +441,22 @@ async fn approved_rows_commit_past_an_unapproved_change_and_keep_conflicts_intac
         .await
         .unwrap()
         .get(0);
-    connection
-        .execute(
-            "INSERT INTO issue_external_identity_mappings
-               (issue_id, external_identity_id, status, evidence_source, confidence,
-                created_at, updated_at, evidence_json)
-             VALUES ($1, $2, 'confirmed', 'test', 1.0, NOW(), NOW(), '{}'::json)",
-            &[&issue_ids[0], &conflicting_identity],
-        )
-        .await
-        .unwrap();
-    connection
-        .execute(
-            "UPDATE issues SET issue_number = '99' WHERE id = $1",
-            &[&issue_ids[2]],
-        )
-        .await
-        .unwrap();
-    drop(connection);
+    conn.execute(
+        "INSERT INTO issue_external_identity_mappings
+           (issue_id, external_identity_id, status, evidence_source, confidence,
+            created_at, updated_at, evidence_json)
+         VALUES ($1, $2, 'confirmed', 'test', 1.0, NOW(), NOW(), '{}'::json)",
+        &[&issue_ids[0], &conflicting],
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "UPDATE issues SET issue_number = '99' WHERE id = $1",
+        &[&issue_ids[2]],
+    )
+    .await
+    .unwrap();
+    drop(conn);
 
     let (status, committed) =
         commit(&ctx, token, "adoption-commit-key", vec![first.clone(), second]).await;
