@@ -3619,7 +3619,7 @@ async fn import_issue_joined_thread_issue_number_conflict() {
 /// Import issue with comicvine_volume_id where zero threads match creates new thread.
 #[tokio::test]
 async fn import_issue_no_matching_thread_creates_new() {
-    let (state, token, csrf, user_id, _guard) = setup_user("cvv2-join-none").await;
+    let (state, token, csrf, _user_id, _guard) = setup_user("cvv2-join-none").await;
     set_key(false);
 
     // Import with a volume_id that has no confirmed mapping.
