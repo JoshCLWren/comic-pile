@@ -299,10 +299,12 @@ async fn repeated_adoption_title_maps_to_its_real_comicvine_volume() {
     test_support::clear_test_volume_roster(volume);
 }
 
-/// The identity gate itself must survive: tolerating the adoption prefix must
-/// not make any volume acceptable for the series.
+/// An unrelated volume against an adoption-titled series loads a reviewable
+/// preview instead of a hard refusal: the verified rows stay visible but none
+/// is pre-selected, so the reader must explicitly select before anything is
+/// committed.
 #[tokio::test]
-async fn unrelated_volume_is_still_refused_for_an_adoption_titled_series() {
+async fn unrelated_volume_loads_reviewable_rows_for_an_adoption_titled_series() {
     let ctx = setup(ADOPTION_TITLE).await;
     let thread_id = adoption_thread_id(&ctx).await;
     let origin_issue_id = first_issue_id(&ctx.state, thread_id).await;
@@ -315,14 +317,24 @@ async fn unrelated_volume_is_still_refused_for_an_adoption_titled_series() {
 
     let body = preview(&ctx, volume, origin_issue_id).await;
 
-    assert_eq!(body["scope"]["status"], "unavailable", "{body}");
+    assert_eq!(body["scope"]["status"], "available", "{body}");
     assert_eq!(
         body["scope"]["basis"], "queue_thread_bootstrap_volume_identity_mismatch",
         "{body}"
     );
-    assert!(body["preview_token"].is_null(), "{body}");
-    assert_eq!(body["rows"], json!([]), "{body}");
-    assert_eq!(body["counts"]["safe_exact_match"], json!(0), "{body}");
+    assert!(
+        body["preview_token"].is_string(),
+        "a token must be issued on mismatch: {body}"
+    );
+    assert_eq!(body["rows"].as_array().map(Vec::len), Some(4), "{body}");
+    assert_eq!(body["counts"]["safe_exact_match"], json!(4), "{body}");
+    // No row is pre-selected: the reader must explicitly choose each row.
+    let rows = body["rows"].as_array().unwrap();
+    assert!(
+        rows.iter().all(|row| row["default_selected"] == json!(false)),
+        "no row is pre-selected on a mismatched title: {body}"
+    );
+    assert_no_mapping_writes(&ctx).await;
     test_support::clear_test_volume_roster(volume);
 }
 
