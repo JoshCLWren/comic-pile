@@ -502,11 +502,14 @@ test('#4657 a duplicate group is resolved by reviewed choice and the row returns
     page.getByTestId('queue-thread-blocked-detail'),
   )
   await activateRecoveryLinkByKeyboard(page, 'recovery-resolve-duplicate', /\/duplicate-reconciliation$/)
-  // Wait for the reconciliation page to fully load and fetch preview data.
+  // Wait for the reconciliation page to fully load, then select the group
+  // to reveal the "Preview resolution" button (mirrors the main journey flow).
   await expect(page.getByRole('heading', { name: 'Duplicate Comic Reconciliation' })).toBeVisible()
+  await page.getByRole('button', { name: /The same provider issue is recorded twice/ }).click()
+  await expect(page.getByRole('heading', { name: 'Resolve duplicate' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Preview resolution' })).toBeVisible()
   await expectPhoneTouchTarget(
     page.getByRole('button', { name: 'Preview resolution' }),
-    page.getByRole('heading', { name: 'Duplicate Comic Reconciliation' }),
+    page.getByRole('heading', { name: 'Resolve duplicate' }),
   )
 })
