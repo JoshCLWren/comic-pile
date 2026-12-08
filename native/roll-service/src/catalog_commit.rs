@@ -1479,14 +1479,10 @@ async fn build_queue_bootstrap_plan_db(
     );
     attach_verified_roster_metadata(&mut classified, &roster);
     let scope_key = derive_scope_key(&classified, origin_issue_id);
-    let basis = if titles_match {
-        if scope_key.is_some() {
-            "queue_thread_bootstrap_exact_match"
-        } else {
-            "queue_thread_bootstrap_no_exact_match"
-        }
-    } else {
-        "queue_thread_bootstrap_volume_identity_mismatch"
+    let basis = match (titles_match, scope_key.is_some()) {
+        (false, _) => "queue_thread_bootstrap_volume_identity_mismatch",
+        (true, true) => "queue_thread_bootstrap_exact_match",
+        (true, false) => "queue_thread_bootstrap_no_exact_match",
     };
     let status = if scope_key.is_some() {
         "available"
@@ -1497,16 +1493,9 @@ async fn build_queue_bootstrap_plan_db(
         counts = empty_counts();
         classified.clear();
     }
-    // Never silently confirm on a mismatched title: every verified row stays
-    // unselected until the reader explicitly approves it, and the thread title
-    // is never renamed by the commit.
-    if !titles_match {
-        for row in &mut classified {
-            if let Some(obj) = row.as_object_mut() {
-                obj.insert("default_selected".to_owned(), serde_json::json!(false));
-            }
-        }
-    }
+    // A mismatched title never silently confirms rows; the commit also never
+    // renames the thread.
+    volume_identity::require_explicit_selection_on_mismatch(&mut classified, titles_match);
     let issue_numbers: Vec<String> = classified
         .iter()
         .filter_map(|r| {
