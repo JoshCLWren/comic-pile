@@ -182,6 +182,35 @@ describe('customCBLApi', () => {
     expect(client.post).toHaveBeenCalledWith('/v2/reading-lists/9/replacements', payload)
   })
 
+  it('maps the latest durable replacement snapshot to its Undo token', async () => {
+    client.get.mockResolvedValueOnce({
+      snapshot_id: 12,
+      expected_updated_at: '2026-09-14T03:05:00Z',
+      source_label: 'Alpha Flight',
+    })
+
+    await expect(customCBLApi.replacementUndoSnapshot(9)).resolves.toEqual({
+      listId: 9,
+      snapshotId: 12,
+      expectedUpdatedAt: '2026-09-14T03:05:00Z',
+      sourceLabel: 'Alpha Flight',
+    })
+    expect(client.get).toHaveBeenCalledWith('/v2/reading-lists/9/replacement-snapshots/latest')
+  })
+
+  it('resolves a missing durable replacement snapshot to null', async () => {
+    client.get.mockRejectedValueOnce({ response: { status: 404 } })
+
+    await expect(customCBLApi.replacementUndoSnapshot(9)).resolves.toBeNull()
+  })
+
+  it('rethrows durable replacement snapshot failures other than 404', async () => {
+    const failure = { response: { status: 503 } }
+    client.get.mockRejectedValueOnce(failure)
+
+    await expect(customCBLApi.replacementUndoSnapshot(9)).rejects.toBe(failure)
+  })
+
   it('undoes a committed replacement with the snapshot version token', async () => {
     const payload: ReplacementUndoPayload = {
       expected_updated_at: '2026-09-14T03:05:00Z',
