@@ -29,10 +29,10 @@ import { useIssueStructurePreview } from './useIssueStructurePreview'
 import type { StructuralEdit } from './useIssueStructurePreview'
 import type { IssueToggleListApi, IssueToggleListDependenciesApi, IssueToggleListHandle } from './IssueToggleList.api'
 export type { IssueToggleListApi, IssueToggleListDependenciesApi, IssueToggleListHandle } from './IssueToggleList.api'
+import IssueStatusIndicators from './IssueStatusIndicators'
 import CompactIssueCardTrigger from '../../components/CompactIssueCardTrigger'
 import { useIssueCards, indexIssueCards } from '../../hooks/useIssueCards'
 import type { IssueReadRateResponse } from '../../services/issueCardsApi'
-import { getDependencyTooltip } from '../../utils/dependencyHelpers'
 import { collectAllPages, MAX_ISSUE_COLLECTION_PAGES } from '../../pagination/collectAllPages'
 import {
   reorderIssuesForDrop,
@@ -936,17 +936,15 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
   return (
     <div className="space-y-2">
       <div className="flex justify-between items-center gap-2">
-        <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">Issues</p>
+        <p className="text-[10px] font-bold text-[var(--theme-text-dim)]">Issues</p>
         <div className="flex items-center gap-2">
-          {displayIssues.length > 5 && (
-            <button
-              type="button"
-              onClick={() => setIsExpanded(!isExpanded)}
-              className="text-[10px] font-black uppercase tracking-widest text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)] transition-colors"
-            >
-              {isExpanded ? 'Show fewer' : `Show all ${displayIssues.length}`}
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => setIsExpanded(!isExpanded)}
+            className="text-[10px] font-bold transition-colors"
+          >
+            {isExpanded ? 'Show fewer' : `Show all ${displayIssues.length}`}
+          </button>
           <button
             type="button"
             onClick={() => setIsReorderMode((previous) => !previous)}
