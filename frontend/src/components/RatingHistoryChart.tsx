@@ -402,7 +402,7 @@ export function RatingHistoryChart({ ratedIssues, totalRatings, className = '' }
             }}
           >
             <div style={{ color: 'var(--theme-personal-accent)' }}>
-              {formatRating(tooltipPoint.rating)}★
+              {formatRating(tooltipPoint.rating)} / 5
             </div>
             <div className="mt-1" style={{ color: 'var(--theme-text-muted)' }}>
               {tooltipPoint.timestamp.toLocaleDateString()}
