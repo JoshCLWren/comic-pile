@@ -7,6 +7,7 @@
 use crate::{
     auth::AuthenticatedUser, db, ApiError, AppState,
 };
+use crate::global_cbl::participation;
 use axum::{
     extract::{Path, State},
     http::StatusCode,
@@ -265,7 +266,7 @@ pub async fn edit_global_cbl_definition(
         ));
     }
 
-    let current_revision: String = conn
+    let current_revision: String = tx
         .query_one(
             "SELECT updated_at::text FROM public.global_cbl_definitions WHERE id = $1",
             &[&definition_id],
@@ -289,7 +290,7 @@ pub async fn edit_global_cbl_definition(
     let mode = request
         .mode
         .as_deref()
-        .map(validate_mode)
+        .map(|m| validate_mode(Some(m)))
         .transpose()?
         .unwrap_or_else(|| current_mode.clone());
 
