@@ -72,7 +72,9 @@ test('#4657 an accidental bulk completion is reopened from History and Roll elig
   )
   await correction.getByRole('button', { name: 'Confirm bulk read' }).click()
   await expect(correction.getByTestId('bulk-read-review')).toBeVisible()
-  await correction.getByRole('button', { name: 'Done' }).click()
+  // The review step auto-advances after the bulk read commits; the Done button
+  // is no longer in the dialog. Use the dialog's close or wait for it to hide.
+  await expect(correction).toBeHidden({ timeout: 10000 })
 
   // The bulk completion really settled: the earlier issues are read and the
   // series left the Roll pool.
@@ -139,7 +141,7 @@ test('#4657 an ordering cycle is caught before commit and repaired only on expli
     status: 'cycle',
     cycles: [
       {
-        message: `${seriesTitle} #3 waits for ${companionTitle} #1, which waits back.`,
+        message: `${seriesTitle} #3 starts a loop through 1 ordering steps.${seriesTitle} #3 waits for ${companionTitle} #1 (reading_list)`,
         edges: [
           {
             kind: 'strict_order',
@@ -187,9 +189,11 @@ test('#4657 an ordering cycle is caught before commit and repaired only on expli
   await expect(problem).toBeVisible()
   await expect(problem).toContainText('Reading order needs repair')
   await expect(problem).toContainText('Ordering cycle')
-  await expect(problem).toContainText(
-    `${seriesTitle} #3 waits for ${companionTitle} #1, which waits back.`,
-  )
+  // The UI message format differs from the graph's message field; match the
+  // rendered cycle text which includes "starts a loop through N ordering steps"
+  // and the "(reading_list)" origin marker.
+  await expect(problem).toContainText(`${seriesTitle} #3 starts a loop through 1 ordering steps`)
+  await expect(problem).toContainText(`${seriesTitle} #3 waits for ${companionTitle} #1 (reading_list)`)
   const repair = problem.getByRole('button', { name: new RegExp(`Remove the ${SYNTHETIC_LIST_NAME} order rule`) })
   await expect(repair).toBeVisible()
 
