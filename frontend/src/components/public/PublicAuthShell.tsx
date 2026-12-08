@@ -26,7 +26,7 @@ export default function PublicAuthShell({
           <p className="text-[10px] font-black uppercase tracking-[0.24em] text-[var(--theme-primary-action)]">
             Comic Pile · Roll to read. Rotate your stack.
           </p>
-          <h1 className="text-2xl font-black uppercase tracking-tight text-[var(--theme-text-primary)] md:text-3xl">
+          <h1 className="text-2xl font-black tracking-tight text-[var(--theme-text-primary)] md:text-3xl">
             {title}
           </h1>
           {description && (
