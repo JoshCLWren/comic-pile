@@ -372,8 +372,19 @@ async fn failed_migration_backfill_rolls_back_partial_definitions_and_keeps_sour
         ))
         .await
         .expect_err("the deliberately invalid source row must reject backfill");
-    panic!("DEBUG actual error: {error:?}");
-    assert!(error.to_string().contains("ck_global_cbl_definitions_mode"));
+    // `tokio_postgres::Error`'s Display renders as "db error", so a substring
+    // match on it can never see the server message. Assert on the structured
+    // error fields instead: check-violation on the definition mode constraint.
+    let db_error = error
+        .as_db_error()
+        .expect("the rejected backfill must surface a PostgreSQL error");
+    assert_eq!(db_error.code().code(), "23514");
+    assert_eq!(db_error.table(), Some("global_cbl_definitions"));
+    assert_eq!(
+        db_error.constraint(),
+        Some("ck_global_cbl_definitions_mode"),
+        "invalid source mode must fail the definition mode check constraint"
+    );
     admin.batch_execute("ROLLBACK").await.unwrap();
 
     // PostgreSQL aborts the encompassing transaction: no shared artifacts or
