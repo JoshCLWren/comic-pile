@@ -76,10 +76,16 @@ test('#4657 an accidental bulk completion is reopened from History and Roll elig
   // onSuccess); a failure would leave the dialog open with an error instead.
   await expect(correction).toBeHidden()
 
-  // The bulk completion really settled: the earlier issues are read and the
-  // series left the Roll pool.
-  await expect.poll(async () => (await listIssues()).every((issue) => issue.status === 'read')).toBe(true)
-  await expect.poll(async () => (await eligibleIssueIds()).length).toBe(0)
+  // The bulk completion really settled: the reviewed earlier issues are read
+  // while the correction target stays unread, and the Roll pool advances to
+  // that current issue (#4655 R4: a correction never completes its own target).
+  await expect.poll(async () => {
+    const rows = await listIssues()
+    const currentRow = rows.find((row) => row.id === current.id)
+    return currentRow?.status === 'unread'
+      && earlier.every((issue) => rows.find((row) => row.id === issue.id)?.status === 'read')
+  }).toBe(true)
+  await expect.poll(async () => (await eligibleIssueIds())).toEqual([current.id])
 
   // History keeps the completion reviewable and reopens it on explicit undo.
   await page.goto('/history')
@@ -91,8 +97,9 @@ test('#4657 an accidental bulk completion is reopened from History and Roll elig
   await expect(page.getByRole('status').filter({ hasText: /Undid|restored/i })).toBeVisible()
   await expect(reviewable).toBeHidden()
 
-  // Roll eligibility is restored and the authored series order is untouched.
-  await expect.poll(async () => (await eligibleIssueIds()).length).toBe(issues.length)
+  // Roll eligibility is restored to the pre-bulk pool and the authored series
+  // order is untouched.
+  await expect.poll(async () => (await eligibleIssueIds())).toEqual(eligibleBefore)
   await page.goto(`/thread/${thread.id}?issue=${current.id}`)
   const rows = page.locator('[id^="issue-"]')
   await expect(rows.nth(0)).toContainText('#1')
@@ -202,9 +209,7 @@ test('#4657 an ordering cycle is caught before commit and repaired only on expli
 
   // The cycle is caught before commit: cancelling the preview writes nothing.
   await repair.focus()
-  expect(await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))).toBe(
-    'reading-graph-problem',
-  )
+  await expect(repair).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(problem).toContainText('Nothing is saved yet.')
   await expect(problem).toContainText('This will restore eligibility for the affected series.')
