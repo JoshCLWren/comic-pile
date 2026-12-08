@@ -132,7 +132,10 @@ export default function CustomCBLBuilder({
     ReadingListPredecessorChange[] | null
   >(null)
   const replacementUndoQuery = useReplacementUndoSnapshot(selectedId)
-  const replacementUndo = replacementUndoQuery.data ?? null
+  const [replacementUndo, setReplacementUndo] = useState<ReplacementUndoSnapshot | null>(null)
+  useEffect(() => {
+    setReplacementUndo(replacementUndoQuery.data ?? null)
+  }, [replacementUndoQuery.data])
   const [replaceError, setReplaceError] = useState<string | null>(null)
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
   const listsQuery = useQuery({
@@ -246,6 +249,7 @@ export default function CustomCBLBuilder({
       setMode(saved.mode ?? DEFAULT_MODE)
       // A newer save supersedes a committed replacement snapshot for this list.
       setReplacementUndoSnapshot(queryClient, saved.id, null)
+      setReplacementUndo(null)
       if (variables.undo) {
         setUndoPayload(variables.undo)
         setUndoBaseline(saved.updated_at)
@@ -266,6 +270,7 @@ export default function CustomCBLBuilder({
         await applyDeletedCustomCBL(queryClient, selectedId)
         setReplacementUndoSnapshot(queryClient, selectedId, null)
       }
+      setReplacementUndo(null)
       saveMutation.reset()
       setConfirmDeleteOpen(false)
       setSelectedId(null)
@@ -304,6 +309,7 @@ export default function CustomCBLBuilder({
       // Only the server snapshot is authoritative for replacement Undo; the
       // client-side save snapshot from an earlier edit must not be reused.
       setReplacementUndoSnapshot(queryClient, undo.listId, undo)
+      setReplacementUndo(undo)
       setUndoPayload(null)
       setUndoBaseline(null)
       setUndoConfirmation(null)
@@ -360,6 +366,7 @@ export default function CustomCBLBuilder({
       setMode(saved.mode ?? DEFAULT_MODE)
       const listId = selectedId ?? saved.id
       setReplacementUndoSnapshot(queryClient, listId, null)
+      setReplacementUndo(null)
       setUndoPayload(null)
       setUndoBaseline(null)
       setUndoConfirmation(null)
@@ -383,6 +390,7 @@ export default function CustomCBLBuilder({
         || (detail.message?.includes('No reversible replacement snapshot') ?? false)
       if (staleUndo) {
         if (selectedId !== null) setReplacementUndoSnapshot(queryClient, selectedId, null)
+        setReplacementUndo(null)
         setUndoPayload(null)
         setUndoBaseline(null)
       }
@@ -732,6 +740,7 @@ export default function CustomCBLBuilder({
     setUndoPayload(null)
     setUndoBaseline(null)
     if (selectedId !== null) setReplacementUndoSnapshot(queryClient, selectedId, null)
+    setReplacementUndo(null)
     setSelectedId(next)
     setEntrySearch('')
     setEntryPage(0)
