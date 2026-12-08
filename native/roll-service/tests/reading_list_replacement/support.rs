@@ -202,7 +202,7 @@ pub fn preview_body() -> Value {
 pub async fn list_ids(state: &Arc<AppState>, list_id: i32) -> Vec<i32> {
     let conn = state.pool.get().await.unwrap();
     conn.query(
-        "SELECT issue_id FROM custom_cbl_list_items WHERE list_id = $1 ORDER BY position ASC",
+        "SELECT issue_id FROM custom_cbl_entries WHERE list_id = $1 ORDER BY position ASC",
         &[&list_id],
     )
     .await
