@@ -10,10 +10,10 @@ import { issueCardsApi } from '../services/issueCardsApi'
 
 function makeCalculation(overrides?: Partial<CreatorMetricCalculation>): CreatorMetricCalculation {
   return {
-    formula: '9.0 total rating points ÷ 2 rated issues = 4.50★',
+    formula: '9.0 total rating points ÷ 2 rated issues = 4.50/5',
     numerator: '9.0 total rating points',
     denominator: '2 rated issues',
-    percentage: '4.50★',
+    percentage: '4.50/5',
     ...overrides,
   }
 }
@@ -42,25 +42,25 @@ describe('CalculationDisplay', () => {
 
     expect(screen.getByText('Calculation')).toBeInTheDocument()
     expect(
-      screen.getByText('9.0 total rating points ÷ 2 rated issues = 4.50★'),
+      screen.getByText('9.0 total rating points ÷ 2 rated issues = 4.50/5'),
     ).toBeInTheDocument()
     expect(screen.getByText('Numerator')).toBeInTheDocument()
     expect(screen.getByText('Denominator')).toBeInTheDocument()
     expect(screen.getByText('Result')).toBeInTheDocument()
-    expect(screen.getByText('4.50★')).toBeInTheDocument()
+    expect(screen.getByText('4.50/5')).toBeInTheDocument()
   })
 
   it('renders each formula line when the formula spans lines', () => {
     render(
       <CalculationDisplay
         calculation={makeCalculation({
-          formula: '2 rated issues sorted by rating\nmiddle value (#1) = 4.0★',
+          formula: '2 rated issues sorted by rating\nmiddle value (#1) = 4.0/5',
         })}
       />,
     )
 
     expect(screen.getByText('2 rated issues sorted by rating')).toBeInTheDocument()
-    expect(screen.getByText('middle value (#1) = 4.0★')).toBeInTheDocument()
+    expect(screen.getByText('middle value (#1) = 4.0/5')).toBeInTheDocument()
   })
 
   it('omits denominator and result sections when they are absent', () => {
@@ -111,7 +111,7 @@ describe('DrilldownIssueList', () => {
     // Metric drilldown rows deep-link to the exact canonical issue (#3626).
     expect(links[0].getAttribute('href')).toBe('/thread/7?issue=11#issue-11')
     expect(links[1].getAttribute('href')).toBe('/thread/7?issue=12#issue-12')
-    expect(screen.getByText('4.5★')).toBeInTheDocument()
+    expect(screen.getByText('4.5/5')).toBeInTheDocument()
     expect(screen.getByText('writer')).toBeInTheDocument()
     expect(screen.getByText('Read')).toBeInTheDocument()
     expect(screen.getByText('Unread')).toBeInTheDocument()
