@@ -481,3 +481,170 @@ async fn sibling_commit_writers_racing_one_key_replay_one_snapshot() {
         vec![ISSUE_A, ISSUE_B, ISSUE_MANUAL]
     );
 }
+
+#[tokio::test]
+async fn latest_snapshot_returns_committed_snapshot_for_owner() {
+    let fixture = setup().await;
+    let token = updated_at(&fixture.state, TARGET_LIST_ID).await;
+    let (status, commit) = post(
+        &fixture,
+        &format!("/api/v2/reading-lists/{TARGET_LIST_ID}/replacements"),
+        json!({
+            "source_list_id": SOURCE_LIST_ID,
+            "content_hash": HASH,
+            "revision_sha": REVISION,
+            "expected_updated_at": token,
+            "issue_ids": [ISSUE_A, ISSUE_B, ISSUE_MANUAL],
+            "idempotency_key": "snapshot-latest-success",
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{status} {commit}");
+
+    let (status, body) = get(
+        &fixture,
+        &format!("/api/v2/reading-lists/{TARGET_LIST_ID}/replacement-snapshots/latest"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{status} {body}");
+    assert_eq!(body["snapshot_id"], commit["snapshot_id"], "{body}");
+    assert_eq!(body["expected_updated_at"], commit["updated_at"], "{body}");
+    assert_eq!(body["source_label"], "Alpha Flight", "{body}");
+}
+
+#[tokio::test]
+async fn latest_snapshot_404_when_none_exists_after_undo_and_after_newer_save() {
+    let fixture = setup().await;
+    let uri = format!("/api/v2/reading-lists/{TARGET_LIST_ID}/replacement-snapshots/latest");
+
+    let (status, body) = get(&fixture, &uri).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{status} {body}");
+
+    let token = updated_at(&fixture.state, TARGET_LIST_ID).await;
+    let (status, commit) = post(
+        &fixture,
+        &format!("/api/v2/reading-lists/{TARGET_LIST_ID}/replacements"),
+        json!({
+            "source_list_id": SOURCE_LIST_ID,
+            "content_hash": HASH,
+            "revision_sha": REVISION,
+            "expected_updated_at": token,
+            "issue_ids": [ISSUE_A, ISSUE_B, ISSUE_MANUAL],
+            "idempotency_key": "snapshot-latest-undo",
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{status} {commit}");
+
+    let (status, undo) = post(
+        &fixture,
+        &format!("/api/v2/reading-lists/{TARGET_LIST_ID}/replacements:undo"),
+        json!({
+            "expected_updated_at": commit["updated_at"],
+            "snapshot_id": commit["snapshot_id"],
+            "idempotency_key": "snapshot-latest-undo-key",
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{status} {undo}");
+
+    let (status, body) = get(&fixture, &uri).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{status} {body}");
+
+    // New replacement creates a fresh un-undone snapshot...
+    let token = updated_at(&fixture.state, TARGET_LIST_ID).await;
+    let (status, commit2) = post(
+        &fixture,
+        &format!("/api/v2/reading-lists/{TARGET_LIST_ID}/replacements"),
+        json!({
+            "source_list_id": SOURCE_LIST_ID,
+            "content_hash": HASH,
+            "revision_sha": REVISION,
+            "expected_updated_at": token,
+            "issue_ids": [ISSUE_A, ISSUE_B],
+            "idempotency_key": "snapshot-latest-newer-save",
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{status} {commit2}");
+    let (status, body) = get(&fixture, &uri).await;
+    assert_eq!(status, StatusCode::OK, "{status} {body}");
+
+    // ...but a later save makes that snapshot stale (version no longer matches).
+    let conn = fixture.state.pool.get().await.unwrap();
+    conn.execute(
+        "UPDATE custom_cbl_lists SET updated_at = NOW() + INTERVAL '5 minutes' WHERE id = $1",
+        &[&TARGET_LIST_ID],
+    )
+    .await
+    .unwrap();
+    let (status, body) = get(&fixture, &uri).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{status} {body}");
+}
+
+#[tokio::test]
+async fn latest_snapshot_404_for_other_reader() {
+    let fixture = setup().await;
+    let token = updated_at(&fixture.state, TARGET_LIST_ID).await;
+    let (status, commit) = post(
+        &fixture,
+        &format!("/api/v2/reading-lists/{TARGET_LIST_ID}/replacements"),
+        json!({
+            "source_list_id": SOURCE_LIST_ID,
+            "content_hash": HASH,
+            "revision_sha": REVISION,
+            "expected_updated_at": token,
+            "issue_ids": [ISSUE_A, ISSUE_B, ISSUE_MANUAL],
+            "idempotency_key": "snapshot-latest-cross-owner",
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{status} {commit}");
+
+    // Register a different reader and try to read the first reader's snapshot.
+    let suffix = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let username = format!("other-{suffix}");
+    let register = Request::builder()
+        .method("POST")
+        .uri("/api/v2/auth/register")
+        .header("x-forwarded-for", "2001:db8::99")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            json!({
+                "username": username,
+                "email": format!("{username}@example.com"),
+                "password": "correct-horse-battery",
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    let response = router(fixture.state.clone())
+        .oneshot(register)
+        .await
+        .unwrap();
+    let status_reg = response.status();
+    let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+    let body_reg: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(status_reg, StatusCode::OK, "{body_reg}");
+    let other_token = body_reg["access_token"].as_str().unwrap().to_owned();
+
+    let request = Request::builder()
+        .method("GET")
+        .uri(format!(
+            "/api/v2/reading-lists/{TARGET_LIST_ID}/replacement-snapshots/latest"
+        ))
+        .header(header::AUTHORIZATION, format!("Bearer {other_token}"))
+        .body(Body::empty())
+        .unwrap();
+    let response = router(fixture.state.clone())
+        .oneshot(request)
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+    let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    assert_eq!(status, StatusCode::NOT_FOUND, "{status} {body}");
+}

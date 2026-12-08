@@ -163,7 +163,8 @@ pub async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode,
     let body = if bytes.is_empty() {
         Value::Null
     } else {
-        serde_json::from_slice(&bytes).unwrap_or(json!({"raw": String::from_utf8_lossy(&bytes).to_string()}))
+        serde_json::from_slice(&bytes)
+            .unwrap_or(json!({"raw": String::from_utf8_lossy(&bytes).to_string()}))
     };
     (status, body)
 }
