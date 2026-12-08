@@ -401,4 +401,3 @@ pub struct ImportIssueResponse {
     pub metadata_hydration: Option<MetadataHydration>,
 }
 
-#[derive(Debug, Deserialize, utoipa::ToSchema)]
