@@ -335,6 +335,18 @@ test.describe('CBL replacement review', () => {
         resolved_issue_id: removedIssueId,
         resolution_status: 'resolved_exact',
       },
+      {
+        cbl_position: 2,
+        cbl_entry_id: 3,
+        series_name: manualTitle,
+        issue_number: '1',
+        series_group_id: `manual-${suffix}`,
+        adoption_class: 'manual',
+        adoption_decision: 'included_manual',
+        adopted: true,
+        resolved_issue_id: manualIssueId,
+        resolution_status: 'resolved_exact',
+      },
     ]
 
     await page.route('**/api/v2/cblSources*', (route) =>
