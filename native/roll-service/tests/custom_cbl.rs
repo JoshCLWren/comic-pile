@@ -516,7 +516,6 @@ async fn apply_rebuilds_membership_without_compiling_rules() {
         rules, 0,
         "apply must not compile plan-owned continuity rules"
     );
-
     let dependencies: i64 = conn
         .query_one(
             "SELECT count(*) FROM dependencies
