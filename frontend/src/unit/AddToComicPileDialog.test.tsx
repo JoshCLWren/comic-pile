@@ -82,6 +82,7 @@ describe('AddToComicPileDialog', () => {
       />,
     )
 
+    // SAFETY: getByLabelText returns HTMLElement; this test asserts on the rendered input's value.
     const title = screen.getByLabelText('Thread Title') as HTMLInputElement
     await user.clear(title)
     await user.type(title, 'My Custom Title')
