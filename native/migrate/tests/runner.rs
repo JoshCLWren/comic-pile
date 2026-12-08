@@ -515,7 +515,7 @@ async fn schema_drift_check_detects_unique_constraint_dropping() {
             "ALTER TABLE public.threads ADD CONSTRAINT ck_threads_unique UNIQUE (some_column);",
         )
         .await
-        .unwrap();
+        .unwrap;
 
     // Drop the unique constraint
     client
