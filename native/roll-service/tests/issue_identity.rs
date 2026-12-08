@@ -1021,7 +1021,7 @@ async fn targeted_adoption_commit_does_not_create_crossover_event_label_issue_35
 }
 
 #[tokio::test]
-async fn adoption_plan_reports_title_number_ambiguity_statuses() {
+async fn adoption_plan_matches_yearless_source_series_to_volume_year_thread() {
     let (state, token, csrf, _guard) = setup().await;
 
     let (status, me) = get(&state, &token, "/api/v2/auth/me").await;
@@ -1032,35 +1032,28 @@ async fn adoption_plan_reports_title_number_ambiguity_statuses() {
     conn.batch_execute(&format!(
         r#"
         INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
-        VALUES (20, '{MIRROR_REPOSITORY}-amb', 'rev-20', NOW(), NOW(), NOW());
+        VALUES (40, '{MIRROR_REPOSITORY}-year', 'rev-40', NOW(), NOW(), NOW());
         INSERT INTO cbl_source_lists
           (id, source_id, source_path, name, declared_issue_count, content_hash,
            revision_sha, active, created_at, updated_at)
         VALUES
-          (20, 20, 'DC/Ambiguous/Ambiguous.cbl', 'Ambiguous', 1, 'h-amb', 'rev-20', TRUE, NOW(), NOW());
+          (40, 40, 'Marvel/Nova/Nova.cbl', 'Nova', 1, 'h-year', 'rev-40', TRUE, NOW(), NOW());
         INSERT INTO external_identities
           (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
         VALUES
-          (20, 'comicvine', 'issue', '4000-amb', '{{}}'::json, NOW(), NOW()),
-          (21, 'comicvine', 'series', '4050-amb', '{{}}'::json, NOW(), NOW());
+          (40, 'comicvine', 'issue', '4000-year', '{{}}'::json, NOW(), NOW());
         INSERT INTO cbl_source_entries
           (id, list_id, "position", series_name, issue_number, volume_year,
            publication_year, external_issue_identity_id, external_series_identity_id, created_at)
         VALUES
-          (20, 20, 0, 'Ambiguous Series', '1', 2000, 2000, 20, 21, NOW());
+          (40, 40, 0, 'Nova', '1', NULL, NULL, 40, NULL, NOW());
 
         INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, total_issues, reading_progress, created_at)
         VALUES
-          (920, {user_id}, 'Ambiguous Series', 1, 90, 'active', 1, 'in_progress', NOW()),
-          (921, {user_id}, 'Ambiguous Series', 1, 91, 'active', 1, 'in_progress', NOW());
+          (940, {user_id}, 'Nova (2007)', 1, 40, 'active', 1, 'in_progress', NOW());
         INSERT INTO issues (id, thread_id, issue_number, position, status, created_at)
         VALUES
-          (9201, 920, '1', 0, 'unread', NOW()),
-          (9211, 921, '1', 0, 'unread', NOW());
-        INSERT INTO thread_external_series_mappings (thread_id, external_identity_id, status, evidence_source, created_at, updated_at)
-        VALUES
-          (920, 21, 'confirmed', 'test', NOW(), NOW()),
-          (921, 21, 'confirmed', 'test', NOW(), NOW());
+          (9401, 940, '1', 0, 'unread', NOW());
         "#
     ))
     .await
@@ -1070,7 +1063,7 @@ async fn adoption_plan_reports_title_number_ambiguity_statuses() {
         &state,
         &token,
         &csrf,
-        "/api/v1/issue-identity/cbl/20/adoption-plan",
+        "/api/v1/issue-identity/cbl/40/adoption-plan",
         json!({"series_decisions": {}, "entry_decisions": {}}),
     )
     .await;
@@ -1078,11 +1071,12 @@ async fn adoption_plan_reports_title_number_ambiguity_statuses() {
     assert_eq!(body["total_positions"], 1, "{body}");
     let entry = &body["entries"][0];
     assert_eq!(
-        entry["resolution_status"], "ambiguous_title_number_multiple_matches",
+        entry["resolution_status"], "resolved_via_title_number_fallback",
         "{body}"
     );
-    assert_eq!(entry["adoption_decision"], "unresolved", "{body}");
-    assert!(entry["resolved_issue_id"].is_null(), "{body}");
+    assert_eq!(entry["resolved_issue_id"], 9401, "{body}");
+    assert_eq!(entry["canonical_issue_id"], 9401, "{body}");
+    assert_eq!(entry["adoption_decision"], "included_existing", "{body}");
 }
 
 #[tokio::test]

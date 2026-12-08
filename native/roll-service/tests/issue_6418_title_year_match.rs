@@ -128,12 +128,7 @@ async fn seeded_user(state: &Arc<AppState>, token: &str) -> i32 {
     me["id"].as_i64().unwrap() as i32
 }
 
-async fn adoption_plan(
-    state: &Arc<AppState>,
-    token: &str,
-    csrf: &str,
-    list_id: i32,
-) -> Value {
+async fn adoption_plan(state: &Arc<AppState>, token: &str, csrf: &str, list_id: i32) -> Value {
     let (status, body) = post_json(
         state,
         token,
