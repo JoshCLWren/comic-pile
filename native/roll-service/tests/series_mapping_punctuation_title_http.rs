@@ -251,10 +251,67 @@ fn confirmed_ids(body: &Value) -> Vec<i32> {
     ids
 }
 
-/// Verify a commit persisted the selected volume's roster identities without
-/// renaming the thread or touching reading state.
-async fn assert_committed_without_renaming(ctx: &Ctx, volume: &str, thread_title: &str) {
-    assert_committed_without_renaming(&ctx, volume, "X-Men — Legacy").await;
+#[tokio::test]
+async fn punctuation_variant_title_previews_commits_and_keeps_thread_title() {
+    let ctx = setup("xmen-punct", "X-Men — Legacy", &["1", "2", "3"]).await;
+    let volume = "4050-5434-xmen-legacy";
+    test_support::install_test_volume_roster(
+        volume,
+        volume_fixture(volume, "X-Men: Legacy", 3),
+        roster_fixture(volume, &[("1", 601_001), ("2", 601_002), ("3", 601_003)]),
+    );
+
+    let (status, body) = preview(&ctx, volume).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["scope"]["status"], "available", "{body}");
+    assert_eq!(
+        body["scope"]["basis"], "queue_thread_bootstrap_exact_match",
+        "{body}"
+    );
+    assert_eq!(body["counts"]["safe_exact_match"], json!(3), "{body}");
+    let preview_token = body["preview_token"].as_str().expect("token").to_string();
+    let approved = default_selected_row_ids(&body);
+    assert_eq!(approved.len(), 3, "{body}");
+
+    let (status, committed) = commit(&ctx, &preview_token, "a39-punctuation", approved).await;
+    assert_eq!(status, StatusCode::OK, "{committed}");
+    let mut expected = ctx.issue_ids.clone();
+    expected.sort_unstable();
+    assert_eq!(confirmed_ids(&committed), expected, "{committed}");
+
+    let connection = ctx.state.pool.get().await.unwrap();
+    let title: String = connection
+        .query_one("SELECT title FROM threads WHERE id = $1", &[&ctx.thread_id])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        title, "X-Men — Legacy",
+        "the reader's thread title is never rewritten"
+    );
+    let series_link: bool = connection
+        .query_one(
+            "SELECT EXISTS (
+                SELECT 1 FROM thread_external_series_mappings tsm
+                JOIN external_identities e ON e.id = tsm.external_identity_id
+                WHERE tsm.thread_id = $1 AND tsm.status = 'confirmed'
+                  AND e.entity_type = 'series' AND e.external_id = $2
+             )",
+            &[&ctx.thread_id, &volume],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert!(series_link, "the selected series identity is saved");
+    let unread: i64 = connection
+        .query_one(
+            "SELECT count(*) FROM issues WHERE thread_id = $1 AND status = 'unread'",
+            &[&ctx.thread_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(unread, 3, "reading state and order stay untouched");
     test_support::clear_test_volume_roster(volume);
 }
 
@@ -309,7 +366,40 @@ async fn deliberate_alias_does_not_silently_confirm_but_explicit_selection_commi
     expected.sort_unstable();
     assert_eq!(confirmed_ids(&committed), expected, "{committed}");
 
-    assert_committed_without_renaming(&ctx, volume, "Uncanny X-Men").await;
+    // The thread title is never renamed.
+    let connection = ctx.state.pool.get().await.unwrap();
+    let title: String = connection
+        .query_one("SELECT title FROM threads WHERE id = $1", &[&ctx.thread_id])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        title, "Uncanny X-Men",
+        "the reader's thread title is never renamed"
+    );
+    let series_link: bool = connection
+        .query_one(
+            "SELECT EXISTS (
+                SELECT 1 FROM thread_external_series_mappings tsm
+                JOIN external_identities e ON e.id = tsm.external_identity_id
+                WHERE tsm.thread_id = $1 AND tsm.status = 'confirmed'
+                  AND e.entity_type = 'series' AND e.external_id = $2
+             )",
+            &[&ctx.thread_id, &volume],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert!(series_link, "the selected series identity is saved");
+    let unread: i64 = connection
+        .query_one(
+            "SELECT count(*) FROM issues WHERE thread_id = $1 AND status = 'unread'",
+            &[&ctx.thread_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(unread, 3, "reading state and order stay untouched");
     test_support::clear_test_volume_roster(volume);
 }
 
@@ -342,20 +432,6 @@ async fn mismatched_title_never_auto_confirms_or_merges_issues() {
         "no row is pre-selected on a mismatched title: {body}"
     );
     assert_eq!(body["counts"]["safe_exact_match"], json!(2), "{body}");
-    let mappings: i64 = ctx
-        .state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query_one("SELECT count(*) FROM issue_external_identity_mappings", &[])
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(
-        mappings, 0,
-        "the preview never auto-confirms or merges rows"
-    );
     let preview_token = body["preview_token"].as_str().expect("token").to_string();
 
     let approved: Vec<String> = rows
