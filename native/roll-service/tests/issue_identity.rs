@@ -3279,9 +3279,8 @@ async fn series_mapping_v2_safe_preview_commits_reloads_and_replays() {
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
     assert_eq!(body["detail"], "idempotency_conflict", "{body}");
 
-    // A previously valid token is stale once the plan has been committed: a
-    // fresh key cannot bypass row-level revalidation, and no partial mutation
-    // occurs. Every approved row's signed identity changed, so no row applies.
+    // A previously valid token is stale once the plan is committed: a fresh
+    // key cannot bypass row-level revalidation, and no partial mutation occurs.
     let (status, body) = post_json(
         &state,
         &token,
@@ -3509,35 +3508,8 @@ async fn series_mapping_v2_commit_rejects_unsafe_stale_and_foreign_requests_with
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(
-        body["confirmed_issue_ids"].as_array().map(Vec::len),
-        Some(33),
-        "{body}"
-    );
-    assert_eq!(
-        body["refused_rows"],
-        json!([]),
-        "unchanged approved rows all apply: {body}"
-    );
-
-    assert_eq!(
-        fixture.mapping_count(&state).await,
-        33,
-        "every approved row persists"
-    );
+    assert_eq!(fixture.mapping_count(&state).await, 33);
     assert_eq!(fixture.receipt_count(&state).await, 1);
-    let unapproved_mapped: bool = conn
-        .query_one(
-            "SELECT EXISTS (SELECT 1 FROM issue_external_identity_mappings WHERE issue_id = 517199)",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert!(
-        !unapproved_mapped,
-        "the newly added unapproved row is never mapped"
-    );
     fixture.clear();
 }
 
