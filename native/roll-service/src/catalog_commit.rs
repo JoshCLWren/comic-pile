@@ -294,6 +294,15 @@ pub async fn commit_series_mapping_handler(
         return Err(conflict(ERROR_IDEMPOTENCY_CONFLICT));
     }
     let canonical_rows = canonical_row_ids(&req.approved_row_ids);
+    if req
+        .approved_row_ids
+        .iter()
+        .filter(|id| !id.trim().is_empty())
+        .count()
+        != canonical_rows.len()
+    {
+        return Err(unprocessable(ERROR_INVALID_APPROVED_ROW));
+    }
     let fingerprint = request_fingerprint(&req.preview_token, &canonical_rows);
 
     let payload = verify_preview_token(&state.preview_token_secret, &req.preview_token, user.id())?;
