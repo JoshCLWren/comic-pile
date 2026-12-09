@@ -79,7 +79,7 @@ mod tests {
             ("DELETE", "/api/v2/globalCblDefinitions/7/adoptions/11"),
             (
                 "POST",
-                "/api/v2/globalCblDefinitions/7/adoptions/11/reading-plans/13/applications",
+                "/api/v2/globalCblDefinitions/7/adoptions/11/readingPlans/13/applications",
             ),
         ] {
             let response = router
