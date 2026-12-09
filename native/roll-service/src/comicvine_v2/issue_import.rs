@@ -155,9 +155,9 @@ pub async fn import_issue(
     if let Some(order_id) = request.reading_order_id {
         owned_reading_order(&tx, user.id(), order_id).await?;
     }
-    let duplicate: Option<i32> = tx
+    let duplicate: Option<(i32, i32, String)> = tx
         .query_opt(
-            "SELECT i.id FROM external_identities e \
+            "SELECT i.id, t.id, t.title FROM external_identities e \
              JOIN issue_external_identity_mappings m ON m.external_identity_id = e.id \
              JOIN issues i ON i.id = m.issue_id \
              JOIN threads t ON t.id = i.thread_id \
@@ -169,8 +169,14 @@ pub async fn import_issue(
         )
         .await
         .map_err(db::query_error)?
-        .map(|row| row.get(0));
-    if let Some(existing_issue_id) = duplicate {
+        .map(|row| {
+            (
+                row.get::<_, i32>(0),
+                row.get::<_, i32>(1),
+                row.get::<_, String>(2),
+            )
+        });
+    if let Some((existing_issue_id, thread_id, thread_title)) = duplicate {
         let message = format!(
             "ComicVine issue {} already exists as issue {}",
             request.comicvine_issue_id, existing_issue_id
@@ -182,6 +188,8 @@ pub async fn import_issue(
                 "code": "duplicate_physical_issue",
                 "comicvine_issue_id": request.comicvine_issue_id,
                 "existing_issue_id": existing_issue_id,
+                "thread_id": thread_id,
+                "thread_title": thread_title,
                 "message": message,
             }),
         });

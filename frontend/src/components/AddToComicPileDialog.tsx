@@ -1,10 +1,12 @@
 import { useState, useCallback, useEffect } from 'react'
+import { Link } from 'react-router-dom'
 import Modal from './Modal'
 import ImageWithLoading from './ImageWithLoading'
 import { comicVineApi, normalizeComicVineVolumeId } from '../services/api-comicvine'
 import { readingOrdersApi, type ReadingOrderSummary } from '../services/api-reading-orders'
 import { useToast } from '../contexts/useToast'
-import { formatImportConflictMessage } from '../utils/apiError'
+import { formatImportConflictMessage, getImportConflictTarget } from '../utils/apiError'
+import { threadIssueRoutePath } from '../utils/threadRoutes'
 
 interface AddToComicPileDialogProps {
   isOpen: boolean
@@ -40,6 +42,11 @@ export default function AddToComicPileDialog({
   const [selectedOrderId, setSelectedOrderId] = useState<string>('')
   const [isLoadingOrders, setIsLoadingOrders] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [conflictTarget, setConflictTarget] = useState<{
+    threadId: number
+    threadTitle: string
+    issueId: number | null
+  } | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   useEffect(() => {
