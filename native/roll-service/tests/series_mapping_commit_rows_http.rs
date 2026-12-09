@@ -72,6 +72,10 @@ fn roster(external_id: &str, ids: &[i64]) -> Vec<Value> {
 }
 
 async fn setup(pool_size: usize) -> Ctx {
+    setup_with_issue_count(pool_size, ISSUE_COUNT).await
+}
+
+async fn setup_with_issue_count(pool_size: usize, issue_count: i32) -> Ctx {
     let state = test_support::test_state(pool_size)
         .await
         .expect("disposable PostgreSQL required");
@@ -126,16 +130,16 @@ async fn setup(pool_size: usize) -> Ctx {
         .query_one(
             "INSERT INTO threads (user_id, title, issues_remaining, queue_position,
                                   status, manual_creator_credits, is_test, is_blocked,
-                                  queue_position_is_manual, created_at)
-             VALUES ($1, $2, 1, 1, 'active', '[]'::json, false, false, false, NOW())
+                                  queue_position_is_manual, total_issues, created_at)
+             VALUES ($1, $2, $3, 1, 'active', '[]'::json, false, false, false, $3, NOW())
              RETURNING id",
-            &[&user_id, &VOLUME_NAME],
+            &[&user_id, &VOLUME_NAME, &issue_count],
         )
         .await
         .unwrap()
         .get(0);
     let mut issue_ids = Vec::new();
-    for number in 1..=ISSUE_COUNT {
+    for number in 1..=issue_count {
         issue_ids.push(
             connection
                 .query_one(
