@@ -257,44 +257,6 @@ pub struct MetadataCorrectionRequest {
     pub reason: Option<String>,
 }
 
-<<<<<<< HEAD
-/// Python `ImportIssueRequest`: `title` 1-200 characters (stored stripped),
-/// `comicvine_issue_id > 0`, `issue_number` at most 50 characters, and the
-/// optional reading-order ids `> 0`.
-#[derive(Debug, Deserialize, utoipa::ToSchema)]
-pub struct ImportIssueRequest {
-    pub title: String,
-    #[serde(deserialize_with = "de_lax_i32")]
-    pub comicvine_issue_id: i32,
-    #[serde(default)]
-    pub issue_number: Option<String>,
-    #[serde(default, deserialize_with = "de_lax_opt_i32")]
-    pub comicvine_volume_id: Option<i32>,
-    #[serde(default, deserialize_with = "de_lax_opt_i32")]
-    pub reading_order_id: Option<i32>,
-    #[serde(default, deserialize_with = "de_lax_opt_i32")]
-    pub anchor_before_thread_id: Option<i32>,
-    #[serde(default, deserialize_with = "de_lax_opt_i32")]
-    pub anchor_after_thread_id: Option<i32>,
-}
-
-#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
-pub struct ImportIssueResponse {
-    pub thread_id: i32,
-    pub issue_id: i32,
-    pub external_identity_id: i32,
-    pub reading_order_id: Option<i32>,
-    pub position: Option<i32>,
-    pub total_items: Option<i32>,
-    /// Truthful result of the synchronous metadata hydration attempted for the
-    /// exact imported issue after it commits (#5840). Omitted when no attempt was
-    /// made, which keeps the response contract unchanged for callers without it.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub metadata_hydration: Option<MetadataHydration>,
-}
-
-=======
->>>>>>> origin/main
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct ImportSeriesRequest {
     #[serde(deserialize_with = "de_lax_i32")]
@@ -1743,129 +1705,6 @@ async fn insert_into_reading_order(
     Ok(())
 }
 
-<<<<<<< HEAD
-/// `POST /api/v2/comicvine/issues:import` (Python `import_comicvine_issue`).
-pub async fn import_issue(
-    State(state): State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    request: Result<Json<ImportIssueRequest>, JsonRejection>,
-) -> Result<(StatusCode, Json<ImportIssueResponse>), ApiError> {
-    let started = Instant::now();
-    let Json(request) = request.map_err(|_| validation_failed())?;
-    // Python `title: Field(min_length=1, max_length=200)` bounds the raw
-    // string; the service then stores `title.strip()` (possibly empty).
-    let title = request.title.trim();
-    if request.title.is_empty() || request.title.chars().count() > 200 {
-        return Err(unprocessable("Invalid title"));
-    }
-    if request.comicvine_issue_id <= 0 {
-        return Err(unprocessable("Invalid comicvine_issue_id"));
-    }
-    if request.comicvine_volume_id.is_some_and(|id| id <= 0) {
-        return Err(unprocessable("Invalid comicvine_volume_id"));
-    }
-    if request
-        .issue_number
-        .as_deref()
-        .is_some_and(|n| n.chars().count() > 50)
-    {
-        return Err(unprocessable("Invalid issue number"));
-    }
-    for id in [
-        request.reading_order_id,
-        request.anchor_before_thread_id,
-        request.anchor_after_thread_id,
-    ]
-    .into_iter()
-    .flatten()
-    {
-        if id <= 0 {
-            return Err(unprocessable("Invalid reading order anchor"));
-        }
-    }
-
-    let mut connection = db::checkout(&state).await?;
-    let tx = connection.transaction().await.map_err(db::query_error)?;
-    // Lock order: queue advisory lock first, then thread/issue row locks; it
-    // also serializes the duplicate check and queue-position assignment.
-    crate::queue::lock_queue(&tx, user.id()).await?;
-    if let Some(order_id) = request.reading_order_id {
-        owned_reading_order(&tx, user.id(), order_id).await?;
-    }
-    let issue_number = request
-        .issue_number
-        .as_deref()
-        .filter(|number| !number.is_empty())
-        .unwrap_or("1");
-    if let Some(conflict) = crate::comicvine_import_conflict::find_import_conflict(
-        &tx,
-        user.id(),
-        request.comicvine_issue_id,
-        title,
-        request.comicvine_volume_id,
-        issue_number,
-    )
-    .await?
-    {
-        return Err(conflict);
-    }
-
-    let next_position: i32 = tx
-        .query_one(
-            "SELECT COALESCE(MAX(queue_position), 0) + 1 FROM threads WHERE user_id = $1",
-            &[&user.id()],
-        )
-        .await
-        .map_err(db::query_error)?
-        .get(0);
-    let thread_row = tx
-        .query_one(
-            "INSERT INTO threads \
-                (title, issues_remaining, total_issues, queue_position, status, \
-                 user_id, created_at, is_test, is_blocked) \
-             VALUES ($1, 1, 1, $2, 'active', $3, now(), false, false) \
-             RETURNING id",
-            &[&title, &next_position, &user.id()],
-        )
-        .await
-        .map_err(db::query_error)?;
-    let thread_id: i32 = thread_row.get(0);
-    let issue_row = tx
-        .query_one(
-            "INSERT INTO issues \
-                (thread_id, issue_number, position, status, created_at) \
-             VALUES ($1, $2, 1, 'unread', now()) RETURNING id",
-            // Python `request.issue_number or "1"`: empty is "1" too (#4636390879).
-            &[&thread_id, &issue_number],
-        )
-        .await
-        .map_err(db::query_error)?;
-    let issue_id: i32 = issue_row.get(0);
-    // Hydration for the exact imported issue runs after the commit below.
-    let (external_identity_id, expected) =
-        link_with_source(&tx, issue_id, request.comicvine_issue_id, "user_confirmed").await?;
-    let mut response = ImportIssueResponse {
-        thread_id,
-        issue_id,
-        external_identity_id,
-        reading_order_id: None,
-        position: None,
-        total_items: None,
-        metadata_hydration: None,
-    };
-    if let Some(order_id) = request.reading_order_id {
-        let items = tx
-            .query(
-                "SELECT thread_id, position FROM reading_order_items \
-                 WHERE reading_order_id = $1 ORDER BY position, id",
-                &[&order_id],
-            )
-            .await
-            .map_err(db::query_error)?;
-        let mut positions = HashMap::new();
-        for row in &items {
-            positions.insert(row.get::<_, i32>(0), row.get::<_, i32>(1));
-=======
 /// Owned threads confirmed to one ComicVine volume, deduplicated in mapping
 /// order. Series import and single-issue import share this lookup.
 async fn confirmed_series_threads(
@@ -1890,7 +1729,6 @@ async fn confirmed_series_threads(
         let thread_id: i32 = row.get(0);
         if !threads.contains(&thread_id) {
             threads.push(thread_id);
->>>>>>> origin/main
         }
     }
     Ok(threads)
