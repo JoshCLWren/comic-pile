@@ -1,5 +1,6 @@
 import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
+import { queryKeys } from '../query/queryKeys'
 import { resolveSnoozedSeriesCovers } from '../pages/RollPage/resolveSnoozedSeriesCovers'
 import type { ThreadListItem } from '../types'
 
@@ -38,6 +39,28 @@ describe('resolveSnoozedSeriesCovers', () => {
     const result = await resolveSnoozedSeriesCovers([1], client, api)
     expect(result).toEqual({
       1: { title: 'Series 1', coverUrl: 'https://example.com/cover.jpg' },
+    })
+    expect(api.list).toHaveBeenCalledExactlyOnceWith({ page_size: 200 })
+  })
+
+  it('returns title and coverUrl for snoozed series from API', async () => {
+    const client = new QueryClient()
+    const threads = [thread(42, null)] // No cover
+    const api = { list: vi.fn().mockResolvedValue({ threads, next_page_token: null }) }
+    const result = await resolveSnoozedSeriesCovers([42], client, api)
+    expect(result).toEqual({
+      42: { title: 'Series 42', coverUrl: null },
+    })
+    expect(api.list).toHaveBeenCalledExactlyOnceWith({ page_size: 200 })
+  })
+
+  it('returns correct coverUrl for snoozed series with cover', async () => {
+    const client = new QueryClient()
+    const threads = [thread(7, 'https://example.test/plan.jpg')]
+    const api = { list: vi.fn().mockResolvedValue({ threads, next_page_token: null }) }
+    const result = await resolveSnoozedSeriesCovers([7], client, api)
+    expect(result).toEqual({
+      7: { title: 'Series 7', coverUrl: 'https://example.test/plan.jpg' },
     })
     expect(api.list).toHaveBeenCalledExactlyOnceWith({ page_size: 200 })
   })
