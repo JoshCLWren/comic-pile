@@ -36,6 +36,7 @@ import { useMoveToBack, useMoveToFront, useShuffleQueue } from '../hooks/useQueu
 import { useRate } from '../hooks'
 import { writeRollSnoozes } from '../services/api-roll'
 import { cast } from '../utils/cast'
+import type { BootstrapFixtureFake, RollFixture, RollFixtureThread } from './rollFixtureMocks'
 
 // Records the `currentDie` prop RollPage passes to RollHeader on every render
 // pass, so an effect-synced die (fallback on first pass) is distinguishable
@@ -114,32 +115,6 @@ vi.mock('../services/api', async (importOriginal) => {
 })
 
 // SAFETY: vi.mocked returns a typed mock whose mockReturnValue surface matches the hook; cast preserves the mock call API.
-interface RollFixtureThread {
-  id: number
-  title: string
-  issue_id?: number | null
-  issue_number?: string | number | null
-  cover_image_url?: string | null
-  [key: string]: unknown
-}
-
-interface RollFixture {
-  current_die?: number
-  pending_thread_id?: number | null
-  last_rolled_result?: number | null
-  active_thread?: {
-    id: number
-    title: string
-    issue_id?: number | null
-    issue_number?: string | null
-    last_rolled_result?: number | null
-  } | null
-  roll_pool?: RollFixtureThread[]
-  snoozed_threads?: RollFixtureThread[]
-  pool_reason?: string
-  [key: string]: unknown
-}
-
 /**
  * Drive the scoped Roll resource mocks (die-state, eligible ids, cards) and
  * the browser-owned pending selection from one former bootstrap fixture.
@@ -187,10 +162,7 @@ function applyRollFixture(fixture: RollFixture): void {
   }
 }
 
-const mockedUseRollBootstrap: {
-  mockReturnValue: (value: { data: RollFixture; [key: string]: unknown }) => void
-  mockClear: () => void
-} = {
+const mockedUseRollBootstrap: BootstrapFixtureFake = {
   mockReturnValue: (value) => {
     applyRollFixture(value.data)
   },

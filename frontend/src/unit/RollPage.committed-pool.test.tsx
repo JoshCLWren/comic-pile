@@ -144,10 +144,7 @@ function applyRollFixture(fixture: RollFixture): void {
   }
 }
 
-const mockedUseRollBootstrap: {
-  mockReturnValue: (value: { data: RollFixture; [key: string]: unknown }) => void
-  mockClear: () => void
-} = {
+const mockedUseRollBootstrap: BootstrapFixtureFake = {
   mockReturnValue: (value) => {
     applyRollFixture(value.data)
   },
