@@ -166,7 +166,7 @@ export default function QueueMaintenanceIssues({
                       </span>
                     )}
                   </p>
-                  <p className="text-[10px] text-[var(--theme-text-dim)]">
+                  <p className="text-xs text-[var(--theme-text-dim)]">
                     {issue.has_confirmed_identity
                       ? 'Mapped, but no usable cover is stored'
                       : 'Not mapped to ComicVine yet'}
@@ -178,7 +178,7 @@ export default function QueueMaintenanceIssues({
                       type="button"
                       onClick={() => void refreshCover(issue)}
                       disabled={issueRefresh?.status === 'pending'}
-                      className="inline-flex min-h-11 sm:min-h-9 items-center justify-center rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-comic-accent)] transition-colors hover:bg-[var(--theme-bg-hover)] disabled:opacity-50"
+                      className="action-quiet action-quiet-emphasis inline-flex min-h-11 sm:min-h-9 items-center justify-center rounded-lg px-3 text-xs font-bold disabled:opacity-50"
                       data-testid={`queue-maintenance-refresh-${issue.issue_id}`}
                     >
                       {issueRefresh?.status === 'pending' ? 'Refreshing…' : 'Retry cover'}
@@ -211,7 +211,7 @@ export default function QueueMaintenanceIssues({
         })}
       </ul>
       {maintenance.affected_issue_limit_reached && (
-        <p className="text-[10px] text-[var(--theme-text-dim)]" data-testid="queue-maintenance-limit">
+        <p className="text-xs text-[var(--theme-text-dim)]" data-testid="queue-maintenance-limit">
           Showing the first {maintenance.affected_issues.length} matching issues for{' '}
           {threadTitle}. Open the series to continue.
         </p>

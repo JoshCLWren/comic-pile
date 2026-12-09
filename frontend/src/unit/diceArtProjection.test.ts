@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
+  getFaceBox,
+  getArtFaceRotation,
   multiplyMatrices,
+  orientFaceArtFrame,
+  planeMatrix,
   projectFace,
   quadToMatrix3d,
   type FaceFrame,
@@ -65,5 +69,50 @@ describe('projectFace', () => {
   it('returns null when the box crosses the camera plane', () => {
     const behind = { ...view, modelView: multiplyMatrices([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1], IDENTITY) }
     expect(projectFace(frame, behind)).toBeNull()
+  })
+})
+
+describe('direct face projection', () => {
+  const frame: FaceFrame = {
+    face: 1, center: [0, 0, 0], normal: [0, 0, 1],
+    axisU: [1, 0, 0], axisV: [0, 1, 0], radius: 1,
+    outline: [[-1, -1], [1, -1], [1, 1], [-1, 1]],
+  }
+
+  it.each([0, 0.2, 0.6, 1.1])('matches the previous perspective mapping at rotation %s', (angle) => {
+    const cos = Math.cos(angle), sin = Math.sin(angle)
+    const modelView = [cos, 0, -sin, 0, 0, 1, 0, 0, sin, 0, cos, 0, 0, 0, -4, 1]
+    const projection = [1.5, 0, 0, 0, 0, 2, 0, 0, 0, 0, -1, -1, 0, 0, -0.2, 0]
+    const view = { modelView, projection, width: 640, height: 480 }
+    const projected = projectFace(frame, view)
+    expect(projected).not.toBeNull()
+    if (!projected) return
+    const direct = planeMatrix(multiplyMatrices(projection, modelView), frame, getFaceBox(frame, 1, 128), 640, 480, 128)
+    const reference = quadToMatrix3d(projected.corners, 128)
+    expect(direct).not.toBeNull()
+    expect(reference).not.toBeNull()
+    for (const [x, y] of [[0, 0], [128, 0], [128, 128], [0, 128], [64, 64], [17, 93]]) {
+      const actual = applyMatrix3d(direct ?? '', x, y)
+      const expected = applyMatrix3d(reference ?? '', x, y)
+      expect(actual[0]).toBeCloseTo(expected[0], 4)
+      expect(actual[1]).toBeCloseTo(expected[1], 4)
+    }
+  })
+
+  it('rejects an invalid plane', () => {
+    expect(planeMatrix(IDENTITY, { ...frame, radius: 0 }, getFaceBox(frame, 1, 128), 640, 480, 128)).toBeNull()
+  })
+
+  it('fixes triangular art to a broad upper edge with a proportional inset box', () => {
+    const triangle = orientFaceArtFrame({ ...frame, outline: [[-1, -0.5], [1, -0.5], [0, 0.8]] })
+    expect(triangle.axisV[1]).toBe(-1)
+    expect(triangle.outline.filter((p) => p[1] === 0.5)).toHaveLength(2)
+    const box = getFaceBox(triangle, 0.93, 128)
+    expect(box.top).toBeCloseTo(0.5 * 0.93)
+    expect(box.width / box.height).toBeCloseTo(2 / 1.3)
+    expect(box.clip).toContain('0.0000%')
+    const rotation = getArtFaceRotation(triangle)
+    expect(Math.abs(rotation.z)).toBeCloseTo(Math.PI)
+    expect(orientFaceArtFrame(triangle)).toEqual(triangle)
   })
 })

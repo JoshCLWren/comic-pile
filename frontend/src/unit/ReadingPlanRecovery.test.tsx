@@ -25,6 +25,7 @@ const preview: PlanRecoveryPreview = {
   plan_updated_at: '2026-11-05 13:39:52+00',
   status: 'orphaned',
   linked_list_id: null,
+  linked_lists: [],
   retained_steps: [
     { issue_id: 1121029, label: 'Superman #1' },
     { issue_id: 1121031, label: 'Superman #3' },
@@ -44,6 +45,7 @@ const preview: PlanRecoveryPreview = {
       added_steps: [{ issue_id: 1121328, label: 'Superman #2 (replacement)' }],
       removed_steps: [{ issue_id: 1121031, label: 'Superman #3' }],
       order_changed: false,
+      is_linked: false,
     },
     {
       list_id: 1000111,
@@ -58,6 +60,7 @@ const preview: PlanRecoveryPreview = {
       added_steps: [],
       removed_steps: [],
       order_changed: false,
+      is_linked: false,
     },
   ],
 }

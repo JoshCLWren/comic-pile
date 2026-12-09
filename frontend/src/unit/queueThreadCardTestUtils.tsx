@@ -38,7 +38,6 @@ export function renderCard(
     crossoverGroupsLoading: false,
     crossoverGroupsError: false,
     isDragOver: false,
-    snoozeIcon: '',
     snoozeLabel: '',
     snoozeDisabled: false,
     onCardClick: vi.fn(),

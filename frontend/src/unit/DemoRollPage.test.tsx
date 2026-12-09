@@ -41,9 +41,30 @@ describe('DemoRollPage', () => {
     renderPage(api)
 
     expect(await screen.findByTestId('demo-roll-page')).toBeInTheDocument()
-    expect(screen.getByText('Sample: The Dark Knight Returns (Demo)')).toBeInTheDocument()
-    expect(screen.getByText(/Sample \/ Demo data/)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Sample: The Dark Knight Returns (Demo)' })).toBeInTheDocument()
+    expect(screen.getByText(/Demo roll: seeded sample data/)).toBeInTheDocument()
     expect(api.roll).toHaveBeenCalledTimes(1)
+  })
+
+  it('renders one honest sample-data disclosure and one hero H1 without demo chrome', async () => {
+    renderPage(createApi(() => Promise.resolve(seededRoll)))
+
+    expect(await screen.findByTestId('demo-roll-page')).toBeInTheDocument()
+
+    // Exactly one page-level H1, and it lives in the hero.
+    const h1s = screen.getAllByRole('heading', { level: 1 })
+    expect(h1s).toHaveLength(1)
+    expect(h1s[0]).toHaveTextContent('Roll once. Then build your stack.')
+    expect(h1s[0].closest('[aria-label="Guest demo hero"]')).not.toBeNull()
+
+    // The disclosure is stated once and never dressed up as a badge.
+    expect(screen.getAllByText('Sample data — nothing is saved.')).toHaveLength(1)
+    expect(screen.queryByText('Demo', { exact: true })).not.toBeInTheDocument()
+
+    // The duplicate conversion panel is gone; its actions live on the result surface.
+    expect(screen.queryByRole('heading', { name: 'Keep the stack going' })).not.toBeInTheDocument()
+    expect(screen.getByTestId('demo-signup-cta')).toBeInTheDocument()
+    expect(screen.getByTestId('demo-login-cta')).toBeInTheDocument()
   })
 
   it('keeps the rating loop ephemeral with no write endpoint', async () => {
@@ -67,8 +88,18 @@ describe('DemoRollPage', () => {
   it('offers the signup and login conversion CTAs', async () => {
     renderPage(createApi(() => Promise.resolve(seededRoll)))
 
-    expect(await screen.findByTestId('demo-signup-cta')).toHaveAttribute('href', '/register')
-    expect(screen.getByTestId('demo-login-cta')).toHaveAttribute('href', '/login')
+    const signup = await screen.findByTestId('demo-signup-cta')
+    expect(signup).toHaveAttribute('href', '/register')
+    expect(signup.className).toContain('bg-[var(--theme-primary-action)]')
+    expect(signup.className).not.toContain('action-quiet')
+
+    const login = screen.getByTestId('demo-login-cta')
+    expect(login).toHaveAttribute('href', '/login')
+    expect(login.className).toContain('action-quiet')
+
+    const back = screen.getByRole('link', { name: /Back to Comic Pile/ })
+    expect(back).toHaveAttribute('href', '/')
+    expect(back.className).toContain('action-quiet')
   })
 
   it('distinguishes a failed roll and recovers on retry', async () => {

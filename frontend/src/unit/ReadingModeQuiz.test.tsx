@@ -122,3 +122,41 @@ it('exposes accessible radio semantics for answers', async () => {
   fireEvent.click(options[0])
   expect(options[0]).toHaveAttribute('aria-checked', 'true')
 })
+
+it('selects an answer from the keyboard and enables advancing', async () => {
+  const user = userEvent.setup()
+  render(<Harness />)
+
+  // SAFETY: the selector matches only the control the component rendered
+  const next = screen.getByTestId('reading-mode-quiz-next') as HTMLButtonElement
+  expect(next).toBeDisabled()
+
+  const options = screen.getAllByRole('radio')
+  options[0].focus()
+  expect(options[0]).toHaveFocus()
+  await user.keyboard('{Enter}')
+
+  expect(options[0]).toHaveAttribute('aria-checked', 'true')
+  expect(next).not.toBeDisabled()
+})
+
+it('keeps the dialog one step away from closing on the last question', async () => {
+  const user = userEvent.setup()
+  const onClose = vi.fn()
+  const onComplete = vi.fn()
+  render(<ReadingModeQuiz isOpen onClose={onClose} onComplete={onComplete} />)
+
+  await user.click(screen.getByTestId('quiz-answer-brainpower-easy'))
+  await user.click(screen.getByTestId('reading-mode-quiz-next'))
+  await user.click(screen.getByTestId('quiz-answer-pick-familiar'))
+
+  // The final action is the affirmative one; the secondary control steps back.
+  const next = screen.getByTestId('reading-mode-quiz-next')
+  expect(next).toHaveTextContent('Set my mode')
+  const back = screen.getByTestId('reading-mode-quiz-back')
+  expect(back).toHaveTextContent('Back')
+
+  await user.click(back)
+  expect(screen.getByText('How much brain do you have right now?')).toBeInTheDocument()
+  expect(onClose).not.toHaveBeenCalled()
+})

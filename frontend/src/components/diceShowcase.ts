@@ -1,10 +1,17 @@
 import type { DiceFaceArt } from './diceTypes'
 import type { NumberNormals } from './diceComicAtlas'
 import type { FaceRotation } from './diceProjection'
+import * as THREE from 'three'
 import { getSettledFaceRotation } from './diceMotion'
+import type { FaceFrame } from './diceArtProjection'
 
-export const SHOWCASE_DWELL_MS = 950
-export const SHOWCASE_TRANSITION_MS = 850
+/**
+ * Brisk idle showcase budget (#6046 owner regression): a readable hold of
+ * ~300–500 ms followed by a ~350–500 ms fluid transition, retuned from the
+ * reported sluggish 950 ms hold / 850 ms transition stop-and-start slideshow.
+ */
+export const SHOWCASE_DWELL_MS = 400
+export const SHOWCASE_TRANSITION_MS = 400
 const STEP = SHOWCASE_DWELL_MS + SHOWCASE_TRANSITION_MS
 
 /** Visit every occupied physical face exactly once; never alter the roll pool. */
@@ -37,33 +44,40 @@ export function getShowcaseOrder(
   return order
 }
 
-function angleBetween(a: number, b: number, t: number): number {
-  const delta = Math.atan2(Math.sin(b - a), Math.cos(b - a))
-  return a + delta * t
-}
-
 /** Smoothly visit upright face targets, including both ends of the d2. */
 export function getShowcaseFrame(
   elapsed: number,
   order: readonly number[],
   sides: number,
   normals: NumberNormals | null,
+  frames?: ReadonlyMap<number, FaceFrame>,
 ) {
   const time = Math.max(0, elapsed)
   const count = Math.max(1, order.length)
   const index = Math.floor(time / STEP) % count
   const face = order[index] ?? 1
   const next = order[(index + 1) % count] ?? face
-  const from = getSettledFaceRotation(face, sides, normals)
-  const to = getSettledFaceRotation(next, sides, normals)
+  const from = getSettledFaceRotation(face, sides, normals, frames)
+  const to = getSettledFaceRotation(next, sides, normals, frames)
   const progress = Math.max(0, Math.min(1, (time % STEP - SHOWCASE_DWELL_MS) / SHOWCASE_TRANSITION_MS))
   const t = progress * progress * (3 - 2 * progress)
+  // Shortest-path quaternion interpolation keeps the presented pose continuous
+  // across dwell/transition and cycle boundaries; endpoints stay exact so the
+  // d2 binary flip and every solid's settled face are preserved.
+  if (t === 0 || t === 1 || sides === 2) {
+    return { face: progress < 0.5 ? face : next, rotation: t === 0 ? from : t === 1 ? to :
+      { x: from.x + (to.x - from.x) * t, y: 0, z: 0 } }
+  }
+  const fromQuaternion = new THREE.Quaternion().setFromEuler(new THREE.Euler(from.x, from.y, from.z))
+  const toQuaternion = new THREE.Quaternion().setFromEuler(new THREE.Euler(to.x, to.y, to.z))
+  const slerpQuaternion = fromQuaternion.slerp(toQuaternion, t)
+  const settledRotation = new THREE.Euler().setFromQuaternion(slerpQuaternion)
   return {
     face: progress < 0.5 ? face : next,
     rotation: {
-      x: angleBetween(from.x, to.x, t),
-      y: angleBetween(from.y, to.y, t),
-      z: angleBetween(from.z, to.z, t),
+      x: settledRotation.x,
+      y: settledRotation.y,
+      z: settledRotation.z,
     },
   }
 }

@@ -5,6 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { applyCommittedReadingPlan, applyCreatedCustomCBL, applyUpdatedCustomCBL, applyDeletedCustomCBL, setReplacementUndoSnapshot } from '../query/cacheEffects'
 import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'
 import { useReadingListsCrossTabSync } from '../hooks/useReadingListsCrossTabSync'
+import { useReplacementUndoSnapshot } from '../hooks/useReplacementUndoSnapshot'
 import { queryKeys } from '../query/queryKeys'
 import Modal from './Modal'
 import { requestSemanticScroll } from '../scroll/scrollCoordinator'
@@ -26,7 +27,7 @@ import { buildReplacementModel } from '../utils/readingListReplacementModel'
 import { describeReplacementError } from '../utils/readingListReplacementCommit'
 import { useReplacementCommit, useReplacementPreview } from '../hooks/useReadingListReplacement'
 import { getReadingListProgressIndex } from '../utils/readingListProgress'
-import { parseReplacementUndoSnapshot } from '../utils/cblAdoptionOwnership'
+
 import ConfirmDialog from './ConfirmDialog'
 import { computeEntryRequirements, decodeCustomCBLError, describeCyclePath, describePredecessorChange } from '../utils/readingListAuthoring'
 import {
@@ -130,7 +131,11 @@ export default function CustomCBLBuilder({
   const [undoConfirmation, setUndoConfirmation] = useState<
     ReadingListPredecessorChange[] | null
   >(null)
+  const replacementUndoQuery = useReplacementUndoSnapshot(selectedId)
   const [replacementUndo, setReplacementUndo] = useState<ReplacementUndoSnapshot | null>(null)
+  useEffect(() => {
+    setReplacementUndo(replacementUndoQuery.data ?? null)
+  }, [replacementUndoQuery.data])
   const [replaceError, setReplaceError] = useState<string | null>(null)
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
   const listsQuery = useQuery({
@@ -211,19 +216,8 @@ export default function CustomCBLBuilder({
     if (!list || list.id !== selectedId) return
     setEntries((current) => reconcileEntryTitles(current, list.entries))
   }, [detailQuery.data, selectedId])
-  // A committed replacement's Undo token is cached for its exact list, so
-  // navigating back to that editor restores the affordance. A token for any
-  // other list (including a same-named one) is never adopted here.
-  useEffect(() => {
-    if (selectedId === null) {
-      setReplacementUndo(null)
-      return
-    }
-    const cached = parseReplacementUndoSnapshot(
-      queryClient.getQueryData(queryKeys.customCBLs.replacementUndo(selectedId)),
-    )
-    setReplacementUndo(cached?.listId === selectedId ? cached : null)
-  }, [queryClient, selectedId])
+  // The hook revalidates the durable server snapshot on mount so a reload or
+  // remount restores the affordance; its select() enforces the exact-list guard.
   const createMutation = useMutation({
     mutationFn: () => customCBLApi.create({ name: newName.trim(), issue_ids: [] }),
     onSuccess: async (created) => {
@@ -855,7 +849,7 @@ export default function CustomCBLBuilder({
           </form>
 
           {(listsQuery.data?.length ?? 0) > 0 && (
-            <label className="block text-xs font-bold uppercase tracking-widest text-[var(--theme-text-muted)]">
+            <label className="block text-sm font-medium text-[var(--theme-text-primary)]">
               Custom CBL
               <select
                 aria-label="Custom CBL"
@@ -873,8 +867,8 @@ export default function CustomCBLBuilder({
           {selectedId && persisted && (
             <div className="space-y-4 rounded-xl border border-[var(--theme-border)] p-3">
               <div className="grid gap-3 sm:grid-cols-2">
-                <label className="text-xs font-bold uppercase tracking-widest text-[var(--theme-text-muted)]">Name<input value={name} onChange={(event) => setName(event.target.value)} maxLength={200} disabled={disabled || isPending} className="mt-1 min-h-11 w-full rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-sm normal-case tracking-normal text-[var(--theme-text-primary)] disabled:opacity-50" /></label>
-                <label className="text-xs font-bold uppercase tracking-widest text-[var(--theme-text-muted)]">Description<input value={description} onChange={(event) => setDescription(event.target.value)} maxLength={2000} disabled={disabled || isPending} className="mt-1 min-h-11 w-full rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-sm normal-case tracking-normal text-[var(--theme-text-primary)] disabled:opacity-50" /></label>
+                <label className="text-sm font-medium text-[var(--theme-text-primary)]">Name<input value={name} onChange={(event) => setName(event.target.value)} maxLength={200} disabled={disabled || isPending} className="mt-1 min-h-11 w-full rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-sm normal-case tracking-normal text-[var(--theme-text-primary)] disabled:opacity-50" /></label>
+                <label className="text-sm font-medium text-[var(--theme-text-primary)]">Description<input value={description} onChange={(event) => setDescription(event.target.value)} maxLength={2000} disabled={disabled || isPending} className="mt-1 min-h-11 w-full rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-sm normal-case tracking-normal text-[var(--theme-text-primary)] disabled:opacity-50" /></label>
               </div>
 
               <fieldset disabled={disabled || isPending} className="rounded-xl border border-[var(--theme-border)] p-3">
@@ -1277,7 +1271,7 @@ export default function CustomCBLBuilder({
 
           {warnings.length > 0 && (
             <div className="rounded-xl border border-[var(--theme-warning)]/60 p-3" aria-live="polite">
-              <p className="text-xs font-bold uppercase tracking-wider text-[var(--theme-warning)]">Coverage warnings</p>
+              <p className="text-base font-bold text-[var(--theme-warning)]">Coverage warnings</p>
               <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-[var(--theme-text-muted)]" aria-label="Strict list coverage warnings">
                 {warnings.map((warning) => <li key={warning}>{warning}</li>)}
               </ul>

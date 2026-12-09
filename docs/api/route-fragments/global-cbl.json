@@ -1,0 +1,69 @@
+{
+  "family": "global-cbl",
+  "owned_path_patterns": [
+    "^/api/v2/globalCblDefinitions(?:/.*)?$"
+  ],
+  "defaults": {
+    "runtime": "native-rust",
+    "status": "target",
+    "owning_issue": 6288,
+    "consumers": []
+  },
+  "operations": [
+    {
+      "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/globalCblDefinitions",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/globalCblDefinitions$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 6288,
+      "consumers": []
+    },
+    {
+      "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/globalCblDefinitions/{definition_id}",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/globalCblDefinitions/[0-9]+$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 6288,
+      "consumers": []
+    },
+    {
+      "bucket": "operations",
+      "method": "PATCH",
+      "path": "/api/v2/globalCblDefinitions/{definition_id}",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/globalCblDefinitions/[0-9]+$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 6288,
+      "consumers": []
+    },
+    {
+      "bucket": "operations",
+      "method": "POST",
+      "path": "/api/v2/globalCblDefinitions/{definition_id}/adoptions",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/globalCblDefinitions/[0-9]+/adoptions$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 6288,
+      "consumers": []
+    },
+    {
+      "bucket": "operations",
+      "method": "DELETE",
+      "path": "/api/v2/globalCblDefinitions/{definition_id}/adoptions/{adoption_id}",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/globalCblDefinitions/[0-9]+/adoptions/[0-9]+$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 6288,
+      "consumers": []
+    }
+  ]
+}

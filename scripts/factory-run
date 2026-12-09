@@ -8,19 +8,20 @@
 #
 # Which Rotisserie runs, in order:
 #   1. $ROTISSERIE_BIN, if set (for example a local checkout's .venv/bin/rotisserie);
-#   2. the commit pinned below, through uvx (cached after the first run);
+#   2. Rotisserie main, through uvx (same runtime the factory workflows check out);
 #   3. a `rotisserie` already on PATH.
 set -Eeuo pipefail
 
-# Pinned Rotisserie commit with `rotisserie factory`. Update with the console.
-ROTISSERIE_REF="0830b69ed561b350271cbd926b90cfedc2a02ed4"
+# Track Rotisserie main, like the factory workflows' runtime checkout, so the
+# console never lags the factory it drives.
+ROTISSERIE_REF="main"
 ROTISSERIE_SOURCE="git+ssh://git@github.com/JoshCLWren/rotisserie.git@${ROTISSERIE_REF}"
 REPO="${FACTORY_REPO:-JoshCLWren/comic-pile}"
 
 if [[ -n "${ROTISSERIE_BIN:-}" ]]; then
   rotisserie=("$ROTISSERIE_BIN")
 elif command -v uvx >/dev/null 2>&1; then
-  rotisserie=(uvx --quiet --from "$ROTISSERIE_SOURCE" rotisserie)
+  rotisserie=(uvx --quiet --refresh-package rotisserie --from "$ROTISSERIE_SOURCE" rotisserie)
 elif command -v rotisserie >/dev/null 2>&1; then
   rotisserie=(rotisserie)
 else

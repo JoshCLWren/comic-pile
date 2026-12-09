@@ -97,6 +97,15 @@ export interface SeriesMappingCommitSeriesMapping {
   evidence_source: string
 }
 
+/** A row the server refused to apply, with a safe, actionable reason. */
+export interface SeriesMappingCommitRefusedRow {
+  row_id: string
+  issue_id: number | null
+  thread_id: number | null
+  reason_code: string
+  correlation_id: string
+}
+
 export interface SeriesMappingCommitResponse {
   idempotency_key: string
   confirmed_issue_ids: number[]
@@ -104,6 +113,8 @@ export interface SeriesMappingCommitResponse {
   needs_review_issue_ids: number[]
   hydration_queued_issue_ids: number[]
   series_mapping: SeriesMappingCommitSeriesMapping
+  /** Present on row-level commit responses; absent on older receipts. */
+  refused_rows?: SeriesMappingCommitRefusedRow[]
 }
 
 /**

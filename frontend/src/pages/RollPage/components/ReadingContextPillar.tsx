@@ -59,7 +59,7 @@ function EdgeEndpoint({
   const endpointStyle = readingContextType('primaryValue')
   if (threadId === null) {
     return (
-      <span className="min-w-0 break-words font-mono text-[var(--theme-text-primary)]" style={endpointStyle}>
+      <span className="min-w-0 break-words text-sm font-semibold text-[var(--theme-text-primary)]" style={endpointStyle}>
         {label ?? fallbackLabel}
       </span>
     )
@@ -67,7 +67,7 @@ function EdgeEndpoint({
   return (
     <button
       type="button"
-      className="inline-flex min-h-6 items-center break-words text-left font-mono underline decoration-dotted underline-offset-2 text-[var(--theme-text-primary)]"
+      className="inline-flex min-h-6 items-center break-words text-left text-sm font-semibold underline decoration-dotted underline-offset-2 text-[var(--theme-text-primary)]"
       style={endpointStyle}
       onClick={() => onOpen(threadId)}
       aria-label={`Open series for ${label ?? fallbackLabel}`}
@@ -141,7 +141,7 @@ export function ReadingContextPillar({
     if (!copy) return null
     return (
       <div
-        className="break-words italic text-[var(--theme-text-muted)]"
+        className="break-words text-[var(--theme-text-muted)]"
         style={readingContextType('bodyCopy')}
       >
         {copy}
@@ -191,7 +191,7 @@ export function ReadingContextPillar({
             Roll Result
           </div>
           <div
-            className="mt-1 font-mono font-bold text-[var(--theme-comic-accent)]"
+            className="mt-1 font-bold text-[var(--theme-comic-accent)]"
             style={readingContextType('statValue')}
           >
             {(rolledResult !== null && currentDie !== null) ? `Rolled ${rolledResult} on d${currentDie}` : '—'}
@@ -207,7 +207,7 @@ export function ReadingContextPillar({
           </div>
           <ReadingOrderGroups
             threadId={activeRatingThread?.id}
-            className="mt-1 font-mono font-bold text-[var(--theme-comic-accent)]"
+            className="mt-1 font-bold text-[var(--theme-comic-accent)]"
           />
         </div>
       </section>
@@ -254,7 +254,7 @@ export function ReadingContextPillar({
                     <div className="min-w-0 flex-1">
                       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                         <span
-                          className="min-w-0 break-words font-mono text-[var(--theme-text-primary)]"
+                          className="min-w-0 break-words text-sm font-semibold text-[var(--theme-text-primary)]"
                           style={readingContextType('primaryValue')}
                         >
                           {issue.issue_number}
