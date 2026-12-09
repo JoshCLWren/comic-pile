@@ -1,39 +1,39 @@
-utc: 2026-12-09T20:13:14Z
-uptime: 615.89s load: 2.64 2.09 1.05
-processes: 185
+utc: 2026-12-09T20:13:31Z
+uptime: 633.13s load: 2.06 1.98 1.03
+processes: 176
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15983        2847        8557          51        4974       13135
+Mem:           15983        1310       10093          51        4976       14672
 Swap:           3071           0        3071
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/root       145G   61G   84G  43% /
 /dev/root       145G   61G   84G  43% /
 --- top rss (KiB, name only)
-1020664 clippy-driver
-331772 opencode.exe
-266780 clippy-driver
-238764 clippy-driver
-155980 Runner.Worker
-116212 provjobd2566527
-109976 Runner.Listener
-90424 opencode
-82432 cargo
+353420 opencode.exe
+156008 Runner.Worker
+116500 provjobd2566527
+110068 Runner.Listener
+91080 opencode
 81868 dockerd
-58168 clippy-driver
 56040 php-fpm8.5
 44916 containerd
-44544 ExtHandler
+44604 ExtHandler
 36888 Daemon
+29796 networkd-dispat
+21512 php-fpm8.5
+21504 php-fpm8.5
+21352 opencode-pty
+17824 systemd-journal
 --- top cpu (name only)
- 200 ps
-98.7 clippy-driver
-96.5 clippy-driver
-85.7 clippy-driver
-71.4 clippy-driver
-10.2 git
- 7.4 git-remote-http
  2.8 opencode.exe
+ 2.3 provjobd2566527
+ 1.7 hv_kvp_daemon
+ 1.5 Runner.Worker
+ 0.5 systemd
+ 0.3 Runner.Listener
+ 0.2 opencode
+ 0.1 ExtHandler
 --- kernel oom/kill
 --- shutdown/session signals
 2026-12-09T20:03:12+00:00 runnervm5g69j hosted-compute-agent[2155]: {"level":"INFO","ts":1796846592.87836,"logger":"hosted-compute-agent","msg":"Reading metadata to detect shutdown tag..."}
