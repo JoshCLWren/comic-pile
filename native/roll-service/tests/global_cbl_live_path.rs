@@ -17,7 +17,7 @@ mod global_cbl_common;
 use axum::http::StatusCode;
 use comicpile_roll_service::{config::Config, test_support, AppState};
 use global_cbl_common::*;
-use serde_json::{json, Value};
+use serde_json::json;
 use std::sync::Arc;
 
 async fn setup() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
