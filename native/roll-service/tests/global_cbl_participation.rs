@@ -562,8 +562,8 @@ async fn apply_global_cbl_participation_rejects_stale_plan_version() {
         &reader_b,
         None,
     )
-    .await
-    .unwrap();
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{b_adopted}");
     let b_adoption_id = b_adopted["adoption_id"].as_i64().unwrap();
 
     // Create a continuity plan
@@ -609,8 +609,8 @@ async fn apply_global_cbl_participation_requires_auth() {
         &reader_b,
         None,
     )
-    .await
-    .unwrap();
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{b_adopted}");
     let b_adoption_id = b_adopted["adoption_id"].as_i64().unwrap();
 
     // Create a continuity plan
