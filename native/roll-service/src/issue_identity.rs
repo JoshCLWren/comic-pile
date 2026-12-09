@@ -20,7 +20,7 @@ use tracing::instrument;
 
 use crate::cbl_sources_v2::loaders::{load_cbl_comicvine_occurrences, load_cbl_source_detail};
 use crate::{
-    auth::AuthenticatedUser, db::checkout, reading_plan_sync, thread_issues::natural_issue_order,
+    auth::AuthenticatedUser, db::checkout, thread_issues::natural_issue_order,
     ApiError, AppState,
 };
 
