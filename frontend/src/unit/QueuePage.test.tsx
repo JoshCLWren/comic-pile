@@ -107,6 +107,7 @@ vi.mock('../services/issueCardsApi', async (importOriginal) => {
     issueCardsApi: {
       ...actual.issueCardsApi,
       patchIssue: vi.fn().mockResolvedValue({ issue: { issue_id: 700 } }),
+      fetchCards: vi.fn().mockResolvedValue([]),
     },
   }
 })
