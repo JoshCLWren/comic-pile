@@ -12,7 +12,7 @@ async function getCsrf(page: Page, token: string | null): Promise<string> {
   })
   expect(response.ok()).toBeTruthy()
   // SAFETY: the test reads only csrf_token from the response body
-  const data = await response.json() as { csrf_token?: string }
+  const data = (await response.json()) as { csrf_token?: string }
   expect(data.csrf_token).toBeDefined()
   return data.csrf_token!
 }
