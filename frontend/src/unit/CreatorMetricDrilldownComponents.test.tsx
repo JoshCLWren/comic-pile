@@ -10,7 +10,7 @@ import { issueCardsApi } from '../services/issueCardsApi'
 
 function makeCalculation(overrides?: Partial<CreatorMetricCalculation>): CreatorMetricCalculation {
   return {
-    formula: '9.0 total rating points ÷ 2 rated issues = 4.50★',
+    formula: '9.0 total rating points ÷ 2 rated issues = 4.50/5',
     numerator: '9.0 total rating points',
     denominator: '2 rated issues',
     percentage: '4.50/5',
@@ -42,7 +42,7 @@ describe('CalculationDisplay', () => {
 
     expect(screen.getByText('Calculation')).toBeInTheDocument()
     expect(
-      screen.getByText('9.0 total rating points ÷ 2 rated issues = 4.50★'),
+      screen.getByText('9.0 total rating points ÷ 2 rated issues = 4.50/5'),
     ).toBeInTheDocument()
     expect(screen.getByText('Numerator')).toBeInTheDocument()
     expect(screen.getByText('Denominator')).toBeInTheDocument()
@@ -54,13 +54,13 @@ describe('CalculationDisplay', () => {
     render(
       <CalculationDisplay
         calculation={makeCalculation({
-          formula: '2 rated issues sorted by rating\nmiddle value (#1) = 4.0★',
+          formula: '2 rated issues sorted by rating\nmiddle value (#1) = 4.0/5',
         })}
       />,
     )
 
     expect(screen.getByText('2 rated issues sorted by rating')).toBeInTheDocument()
-    expect(screen.getByText('middle value (#1) = 4.0★')).toBeInTheDocument()
+    expect(screen.getByText('middle value (#1) = 4.0/5')).toBeInTheDocument()
   })
 
   it('omits denominator and result sections when they are absent', () => {
