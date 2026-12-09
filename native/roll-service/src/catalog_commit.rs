@@ -6,6 +6,7 @@
 pub(crate) mod approval_validation;
 mod approved_row_guard;
 mod issue_label;
+mod metadata;
 mod volume_identity;
 
 use crate::comicvine_matching::NormalizedIssueLabel;
@@ -15,6 +16,7 @@ use axum::{
     Json,
 };
 use hmac::{digest::KeyInit, Hmac, Mac};
+use metadata::fill_missing_metadata;
 use issue_label::{
     equivalent_label_counts, issue_label_unidentifiable, issue_labels_match,
     matching_label_indices, normalized_issue_label,
