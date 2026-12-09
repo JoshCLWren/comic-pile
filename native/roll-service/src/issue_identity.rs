@@ -1023,6 +1023,7 @@ pub async fn find_v2_cbl_candidates_for_reading_list(
 async fn compute_source_comparison(
     pool: &deadpool_postgres::Object,
     input_ids: &[String],
+    offset: i64,
     limit: i64,
 ) -> Result<CblSourceComparisonResponse, IdentityError> {
     // Same algorithm as compare_cbl_sources but operates on provided pool/ids.
@@ -1220,6 +1221,8 @@ async fn compute_source_comparison(
             .then(a.list_id.cmp(&b.list_id))
     });
     let candidates_total = comparisons.len() as i32;
+    let skip = offset.min(comparisons.len() as i64) as usize;
+    comparisons.drain(..skip);
     comparisons.truncate(limit as usize);
     Ok(CblSourceComparisonResponse {
         comicvine_issue_ids: input_ids_vec,
