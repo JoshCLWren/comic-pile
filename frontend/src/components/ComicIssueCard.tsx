@@ -67,7 +67,7 @@ function ComicIssueCoverArtwork({
           data-testid={placeholderTestId}
           aria-label={`No cover for ${issueLabel}`}
         >
-          <span className="text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-dim)]">
+          <span className="text-xs text-[var(--theme-text-dim)]">
             No cover
           </span>
         </div>

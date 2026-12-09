@@ -217,12 +217,12 @@ export default function PositionSlider({
                   {thread ? thread.title : `Position ${position}`}
                 </span>
                 {isCurrentThread && (
-                  <span className="text-[9px] font-bold uppercase tracking-wider text-[var(--theme-comic-accent)]">Moving</span>
+                  <span className="text-xs font-bold text-[var(--theme-comic-accent)]">Moving</span>
                 )}
                 {willBeDisplaced && (
                   <span
                     data-testid="position-slider-offset"
-                    className="text-[9px] font-bold uppercase tracking-wider text-[var(--theme-comic-accent)]"
+                    className="text-xs font-bold text-[var(--theme-comic-accent)]"
                   >
                     {formattedOffset}
                   </span>
