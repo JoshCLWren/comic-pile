@@ -629,7 +629,7 @@ export function TagEditor({
                           {tag.name}
                         </span>
                         {tag.scope === 'global' && (
-                          <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-[var(--theme-text-dim)]">
+                          <span className="shrink-0 text-[10px] font-bold text-[var(--theme-text-dim)]">
                             Global
                           </span>
                         )}

@@ -492,7 +492,7 @@ export default function QueueBulkMapSeriesDialog({
                         )}
                       </span>
                       <span
-                        className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-black uppercase tracking-wider ${OUTCOME_ACCENT[outcome]}`}
+                        className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-black text-[var(--theme-text-primary)] ${OUTCOME_ACCENT[outcome]}`}
                       >
                         {OUTCOME_LABEL[outcome]}
                       </span>
