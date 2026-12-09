@@ -58,7 +58,7 @@ export const CBL_ROUTE_OWNER = 5713;
 export const CBL_ROUTE_DISPOSITIONS = new Map([
   ['POST /api/v1/issue-identity/cbl-sources/compare', 'POST /api/v2/cblSources:compare'],
   ['GET /api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates',
-    'GET /api/v2/readingLists/{list_id}/cblCandidates'],
+    'GET /api/v2/reading-lists/{list_id}/cblCandidates'],
 ]);
 
 export const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];

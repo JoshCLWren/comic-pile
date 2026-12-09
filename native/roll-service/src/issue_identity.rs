@@ -19,7 +19,7 @@ use std::sync::Arc;
 use tracing::instrument;
 
 use crate::cbl_sources_v2::loaders::{load_cbl_comicvine_occurrences, load_cbl_source_detail};
-use crate::cbl_sources_v2::filter::{bad_page_token, decode_cursor, encode_cursor};
+use crate::cbl_sources_v2::filter::{bad_page_token, decode_cursor, encode_cursor, parse_bounded_int};
 use crate::{
     auth::AuthenticatedUser, db::checkout, reading_plan_sync, thread_issues::natural_issue_order,
     ApiError, AppState,
@@ -5303,6 +5303,7 @@ pub fn cbl_targeted_adoption_commit_documentation() {}
         find_cbl_sources_by_comicvine_issue_documentation,
         compare_cbl_sources_documentation,
         find_cbl_candidates_for_reading_list_documentation,
+        find_v2_cbl_candidates_for_reading_list_documentation,
         cbl_adoption_preview_documentation,
         cbl_adoption_plan_documentation,
     ),
