@@ -252,7 +252,7 @@ it('a failed reader-context request stays out of the shared rating error channel
         snooze,
         rateMutation,
         snoozeMutation,
-            ratingViewTopRef,
+        ratingViewTopRef,
       }),
     { wrapper: createWrapper() },
   )
