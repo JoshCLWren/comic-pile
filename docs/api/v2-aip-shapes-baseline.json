@@ -106,9 +106,6 @@
     {"method":"PUT","path":"/api/v2/threads/{thread_id}/issue-order","owning_issue":4684,"reason":"non-lowercamelcase-segment,put-mutation"},
     {"method":"GET","path":"/api/v2/threads/{thread_id}/reading-order-group-memberships","owning_issue":4841,"reason":"non-lowercamelcase-segment"},
     {"method":"GET","path":"/api/v2/undo/{session_id}/snapshots","owning_issue":4839,"reason":"action-shaped-subpath"},
-    {"method":"POST","path":"/api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore","owning_issue":4839,"reason":"action-shaped-subpath"},
-    {"method":"GET","path":"/api/v2/cblSources/{source_id}/adoptionPreview","owning_issue":5714,"reason":"action-shaped-subpath"},
-    {"method":"POST","path":"/api/v2/cblSources/{source_id}:planAdoption","owning_issue":5714,"reason":"action-shaped-subpath"},
-    {"method":"POST","path":"/api/v2/cblSources/{source_id}:previewReadingGraph","owning_issue":5714,"reason":"action-shaped-subpath"}
+    {"method":"POST","path":"/api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore","owning_issue":4839,"reason":"action-shaped-subpath"}
   ]
 }
