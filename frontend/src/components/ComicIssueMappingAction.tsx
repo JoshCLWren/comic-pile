@@ -127,7 +127,7 @@ export default function ComicIssueMappingAction({
       <span
         data-testid="comic-mapping-status"
         data-mapping-status={mapping.isMapped ? 'linked' : 'unlinked'}
-        className={`inline-flex min-h-6 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-black uppercase tracking-wider ${
+        className={`inline-flex min-h-6 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
           mapping.isMapped
             ? 'border-[var(--theme-comic-accent)]/30 text-[var(--theme-comic-accent)]'
             : 'border-[var(--theme-border)] text-[var(--theme-text-dim)]'

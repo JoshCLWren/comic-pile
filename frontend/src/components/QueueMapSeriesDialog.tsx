@@ -738,7 +738,7 @@ export default function QueueMapSeriesDialog({
                           {row.title ? <span className="text-[var(--theme-text-muted)]"> {row.title}</span> : null}
                         </label>
                         <span
-                          className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-black uppercase tracking-wider ${STATUS_ACCENT_CLASS[row.classification]}`}
+                          className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${STATUS_ACCENT_CLASS[row.classification]}`}
                         >
                           {row.metadata_refresh_required ? 'Missing details' : STATUS_LABEL[row.classification]}
                         </span>
