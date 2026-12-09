@@ -36,7 +36,7 @@ Files audited:
 | 14 | Glass cards | Not found | Not found | Not found | Not found | Not found |
 | 15 | Same radius and shadow on everything | Left on purpose: radii follow the documented control/card scale and no new shadow was introduced; the design system owns this | Not found | Not found | Not found | Not found |
 | 16 | Light gray text on white | Not found: text uses semantic Night Shift roles; the opacity-based de-emphasis on the dependency indicator was removed | Not found: semantic text role, no opacity | Not found | Not found | Not found |
-| 17 | Animation and motion with nothing to say | Not found: only `transition-colors` for state feedback | Not found | Not found | Not found | Not found |
+| 17 | Animation and motion with nothing to say | Not found: only short state transitions (`transition-colors`/`transition-all`); no decorative animation | Not found | Not found | Not found | Not found |
 | 18 | Heavy appear animations on every block | Not found | Not found | Not found | Not found | Not found |
 | 19 | Proof nobody can check | Not found | Not found | Not found | Not found | Not found |
 | 20 | Purple gradients | Not found | Not found | Not found | Not found | Not found |
