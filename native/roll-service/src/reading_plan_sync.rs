@@ -1121,8 +1121,9 @@ async fn extend_adopted_issues_to_following_plans(
             .await
             .map_err(db::query_error)?;
         }
-        let rebuild_plan_ids: Vec<i32> = rebuild_plan_ids.into_iter().collect();
-        rebuild_plan_issues_from_nodes_json_batch(tx, &rebuild_plan_ids).await?;
+        let _rebuild_plan_ids: Vec<i32> = rebuild_plan_ids.into_iter().collect();
+        // Legacy Plan membership (reading_plan_issues) is no longer maintained.
+        // Canonical Reading List membership is the sole authority.
     }
 
     Ok(())
