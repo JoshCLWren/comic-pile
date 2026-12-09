@@ -685,14 +685,13 @@ fn next_candidates_cursor(offset: i64, page_size: i64, total: i64) -> Option<Str
         return None;
     }
     Some(
-        URL_SAFE_NO_PAD
-            .encode(
-                serde_json::to_vec(&CblCandidatesCursor {
-                    o: offset + page_size,
-                    s: page_size,
-                })
-                .expect("candidates cursor is serializable"),
-            )
+        URL_SAFE_NO_PAD.encode(
+            serde_json::to_vec(&CblCandidatesCursor {
+                o: offset + page_size,
+                s: page_size,
+            })
+            .expect("candidates cursor is serializable"),
+        )
     )
 }
 
@@ -704,8 +703,8 @@ fn decode_candidates_cursor(token: Option<&str>, page_size: i64) -> Result<i64, 
     let bytes = URL_SAFE_NO_PAD
         .decode(token)
         .map_err(|_| ApiError::BadRequest("Invalid CBL page token".to_string()))?;
-    let cursor: CblCandidatesCursor =
-        serde_json::from_slice(&bytes).map_err(|_| ApiError::BadRequest("Invalid CBL page token".to_string()))?;
+    let cursor: CblCandidatesCursor = serde_json::from_slice(&bytes)
+        .map_err(|_| ApiError::BadRequest("Invalid CBL page token".to_string()))?;
     if cursor.s != page_size || cursor.o < 0 {
         return Err(ApiError::BadRequest("Invalid CBL page token".to_string()));
     }
@@ -894,9 +893,7 @@ pub async fn find_v2_cbl_candidates_for_reading_list(
     Path(list_id): Path<i32>,
     Query(params): Query<CandidatesQueryParams>,
 ) -> Result<Json<CblReadingListCandidatesResponse>, IdentityError> {
-    let page_size = match parse_page_size(
-        params.page_size.as_deref().or(params.limit.as_deref()),
-    ) {
+    let page_size = match parse_page_size(params.page_size.as_deref().or(params.limit.as_deref())) {
         Ok(page_size) => page_size,
         Err(error) => return Err(error.into()),
     };
