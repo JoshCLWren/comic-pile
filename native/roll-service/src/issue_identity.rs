@@ -14,6 +14,7 @@ use axum::{
     response::{IntoResponse, Response},
     Json,
 };
+use base64::Engine;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tracing::instrument;
@@ -262,6 +263,45 @@ fn parse_int(
         return Err(vec![int_bound(field, raw, "le", le)]);
     }
     Ok(parsed)
+}
+
+/// Encodes an offset and page size into an opaque, URL-safe base64 token.
+///
+/// The page size is bound into the token so that replaying a token with a
+/// different page size is rejected (AIP-132 bounded pagination).
+fn encode_token(offset: i64, page_size: i32) -> String {
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(format!("{offset}:{page_size}"))
+}
+
+/// Decodes a pagination token into an offset, validating that the bound page
+/// size matches. Returns 0 when no token is supplied (first page).
+fn decode_token(token: Option<&str>, page_size: i32) -> Result<i64, ApiError> {
+    let Some(token) = token else {
+        return Ok(0);
+    };
+    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(token)
+        .map_err(|_| ApiError::BadRequest("Invalid page_token".to_string()))?;
+    let text = String::from_utf8(bytes)
+        .map_err(|_| ApiError::BadRequest("Invalid page_token".to_string()))?;
+    let mut parts = text.split(':');
+    let offset: i64 = parts
+        .next()
+        .ok_or_else(|| ApiError::BadRequest("Invalid page_token".to_string()))?
+        .parse()
+        .map_err(|_| ApiError::BadRequest("Invalid page_token".to_string()))?;
+    let token_page_size: i32 = parts
+        .next()
+        .ok_or_else(|| ApiError::BadRequest("Invalid page_token".to_string()))?
+        .parse()
+        .map_err(|_| ApiError::BadRequest("Invalid page_token".to_string()))?;
+    if parts.next().is_some() || token_page_size != page_size {
+        return Err(ApiError::BadRequest("Invalid page_token".to_string()));
+    }
+    if offset < 0 {
+        return Err(ApiError::BadRequest("Invalid page_token".to_string()));
+    }
+    Ok(offset)
 }
 
 // ---------------------------------------------------------------------------
@@ -652,12 +692,20 @@ pub struct CblReadingListCandidatesResponse {
     pub entries: Vec<CblReadingListInputEntry>,
     pub candidates_total: i32,
     pub candidates: Vec<CblSourceComparisonMatch>,
+    /// Page size applied to this response (echoes the `page_size`/`limit` query).
+    pub page_size: i32,
+    /// Opaque offset token for the next page, null when this is the last page.
+    pub next_page_token: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct CandidatesQueryParams {
     #[serde(default)]
     pub limit: Option<String>,
+    #[serde(default)]
+    pub page_size: Option<String>,
+    #[serde(default)]
+    pub page_token: Option<String>,
 }
 
 #[instrument(skip(state, auth))]
@@ -958,6 +1006,7 @@ pub async fn find_v2_cbl_candidates_for_reading_list(
 async fn compute_source_comparison(
     pool: &deadpool_postgres::Object,
     input_ids: &[String],
+    offset: i64,
     limit: i64,
 ) -> Result<CblSourceComparisonResponse, IdentityError> {
     // Same algorithm as compare_cbl_sources but operates on provided pool/ids.
@@ -1155,12 +1204,16 @@ async fn compute_source_comparison(
             .then(a.list_id.cmp(&b.list_id))
     });
     let candidates_total = comparisons.len() as i32;
-    comparisons.truncate(limit as usize);
+    let paginated: Vec<CblSourceComparisonMatch> = comparisons
+        .into_iter()
+        .skip(offset as usize)
+        .take(limit as usize)
+        .collect();
     Ok(CblSourceComparisonResponse {
         comicvine_issue_ids: input_ids_vec,
         input_total,
         candidates_total,
-        candidates: comparisons,
+        candidates: paginated,
     })
 }
 
