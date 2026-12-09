@@ -164,11 +164,10 @@ export function useRollModals({
       setOverrideErrorMessage('Choose an owned series first.')
       return
     }
-    // Snoozed entries are scoped projections with no issue identity; only a
-    // queue row carries a next unread number.
-    const issueNumber = 'next_unread_issue_number' in selected
-      ? selected.next_unread_issue_number ?? null
-      : null
+    // A queue row carries the next unread number; snoozed entries are scoped
+    // projections with no issue identity at all.
+    const queueRow = overrideThreads?.find((thread) => thread.id === selected.id)
+    const issueNumber = queueRow?.next_unread_issue_number ?? null
     setSelectedThread({
       id: selected.id,
       title: selected.title,
