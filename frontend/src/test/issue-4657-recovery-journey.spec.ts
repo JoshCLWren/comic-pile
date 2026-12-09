@@ -245,6 +245,7 @@ test('#4657 a safe sibling mapping preview commits only the reviewed exact match
 
   // The Queue row carries the mapping-health indicator whose Map series repair
   // action is the entry point for the shared preview (#2773).
+  let confirmedCount = 0
   const queueRow = () => ({
     threads: [
       {
@@ -332,6 +333,7 @@ test('#4657 a safe sibling mapping preview commits only the reviewed exact match
   await dialog.getByTestId('queue-map-series-approve').click()
   await expect(dialog).toBeHidden()
   expect(state.seriesMappingCommits).toEqual([{ approvedRowIds: ['row-3'] }])
+  confirmedCount = 1
 
   // Back on the originating surface the indicator reports the mapped series.
   await page.reload()
