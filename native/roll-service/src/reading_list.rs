@@ -1395,13 +1395,14 @@ pub async fn get_reading_list_cbl_candidates(
             issue_identity::IdentityError::Validation(errors) => {
                 ApiError::StructuredDetail {
                     status: 422,
-                    message: "CBL candidates validation failed".to_string(),
+                    message: "CBL candidates validation failed".to_string,
                     detail: serde_json::json!({"detail": errors}),
                 }
             }
         })?
+}
 
-    #[test]
+#[test]
     fn metadata_validation_rejects_empty_names_and_unknown_modes() {
         assert!(validate_name("   ").is_err());
         assert_eq!(validate_name(" Julix ").unwrap(), "Julix");
