@@ -490,12 +490,8 @@ async fn showcase_all_unrated_library_returns_a_mixed_scene_without_rating_field
 
 fn assert_no_rating_fields(value: &Value) {
     let text = value.to_string();
-    for key in [
-        "average_rating",
-        "ratings_count",
-        "personal_rating",
-        "creator_key",
-    ] {
-        assert!(!text.contains(key), "{key} present in {text}");
-    }
+    assert!(!text.contains("average_rating"), "{text}");
+    assert!(!text.contains("ratings_count"), "{text}");
+    assert!(!text.contains("personal_rating"), "{text}");
+    assert!(!text.contains("creator_key"), "{text}");
 }
