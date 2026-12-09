@@ -264,7 +264,7 @@ fn build_mixed_scene(
 
 /// Shape one bounded showcase from an already-deduped creator library and its
 /// stored covers. Pure so ranking and deduplication are unit-testable.
-pub(crate) fn build_showcase(
+fn build_showcase(
     library: &CreatorLibrary,
     covers: &HashMap<i64, String>,
 ) -> CreatorShowcaseResponse {

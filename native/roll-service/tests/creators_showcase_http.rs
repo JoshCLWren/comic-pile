@@ -35,7 +35,7 @@ fn token(username: &str, jti: &str) -> String {
     jsonwebtoken::encode(
         &jsonwebtoken::Header::new(jsonwebtoken::Algorithm::HS256),
         &json!({"sub": username, "jti": jti, "type": "access", "exp": now + 3600}),
-        &jsonwebtoken::EncodingKey::from_secret(test_support::TEST_JWT_SECRET.as_bytes()),
+        &jsonwebtoken::EncodingKey::from_secret(test_support::TEST_JWT_SECRET.as_bytes()).unwrap(),
     )
     .unwrap()
 }
