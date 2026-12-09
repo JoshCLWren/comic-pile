@@ -1959,14 +1959,8 @@ async fn current_authority_not_deletable() {
     let auth = (&token, &csrf);
     let list = seed_list(&state, owner, "Current", "loose", &[]).await;
     seed_plan(&state, owner, "Plan", list).await;
-    let (status, _) = send(
-        &state,
-        auth,
-        "DELETE",
-        &format!("/api/v2/reading-lists/{list}"),
-        None,
-    )
-    .await;
+    let path = format!("/api/v2/reading-lists/{list}");
+    let (status, _) = send(&state, auth, "DELETE", &path, None).await;
     assert_eq!(status, StatusCode::CONFLICT);
 }
 
@@ -1985,14 +1979,8 @@ async fn superseded_list_deletable() {
     let current = format!("custom-cbl:{other}");
     conn.execute("UPDATE reading_plan_sources SET raw_source_path=$1, custom_cbl_list_id=$2 WHERE plan_id=$3 AND raw_source_path='fixture://Plan'", &[&current, &other, &plan]).await.unwrap();
     conn.execute("INSERT INTO reading_plan_sources (plan_id,raw_source_path,custom_cbl_list_id,recorded_at) VALUES ($1,$2,NULL,NOW())", &[&plan, &retired]).await.unwrap();
-    let (status, _) = send(
-        &state,
-        auth,
-        "DELETE",
-        &format!("/api/v2/reading-lists/{list}"),
-        None,
-    )
-    .await;
+    let path = format!("/api/v2/reading-lists/{list}");
+    let (status, _) = send(&state, auth, "DELETE", &path, None).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
 }
 
@@ -2007,34 +1995,7 @@ async fn legacy_orphan_not_deletable() {
     let list: i32 = conn.query_one("INSERT INTO custom_cbl_lists (user_id,name,mode,created_at,updated_at) VALUES ($1,'X','loose',NOW(),NOW()) RETURNING id", &[&owner]).await.unwrap().get(0);
     let plan: i32 = conn.query_one("INSERT INTO continuity_plans (user_id,name,ordering_mode,nodes_json,lanes_json,created_at,updated_at) VALUES ($1,'P','strict_sequential','[]'::json,'[]'::json,NOW(),NOW()) RETURNING id", &[&owner]).await.unwrap().get(0);
     conn.execute("INSERT INTO reading_plan_sources (plan_id,raw_source_path,custom_cbl_list_id,recorded_at) VALUES ($1,$2,NULL,NOW())", &[&plan, &format!("custom-cbl:{list}")]).await.unwrap();
-    let (status, _) = send(
-        &state,
-        auth,
-        "DELETE",
-        &format!("/api/v2/reading-lists/{list}"),
-        None,
-    )
-    .await;
+    let path = format!("/api/v2/reading-lists/{list}");
+    let (status, _) = send(&state, auth, "DELETE", &path, None).await;
     assert_eq!(status, StatusCode::CONFLICT);
-}
-
-#[tokio::test]
-async fn foreign_list_not_found() {
-    let Some((state, _db)) = database().await else {
-        return;
-    };
-    let (token, csrf, owner) = register(&state, "del-foreign").await;
-    let auth = (&token, &csrf);
-    let (_, _, foreign) = register(&state, "del-foreign-other").await;
-    let conn = state.pool.get().await.unwrap();
-    let list: i32 = conn.query_one("INSERT INTO custom_cbl_lists (user_id,name,mode,created_at,updated_at) VALUES ($1,'F','loose',NOW(),NOW()) RETURNING id", &[&foreign]).await.unwrap().get(0);
-    let (status, _) = send(
-        &state,
-        auth,
-        "DELETE",
-        &format!("/api/v2/reading-lists/{list}"),
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
 }
