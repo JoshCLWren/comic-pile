@@ -5,12 +5,14 @@
 
 pub(crate) mod approval_validation;
 mod approved_row_guard;
+mod cover_persist;
 mod issue_label;
 mod mismatch_evidence;
 mod volume_identity;
 
 use crate::comicvine_matching::NormalizedIssueLabel;
 use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
+use cover_persist::{cover_outcome, hydrate_approved_covers, CoverOutcome};
 use axum::{
     extract::{Json as AxumJson, State},
     Json,
@@ -89,6 +91,11 @@ pub struct CommitResponse {
     /// receipts predate this field and deserialize it as an empty list.
     #[serde(default)]
     pub refused_rows: Vec<RefusedRow>,
+    /// Per-applied-row cover result. A confirmed identity whose provider has no
+    /// artwork is `unresolved` with its own reason, not a failed commit. Old
+    /// receipts predate this field and deserialize it as an empty list.
+    #[serde(default)]
+    pub cover_outcomes: Vec<CoverOutcome>,
 }
 
 fn conflict(code: &str) -> ApiError {
@@ -423,10 +430,17 @@ pub async fn commit_series_mapping_handler(
         return Err(conflict(ERROR_NO_APPLICABLE_ROWS));
     }
 
+    // Fill whatever art the provider can return for approved rows that have
+    // none, in bounded chunks, before the durable write. A missing cover never
+    // removes a row from the commit.
+    let mut applicable = outcome.applicable;
+    let hydration =
+        hydrate_approved_covers(&state.comicvine_limits, &state.outbound, &mut applicable).await;
+
     let response = persist_commit_or_replay(
         &mut conn,
         user.id(),
-        &outcome.applicable,
+        &applicable,
         &provider,
         &series_external_id,
         &normalized_key,
@@ -435,6 +449,7 @@ pub async fn commit_series_mapping_handler(
         plan.get("provider_series"),
         &outcome.refused,
         correlation_id,
+        &hydration.attempted_issue_ids,
     )
     .await?;
     // A series-mapping commit persists the confirmed roster identities only.

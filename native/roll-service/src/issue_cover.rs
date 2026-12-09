@@ -176,7 +176,7 @@ pub(crate) fn adopted_issue_ids(selections: Option<&Value>) -> Vec<i32> {
 /// Fetch cover patches for exact ComicVine issue ids through the shared
 /// provider limits. One request per bounded chunk; a failure leaves other
 /// chunks free to succeed because hydration is best effort.
-async fn fetch_cover_patches(
+pub(crate) async fn fetch_cover_patches(
     limits: &ComicVineLimits,
     outbound: &Arc<dyn OutboundHttp>,
     ids: &[String],
