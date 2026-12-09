@@ -246,7 +246,7 @@ export default function PositionSlider({
           type="button"
           onClick={onCancel}
           data-testid="position-slider-cancel"
-          className="flex-1 py-3 bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl text-xs font-black uppercase tracking-widest text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-hover)] transition-all"
+          className="flex-1 min-h-11 bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl text-sm font-bold text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-hover)] transition-all"
         >
           Cancel
         </button>
@@ -255,7 +255,7 @@ export default function PositionSlider({
           onClick={handleConfirm}
           disabled={clampedValue === currentIndex}
           data-testid="position-slider-confirm"
-          className={`flex-1 py-3 bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl text-xs font-black uppercase tracking-widest transition-all hover:bg-[var(--theme-bg-hover)] ${
+          className={`flex-1 min-h-11 bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl text-sm font-bold transition-all hover:bg-[var(--theme-bg-hover)] ${
             clampedValue === currentIndex
               ? 'opacity-30 cursor-not-allowed'
               : 'opacity-100 cursor-pointer'
