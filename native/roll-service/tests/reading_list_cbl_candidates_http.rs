@@ -253,7 +253,7 @@ async fn limit_alias_bounds_the_first_page() {
         &format!("/api/v2/reading-lists/{LIST_ID}/cblCandidates?page_size=0"),
     )
     .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
 }
 
 #[tokio::test]
