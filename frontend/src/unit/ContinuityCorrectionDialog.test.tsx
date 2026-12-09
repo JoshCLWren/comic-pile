@@ -84,7 +84,7 @@ describe('ContinuityCorrectionDialog', () => {
 
     await waitFor(() => expect(listGroups).toHaveBeenCalled())
 
-    await user.click(screen.getByRole('radio', { name: 'Existing' }))
+    await user.click(screen.getByRole('button', { name: 'Existing' }))
     await user.click(screen.getByRole('button', { name: 'Save Changes' }))
 
     expect(screen.getByText(/select an existing crossover/i)).toBeInTheDocument()
@@ -99,7 +99,7 @@ describe('ContinuityCorrectionDialog', () => {
 
     await waitFor(() => expect(listGroups).toHaveBeenCalled())
 
-    await user.click(screen.getByRole('radio', { name: 'Create New' }))
+    await user.click(screen.getByRole('button', { name: 'Create New' }))
     await user.type(screen.getByPlaceholderText(/ultimate universe/i), 'Inferno')
 
     const saveButton = screen.getByRole('button', { name: 'Save Changes' })
@@ -116,7 +116,7 @@ describe('ContinuityCorrectionDialog', () => {
   it('rejects an empty crossover name when creating new', async () => {
     const { user } = renderDialog()
     await waitFor(() => expect(listGroups).toHaveBeenCalled())
-    await user.click(screen.getByRole('radio', { name: 'Create New' }))
+    await user.click(screen.getByRole('button', { name: 'Create New' }))
     await user.click(screen.getByRole('button', { name: 'Save Changes' }))
     expect(screen.getByText(/enter a crossover name/i)).toBeInTheDocument()
     expect(createGroup).not.toHaveBeenCalled()
@@ -126,7 +126,7 @@ describe('ContinuityCorrectionDialog', () => {
     const { user } = renderDialog()
     await waitFor(() => expect(listGroups).toHaveBeenCalled())
 
-    await user.click(screen.getByRole('radio', { name: 'Existing' }))
+    await user.click(screen.getByRole('button', { name: 'Existing' }))
     await user.selectOptions(screen.getByRole('combobox', { name: /existing crossover/i }), '7')
     await user.click(screen.getByRole('button', { name: 'Save Changes' }))
 
@@ -137,7 +137,7 @@ describe('ContinuityCorrectionDialog', () => {
   it('rejects existing selection when no group is chosen', async () => {
     const { user } = renderDialog()
     await waitFor(() => expect(listGroups).toHaveBeenCalled())
-    await user.click(screen.getByRole('radio', { name: 'Existing' }))
+    await user.click(screen.getByRole('button', { name: 'Existing' }))
     await user.click(screen.getByRole('button', { name: 'Save Changes' }))
     expect(screen.getByText(/select an existing crossover/i)).toBeInTheDocument()
     expect(addMember).not.toHaveBeenCalled()
@@ -173,7 +173,7 @@ describe('ContinuityCorrectionDialog', () => {
     await screen.findByText('Ultimate Wolverine')
     await screen.findByText('Ultimate Comics')
 
-    await user.click(screen.getByRole('radio', { name: 'Existing' }))
+    await user.click(screen.getByRole('button', { name: 'Existing' }))
     await user.selectOptions(screen.getByRole('combobox', { name: /existing crossover/i }), '7')
     await user.click(screen.getByRole('button', { name: 'Save Changes' }))
 
@@ -199,7 +199,7 @@ describe('ContinuityCorrectionDialog', () => {
     const { user } = renderDialog()
     await waitFor(() => expect(listGroups).toHaveBeenCalled())
 
-    await user.click(screen.getByRole('radio', { name: 'Existing' }))
+    await user.click(screen.getByRole('button', { name: 'Existing' }))
     await user.selectOptions(screen.getByRole('combobox', { name: /existing crossover/i }), '7')
     await user.click(screen.getByRole('button', { name: 'Save Changes' }))
 
@@ -217,7 +217,7 @@ describe('ContinuityCorrectionDialog', () => {
     renderDialog({ issueId: null, connectedThreads: [] })
     await waitFor(() => expect(listGroups).toHaveBeenCalled())
 
-    const createButton = screen.getByRole('radio', { name: 'Create New' })
+    const createButton = screen.getByRole('button', { name: 'Create New' })
     expect(createButton).toBeEnabled()
     await user.click(createButton)
     await user.type(screen.getByPlaceholderText(/ultimate universe/i), 'Solo')
@@ -230,7 +230,7 @@ describe('ContinuityCorrectionDialog', () => {
     const user = userEvent.setup()
     renderDialog({ issueId: null, connectedThreads: [] })
     await waitFor(() => expect(listGroups).toHaveBeenCalled())
-    await user.click(screen.getByRole('radio', { name: 'Existing' }))
+    await user.click(screen.getByRole('button', { name: 'Existing' }))
     const saveButton = screen.getByRole('button', { name: 'Save Changes' })
     expect(saveButton).toBeDisabled()
   })
@@ -239,7 +239,7 @@ describe('ContinuityCorrectionDialog', () => {
     renderDialog({ issueId: 42, connectedThreads: [] })
     await waitFor(() => expect(listGroups).toHaveBeenCalled())
 
-    const skipButton = screen.getByRole('radio', { name: 'Skip' })
+    const skipButton = screen.getByRole('button', { name: 'Skip' })
     expect(skipButton).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('button', { name: 'Save Changes' })).toBeDisabled()
     expect(createGroup).not.toHaveBeenCalled()
@@ -262,7 +262,7 @@ describe('ContinuityCorrectionDialog', () => {
     renderDialog()
 
     await waitFor(() => expect(listGroups).toHaveBeenCalled())
-    await user.click(screen.getByRole('radio', { name: 'Create New' }))
+    await user.click(screen.getByRole('button', { name: 'Create New' }))
     await user.type(screen.getByPlaceholderText(/ultimate universe/i), 'Newly Made')
     await user.click(screen.getByRole('button', { name: 'Save Changes' }))
 
@@ -285,7 +285,7 @@ describe('ContinuityCorrectionDialog', () => {
   it('shows the loading state while crossover groups are still loading', async () => {
     listGroups.mockReturnValueOnce(new Promise(() => {}))
     const { user } = renderDialog({ issueId: null, connectedThreads: [] })
-    await user.click(screen.getByRole('radio', { name: 'Existing' }))
+    await user.click(screen.getByRole('button', { name: 'Existing' }))
     expect(screen.getByRole('combobox', { name: /existing crossover/i })).toBeInTheDocument()
     expect(screen.getByRole('option', { name: /loading crossovers/i })).toBeInTheDocument()
   })
