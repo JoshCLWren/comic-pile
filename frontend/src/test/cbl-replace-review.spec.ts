@@ -11,10 +11,8 @@ async function getCsrf(page: Page, token: string | null): Promise<string> {
     headers: token ? { Authorization: `Bearer ${token}` } : undefined,
   })
   expect(response.ok()).toBeTruthy()
-  const data = (await response.json()) as {
-    // SAFETY: the test reads only csrf_token from the response body
-    csrf_token?: string
-  }
+  // SAFETY: the test reads only csrf_token from the response body
+  const data = (await response.json()) as { csrf_token?: string }
   expect(data.csrf_token).toBeDefined()
   return data.csrf_token!
 }
@@ -34,10 +32,8 @@ async function getFirstIssueId(page: Page, threadId: number): Promise<number> {
   const headers = await authHeaders(page)
   const response = await page.request.get(`/api/v2/threads/${threadId}/issues`, { headers })
   expect(response.ok(), await response.text()).toBeTruthy()
-  const data = (await response.json()) as {
-    // SAFETY: the test reads only the response fields listed in this type
-    issues: Array<{ id: number }>
-  }
+  // SAFETY: the test reads only the response fields listed in this type
+  const data = (await response.json()) as { issues: Array<{ id: number }> }
   expect(data.issues.length).toBeGreaterThan(0)
   return data.issues[0].id
 }
@@ -84,10 +80,8 @@ async function createReadingList(
     },
   })
   expect(response.ok(), await response.text()).toBeTruthy()
-  const created = (await response.json()) as {
-    // SAFETY: the test reads only the response fields listed in this type
-    id: number
-  }
+  // SAFETY: the test reads only the response fields listed in this type
+  const created = (await response.json()) as { id: number }
   return created.id
 }
 
