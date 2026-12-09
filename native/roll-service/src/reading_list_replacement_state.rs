@@ -3,7 +3,11 @@
 //! set-based membership/overlap writes shared by commit and Undo in
 //! `reading_list_replacement`.
 
-use crate::db;
+use crate::{
+    db,
+    reading_list_replacement::{structured, ReplacementEntryIntent, ReplacementEntryView},
+    ApiError,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value as JsonValue};
 use std::collections::{BTreeMap, HashMap, HashSet};

@@ -179,7 +179,11 @@ pub struct ReplacementUndoResponse {
     pub replayed: bool,
 }
 
-fn structured(status: axum::http::StatusCode, code: &str, message: impl Into<String>) -> ApiError {
+pub(crate) fn structured(
+    status: axum::http::StatusCode,
+    code: &str,
+    message: impl Into<String>,
+) -> ApiError {
     let message = message.into();
     ApiError::StructuredDetail {
         status,
