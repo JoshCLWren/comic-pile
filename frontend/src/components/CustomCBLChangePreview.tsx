@@ -7,7 +7,7 @@ interface Props {
 export default function CustomCBLChangePreview({ preview }: Props) {
   return (
     <div className="rounded-xl border border-[var(--theme-border)] p-3" data-testid="custom-cbl-change-preview" aria-live="polite">
-      <p className="text-xs font-bold uppercase tracking-wider text-[var(--theme-text-muted)]">Pending change preview</p>
+      <p className="text-base font-bold text-[var(--theme-text-primary)]">Pending change preview</p>
       <p className="mt-1 text-xs text-[var(--theme-text-muted)]">
         First unread before save: {preview.oldFirstUnread ?? 'None'}. After save: {preview.newFirstUnread ?? 'None'}.
       </p>
@@ -16,7 +16,7 @@ export default function CustomCBLChangePreview({ preview }: Props) {
         {preview.changed.map((change) => (
           <li key={change.issueId} className="rounded-lg border border-[var(--theme-border)] p-2">
             <p className="font-semibold">{change.label} {change.isNew ? '(inserted)' : change.moved ? '(moved)' : '(updated)'}</p>
-            <p>Position: {change.oldPosition ? `#${change.oldPosition}` : 'new'} → #{change.newPosition}</p>
+            <p className="tabular-nums">Position: {change.oldPosition ? `#${change.oldPosition}` : 'new'} → #{change.newPosition}</p>
             <p>Former immediate predecessor: {change.oldPrev ?? 'None'}. New immediate predecessor: {change.newPrev ?? 'None'}.</p>
             <p>Wait impact: {change.oldWait.length > 0 ? change.oldWait.join(', ') : 'None'} → {change.newWait.length > 0 ? change.newWait.join(', ') : 'None'}.</p>
           </li>
