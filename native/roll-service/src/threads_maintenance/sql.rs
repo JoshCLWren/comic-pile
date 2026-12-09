@@ -377,8 +377,7 @@ mod tests {
             QueueBrowseFilter::Unmapped,
         );
         assert_eq!(
-            sql.matches("confirmed.confirmed_identity_id IS NULL")
-                .count(),
+            sql.matches("NOT confirmed.has_confirmed_identity").count(),
             2
         );
         assert!(sql.contains("NOT mi.has_confirmed_identity"));
@@ -387,8 +386,11 @@ mod tests {
     #[test]
     fn affected_rows_rank_matching_issues_before_the_projection_limit() {
         for (browse, source_predicate) in [
-            (QueueBrowseFilter::Unmapped, "ic.issue_id IS NULL"),
-            (QueueBrowseFilter::MissingCover, "ic.cover_url IS NULL"),
+            (
+                QueueBrowseFilter::Unmapped,
+                "NOT confirmed.has_confirmed_identity",
+            ),
+            (QueueBrowseFilter::MissingCover, "confirmed.cover_url IS NULL"),
         ] {
             let sql = build_threads_sql("active", "t.title, t.id", "", "false", browse);
             // The bound applies to matching issues, not to a series' whole

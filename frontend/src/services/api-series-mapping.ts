@@ -106,6 +106,18 @@ export interface SeriesMappingCommitRefusedRow {
   correlation_id: string
 }
 
+/** Cover result for one applied approved row. */
+export type SeriesMappingCoverOutcomeStatus = 'saved' | 'unchanged' | 'unresolved'
+
+export interface SeriesMappingCoverOutcome {
+  row_id: string
+  issue_id: number | null
+  thread_id: number | null
+  status: SeriesMappingCoverOutcomeStatus
+  /** Why the confirmed identity still has no cover, when `status` is unresolved. */
+  reason_code?: string | null
+}
+
 export interface SeriesMappingCommitResponse {
   idempotency_key: string
   confirmed_issue_ids: number[]
@@ -115,6 +127,8 @@ export interface SeriesMappingCommitResponse {
   series_mapping: SeriesMappingCommitSeriesMapping
   /** Present on row-level commit responses; absent on older receipts. */
   refused_rows?: SeriesMappingCommitRefusedRow[]
+  /** Per-row cover results; absent on receipts written before #6346. */
+  cover_outcomes?: SeriesMappingCoverOutcome[]
 }
 
 /**
