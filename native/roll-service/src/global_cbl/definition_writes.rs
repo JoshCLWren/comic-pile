@@ -306,4 +306,6 @@ pub(crate) async fn delete_participation(
     }
 }
 
-pub(crate) use crate::global_cbl::source_definition_link::{adopt_existing_list_tx, ensure_source_definition_and_adopt_tx};
+pub(crate) use crate::global_cbl::source_definition_link::{
+    adopt_existing_list_tx, ensure_source_definition_and_adopt_tx,
+};
