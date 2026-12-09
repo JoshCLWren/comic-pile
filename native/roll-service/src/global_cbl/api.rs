@@ -5,12 +5,18 @@
 
 use crate::{
     auth::AuthenticatedUser,
+    custom_cbl::{
+        attach_source_provenance, editor_nodes_for_plan, load_entries, lock_reader,
+        node_lane, node_position, normalize_volume_key, validate_merged_node_ownership,
+        CustomCBLApplyResponse,
+    },
     global_cbl::{
         adoption,
         domain::{self, AuthoredEntryWrite, DefinitionDetailRecord, DefinitionSummaryRecord},
         edit,
     },
     reading_list::ReadingList,
+    reading_plan_sync,
     ApiError, AppState,
 };
 use axum::{
@@ -20,7 +26,10 @@ use axum::{
 };
 use base64::Engine;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::sync::Arc;
+use tokio_postgres::Transaction;
 
 const MAX_PAGE_SIZE: i32 = 50;
 const DEFAULT_PAGE_SIZE: i32 = 20;
@@ -832,15 +841,15 @@ async fn apply_cbl_participation_shared(
     let final_nodes_json = json!(final_nodes);
     let final_lanes_json = json!(lanes);
     tx.execute(
-        "UPDATE continuity_plans SET nodes_json = $1, lanes_json = $2, updated_at = clock_timestamp()
+        "UPDATE continuity_plans SET nodes_json = $1, lanes_json = $2, updated_at = NOW()
          WHERE id = $3 AND user_id = $4",
         &[&final_nodes_json, &final_lanes_json, &plan_id, &user.id()],
     )
     .await
     .map_err(db::query_error)?;
 
-    // Upsert membership
-    upsert_plan_membership(tx, plan_id, &source_issue_ids, &target_lane_id).await?;
+    // Rebuild membership overlay from nodes_json
+    reading_plan_sync::rebuild_plan_issues_from_nodes_json(tx, plan_id).await?;
 
     Ok(CustomCBLApplyResponse {
         id: list_id,
