@@ -23,7 +23,7 @@ import type {
 } from './rollFixtureMocks'
 import { spies } from '../unit/rollFixtureMocks'
 
-vi.mock('../contexts/useToast', () => ({ useToast: () => ({ toasts: [], showToast: vi.fn(), removeToast: vi.fn() }) }))
+
 
 const sessionHook = vi.hoisted((): HoistedMockValue => ({ value: null }))
 const bootstrapHook = vi.hoisted((): HoistedMockValue => ({ value: null }))
@@ -44,29 +44,9 @@ vi.mock('../contexts/useBugReportRestore', () => ({
   }),
 }))
 
-vi.mock('../hooks/useSession', () => ({ useSession: () => sessionHook.value ?? ({ data: sessionData, refetch: spies.refetch }) }))
 
-vi.mock('../hooks/useRollResources', async () => {
-  const { createParentRollResourceMocks } = await import('./rollFixtureMocks')
-  const bootstrapHookValue = () => {
-    // SAFETY: the hoisted slot is written only with ParentRollHookValue shapes in this suite.
-    return bootstrapHook.value as HoistedMockValue | null
-  }
-  const dieStateOverride = () => {
-    // SAFETY: the slot is written only with the scoped die-state return shape in this suite.
-    return dieStateHook.value as ParentDieStateOverride | null
-  }
-  const eligibleOverride = () => {
-    // SAFETY: the slot is written only with the scoped eligible-ids return shape in this suite.
-    return eligibleHook.value as ParentEligibleOverride | null
-  }
-  return createParentRollResourceMocks({
-    getFixture: () => bootstrapHook.value?.data ?? bootstrapData,
-    getHookValue: bootstrapHook.value,
-    getDieOverride: dieStateOverride,
-    getEligibleOverride: eligibleOverride,
-  })
-})
+
+
 
 vi.mock('../hooks/useIssueCards', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../hooks/useIssueCards')>()
