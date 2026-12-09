@@ -84,7 +84,7 @@ export function CreatorInput({
 
   return (
     <div className="space-y-2">
-      <label className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">
+      <label className="text-sm font-medium text-[var(--theme-text-muted)]">
         {label}
       </label>
       {creators.map((creator, index) => (
@@ -435,7 +435,7 @@ export function QueueModals({
           <div className="space-y-2">
             <label
               htmlFor="create-thread-title"
-              className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]"
+              className="text-sm font-medium text-[var(--theme-text-muted)]"
             >
               Title
             </label>
@@ -464,7 +464,7 @@ export function QueueModals({
           <div className="space-y-2">
             <label
               htmlFor="create-thread-issues"
-              className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]"
+              className="text-sm font-medium text-[var(--theme-text-muted)]"
             >
               Issues
             </label>
@@ -530,7 +530,7 @@ export function QueueModals({
           <div className="space-y-2">
             <label
               htmlFor="create-thread-last-read"
-              className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]"
+              className="text-sm font-medium text-[var(--theme-text-muted)]"
             >
               Issues already read (optional)
             </label>
@@ -587,7 +587,7 @@ export function QueueModals({
           <div className="space-y-2">
             <label
               htmlFor="create-thread-notes"
-              className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]"
+              className="text-sm font-medium text-[var(--theme-text-muted)]"
             >
               Notes
             </label>
@@ -634,7 +634,7 @@ export function QueueModals({
             <div className="space-y-2">
               <label
                 htmlFor="edit-thread-title"
-                className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]"
+                className="text-sm font-medium text-[var(--theme-text-muted)]"
               >
                 Title
               </label>
@@ -664,7 +664,7 @@ export function QueueModals({
               <div className="space-y-2">
                 <label
                   htmlFor="edit-thread-issues-remaining"
-                  className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]"
+                  className="text-sm font-medium text-[var(--theme-text-muted)]"
                 >
                   Issues Remaining
                 </label>
@@ -687,7 +687,7 @@ export function QueueModals({
             <div className="space-y-2">
               <label
                 htmlFor="edit-thread-notes"
-                className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]"
+                className="text-sm font-medium text-[var(--theme-text-muted)]"
               >
                 Notes
               </label>
@@ -806,7 +806,7 @@ export function QueueModals({
       >
         <form className="space-y-4" onSubmit={onReactivateSubmit}>
           <div className="space-y-2">
-            <label className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">
+            <label className="text-sm font-medium text-[var(--theme-text-muted)]">
               Finished Series
             </label>
             <select
@@ -824,7 +824,7 @@ export function QueueModals({
             </select>
           </div>
           <div className="space-y-2">
-            <label className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">
+            <label className="text-sm font-medium text-[var(--theme-text-muted)]">
               Issues to Add
             </label>
             <input
