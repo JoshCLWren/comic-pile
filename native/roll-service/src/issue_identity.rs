@@ -3180,17 +3180,10 @@ async fn do_cbl_adoption_commit(
         overlap_decisions: Some(overlap_decisions),
         retired_source_list_ids,
     };
-    // The receipt's `plan_id` column is legacy storage; it now records the
-    // canonical Reading List identity that adoption actually committed.
-    store_cbl_adoption_receipt(
-        &tx,
-        user_id,
-        list_id,
-        canonical_list_id,
-        &request_fingerprint,
-        &resp,
-    )
-    .await?;
+    // Adoption no longer creates/updates a legacy continuity plan (#3677), so
+    // there is no plan row to receipt. The stored response_json is the replay
+    // source of truth.
+    store_cbl_adoption_receipt(&tx, user_id, list_id, None, &request_fingerprint, &resp).await?;
     tx.commit().await.map_err(|e| {
         if crate::db::is_transport_failure(&e) {
             CommitErr::Db(ApiError::database_unavailable())
