@@ -3965,6 +3965,7 @@ async fn reconcile_entries_impl<E: DbExec>(
     let mut cvids: Vec<String> = Vec::new();
     let mut candidate_issue_ids: Vec<i32> = Vec::new();
     let mut candidate_thread_ids: Vec<i32> = Vec::new();
+    let mut series_ids: Vec<String> = Vec::new();
     for row in &rows {
         let comicvine_issue_id: Option<String> = row.get(4);
         if let Some(cvid) = comicvine_issue_id
@@ -3973,6 +3974,21 @@ async fn reconcile_entries_impl<E: DbExec>(
             .filter(|s| !s.is_empty())
         {
             cvids.push(cvid.to_string());
+        }
+        let series_provider: Option<String> = row.get(7);
+        let series_external_id: Option<String> = row.get(8);
+        if series_provider
+            .as_deref()
+            .map(|p| p.eq_ignore_ascii_case("comicvine"))
+            .unwrap_or(false)
+        {
+            if let Some(sid) = series_external_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                series_ids.push(sid.to_string());
+            }
         }
         let series_name: String = row.get(2);
         let issue_number: String = row.get(3);
@@ -4003,8 +4019,60 @@ async fn reconcile_entries_impl<E: DbExec>(
         }
     }
     sort_dedup(&mut cvids);
+    sort_dedup(&mut series_ids);
     sort_dedup(&mut candidate_issue_ids);
     sort_dedup(&mut candidate_thread_ids);
+
+    // Expand the candidate set with threads (and their issues) that are confirmed
+    // to any of the entries' ComicVine series ids. This is required for the
+    // confirmed-series fallback to resolve entries whose owned thread title
+    // differs from the CBL series name.
+    if !series_ids.is_empty() {
+        let id_rows = tx
+            .run_query(
+                "SELECT id FROM external_identities WHERE provider='comicvine' AND entity_type='series' AND external_id = ANY($1)",
+                &[&series_ids],
+            )
+            .await
+            .map_err(|e| tx_db_error(e, ""))?;
+        let series_identity_ids: Vec<i32> = id_rows.into_iter().map(|r| r.get(0)).collect();
+        if !series_identity_ids.is_empty() {
+            let thread_rows = tx
+                .run_query(
+                    r#"
+            SELECT tesm.thread_id
+            FROM thread_external_series_mappings tesm
+            JOIN threads t ON t.id = tesm.thread_id
+            WHERE tesm.external_identity_id = ANY($1)
+              AND tesm.status = 'confirmed'
+              AND t.user_id = $2
+            "#,
+                    &[&series_identity_ids, &user_id],
+                )
+                .await
+                .map_err(|e| tx_db_error(e, ""))?;
+            let extra_thread_ids: Vec<i32> =
+                thread_rows.into_iter().map(|r| r.get(0)).collect();
+            for tid in &extra_thread_ids {
+                candidate_thread_ids.push(*tid);
+            }
+            sort_dedup(&mut candidate_thread_ids);
+            if !extra_thread_ids.is_empty() {
+                let issue_rows = tx
+                    .run_query(
+                        "SELECT id FROM issues WHERE thread_id = ANY($1)",
+                        &[&extra_thread_ids],
+                    )
+                    .await
+                    .map_err(|e| tx_db_error(e, ""))?;
+                for r in issue_rows {
+                    candidate_issue_ids.push(r.get(0));
+                }
+                sort_dedup(&mut candidate_issue_ids);
+            }
+        }
+    }
+
     let identity_index = load_adoption_identity_index(
         tx,
         user_id,
