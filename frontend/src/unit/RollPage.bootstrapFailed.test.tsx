@@ -1,11 +1,14 @@
 /**
- * Empty-pool copy from scoped data with Bootstrap failed (#6495).
+ * Roll scoped-surface coverage with Bootstrap failed (#6495).
  *
- * The Roll page derives `pool_reason` from `GET /v2/roll/eligible-issue-ids`
- * only: the page renders each empty-pool branch while the bootstrap query is
- * in an error state, and a stale bootstrap reason never leaks into the copy.
+ * The Roll page derives its empty-pool copy and its snooze shelf from scoped
+ * resources only: every empty-pool branch renders from
+ * `GET /v2/roll/eligible-issue-ids` while the bootstrap query is in an error
+ * state, a stale bootstrap reason never leaks into the copy, and the snoozed
+ * chips come from the browser snooze cookie plus the threads projection
+ * instead of the bootstrap snapshot.
  */
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import RollPage from '../pages/RollPage'
 import { useRollBootstrap } from '../hooks/useRollBootstrap'
@@ -17,6 +20,7 @@ import { useSnooze } from '../hooks/useSnooze'
 import { useMoveToBack, useMoveToFront, useShuffleQueue } from '../hooks/useQueue'
 import { useRate } from '../hooks'
 import { writeRollSnoozes } from '../services/api-roll'
+import { threadsApi } from '../services/api-threads'
 import { cast } from '../utils/cast'
 
 vi.mock('react-router-dom', async () => {
@@ -69,7 +73,7 @@ vi.mock('../services/api-reading-orders', () => ({
 }))
 vi.mock('../services/api-threads', () => ({
   threadsApi: {
-    list: vi.fn().mockResolvedValue({ threads: [], next_page_token: null }),
+    list: vi.fn(),
   },
 }))
 
