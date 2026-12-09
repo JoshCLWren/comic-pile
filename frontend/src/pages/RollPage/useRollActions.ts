@@ -13,7 +13,7 @@ import type { RollResponse } from '../../types'
 import type { RollUnsnoozeResponse } from '../../services/apiTypes'
 import type { SnoozeMutationOutcome } from '../../hooks/useSnooze'
 import { isAmbiguousNetworkFailure } from '../../hooks/ambiguousNetworkFailure'
-import { seedRollPendingSelectionFromBootstrap } from '../../hooks/rollMutationReconciliation'
+import { seedRollPendingSelectionFromBootstrap, normalizePendingThreadId } from '../../hooks/rollMutationReconciliation'
 import type { RollPendingSelectionController } from '../../state/rollPendingSelection'
 import type { RollPageState, RollPageStateSetters } from './useRollPageState'
 import { ratingThreadFromPendingSelection } from './useRollPendingSession'
@@ -271,7 +271,14 @@ export function useRollActions({
     // never reads the Bootstrap pending fields itself (#6497 replaces this
     // reconciliation path with scoped resources).
     const latest = await refetchBootstrap()
-    const seeded = seedRollPendingSelectionFromBootstrap(latest ?? undefined, pendingSelection?.userId)
+    if (!latest) return false
+    const seeded = seedRollPendingSelectionFromBootstrap(
+      pendingSelection?.userId,
+      normalizePendingThreadId(latest.pending_thread_id),
+      latest.active_thread,
+      latest.roll_pool ?? [],
+      latest.last_rolled_result,
+    )
     if (!seeded) return false
     enterRatingView(seeded.threadId, seeded.result, ratingThreadFromPendingSelection(seeded))
     return true

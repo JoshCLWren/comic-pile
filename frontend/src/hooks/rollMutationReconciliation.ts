@@ -18,7 +18,7 @@ export type ProtectedRollMutationRecovery<T> =
   | { status: 'retried'; value: T }
   | { status: 'stale' }
 
-function normalizePendingThreadId(
+export function normalizePendingThreadId(
   value: number | string | null | undefined,
 ): number | null {
   if (value === null || value === undefined) return null
