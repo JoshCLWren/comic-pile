@@ -188,7 +188,7 @@ async fn adoption_commit_supersedes_previous_authority_issue_6424() {
              FROM custom_cbl_source_links
              WHERE user_id = $1
              ORDER BY cbl_source_list_id",
-            &[user_id],
+            &[&user_id],
         )
         .await
         .unwrap()
