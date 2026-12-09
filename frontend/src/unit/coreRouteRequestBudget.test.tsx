@@ -44,7 +44,8 @@ import {
   clearAllRollPendingSelections,
   seedRollPendingSelectionFromOffer,
   useRollPendingSelection,
-} from '../state/rollPendingSelection'import { useRollPageState } from '../pages/RollPage/useRollPageState'
+} from '../state/rollPendingSelection'
+import { useRollPageState } from '../pages/RollPage/useRollPageState'
 import { useRollActions } from '../pages/RollPage/useRollActions'
 import RollPage from '../pages/RollPage'
 import HistoryPage from '../pages/HistoryPage'
@@ -392,6 +393,7 @@ describe('core route request budgets', () => {
 
   it('Roll cold load reads only the scoped resources exactly once (#6495)', async () => {
     const { calls, client } = createRequestRecorder((call) => {
+      if (call.url === '/v2/reading-graph') return { status: 'ok' }
       if (call.url === '/v2/roll/die-state') {
         return { die: 20, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 20, last_roll: null }
       }
@@ -427,6 +429,7 @@ describe('core route request budgets', () => {
     // readingSessions + GET bootstrap + the scoped trio, i.e. 5 requests;
     // now 3 scoped requests, so the cold load does not grow).
     expect(requestCounts(calls)).toEqual({
+      'GET /v2/reading-graph': 1,
       'GET /v2/roll/die-state': 1,
       'GET /v2/roll/eligible-issue-ids': 1,
       'POST /v2/issues/cards': 1,

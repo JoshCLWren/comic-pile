@@ -25,7 +25,6 @@ import {
 } from '../query/cacheEffects'
 import { queryKeys } from '../query/queryKeys'
 import type { RateResponsePayload, Thread } from '../types'
-import type { RollBootstrapResponse } from '../types/rollPool'
 import type { CustomCBL } from '../services/api-custom-cbl'
 import type { ContinuityPlan } from '../services/api-continuity-plans'
 
@@ -298,7 +297,7 @@ describe('targeted cache effects', () => {
         },
       },
     }
-    client.setQueryData<Partial<RollBootstrapResponse>>(queryKeys.roll.bootstrap(), {
+    client.setQueryData<{ session_id: number; last_read: unknown }>(queryKeys.roll.bootstrap(), {
       session_id: 12,
       last_read: null,
     })
@@ -309,7 +308,7 @@ describe('targeted cache effects', () => {
     // No aggregate projection is seeded anymore; the last-read cache above is
     // the only projection the Roll strip reads.
     expect(
-      client.getQueryData<Partial<RollBootstrapResponse>>(queryKeys.roll.bootstrap())?.last_read,
+      client.getQueryData<{ session_id: number; last_read: unknown }>(queryKeys.roll.bootstrap())?.last_read,
     ).toBeNull()
   })
 

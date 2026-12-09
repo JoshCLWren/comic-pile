@@ -16,40 +16,13 @@ import { useSnooze } from '../hooks/useSnooze'
 import { useRollDieState, useRollEligibleIssueIds } from '../hooks/useRollResources'
 import { createRollApi, readRollSnoozes, writeRollSnoozes } from '../services/api-roll'
 import { createThreadsApi } from '../services/api-threads'
-import type { ProtectedRollMutationApi, RollBootstrapApi } from '../services/apiTypes'
+import type { ProtectedRollMutationApi } from '../services/apiTypes'
 import type { HttpClient } from '../services/httpClient'
 import type { RollResourcesApi } from '../services/rollResourcesApi'
-import type { RollBootstrapResponse } from '../types/rollPool'
 import { cast } from '../utils/cast'
 import { hasProperty, isObject, isString } from '../utils/runtimeChecks'
 
 const LADDER = [2, 4, 6, 8, 10, 12, 20]
-
-function bootstrapState(pendingThreadId: number): RollBootstrapResponse {
-  return {
-    session_id: 1,
-    user_id: 1,
-    pending_thread_id: pendingThreadId,
-    last_rolled_result: 1,
-    session_mode: {
-      active_bandwidth: null,
-      predicted_bandwidth: null,
-      bandwidth_confidence: null,
-      bandwidth_source: null,
-      bandwidth_version: null,
-      active_intent: null,
-      predicted_intent: null,
-      intent_confidence: null,
-      intent_source: null,
-      intent_version: null,
-      session_mode_correction_guidance: null,
-    },
-    active_thread: null,
-    roll_pool: [],
-    snoozed_threads: [],
-    snoozed_count: 0,
-  }
-}
 
 /**
  * A server holding the committed die and the committed pool for series 1-12
@@ -75,22 +48,17 @@ function fakeServer() {
   // Roll Again with series 1 pending: one snooze, d6 -> d8, a new winner.
   const protectedApi = {
     rate: vi.fn(),
-    bootstrap: vi.fn(),
+    scopedSnapshot: vi.fn(),
     snooze: vi.fn(async () => {
       die = 8
       writeRollSnoozes([...readRollSnoozes(), 1])
       return { current_die: 8, pending_thread_id: 2, reading_mode_suggested: false, correction: null }
     }),
   }
-  const bootstrapApi = {
-    get: vi.fn(async () => bootstrapState(2)),
-    switchPrerequisite: vi.fn(),
-  }
   return {
     // SAFETY: the fake implements the three transport calls the hooks make.
     resources: cast<RollResourcesApi>(resources),
     protectedApi: cast<ProtectedRollMutationApi>(protectedApi),
-    bootstrapApi: cast<RollBootstrapApi>(bootstrapApi),
     resourceCalls: resources,
   }
 }
@@ -107,7 +75,7 @@ function renderRollAgain(server: ReturnType<typeof fakeServer>) {
       return {
         die: useRollDieState(server.resources),
         eligible: useRollEligibleIssueIds(snoozed, server.resources),
-        snooze: useSnooze({ protectedApi: server.protectedApi, bootstrapApi: server.bootstrapApi }),
+        snooze: useSnooze({ protectedApi: server.protectedApi }),
       }
     },
     { wrapper },

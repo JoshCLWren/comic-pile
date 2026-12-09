@@ -170,7 +170,7 @@ function applyRollFixture(fixture: RollFixture): void {
 }
 
 const mockedUseRollBootstrap: {
-  mockReturnValue: (value: { data: RollFixture }) => void
+  mockReturnValue: (value: { data: RollFixture; [key: string]: unknown }) => void
   mockClear: () => void
 } = {
   mockReturnValue: (value) => {

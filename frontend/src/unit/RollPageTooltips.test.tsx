@@ -144,7 +144,7 @@ function applyRollFixture(fixture: RollFixture): void {
       thread_id: fixture.pending_thread_id,
       title: fixture.active_thread?.title ?? pendingThread?.title,
       issue_id: fixture.active_thread?.issue_id ?? pendingThread?.issue_id ?? null,
-      issue_number: fixture.active_thread?.issue_number ?? pendingThread?.issue_number ?? null,
+      issue_number: fixture.active_thread?.issue_number ?? (pendingThread?.issue_number != null ? String(pendingThread.issue_number) : null),
       result: fixture.last_rolled_result ?? fixture.active_thread?.last_rolled_result ?? null,
     })
   } else {
@@ -153,7 +153,7 @@ function applyRollFixture(fixture: RollFixture): void {
 }
 
 const mockedUseRollBootstrap: {
-  mockReturnValue: (value: { data: RollFixture }) => void
+  mockReturnValue: (value: { data: RollFixture; [key: string]: unknown }) => void
   mockClear: () => void
 } = {
   mockReturnValue: (value) => {
