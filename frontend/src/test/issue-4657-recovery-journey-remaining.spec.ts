@@ -394,13 +394,8 @@ test('#4657 an authored-order numbering conflict is resolved only by a reviewed 
   const settledRows = page.getByTestId('reading-list-reader-entry')
   await expect(settledRows.nth(0)).toContainText('#105')
   await expect(settledRows.nth(1)).toContainText('#109')
-  await installSyntheticRollPool(page, [
-    {
-      threadId: thread.id,
-      threadTitle: `${SYNTHETIC_SERIES} ${suffix}`,
-      issueId: earlier.id,
-      issueNumber: '105',
-    },
-  ])
+  state.boundaries[thread.id] = availableBoundary(thread.id)
+  state.cards[earlier.id] = syntheticIssueCard({ issueId: earlier.id, threadId: thread.id, threadTitle: `${SYNTHETIC_SERIES} ${suffix}`, issueNumber: earlier.issue_number })
+  await installSyntheticRollPool(page, syntheticRollFacesFromState(state))
   await assertRollOffersFace(page, `${SYNTHETIC_SERIES} ${suffix}`)
 })
