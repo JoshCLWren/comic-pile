@@ -94,6 +94,21 @@ test('#4657 an arc-local number is corrected to overall numbering with an alias 
   await expect(issueRow).toBeVisible()
   await expect(issueRow).toContainText('#3')
 
+  // Dedicated keyboard-only pass: the fix-number-alias control also answers
+  // to focus + Enter, reaching the same deep-linked page.
+  await activateRecoveryLinkByKeyboard(
+    page,
+    'recovery-fix-number-alias',
+    new RegExp(`/thread/${thread.id}\\?issue=${issueId}#issue-${issueId}$`),
+  )
+    page,
+    'recovery-map-exact-issue',
+    new RegExp(`/thread/${thread.id}\\?issue=${issueId}#issue-${issueId}$`),
+  )
+  const issueRow = page.locator(`#issue-${issueId}`)
+  await expect(issueRow).toBeVisible()
+  await expect(issueRow).toContainText('#3')
+
   // The exact-issue card explains the arc-local number beside the recorded
   // overall alias and offers the suggested exact provider match.
   await page.getByTestId(`issue-card-trigger-${issueId}`).getByRole('button').first().click()
