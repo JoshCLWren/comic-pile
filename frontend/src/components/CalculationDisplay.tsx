@@ -13,7 +13,7 @@ export function CalculationDisplay({ calculation }: CalculationDisplayProps) {
       <div className="space-y-2">
         <div className="text-sm tabular-nums" style={{ color: 'var(--theme-text-primary)' }}>
           {calculation.formula.split('\n').map((line, index) => (
-            <div key={index}>{line}</div>
+            <div key={index}>{line.replace('★', '/5')}</div>
           ))}
         </div>
         

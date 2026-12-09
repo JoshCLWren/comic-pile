@@ -54,13 +54,13 @@ describe('CalculationDisplay', () => {
     render(
       <CalculationDisplay
         calculation={makeCalculation({
-          formula: '2 rated issues sorted by rating\nmiddle value (#1) = 4.0★',
+          formula: '2 rated issues sorted by rating\nmiddle value (#1) = 4.0/5',
         })}
       />,
     )
 
     expect(screen.getByText('2 rated issues sorted by rating')).toBeInTheDocument()
-    expect(screen.getByText('middle value (#1) = 4.0★')).toBeInTheDocument()
+    expect(screen.getByText('middle value (#1) = 4.0/5')).toBeInTheDocument()
   })
 
   it('omits denominator and result sections when they are absent', () => {
