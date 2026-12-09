@@ -30,7 +30,7 @@ use std::{
 };
 
 use mismatch_evidence::{bootstrap_basis, with_explicit_selection};
-use volume_identity::volume_identity_matches;
+use volume_identity::{confirmed_mapping_outside_volume, volume_identity_matches};
 
 type HmacSha256 = Hmac<Sha256>;
 
@@ -1529,28 +1529,6 @@ async fn build_queue_bootstrap_plan_db(
     }))
 }
 
-/// The provider volume stored on a confirmed issue mapping, when available.
-/// Both the Python-shaped `volume.id` and the flat `volume_id` key are read;
-/// absence is reported as `None` and never invents volume evidence.
-fn metadata_volume_id(metadata: Option<&Value>) -> Option<String> {
-    let metadata = metadata?;
-    let value = metadata
-        .get("volume_id")
-        .or_else(|| metadata.get("volume").and_then(|volume| volume.get("id")))?;
-    value
-        .as_str()
-        .map(str::to_owned)
-        .or_else(|| value.as_i64().map(|id| id.to_string()))
-}
-
-/// A confirmed mapping that carries a different provider volume is legitimate
-/// mixed-volume thread membership (#6345), not a competing identity on the
-/// same issue. It stays visible as already mapped outside the selected volume.
-fn confirmed_mapping_outside_volume(row: &Value, series_external_id: &str) -> bool {
-    metadata_volume_id(row.get("_identity_metadata"))
-        .is_some_and(|volume_id| volume_id != series_external_id)
-}
-
 fn classify_queue_bootstrap_rows(
     local_rows: &[Value],
     roster: &[Value],
@@ -1625,11 +1603,9 @@ fn classify_queue_bootstrap_rows(
         } else if issue_label_unidentifiable(label) {
             "needs_review_ambiguous"
         } else if mapping_status == Some("confirmed") {
+            // Mixed-volume threads are legitimate: a confirmed identity from
+            // another volume is already mapped, not a conflict to repair.
             if confirmed_mapping_outside_volume(info, series_external_id) {
-                // The issue is already confirmed to a different provider
-                // volume. A ComicPile thread may legitimately span volumes;
-                // report this row as already mapped, never as a conflict to
-                // repair, and leave the identity/cover untouched.
                 "already_confirmed"
             } else if match_count == 0 {
                 "unresolved"
