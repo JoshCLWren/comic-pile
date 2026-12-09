@@ -51,10 +51,12 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/comicvine/issues/{issue_id}/metadata:refresh",
             post(comicvine_v2::refresh_metadata),
         )
-        // Native v2 ComicVine routes (#4835, split chunk D).
+        // Native v2 ComicVine routes (#4835, split chunk D). The import route
+        // answers an existing-series conflict before the canonical transactional
+        // handler runs, so CBL Add names the owned thread (#6491).
         .route(
             "/api/v2/comicvine/issues:import",
-            post(comicvine_v2::import_issue),
+            post(comicvine_import_conflict::import_issue),
         )
         // Native v2 ComicVine routes (#4835, split chunk E).
         .route(

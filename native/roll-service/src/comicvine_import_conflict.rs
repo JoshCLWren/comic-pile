@@ -9,14 +9,28 @@
 //! already names an owned series without a confirmed volume, is a structured
 //! 409 that names the thread and issue so the reader can open it instead of
 //! creating a silent duplicate (#6491).
+//!
+//! [`import_issue`] routes the operation: it answers that conflict before the
+//! canonical handler in [`crate::comicvine_v2`] performs the authoritative,
+//! transactional join or insert. The canonical handler still owns the queue
+//! lock, the exact-issue identity check, the occupied-number answer and the
+//! volume mapping, so those outcomes keep their existing wire contract; only
+//! the title-equivalent answer is produced here.
 
 use crate::{
+    auth::AuthenticatedUser,
     catalog_commit::volume_identity::equivalent_title,
     comicvine_matching::{compare_issue_labels, normalize_title, LabelMatch},
-    db, ApiError,
+    comicvine_v2::{ImportIssueRequest, ImportIssueResponse},
+    db, ApiError, AppState,
 };
-use axum::http::StatusCode;
+use axum::{
+    extract::{rejection::JsonRejection, State},
+    http::StatusCode,
+    Json,
+};
 use serde_json::json;
+use std::sync::Arc;
 use tokio_postgres::Transaction;
 
 /// What a single-issue import must do after checking the reader's library.
@@ -181,8 +195,9 @@ fn occupied_issue(
 
 /// Decide whether the import joins an owned thread, creates one, or conflicts.
 ///
-/// The caller holds the reader's queue advisory lock, so concurrent imports
-/// make the same decision serially against committed state.
+/// Reads committed owner-scoped state. The canonical import re-derives its own
+/// join/insert decision under the queue advisory lock, so this read only has to
+/// name a conflict the canonical handler would otherwise create past.
 pub(crate) async fn resolve_import(
     tx: &Transaction<'_>,
     user_id: i32,
@@ -315,6 +330,94 @@ pub(crate) async fn resolve_import(
         &candidates[0],
         None,
     )))
+}
+
+/// `POST /api/v2/comicvine/issues:import` with the #6491 conflict named first.
+///
+/// The canonical handler owns validation, the queue lock and the authoritative
+/// join/insert. This wrapper only answers a conflict the handler would discover
+/// too late to name: a title-equivalent owned series without a unique confirmed
+/// volume mapping (#6491). Requests that would 422 are delegated untouched so
+/// the frozen validation contract keeps its order.
+pub(crate) async fn import_issue(
+    state: State<Arc<AppState>>,
+    user: AuthenticatedUser,
+    request: Result<Json<ImportIssueRequest>, JsonRejection>,
+) -> Result<(StatusCode, Json<ImportIssueResponse>), ApiError> {
+    if let Ok(Json(parsed)) = &request {
+        if precheckable(parsed) {
+            if let Some(conflict) = preflight_conflict(&state, &user, parsed).await? {
+                return Err(conflict);
+            }
+        }
+    }
+    crate::comicvine_v2::import_issue(state, user, request).await
+}
+
+/// Mirror the canonical handler's cheap bounds so an invalid request keeps its
+/// 422 answer instead of a conflict derived from invalid input.
+fn precheckable(request: &ImportIssueRequest) -> bool {
+    !request.title.is_empty()
+        && request.title.chars().count() <= 200
+        && request.comicvine_issue_id > 0
+        && request
+            .issue_number
+            .as_deref()
+            .is_none_or(|number| number.chars().count() <= 50)
+        && request
+            .comicvine_volume_id
+            .is_none_or(|volume_id| volume_id > 0)
+        && [
+            request.reading_order_id,
+            request.anchor_before_thread_id,
+            request.anchor_after_thread_id,
+        ]
+        .into_iter()
+        .flatten()
+        .all(|id| id > 0)
+}
+
+/// Answer the conflict, or `None` when the canonical handler should decide.
+async fn preflight_conflict(
+    state: &AppState,
+    user: &AuthenticatedUser,
+    request: &ImportIssueRequest,
+) -> Result<Option<ApiError>, ApiError> {
+    let mut connection = db::checkout(state).await?;
+    let tx = connection.transaction().await.map_err(db::query_error)?;
+    // A foreign reading order is a 404 before any duplicate answer; the
+    // canonical handler re-checks it, so delegate instead of pre-empting.
+    if let Some(order_id) = request.reading_order_id {
+        let owned = tx
+            .query_opt(
+                "SELECT 1 FROM reading_orders WHERE id = $1 AND user_id = $2",
+                &[&order_id, &user.id()],
+            )
+            .await
+            .map_err(db::query_error)?;
+        if owned.is_none() {
+            return Ok(None);
+        }
+    }
+    let issue_number = request
+        .issue_number
+        .as_deref()
+        .filter(|number| !number.is_empty())
+        .unwrap_or("1");
+    let decision = resolve_import(
+        &tx,
+        user.id(),
+        request.comicvine_issue_id,
+        request.title.trim(),
+        request.comicvine_volume_id,
+        issue_number,
+    )
+    .await?;
+    tx.commit().await.map_err(db::query_error)?;
+    Ok(match decision {
+        ImportDecision::Conflict(error) => Some(error),
+        ImportDecision::NewThread | ImportDecision::JoinThread(_) => None,
+    })
 }
 
 #[cfg(test)]
