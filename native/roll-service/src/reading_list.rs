@@ -1376,8 +1376,6 @@ pub async fn check_thread_memberships(
     }))
 }
 
-
-
 /// Documentation-only operation for reading-list CBL candidates.
 #[utoipa::path(
     get,
