@@ -13,7 +13,7 @@ import { execFileSync } from 'node:child_process'
 import { test, expect } from './fixtures'
 import type { Page } from '@playwright/test'
 import { authHeaders, createThread } from './helpers'
-import { offerThreadAsPending } from './pendingOffer'
+import { dropSavedEntryAndConfirm, offerThreadAsPending } from './pendingOffer'
 
 /** Quote one string literal for the disposable test database. */
 function sqlLiteral(value: string): string {
@@ -112,7 +112,17 @@ async function getReadingList(page: Page, listId: number): Promise<ReadingListRe
 test.describe('Replacement Undo persistence', () => {
   test('keeps Undo across index navigation and reload, then restores membership and rating', async ({
     authenticatedPage,
+    allowExpectedBrowserFailures,
   }) => {
+    // An ordinary "nothing to undo" lookup answers 404 before the replacement
+    // commits, and again after Undo clears the token.
+    allowExpectedBrowserFailures.allow(
+      { category: 'console', message: 'status of 404 (Not Found)' },
+      {
+        category: 'console',
+        message: 'replacement-snapshots/latest AxiosError: Request failed with status code 404',
+      },
+    )
     const page = authenticatedPage
     const suffix = Date.now()
     const keepTitle = `Undo Persist Keep ${suffix}`
@@ -187,7 +197,7 @@ test.describe('Replacement Undo persistence', () => {
 
     const review = page.getByTestId('cbl-replace-review')
     await expect(review).toBeVisible()
-    await review.getByTestId(`toggle-${removedIssueId}`).uncheck()
+    await dropSavedEntryAndConfirm(page, removedIssueId)
     await review.getByRole('button', { name: 'Confirm replacement of this list' }).click()
 
     await expect(ordered).toContainText(keepTitle)
