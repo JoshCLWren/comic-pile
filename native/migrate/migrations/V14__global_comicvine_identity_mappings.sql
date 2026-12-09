@@ -11,8 +11,9 @@
 -- threads/issues get explicit nullable references to the canonical mapping.
 --
 -- Schema only: no backfill and no reader change in this child. Every statement
--- is idempotent (IF NOT EXISTS / guarded constraint adds), so re-running the
--- file on an already-migrated database is a no-op.
+-- is idempotent (IF NOT EXISTS / guarded constraint adds / CREATE OR REPLACE /
+-- DROP TRIGGER IF EXISTS), so re-running the file on an already-migrated
+-- database is a no-op.
 
 CREATE TABLE IF NOT EXISTS public.global_comicvine_series_mappings (
     id integer NOT NULL,
@@ -94,8 +95,8 @@ CREATE TABLE IF NOT EXISTS public.global_comicvine_mapping_conflicts (
     CONSTRAINT uq_global_comicvine_mapping_conflict UNIQUE (mapping_kind, edition_key, competing_identity_key),
     CONSTRAINT ck_global_comicvine_conflict_kind CHECK (((mapping_kind)::text = ANY (ARRAY[('series'::character varying)::text, ('issue'::character varying)::text]))),
     CONSTRAINT ck_global_comicvine_conflict_winner CHECK (
-        ((mapping_kind)::text = 'series'::text AND winning_series_mapping_id IS NOT NULL AND winning_issue_mapping_id IS NULL)
-        OR ((mapping_kind)::text = 'issue'::text AND winning_issue_mapping_id IS NOT NULL AND winning_series_mapping_id IS NULL)
+        ((mapping_kind)::text = 'series'::text AND winning_issue_mapping_id IS NULL)
+        OR ((mapping_kind)::text = 'issue'::text AND winning_series_mapping_id IS NULL)
     )
 );
 
@@ -130,12 +131,12 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'global_comicvine_conflict_series_fkey') THEN
         ALTER TABLE ONLY public.global_comicvine_mapping_conflicts
             ADD CONSTRAINT global_comicvine_conflict_series_fkey
-            FOREIGN KEY (winning_series_mapping_id) REFERENCES public.global_comicvine_series_mappings(id) ON DELETE CASCADE;
+            FOREIGN KEY (winning_series_mapping_id) REFERENCES public.global_comicvine_series_mappings(id) ON DELETE SET NULL;
     END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'global_comicvine_conflict_issue_fkey') THEN
         ALTER TABLE ONLY public.global_comicvine_mapping_conflicts
             ADD CONSTRAINT global_comicvine_conflict_issue_fkey
-            FOREIGN KEY (winning_issue_mapping_id) REFERENCES public.global_comicvine_issue_mappings(id) ON DELETE CASCADE;
+            FOREIGN KEY (winning_issue_mapping_id) REFERENCES public.global_comicvine_issue_mappings(id) ON DELETE SET NULL;
     END IF;
     -- Competing evidence keeps its provider identity row.
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'global_comicvine_conflict_competing_fkey') THEN
@@ -144,6 +145,51 @@ BEGIN
             FOREIGN KEY (competing_external_identity_id) REFERENCES public.external_identities(id) ON DELETE RESTRICT;
     END IF;
 END $$;
+
+-- The stored identity_key is a derivation of the referenced external_identities
+-- row in the V12/V13 scheme ('identity:' || provider || ':' || entity_type ||
+-- ':' || external_id), not a free-form label: the FK alone only proves the row
+-- exists, so a writer could otherwise persist a key inconsistent with its own
+-- FK target. PostgreSQL CHECK constraints and generated columns cannot
+-- reference other tables, so the derivation is enforced by a BEFORE trigger on
+-- both mapping tables. CREATE OR REPLACE FUNCTION and DROP TRIGGER IF EXISTS
+-- keep the statement idempotent on rerun.
+CREATE OR REPLACE FUNCTION public.enforce_global_comicvine_identity_key()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_derived text;
+BEGIN
+    SELECT 'identity:' || ei.provider || ':' || ei.entity_type || ':' || ei.external_id
+      INTO v_derived
+      FROM public.external_identities ei
+     WHERE ei.id = NEW.external_identity_id;
+    IF v_derived IS NULL OR NEW.identity_key IS DISTINCT FROM v_derived THEN
+        RAISE EXCEPTION
+            'identity_key % is not the V13 derivation of external_identities id % (expected %)',
+            NEW.identity_key, NEW.external_identity_id, COALESCE(v_derived, '<missing row>')
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_global_comicvine_series_identity_key
+    ON public.global_comicvine_series_mappings;
+CREATE TRIGGER trg_global_comicvine_series_identity_key
+    BEFORE INSERT OR UPDATE
+    ON public.global_comicvine_series_mappings
+    FOR EACH ROW
+    EXECUTE FUNCTION public.enforce_global_comicvine_identity_key();
+
+DROP TRIGGER IF EXISTS trg_global_comicvine_issue_identity_key
+    ON public.global_comicvine_issue_mappings;
+CREATE TRIGGER trg_global_comicvine_issue_identity_key
+    BEFORE INSERT OR UPDATE
+    ON public.global_comicvine_issue_mappings
+    FOR EACH ROW
+    EXECUTE FUNCTION public.enforce_global_comicvine_identity_key();
 
 -- Explicit references from personal rows to the canonical identity. Deleting a
 -- personal thread/issue never touches the global mapping, and deleting a

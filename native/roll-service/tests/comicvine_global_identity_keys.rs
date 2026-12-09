@@ -39,14 +39,19 @@ fn identity_keys_follow_the_v12_v13_scheme() {
 fn annuals_specials_suffixes_and_variants_stay_distinct() {
     let base = |number: &str| issue_key(Some("Marvel"), "Amazing Spider-Man", Some(1963), number);
     let one = base("1");
-    // Annuals, specials, point-one variants and fractions are distinct
-    // identities, never the plain issue number.
+    // Annuals, specials, point-one variants, fractions and letter suffixes
+    // are distinct identities, never the plain issue number.
     assert_ne!(one, base("Annual 1"));
     assert_ne!(one, base("annual #1"));
     assert_ne!(one, base("Special"));
     assert_ne!(one, base("Special 2"));
     assert_ne!(one, base("1.MU"));
     assert_ne!(one, base("1/2"));
+    // Letter suffixes are text identities: "1A" is neither "1" nor "1B".
+    assert_ne!(one, base("1A"));
+    assert_ne!(base("1A"), base("1B"));
+    // ...but their canonical form collapses case, so "1A" and "1a" agree.
+    assert_eq!(base("1A"), base("1a"));
     assert_ne!(one, base("2"));
     assert_ne!(base("1"), base("10"));
     // Canonical equivalents share one identity.
