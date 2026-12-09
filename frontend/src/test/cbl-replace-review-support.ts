@@ -225,6 +225,12 @@ export function seedCblSourceEntry(
 ): void {
   const externalId = `cbl-e2e-${sourceListId}-${position}`
   const sourceId = sourceListId * 10
+  // cbl_sources.repository is UNIQUE (cbl_sources_repository_key), so a shared
+  // literal like 'shared/cbls' makes the second distinct source's insert fail.
+  // The replacement guard reads cbl_source_lists.content_hash/revision_sha, never
+  // cbl_sources.repository, so a per-source repository is safe and keeps every
+  // seeded source storable when they share nothing but the test database.
+  const repository = `cbl-e2e-${sourceId}`
   const sourcePath = `fixture-${sourceListId}.cbl`
   const contentHash = `fixture-hash-${sourceListId}`
   const revisionSha = `fixture-revision-${sourceListId}`
@@ -235,7 +241,7 @@ export function seedCblSourceEntry(
   // (e.g. one call per entry position) idempotent across parallel workers.
   execSync(
     `PGPASSWORD=postgres psql -h localhost -p 5437 -U postgres -d comic_pile_test -t -A -c `
-    + `"INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at) VALUES (${sourceId}, 'shared/cbls', '${revisionSha}', NOW(), NOW(), NOW()) ON CONFLICT (id) DO NOTHING"`,
+    + `"INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at) VALUES (${sourceId}, '${repository}', '${revisionSha}', NOW(), NOW(), NOW()) ON CONFLICT (id) DO NOTHING"`,
     { stdio: 'pipe' },
   )
 
