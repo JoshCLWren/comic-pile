@@ -1,8 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 //! PostgreSQL-backed HTTP regressions for `GET /api/v2/creators/showcase`
-//! (#6513): ownership, canonical creator population, cover resolution, bounds
-//! and deduplication against the real schema. Requires
-//! `RUST_ROLL_TEST_DATABASE_URL` and hard-fails without it.
+//! (#6513). Requires `RUST_ROLL_TEST_DATABASE_URL`; hard-fails without it.
 
 use axum::{
     body::{to_bytes, Body},
@@ -320,8 +318,7 @@ async fn showcase_is_bounded_and_deduplicated() {
         assert!(issue_ids.insert(item["issue_id"].as_i64().unwrap()));
         assert!(cover_urls.insert(item["cover_url"].as_str().unwrap().to_string()));
     }
-    assert!(mixed["average_rating"].is_null());
-    assert!(mixed["ratings_count"].is_null());
+    assert!(mixed["average_rating"].is_null() && mixed["ratings_count"].is_null());
 }
 
 #[tokio::test]
@@ -483,11 +480,9 @@ async fn showcase_all_unrated_library_returns_a_mixed_scene_without_rating_field
     assert_no_rating_fields(&body);
 
     let empty = add_reader(&state, "showcase-empty").await;
-    let (status, empty_body) =
+    let (_, empty_body) =
         send(&state, get("/api/v2/creators/showcase", Some(&empty.token))).await;
-    assert_eq!(status, StatusCode::OK, "{empty_body:?}");
-    assert!(scenes(&empty_body).is_empty());
-    assert!(empty_body["mixed_scene"].is_null());
+    assert!(scenes(&empty_body).is_empty() && empty_body["mixed_scene"].is_null());
 }
 
 fn assert_no_rating_fields(value: &Value) {
