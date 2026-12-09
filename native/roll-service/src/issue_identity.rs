@@ -5002,10 +5002,11 @@ async fn insert_issue_with_integrity_fallback_tx(
             if let Some(cvid) = comicvine_id {
                 confirm_comicvine_issue_mapping_tx(&insert_sp, issue_id, cvid).await?;
             }
+            let commit_lbl = "release issue insert savepoint";
             insert_sp
                 .commit()
                 .await
-                .map_err(|e| tx_to_commit_err(e, "release issue insert savepoint"))?;
+                .map_err(|e| tx_to_commit_err(e, commit_lbl))?;
             Ok((issue_id, true))
         }
         Err(MaterializeErr::DbUnavailable) => {
