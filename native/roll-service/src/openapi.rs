@@ -513,6 +513,53 @@ mod tests {
         );
     }
 
+    /// #6500: the Reading List CBL candidates collection is an AIP-132 List
+    /// under the existing live `reading-lists` spelling (no second
+    /// `readingLists` spelling), published with its bounded pagination DTO.
+    #[test]
+    fn reading_list_cbl_candidates_operation_is_in_v2_contract() {
+        let doc = document();
+        let operation = &doc["paths"]["/api/v2/reading-lists/{list_id}/cblCandidates"]["get"];
+        assert_eq!(
+            operation["operationId"],
+            "list_reading_list_cbl_candidates_documentation"
+        );
+        assert_eq!(
+            operation["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
+            "#/components/schemas/ListReadingListCblCandidatesResponse"
+        );
+        for schema in [
+            "ListReadingListCblCandidatesResponse",
+            "CblReadingListInputEntry",
+            "CblSourceComparisonMatch",
+        ] {
+            assert!(
+                doc["components"]["schemas"][schema].is_object(),
+                "missing {schema} in v2 contract"
+            );
+        }
+        assert_fields(
+            &doc,
+            "ListReadingListCblCandidatesResponse",
+            &[
+                "list_id",
+                "list_name",
+                "input_ids",
+                "entries",
+                "candidates_total",
+                "candidates",
+                "page_size",
+                "next_page_token",
+            ],
+        );
+        assert!(
+            doc["paths"]
+                .get("/api/v2/readingLists/{list_id}/cblCandidates")
+                .is_none(),
+            "v2 must not publish a second readingLists spelling"
+        );
+    }
+
     /// #5716: the canonical preview is an AIP-136 stateless collection custom
     /// method on the lowerCamelCase `seriesMappings` collection. It must not be
     /// published as a v1 same-path operation in the v2 contract, and it must

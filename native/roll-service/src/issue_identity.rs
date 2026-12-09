@@ -671,13 +671,27 @@ pub async fn find_cbl_candidates_for_reading_list(
         Ok(limit) => limit,
         Err(errors) => return Err(IdentityError::Validation(errors)),
     };
+    let response =
+        find_cbl_candidates_for_reading_list_shared(state, auth.id(), list_id, limit).await?;
+    Ok(Json(response))
+}
 
+/// Shared implementation behind the v1 reading-list candidate read and the
+/// canonical v2 paginated collection. Owner scoping lives in the list lookup:
+/// a missing or other-account list is a 404, never another reader's data.
+#[instrument(skip(state))]
+pub(crate) async fn find_cbl_candidates_for_reading_list_shared(
+    state: Arc<AppState>,
+    user_id: i32,
+    list_id: i32,
+    limit: i64,
+) -> Result<CblReadingListCandidatesResponse, IdentityError> {
     let pool = checkout(&state).await?;
     // Owned reading list lookup: must be 404 if missing or not owned (same as Python get_custom_cbl_response).
     let list_row = pool
         .run_query_opt(
             "SELECT id, name FROM custom_cbl_lists WHERE id = $1 AND user_id = $2",
-            &[&list_id, &auth.id()],
+            &[&list_id, &user_id],
         )
         .await
         .map_err(|error| {
@@ -733,7 +747,7 @@ pub async fn find_cbl_candidates_for_reading_list(
               AND ei.entity_type = 'issue'
             ORDER BY i.position ASC, i.id ASC, ei.id ASC
             "#,
-                &[&auth.id(), &issue_ids],
+                &[&user_id, &issue_ids],
             )
             .await
             .map_err(|error| {
@@ -793,7 +807,7 @@ pub async fn find_cbl_candidates_for_reading_list(
     // Reuse compare logic over distinct confirmed input_ids.
     let comparison = compute_source_comparison(&pool, &input_ids, limit).await?;
 
-    Ok(Json(CblReadingListCandidatesResponse {
+    Ok(CblReadingListCandidatesResponse {
         list_id,
         list_name,
         input_entry_count: entries.len() as i32,
@@ -804,7 +818,7 @@ pub async fn find_cbl_candidates_for_reading_list(
         entries,
         candidates_total: comparison.candidates_total,
         candidates: comparison.candidates,
-    }))
+    })
 }
 
 async fn compute_source_comparison(

@@ -69,6 +69,7 @@
     {"method":"GET","path":"/api/v2/reading-lists/{list_id}","owning_issue":4684,"reason":"non-lowercamelcase-segment"},
     {"method":"PUT","path":"/api/v2/reading-lists/{list_id}","owning_issue":4684,"reason":"non-lowercamelcase-segment,put-mutation"},
     {"method":"POST","path":"/api/v2/reading-lists/{list_id}/adoption-commits","owning_issue":4844,"reason":"non-lowercamelcase-segment"},
+    {"method":"GET","path":"/api/v2/reading-lists/{list_id}/cblCandidates","owning_issue":6500,"reason":"non-lowercamelcase-segment"},
     {"method":"GET","path":"/api/v2/reading-lists/{list_id}/export","owning_issue":4844,"reason":"action-shaped-subpath,non-lowercamelcase-segment"},
     {"method":"GET","path":"/api/v2/reading-lists/{list_id}/overlap-decisions","owning_issue":4844,"reason":"non-lowercamelcase-segment"},
     {"method":"PUT","path":"/api/v2/reading-lists/{list_id}/overlap-decisions","owning_issue":4844,"reason":"non-lowercamelcase-segment,put-mutation"},
