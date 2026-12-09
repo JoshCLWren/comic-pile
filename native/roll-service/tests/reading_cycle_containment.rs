@@ -1956,7 +1956,7 @@ async fn current_authority_not_deletable() {
         return;
     };
     let (token, csrf, owner) = register(&state, "del-current").await;
-    let auth = (&token, &csrf);
+    let auth = (token.as_str(), csrf.as_str());
     let list = seed_list(&state, owner, "Current", "loose", &[]).await;
     seed_plan(&state, owner, "Plan", list).await;
     let path = format!("/api/v2/reading-lists/{list}");
@@ -1970,7 +1970,7 @@ async fn superseded_list_deletable() {
         return;
     };
     let (token, csrf, owner) = register(&state, "del-super").await;
-    let auth = (&token, &csrf);
+    let auth = (token.as_str(), csrf.as_str());
     let conn = state.pool.get().await.unwrap();
     let list = seed_list(&state, owner, "S", "loose", &[]).await;
     let other = seed_list(&state, owner, "O", "loose", &[]).await;
