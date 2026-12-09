@@ -35,7 +35,11 @@ async fn setup() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
     (state, guard)
 }
 
-async fn count_where(state: &Arc<AppState>, sql: &str, params: &[&(dyn tokio_postgres::types::ToSql + Sync)]) -> i64 {
+async fn count_where(
+    state: &Arc<AppState>,
+    sql: &str,
+    params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
+) -> i64 {
     let conn = state.pool.get().await.unwrap();
     conn.query_one(sql, params).await.unwrap().get(0)
 }

@@ -2796,6 +2796,19 @@ async fn do_cbl_adoption_commit(
         }
     })?;
 
+    // #6290 lock order: the source's shared definition row first (when
+    // one exists), before the reader row below — the same order the
+    // replacement and global edit writers use.
+    definition_writes::lock_source_definition_if_present(&tx, list_id)
+        .await
+        .map_err(|e| {
+            if e.is_database_unavailable() {
+                CommitErr::Db(e)
+            } else {
+                CommitErr::Unexpected(e.to_string())
+            }
+        })?;
+
     // Lock reader row (Python lock_reader): serialize list writes per reader.
     tx.run_execute("SELECT 1 FROM users WHERE id = $1 FOR UPDATE", &[&user_id])
         .await

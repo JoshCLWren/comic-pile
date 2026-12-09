@@ -957,9 +957,12 @@ pub async fn commit_replacement(
     // list id and the reader's reviewed entries above are unchanged;
     // only the adoption link moves, in this same transaction.
     graph_preflight(&tx, user).await?;
-    let definition_id =
-        definition_writes::resolve_or_create_source_definition(&tx, user.id(), request.source_list_id)
-            .await?;
+    let definition_id = definition_writes::resolve_or_create_source_definition(
+        &tx,
+        user.id(),
+        request.source_list_id,
+    )
+    .await?;
     definition_writes::set_list_definition_link(&tx, definition_id, user.id(), list_id).await?;
     let mut after_state = state_json(
         &list_row.get::<_, String>(0),
@@ -1226,7 +1229,10 @@ pub async fn undo_replacement(
     // re-linked; its entries are still restored above.
     graph_preflight(&tx, user).await?;
     if let Some(recorded) = before.get("global_definition_id") {
-        match recorded.as_i64().and_then(|value| i32::try_from(value).ok()) {
+        match recorded
+            .as_i64()
+            .and_then(|value| i32::try_from(value).ok())
+        {
             Some(definition_id) => {
                 let exists = tx
                     .query_opt(

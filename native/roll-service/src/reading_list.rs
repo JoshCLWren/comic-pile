@@ -7,9 +7,11 @@
 //! Queue use, so a persisted cycle cannot make this page fail globally.
 
 use crate::{
-    auth::AuthenticatedUser, db,
+    auth::AuthenticatedUser,
+    db,
     global_cbl::{definition_writes, domain::AuthoredEntryWrite},
-    option_inputs, reading_blocker_projection, reading_constraints::ValidatedReadingInputs,
+    option_inputs, reading_blocker_projection,
+    reading_constraints::ValidatedReadingInputs,
     reading_eligibility, ApiError, AppState,
 };
 use axum::{
@@ -506,8 +508,7 @@ pub async fn create_reading_list(
         .collect();
     // Authored rows for the one shared definition (#6290). Personal
     // `skipped` choices stay only on this participation below.
-    let mut authored_entries: Vec<AuthoredEntryWrite> =
-        Vec::with_capacity(request.issue_ids.len());
+    let mut authored_entries: Vec<AuthoredEntryWrite> = Vec::with_capacity(request.issue_ids.len());
     for (position, issue_id) in request.issue_ids.iter().enumerate() {
         let intent = request
             .entry_intents
@@ -937,12 +938,11 @@ pub async fn update_reading_list(
             &authored_old,
         )
         .await?;
-        definition_writes::set_list_definition_link(&tx, definition_id, user.id(), list_id)
-            .await?;
+        definition_writes::set_list_definition_link(&tx, definition_id, user.id(), list_id).await?;
         linked = definition_writes::lock_definition_by_id(&tx, definition_id).await?;
     }
-    let (definition_snapshot, _definition_revision) = linked
-        .ok_or_else(|| ApiError::Internal("shared definition link missing".to_string()))?;
+    let (definition_snapshot, _definition_revision) =
+        linked.ok_or_else(|| ApiError::Internal("shared definition link missing".to_string()))?;
     let is_authority = definition_snapshot.authority_user_id == user.id();
 
     let old_requirements = stored_requirements(&current_mode, &old_entries);
@@ -1134,12 +1134,7 @@ pub async fn update_reading_list(
             "UPDATE global_cbl_definitions \
              SET name = $2, description = $3, mode = $4, updated_at = clock_timestamp() \
              WHERE id = $1",
-            &[
-                &definition_snapshot.id,
-                &name,
-                &request.description,
-                &mode,
-            ],
+            &[&definition_snapshot.id, &name, &request.description, &mode],
         )
         .await
         .map_err(db::query_error)?;
@@ -1243,7 +1238,6 @@ pub async fn update_reading_list(
     }
     Ok((StatusCode::OK, Json(json)).into_response())
 }
-
 
 #[utoipa::path(
     put,
