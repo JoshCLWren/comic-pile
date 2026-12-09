@@ -1164,7 +1164,6 @@ describe('ComicVineSearchDialog exact-issue scope (#6203)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Identity' }))
 
     await waitFor(() => expect(confirmIdentitySpy).toHaveBeenCalledWith(43, 1154070))
-    expect(await screen.findByTestId('comicvine-map-only')).toBeInTheDocument()
     fireEvent.click(await screen.findByTestId('comicvine-map-only'))
     expect(onClose).toHaveBeenCalledTimes(1)
   })
@@ -1193,14 +1192,12 @@ describe('ComicVineSearchDialog exact-issue scope (#6203)', () => {
     expect(screen.queryByTestId('sibling-mapping-offer')).not.toBeInTheDocument()
     expect(useSiblingSeriesMappingPreviewMock).not.toHaveBeenCalled()
     expect(commitMappingMutateMock).not.toHaveBeenCalled()
-
     fireEvent.click(screen.getByTestId('comicvine-review-siblings'))
     await waitFor(() =>
       expect(screen.getByRole('heading', { name: 'Map Sibling Issues' })).toBeInTheDocument(),
     )
     expect(screen.getByTestId('sibling-mapping-offer')).toBeInTheDocument()
     expect(useSiblingSeriesMappingPreviewMock).toHaveBeenCalledWith(43, 'comicvine', '42')
-
     fireEvent.click(screen.getByTestId('sibling-mapping-approve'))
     expect(commitMappingMutateMock).toHaveBeenCalledTimes(1)
     const commitHandlers = commitMappingMutateMock.mock.calls[0][1]
@@ -1214,7 +1211,6 @@ describe('ComicVineSearchDialog exact-issue scope (#6203)', () => {
     render(<ComicVineSearchDialog {...defaultProps({ onClose, onConfirmed })} />)
     await confirmStormwatchIssue()
     await waitFor(() => expect(confirmIdentitySpy).toHaveBeenCalledWith(43, 36956))
-    expect(await screen.findByTestId('comicvine-map-only')).toBeInTheDocument()
     expect(screen.queryByText('Failed to confirm identity. Please try again.')).not.toBeInTheDocument()
     fireEvent.click(await screen.findByTestId('comicvine-map-only'))
     expect(onClose).toHaveBeenCalledTimes(1)
