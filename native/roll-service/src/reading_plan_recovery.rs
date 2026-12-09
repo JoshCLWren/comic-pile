@@ -233,11 +233,7 @@ pub async fn relink(
         ));
     }
     let mut conn = db::checkout(&state).await?;
-    let tx = conn
-        .build_transaction()
-        .start()
-        .await
-        .map_err(db::query_error)?;
+    let tx = conn.transaction().await.map_err(db::query_error)?;
     tx.execute(
         "SELECT pg_advisory_xact_lock($1,$2)",
         &[&QUEUE_LOCK_NAMESPACE, &user.id()],
@@ -272,17 +268,17 @@ pub async fn relink(
             "Reading List changed; refresh the repair preview".to_string(),
         ));
     }
-    let source_rows = tx
+    let linked: BTreeSet<i32> = tx
         .query(
             "SELECT custom_cbl_list_id FROM reading_plan_sources WHERE plan_id=$1",
             &[&plan_id],
         )
         .await
-        .map_err(db::query_error)?;
-    let linked: BTreeSet<i32> = source_rows
+        .map_err(db::query_error)?
         .iter()
         .filter_map(|row| row.get::<_, Option<i32>>(0))
         .collect();
+
     // Replaying the same explicit decision must not create or retire rows.
     if linked.len() == 1 && linked.contains(&request.list_id) {
         tx.rollback().await.map_err(db::query_error)?;
@@ -293,47 +289,35 @@ pub async fn relink(
         }));
     }
 
-    let source_path = format!("custom-cbl:{}", request.list_id);
-    // Pick the one row that will carry the explicit authority. Prefer a row
-    // already linked to this list, then a historical row with the canonical
-    // path (a deleted list leaves the path with a NULL FK), and insert only
-    // when neither exists.
-    let target_id: Option<i32> = tx
-        .query_opt(
-            "SELECT id FROM reading_plan_sources
-             WHERE plan_id=$1 AND (custom_cbl_list_id=$2 OR raw_source_path=$3)
-             ORDER BY (custom_cbl_list_id=$2) DESC NULLS LAST, id LIMIT 1",
-            &[&plan_id, &request.list_id, &source_path],
-        )
-        .await
-        .map_err(db::query_error)?
-        .map(|row| row.get(0));
-    let target_id = if let Some(id) = target_id {
-        id
-    } else {
-        tx.query_one(
-            "INSERT INTO reading_plan_sources (plan_id,raw_source_path,custom_cbl_list_id,recorded_at)
-             VALUES ($1,$2,$3,NOW()) RETURNING id",
-            &[&plan_id, &source_path, &request.list_id],
-        )
-        .await
-        .map_err(db::query_error)?
-        .get(0)
-    };
-
+    // Link the chosen list first, reusing a historical path row when present.
+    if !linked.contains(&request.list_id) {
+        let source_path = format!("custom-cbl:{}", request.list_id);
+        let updated = tx
+            .execute(
+                "UPDATE reading_plan_sources SET custom_cbl_list_id=$1
+                 WHERE plan_id=$2 AND raw_source_path=$3",
+                &[&request.list_id, &plan_id, &source_path],
+            )
+            .await
+            .map_err(db::query_error)?;
+        if updated == 0 {
+            tx.execute(
+                "INSERT INTO reading_plan_sources (plan_id,raw_source_path,custom_cbl_list_id,recorded_at)
+                 VALUES ($1,$2,$3,NOW())",
+                &[&plan_id, &source_path, &request.list_id],
+            )
+            .await
+            .map_err(db::query_error)?;
+        }
+    }
     // Retire every other authority FK to history. The raw source path survives,
     // so a losing list stays visible as provenance and remains a candidate.
     tx.execute(
         "UPDATE reading_plan_sources SET custom_cbl_list_id=NULL
-         WHERE plan_id=$1 AND custom_cbl_list_id IS NOT NULL AND id<>$2",
-        &[&plan_id, &target_id],
-    )
-    .await
-    .map_err(db::query_error)?;
-    tx.execute(
-        "UPDATE reading_plan_sources SET custom_cbl_list_id=$1
-         WHERE id=$2 AND custom_cbl_list_id IS DISTINCT FROM $1",
-        &[&request.list_id, &target_id],
+         WHERE plan_id=$1 AND custom_cbl_list_id IS NOT NULL AND id<>(
+           SELECT id FROM reading_plan_sources
+           WHERE plan_id=$1 AND custom_cbl_list_id=$2 ORDER BY id LIMIT 1)",
+        &[&plan_id, &request.list_id],
     )
     .await
     .map_err(db::query_error)?;
