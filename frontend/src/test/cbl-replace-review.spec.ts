@@ -302,8 +302,8 @@ function setupReplacementMocks(page: Page, config: ReplacementMockConfig): void 
         return
       }
       const matchedListId = Number(match[1])
-      const issueIds = replacementMockListState.get(matchedListId)
-      if (issueIds === undefined) {
+      const entries = replacementMockListState.get(matchedListId)
+      if (entries === undefined) {
         route.continue()
         return
       }
@@ -314,7 +314,10 @@ function setupReplacementMocks(page: Page, config: ReplacementMockConfig): void 
           description: null,
           mode: 'strict',
           updated_at: '2026-01-02T00:00:00Z',
-          entries: issueIds.map((issueId, index) => ({ issueId, position: index })),
+          entries: entries.map((entry, index) => ({
+            ...entry,
+            position: index,
+          })),
         },
       })
     })
@@ -443,7 +446,11 @@ test.describe('CBL replacement review', () => {
     setupReplacementMocks(page, {
       sourceListId: 9001,
       listId,
-      initialIssueIds: [firstIssueId, removedIssueId, manualIssueId],
+      initialEntries: [
+        { issue_id: firstIssueId, series_name: firstTitle, issue_number: '1' },
+        { issue_id: removedIssueId, series_name: removedTitle, issue_number: '1' },
+        { issue_id: manualIssueId, series_name: manualTitle, issue_number: '1' },
+      ],
     })
 
     const entries: PreviewEntry[] = [
@@ -599,7 +606,9 @@ test.describe('CBL replacement review', () => {
     setupReplacementMocks(page, {
       sourceListId: 9101,
       listId: firstListId,
-      initialIssueIds: [firstIssueId],
+      initialEntries: [
+        { issue_id: firstIssueId, series_name: firstTitle, issue_number: '1' },
+      ],
     })
 
     await page.route('**/api/v2/cblSources*', (route) =>
@@ -708,7 +717,10 @@ test.describe('CBL replacement review', () => {
     setupReplacementMocks(page, {
       sourceListId: 9201,
       listId,
-      initialIssueIds: [firstIssueId, secondIssueId],
+      initialEntries: [
+        { issue_id: firstIssueId, series_name: firstTitle, issue_number: '1' },
+        { issue_id: secondIssueId, series_name: secondTitle, issue_number: '1' },
+      ],
       mockCommit: false,
       mockGet: false,
     })
@@ -849,7 +861,10 @@ test.describe('CBL replacement review', () => {
     setupReplacementMocks(page, {
       sourceListId: 9301,
       listId,
-      initialIssueIds: [ratedIssueId, manualIssueId],
+      initialEntries: [
+        { issue_id: ratedIssueId, series_name: ratedTitle, issue_number: '1' },
+        { issue_id: manualIssueId, series_name: manualTitle, issue_number: '1' },
+      ],
     })
 
     await page.route('**/api/v2/cblSources*', (route) =>
