@@ -393,7 +393,7 @@ test('#4657 an authored-order numbering conflict is resolved only by a reviewed 
 
   // The reviewed correction is previewed before it is saved.
   await correction.getByTestId('apply-reviewed-correction').click()
-  await expect(correction.getByTestId('custom-cbl-change-preview')).toBeVisible()
+  await expect(correction.getByText('Pending change preview')).toBeVisible()
   await correction.getByTestId('confirm-order-correction').click()
   await expect(page.getByText('Reading order corrected and saved.')).toBeVisible()
   expect(await authoredOrder()).toEqual([earlier.id, later.id])
