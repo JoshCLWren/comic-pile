@@ -11,6 +11,7 @@ import {
   seedRollPendingSelectionFromOffer,
 } from '../state/rollPendingSelection'
 import type { RollFixture } from './rollFixtureMocks'
+import type { JsonValue } from '../utils/runtimeChecks'
 vi.mock('../contexts/useToast', () => ({ useToast: () => ({ toasts: [], showToast: vi.fn(), removeToast: vi.fn() }) }))
 
 const spies = vi.hoisted(() => ({
@@ -49,6 +50,8 @@ interface BootstrapData {
     title: string
     issue_id?: number | null
     issue_number?: string | null
+    /** Legacy die-face field some fixtures still carry. */
+    result?: number | null
     next_issue_id?: number | null
     next_issue_number?: string | null
     issues_remaining?: number | null
@@ -59,6 +62,7 @@ interface BootstrapData {
   } | null
   snoozed_count: number
   pool_reason?: 'ready' | 'no_series' | 'all_blocked' | 'all_completed' | 'all_out_of_pool'
+  [key: string]: JsonValue | Array<{ id: number; title: string }> | undefined
 }
 
 const sessionHook = vi.hoisted((): HoistedMockValue => ({ value: null }))
