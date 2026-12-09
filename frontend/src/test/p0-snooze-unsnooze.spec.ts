@@ -134,23 +134,27 @@ test.describe('SNOOZE-001: Snooze and unsnooze', () => {
     // server's authoritative pending ID to target whichever one the die chose.
     const token = await getAuthToken(page)
     if (!token) throw new Error('Authenticated fixture token was unavailable')
-    const rollBootstrapResponse = await page.request.get('/api/v2/roll/bootstrap', {
+    const dieStateResponse = await page.request.get('/api/v2/roll/die-state', {
       headers: { Authorization: `Bearer ${token}` },
     })
-    expect(rollBootstrapResponse.ok()).toBe(true)
-    const sessionData: unknown = await rollBootstrapResponse.json()
+    expect(dieStateResponse.ok()).toBe(true)
+    const dieStateData: unknown = await dieStateResponse.json()
+    const lastRoll = isObject(dieStateData) && hasProperty(dieStateData, 'last_roll')
+      ? dieStateData.last_roll
+      : null
     if (
-      !isObject(sessionData) ||
-      !hasProperty(sessionData, 'pending_thread_id') ||
-      !isNumber(sessionData.pending_thread_id)
+      !isObject(lastRoll) ||
+      !hasProperty(lastRoll, 'thread_id') ||
+      !isNumber(lastRoll.thread_id)
     ) {
-      throw new Error('Roll bootstrap response did not include a pending thread ID')
+      throw new Error('Roll die-state response did not include a last-roll thread ID')
     }
+    const pendingThreadId = lastRoll.thread_id
     const threadNameById = new Map([
       [primary.id, 'Single Owner Snooze Thread'],
       [replacement.id, 'Replacement Offer Thread'],
     ])
-    const pendingThreadName = threadNameById.get(sessionData.pending_thread_id)
+    const pendingThreadName = threadNameById.get(pendingThreadId)
     if (!pendingThreadName) throw new Error('Roll offered a thread outside the test fixture')
 
     // Baseline everything AFTER the pend: the die roll and its refresh are

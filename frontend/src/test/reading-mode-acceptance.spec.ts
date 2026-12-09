@@ -2,10 +2,9 @@
  * Roll header reading-mode status retirement (issue #6330).
  *
  * The session-mode mutation was retired in #4354, and #6330 removed the last
- * status chip that referenced it from the Roll header. The bootstrap payload
- * still carries `session_mode`, so these tests prove the header does not
- * resurrect the retired chip from that data. The reading-mode quiz keeps
- * separate coverage in `reading-mode-quiz.spec.ts`.
+ * status chip that referenced it from the Roll header. These tests prove the
+ * header does not resurrect the retired chip from scoped Roll data. The
+ * reading-mode quiz keeps separate coverage in `reading-mode-quiz.spec.ts`.
  */
 import { expect, test, type Page } from '@playwright/test'
 import { gotoRollPage, waitForRollPageReady } from './helpers'
@@ -30,44 +29,14 @@ async function mockRustRollReadApi(page: Page): Promise<void> {
     if (endpoint === 'csrf') {
       return route.fulfill({ json: { csrf_token: 'test-csrf' } })
     }
-    if (path === '/api/v2/readingSessions') {
-      return route.fulfill({ json: { session_id: 1, created: false } })
+    if (path === '/api/v2/roll/die-state') {
+      return route.fulfill({ json: { die: 6, default_die: 6, ladder: [2, 4, 6, 8, 10, 12, 20], last_roll: null } })
     }
-    if (path === '/api/v2/roll/bootstrap') {
-      return route.fulfill({ json: {
-      session_id: 1,
-      user_id: 1,
-      current_die: 6,
-      manual_die: null,
-      pending_thread_id: null,
-      last_rolled_result: null,
-      session_mode: {
-        active_bandwidth: 'balanced',
-        active_intent: 'explore',
-        predicted_bandwidth: null,
-        bandwidth_confidence: null,
-        bandwidth_source: null,
-        bandwidth_version: null,
-        predicted_intent: null,
-        intent_confidence: null,
-        intent_source: null,
-        intent_version: null,
-        session_mode_correction_guidance: null,
-      },
-      active_thread: null,
-      bandwidth: {
-        predicted_bandwidth: null,
-        active_bandwidth: 'balanced',
-        confidence: null,
-        source: null,
-        mode_version: null,
-      },
-      pool_reason: 'no_series',
-      rollable: [],
-      snoozed_threads: [],
-      snoozed_count: 0,
-      last_read: null,
-      } })
+    if (path === '/api/v2/roll/eligible-issue-ids') {
+      return route.fulfill({ json: { die: 6, thread_ids: [], issue_ids: [], pool_reason: 'no_series' } })
+    }
+    if (path === '/api/v2/issues/cards') {
+      return route.fulfill({ json: { items: [] } })
     }
     if (path === '/api/v2/threads') {
       return route.fulfill({ json: { threads: [], next_page_token: null, active_count: 0 } })

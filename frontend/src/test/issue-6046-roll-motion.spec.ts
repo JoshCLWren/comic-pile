@@ -109,44 +109,6 @@ async function installFixtures(
         reading_progress: null,
       } })
     }
-    if (path.endsWith('/roll/bootstrap')) {
-      return route.fulfill({ json: {
-        session_id: 1,
-        user_id: 1,
-        current_die: options.die,
-        manual_die: null,
-        pending_thread_id: null,
-        last_rolled_result: null,
-        session_mode: null,
-        active_thread: null,
-        bandwidth: null,
-        pool_reason: 'ready',
-        last_read: null,
-        snoozed_threads: [],
-        snoozed_count: 0,
-        rollable: Array.from({ length: options.die }, (_, index) => ({
-          thread: {
-            id: index + 1,
-            title: `Roll Motion Comic ${index + 1}`,
-            format: 'Comic',
-            issues_remaining: 2,
-            queue_position: index + 1,
-            issue_id: (index + 1) * 10,
-            issue_number: '1',
-            next_issue_id: (index + 1) * 10,
-            next_issue_number: '1',
-            total_issues: 2,
-            reading_progress: null,
-            tags: [],
-            route_labels: [],
-            overflow_routes_count: 0,
-          },
-          issue: { id: (index + 1) * 10, number: '1' },
-          routes: [],
-          overflow_routes_count: 0,
-        })),
-      } })
-    }
     if (path.endsWith('/reading-graph')) {
       return route.fulfill({ json: { status: 'ok', cycles: [], cyclic_issue_ids: [], repairs: [], affected_lists: [], affected_threads: [], unresolved_reference_count: 0 } })
     }

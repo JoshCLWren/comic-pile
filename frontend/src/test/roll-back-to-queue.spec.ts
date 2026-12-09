@@ -3,11 +3,11 @@
  *
  * Acceptance contract (from the issue): after rolling and navigating to Queue
  * via the "Back to Queue" button, no HTTP request should be made to
- * `/api/v2/roll/bootstrap` during navigation. When returning to Roll,
+ * `/api/v2/roll/die-state` during navigation. When returning to Roll,
  * the pending selection should be preserved without a stale empty-dice flash.
  *
  * This test verifies:
- * 1. When leaving Roll via the back to queue button, invalidateRollBootstrapOnNavigation is called
+ * 1. When leaving Roll via the back to queue button, scoped resources are marked stale on navigation
  * 2. When returning to Roll after navigating away, the pending selection is preserved
  */
 import { expect } from '@playwright/test'
@@ -15,7 +15,7 @@ import { test } from './fixtures'
 import { createThread, gotoRollPage, waitForQueueReady } from './helpers'
 
 test.describe('Issue #4140: Roll → Queue navigation optimization', () => {
-  test('Back to Queue button does not trigger roll bootstrap HTTP request', async ({
+  test('Back to Queue button does not trigger scoped die-state HTTP request', async ({
     authenticatedPage,
   }) => {
     const page = authenticatedPage
@@ -26,11 +26,11 @@ test.describe('Issue #4140: Roll → Queue navigation optimization', () => {
       total_issues: 3,
     })
 
-    // Track HTTP requests to /api/v2/roll/bootstrap
-    let bootstrapRequests = 0
+    // Track HTTP requests to /api/v2/roll/die-state
+    let dieStateRequests = 0
     page.on('request', (request) => {
-      if (request.url().includes('/api/v2/roll/bootstrap') && request.method() === 'GET') {
-        bootstrapRequests++
+      if (request.url().includes('/api/v2/roll/die-state') && request.method() === 'GET') {
+        dieStateRequests++
       }
     })
 
@@ -39,8 +39,10 @@ test.describe('Issue #4140: Roll → Queue navigation optimization', () => {
     await page.locator('#main-die-3d').click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 20000 })
     
-    // Initial bootstrap request should have been made
-    expect(bootstrapRequests).toBe(1)
+    // Scoped die-state was read on cold load; snapshot the count so the
+    // navigation assertions compare deltas, not absolute totals.
+    const afterRollRequests = dieStateRequests
+    expect(dieStateRequests).toBeGreaterThanOrEqual(1)
 
     // 2. Click the "Back to Queue" button
     await page.getByTestId('roll-back-to-queue').click()
@@ -48,8 +50,8 @@ test.describe('Issue #4140: Roll → Queue navigation optimization', () => {
     // Wait for navigation to complete
     await waitForQueueReady(page)
 
-    // 3. Verify no additional bootstrap request was made during navigation
-    expect(bootstrapRequests).toBe(1)
+    // 3. Verify no additional die-state request was made during navigation
+    expect(dieStateRequests).toBe(afterRollRequests)
   })
 
   test('Back to Queue preserves pending selection for #3761 regression', async ({

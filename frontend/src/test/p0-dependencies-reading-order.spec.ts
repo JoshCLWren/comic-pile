@@ -153,14 +153,14 @@ test.describe('DEP-001 + ORDER-001: Dependency and reading order', () => {
     // product behavior this test owns.
     await expect(page.getByText(/series waiting for earlier issues/i)).toHaveCount(0)
     const token = await getAuthToken(page)
-    const bootstrap = await page.request.get('/api/v2/roll/bootstrap', {
+    const eligible = await page.request.get('/api/v2/roll/eligible-issue-ids', {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     })
-    expect(bootstrap.ok(), await bootstrap.text()).toBeTruthy()
-    // SAFETY: the test reads only the rollable thread ids it asserts on
-    const roll = (await bootstrap.json()) as { rollable: Array<{ thread: { id: number } }> }
-    expect(roll.rollable.some((item) => item.thread.id === blocked.id)).toBe(false)
-    expect(roll.rollable.some((item) => item.thread.id === blocking.id)).toBe(true)
+    expect(eligible.ok(), await eligible.text()).toBeTruthy()
+    // SAFETY: the test reads only the eligible thread ids it asserts on
+    const roll = (await eligible.json()) as { thread_ids: number[] }
+    expect(roll.thread_ids.includes(blocked.id)).toBe(false)
+    expect(roll.thread_ids.includes(blocking.id)).toBe(true)
   })
 
   test('issue-level dependency is created and visible', async ({

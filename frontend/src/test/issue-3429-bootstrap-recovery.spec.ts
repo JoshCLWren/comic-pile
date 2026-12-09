@@ -20,18 +20,17 @@
  * and the API client deliberately stays console-silent for 503 so this outage
  * does not pollute browser-health evidence.
  *
- * These tests use a genuinely registered user, not a mocked auth session. The
- * shipped Roll client resolves its reading session (`POST /v2/readingSessions`)
- * before it reads `GET /v2/roll/bootstrap`; a fake token answers the mocked
- * auth endpoints but is rejected by that real resolution write (401), so the
- * bootstrap request is never issued and a fake-token "recovery" can never reach
- * the backend. A real token keeps the fail-then-recover path on genuine data.
+ * These tests use a genuinely registered user, not a mocked auth session.
+ * The shipped Roll client reads the scoped die-state resource on cold load;
+ * a fake token answers mocked auth but is rejected by that real read (401),
+ * so a fake-token "recovery" can never reach the backend. A real token
+ * keeps the fail-then-recover path on genuine data.
  */
 import { expect, type APIRequestContext, type Page } from '@playwright/test'
 import { test } from './auth-fixtures'
 import { generateTestUser } from './helpers'
 
-const ROLL_BOOTSTRAP_PATH = '/api/v2/roll/bootstrap'
+const ROLL_BOOTSTRAP_PATH = '/api/v2/roll/die-state'
 // #4822 moved /history off the legacy session index onto the owner-scoped
 // activity resource. Exercise the real first-page request the page now makes.
 const ACTIVITY_PATH = '/api/v2/activity'
@@ -41,8 +40,8 @@ const UNAVAILABLE_BODY = JSON.stringify({ detail: 'service_unavailable' })
 /**
  * Register a real user before navigation and install its token for the page.
  *
- * The reading-session resolution write and the post-recovery read both need a
- * credential the backend accepts; a mocked auth session cannot satisfy them.
+ * The scoped Roll reads and the post-recovery read both need a credential
+ * the backend accepts; a mocked auth session cannot satisfy them.
  */
 async function registerRealUser(page: Page, request: APIRequestContext): Promise<void> {
   const user = generateTestUser()
@@ -134,8 +133,8 @@ async function recoverInPlace(page: Page, pathname: string): Promise<void> {
   await recovered
 }
 
-test.describe('Bootstrap recovery (issue #3429)', () => {
-  test('a failed roll bootstrap stays recoverable in place without a reload', async ({
+test.describe('Roll load recovery (issue #3429)', () => {
+  test('a failed roll die-state read stays recoverable in place without a reload', async ({
     page,
     request,
   }) => {

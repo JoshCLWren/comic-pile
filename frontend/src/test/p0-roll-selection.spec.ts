@@ -8,7 +8,7 @@
  * Inventory IDs: ROLL-001
  *
  * #4276 addendum (zero-mock request ledger over these real flows): a Roll
- * move-front/shuffle click settles the retained bootstrap with exactly one
+ * move-front/shuffle click settles the scoped Roll resources with exactly one
  * authoritative refresh — the move/shuffle mutation's queue-movement
  * invalidation — instead of an invalidation refetch followed by an explicit
  * duplicate `refetchBootstrap()`. Delta counts around the user action make
@@ -127,7 +127,7 @@ test.describe('ROLL-001: Roll selection', () => {
     expect(hasEmpty || hasDie || hasPool).toBe(true)
   })
 
-  test('move to front settles the roll pool with one bootstrap refresh (#4276)', async ({
+  test('move to front settles the roll pool with one scoped die-state refresh (#6497)', async ({
     authenticatedPage,
   }) => {
     const page = authenticatedPage
@@ -153,7 +153,7 @@ test.describe('ROLL-001: Roll selection', () => {
     // Baselines before the user action, so the cold-load and any die warm-up
     // traffic stay outside the measured window completely.
     const before = {
-      bootstrap: ledger.count('GET', '/api/v2/roll/bootstrap'),
+      dieState: ledger.count('GET', '/api/v2/roll/die-state'),
       movePatch: ledger.count('PATCH', `/api/v2/queue-entries/${beta.id}`),
       sessionPost: ledger.count('POST', '/api/v2/readingSessions'),
     }
@@ -175,12 +175,10 @@ test.describe('ROLL-001: Roll selection', () => {
       page.getByText(/failed to move series to front/i),
     ).not.toBeVisible()
 
-    // Exactly one bootstrap refresh per move — owned by the move mutation's
-    // queue-movement invalidation. The session was already resolved by the
-    // cold Roll load, so the refresh is the read-only GET alone (#4276): the
-    // retired explicit `refetchBootstrap()` used to append one more POST
-    // /v2/readingSessions and one more GET /v2/roll/bootstrap per move.
-    expect(ledger.count('GET', '/api/v2/roll/bootstrap') - before.bootstrap).toBe(1)
+    // Exactly one scoped die-state refresh per move — owned by the move
+    // mutation's queue-movement invalidation (#6497). No aggregate read and
+    // no session-initialization POST are issued.
+    expect(ledger.count('GET', '/api/v2/roll/die-state') - before.dieState).toBe(1)
     expect(ledger.count('POST', '/api/v2/readingSessions') - before.sessionPost).toBe(0)
     expect(ledger.count('PATCH', `/api/v2/queue-entries/${beta.id}`) - before.movePatch).toBe(1)
   })
@@ -210,7 +208,7 @@ test.describe('ROLL-001: Roll selection', () => {
     await page.keyboard.press('Escape')
 
     const before = {
-      bootstrap: ledger.count('GET', '/api/v2/roll/bootstrap'),
+      dieState: ledger.count('GET', '/api/v2/roll/die-state'),
       orders: ledger.count('POST', '/api/v2/queue-orders'),
       sessionPost: ledger.count('POST', '/api/v2/readingSessions'),
     }
@@ -232,13 +230,10 @@ test.describe('ROLL-001: Roll selection', () => {
     await expect(poolRows).toHaveCount(2)
     await expect(page.getByTestId('shuffle-queue-error')).not.toBeVisible()
 
-    // One whole-queue shuffle POST and one authoritative bootstrap refresh —
-    // a refresh of the already-resolved session, so the read-only GET alone
-    // (#4276). The retired explicit `refetchBootstrap()` after the mutation
-    // used to spend a second refresh (POST /v2/readingSessions + GET
-    // /v2/roll/bootstrap).
+    // One whole-queue shuffle POST and one scoped die-state refresh
+    // (#6497); no aggregate read and no session-initialization POST.
     expect(ledger.count('POST', '/api/v2/queue-orders') - before.orders).toBe(1)
-    expect(ledger.count('GET', '/api/v2/roll/bootstrap') - before.bootstrap).toBe(1)
+    expect(ledger.count('GET', '/api/v2/roll/die-state') - before.dieState).toBe(1)
     expect(ledger.count('POST', '/api/v2/readingSessions') - before.sessionPost).toBe(0)
   })
 })

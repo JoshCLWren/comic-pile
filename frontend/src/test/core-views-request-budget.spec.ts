@@ -26,16 +26,16 @@ function recordApiCalls(page: import('@playwright/test').Page) {
 }
 
 /**
- * The authenticated fixture lands on `/`, and the Python test backend does not
- * serve the native Rust v2 bootstrap used by the production ingress. Allow only
- * that known local/CI boundary probe; these specs do not assert Roll behavior.
+ * The authenticated fixture lands on `/`. The Roll surface now reads only
+ * scoped native resources; allow the known local/CI boundary probe for the
+ * die-state read. These specs do not assert Roll behavior.
  */
 function allowLocalRollBootstrapBoundary(
   allowExpectedBrowserFailures: { allow: (failure: { category: 'console'; message: string }) => void },
 ) {
   allowExpectedBrowserFailures.allow({
     category: 'console',
-    message: '/api/v2/roll/bootstrap',
+    message: '/api/v2/roll/die-state',
   })
   allowExpectedBrowserFailures.allow({
     category: 'console',

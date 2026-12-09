@@ -52,22 +52,13 @@ test('account switching isolates personal reads and never requests the retired i
       else if (authorization !== 'Bearer ' + account + '-token') wrongAccountPreferencesRequests += 1
       return respond({ theme: 'classic', user_id: account === 'first' ? 1 : 2 })
     }
-    if (path.endsWith('/roll/bootstrap')) return respond({
-      session_id: account === 'first' ? 1 : 2, user_id: account === 'first' ? 1 : 2,
-      current_die: 6, manual_die: null, pending_thread_id: null, last_rolled_result: null,
-      session_mode: {
-        active_bandwidth: 'balanced', predicted_bandwidth: 'balanced',
-        bandwidth_confidence: null, bandwidth_source: 'manual', bandwidth_version: null,
-        active_intent: 'random', predicted_intent: 'random',
-        intent_confidence: null, intent_source: 'manual', intent_version: null,
-        session_mode_correction_guidance: null,
-      },
-      active_thread: null, roll_recovery: null,
-      bandwidth: { predicted_bandwidth: 'balanced', active_bandwidth: 'balanced',
-        confidence: null, source: 'manual', mode_version: null },
-      rollable: [], last_read: null,
-      snoozed_threads: [], snoozed_count: 0, pool_reason: 'ready',
+    if (path.endsWith('/roll/die-state')) return respond({
+      die: 6, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null,
     })
+    if (path.endsWith('/roll/eligible-issue-ids')) return respond({
+      die: 6, thread_ids: [], issue_ids: [], pool_reason: 'no_series',
+    })
+    if (path.endsWith('/issues/cards')) return respond({ items: [] })
     if (path.endsWith('/threads/')) return respond({ threads: [], next_page_token: null })
     return respond({})
   })
