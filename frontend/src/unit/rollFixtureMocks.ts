@@ -21,7 +21,7 @@ export interface RollFixtureThread {
   issue_id?: number | null
   issue_number?: string | number | null
   cover_image_url?: string | null
-  [key: string]: JsonValue
+  [key: string]: JsonValue | undefined
 }
 
 export interface RollFixture {
@@ -44,7 +44,7 @@ export interface RollFixture {
   roll_pool?: RollFixtureThread[]
   snoozed_threads?: RollFixtureThread[]
   pool_reason?: string
-  [key: string]: JsonValue
+  [key: string]: JsonValue | undefined
 }
 
 interface ScopedMock {
@@ -141,9 +141,22 @@ export function syncRollPendingFromFixture(fixture: RollFixture): void {
   }
 }
 
+/**
+ * Tolerant payload one former-bootstrap mock accepts: the scoped fixture plus
+ * the incidental query fields (`refetch`, `isPending`, ...) those suites still
+ * pass. `JsonValue`-valued, not an open `unknown` dictionary.
+ */
+export interface BootstrapFixtureValue {
+  data: RollFixture
+  refetch?: JsonValue
+  isPending?: boolean
+  isError?: boolean
+  error?: Error | null
+}
+
 /** Drop-in replacement for the retired bootstrap mock. */
 export interface BootstrapFixtureFake {
-  mockReturnValue: (value: { data: RollFixture }) => void
+  mockReturnValue: (value: BootstrapFixtureValue) => void
   mockClear: () => void
 }
 
