@@ -92,6 +92,7 @@ vi.mock('../services/api-dependencies', () => ({
 vi.mock('../services/api-issues', () => ({
   issuesApi: {
     create: vi.fn().mockResolvedValue({ issues: [] }),
+    list: vi.fn().mockResolvedValue({ issues: [] }),
     markRead: vi.fn().mockResolvedValue(undefined),
     bulkMarkRead: vi.fn().mockResolvedValue(undefined),
     bulkMarkUnread: vi.fn().mockResolvedValue(undefined),
