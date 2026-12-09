@@ -614,7 +614,6 @@ pub async fn update(
         selected_member_issue_ids: old.selected_member_issue_ids,
         note: old.note,
     };
-    let old_pairs = edge_pairs(&old_request);
     let targets = if request.convergence_targets.is_empty() {
         None
     } else {
