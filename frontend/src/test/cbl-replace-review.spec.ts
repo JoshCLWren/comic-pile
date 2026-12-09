@@ -317,9 +317,15 @@ test.describe('CBL replacement review', () => {
 
   test('cancel and stale confirmation leave the owned list untouched', async ({
     authenticatedPage,
+    allowExpectedBrowserFailures,
   }) => {
     const page = authenticatedPage
     const suffix = Date.now()
+    // The stale-rejection commit intentionally originates from a 409 response.
+    allowExpectedBrowserFailures.allow(
+      { category: 'console', message: 'status of 409 (Conflict)' },
+      { category: 'console', message: 'AxiosError: Request failed with status code 409' },
+    )
     const firstTitle = `Stale First ${suffix}`
     const secondTitle = `Stale Second ${suffix}`
     const first = await createThread(page, {
@@ -397,7 +403,16 @@ test.describe('CBL replacement review', () => {
       secondIssueId,
     ])
 
-    // Another save changes the list version while the review is open.
+    // Reopen the review so its preview carries the current list version, then
+    // another save changes the list version while the review stays open. The
+    // still-open panel must be rejected as stale instead of writing over the
+    // concurrent save. (Changing the list before reopening would fetch a
+    // fresh preview token and could never go stale.)
+    await builder.getByRole('button', { name: 'Replace using CBL' }).click()
+    await page.getByLabel('Search global CBL sources').fill('Stale')
+    await page.getByRole('button', { name: 'Find CBLs' }).click()
+    await page.getByRole('button', { name: /Stale Source/ }).click()
+    await expect(page.getByTestId('cbl-replace-review')).toBeVisible()
     const headers = await authHeaders(page)
     const changeRequest = {
       name: `Stale List ${suffix}`,
@@ -426,10 +441,6 @@ test.describe('CBL replacement review', () => {
     })
     expect(changed.ok(), await changed.text()).toBeTruthy()
 
-    await builder.getByRole('button', { name: 'Replace using CBL' }).click()
-    await page.getByLabel('Search global CBL sources').fill('Stale')
-    await page.getByRole('button', { name: 'Find CBLs' }).click()
-    await page.getByRole('button', { name: /Stale Source/ }).click()
     await page.getByTestId('confirm-replace').click()
 
     await expect(builder.getByRole('alert')).toContainText('changed after you reviewed it')
