@@ -58,7 +58,8 @@ export async function resolveSnoozedSeriesCovers(
     const state = queryClient.getQueryState(queryKeys.thread.list())
     // Use dataUpdatedAt if available (from normal fetch), otherwise assume fresh (from setQueryData)
     const updatedAt = state?.dataUpdatedAt
-    if (!state?.isInvalidated) {
+    // Only use cached data if not invalidated (undefined state means not fetched, so skip)
+    if (!state || !state.isInvalidated) {
       applyThreads(plannerData, updatedAt)
     }
   }
