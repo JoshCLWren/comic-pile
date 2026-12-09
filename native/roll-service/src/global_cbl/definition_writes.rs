@@ -17,7 +17,6 @@ use crate::{
     ApiError, AppState,
 };
 use serde_json::Value;
-use std::sync::Arc;
 use tokio_postgres::Transaction;
 
 /// Outcome of creating a shared definition plus the caller's adoption.
@@ -53,19 +52,9 @@ pub(crate) async fn ensure_source_definition_and_adopt_tx(
     let source_revision_sha: String = source_row.get::<_, String>(2);
     let source_content_hash: String = source_row.get::<_, String>(3);
 
-    // Build a definition key from the source list's current authored state.
-    let definition_key = format!(
-        "source_list:{}:{}",
-        source_list_id,
-        xxhash_rust::xxhash64(
-            &serde_json::json!({
-                "mode": "loose",
-                "entries": []
-            }).encode(),
-            xxhash_rust::xxseed::DEFAULT_SEED,
-        )
-        .to_string(),
-    );
+    // Build a definition key from the source list id.
+    // Idempotent: same source_list_id always produces the same key.
+    let definition_key = format!("source_list:{}", source_list_id);
 
     // Query entries from the source definition.
     let entries_rows = tx
