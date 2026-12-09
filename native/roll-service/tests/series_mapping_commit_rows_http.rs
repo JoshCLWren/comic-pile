@@ -506,6 +506,9 @@ async fn partial_commit_persists_every_identity_and_every_available_cover() {
     let provider_ids: Vec<i64> = (1..=100).map(|number| 10_000 + number).collect();
     let mut roster_rows = roster(&volume_id, &provider_ids);
     for (index, row) in roster_rows.iter_mut().enumerate() {
+        // Real ComicVine issue identities are numeric; the shared cover
+        // hydrator accepts only those.
+        row["external_id"] = json!(provider_ids[index].to_string());
         // The last approved issue has no provider artwork at all.
         if index < 99 {
             row["_provider_metadata"]["image"] = json!({
