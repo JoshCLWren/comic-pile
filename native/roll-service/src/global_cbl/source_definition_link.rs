@@ -1,6 +1,6 @@
 //! Source-backed shared-definition linking and legacy adoption upgrade.
 //!
-//! These helpers run inside callers` existing transactions so participation
+//! These helpers run inside the caller's existing transactions so participation
 //! linking and legacy adoption upgrades remain atomic with the surrounding
 //! Reading List, replacement, or adoption-commit writes.
 

@@ -3359,7 +3359,6 @@ async fn do_cbl_adoption_commit(
             CommitErr::Unexpected(format!("upsert adoption source link: {e}"))
         }
     })?;
-
     crate::global_cbl::source_definition_link::link_source_definition_for_adoption(
         &tx,
         user_id,
