@@ -2049,6 +2049,8 @@ async fn persist_commit_series_mapping_handler(
 mod tests {
     use super::*;
 
+    use super::metadata::fill_missing_metadata;
+
     #[test]
     fn queue_bootstrap_requires_unique_roster_numbers() {
         let local = vec![
