@@ -276,7 +276,10 @@ async fn import_issue_same_title_occupied_number_conflicts_without_writing() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(threads, 1, "the conflict must not create a duplicate thread");
+    assert_eq!(
+        threads, 1,
+        "the conflict must not create a duplicate thread"
+    );
     let issues: i64 = conn
         .query_one(
             "SELECT count(*) FROM issues WHERE thread_id = $1",
