@@ -79,10 +79,13 @@ vi.mock('../hooks/useSession', () => ({ useSession: () => sessionHook.value ?? (
 vi.mock('../hooks/useRollResources', async () => {
   const { createParentRollResourceMocks } = await import('./rollFixtureMocks')
   return createParentRollResourceMocks({
-    getFixture: () => ((bootstrapHook.value as { data?: never } | null)?.data ?? bootstrapData) as never,
-    getHookValue: () => bootstrapHook.value,
-    getDieOverride: () => dieStateHook.value,
-    getEligibleOverride: () => eligibleHook.value,
+    // SAFETY: the hoisted hook box only ever stores the scoped-resource return
+    // shape this harness builds (or null), so reading `.data` off it yields a
+    // `RollFixture`, and the caller-facing type is a `never`-typed vi.mocked hook.
+    getFixture: () => ((bootstrapHook.value as { data?: RollFixture } | null)?.data ?? bootstrapData) as never,
+    getHookValue: () => bootstrapHook.value as never,
+    getDieOverride: () => dieStateHook.value as never,
+    getEligibleOverride: () => eligibleHook.value as never,
   })
 })
 vi.mock('../hooks/useIssueCards', async (importOriginal) => ({
