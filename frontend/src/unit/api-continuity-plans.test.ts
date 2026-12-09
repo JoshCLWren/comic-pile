@@ -158,7 +158,10 @@ describe('continuityPlansApi', () => {
 })
 
 describe('resolvedOwnedReadingListId (#6556)', () => {
-  const source = (raw_source_path: string, display_name: string | null) => ({ raw_source_path, display_name })
+  const source = (raw_source_path: string, display_name: string | null) => ({
+    id: 1, raw_source_path, display_name, repository: null, source_path: null,
+    revision_sha: null, content_hash: null, adopted_at: null, recorded_at: '2026-01-01T00:00:00Z',
+  })
 
   it('uses the reader-resolved id even when the linked source keeps its original CBL path', () => {
     const view = { reading_list_id: 11000009, sources: [source('DC/Absolute Universe.cbl', 'Absolute Universe')] }
