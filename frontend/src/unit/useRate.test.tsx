@@ -95,6 +95,41 @@ it('marks ordinary rating failures as errors and rethrows them', async () => {
   expect(result.current.isError).toBe(true); expect(result.current.isPending).toBe(false)
 })
 
+it('clears the browser-owned pending selection on a successful rating of that exact issue', async () => {
+  seedRollPendingSelectionFromOffer(null, { thread_id: 1, issue_id: 1 })
+  const { result } = renderHook(() => useRate(), { wrapper })
+
+  await act(async () => {
+    await result.current.mutate({ thread_id: 1, rating: 4, issue_id: 1, source: 'roll_offer' })
+  })
+
+  expect(readRollPendingSelection(null)).toBeNull()
+})
+
+it('keeps the browser-owned pending selection when the rating request fails', async () => {
+  seedRollPendingSelectionFromOffer(null, { thread_id: 1, issue_id: 1 })
+  mockedProtectedApi.rate.mockRejectedValue(new Error('rating unavailable'))
+  const { result } = renderHook(() => useRate(), { wrapper })
+
+  await act(async () => {
+    await expect(result.current.mutate({ thread_id: 1, rating: 4, issue_id: 1, source: 'roll_offer' }))
+      .rejects.toThrow('rating unavailable')
+  })
+
+  expect(readRollPendingSelection(null)?.issueId).toBe(1)
+})
+
+it('keeps the browser-owned pending selection when a different issue is rated successfully', async () => {
+  seedRollPendingSelectionFromOffer(null, { thread_id: 1, issue_id: 1 })
+  const { result } = renderHook(() => useRate(), { wrapper })
+
+  await act(async () => {
+    await result.current.mutate({ thread_id: 2, rating: 4, issue_id: 2, source: 'direct' })
+  })
+
+  expect(readRollPendingSelection(null)?.issueId).toBe(1)
+})
+
 it('temporarily snoozes a below-threshold Roll rating so it leaves the next pool (#4699)', async () => {
   const { result } = renderHook(() => useRate(), { wrapper })
   await act(async () => { await result.current.mutate({ thread_id: 1, rating: 0.5, issue_id: 1, source: 'roll_offer' }) })
