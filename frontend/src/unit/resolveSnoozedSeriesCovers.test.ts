@@ -38,7 +38,10 @@ describe('Roll snoozed series cover resolution', () => {
   it('reuses fresh planner series and does not issue a redundant network request', async () => {
     const client = new QueryClient()
     const api = listApi()
-    client.setQueryData(queryKeys.thread.list(), [thread(7, 'https://example.test/plan.jpg')])
+    const data = [thread(7, 'https://example.test/plan.jpg')]
+    client.setQueryData(queryKeys.thread.list(), data)
+    // Verify the data was set
+    expect(client.getQueryData(queryKeys.thread.list())).toEqual(data)
     expect(await resolveSnoozedSeriesCovers([{ id: 7 }], client, api)).toEqual({
       7: { title: 'Series 7', coverUrl: 'https://example.test/plan.jpg' },
     })
