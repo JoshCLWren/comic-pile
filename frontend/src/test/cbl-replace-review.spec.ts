@@ -12,7 +12,7 @@ async function getCsrf(page: Page, token: string | null): Promise<string> {
   })
   expect(response.ok()).toBeTruthy()
   // SAFETY: the test reads only csrf_token from the response body
-  const data = await response.json() as { csrf_token?: string }
+  const data = (await response.json()) as { csrf_token?: string }
   expect(data.csrf_token).toBeDefined()
   return data.csrf_token!
 }
@@ -33,7 +33,7 @@ async function getFirstIssueId(page: Page, threadId: number): Promise<number> {
   const response = await page.request.get(`/api/v2/threads/${threadId}/issues`, { headers })
   expect(response.ok(), await response.text()).toBeTruthy()
   // SAFETY: the test reads only the response fields listed in this type
-  const data = await response.json() as { issues: Array<{ id: number }> }
+  const data = (await response.json()) as { issues: Array<{ id: number }> }
   expect(data.issues.length).toBeGreaterThan(0)
   return data.issues[0].id
 }
@@ -245,7 +245,8 @@ function setupReplacementMocks(page: Page, config: ReplacementMockConfig): void 
     page.route('**/api/v2/reading-lists/*/replacements', async (route) => {
       const url = new URL(route.request().url())
       const matchedListId = Number(url.pathname.split('/')[3])
-      const body = (route.request().postDataJSON() as { issue_ids?: number[] }) ?? {}
+      // SAFETY: mocked route reads only optional issue_ids from replacement commit body
+      const body = (await route.request().postDataJSON()) as { issue_ids?: number[] } ?? {}
       replacementMockUndoSnapshot.set(
         matchedListId,
         replacementMockListState.get(matchedListId) ?? [],
