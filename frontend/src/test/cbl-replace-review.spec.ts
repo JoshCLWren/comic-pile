@@ -245,10 +245,8 @@ function setupReplacementMocks(page: Page, config: ReplacementMockConfig): void 
     page.route('**/api/v2/reading-lists/*/replacements', async (route) => {
       const url = new URL(route.request().url())
       const matchedListId = Number(url.pathname.split('/')[3])
-      const body = (route.request().postDataJSON() as {
-        // SAFETY: the mocked commit request body only needs optional issue_ids
-        issue_ids?: number[]
-      }) ?? {}
+      // SAFETY: the mocked commit request body only needs optional issue_ids
+      const body = (route.request().postDataJSON() as { issue_ids?: number[] }) ?? {}
       replacementMockUndoSnapshot.set(
         matchedListId,
         replacementMockListState.get(matchedListId) ?? [],
@@ -439,11 +437,8 @@ test.describe('CBL replacement review', () => {
     const headers = await authHeaders(page)
     const listsResponse = await page.request.get('/api/v2/reading-lists', { headers })
     expect(listsResponse.ok(), await listsResponse.text()).toBeTruthy()
-    const lists = (await listsResponse.json()) as Array<{
-      // SAFETY: the test reads only id/name from the reading-lists list response
-      id: number
-      name: string
-    }>
+    // SAFETY: the test reads only id/name from the reading-lists list response
+    const lists = (await listsResponse.json()) as Array<{ id: number; name: string }>
     const createdList = lists.find((list) => list.name === `Replace Review List ${suffix}`)
     expect(createdList).toBeDefined()
     const listId = createdList!.id
