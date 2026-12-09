@@ -10,6 +10,7 @@ interface ConflictDetail {
   thread_id?: number
   thread_title?: string
   existing_issue_id?: number
+  message?: string
   threads?: ConflictDetail[]
 }
 
