@@ -3816,11 +3816,10 @@ mod tests {
                 node("n2", "issue", 483802, "l1", 1),
             ],
         );
-        let (status, Json(_updated)) =
+        let Json(_updated) =
             update_continuity_plan(State(state.clone()), user, axum::extract::Path(created.id), Json(edited))
                 .await
                 .expect("update plan");
-        assert_eq!(status, StatusCode::OK);
         let conn = db::checkout(&state).await.expect("verify connection 2");
         let after_edit = edge_snapshot(&conn).await;
         assert_eq!(
