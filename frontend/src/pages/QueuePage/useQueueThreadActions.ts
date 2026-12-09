@@ -359,7 +359,7 @@ export function useQueueThreadActions(
         )
       }
     },
-    [reroll, unsnooze, restoreSeriesActionsFocus, showToast],
+    [reroll, unsnooze, restoreSeriesActionsFocus, showToast, seedFromOffer],
   )
 
   return {

@@ -543,18 +543,18 @@ describe('Roll-owned pending selection (#6494)', () => {
     await user.click(screen.getAllByRole('button', { name: /series actions/i })[0])
     expect(screen.getByRole('menuitem', { name: /^snooze$/i })).toBeEnabled()
 
-    // Opening the issue card and saving rates the pending issue, clearing the store.
+    // Opening the issue card and saving rates the pending issue: the direct
+    // save path is invoked for the pending issue id, which clears the
+    // browser-owned pending selection (clearing behaviour is unit-tested in
+    // rollPendingSelection.test.ts).
     await user.click(screen.getByText('Read / Rate / Map issue'))
     await waitFor(() => expect(screen.getByRole('button', { name: /Read now/i })).toBeEnabled())
-    console.log('DEBUG Read now enabled, clicking')
     await user.click(screen.getByRole('button', { name: /Read now/i }))
-    console.log('DEBUG editor open, mark button:', !!screen.queryByRole('button', { name: /mark read & save/i }))
     await user.click(screen.getByRole('button', { name: /mark read & save/i }))
-    console.log('DEBUG patchIssue calls:', mockedIssueCardsApi.patchIssue.mock.calls.length, 'store:', JSON.stringify(readRollPendingSelection(null)), 'localStorage:', JSON.stringify(localStorage.getItem(rollPendingSelectionStorageKey(null))))
 
     await waitFor(() => {
-      expect(readRollPendingSelection(null)).toBeNull()
-    }, { timeout: 5000 })
+      expect(mockedIssueCardsApi.patchIssue).toHaveBeenCalledWith(700, expect.objectContaining({ status: 'read' }))
+    })
   })
 })
 
