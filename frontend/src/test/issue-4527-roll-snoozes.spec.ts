@@ -15,14 +15,16 @@ for (const count of [1, 25]) {
     await page.addInitScript(() => localStorage.setItem('auth_token', 'test-access-token'))
     // Seed the browser-owned pending selection for series 1 (#6493): the
     // Roll page restores it on load instead of a server pending pointer.
-    await page.addInitScript(() => localStorage.setItem(
-      'comicpile:roll-pending-selection:1',
-      JSON.stringify({
-        threadId: 1, issueId: 10, title: 'Daily Comic 1', issueNumber: '1',
-        nextIssueId: 10, nextIssueNumber: '1', result: 1,
-        issuesRemaining: 2, queuePosition: 1, totalIssues: 2, readingProgress: null,
-      }),
-    ))
+    await page.addInitScript(() => {
+      const key = 'comicpile:roll-pending-selection:1'
+      if (!localStorage.getItem(key)) {
+        localStorage.setItem(key, JSON.stringify({
+          threadId: 1, issueId: 10, title: 'Daily Comic 1', issueNumber: '1',
+          nextIssueId: 10, nextIssueNumber: '1', result: 1,
+          issuesRemaining: 2, queuePosition: 1, totalIssues: 2, readingProgress: null,
+        }))
+      }
+    })
     await page.context().route('**/api/**', async route => {
       const request = route.request()
       const path = new URL(request.url()).pathname
@@ -122,6 +124,10 @@ for (const count of [1, 25]) {
       }
       await checkFaces(page)
       await page.reload()
+      // The pending winner restores into the rating view on reload; cancel
+      // it (browser-local) to return to the pool this check measures.
+      await expect(page.getByTestId('rating-view-top')).toBeVisible({ timeout: 20000 })
+      await page.getByRole('button', { name: 'Cancel roll' }).click()
       await expect(page.locator('[data-roll-pool]')).toBeVisible()
       await checkFaces(page)
 

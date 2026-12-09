@@ -59,6 +59,8 @@ test('account switching isolates personal reads and never requests the retired i
       die: 6, thread_ids: [], issue_ids: [], pool_reason: 'no_series',
     })
     if (path.endsWith('/issues/cards')) return respond({ items: [] })
+    if (path.endsWith('/reading-graph')) return respond({ status: 'ok', cycles: [], repairs: [] })
+    if (path.endsWith('/reading-mode')) return respond({ bandwidth: null, intent: null, source: 'manual', suggested: false })
     if (path.endsWith('/threads/')) return respond({ threads: [], next_page_token: null })
     return respond({})
   })
