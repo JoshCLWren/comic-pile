@@ -196,6 +196,43 @@ describe('ReadingOrderGroups', () => {
     expect(mockedBootstrapGet).not.toHaveBeenCalled()
   })
 
+  it('renders no recovery card when every incoming prerequisite is already read', async () => {
+    mockedUseRollPendingSelection.mockReturnValue(makePendingSelection())
+    fetchCardsSpy.mockResolvedValue([{
+      issue_id: 90,
+      thread_id: 9,
+      thread_title: 'Earlier Series',
+      issue_number: '3',
+      status: 'read',
+    } as never])
+    mockedGetIssueDependencies.mockResolvedValue({
+      issue_id: 55,
+      incoming: [incomingEdge(90, 9, 'Earlier Series', '3')],
+      outgoing: [],
+    })
+
+    const { container } = renderGroups(17)
+
+    await waitFor(() => expect(mockedGetIssueDependencies).toHaveBeenCalledWith(55))
+    await waitFor(() => expect(container).toBeEmptyDOMElement())
+  })
+
+  it('marks a prerequisite in a blocked series as not readable without a read action', async () => {
+    mockedUseRollPendingSelection.mockReturnValue(makePendingSelection())
+    mockUnreadCards([90])
+    mockedGetIssueDependencies.mockResolvedValue({
+      issue_id: 55,
+      incoming: [incomingEdge(90, 9, 'Earlier Series', '3')],
+      outgoing: [],
+    })
+    mockedListBlockedThreadIds.mockResolvedValue([9])
+
+    renderGroups(17)
+
+    expect(await screen.findByText('Blocked')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Earlier Series #3.*Read now/i })).not.toBeInTheDocument()
+  })
+
   it('renders cycle diagnostics instead of presenting a looping chain as complete', async () => {
     mockedUseRollPendingSelection.mockReturnValue(makePendingSelection())
     mockUnreadCards([90, 55])
