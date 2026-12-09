@@ -18,8 +18,10 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tracing::instrument;
 
+use crate::cbl_sources_v2::filter::{
+    bad_page_token, decode_cursor, encode_cursor, parse_bounded_int,
+};
 use crate::cbl_sources_v2::loaders::{load_cbl_comicvine_occurrences, load_cbl_source_detail};
-use crate::cbl_sources_v2::filter::{bad_page_token, decode_cursor, encode_cursor, parse_bounded_int};
 use crate::{
     auth::AuthenticatedUser, db::checkout, reading_plan_sync, thread_issues::natural_issue_order,
     ApiError, AppState,
@@ -854,8 +856,8 @@ pub async fn find_v2_cbl_candidates_for_reading_list(
     let cursor: Option<CblCandidatesCursor> =
         match params.page_token.as_deref().filter(|t| !t.is_empty()) {
             Some(token) => {
-                let decoded: CblCandidatesCursor = decode_cursor(token)
-                    .map_err(|_| IdentityError::from(bad_page_token()))?;
+                let decoded: CblCandidatesCursor =
+                    decode_cursor(token).map_err(|_| IdentityError::from(bad_page_token()))?;
                 if decoded.page_size != page_size || decoded.page < 1 {
                     return Err(IdentityError::from(bad_page_token()));
                 }
@@ -957,7 +959,10 @@ pub async fn find_v2_cbl_candidates_for_reading_list(
         let issue_id: i32 = row.get(1);
         let series_name: String = row.get(2);
         let issue_number: String = row.get(3);
-        let confirmed_ids = identities_by_issue.get(&issue_id).cloned().unwrap_or_default();
+        let confirmed_ids = identities_by_issue
+            .get(&issue_id)
+            .cloned()
+            .unwrap_or_default();
         let (identity_status, comicvine_issue_id) = if confirmed_ids.is_empty() {
             missing_count += 1;
             ("missing".to_string(), None)
