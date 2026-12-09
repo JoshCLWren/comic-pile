@@ -1,6 +1,5 @@
 //! Owner-scoped, explicit recovery for orphaned or ambiguous continuity plans.
-//! The persisted Plan is history; a chosen owned Reading List becomes the
-//! authority after a before/after preview and optimistic-lock check.
+//! A chosen owned Reading List becomes authority after preview + lock check.
 
 use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
 use axum::{
@@ -260,18 +259,25 @@ pub async fn relink(
     if list_updated_at != request.expected_list_updated_at {
         return Err(ApiError::Conflict("List changed; refresh".to_string()));
     }
-    let linked: BTreeSet<i32> = tx
+    let source_rows = tx
         .query(
-            "SELECT custom_cbl_list_id FROM reading_plan_sources WHERE plan_id=$1",
+            "SELECT custom_cbl_list_id, raw_source_path FROM reading_plan_sources WHERE plan_id=$1",
             &[&plan_id],
         )
         .await
-        .map_err(db::query_error)?
+        .map_err(db::query_error)?;
+    let linked: BTreeSet<i32> = source_rows
         .iter()
         .filter_map(|row| row.get::<_, Option<i32>>(0))
         .collect();
-    // Replaying the same explicit decision must not create or retire rows.
-    if linked.len() == 1 && linked.contains(&request.list_id) {
+    let canonical_path = format!("custom-cbl:{}", request.list_id);
+    let has_canonical_link = source_rows.iter().any(|row| {
+        row.get::<_, String>(1) == canonical_path
+            && row.get::<_, Option<i32>>(0) == Some(request.list_id)
+    });
+    // Replay must not create/retire rows, unless the chosen list is linked
+    // only via a non-canonical row and still needs its canonical row (#6556).
+    if linked.len() == 1 && linked.contains(&request.list_id) && has_canonical_link {
         tx.rollback().await.map_err(db::query_error)?;
         return Ok(Json(PlanRelinkResult {
             plan_id,
@@ -279,34 +285,28 @@ pub async fn relink(
             status: "already_linked".to_string(),
         }));
     }
-    // Link the chosen list first, reusing a historical path row when present.
-    if !linked.contains(&request.list_id) {
-        let source_path = format!("custom-cbl:{}", request.list_id);
-        let updated = tx
-            .execute(
-                "UPDATE reading_plan_sources SET custom_cbl_list_id=$1
-                 WHERE plan_id=$2 AND raw_source_path=$3",
-                &[&request.list_id, &plan_id, &source_path],
-            )
-            .await
-            .map_err(db::query_error)?;
-        if updated == 0 {
-            tx.execute(
-                "INSERT INTO reading_plan_sources (plan_id,raw_source_path,custom_cbl_list_id,recorded_at)
-                 VALUES ($1,$2,$3,NOW())",
-                &[&plan_id, &source_path, &request.list_id],
-            )
-            .await
-            .map_err(db::query_error)?;
-        }
+    // Link the chosen list first, reusing a historical canonical path row.
+    let updated = tx
+        .execute(
+            "UPDATE reading_plan_sources SET custom_cbl_list_id=$1
+             WHERE plan_id=$2 AND raw_source_path=$3",
+            &[&request.list_id, &plan_id, &canonical_path],
+        )
+        .await
+        .map_err(db::query_error)?;
+    if updated == 0 {
+        tx.execute(
+            "INSERT INTO reading_plan_sources (plan_id,raw_source_path,custom_cbl_list_id,recorded_at)
+             VALUES ($1,$2,$3,NOW())",
+            &[&plan_id, &canonical_path, &request.list_id],
+        )
+        .await
+        .map_err(db::query_error)?;
     }
-    // Retire every other authority FK to history. The raw source path survives,
-    // so a losing list stays visible as provenance and remains a candidate.
+    // Retire other lists' FKs by list (not row); raw paths survive as history.
     tx.execute(
         "UPDATE reading_plan_sources SET custom_cbl_list_id=NULL
-         WHERE plan_id=$1 AND custom_cbl_list_id IS NOT NULL AND id<>(
-           SELECT id FROM reading_plan_sources
-           WHERE plan_id=$1 AND custom_cbl_list_id=$2 ORDER BY id LIMIT 1)",
+         WHERE plan_id=$1 AND custom_cbl_list_id IS NOT NULL AND custom_cbl_list_id<>$2",
         &[&plan_id, &request.list_id],
     )
     .await

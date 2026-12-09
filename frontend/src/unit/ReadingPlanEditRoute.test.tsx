@@ -87,6 +87,27 @@ describe('ReadingPlanEditRoute', () => {
     expect(getReader).toHaveBeenCalledWith(29)
   })
 
+  it('redirects a linked Reading List Plan whose source row keeps its original CBL path (#6556)', async () => {
+    getReader.mockResolvedValue(response(11000009, [
+      { raw_source_path: 'DC/Absolute Universe.cbl', display_name: 'Absolute Universe' },
+    ]))
+    renderEditRoute()
+    expect(await screen.findByText('Reading List editor 11000009')).toBeInTheDocument()
+    expect(screen.queryByText('Legacy Plan editor')).not.toBeInTheDocument()
+    expect(screen.queryByText(/owned List could not be resolved/)).not.toBeInTheDocument()
+  })
+
+  it('redirects to the reader-resolved Reading List, never the id parsed from a raw source path (#6556)', async () => {
+    // A linked row can carry a historic `custom-cbl:<other>` raw path while its
+    // FK (surfaced as reading_list_id + display_name) is the authority.
+    getReader.mockResolvedValue(response(11000009, [
+      { raw_source_path: 'custom-cbl:9999', display_name: 'Absolute Universe' },
+    ]))
+    renderEditRoute()
+    expect(await screen.findByText('Reading List editor 11000009')).toBeInTheDocument()
+    expect(screen.queryByText('Reading List editor 9999')).not.toBeInTheDocument()
+  })
+
   it('preserves the legacy editor only when the Plan has no Reading List source', async () => {
     getReader.mockResolvedValue(response(null))
     renderEditRoute()

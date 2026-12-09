@@ -297,6 +297,17 @@ describe('ReadingPlanDetailPage', () => {
     expect(screen.queryByRole('button', { name: 'Edit plan' })).not.toBeInTheDocument()
   })
 
+  it('resolves a linked Reading List whose source row keeps its original CBL path (#6556)', async () => {
+    const source = { ...readerView.sources[0], raw_source_path: 'DC/Absolute Universe.cbl', display_name: 'Absolute Universe' }
+    mockGetReader.mockResolvedValue({ ...readerView, reading_list_id: 11000009, sources: [source], available_now: readerView.available_now.map((issue) => ({ ...issue, source_paths: ['custom-cbl:11000009'] })) })
+    renderPage()
+    expect(await screen.findByRole('link', { name: 'Add or edit Reading List' })).toHaveAttribute('href', '/reading-lists/11000009')
+    expect(screen.getByText('Source reading order: Absolute Universe')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit reading order' }))
+    expect(screen.getByText('Reading List editor 11000009')).toBeInTheDocument()
+    expect(screen.queryByText(/could not be resolved/)).not.toBeInTheDocument()
+  })
+
   it('does not expose legacy Plan mutation controls for an unresolved Reading List', async () => {
     mockGetReader.mockResolvedValue({
       ...readerView,

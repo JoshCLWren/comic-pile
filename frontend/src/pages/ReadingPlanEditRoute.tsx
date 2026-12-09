@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { useReadingPlanReader, useReadingPlanRecoveryPreview } from '../hooks/useReadingPlans'
+import { resolvedOwnedReadingListId } from '../services/api-continuity-plans'
 
 /**
  * Keep old edit bookmarks useful after the Reading List single-authority cutover.
@@ -59,15 +60,12 @@ export default function ReadingPlanEditRoute({ legacyEditor }: { legacyEditor: R
     return <>{legacyEditor}</>
   }
 
-  // The reader only supplies display_name for an owned List source. Never
-  // guess a List from the Plan name or a historic, foreign source ID.
-  const ownedSource = reader.data.sources.find(
-    (source) => source.display_name != null && /^custom-cbl:[1-9][0-9]*$/.test(source.raw_source_path),
-  )
-  const listId = ownedSource
-    ? Number(ownedSource.raw_source_path.slice('custom-cbl:'.length))
-    : null
-  if (listId !== null && Number.isSafeInteger(listId) && listId > 0) {
+  // The reader supplies reading_list_id only for an owned List joined through
+  // a source FK (confirmed by that source's display_name). Its raw path may
+  // keep the original CBL path, so never re-derive the id from the path
+  // string, the Plan name, or a historic, foreign source ID.
+  const listId = resolvedOwnedReadingListId(reader.data)
+  if (listId !== null) {
     return <Navigate to={'/reading-lists/' + listId} replace />
   }
 

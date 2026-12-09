@@ -1,4 +1,4 @@
-import { displayCblRepository, displayCblSourcePath, displayCblSourceTitle, displayReadingListName } from '../utils/cblSourceDisplay'
+import { displayCblRepository, displayCblSourcePath, displayCblSourceTitle } from '../utils/cblSourceDisplay'
 import { ReaderIssueActions } from '../components/ReaderIssueActions'
 import CompactIssueCardTrigger from '../components/CompactIssueCardTrigger'
 import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'
@@ -20,6 +20,8 @@ import {
 import { useReadingPlanReader } from '../hooks/useReadingPlans'
 import {
   readingPlanModeLabel,
+  readingPlanSourceNames,
+  resolvedOwnedReadingListId,
   type ReadingPlanReaderIssue,
 } from '../services/api-continuity-plans'
 
@@ -275,15 +277,8 @@ export default function ReadingPlanDetailPage() {
   }
 
   const view = readerQuery.data
-  const sourceNames = Object.fromEntries(view.sources.map((source) => [
-    source.raw_source_path,
-    displayReadingListName(source.display_name, source.source_path ?? source.raw_source_path) ?? 'Reading order',
-  ]))
-  const ownedListSource = view.sources.find((source) =>
-    source.display_name != null && /^custom-cbl:[1-9][0-9]*$/.test(source.raw_source_path),
-  )
-  const candidateListId = ownedListSource ? Number(ownedListSource.raw_source_path.slice('custom-cbl:'.length)) : null
-  const editableListId = candidateListId != null && Number.isSafeInteger(candidateListId) ? candidateListId : null
+  const sourceNames = readingPlanSourceNames(view)
+  const editableListId = resolvedOwnedReadingListId(view)
   const followsReadingList = view.reading_list_id != null
   const modeLabel = readingPlanModeLabel(view.ordering_mode)
   const isStrict = view.ordering_mode === 'strict_sequential'
