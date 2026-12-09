@@ -4,6 +4,11 @@ import { protectedRollMutationApi } from '../services/protectedRollMutationApi'
 import { rollBootstrapApi } from '../services/rollBootstrapApi'
 import type { RollBootstrapResponse } from '../types/rollBootstrap'
 import { isWindowDefined, isFunction, isNonNullObject } from '../utils/runtimeChecks'
+import {
+  writeRollPendingSelection,
+  type RollPendingSelection,
+  type RollPendingUserId,
+} from '../state/rollPendingSelection'
 
 export const ROLL_BOOTSTRAP_RECONCILED_EVENT = 'comic-pile:roll-bootstrap-reconciled'
 

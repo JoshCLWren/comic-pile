@@ -1,0 +1,373 @@
+import { useCallback, useSyncExternalStore } from 'react'
+import type { RollResponse } from '../types'
+
+/**
+ * Browser-owned Roll pending selection (#6493).
+ *
+ * The exact issue the reader rolled is kept in localStorage, partitioned by
+ * the signed-in user's id, instead of being read back from the server-owned
+ * Bootstrap pending pointer on every render. The record is seeded from the
+ * successful `POST /v2/roll/offer` response, restored after a reload, and
+ * synced to other tabs through the `storage` event plus a BroadcastChannel.
+ *
+ * Lifetime rules (owner-settled in #4350 step 1):
+ * - cleared only by a successful read/rating of that exact issue, a
+ *   successful snooze of its series, an explicit cancel, or Reset;
+ * - a failed request keeps it, and a successful read of an unrelated issue
+ *   keeps it;
+ * - partitioned by user id, so an account switch (or logout, where the id
+ *   becomes unknown) never surfaces another reader's selection.
+ */
+
+export type RollPendingUserId = number | string | null | undefined
+
+/** Partition used only before any signed-in user id is known. */
+const ANONYMOUS_USER_KEY = 'anonymous'
+
+const STORAGE_KEY_PREFIX = 'comicpile:roll-pending-selection:'
+const BROADCAST_CHANNEL_NAME = 'comicpile-roll-pending-selection'
+
+/** Same-tab change event; the `storage` event never fires in the tab that wrote. */
+export const ROLL_PENDING_SELECTION_CHANGED_EVENT = 'comicpile:roll-pending-selection-changed'
+
+export interface RollPendingSelection {
+  userId: string
+  threadId: number
+  issueId: number | null
+  title: string
+  result: number | null
+  issuesRemaining: number
+  queuePosition: number
+  totalIssues: number | null
+  readingProgress: string | null
+  issueNumber: string | null
+  issueNumberAlias: string | null
+  providerIssueNumber: string | null
+  nextIssueId: number | null
+  nextIssueNumber: string | null
+  explanation: string | null
+}
+
+export interface RollPendingSelectionInput {
+  threadId: number
+  issueId?: number | null
+  title: string
+  result?: number | null
+  issuesRemaining?: number
+  queuePosition?: number
+  totalIssues?: number | null
+  readingProgress?: string | null
+  issueNumber?: string | null
+  issueNumberAlias?: string | null
+  providerIssueNumber?: string | null
+  nextIssueId?: number | null
+  nextIssueNumber?: string | null
+  explanation?: string | null
+}
+
+interface RollPendingSelectionController {
+  /** The normalized partition key this controller reads and writes. */
+  userId: string
+  selection: RollPendingSelection | null
+  /** Seed (or replace) the selection from a successful offer response. */
+  seedFromOffer: (response: RollResponse) => RollPendingSelection | null
+  /** Explicit clear: cancel rating or Reset Dice. */
+  clear: () => void
+  /** Clear only when the completed issue is the exact pending issue. */
+  clearForIssue: (issueId: number) => boolean
+  /** Clear only when the snoozed series is the pending series. */
+  clearForThread: (threadId: number) => boolean
+  /** Fresh read from storage (post-await callers must not trust a stale snapshot). */
+  read: () => RollPendingSelection | null
+}
+
+function normalizeUserKey(userId: RollPendingUserId): string {
+  if (typeof userId === 'number' && Number.isSafeInteger(userId) && userId > 0) {
+    return String(userId)
+  }
+  if (typeof userId === 'string' && userId.trim() !== '') return userId.trim()
+  return ANONYMOUS_USER_KEY
+}
+
+export function rollPendingSelectionStorageKey(userId: RollPendingUserId): string {
+  return `${STORAGE_KEY_PREFIX}${normalizeUserKey(userId)}`
+}
+
+function isSafeNonNegativeInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+}
+
+function isSafePositiveInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+}
+
+function nullableSafeInteger(value: unknown): number | null | undefined {
+  if (value === null || value === undefined) return null
+  return isSafeNonNegativeInteger(value) ? value : undefined
+}
+
+function nullableString(value: unknown): string | null | undefined {
+  if (value === null || value === undefined) return null
+  return typeof value === 'string' ? value : undefined
+}
+
+/** In-memory mirror used only when localStorage is unavailable (private mode). */
+const memoryFallback = new Map<string, string>()
+/** Parsed-selection cache so `useSyncExternalStore` snapshots stay referentially stable. */
+const snapshotCache = new Map<string, { raw: string | null; selection: RollPendingSelection | null }>()
+
+function readRaw(key: string): string | null {
+  try {
+    return globalThis.localStorage?.getItem(key) ?? memoryFallback.get(key) ?? null
+  } catch {
+    return memoryFallback.get(key) ?? null
+  }
+}
+
+function writeRaw(key: string, raw: string | null): void {
+  memoryFallback.delete(key)
+  try {
+    if (raw === null) globalThis.localStorage?.removeItem(key)
+    else globalThis.localStorage?.setItem(key, raw)
+  } catch {
+    if (raw !== null) memoryFallback.set(key, raw)
+  }
+}
+
+function parseSelection(raw: string | null, userKey: string): RollPendingSelection | null {
+  if (!raw) return null
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return null
+  }
+  if (typeof parsed !== 'object' || parsed === null) return null
+  const record = parsed as Record<string, unknown>
+  // The partition key and the embedded id must agree; a mismatch is another
+  // reader's record and must never surface for this user.
+  if (record.userId !== undefined && record.userId !== userKey) return null
+  if (!isSafePositiveInteger(record.threadId)) return null
+  const issueId = nullableSafeInteger(record.issueId)
+  const result = nullableSafeInteger(record.result)
+  const totalIssues = nullableSafeInteger(record.totalIssues)
+  const nextIssueId = nullableSafeInteger(record.nextIssueId)
+  if (issueId === undefined || result === undefined || totalIssues === undefined || nextIssueId === undefined) {
+    return null
+  }
+  const title = record.title
+  if (typeof title !== 'string' || title === '') return null
+  const issuesRemaining = record.issuesRemaining
+  const queuePosition = record.queuePosition
+  if (!isSafeNonNegativeInteger(issuesRemaining) || !isSafeNonNegativeInteger(queuePosition)) return null
+  const readingProgress = nullableString(record.readingProgress)
+  const issueNumber = nullableString(record.issueNumber)
+  const issueNumberAlias = nullableString(record.issueNumberAlias)
+  const providerIssueNumber = nullableString(record.providerIssueNumber)
+  const nextIssueNumber = nullableString(record.nextIssueNumber)
+  const explanation = nullableString(record.explanation)
+  if (
+    readingProgress === undefined || issueNumber === undefined || issueNumberAlias === undefined
+    || providerIssueNumber === undefined || nextIssueNumber === undefined || explanation === undefined
+  ) {
+    return null
+  }
+  return {
+    userId: userKey,
+    threadId: record.threadId,
+    issueId,
+    title,
+    result,
+    issuesRemaining,
+    queuePosition,
+    totalIssues,
+    readingProgress,
+    issueNumber,
+    issueNumberAlias,
+    providerIssueNumber,
+    nextIssueId,
+    nextIssueNumber,
+    explanation,
+  }
+}
+
+function readSelectionForKey(key: string): RollPendingSelection | null {
+  const userKey = key.slice(STORAGE_KEY_PREFIX.length)
+  const raw = readRaw(key)
+  const cached = snapshotCache.get(key)
+  if (cached && cached.raw === raw) return cached.selection
+  const selection = parseSelection(raw, userKey)
+  snapshotCache.set(key, { raw, selection })
+  return selection
+}
+
+export function readRollPendingSelection(userId: RollPendingUserId): RollPendingSelection | null {
+  return readSelectionForKey(rollPendingSelectionStorageKey(userId))
+}
+
+let broadcastChannel: BroadcastChannel | null | undefined
+
+function getBroadcastChannel(): BroadcastChannel | null {
+  if (broadcastChannel !== undefined) return broadcastChannel
+  try {
+    broadcastChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(BROADCAST_CHANNEL_NAME) : null
+  } catch {
+    broadcastChannel = null
+  }
+  return broadcastChannel
+}
+
+function notifyChange(userKey: string): void {
+  const key = `${STORAGE_KEY_PREFIX}${userKey}`
+  snapshotCache.delete(key)
+  try {
+    globalThis.dispatchEvent(new CustomEvent(ROLL_PENDING_SELECTION_CHANGED_EVENT, { detail: { userId: userKey } }))
+  } catch {
+    // A non-DOM environment still keeps the storage record authoritative.
+  }
+  try {
+    getBroadcastChannel()?.postMessage({ userId: userKey })
+  } catch {
+    // Cross-tab sync is best-effort; the storage event still delivers in real browsers.
+  }
+}
+
+export function writeRollPendingSelection(
+  userId: RollPendingUserId,
+  input: RollPendingSelectionInput,
+): RollPendingSelection | null {
+  if (!isSafePositiveInteger(input.threadId) || typeof input.title !== 'string' || input.title === '') {
+    return null
+  }
+  const userKey = normalizeUserKey(userId)
+  const selection: RollPendingSelection = {
+    userId: userKey,
+    threadId: input.threadId,
+    issueId: input.issueId ?? null,
+    title: input.title,
+    result: input.result ?? null,
+    issuesRemaining: input.issuesRemaining ?? 0,
+    queuePosition: input.queuePosition ?? 0,
+    totalIssues: input.totalIssues ?? null,
+    readingProgress: input.readingProgress ?? null,
+    issueNumber: input.issueNumber ?? null,
+    issueNumberAlias: input.issueNumberAlias ?? null,
+    providerIssueNumber: input.providerIssueNumber ?? null,
+    nextIssueId: input.nextIssueId ?? null,
+    nextIssueNumber: input.nextIssueNumber ?? null,
+    explanation: input.explanation ?? null,
+  }
+  writeRaw(rollPendingSelectionStorageKey(userKey), JSON.stringify(selection))
+  snapshotCache.delete(rollPendingSelectionStorageKey(userKey))
+  notifyChange(userKey)
+  return selection
+}
+
+/** Seed the selection from a successful `POST /v2/roll/offer` response. */
+export function writeRollPendingSelectionFromOffer(
+  userId: RollPendingUserId,
+  response: RollResponse,
+): RollPendingSelection | null {
+  return writeRollPendingSelection(userId, {
+    threadId: response.thread_id,
+    issueId: response.issue_id ?? null,
+    title: response.title,
+    result: response.result ?? null,
+    issuesRemaining: response.issues_remaining ?? 0,
+    queuePosition: response.queue_position ?? 0,
+    totalIssues: response.total_issues ?? null,
+    readingProgress: response.reading_progress ?? null,
+    issueNumber: response.issue_number ?? null,
+    nextIssueId: response.next_issue_id ?? null,
+    nextIssueNumber: response.next_issue_number ?? null,
+    explanation: response.explanation ?? null,
+  })
+}
+
+export function clearRollPendingSelection(userId: RollPendingUserId): void {
+  const userKey = normalizeUserKey(userId)
+  writeRaw(rollPendingSelectionStorageKey(userKey), null)
+  notifyChange(userKey)
+}
+
+/**
+ * Clear the selection only when `issueId` is the exact pending issue. A
+ * successful read/rating of any other issue (a direct manual read) keeps it.
+ */
+export function clearRollPendingSelectionForIssue(userId: RollPendingUserId, issueId: number): boolean {
+  const current = readRollPendingSelection(userId)
+  if (!current || current.issueId !== issueId) return false
+  clearRollPendingSelection(userId)
+  return true
+}
+
+/** Clear the selection only when `threadId` is the pending series (snooze). */
+export function clearRollPendingSelectionForThread(userId: RollPendingUserId, threadId: number): boolean {
+  const current = readRollPendingSelection(userId)
+  if (!current || current.threadId !== threadId) return false
+  clearRollPendingSelection(userId)
+  return true
+}
+
+function subscribeToRollPendingSelection(userId: RollPendingUserId, onStoreChange: () => void): () => void {
+  const userKey = normalizeUserKey(userId)
+  const key = rollPendingSelectionStorageKey(userKey)
+
+  const handleCustomEvent = (event: Event) => {
+    const detail = (event as CustomEvent<{ userId?: unknown }>).detail
+    if (!detail || detail.userId === userKey) onStoreChange()
+  }
+  const handleStorage = (event: StorageEvent) => {
+    // `key === null` means another tab cleared all of localStorage.
+    if (event.key === null || event.key === key) onStoreChange()
+  }
+  const channel = getBroadcastChannel()
+  const handleBroadcast = (event: MessageEvent<{ userId?: unknown }>) => {
+    if (!event.data || event.data.userId === userKey) onStoreChange()
+  }
+
+  globalThis.addEventListener?.(ROLL_PENDING_SELECTION_CHANGED_EVENT, handleCustomEvent)
+  globalThis.addEventListener?.('storage', handleStorage)
+  channel?.addEventListener?.('message', handleBroadcast)
+  return () => {
+    globalThis.removeEventListener?.(ROLL_PENDING_SELECTION_CHANGED_EVENT, handleCustomEvent)
+    globalThis.removeEventListener?.('storage', handleStorage)
+    channel?.removeEventListener?.('message', handleBroadcast)
+  }
+}
+
+/**
+ * Reactive pending selection for one signed-in user. Re-reads the partition
+ * when the user id changes, so switching accounts never leaks a selection.
+ */
+export function useRollPendingSelection(userId: RollPendingUserId): RollPendingSelection | null {
+  const subscribe = useCallback(
+    (onStoreChange: () => void) => subscribeToRollPendingSelection(userId, onStoreChange),
+    [userId],
+  )
+  const getSnapshot = useCallback(() => readRollPendingSelection(userId), [userId])
+  return useSyncExternalStore(subscribe, getSnapshot, () => null)
+}
+
+/** Page-level controller: the reactive selection plus user-bound mutations. */
+export function useRollPendingSelectionController(userId: RollPendingUserId): RollPendingSelectionController {
+  const userKey = normalizeUserKey(userId)
+  const selection = useRollPendingSelection(userId)
+  const seedFromOffer = useCallback(
+    (response: RollResponse) => writeRollPendingSelectionFromOffer(userId, response),
+    [userId],
+  )
+  const clear = useCallback(() => clearRollPendingSelection(userId), [userId])
+  const clearForIssue = useCallback(
+    (issueId: number) => clearRollPendingSelectionForIssue(userId, issueId),
+    [userId],
+  )
+  const clearForThread = useCallback(
+    (threadId: number) => clearRollPendingSelectionForThread(userId, threadId),
+    [userId],
+  )
+  const read = useCallback(() => readRollPendingSelection(userId), [userId])
+  return { userId: userKey, selection, seedFromOffer, clear, clearForIssue, clearForThread, read }
+}
+
+export type { RollPendingSelectionController }
