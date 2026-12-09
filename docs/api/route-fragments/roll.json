@@ -13,8 +13,7 @@
     "status": "target",
     "owning_issue": 4850,
     "consumers": [
-      "frontend/src/services/api-roll.ts",
-      "frontend/src/services/rollBootstrapApi.ts"
+      "frontend/src/services/api-roll.ts"
     ]
   },
   "operations": [
@@ -45,7 +44,7 @@
       "dest": "/api/native_api.rs",
       "src": "^/api/v2/roll/switch\\-prerequisite$",
       "consumers": [
-        "frontend/src/services/rollBootstrapApi.ts"
+        "frontend/src/services/api-roll.ts"
       ]
     }
   ],

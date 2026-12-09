@@ -2267,9 +2267,7 @@
       "owning_issue": 5708,
       "runtime": "native-rust",
       "status": "target",
-      "consumers": [
-        "frontend/src/services/rollBootstrapApi.ts"
-      ],
+      "consumers": [],
       "method": "POST",
       "path": "/api/v2/readingSessions",
       "sql_budget": {
@@ -2507,7 +2505,7 @@
       "status": "target",
       "owning_issue": 4850,
       "consumers": [
-        "frontend/src/services/rollBootstrapApi.ts"
+        "frontend/src/services/api-roll.ts"
       ],
       "method": "POST",
       "path": "/api/v2/roll/switch-prerequisite",
