@@ -13,7 +13,7 @@ import {
   useUpdateThread,
 } from '../hooks/useThread'
 import QueuePage from '../pages/QueuePage'
-import { clearAllRollPendingSelections, seedRollPendingSelectionFromOffer } from '../state/rollPendingSelection'
+import { seedRollPendingSelectionFromOffer } from '../state/rollPendingSelection'
 
 vi.mock('../hooks/useCompletedThreads', () => ({
   useCompletedThreads: vi.fn(() => ({
@@ -115,10 +115,7 @@ beforeEach(() => {
   // SAFETY: mocked hook returns partial shape; as never satisfies the mock return type
   vi.mocked(useSnooze).mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
   // SAFETY: mock return object satisfies the hook return type; as never bridges the type gap
-  clearAllRollPendingSelections().mockReturnValue({
-    data: { pending_thread_id: 1, snoozed_threads: [] },
-    refetch: vi.fn(),
-  } as never)
+  seedRollPendingSelectionFromOffer(null, { thread_id: 1 })
   // SAFETY: mock return object satisfies the hook return type; as never bridges the type gap
   vi.mocked(useBugReportRestore).mockReturnValue({
     setRestoreAction: vi.fn(),

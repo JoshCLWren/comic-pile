@@ -15,7 +15,7 @@ import {
 } from '../hooks/useThread'
 import QueuePage from '../pages/QueuePage'
 import { rollApi } from '../services/api-roll'
-import { clearAllRollPendingSelections, seedRollPendingSelectionFromOffer } from '../state/rollPendingSelection'
+import { seedRollPendingSelectionFromOffer, clearAllRollPendingSelections } from '../state/rollPendingSelection'
 
 vi.mock('../hooks/useCompletedThreads', () => ({
   useCompletedThreads: vi.fn(() => ({

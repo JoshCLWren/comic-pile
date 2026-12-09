@@ -13,7 +13,7 @@ import {
   useUpdateThread,
 } from '../hooks/useThread'
 import QueuePage from '../pages/QueuePage'
-import { clearAllRollPendingSelections, seedRollPendingSelectionFromOffer } from '../state/rollPendingSelection'
+import { clearAllRollPendingSelections } from '../state/rollPendingSelection'
 
 vi.mock('../hooks/useCompletedThreads', () => ({
   useCompletedThreads: vi.fn(() => ({
@@ -98,7 +98,7 @@ beforeEach(() => {
   // SAFETY: mockReturnValue accepts partial hook returns; cast to any for test flexibility
   vi.mocked(useMoveToPosition).mockReturnValue({ mutate: vi.fn(), isPending: false } as any)
   // SAFETY: mockReturnValue accepts partial hook returns; cast to any for test flexibility
-  clearAllRollPendingSelections().mockReturnValue({ data: { snoozed_threads: [] }, refetch: vi.fn() } as any)
+  clearAllRollPendingSelections()
   // SAFETY: mockReturnValue accepts partial hook returns; cast to any for test flexibility
   vi.mocked(useSnooze).mockReturnValue({ mutate: vi.fn(), isPending: false } as any)
   // SAFETY: useBugReportRestore returns a context shape; cast to any for partial stub

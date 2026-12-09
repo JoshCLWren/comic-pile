@@ -3,39 +3,34 @@ import {
   isAuthenticationMutationFailure,
   recoverProtectedRollMutation,
 } from '../hooks/rollMutationReconciliation'
-import type { ProtectedRollMutationApi } from '../services/apiTypes'
-import type { RollBootstrapResponse } from '../types/rollPool'
+import type { ProtectedRollMutationApi, RollScopedSnapshot } from '../services/apiTypes'
 
 function makeProtectedApi(): ProtectedRollMutationApi {
-  return { rate: vi.fn(), snooze: vi.fn(), bootstrap: vi.fn() }
+  return { rate: vi.fn(), snooze: vi.fn(), scopedSnapshot: vi.fn() }
 }
 
 const protectedRollMutationApi = makeProtectedApi()
 const mockedProtectedApi = vi.mocked(protectedRollMutationApi)
 
-function bootstrapState(pendingThreadId: number | null): RollBootstrapResponse {
+function snapshot(lastRollThreadId: number | null, cards: RollScopedSnapshot['cards'] = []): RollScopedSnapshot {
   return {
-    session_id: 1,
-    user_id: 1,
-    pending_thread_id: pendingThreadId,
-    last_rolled_result: pendingThreadId === null ? null : 1,
-    session_mode: {
-      active_bandwidth: null,
-      predicted_bandwidth: null,
-      bandwidth_confidence: null,
-      bandwidth_source: null,
-      bandwidth_version: null,
-      active_intent: null,
-      predicted_intent: null,
-      intent_confidence: null,
-      intent_source: null,
-      intent_version: null,
-      session_mode_correction_guidance: null,
+    dieState: {
+      die: 6,
+      ladder: [2, 4, 6, 8, 10, 12, 20],
+      default_die: 6,
+      last_roll: lastRollThreadId == null
+        ? null
+        : {
+            thread_id: lastRollThreadId,
+            issue_id: 100,
+            issue_number: '1',
+            result: 3,
+            die: 6,
+            rolled_at: '2026-01-01T00:00:00.000Z',
+          },
     },
-    active_thread: null,
-    roll_pool: [],
-    snoozed_threads: [],
-    snoozed_count: 0,
+    eligible: { die: 6, issue_ids: [], thread_ids: [], pool_reason: 'ready' },
+    cards,
   }
 }
 
@@ -56,10 +51,10 @@ describe('protected Roll mutation recovery', () => {
   })
 
   it('waits through recoverable auth failures then retries the same pending mutation once', async () => {
-    mockedProtectedApi.bootstrap
+    mockedProtectedApi.scopedSnapshot
       .mockRejectedValueOnce(authFailure)
       .mockRejectedValueOnce(authFailure)
-      .mockResolvedValueOnce(bootstrapState(7))
+      .mockResolvedValueOnce(snapshot(7))
     const retry = vi.fn().mockResolvedValue(undefined)
     const wait = vi.fn().mockResolvedValue(undefined)
 
@@ -68,13 +63,13 @@ describe('protected Roll mutation recovery', () => {
       value: undefined,
     })
 
-    expect(mockedProtectedApi.bootstrap).toHaveBeenCalledTimes(3)
+    expect(mockedProtectedApi.scopedSnapshot).toHaveBeenCalledTimes(3)
     expect(wait).toHaveBeenCalledTimes(2)
     expect(retry).toHaveBeenCalledTimes(1)
   })
 
   it('refuses to replay after authoritative pending state advances', async () => {
-    mockedProtectedApi.bootstrap.mockResolvedValueOnce(bootstrapState(9))
+    mockedProtectedApi.scopedSnapshot.mockResolvedValueOnce(snapshot(9))
     const retry = vi.fn()
 
     await expect(recoverProtectedRollMutation(7, retry, vi.fn(), protectedRollMutationApi)).resolves.toEqual({
@@ -84,9 +79,23 @@ describe('protected Roll mutation recovery', () => {
     expect(retry).not.toHaveBeenCalled()
   })
 
+  it('refuses to replay a rating whose card already reads as read', async () => {
+    mockedProtectedApi.scopedSnapshot.mockResolvedValueOnce(snapshot(7, [
+      // SAFETY: only the fields the recovery proof reads are exercised here.
+      { issue_id: 100, status: 'read', rating: 4 } as RollScopedSnapshot['cards'][number],
+    ]))
+    const retry = vi.fn()
+
+    await expect(recoverProtectedRollMutation(7, retry, vi.fn(), protectedRollMutationApi, 100)).resolves.toEqual({
+      status: 'stale',
+    })
+
+    expect(retry).not.toHaveBeenCalled()
+  })
+
   it('surfaces a definitive recovery failure without replaying', async () => {
     const revoked = { response: { status: 403, data: { detail: 'Revoked token' } } }
-    mockedProtectedApi.bootstrap.mockRejectedValueOnce(revoked)
+    mockedProtectedApi.scopedSnapshot.mockRejectedValueOnce(revoked)
     const retry = vi.fn()
 
     await expect(recoverProtectedRollMutation(7, retry, vi.fn(), protectedRollMutationApi)).rejects.toBe(revoked)

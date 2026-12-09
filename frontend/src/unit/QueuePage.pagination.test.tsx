@@ -5,7 +5,7 @@ import QueuePage from '../pages/QueuePage'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { useCreateThread, useReactivateThread, useUpdateThread } from '../hooks/useThread'
 import { useMoveToPosition, useQueueThreads, useShuffleQueue } from '../hooks/useQueue'
-import { clearAllRollPendingSelections, seedRollPendingSelectionFromOffer } from '../state/rollPendingSelection'
+import { clearAllRollPendingSelections } from '../state/rollPendingSelection'
 
 vi.mock('../hooks/useCompletedThreads', () => ({
   useCompletedThreads: vi.fn(() => ({

@@ -28,7 +28,7 @@ import { rollApi } from '../services/api-roll'
 import type { ThreadListItem } from '../types'
 import { SNOOZE_REQUIRES_PENDING_SERIES_REASON } from '../components/snoozeAvailability'
 import { useBugReportRestore } from '../contexts/useBugReportRestore'
-import { clearAllRollPendingSelections, seedRollPendingSelectionFromOffer } from '../state/rollPendingSelection'
+import { seedRollPendingSelectionFromOffer, clearAllRollPendingSelections } from '../state/rollPendingSelection'
 import { writeRollSnoozes } from '../services/api-roll'
 
 vi.mock('../hooks/useCompletedThreads', () => ({
@@ -383,6 +383,7 @@ describe('Visible action Snooze/Unsnooze', () => {
     const mockRefetchSession = vi.fn()
     const mockRefetch = vi.fn()
     seedRollPendingSelectionFromOffer(null, { thread_id: 1 })
+    writeRollSnoozes([])
     mockedUseQueueThreads.mockReturnValue({
       data: [
         { id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 5, total_issues: null, is_blocked: false, blocking_reasons: [] },

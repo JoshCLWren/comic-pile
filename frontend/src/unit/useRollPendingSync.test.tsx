@@ -1,83 +1,70 @@
-import { vi } from 'vitest'
-import { renderHook } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, renderHook } from '@testing-library/react'
 import { useRollPendingSync } from '../pages/QueuePage/useRollPendingSync'
-import type { RollBootstrapResponse } from '../types/rollPool'
+import { writeRollSnoozes } from '../services/api-roll'
+import {
+  clearAllRollPendingSelections,
+  seedRollPendingSelectionFromOffer,
+} from '../state/rollPendingSelection'
 
-function bootstrap(overrides: Partial<RollBootstrapResponse> = {}): RollBootstrapResponse {
-  return {
-    session_id: 1,
-    user_id: 1,
-    pending_thread_id: 99,
-    last_rolled_result: 3,
-    // SAFETY: the mode payload is not read by the pending sync
-    session_mode: 'manual' as never,
-    active_thread: null,
-    roll_pool: [],
-    snoozed_threads: [],
-    snoozed_count: 0,
-    ...overrides,
-  }
-}
+beforeEach(() => {
+  clearAllRollPendingSelections()
+  writeRollSnoozes([])
+})
 
 describe('useRollPendingSync', () => {
-  it('has no Roll state until the bootstrap resolves', () => {
-    const { result: absent } = renderHook(() =>
-      useRollPendingSync({ rollBootstrap: null, refetchQueue: vi.fn() }),
-    )
-    const { result: undef } = renderHook(() =>
-      useRollPendingSync({ rollBootstrap: undefined, refetchQueue: vi.fn() }),
+  it('has no pending roll and no snoozes until the reader rolls (browser-owned state)', () => {
+    const { result } = renderHook(() =>
+      useRollPendingSync({ refetchQueue: vi.fn() }),
     )
 
-    expect(absent.current.rollState).toBeUndefined()
-    expect(undef.current.rollState).toBeUndefined()
+    expect(result.current.rollState.pending_thread_id).toBeNull()
+    expect(result.current.rollState.snoozed_thread_ids).toEqual([])
   })
 
-  it('derives the pending thread and snoozed series from the Roll bootstrap', () => {
+  it('derives the pending thread from the browser-owned selection', () => {
+    seedRollPendingSelectionFromOffer(null, { thread_id: 99, title: 'Saga' })
+    writeRollSnoozes([5])
+
     const { result } = renderHook(() =>
-      useRollPendingSync({
-        rollBootstrap: bootstrap({
-          pending_thread_id: 99,
-          snoozed_threads: [{ id: 5, title: 'Saga' }],
-        }),
-        refetchQueue: vi.fn(),
-      }),
+      useRollPendingSync({ refetchQueue: vi.fn() }),
     )
 
-    expect(result.current.rollState?.pending_thread_id).toBe(99)
-    expect(result.current.rollState?.snoozed_thread_ids).toEqual([5])
+    expect(result.current.rollState.pending_thread_id).toBe(99)
+    expect(result.current.rollState.snoozed_thread_ids).toEqual([5])
   })
 
-  it('uses the complete snoozed id list rather than the 20-row display summary', () => {
-    const displayed = Array.from({ length: 20 }, (_, index) => ({
-      id: index + 1,
-      title: `Series ${index + 1}`,
-    }))
-    const allIds = Array.from({ length: 25 }, (_, index) => index + 1)
+  it('sees a selection seeded after mount (same-tab Roll -> Queue handoff)', () => {
     const { result } = renderHook(() =>
-      useRollPendingSync({
-        rollBootstrap: bootstrap({ snoozed_threads: displayed, snoozed_thread_ids: allIds, snoozed_count: 25 }),
-        refetchQueue: vi.fn(),
-      }),
+      useRollPendingSync({ refetchQueue: vi.fn() }),
     )
+    expect(result.current.rollState.pending_thread_id).toBeNull()
 
-    expect(result.current.rollState?.snoozed_thread_ids).toEqual(allIds)
+    act(() => {
+      seedRollPendingSelectionFromOffer(null, { thread_id: 99, title: 'Saga' })
+    })
+
+    expect(result.current.rollState.pending_thread_id).toBe(99)
   })
 
-  it('treats a null pending_thread_id as authoritative (post-dismiss scenario)', () => {
+  it('treats a cleared selection as authoritative (post-cancel scenario)', () => {
+    seedRollPendingSelectionFromOffer(null, { thread_id: 99, title: 'Saga' })
     const { result } = renderHook(() =>
-      useRollPendingSync({
-        rollBootstrap: bootstrap({ pending_thread_id: null }),
-        refetchQueue: vi.fn(),
-      }),
+      useRollPendingSync({ refetchQueue: vi.fn() }),
     )
+    expect(result.current.rollState.pending_thread_id).toBe(99)
 
-    expect(result.current.rollState?.pending_thread_id).toBeNull()
+    act(() => {
+      clearAllRollPendingSelections()
+    })
+
+    expect(result.current.rollState.pending_thread_id).toBeNull()
   })
 
   it('refetches the queue on update without any session call', async () => {
     const refetchQueue = vi.fn().mockResolvedValue(undefined)
     const { result } = renderHook(() =>
-      useRollPendingSync({ rollBootstrap: bootstrap(), refetchQueue }),
+      useRollPendingSync({ refetchQueue }),
     )
 
     await result.current.onUpdated()

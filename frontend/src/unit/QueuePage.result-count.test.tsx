@@ -13,7 +13,7 @@ import {
   useUpdateThread,
 } from '../hooks/useThread'
 import QueuePage from '../pages/QueuePage'
-import { clearAllRollPendingSelections, seedRollPendingSelectionFromOffer } from '../state/rollPendingSelection'
+import { seedRollPendingSelectionFromOffer } from '../state/rollPendingSelection'
 
 vi.mock('../hooks/useCompletedThreads', () => ({
   useCompletedThreads: vi.fn(() => ({
@@ -140,10 +140,7 @@ beforeEach(() => {
   // SAFETY: QueuePage needs only mutate/isPending from this snooze mock.
   vi.mocked(useSnooze).mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
   // SAFETY: QueuePage reads only pending/snoozed data and refetch here.
-  clearAllRollPendingSelections().mockReturnValue({
-    data: { pending_thread_id: 1, snoozed_threads: [] },
-    refetch: vi.fn(),
-  } as never)
+  seedRollPendingSelectionFromOffer(null, { thread_id: 1 })
   // SAFETY: QueuePage's restore flow uses only these three mocked methods.
   vi.mocked(useBugReportRestore).mockReturnValue({
     setRestoreAction: vi.fn(),

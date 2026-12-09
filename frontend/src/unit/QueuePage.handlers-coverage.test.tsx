@@ -10,7 +10,8 @@ import { useSnooze } from '../hooks/useSnooze'
 import { dependenciesApi } from '../services/api-dependencies'
 import { issuesApi } from '../services/api-issues'
 import { rollApi } from '../services/api-roll'
-import { clearAllRollPendingSelections, seedRollPendingSelectionFromOffer } from '../state/rollPendingSelection'
+import { clearAllRollPendingSelections } from '../state/rollPendingSelection'
+import { writeRollSnoozes } from '../services/api-roll'
 
 const toastMocks = vi.hoisted(() => ({ showToast: vi.fn(), removeToast: vi.fn() }))
 vi.mock('../hooks/useCompletedThreads', () => ({
@@ -76,7 +77,7 @@ beforeEach(() => {
    })
   // SAFETY: as never is used for type narrowing in mock data
   // SAFETY: mocked hook returns partial shape; as never satisfies the mock return type
-  clearAllRollPendingSelections().mockReturnValue({ data: { snoozed_threads: [] }, refetch: mocks.refetchSession } as never)
+  clearAllRollPendingSelections()
   // SAFETY: mocked hook returns partial shape; as never satisfies the mock return type
   vi.mocked(useCreateThread).mockReturnValue({ mutate: mocks.mutate, isPending: false } as never)
   // SAFETY: mocked hook returns partial shape; as never satisfies the mock return type
@@ -496,7 +497,7 @@ describe('QueuePage callback coverage', () => {
     const user = userEvent.setup()
   // SAFETY: as never is used for type narrowing in mock data
   // SAFETY: mocked hook returns partial shape; as never satisfies the mock return type
-    clearAllRollPendingSelections().mockReturnValue({ data: { snoozed_threads: [{ id: 1 }] }, refetch: mocks.refetchSession } as never)
+    clearAllRollPendingSelections(); writeRollSnoozes([1])
   // SAFETY: mocked hook returns partial shape; as never satisfies the mock return type
     vi.mocked(useQueueThreads).mockReturnValue({ data: [{ ...thread, is_blocked: true }] as never, isPending: false, refetch: mocks.refetch } as never)
     vi.mocked(dependenciesApi.listBlockedThreadIds).mockResolvedValue([1])
@@ -519,7 +520,7 @@ describe('QueuePage callback coverage', () => {
     const user = userEvent.setup()
   // SAFETY: as never is used for type narrowing in mock data
   // SAFETY: mocked hook returns partial shape; as never satisfies the mock return type
-    clearAllRollPendingSelections().mockReturnValue({ data: { snoozed_threads: [{ id: 1 }] }, refetch: mocks.refetchSession } as never)
+    clearAllRollPendingSelections(); writeRollSnoozes([1])
   // SAFETY: mocked hook returns partial shape; as never satisfies the mock return type
     vi.mocked(useQueueThreads).mockReturnValue({ data: [{ ...thread, is_blocked: true }] as never, isPending: false, refetch: mocks.refetch } as never)
     vi.mocked(dependenciesApi.listBlockedThreadIds).mockResolvedValue([1])

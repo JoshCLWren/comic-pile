@@ -7,7 +7,7 @@ import { ToastProvider } from '../contexts/ToastProvider'
 import QueueBulkMapSeriesDialog from '../components/QueueBulkMapSeriesDialog'
 import { useCreateThread, useUpdateThread, useReactivateThread } from '../hooks/useThread'
 import { useQueueThreads, useMoveToPosition, useShuffleQueue } from '../hooks/useQueue'
-import { clearAllRollPendingSelections, seedRollPendingSelectionFromOffer } from '../state/rollPendingSelection'
+import { clearAllRollPendingSelections } from '../state/rollPendingSelection'
 
 vi.mock('../hooks/useCompletedThreads', () => ({
   useCompletedThreads: vi.fn(() => ({
