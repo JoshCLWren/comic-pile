@@ -6,10 +6,8 @@ import { threadsApi } from '../services/api-threads'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
 import { writeRollSnoozes } from '../services/api-roll'
-import {
-  clearAllRollPendingSelections,
-  seedRollPendingSelectionFromOffer,
-} from '../state/rollPendingSelection'
+import { clearAllRollPendingSelections } from '../state/rollPendingSelection'
+import { enterPendingRollRating } from './rollFixtureMocks'
 import type {
   ParentDieStateOverride,
   ParentEligibleOverride,
@@ -176,32 +174,6 @@ vi.mock('../pages/RollPage/components/RatingView', () => ({ RatingView: (props: 
   </div>
 } }))
 
-/**
- * A rating workspace is reachable from a real pending random Roll offer,
- * not from an intentional manual Read Now action (#5525).
- */
-function enterPendingRollRating() {
-  bootstrapData.pending_thread_id = 1
-  bootstrapData.active_thread ??= {
-    id: 1, title: 'Saga', issues_remaining: 2,
-    queue_position: 1, total_issues: 10, issue_id: 11,
-    issue_number: '2', next_issue_id: 12, next_issue_number: '3',
-    result: 3,
-  }
-  // The browser-owned selection is seeded by the successful offer; mirror
-  // that here so the dice tap re-opens the pending rating (#6493). Fields
-  // come from the active-thread fixture this test configured.
-  const at: any = bootstrapData.active_thread ?? {}
-  seedRollPendingSelectionFromOffer(null, {
-    thread_id: 1, title: at.title ?? 'Saga', issue_id: at.issue_id ?? 11,
-    issue_number: at.issue_number ?? '2', next_issue_id: at.next_issue_id ?? 12,
-    next_issue_number: at.next_issue_number ?? '3', result: at.result ?? bootstrapData.last_rolled_result ?? 3,
-    issues_remaining: at.issues_remaining ?? 2, queue_position: at.queue_position ?? 1,
-    total_issues: 'total_issues' in at ? at.total_issues : 10, reading_progress: at.reading_progress ?? null,
-  })
-  fireEvent.click(screen.getByRole('button', { name: 'Roll the dice' }))
-}
-
 vi.mock('../components/DirectReadIssuePanel', () => ({
   DirectReadIssuePanel: ({ threadTitle, onMigrate, onCancel }: { threadTitle: string; onMigrate?: () => void; onCancel?: () => void }) =>
     <div data-testid="direct-read-issue-panel">
@@ -264,7 +236,7 @@ describe('RollPage parent handlers', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Read in the reader' }))
     expect(screen.getByTestId('manual-rating-workspace')).toContainElement(screen.getByTestId('direct-read-issue-panel'))
     fireEvent.click(screen.getByRole('button', { name: 'Cancel reading' }))
-    enterPendingRollRating()
+    enterPendingRollRating(bootstrapData)
     await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: 'update rating' }))
     fireEvent.click(screen.getByRole('button', { name: 'refresh rating' }))
@@ -359,7 +331,7 @@ describe('RollPage parent handlers', () => {
   it('refreshes an active rating thread with complete and partial metadata', async () => {
     const user = userEvent.setup()
     render(<RollPage />)
-    enterPendingRollRating()
+    enterPendingRollRating(bootstrapData)
     await waitFor(() => expect(screen.getByRole('button', { name: 'refresh rating' })).toBeInTheDocument())
     spies.refetch.mockResolvedValue({ active_thread: {
       id: 1, issues_remaining: null, queue_position: null, total_issues: null,
@@ -430,7 +402,7 @@ describe('RollPage parent handlers', () => {
     await user.click(screen.getByRole('button', { name: 'Open issue card' }))
     expect(screen.getByTestId('roll-candidate-actions-modal')).toHaveTextContent('Saga')
     await user.click(screen.getByRole('button', { name: 'close modal' }))
-    enterPendingRollRating()
+    enterPendingRollRating(bootstrapData)
     await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'cancel rating' }))
   })
@@ -462,7 +434,7 @@ describe('RollPage parent handlers', () => {
   it('leaves for the queue from the header chrome without dropping the pending read', async () => {
     const user = userEvent.setup()
     render(<RollPage />)
-    enterPendingRollRating()
+    enterPendingRollRating(bootstrapData)
     await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
 
     await user.click(screen.getByTestId('roll-back-to-queue'))
@@ -486,7 +458,7 @@ describe('RollPage parent handlers', () => {
   it('resumes the same pending read when the reader returns to Roll from the queue', async () => {
     const user = userEvent.setup()
     const { unmount } = render(<RollPage />)
-    enterPendingRollRating()
+    enterPendingRollRating(bootstrapData)
     await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
 
     await user.click(screen.getByTestId('roll-back-to-queue'))
@@ -519,7 +491,7 @@ describe('RollPage parent handlers', () => {
     // The die view keeps its ordinary panel chrome.
     expect(screen.getByTestId('roll-workspace').className).toContain('surface-panel')
 
-    enterPendingRollRating()
+    enterPendingRollRating(bootstrapData)
     await waitFor(() => expect(screen.getByTestId('roll-header-workspace')).toBeInTheDocument())
 
     // Rating mode is page-level composition: a generic rounded/glass parent
@@ -561,7 +533,7 @@ describe('RollPage parent handlers', () => {
     if (!snooze) throw new Error('Snooze action not found')
     await user.click(snooze)
 
-    enterPendingRollRating()
+    enterPendingRollRating(bootstrapData)
     await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'save rating' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
@@ -573,7 +545,7 @@ describe('RollPage parent handlers', () => {
     const user = userEvent.setup()
     const error = new Error('failed')
     render(<RollPage />)
-    enterPendingRollRating()
+    enterPendingRollRating(bootstrapData)
     await waitFor(() => expect(screen.getByRole('button', { name: 'cancel rating' })).toBeInTheDocument())
     spies.refetch.mockRejectedValueOnce(error)
     await user.click(screen.getByRole('button', { name: 'refresh rating' }))
@@ -676,7 +648,7 @@ describe('RollPage parent handlers', () => {
     const user = userEvent.setup()
     render(<RollPage />)
 
-    enterPendingRollRating()
+    enterPendingRollRating(bootstrapData)
     await waitFor(() => expect(screen.getByRole('button', { name: 'update low rating' })).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'update low rating' }))
     // A successful server snooze retires the pending offer in the refreshed
@@ -690,7 +662,7 @@ describe('RollPage parent handlers', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument())
 
     spies.snooze.mockRejectedValueOnce(new Error('snooze failed'))
-    enterPendingRollRating()
+    enterPendingRollRating(bootstrapData)
     await waitFor(() => expect(screen.getByRole('button', { name: 'snooze rating' })).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'snooze rating' }))
     await waitFor(() => expect(screen.getByText('snooze failed')).toBeInTheDocument())
@@ -709,7 +681,7 @@ describe('RollPage parent handlers', () => {
       .find((button) => button.textContent?.includes('Unsnooze') && !button.textContent?.includes('toggle'))
     if (!action) throw new Error('Selected-thread unsnooze action not found')
     await user.click(action)
-    enterPendingRollRating()
+    enterPendingRollRating(bootstrapData)
     await waitFor(() => expect(screen.getByRole('button', { name: 'update low rating' })).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'update low rating' }))
     await user.click(screen.getByRole('button', { name: 'update rating' }))
@@ -726,7 +698,7 @@ describe('RollPage parent handlers', () => {
     clearAllRollPendingSelections()
     render(<RollPage />)
     await user.click(screen.getAllByRole('button', { name: 'd20' })[0]!)
-    enterPendingRollRating()
+    enterPendingRollRating(bootstrapData)
     await waitFor(() => expect(screen.getByRole('button', { name: 'update low rating' })).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'update low rating' }))
   })
@@ -831,7 +803,7 @@ describe('RollPage parent handlers', () => {
   it('keeps a completed rating when the authoritative snapshot is unavailable', async () => {
     const user = userEvent.setup()
     render(<RollPage />)
-    enterPendingRollRating()
+    enterPendingRollRating(bootstrapData)
     await waitFor(() => expect(screen.getByRole('button', { name: 'finish rating' })).toBeInTheDocument())
     spies.rate.mockResolvedValueOnce({ rate: { thread_id: 1, title: 'Saga', issues_remaining: 2, queue_position: 1, total_issues: 10, result: 3 }, bootstrap: null })
     await user.click(screen.getByRole('button', { name: 'finish rating' }))
@@ -851,7 +823,7 @@ describe('RollPage parent handlers', () => {
       result: 3,
     }
     render(<RollPage />)
-    enterPendingRollRating()
+    enterPendingRollRating(bootstrapData)
     await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'save rating' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'complete simple' })).toBeInTheDocument())
@@ -866,7 +838,7 @@ describe('RollPage parent handlers', () => {
   it('never refetches bootstrap for a successful rating', async () => {
     const user = userEvent.setup()
     render(<RollPage />)
-    enterPendingRollRating()
+    enterPendingRollRating(bootstrapData)
     await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
     spies.refetch.mockClear()
     await user.click(screen.getByRole('button', { name: 'save rating' }))
@@ -892,7 +864,7 @@ describe('RollPage parent handlers', () => {
 
   it('issues no optional detail fetches on rating entry while rating stays usable (#2764)', async () => {
     render(<RollPage />)
-    enterPendingRollRating()
+    enterPendingRollRating(bootstrapData)
     await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
     // This page mock stands in for the rating view, so the collapsed optional
     // cards themselves are asserted at the RatingView level. The page-level
@@ -1019,7 +991,7 @@ describe('RollPage parent handlers', () => {
     bootstrapData.active_thread = { id: 1, title: 'Session fallback', issues_remaining: 2, queue_position: 1, total_issues: 5, issue_id: 11, issue_number: '2' }
     bootstrapData.roll_pool = [{ id: 1, title: 'Session fallback' }]
     render(<RollPage />)
-    enterPendingRollRating()
+    enterPendingRollRating(bootstrapData)
     await waitFor(() => expect(screen.getByTestId('rating-thread-metadata')).toHaveTextContent('Session fallback:2'))
   })
 
@@ -1028,7 +1000,7 @@ describe('RollPage parent handlers', () => {
     spies.rate.mockRejectedValueOnce(new Error('rating save failed'))
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     render(<RollPage />)
-    enterPendingRollRating()
+    enterPendingRollRating(bootstrapData)
     await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'save rating' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
@@ -1050,7 +1022,7 @@ describe('RollPage parent handlers', () => {
     const user = userEvent.setup()
     spies.refetch.mockResolvedValue({ active_thread: { id: 1, issues_remaining: 1, total_issues: 5, queue_position: 2, issue_id: 8, issue_number: '2', next_issue_id: 9, next_issue_number: '3', reading_progress: 0.4, last_rolled_result: 4 } })
     render(<RollPage />)
-    enterPendingRollRating()
+    enterPendingRollRating(bootstrapData)
     await waitFor(() => expect(screen.getByRole('button', { name: 'refresh rating' })).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'refresh rating' }))
   })
@@ -1058,7 +1030,7 @@ describe('RollPage parent handlers', () => {
   it('preserves complete issue metadata through the rating transition', async () => {
     const user = userEvent.setup()
     render(<RollPage />)
-    enterPendingRollRating()
+    enterPendingRollRating(bootstrapData)
     await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'refresh rating' }))
   })
@@ -1068,7 +1040,7 @@ describe('RollPage parent handlers', () => {
     Object.defineProperty(navigator, 'vibrate', { configurable: true, value: vibrate })
     const user = userEvent.setup()
     render(<RollPage />)
-    enterPendingRollRating()
+    enterPendingRollRating(bootstrapData)
     await waitFor(() => expect(screen.getByRole('button', { name: 'update rating' })).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'threshold rating' }))
     await user.click(screen.getByRole('button', { name: 'save rating' }))
@@ -1080,7 +1052,7 @@ describe('RollPage parent handlers', () => {
     const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
     const user = userEvent.setup()
     render(<RollPage />)
-    enterPendingRollRating()
+    enterPendingRollRating(bootstrapData)
     await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'save rating' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument())
@@ -1092,7 +1064,7 @@ describe('RollPage parent handlers', () => {
     const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
     const user = userEvent.setup()
     render(<RollPage />)
-    enterPendingRollRating()
+    enterPendingRollRating(bootstrapData)
     await waitFor(() => expect(screen.getByRole('button', { name: 'snooze rating' })).toBeInTheDocument())
     // The native snooze completes the pending offer and publishes an idle
     // bootstrap. Without this response transition the pending-session hook
@@ -1112,7 +1084,7 @@ describe('RollPage parent handlers', () => {
     const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
     const user = userEvent.setup()
     render(<RollPage />)
-    enterPendingRollRating()
+    enterPendingRollRating(bootstrapData)
     await waitFor(() => expect(screen.getByRole('button', { name: 'cancel rating' })).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'cancel rating' }))
     expect(spies.dismissPending).not.toHaveBeenCalled()
@@ -1147,7 +1119,7 @@ describe('RollPage parent handlers', () => {
     sessionData.last_rolled_result = null
     render(<RollPage />)
     expect(screen.getAllByRole('button', { name: 'd6' })[0]).toBeInTheDocument()
-    enterPendingRollRating()
+    enterPendingRollRating(bootstrapData)
     await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
 
     cleanup()
@@ -1209,7 +1181,7 @@ describe('RollPage parent handlers', () => {
 
   it('issues no optional detail fetches on rating entry while rating stays usable (#2764)', async () => {
     render(<RollPage />)
-    enterPendingRollRating()
+    enterPendingRollRating(bootstrapData)
     await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
     // This page mock stands in for the rating view, so the collapsed optional
     // cards themselves are asserted at the RatingView level. The page-level

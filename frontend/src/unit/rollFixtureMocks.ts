@@ -7,6 +7,7 @@
  * the browser-owned pending selection from that fixture so each suite does
  * not carry its own copy of the translation.
  */
+import { fireEvent, screen } from '@testing-library/react'
 import { readRollSnoozes, writeRollSnoozes } from '../services/api-roll'
 import { isString } from '../utils/runtimeChecks'
 import {
@@ -268,4 +269,29 @@ export function createParentRollResourceMocks(deps: ParentRollResourceDeps) {
       }
     },
   }
+}
+
+/**
+ * A rating workspace is reachable from a real pending random Roll offer, not
+ * from an intentional manual Read Now action (#5525). Seeds the fixture and the
+ * browser-owned selection the successful offer would write (#6493), then taps
+ * the dice so the suite can drive the pending rating surface.
+ */
+export function enterPendingRollRating(fixture: RollFixture): void {
+  fixture.pending_thread_id = 1
+  fixture.active_thread ??= {
+    id: 1, title: 'Saga', issues_remaining: 2,
+    queue_position: 1, total_issues: 10, issue_id: 11,
+    issue_number: '2', next_issue_id: 12, next_issue_number: '3',
+    result: 3,
+  }
+  const at = fixture.active_thread ?? {}
+  seedRollPendingSelectionFromOffer(null, {
+    thread_id: 1, title: at.title ?? 'Saga', issue_id: at.issue_id ?? 11,
+    issue_number: at.issue_number ?? '2', next_issue_id: at.next_issue_id ?? 12,
+    next_issue_number: at.next_issue_number ?? '3', result: at.result ?? fixture.last_rolled_result ?? 3,
+    issues_remaining: at.issues_remaining ?? 2, queue_position: at.queue_position ?? 1,
+    total_issues: at.total_issues ?? 10, reading_progress: isString(at.reading_progress) ? at.reading_progress : null,
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Roll the dice' }))
 }
