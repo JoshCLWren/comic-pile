@@ -122,7 +122,7 @@ export default function AddToComicPileDialog({
               <Link
                 to={threadIssueRoutePath(conflictTarget.threadId, conflictTarget.issueId)}
                 onClick={onClose}
-                className="inline-flex min-h-9 items-center font-bold text-[var(--theme-comic-accent)] underline hover:text-[var(--theme-text-primary)]"
+                className="inline-flex min-h-11 items-center font-bold text-[var(--theme-comic-accent)] underline hover:text-[var(--theme-text-primary)]"
               >
                 Open {conflictTarget.threadTitle}
               </Link>
