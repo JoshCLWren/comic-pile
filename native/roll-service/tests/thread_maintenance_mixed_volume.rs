@@ -1,0 +1,244 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+//! Queue maintenance projection regressions for mixed-volume thread membership
+//! (#6346 / #6345).
+//!
+//! Identity existence comes from persisted confirmed mappings, while the cover
+//! comes from the canonical ComicVine metadata projection. A thread may hold
+//! issues from several provider volumes, and a confirmed non-ComicVine identity
+//! is still mapped. Hard-fails without `RUST_ROLL_TEST_DATABASE_URL`.
+
+mod series_mapping_support;
+
+use axum::{
+    body::{to_bytes, Body},
+    http::{header, Request, StatusCode},
+};
+use comicpile_roll_service::router;
+use serde_json::{json, Value};
+use series_mapping_support as support;
+use tower::ServiceExt;
+
+async fn get_json(ctx: &support::Ctx, uri: &str) -> (StatusCode, Value) {
+    let response = router(ctx.state.clone())
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri(uri)
+                .header(header::AUTHORIZATION, format!("Bearer {}", ctx.token))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 256 * 1024).await.unwrap();
+    (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+}
+
+fn titles(body: &Value) -> Vec<String> {
+    body["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|thread| thread["title"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+fn row<'a>(body: &'a Value, title: &str) -> &'a Value {
+    body["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|thread| thread["title"] == title)
+        .unwrap_or_else(|| panic!("missing thread {title}: {body:?}"))
+}
+
+async fn confirm_identity(
+    ctx: &support::Ctx,
+    issue_id: i32,
+    provider: &str,
+    external_id: &str,
+    cover_url: Option<&str>,
+) {
+    let metadata = match cover_url {
+        Some(url) => json!({"image": {"original_url": url}}),
+        None => json!({"issue_number": "1", "image": {"original_url": ""}}),
+    };
+    let connection = ctx.state.pool.get().await.unwrap();
+    let identity: i32 = connection
+        .query_one(
+            "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json,
+                                              created_at, updated_at)
+             VALUES ($1, 'issue', $2, $3, NOW(), NOW()) RETURNING id",
+            &[&provider, &external_id, &metadata],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    connection
+        .execute(
+            "INSERT INTO issue_external_identity_mappings
+                (issue_id, external_identity_id, status, created_at, updated_at, evidence_json)
+             VALUES ($1, $2, 'confirmed', NOW(), NOW(), '{}'::json)",
+            &[&issue_id, &identity],
+        )
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn mixed_volume_thread_with_all_covers_has_zero_missing_cover_count() {
+    let ctx = support::setup_mapping(
+        "mixedvol",
+        "Mixed Volume Covers",
+        &["1", "2", "3", "4", "5"],
+    )
+    .await;
+    for (index, issue_id) in ctx.issue_ids.iter().enumerate() {
+        confirm_identity(
+            &ctx,
+            *issue_id,
+            "comicvine",
+            &format!("mixed-volume-{}", index + 1),
+            Some(&format!("https://cv.example/mixed-volume-{}.jpg", index + 1)),
+        )
+        .await;
+    }
+    // Frontier, progress and rating must survive the browse read unchanged.
+    {
+        let connection = ctx.state.pool.get().await.unwrap();
+        connection
+            .execute(
+                "UPDATE threads
+                 SET next_unread_issue_id = $2, reading_progress = 'in_progress',
+                     last_rating = 4.5
+                 WHERE id = $1",
+                &[&ctx.thread_id, &ctx.issue_ids[2]],
+            )
+            .await
+            .unwrap();
+    }
+    let before = ctx
+        .state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one(
+            "SELECT title, queue_position, reading_progress, last_rating
+             FROM threads WHERE id = $1",
+            &[&ctx.thread_id],
+        )
+        .await
+        .unwrap();
+    let before_issues = ctx
+        .state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query(
+            "SELECT id, status, position FROM issues WHERE thread_id = $1 ORDER BY position",
+            &[&ctx.thread_id],
+        )
+        .await
+        .unwrap();
+
+    let (status, missing) = get_json(&ctx, "/api/v2/threads?browse=missing_cover").await;
+    assert_eq!(status, StatusCode::OK, "{missing}");
+    assert!(!titles(&missing)
+        .iter()
+        .any(|title| title == "Mixed Volume Covers"));
+
+    let (status, all) = get_json(&ctx, "/api/v2/threads").await;
+    assert_eq!(status, StatusCode::OK, "{all}");
+    let mixed = row(&all, "Mixed Volume Covers");
+    assert_eq!(
+        mixed["maintenance"]["missing_cover_issue_count"].as_i64(),
+        Some(0)
+    );
+    assert_eq!(
+        mixed["maintenance"]["mapped_missing_cover_count"].as_i64(),
+        Some(0)
+    );
+    assert_eq!(
+        mixed["maintenance"]["unmapped_issue_count"].as_i64(),
+        Some(0)
+    );
+    // Each issue keeps its own provider volume cover; the series cover is the
+    // next-unread issue's, not a single thread-level volume.
+    assert_eq!(
+        mixed["series_cover_image_url"].as_str(),
+        Some("https://cv.example/mixed-volume-3.jpg")
+    );
+
+    let after = ctx
+        .state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one(
+            "SELECT title, queue_position, reading_progress, last_rating
+             FROM threads WHERE id = $1",
+            &[&ctx.thread_id],
+        )
+        .await
+        .unwrap();
+    assert_eq!(after.get::<_, String>(0), before.get::<_, String>(0));
+    assert_eq!(after.get::<_, i32>(1), before.get::<_, i32>(1));
+    assert_eq!(
+        after.get::<_, Option<String>>(2),
+        before.get::<_, Option<String>>(2)
+    );
+    assert_eq!(
+        after.get::<_, Option<f64>>(3),
+        before.get::<_, Option<f64>>(3)
+    );
+    let after_issues = ctx
+        .state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query(
+            "SELECT id, status, position FROM issues WHERE thread_id = $1 ORDER BY position",
+            &[&ctx.thread_id],
+        )
+        .await
+        .unwrap();
+    let read = |rows: &[tokio_postgres::Row]| -> Vec<(i32, String, i32)> {
+        rows.iter()
+            .map(|row| (row.get(0), row.get(1), row.get(2)))
+            .collect()
+    };
+    assert_eq!(read(&after_issues), read(&before_issues));
+}
+
+#[tokio::test]
+async fn non_comicvine_confirmed_mapping_is_mapped_but_still_needs_a_cover() {
+    let ctx = support::setup_mapping(
+        "otherprovider",
+        "Other Provider Mapped",
+        &["1"],
+    )
+    .await;
+    confirm_identity(&ctx, ctx.issue_ids[0], "metron", "metron-1", None).await;
+
+    let (status, unmapped) = get_json(&ctx, "/api/v2/threads?browse=unmapped").await;
+    assert_eq!(status, StatusCode::OK, "{unmapped}");
+    assert!(!titles(&unmapped)
+        .iter()
+        .any(|title| title == "Other Provider Mapped"));
+
+    let (status, missing) = get_json(&ctx, "/api/v2/threads?browse=missing_cover").await;
+    assert_eq!(status, StatusCode::OK, "{missing}");
+    let maintenance = &row(&missing, "Other Provider Mapped")["maintenance"];
+    assert_eq!(maintenance["unmapped_issue_count"].as_i64(), Some(0));
+    assert_eq!(maintenance["mapped_missing_cover_count"].as_i64(), Some(1));
+    assert_eq!(maintenance["missing_cover_issue_count"].as_i64(), Some(1));
+    assert_eq!(
+        maintenance["affected_issues"][0]["has_confirmed_identity"].as_bool(),
+        Some(true)
+    );
+}
