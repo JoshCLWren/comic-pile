@@ -11,7 +11,7 @@ export function CalculationDisplay({ calculation }: CalculationDisplayProps) {
         Calculation
       </h3>
       <div className="space-y-2">
-        <div className="text-sm font-mono tabular-nums" style={{ color: 'var(--theme-text-primary)' }}>
+        <div className="text-sm tabular-nums" style={{ color: 'var(--theme-text-primary)' }}>
           {calculation.formula.split('\n').map((line, index) => (
             <div key={index}>{line}</div>
           ))}
