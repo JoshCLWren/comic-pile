@@ -2661,7 +2661,12 @@ async fn replay_cbl_adoption_receipt(
             return Ok(Some(resp));
         }
     }
-    let plan_id: i32 = row.get(2);
+    let plan_id: Option<i32> = row.get(2);
+    let Some(plan_id) = plan_id else {
+        // #3677: adoption receipts no longer reference a legacy plan. Without a
+        // stored response_json there is nothing safe to replay.
+        return Ok(None);
+    };
     let prow = tx
         .run_query_opt(
             "SELECT id,user_id,name,ordering_mode,lanes_json::text,nodes_json::text,created_at::text,updated_at::text FROM continuity_plans WHERE id=$1 AND user_id=$2",
