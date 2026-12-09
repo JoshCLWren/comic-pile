@@ -573,12 +573,7 @@ test.describe('CBL replacement review', () => {
     const impact = page.getByTestId('cbl-replace-graph-impact')
     await expect(impact).toContainText('1 gain a wait')
     await expect(impact).toContainText('1 lose every wait')
-    allowExpectedBrowserFailures.allow({ category: 'console', message: 'status of 409 (Conflict)' }, { category: 'console', message: 'AxiosError: Request failed with status code 409' })
     await page.getByTestId('confirm-replace').click()
-
-    const confirmDialog = page.getByRole('dialog', { name: 'Confirm replacement waiting changes' })
-    await expect(confirmDialog).toBeVisible()
-    await confirmDialog.getByRole('button', { name: 'Confirm and replace' }).click()
     await expect(builder.getByRole('status')).toContainText('Replaced this Reading List')
 
     await builder.getByRole('button', { name: 'Apply to this Reading Plan' }).click()
