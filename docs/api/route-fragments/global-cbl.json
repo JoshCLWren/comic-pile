@@ -64,6 +64,17 @@
       "status": "target",
       "owning_issue": 6288,
       "consumers": []
+    },
+    {
+      "bucket": "operations",
+      "method": "POST",
+      "path": "/api/v2/globalCblDefinitions/{definition_id}/adoptions/{adoption_id}/reading-plans/{plan_id}/applications",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/globalCblDefinitions/[0-9]+/adoptions/[0-9]+/reading-plans/[0-9]+/applications$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 6290,
+      "consumers": []
     }
   ]
 }
