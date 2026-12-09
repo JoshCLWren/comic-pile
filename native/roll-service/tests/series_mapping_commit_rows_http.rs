@@ -527,6 +527,21 @@ async fn partial_commit_persists_every_identity_and_every_available_cover() {
         .map(|issue_id| row_id(&preview_body, *issue_id))
         .collect();
 
+    // Every issue starts artless, so the 99 available covers must lower this
+    // count by exactly 99 and leave only the genuinely artless issue.
+    let (status, before_queue) = get(&ctx, "/api/v2/threads?browse=missing_cover").await;
+    assert_eq!(status, StatusCode::OK, "{before_queue}");
+    let before_thread = before_queue["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|thread| thread["title"] == VOLUME_NAME)
+        .expect("seeded thread is in the Queue");
+    let before_missing = before_thread["maintenance"]["missing_cover_issue_count"]
+        .as_i64()
+        .unwrap();
+    assert_eq!(before_missing, 100, "{before_queue}");
+
     let previous_key = std::env::var("COMICVINE_API_KEY").ok();
     std::env::set_var("COMICVINE_API_KEY", "TESTKEY123");
     let fake = ctx
