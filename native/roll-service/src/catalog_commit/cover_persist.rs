@@ -109,18 +109,18 @@ pub(crate) async fn hydrate_approved_covers(
 ) {
     let mut targets: Vec<(String, usize)> = Vec::new();
     let mut seen: BTreeSet<String> = BTreeSet::new();
-    for index in 0..rows.len() {
-        if row_cover(&rows[index]).is_some() {
+    for (index, row) in rows.iter_mut().enumerate() {
+        if row_cover(row).is_some() {
             continue;
         }
-        let external_id = rows[index]
+        let external_id = row
             .get("external_id")
             .and_then(Value::as_str)
             .map(str::trim)
             .filter(|id| !id.is_empty())
             .map(str::to_owned);
         let Some(external_id) = external_id else {
-            mark_reason(&mut rows[index], COVER_REASON_PROVIDER_NO_ARTWORK);
+            mark_reason(row, COVER_REASON_PROVIDER_NO_ARTWORK);
             continue;
         };
         if !seen.insert(external_id.clone()) {
