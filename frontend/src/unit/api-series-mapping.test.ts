@@ -141,7 +141,7 @@ describe('explicit row selection', () => {
     expect(selectedSeriesMappingRowIds(rows, selection)).toEqual(['issue:2'])
   })
 
-  it('drops a pre-selected row the reader cleares and restores it on re-check', () => {
+  it('drops a pre-selected row the reader clears and restores it on re-check', () => {
     const rows = [row(), row({ row_id: 'issue:43', issue_id: 43, issue_number: '2' })]
 
     const cleared = toggleSeriesMappingRowSelection(new Map(), 'issue:42', false)
