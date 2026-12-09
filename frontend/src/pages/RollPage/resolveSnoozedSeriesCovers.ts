@@ -53,9 +53,21 @@ export async function resolveSnoozedSeriesCovers(
     }
   }
 
+  // Check planner data first (from threads list query)
+  // Use getQueryState first, fall back to getQueryData for setQueryData scenarios
   const plannerState = queryClient.getQueryState<ThreadListItem[]>(queryKeys.thread.list())
-  if (plannerState?.data && !plannerState.isInvalidated) {
-    applyThreads(plannerState.data, plannerState.dataUpdatedAt)
+  const plannerData = plannerState?.data ?? queryClient.getQueryData<ThreadListItem[]>(queryKeys.thread.list())
+  if (plannerData && (!plannerState || !plannerState.isInvalidated)) {
+    for (const thread of plannerData) {
+      if (!wantedIds.has(thread.id)) continue
+      byId.set(thread.id, {
+        info: {
+          title: thread.title,
+          coverUrl: thread.series_cover_image_url ?? null,
+        },
+        updatedAt: plannerState?.dataUpdatedAt ?? Date.now(),
+      })
+    }
   }
   const queuePages = queryClient.getQueriesData<InfiniteData<ThreadListResponse>>({
     queryKey: queryKeys.queue.pages(),
