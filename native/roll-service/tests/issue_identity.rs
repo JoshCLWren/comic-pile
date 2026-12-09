@@ -2021,14 +2021,7 @@ async fn adoption_commit_dedupes_existing_plan_name_instead_of_replacing_it() {
         nodes[0]["label"], "Curated original",
         "the existing curated plan content must survive untouched: {nodes}"
     );
-    let plan_count: i64 = conn
-        .query_one(
-            "SELECT COUNT(*)::bigint FROM continuity_plans WHERE user_id = $1",
-            &[&user_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
+    let plan_count = owned_plan_count(&state, user_id).await;
     assert_eq!(
         plan_count, 1,
         "a same-named curated plan is never replaced or duplicated: {plan_count}"
@@ -2082,24 +2075,25 @@ async fn adoption_commit_uses_next_suffix_when_dedupe_variants_exist() {
     assert_eq!(body["custom_cbl_list_id"], json!(list_id), "{body}");
 
     let conn = state.pool.get().await.unwrap();
-    let names: Vec<String> = conn
-        .query(
-            "SELECT name FROM continuity_plans WHERE user_id = $1 ORDER BY id",
-            &[&user_id],
-        )
+    // Names are not identity (#4022): both curated plans keep their names and
+    // adoption mints no variant at all.
+    assert_eq!(
+        owned_plan_count(&state, user_id).await,
+        2,
+        "no plan variant is minted or renamed by adoption"
+    );
+    let name_a: String = conn
+        .query_one("SELECT name FROM continuity_plans WHERE id = 951", &[])
         .await
         .unwrap()
-        .iter()
-        .map(|row| row.get(0))
-        .collect();
-    assert_eq!(
-        names,
-        vec![
-            "Mister Miracle 1989".to_string(),
-            "Mister Miracle 1989 (2)".to_string()
-        ],
-        "no plan variant is minted or renamed by adoption: {names:?}"
-    );
+        .get(0);
+    let name_b: String = conn
+        .query_one("SELECT name FROM continuity_plans WHERE id = 952", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(name_a, "Mister Miracle 1989", "{name_a}");
+    assert_eq!(name_b, "Mister Miracle 1989 (2)", "{name_b}");
     // The adopted content lands on the canonical Reading List.
     let entries = canonical_list_entries(&state, list_id).await;
     assert_eq!(entries.len(), 2, "{entries:?}");
@@ -2239,19 +2233,11 @@ async fn targeted_adoption_commit_creates_fresh_plan_instead_of_updating_orphan(
         "the explicitly selected orphan must remain preserved for recovery"
     );
     // The targeted route never writes the Plan document either.
-    let plan_count: i64 = state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query_one(
-            "SELECT COUNT(*)::bigint FROM continuity_plans WHERE user_id = $1",
-            &[&user_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(plan_count, 1, "adoption must not create or update a plan");
+    assert_eq!(
+        owned_plan_count(&state, user_id).await,
+        1,
+        "adoption must not create or update a plan"
+    );
     let entries = canonical_list_entries(&state, list_id).await;
     assert_eq!(entries.len(), 2, "{entries:?}");
 }
