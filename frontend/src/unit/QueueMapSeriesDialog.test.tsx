@@ -38,13 +38,9 @@ vi.mock('../services/api-series-mapping', async (importOriginal) => {
   }
 })
 
-vi.mock('../query/cacheEffects', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../query/cacheEffects')>()
-  return {
-    ...actual,
-    invalidateAfterSeriesMappingCommit: invalidateSeriesMappingSpy,
-  }
-})
+vi.mock('../query/seriesMappingCacheEffects', () => ({
+  invalidateAfterSeriesMappingCommit: invalidateSeriesMappingSpy,
+}))
 
 vi.mock('../components/Modal', () => ({
   default: ({
