@@ -287,7 +287,7 @@ export default function QueueMapSeriesDialog({
 
   const handleSelectSeries = useCallback((series: ComicVineSeriesResult) => {
     setSelectedSeries(series)
-    setUncheckedRowIds(new Set())
+    setRowSelection(new Map())
     commit.reset()
     setStep('preview')
   }, [commit])
