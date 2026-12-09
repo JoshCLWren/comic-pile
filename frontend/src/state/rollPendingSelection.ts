@@ -262,10 +262,16 @@ export function clearAllRollPendingSelections(): void {
   notifyChanged('')
 }
 
+/** Cached snapshot-per-raw-payload entry for `useSyncExternalStore` stability. */
+interface RollPendingSnapshotCache {
+  raw: string | null
+  selection: RollPendingSelection | null
+}
+
 // Cached snapshot per raw payload so `useSyncExternalStore` keeps a stable
 // reference between renders (a fresh parse every read would loop forever).
-let snapshotCache: { raw: string | null; selection: RollPendingSelection | null } = {
-  raw: undefined as unknown as string | null,
+let snapshotCache: RollPendingSnapshotCache = {
+  raw: null,
   selection: null,
 }
 
