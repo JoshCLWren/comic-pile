@@ -503,17 +503,18 @@ async fn apply_rebuilds_membership_and_compiled_rules() {
         "membership overlay must mirror merged plan nodes"
     );
 
-    let rule = conn
+    let rules: i64 = conn
         .query_one(
-            "SELECT source_id, target_id, checkpoint_issue_id FROM continuity_rules
-             WHERE user_id=$1 AND note='continuity-plan:920001' AND satisfaction_type='checkpoint'",
+            "SELECT count(*) FROM continuity_rules WHERE user_id=$1 AND note='continuity-plan:920001'",
             &[&fixture.user_id],
         )
         .await
-        .expect("compiled checkpoint rule");
-    assert_eq!(rule.get::<_, i32>(0), 910201);
-    assert_eq!(rule.get::<_, i32>(1), 910203);
-    assert_eq!(rule.get::<_, Option<i32>>(2), Some(910201));
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        rules, 0,
+        "custom CBL apply must not compile legacy continuity rules (#3677)"
+    );
 
     let dependencies: i64 = conn
         .query_one(
@@ -526,8 +527,8 @@ async fn apply_rebuilds_membership_and_compiled_rules() {
         .unwrap()
         .get(0);
     assert_eq!(
-        dependencies, 1,
-        "compiled rule must create a canonical edge"
+        dependencies, 0,
+        "custom CBL apply must not compile canonical dependency edges (#3677)"
     );
     drop(conn);
 }

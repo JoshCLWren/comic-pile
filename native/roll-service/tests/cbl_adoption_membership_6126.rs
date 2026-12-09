@@ -375,31 +375,34 @@ async fn targeted_cbl_adoption_commit_rebuilds_reading_plan_issues_membership_61
     assert_eq!(body["id"], 612620, "targeted commit must update same plan");
     assert_eq!(body["created_positions"], json!([0]), "{body}");
 
-    // Verify reading_plan_issues now has both the original and the new issue.
+    // Adoption must not write legacy plan membership (#3677/#6509). The
+    // pre-existing plan had no reading_plan_issues rows; adoption leaves it
+    // untouched while still committing the canonical list adoption.
     let conn = db::checkout(&state).await.expect("verify db");
-    let plan_issues: Vec<(i32, i32, String)> = conn
-        .query(
-            "SELECT plan_id, issue_id, occurrence_id FROM reading_plan_issues WHERE plan_id = $1 ORDER BY display_position, occurrence_id",
+    let plan_issues_count: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM reading_plan_issues WHERE plan_id = $1",
             &[&612620],
         )
         .await
         .expect("reading_plan_issues query")
-        .into_iter()
-        .map(|row| (row.get(0), row.get(1), row.get(2)))
-        .collect();
+        .get(0);
     assert_eq!(
-        plan_issues.len(),
-        2,
-        "targeted adoption must rebuild reading_plan_issues with both issues: {plan_issues:?}"
+        plan_issues_count, 0,
+        "adoption must not rebuild legacy reading_plan_issues membership (#3677)"
     );
-    let plan_issue_ids: std::collections::HashSet<i32> =
-        plan_issues.iter().map(|(_, id, _)| *id).collect();
+
+    // The adopted issue was still materialized (useful adoption behavior).
+    let materialized: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM issues WHERE thread_id <> 612620 AND issue_number = '1'",
+            &[],
+        )
+        .await
+        .expect("materialized issue query")
+        .get(0);
     assert!(
-        plan_issue_ids.contains(&612621),
-        "original issue must remain in membership"
-    );
-    assert!(
-        plan_issue_ids.contains(&plan_issues[1].1),
-        "new adopted issue must be in membership"
+        materialized >= 1,
+        "adoption must still materialize missing issues"
     );
 }
