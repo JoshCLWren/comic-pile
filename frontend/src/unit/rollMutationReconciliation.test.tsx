@@ -123,17 +123,24 @@ describe('Roll mutation reconciliation', () => {
 
   describe('seedRollPendingSelectionFromBootstrap', () => {
     it('seeds the browser pending selection from a bootstrap payload that names a pending thread', () => {
-      const seeded = seedRollPendingSelectionFromBootstrap({
+      const bootstrap = {
         ...bootstrapState(12, 7),
         roll_pool: [{ id: 7, title: 'Saga' }],
-      })
+      }
+      const seeded = seedRollPendingSelectionFromBootstrap(
+        1,
+        7,
+        null,
+        bootstrap.roll_pool,
+        bootstrap.last_rolled_result,
+      )
 
       expect(seeded).toMatchObject({ threadId: 7, title: 'Saga', issueId: null })
       expect(readRollPendingSelection(1)).toMatchObject({ threadId: 7, title: 'Saga' })
     })
 
     it('returns null and writes nothing when the bootstrap names no pending thread', () => {
-      const seeded = seedRollPendingSelectionFromBootstrap(bootstrapState(12, null))
+      const seeded = seedRollPendingSelectionFromBootstrap(1, null, null, [], null)
       expect(seeded).toBeNull()
       expect(readRollPendingSelection(1)).toBeNull()
     })

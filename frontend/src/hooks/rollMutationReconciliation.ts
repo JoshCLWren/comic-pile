@@ -57,14 +57,6 @@ export async function fetchAndPublishRollBootstrap(
   return state
 }
 
-export interface PendingThreadFromBootstrap {
-  userId: number
-  pendingThreadId: number | null
-  activeThread: RollBootstrapThread | null | undefined
-  rollPool: RollBootstrapThread[]
-  lastRolledResult: number | null
-}
-
 export interface AmbiguousRollMutationReconciliation {
   committed: boolean
   /** Authoritative state fetched and published while reconciling. */
