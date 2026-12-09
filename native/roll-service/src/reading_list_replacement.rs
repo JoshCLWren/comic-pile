@@ -17,7 +17,9 @@
 use crate::{
     auth::AuthenticatedUser,
     db,
+    global_cbl::definition_writes,
     issue_identity::{adoption_preview_for, IdentityError},
+    reading_list::graph_preflight,
     ApiError, AppState,
 };
 use axum::{
@@ -322,11 +324,18 @@ fn state_json(
     mode: &str,
     entries: &[EntryRow],
     overlaps: &JsonValue,
+    global_definition_id: Option<i32>,
 ) -> JsonValue {
     json!({
         "name": name,
         "description": description,
         "mode": mode,
+        // #6290: the shared definition this participation was linked to
+        // in this state, so Undo can restore the exact prior link (or
+        // its absence) instead of leaving the replacement's source
+        // definition attached. Legacy snapshots lack the key; Undo then
+        // leaves the current link untouched.
+        "global_definition_id": global_definition_id,
         "entries": entries.iter().map(|entry| {
             json!({
                 "issue_id": entry.issue_id,
@@ -756,6 +765,9 @@ pub async fn commit_replacement(
         .start()
         .await
         .map_err(db::query_error)?;
+    // #6290 lock order: the source's shared definition row first (when
+    // one exists), before the reader/list rows this transaction locks.
+    definition_writes::lock_source_definition_if_present(&tx, request.source_list_id).await?;
     tx.execute(
         "SELECT 1 FROM users WHERE id = $1 FOR UPDATE",
         &[&user.id()],
@@ -836,6 +848,11 @@ pub async fn commit_replacement(
 
     let old = load_entries(&tx, list_id).await?;
     let overlaps = load_overlap_decisions(&tx, user.id(), list_id).await?;
+    // #6290: the definition this participation is linked to before the
+    // replacement, recorded in the rollback snapshot so Undo restores
+    // the exact prior link.
+    let previous_definition_id =
+        definition_writes::linked_definition_id(&tx, list_id, user.id()).await?;
     let source_set: HashSet<i32> = source_ids.iter().copied().collect();
     let manual_issue_ids: Vec<i32> = old
         .iter()
@@ -902,6 +919,7 @@ pub async fn commit_replacement(
         &list_row.get::<_, String>(2),
         &old,
         &overlaps,
+        previous_definition_id,
     );
     let new_overlaps = request
         .overlap_decisions
@@ -932,12 +950,24 @@ pub async fn commit_replacement(
         .await
         .map_err(db::query_error)?
         .get(0);
+    // #6290: the reviewed replacement must also be cycle-safe for this
+    // reader before commit, and the target participation is re-linked
+    // to the source's one shared definition (resolved or created from
+    // the current source at the checked revision/hash). The stable
+    // list id and the reader's reviewed entries above are unchanged;
+    // only the adoption link moves, in this same transaction.
+    graph_preflight(&tx, user).await?;
+    let definition_id =
+        definition_writes::resolve_or_create_source_definition(&tx, user.id(), request.source_list_id)
+            .await?;
+    definition_writes::set_list_definition_link(&tx, definition_id, user.id(), list_id).await?;
     let mut after_state = state_json(
         &list_row.get::<_, String>(0),
         list_row.get::<_, Option<String>>(1).as_deref(),
         &list_row.get::<_, String>(2),
         &after_entries,
         &new_overlaps,
+        Some(definition_id),
     );
     if let JsonValue::Object(map) = &mut after_state {
         map.insert("updated_at".to_string(), json!(updated_at));
@@ -1038,6 +1068,31 @@ pub async fn undo_replacement(
         .start()
         .await
         .map_err(db::query_error)?;
+    // #6290 lock order: peek the snapshot's before-state (unlocked) and
+    // lock its recorded definition first, before the reader/list rows.
+    // The authoritative snapshot read under FOR UPDATE below revalidates.
+    let peeked = tx
+        .query_opt(
+            "SELECT before_state_json::text FROM custom_cbl_replacement_snapshots \
+             WHERE user_id = $1 AND list_id = $2 AND undone_at IS NULL \
+               AND ($3::int IS NULL OR id = $3::int) \
+             ORDER BY id DESC LIMIT 1",
+            &[&user.id(), &list_id, &request.snapshot_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    if let Some(row) = peeked {
+        let before_text: String = row.get(0);
+        if let Ok(before) = serde_json::from_str::<JsonValue>(&before_text) {
+            if let Some(definition_id) = before
+                .get("global_definition_id")
+                .and_then(|value| value.as_i64())
+                .and_then(|value| i32::try_from(value).ok())
+            {
+                definition_writes::lock_definition_by_id(&tx, definition_id).await?;
+            }
+        }
+    }
     tx.execute(
         "SELECT 1 FROM users WHERE id = $1 FOR UPDATE",
         &[&user.id()],
@@ -1163,6 +1218,38 @@ pub async fn undo_replacement(
         .await
         .map_err(db::query_error)?
         .get(0);
+    // #6290: the restored before-state must be cycle-safe for this
+    // reader, and the participation returns to the exact definition
+    // link recorded in the snapshot (or to no link when the before
+    // state had none). Legacy snapshots without the key keep the
+    // current link. A definition retired in the meantime cannot be
+    // re-linked; its entries are still restored above.
+    graph_preflight(&tx, user).await?;
+    if let Some(recorded) = before.get("global_definition_id") {
+        match recorded.as_i64().and_then(|value| i32::try_from(value).ok()) {
+            Some(definition_id) => {
+                let exists = tx
+                    .query_opt(
+                        "SELECT id FROM global_cbl_definitions WHERE id = $1",
+                        &[&definition_id],
+                    )
+                    .await
+                    .map_err(db::query_error)?;
+                if exists.is_some() {
+                    definition_writes::set_list_definition_link(
+                        &tx,
+                        definition_id,
+                        user.id(),
+                        list_id,
+                    )
+                    .await?;
+                }
+            }
+            None => {
+                definition_writes::remove_list_definition_link(&tx, list_id).await?;
+            }
+        }
+    }
     let response = ReplacementUndoResponse {
         target_list_id: list_id,
         snapshot_id,
