@@ -372,7 +372,7 @@ export function RatingHistoryChart({ ratedIssues, totalRatings, className = '' }
               onBlur={dismissSoon}
               tabIndex={0}
               role="button"
-              aria-label={`${formatRating(point.rating)} stars for ${point.threadTitle} #${point.issueNumber} rated ${point.timestamp.toLocaleDateString()}`}
+              aria-label={`${formatRating(point.rating)} out of 5 for ${point.threadTitle} #${point.issueNumber} rated ${point.timestamp.toLocaleDateString()}`}
               className="cursor-pointer focus:outline-none focus-visible:[&>circle]:stroke-[var(--theme-focus-ring)]"
             >
               <circle

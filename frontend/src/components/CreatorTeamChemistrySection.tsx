@@ -27,7 +27,7 @@ function RatingValue({ value, label }: { value: number; label: string }) {
   return (
     <span
       className="font-bold"
-      style={{ color: 'var(--theme-personal-accent)' }}
+      style={{ color: 'var(--theme-primary-action-text)' }}
       aria-label={label}
     >
       {formatRating(value)}

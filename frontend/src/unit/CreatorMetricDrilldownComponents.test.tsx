@@ -42,12 +42,12 @@ describe('CalculationDisplay', () => {
 
     expect(screen.getByText('Calculation')).toBeInTheDocument()
     expect(
-      screen.getByText('9.0 total rating points ÷ 2 rated issues = 4.50★'),
+      screen.getByText('9.0 total rating points ÷ 2 rated issues = 4.50/5'),
     ).toBeInTheDocument()
     expect(screen.getByText('Numerator')).toBeInTheDocument()
     expect(screen.getByText('Denominator')).toBeInTheDocument()
     expect(screen.getByText('Result')).toBeInTheDocument()
-    expect(screen.getByText('4.50★')).toBeInTheDocument()
+    expect(screen.getByText('4.50/5')).toBeInTheDocument()
   })
 
   it('renders each formula line when the formula spans lines', () => {

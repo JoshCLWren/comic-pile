@@ -19,7 +19,7 @@ export default function ReadMarkerConsequences({
 
   return (
     <div className="mt-3 rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-page)] p-3">
-      <p className="text-[10px] font-black text-[var(--theme-comic-accent)]">
+      <p className="text-xs text-[var(--theme-comic-accent)]">
         Read marker consequences
       </p>
       <ul className="mt-2 space-y-1 text-xs text-[var(--theme-text-muted)]">
