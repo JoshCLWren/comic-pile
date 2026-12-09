@@ -138,7 +138,7 @@ export function ReadingListReader({
     {(view.entries ?? []).length === 0 ? null : <ol className="space-y-2">
       {(view.entries ?? []).map((entry) => <li key={entry.issue_id} data-testid="reading-list-reader-entry" className="surface-panel rounded-xl p-3">
         <div className="flex flex-wrap items-start gap-3">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--theme-border)] text-xs font-black text-[var(--theme-text-muted)]" aria-label={`Position ${entry.position}`}>
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--theme-border)] text-xs font-bold text-[var(--theme-text-muted)]" aria-label={`Position ${entry.position}`}>
             {entry.position}
           </span>
           <ReadingListCoverStrip
