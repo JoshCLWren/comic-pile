@@ -80,13 +80,13 @@ pub(crate) async fn ensure_source_definition_and_adopt_tx(
         let arr: Vec<Value> = entries_rows
             .iter()
             .map(|row| {
-                let arr_str: String = row.get::<_, String>(3);
+                let arr_str: String = row.get(3);
                 serde_json::json!({
-                    "position": row.get::<_, i32>(0),
-                    "issue_id": row.get::<_, Option<i32>>(1),
-                    "is_checkpoint": row.get::<_, bool>(2),
+                    "position": row.get(0),
+                    "issue_id": row.get(1),
+                    "is_checkpoint": row.get(2),
                     "checkpoint_target_issue_ids": serde_json::from_str::<Vec<i32>>(&arr_str).unwrap_or_default(),
-                    "gate": row.get::<_, String>(4),
+                    "gate": row.get(4),
                 })
             })
             .collect();
@@ -159,6 +159,10 @@ pub(crate) async fn ensure_source_definition_and_adopt_tx(
         .await
         .map_err(db::query_error)?;
 
+    let adoption_row = adoption_row.ok_or_else(|| {
+        ApiError::Internal("Failed to insert global_cbl_definition_adoptions row".to_string())
+    })?;
+
     let adoption_id: i32 = adoption_row.get(0);
 
     // Record an immutable migration snapshot (idempotent).
@@ -190,7 +194,7 @@ pub(crate) async fn ensure_source_definition_and_adopt_tx(
         let position: i32 = entry_row.get(0);
         let issue_id: Option<i32> = entry_row.get(1);
         let is_checkpoint: bool = entry_row.get(2);
-        let checkpoint_target_issue_ids: Vec<i32> = serde_json::from_str(&entry_row.get::<_, String>(3)).unwrap_or_default();
+        let checkpoint_target_issue_ids: Vec<i32> = serde_json::from_str(&entry_row.get(3)).unwrap_or_default();
         let gate: String = entry_row.get(4);
 
         tx.execute(
