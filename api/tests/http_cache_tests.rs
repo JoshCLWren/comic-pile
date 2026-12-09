@@ -58,6 +58,16 @@ async fn two_router_thread_issue_list_loads_authenticated_pages_from_rust() {
                     .await
                     .expect("seed issue");
             }
+            // #6564: a merged alias row is canonicalized, not a thread member.
+            // It must stay out of total_count and the expanded issue list.
+            connection
+                .execute(
+                    "INSERT INTO issues (id, thread_id, issue_number, position, status, merged_into_issue_id) \
+                         VALUES ($1, $2, $3, $4, $5, $6)",
+                    &[&104_i32, &21_i32, &"4", &4_i32, &"unread", &101_i32],
+                )
+                .await
+                .expect("seed merged alias issue");
             drop(connection);
 
             let request = |uri: String, token: &str| {

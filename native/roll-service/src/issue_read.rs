@@ -268,8 +268,7 @@ WITH owned AS (
            i.status, i.read_at, i.created_at
     FROM issues i
     JOIN owned t ON t.id = i.thread_id
-    WHERE ($3::text IS NULL OR i.status = $3)
-      AND i.merged_into_issue_id IS NULL
+    WHERE ($3::text IS NULL OR i.status = $3) AND i.merged_into_issue_id IS NULL
 ), totals AS (
     SELECT count(*) AS total_count FROM matching
 ), paged AS (
