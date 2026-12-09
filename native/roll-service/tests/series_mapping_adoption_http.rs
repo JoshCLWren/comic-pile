@@ -16,15 +16,12 @@ use axum::{
     http::{header, Request, StatusCode},
 };
 use comicpile_roll_service::{router, test_support, AppState};
-use common::assert_no_mapping_writes;
 use serde_json::{json, Value};
 use std::sync::{
     atomic::{AtomicUsize, Ordering},
     Arc,
 };
 use tower::ServiceExt;
-
-mod common;
 
 static NEXT_TEST_CLIENT: AtomicUsize = AtomicUsize::new(1);
 
@@ -275,7 +272,7 @@ async fn adoption_titled_series_maps_to_its_real_comicvine_volume() {
             .all(|row| row["thread_id"].as_i64() == Some(i64::from(thread_id))),
         "every owned row stays owned: {body}"
     );
-    assert_no_mapping_writes(&ctx.state).await;
+    assert_no_mapping_writes(&ctx).await;
     test_support::clear_test_volume_roster(volume);
 }
 
@@ -338,7 +335,7 @@ async fn unrelated_volume_loads_reviewable_rows_for_an_adoption_titled_series() 
             .all(|row| row["default_selected"] == json!(false)),
         "no row is pre-selected on a mismatched title: {body}"
     );
-    assert_no_mapping_writes(&ctx.state).await;
+    assert_no_mapping_writes(&ctx).await;
     test_support::clear_test_volume_roster(volume);
 }
 
@@ -485,4 +482,28 @@ async fn approved_rows_commit_past_a_conflicting_confirmed_mapping() {
         "the existing confirmed mapping is never erased"
     );
     test_support::clear_test_volume_roster(volume);
+}
+
+/// A preview is read-only: approving a scope never happens here, and nothing
+/// may be written on the reader's behalf.
+async fn assert_no_mapping_writes(ctx: &Ctx) {
+    let connection = ctx.state.pool.get().await.unwrap();
+    for (sql, label) in [
+        (
+            "SELECT count(*) FROM thread_external_series_mappings",
+            "series mappings",
+        ),
+        (
+            "SELECT count(*) FROM issue_external_identity_mappings",
+            "issue mappings",
+        ),
+        ("SELECT count(*) FROM external_identities", "identities"),
+        (
+            "SELECT count(*) FROM catalog_commit_receipts",
+            "commit receipts",
+        ),
+    ] {
+        let count: i64 = connection.query_one(sql, &[]).await.unwrap().get(0);
+        assert_eq!(count, 0, "{label} must stay empty after a preview");
+    }
 }
