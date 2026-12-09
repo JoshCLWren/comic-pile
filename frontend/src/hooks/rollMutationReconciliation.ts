@@ -2,7 +2,7 @@ import type { ProtectedRollMutationApi, RollBootstrapApi } from '../services/api
 import { addRollSnooze } from '../services/api-roll'
 import { protectedRollMutationApi } from '../services/protectedRollMutationApi'
 import { rollBootstrapApi } from '../services/rollBootstrapApi'
-import type { RollBootstrapResponse } from '../types/rollBootstrap'
+import type { RollBootstrapResponse, RollBootstrapThread } from '../types/rollBootstrap'
 import { isWindowDefined, isFunction, isNonNullObject } from '../utils/runtimeChecks'
 import {
   writeRollPendingSelection,
@@ -106,7 +106,13 @@ export async function reconcileAmbiguousRollOffer(
   // (#6497 replaces this reconciliation path with scoped resources); seed
   // the browser-owned selection from the authoritative state it fetched so
   // RollPage itself never reads the Bootstrap pending fields.
-  seedRollPendingSelectionFromBootstrap(bootstrap)
+  seedRollPendingSelectionFromBootstrap(
+      bootstrap.user_id,
+      normalizePendingThreadId(bootstrap.pending_thread_id),
+      bootstrap.active_thread,
+      bootstrap.roll_pool,
+      bootstrap.last_rolled_result,
+    )
   return {
     committed: true,
     bootstrap,
