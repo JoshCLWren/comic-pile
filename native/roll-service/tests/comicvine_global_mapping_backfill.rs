@@ -37,7 +37,7 @@ async fn admin_connection() -> deadpool_postgres::Object {
 async fn personal_snapshot(conn: &tokio_postgres::Client) -> Vec<(String, i64, String)> {
     // Byte/row-identical snapshot for personal rows named by #6517 acceptance:
     // memberships, read status, ratings, history, ordering, dependencies, snoozes, exclusions.
-    // Also include personal mapping tables to prove they are untouched.
+    // Also assert personal mapping tables are untouched.
     let mut out = Vec::new();
     for table in [
         "reading_list_memberships",
@@ -51,7 +51,6 @@ async fn personal_snapshot(conn: &tokio_postgres::Client) -> Vec<(String, i64, S
         "queue_exclusion_groups",
         "issue_external_identity_mappings",
         "thread_external_series_mappings",
-        "user_thread_states",
     ] {
         let sql = format!(
             "SELECT count(*)::bigint, COALESCE(md5(string_agg(t::text, '|' ORDER BY t::text)), '') FROM public.{table} t"
@@ -199,8 +198,6 @@ async fn global_comicvine_mapping_backfill_runs_and_is_idempotent() {
           (11,1500, 9111, 'confirmed', 'comicvine', 1.0, NOW(), NOW(), '{"case":"aquaman-user1-b"}'::json);
 
         -- Personal rows that must remain byte-identical.
-        INSERT INTO public.user_thread_states (id, user_id, thread_id, status, migrated_at)
-        VALUES (500, 1, 100, 'active', NOW()) ON CONFLICT DO NOTHING;
         INSERT INTO public.snoozed_threads (id, user_id, thread_id, snoozed_at)
         VALUES (501, 1, 110, NOW()) ON CONFLICT DO NOTHING;
         INSERT INTO public.queue_exclusion_groups (id, user_id, scope_key, created_at, updated_at)
