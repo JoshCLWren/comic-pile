@@ -683,9 +683,11 @@ struct CandidatesPageCursor {
     page_size: i32,
 }
 
-fn encode_candidates_cursor(offset: i64, page_size: i32) -> String {
-    let payload = serde_json::to_string(&CandidatesPageCursor { offset, page_size }).unwrap();
-    URL_SAFE_NO_PAD.encode(payload)
+fn encode_candidates_cursor(offset: i64, page_size: i32) -> Result<String, IdentityError> {
+    let payload =
+        serde_json::to_string(&CandidatesPageCursor { offset, page_size })
+            .map_err(|error| ApiError::Internal(format!("CBL candidates cursor failed: {error}")))?;
+    Ok(URL_SAFE_NO_PAD.encode(payload))
 }
 
 fn decode_candidates_cursor(token: &str) -> Result<CandidatesPageCursor, ApiError> {
@@ -1043,10 +1045,7 @@ pub async fn find_v2_cbl_candidates_for_reading_list(
         .collect();
     let has_more = end < total;
     let next_page_token = if has_more {
-        Some(encode_candidates_cursor(
-            offset + page_size as i64,
-            page_size,
-        ))
+        Some(encode_candidates_cursor(offset + page_size as i64, page_size)?)
     } else {
         None
     };
