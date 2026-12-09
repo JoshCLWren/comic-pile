@@ -855,6 +855,26 @@ fn source_metadata_for_node(node: &ContinuityPlanNode) -> Option<serde_json::Val
     }
 }
 
+/// Rebuild normalized membership from raw plan node JSON.
+///
+/// The Custom CBL apply merges hand-built JSON nodes and persists them before
+/// the overlay rebuild, so it needs the same projection the typed save path
+/// uses without round-tripping through the wire schema. Nodes that do not
+/// deserialize (a legacy document may carry retired fields) are skipped: they
+/// never contributed membership rows because only well-formed issue nodes
+/// carry a resolvable `ref_id`.
+pub(crate) async fn rebuild_plan_membership_values(
+    tx: &Transaction<'_>,
+    plan_id: i32,
+    nodes: &[serde_json::Value],
+) -> Result<(), ApiError> {
+    let typed: Vec<ContinuityPlanNode> = nodes
+        .iter()
+        .filter_map(|node| serde_json::from_value(node.clone()).ok())
+        .collect();
+    rebuild_plan_membership(tx, plan_id, &typed).await
+}
+
 /// Rebuild normalized membership, source snapshots and placements for one plan.
 /// Mirrors `rebuild_plan_membership` (issue rows only; non-issue nodes keep no
 /// normalized membership until an explicit mapping exists).
