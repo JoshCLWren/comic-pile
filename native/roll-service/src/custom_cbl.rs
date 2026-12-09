@@ -170,7 +170,7 @@ pub struct OverlapDecisionWrite {
     pub expected_updated_at: Option<String>,
 }
 
-async fn lock_reader(tx: &Transaction<'_>, user_id: i32) -> Result<(), ApiError> {
+pub(crate) async fn lock_reader(tx: &Transaction<'_>, user_id: i32) -> Result<(), ApiError> {
     tx.execute(
         "SELECT pg_advisory_xact_lock($1,$2)",
         &[&QUEUE_LOCK_NAMESPACE, &user_id],
@@ -219,7 +219,7 @@ async fn owned_issue_ids(
     Ok(rows.iter().map(|row| row.get(0)).collect())
 }
 
-async fn load_entries(
+pub(crate) async fn load_entries(
     tx: &Transaction<'_>,
     list_id: i32,
 ) -> Result<Vec<CustomCBLEntryResponse>, ApiError> {
@@ -1522,7 +1522,7 @@ async fn editor_nodes_for_plan(
 /// node, mirroring Python `_with_source_provenance`: existing source paths keep
 /// their order with this source appended once, placements for this source are
 /// replaced by the fresh one, and the explanation defaults when unset.
-fn attach_source_provenance(
+pub(crate) fn attach_source_provenance(
     node: &mut serde_json::Value,
     source_path: &str,
     source_position: i32,
@@ -1560,7 +1560,7 @@ fn attach_source_provenance(
     }
 }
 
-fn node_lane(node: &serde_json::Value) -> &str {
+pub(crate) fn node_lane(node: &serde_json::Value) -> &str {
     node.get("lane_id").and_then(|v| v.as_str()).unwrap_or("")
 }
 
