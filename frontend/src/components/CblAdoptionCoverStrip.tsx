@@ -36,7 +36,7 @@ export function CblAdoptionCoverStrip({ entries }: CblAdoptionCoverStripProps) {
 
   return (
     <div className="space-y-2" data-testid="cbl-adoption-cover-strip">
-      <p className="text-[11px] font-black uppercase tracking-wider text-[var(--theme-text-muted)]">
+      <p className="text-base font-bold text-[var(--theme-text-primary)]">
         Source covers
       </p>
       <ReadingListCoverStrip

@@ -94,7 +94,6 @@ export function useQueueThreadCards({
       // Manual exact-issue actions do not consult this value at all.
       const blockingDependencies = EMPTY_DEPENDENCIES
       const isSnoozed = snoozedThreadIds?.includes(thread.id) ?? false
-      const snoozeIcon = isSnoozed ? '🔔' : '😴'
       const snoozeLabel = isSnoozed ? 'Unsnooze' : 'Snooze'
       const snoozeDisabled = !canSnoozeSeries({
         threadId: thread.id,
@@ -117,7 +116,6 @@ export function useQueueThreadCards({
           crossoverGroupsLoading={crossovers.isPending}
           crossoverGroupsError={crossovers.hasError}
           isDragOver={isDragOver}
-          snoozeIcon={snoozeIcon}
           snoozeLabel={snoozeLabel}
           snoozeDisabled={snoozeDisabled}
           onCardClick={() => navigate(`/thread/${thread.id}`)}

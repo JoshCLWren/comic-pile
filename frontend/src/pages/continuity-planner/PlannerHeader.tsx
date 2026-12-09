@@ -79,7 +79,7 @@ export default function PlannerHeader({ editor, planId, onReopenLast }: PlannerH
         </button>
       )}
 
-      <label className="block text-xs font-bold uppercase tracking-widest text-[var(--theme-text-muted)]">
+      <label className="block text-sm font-semibold text-[var(--theme-text-muted)]">
         Plan name
         <input
           value={editor.name}
@@ -90,7 +90,7 @@ export default function PlannerHeader({ editor, planId, onReopenLast }: PlannerH
       </label>
 
       <fieldset className="block" aria-describedby="ordering-mode-help">
-        <legend className="text-xs font-bold uppercase tracking-widest text-[var(--theme-text-muted)]">
+        <legend className="text-sm font-semibold text-[var(--theme-text-muted)]">
           Ordering mode
         </legend>
         <p id="ordering-mode-help" className="mt-1 text-sm text-[var(--theme-text-muted)]">

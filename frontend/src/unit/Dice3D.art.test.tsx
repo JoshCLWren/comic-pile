@@ -188,9 +188,23 @@ describe('DOM-projected die cover art', () => {
     act(() => { winner.dispatchEvent(new Event('load')) })
     stepFrames(1)
     expect(seam?.style.visibility).toBe('visible')
-    expect(seam?.style.transform).toBe(winner.style.transform)
-    expect(seam?.style.clipPath).toMatch(/^polygon\(/)
-    expect(seam?.style.clipPath).not.toBe(winner.style.clipPath)
+    if (!seam) throw new Error('Missing seam')
+    const projectedCorners = (element: HTMLElement) => {
+      const width = Number.parseFloat(element.style.width)
+      const height = Number.parseFloat(element.style.height)
+      return [[0, 0], [width, 0], [width, height], [0, height]].map(([x, y]) =>
+        applyMatrix3d(element.style.transform, x, y))
+    }
+    const [seamTopLeft, , seamBottomRight] = projectedCorners(seam)
+    const [artTopLeft, , artBottomRight] = projectedCorners(winner)
+    expect(artTopLeft[0]).toBeGreaterThan(seamTopLeft[0])
+    expect(artTopLeft[1]).toBeGreaterThan(seamTopLeft[1])
+    expect(artBottomRight[0]).toBeLessThan(seamBottomRight[0])
+    expect(artBottomRight[1]).toBeLessThan(seamBottomRight[1])
+    expect((artTopLeft[0] + artBottomRight[0]) / 2).toBeCloseTo((seamTopLeft[0] + seamBottomRight[0]) / 2, 3)
+    expect((artTopLeft[1] + artBottomRight[1]) / 2).toBeCloseTo((seamTopLeft[1] + seamBottomRight[1]) / 2, 3)
+    expect(seam.style.clipPath).toMatch(/^polygon\(/)
+    expect(winner.style.clipPath).toMatch(/^polygon\(/)
     expect(seam?.style.background).toContain('--die-edge')
 
     act(() => { winner.dispatchEvent(new Event('error')) })

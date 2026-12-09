@@ -157,7 +157,7 @@ function ReleaseCard({ release }: { release: Release }) {
   const time = releaseTimeLabel(release.released_at)
 
   return (
-    <article className="rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-page)]/50 p-4">
+    <article>
       <p className="text-xs font-bold uppercase tracking-[0.18em] text-[var(--theme-comic-accent)]">
         {release.category}
       </p>
@@ -203,32 +203,29 @@ export default function WhatsNewPage() {
 
   return (
     <PublicPageFrame
-      eyebrow="ComicPile release notes"
       title="What's new"
       description="Recent improvements, fixes, and new ways to manage your reading pile."
       contentClassName="max-w-3xl"
     >
 
       {loading && (
-        <div role="status" className="rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-page)]/60 p-6 text-[var(--theme-text-muted)]">
+        <p role="status" className="text-sm text-[var(--theme-text-muted)]">
           Loading release notes…
-        </div>
+        </p>
       )}
 
       {!loading && visibleReleases.length === 0 && !error && !hasMore && (
-        <div className="rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-page)]/60 p-6 text-[var(--theme-text-muted)]">
-          No release notes have been published yet.
-        </div>
+        <p className="text-sm text-[var(--theme-text-muted)]">No release notes have been published yet.</p>
       )}
 
       {error && (
         <div role="alert" className="mb-4 rounded-xl border border-[var(--theme-error)]/60 bg-[var(--theme-error)]/30 p-6">
           <h2 className="text-lg font-bold text-[var(--theme-error)]">Release notes unavailable</h2>
-          <p className="mt-2 text-sm text-[var(--theme-error)]/80">{error}</p>
+          <p className="mt-2 text-sm text-[var(--theme-text-primary)]">{error}</p>
           <button
             type="button"
             onClick={() => void retry()}
-            className="mt-4 min-h-11 rounded-lg bg-[var(--theme-primary-action-hover)] px-4 py-2 font-bold text-[var(--theme-primary-action-text)]"
+            className="mt-4 min-h-11 rounded-lg bg-[var(--theme-primary-action)] px-4 py-2 text-sm font-bold text-[var(--theme-primary-action-text)] transition-colors hover:bg-[var(--theme-primary-action-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
           >
             Try again
           </button>
@@ -241,9 +238,9 @@ export default function WhatsNewPage() {
             <section
               key={day.key}
               aria-labelledby={`release-day-${day.key}`}
-              className="rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-page)]/60 p-5"
+              className="space-y-4"
             >
-              <div className="mb-4 border-b border-[var(--theme-border)] pb-3">
+              <div>
                 <h2 id={`release-day-${day.key}`} className="text-2xl font-black text-[var(--theme-text-primary)]">
                   {day.label}
                 </h2>
@@ -265,7 +262,7 @@ export default function WhatsNewPage() {
                 type="button"
                 disabled={loadingMore}
                 onClick={() => void loadMore()}
-                className="min-h-11 rounded-lg border border-[var(--theme-comic-accent)]/40 bg-[var(--theme-bg-page)] px-5 py-2 font-bold text-[var(--theme-comic-accent)] disabled:cursor-wait disabled:opacity-60"
+                className="action-quiet min-h-11 rounded-lg px-5 py-2 text-sm font-bold disabled:cursor-wait disabled:opacity-60"
               >
                 {loadingMore ? 'Loading older updates…' : 'Load older updates'}
               </button>

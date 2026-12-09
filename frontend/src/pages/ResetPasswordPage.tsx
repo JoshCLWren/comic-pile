@@ -2,6 +2,7 @@ import type { FormEvent } from 'react'
 import axios from 'axios'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { CheckCircleIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outline'
 import { authApi } from '../services/api-auth'
 import { isNonEmptyString, isString } from '../utils/runtimeChecks'
 import PublicAuthShell, { PublicFormError, PublicPrimaryButton } from '../components/public/PublicAuthShell'
@@ -82,14 +83,12 @@ export default function ResetPasswordPage() {
     return (
       <PublicAuthShell
         title="Reset Password"
-        footer={<p>Back to <Link to="/login" className="text-[var(--theme-primary-action)] hover:opacity-80 font-bold transition-opacity">Sign In</Link></p>}
+        footer={<p>Back to <Link to="/login" className="font-bold text-[var(--theme-primary-action)] underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]">Sign In</Link></p>}
       >
         <div className="space-y-5 text-center">
           <div className="space-y-3">
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[var(--theme-danger)]/15">
-              <svg className="h-7 w-7 text-[var(--theme-danger)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-              </svg>
+              <ExclamationTriangleIcon className="h-7 w-7 text-[var(--theme-danger)]" aria-hidden="true" />
             </div>
             <h2 className="text-xl font-bold text-[var(--theme-text-primary)]">Invalid Reset Link</h2>
             <p className="text-sm text-[var(--theme-text-muted)]">
@@ -113,14 +112,12 @@ export default function ResetPasswordPage() {
     return (
       <PublicAuthShell
         title="Reset Password"
-        footer={<p>Back to <Link to="/login" className="text-[var(--theme-primary-action)] hover:opacity-80 font-bold transition-opacity">Sign In</Link></p>}
+        footer={<p>Back to <Link to="/login" className="font-bold text-[var(--theme-primary-action)] underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]">Sign In</Link></p>}
       >
         <div className="space-y-5 text-center">
           <div className="space-y-3">
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[var(--theme-success)]/15">
-              <svg className="h-7 w-7 text-[var(--theme-success)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-              </svg>
+              <CheckCircleIcon className="h-7 w-7 text-[var(--theme-success)]" aria-hidden="true" />
             </div>
             <h2 className="text-xl font-bold text-[var(--theme-text-primary)]">Password Reset Successfully</h2>
             <p className="text-sm text-[var(--theme-text-muted)]">
@@ -147,7 +144,7 @@ export default function ResetPasswordPage() {
     <PublicAuthShell
       title="Reset Password"
       description="Enter your new password below. Minimum 6 characters."
-      footer={<p>Back to <Link to="/login" className="text-[var(--theme-primary-action)] hover:opacity-80 font-bold transition-opacity">Sign In</Link></p>}
+      footer={<p>Back to <Link to="/login" className="font-bold text-[var(--theme-primary-action)] underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]">Sign In</Link></p>}
     >
       <form noValidate onSubmit={handleSubmit} className="space-y-5">
         <div className="space-y-4">

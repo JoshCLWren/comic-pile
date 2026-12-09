@@ -338,6 +338,139 @@ async fn adoption_thread_id(ctx: &Ctx) -> i32 {
         .get(0)
 }
 
+async fn commit(ctx: &Ctx, token: &str, key: &str, ids: Vec<String>) -> (StatusCode, Value) {
+    let response = router(ctx.state.clone())
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v2/series-mapping-commits")
+                .header(header::AUTHORIZATION, format!("Bearer {}", ctx.token))
+                .header(header::CONTENT_TYPE, "application/json")
+                .header("x-csrf-token", &ctx.csrf)
+                .header(header::COOKIE, format!("csrf_token={}", ctx.csrf))
+                .body(Body::from(
+                    json!({
+                        "preview_token": token,
+                        "idempotency_key": key,
+                        "approved_row_ids": ids,
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+async fn confirmed_external_id(state: &Arc<AppState>, issue_id: i32) -> Option<String> {
+    state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_opt(
+            "SELECT e.external_id FROM issue_external_identity_mappings m
+             JOIN external_identities e ON e.id = m.external_identity_id
+             WHERE m.issue_id = $1 AND m.status = 'confirmed'",
+            &[&issue_id],
+        )
+        .await
+        .unwrap()
+        .map(|row| row.get(0))
+}
+
+/// #6343: a conflicting confirmed mapping must not discard the still-valid
+/// approved rows. The conflicting row is refused before any write and its
+/// existing mapping is never replaced.
+#[tokio::test]
+async fn approved_rows_commit_past_a_conflicting_confirmed_mapping() {
+    let ctx = setup(ADOPTION_TITLE).await;
+    let thread_id = adoption_thread_id(&ctx).await;
+    let volume = "4050-6343-adoption-commit";
+    test_support::install_test_volume_roster(
+        volume,
+        volume_fixture(volume, VOLUME_NAME),
+        roster_fixture(volume, 504_000),
+    );
+    let body = preview(&ctx, volume, first_issue_id(&ctx.state, thread_id).await).await;
+    let token = body["preview_token"].as_str().unwrap();
+    let issue_ids: Vec<i32> = body["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|row| row["issue_id"].as_i64().map(|id| id as i32))
+        .collect();
+    let id = |issue: i32| {
+        body["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["issue_id"] == json!(issue))
+            .unwrap()["row_id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let first = id(issue_ids[0]);
+
+    // A concurrent writer confirmed issue #1 to a different identity between
+    // preview and commit. That row is refused; its mapping is never replaced.
+    let conn = ctx.state.pool.get().await.unwrap();
+    let conflicting: i32 = conn
+        .query_one(
+            "INSERT INTO external_identities
+               (provider, entity_type, external_id, metadata_json, created_at, updated_at)
+             VALUES ('comicvine', 'issue', 'adoption-conflict-identity', '{}'::json, NOW(), NOW())
+             RETURNING id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "INSERT INTO issue_external_identity_mappings
+           (issue_id, external_identity_id, status, evidence_source, confidence,
+            created_at, updated_at, evidence_json)
+         VALUES ($1, $2, 'confirmed', 'test', 1.0, NOW(), NOW(), '{}'::json)",
+        &[&issue_ids[0], &conflicting],
+    )
+    .await
+    .unwrap();
+    drop(conn);
+
+    let (status, committed) = commit(
+        &ctx,
+        token,
+        "adoption-commit-key",
+        vec![first.clone(), id(issue_ids[1])],
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{committed}");
+    assert_eq!(
+        committed["confirmed_issue_ids"],
+        json!([issue_ids[1]]),
+        "{committed}"
+    );
+    let refused = committed["refused_rows"].as_array().unwrap();
+    assert_eq!(refused.len(), 1, "{committed}");
+    assert_eq!(refused[0]["row_id"], first);
+    assert_eq!(refused[0]["reason_code"], "row_not_approvable");
+    assert_eq!(
+        confirmed_external_id(&ctx.state, issue_ids[0])
+            .await
+            .as_deref(),
+        Some("adoption-conflict-identity"),
+        "the existing confirmed mapping is never erased"
+    );
+    test_support::clear_test_volume_roster(volume);
+}
+
 /// A preview is read-only: approving a scope never happens here, and nothing
 /// may be written on the reader's behalf.
 async fn assert_no_mapping_writes(ctx: &Ctx) {

@@ -68,7 +68,7 @@ export default function SeriesDetailHero({
 
           <div className="mt-4 max-w-md">
             <div className="flex items-center justify-between gap-3">
-              <span className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
+              <span className="text-xs font-black text-[var(--theme-text-dim)]">
                 Reading progress
               </span>
               {percentage != null ? (

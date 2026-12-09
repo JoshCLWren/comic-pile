@@ -1,6 +1,7 @@
 import type { DiceFaceArt, DiceSpinCommand } from './diceTypes'
 import { isFunction, isWindowDefined } from '../utils/runtimeChecks'
 import { getFaceRotation, type FaceRotation } from './diceProjection'
+import { getArtFaceRotation, type FaceFrame } from './diceArtProjection'
 
 export type DiceMotionPhase = 'idle' | 'tumble' | 'spin' | 'target' | 'settled'
 
@@ -39,9 +40,11 @@ export function getSettledFaceRotation(
   face: number,
   sides: number,
   normals: Parameters<typeof getFaceRotation>[1],
+  frames?: ReadonlyMap<number, FaceFrame>,
 ): FaceRotation {
   if (sides === 2) return { x: face === 2 ? Math.PI : 0, y: 0, z: 0 }
-  return getFaceRotation(face, normals)
+  const frame = sides <= 20 ? frames?.get(face) : undefined
+  return frame ? getArtFaceRotation(frame) : getFaceRotation(face, normals)
 }
 
 /**

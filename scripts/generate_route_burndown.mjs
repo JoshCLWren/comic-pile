@@ -812,8 +812,8 @@ function _renderAgentsBlock(enriched, fullSummary = null) {
     '> after changing `vercel.json`, route fragments, or the inventory.',
     '> API version is not implementation language.',
     '',
-    `- Live v2 operations: ${total} (${native} native-rust + ${pythonTotal} python-fastapi).`,
-    `- Native ingress: \`${RUST_DEST}\` (via \`vercel.json\`).`,
+    `- Live v2 operations: ${total} (${native} native-rust + ${pythonTotal} python-fastapi); ` +
+    `ingress: \`${RUST_DEST}\` (via \`vercel.json\`).`,
   ];
   if (fullSummary !== null) {
     const v1Total = fullSummary.v1_total;

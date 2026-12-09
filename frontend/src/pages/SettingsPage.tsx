@@ -20,7 +20,6 @@ export default function SettingsPage() {
   return (
     <div className="space-y-6">
       <header className="space-y-1">
-        <p className="text-[10px] font-black uppercase tracking-[0.16em] text-[var(--theme-text-dim)]">Account</p>
         <h1 className="text-2xl font-black text-[var(--theme-text-primary)]">Settings</h1>
         <p className="text-sm text-[var(--theme-text-muted)]">
           Manage your account and review the preferences Comic Pile currently supports.

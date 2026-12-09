@@ -23,6 +23,12 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/reading-lists/{list_id}/replacements:undo",
             post(reading_list_replacement::undo_replacement),
         )
+        // #6436: latest reversible snapshot lookup so editors can offer Undo
+        // after a reload/cache eviction without guessing server state.
+        .route(
+            "/api/v2/reading-lists/{list_id}/replacement-snapshots/latest",
+            get(reading_list_replacement_snapshot::get_latest_replacement_snapshot),
+        )
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
@@ -45,5 +51,10 @@ where
         .route(
             "/api/v2/reading-lists/{list_id}/replacements:undo",
             post(native_dispatch.clone()),
+        )
+        // #6436: latest reversible snapshot lookup.
+        .route(
+            "/api/v2/reading-lists/{list_id}/replacement-snapshots/latest",
+            get(native_dispatch.clone()),
         )
 }

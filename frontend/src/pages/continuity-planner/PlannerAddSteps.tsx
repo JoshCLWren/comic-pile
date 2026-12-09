@@ -58,7 +58,7 @@ export default function PlannerAddSteps({
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2
           id="add-steps-heading"
-          className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-primary)]"
+          className="text-sm font-bold text-[var(--theme-text-primary)]"
         >
           Add steps
         </h2>
@@ -108,7 +108,7 @@ export default function PlannerAddSteps({
 
         <div className="space-y-3 border-t border-[var(--theme-border)] pt-6 md:border-t-0 md:pt-0 md:pl-6">
           <h3 className="text-sm font-bold text-[var(--theme-text-primary)]">Crossover</h3>
-          <label className="block text-xs font-bold uppercase tracking-widest text-[var(--theme-text-muted)]">
+          <label className="block text-sm font-semibold text-[var(--theme-text-muted)]">
             Crossover
             <select
               value={editor.selectedGroupId}

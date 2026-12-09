@@ -891,10 +891,31 @@ jobs:
       - name: Check file sizes
         run: python3 scripts/check_file_size.py
 
+  actions-policy-lint:
+    name: Actions Policy Lint
+    # Required on every event. Offline: every workflow using pull_request_target
+    # must be listed in .github/actions-policies/pull-request-target.json (GitHub
+    # blocks it otherwise) and the policy must not name stale workflows or
+    # triggers. Live drift is manual (see scripts/actions_policy_check.py).
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install PyYAML
+        run: |
+          python3 -m venv "$RUNNER_TEMP/policy-venv"
+          "$RUNNER_TEMP/policy-venv/bin/pip" install --quiet pyyaml==6.0.4
+      - name: Test actions policy guard
+        run: '"$RUNNER_TEMP/policy-venv/bin/python" -m unittest discover -s tests -p test_actions_policy_check.py'
+      - name: Lint actions policy against workflows
+        run: '"$RUNNER_TEMP/policy-venv/bin/python" scripts/actions_policy_check.py lint'
+
   check-all-jobs:
     name: CI Summary
     runs-on: ubuntu-latest
-    needs: [factory-scope, factory-fast-contracts, anti-slop, build, build-fork, native-rust-roll, rust-ingress, route-fragment-guard, conflict-markers, file-size-ratchet, dependency-integrity, docs-code-paths, script-checks, factory-actionlint, factory-shellcheck, native-route-db-test-guard, native-db-resilience-guard, frontend-typecheck, python-lint, python-typecheck, frontend-unit-test-shards, frontend-unit-tests, ui-audit, production-runtime-migrations, migration-health]
+    needs: [factory-scope, factory-fast-contracts, anti-slop, build, build-fork, native-rust-roll, rust-ingress, route-fragment-guard, conflict-markers, file-size-ratchet, actions-policy-lint, dependency-integrity, docs-code-paths, script-checks, factory-actionlint, factory-shellcheck, native-route-db-test-guard, native-db-resilience-guard, frontend-typecheck, python-lint, python-typecheck, frontend-unit-test-shards, frontend-unit-tests, ui-audit, production-runtime-migrations, migration-health]
     if: always()
     steps:
       - name: Check job results
@@ -910,6 +931,7 @@ jobs:
               "${{ needs.route-fragment-guard.result }}" \
               "${{ needs.conflict-markers.result }}" \
               "${{ needs.file-size-ratchet.result }}" \
+              "${{ needs.actions-policy-lint.result }}" \
               "${{ needs.dependency-integrity.result }}" \
               "${{ needs.factory-actionlint.result }}" \
               "${{ needs.factory-shellcheck.result }}"; do
@@ -928,6 +950,7 @@ jobs:
           echo "Route fragment guard: ${{ needs.route-fragment-guard.result }}"
           echo "Conflict markers: ${{ needs.conflict-markers.result }}"
           echo "File size ratchet: ${{ needs.file-size-ratchet.result }}"
+          echo "Actions policy lint: ${{ needs.actions-policy-lint.result }}"
           echo "Dependency integrity: ${{ needs.dependency-integrity.result }}"
           echo "Docs code paths: ${{ needs.docs-code-paths.result }}"
           echo "Node script tests: ${{ needs.script-checks.result }}"
@@ -950,6 +973,7 @@ jobs:
              [ "${{ needs.route-fragment-guard.result }}" != "success" ] || \
              [ "${{ needs.conflict-markers.result }}" != "success" ] || \
              [ "${{ needs.file-size-ratchet.result }}" != "success" ] || \
+             [ "${{ needs.actions-policy-lint.result }}" != "success" ] || \
              [ "${{ needs.dependency-integrity.result }}" != "success" ] || \
              [ "${{ needs.docs-code-paths.result }}" != "success" ] || \
              [ "${{ needs.script-checks.result }}" != "success" ] || \

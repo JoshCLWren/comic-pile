@@ -26,11 +26,11 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Wrapper syntax and pinned Rotisserie commit
+      - name: Wrapper syntax and Rotisserie main
         run: |
           set -Eeuo pipefail
           bash -n scripts/factory-run
-          grep -Eq '^ROTISSERIE_REF="[0-9a-f]{40}"$' scripts/factory-run
+          grep -Eq '^ROTISSERIE_REF="main"$' scripts/factory-run
       - name: Wrapper forwards arguments exactly to rotisserie factory
         shell: bash
         run: |

@@ -104,7 +104,7 @@ export function RollRecoveryCard({
 
       {chains.length > 0 && (
         <details className="mt-4 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-page)]/20 px-3 py-2">
-          <summary className="cursor-pointer text-xs font-black uppercase tracking-widest text-[var(--theme-text-primary)]">
+          <summary className="cursor-pointer text-sm font-semibold text-[var(--theme-text-primary)]">
             Why is this blocked? ({chains.length} {chains.length === 1 ? 'path' : 'paths'})
           </summary>
           <div className="mt-3 space-y-3">
@@ -155,7 +155,7 @@ export function RollRecoveryCard({
 
       {recommendations.length > 0 ? (
         <div className="mt-4 space-y-2">
-          <p className="text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
+          <p className="text-sm font-bold text-[var(--theme-text-primary)]">
             {primaryBlocker?.source_type === 'issue' || recommendations.length === 1
               ? 'Read this first'
               : 'Readable prerequisites'}
@@ -169,17 +169,17 @@ export function RollRecoveryCard({
                 <span className="min-w-0">
                   <span className="block text-sm font-black text-[var(--theme-text-primary)]">{prerequisite.label}</span>
                   {isRecommendedFirst && (
-                    <span className="mt-0.5 block text-[10px] font-bold uppercase tracking-wider text-[var(--theme-comic-accent)]">
+                    <span className="mt-0.5 block text-xs font-bold text-[var(--theme-comic-accent)]">
                       Recommended first
                     </span>
                   )}
                 </span>
                 {readable ? (
-                  <span className="shrink-0 text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)]">
+                  <span className="shrink-0 text-xs font-semibold text-[var(--theme-comic-accent)]">
                     Read now
                   </span>
                 ) : (
-                  <span className="shrink-0 text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
+                  <span className="shrink-0 text-xs font-semibold text-[var(--theme-text-muted)]">
                     Blocked
                   </span>
                 )}

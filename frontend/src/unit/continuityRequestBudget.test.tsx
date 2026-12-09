@@ -137,6 +137,15 @@ const recorder: AxiosAdapter = async (config) => {
   const path = `${config.baseURL ?? ''}${config.url ?? ''}`
   const query = canonicalQuery(config.params)
   requests.push({ method, path, query, url: canonicalUrl(method, path, query) })
+  if (method === 'GET' && /^\/api\/v2\/reading-lists\/\d+\/replacement-snapshots\/latest$/.test(path)) {
+    return {
+      data: { detail: 'Not Found' },
+      status: 404,
+      statusText: 'Not Found',
+      headers: new AxiosHeaders(),
+      config,
+    }
+  }
   return {
     data: responseFor(method, path, query),
     status: 200,
@@ -159,6 +168,7 @@ const TAGS_CATALOG = GET('/api/v2/tags')
 const CUSTOM_LISTS = GET('/api/v2/reading-lists')
 const CUSTOM_LIST_SEVEN = GET('/api/v2/reading-lists/7')
 const CUSTOM_LIST_SEVEN_READER = GET('/api/v2/reading-lists/7/reader')
+const CUSTOM_LIST_SEVEN_REPLACEMENT_UNDO = GET('/api/v2/reading-lists/7/replacement-snapshots/latest')
 
 beforeEach(() => {
   requests.length = 0
@@ -344,10 +354,10 @@ describe('/reading-lists', () => {
 })
 
 describe('/reading-lists/:id', () => {
-  it('cold load requests the list index and the selected list once', async () => {
+  it('cold load requests the list index, selected list, and replacement undo lookup once', async () => {
     renderRoute('/reading-lists/7')
     await screen.findByRole('heading', { name: 'Edit Reading List' })
-    await settle(2)
-    expectExact([CUSTOM_LISTS, CUSTOM_LIST_SEVEN])
+    await settle(3)
+    expectExact([CUSTOM_LISTS, CUSTOM_LIST_SEVEN, CUSTOM_LIST_SEVEN_REPLACEMENT_UNDO])
   })
 })
