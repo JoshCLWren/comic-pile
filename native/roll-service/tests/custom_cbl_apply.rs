@@ -277,8 +277,13 @@ async fn strict_list_roll_eligibility_matches_the_canonical_reader_after_apply()
     let fixture = setup().await;
     let conn = fixture.state.pool.get().await.unwrap();
     conn.batch_execute(&format!(
-        "INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
-         VALUES (910203, 910101, '8', 'unread', NOW(), 2);
+        "INSERT INTO threads
+           (id, user_id, title, issues_remaining, queue_position, status,
+            manual_creator_credits, is_test, is_blocked, queue_position_is_manual, created_at)
+         VALUES (910301, {}, 'Saga', 1, 1, 'active',
+                 '[]'::json, false, false, false, NOW());
+         INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
+         VALUES (910203, 910301, '8', 'unread', NOW(), 1);
          INSERT INTO continuity_plans
             (id, user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at)
          VALUES (920006, {}, 'Eligibility target', 'strict_sequential',
