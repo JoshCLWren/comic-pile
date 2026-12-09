@@ -522,13 +522,7 @@ pub async fn create_reading_list(
         request.entry_intents.as_ref().map(|intents| {
             intents
                 .iter()
-                .filter_map(|(issue_id, intent)| {
-                    if intent.skipped {
-                        Some((*issue_id, true))
-                    } else {
-                        None
-                    }
-                })
+                .map(|(issue_id, intent)| (*issue_id, intent.skipped))
                 .collect()
         });
 
@@ -971,13 +965,7 @@ pub async fn update_reading_list(
         request.entry_intents.as_ref().map(|intents| {
             intents
                 .iter()
-                .filter_map(|(issue_id, intent)| {
-                    if intent.skipped {
-                        Some((*issue_id, true))
-                    } else {
-                        None
-                    }
-                })
+                .map(|(issue_id, intent)| (*issue_id, intent.skipped))
                 .collect()
         });
 
