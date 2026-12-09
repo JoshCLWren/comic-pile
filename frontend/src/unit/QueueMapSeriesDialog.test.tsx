@@ -704,6 +704,135 @@ describe('QueueMapSeriesDialog', () => {
     expect(screen.getByTestId('queue-map-series-approve')).toHaveTextContent('Map 2 issues')
   })
 
+  // A provider volume whose title disagrees with the owned thread ships every
+  // verified row unselected so a low-confidence automatic result can never be
+  // silently confirmed (#6344). Those rows must still be selectable, or the
+  // reader is stranded on a permanently disabled approval (#6563).
+  describe('unselected exact-match rows', () => {
+    function mismatchedPreview(rows: SeriesMappingPreviewRow[]) {
+      return previewResponse(rows, {
+        scope: {
+          status: 'available',
+          scope_key: 'exact:1:1',
+          origin_issue_id: 1,
+          series_label: 'Spawn/WildC.A.T.S.',
+          basis: 'queue_thread_bootstrap_volume_identity_mismatch',
+        },
+      })
+    }
+
+    function mismatchRows(numbers: string[]) {
+      return numbers.map((number) =>
+        previewRow({ row_id: `issue:${number}`, issue_id: Number(number), issue_number: number, default_selected: false }),
+      )
+    }
+
+    it('checks a row the preview left unselected and commits only that row', async () => {
+      const user = userEvent.setup()
+      mockedPreview.mockResolvedValueOnce(
+        mismatchedPreview(mismatchRows(['1', '2', '3'])),
+      )
+      const { onMapped } = renderDialog()
+
+      await user.click(await screen.findByTestId('queue-map-series-result'))
+      const approve = await screen.findByTestId('queue-map-series-approve')
+      // Nothing is pre-selected on a mismatched volume, so the commit stays
+      // opt-in: the reader must check a row before anything can be committed.
+      expect(approve).toHaveTextContent('Map 0 issues')
+      expect(approve).toBeDisabled()
+
+      const rows = await screen.findAllByTestId('queue-map-series-row')
+      expect(rows).toHaveLength(3)
+      expect(screen.getAllByRole('checkbox')).toHaveLength(3)
+      for (const checkbox of screen.getAllByRole('checkbox')) {
+        expect(checkbox).not.toBeChecked()
+      }
+
+      await user.click(screen.getAllByRole('checkbox')[0])
+
+      expect(screen.getAllByRole('checkbox')[0]).toBeChecked()
+      expect(screen.getByTestId('queue-map-series-approve')).toHaveTextContent('Map 1 issue')
+      expect(screen.getByTestId('queue-map-series-approve')).toBeEnabled()
+
+      await user.click(screen.getByTestId('queue-map-series-approve'))
+
+      await waitFor(() => expect(mockedCommit).toHaveBeenCalledTimes(1))
+      expect(mockedCommit).toHaveBeenCalledWith(
+        expect.objectContaining({ approved_row_ids: ['issue:1'] }),
+      )
+      expect(onMapped).toHaveBeenCalledWith([2])
+    })
+
+    it('explains the mismatched volume instead of leaving nothing selected unexplained', async () => {
+      const user = userEvent.setup()
+      mockedPreview.mockResolvedValueOnce(mismatchedPreview(mismatchRows(['1'])))
+      renderDialog()
+
+      await user.click(await screen.findByTestId('queue-map-series-result'))
+
+      expect(await screen.findByTestId('queue-map-series-volume-mismatch')).toHaveTextContent(
+        'This ComicVine volume does not match this series',
+      )
+    })
+
+    it('toggles an unselected row with the label and the Space key', async () => {
+      const user = userEvent.setup()
+      mockedPreview.mockResolvedValueOnce(mismatchedPreview(mismatchRows(['1', '2'])))
+      renderDialog()
+
+      await user.click(await screen.findByTestId('queue-map-series-result'))
+      const checkboxes = await screen.findAllByRole('checkbox')
+
+      await user.click(screen.getByRole('checkbox', { name: /#2/ }))
+      expect(checkboxes[1]).toBeChecked()
+      expect(screen.getByTestId('queue-map-series-approve')).toHaveTextContent('Map 1 issue')
+
+      checkboxes[1].focus()
+      await user.keyboard(' ')
+      expect(checkboxes[1]).not.toBeChecked()
+      expect(screen.getByTestId('queue-map-series-approve')).toBeDisabled()
+
+      await user.keyboard(' ')
+      expect(checkboxes[1]).toBeChecked()
+      expect(screen.getByTestId('queue-map-series-approve')).toHaveTextContent('Map 1 issue')
+    })
+
+    it('keeps mixing checked and unchecked rows in one approval', async () => {
+      const user = userEvent.setup()
+      mockedPreview.mockResolvedValueOnce(mismatchedPreview(mismatchRows(['1', '2', '3'])))
+      renderDialog()
+
+      await user.click(await screen.findByTestId('queue-map-series-result'))
+      const checkboxes = await screen.findAllByRole('checkbox')
+
+      await user.click(checkboxes[0])
+      await user.click(checkboxes[2])
+
+      expect(screen.getByTestId('queue-map-series-approve')).toHaveTextContent('Map 2 issues')
+      await user.click(screen.getByTestId('queue-map-series-approve'))
+
+      await waitFor(() => expect(mockedCommit).toHaveBeenCalledTimes(1))
+      expect(mockedCommit).toHaveBeenCalledWith(
+        expect.objectContaining({ approved_row_ids: ['issue:1', 'issue:3'] }),
+      )
+    })
+
+    it('does not pre-select anything when the reader chooses a different volume', async () => {
+      const user = userEvent.setup()
+      mockedPreview.mockResolvedValue(mismatchedPreview(mismatchRows(['1'])))
+      renderDialog()
+
+      await user.click(await screen.findByTestId('queue-map-series-result'))
+      await screen.findByTestId('queue-map-series-preview')
+      await user.click(screen.getByTestId('queue-map-series-back'))
+      await user.click(await screen.findByTestId('queue-map-series-result'))
+
+      await screen.findByTestId('queue-map-series-preview')
+      expect(screen.getByTestId('queue-map-series-approve')).toHaveTextContent('Map 0 issues')
+      expect(screen.getByRole('checkbox')).not.toBeChecked()
+    })
+  })
+
   it('labels rows without an issue number as Unnumbered and omits missing titles', async () => {
     const user = userEvent.setup()
     mockedPreview.mockResolvedValueOnce(
