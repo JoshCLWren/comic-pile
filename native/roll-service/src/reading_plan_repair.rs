@@ -133,9 +133,9 @@ pub(crate) async fn repair_missing_list_projection(
     .await
     .map_err(db::query_error)?;
 
-    // Rebuild normalized membership from the same retained snapshot. The
-    // shared helper is the canonical nodes_json projection used by Plan saves.
-    reading_plan_sync::rebuild_plan_issues_from_nodes_json(&tx, plan_id).await?;
+    // Repair stops at the canonical List projection. Legacy Plan membership is
+    // never rebuilt here: the Reading List engine is the sole execution model
+    // and the retained snapshot is read-only history (#3677).
 
     tx.commit().await.map_err(db::query_error)?;
     Ok(true)
