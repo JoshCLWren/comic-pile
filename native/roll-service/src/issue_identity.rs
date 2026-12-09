@@ -3805,13 +3805,25 @@ fn resolve_canonical_for_entry_batched(
         );
     };
     let Some(&eid) = identity_index.cvid_identity_ids.get(cvid) else {
-        return (
-            None,
-            None,
-            "comicvine_identity_not_known".to_string(),
-            false,
-            None,
-            None,
+        // Issue identity is unknown locally; try confirmed-series fallback when
+        // the entry carries a ComicVine series id, then fall back to title/number.
+        if let Some(series_id) = series_external_id.map(str::trim).filter(|s| !s.is_empty()) {
+            let result = confirmed_series_fallback_batched(
+                series_id,
+                issue_number,
+                fallback_index,
+                identity_index,
+            );
+            if result.0.is_some() || result.2 == "ambiguous_confirmed_series_multiple_matches" {
+                return result;
+            }
+        }
+        return title_number_fallback_batched(
+            series_name,
+            issue_number,
+            series_external_id,
+            fallback_index,
+            identity_index,
         );
     };
     let Some(issues) = identity_index
