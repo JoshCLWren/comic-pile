@@ -176,6 +176,10 @@ async fn compare_ranks_and_validates() {
     assert_eq!(first["list_id"], 1);
     assert_eq!(first["matched_input_count"], 1);
     assert_eq!(first["missing_input_ids"], json!(["4000-999"]));
+    // Provenance of the top-ranked candidate is carried into the response.
+    assert_eq!(first["source_path"], json!(MIRROR_SOURCE_PATH));
+    assert_eq!(first["source_repository"], json!(MIRROR_REPOSITORY));
+    assert_eq!(first["revision_sha"], json!("rev-1"));
     // inactive list must not appear
     let ids: Vec<i64> = body["candidates"]
         .as_array()
@@ -266,7 +270,46 @@ async fn compare_cross_account_denial() {
     )
     .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED, "{_body}");
-    let _ = (token, csrf);
+    // A second authenticated account sees the same shared catalog rows:
+    // the compare surface reads the shared CBL catalog and is not
+    // user-scoped, so cross-account data isolation does not apply.
+    let second_token = create_user_token(&state).await;
+    let (status, second_body) = post_json(
+        &state,
+        &second_token,
+        &csrf,
+        "/api/v2/cblSources:compare",
+        json!({"comicvine_issue_ids": [ISSUE_ID]}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{second_body}");
+    let (status, first_body) = post_json(
+        &state,
+        &token,
+        &csrf,
+        "/api/v2/cblSources:compare",
+        json!({"comicvine_issue_ids": [ISSUE_ID]}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{first_body}");
+    assert_eq!(first_body, second_body);
+}
+
+/// Create one more catalog user and return a bearer token for it.
+async fn create_user_token(state: &Arc<AppState>) -> String {
+    let suffix = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let username = format!("cbl-compare-x-{suffix}");
+    let conn = state.pool.get().await.unwrap();
+    conn.execute(
+        "INSERT INTO users (username, created_at) VALUES ($1, NOW())",
+        &[&username],
+    )
+    .await
+    .unwrap();
+    mint_test_token(&username, &format!("jti-{suffix}"))
 }
 
 #[tokio::test]
