@@ -34,12 +34,6 @@ interface ComicVineSearchDialogProps {
   mode?: 'confirm' | 'replace'
   onClose: () => void
   onConfirmed: (selected?: ComicVineIssueCandidate | null) => void | Promise<void>
-  /**
-   * Opt in to the post-confirm sibling offer (#3159). Exact-issue mapping
-   * leaves this off so confirming one comic never starts a series preview or
-   * bulk commit (#6203). Only an intentional series workflow may enable it.
-   */
-  siblingOfferEnabled?: boolean
   onSiblingsMapped?: (confirmedIssueIds: number[]) => void
 }
 
@@ -72,7 +66,6 @@ export default function ComicVineSearchDialog({
   mode = 'confirm',
   onClose,
   onConfirmed,
-  siblingOfferEnabled = false,
   onSiblingsMapped,
 }: ComicVineSearchDialogProps) {
   const [step, setStep] = useState<DialogStep>('search')
