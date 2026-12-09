@@ -691,7 +691,6 @@ impl ContinuityPlanWrite {
 // These helpers keep that contract on the native write path (#4838 P1 #3).
 // ============================================================================
 
-
 fn plan_rule_marker(plan_id: i32) -> String {
     format!("continuity-plan:{plan_id}")
 }
@@ -1571,7 +1570,6 @@ async fn compile_plan_rules(
 
     Ok(())
 }
-
 
 /// Persist the derived blocked projection after a plan write, mirroring
 /// Python `_refresh_blocked_state` (which commits its own transaction).
