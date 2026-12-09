@@ -691,7 +691,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn create_writes_continuity_rule_and_dependency_to_disposable_postgres() {
+    async fn create_writes_continuity_rule_to_disposable_postgres() {
         let (state, user, _guard) = database_fixture().await;
         let (status, Json(response)) = create(
             State(state),
@@ -747,7 +747,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn delete_removes_continuity_rule_and_dependency_from_disposable_postgres() {
+    async fn delete_removes_continuity_rule_from_disposable_postgres() {
         let (state, user, _guard) = database_fixture().await;
         let (_, Json(created)) = create(
             State(state.clone()),
