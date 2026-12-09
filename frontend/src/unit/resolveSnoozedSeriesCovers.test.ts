@@ -1,9 +1,8 @@
 import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
-import type { InfiniteData } from '@tanstack/react-query'
 import { queryKeys } from '../query/queryKeys'
 import { resolveSnoozedSeriesCovers } from '../pages/RollPage/resolveSnoozedSeriesCovers'
-import type { ThreadListItem, ThreadListResponse } from '../types'
+import type { ThreadListItem } from '../types'
 
 function thread(id: number, cover: string | null): ThreadListItem {
   return {
@@ -58,7 +57,7 @@ describe('resolveSnoozedSeriesCovers', () => {
       {
         pages: [{ threads: [thread(7, 'https://example.test/new.jpg')] }],
         pageParams: [null],
-      } satisfies InfiniteData<ThreadListResponse>,
+      },
       { updatedAt: now - 500 },
     )
     expect(await resolveSnoozedSeriesCovers([7], client, api)).toEqual({
@@ -101,7 +100,7 @@ describe('resolveSnoozedSeriesCovers', () => {
           { threads: [thread(90, 'https://example.test/later.jpg')] },
         ],
         pageParams: [null, 'next'],
-      } satisfies InfiniteData<ThreadListResponse>,
+      },
     )
     expect(await resolveSnoozedSeriesCovers([90], client, api)).toEqual({
       90: { title: 'Series 90', coverUrl: 'https://example.test/later.jpg' },
