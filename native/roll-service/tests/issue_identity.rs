@@ -687,17 +687,7 @@ async fn targeted_adoption_commit_reconciles_exclusions_issue_5523() {
     let (status, me) = get(&state, &token, "/api/v2/auth/me").await;
     assert_eq!(status, StatusCode::OK, "{me}");
     let user_id = me["id"].as_i64().unwrap() as i32;
-    let conn = state.pool.get().await.unwrap();
-    conn.execute(
-        "INSERT INTO continuity_plans
-           (id, user_id, name, ordering_mode, lanes_json, nodes_json, created_at, updated_at)
-         VALUES
-           (552310, $1, 'Reader plan', 'informational', '[]'::jsonb, '[]'::jsonb, NOW(), NOW())",
-        &[&user_id],
-    )
-    .await
-    .unwrap();
-    drop(conn);
+    seed_reader_plan(&state, 552310, user_id, "Reader plan").await;
 
     let (status, body) = post_json(
         &state,
@@ -720,18 +710,7 @@ async fn targeted_adoption_commit_reconciles_exclusions_issue_5523() {
     let list_id = body["id"].as_i64().unwrap() as i32;
     assert_eq!(body["custom_cbl_list_id"], json!(list_id), "{body}");
     assert_eq!(body["created_positions"], json!([0]), "{body}");
-    let issue_id: i32 = state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query_one(
-            "SELECT issue_id FROM custom_cbl_entries WHERE list_id = $1",
-            &[&list_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
+    let issue_id = canonical_list_entries(&state, list_id).await[0].0;
 
     // The reader projection serves the canonical list (no plan is involved).
     let (reader_status, reader_body) =
@@ -1432,30 +1411,21 @@ async fn targeted_adoption_commit_route_returns_200() {
     let user_id = me["id"].as_i64().unwrap() as i32;
     // The targeted route addresses a plan the reader owns; adoption only reads
     // that ownership and commits the canonical Reading List (#3677).
-    let conn = state.pool.get().await.unwrap();
-    conn.execute(
-        "INSERT INTO continuity_plans
-           (id, user_id, name, ordering_mode, lanes_json, nodes_json, created_at, updated_at)
-         VALUES
-           (1401, $1, 'Reader plan', 'informational', '[]'::jsonb, '[]'::jsonb, NOW(), NOW())",
-        &[&user_id],
-    )
-    .await
-    .unwrap();
-    drop(conn);
+    seed_reader_plan(&state, 1401, user_id, "Reader plan").await;
 
+    let payload = json!({
+        "entry_decisions": {},
+        "series_decisions": [],
+        "series_overrides": [],
+        "content_hash": "h-mm",
+        "revision_sha": "rev-1"
+    });
     let (status, body) = post_json(
         &state,
         &token,
         &csrf,
         "/api/v2/reading-lists/1/reading-plans/1401/adoption-commits",
-        json!({
-            "entry_decisions": {},
-            "series_decisions": [],
-            "series_overrides": [],
-            "content_hash": "h-mm",
-            "revision_sha": "rev-1"
-        }),
+        payload.clone(),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -1468,13 +1438,7 @@ async fn targeted_adoption_commit_route_returns_200() {
         &token,
         &csrf,
         "/api/v2/reading-lists/1/reading-plans/1401/adoption-commits",
-        json!({
-            "entry_decisions": {},
-            "series_decisions": [],
-            "series_overrides": [],
-            "content_hash": "h-mm",
-            "revision_sha": "rev-1"
-        }),
+        payload,
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
