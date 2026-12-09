@@ -357,9 +357,16 @@ type PreviewEntry = {
 test.describe('CBL replacement review', () => {
   test('replaces one owned Reading List and undoes list membership only', async ({
     authenticatedPage,
+    allowExpectedBrowserFailures,
   }) => {
     const page = authenticatedPage
     const suffix = Date.now()
+
+    // The replacement Undo snapshot lookup returns 404 until a replacement has
+    // been committed. This is expected and handled by the hook (returns null).
+    allowExpectedBrowserFailures.allow(
+      { category: 'console', message: 'replacement-snapshots/latest' },
+    )
     const firstTitle = `Replace First ${suffix}`
     const removedTitle = `Replace Removed ${suffix}`
     const manualTitle = `Replace Manual ${suffix}`
@@ -518,9 +525,16 @@ test.describe('CBL replacement review', () => {
 
   test('replaces one of two identically named Reading Lists without changing the other', async ({
     authenticatedPage,
+    allowExpectedBrowserFailures,
   }) => {
     const page = authenticatedPage
     const suffix = Date.now()
+
+    // The replacement Undo snapshot lookup returns 404 until a replacement has
+    // been committed. This is expected and handled by the hook (returns null).
+    allowExpectedBrowserFailures.allow(
+      { category: 'console', message: 'replacement-snapshots/latest' },
+    )
     const firstTitle = `Same Name First ${suffix}`
     const secondTitle = `Same Name Second ${suffix}`
     const replacementTitle = `Same Name Replacement ${suffix}`
