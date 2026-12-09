@@ -1,5 +1,6 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import type { RollResponse } from '../types'
+import { isNonEmptyString, isNumber, isObject, isString, type JsonRecord } from '../utils/runtimeChecks'
 
 /**
  * Browser-owned Roll pending selection (#6493).
@@ -94,10 +95,10 @@ interface RollPendingSelectionController {
 }
 
 function normalizeUserKey(userId: RollPendingUserId): string {
-  if (typeof userId === 'number' && Number.isSafeInteger(userId) && userId > 0) {
+  if (isNumber(userId) && Number.isSafeInteger(userId) && userId > 0) {
     return String(userId)
   }
-  if (typeof userId === 'string' && userId.trim() !== '') return userId.trim()
+  if (isNonEmptyString(userId)) return userId.trim()
   return ANONYMOUS_USER_KEY
 }
 
@@ -106,11 +107,11 @@ export function rollPendingSelectionStorageKey(userId: RollPendingUserId): strin
 }
 
 function isSafeNonNegativeInteger(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+  return isNumber(value) && Number.isSafeInteger(value) && value >= 0
 }
 
 function isSafePositiveInteger(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+  return isNumber(value) && Number.isSafeInteger(value) && value > 0
 }
 
 function nullableSafeInteger(value: unknown): number | null | undefined {
@@ -120,7 +121,7 @@ function nullableSafeInteger(value: unknown): number | null | undefined {
 
 function nullableString(value: unknown): string | null | undefined {
   if (value === null || value === undefined) return null
-  return typeof value === 'string' ? value : undefined
+  return isString(value) ? value : undefined
 }
 
 /** In-memory mirror used only when localStorage is unavailable (private mode). */
@@ -154,21 +155,24 @@ function parseSelection(raw: string | null, userKey: string): RollPendingSelecti
   } catch {
     return null
   }
-  if (typeof parsed !== 'object' || parsed === null) return null
-  const record = parsed as Record<string, unknown>
+  // Decode the external JSON payload once, at the storage boundary, before
+  // branching on any of its domain values.
+  if (!isObject(parsed)) return null
+  const record: JsonRecord = parsed
   // The partition key and the embedded id must agree; a mismatch is another
   // reader's record and must never surface for this user.
   if (record.userId !== undefined && record.userId !== userKey) return null
-  if (!isSafePositiveInteger(record.threadId)) return null
+  const threadId = record.threadId
   const issueId = nullableSafeInteger(record.issueId)
   const result = nullableSafeInteger(record.result)
   const totalIssues = nullableSafeInteger(record.totalIssues)
   const nextIssueId = nullableSafeInteger(record.nextIssueId)
+  if (!isSafePositiveInteger(threadId)) return null
   if (issueId === undefined || result === undefined || totalIssues === undefined || nextIssueId === undefined) {
     return null
   }
   const title = record.title
-  if (typeof title !== 'string' || title === '') return null
+  if (!isNonEmptyString(title)) return null
   const issuesRemaining = record.issuesRemaining
   const queuePosition = record.queuePosition
   if (!isSafeNonNegativeInteger(issuesRemaining) || !isSafeNonNegativeInteger(queuePosition)) return null
@@ -186,7 +190,7 @@ function parseSelection(raw: string | null, userKey: string): RollPendingSelecti
   }
   return {
     userId: userKey,
-    threadId: record.threadId,
+    threadId,
     issueId,
     title,
     result,
@@ -248,7 +252,7 @@ export function writeRollPendingSelection(
   userId: RollPendingUserId,
   input: RollPendingSelectionInput,
 ): RollPendingSelection | null {
-  if (!isSafePositiveInteger(input.threadId) || typeof input.title !== 'string' || input.title === '') {
+  if (!isSafePositiveInteger(input.threadId) || !isNonEmptyString(input.title)) {
     return null
   }
   const userKey = normalizeUserKey(userId)
