@@ -434,8 +434,7 @@ pub async fn commit_series_mapping_handler(
     // none, in bounded chunks, before the durable write. A missing cover never
     // removes a row from the commit.
     let mut applicable = outcome.applicable;
-    let hydration =
-        hydrate_approved_covers(&state.comicvine_limits, &state.outbound, &mut applicable).await;
+    hydrate_approved_covers(&state.comicvine_limits, &state.outbound, &mut applicable).await;
 
     let response = persist_commit_or_replay(
         &mut conn,
@@ -449,7 +448,6 @@ pub async fn commit_series_mapping_handler(
         plan.get("provider_series"),
         &outcome.refused,
         correlation_id,
-        &hydration.attempted_issue_ids,
     )
     .await?;
     // A series-mapping commit persists the confirmed roster identities only.
@@ -1732,7 +1730,6 @@ async fn persist_commit_or_replay(
     series_metadata: Option<&Value>,
     refused_rows: &[RefusedRow],
     correlation_id: &str,
-    hydration_queued_issue_ids: &[i32],
 ) -> Result<CommitResponse, ApiError> {
     match persist_commit_series_mapping_handler(
         conn,
@@ -1746,7 +1743,6 @@ async fn persist_commit_or_replay(
         series_metadata,
         refused_rows,
         correlation_id,
-        hydration_queued_issue_ids,
     )
     .await
     {
@@ -1811,7 +1807,6 @@ async fn persist_commit_series_mapping_handler(
     series_metadata: Option<&Value>,
     refused_rows: &[RefusedRow],
     correlation_id: &str,
-    hydration_queued_issue_ids: &[i32],
 ) -> Result<CommitResponse, ApiError> {
     let tx = conn.transaction().await.map_err(db::query_error)?;
     // Re-read the approved rows' current issue identity and confirmed mapping
@@ -2037,14 +2032,32 @@ async fn persist_commit_series_mapping_handler(
         })
         .collect();
 
+    // Only issues whose cover was actually missing and attempted are reported
+    // as queued; a row that already had art needed no hydration.
+    let hydration_queued_issue_ids: Vec<i32> = {
+        let mut ids: Vec<i32> = approved_rows
+            .iter()
+            .filter(|row| {
+                row.get("_cover_attempted")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false)
+            })
+            .filter_map(|row| {
+                row.get("issue_id")
+                    .and_then(Value::as_i64)
+                    .and_then(|id| i32::try_from(id).ok())
+            })
+            .collect();
+        ids.sort_unstable();
+        ids.dedup();
+        ids
+    };
     let response = CommitResponse {
         idempotency_key: idempotency_key.to_string(),
         confirmed_issue_ids: confirmed_issue_ids.clone(),
         already_confirmed_issue_ids: already_confirmed,
         needs_review_issue_ids: needs_review,
-        // Only issues whose cover was actually missing and attempted are
-        // reported as queued; a row that already had art needed no hydration.
-        hydration_queued_issue_ids: hydration_queued_issue_ids.to_vec(),
+        hydration_queued_issue_ids,
         series_mapping: CommitSeriesMapping {
             provider: provider.to_string(),
             external_id: series_external_id.to_string(),

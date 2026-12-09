@@ -53,13 +53,6 @@ pub struct CoverOutcome {
     pub reason_code: Option<String>,
 }
 
-/// Bounded cover hydration attempted before the commit transaction.
-#[derive(Default, Debug, Clone, PartialEq, Eq)]
-pub(crate) struct CoverHydration {
-    /// Issues whose cover was missing and for which a provider attempt ran.
-    pub attempted_issue_ids: Vec<i32>,
-}
-
 fn row_int(row: &Value, key: &str) -> Option<i32> {
     row.get(key)
         .and_then(Value::as_i64)
@@ -112,7 +105,7 @@ pub(crate) async fn hydrate_approved_covers(
     limits: &ComicVineLimits,
     outbound: &Arc<dyn OutboundHttp>,
     rows: &mut [Value],
-) -> CoverHydration {
+) {
     let mut targets: Vec<(String, usize)> = Vec::new();
     let mut seen: BTreeSet<String> = BTreeSet::new();
     for index in 0..rows.len() {
@@ -135,13 +128,13 @@ pub(crate) async fn hydrate_approved_covers(
         targets.push((external_id, index));
     }
     if targets.is_empty() {
-        return CoverHydration::default();
+        return;
     }
     if comicvine_provider::provider_api_key().is_none() {
         for (_, index) in targets {
             mark_reason(&mut rows[index], COVER_REASON_PROVIDER_NOT_CONFIGURED);
         }
-        return CoverHydration::default();
+        return;
     }
 
     // The shared hydrator owns the 2000-issue bound and 100-id chunking. Rows
@@ -156,25 +149,20 @@ pub(crate) async fn hydrate_approved_covers(
         .into_iter()
         .collect();
 
-    let mut attempted: Vec<i32> = Vec::new();
     for (external_id, index) in targets {
-        if let Some(issue_id) = row_int(&rows[index], "issue_id") {
-            if bounded.contains(&external_id) {
-                attempted.push(issue_id);
+        let within_bound = bounded.contains(&external_id);
+        if within_bound {
+            if let Some(map) = rows[index].as_object_mut() {
+                map.insert("_cover_attempted".to_owned(), Value::Bool(true));
             }
         }
         match patches.get(&external_id) {
             Some(patch) => merge_cover_patch(&mut rows[index], patch),
-            None if bounded.contains(&external_id) => {
+            None if within_bound => {
                 mark_reason(&mut rows[index], COVER_REASON_PROVIDER_NO_ARTWORK)
             }
             None => mark_reason(&mut rows[index], COVER_REASON_HYDRATION_LIMIT),
         }
-    }
-    attempted.sort_unstable();
-    attempted.dedup();
-    CoverHydration {
-        attempted_issue_ids: attempted,
     }
 }
 
