@@ -377,7 +377,7 @@ async fn concurrent_update_same_definition_one_wins_one_conflicts() {
     .await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     let list_id = body["id"].as_i64().unwrap() as i32;
-    let _updated_at = body["updated_at"].as_str().unwrap().to_owned();
+    let list_updated_at = body["updated_at"].as_str().unwrap().to_owned();
 
     // Fetch the definition revision
     let conn = state.pool.get().await.unwrap();
@@ -399,17 +399,20 @@ async fn concurrent_update_same_definition_one_wins_one_conflicts() {
         .get(0);
     drop(conn);
 
-    // Two concurrent updates with the same expected revision
+    // Two concurrent updates with the same expected list updated_at
+    // The first to commit will update the list's updated_at during propagation,
+    // causing the second to fail with a stale write error (list-level) or
+    // definition revision conflict (definition-level). Both are valid conflicts.
     let state1 = state.clone();
     let state2 = state.clone();
     let auth1 = authority.clone();
     let auth2 = authority.clone();
-    let rev1 = revision.clone();
-    let rev2 = revision.clone();
     let lid1 = list_id;
     let lid2 = list_id;
     let issue_ids_1 = issue_ids.clone();
     let issue_ids_2 = issue_ids.clone();
+    let expected_updated_at_1 = list_updated_at.clone();
+    let expected_updated_at_2 = list_updated_at.clone();
 
     let task1 = tokio::spawn(async move {
         authed(
@@ -418,7 +421,7 @@ async fn concurrent_update_same_definition_one_wins_one_conflicts() {
             &format!("/api/v2/reading-lists/{lid1}"),
             &auth1,
             Some(json!({
-                "expected_updated_at": rev1,
+                "expected_updated_at": expected_updated_at_1,
                 "name": "Updated by Task 1",
                 "issue_ids": vec![issue_ids_1[0]],
             })),
@@ -433,7 +436,7 @@ async fn concurrent_update_same_definition_one_wins_one_conflicts() {
             &format!("/api/v2/reading-lists/{lid2}"),
             &auth2,
             Some(json!({
-                "expected_updated_at": rev2,
+                "expected_updated_at": expected_updated_at_2,
                 "name": "Updated by Task 2",
                 "issue_ids": vec![issue_ids_2[1]],
             })),
@@ -445,11 +448,13 @@ async fn concurrent_update_same_definition_one_wins_one_conflicts() {
     let (status1, body1) = res1.unwrap();
     let (status2, body2) = res2.unwrap();
 
-    // Exactly one should succeed (200), the other should get 409 CONFLICT
+    // Exactly one should succeed (200), the other should get a conflict error (409)
+    // The conflict can be either "reading_list_stale_write" (list-level) or
+    // "global_cbl_definition_revision_conflict" (definition-level).
     let success_count = [status1, status2].iter().filter(|s| **s == StatusCode::OK).count();
     let conflict_count = [status1, status2].iter().filter(|s| **s == StatusCode::CONFLICT).count();
     assert_eq!(success_count, 1, "exactly one update succeeds, got: {body1} / {body2}");
-    assert_eq!(conflict_count, 1, "exactly one update gets revision conflict");
+    assert_eq!(conflict_count, 1, "exactly one update gets a conflict error");
 
     // Verify the definition was only updated once (by the winner)
     let conn = state.pool.get().await.unwrap();
