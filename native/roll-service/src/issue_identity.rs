@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tracing::instrument;
 
-use crate::cbl_sources_v2::filter::{decode_cursor, encode_cursor};
+use crate::cbl_sources_v2::filter::{candidates_cursor, encode_cursor};
 use crate::cbl_sources_v2::loaders::{load_cbl_comicvine_occurrences, load_cbl_source_detail};
 use crate::{
     auth::AuthenticatedUser, db::checkout, reading_plan_sync, thread_issues::natural_issue_order,
@@ -667,16 +667,6 @@ pub struct CandidatesQueryParams {
     pub page_token: Option<String>,
 }
 
-/// Opaque cursor binding the page offset, page size and list id so a replayed
-/// token with different bounds is rejected (AIP-132).
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub(crate) struct CandidatesPageCursor {
-    pub(crate) o: i64,
-    pub(crate) s: i64,
-    pub(crate) l: i64,
-    pub(crate) f: String,
-}
-
 #[instrument(skip(state, auth))]
 pub async fn find_cbl_candidates_for_reading_list(
     State(state): State<Arc<AppState>>,
@@ -850,41 +840,23 @@ pub async fn find_v2_cbl_candidates_for_reading_list(
 
     // Decode and validate the page token when present. The token binds the
     // page size so a replay with a different page_size is rejected with 400.
-    let offset: i64 = match params.page_token.as_deref() {
-        Some(token) => {
-            let cursor: CandidatesPageCursor = match decode_cursor(token) {
-                Ok(cursor) => cursor,
-                Err(_) => {
-                    return Err(IdentityError::Validation(vec![ValidationErrorItem {
-                        error_type: "value_error".to_string(),
-                        loc: vec!["query".to_string(), "page_token".to_string()],
-                        msg: "Invalid CBL page token".to_string(),
-                        input: serde_json::Value::String(token.to_string()),
-                        ctx: None,
-                    }]))
-                }
-            };
-            if cursor.s != page_size || cursor.l != page_size {
-                return Err(IdentityError::Validation(vec![ValidationErrorItem {
-                    error_type: "value_error".to_string(),
-                    loc: vec!["query".to_string(), "page_token".to_string()],
-                    msg: "Page token page size does not match request page_size".to_string(),
-                    input: serde_json::Value::String(token.to_string()),
-                    ctx: None,
-                }]));
-            }
-            if cursor.f != list_id.to_string() {
-                return Err(IdentityError::Validation(vec![ValidationErrorItem {
-                    error_type: "value_error".to_string(),
-                    loc: vec!["query".to_string(), "page_token".to_string()],
-                    msg: "Page token belongs to a different reading list".to_string(),
-                    input: serde_json::Value::String(token.to_string()),
-                    ctx: None,
-                }]));
-            }
-            cursor.o
+    let offset: i64 = match candidates_cursor(
+        params.page_token.as_deref(),
+        &list_id.to_string(),
+        page_size,
+    ) {
+        Ok(offset) => offset,
+        Err(_) => {
+            return Err(IdentityError::Validation(vec![ValidationErrorItem {
+                error_type: "value_error".to_string(),
+                loc: vec!["query".to_string(), "page_token".to_string()],
+                msg: "Invalid CBL page token".to_string(),
+                input: serde_json::Value::String(
+                    params.page_token.as_deref().unwrap_or("").to_string(),
+                ),
+                ctx: None,
+            }]))
         }
-        None => 0,
     };
 
     let pool = checkout(&state).await?;

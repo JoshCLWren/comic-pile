@@ -167,6 +167,34 @@ pub(crate) struct OccurrencePageCursor {
     pub(crate) f: String,
 }
 
+/// Opaque cursor for reading-list CBL candidate pages: binds offset, page size
+/// and list id so a replayed token with different bounds is rejected (AIP-132).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct CandidatesPageCursor {
+    pub(crate) o: i64,
+    pub(crate) s: i64,
+    pub(crate) l: i64,
+    pub(crate) f: String,
+}
+
+/// Decode and validate a reading-list candidates page cursor. Returns the
+/// offset to resume from, or an error when the token is invalid or bound to a
+/// different list/page size.
+pub(crate) fn candidates_cursor(
+    token: Option<&str>,
+    list_id: &str,
+    page_size: i64,
+) -> Result<i64, ApiError> {
+    let Some(token) = token.filter(|value| !value.is_empty()) else {
+        return Ok(0);
+    };
+    let cursor: CandidatesPageCursor = decode_cursor(token)?;
+    if cursor.s != page_size || cursor.l != page_size || cursor.f != list_id {
+        return Err(bad_page_token());
+    }
+    Ok(cursor.o)
+}
+
 pub(crate) fn encode_cursor<T: Serialize>(cursor: &T) -> String {
     #[allow(clippy::expect_used)]
     let bytes = serde_json::to_vec(cursor).expect("page cursor is serializable");
