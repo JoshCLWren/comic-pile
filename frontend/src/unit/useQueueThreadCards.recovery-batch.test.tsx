@@ -90,6 +90,7 @@ function Harness() {
     activeThreads: threads,
     modals,
     rollState: null,
+    pendingThreadId: null,
   })
   return <>{threads.map((thread, index) => renderThreadCard(thread, index))}</>
 }
