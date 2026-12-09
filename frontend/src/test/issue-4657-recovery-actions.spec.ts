@@ -9,7 +9,7 @@
  */
 import { expect } from '@playwright/test'
 import { test } from './fixtures'
-import { authHeaders, createThread } from './helpers'
+import { authHeaders, createThread, getFirstIssueId } from './helpers'
 import type { CustomCBL, ReadingListReader } from '../services/api-custom-cbl'
 
 const SYNTHETIC_SERIES = 'Synthetic Series'
