@@ -5228,6 +5228,29 @@ pub fn compare_cbl_sources_documentation() {}
 #[allow(dead_code)]
 pub fn find_cbl_candidates_for_reading_list_documentation() {}
 
+/// Documentation-only operation for reading-list CBL candidates (v2 bounded,
+/// paginated collection).
+#[utoipa::path(
+    get,
+    path = "/api/v2/reading-lists/{list_id}/cblCandidates",
+    tag = "issue-identity",
+    params(
+        ("list_id" = i32, Path, description = "Owned reading list identifier"),
+        ("page_size" = Option<i32>, Query, description = "Bounded page size, 1-100 (default 50)"),
+        ("page_token" = Option<String>, Query, description = "Opaque continuation cursor"),
+        ("limit" = Option<i32>, Query, description = "Legacy alias for page_size"),
+    ),
+    responses(
+        (status = 200, description = "Reading-list gaps and ranked CBL candidates", body = CblReadingListCandidatesResponse),
+        (status = 400, description = "Page size out of range or stale page token"),
+        (status = 404, description = "Custom CBL not found"),
+        (status = 422, description = "Query failed validation", body = crate::cbl_catalog::ValidationErrorResponse),
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn find_v2_cbl_candidates_for_reading_list_documentation() {}
+
 /// Documentation-only operation for the CBL adoption preview.
 #[utoipa::path(
     get,

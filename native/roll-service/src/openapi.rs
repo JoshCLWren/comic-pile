@@ -44,6 +44,7 @@ use utoipa::OpenApi;
         crate::thread_ordering::thread_reading_orders_v2_documentation,
         crate::issue_identity::cbl_adoption_commit_documentation,
         crate::issue_identity::cbl_targeted_adoption_commit_documentation,
+        crate::issue_identity::find_v2_cbl_candidates_for_reading_list_documentation,
         crate::activity::list_activity_documentation,
         crate::reader_stats::reader_stats_documentation,
         crate::bootstrap::bootstrap_documentation,
