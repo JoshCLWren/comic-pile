@@ -227,7 +227,7 @@ export default function ActivityTimeline({
                       <div className="flex flex-wrap gap-x-3 gap-y-1 pt-1">
                         <Link
                           to={`/thread/${item.thread_id}`}
-                          className="text-xs font-medium text-[var(--theme-text-dim)] hover:text-[var(--theme-text-primary)] underline underline-offset-2"
+                          className="inline-flex min-h-11 items-center text-sm font-medium text-[var(--theme-text-dim)] hover:text-[var(--theme-text-primary)] underline underline-offset-2"
                         >
                           Open series
                         </Link>
