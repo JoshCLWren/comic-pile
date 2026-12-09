@@ -34,7 +34,7 @@ async fn admin_connection() -> deadpool_postgres::Object {
     state.pool.get().await.unwrap()
 }
 
-async fn personal_snapshot(conn: &impl deadpool_postgres::GenericClient) -> Vec<(String, i64, String)> {
+async fn personal_snapshot(conn: &tokio_postgres::Client) -> Vec<(String, i64, String)> {
     // Byte/row-identical snapshot for personal tables touched by mapping identity.
     let mut out = Vec::new();
     for table in [
@@ -49,7 +49,11 @@ async fn personal_snapshot(conn: &impl deadpool_postgres::GenericClient) -> Vec<
     ] {
         let sql = format!("SELECT count(*)::bigint, COALESCE(md5(string_agg(t::text, '|' ORDER BY t::text)), '') FROM public.{table} t");
         let row = conn.query_one(&sql, &[]).await.unwrap();
-        out.push((table.to_string(), row.get::<_, i64>(0), row.get::<_, String>(1)));
+        out.push((
+            table.to_string(),
+            row.get::<_, i64>(0),
+            row.get::<_, String>(1),
+        ));
     }
     out
 }
@@ -297,7 +301,10 @@ async fn global_comicvine_mapping_backfill_runs_and_is_idempotent() {
         .await
         .unwrap()
         .get(0);
-    assert!(aquaman_conflicts >= 1, "expected conflict for conflicting user 1 confirmations");
+    assert!(
+        aquaman_conflicts >= 1,
+        "expected conflict for conflicting user 1 confirmations"
+    );
     let aquaman_reason: String = conn
         .query_one(
             "SELECT c.reason FROM global_comicvine_mapping_conflicts c JOIN global_comicvine_issue_mappings gim ON gim.id=c.winning_issue_mapping_id JOIN issues i ON i.global_issue_mapping_id=gim.id WHERE i.id=1500 AND c.mapping_kind='issue' LIMIT 1",
@@ -315,7 +322,10 @@ async fn global_comicvine_mapping_backfill_runs_and_is_idempotent() {
         .await
         .unwrap()
         .get(0);
-    assert!(aquaman_winner == Some("cv-issue-aquaman-u1-a".to_string()) || aquaman_winner == Some("cv-issue-aquaman-u1-b".to_string()));
+    assert!(
+        aquaman_winner == Some("cv-issue-aquaman-u1-a".to_string())
+            || aquaman_winner == Some("cv-issue-aquaman-u1-b".to_string())
+    );
 
     // Conflicts recorded for other-user differing confirmations (A/B).
     let series_conflicts: i64 = conn
@@ -337,7 +347,10 @@ async fn global_comicvine_mapping_backfill_runs_and_is_idempotent() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(unresolved, 0, "user1 confirmed ids must be retained or explicitly conflicted");
+    assert_eq!(
+        unresolved, 0,
+        "user1 confirmed ids must be retained or explicitly conflicted"
+    );
     let report_rows: i64 = conn
         .query_one(
             "SELECT count(*)::bigint FROM public.global_comicvine_mapping_reconciliation_report()",
@@ -350,36 +363,77 @@ async fn global_comicvine_mapping_backfill_runs_and_is_idempotent() {
 
     // Personal rows byte-identical before/after.
     let after = personal_snapshot(&conn).await;
-    assert_eq!(before, after, "personal rows changed; backfill must not mutate personal rows");
+    assert_eq!(
+        before, after,
+        "personal rows changed; backfill must not mutate personal rows"
+    );
 
     // Rerun is no-op.
-    let before_counts: Vec<(String, i64)> = {
-        let rows = conn
-            .query(
-                "SELECT 'series', count(*)::bigint FROM global_comicvine_series_mappings
-                 UNION ALL SELECT 'issue', count(*)::bigint FROM global_comicvine_issue_mappings
-                 UNION ALL SELECT 'conflicts', count(*)::bigint FROM global_comicvine_mapping_conflicts
-                 ORDER BY 1",
+    let before_counts: Vec<(String, i64)> = vec![
+        (
+            "series".to_string(),
+            conn.query_one(
+                "SELECT count(*)::bigint FROM global_comicvine_series_mappings",
                 &[],
             )
             .await
-            .unwrap();
-        rows.into_iter().map(|r| (r.get(0), r.get(1))).collect()
-    };
+            .unwrap()
+            .get(0),
+        ),
+        (
+            "issue".to_string(),
+            conn.query_one(
+                "SELECT count(*)::bigint FROM global_comicvine_issue_mappings",
+                &[],
+            )
+            .await
+            .unwrap()
+            .get(0),
+        ),
+        (
+            "conflicts".to_string(),
+            conn.query_one(
+                "SELECT count(*)::bigint FROM global_comicvine_mapping_conflicts",
+                &[],
+            )
+            .await
+            .unwrap()
+            .get(0),
+        ),
+    ];
     admin.batch_execute(migration_sql).await.unwrap();
-    let after_counts: Vec<(String, i64)> = {
-        let rows = conn
-            .query(
-                "SELECT 'series', count(*)::bigint FROM global_comicvine_series_mappings
-                 UNION ALL SELECT 'issue', count(*)::bigint FROM global_comicvine_issue_mappings
-                 UNION ALL SELECT 'conflicts', count(*)::bigint FROM global_comicvine_mapping_conflicts
-                 ORDER BY 1",
+    let after_counts: Vec<(String, i64)> = vec![
+        (
+            "series".to_string(),
+            conn.query_one(
+                "SELECT count(*)::bigint FROM global_comicvine_series_mappings",
                 &[],
             )
             .await
-            .unwrap();
-        rows.into_iter().map(|r| (r.get(0), r.get(1))).collect()
-    };
+            .unwrap()
+            .get(0),
+        ),
+        (
+            "issue".to_string(),
+            conn.query_one(
+                "SELECT count(*)::bigint FROM global_comicvine_issue_mappings",
+                &[],
+            )
+            .await
+            .unwrap()
+            .get(0),
+        ),
+        (
+            "conflicts".to_string(),
+            conn.query_one(
+                "SELECT count(*)::bigint FROM global_comicvine_mapping_conflicts",
+                &[],
+            )
+            .await
+            .unwrap()
+            .get(0),
+        ),
+    ];
     assert_eq!(before_counts, after_counts, "rerun must be no-op");
     let after_again = personal_snapshot(&conn).await;
     assert_eq!(before, after_again);
