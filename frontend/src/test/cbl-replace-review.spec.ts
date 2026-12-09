@@ -13,7 +13,6 @@ import {
   isThreadBlocked,
   previewBody,
   seedCblSourceEntry,
-  setupReplacementMocks,
 } from './cbl-replace-review-support'
 import type { PreviewEntry } from './cbl-replace-review-support'
 
@@ -75,28 +74,11 @@ test.describe('CBL replacement review', () => {
     await page.getByRole('button', { name: 'Save custom CBL' }).click()
     await expect(builder.getByRole('status')).toContainText('Custom CBL saved.')
 
-    // Wire the v2 replacement endpoints for this list so the E2E test is
-    // deterministic despite the pre-seeded CBL sources holding no entries.
-    const headers = await authHeaders(page)
-    const listsResponse = await page.request.get('/api/v2/reading-lists', { headers })
-    expect(listsResponse.ok(), await listsResponse.text()).toBeTruthy()
-    // SAFETY: the test reads only id and name from each reading list
-    const lists = (await listsResponse.json()) as Array<{
-      id: number
-      name: string
-    }>
-    const createdList = lists.find((list) => list.name === `Replace Review List ${suffix}`)
-    expect(createdList).toBeDefined()
-    const listId = createdList!.id
-    setupReplacementMocks(page, {
-      sourceListId: 9001,
-      listId,
-      initialEntries: [
-        { issue_id: firstIssueId, series_name: firstTitle, issue_number: '1' },
-        { issue_id: removedIssueId, series_name: removedTitle, issue_number: '1' },
-        { issue_id: manualIssueId, series_name: manualTitle, issue_number: '1' },
-      ],
-    })
+    // Seed the CBL source so the real v2 replacement endpoints can resolve
+    // entries and validate source hash/revision guards.
+    seedCblSourceEntry(9001, 0, firstTitle, '1', firstIssueId)
+    seedCblSourceEntry(9001, 1, removedTitle, '1', removedIssueId)
+    seedCblSourceEntry(9001, 2, manualTitle, '1', manualIssueId)
 
     const entries: PreviewEntry[] = [
       {
@@ -246,15 +228,9 @@ test.describe('CBL replacement review', () => {
     )
     expect(firstListId).not.toBe(secondListId)
 
-    // Wire the v2 replacement endpoints for the first list so the E2E test is
-    // deterministic despite the pre-seeded CBL sources holding no entries.
-    setupReplacementMocks(page, {
-      sourceListId: 9101,
-      listId: firstListId,
-      initialEntries: [
-        { issue_id: firstIssueId, series_name: firstTitle, issue_number: '1' },
-      ],
-    })
+    // Seed the CBL source so the real v2 replacement endpoints can resolve
+    // entries and validate source hash/revision guards.
+    seedCblSourceEntry(9101, 0, firstTitle, '1', firstIssueId)
 
     await page.route('**/api/v2/cblSources*', (route) =>
       route.fulfill({
@@ -356,19 +332,10 @@ test.describe('CBL replacement review', () => {
       [firstIssueId, secondIssueId],
     )
 
-    // Wire the v2 replacement preview (for guard tokens + render) but NOT the
-    // commit: this test relies on the real server's stale-version 409 when the
-    // reviewed version no longer matches the list's current version.
-    setupReplacementMocks(page, {
-      sourceListId: 9201,
-      listId,
-      initialEntries: [
-        { issue_id: firstIssueId, series_name: firstTitle, issue_number: '1' },
-        { issue_id: secondIssueId, series_name: secondTitle, issue_number: '1' },
-      ],
-      mockCommit: false,
-      mockGet: false,
-    })
+    // Seed the CBL source so the real v2 replacement endpoints can resolve
+    // entries and validate source hash/revision guards.
+    seedCblSourceEntry(9201, 0, firstTitle, '1', firstIssueId)
+    seedCblSourceEntry(9201, 1, secondTitle, '1', secondIssueId)
 
     await page.route('**/api/v2/cblSources*', (route) =>
       route.fulfill({
@@ -501,16 +468,10 @@ test.describe('CBL replacement review', () => {
       'loose',
     )
 
-    // Wire the v2 replacement endpoints for this list so the E2E test is
-    // deterministic despite the pre-seeded CBL sources holding no entries.
-    setupReplacementMocks(page, {
-      sourceListId: 9301,
-      listId,
-      initialEntries: [
-        { issue_id: ratedIssueId, series_name: ratedTitle, issue_number: '1' },
-        { issue_id: manualIssueId, series_name: manualTitle, issue_number: '1' },
-      ],
-    })
+    // Seed the CBL source so the real v2 replacement endpoints can resolve
+    // entries and validate source hash/revision guards.
+    seedCblSourceEntry(9301, 0, ratedTitle, '1', ratedIssueId)
+    seedCblSourceEntry(9301, 1, manualTitle, '1', manualIssueId)
 
     await page.route('**/api/v2/cblSources*', (route) =>
       route.fulfill({

@@ -159,14 +159,11 @@ export function previewBody(sourceListId: number, entries: PreviewBodyEntry[]) {
 }
 
 /**
- * Mocked v2 replacement endpoint state.
+ * v2 replacement endpoint state (retained for call-site compatibility).
  *
- * The pre-seeded CBL sources (9001, 9101, ...) in the test database contain no
- * source entries, so the real v2 replacement commit cannot distinguish CBL
- * entries from manual entries and rejects the commit with
- * `manual_entry_removal_requires_confirmation` (or produces an empty list).
- * Mocking the v2 replacement endpoints keeps this E2E test deterministic while
- * still exercising the frontend's replacement review + commit + undo flow.
+ * `setupReplacementMocks` no longer registers routes: tests seed CBL sources
+ * via `seedCblSourceEntry` and hit the real v2 replacement preview/commit/undo
+ * endpoints. The state maps below are no longer consulted by any route mock.
  *
  * The real Rust replacement endpoints are covered by dedicated DB-backed HTTP
  * tests in `native/roll-service/tests/reading_list_replacement.rs`.
