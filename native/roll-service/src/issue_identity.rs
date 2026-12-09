@@ -1302,7 +1302,8 @@ fn cbl_series_group_id(entry: &serde_json::Map<String, JsonValue>) -> String {
             raw_name[stripped.len()..]
                 .trim()
                 .trim_start_matches('(')
-                .trim_end_matches(')'),
+                .trim_end_matches(')')
+                .to_string(),
         ),
         None => (normalize_series_title_for_match(raw_name), String::new()),
     };
