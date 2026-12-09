@@ -74,9 +74,9 @@ async fn plan_save_edit_and_delete_leave_dependencies_unchanged() {
     // dependency edge.
     let (_, source) = seed_thread(&state, user_id, "T1", 1, &["1"]).await;
     let (_, target) = seed_thread(&state, user_id, "T2", 2, &["1"]).await;
-    let (_, plan) = seed_thread(&state, user_id, "T3", 3, &["1", "2"]).await;
-    let (_, other) = seed_thread(&state, user_id, "T4", 4, &["1"]).await;
-    let (source, target, host, checkpoint) = (source["1"], target["1"], plan["1"], plan["2"]);
+    let (_, hosts) = seed_thread(&state, user_id, "T3", 3, &["1", "2"]).await;
+    let _ = seed_thread(&state, user_id, "T4", 4, &["1"]).await;
+    let (source, target, host, checkpoint) = (source["1"], target["1"], hosts["1"], hosts["2"]);
 
     // Without a reader prerequisite every frontier is eligible.
     let eligible = eligible_ids(&state, auth).await;
