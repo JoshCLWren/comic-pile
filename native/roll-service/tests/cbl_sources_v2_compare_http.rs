@@ -277,7 +277,46 @@ async fn compare_cross_account_denial() {
     )
     .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED, "{_body}");
-    let _ = (token, csrf);
+
+    // A second authenticated account receives the identical shared-catalog
+    // ranking: compare reads the global CBL catalog rather than per-account
+    // rows, so there is no other account's resource to expose or deny, and
+    // authenticated access is the only boundary.
+    let suffix = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let other_username = format!("cbl-compare-other-{suffix}");
+    let other_csrf = format!("csrf-other-{suffix}");
+    let other_token = mint_test_token(&other_username, &format!("jti-other-{suffix}"));
+    {
+        let conn = state.pool.get().await.unwrap();
+        conn.execute(
+            "INSERT INTO users (username, created_at) VALUES ($1, NOW())",
+            &[&other_username],
+        )
+        .await
+        .unwrap();
+    }
+    let (owned_status, owned_body) = post_json(
+        &state,
+        &token,
+        &csrf,
+        "/api/v2/cblSources:compare",
+        json!({"comicvine_issue_ids": [ISSUE_ID]}),
+    )
+    .await;
+    assert_eq!(owned_status, StatusCode::OK, "{owned_body}");
+    let (other_status, other_body) = post_json(
+        &state,
+        &other_token,
+        &other_csrf,
+        "/api/v2/cblSources:compare",
+        json!({"comicvine_issue_ids": [ISSUE_ID]}),
+    )
+    .await;
+    assert_eq!(other_status, StatusCode::OK, "{other_body}");
+    assert_eq!(owned_body, other_body);
 }
 
 #[tokio::test]
