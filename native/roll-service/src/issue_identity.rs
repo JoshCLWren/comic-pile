@@ -20,8 +20,8 @@ use tracing::instrument;
 
 use crate::cbl_sources_v2::loaders::{load_cbl_comicvine_occurrences, load_cbl_source_detail};
 use crate::{
-    auth::AuthenticatedUser, db::checkout, reading_plan_sync, thread_issues::natural_issue_order,
-    ApiError, AppState,
+    auth::AuthenticatedUser, db::checkout, global_cbl::definition_writes, reading_plan_sync,
+    thread_issues::natural_issue_order, ApiError, AppState,
 };
 
 // Public projection constants mirror `app.services.cbl_source_public` and the
@@ -2841,6 +2841,36 @@ async fn do_cbl_adoption_commit(
     if let Some(replayed) =
         replay_cbl_adoption_receipt(&tx, user_id, list_id, &request_fingerprint).await?
     {
+        // #6290: a replayed receipt still resolves the source's one
+        // shared definition and links the canonical list to it, so a
+        // receipt written before shared-definition linking cannot
+        // leave the adopted list unlinked forever.
+        if replayed.custom_cbl_list_id > 0 {
+            let definition_id =
+                definition_writes::resolve_or_create_source_definition(&tx, user_id, list_id)
+                    .await
+                    .map_err(|e| {
+                        if e.is_database_unavailable() {
+                            CommitErr::Db(e)
+                        } else {
+                            CommitErr::Unexpected(e.to_string())
+                        }
+                    })?;
+            definition_writes::set_list_definition_link(
+                &tx,
+                definition_id,
+                user_id,
+                replayed.custom_cbl_list_id,
+            )
+            .await
+            .map_err(|e| {
+                if e.is_database_unavailable() {
+                    CommitErr::Db(e)
+                } else {
+                    CommitErr::Unexpected(e.to_string())
+                }
+            })?;
+        }
         tx.commit().await.map_err(|e| {
             if crate::db::is_transport_failure(&e) {
                 CommitErr::Db(ApiError::database_unavailable())
@@ -3403,6 +3433,38 @@ async fn do_cbl_adoption_commit(
             CommitErr::Db(ApiError::database_unavailable())
         } else {
             CommitErr::Unexpected(format!("upsert adoption source link: {e}"))
+        }
+    })?;
+
+    // #6290: the canonical list adopts the source's one shared
+    // definition (resolved or created from the current source entries
+    // at the revision/hash checked above). The reader's reviewed
+    // selections stay in the source link and participation entries
+    // reconciled above; only the adoption link is added here, in the
+    // same transaction as the receipt, so stable list/source
+    // references and release subscriptions keep their meaning.
+    let shared_definition_id =
+        definition_writes::resolve_or_create_source_definition(&tx, user_id, list_id)
+            .await
+            .map_err(|e| {
+                if e.is_database_unavailable() {
+                    CommitErr::Db(e)
+                } else {
+                    CommitErr::Unexpected(e.to_string())
+                }
+            })?;
+    definition_writes::set_list_definition_link(
+        &tx,
+        shared_definition_id,
+        user_id,
+        canonical_list_id,
+    )
+    .await
+    .map_err(|e| {
+        if e.is_database_unavailable() {
+            CommitErr::Db(e)
+        } else {
+            CommitErr::Unexpected(e.to_string())
         }
     })?;
 

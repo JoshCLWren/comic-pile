@@ -36,7 +36,6 @@ use tokio_postgres::Transaction;
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct LinkedDefinitionPeek {
     pub definition_id: i32,
-    pub authority_user_id: i32,
 }
 
 /// Plain (unlocked) read of the definition adopted by `list_id` for
@@ -49,9 +48,8 @@ pub(crate) async fn peek_linked_definition(
 ) -> Result<Option<LinkedDefinitionPeek>, ApiError> {
     let row = tx
         .query_opt(
-            "SELECT d.id, d.authority_user_id \
+            "SELECT a.definition_id \
              FROM global_cbl_definition_adoptions a \
-             JOIN global_cbl_definitions d ON d.id = a.definition_id \
              WHERE a.custom_cbl_list_id = $1 AND a.user_id = $2",
             &[&list_id, &user_id],
         )
@@ -59,7 +57,6 @@ pub(crate) async fn peek_linked_definition(
         .map_err(db::query_error)?;
     Ok(row.map(|row| LinkedDefinitionPeek {
         definition_id: row.get(0),
-        authority_user_id: row.get(1),
     }))
 }
 
