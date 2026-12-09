@@ -788,7 +788,7 @@ test.describe('CBL replacement review', () => {
     })
     expect(previewChange.status(), await previewChange.text()).toBe(409)
     // SAFETY: the server's named predecessor changes are reviewed before resubmission.
-    const confirmation = await previewChange.json() as {
+    const confirmation = (await previewChange.json()) as {
       detail: { code: string; predecessor_changes: ReadingListPredecessorChange[] }
     }
     expect(confirmation.detail.code).toBe('reading_list_predecessor_confirmation_required')
