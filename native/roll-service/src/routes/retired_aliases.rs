@@ -43,4 +43,14 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v1/threads/{thread_id}",
             get(|| async { ApiError::NotFound("Not Found".to_string()) }),
         )
+        // #5713/#6502: the v1 CBL compare is retired. An explicit tombstone
+        // is required because the still-owned GET
+        // /api/v1/issue-identity/cbl-sources/{list_id} route would otherwise
+        // answer 405 (list_id="compare") instead of the required 404. The
+        // v1 candidates path has no overlapping pattern and falls through
+        // to the router 404 fallback.
+        .route(
+            "/api/v1/issue-identity/cbl-sources/compare",
+            post(|| async { ApiError::NotFound("Not Found".to_string()) }),
+        )
 }

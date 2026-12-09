@@ -246,7 +246,14 @@ fn app() -> Router {
         .route("/api/v1/threads/{thread_id}", delete(native_not_found))
         // #5972: the v1 thread detail read is retired but the POST action
         // dispatcher still owns this path; pin GET to the JSON 404.
-        .route("/api/v1/threads/{thread_id}", get(native_not_found));
+        .route("/api/v1/threads/{thread_id}", get(native_not_found))
+        // #6502: the retired v1 CBL compare overlaps the still-owned GET
+        // /api/v1/issue-identity/cbl-sources/{list_id} ingress route, so pin
+        // POST to the Rust JSON 404 (mirrors the inner-router tombstone).
+        .route(
+            "/api/v1/issue-identity/cbl-sources/compare",
+            post(native_not_found),
+        );
     comicpile_roll_service::routes::ingress_all(router, native_dispatch)
         .fallback(native_not_found)
         .layer(axum::middleware::from_fn(
@@ -764,6 +771,11 @@ mod tests {
             ("GET", "/api/v2/users/me/tasteDiscoveries"),
             ("POST", "/api/v2/users/me/tasteDiscoveries/7:dismiss"),
             ("PATCH", "/api/v2/users/me/tasteSignals/1"),
+            // #6502: retired v1 CBL compare/candidates; v2 replacements are
+            // POST /api/v2/cblSources:compare and
+            // GET /api/v2/reading-lists/{list_id}/cblCandidates.
+            ("POST", "/api/v1/issue-identity/cbl-sources/compare"),
+            ("GET", "/api/v1/issue-identity/reading-lists/9/cbl-candidates"),
         ];
         for (method, uri) in retired {
             let mut router = app();

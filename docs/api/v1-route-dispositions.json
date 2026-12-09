@@ -712,6 +712,12 @@
       "replacement": "POST /api/v2/threads/{thread_id}/issues | PATCH /api/v2/issues/{issue_id}",
       "rollout_status": "slice-open",
       "notes": "#5958: retained only for the still-open #5707/#5707 custom actions; the closed-owner slices are gone."
+    },
+    "POST /api/v1/issue-identity/cbl-sources/compare": {
+      "owner_issue": 5713,
+      "replacement": "POST /api/v2/cblSources:compare",
+      "rollout_status": "pinned-404",
+      "notes": "#6502: explicit 404 tombstone; overlaps the still-registered GET /api/v1/issue-identity/cbl-sources/{list_id} and must not answer 405."
     }
   },
   "known_stale_callers": [
