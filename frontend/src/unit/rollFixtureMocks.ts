@@ -30,6 +30,7 @@ export interface RollFixtureActiveThread extends RollFixtureThread {
   total_issues?: number | null
   reading_progress?: string | number | null
   last_rolled_result?: number | null
+  result?: number | null
 }
 
 export interface RollFixture {

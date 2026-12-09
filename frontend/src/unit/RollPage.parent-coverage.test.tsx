@@ -10,6 +10,12 @@ import {
   clearAllRollPendingSelections,
   seedRollPendingSelectionFromOffer,
 } from '../state/rollPendingSelection'
+import type {
+  ParentDieStateOverride,
+  ParentEligibleOverride,
+  ParentRollHookValue,
+  RollFixture,
+} from './rollFixtureMocks'
 vi.mock('../contexts/useToast', () => ({ useToast: () => ({ toasts: [], showToast: vi.fn(), removeToast: vi.fn() }) }))
 
 const spies = vi.hoisted(() => ({
@@ -36,14 +42,10 @@ interface SessionData {
   last_rolled_result?: number | null
 }
 
-interface BootstrapData {
+interface BootstrapData extends RollFixture {
   current_die: number
   snoozed_threads: Array<{ id: number; title: string }>
   roll_pool: Array<{ id: number; title: string }>
-  manual_die?: number | null
-  last_rolled_result?: number | null
-  pending_thread_id?: number | null
-  active_thread?: unknown
   snoozed_count: number
   pool_reason?: 'ready' | 'no_series' | 'all_blocked' | 'all_completed' | 'all_out_of_pool'
 }
@@ -78,11 +80,17 @@ vi.mock('../contexts/useBugReportRestore', () => ({
 vi.mock('../hooks/useSession', () => ({ useSession: () => sessionHook.value ?? ({ data: sessionData, refetch: spies.refetch }) }))
 vi.mock('../hooks/useRollResources', async () => {
   const { createParentRollResourceMocks } = await import('./rollFixtureMocks')
+  // SAFETY: the hoisted mock slots are written only with ParentRollHookValue shapes in this suite.
+  const bootstrapHookValue = bootstrapHook.value as ParentRollHookValue | null
+  // SAFETY: the die-state slot is written only with the scoped die-state return shape in this suite.
+  const dieStateOverride = dieStateHook.value as ParentDieStateOverride | null
+  // SAFETY: the eligible slot is written only with the scoped eligible-ids return shape in this suite.
+  const eligibleOverride = eligibleHook.value as ParentEligibleOverride | null
   return createParentRollResourceMocks({
-    getFixture: () => ((bootstrapHook.value as { data?: never } | null)?.data ?? bootstrapData) as never,
-    getHookValue: () => bootstrapHook.value,
-    getDieOverride: () => dieStateHook.value,
-    getEligibleOverride: () => eligibleHook.value,
+    getFixture: () => bootstrapHookValue?.data ?? bootstrapData,
+    getHookValue: () => bootstrapHookValue,
+    getDieOverride: () => dieStateOverride,
+    getEligibleOverride: () => eligibleOverride,
   })
 })
 vi.mock('../hooks/useIssueCards', async (importOriginal) => ({

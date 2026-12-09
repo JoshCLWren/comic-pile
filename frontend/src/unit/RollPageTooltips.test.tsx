@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import { clearAllRollPendingSelections, seedRollPendingSelectionFromOffer } from '../state/rollPendingSelection'
+import type { RollFixture, RollFixtureMock } from './rollFixtureMocks'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom'
@@ -75,33 +76,6 @@ const mockedUseStaleThreads = vi.mocked(useStaleThreads) as any
 const mockedUseRollDieState = vi.mocked(useRollDieState) as any
 const mockedUseRollEligibleIssueIds = vi.mocked(useRollEligibleIssueIds) as any
 const mockedUseRollIssueCards = vi.mocked(useRollIssueCards) as any
-// SAFETY: vi.mocked() widens to the full hook type; tests only read the mockReturnValue shape and `any` keeps that ergonomic.
-interface RollFixtureThread {
-  id: number
-  title: string
-  issue_id?: number | null
-  issue_number?: string | number | null
-  cover_image_url?: string | null
-  [key: string]: unknown
-}
-
-interface RollFixture {
-  current_die?: number
-  pending_thread_id?: number | null
-  last_rolled_result?: number | null
-  active_thread?: {
-    id: number
-    title: string
-    issue_id?: number | null
-    issue_number?: string | null
-    last_rolled_result?: number | null
-  } | null
-  roll_pool?: RollFixtureThread[]
-  snoozed_threads?: RollFixtureThread[]
-  pool_reason?: string
-  [key: string]: unknown
-}
-
 /**
  * Drive the scoped Roll resource mocks (die-state, eligible ids, cards) and
  * the browser-owned pending selection from one former bootstrap fixture.
@@ -149,10 +123,7 @@ function applyRollFixture(fixture: RollFixture): void {
   }
 }
 
-const mockedUseRollBootstrap: {
-  mockReturnValue: (value: { data: RollFixture; [key: string]: unknown }) => void
-  mockClear: () => void
-} = {
+const mockedUseRollBootstrap: RollFixtureMock = {
   mockReturnValue: (value) => {
     applyRollFixture(value.data)
   },

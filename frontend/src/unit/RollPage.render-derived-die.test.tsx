@@ -15,6 +15,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { clearAllRollPendingSelections, seedRollPendingSelectionFromOffer } from '../state/rollPendingSelection'
+import type { RollFixture, RollFixtureMock } from './rollFixtureMocks'
 import { join } from 'node:path'
 import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -113,33 +114,6 @@ vi.mock('../services/api', async (importOriginal) => {
   }
 })
 
-// SAFETY: vi.mocked returns a typed mock whose mockReturnValue surface matches the hook; cast preserves the mock call API.
-interface RollFixtureThread {
-  id: number
-  title: string
-  issue_id?: number | null
-  issue_number?: string | number | null
-  cover_image_url?: string | null
-  [key: string]: unknown
-}
-
-interface RollFixture {
-  current_die?: number
-  pending_thread_id?: number | null
-  last_rolled_result?: number | null
-  active_thread?: {
-    id: number
-    title: string
-    issue_id?: number | null
-    issue_number?: string | null
-    last_rolled_result?: number | null
-  } | null
-  roll_pool?: RollFixtureThread[]
-  snoozed_threads?: RollFixtureThread[]
-  pool_reason?: string
-  [key: string]: unknown
-}
-
 /**
  * Drive the scoped Roll resource mocks (die-state, eligible ids, cards) and
  * the browser-owned pending selection from one former bootstrap fixture.
@@ -187,10 +161,7 @@ function applyRollFixture(fixture: RollFixture): void {
   }
 }
 
-const mockedUseRollBootstrap: {
-  mockReturnValue: (value: { data: RollFixture; [key: string]: unknown }) => void
-  mockClear: () => void
-} = {
+const mockedUseRollBootstrap: RollFixtureMock = {
   mockReturnValue: (value) => {
     applyRollFixture(value.data)
   },
