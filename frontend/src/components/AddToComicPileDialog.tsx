@@ -99,8 +99,10 @@ export default function AddToComicPileDialog({
       onAdded(result.thread_id)
       onClose()
     } catch (err: unknown) {
-      setConflictTarget(getImportConflictTarget(err))
-      setError(formatImportConflictMessage(err, { seriesName, issueNumber }))
+      const conflictTarget = getImportConflictTarget(err)
+      const conflictMessage = formatImportConflictMessage(err, { seriesName, issueNumber })
+      setConflictTarget(conflictTarget)
+      setError(conflictMessage || 'Could not add this issue to ComicPile.')
     } finally {
       setIsSubmitting(false)
     }
