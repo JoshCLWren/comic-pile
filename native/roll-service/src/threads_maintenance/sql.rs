@@ -346,7 +346,7 @@ mod tests {
             QueueBrowseFilter::MissingCover,
         );
         // The page, filtered count and maintenance summary share the issue-level predicate.
-        assert_eq!(sql.matches("confirmed.cover_url IS NULL").count(), 2);
+        assert_eq!(sql.matches("confirmed.cover_url IS NULL").count(), 3);
         assert!(sql.contains("'affected_issues', m.affected_issues"));
         assert!(sql.contains("mi.cover_url IS NULL"));
         assert!(!sql.contains("{browse_filter}"));
@@ -378,7 +378,7 @@ mod tests {
         );
         assert_eq!(
             sql.matches("NOT confirmed.has_confirmed_identity").count(),
-            2
+            3
         );
         assert!(sql.contains("NOT mi.has_confirmed_identity"));
     }
