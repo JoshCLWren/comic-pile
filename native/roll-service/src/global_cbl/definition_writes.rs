@@ -10,10 +10,7 @@
 use crate::{
     auth::AuthenticatedUser,
     db,
-    global_cbl::{
-        domain::{self, DefinitionSnapshot},
-        api::summary_dto,
-    },
+    global_cbl::domain::{self, DefinitionSnapshot},
     ApiError, AppState,
 };
 use serde_json::Value;
