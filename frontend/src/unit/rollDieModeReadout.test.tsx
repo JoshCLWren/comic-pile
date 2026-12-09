@@ -130,7 +130,6 @@ function renderUseRatingView(currentDie = 6) {
         snooze: { handleSnooze: vi.fn().mockResolvedValue(undefined) },
         rateMutation: { isPending: false },
         snoozeMutation: { isPending: false },
-        dismissPendingMutation: { isPending: false },
         ratingViewTopRef: { current: null },
       }),
     { wrapper: wrapper(testClient()) },

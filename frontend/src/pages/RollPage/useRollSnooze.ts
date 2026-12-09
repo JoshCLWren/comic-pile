@@ -10,6 +10,8 @@ import type { RollResponse } from '../../types'
 import type { RollUnsnoozeResponse } from '../../services/apiTypes'
 import type { ThreadMetadata } from './types'
 import type { SnoozeMutationOutcome } from '../../hooks/useSnooze'
+import type { RollPendingSelectionController } from '../../state/rollPendingSelection'
+import { ratingThreadFromPendingSelection } from './useRollPendingSession'
 import type { RollPageState, RollPageStateSetters } from './useRollPageState'
 
 interface UseRollSnoozeParams {
@@ -27,6 +29,12 @@ interface UseRollSnoozeParams {
     result?: number | null,
     threadMetadata?: ThreadMetadata | null,
   ) => Promise<void>
+  /**
+   * Browser-owned pending selection (#6493): a committed reroll seeds the
+   * next offer, a committed snooze clears the snoozed series, and ambiguous
+   * recovery reads the selection the reconciler seeded.
+   */
+  pendingSelection?: RollPendingSelectionController | null
   refetchBootstrap: () => Promise<RollBootstrapResponse | undefined>
   /**
    * Reports that the committed snooze could not refresh authoritative Roll
@@ -50,6 +58,7 @@ export function useRollSnooze({
   rerollMutation,
   unsnoozeMutation,
   enterRatingView,
+  pendingSelection,
   refetchBootstrap,
   onRefreshFailed,
 }: UseRollSnoozeParams) {
@@ -65,8 +74,10 @@ export function useRollSnooze({
   async function handleUnsnooze(threadId: number) {
     try {
       // The mutation removes the snooze server-side, clears the browser
-      // cookie, and its onSuccess refreshes bootstrap and die state.
-      await unsnoozeMutation.mutate(threadId)
+      // cookie, and its onSuccess refreshes bootstrap and die state. A
+      // restored pending roll seeds the browser selection (#6493).
+      const restored = await unsnoozeMutation.mutate(threadId)
+      if (restored?.restored) pendingSelection?.seedFromOffer(restored)
       setErrorMessage('')
     } catch (error) {
       console.error('Unsnooze failed:', error)
@@ -84,6 +95,9 @@ export function useRollSnooze({
     const expectedPendingThreadId = state.activeRatingThread?.id ?? undefined
     try {
       const response = await rerollMutation.mutate(expectedPendingThreadId)
+      // Seed the next offer so a reload restores it (#6493); this replaces
+      // the snoozed series' selection in the same write.
+      pendingSelection?.seedFromOffer(response)
       if (enterRatingView) {
         // Use the offer response directly so a failed background refresh cannot
         // leave the just-snoozed thread open in the rating view.
@@ -115,12 +129,15 @@ export function useRollSnooze({
             () => applyRecoveredRollOffer(queryClient),
           )
           if (recovered.committed) {
-            const pendingId = recovered.bootstrap.pending_thread_id
-            if (pendingId != null && enterRatingView) {
+            // The reconciler seeded the browser selection from the
+            // authoritative payload (#6493); open it from the store instead
+            // of reading Bootstrap pending fields here.
+            const seeded = pendingSelection?.read() ?? null
+            if (seeded && enterRatingView) {
               await enterRatingView(
-                pendingId,
-                recovered.bootstrap.last_rolled_result,
-                recovered.bootstrap.active_thread,
+                seeded.threadId,
+                seeded.result,
+                ratingThreadFromPendingSelection(seeded),
               )
             } else {
               setIsRolling(false)
@@ -147,6 +164,9 @@ export function useRollSnooze({
     try {
       const expectedId = state.activeRatingThread?.id
       const outcome = await snoozeMutation.mutate(expectedId)
+      // The snooze consumed the pending series: clear its browser selection
+      // (#6493). A failed snooze throws below and keeps the selection.
+      if (expectedId != null) pendingSelection?.clearForThread(expectedId)
       setIsRolling(false)
       setIsRatingView(false)
       setRolledResult(null)
@@ -168,7 +188,10 @@ export function useRollSnooze({
       const errorDetail = getApiErrorDetail(error)
       if (errorDetail.includes('No pending thread to snooze')) {
         // Bounded reconciliation: if backend says no pending thread,
-        // the current rating view is stale. Clear it.
+        // the current rating view is stale. Clear it and its selection.
+        if (state.activeRatingThread?.id != null) {
+          pendingSelection?.clearForThread(state.activeRatingThread.id)
+        }
         setIsRolling(false)
         setIsRatingView(false)
         setRolledResult(null)

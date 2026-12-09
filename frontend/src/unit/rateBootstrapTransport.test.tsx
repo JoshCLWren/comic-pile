@@ -124,9 +124,7 @@ function useRateTransportHarness() {
   const state = useRollPageState()
   const rating = useRollRating({
     state,
-    bootstrap: bootstrap.data,
     rateMutation,
-    dismissPendingMutation: { mutate: vi.fn().mockResolvedValue(undefined), isPending: false },
     refetchBootstrap: bootstrap.refetch,
   })
   return { bootstrap, rateMutation, state, rating }
@@ -244,16 +242,13 @@ interface DirectRateMutation {
 }
 
 function useDirectRatingHarness(
-  bootstrap: RollBootstrapResponse,
   rateMutation: DirectRateMutation,
   refetchBootstrap: () => Promise<RollBootstrapResponse | undefined>,
 ) {
   const state = useRollPageState()
   const rating = useRollRating({
     state,
-    bootstrap,
     rateMutation,
-    dismissPendingMutation: { mutate: vi.fn().mockResolvedValue(undefined), isPending: false },
     refetchBootstrap,
   })
   return { state, rating }
@@ -266,7 +261,7 @@ describe('useRollRating consumes the published authoritative snapshot', () => {
     const rateMutation: DirectRateMutation = { mutate, isPending: false }
     const refetchBootstrap = vi.fn().mockResolvedValue(undefined)
     const { result } = renderHook(
-      () => useDirectRatingHarness(bootstrapState(), rateMutation, refetchBootstrap),
+      () => useDirectRatingHarness(rateMutation, refetchBootstrap),
       { wrapper: wrap() },
     )
 
@@ -297,11 +292,7 @@ describe('useRollRating consumes the published authoritative snapshot', () => {
     const rateMutation: DirectRateMutation = { mutate, isPending: false }
     const refetchBootstrap = vi.fn().mockResolvedValue(undefined)
     const { result } = renderHook(
-      () => useDirectRatingHarness(
-        bootstrapState({ active_thread: null, pending_thread_id: null }),
-        rateMutation,
-        refetchBootstrap,
-      ),
+      () => useDirectRatingHarness(rateMutation, refetchBootstrap),
       { wrapper: wrap() },
     )
 

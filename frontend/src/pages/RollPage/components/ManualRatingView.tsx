@@ -17,10 +17,16 @@ interface ManualRatingViewProps {
   currentDie: number
   onClose: () => void
   onBusy: (busy: boolean) => void
+  /**
+   * Called with the exact issue id after a successful direct read/rating
+   * save (#6493). The page clears the browser pending selection only when
+   * this issue is the pending issue; an unrelated direct read keeps it.
+   */
+  onSaved?: (issueId: number) => void
 }
 
 /** Same Rate presentation, but a direct issue intent never enters the offer lifecycle. */
-export function ManualRatingView({ issue, card, threadTitle, currentDie, onClose, onBusy }: ManualRatingViewProps) {
+export function ManualRatingView({ issue, card, threadTitle, currentDie, onClose, onBusy, onSaved }: ManualRatingViewProps) {
   const [rating, setRating] = useState(card?.rating ?? 3.5)
   const [readingContextRequested, setReadingContextRequested] = useState(false)
   const [readingBoundariesRequested, setReadingBoundariesRequested] = useState(false)
@@ -53,6 +59,8 @@ export function ManualRatingView({ issue, card, threadTitle, currentDie, onClose
     try {
       if (issue.status === 'read') await actions.updateRating(rating)
       else await actions.markReadAndRate(rating)
+      // Only reached on success; a failed save keeps any pending selection.
+      onSaved?.(issue.id)
       onClose()
     } catch {
       // The shared hook retains the idempotency key and exposes a retryable error.

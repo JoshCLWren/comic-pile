@@ -37,6 +37,7 @@ import type { RollResourcesApi } from '../services/rollResourcesApi'
 import type { RollBootstrapResponse } from '../types/rollBootstrap'
 import { hasProperty, isNumber, isObject } from '../utils/runtimeChecks'
 import { cast } from '../utils/cast'
+import { readRollPendingSelection } from '../state/rollPendingSelection'
 
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual('react-router-dom')
@@ -231,6 +232,7 @@ let server: ReturnType<typeof fakeServer>
 beforeEach(async () => {
   vi.clearAllMocks()
   globalThis.sessionStorage.clear()
+  localStorage.clear()
   writeRollSnoozes([])
   server = fakeServer()
   const realRoll = await vi.importActual<typeof import('../hooks/useRoll')>('../hooks/useRoll')
@@ -319,11 +321,16 @@ describe('RollPage through a committed Roll Again with failing reads (#6029)', (
     expect(screen.getByText('8 in play')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^current die d8$/i })).toBeInTheDocument()
     expect(screen.queryByText('Session Error')).not.toBeInTheDocument()
-    // The committed cancel left the rating view; only the refresh is reported.
-    expect(screen.getByText(/Roll cancelled, but the page did not refresh/)).toBeInTheDocument()
+    // Cancel is a local browser-selection clear (#6493): it left the rating
+    // view with no dismiss-pending request and no follow-up refresh report,
+    // even though Bootstrap reads are failing. The server pointer is now
+    // orphaned by design; its deletion is owned by #4340.
+    expect(server.post.mock.calls.filter(([path]) => path === '/v2/roll/dismiss-pending')).toHaveLength(0)
+    expect(screen.queryByText(/Roll cancelled, but the page did not refresh/)).not.toBeInTheDocument()
 
-    // A die tap does not reopen the stale pending series from the cached bootstrap.
-    expect(server.state.pending).toBeNull()
+    // A die tap does not reopen the cancelled series: the browser selection
+    // is cleared, so neither the die tap nor pending hydration resurrects it.
+    expect(readRollPendingSelection(1)).toBeNull()
 
     // Both reads fail after a die command: the pool is withheld, not stale.
     server.state.failEligible = true
