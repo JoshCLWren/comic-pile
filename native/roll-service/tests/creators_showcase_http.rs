@@ -498,9 +498,6 @@ fn assert_no_rating_fields(value: &Value) {
         "personal_rating",
         "creator_key",
     ] {
-        assert!(
-            !text.contains(&format!("\"{key}\"")),
-            "{key} present in {text}"
-        );
+        assert!(!text.contains(key), "{key} present in {text}");
     }
 }
