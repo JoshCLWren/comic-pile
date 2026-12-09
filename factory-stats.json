@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-09T20:26:01+00:00",
+  "generated_at": "2026-12-09T20:29:51+00:00",
   "models": [
     {
       "health": {
@@ -17898,7 +17898,7 @@
   },
   "counts_generated_at": "2026-12-09T19:46:55.449153+00:00",
   "model_exclusions": {
-    "generated_at": "2026-12-09T20:26:02Z",
+    "generated_at": "2026-12-09T20:29:51Z",
     "sources": {
       "@credit_pool": [
         "z-ai"
@@ -17907,7 +17907,6 @@
         "deepseek-v4.1-flash-1017"
       ],
       "experiential-free": [
-        "gpt-6-luna:free",
         "gpt-6-luna-decisions:free"
       ],
       "nvidia": [
@@ -17917,10 +17916,10 @@
         "nvidia/llama-3.3-nemotron-super-49b-v1.5",
         "nvidia/nemotron-3-nano-30b-a3b",
         "nvidia/nvclip",
+        "nvidia/riva-translate-4b-instruct-v2",
         "perplexity-ai/pplx-decider-v1.3",
         "stepfun-ai/step-3.7-flash",
         "z-ai/glm-5.3",
-        "poolside/laguna-xs-2.1",
         "mistralai/mistral-large-4-1t-a52b",
         "fastino/gliner2-pii",
         "google/gemma-3-4b-it",
@@ -17936,10 +17935,14 @@
         "gemma-4-26b-a4b-it-moonlight:free"
       ],
       "tokenharbor-free": [
-        "deepseek-v4-flash:free",
         "mimo-v2.6-flash:free",
         "deepseek-v4.1-flash:free",
-        "mimo-v2.5:free"
+        "mimo-v2.5:free",
+        "deepseek-v4-flash:free"
+      ],
+      "vercel-ai-gateway": [
+        "mistral/mistral-medium-3.5",
+        "spacexai/grok-4.7"
       ],
       "z-ai": [
         "glm-4.5",
@@ -17964,8 +17967,8 @@
       "reads": false,
       "writes": false
     },
-    "checked_at": "2026-12-09T20:26:02.200681+00:00",
-    "days_elapsed": 8.851,
+    "checked_at": "2026-12-09T20:29:51.996479+00:00",
+    "days_elapsed": 8.854,
     "days_in_month": 31.0,
     "days_left": 22.15,
     "in_use": true,
@@ -17983,31 +17986,31 @@
       },
       "rows_read": {
         "allowance": 500000000,
-        "database": 112726703,
-        "organization": 112726703,
+        "database": 112807398,
+        "organization": 112807398,
         "owner_target": 50000000,
-        "projected_database": 394817285,
-        "projected_organization": 394817285,
-        "projected_share": 0.7896,
-        "share_used": 0.2255
+        "projected_database": 394966042,
+        "projected_organization": 394966042,
+        "projected_share": 0.7899,
+        "share_used": 0.2256
       },
       "rows_written": {
         "allowance": 10000000,
-        "database": 465400,
-        "organization": 465400,
+        "database": 465890,
+        "organization": 465890,
         "owner_target": 1000000,
-        "projected_database": 1630031,
-        "projected_organization": 1630031,
-        "projected_share": 0.163,
-        "share_used": 0.0465
+        "projected_database": 1631194,
+        "projected_organization": 1631194,
+        "projected_share": 0.1631,
+        "share_used": 0.0466
       },
       "storage_bytes": {
         "allowance": 5000000000,
-        "database": 72773632,
-        "organization": 72773632,
+        "database": 72810496,
+        "organization": 72810496,
         "owner_target": 250000000,
-        "projected_database": 72773632,
-        "projected_organization": 72773632,
+        "projected_database": 72810496,
+        "projected_organization": 72810496,
         "projected_share": 0.0146,
         "share_used": 0.0146
       }
@@ -18026,12 +18029,12 @@
     "top_queries": [
       {
         "query": "SELECT a.detail ->> ? AS pr, a.detail ->> ? AS head, r.created_at FROM factory_state_events AS r JOIN factory_state_events AS a ON a.event_id = ? || r.claim_id ",
-        "rows_read": 4487019,
+        "rows_read": 4508391,
         "rows_written": 0
       },
       {
         "query": "SELECT created_at, detail ->> ? AS kind, detail ->> ? AS number, detail ->> ? AS action, detail ->> ? AS delivery, detail ->> ? AS infra, detail ->> ? AS head, ",
-        "rows_read": 3676829,
+        "rows_read": 3699185,
         "rows_written": 0
       },
       {
@@ -18041,12 +18044,12 @@
       },
       {
         "query": "SELECT created_at, detail ->> ? AS pr, detail ->> ? AS kind, detail ->> ? AS park, detail ->> ? AS text FROM factory_state_events WHERE repo = :repo AND event_t",
-        "rows_read": 451923,
+        "rows_read": 452859,
         "rows_written": 0
       },
       {
         "query": "SELECT created_at, detail ->> ? AS pr, detail ->> ? AS head FROM factory_state_events WHERE repo = :repo AND event_type = ? AND created_at > unixepoch() - :look",
-        "rows_read": 30202,
+        "rows_read": 30292,
         "rows_written": 0
       },
       {
@@ -18056,7 +18059,7 @@
       },
       {
         "query": "SELECT claim_id, targets FROM factory_lease WHERE lease_key = :k AND (:any = ? OR expires_at > unixepoch())",
-        "rows_read": 3072,
+        "rows_read": 3075,
         "rows_written": 0
       },
       {
@@ -18077,7 +18080,7 @@
     ]
   },
   "schema": {
-    "checked_at": "2026-12-09T20:26:05+00:00",
+    "checked_at": "2026-12-09T20:29:55+00:00",
     "code_version": 9,
     "last_upgrade": {
       "at": "2026-12-09T03:59:43+00:00",
@@ -18282,7 +18285,7 @@
     "stored_version": 9
   },
   "crashes": {
-    "generated_at": "2026-12-09T20:26:05Z",
+    "generated_at": "2026-12-09T20:29:55Z",
     "groups": [
       {
         "count": 2,
@@ -18375,7 +18378,7 @@
   },
   "ready": {
     "cycles": [],
-    "generated_at": "2026-12-09T20:24:47+00:00",
+    "generated_at": "2026-12-09T20:28:11+00:00",
     "items": [
       {
         "action": "implement",
@@ -18389,48 +18392,9 @@
     ]
   },
   "gh_usage": {
-    "generated_at": "2026-12-09T20:26:06Z",
+    "generated_at": "2026-12-09T20:29:57Z",
     "jobs": {
       "dispatch": [
-        {
-          "at": 1796845571,
-          "buckets": {
-            "reader": 16,
-            "workflow": 5
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 3216,
-            "reset": 1796847308
-          },
-          "cache_hits": 0,
-          "github": 21,
-          "label": "dispatch pr:6545",
-          "paginated": 5,
-          "top": [
-            [
-              "api GET repos/R/issues/N",
-              4
-            ],
-            [
-              "api GET repos/R/issues",
-              2
-            ],
-            [
-              "api GET repos/R/pulls/N",
-              2
-            ],
-            [
-              "api GET repos/R/actions/workflows/free-model-factory-entry.yml/runs paginate",
-              2
-            ],
-            [
-              "api GET repos/R/actions/runs/N/jobs paginate",
-              2
-            ]
-          ],
-          "writes": 0
-        },
         {
           "at": 1796845826,
           "buckets": {
@@ -18859,48 +18823,48 @@
             ]
           ],
           "writes": 24
-        }
-      ],
-      "merge": [
+        },
         {
-          "at": 1796845441,
+          "at": 1796848092,
           "buckets": {
-            "reader": 20,
-            "workflow": 10
+            "reader": 166,
+            "workflow": 61
           },
           "budget": {
             "limit": 5000,
-            "remaining": 3361,
-            "reset": 1796847308
+            "remaining": 4382,
+            "reset": 1796850912
           },
-          "cache_hits": 0,
-          "github": 30,
-          "label": "merge drain",
-          "paginated": 15,
+          "cache_hits": 10,
+          "github": 227,
+          "label": "dispatch roster",
+          "paginated": 36,
           "top": [
             [
-              "api GET repos/R/issues/N/comments paginate",
-              10
-            ],
-            [
-              "gh workflow run",
-              4
+              "api GET repos/R/issues/N",
+              66
             ],
             [
               "api GET repos/R/issues",
-              2
+              27
             ],
             [
-              "api GET repos/R/pulls paginate",
-              2
+              "api GET repos/R/pulls/N",
+              24
             ],
             [
-              "api GET repos/R/actions/workflows/ci.yml/runs",
-              2
+              "api GET repos/R/issues/N/comments paginate",
+              20
+            ],
+            [
+              "api POST graphql",
+              16
             ]
           ],
-          "writes": 0
-        },
+          "writes": 26
+        }
+      ],
+      "merge": [
         {
           "at": 1796845748,
           "buckets": {
@@ -19300,6 +19264,45 @@
           "budget": {
             "limit": 5000,
             "remaining": 4625,
+            "reset": 1796850912
+          },
+          "cache_hits": 0,
+          "github": 24,
+          "label": "merge drain",
+          "paginated": 15,
+          "top": [
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              10
+            ],
+            [
+              "api GET repos/R/pulls paginate",
+              3
+            ],
+            [
+              "api GET repos/R/issues",
+              2
+            ],
+            [
+              "api GET repos/R/pulls",
+              1
+            ],
+            [
+              "api GET repos/R/actions/runs",
+              1
+            ]
+          ],
+          "writes": 0
+        },
+        {
+          "at": 1796848037,
+          "buckets": {
+            "reader": 18,
+            "workflow": 6
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 4424,
             "reset": 1796850912
           },
           "cache_hits": 0,
