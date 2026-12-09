@@ -57,6 +57,7 @@ export default function AddToComicPileDialog({
       setTitle(computedTitle)
       setSelectedOrderId('')
       setError(null)
+      setConflictTarget(null)
 
       setIsLoadingOrders(true)
       readingOrdersApi.list().then((response) => {
@@ -98,6 +99,7 @@ export default function AddToComicPileDialog({
       onAdded(result.thread_id)
       onClose()
     } catch (err: unknown) {
+      setConflictTarget(getImportConflictTarget(err))
       setError(formatImportConflictMessage(err, { seriesName, issueNumber }))
     } finally {
       setIsSubmitting(false)
@@ -113,8 +115,18 @@ export default function AddToComicPileDialog({
     >
       <div className="space-y-4">
         {error && (
-          <div className="p-3 rounded-lg bg-[var(--theme-error)]/30 border border-[var(--theme-error)]/40 text-sm text-[var(--theme-error)]" role="alert">
-            {error}
+          <div className="space-y-2 p-3 rounded-lg bg-[var(--theme-error)]/30 border border-[var(--theme-error)]/40 text-sm text-[var(--theme-error)]" role="alert">
+            <p>{error}</p>
+            {conflictTarget && (
+              <Link
+                to={threadIssueRoutePath(conflictTarget.threadId, conflictTarget.issueId)}
+                onClick={onClose}
+                aria-label={`Open ${conflictTarget.threadTitle}`}
+                className="inline-flex min-h-11 items-center font-bold text-[var(--theme-comic-accent)] underline hover:text-[var(--theme-text-primary)]"
+              >
+                Open “{conflictTarget.threadTitle}”
+              </Link>
+            )}
           </div>
         )}
 
