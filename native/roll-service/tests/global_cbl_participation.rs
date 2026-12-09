@@ -369,31 +369,3 @@ async fn adopting_a_missing_definition_is_not_found_and_adoption_requires_auth()
     .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["added_issue_ids"], serde_json::json!([7202, 7203]));
-    assert_eq!(body["skipped_existing_issue_ids"], serde_json::json!([7201]));
-    // Verify cross-lane issue was not duplicated
-    let nodes = body["nodes"].as_array().unwrap();
-    let cross_lane: Vec<_> = nodes
-        .iter()
-        .filter(|node| node["ref_id"] == serde_json::json!(7201))
-        .collect();
-    assert_eq!(cross_lane.len(), 1, "cross-lane source issue must not be duplicated");
-    assert_eq!(cross_lane[0]["lane_id"], serde_json::json!("other"));
-    assert!(cross_lane[0]["source_paths"]
-        .as_array()
-        .is_some_and(|paths| paths.iter().any(|p| p.as_str() == Some(source_path.as_str()))),
-        "cross-lane node provenance must stay untouched");
-    // Verify membership keeps exactly one row for the cross-lane issue
-    let conn = state.pool.get().await.unwrap();
-    let rows = conn
-        .query(
-            "SELECT lane_id FROM reading_plan_issues WHERE plan_id = 920002 AND issue_id = 7201",
-            &[],
-        )
-        .await
-        .unwrap();
-    assert_eq!(rows.len(), 1, "membership keeps exactly one row");
-    assert_eq!(rows[0].get::<_, String>(0), "other");
-    drop(conn);
-}

@@ -402,7 +402,7 @@ async fn apply_cbl_participation_shared(
         let lane = node_lane(node).to_string();
         let position = *lane_counters.entry(lane.clone()).or_insert(0);
         node["position"] = json!(position);
-        *lane_counters.get_mut(&lane).unwrap() += 1;
+        *lane_counters.entry(lane).or_insert(0) += 1;
     }
 
     // Sort by lane order then position
