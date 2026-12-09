@@ -128,10 +128,11 @@ test('#4657 an arc-local number is corrected to overall numbering with an alias 
   await expect(page.locator(`#issue-${issueId}`)).toContainText('#3')
 
   // Roll eligibility agrees with the originating surface.
-  const faces: RollFace[] = [
-    { threadId: thread.id, threadTitle: seriesTitle, issueId, issueNumber: '3' },
-  ]
-  await installSyntheticRollPool(page, faces)
+  await installSyntheticRollPool(page, () =>
+    state.boundaries[thread.id]?.state === 'available'
+      ? [{ threadId: thread.id, threadTitle: seriesTitle, issueId, issueNumber: '3' }]
+      : [],
+  )
   await assertRollOffersFace(page, seriesTitle)
 
   // Phone width: the recovery target stays a 44px touch target beside the
