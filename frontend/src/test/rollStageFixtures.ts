@@ -139,41 +139,6 @@ export async function installFixtures(
         reading_progress: null,
       } })
     }
-    if (path.endsWith('/roll/bootstrap')) {
-      return route.fulfill({ json: {
-        session_id: 1,
-        user_id: 1,
-        current_die: selectedDie.value,
-        manual_die: null,
-        pending_thread_id: null,
-        last_rolled_result: null,
-        session_mode: {
-          active_bandwidth: 'balanced',
-          predicted_bandwidth: 'balanced',
-          bandwidth_confidence: 0.6,
-          bandwidth_source: 'default',
-          bandwidth_version: null,
-          active_intent: 'momentum',
-          predicted_intent: 'momentum',
-          intent_confidence: 0.6,
-          intent_source: 'default',
-          intent_version: null,
-          session_mode_correction_guidance: null,
-        },
-        active_thread: null,
-        bandwidth: null,
-        pool_reason: poolReason,
-        last_read: null,
-        snoozed_threads: [],
-        snoozed_count: 0,
-        rollable: Array.from({ length: rollableCount }, (_, index) => ({
-          thread: thread(index + 1, longTitle),
-          issue: { id: (index + 1) * 10, number: '1' },
-          routes: [],
-          overflow_routes_count: 0,
-        })),
-      } })
-    }
     if (path.endsWith('/reading-graph')) {
       return route.fulfill({ json: {
         status: 'ok', cycles: [], cyclic_issue_ids: [], repairs: [],
