@@ -7,7 +7,7 @@ use crate::{
     auth::AuthenticatedUser,
     custom_cbl::{
         attach_source_provenance, editor_nodes_for_plan, load_entries, lock_reader,
-        node_lane, node_position, normalize_volume_key, validate_merged_node_ownership,
+        node_lane, node_position, validate_merged_node_ownership,
         CustomCBLApplyResponse,
     },
     db,
@@ -16,6 +16,7 @@ use crate::{
         domain::{self, AuthoredEntryWrite, DefinitionDetailRecord, DefinitionSummaryRecord},
         edit,
     },
+    option_inputs::normalize_volume,
     reading_list::ReadingList,
     reading_plan_sync,
     ApiError, AppState,
