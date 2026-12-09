@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { queryKeys } from '../../query/queryKeys'
 import ImageWithLoading from '../../components/ImageWithLoading'
+import { ExclamationTriangleIcon } from '@heroicons/react/24/outline'
 import { useRollBootstrap } from '../../hooks/useRollBootstrap'
 import { useIssueCover } from '../../hooks/useIssueCover'
 import { coverUrlForDisplay } from '../../utils/coverImageSource'
@@ -14,11 +15,12 @@ import {
 import { useBugReportRestore } from '../../contexts/useBugReportRestore'
 import {
   useResetDice,
-  useDismissPending,
   useRoll,
   useUnsnooze,
   useSetDie,
 } from '../../hooks/useRoll'
+import { AuthContext } from '../../contexts/AuthContext'
+import { useRollPendingSelectionController } from '../../state/rollPendingSelection'
 import { useSnooze } from '../../hooks/useSnooze'
 import { useMoveToBack, useMoveToFront, useShuffleQueue, useActiveSeriesCount } from '../../hooks/useQueue'
 import { useRate } from '../../hooks'
@@ -97,6 +99,14 @@ export default function RollPage() {
     isRetrying: isBootstrapRetrying,
   } = useRollBootstrap()
 
+  // Browser-owned pending selection (#6493): partitioned by the signed-in
+  // user's id (auth identity first, Bootstrap's user id while auth settles).
+  // The store falls back to a pre-auth partition only until an id is known,
+  // so a logout/account switch never surfaces another reader's selection.
+  const auth = useContext(AuthContext)
+  const pendingUserId = auth?.user?.id ?? bootstrap?.user_id ?? null
+  const pendingSelection = useRollPendingSelectionController(pendingUserId)
+
   // Die-header surface migration (#4719): the scoped die resource is
   // authoritative for the selected die, ladder readout, die size and 3D
   // model. Bootstrap no longer carries die fields; the scoped query is the
@@ -151,11 +161,10 @@ export default function RollPage() {
 
   const handleBackToQueue = useCallback(() => {
     // Leaving for the queue is navigation, not resolution (issue #3761): the
-    // pending read stays server-side, so the unresolved selection is still
-    // there when the reader comes back. Mark the bootstrap cache stale so the
-    // next active use (returning to Roll) refetches instead of replaying a
-    // snapshot captured before the roll. This avoids an eager HTTP request on
-    // navigation while preserving the no-stale-pending guarantee.
+    // browser pending selection stays in partitioned local storage (#6493),
+    // so the unresolved selection is still there when the reader comes back.
+    // Mark the bootstrap cache stale so the next active use (returning to
+    // Roll) refetches instead of replaying a snapshot captured before the roll.
     void invalidateRollBootstrapOnNavigation(queryClient)
     navigate('/queue')
   }, [navigate, queryClient])
@@ -163,7 +172,6 @@ export default function RollPage() {
   const setDieMutation = useSetDie()
   const resetDiceMutation = useResetDice()
   const rollMutation = useRoll()
-  const dismissPendingMutation = useDismissPending()
   const snoozeMutation = useSnooze()
   const moveToFrontMutation = useMoveToFront()
   const moveToBackMutation = useMoveToBack()
@@ -204,6 +212,9 @@ export default function RollPage() {
     setResetDiceError('')
     try {
       await resetDiceMutation.mutate()
+      // Explicit Reset is one of only two unconditional clears (#6493); a
+      // failed reset falls into the catch below and keeps the selection.
+      pendingSelection.clear()
       state.setIsRolling(false)
       state.setIsRatingView(false)
       state.setRolledResult(null)
@@ -215,7 +226,7 @@ export default function RollPage() {
       setResetDiceError(getApiErrorDetail(error))
       return false
     }
-  }, [resetDiceMutation, state])
+  }, [resetDiceMutation, state, pendingSelection])
 
   const rollPool = useMemo(() => bootstrap?.roll_pool ?? [], [bootstrap?.roll_pool])
 
@@ -226,41 +237,18 @@ export default function RollPage() {
   const committedWriteAt = useCommittedRollWriteAt()
   const bootstrapIsCurrent = useIsRollBootstrapCurrent(committedWriteAt)
   // Pending-roll consumers (hydration, the die tap that re-opens a pending
-  // roll, the pending-only snooze guard) read this view: a pre-write
-  // bootstrap keeps its other fields but names no pending offer.
-  const pendingBootstrap = useMemo(
-    () =>
-      bootstrapIsCurrent || !bootstrap
-        ? bootstrap
-        : { ...bootstrap, pending_thread_id: null, active_thread: null, last_rolled_result: null },
-    [bootstrap, bootstrapIsCurrent],
-  )
-  useRollPendingSession({ state, bootstrap: pendingBootstrap, rollPool })
-
-  // A committed cancel whose follow-up refresh failed: the rating view has
-  // closed, so the page reports it with a refresh-only retry.
-  const reportCancelRefreshFailed = useCallback((refreshError: unknown) => {
-    showToast(
-      `Roll cancelled, but the page did not refresh. ${getApiErrorDetail(refreshError)}`,
-      'error',
-      {
-        label: 'Retry refresh',
-        onClick: () => {
-          void invalidateAfterRollDieModeUpdate(queryClient)
-        },
-      },
-    )
-  }, [showToast, queryClient])
+  // roll, the pending-only snooze guard) read the browser-owned selection
+  // (#6493), never the Bootstrap pending fields.
+  useRollPendingSession({ state, pendingSelection: pendingSelection.selection, rollPool })
 
   const rating = useRollRating({
     state,
-    bootstrap,
     rateMutation,
-    dismissPendingMutation,
     refetchBootstrap,
+    pendingSelection,
+    rollPool,
     coverUrl: ratingArtUrl,
     issueId: ratingIssueId,
-    onRefreshFailed: reportCancelRefreshFailed,
   })
 
   // Undoing a rating restores the snapshot the rating itself wrote, which is the
@@ -309,14 +297,15 @@ export default function RollPage() {
     rerollMutation: rollMutation,
     unsnoozeMutation,
     enterRatingView: rating.enterRatingView,
+    pendingSelection,
     refetchBootstrap,
     onRefreshFailed: reportSnoozeRefreshFailed,
   })
 
   const actions = useRollActions({
     state,
-    bootstrap: pendingBootstrap,
-    rollPool,
+    bootstrap,
+    pendingSelection,
     navigate,
     mutations: {
       setDieMutation,
@@ -379,7 +368,6 @@ export default function RollPage() {
     rerollMutation: rollMutation,
     onReroll: snooze.handleReroll,
     onResetDice: () => state.setIsDieModalOpen(true),
-    dismissPendingMutation,
     ratingViewTopRef,
   })
 
@@ -487,14 +475,14 @@ export default function RollPage() {
           <div className="text-center space-y-4">
             <p
               role="status"
-              className="text-center text-[var(--theme-text-muted)] font-black uppercase tracking-widest text-[10px]"
+              className="text-center text-sm text-[var(--theme-text-muted)]"
             >
               Still loading… your library is safe.
             </p>
             <button
               type="button"
               onClick={() => refetchBootstrap()}
-              className="px-4 py-2 bg-[var(--theme-warning)]/20 border border-[var(--theme-warning)]/50 rounded-lg text-xs font-black uppercase tracking-widest text-[var(--theme-warning)] hover:bg-[var(--theme-warning)]/30 transition-colors"
+              className="px-4 py-2 bg-[var(--theme-warning)]/20 border border-[var(--theme-warning)]/50 rounded-lg text-xs font-semibold text-[var(--theme-warning)] hover:bg-[var(--theme-warning)]/30 transition-colors"
             >
               Retry
             </button>
@@ -503,7 +491,7 @@ export default function RollPage() {
       )
     }
     return (
-      <div className="text-center py-10 text-[var(--theme-text-dim)] font-black uppercase tracking-widest text-[10px]">
+      <div className="text-center py-10 text-sm text-[var(--theme-text-muted)]">
         Loading...
       </div>
     )
@@ -518,20 +506,20 @@ export default function RollPage() {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center p-4">
         <div className="text-center space-y-4">
-          <div className="text-4xl">⚠️</div>
-          <h2 className="text-xl font-black text-[var(--theme-text-primary)] uppercase tracking-wider">Session Error</h2>
+          <ExclamationTriangleIcon className="mx-auto h-12 w-12 text-[var(--theme-warning)]" aria-hidden="true" />
+          <h2 className="text-xl font-bold text-[var(--theme-text-primary)]">Session Error</h2>
           <p className="text-sm text-[var(--theme-text-muted)]">{errorDetail}</p>
           {status === 401 ? (
             <button
               onClick={() => navigate('/login')}
-              className="px-4 py-2 bg-[var(--theme-warning)]/20 border border-[var(--theme-warning)]/50 rounded-lg text-xs font-black uppercase tracking-widest text-[var(--theme-warning)] hover:bg-[var(--theme-warning)]/30 transition-colors"
+              className="px-4 py-2 bg-[var(--theme-warning)]/20 border border-[var(--theme-warning)]/50 rounded-lg text-xs font-semibold text-[var(--theme-warning)] hover:bg-[var(--theme-warning)]/30 transition-colors"
             >
               Go to Login
             </button>
           ) : (
             <button
               onClick={() => refetchBootstrap()}
-              className="px-4 py-2 bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/50 rounded-lg text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] hover:bg-[var(--theme-comic-accent)]/30 transition-colors"
+              className="px-4 py-2 bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/50 rounded-lg text-xs font-semibold text-[var(--theme-comic-accent)] hover:bg-[var(--theme-comic-accent)]/30 transition-colors"
             >
               Retry
             </button>
@@ -616,6 +604,11 @@ export default function RollPage() {
                       currentDie={selectedDie}
                       onClose={() => state.setIsDirectReadOpen(false)}
                       onBusy={setBusy}
+                      onSaved={(savedIssueId) => {
+                        // A direct read clears the pending selection only for
+                        // the exact pending issue (#6493); unrelated saves keep it.
+                        pendingSelection.clearForIssue(savedIssueId)
+                      }}
                     />
                   )}
                   onMigrate={() => {
@@ -807,7 +800,7 @@ export default function RollPage() {
           isActionSheetOpen={state.isActionSheetOpen}
           selectedThread={state.selectedThread}
           candidateCards={scopedIssueCards?.items ?? null}
-          pendingThreadId={bootstrap.pending_thread_id}
+          pendingThreadId={pendingSelection.selection?.threadId ?? null}
           onCloseActionSheet={() => state.setIsActionSheetOpen(false)}
           onAction={actions.handleAction}
           isSetCurrentIssueOpen={state.isSetCurrentIssueOpen}

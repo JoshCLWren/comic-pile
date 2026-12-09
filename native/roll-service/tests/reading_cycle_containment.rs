@@ -11,19 +11,19 @@
 //! mock validation.
 
 mod incident_fixtures;
+#[allow(dead_code)]
+mod reading_plan_test_support;
 use incident_fixtures as fixture;
 
-use axum::{
-    body::{to_bytes, Body},
-    http::{header, Request, StatusCode},
+use axum::http::StatusCode;
+use comicpile_roll_service::{config::Config, test_support, AppState};
+use reading_plan_test_support::{
+    bprd_list_order, cycle_edges, mark_read_and_rate, position_order, register, seed_list,
+    seed_plan, seed_thread, send,
 };
-use comicpile_roll_service::{config::Config, router, test_support, AppState};
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::sync::Arc;
-use tower::ServiceExt;
-
-const PASSWORD: &str = "correct-horse-battery";
 
 fn state(url: &str) -> Arc<AppState> {
     Arc::new(test_support::test_app_state(
@@ -42,241 +42,6 @@ async fn database() -> Option<(Arc<AppState>, tokio::sync::MutexGuard<'static, (
     let state = state(&url);
     let guard = test_support::reset_for_test(&state).await;
     Some((state, guard))
-}
-
-async fn register(state: &Arc<AppState>, username: &str) -> (String, String, i32) {
-    use std::sync::atomic::{AtomicU16, Ordering};
-    static NEXT_IP: AtomicU16 = AtomicU16::new(1);
-    let ip = NEXT_IP.fetch_add(1, Ordering::Relaxed);
-    let response = router(state.clone())
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/v2/auth/register")
-                .header(header::CONTENT_TYPE, "application/json")
-                .header("x-forwarded-for", format!("198.51.100.{ip}"))
-                .body(Body::from(
-                    json!({
-                        "username": username,
-                        "email": format!("{username}@example.com"),
-                        "password": PASSWORD
-                    })
-                    .to_string(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    let csrf = response
-        .headers()
-        .get_all(header::SET_COOKIE)
-        .iter()
-        .filter_map(|value| value.to_str().ok())
-        .find_map(|cookie| cookie.strip_prefix("csrf_token="))
-        .and_then(|rest| rest.split(';').next())
-        .expect("register sets a CSRF cookie")
-        .to_string();
-    let body = to_bytes(response.into_body(), 65536).await.unwrap();
-    let value: Value = serde_json::from_slice(&body).unwrap();
-    let token = value["access_token"].as_str().unwrap().to_string();
-    let id = user_id(state, username).await;
-    (token, csrf, id)
-}
-
-async fn user_id(state: &Arc<AppState>, username: &str) -> i32 {
-    let conn = state.pool.get().await.unwrap();
-    conn.query_one("SELECT id FROM users WHERE username=$1", &[&username])
-        .await
-        .unwrap()
-        .get(0)
-}
-
-async fn send(
-    state: &Arc<AppState>,
-    auth: (&str, &str),
-    method: &str,
-    path: &str,
-    body: Option<Value>,
-) -> (StatusCode, Value) {
-    let (token, csrf) = auth;
-    let mut builder = Request::builder()
-        .method(method)
-        .uri(path)
-        .header(header::AUTHORIZATION, format!("Bearer {token}"))
-        .header("x-csrf-token", csrf)
-        .header(header::COOKIE, format!("csrf_token={csrf}"));
-    if body.is_some() {
-        builder = builder.header(header::CONTENT_TYPE, "application/json");
-    }
-    let response = router(state.clone())
-        .oneshot(
-            builder
-                .body(body.map_or_else(Body::empty, |value| Body::from(value.to_string())))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    let status = response.status();
-    let bytes = to_bytes(response.into_body(), 1 << 20).await.unwrap();
-    let value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-    (status, value)
-}
-
-async fn insert_thread(state: &Arc<AppState>, owner: i32, title: &str, queue: i32) -> i32 {
-    let conn = state.pool.get().await.unwrap();
-    conn.query_one(
-        "INSERT INTO threads
-           (title, issues_remaining, queue_position, status, user_id, created_at)
-         VALUES ($1,0,$2,'active',$3,NOW())
-         RETURNING id",
-        &[&title, &queue, &owner],
-    )
-    .await
-    .unwrap()
-    .get(0)
-}
-
-/// Insert a thread with an explicit persisted order and return `label -> id`.
-async fn seed_thread(
-    state: &Arc<AppState>,
-    owner: i32,
-    title: &str,
-    queue: i32,
-    labels: &[&str],
-) -> (i32, BTreeMap<String, i32>) {
-    let thread = insert_thread(state, owner, title, queue).await;
-    let conn = state.pool.get().await.unwrap();
-    let mut ids = BTreeMap::new();
-    for (position, label) in labels.iter().enumerate() {
-        let id: i32 = conn
-            .query_one(
-                "INSERT INTO issues (thread_id, issue_number, status, created_at, position)
-                 VALUES ($1,$2,'unread',NOW(),$3) RETURNING id",
-                &[&thread, label, &(position as i32 + 1)],
-            )
-            .await
-            .unwrap()
-            .get(0);
-        ids.insert((*label).to_string(), id);
-    }
-    (thread, ids)
-}
-
-async fn seed_list(
-    state: &Arc<AppState>,
-    owner: i32,
-    name: &str,
-    mode: &str,
-    issue_ids: &[i32],
-) -> i32 {
-    let conn = state.pool.get().await.unwrap();
-    let list_id: i32 = conn
-        .query_one(
-            "INSERT INTO custom_cbl_lists (user_id, name, mode, created_at, updated_at)
-             VALUES ($1,$2,$3,NOW(),NOW()) RETURNING id",
-            &[&owner, &name, &mode],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    for (position, issue_id) in issue_ids.iter().enumerate() {
-        conn.execute(
-            "INSERT INTO custom_cbl_entries (list_id, issue_id, position, created_at)
-             VALUES ($1,$2,$3,NOW())",
-            &[&list_id, issue_id, &(position as i32)],
-        )
-        .await
-        .unwrap();
-    }
-    list_id
-}
-
-async fn seed_plan(state: &Arc<AppState>, owner: i32, name: &str, source_list_id: i32) -> i32 {
-    let conn = state.pool.get().await.unwrap();
-    let plan_id: i32 = conn
-        .query_one(
-            "INSERT INTO continuity_plans
-               (user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at)
-             VALUES ($1,$2,'strict_sequential','[]'::json,'[]'::json,NOW(),NOW())
-             RETURNING id",
-            &[&owner, &name],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    conn.execute(
-        "INSERT INTO reading_plan_sources
-           (plan_id, raw_source_path, custom_cbl_list_id, recorded_at)
-         VALUES ($1,$2,$3,NOW())",
-        &[&plan_id, &format!("fixture://{name}"), &source_list_id],
-    )
-    .await
-    .unwrap();
-    plan_id
-}
-
-async fn mark_read_and_rate(
-    state: &Arc<AppState>,
-    owner: i32,
-    issue_id: i32,
-    rating: Option<f64>,
-) -> i32 {
-    let conn = state.pool.get().await.unwrap();
-    conn.execute(
-        "UPDATE issues SET status='read', read_at=NOW() WHERE id=$1",
-        &[&issue_id],
-    )
-    .await
-    .unwrap();
-    let event_id: i32 = conn
-        .query_one(
-            "INSERT INTO events (type, user_id, issue_id, rating, timestamp)
-             VALUES ('rate',$1,$2,$3,NOW()) RETURNING id",
-            &[&owner, &issue_id, &rating],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    event_id
-}
-
-async fn position_order(state: &Arc<AppState>, thread: i32) -> Vec<(String, i32)> {
-    let conn = state.pool.get().await.unwrap();
-    conn.query(
-        "SELECT issue_number, id FROM issues WHERE thread_id=$1 ORDER BY position, id",
-        &[&thread],
-    )
-    .await
-    .unwrap()
-    .iter()
-    .map(|row| (row.get(0), row.get(1)))
-    .collect()
-}
-
-fn cycle_edges(graph: &Value) -> BTreeSet<(String, String, String, String, String)> {
-    graph["cycles"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .flat_map(|cycle| cycle["edges"].as_array().into_iter().flatten())
-        .map(|edge| {
-            (
-                edge["source"]["series_title"].as_str().unwrap().to_string(),
-                edge["source"]["issue_number"].as_str().unwrap().to_string(),
-                edge["target"]["series_title"].as_str().unwrap().to_string(),
-                edge["target"]["issue_number"].as_str().unwrap().to_string(),
-                edge["kind"].as_str().unwrap().to_string(),
-            )
-        })
-        .collect()
-}
-
-fn bprd_list_order(ids: &BTreeMap<String, i32>) -> Vec<i32> {
-    // The canonical Julix relation that matters here: #142 precedes #130.
-    // Additional list entries would add their own adjacent edges; keep the
-    // fixture focused on the historical conflicting edge.
-    ["142", "130"].iter().map(|label| ids[*label]).collect()
 }
 
 #[tokio::test]
@@ -1593,6 +1358,186 @@ async fn plan_a_orphan_recovery_preserves_history_and_plan_b_authority() {
 }
 
 #[tokio::test]
+async fn ambiguous_plan_recovery_names_all_linked_lists() {
+    let Some((state, _db)) = database().await else {
+        return;
+    };
+    let (token, csrf, owner) = register(&state, "ambiguous-plan").await;
+    let auth = (token.as_str(), csrf.as_str());
+    let (_other_token, _other_csrf, foreign_owner) = register(&state, "ambiguous-foreign").await;
+
+    let (_superman, su) = seed_thread(&state, owner, "Superman", 1, &["1", "2"]).await;
+    let conn = state.pool.get().await.unwrap();
+
+    let list_a = seed_list(&state, owner, "Alpha List", "strict", &[su["1"]]).await;
+    let list_b = seed_list(&state, owner, "Beta List", "strict", &[su["2"]]).await;
+    let foreign_list = seed_list(&state, foreign_owner, "Foreign List", "strict", &[]).await;
+    let same_named = seed_list(&state, owner, "Alpha List", "strict", &[]).await;
+
+    let plan: i32 = conn
+        .query_one(
+            "INSERT INTO continuity_plans
+               (user_id,name,ordering_mode,nodes_json,lanes_json,created_at,updated_at)
+             VALUES ($1,'Ambiguous Plan','strict_sequential','[]'::json,'[]'::json,NOW(),NOW())
+             RETURNING id",
+            &[&owner],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    // A foreign owner's list linked to the Plan must never leak into the preview.
+    conn.execute(
+        "INSERT INTO reading_plan_sources
+           (plan_id,raw_source_path,custom_cbl_list_id,recorded_at)
+         VALUES ($1,'custom-cbl:a',$2,NOW()),($1,'custom-cbl:b',$3,NOW()),
+                ($1,'custom-cbl:foreign',$4,NOW())",
+        &[&plan, &list_a, &list_b, &foreign_list],
+    )
+    .await
+    .unwrap();
+
+    let endpoint = format!("/api/v2/continuity-plans/{plan}/recovery");
+    let (status, preview) = send(&state, auth, "GET", &endpoint, None).await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(preview["status"], "ambiguous");
+    assert_eq!(preview["linked_list_id"], Value::Null);
+    let linked_lists = preview["linked_lists"].as_array().unwrap();
+    assert_eq!(linked_lists.len(), 2, "{preview}");
+    let ids: Vec<i32> = linked_lists
+        .iter()
+        .map(|item| item["list_id"].as_i64().unwrap() as i32)
+        .collect();
+    assert!(ids.contains(&list_a));
+    assert!(ids.contains(&list_b));
+    assert!(!ids.contains(&foreign_list));
+    assert!(!ids.contains(&same_named));
+    let names: Vec<&str> = linked_lists
+        .iter()
+        .map(|item| item["name"].as_str().unwrap())
+        .collect();
+    assert!(names.contains(&"Alpha List"));
+    assert!(names.contains(&"Beta List"));
+    for item in linked_lists {
+        assert!(item["list_updated_at"].is_string(), "{item}");
+    }
+
+    // Candidates are marked by stable list identity, not name or membership.
+    let candidates = preview["candidates"].as_array().unwrap();
+    let is_linked = |list_id: i32| {
+        candidates
+            .iter()
+            .find(|candidate| candidate["list_id"] == json!(list_id))
+            .unwrap_or_else(|| panic!("candidate {list_id} missing: {preview}"))["is_linked"]
+            .clone()
+    };
+    assert_eq!(is_linked(list_a), json!(true));
+    assert_eq!(is_linked(list_b), json!(true));
+    assert_eq!(is_linked(same_named), json!(false));
+    assert!(candidates
+        .iter()
+        .all(|candidate| candidate["list_id"] != json!(foreign_list)));
+}
+
+#[tokio::test]
+async fn singly_linked_plan_recovery_keeps_single_linked_list() {
+    let Some((state, _db)) = database().await else {
+        return;
+    };
+    let (token, csrf, owner) = register(&state, "singly-linked-plan").await;
+    let auth = (token.as_str(), csrf.as_str());
+    let conn = state.pool.get().await.unwrap();
+
+    let (_superman, su) = seed_thread(&state, owner, "Superman", 1, &["1"]).await;
+    let list_a = seed_list(&state, owner, "Sole List", "strict", &[su["1"]]).await;
+    let same_named = seed_list(&state, owner, "Sole List", "strict", &[]).await;
+
+    let plan: i32 = conn
+        .query_one(
+            "INSERT INTO continuity_plans
+               (user_id,name,ordering_mode,nodes_json,lanes_json,created_at,updated_at)
+             VALUES ($1,'Singly Linked Plan','strict_sequential','[]'::json,'[]'::json,NOW(),NOW())
+             RETURNING id",
+            &[&owner],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    // Duplicate provenance rows for one list must collapse by stable ID.
+    conn.execute(
+        "INSERT INTO reading_plan_sources
+           (plan_id,raw_source_path,custom_cbl_list_id,recorded_at)
+         VALUES ($1,'custom-cbl:a',$2,NOW()),($1,'custom-cbl:a-again',$2,NOW())",
+        &[&plan, &list_a],
+    )
+    .await
+    .unwrap();
+
+    let endpoint = format!("/api/v2/continuity-plans/{plan}/recovery");
+    let (status, preview) = send(&state, auth, "GET", &endpoint, None).await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(preview["status"], "linked");
+    assert_eq!(preview["linked_list_id"], json!(list_a));
+    let linked_lists = preview["linked_lists"].as_array().unwrap();
+    assert_eq!(linked_lists.len(), 1, "{preview}");
+    assert_eq!(linked_lists[0]["list_id"], json!(list_a));
+    assert_eq!(linked_lists[0]["name"], "Sole List");
+
+    let candidates = preview["candidates"].as_array().unwrap();
+    let is_linked = |list_id: i32| {
+        candidates
+            .iter()
+            .find(|candidate| candidate["list_id"] == json!(list_id))
+            .unwrap()["is_linked"]
+            .clone()
+    };
+    assert_eq!(is_linked(list_a), json!(true));
+    assert_eq!(is_linked(same_named), json!(false));
+}
+
+#[tokio::test]
+async fn orphaned_plan_recovery_keeps_empty_linked_lists() {
+    let Some((state, _db)) = database().await else {
+        return;
+    };
+    let (token, csrf, owner) = register(&state, "orphaned-plan").await;
+    let auth = (token.as_str(), csrf.as_str());
+    let conn = state.pool.get().await.unwrap();
+
+    let (_superman, su) = seed_thread(&state, owner, "Superman", 1, &["1"]).await;
+    let plan: i32 = conn
+        .query_one(
+            "INSERT INTO continuity_plans
+               (user_id,name,ordering_mode,nodes_json,lanes_json,created_at,updated_at)
+             VALUES ($1,'Orphaned Plan','strict_sequential','[]'::json,'[]'::json,NOW(),NOW())
+             RETURNING id",
+            &[&owner],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "INSERT INTO reading_plan_issues
+           (plan_id,occurrence_id,issue_id,lane_id,display_position,label,is_checkpoint)
+         VALUES ($1,'issue-1',$2,'main',1,'Superman #1',false)",
+        &[&plan, &su["1"]],
+    )
+    .await
+    .unwrap();
+
+    let endpoint = format!("/api/v2/continuity-plans/{plan}/recovery");
+    let (status, preview) = send(&state, auth, "GET", &endpoint, None).await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(preview["status"], "orphaned");
+    assert_eq!(preview["linked_list_id"], Value::Null);
+    assert_eq!(
+        preview["linked_lists"].as_array().unwrap().len(),
+        0,
+        "{preview}"
+    );
+    assert_eq!(preview["retained_steps"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
 async fn list_update_requires_exact_predecessor_review_and_preserves_plan_reference() {
     let Some((state, _db)) = database().await else {
         return;
@@ -2004,4 +1949,54 @@ async fn reading_graph_repair_confirm_is_idempotent_after_success() {
         .unwrap()
         .get(0);
     assert_eq!(receipt_count, 1, "retry must not write another receipt");
+}
+
+#[tokio::test]
+async fn current_authority_not_deletable() {
+    let Some((state, _db)) = database().await else {
+        return;
+    };
+    let (token, csrf, owner) = register(&state, "del-current").await;
+    let auth = (token.as_str(), csrf.as_str());
+    let list = seed_list(&state, owner, "Current", "loose", &[]).await;
+    seed_plan(&state, owner, "Plan", list).await;
+    let path = format!("/api/v2/reading-lists/{list}");
+    let (status, _) = send(&state, auth, "DELETE", &path, None).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+}
+
+#[tokio::test]
+async fn superseded_list_deletable() {
+    let Some((state, _db)) = database().await else {
+        return;
+    };
+    let (token, csrf, owner) = register(&state, "del-super").await;
+    let auth = (token.as_str(), csrf.as_str());
+    let conn = state.pool.get().await.unwrap();
+    let list = seed_list(&state, owner, "S", "loose", &[]).await;
+    let other = seed_list(&state, owner, "O", "loose", &[]).await;
+    let plan = seed_plan(&state, owner, "Plan", other).await;
+    let retired = format!("custom-cbl:{list}");
+    let current = format!("custom-cbl:{other}");
+    conn.execute("UPDATE reading_plan_sources SET raw_source_path=$1, custom_cbl_list_id=$2 WHERE plan_id=$3 AND raw_source_path='fixture://Plan'", &[&current, &other, &plan]).await.unwrap();
+    conn.execute("INSERT INTO reading_plan_sources (plan_id,raw_source_path,custom_cbl_list_id,recorded_at) VALUES ($1,$2,NULL,NOW())", &[&plan, &retired]).await.unwrap();
+    let path = format!("/api/v2/reading-lists/{list}");
+    let (status, _) = send(&state, auth, "DELETE", &path, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
+async fn legacy_orphan_not_deletable() {
+    let Some((state, _db)) = database().await else {
+        return;
+    };
+    let (token, csrf, owner) = register(&state, "del-orphan").await;
+    let auth = (token.as_str(), csrf.as_str());
+    let conn = state.pool.get().await.unwrap();
+    let list: i32 = conn.query_one("INSERT INTO custom_cbl_lists (user_id,name,mode,created_at,updated_at) VALUES ($1,'X','loose',NOW(),NOW()) RETURNING id", &[&owner]).await.unwrap().get(0);
+    let plan: i32 = conn.query_one("INSERT INTO continuity_plans (user_id,name,ordering_mode,nodes_json,lanes_json,created_at,updated_at) VALUES ($1,'P','strict_sequential','[]'::json,'[]'::json,NOW(),NOW()) RETURNING id", &[&owner]).await.unwrap().get(0);
+    conn.execute("INSERT INTO reading_plan_sources (plan_id,raw_source_path,custom_cbl_list_id,recorded_at) VALUES ($1,$2,NULL,NOW())", &[&plan, &format!("custom-cbl:{list}")]).await.unwrap();
+    let path = format!("/api/v2/reading-lists/{list}");
+    let (status, _) = send(&state, auth, "DELETE", &path, None).await;
+    assert_eq!(status, StatusCode::CONFLICT);
 }

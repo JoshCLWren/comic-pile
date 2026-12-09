@@ -577,7 +577,7 @@ export function TagEditor({
             />
           </div>
           {hasInheritanceSources && (
-            <p className="mt-1 text-xs text-[var(--theme-text-dim)]">
+            <p className="mt-1 text-xs text-[var(--theme-text-muted)]">
               Inherited tags are read-only here — open a source to edit them.
             </p>
           )}
@@ -595,7 +595,7 @@ export function TagEditor({
           />
           <div className="mt-2">
             {usable.isPending ? (
-              <p className="text-xs text-[var(--theme-text-dim)]">Searching…</p>
+              <p className="text-xs text-[var(--theme-text-muted)]">Searching…</p>
             ) : usable.isError ? (
               <p className="text-xs text-[var(--theme-text-muted)]">
                 Tag search failed.{' '}
@@ -608,7 +608,7 @@ export function TagEditor({
                 </button>
               </p>
             ) : (usable.data?.tags ?? []).length === 0 ? (
-              <p className="text-xs text-[var(--theme-text-dim)]">No matching tags.</p>
+              <p className="text-xs text-[var(--theme-text-muted)]">No matching tags.</p>
             ) : (
               <ul className="flex max-w-full flex-wrap gap-1.5">
                 {(usable.data?.tags ?? []).map((tag) => {
@@ -629,12 +629,12 @@ export function TagEditor({
                           {tag.name}
                         </span>
                         {tag.scope === 'global' && (
-                          <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-[var(--theme-text-dim)]">
+                          <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-[var(--theme-text-muted)]">
                             Global
                           </span>
                         )}
                         {already ? (
-                          <span className="shrink-0 text-[11px] text-[var(--theme-text-dim)]">
+                          <span className="shrink-0 text-[11px] text-[var(--theme-text-muted)]">
                             Added
                           </span>
                         ) : inheritedFrom ? (
@@ -655,7 +655,7 @@ export function TagEditor({
                               expandedPickerSourcesTagId === tag.id ? 'Hide' : 'Show'
                             } inheritance sources for tag ${tag.name}`}
                             title={`Inherited from ${formatSourceNames(inheritedFrom)}`}
-                            className="shrink-0 font-semibold text-[11px] text-[var(--theme-text-dim)] underline decoration-dotted underline-offset-2 transition-colors hover:text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
+                            className="shrink-0 font-semibold text-[11px] text-[var(--theme-text-muted)] underline decoration-dotted underline-offset-2 transition-colors hover:text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
                           >
                             Inherited
                           </button>
@@ -832,7 +832,7 @@ export function TagEditor({
             ) : confirmingDelete ? (
               <div className="mt-2 flex flex-col gap-2">
                 {usage.isPending ? (
-                  <p className="text-sm text-[var(--theme-text-dim)]">
+                  <p className="text-sm text-[var(--theme-text-muted)]">
                     Checking where this tag is used…
                   </p>
                 ) : usage.isError || !usage.data ? (

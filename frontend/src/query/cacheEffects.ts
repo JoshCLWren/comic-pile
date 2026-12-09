@@ -337,6 +337,18 @@ export async function invalidateRollResourcesAfterSnooze(
   ])
 }
 
+/** Refresh scoped Roll + dependency reads after a blocked-roll prerequisite switch (#6496). */
+export async function invalidateAfterRollPrerequisiteSwitch(client: QueryClient): Promise<void> {
+  await Promise.all([
+    client.invalidateQueries({ queryKey: queryKeys.dependencies.all }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.dieState(), exact: true }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.lastRead() }),
+    client.invalidateQueries({ queryKey: queryKeys.queue.pages() }),
+  ])
+}
+
 /**
  * Refresh the minimal auth-resume set after a bfcache/visibility resume
  * recovery (`ResumeRecovery`, #2582). Scoped to the retained resume
@@ -987,11 +999,14 @@ export async function applyUpdatedCustomCBL(
   await invalidateReadingEligibility(client)
 }
 
-/** Cache (or clear with null) one exact list's replacement Undo token. */
+/** Cache (or clear with an explicit null) one exact list's replacement Undo token. */
 export function setReplacementUndoSnapshot(client: QueryClient, listId: number, snapshot: ReplacementUndoSnapshot | null): void {
   const key = queryKeys.customCBLs.replacementUndo(listId)
-  if (snapshot) client.setQueryData(key, snapshot)
-  else client.removeQueries({ queryKey: key, exact: true })
+  client.setQueryData(key, snapshot)
+  if (snapshot === null) {
+    // Revalidate so mounted hooks converge on the server's cleared state.
+    void client.invalidateQueries({ queryKey: key, exact: true })
+  }
 }
 
 /**

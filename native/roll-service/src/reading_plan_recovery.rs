@@ -1,7 +1,5 @@
-//! Owner-scoped, explicit recovery for orphaned Reading List continuity plans.
-//! The persisted Plan is historical provenance; the selected Reading List becomes
-//! the authority only after a before/after preview and an optimistic-lock check.
-//! No existing membership, issue, rating, or event is rewritten.
+//! Owner-scoped, explicit recovery for orphaned or ambiguous continuity plans.
+//! A chosen owned Reading List becomes authority after preview + lock check.
 
 use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
 use axum::{
@@ -9,8 +7,7 @@ use axum::{
     Json,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
-use std::sync::Arc;
+use std::{collections::BTreeSet, sync::Arc};
 
 const QUEUE_LOCK_NAMESPACE: i32 = 699001;
 
@@ -30,8 +27,17 @@ pub struct RecoveryCandidate {
     pub added_steps: Vec<RecoveryStep>,
     pub removed_steps: Vec<RecoveryStep>,
     pub order_changed: bool,
+    /// True only when this exact owner-owned list is linked to the Plan.
+    pub is_linked: bool,
 }
 
+/// A Reading List linked as authoritative to this Plan, owner-scoped.
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct LinkedList {
+    pub list_id: i32,
+    pub name: String,
+    pub list_updated_at: String,
+}
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct PlanRecoveryPreview {
     pub plan_id: i32,
@@ -39,11 +45,12 @@ pub struct PlanRecoveryPreview {
     pub plan_updated_at: String,
     /// A linked plan is not eligible for destructive association changes.
     pub status: String,
+    /// Populated only when exactly one list is linked; never inferred by name.
     pub linked_list_id: Option<i32>,
+    pub linked_lists: Vec<LinkedList>,
     pub retained_steps: Vec<RecoveryStep>,
     pub candidates: Vec<RecoveryCandidate>,
 }
-
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PlanRelinkRequest {
@@ -109,17 +116,22 @@ pub async fn preview(
         .ok_or_else(|| ApiError::NotFound("Reading Plan not found".to_string()))?;
     let source_rows = conn
         .query(
-            "SELECT DISTINCT s.custom_cbl_list_id FROM reading_plan_sources s
+            "SELECT DISTINCT l.id, l.name, l.updated_at::text FROM reading_plan_sources s
          JOIN custom_cbl_lists l ON l.id=s.custom_cbl_list_id AND l.user_id=$2
-         WHERE s.plan_id=$1",
+         WHERE s.plan_id=$1 ORDER BY l.name, l.id",
             &[&plan_id, &user.id()],
         )
         .await
         .map_err(db::query_error)?;
-    let linked_ids: Vec<i32> = source_rows
+    let linked_lists: Vec<LinkedList> = source_rows
         .iter()
-        .filter_map(|row| row.get::<_, Option<i32>>(0))
+        .map(|row| LinkedList {
+            list_id: row.get(0),
+            name: row.get(1),
+            list_updated_at: row.get(2),
+        })
         .collect();
+    let linked_ids: BTreeSet<i32> = linked_lists.iter().map(|list| list.list_id).collect();
 
     let saved = conn.query(
         "SELECT r.issue_id, COALESCE(NULLIF(r.label,''), t.title || ' #' || i.issue_number, 'Issue #' || r.issue_id::text)
@@ -166,8 +178,9 @@ pub async fn preview(
             ApiError::Internal("Invalid Reading List snapshot".to_string())
         })?;
         let (added_steps, removed_steps, order_changed) = candidate_diff(&retained_steps, &steps);
+        let list_id: i32 = row.get(0);
         candidates.push(RecoveryCandidate {
-            list_id: row.get(0),
+            list_id,
             name: row.get(1),
             mode: row.get(2),
             list_updated_at: row.get(3),
@@ -175,25 +188,25 @@ pub async fn preview(
             added_steps,
             removed_steps,
             order_changed,
+            is_linked: linked_ids.contains(&list_id),
         });
     }
     Ok(Json(PlanRecoveryPreview {
         plan_id,
         plan_name: plan.get(0),
         plan_updated_at: plan.get(1),
-        status: if linked_ids.len() == 1 {
-            "linked"
-        } else if linked_ids.is_empty() {
-            "orphaned"
-        } else {
-            "ambiguous"
+        status: match linked_ids.len() {
+            1 => "linked",
+            0 => "orphaned",
+            _ => "ambiguous",
         }
         .to_string(),
         linked_list_id: if linked_ids.len() == 1 {
-            Some(linked_ids[0])
+            linked_ids.iter().next().copied()
         } else {
             None
         },
+        linked_lists,
         retained_steps,
         candidates,
     }))
@@ -201,8 +214,8 @@ pub async fn preview(
 
 /// `POST /api/v2/continuity-plans/{plan_id}/recovery`
 ///
-/// Adds new provenance for a deliberately chosen list. Never mutates the Plan
-/// snapshot, membership, issue identities, reading events or ratings.
+/// Resolves an orphaned or ambiguous Plan to one chosen owned Reading List and
+/// retires other authority FKs to history. Membership, events and ratings survive.
 pub async fn relink(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -215,11 +228,7 @@ pub async fn relink(
         ));
     }
     let mut conn = db::checkout(&state).await?;
-    let tx = conn
-        .build_transaction()
-        .start()
-        .await
-        .map_err(db::query_error)?;
+    let tx = conn.transaction().await.map_err(db::query_error)?;
     tx.execute(
         "SELECT pg_advisory_xact_lock($1,$2)",
         &[&QUEUE_LOCK_NAMESPACE, &user.id()],
@@ -236,9 +245,7 @@ pub async fn relink(
         .ok_or_else(|| ApiError::NotFound("Reading Plan not found".to_string()))?;
     let updated_at: String = plan.get(0);
     if updated_at != request.expected_plan_updated_at {
-        return Err(ApiError::Conflict(
-            "Reading Plan changed; refresh the repair preview".to_string(),
-        ));
+        return Err(ApiError::Conflict("Plan changed; refresh".to_string()));
     }
     let list = tx
         .query_opt(
@@ -250,13 +257,11 @@ pub async fn relink(
         .ok_or_else(|| ApiError::NotFound("Reading List not found".to_string()))?;
     let list_updated_at: String = list.get(0);
     if list_updated_at != request.expected_list_updated_at {
-        return Err(ApiError::Conflict(
-            "Reading List changed; refresh the repair preview".to_string(),
-        ));
+        return Err(ApiError::Conflict("List changed; refresh".to_string()));
     }
     let source_rows = tx
         .query(
-            "SELECT custom_cbl_list_id FROM reading_plan_sources WHERE plan_id=$1",
+            "SELECT custom_cbl_list_id, raw_source_path FROM reading_plan_sources WHERE plan_id=$1",
             &[&plan_id],
         )
         .await
@@ -265,37 +270,47 @@ pub async fn relink(
         .iter()
         .filter_map(|row| row.get::<_, Option<i32>>(0))
         .collect();
-    if !linked.is_empty() {
-        if linked.len() == 1 && linked.contains(&request.list_id) {
-            tx.rollback().await.map_err(db::query_error)?;
-            return Ok(Json(PlanRelinkResult {
-                plan_id,
-                list_id: request.list_id,
-                status: "already_linked".to_string(),
-            }));
-        }
-        return Err(ApiError::Conflict(
-            "Reading Plan is already linked to another authoritative Reading List".to_string(),
-        ));
+    let canonical_path = format!("custom-cbl:{}", request.list_id);
+    let has_canonical_link = source_rows.iter().any(|row| {
+        row.get::<_, String>(1) == canonical_path
+            && row.get::<_, Option<i32>>(0) == Some(request.list_id)
+    });
+    // Replay must not create/retire rows, unless the chosen list is linked
+    // only via a non-canonical row and still needs its canonical row (#6556).
+    if linked.len() == 1 && linked.contains(&request.list_id) && has_canonical_link {
+        tx.rollback().await.map_err(db::query_error)?;
+        return Ok(Json(PlanRelinkResult {
+            plan_id,
+            list_id: request.list_id,
+            status: "already_linked".to_string(),
+        }));
     }
-
-    let source_path = format!("custom-cbl:{}", request.list_id);
-    // A legacy deleted source may retain the exact path with a NULL FK.
-    let existing = tx
+    // Link the chosen list first, reusing a historical canonical path row.
+    let updated = tx
         .execute(
             "UPDATE reading_plan_sources SET custom_cbl_list_id=$1
-         WHERE plan_id=$2 AND raw_source_path=$3 AND custom_cbl_list_id IS NULL",
-            &[&request.list_id, &plan_id, &source_path],
+             WHERE plan_id=$2 AND raw_source_path=$3",
+            &[&request.list_id, &plan_id, &canonical_path],
         )
         .await
         .map_err(db::query_error)?;
-    if existing == 0 {
+    if updated == 0 {
         tx.execute(
             "INSERT INTO reading_plan_sources (plan_id,raw_source_path,custom_cbl_list_id,recorded_at)
              VALUES ($1,$2,$3,NOW())",
-            &[&plan_id, &source_path, &request.list_id],
-        ).await.map_err(db::query_error)?;
+            &[&plan_id, &canonical_path, &request.list_id],
+        )
+        .await
+        .map_err(db::query_error)?;
     }
+    // Retire other lists' FKs by list (not row); raw paths survive as history.
+    tx.execute(
+        "UPDATE reading_plan_sources SET custom_cbl_list_id=NULL
+         WHERE plan_id=$1 AND custom_cbl_list_id IS NOT NULL AND custom_cbl_list_id<>$2",
+        &[&plan_id, &request.list_id],
+    )
+    .await
+    .map_err(db::query_error)?;
     tx.commit().await.map_err(db::query_error)?;
     Ok(Json(PlanRelinkResult {
         plan_id,
@@ -330,7 +345,7 @@ pub fn preview_documentation() {}
         (status = 400, description = "Confirmation required"),
         (status = 401, description = "Not authenticated"),
         (status = 404, description = "Plan or list not found"),
-        (status = 409, description = "Stale preview or different authoritative list")
+        (status = 409, description = "Stale preview token")
     ),
     security(("HTTPBearer" = []))
 )]

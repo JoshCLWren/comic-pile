@@ -18,6 +18,10 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/cblOccurrences",
             get(cbl_sources_v2::list_cbl_occurrences),
         )
+        .route(
+            "/api/v2/cblSources:compare",
+            post(cbl_sources_v2::compare_cbl_sources),
+        )
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
@@ -32,4 +36,5 @@ where
             get(native_dispatch.clone()),
         )
         .route("/api/v2/cblOccurrences", get(native_dispatch.clone()))
+        .route("/api/v2/cblSources:compare", post(native_dispatch.clone()))
 }

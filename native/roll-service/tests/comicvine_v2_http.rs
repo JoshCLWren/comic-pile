@@ -4,10 +4,16 @@
 //! search, pasted-URL resolve and a volume's issue roster). Every provider
 //! call goes through a fake outbound client; nothing here opens a socket.
 //! Requires `RUST_ROLL_TEST_DATABASE_URL` (a disposable local database, used
-//! for the authenticated user) and hard-fails without it.
+//! for the authenticated user) and hard-fails without it. The shared session,
+//! request and row-seeding harness lives in [`comicvine_v2_support`]; the
+//! volume-qualified single-issue import regressions live in
+//! `comicvine_issue_import_http.rs`.
+
+#[allow(dead_code)]
+mod comicvine_v2_support;
 
 use axum::{
-    body::{to_bytes, Body},
+    body::Body,
     http::{header, Request, StatusCode},
 };
 use bytes::Bytes;
@@ -15,132 +21,17 @@ use comicpile_roll_service::outbound::{
     OutboundError, OutboundFuture, OutboundHttp, OutboundRequest, OutboundResponse,
     RecordingFakeOutbound,
 };
-use comicpile_roll_service::{config::Config, router, test_support, AppState};
+use comicpile_roll_service::AppState;
+use comicvine_v2_support::*;
 use serde_json::{json, Value};
 use std::sync::{
     atomic::{AtomicUsize, Ordering},
     Arc,
 };
-use tower::ServiceExt;
-
-static NEXT_TEST_CLIENT: AtomicUsize = AtomicUsize::new(1);
-
-/// `(state, bearer token, csrf token, user id, reset guard)`.
-type Session = (
-    Arc<AppState>,
-    String,
-    String,
-    i32,
-    tokio::sync::MutexGuard<'static, ()>,
-);
-
-fn unique_suffix() -> u128 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos()
-}
-
-async fn setup_user(prefix: &str) -> Session {
-    setup_user_with(prefix, 2, None).await
-}
-
-/// Every test holds the `reset_for_test` guard for its whole body, which
-/// also serializes the process-wide `COMICVINE_API_KEY` toggled by `set_key`.
-/// `pool_size` above 2 lets lock tests overlap real transactions (a 2-slot
-/// pool serialized them, #4631578582).
-async fn setup_user_with(
-    prefix: &str,
-    pool_size: usize,
-    outbound: Option<Arc<dyn OutboundHttp>>,
-) -> Session {
-    let url = test_support::database_url().await;
-    let mut app = test_support::test_app_state(
-        Config::from_lookup(|key| match key {
-            "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
-            "RUST_ROLL_JWT_SECRET" => Some("synthetic-roll-routes-secret".into()),
-            "RUST_ROLL_POOL_SIZE" => Some(pool_size.to_string()),
-            _ => None,
-        })
-        .unwrap(),
-    );
-    if let Some(outbound) = outbound {
-        app.outbound = outbound;
-    }
-    let state = Arc::new(app);
-    let guard = test_support::reset_for_test(&state).await;
-    let username = format!("{prefix}-{}-{}", std::process::id(), unique_suffix());
-    let (token, csrf, user_id) = register_user(&state, &username).await;
-    (state, token, csrf, user_id, guard)
-}
-
-async fn register_user(state: &Arc<AppState>, username: &str) -> (String, String, i32) {
-    let response = router(state.clone())
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/v2/auth/register")
-                .header(
-                    "x-forwarded-for",
-                    format!(
-                        "2001:db8::{:x}",
-                        NEXT_TEST_CLIENT.fetch_add(1, Ordering::Relaxed)
-                    ),
-                )
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(
-                    json!({
-                        "username": username,
-                        "email": format!("{username}@example.com"),
-                        "password": "correct-horse-battery"
-                    })
-                    .to_string(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    let status = response.status();
-    let csrf = response
-        .headers()
-        .get_all(header::SET_COOKIE)
-        .iter()
-        .filter_map(|cookie| cookie.to_str().ok())
-        .find_map(|cookie| cookie.strip_prefix("csrf_token="))
-        .and_then(|cookie| cookie.split(';').next())
-        .expect("csrf cookie")
-        .to_owned();
-    let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
-    let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    let token = body["access_token"].as_str().unwrap().to_owned();
-    let user_id: i32 = state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query_one("SELECT id FROM users WHERE username = $1", &[&username])
-        .await
-        .unwrap()
-        .get(0);
-    (token, csrf, user_id)
-}
 
 async fn register_extra_user(state: &Arc<AppState>, prefix: &str) -> (String, String, i32) {
     let username = format!("{prefix}-{}-{}", std::process::id(), unique_suffix());
     register_user(state, &username).await
-}
-
-async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Value) {
-    let response = router(state.clone()).oneshot(request).await.unwrap();
-    let status = response.status();
-    let bytes = to_bytes(response.into_body(), 4 * 1024 * 1024)
-        .await
-        .unwrap();
-    (
-        status,
-        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
-    )
 }
 
 fn get(path: &str, token: &str, csrf: &str) -> Request<Body> {
@@ -177,14 +68,6 @@ fn provider_throttled(state: &Arc<AppState>, retry_after: &str) {
     let mut headers = http::HeaderMap::new();
     headers.insert("retry-after", retry_after.parse().unwrap());
     fake(state).push_ok(http::StatusCode::TOO_MANY_REQUESTS, headers, Bytes::new());
-}
-
-fn set_key(present: bool) {
-    if present {
-        std::env::set_var("COMICVINE_API_KEY", "TESTKEY123");
-    } else {
-        std::env::remove_var("COMICVINE_API_KEY");
-    }
 }
 
 const ISSUE_URL: &str =
@@ -1011,30 +894,6 @@ async fn malformed_roster_pages_fail_the_roster_instead_of_truncating_it() {
 // Chunk B: owner-scoped identity and correction reads.
 // ---------------------------------------------------------------------------
 
-type Conn = deadpool_postgres::Object;
-
-async fn thread(conn: &Conn, user_id: i32, title: &str) -> i32 {
-    conn.query_one(
-        "INSERT INTO threads (title, issues_remaining, total_issues, queue_position, \
-         status, user_id) VALUES ($1, 1, 1, 1, 'active', $2) RETURNING id",
-        &[&title, &user_id],
-    )
-    .await
-    .unwrap()
-    .get(0)
-}
-
-async fn issue(conn: &Conn, thread_id: i32, number: &str, position: i32) -> i32 {
-    conn.query_one(
-        "INSERT INTO issues (thread_id, issue_number, status, created_at, position) \
-         VALUES ($1, $2, 'unread', NOW(), $3) RETURNING id",
-        &[&thread_id, &number, &position],
-    )
-    .await
-    .unwrap()
-    .get(0)
-}
-
 /// Seed one ComicVine identity mapping with a fixed `created_at`.
 async fn mapping(
     conn: &Conn,
@@ -1305,22 +1164,6 @@ async fn identity_reads_require_auth_and_use_the_validation_contract() {
 // ---------------------------------------------------------------------------
 // Chunk C: identity and correction writes.
 // ---------------------------------------------------------------------------
-
-fn call(method: &str, path: &str, token: &str, csrf: &str, body: Option<Value>) -> Request<Body> {
-    let builder = Request::builder()
-        .method(method)
-        .uri(path)
-        .header(header::AUTHORIZATION, format!("Bearer {token}"))
-        .header("x-csrf-token", csrf)
-        .header(header::COOKIE, format!("csrf_token={csrf}"));
-    match body {
-        Some(body) => builder
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(body.to_string()))
-            .unwrap(),
-        None => builder.body(Body::empty()).unwrap(),
-    }
-}
 
 #[tokio::test]
 async fn identity_writes_require_authentication_and_csrf() {
@@ -3313,6 +3156,11 @@ async fn import_issue_requires_auth_csrf_and_uses_the_validation_contract() {
         json!({"title": "x", "comicvine_issue_id": 0}),
         json!({"title": "x", "comicvine_issue_id": "abc"}),
         json!({"title": "x", "comicvine_issue_id": 1, "issue_number": "9".repeat(51)}),
+        json!({"title": "x", "comicvine_issue_id": 1, "comicvine_volume_id": "x"}),
+        json!({"title": "x", "comicvine_issue_id": 1, "comicvine_volume_id": "4050-x"}),
+        json!({"title": "x", "comicvine_issue_id": 1, "comicvine_volume_id": "4050-"}),
+        json!({"title": "x", "comicvine_issue_id": 1, "comicvine_volume_id": 0}),
+        json!({"title": "x", "comicvine_issue_id": 1, "comicvine_volume_id": -1}),
         json!({"title": "x", "comicvine_issue_id": 1, "reading_order_id": 0}),
         json!({"title": "x", "comicvine_issue_id": 1, "anchor_before_thread_id": -1}),
         json!({"title": "x", "comicvine_issue_id": 1, "anchor_after_thread_id": 1.5}),

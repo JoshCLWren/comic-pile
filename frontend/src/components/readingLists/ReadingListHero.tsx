@@ -37,7 +37,7 @@ export function ReadingListHero({ view, cardsByIssue }: ReadingListHeroProps) {
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[11px] font-black uppercase tracking-wider text-[var(--theme-text-muted)]">
+          <p className="text-sm font-bold text-[var(--theme-text-muted)]">
             Reading List progress
           </p>
           <h5 id="reading-list-hero-heading" className="mt-1 text-xl font-black text-[var(--theme-text-primary)]">

@@ -17,11 +17,11 @@ export default function QueueBulkReadOperations() {
 
   return (
     <section
-      className="surface-panel rounded-lg border border-[var(--theme-border)] p-3 space-y-2"
+      className="surface-panel p-3 space-y-2"
       data-testid="bulk-read-operations"
       aria-label="Reviewable bulk reads"
     >
-      <h2 className="text-sm font-bold text-[var(--theme-text-primary)]">
+      <h2 className="text-base font-bold text-[var(--theme-text-primary)]">
         Reviewable bulk reads
       </h2>
       {bulkUndoMessage && (
@@ -36,7 +36,7 @@ export default function QueueBulkReadOperations() {
             </span>
             <button
               type="button"
-              className="text-xs font-semibold text-[var(--theme-text-primary)] underline disabled:opacity-50"
+              className="inline-flex min-h-11 items-center text-xs font-semibold text-[var(--theme-text-primary)] underline disabled:opacity-50"
               onClick={() => void undoBulkRead(threadId, operation.id)}
             >
               Undo

@@ -23,7 +23,7 @@ bcrypt = "0.19"
 axum = "0.8"
 base64 = "0.23"
 chrono = "0.4"
-deadpool-postgres = "0.14"
+deadpool-postgres = "0.15"
 jsonwebtoken = { version = "12", default-features = false, features = ["rust_crypto"] }
 # Compile TLS for the Vercel target instead of linking the runner system OpenSSL.
 native-tls = { version = "0.2", features = ["vendored"] }

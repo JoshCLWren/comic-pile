@@ -78,7 +78,7 @@ function OptionalCardShell({
           {icon}
         </span>
         <div className="min-w-0 flex-1">
-          <h3 className="text-[10px] font-black uppercase tracking-[0.18em] text-[var(--theme-text-dim)]">
+          <h3 className="text-sm font-bold text-[var(--theme-text-primary)]">
             {label}
           </h3>
           <p className="mt-0.5 min-w-0 break-words text-[11px] leading-relaxed text-[var(--theme-text-muted)]">
@@ -213,7 +213,7 @@ function ReadingContextContent({
 
   if (!readerContext) {
     return (
-      <p className="min-w-0 break-words text-[11px] italic leading-relaxed text-[var(--theme-text-muted)]">
+      <p className="min-w-0 break-words text-[11px] leading-relaxed text-[var(--theme-text-muted)]">
         No additional reading context is recorded for this issue.
       </p>
     )
@@ -221,7 +221,7 @@ function ReadingContextContent({
 
   if (!hasSeriesContent && !hasLocalIssues && readingOrders.length === 0 && !hasCrossovers) {
     return (
-      <p className="min-w-0 break-words text-[11px] italic leading-relaxed text-[var(--theme-text-muted)]">
+      <p className="min-w-0 break-words text-[11px] leading-relaxed text-[var(--theme-text-muted)]">
         No additional reading context is recorded for this issue.
       </p>
     )
@@ -235,7 +235,7 @@ function ReadingContextContent({
           aria-label="Nearby issues in this series"
           className="min-w-0 space-y-1.5 rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-3"
         >
-          <h4 className="text-[10px] font-black uppercase tracking-[0.15em] text-[var(--theme-text-dim)]">
+          <h4 className="text-sm font-bold text-[var(--theme-text-primary)]">
             {seriesName ? `Nearby in ${seriesName}` : 'Nearby issues'}
           </h4>
           <ul className="min-w-0 space-y-1">
@@ -267,7 +267,7 @@ function ReadingContextContent({
           aria-label="Your reading plans"
           className="min-w-0 space-y-1.5 rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-3"
         >
-          <h4 className="text-[10px] font-black uppercase tracking-[0.15em] text-[var(--theme-text-dim)]">
+          <h4 className="text-sm font-bold text-[var(--theme-text-primary)]">
             Your reading plans
           </h4>
           <ul className="min-w-0 space-y-1.5">
@@ -310,7 +310,7 @@ function ReadingContextContent({
           aria-label="Connected series"
           className="min-w-0 space-y-1.5 rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-3"
         >
-          <h4 className="text-[10px] font-black uppercase tracking-[0.15em] text-[var(--theme-text-dim)]">
+          <h4 className="text-sm font-bold text-[var(--theme-text-primary)]">
             Connected series
           </h4>
           <ul className="min-w-0 space-y-1">
@@ -320,7 +320,7 @@ function ReadingContextContent({
                   type="button"
                   onClick={() => navigate(`/thread/${thread.thread_id}`)}
                   aria-label={`Open series for ${thread.title}`}
-                  className="inline-flex min-h-6 min-w-0 items-center break-words text-left font-mono text-[11px] text-[var(--theme-text-primary)] underline decoration-dotted underline-offset-2"
+                  className="inline-flex min-h-6 min-w-0 items-center break-words text-left text-sm font-semibold text-[var(--theme-text-primary)] underline decoration-dotted underline-offset-2"
                 >
                   <span className="min-w-0 break-words">
                     {thread.title} · {thread.connection_type}

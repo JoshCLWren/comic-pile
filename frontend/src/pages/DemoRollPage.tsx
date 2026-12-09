@@ -63,7 +63,7 @@ export default function DemoRollPage({ api = demoApi }: DemoRollPageProps) {
             </button>
             <Link
               to="/"
-              className="h-12 inline-flex items-center rounded-xl px-6 text-sm font-bold border border-[var(--theme-border)] text-[var(--theme-text-primary)] transition-colors hover:border-[var(--theme-comic-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
+              className="action-quiet h-12 inline-flex items-center rounded-xl px-6 text-sm font-bold"
             >
               Back to Comic Pile
             </Link>
@@ -80,37 +80,16 @@ export default function DemoRollPage({ api = demoApi }: DemoRollPageProps) {
           aria-label="Guest demo hero"
           className="surface-panel grid items-center gap-4 rounded-2xl p-5 md:grid-cols-[minmax(0,1fr)_auto]"
         >
-          <div className="space-y-2 text-center md:text-left">
-            <p className="text-[10px] font-black uppercase tracking-[0.24em] text-[var(--theme-comic-accent)]">
-              Public demo · no account needed
-            </p>
-            <h2 className="text-lg font-bold text-[var(--theme-text-primary)]">
-              Try one seeded roll, then make the pile yours.
-            </h2>
-            <p className="text-sm text-[var(--theme-text-muted)]">
-              This is a read-only look at the roll flow. No library is created and nothing is saved.
-            </p>
-          </div>
+          <h1 className="text-xl font-black text-[var(--theme-text-primary)] tracking-tight md:text-2xl text-center md:text-left">
+            Roll once. Then build your stack.
+          </h1>
           <CoverStackHero />
         </section>
 
-        <section
-          aria-label="Demo notice"
-          className="rounded-xl border border-[var(--theme-warning)]/40 bg-[var(--theme-warning)]/10 px-4 py-3 text-sm text-[var(--theme-text-primary)]"
-        >
-          <p className="font-bold">Sample / Demo data — not saved to any account.</p>
-          <p className="text-[var(--theme-text-muted)]">
-            This is one deterministic seeded roll. Nothing is written to a library, queue, or reading graph.
-          </p>
-        </section>
-
         <section aria-label="Roll result" className="surface-panel p-6 space-y-4">
-          <div className="flex items-center gap-3 flex-wrap">
-            <span className="inline-flex items-center rounded-full bg-[var(--theme-warning)]/15 text-[var(--theme-warning)] text-xs font-black px-2.5 py-0.5 uppercase tracking-wide">
-              Demo
-            </span>
-            <h1 className="text-xl font-black text-[var(--theme-text-primary)] tracking-tight">{data.title}</h1>
-          </div>
+          <p className="text-sm text-[var(--theme-text-muted)]">Sample data — nothing is saved.</p>
+
+          <h2 className="text-xl font-black text-[var(--theme-text-primary)] tracking-tight">{data.title}</h2>
 
           <dl className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm">
             <div>
@@ -128,65 +107,56 @@ export default function DemoRollPage({ api = demoApi }: DemoRollPageProps) {
           </dl>
 
           <p className="text-sm text-[var(--theme-text-muted)]">{data.explanation}</p>
-        </section>
 
-        <section aria-label="Rate this sample" className="surface-panel p-6 space-y-4">
-          <div className="flex items-baseline justify-between gap-3">
-            <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Rate the sample read</h2>
-            <p
-              id="demo-rating-value"
-              className="text-3xl font-black text-[var(--theme-personal-accent)]"
-              data-testid="demo-rating-value"
-            >
-              {rating.toFixed(1)}
+          <section aria-label="Rate this sample" className="border-t border-[var(--theme-border)] pt-4 space-y-3">
+            <div className="flex items-baseline justify-between gap-3">
+              <h3 className="text-base font-bold text-[var(--theme-text-primary)]">Rate the sample read</h3>
+              <p
+                id="demo-rating-value"
+                className="text-3xl font-black text-[var(--theme-personal-accent)]"
+                data-testid="demo-rating-value"
+              >
+                {rating.toFixed(1)}
+              </p>
+            </div>
+
+            <input
+              type="range"
+              name="demo-rating"
+              min={RATING_MIN}
+              max={RATING_MAX}
+              step={RATING_STEP}
+              value={rating}
+              className="rating-slider h-4 w-full"
+              // SAFETY: the custom property is read by the slider fill gradient, not by React's CSSProperties
+              style={{ '--slider-fill': `${ratingFillPct}%` } as CSSProperties}
+              aria-label="Sample rating from 0.5 to 5.0 in steps of 0.5"
+              aria-describedby="demo-rating-effect"
+              data-testid="demo-rating-input"
+              onChange={(event) => {
+                setRating(Number(event.target.value))
+                setRated(true)
+              }}
+            />
+
+            <p id="demo-rating-effect" className="text-xs text-[var(--theme-text-muted)]">
+              {rating >= QUEUE_PROMOTION_THRESHOLD
+                ? 'In a real library this rating moves the series to the front of your queue and steps your die down.'
+                : 'In a real library this rating slides the series past the next roll and steps your die up.'}
             </p>
-          </div>
 
-          <input
-            type="range"
-            name="demo-rating"
-            min={RATING_MIN}
-            max={RATING_MAX}
-            step={RATING_STEP}
-            value={rating}
-            className="rating-slider h-4 w-full"
-            // SAFETY: the custom property is read by the slider fill gradient, not by React's CSSProperties
-            style={{ '--slider-fill': `${ratingFillPct}%` } as CSSProperties}
-            aria-label="Sample rating from 0.5 to 5.0 in steps of 0.5"
-            aria-describedby="demo-rating-effect"
-            data-testid="demo-rating-input"
-            onChange={(event) => {
-              setRating(Number(event.target.value))
-              setRated(true)
-            }}
-          />
+            <p aria-live="polite" className="text-sm text-[var(--theme-text-muted)]">
+              {rated ? (
+                <span className="text-[var(--theme-comic-accent)] font-bold" data-testid="demo-rated">
+                  {`Rated ${rating.toFixed(1)} — held in this demo session only, never saved.`}
+                </span>
+              ) : (
+                'Move the slider to see how a rating changes tomorrow’s roll.'
+              )}
+            </p>
+          </section>
 
-          <p id="demo-rating-effect" className="text-xs text-[var(--theme-text-muted)]">
-            {rating >= QUEUE_PROMOTION_THRESHOLD
-              ? 'In a real library this rating moves the series to the front of your queue and steps your die down.'
-              : 'In a real library this rating slides the series past the next roll and steps your die up.'}
-          </p>
-
-          <p aria-live="polite" className="text-sm text-[var(--theme-text-muted)]">
-            {rated ? (
-              <span className="text-[var(--theme-comic-accent)] font-bold" data-testid="demo-rated">
-                {`Rated ${rating.toFixed(1)} — held in this demo session only, never saved.`}
-              </span>
-            ) : (
-              'Move the slider to see how a rating changes tomorrow’s roll.'
-            )}
-          </p>
-        </section>
-
-        <section aria-label="Continue" className="surface-panel p-6 text-center space-y-4">
-          <h2 className="text-xl font-black text-[var(--theme-text-primary)] tracking-tight">
-            Keep the stack going
-          </h2>
-          <p className="text-sm text-[var(--theme-text-muted)] max-w-md mx-auto">
-            This demo roll is ephemeral — your rating isn’t saved, and no library was created. Sign up or
-            log in to build your real queue and start tracking.
-          </p>
-          <div className="flex flex-wrap items-center justify-center gap-3">
+          <div className="border-t border-[var(--theme-border)] pt-4 flex flex-wrap items-center justify-center gap-3">
             <Link
               to="/register"
               className="h-12 inline-flex items-center gap-2 rounded-xl px-6 text-sm font-black bg-[var(--theme-primary-action)] hover:bg-[var(--theme-primary-action-hover)] text-[var(--theme-primary-action-text)] transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
@@ -196,7 +166,7 @@ export default function DemoRollPage({ api = demoApi }: DemoRollPageProps) {
             </Link>
             <Link
               to="/login"
-              className="h-12 inline-flex items-center rounded-xl px-6 text-sm font-bold border border-[var(--theme-border)] text-[var(--theme-text-primary)] transition-colors hover:border-[var(--theme-comic-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
+              className="action-quiet h-12 inline-flex items-center rounded-xl px-6 text-sm font-bold"
               data-testid="demo-login-cta"
             >
               Sign in
@@ -207,7 +177,7 @@ export default function DemoRollPage({ api = demoApi }: DemoRollPageProps) {
         <div className="text-center">
           <Link
             to="/"
-            className="text-sm font-bold text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] transition-colors"
+            className="action-quiet inline-flex h-11 items-center rounded-xl px-4 text-sm font-bold"
           >
             ← Back to Comic Pile
           </Link>

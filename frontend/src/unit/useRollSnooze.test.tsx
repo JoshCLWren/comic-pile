@@ -7,6 +7,10 @@ import type { RatingThread } from '../pages/RollPage/types'
 import type { RollResponse } from '../types'
 import type { RollBootstrapResponse } from '../types/rollBootstrap'
 import { cast } from '../utils/cast'
+import {
+  readRollPendingSelection,
+  useRollPendingSelectionController,
+} from '../state/rollPendingSelection'
 
 function ratingThread(id: number): RatingThread {
   return {
@@ -90,6 +94,7 @@ describe('useRollSnooze', () => {
   beforeEach(() => {
     globalThis.document.cookie = 'comicpile_roll_snoozes=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/'
     globalThis.sessionStorage.clear()
+    localStorage.clear()
   })
 
   it('does not refetch bootstrap after a successful snooze', async () => {
@@ -264,6 +269,7 @@ describe('useRollSnooze', () => {
     const enterRatingView = vi.fn().mockResolvedValue(undefined)
     const { result } = renderHook(() => {
       const state = useRollPageState()
+      const pendingSelection = useRollPendingSelectionController(null)
       const snooze = useRollSnooze({
         state,
         snoozeMutation: { mutate: vi.fn() },
@@ -271,6 +277,7 @@ describe('useRollSnooze', () => {
         rerollMutation: { mutate: reroll },
         refetchBootstrap,
         enterRatingView,
+        pendingSelection,
       })
       return { state, snooze }
     })
@@ -287,7 +294,14 @@ describe('useRollSnooze', () => {
     expect(reroll).toHaveBeenCalledWith(7)
     expect(refetchBootstrap).toHaveBeenCalledTimes(2)
     expect(globalThis.document.cookie).toContain('%5B7%5D')
-    expect(enterRatingView).toHaveBeenCalledWith(9, 1, active_thread)
+    // Recovery seeds the browser selection (#6493) and the rating view opens
+    // from that stored snapshot, not from Bootstrap fields in this hook.
+    expect(readRollPendingSelection(null)).toMatchObject({ threadId: 9, title: 'Series 9' })
+    expect(enterRatingView).toHaveBeenCalledWith(
+      9,
+      1,
+      expect.objectContaining({ id: 9, title: 'Series 9' }),
+    )
     expect(result.current.state.errorMessage).toBe('')
   })
 

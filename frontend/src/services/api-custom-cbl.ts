@@ -11,6 +11,7 @@ import {
 } from '../generated/nativeV2Client'
 import { defaultHttpClient, type HttpClient } from './httpClient'
 import type { ContinuityPlan } from './api-continuity-plans'
+import { getApiErrorStatus } from '../utils/apiError'
 
 /** Strict lists gate every entry on all earlier entries; loose lists only gate explicit intents. */
 export type ReadingListMode = 'strict' | 'loose'
@@ -228,6 +229,22 @@ export function createCustomCBLApi(client: HttpClient) {
     /** Atomic, source-aware replacement commit guarded by the preview tokens. */
     replacementCommit: (listId: number, payload: ReplacementCommitPayload) =>
       nativeV2.replacementCommit({ path: { list_id: listId }, body: payload }),
+
+    /** Latest durable Undo token for this list, or null when none is reversible. */
+    replacementUndoSnapshot: async (listId: number): Promise<ReplacementUndoSnapshot | null> => {
+      try {
+        const snapshot = await nativeV2.replacementSnapshotLatest({ path: { list_id: listId } })
+        return {
+          listId,
+          snapshotId: snapshot.snapshot_id,
+          expectedUpdatedAt: snapshot.expected_updated_at,
+          sourceLabel: snapshot.source_label,
+        }
+      } catch (error) {
+        if (getApiErrorStatus(error) === 404) return null
+        throw error
+      }
+    },
 
     /** List-only Undo of a committed replacement snapshot. */
     replacementUndo: (listId: number, payload: ReplacementUndoPayload) =>

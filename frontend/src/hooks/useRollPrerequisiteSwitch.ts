@@ -1,7 +1,15 @@
-import { useState } from 'react'
-import { useMutation } from '@tanstack/react-query'
-import { fetchAndPublishRollBootstrap, isAmbiguousNetworkFailure } from './rollMutationReconciliation'
+import { useContext, useState } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { AuthContext } from '../contexts/AuthContext'
+import { invalidateAfterRollPrerequisiteSwitch } from '../query/cacheEffects'
+import { isAmbiguousNetworkFailure } from './rollMutationReconciliation'
 import { rollBootstrapApi } from '../services/rollBootstrapApi'
+import {
+  readRollPendingSelection,
+  writeRollPendingSelection,
+  type RollPendingUserId,
+} from '../state/rollPendingSelection'
+import type { RollPrerequisiteSwitchResponse } from '../types/rollBootstrap'
 import { getApiErrorDetail } from '../utils/apiError'
 
 interface RollPrerequisiteSwitchState {
@@ -10,16 +18,53 @@ interface RollPrerequisiteSwitchState {
   switchIssue: (issueId: number) => Promise<void>
 }
 
+/**
+ * Move the browser-owned pending selection to the accepted prerequisite.
+ *
+ * The switch response is the authoritative target. Only the die result is
+ * carried over: the switch moves the pending pointer to a different series, so
+ * the previous series' progress fields would be stale, and the scoped Roll
+ * reads refresh the rest of the page.
+ */
+function seedPendingFromSwitch(
+  userId: RollPendingUserId,
+  response: RollPrerequisiteSwitchResponse,
+): void {
+  const previous = readRollPendingSelection(userId)
+  writeRollPendingSelection(userId, {
+    threadId: response.target_thread_id,
+    issueId: response.target_issue_id,
+    title: response.target_thread_title,
+    issueNumber: response.target_issue_number,
+    result: previous?.result ?? null,
+  })
+}
+
+/**
+ * Accept one readable prerequisite for a blocked pending roll (#6496).
+ *
+ * The command itself is the scoped `POST /v2/roll/switch-prerequisite`; after
+ * it succeeds the browser-owned pending selection follows the target and only
+ * scoped Roll/dependency reads are refreshed. A failure still refreshes that
+ * guidance so the card never keeps a stale prerequisite.
+ */
 export function useRollPrerequisiteSwitch(): RollPrerequisiteSwitchState {
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const queryClient = useQueryClient()
+  const auth = useContext(AuthContext)
+  const userId = auth?.user?.id ?? null
 
   const mutation = useMutation({
     mutationFn: async (issueId: number) => {
       setErrorMessage(null)
       try {
-        await rollBootstrapApi.switchPrerequisite({ node_type: 'issue', node_id: issueId })
+        const response = await rollBootstrapApi.switchPrerequisite({
+          node_type: 'issue',
+          node_id: issueId,
+        })
+        seedPendingFromSwitch(userId, response)
         try {
-          await fetchAndPublishRollBootstrap()
+          await invalidateAfterRollPrerequisiteSwitch(queryClient)
         } catch {
           setErrorMessage(
             'The roll switched, but ComicPile could not refresh its recovery guidance. The new reading target may already be active.',
@@ -29,7 +74,7 @@ export function useRollPrerequisiteSwitch(): RollPrerequisiteSwitchState {
         const ambiguous = isAmbiguousNetworkFailure(error)
         const switchFailure = getApiErrorDetail(error)
         try {
-          await fetchAndPublishRollBootstrap()
+          await invalidateAfterRollPrerequisiteSwitch(queryClient)
           setErrorMessage(
             ambiguous
               ? 'ComicPile could not confirm whether the roll switched. Recovery guidance has been refreshed.'

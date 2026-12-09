@@ -39,7 +39,7 @@ export default function PlannerLanes({ editor, planId, threads }: PlannerLanesPr
         <div>
           <h2
             id="lanes-heading"
-            className="text-sm font-black uppercase tracking-widest text-[var(--theme-text-primary)]"
+            className="text-sm font-bold text-[var(--theme-text-primary)]"
           >
             Reading lanes
           </h2>
@@ -69,7 +69,7 @@ export default function PlannerLanes({ editor, planId, threads }: PlannerLanesPr
       </div>
 
       {orderedLanes.length > 1 && (
-        <label className="mt-3 block text-xs font-bold uppercase tracking-widest text-[var(--theme-text-muted)] md:hidden">
+        <label className="mt-3 block text-sm font-semibold text-[var(--theme-text-muted)] md:hidden">
           Viewing lane
           <select
             value={editor.targetLaneId}
@@ -173,7 +173,7 @@ export default function PlannerLanes({ editor, planId, threads }: PlannerLanesPr
                           <p className="truncate font-bold text-[var(--theme-text-primary)]">
                             {node.label}
                           </p>
-                          <p className="text-xs uppercase tracking-wider text-[var(--theme-text-dim)]">
+                          <p className="text-xs text-[var(--theme-text-dim)]">
                             {node.node_type}
                           </p>
                           {(node.is_checkpoint ||
@@ -196,7 +196,7 @@ export default function PlannerLanes({ editor, planId, threads }: PlannerLanesPr
                               className="mt-2 w-full rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-3"
                               data-testid={`convergence-editor-${node.id}`}
                             >
-                              <p className="mb-2 text-xs font-bold uppercase tracking-wider text-[var(--theme-text-muted)]">
+                              <p className="mb-2 text-xs font-semibold text-[var(--theme-text-muted)]">
                                 Wait for these steps before reading:
                               </p>
                               <div className="grid gap-1">
@@ -270,9 +270,19 @@ export default function PlannerLanes({ editor, planId, threads }: PlannerLanesPr
                                   ? `Remove checkpoint from ${node.label}`
                                   : `Mark ${node.label} as checkpoint`
                               }
-                              className={`min-h-9 rounded-lg border px-2 text-[10px] font-bold uppercase tracking-wider ${node.is_checkpoint ? 'border-[var(--theme-comic-accent)] bg-[var(--theme-bg-panel)] text-[var(--theme-comic-accent)]' : 'border-[var(--theme-border)] text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)]'}`}
+                              className={`inline-flex min-h-9 items-center gap-1 rounded-lg border px-2 text-[10px] font-semibold ${node.is_checkpoint ? 'border-[var(--theme-comic-accent)] bg-[var(--theme-bg-panel)] text-[var(--theme-comic-accent)]' : 'border-[var(--theme-border)] text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)]'}`}
                             >
-                              {node.is_checkpoint ? '⚑' : '⚐'}
+                              <svg
+                                aria-hidden="true"
+                                viewBox="0 0 20 20"
+                                fill="currentColor"
+                                className="h-4 w-4"
+                              >
+                                <path d="M4.5 2.75a.75.75 0 0 0-1.5 0v14.5a.75.75 0 0 0 1.5 0v-6h4.634a1 1 0 0 0 .894-.553l.447-.894H15a.75.75 0 0 0 .6-1.2l-1.65-2.2 1.65-2.2a.75.75 0 0 0-.6-1.2h-4.25a1 1 0 0 0-.894.553L9.41 4.5H4.5v-1.75Z" />
+                              </svg>
+                              <span className="sr-only">
+                                {node.is_checkpoint ? 'Checkpoint on' : 'Mark checkpoint'}
+                              </span>
                             </button>
                           )}
                           {(node.node_type === 'issue' || node.node_type === 'crossover') && (
@@ -293,9 +303,9 @@ export default function PlannerLanes({ editor, planId, threads }: PlannerLanesPr
                                   ? `Close convergence editor for ${node.label}`
                                   : `Edit convergence gate for ${node.label}`
                               }
-                              className={`min-h-9 rounded-lg border px-2 text-[10px] font-bold uppercase tracking-wider ${(node.convergence_gate ?? []).length > 0 ? 'border-[var(--theme-continuity-accent)] bg-[var(--theme-bg-panel)] text-[var(--theme-continuity-accent)]' : 'border-[var(--theme-border)] text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)]'}`}
+                              className={`min-h-9 rounded-lg border px-2 text-[10px] font-semibold ${(node.convergence_gate ?? []).length > 0 ? 'border-[var(--theme-continuity-accent)] bg-[var(--theme-bg-panel)] text-[var(--theme-continuity-accent)]' : 'border-[var(--theme-border)] text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)]'}`}
                             >
-                              ⇄
+                              Gate
                             </button>
                           )}
                           {otherLanes.length > 0 && (

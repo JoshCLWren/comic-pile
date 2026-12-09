@@ -67,10 +67,7 @@ export default function CreatorsPage() {
 
   return (
     <div className="mx-auto w-full max-w-5xl px-4 md:px-6">
-      <p className="text-[10px] font-black uppercase tracking-[0.18em]" style={{ color: 'var(--theme-text-dim)' }}>
-        Creators
-      </p>
-      <h1 className="mt-1 text-xl font-bold md:text-2xl" style={{ color: 'var(--theme-text-primary)' }}>
+      <h1 className="text-xl font-bold md:text-2xl" style={{ color: 'var(--theme-text-primary)' }}>
         Creators you rated
       </h1>
       <p className="mt-1 text-sm" style={{ color: 'var(--theme-text-muted)' }}>

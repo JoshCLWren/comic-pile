@@ -130,7 +130,7 @@ export function ReadingListIndexGallery() {
           onChange={(event) => changeSearch(event.target.value)}
           placeholder="Search saved Reading Lists by name"
           autoComplete="off"
-          className="min-h-11 w-full rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-2 text-sm text-[var(--theme-text-primary)] placeholder:text-[var(--theme-text-dim)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] md:w-auto md:min-w-72 md:flex-1"
+          className="min-h-11 w-full rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-2 text-sm text-[var(--theme-text-primary)] placeholder:text-[var(--theme-text-muted)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] md:w-auto md:min-w-72 md:flex-1"
         />
         {search.trim() ? (
           <button

@@ -192,7 +192,7 @@ function EventRecord({
   return (
     <article className="min-w-0 bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl px-3 md:px-4 py-2.5 md:py-3">
       <div className="flex items-center gap-2 flex-wrap mb-2">
-        <span className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">
+        <span className="text-xs text-[var(--theme-text-muted)]">
           {formatDateTimeWithSeconds(event.timestamp)}
         </span>
         <span className="text-[10px] font-black uppercase tracking-widest text-[var(--theme-comic-accent)]">
@@ -230,17 +230,17 @@ function EventRecord({
           ))}
         </ul>
       ) : !isThreadlessEvent(event) && detail ? (
-        <p className="mt-1 text-xs text-[var(--theme-text-dim)] break-words">{detail}</p>
+        <p className="mt-1 text-xs text-[var(--theme-text-muted)] break-words">{detail}</p>
       ) : !isThreadlessEvent(event) && !hasRecordedDescription ? (
-        <p className="mt-1 text-xs text-[var(--theme-text-dim)]">No additional event details recorded.</p>
+        <p className="mt-1 text-xs text-[var(--theme-text-muted)]">No additional event details recorded.</p>
       ) : null}
       {metadata.length > 0 &&
       (event.type === 'undo' || event.type === 'restore') &&
       detail ? (
-        <p className="mt-1 text-xs text-[var(--theme-text-dim)] break-words">{detail}</p>
+        <p className="mt-1 text-xs text-[var(--theme-text-muted)] break-words">{detail}</p>
       ) : null}
       {event.queue_move && (
-        <p className="mt-1 break-words text-xs text-[var(--theme-text-dim)]">Queue move: {event.queue_move}</p>
+        <p className="mt-1 break-words text-xs text-[var(--theme-text-muted)]">Queue move: {event.queue_move}</p>
       )}
       {/* A legacy session event carries only a title/number hint, which is not
           an owned issue identity. Mount the shared card only when the owner
@@ -326,17 +326,17 @@ export default function SessionPage() {
           ]}
         />
         <h1 className="text-2xl md:text-4xl font-black tracking-tighter text-glow mb-1 uppercase">Session Details</h1>
-        <p className="text-[10px] font-bold text-[var(--theme-text-dim)] uppercase tracking-widest">Session #{details.session_id}</p>
+        <p className="text-xs text-[var(--theme-text-muted)]">Session #{details.session_id}</p>
       </header>
 
       <div className="surface-panel p-4 md:p-6 space-y-4 md:space-y-6">
         <div className="grid gap-3 md:gap-4 md:grid-cols-2">
           <div className="space-y-2">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">Started</p>
+            <p className="text-sm font-medium text-[var(--theme-text-muted)]">Started</p>
             <p className="text-sm font-black text-[var(--theme-text-primary)]">{formatDateTime(details.started_at)}</p>
           </div>
           <div className="space-y-2">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">
+            <p className="text-sm font-medium text-[var(--theme-text-muted)]">
               {details.ended_at ? 'Ended' : 'Status'}
             </p>
             <p className="text-sm font-black text-[var(--theme-text-primary)]">
@@ -348,16 +348,16 @@ export default function SessionPage() {
             </p>
           </div>
           <div className="space-y-2">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">Start Die</p>
+            <p className="text-sm font-medium text-[var(--theme-text-muted)]">Start Die</p>
             <p className="text-sm font-black text-[var(--theme-text-primary)]">d{details.start_die}</p>
           </div>
           <div className="space-y-2">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">Current Die</p>
+            <p className="text-sm font-medium text-[var(--theme-text-muted)]">Current Die</p>
             <p className="text-sm font-black text-[var(--theme-text-primary)]">d{details.current_die}</p>
           </div>
         </div>
         <div className="space-y-2">
-          <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">Ladder Path</p>
+          <p className="text-sm font-medium text-[var(--theme-text-muted)]">Ladder Path</p>
           <p className="text-sm font-bold text-[var(--theme-text-primary)]">{formatLadderPath(details.ladder_path)}</p>
         </div>
         {isEmptySession && (
@@ -368,7 +368,7 @@ export default function SessionPage() {
         <div className="grid gap-3 md:gap-4 md:grid-cols-3">
           {Object.entries(details.narrative_summary || {}).map(([key, values]) => (
             <div key={key} className="space-y-2 min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">{narrativeSectionLabel(key)}</p>
+              <p className="text-sm font-medium text-[var(--theme-text-muted)]">{narrativeSectionLabel(key)}</p>
               {values && values.length > 0 ? (
                 <ul className="space-y-1 text-xs text-[var(--theme-text-primary)]">
                   {values.map((value) => (
@@ -385,15 +385,15 @@ export default function SessionPage() {
 
       <div className="surface-panel p-4 md:p-6 space-y-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-black uppercase text-[var(--theme-text-primary)]">Snapshots</h2>
+          <h2 className="text-lg font-bold text-[var(--theme-text-primary)]">Snapshots</h2>
         </div>
-        <p className="text-xs text-[var(--theme-text-dim)]">
+        <p className="text-xs text-[var(--theme-text-muted)]">
           <span className="font-bold text-[var(--theme-text-primary)]">Undo Latest</span> reverses only the newest
           change, and it stays on the newest snapshot until it has been used once. Your reading
           history stays intact.
         </p>
         {snapshots.length === 0 ? (
-          <p className="text-xs text-[var(--theme-text-dim)]">No snapshots available.</p>
+          <p className="text-xs text-[var(--theme-text-muted)]">No snapshots available.</p>
         ) : (
           <div className="space-y-3">
             {snapshots.map((snapshot, index) => {
@@ -403,19 +403,19 @@ export default function SessionPage() {
                 <div key={snapshot.id} className="flex items-center justify-between gap-2 md:gap-4 bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl px-3 md:px-4 py-2.5 md:py-3">
                   <div className="min-w-0">
                     <p className="break-words text-xs md:text-sm font-bold text-[var(--theme-text-primary)]">{snapshot.description || 'Snapshot'}</p>
-                    <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">{formatDateTime(snapshot.created_at)}</p>
+                    <p className="text-xs text-[var(--theme-text-muted)]">{formatDateTime(snapshot.created_at)}</p>
                   </div>
                   {canUndo ? (
                     <button
                       type="button"
                       onClick={() => handleUndoLatest(snapshot.id)}
                       disabled={undoMutation.isPending}
-                      className="h-8 md:h-10 px-3 md:px-4 bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] disabled:opacity-60 shrink-0"
+                      className="h-8 md:h-10 px-3 md:px-4 bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl text-xs font-semibold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] disabled:opacity-60 shrink-0"
                     >
                       Undo Latest
                     </button>
                   ) : (
-                    <span className="text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-muted)] shrink-0">
+                    <span className="text-xs text-[var(--theme-text-muted)] shrink-0">
                       History
                     </span>
                   )}
@@ -427,9 +427,9 @@ export default function SessionPage() {
       </div>
 
       <div className="surface-panel p-4 md:p-6 space-y-4 min-w-0">
-        <h2 className="text-lg font-black uppercase text-[var(--theme-text-primary)]">Event Timeline</h2>
+        <h2 className="text-lg font-bold text-[var(--theme-text-primary)]">Event Timeline</h2>
         {details.events.length === 0 ? (
-          <p className="text-xs text-[var(--theme-text-dim)]">
+          <p className="text-xs text-[var(--theme-text-muted)]">
             No events to show. No reading activity was recorded for this roll.
           </p>
         ) : (

@@ -1,0 +1,193 @@
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import AddToComicPileDialog from '../components/AddToComicPileDialog'
+
+const mocks = vi.hoisted(() => ({
+  importIssue: vi.fn(),
+  listReadingOrders: vi.fn(),
+  showToast: vi.fn(),
+}))
+
+vi.mock('../services/api-comicvine', async () => {
+  const actual = await vi.importActual<typeof import('../services/api-comicvine')>(
+    '../services/api-comicvine',
+  )
+  return {
+    ...actual,
+    comicVineApi: {
+      ...actual.comicVineApi,
+      importIssue: mocks.importIssue,
+    },
+  }
+})
+
+vi.mock('../services/api-reading-orders', () => ({
+  readingOrdersApi: {
+    list: mocks.listReadingOrders,
+  },
+}))
+
+vi.mock('../contexts/useToast', () => ({
+  useToast: () => ({ showToast: mocks.showToast }),
+}))
+
+describe('AddToComicPileDialog', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+    mocks.listReadingOrders.mockResolvedValue({ reading_orders: [] })
+    mocks.importIssue.mockResolvedValue({
+      thread_id: 77,
+      issue_id: 88,
+      external_identity_id: 99,
+      reading_order_id: null,
+      position: null,
+      total_items: null,
+    })
+  })
+
+  it('prefills Thread Title with series name and volume year only, never issue number', () => {
+    render(
+      <AddToComicPileDialog
+        isOpen
+        seriesName="Astonishing X-Men"
+        volumeYear={2004}
+        issueNumber="1"
+        comicvineIssueId="12345"
+        comicvineVolumeId="4050-123"
+        imageUrl={null}
+        onClose={vi.fn()}
+        onAdded={vi.fn()}
+      />,
+    )
+
+    // SAFETY: getByLabelText returns HTMLElement; this test asserts on the rendered input's value.
+    const title = screen.getByLabelText('Thread Title') as HTMLInputElement
+    expect(title.value).toBe('Astonishing X-Men (2004)')
+    expect(title.value).not.toContain('#1')
+  })
+
+  it('keeps the prefilled title editable', async () => {
+    const user = userEvent.setup()
+    render(
+      <AddToComicPileDialog
+        isOpen
+        seriesName="Astonishing X-Men"
+        volumeYear={2004}
+        issueNumber="1"
+        comicvineIssueId="12345"
+        imageUrl={null}
+        onClose={vi.fn()}
+        onAdded={vi.fn()}
+      />,
+    )
+
+    // SAFETY: getByLabelText returns HTMLElement; this test asserts on the rendered input's value.
+    const title = screen.getByLabelText('Thread Title') as HTMLInputElement
+    await user.clear(title)
+    await user.type(title, 'My Custom Title')
+    expect(title.value).toBe('My Custom Title')
+  })
+
+  it('sends the normalized ComicVine volume identity when present', async () => {
+    const user = userEvent.setup()
+    render(
+      <AddToComicPileDialog
+        isOpen
+        seriesName="Astonishing X-Men"
+        volumeYear={2004}
+        issueNumber="1"
+        comicvineIssueId="12345"
+        comicvineVolumeId="4050-67890"
+        imageUrl={null}
+        onClose={vi.fn()}
+        onAdded={vi.fn()}
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Add to ComicPile' }))
+
+    await waitFor(() => expect(mocks.importIssue).toHaveBeenCalledTimes(1))
+    expect(mocks.importIssue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Astonishing X-Men (2004)',
+        comicvine_issue_id: 12345,
+        issue_number: '1',
+        comicvine_volume_id: 67890,
+      }),
+    )
+  })
+
+  it('renders a plain conflict sentence for an already-owned 409 response', async () => {
+    const user = userEvent.setup()
+    mocks.importIssue.mockRejectedValue({
+      isAxiosError: true,
+      response: {
+        status: 409,
+        data: {
+          detail: {
+            code: 'duplicate_physical_issue',
+            comicvine_issue_id: 12345,
+            existing_issue_id: 42,
+            message: 'ComicVine issue 12345 already exists as issue 42',
+          },
+        },
+      },
+      message: 'Request failed with status code 409',
+    })
+
+    render(
+      <AddToComicPileDialog
+        isOpen
+        seriesName="Astonishing X-Men"
+        volumeYear={2004}
+        issueNumber="1"
+        comicvineIssueId="12345"
+        imageUrl={null}
+        onClose={vi.fn()}
+        onAdded={vi.fn()}
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Add to ComicPile' }))
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Astonishing X-Men #1 is already in your ComicPile.')
+    expect(alert).not.toHaveTextContent('Request failed with status code 409')
+  })
+
+  it('renders a plain occupied-issue-number conflict and names the series thread', async () => {
+    const user = userEvent.setup()
+    mocks.importIssue.mockRejectedValue({
+      isAxiosError: true,
+      response: {
+        status: 409,
+        data: {
+          detail: {
+            code: 'duplicate_issue_number',
+            message: 'Issue number 1 already exists in this thread',
+          },
+        },
+      },
+      message: 'Request failed with status code 409',
+    })
+
+    render(
+      <AddToComicPileDialog
+        isOpen
+        seriesName="Astonishing X-Men"
+        issueNumber="1"
+        comicvineIssueId="12345"
+        imageUrl={null}
+        onClose={vi.fn()}
+        onAdded={vi.fn()}
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Add to ComicPile' }))
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Issue 1 is already in Astonishing X-Men. Open that series instead of adding a duplicate.')
+    expect(alert).not.toHaveTextContent('Request failed with status code 409')
+  })
+})

@@ -1,4 +1,4 @@
-import { displayCblRepository, displayCblSourcePath, displayCblSourceTitle, displayReadingListName } from '../utils/cblSourceDisplay'
+import { displayCblRepository, displayCblSourcePath, displayCblSourceTitle } from '../utils/cblSourceDisplay'
 import { ReaderIssueActions } from '../components/ReaderIssueActions'
 import CompactIssueCardTrigger from '../components/CompactIssueCardTrigger'
 import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'
@@ -20,6 +20,8 @@ import {
 import { useReadingPlanReader } from '../hooks/useReadingPlans'
 import {
   readingPlanModeLabel,
+  readingPlanSourceNames,
+  resolvedOwnedReadingListId,
   type ReadingPlanReaderIssue,
 } from '../services/api-continuity-plans'
 
@@ -275,15 +277,8 @@ export default function ReadingPlanDetailPage() {
   }
 
   const view = readerQuery.data
-  const sourceNames = Object.fromEntries(view.sources.map((source) => [
-    source.raw_source_path,
-    displayReadingListName(source.display_name, source.source_path ?? source.raw_source_path) ?? 'Reading order',
-  ]))
-  const ownedListSource = view.sources.find((source) =>
-    source.display_name != null && /^custom-cbl:[1-9][0-9]*$/.test(source.raw_source_path),
-  )
-  const candidateListId = ownedListSource ? Number(ownedListSource.raw_source_path.slice('custom-cbl:'.length)) : null
-  const editableListId = candidateListId != null && Number.isSafeInteger(candidateListId) ? candidateListId : null
+  const sourceNames = readingPlanSourceNames(view)
+  const editableListId = resolvedOwnedReadingListId(view)
   const followsReadingList = view.reading_list_id != null
   const modeLabel = readingPlanModeLabel(view.ordering_mode)
   const isStrict = view.ordering_mode === 'strict_sequential'
@@ -309,7 +304,7 @@ export default function ReadingPlanDetailPage() {
 
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
-          <p className="text-[10px] font-bold uppercase tracking-wide text-[var(--theme-continuity-accent)]">
+          <p className="text-xs font-semibold text-[var(--theme-continuity-accent)]">
             {modeLabel}
           </p>
           <h1 id="reading-plan-heading" className="text-2xl font-black text-[var(--theme-text-primary)]">
@@ -372,19 +367,19 @@ export default function ReadingPlanDetailPage() {
       >
         <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4 sm:gap-y-0 sm:divide-x sm:divide-[var(--theme-border)]">
           <div>
-            <dt className="text-xs font-semibold uppercase tracking-wide text-[var(--theme-text-muted)]">Issues</dt>
+            <dt className="text-xs font-semibold text-[var(--theme-text-muted)]">Issues</dt>
             <dd className="mt-1 text-2xl font-bold text-[var(--theme-text-primary)]">{view.progress.total_issues}</dd>
           </div>
           <div className="sm:pl-6">
-            <dt className="text-xs font-semibold uppercase tracking-wide text-[var(--theme-text-muted)]">Read</dt>
+            <dt className="text-xs font-semibold text-[var(--theme-text-muted)]">Read</dt>
             <dd className="mt-1 text-2xl font-bold text-[var(--theme-continuity-accent)]">{view.progress.read_issues}</dd>
           </div>
           <div className="sm:pl-6">
-            <dt className="text-xs font-semibold uppercase tracking-wide text-[var(--theme-text-muted)]">Remaining</dt>
+            <dt className="text-xs font-semibold text-[var(--theme-text-muted)]">Remaining</dt>
             <dd className="mt-1 text-2xl font-bold text-[var(--theme-text-primary)]">{remaining}</dd>
           </div>
           <div className="sm:pl-6">
-            <dt className="text-xs font-semibold uppercase tracking-wide text-[var(--theme-text-muted)]">Progress</dt>
+            <dt className="text-xs font-semibold text-[var(--theme-text-muted)]">Progress</dt>
             <dd className="mt-1 text-2xl font-bold text-[var(--theme-text-primary)]">{percent}%</dd>
           </div>
         </dl>

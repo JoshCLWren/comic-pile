@@ -1,9 +1,22 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
+import type { ComponentType, SVGProps } from 'react'
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  ArrowUturnLeftIcon,
+  ArrowsUpDownIcon,
+  ClockIcon,
+  LinkIcon,
+  PencilSquareIcon,
+  TrashIcon,
+} from '@heroicons/react/24/outline'
 import type { ThreadListItem } from '../types'
 import { usePositionMenu } from '../contexts/usePositionMenu'
 import OverlayPortal from './OverlayPortal'
 import { SERIES_ACTIONS_TRIGGER_ATTRIBUTE } from './seriesActionsTrigger'
 import { SNOOZE_REQUIRES_PENDING_SERIES_REASON } from './snoozeAvailability'
+
+type MenuIcon = ComponentType<SVGProps<SVGSVGElement>>
 
 interface PositionMenuProps {
   thread: ThreadListItem
@@ -17,7 +30,6 @@ interface PositionMenuProps {
   // called when the user selects the Remove from Queue action
   onRemoveFromQueue?: (threadId: number) => void
   positionActionsAvailable?: boolean
-  snoozeIcon?: string
   snoozeLabel?: string
   snoozeDisabled?: boolean
   /**
@@ -38,7 +50,6 @@ export default function PositionMenu({
   onDependencies,
   onDelete,
   onRemoveFromQueue,
-  snoozeIcon,
   snoozeLabel,
   snoozeDisabled,
   snoozeDisabledReason = SNOOZE_REQUIRES_PENDING_SERIES_REASON,
@@ -261,7 +272,7 @@ export default function PositionMenu({
 
   const menuItems: Array<{
     label: string
-    icon: string
+    icon?: MenuIcon
     ariaLabel: string
     destructive?: boolean
     disabled?: boolean
@@ -277,7 +288,6 @@ export default function PositionMenu({
     ...(positionActionsAvailable && sortBy !== 'position'
       ? [{
           label: 'These actions change the saved position order',
-          icon: '',
           ariaLabel: '',
           disabled: true,
           action: () => {},
@@ -288,7 +298,7 @@ export default function PositionMenu({
       ? [
           {
             label: 'Move to Front',
-            icon: '\u2B06',
+            icon: ArrowUpIcon,
             ariaLabel: 'Move to front',
             title: sortBy !== 'position' ? 'Moves to position 1 in position order' : undefined,
             action: () => {
@@ -301,7 +311,7 @@ export default function PositionMenu({
           },
           {
             label: 'Reposition\u2026',
-            icon: '\u2261',
+            icon: ArrowsUpDownIcon,
             ariaLabel: 'Reposition series',
             title: sortBy !== 'position' ? 'Changes position in position order' : undefined,
             action: () => {
@@ -312,7 +322,7 @@ export default function PositionMenu({
           },
           {
             label: 'Move to Back',
-            icon: '\u2193',
+            icon: ArrowDownIcon,
             ariaLabel: 'Move to back',
             title: sortBy !== 'position' ? 'Moves to last position in position order' : undefined,
             action: () => {
@@ -325,7 +335,7 @@ export default function PositionMenu({
       : []),
     {
       label: 'Edit Series',
-      icon: '\u270F\uFE0F',
+      icon: PencilSquareIcon,
       ariaLabel: 'Edit series',
       action: () => {
         onEdit(thread)
@@ -335,7 +345,7 @@ export default function PositionMenu({
     },
     ...(onSnooze && snoozeLabel ? [{
       label: snoozeLabel,
-      icon: snoozeIcon || '',
+      icon: ClockIcon,
       ariaLabel: snoozeLabel,
       disabled: snoozeDisabled,
       title: snoozeDisabled ? snoozeDisabledReason : undefined,
@@ -350,7 +360,7 @@ export default function PositionMenu({
     }] : []),
     {
       label: 'Dependencies',
-      icon: '\u26D3\uFE0E',
+      icon: LinkIcon,
       ariaLabel: 'Manage dependencies',
       action: () => {
         onDependencies(thread)
@@ -360,7 +370,7 @@ export default function PositionMenu({
     },
     ...(onRemoveFromQueue ? [{
       label: 'Remove from Queue',
-      icon: '\u{1F5D4}\uFE0E',
+      icon: ArrowUturnLeftIcon,
       ariaLabel: 'Remove from queue',
       action: () => {
         onRemoveFromQueue(thread.id)
@@ -369,7 +379,7 @@ export default function PositionMenu({
     }] : []),
     {
       label: 'Delete Series',
-      icon: '\u{1F5D1}',
+      icon: TrashIcon,
       ariaLabel: 'Delete series',
       destructive: true,
       action: () => {
@@ -426,7 +436,7 @@ export default function PositionMenu({
                   aria-label={item.ariaLabel}
                   disabled={item.disabled}
                   title={item.title}
-                  className={`w-full px-4 py-3 text-left text-sm transition-colors flex items-center gap-3 focus:outline-none focus-visible:bg-[var(--theme-bg-hover)] ${
+                  className={`w-full px-4 py-3 text-left text-sm transition-colors flex items-center gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--theme-focus-ring)] ${
                     item.disabled
                       ? 'text-[var(--theme-text-muted)] cursor-not-allowed'
                       : item.destructive
@@ -435,7 +445,7 @@ export default function PositionMenu({
                   }`}
                   role="menuitem"
                 >
-                  <span className="text-base">{item.icon}</span>
+                  {item.icon ? <item.icon className="h-4 w-4 shrink-0" /> : null}
                   <span className="font-medium">{item.label}</span>
                 </button>
               )

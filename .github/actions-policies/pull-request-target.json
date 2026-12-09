@@ -1,0 +1,36 @@
+{
+  "name": "Allow pull_request_target for trusted factory workflows",
+  "enforcement": "active",
+  "conditions": {
+    "workflow_path": {
+      "include": [
+        ".github/workflows/factory-issue-pr-state-reconciler.yml",
+        ".github/workflows/factory-migration-lane-release.yml",
+        ".github/workflows/factory-pr-review-wakeup.yml",
+        ".github/workflows/factory-revocation-fence.yml",
+        ".github/workflows/regenerate-routes.yml",
+        ".github/workflows/release-writer.yml",
+        ".github/workflows/rotisserie-label-claim.yml"
+      ],
+      "exclude": []
+    }
+  },
+  "rules": [
+    {
+      "type": "restrict_action_events",
+      "parameters": {
+        "allowed_events": [
+          "issue_comment",
+          "issues",
+          "pull_request_review",
+          "pull_request_review_comment",
+          "pull_request_target",
+          "push",
+          "schedule",
+          "workflow_dispatch",
+          "workflow_run"
+        ]
+      }
+    }
+  ]
+}

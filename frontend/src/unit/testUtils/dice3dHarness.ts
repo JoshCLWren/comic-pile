@@ -213,7 +213,44 @@ export function createThreeMock() {
   }
 
   class Quaternion {
+    x: number
+    y: number
+    z: number
+    w: number
+
+    constructor(x = 0, y = 0, z = 0, w = 1) {
+      this.x = x
+      this.y = y
+      this.z = z
+      this.w = w
+    }
+
     setFromUnitVectors() {
+      return this
+    }
+    setFromEuler(euler: { x: number; y: number; z: number }) {
+      const [x, y, z] = [euler.x / 2, euler.y / 2, euler.z / 2]
+      const [a, b, c] = [Math.cos(x), Math.cos(y), Math.cos(z)]
+      const [d, e, f] = [Math.sin(x), Math.sin(y), Math.sin(z)]
+      this.x = d * b * c + a * e * f
+      this.y = a * e * c - d * b * f
+      this.z = a * b * f + d * e * c
+      this.w = a * b * c - d * e * f
+      return this
+    }
+    slerp(target: Quaternion, t: number) {
+      const dot = this.x * target.x + this.y * target.y + this.z * target.z + this.w * target.w
+      const target2: Quaternion = dot < 0 ? new Quaternion(-target.x, -target.y, -target.z, -target.w) : target
+      const cosTheta = Math.min(1, Math.max(-1, dot))
+      const sinTheta = Math.sqrt(Math.max(0, 1 - cosTheta * cosTheta))
+      if (sinTheta < 1e-12) return this
+      const theta = Math.atan2(sinTheta, cosTheta)
+      const s = Math.sin((1 - t) * theta) / sinTheta
+      const other = Math.sin(t * theta) / sinTheta
+      this.x = this.x * s + target2.x * other
+      this.y = this.y * s + target2.y * other
+      this.z = this.z * s + target2.z * other
+      this.w = this.w * s + target2.w * other
       return this
     }
   }
@@ -223,7 +260,23 @@ export function createThreeMock() {
     y = 0
     z = 0
 
-    setFromQuaternion() {
+    constructor(x = 0, y = 0, z = 0) {
+      this.x = x
+      this.y = y
+      this.z = z
+    }
+
+    setFromQuaternion(quaternion: Quaternion) {
+      const { x, y, z, w } = quaternion
+      const m13 = 2 * (x * z + y * w)
+      this.y = Math.asin(Math.min(1, Math.max(-1, m13)))
+      if (Math.abs(m13) < 0.9999999) {
+        this.x = Math.atan2(2 * (x * w - y * z), 1 - 2 * (x * x + y * y))
+        this.z = Math.atan2(2 * (z * w - x * y), 1 - 2 * (y * y + z * z))
+      } else {
+        this.x = Math.atan2(2 * (y * z + x * w), 1 - 2 * (x * x + z * z))
+        this.z = 0
+      }
       return this
     }
   }

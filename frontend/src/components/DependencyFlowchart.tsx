@@ -6,6 +6,7 @@
  */
 
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react'
+import { LockClosedIcon } from '@heroicons/react/24/outline'
 import { layoutGraph, NODE_WIDTH, NODE_HEIGHT, ISSUE_NODE_WIDTH, ISSUE_NODE_HEIGHT } from '../utils/graphLayout'
 import type { ThreadListItem, FlowchartDependency, FlowchartNode } from '../types'
 
@@ -435,15 +436,7 @@ export default function DependencyFlowchart({
                 </text>
 
                 {node.isBlocked && !node.isIssueNode && (
-                  <text
-                    x={nodeW - 8}
-                    y={16}
-                    textAnchor="end"
-                    fontSize="14px"
-                    pointerEvents="none"
-                  >
-                    🔒
-                  </text>
+                  <LockClosedIcon x={nodeW - 22} y={3} width={14} height={14} pointerEvents="none" aria-hidden="true" />
                 )}
               </g>
             )

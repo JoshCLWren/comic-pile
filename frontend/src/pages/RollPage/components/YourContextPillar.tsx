@@ -57,7 +57,7 @@ export function YourContextPillar({
       <section aria-labelledby="rating-heading" className="space-y-3 rounded-2xl border border-[var(--theme-personal-accent)]/20 bg-[var(--theme-bg-panel)] p-3">
         <div className="flex items-end justify-between gap-3">
           <div>
-            <h3 id="rating-heading" className="text-[10px] font-black uppercase tracking-[0.18em] text-[var(--theme-text-dim)]">
+            <h3 id="rating-heading" className="text-sm font-bold text-[var(--theme-text-primary)]">
               Your rating
             </h3>
             <p id="rating-value" className={`mt-1 text-4xl font-black ${getRatingColorClass(rating)}`}>

@@ -123,9 +123,9 @@ export function BulkTagToolbar({ selectedIds, onClearSelection, onDone }: BulkTa
             className="w-full rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-2 text-sm text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
           />
           {usable.isPending ? (
-            <p className="text-xs text-[var(--theme-text-dim)]">Searching…</p>
+            <p className="text-xs text-[var(--theme-text-muted)]">Searching…</p>
           ) : (usable.data?.tags ?? []).length === 0 ? (
-            <p className="text-xs text-[var(--theme-text-dim)]">No matching tags.</p>
+            <p className="text-xs text-[var(--theme-text-muted)]">No matching tags.</p>
           ) : (
             <ul className="flex max-w-full flex-wrap gap-1.5" aria-label="Matching tags">
               {(usable.data?.tags ?? []).slice(0, 12).map((tag) => (

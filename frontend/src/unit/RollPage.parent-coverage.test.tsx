@@ -5,6 +5,11 @@ import RollPage from '../pages/RollPage'
 import { threadsApi } from '../services/api-threads'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
+import {
+  clearRollPendingSelection,
+  readRollPendingSelection,
+  writeRollPendingSelection,
+} from '../state/rollPendingSelection'
 vi.mock('../contexts/useToast', () => ({ useToast: () => ({ toasts: [], showToast: vi.fn(), removeToast: vi.fn() }) }))
 
 const spies = vi.hoisted(() => ({
@@ -38,7 +43,7 @@ interface BootstrapData {
   manual_die?: number | null
   last_rolled_result?: number | null
   pending_thread_id?: number | null
-  active_thread?: unknown
+  active_thread?: PendingSeedThread | null
   snoozed_count: number
   pool_reason?: 'ready' | 'no_series' | 'all_blocked' | 'all_completed' | 'all_out_of_pool'
 }
@@ -151,10 +156,31 @@ vi.mock('../pages/RollPage/components/RatingView', () => ({ RatingView: (props: 
   </div>
 } }))
 
-/**
- * A rating workspace is reachable from a real pending random Roll offer,
- * not from an intentional manual Read Now action (#5525).
- */
+type PendingSeedThread = { id: number; title: string; issues_remaining?: number | null; queue_position?: number | null; total_issues?: number | null; reading_progress?: string | null; issue_id?: number | null; issue_number?: string | null; issue_number_alias?: string | null; provider_issue_number?: string | null; next_issue_id?: number | null; next_issue_number?: string | null; last_rolled_result?: number | null; result?: number | null }
+
+/** Seed the browser-owned pending selection as a successful offer would (#6493); no signed-in id exists in this harness, so the pre-auth partition is used. */
+function seedPendingSelection(thread: PendingSeedThread) {
+  writeRollPendingSelection(null, {
+    threadId: thread.id, issueId: thread.issue_id ?? null, title: thread.title,
+    result: thread.last_rolled_result ?? thread.result ?? bootstrapData.last_rolled_result ?? null,
+    issuesRemaining: thread.issues_remaining ?? 0, queuePosition: thread.queue_position ?? 0,
+    totalIssues: thread.total_issues ?? null, readingProgress: thread.reading_progress ?? null,
+    issueNumber: thread.issue_number ?? null, issueNumberAlias: thread.issue_number_alias ?? null,
+    providerIssueNumber: thread.provider_issue_number ?? null, nextIssueId: thread.next_issue_id ?? null,
+    nextIssueNumber: thread.next_issue_number ?? null,
+  })
+}
+
+/** Seed from the mutable Bootstrap fixture after a test stages pending fields. */
+function seedPendingFromBootstrapData() {
+  const pendingId = bootstrapData.pending_thread_id
+  if (pendingId == null) return
+  const active = bootstrapData.active_thread
+  if (active && active.id === pendingId) seedPendingSelection(active)
+  else seedPendingSelection({ id: pendingId, title: bootstrapData.roll_pool.find((t) => t.id === pendingId)?.title ?? 'Saga' })
+}
+
+/** A rating workspace is reachable from a real pending random Roll offer (#5525); seeding the browser selection hydrates it directly (#6493). */
 function enterPendingRollRating() {
   bootstrapData.pending_thread_id = 1
   bootstrapData.active_thread ??= {
@@ -163,7 +189,7 @@ function enterPendingRollRating() {
     issue_number: '2', next_issue_id: 12, next_issue_number: '3',
     result: 3,
   }
-  fireEvent.click(screen.getByRole('button', { name: 'Roll the dice' }))
+  seedPendingSelection(bootstrapData.active_thread)
 }
 
 vi.mock('../components/DirectReadIssuePanel', () => ({
@@ -180,6 +206,7 @@ describe('RollPage parent handlers', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    localStorage.clear()
     sessionHook.value = null
     bootstrapHook.value = null
     dieStateHook.value = null
@@ -393,6 +420,7 @@ describe('RollPage parent handlers', () => {
     bootstrapData.pending_thread_id = 2
     bootstrapData.last_rolled_result = 4
     bootstrapData.active_thread = { id: 2, title: 'Pending Comic', issues_remaining: 2, queue_position: 1, total_issues: 8, issue_id: 21, issue_number: '4', next_issue_id: 22 }
+    seedPendingFromBootstrapData()
     render(<RollPage />)
     await waitFor(() => expect(screen.getByTestId('rating-thread-metadata')).toHaveTextContent('Pending Comic:4'))
     await user.click(screen.getByRole('button', { name: /^Pick manually$/ }))
@@ -532,14 +560,15 @@ describe('RollPage parent handlers', () => {
     await user.click(screen.getByRole('button', { name: 'refresh rating' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'cancel rating' })).toBeInTheDocument())
     spies.refetch.mockResolvedValue({})
-    // The native dismiss removes the pending offer before bootstrap refresh.
-    // Keep this mock faithful so pending-session hydration cannot reopen it.
-    spies.dismissPending.mockImplementationOnce(async () => {
-      bootstrapData.pending_thread_id = null
-      bootstrapData.active_thread = null
-    })
+    // Cancel clears the browser selection locally (#6493): no dismiss-pending
+    // request and no Bootstrap refetch, asserted by spies. The cleared store
+    // is what stops pending-session hydration from reopening the rating.
+    const refetchCallsBeforeCancel = spies.refetch.mock.calls.length
     await user.click(screen.getByRole('button', { name: 'cancel rating' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument())
+    expect(spies.dismissPending).not.toHaveBeenCalled()
+    expect(spies.refetch.mock.calls.length).toBe(refetchCallsBeforeCancel)
+    expect(readRollPendingSelection(null)).toBeNull()
     await user.click(screen.getByRole('button', { name: /^Pick manually$/ }))
     const picker = screen.getAllByRole('combobox').at(-1)!
     await user.click(picker)
@@ -677,6 +706,7 @@ describe('RollPage parent handlers', () => {
     // The second render starts with an idle Roll die, as a fresh server state.
     bootstrapData.pending_thread_id = null
     bootstrapData.active_thread = null
+    clearRollPendingSelection(null)
     render(<RollPage />)
     await user.click(screen.getAllByRole('button', { name: 'd20' })[0]!)
     enterPendingRollRating()
@@ -735,6 +765,7 @@ describe('RollPage parent handlers', () => {
     bootstrapData.last_rolled_result = null
     bootstrapData.active_thread = { id: 2, title: 'Other', issues_remaining: 1, queue_position: 2, total_issues: 2, last_rolled_result: null, issue_id: 21, next_issue_id: 22 }
     bootstrapData.roll_pool = [{ id: 1, title: 'Saga' }]
+    seedPendingFromBootstrapData()
     render(<RollPage />)
     await waitFor(() => expect(screen.getByTestId('rating-thread-metadata')).toHaveTextContent('Saga'))
   })
@@ -768,6 +799,7 @@ describe('RollPage parent handlers', () => {
     bootstrapData.pending_thread_id = 1
     bootstrapData.last_rolled_result = null
     bootstrapData.active_thread = { id: 1, title: 'Pending Saga', issues_remaining: 2, queue_position: 1, total_issues: 8, last_rolled_result: null, issue_id: 11, next_issue_id: 12 }
+    seedPendingFromBootstrapData()
     render(<RollPage />)
     await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
   })
@@ -870,6 +902,7 @@ describe('RollPage parent handlers', () => {
     bootstrapData.pending_thread_id = 1
     bootstrapData.last_rolled_result = 4
     bootstrapData.active_thread = { id: 1, title: 'Pending Saga', issues_remaining: 2, queue_position: 1, total_issues: 8, last_rolled_result: 4, issue_id: 11, next_issue_id: 12 }
+    seedPendingFromBootstrapData()
     render(<RollPage />)
     await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
     await userEvent.setup().click(screen.getByRole('button', { name: 'save rating' }))
@@ -907,6 +940,7 @@ describe('RollPage parent handlers', () => {
       isError: false,
       error: null,
     }
+    seedPendingSelection({ id: 1, title: 'Complete pending', issues_remaining: 2, queue_position: 2, total_issues: 8, reading_progress: '0.25', issue_id: 12, issue_number: '4', next_issue_id: 13, next_issue_number: '5', result: 4 })
     render(<RollPage />)
     await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
     expect(screen.getByTestId('rating-thread-metadata')).toHaveTextContent('Complete pending:4')
@@ -930,6 +964,9 @@ describe('RollPage parent handlers', () => {
       isError: false,
       error: null,
     }
+    // Sparse recovery: the stored selection is the sparse record itself; a
+    // title is the one field an offer always carries.
+    seedPendingSelection({ id: 99, title: 'Series 99' })
     render(<RollPage />)
     await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
     await userEvent.setup().click(screen.getByRole('button', { name: 'save rating' }))
@@ -964,6 +1001,7 @@ describe('RollPage parent handlers', () => {
       isError: false,
       error: null,
     }
+    seedPendingSelection({ id: 1, title: 'Sparse pending' })
     render(<RollPage />)
     await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
   })
@@ -1147,6 +1185,7 @@ describe('RollPage parent handlers', () => {
     // A restored offer outside the eligible batch reuses the cover another
     // surface already cached; it must not issue a second issue-card request.
     queryClient.setQueryData(queryKeys.covers.issue(10), coverUrl)
+    seedPendingSelection({ id: 1, title: 'Pending Saga', issues_remaining: 2, queue_position: 1, total_issues: 8, issue_id: 10, issue_number: '4', next_issue_id: 11, next_issue_number: '5', result: 4 })
     render(<RollPage />)
     await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
     expect(screen.getByTestId('rating-thread-metadata')).toHaveTextContent('Pending Saga:4')
@@ -1154,6 +1193,9 @@ describe('RollPage parent handlers', () => {
     expect(screen.getByRole('img', { name: 'Rating cover' })).toHaveAttribute('src', coverUrl)
     cleanup()
     bootstrapHook.value = null
+    // Fresh page state for the conflict path: no browser selection, so the
+    // 409 recovery must seed it from the authoritative payload (#6493).
+    clearRollPendingSelection(null)
     render(<RollPage />)
     spies.refetch.mockResolvedValueOnce({ pending_thread_id: 1, last_rolled_result: 3, active_thread: { id: 1, title: 'Recovered', issues_remaining: 1, queue_position: 1, total_issues: 4 } })
     spies.roll.mockRejectedValueOnce(Object.assign(new Error('pending'), { response: { status: 409, data: { detail: 'pending' } } }))

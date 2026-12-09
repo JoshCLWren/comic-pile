@@ -6,6 +6,13 @@ import type { RollBootstrapThread, RollPoolReason } from '../../../types/rollBoo
 import type { IssueCardsResponse } from '../../../generated/nativeV2Client'
 import type { RollPoolStatus } from '../useRollCommittedPool'
 import { RollStage } from './RollStage'
+import {
+  BookOpenIcon,
+  ChevronRightIcon,
+  CubeIcon,
+  LockClosedIcon,
+  XMarkIcon,
+} from '@heroicons/react/24/outline'
 
 /** Presentation-only state for the Night Shift Roll surfaces (#5981). */
 export interface RollPresentationProps {
@@ -145,7 +152,7 @@ export function ThreadPool({
             {poolStatus === 'unavailable' ? 'Pool not current' : `${displayPool.length} in play`}
           </p>
           {poolStatus === 'ready' && dieSize && displayPool.length > 0 && displayPool.length < dieSize && (
-            <details className="mt-1 text-[10px] text-[var(--theme-text-dim)]" data-smaller-than-die>
+            <details className="mt-1 text-[11px] text-[var(--theme-text-muted)]" data-smaller-than-die>
               <summary className="cursor-pointer">
                 {displayPool.length} of {dieSize} faces in play
               </summary>
@@ -160,7 +167,7 @@ export function ThreadPool({
           onClick={onShuffle}
           disabled={shuffleIsPending || displayPool.length < 2}
           aria-describedby="shuffle-queue-description"
-          className="action-quiet min-h-11 rounded-xl px-3 text-[10px] font-black uppercase tracking-widest"
+          className="action-quiet min-h-11 rounded-xl px-3 text-sm font-semibold"
         >
           Shuffle queue
         </button>
@@ -177,7 +184,7 @@ export function ThreadPool({
               <button
                 type="button"
                 onClick={onRetryPool}
-                className="h-11 min-h-[44px] px-4 bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] transition-colors"
+                className="h-11 min-h-[44px] px-4 bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-semibold text-[var(--theme-comic-accent)] transition-colors"
               >
                 Retry refresh
               </button>
@@ -185,75 +192,75 @@ export function ThreadPool({
           </div>
         ) : poolStatus === 'updating' ? board : displayPool.length === 0 && emptyPoolReason === 'all_blocked' ? (
           <div className="text-center py-6 space-y-4">
-            <div className="text-4xl">🔒</div>
+            <LockClosedIcon className="mx-auto h-12 w-12 text-[var(--theme-text-muted)]" aria-hidden="true" />
             <div>
-              <p className="text-sm text-[var(--theme-text-primary)] font-bold uppercase tracking-widest">
+              <p className="text-sm font-bold text-[var(--theme-text-primary)]">
                 Series are waiting on earlier issues
               </p>
-              <p className="text-xs text-[var(--theme-text-dim)] mt-1">
+              <p className="text-xs text-[var(--theme-text-muted)] mt-1">
                 Your in-play series are blocked by an earlier issue. Check your queue to see what needs to be read to unlock the dice.
               </p>
             </div>
             {blockedRecovery}
             <button
               onClick={() => navigate('/queue')}
-              className="w-full h-11 min-h-[44px] bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] transition-colors"
+              className="w-full h-11 min-h-[44px] bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-semibold text-[var(--theme-comic-accent)] transition-colors"
             >
               Go to Queue
             </button>
           </div>
         ) : displayPool.length === 0 && emptyPoolReason === 'all_completed' ? (
           <div className="text-center py-6 space-y-4">
-            <div className="text-4xl">📚</div>
+            <BookOpenIcon className="mx-auto h-12 w-12 text-[var(--theme-text-muted)]" aria-hidden="true" />
             <div>
-              <p className="text-sm text-[var(--theme-text-primary)] font-bold uppercase tracking-widest">
+              <p className="text-sm font-bold text-[var(--theme-text-primary)]">
                 Every series is completed
               </p>
-              <p className="text-xs text-[var(--theme-text-dim)] mt-1">
+              <p className="text-xs text-[var(--theme-text-muted)] mt-1">
                 You&apos;ve read every issue in your queue. Add a new series to keep rolling.
               </p>
             </div>
             <button
               onClick={() => navigate('/queue', { state: { openCreate: true } })}
-              className="w-full h-11 min-h-[44px] bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] transition-colors"
+              className="w-full h-11 min-h-[44px] bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-semibold text-[var(--theme-comic-accent)] transition-colors"
             >
               + Add a Series
             </button>
           </div>
         ) : displayPool.length === 0 && emptyPoolReason === 'all_out_of_pool' ? (
           <div className="text-center py-6 space-y-4">
-            <div className="text-4xl">📚</div>
+            <BookOpenIcon className="mx-auto h-12 w-12 text-[var(--theme-text-muted)]" aria-hidden="true" />
             <div>
-              <p className="text-sm text-[var(--theme-text-primary)] font-bold uppercase tracking-widest">
+              <p className="text-sm font-bold text-[var(--theme-text-primary)]">
                 No series are in play
               </p>
-              <p className="text-xs text-[var(--theme-text-dim)] mt-1">
+              <p className="text-xs text-[var(--theme-text-muted)] mt-1">
                 Your unread issues are not in the active queue or are excluded from the pool. Check your queue to put them back in play.
               </p>
             </div>
             <button
               onClick={() => navigate('/queue')}
-              className="w-full h-11 min-h-[44px] bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] transition-colors"
+              className="w-full h-11 min-h-[44px] bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-semibold text-[var(--theme-comic-accent)] transition-colors"
             >
               Go to Queue
             </button>
           </div>
         ) : displayPool.length === 0 && !hasSnoozes ? (
           <div className="text-center py-6 space-y-4">
-            <div className="text-4xl">🎲</div>
+            <CubeIcon className="mx-auto h-12 w-12 text-[var(--theme-text-muted)]" aria-hidden="true" />
             <div>
-              <p className="text-sm text-[var(--theme-text-primary)] font-bold uppercase tracking-widest">Nothing to roll yet</p>
-              <p className="text-xs text-[var(--theme-text-dim)] mt-1">Your reading queue is empty — add some comic series to get started.</p>
+              <p className="text-sm font-bold text-[var(--theme-text-primary)]">Nothing to roll yet</p>
+              <p className="text-xs text-[var(--theme-text-muted)] mt-1">Your reading queue is empty — add some comic series to get started.</p>
             </div>
             <button
               onClick={() => navigate('/queue', { state: { openCreate: true } })}
-              className="w-full h-11 min-h-[44px] bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] transition-colors"
+              className="w-full h-11 min-h-[44px] bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-semibold text-[var(--theme-comic-accent)] transition-colors"
             >
               + Add a Series
             </button>
             <div className="text-left bg-[var(--theme-bg-panel)] rounded-xl p-4 mt-4">
-              <p className="text-[10px] font-bold text-[var(--theme-text-muted)] uppercase tracking-wider mb-2">How it works:</p>
-              <ul className="text-xs text-[var(--theme-text-dim)] space-y-1">
+              <p className="text-sm font-medium text-[var(--theme-text-muted)] mb-2">How it works:</p>
+              <ul className="text-xs text-[var(--theme-text-muted)] space-y-1">
                 <li>• Add the series you&apos;re reading</li>
                 <li>• Roll the dice to pick what to read next</li>
                 <li>• Set dependencies to enforce reading order between series</li>
@@ -268,19 +275,19 @@ export function ThreadPool({
           // bootstrap reports no snoozes, so it reconciles the cookie state
           // with the server reason here.
           <div className="text-center py-6 space-y-4">
-            <div className="text-4xl">🔒</div>
+            <LockClosedIcon className="mx-auto h-12 w-12 text-[var(--theme-text-muted)]" aria-hidden="true" />
             <div>
-              <p className="text-sm text-[var(--theme-text-primary)] font-bold uppercase tracking-widest">
+              <p className="text-sm font-bold text-[var(--theme-text-primary)]">
                 Every series is snoozed
               </p>
-              <p className="text-xs text-[var(--theme-text-dim)] mt-1">
+              <p className="text-xs text-[var(--theme-text-muted)] mt-1">
                 Add Comics or Reset Dice when resetting would restore candidates.
               </p>
             </div>
             <div className="flex flex-col gap-2">
               <button
                 onClick={() => navigate('/queue', { state: { openCreate: true } })}
-                className="w-full h-11 min-h-[44px] bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] transition-colors"
+                className="w-full h-11 min-h-[44px] bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-semibold text-[var(--theme-comic-accent)] transition-colors"
               >
                 Add Comics
               </button>
@@ -292,7 +299,7 @@ export function ThreadPool({
                   }}
                   disabled={resetDicePending}
                   data-testid="reset-dice-zero-choice"
-                  className="w-full h-11 min-h-[44px] bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] transition-colors disabled:opacity-50"
+                  className="w-full h-11 min-h-[44px] bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-semibold text-[var(--theme-comic-accent)] transition-colors disabled:opacity-50"
                 >
                   {resetDicePending ? 'Resetting…' : 'Reset Dice'}
                 </button>
@@ -304,7 +311,7 @@ export function ThreadPool({
               ) : null}
               <button
                 onClick={() => navigate('/queue')}
-                className="w-full h-11 min-h-[44px] bg-transparent hover:bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl text-xs font-black uppercase tracking-widest text-[var(--theme-text-primary)] transition-colors"
+                className="w-full h-11 min-h-[44px] bg-transparent hover:bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl text-xs font-semibold text-[var(--theme-text-primary)] transition-colors"
               >
                 Go to Queue
               </button>
@@ -321,11 +328,10 @@ export function ThreadPool({
             aria-expanded={snoozedExpanded}
             className="w-full px-4 py-2 bg-[var(--theme-bg-panel)]/5 border border-[var(--theme-border)]/10 rounded-xl flex items-center gap-2 hover:bg-[var(--theme-bg-hover)] transition-colors"
           >
-            <span
-              className={`text-[var(--theme-text-muted)] text-xs transition-transform ${snoozedExpanded ? 'rotate-90' : ''}`}
-            >
-              ▶
-            </span>
+            <ChevronRightIcon
+              className={`h-4 w-4 shrink-0 text-[var(--theme-text-muted)] transition-transform ${snoozedExpanded ? 'rotate-90' : ''}`}
+              aria-hidden="true"
+            />
             <span className="text-[10px] font-black text-[var(--theme-text-muted)] uppercase tracking-widest cursor-help border-b border-dashed border-[var(--theme-border)]">
               Snoozed ({snoozedTotal})
             </span>
@@ -353,7 +359,7 @@ export function ThreadPool({
                     title="Unsnooze this comic"
                     aria-label="Unsnooze this comic"
                   >
-                    ✕
+                    <XMarkIcon className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </div>
               ))}

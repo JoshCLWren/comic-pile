@@ -16,9 +16,14 @@
 //! row (`FOR UPDATE OF i`), matching `thread_repository.py:155-158`.
 //! Chunk D adds the single-issue import (`import_comicvine_issue`), which
 //! takes the same queue lock before its duplicate check, queue-position
-//! assignment and reading-order insert. Chunk E adds the series import
+//! assignment and reading-order insert; its handler and the volume-qualified
+//! join live in [`issue_import`]. Chunk E adds the series import
 //! (`import_comicvine_series`) under the same lock order, and the canonical
 //! v2 import-status read.
+
+mod issue_import;
+
+pub use issue_import::{import_issue, ImportIssueRequest, ImportIssueResponse};
 
 use crate::{
     auth::AuthenticatedUser,
@@ -250,39 +255,6 @@ pub struct MetadataCorrectionRequest {
     pub canonical_value: String,
     #[serde(default)]
     pub reason: Option<String>,
-}
-
-/// Python `ImportIssueRequest`: `title` 1-200 characters (stored stripped),
-/// `comicvine_issue_id > 0`, `issue_number` at most 50 characters, and the
-/// optional reading-order ids `> 0`.
-#[derive(Debug, Deserialize, utoipa::ToSchema)]
-pub struct ImportIssueRequest {
-    pub title: String,
-    #[serde(deserialize_with = "de_lax_i32")]
-    pub comicvine_issue_id: i32,
-    #[serde(default)]
-    pub issue_number: Option<String>,
-    #[serde(default, deserialize_with = "de_lax_opt_i32")]
-    pub reading_order_id: Option<i32>,
-    #[serde(default, deserialize_with = "de_lax_opt_i32")]
-    pub anchor_before_thread_id: Option<i32>,
-    #[serde(default, deserialize_with = "de_lax_opt_i32")]
-    pub anchor_after_thread_id: Option<i32>,
-}
-
-#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
-pub struct ImportIssueResponse {
-    pub thread_id: i32,
-    pub issue_id: i32,
-    pub external_identity_id: i32,
-    pub reading_order_id: Option<i32>,
-    pub position: Option<i32>,
-    pub total_items: Option<i32>,
-    /// Truthful result of the synchronous metadata hydration attempted for the
-    /// exact imported issue after it commits (#5840). Omitted when no attempt was
-    /// made, which keeps the response contract unchanged for callers without it.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub metadata_hydration: Option<MetadataHydration>,
 }
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
@@ -1625,7 +1597,9 @@ pub async fn refresh_metadata(
 }
 
 // ---------------------------------------------------------------------------
-// Single-issue import (chunk D).
+// Reading-order placement shared by the single-issue import (chunk D, handler
+// in `issue_import`) and the series import (chunk E), plus the confirmed
+// series-mapping lookup both of them reuse.
 // ---------------------------------------------------------------------------
 
 /// 1-based insertion position between neighbor anchors. Mirrors the Python
@@ -1731,175 +1705,33 @@ async fn insert_into_reading_order(
     Ok(())
 }
 
-/// `POST /api/v2/comicvine/issues:import` (Python `import_comicvine_issue`).
-pub async fn import_issue(
-    State(state): State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    request: Result<Json<ImportIssueRequest>, JsonRejection>,
-) -> Result<(StatusCode, Json<ImportIssueResponse>), ApiError> {
-    let started = Instant::now();
-    let Json(request) = request.map_err(|_| validation_failed())?;
-    // Python `title: Field(min_length=1, max_length=200)` bounds the raw
-    // string; the service then stores `title.strip()` (possibly empty).
-    let title = request.title.trim();
-    if request.title.is_empty() || request.title.chars().count() > 200 {
-        return Err(unprocessable("Invalid title"));
-    }
-    if request.comicvine_issue_id <= 0 {
-        return Err(unprocessable("Invalid comicvine_issue_id"));
-    }
-    if request
-        .issue_number
-        .as_deref()
-        .is_some_and(|n| n.chars().count() > 50)
-    {
-        return Err(unprocessable("Invalid issue number"));
-    }
-    for id in [
-        request.reading_order_id,
-        request.anchor_before_thread_id,
-        request.anchor_after_thread_id,
-    ]
-    .into_iter()
-    .flatten()
-    {
-        if id <= 0 {
-            return Err(unprocessable("Invalid reading order anchor"));
-        }
-    }
-
-    let mut connection = db::checkout(&state).await?;
-    let tx = connection.transaction().await.map_err(db::query_error)?;
-    // Lock order: queue advisory lock first, then thread/issue row locks; it
-    // also serializes the duplicate check and queue-position assignment.
-    crate::queue::lock_queue(&tx, user.id()).await?;
-    let external_id = request.comicvine_issue_id.to_string();
-    if let Some(order_id) = request.reading_order_id {
-        owned_reading_order(&tx, user.id(), order_id).await?;
-    }
-    let duplicate: Option<i32> = tx
-        .query_opt(
-            "SELECT i.id FROM external_identities e \
-             JOIN issue_external_identity_mappings m ON m.external_identity_id = e.id \
-             JOIN issues i ON i.id = m.issue_id \
-             JOIN threads t ON t.id = i.thread_id \
-             WHERE e.provider = 'comicvine' AND e.entity_type = 'issue' \
-               AND e.external_id = $1 AND m.status = 'confirmed' AND t.user_id = $2 \
-             ORDER BY (i.status = 'read') DESC, i.read_at ASC NULLS LAST, i.id \
-             LIMIT 1",
-            &[&external_id, &user.id()],
-        )
-        .await
-        .map_err(db::query_error)?
-        .map(|row| row.get(0));
-    if let Some(existing_issue_id) = duplicate {
-        let message = format!(
-            "ComicVine issue {} already exists as issue {}",
-            request.comicvine_issue_id, existing_issue_id
-        );
-        return Err(ApiError::StructuredDetail {
-            status: StatusCode::CONFLICT,
-            message: message.clone(),
-            detail: serde_json::json!({
-                "code": "duplicate_physical_issue",
-                "comicvine_issue_id": request.comicvine_issue_id,
-                "existing_issue_id": existing_issue_id,
-                "message": message,
-            }),
-        });
-    }
-
-    let next_position: i32 = tx
-        .query_one(
-            "SELECT COALESCE(MAX(queue_position), 0) + 1 FROM threads WHERE user_id = $1",
-            &[&user.id()],
-        )
-        .await
-        .map_err(db::query_error)?
-        .get(0);
-    let thread_row = tx
-        .query_one(
-            "INSERT INTO threads \
-                (title, issues_remaining, total_issues, queue_position, status, \
-                 user_id, created_at, is_test, is_blocked) \
-             VALUES ($1, 1, 1, $2, 'active', $3, now(), false, false) \
-             RETURNING id",
-            &[&title, &next_position, &user.id()],
+/// Owned threads confirmed to one ComicVine volume, deduplicated in mapping
+/// order. Series import and single-issue import share this lookup.
+async fn confirmed_series_threads(
+    tx: &Transaction<'_>,
+    user_id: i32,
+    volume_id: i32,
+) -> Result<Vec<i32>, ApiError> {
+    let rows = tx
+        .query(
+            "SELECT t.id FROM thread_external_series_mappings m \
+             JOIN threads t ON t.id = m.thread_id \
+             JOIN external_identities e ON e.id = m.external_identity_id \
+             WHERE t.user_id = $1 AND m.status = 'confirmed' \
+               AND e.entity_type = 'series' AND e.provider = 'comicvine' \
+               AND e.external_id = $2 ORDER BY m.id",
+            &[&user_id, &volume_id.to_string()],
         )
         .await
         .map_err(db::query_error)?;
-    let thread_id: i32 = thread_row.get(0);
-    let issue_row = tx
-        .query_one(
-            "INSERT INTO issues \
-                (thread_id, issue_number, position, status, created_at) \
-             VALUES ($1, $2, 1, 'unread', now()) RETURNING id",
-            // Python `request.issue_number or "1"`: empty is "1" too (#4636390879).
-            &[
-                &thread_id,
-                &request
-                    .issue_number
-                    .as_deref()
-                    .filter(|number| !number.is_empty())
-                    .unwrap_or("1"),
-            ],
-        )
-        .await
-        .map_err(db::query_error)?;
-    let issue_id: i32 = issue_row.get(0);
-    // Hydration for the exact imported issue runs after the commit below.
-    let (external_identity_id, expected) =
-        link_with_source(&tx, issue_id, request.comicvine_issue_id, "user_confirmed").await?;
-    let mut response = ImportIssueResponse {
-        thread_id,
-        issue_id,
-        external_identity_id,
-        reading_order_id: None,
-        position: None,
-        total_items: None,
-        metadata_hydration: None,
-    };
-    if let Some(order_id) = request.reading_order_id {
-        let items = tx
-            .query(
-                "SELECT thread_id, position FROM reading_order_items \
-                 WHERE reading_order_id = $1 ORDER BY position, id",
-                &[&order_id],
-            )
-            .await
-            .map_err(db::query_error)?;
-        let mut positions = HashMap::new();
-        for row in &items {
-            positions.insert(row.get::<_, i32>(0), row.get::<_, i32>(1));
+    let mut threads = Vec::new();
+    for row in &rows {
+        let thread_id: i32 = row.get(0);
+        if !threads.contains(&thread_id) {
+            threads.push(thread_id);
         }
-        let target = resolve_anchored_position(
-            &positions,
-            request.anchor_before_thread_id,
-            request.anchor_after_thread_id,
-            items.len(),
-        );
-        insert_into_reading_order(&tx, order_id, thread_id, target).await?;
-        response.reading_order_id = Some(order_id);
-        response.position = Some(target);
-        response.total_items = Some(items.len() as i32 + 1);
     }
-    tx.commit().await.map_err(db::query_error)?;
-    // One bounded, awaited provider fetch for this exact issue only. It runs
-    // after the commit, outside any transaction or lock, and a failure never
-    // undoes the import. (Series import deliberately does not fan out.)
-    drop(connection);
-    // `None` means no credential, so no attempt was made: keep the original
-    // wire shape instead of inventing a `provider_not_configured` result.
-    response.metadata_hydration = hydrate_confirmed_identity_if_configured(
-        &state,
-        user.id(),
-        issue_id,
-        Some(&expected),
-        started,
-        false,
-    )
-    .await;
-    Ok((StatusCode::CREATED, Json(response)))
+    Ok(threads)
 }
 
 // ---------------------------------------------------------------------------
@@ -2172,19 +2004,10 @@ pub async fn import_series(
     }
     let user_id = user.id();
     let external_volume_id = volume_id.to_string();
-    let reused_thread_id: Option<i32> = tx
-        .query_opt(
-            "SELECT t.id FROM thread_external_series_mappings m \
-             JOIN threads t ON t.id = m.thread_id \
-             JOIN external_identities e ON e.id = m.external_identity_id \
-             WHERE t.user_id = $1 AND m.status = 'confirmed' \
-               AND e.entity_type = 'series' AND e.provider = 'comicvine' \
-               AND e.external_id = $2 ORDER BY m.id LIMIT 1",
-            &[&user_id, &external_volume_id],
-        )
-        .await
-        .map_err(db::query_error)?
-        .map(|row| row.get(0));
+    let reused_thread_id = confirmed_series_threads(&tx, user_id, volume_id)
+        .await?
+        .first()
+        .copied();
     let thread_created = reused_thread_id.is_none();
 
     // (status, total_issues, next_unread_issue_id) of a reused thread, used for
@@ -2401,6 +2224,18 @@ pub async fn import_series(
                 None => (sim_place(&mut all, &number), true),
             };
             match all[sim].confirmed_cv.as_deref() {
+                // A confirmed identity already on this local issue may belong
+                // to a different provider volume (annuals, specials and
+                // one-shots are routinely catalogued separately). ComicPile
+                // threads are reader-defined groupings, so that is not a
+                // conflict: leave the existing identity and its cover alone
+                // and report the roster row as already mapped. Only a
+                // competing identity from this same roster is a genuine
+                // duplicate-number conflict, and an identity confirmed on a
+                // different thread was already refused above.
+                Some(other) if other != cv_text && !cv_texts.iter().any(|id| id == other) => {
+                    SimOutcome::Reused(sim)
+                }
                 Some(other) if other != cv_text => SimOutcome::Conflict {
                     issue: Some(sim),
                     issue_id: all[sim].id,

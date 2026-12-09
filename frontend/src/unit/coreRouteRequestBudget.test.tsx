@@ -190,7 +190,6 @@ function RollMoveBudgetProbe() {
   const actions = useRollActions({
     state,
     bootstrap: bootstrapState ?? undefined,
-    rollPool: bootstrapState?.roll_pool ?? [],
     navigate: budgetNavigate,
     mutations: {
       setDieMutation: { mutate: () => Promise.resolve(undefined), isPending: false },

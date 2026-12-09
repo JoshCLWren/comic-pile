@@ -1,0 +1,403 @@
+//! Shared-definition reads and trusted authored edits for global CBLs (#6288).
+//!
+//! Handlers stay thin (see `api`); definition rules, revision fencing, and
+//! propagation transactions live here. SQL is confined to this module and the
+//! `participation` projection builder, and every multi-row read or write is a
+//! single set-based statement — never per-row queries in a loop over entries.
+
+use crate::{db, ApiError, AppState};
+use serde_json::Value;
+use std::collections::BTreeSet;
+use std::sync::Arc;
+use tokio_postgres::{Row, Transaction};
+
+/// Authored fields owned by the shared definition (see module docs).
+pub(crate) const AUTHORED_FIELDS: &[&str] = &[
+    "name",
+    "description",
+    "mode",
+    "entries.position",
+    "entries.external_issue_identity_id",
+    "entries.issue_id",
+    "entries.is_checkpoint",
+    "entries.checkpoint_target_issue_ids",
+    "entries.gate",
+    "source_links",
+];
+
+/// Personal fields owned by each reader's participation (see module docs).
+pub(crate) const PERSONAL_FIELDS: &[&str] = &[
+    "entries.skipped",
+    "overlap_decisions",
+    "read_state",
+    "ratings",
+    "queue_position",
+    "exclusions",
+    "personal_progress",
+];
+
+/// Bound on authored entries accepted in one definition edit.
+pub(crate) const MAX_DEFINITION_ENTRIES: usize = 10_000;
+/// Bound on checkpoint targets per authored entry.
+pub(crate) const MAX_CHECKPOINT_TARGETS: usize = 10_000;
+const EDITABLE_GATES: [&str; 3] = ["none", "hold", "after_previous"];
+
+/// One ordered canonical comic reference inside a shared definition.
+#[derive(Debug, Clone)]
+pub(crate) struct DefinitionEntryRecord {
+    pub id: i32,
+    pub position: i32,
+    pub issue_id: Option<i32>,
+    pub external_issue_identity_id: Option<i32>,
+    pub is_checkpoint: bool,
+    pub checkpoint_target_issue_ids: Vec<i32>,
+    pub gate: String,
+}
+
+/// Durable evidence for a comic reference that cannot be resolved yet.
+#[derive(Debug, Clone)]
+pub(crate) struct UnresolvedReferenceRecord {
+    pub id: i32,
+    pub definition_id: i32,
+    pub custom_cbl_list_id: Option<i32>,
+    pub position: i32,
+    pub external_issue_identity_id: Option<i32>,
+    pub external_series_identity_id: Option<i32>,
+    pub series_name: Option<String>,
+    pub issue_number: Option<String>,
+    pub volume_year: Option<i32>,
+    pub publication_year: Option<i32>,
+    pub evidence_json: Value,
+}
+
+/// A shared definition plus the caller's adoption state.
+#[derive(Debug, Clone)]
+pub(crate) struct DefinitionSummaryRecord {
+    pub id: i32,
+    pub definition_key: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub mode: String,
+    pub authority_user_id: i32,
+    pub authority_custom_cbl_list_id: Option<i32>,
+    pub source_cbl_source_list_id: Option<i32>,
+    pub source_revision_sha: Option<String>,
+    pub source_content_hash: Option<String>,
+    /// Optimistic-concurrency token: the definition's `updated_at` text.
+    /// Echo it as `expected_revision` on edit; a mismatch is a stale read.
+    pub revision: String,
+    pub created_at: String,
+    pub updated_at: String,
+    pub entry_count: i32,
+    pub adopter_count: i32,
+    pub my_adoption_id: Option<i32>,
+    pub my_custom_cbl_list_id: Option<i32>,
+    pub my_resolved_entry_count: i32,
+    pub my_unresolved_reference_count: i32,
+}
+
+/// Full detail read: summary, authored entries, shared unresolved evidence,
+/// and the caller's own pending references.
+#[derive(Debug, Clone)]
+pub(crate) struct DefinitionDetailRecord {
+    pub summary: DefinitionSummaryRecord,
+    pub entries: Vec<DefinitionEntryRecord>,
+    pub unresolved_references: Vec<UnresolvedReferenceRecord>,
+    pub my_unresolved_references: Vec<UnresolvedReferenceRecord>,
+}
+
+/// Frozen definition header used to (re)build participation projections.
+/// Entries are resolved live from the database by the projection builder,
+/// so the snapshot carries only the authored header fields.
+#[derive(Debug, Clone)]
+pub(crate) struct DefinitionSnapshot {
+    pub id: i32,
+    pub name: String,
+    pub description: Option<String>,
+    pub mode: String,
+    pub authority_user_id: i32,
+}
+
+/// One authored entry supplied by a trusted definition edit.
+#[derive(Debug, Clone)]
+pub(crate) struct AuthoredEntryWrite {
+    pub external_issue_identity_id: Option<i32>,
+    pub issue_id: Option<i32>,
+    pub is_checkpoint: bool,
+    pub checkpoint_target_issue_ids: Vec<i32>,
+    pub gate: String,
+}
+
+/// Outcome of a successful trusted edit.
+#[derive(Debug, Clone)]
+pub(crate) struct EditOutcome {
+    pub propagated_adoption_count: i32,
+}
+
+const SUMMARY_SELECT: &str = r#"
+SELECT d.id, d.definition_key, d.name, d.description, d.mode,
+       d.authority_user_id, d.authority_custom_cbl_list_id,
+       d.source_cbl_source_list_id, d.source_revision_sha, d.source_content_hash,
+       d.updated_at::text, d.created_at::text,
+       (SELECT count(*)::int FROM global_cbl_definition_entries e WHERE e.definition_id = d.id),
+       (SELECT count(*)::int FROM global_cbl_definition_adoptions a WHERE a.definition_id = d.id),
+       my.id, my.custom_cbl_list_id,
+       (SELECT count(*)::int FROM custom_cbl_entries ce WHERE ce.list_id = my.custom_cbl_list_id),
+       (SELECT count(*)::int FROM global_cbl_definition_unresolved_references ur
+         WHERE ur.custom_cbl_list_id = my.custom_cbl_list_id
+           AND ur.evidence_json->>'scope' = 'adopter_participation')
+FROM global_cbl_definitions d
+LEFT JOIN global_cbl_definition_adoptions my
+       ON my.definition_id = d.id AND my.user_id = $1
+"#;
+
+fn summary_from_row(row: &Row) -> DefinitionSummaryRecord {
+    let updated_at: String = row.get(10);
+    DefinitionSummaryRecord {
+        id: row.get(0),
+        definition_key: row.get(1),
+        name: row.get(2),
+        description: row.get(3),
+        mode: row.get(4),
+        authority_user_id: row.get(5),
+        authority_custom_cbl_list_id: row.get(6),
+        source_cbl_source_list_id: row.get(7),
+        source_revision_sha: row.get(8),
+        source_content_hash: row.get(9),
+        revision: updated_at.clone(),
+        created_at: row.get(11),
+        updated_at,
+        entry_count: row.get(12),
+        adopter_count: row.get(13),
+        my_adoption_id: row.get(14),
+        my_custom_cbl_list_id: row.get(15),
+        my_resolved_entry_count: row.get::<_, Option<i32>>(16).unwrap_or(0),
+        my_unresolved_reference_count: row.get::<_, Option<i32>>(17).unwrap_or(0),
+    }
+}
+
+fn unresolved_from_row(row: &Row) -> UnresolvedReferenceRecord {
+    UnresolvedReferenceRecord {
+        id: row.get(0),
+        definition_id: row.get(1),
+        custom_cbl_list_id: row.get(2),
+        position: row.get(3),
+        external_issue_identity_id: row.get(4),
+        external_series_identity_id: row.get(5),
+        series_name: row.get(6),
+        issue_number: row.get(7),
+        volume_year: row.get(8),
+        publication_year: row.get(9),
+        evidence_json: serde_json::from_str(&row.get::<_, String>(10)).unwrap_or(Value::Null),
+    }
+}
+
+const UNRESOLVED_SELECT: &str = r#"
+SELECT id, definition_id, custom_cbl_list_id, "position",
+       external_issue_identity_id, external_series_identity_id,
+       series_name, issue_number, volume_year, publication_year,
+       evidence_json::text
+FROM global_cbl_definition_unresolved_references
+"#;
+
+const ENTRY_SELECT: &str = r#"
+SELECT id, "position", issue_id, external_issue_identity_id, is_checkpoint,
+       checkpoint_target_issue_ids::text, gate
+FROM global_cbl_definition_entries
+WHERE definition_id = $1 ORDER BY "position", id
+"#;
+
+fn entries_from_rows(rows: &[Row]) -> Vec<DefinitionEntryRecord> {
+    rows.iter()
+        .map(|row| DefinitionEntryRecord {
+            id: row.get(0),
+            position: row.get(1),
+            issue_id: row.get(2),
+            external_issue_identity_id: row.get(3),
+            is_checkpoint: row.get(4),
+            checkpoint_target_issue_ids: serde_json::from_str::<Vec<i32>>(&row.get::<_, String>(5))
+                .unwrap_or_default(),
+            gate: row.get(6),
+        })
+        .collect()
+}
+
+pub(crate) fn not_found() -> ApiError {
+    ApiError::NotFound("Global CBL definition not found".to_string())
+}
+
+/// List one bounded page of shared definitions with the caller's adoption
+/// state folded in. Ordering is stable (name, then id) for token paging.
+pub(crate) async fn load_summaries(
+    state: &Arc<AppState>,
+    user_id: i32,
+    offset: i64,
+    limit: i32,
+) -> Result<Vec<DefinitionSummaryRecord>, ApiError> {
+    let conn = db::checkout(state).await?;
+    let limit = i64::from(limit);
+    let rows = conn
+        .query(
+            &format!("{SUMMARY_SELECT} ORDER BY lower(d.name), d.id OFFSET $2 LIMIT $3"),
+            &[&user_id, &offset, &limit],
+        )
+        .await
+        .map_err(db::query_error)?;
+    Ok(rows.iter().map(summary_from_row).collect())
+}
+
+/// Load one definition with entries and unresolved evidence for the caller.
+pub(crate) async fn load_detail(
+    state: &Arc<AppState>,
+    user_id: i32,
+    definition_id: i32,
+) -> Result<DefinitionDetailRecord, ApiError> {
+    let conn = db::checkout(state).await?;
+    let summary_row = conn
+        .query_opt(
+            &format!("{SUMMARY_SELECT} WHERE d.id = $2"),
+            &[&user_id, &definition_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let summary = summary_from_row(summary_row.as_ref().ok_or_else(not_found)?);
+    let entry_rows = conn
+        .query(ENTRY_SELECT, &[&definition_id])
+        .await
+        .map_err(db::query_error)?;
+    let entries = entries_from_rows(&entry_rows);
+    let shared_rows = conn
+        .query(
+            &format!(
+                "{UNRESOLVED_SELECT} WHERE definition_id = $1 \
+                 AND evidence_json->>'scope' IS DISTINCT FROM 'adopter_participation' \
+                 ORDER BY \"position\", id"
+            ),
+            &[&definition_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let unresolved_references = shared_rows.iter().map(unresolved_from_row).collect();
+    let my_unresolved_references = match summary.my_custom_cbl_list_id {
+        Some(list_id) => {
+            let rows = conn
+                .query(
+                    &format!(
+                        "{UNRESOLVED_SELECT} WHERE definition_id = $1 AND custom_cbl_list_id = $2 \
+                         AND evidence_json->>'scope' = 'adopter_participation' \
+                         ORDER BY \"position\", id"
+                    ),
+                    &[&definition_id, &list_id],
+                )
+                .await
+                .map_err(db::query_error)?;
+            rows.iter().map(unresolved_from_row).collect()
+        }
+        None => Vec::new(),
+    };
+    Ok(DefinitionDetailRecord {
+        summary,
+        entries,
+        unresolved_references,
+        my_unresolved_references,
+    })
+}
+
+/// Validate authored entry writes before any mutation: bounded, gated
+/// correctly, referencing a comic, and free of duplicate canonical refs.
+pub(crate) fn validate_entry_writes(entries: &[AuthoredEntryWrite]) -> Result<(), ApiError> {
+    if entries.is_empty() {
+        return Err(ApiError::BadRequest(
+            "entries must not be empty when supplied".to_string(),
+        ));
+    }
+    if entries.len() > MAX_DEFINITION_ENTRIES {
+        return Err(ApiError::BadRequest(format!(
+            "entries must contain at most {MAX_DEFINITION_ENTRIES} items"
+        )));
+    }
+    let mut seen_external: BTreeSet<i32> = BTreeSet::new();
+    let mut seen_issues: BTreeSet<i32> = BTreeSet::new();
+    for entry in entries {
+        if entry.external_issue_identity_id.is_none() && entry.issue_id.is_none() {
+            return Err(ApiError::BadRequest(
+                "each entry must reference an external issue identity or an issue".to_string(),
+            ));
+        }
+        if !EDITABLE_GATES.contains(&entry.gate.as_str()) {
+            return Err(ApiError::BadRequest(format!(
+                "entry gate must be one of {}",
+                EDITABLE_GATES.join(", ")
+            )));
+        }
+        if entry.checkpoint_target_issue_ids.len() > MAX_CHECKPOINT_TARGETS {
+            return Err(ApiError::BadRequest(format!(
+                "checkpoint_target_issue_ids must contain at most {MAX_CHECKPOINT_TARGETS} items"
+            )));
+        }
+        if entry.checkpoint_target_issue_ids.iter().any(|t| *t <= 0) {
+            return Err(ApiError::BadRequest(
+                "checkpoint_target_issue_ids must be positive issue ids".to_string(),
+            ));
+        }
+        if let Some(external) = entry.external_issue_identity_id {
+            if external <= 0 || !seen_external.insert(external) {
+                return Err(ApiError::BadRequest(
+                    "external_issue_identity_id values must be positive and unique".to_string(),
+                ));
+            }
+        }
+        if let Some(issue_id) = entry.issue_id {
+            if issue_id <= 0 || !seen_issues.insert(issue_id) {
+                return Err(ApiError::BadRequest(
+                    "issue_id values must be positive and unique".to_string(),
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Snapshot read for the participation builder (no revision needed there).
+pub(crate) async fn load_snapshot_for_participation(
+    tx: &Transaction<'_>,
+    definition_id: i32,
+) -> Result<Option<DefinitionSnapshot>, ApiError> {
+    Ok(load_snapshot(tx, definition_id, false)
+        .await?
+        .map(|(snapshot, _revision)| snapshot))
+}
+
+pub(crate) async fn load_snapshot(
+    tx: &Transaction<'_>,
+    definition_id: i32,
+    for_update: bool,
+) -> Result<Option<(DefinitionSnapshot, String)>, ApiError> {
+    // The lock suffix is one of two literals chosen above, never caller text.
+    let lock = if for_update { " FOR UPDATE" } else { "" };
+    let row = tx
+        .query_opt(
+            &format!(
+                "SELECT id, name, description, mode, authority_user_id, \
+                        updated_at::text \
+                 FROM global_cbl_definitions WHERE id = $1{lock}"
+            ),
+            &[&definition_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let revision: String = row.get(5);
+    Ok(Some((
+        DefinitionSnapshot {
+            id: row.get(0),
+            name: row.get(1),
+            description: row.get(2),
+            mode: row.get(3),
+            authority_user_id: row.get(4),
+        },
+        revision,
+    )))
+}

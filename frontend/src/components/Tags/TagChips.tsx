@@ -80,7 +80,7 @@ export function InheritanceSources({
               </Link>
             ) : (
               <span
-                className="block max-w-full truncate rounded-lg border border-[var(--theme-border)] px-2 py-0.5 text-[11px] text-[var(--theme-text-dim)]"
+                className="block max-w-full truncate rounded-lg border border-[var(--theme-border)] px-2 py-0.5 text-[11px] text-[var(--theme-text-muted)]"
                 title={label}
               >
                 {label}
@@ -138,7 +138,7 @@ function DirectChip({ tag, canEdit, onRemove, extraSources, onSourceNavigate }: 
           )}
         </span>
         {tag.scope === 'global' && (
-          <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-[var(--theme-text-dim)]">
+          <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-[var(--theme-text-muted)]">
             Global
           </span>
         )}
@@ -198,7 +198,7 @@ function InheritedChip({ entry, onSourceNavigate }: InheritedChipProps) {
           <ColorDot color={tag.color} label={tag.name} />
           <span className="min-w-0 truncate">{tag.name}</span>
         </span>
-        <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-[var(--theme-text-dim)]">
+        <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-[var(--theme-text-muted)]">
           Inherited
         </span>
         <button
@@ -271,7 +271,7 @@ export function TagChips({
   if (isPending) {
     return (
       <section aria-label={label} className="min-w-0">
-        <p className="text-xs text-[var(--theme-text-dim)]">Loading tags…</p>
+        <p className="text-xs text-[var(--theme-text-muted)]">Loading tags…</p>
       </section>
     )
   }
@@ -298,7 +298,7 @@ export function TagChips({
   if (!data) {
     return (
       <section aria-label={label} className="min-w-0">
-        <p className="text-xs text-[var(--theme-text-dim)]">No tags yet.</p>
+        <p className="text-xs text-[var(--theme-text-muted)]">No tags yet.</p>
       </section>
     )
   }
@@ -316,7 +316,7 @@ export function TagChips({
   return (
     <section aria-label={label} className="min-w-0">
       {data.effective_tags.length === 0 ? (
-        <p className="text-xs text-[var(--theme-text-dim)]">No tags yet.</p>
+        <p className="text-xs text-[var(--theme-text-muted)]">No tags yet.</p>
       ) : (
         <ul className="flex max-w-full flex-wrap gap-1.5">
           {data.direct_tags.map((tag) => (

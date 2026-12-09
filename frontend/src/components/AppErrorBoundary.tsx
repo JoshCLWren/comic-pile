@@ -35,7 +35,7 @@ export default class AppErrorBoundary extends Component<
             The page could not recover after the browser restored it. Reloading will safely restart the app.
           </p>
           <button
-            className="mt-6 rounded-lg bg-[var(--theme-primary-action)] px-4 py-2 text-sm font-bold text-[var(--theme-primary-action-text)]"
+            className="mt-6 rounded-lg bg-[var(--theme-primary-action)] px-4 py-2 text-sm font-bold text-[var(--theme-primary-action-text)] transition-colors hover:bg-[var(--theme-primary-action-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
             onClick={() => window.location.reload()}
             type="button"
           >

@@ -14,6 +14,11 @@ import {
   useRollActions,
 } from '../pages/RollPage/useRollActions'
 import { useRollPageState } from '../pages/RollPage/useRollPageState'
+import {
+  readRollPendingSelection,
+  useRollPendingSelectionController,
+  writeRollPendingSelection,
+} from '../state/rollPendingSelection'
 import type { DiceFaceArt } from '../components/diceTypes'
 import type { RollResponse } from '../types'
 import type { RollBootstrapResponse } from '../types/rollBootstrap'
@@ -65,14 +70,25 @@ function renderActions(
   enterRatingView: EnterRatingMock,
   options: { reducedMotion?: boolean; pendingThreadId?: number | null } = {},
 ): Harness {
+  // The pending shortcut reads the browser-owned selection (#6493), seeded
+  // here exactly as a prior offer in another tab/session would seed it.
+  if (options.pendingThreadId != null) {
+    writeRollPendingSelection(1, {
+      threadId: options.pendingThreadId,
+      issueId: 901,
+      title: 'Fixture series',
+    })
+  }
   const result = renderHook(() => {
     const state = useRollPageState()
+    const pendingSelection = useRollPendingSelectionController(1)
     const actions = useRollActions({
       state,
+      pendingSelection,
       bootstrap: {
         session_id: 1,
         user_id: 1,
-        pending_thread_id: options.pendingThreadId ?? null,
+        pending_thread_id: null,
         last_rolled_result: null,
         session_mode: {
           active_bandwidth: 'balanced', predicted_bandwidth: 'balanced', bandwidth_confidence: 0.6,
@@ -85,7 +101,6 @@ function renderActions(
         snoozed_threads: [],
         snoozed_count: 0,
       },
-      rollPool: [],
       // SAFETY: routing is never invoked by the activation paths exercised here.
       navigate: vi.fn() as NavigateFunction,
       mutations: {
@@ -119,7 +134,7 @@ async function flushMicrotasks(): Promise<void> {
 }
 
 describe('authoritative spin activation (#6046)', () => {
-  beforeEach(() => { vi.useFakeTimers() })
+  beforeEach(() => { vi.useFakeTimers(); localStorage.clear() })
   afterEach(() => { vi.useRealTimers() })
 
   it('issues exactly one command for repeated taps and settles on the response identity', async () => {
@@ -139,6 +154,8 @@ describe('authoritative spin activation (#6046)', () => {
     expect(result.current.actions.spin?.face).toBe(4)
     expect(result.current.actions.spin?.issueId).toBe(103)
     expect(result.current.actions.spin?.threadId).toBe(903)
+    // The successful offer seeds the browser pending selection (#6493).
+    expect(readRollPendingSelection(1)).toMatchObject({ threadId: 903, issueId: 103 })
 
     act(() => { result.current.actions.handleSettled(result.current.actions.spin?.token ?? 0, 4) })
     expect(result.current.state.isRolling).toBe(false)
@@ -223,7 +240,11 @@ describe('authoritative spin activation (#6046)', () => {
     const pending = renderActions(roll, enterRatingView, { pendingThreadId: 901 })
     act(() => { pending.result.current.actions.handleRoll() })
     expect(roll).not.toHaveBeenCalled()
-    expect(enterRatingView).toHaveBeenCalledWith(901, null, undefined)
+    expect(enterRatingView).toHaveBeenCalledWith(
+      901,
+      null,
+      expect.objectContaining({ id: 901, title: 'Fixture series' }),
+    )
   })
 
   it('issues one command from keyboard activation and guards the default action', async () => {

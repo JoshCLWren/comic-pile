@@ -2,7 +2,10 @@
 //!
 //! The Python implementation remains in place until production execution is
 //! proven. This module deliberately mirrors its owner checks, graph lock,
-//! cycle validation, canonical dependency compilation, and response shape.
+//! cycle validation, and response shape. Writing a rule no longer compiles or
+//! retires the canonical `dependencies` edges Roll enforces: readers own those
+//! through the canonical dependencies API (#3677, #6508), and a rule write
+//! only refreshes the derived blocked state.
 
 use crate::{
     auth::AuthenticatedUser, db, issue_service::refresh_blocked_threads, ApiError, AppState,
@@ -20,7 +23,6 @@ use tokio_postgres::{Row, Transaction};
 use utoipa::ToSchema;
 
 const CONTINUITY_LOCK_NAMESPACE: i32 = 1_129_274_964;
-const RULE_NOTE_PREFIX: &str = "canonical:rule:";
 
 #[derive(Debug, Clone, Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -407,48 +409,6 @@ async fn load_rule(
     Ok(Some(response_from_row(&row, members)))
 }
 
-pub(crate) async fn compile_edges(
-    tx: &Transaction<'_>,
-    pairs: &[(i32, i32)],
-    rule_id: i32,
-) -> Result<(), ApiError> {
-    if pairs.is_empty() {
-        return Ok(());
-    }
-    let sources: Vec<i32> = pairs.iter().map(|pair| pair.0).collect();
-    let targets: Vec<i32> = pairs.iter().map(|pair| pair.1).collect();
-    tx.execute(
-        "INSERT INTO dependencies (source_issue_id,target_issue_id,note,created_at)
-         SELECT * FROM unnest($1::int[],$2::int[],$3::text[],ARRAY(SELECT now() FROM generate_series(1,cardinality($1))))
-         ON CONFLICT (source_issue_id,target_issue_id) DO UPDATE SET note=EXCLUDED.note
-         WHERE dependencies.note LIKE 'canonical:rule:%' OR dependencies.note LIKE 'canonical:rule-backfill:%'",
-        &[&sources, &targets, &vec![format!("{RULE_NOTE_PREFIX}{rule_id}"); pairs.len()]],
-    ).await.map_err(db::query_error)?;
-    Ok(())
-}
-
-pub(crate) async fn retire_edges(
-    tx: &Transaction<'_>,
-    user_id: i32,
-    pairs: &[(i32, i32)],
-    exclude_rule_id: i32,
-) -> Result<(), ApiError> {
-    for (source, target) in pairs {
-        let still_used = tx.query_opt(
-            "SELECT 1 FROM continuity_rules r
-             WHERE r.user_id=$1 AND r.id<>$2 AND (
-               (r.satisfaction_type IN ('item_read','checkpoint') AND r.source_type='issue' AND r.target_type='issue' AND COALESCE(r.checkpoint_issue_id,r.source_id)=$3 AND r.target_id=$4)
-               OR (r.satisfaction_type='converged' AND r.target_type='issue' AND EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(r.convergence_targets::jsonb,'[]'::jsonb)) t WHERE t->>'type'='issue' AND (t->>'id')::int=$3) AND r.target_id=$4)
-             ) LIMIT 1",
-            &[&user_id, &exclude_rule_id, &source, &target],
-        ).await.map_err(db::query_error)?.is_some();
-        if !still_used {
-            tx.execute("DELETE FROM dependencies WHERE source_issue_id=$1 AND target_issue_id=$2 AND (note LIKE 'canonical:rule:%' OR note LIKE 'canonical:rule-backfill:%')", &[&source, &target]).await.map_err(db::query_error)?;
-        }
-    }
-    Ok(())
-}
-
 async fn insert_members(
     tx: &Transaction<'_>,
     rule_id: i32,
@@ -566,7 +526,6 @@ pub async fn create(
     let row = tx.query_one("INSERT INTO continuity_rules (user_id,source_type,source_id,target_type,target_id,satisfaction_type,checkpoint_issue_id,convergence_targets,note,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::text::json,$9,NOW(),NOW()) RETURNING id", &[&user.id(),&request.source_type,&request.source_id,&request.target_type,&request.target_id,&request.satisfaction_type,&request.checkpoint_issue_id,&targets,&request.note]).await.map_err(|error| if error.as_db_error().is_some_and(|e| e.code().code()=="23505") { conflict("continuity_rule_exists") } else { db::query_error(error) })?;
     let rule_id: i32 = row.get(0);
     insert_members(&tx, rule_id, &request.selected_member_issue_ids).await?;
-    compile_edges(&tx, &edge_pairs(&request), rule_id).await?;
     refresh_blocked_threads(&tx, user.id()).await?;
     let response = load_rule(&tx, user.id(), rule_id)
         .await?
@@ -591,7 +550,7 @@ pub async fn update(
         .await
         .map_err(db::query_error)?;
     lock_graph(&tx, user.id()).await?;
-    let old = load_rule(&tx, user.id(), rule_id)
+    load_rule(&tx, user.id(), rule_id)
         .await?
         .ok_or_else(|| not_found(format!("Continuity rule {rule_id} not found")))?;
     owned_references(&tx, user.id(), &request).await?;
@@ -623,18 +582,6 @@ pub async fn update(
             return Err(conflict("continuity_cycle"));
         }
     }
-    let old_request = ContinuityRuleRequest {
-        source_type: old.source_type,
-        source_id: old.source_id,
-        target_type: old.target_type,
-        target_id: old.target_id,
-        satisfaction_type: old.satisfaction_type,
-        checkpoint_issue_id: old.checkpoint_issue_id,
-        convergence_targets: old.convergence_targets,
-        selected_member_issue_ids: old.selected_member_issue_ids,
-        note: old.note,
-    };
-    let old_pairs = edge_pairs(&old_request);
     let targets = if request.convergence_targets.is_empty() {
         None
     } else {
@@ -655,8 +602,6 @@ pub async fn update(
     .await
     .map_err(db::query_error)?;
     insert_members(&tx, rule_id, &request.selected_member_issue_ids).await?;
-    retire_edges(&tx, user.id(), &old_pairs, rule_id).await?;
-    compile_edges(&tx, &edge_pairs(&request), rule_id).await?;
     refresh_blocked_threads(&tx, user.id()).await?;
     let response = load_rule(&tx, user.id(), rule_id)
         .await?
@@ -677,27 +622,15 @@ pub async fn delete(
         .await
         .map_err(db::query_error)?;
     lock_graph(&tx, user.id()).await?;
-    let old = load_rule(&tx, user.id(), rule_id)
+    load_rule(&tx, user.id(), rule_id)
         .await?
         .ok_or_else(|| not_found(format!("Continuity rule {rule_id} not found")))?;
-    let old_request = ContinuityRuleRequest {
-        source_type: old.source_type,
-        source_id: old.source_id,
-        target_type: old.target_type,
-        target_id: old.target_id,
-        satisfaction_type: old.satisfaction_type,
-        checkpoint_issue_id: old.checkpoint_issue_id,
-        convergence_targets: old.convergence_targets,
-        selected_member_issue_ids: old.selected_member_issue_ids,
-        note: old.note,
-    };
     tx.execute(
         "DELETE FROM continuity_rules WHERE id=$1 AND user_id=$2",
         &[&rule_id, &user.id()],
     )
     .await
     .map_err(db::query_error)?;
-    retire_edges(&tx, user.id(), &edge_pairs(&old_request), rule_id).await?;
     refresh_blocked_threads(&tx, user.id()).await?;
     tx.commit().await.map_err(db::query_error)?;
     Ok(StatusCode::NO_CONTENT.into_response())
@@ -715,186 +648,4 @@ pub fn update_documentation() {}
 pub fn delete_documentation() {}
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{db, test_support};
-    use std::sync::Arc;
-
-    async fn database_fixture() -> (
-        Arc<AppState>,
-        AuthenticatedUser,
-        tokio::sync::MutexGuard<'static, ()>,
-    ) {
-        let state = test_support::test_state(2)
-            .await
-            .expect("RUST_ROLL_TEST_DATABASE_URL is required");
-        let guard = test_support::reset_for_test(&state).await;
-        let connection = db::checkout(&state).await.expect("fixture connection");
-        connection
-            .batch_execute(
-                "INSERT INTO users (id, username) VALUES (1001, 'continuity-rules-test');
-                 INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status)
-                 VALUES (2001, 1001, 'Continuity test', 2, 1, 'active');
-                 INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
-                 VALUES
-                   (3001, 2001, '1', 'unread', NOW(), 1),
-                   (3002, 2001, '2', 'unread', NOW(), 2);",
-            )
-            .await
-            .expect("seed continuity rules fixture");
-        drop(connection);
-        (state, AuthenticatedUser::for_test(1001), guard)
-    }
-
-    fn request(satisfaction_type: &str) -> ContinuityRuleRequest {
-        ContinuityRuleRequest {
-            source_type: "issue".to_string(),
-            source_id: 10,
-            target_type: "issue".to_string(),
-            target_id: 20,
-            satisfaction_type: satisfaction_type.to_string(),
-            checkpoint_issue_id: None,
-            convergence_targets: Vec::new(),
-            selected_member_issue_ids: Vec::new(),
-            note: None,
-        }
-    }
-
-    #[tokio::test]
-    async fn create_writes_continuity_rule_and_dependency_to_disposable_postgres() {
-        let (state, user, _guard) = database_fixture().await;
-        let (status, Json(response)) = create(
-            State(state),
-            user,
-            Json(ContinuityRuleRequest {
-                source_id: 3001,
-                target_id: 3002,
-                ..request("item_read")
-            }),
-        )
-        .await
-        .expect("create continuity rule");
-
-        assert_eq!(status, StatusCode::CREATED);
-        assert_eq!(response.user_id, user.id());
-        assert_eq!(response.source_id, 3001);
-        assert_eq!(response.target_id, 3002);
-    }
-
-    #[tokio::test]
-    async fn update_writes_continuity_rule_to_disposable_postgres() {
-        let (state, user, _guard) = database_fixture().await;
-        let (_, Json(created)) = create(
-            State(state.clone()),
-            user,
-            Json(ContinuityRuleRequest {
-                source_id: 3001,
-                target_id: 3002,
-                ..request("item_read")
-            }),
-        )
-        .await
-        .expect("create continuity rule");
-
-        let Json(updated) = update(
-            State(state),
-            user,
-            Path(created.id),
-            Json(ContinuityRuleRequest {
-                source_id: 3002,
-                target_id: 3001,
-                note: Some("updated".to_string()),
-                ..request("item_read")
-            }),
-        )
-        .await
-        .expect("update continuity rule");
-
-        assert_eq!(updated.id, created.id);
-        assert_eq!(updated.source_id, 3002);
-        assert_eq!(updated.target_id, 3001);
-        assert_eq!(updated.note.as_deref(), Some("updated"));
-    }
-
-    #[tokio::test]
-    async fn delete_removes_continuity_rule_and_dependency_from_disposable_postgres() {
-        let (state, user, _guard) = database_fixture().await;
-        let (_, Json(created)) = create(
-            State(state.clone()),
-            user,
-            Json(ContinuityRuleRequest {
-                source_id: 3001,
-                target_id: 3002,
-                ..request("item_read")
-            }),
-        )
-        .await
-        .expect("create continuity rule");
-
-        let response = delete(State(state.clone()), user, Path(created.id))
-            .await
-            .expect("delete continuity rule");
-        assert_eq!(response.status(), StatusCode::NO_CONTENT);
-
-        let connection = db::checkout(&state).await.expect("verify connection");
-        let remaining: i64 = connection
-            .query_one(
-                "SELECT count(*) FROM continuity_rules WHERE id = $1",
-                &[&created.id],
-            )
-            .await
-            .expect("verify rule deletion")
-            .get(0);
-        assert_eq!(remaining, 0);
-    }
-
-    #[test]
-    fn canonical_edge_pairs_match_python_compiler_shapes() {
-        let mut checkpoint = request("checkpoint");
-        checkpoint.checkpoint_issue_id = Some(30);
-        assert_eq!(edge_pairs(&checkpoint), vec![(30, 20)]);
-
-        let mut converged = request("converged");
-        converged.convergence_targets = vec![
-            ConvergenceTarget {
-                node_type: "issue".to_string(),
-                id: 30,
-            },
-            ConvergenceTarget {
-                node_type: "issue".to_string(),
-                id: 20,
-            },
-        ];
-        assert_eq!(edge_pairs(&converged), vec![(30, 20)]);
-    }
-
-    #[test]
-    fn non_compilable_rule_shapes_are_rejected_before_database_writes() {
-        let mut member_rule = request("selected_members_read");
-        member_rule.selected_member_issue_ids = vec![30];
-        assert!(require_compilable(&member_rule).is_err());
-
-        let mut crossover_rule = request("item_read");
-        crossover_rule.target_type = "crossover".to_string();
-        assert!(require_compilable(&crossover_rule).is_err());
-    }
-
-    #[test]
-    fn request_normalization_matches_pydantic_deduplication() {
-        let mut input = request("selected_members_read");
-        input.selected_member_issue_ids = vec![30, 30, 20];
-        input.convergence_targets = vec![
-            ConvergenceTarget {
-                node_type: "issue".to_string(),
-                id: 30,
-            },
-            ConvergenceTarget {
-                node_type: "issue".to_string(),
-                id: 30,
-            },
-        ];
-        normalize_request(&mut input);
-        assert_eq!(input.selected_member_issue_ids, vec![20, 30]);
-        assert_eq!(input.convergence_targets.len(), 1);
-    }
-}
+mod tests;

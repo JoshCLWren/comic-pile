@@ -23,7 +23,7 @@ export function CblBrowsePagination({
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
       {settledBrowsePage && settledBrowsePage.items.length > 0 ? (
-        <p role="status" className="text-xs text-[var(--theme-text-muted)]">
+        <p role="status" className="text-xs tabular-nums text-[var(--theme-text-muted)]">
           Showing {firstShown}–{lastShown} of {settledBrowsePage.total}{' '}
           {settledBrowsePage.total === 1 ? 'source' : 'sources'}
         </p>
@@ -41,7 +41,7 @@ export function CblBrowsePagination({
         >
           Previous page
         </button>
-        <span className="text-xs text-[var(--theme-text-muted)]">
+        <span className="text-xs tabular-nums text-[var(--theme-text-muted)]">
           {settledBrowsePage
             ? `Page ${settledBrowsePage.page} of ${Math.max(settledBrowsePage.total_pages, 1)}`
             : resultCountPending

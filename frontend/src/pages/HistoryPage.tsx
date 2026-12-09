@@ -233,7 +233,7 @@ export default function HistoryPage() {
                 </span>
                 <button
                   type="button"
-                  className="min-h-8 rounded-md px-2 py-1 text-sm font-medium text-[var(--theme-text-primary)] hover:underline disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="inline-flex min-h-11 items-center rounded-md px-2 py-1 text-sm font-medium text-[var(--theme-text-primary)] hover:underline disabled:opacity-50 disabled:cursor-not-allowed"
                   onClick={() => void undoBulkRead(threadId, operation.id)}
                 >
                   Undo

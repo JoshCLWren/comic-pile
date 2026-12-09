@@ -31,6 +31,7 @@ const DESTINATIONS = [
   'Creators page',
   'Search page',
   'Settings page',
+  "What's new page",
   'More page',
 ]
 
@@ -113,6 +114,8 @@ test.describe('Desktop navigation redesign (#1887)', () => {
 
     await desktopNav.getByRole('link', { name: 'Search page' }).click()
     await expect(page).toHaveURL(/\/search$/)
+    await desktopNav.getByRole('link', { name: "What's new page" }).click()
+    await expect(page).toHaveURL(/\/whats-new$/)
     await desktopNav.getByRole('link', { name: 'Queue page' }).click()
     await expect(page).toHaveURL(/\/queue$/)
 

@@ -247,17 +247,17 @@ export function CblSourceDetailPanel({
               data-testid={`cbl-source-entry-${entry.position}`}
               className="flex flex-wrap items-center gap-2"
             >
-              <span className="w-8 shrink-0 text-right font-mono text-[var(--theme-text-dim)]">
+              <span className="w-8 shrink-0 text-right tabular-nums text-[var(--theme-text-dim)]">
                 {entry.position}
               </span>
               <span className="font-semibold text-[var(--theme-text-primary)]">
                 {entry.series_name} #{entry.issue_number}
               </span>
-              <span className="font-mono text-[var(--theme-text-dim)]">
+              <span className="tabular-nums text-[var(--theme-text-dim)]">
                 {entry.comicvine_issue_id}
               </span>
               {entry.comicvine_volume_id && (
-                <span className="font-mono text-[var(--theme-text-dim)]">
+                <span className="tabular-nums text-[var(--theme-text-dim)]">
                   vol {entry.comicvine_volume_id}
                 </span>
               )}
@@ -303,8 +303,10 @@ export function CblSourceDetailPanel({
         <AddToComicPileDialog
           isOpen
           seriesName={addTarget.series_name}
+          volumeYear={addTarget.volume_year}
           issueNumber={addTarget.issue_number}
           comicvineIssueId={addTarget.comicvine_issue_id ?? ''}
+          comicvineVolumeId={addTarget.comicvine_volume_id}
           imageUrl={null}
           onClose={() => setAddTarget(null)}
           onAdded={handleAdded}

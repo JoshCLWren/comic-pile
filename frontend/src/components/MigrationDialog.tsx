@@ -47,7 +47,7 @@ export default function MigrationDialog({ thread, onComplete, onSkip, onClose }:
       return 'One issue away from completion!'
     }
     if (lastRead === total && total > 0) {
-      return '🎉 Completing the series! This series will be marked as completed.'
+      return 'Completing the series! This series will be marked as completed.'
     }
     return null
   }
@@ -60,15 +60,15 @@ export default function MigrationDialog({ thread, onComplete, onSkip, onClose }:
     }
 
     if (lastRead === 0) {
-      return `All ${total} issues will be marked as unread. 📌 Next time you'll start with #1`
+      return `All ${total} issues will be marked as unread. Next time you'll start with #1.`
     }
 
     if (lastRead >= total) {
-      return `All ${total} issues will be marked as read. 🎉 Series will be completed!`
+      return `All ${total} issues will be marked as read. The series will be completed.`
     }
 
     const unreadCount = total - lastRead
-    return `We'll mark #1-#${lastRead} as read (✅) and track #${lastRead + 1}-#${total} as unread (${unreadCount} issues). 📌 Next time you'll read #${lastRead + 1}`
+    return `We'll mark #1-#${lastRead} as read and track #${lastRead + 1}-#${total} as unread (${unreadCount} issues). Next time you'll read #${lastRead + 1}.`
   }
 
   const previewText = getPreviewText()
@@ -202,28 +202,8 @@ export default function MigrationDialog({ thread, onComplete, onSkip, onClose }:
             </div>
           )}
 
-          <div className="migration-dialog__actions">
-            <button
-              type="button"
-              onClick={handleSkipClick}
-              className="migration-dialog__btn migration-dialog__btn--secondary"
-              disabled={isSubmitting}
-            >
-              Skip
-            </button>
-            <button
-              type="submit"
-              className="migration-dialog__btn migration-dialog__btn--primary"
-              disabled={isSubmitting}
-            >
-              {isSubmitting ? 'Migrating...' : 'Start Tracking'}
-            </button>
-          </div>
-        </form>
-
-        {showSkipConfirm && (
-          <div className="migration-dialog__confirm-overlay">
-            <div className="migration-dialog__confirm-dialog">
+          {showSkipConfirm ? (
+            <div className="migration-dialog__confirm" role="group" aria-label="Confirm skip">
               <p className="migration-dialog__confirm-title">Skip migration?</p>
               <p className="migration-dialog__confirm-message">
                 You can migrate this thread later from the queue page.
@@ -247,8 +227,26 @@ export default function MigrationDialog({ thread, onComplete, onSkip, onClose }:
                 </button>
               </div>
             </div>
-          </div>
-        )}
+          ) : (
+            <div className="migration-dialog__actions">
+              <button
+                type="button"
+                onClick={handleSkipClick}
+                className="migration-dialog__btn migration-dialog__btn--secondary"
+                disabled={isSubmitting}
+              >
+                Skip
+              </button>
+              <button
+                type="submit"
+                className="migration-dialog__btn migration-dialog__btn--primary"
+                disabled={isSubmitting}
+              >
+                {isSubmitting ? 'Migrating...' : 'Start Tracking'}
+              </button>
+            </div>
+          )}
+        </form>
     </Modal>
   )
 }

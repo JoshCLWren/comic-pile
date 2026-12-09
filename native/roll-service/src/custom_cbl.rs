@@ -1929,9 +1929,9 @@ pub async fn apply_custom_cbl(
     ValidatedReadingInputs::new(inputs.clone(), &list_names)
         .map_err(|error| custom_cbl_cycle_conflict(error, &inputs))?;
 
-    // Persist the merged plan document, then rebuild the membership overlay
-    // and plan-owned compiled rules in the same transaction, matching the
-    // Python writer's `replace_compiled_rules` path.
+    // Persist the merged plan document, then rebuild the membership overlay in
+    // the same transaction. Eligibility comes only from the canonical Reading
+    // List engine, so an apply must not compile or retire continuity rules.
     let new_lanes_json = serde_json::to_value(&lanes)
         .map_err(|_| ApiError::Internal("lanes serialization failed".into()))?;
     let new_nodes_json = serde_json::to_value(&new_nodes)
@@ -1949,18 +1949,7 @@ pub async fn apply_custom_cbl(
         .map_err(db::query_error)?;
     let new_updated_at: chrono::DateTime<chrono::Utc> = updated_row.get(0);
 
-    crate::plan_rule_compiler::replace_compiled_rules(
-        &tx,
-        user.id(),
-        plan_id,
-        &new_nodes,
-        &ordering_mode,
-    )
-    .await?;
-
-    if ordering_mode == "strict_sequential" {
-        crate::issue_service::refresh_blocked_threads(&tx, user.id()).await?;
-    }
+    crate::reading_plan_sync::rebuild_plan_issues_from_nodes_json(&tx, plan_id).await?;
 
     tx.commit().await.map_err(db::query_error)?;
 

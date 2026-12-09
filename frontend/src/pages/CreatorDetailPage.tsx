@@ -164,7 +164,7 @@ export default function CreatorDetailPage() {
         <div className="min-w-0">
           <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
             <div className="min-w-0">
-              <p className="text-[10px] font-black uppercase tracking-[0.18em]" style={{ color: 'var(--theme-text-dim)' }}>
+              <p className="text-xs" style={{ color: 'var(--theme-text-muted)' }}>
                 Your average
               </p>
               {summary.average_rating != null ? (

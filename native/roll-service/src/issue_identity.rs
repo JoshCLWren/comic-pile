@@ -573,6 +573,18 @@ pub async fn compare_cbl_sources(
     Query(params): Query<CompareQueryParams>,
     Json(payload): Json<CblSourceComparisonRequest>,
 ) -> Result<Json<CblSourceComparisonResponse>, IdentityError> {
+    let response = compare_cbl_sources_shared(state, params, payload).await?;
+    Ok(Json(response))
+}
+
+/// Shared implementation behind the v1 and v2 CBL source comparison custom
+/// methods. Validates the request, then reuses `compute_source_comparison`.
+#[instrument(skip(state, payload))]
+pub(crate) async fn compare_cbl_sources_shared(
+    state: Arc<AppState>,
+    params: CompareQueryParams,
+    payload: CblSourceComparisonRequest,
+) -> Result<CblSourceComparisonResponse, IdentityError> {
     let limit = match parse_int("limit", params.limit.as_deref(), 50, 1, 100) {
         Ok(limit) => limit,
         Err(errors) => return Err(IdentityError::Validation(errors)),
@@ -605,212 +617,16 @@ pub async fn compare_cbl_sources(
     };
 
     if input_ids.is_empty() {
-        return Ok(Json(CblSourceComparisonResponse {
+        return Ok(CblSourceComparisonResponse {
             comicvine_issue_ids: vec![],
             input_total: 0,
             candidates_total: 0,
             candidates: vec![],
-        }));
-    }
-
-    let pool = checkout(&state).await?;
-
-    // Candidate coverage rows: active lists containing at least one exact input identity.
-    let coverage_rows = pool
-        .run_query(
-            r#"
-        WITH matched AS (
-            SELECT DISTINCT cse.list_id
-            FROM cbl_source_entries cse
-            JOIN external_identities ei ON ei.id = cse.external_issue_identity_id
-            WHERE ei.provider = 'comicvine'
-              AND ei.entity_type = 'issue'
-              AND ei.external_id = ANY($1::text[])
-        )
-        SELECT csl.id, csl.name, csl.source_path, cs.repository, csl.revision_sha,
-               csl.declared_issue_count,
-               COUNT(cse.id)::int AS entries_total,
-               COUNT(DISTINCT iei.id)::int AS distinct_source_issues
-        FROM cbl_source_lists csl
-        JOIN cbl_sources cs ON cs.id = csl.source_id
-        JOIN cbl_source_entries cse ON cse.list_id = csl.id
-        LEFT JOIN external_identities iei
-               ON iei.id = cse.external_issue_identity_id
-              AND iei.provider = 'comicvine' AND iei.entity_type = 'issue'
-        WHERE csl.active = true
-          AND csl.id IN (SELECT list_id FROM matched)
-        GROUP BY csl.id, cs.id
-        ORDER BY csl.name ASC, csl.id ASC
-        "#,
-            &[&input_ids],
-        )
-        .await
-        .map_err(|error| {
-            tracing::error!(
-                error_kind = crate::error_kind(&error),
-                "CBL compare coverage failed"
-            );
-            ApiError::Internal("CBL compare failed".to_string())
-        })?;
-
-    let list_ids: Vec<i32> = coverage_rows.iter().map(|r| r.get(0)).collect();
-    let mut rows_by_list: HashMap<i32, Vec<(i32, String)>> = HashMap::new(); // (position, comicvine_id)
-    if !list_ids.is_empty() {
-        let matched_rows = pool
-            .run_query(
-                r#"
-            SELECT cse.list_id, cse.position, ei.external_id
-            FROM cbl_source_entries cse
-            JOIN external_identities ei ON ei.id = cse.external_issue_identity_id
-            WHERE ei.provider = 'comicvine'
-              AND ei.entity_type = 'issue'
-              AND cse.list_id = ANY($1::int[])
-              AND ei.external_id = ANY($2::text[])
-            ORDER BY cse.list_id ASC, cse.position ASC, cse.id ASC
-            "#,
-                &[&list_ids, &input_ids],
-            )
-            .await
-            .map_err(|error| {
-                tracing::error!(
-                    error_kind = crate::error_kind(&error),
-                    "CBL compare matches failed"
-                );
-                ApiError::Internal("CBL compare failed".to_string())
-            })?;
-        for row in matched_rows {
-            rows_by_list
-                .entry(row.get(0))
-                .or_default()
-                .push((row.get(1), row.get(2)));
-        }
-    }
-
-    let input_total = input_ids.len() as i32;
-    let input_position: HashMap<&str, usize> = input_ids
-        .iter()
-        .enumerate()
-        .map(|(i, id)| (id.as_str(), i))
-        .collect();
-
-    let mut comparisons: Vec<CblSourceComparisonMatch> = Vec::new();
-    for row in &coverage_rows {
-        let list_id: i32 = row.get(0);
-        let list_name: String = row.get(1);
-        let raw_source_path: String = row.get(2);
-        let repository: String = row.get(3);
-        let revision_sha: String = row.get(4);
-        let declared_issue_count: Option<i32> = row.get(5);
-        let entries_total: i32 = row.get(6);
-        let distinct_source_issues: i32 = row.get(7);
-
-        let matched = rows_by_list.get(&list_id).cloned().unwrap_or_default();
-        let mut matched_seen: HashSet<String> = HashSet::new();
-        let mut matched_distinct: Vec<String> = Vec::new();
-        for (_, id) in &matched {
-            if matched_seen.insert(id.clone()) {
-                matched_distinct.push(id.clone());
-            }
-        }
-        let matched_input_ids: Vec<String> = input_ids
-            .iter()
-            .filter(|id| matched_seen.contains(*id))
-            .cloned()
-            .collect();
-        let missing_input_ids: Vec<String> = input_ids
-            .iter()
-            .filter(|id| !matched_seen.contains(*id))
-            .cloned()
-            .collect();
-        let matched_count = matched_input_ids.len() as i32;
-        let input_coverage = if input_total > 0 {
-            matched_count as f64 / input_total as f64
-        } else {
-            0.0
-        };
-        let source_coverage = if distinct_source_issues > 0 {
-            matched_count as f64 / distinct_source_issues as f64
-        } else {
-            0.0
-        };
-
-        let mut positions: Vec<usize> = Vec::new();
-        for id in &matched_distinct {
-            if let Some(p) = input_position.get(id.as_str()) {
-                positions.push(*p);
-            }
-        }
-        let mut pair_count = 0i32;
-        let mut disagreement_count = 0i32;
-        for i in 0..positions.len() {
-            for j in (i + 1)..positions.len() {
-                pair_count += 1;
-                if positions[i] > positions[j] {
-                    disagreement_count += 1;
-                }
-            }
-        }
-        let order_agreement = if pair_count == 0 {
-            1.0
-        } else {
-            1.0 - (disagreement_count as f64 / pair_count as f64)
-        };
-        let score = ((55.0 * input_coverage) + (25.0 * source_coverage) + (20.0 * order_agreement))
-            .round() as i32;
-        let order_status = if matched_count < 2 {
-            "not_comparable"
-        } else if disagreement_count > 0 {
-            "reordered"
-        } else {
-            "same_order"
-        };
-
-        comparisons.push(CblSourceComparisonMatch {
-            list_id,
-            list_name,
-            source_path: public_cbl_source_path(&raw_source_path),
-            source_repository: public_cbl_repository(&repository),
-            source_ref: public_cbl_source_ref(&repository, &raw_source_path),
-            revision_sha,
-            declared_issue_count,
-            entries_total,
-            distinct_source_issues,
-            matched_input_count: matched_count,
-            input_total,
-            matched_occurrence_count: matched.len() as i32,
-            duplicate_match_count: std::cmp::max(0, matched.len() as i32 - matched_count),
-            source_only_issue_count: std::cmp::max(0, distinct_source_issues - matched_count),
-            input_coverage_percentage: (100.0 * input_coverage).round() as i32,
-            source_coverage_percentage: (100.0 * source_coverage).round() as i32,
-            order_status: order_status.to_string(),
-            order_pair_count: pair_count,
-            order_disagreement_count: disagreement_count,
-            matched_input_ids,
-            missing_input_ids,
-            score,
         });
     }
 
-    comparisons.sort_by(|a, b| {
-        b.score
-            .cmp(&a.score)
-            .then(b.matched_input_count.cmp(&a.matched_input_count))
-            .then(
-                b.source_coverage_percentage
-                    .cmp(&a.source_coverage_percentage),
-            )
-            .then(a.list_name.cmp(&b.list_name))
-            .then(a.list_id.cmp(&b.list_id))
-    });
-    let candidates_total = comparisons.len() as i32;
-    comparisons.truncate(limit as usize);
-
-    Ok(Json(CblSourceComparisonResponse {
-        comicvine_issue_ids: input_ids,
-        input_total,
-        candidates_total,
-        candidates: comparisons,
-    }))
+    let pool = checkout(&state).await?;
+    compute_source_comparison(&pool, &input_ids, limit).await
 }
 
 #[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
@@ -2302,6 +2118,33 @@ fn normalize_title_number(value: &str) -> String {
         .to_lowercase()
 }
 
+/// Return the title with a trailing ` (YYYY)` volume-year suffix removed, or
+/// `None` when the title does not end in exactly that shape (a four-digit,
+/// ASCII-only year in parentheses preceded by whitespace).
+fn strip_trailing_volume_year(value: &str) -> Option<&str> {
+    let inner = value.strip_suffix(')')?;
+    let open = inner.rfind('(')?;
+    let year = &inner[open + 1..];
+    if year.len() == 4 && year.bytes().all(|b| b.is_ascii_digit()) && inner[..open].ends_with(' ') {
+        Some(inner[..open].trim_end())
+    } else {
+        None
+    }
+}
+
+/// Normalize a series title for the title/number ownership fallback. A
+/// trailing four-digit parenthesized volume year (`Nova (2007)`) is removed
+/// so a CBL entry that omits the year still matches an owned thread titled
+/// with it, and vice versa. Titles without a trailing year suffix normalize
+/// exactly like [`normalize_title_number`].
+fn normalize_series_title_for_match(value: &str) -> String {
+    let collapsed = value.split_whitespace().collect::<Vec<_>>().join(" ");
+    match strip_trailing_volume_year(&collapsed) {
+        Some(stripped) => stripped.to_lowercase(),
+        None => collapsed.to_lowercase(),
+    }
+}
+
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct CommitSeriesDecision {
     pub series_name: String,
@@ -2382,6 +2225,10 @@ pub struct CblAdoptionCommitResponseWire {
     /// Committed overlap decisions, restored on reopen.
     #[serde(default)]
     pub overlap_decisions: Option<JsonValue>,
+    /// Previous authoritative Reading List IDs retired by this commit so the plan
+    /// resolves exactly one authority. Empty when no prior authority existed.
+    #[serde(default)]
+    pub retired_source_list_ids: Vec<i32>,
 }
 
 fn adoption_conflict(code: &str, message: &str) -> (StatusCode, Json<JsonValue>) {
@@ -2717,6 +2564,7 @@ async fn replay_cbl_adoption_receipt(
         list_version,
         selections,
         overlap_decisions,
+        retired_source_list_ids: Vec::new(),
     }))
 }
 
@@ -3240,6 +3088,47 @@ async fn do_cbl_adoption_commit(
         })?;
     }
 
+    // Retire any previous authoritative Reading List for this plan so that
+    // exactly one custom-cbl authority remains. The old row keeps its raw
+    // source path as history; only the FK to the canonical list is cleared.
+    // Collect the retired IDs first because RETURNING yields the post-update
+    // (NULL) value, not the old one.
+    let retired_source_list_ids: Vec<i32> = tx
+        .run_query(
+            "SELECT custom_cbl_list_id FROM reading_plan_sources
+             WHERE plan_id = $1
+               AND custom_cbl_list_id IS NOT NULL
+               AND custom_cbl_list_id <> $2",
+            &[&plan_id, &canonical_list_id],
+        )
+        .await
+        .map_err(|e| {
+            if crate::db::is_transport_failure(&e) {
+                CommitErr::Db(ApiError::database_unavailable())
+            } else {
+                CommitErr::Unexpected(format!("retire previous authority: {e}"))
+            }
+        })?
+        .into_iter()
+        .map(|row| row.get::<_, Option<i32>>(0).unwrap_or_default())
+        .collect();
+    tx.run_execute(
+        "UPDATE reading_plan_sources
+         SET custom_cbl_list_id = NULL
+         WHERE plan_id = $1
+           AND custom_cbl_list_id IS NOT NULL
+           AND custom_cbl_list_id <> $2",
+        &[&plan_id, &canonical_list_id],
+    )
+    .await
+    .map_err(|e| {
+        if crate::db::is_transport_failure(&e) {
+            CommitErr::Db(ApiError::database_unavailable())
+        } else {
+            CommitErr::Unexpected(format!("retire previous authority: {e}"))
+        }
+    })?;
+
     // Link plan to authoritative reading list via reading_plan_sources.
     tx.run_execute(
         "UPDATE reading_plan_sources
@@ -3358,6 +3247,7 @@ async fn do_cbl_adoption_commit(
         list_version,
         selections: Some(selections),
         overlap_decisions: Some(overlap_decisions),
+        retired_source_list_ids,
     };
     store_cbl_adoption_receipt(&tx, user_id, list_id, plan_id, &request_fingerprint, &resp).await?;
     tx.commit().await.map_err(|e| {
@@ -3557,7 +3447,7 @@ fn title_number_fallback_batched(
     Option<String>,
     Option<String>,
 ) {
-    let want_series = normalize_title_number(series_name);
+    let want_series = normalize_series_title_for_match(series_name);
     let want_issue = normalize_title_number(issue_number);
     if want_series.is_empty() || want_issue.is_empty() {
         return no_owned_issue_resolution();
@@ -3807,7 +3697,7 @@ async fn reconcile_entries_impl<E: DbExec>(
         }
         let series_name: String = row.get(2);
         let issue_number: String = row.get(3);
-        let want_series = normalize_title_number(&series_name);
+        let want_series = normalize_series_title_for_match(&series_name);
         let want_issue = normalize_title_number(&issue_number);
         let matches: Vec<(i32, Option<String>, Option<String>, i32)> = if want_series.is_empty()
             || want_issue.is_empty()
@@ -4032,7 +3922,7 @@ async fn load_owned_issue_fallback_index<E: DbExec>(
             status: row.get(1),
             read_at: row.get(2),
             thread_id: row.get(3),
-            series_norm: normalize_title_number(&ttitle),
+            series_norm: normalize_series_title_for_match(&ttitle),
             issue_norm: normalize_title_number(&inum),
         });
     }
@@ -5550,5 +5440,95 @@ mod guard_db_tests {
             .rollback()
             .await
             .expect("rollback post-rollback transaction");
+    }
+}
+
+#[cfg(test)]
+mod title_year_match_tests {
+    use super::*;
+
+    fn empty_identity_index() -> AdoptionIdentityIndex {
+        AdoptionIdentityIndex::default()
+    }
+
+    fn row(
+        id: i32,
+        thread_id: i32,
+        thread_title: &str,
+        issue_number: &str,
+    ) -> OwnedIssueFallbackRow {
+        OwnedIssueFallbackRow {
+            id,
+            status: Some("unread".to_string()),
+            read_at: None,
+            thread_id,
+            series_norm: normalize_series_title_for_match(thread_title),
+            issue_norm: normalize_title_number(issue_number),
+        }
+    }
+
+    #[test]
+    fn normalize_series_title_strips_trailing_four_digit_year() {
+        assert_eq!(normalize_series_title_for_match("Nova (2007)"), "nova");
+        assert_eq!(
+            normalize_series_title_for_match("  Nova   (2007)  "),
+            "nova"
+        );
+        // No year suffix: unchanged (aside from whitespace/lowercasing).
+        assert_eq!(normalize_series_title_for_match("Nova"), "nova");
+        // Parentheses that are not a four-digit year stay part of the title.
+        assert_eq!(
+            normalize_series_title_for_match("Batman (Rebirth)"),
+            "batman (rebirth)"
+        );
+        assert_eq!(
+            normalize_series_title_for_match("X-Men (2099 A.D.)"),
+            "x-men (2099 a.d.)"
+        );
+        assert_eq!(
+            normalize_series_title_for_match("Spider-Man (Vol. 2)"),
+            "spider-man (vol. 2)"
+        );
+    }
+
+    #[test]
+    fn title_number_fallback_matches_yearless_cbl_entry_to_yeared_thread() {
+        let index = OwnedIssueFallbackIndex {
+            rows: vec![row(101, 10, "Nova (2007)", "1")],
+        };
+        let (resolved, canonical, reason, dup, _status, _read_at) =
+            title_number_fallback_batched("Nova", "1", None, &index, &empty_identity_index());
+        assert_eq!(resolved, Some(101));
+        assert_eq!(canonical, Some(101));
+        assert_eq!(reason, "resolved_via_title_number_fallback");
+        assert!(!dup);
+    }
+
+    #[test]
+    fn title_number_fallback_keeps_same_name_different_volumes_ambiguous() {
+        let index = OwnedIssueFallbackIndex {
+            rows: vec![
+                row(101, 10, "Nova (2007)", "1"),
+                row(202, 20, "Nova (2013)", "1"),
+            ],
+        };
+        let (resolved, canonical, reason, dup, _status, _read_at) =
+            title_number_fallback_batched("Nova", "1", None, &index, &empty_identity_index());
+        assert_eq!(resolved, None);
+        assert_eq!(canonical, None);
+        assert_eq!(reason, "ambiguous_title_number_multiple_matches");
+        assert!(!dup);
+    }
+
+    #[test]
+    fn title_number_fallback_still_matches_exact_titles_without_year() {
+        let index = OwnedIssueFallbackIndex {
+            rows: vec![row(303, 30, "Saga", "1")],
+        };
+        let (resolved, canonical, reason, _dup, _status, _read_at) =
+            title_number_fallback_batched("Saga", "1", None, &index, &empty_identity_index());
+        assert_eq!(resolved, Some(303));
+        assert_eq!(canonical, Some(303));
+        assert_eq!(reason, "resolved_via_title_number_fallback");
     }
 }

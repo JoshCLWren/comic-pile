@@ -285,3 +285,91 @@ export function quadToMatrix3d(corners: [Vec2, Vec2, Vec2, Vec2], size: number):
     h[2], h[5], 0, 1,
   ].map(num).join(',')})`
 }
+
+/** Choose a fixed broad-edge-up orientation for triangular faces. */
+export function orientFaceArtFrame(frame: FaceFrame): FaceFrame {
+  if (frame.outline.length !== 3) return frame
+  const top = Math.max(...frame.outline.map((p) => p[1]))
+  const bottom = Math.min(...frame.outline.map((p) => p[1]))
+  const near = (a: number, b: number) => Math.abs(a - b) < 1e-5
+  if (frame.outline.filter((p) => near(p[1], top)).length !== 1 ||
+      frame.outline.filter((p) => near(p[1], bottom)).length !== 2) return frame
+  return {
+    ...frame,
+    axisU: scale(frame.axisU, -1),
+    axisV: scale(frame.axisV, -1),
+    outline: frame.outline.map(([u, v]) => [-u, -v]),
+  }
+}
+
+/** The CSS image box has the same aspect ratio as the actual inset polygon. */
+export interface FaceBox {
+  left: number
+  top: number
+  width: number
+  height: number
+  clip: string
+}
+
+export function getFaceBox(frame: FaceFrame, inset: number, size: number): FaceBox {
+  const points = frame.outline.map(([u, v]): Vec2 => [u * inset, v * inset])
+  const left = Math.min(...points.map((p) => p[0]))
+  const right = Math.max(...points.map((p) => p[0]))
+  const top = Math.max(...points.map((p) => p[1]))
+  const bottom = Math.min(...points.map((p) => p[1]))
+  const width = (right - left) * size / 2
+  const height = (top - bottom) * size / 2
+  const clip = points.map(([u, v]) =>
+    `${((u - left) / (right - left) * 100).toFixed(4)}% ${((top - v) / (top - bottom) * 100).toFixed(4)}%`
+  ).join(', ')
+  return { left, top, width, height, clip: `polygon(${clip})` }
+}
+
+/** Camera-facing score without allocating or projecting the face's four corners. */
+export function faceFacing(frame: FaceFrame, modelView: ArrayLike<number>): number {
+  const eyeCenter = transformPoint(modelView, frame.center)
+  const normal = unit(transformDirection(modelView, frame.normal))
+  const toCamera = unit([-eyeCenter[0], -eyeCenter[1], -eyeCenter[2]])
+  return normal && toCamera ? dot(normal, toCamera) : -1
+}
+
+/** Direct homogeneous projection of a fixed local face box onto the viewport.
+ * Unlike a per-frame homography solve, this uses the renderer's exact pose and
+ * camera matrix, including the perspective divide at every point on the face.
+ */
+export function planeMatrix(
+  clipMatrix: ArrayLike<number>, frame: FaceFrame, box: FaceBox,
+  width: number, height: number, size: number,
+): string | null {
+  if (!(frame.radius > 0 && box.width > 0 && box.height > 0)) return null
+  const { center, axisU, axisV, radius } = frame
+  const origin: Vec3 = [
+    center[0] + radius * (axisU[0] * box.left + axisV[0] * box.top),
+    center[1] + radius * (axisU[1] * box.left + axisV[1] * box.top),
+    center[2] + radius * (axisU[2] * box.left + axisV[2] * box.top),
+  ]
+  const direction = (p: Vec3) => [0, 1, 2, 3].map((i) =>
+    clipMatrix[i] * p[0] + clipMatrix[i + 4] * p[1] + clipMatrix[i + 8] * p[2])
+  const a = direction(scale(axisU, 2 * radius / size))
+  const b = direction(scale(axisV, -2 * radius / size))
+  const c = transformPoint(clipMatrix, origin)
+  if ([c[3], c[3] + box.width * a[3], c[3] + box.height * b[3],
+    c[3] + box.width * a[3] + box.height * b[3]].some((w) => !(w > 1e-6))) return null
+  const column = (p: number[]) => [
+    width * (p[0] + p[3]) / (2 * c[3]),
+    height * (p[3] - p[1]) / (2 * c[3]),
+    0, p[3] / c[3],
+  ]
+  const matrix = [...column(a), ...column(b), 0, 0, 1, 0, ...column(c)]
+  if (!matrix.every(Number.isFinite)) return null
+  return `matrix3d(${matrix.map((n) => Number(n.toPrecision(12))).join(',')})`
+}
+
+/** Face-local right/up/normal become camera right/up/forward, respectively. */
+export function getArtFaceRotation(frame: FaceFrame): { x: number; y: number; z: number } {
+  const { axisU: u, axisV: v, normal: n } = frame
+  const y = Math.asin(Math.max(-1, Math.min(1, u[2])))
+  return Math.abs(u[2]) < 0.9999999
+    ? { x: Math.atan2(-v[2], n[2]), y, z: Math.atan2(-u[1], u[0]) }
+    : { x: Math.atan2(n[1], v[1]), y, z: 0 }
+}

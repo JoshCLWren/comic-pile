@@ -31,8 +31,10 @@ const dialogProps = vi.hoisted(() => ({
   current: null as null | {
     isOpen: boolean
     seriesName: string | null
+    volumeYear?: number | null
     issueNumber: string | null
     comicvineIssueId: string
+    comicvineVolumeId?: string | number | null
     onAdded: (threadId: number) => void
   },
 }))
@@ -41,8 +43,10 @@ vi.mock('../components/AddToComicPileDialog', () => ({
   default: (props: {
     isOpen: boolean
     seriesName: string | null
+    volumeYear?: number | null
     issueNumber: string | null
     comicvineIssueId: string
+    comicvineVolumeId?: string | number | null
     onAdded: (threadId: number) => void
   }) => {
     dialogProps.current = props
@@ -51,8 +55,10 @@ vi.mock('../components/AddToComicPileDialog', () => ({
       <div
         data-testid="add-to-comicpile-dialog"
         data-series={props.seriesName ?? ''}
+        data-volume-year={props.volumeYear ?? ''}
         data-issue={props.issueNumber ?? ''}
         data-cv={props.comicvineIssueId}
+        data-cv-volume={props.comicvineVolumeId ?? ''}
       >
         <button type="button" data-testid="confirm-add" onClick={() => props.onAdded(9)}>
           Confirm add
@@ -408,8 +414,10 @@ describe('CblSourceDetailPanel', () => {
 
     const dialog = await screen.findByTestId('add-to-comicpile-dialog')
     expect(dialog).toHaveAttribute('data-series', 'Ultimate Spider-Man')
+    expect(dialog).toHaveAttribute('data-volume-year', '2000')
     expect(dialog).toHaveAttribute('data-issue', '2')
     expect(dialog).toHaveAttribute('data-cv', '400002')
+    expect(dialog).toHaveAttribute('data-cv-volume', '40501')
   })
 
   it('keeps every entry a plain reference while ownership evidence is unavailable (#5905)', async () => {

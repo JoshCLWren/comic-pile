@@ -217,7 +217,7 @@ export function ComicIdentity({ issueId, coverUrl }: ComicIdentityProps) {
     return (
       <details className="group space-y-3">
         <summary className="flex items-center gap-2 cursor-pointer list-none focus:ring-2 focus:ring-[var(--theme-focus-ring)] rounded-lg p-2 hover:bg-[var(--theme-bg-hover)] transition-colors">
-          <span className="text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-muted)]">
+          <span className="text-sm font-semibold text-[var(--theme-text-muted)]">
             {label} ({groups.length})
           </span>
         </summary>
@@ -230,14 +230,14 @@ export function ComicIdentity({ issueId, coverUrl }: ComicIdentityProps) {
             return (
               <section key={groupKey} className="space-y-2">
                 <h3 className="text-xs font-bold text-[var(--theme-continuity-accent)]">{group.name}</h3>
-                <p className="text-[9px] text-[var(--theme-text-dim)]">
+                <p className="text-[11px] text-[var(--theme-text-muted)]">
                   {group.related_issues.filter((issue) => issue.comicpile_matches.length > 0).length} in ComicPile ·{' '}
                   {group.related_issues.filter((issue) => issue.comicpile_matches.length === 0).length} missing
                   {group.total_related_count != null && group.total_related_count > group.related_issues.length && (
                     <span className="ml-1 text-[var(--theme-text-muted)]">({group.related_issues.length} of {group.total_related_count} shown)</span>
                   )}
                 </p>
-                <p className="text-[9px] text-[var(--theme-text-dim)]">Related by shared {kind}.</p>
+                <p className="text-[11px] text-[var(--theme-text-muted)]">Related by shared {kind}.</p>
                 <div className="space-y-1.5" data-testid={`related-${kind}-issue-list`}>
                   {displayedIssues.map((issue) => {
                     const identity = extractComicIdentity(issue, issue.comicpile_matches)
@@ -250,7 +250,7 @@ export function ComicIdentity({ issueId, coverUrl }: ComicIdentityProps) {
                           <div className="flex-1 min-w-0">
                             <span className="text-[11px] font-bold text-[var(--theme-text-primary)] truncate block">{identity.primary}</span>
                             {identity.secondary && (
-                              <span className="text-[10px] text-[var(--theme-text-dim)] truncate block">{identity.secondary}</span>
+                              <span className="text-[11px] text-[var(--theme-text-muted)] truncate block">{identity.secondary}</span>
                             )}
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
@@ -441,7 +441,7 @@ export function ComicIdentity({ issueId, coverUrl }: ComicIdentityProps) {
       )}
       {metadata && !isError && <div className="space-y-3">
         {date && (
-          <p className="text-[11px] text-[var(--theme-text-dim)]">{date}</p>
+          <p className="text-[11px] text-[var(--theme-text-muted)]">{date}</p>
         )}
 
         {metadata.description && (
@@ -450,7 +450,7 @@ export function ComicIdentity({ issueId, coverUrl }: ComicIdentityProps) {
             {...(isDesktop ? { open: true } : {})}
           >
             <summary className="flex items-center gap-2 cursor-pointer list-none focus:ring-2 focus:ring-[var(--theme-focus-ring)] rounded-lg p-2 hover:bg-[var(--theme-bg-hover)] transition-colors">
-              <span className="text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-muted)]">Summary</span>
+              <span className="text-sm font-semibold text-[var(--theme-text-muted)]">Summary</span>
               <span className="text-[var(--theme-text-dim)] group-open:rotate-180 transition-transform" aria-hidden="true">⌄</span>
             </summary>
             <div
@@ -493,7 +493,7 @@ export function ComicIdentity({ issueId, coverUrl }: ComicIdentityProps) {
             {metadata.description && <hr className="border-[var(--theme-border)] my-1" />}
             <details ref={creatorsDetailsRef} className="group space-y-2">
             <summary className="flex items-center gap-2 cursor-pointer list-none focus:ring-2 focus:ring-[var(--theme-focus-ring)] rounded-lg p-2 hover:bg-[var(--theme-bg-hover)] transition-colors">
-              <span className="text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-muted)]">Creators</span>
+              <span className="text-sm font-semibold text-[var(--theme-text-muted)]">Creators</span>
               <span className="ml-auto text-[var(--theme-text-dim)] group-open:rotate-180 transition-transform" aria-hidden="true">⌄</span>
             </summary>
             <div id="creators-list" className="pl-6 pr-2 pb-2 border-l border-[var(--theme-border)]">
@@ -556,7 +556,7 @@ export function ComicIdentity({ issueId, coverUrl }: ComicIdentityProps) {
         {storyArcs.length > 0 && (
           <details ref={storyArcsDetailsRef} className="group space-y-3">
             <summary className="flex items-center gap-2 cursor-pointer list-none focus:ring-2 focus:ring-[var(--theme-focus-ring)] rounded-lg p-2 hover:bg-[var(--theme-bg-hover)] transition-colors">
-              <span className="text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-muted)]">
+              <span className="text-sm font-semibold text-[var(--theme-text-muted)]">
                 Story arcs ({storyArcs.length})
               </span>
             </summary>
@@ -571,14 +571,14 @@ export function ComicIdentity({ issueId, coverUrl }: ComicIdentityProps) {
                   return (
                     <section key={arc.comicvine_arc_id} className="space-y-2">
                       <h3 className="text-xs font-bold text-[var(--theme-continuity-accent)]">{normalizeArcName(arc.name)}</h3>
-                      <p className="text-[9px] text-[var(--theme-text-dim)]">
+                      <p className="text-[11px] text-[var(--theme-text-muted)]">
                         {arc.related_issues.filter((issue) => issue.comicpile_matches.length > 0).length} in ComicPile ·{' '}
                         {arc.related_issues.filter((issue) => issue.comicpile_matches.length === 0).length} missing
                         {arc.total_related_count != null && arc.total_related_count > arc.related_issues.length && (
                           <span className="ml-1 text-[var(--theme-text-muted)]">({arc.related_issues.length} of {arc.total_related_count} shown)</span>
                         )}
                       </p>
-                      <p className="text-[9px] text-[var(--theme-text-dim)]">Related by story-arc membership, not reading order.</p>
+                      <p className="text-[11px] text-[var(--theme-text-muted)]">Related by story-arc membership, not reading order.</p>
                       <div className="space-y-1.5" data-testid="story-arc-issue-list">
                         {displayedIssues.map((issue) => {
                           const identity = extractComicIdentity(issue, issue.comicpile_matches)
@@ -592,7 +592,7 @@ export function ComicIdentity({ issueId, coverUrl }: ComicIdentityProps) {
                                 <div className="flex-1 min-w-0">
                                   <span className="text-[11px] font-bold text-[var(--theme-text-primary)] truncate block">{identity.primary}</span>
                                   {identity.secondary && (
-                                    <span className="text-[10px] text-[var(--theme-text-dim)] truncate block">{identity.secondary}</span>
+                                    <span className="text-[11px] text-[var(--theme-text-muted)] truncate block">{identity.secondary}</span>
                                   )}
                                 </div>
                                 <div className="flex items-center gap-2 shrink-0">

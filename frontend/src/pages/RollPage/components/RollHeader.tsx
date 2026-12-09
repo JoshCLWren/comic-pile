@@ -85,7 +85,7 @@ export function RollHeader({
       {isRatingView ? (
         <span
           data-testid="roll-header-subtitle"
-          className="block text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]"
+          className="block text-xs text-[var(--theme-text-muted)]"
         >
           {manualRead ? 'A comic you chose from your library' : 'A random comic from your library'}
         </span>
@@ -93,7 +93,7 @@ export function RollHeader({
         <>
           {snoozedThreads.length > 0 && effectiveDie >= maxLadderDie && (
             <div className="mt-1 flex items-center gap-2">
-              <span className="text-[9px] uppercase tracking-wider text-[var(--theme-text-dim)]">
+              <span className="text-xs text-[var(--theme-text-muted)]">
                 pool at max size (d{dieSize}) - snoozing won&apos;t increase it further
               </span>
             </div>
@@ -106,7 +106,7 @@ export function RollHeader({
                 </span>
               </Tooltip>
               <Tooltip content="Snoozed offset active">
-                <span className="cursor-help border-b border-dashed border-[var(--theme-border)] text-[9px] uppercase tracking-wider text-[var(--theme-text-dim)]">
+                <span className="cursor-help border-b border-dashed border-[var(--theme-border)] text-xs text-[var(--theme-text-muted)]">
                   offset active
                 </span>
               </Tooltip>
@@ -148,7 +148,7 @@ export function RollHeader({
                 type="button"
                 onClick={onBackToQueue}
                 data-testid="roll-back-to-queue"
-                className="flex min-h-11 items-center gap-2 rounded-lg border border-[var(--theme-border)] px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-muted)] transition-colors hover:border-[var(--theme-comic-accent)] hover:text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
+                className="flex min-h-11 items-center gap-2 rounded-lg border border-[var(--theme-border)] px-3 py-1.5 text-xs font-semibold text-[var(--theme-text-muted)] transition-colors hover:border-[var(--theme-comic-accent)] hover:text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
               >
                 <span aria-hidden="true" className="text-xs">
                   &larr;
@@ -177,7 +177,7 @@ export function RollHeader({
                       onClick={() => onSetDie(die)}
                       disabled={setDiePending}
                       aria-pressed={selected}
-                      className={`die-btn min-h-11 min-w-11 rounded-lg px-2 text-[10px] font-black transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] ${selected
+                      className={`die-btn min-h-11 min-w-11 rounded-lg px-2 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] ${selected
                         ? 'bg-[var(--theme-primary-action)]/15 text-[var(--theme-comic-accent)]'
                         : 'text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)]'}`}
                     >
@@ -194,7 +194,7 @@ export function RollHeader({
                   aria-label={`Current die d${effectiveDie}`}
                   className="min-h-11 min-w-11 rounded-xl border border-transparent bg-[var(--theme-primary-action)] px-3 py-1 text-[var(--theme-primary-action-text)] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
                 >
-                  <span className="block text-[11px] font-black">d{effectiveDie}</span>
+                  <span className="block text-sm font-semibold">d{effectiveDie}</span>
                 </button>
               </div>
               <div className="hidden items-center md:flex">
@@ -215,7 +215,7 @@ export function RollHeader({
               onClick={onOpenDieModal}
               disabled={setDiePending}
               aria-haspopup="dialog"
-              className="hidden md:inline-flex min-h-11 items-center rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-primary)] focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
+              className="hidden md:inline-flex min-h-11 items-center rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-1.5 text-sm font-semibold text-[var(--theme-text-primary)] focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
             >
               Reset Dice
             </button>
@@ -240,7 +240,7 @@ export function RollHeader({
                 onClick={onOpenOverride}
                 data-roll-primary-action="pick-manually"
                 aria-haspopup="dialog"
-                className="min-h-11 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-primary)] transition-colors hover:border-[var(--theme-comic-accent)]/40 hover:text-[var(--theme-comic-accent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] md:px-4 md:py-2"
+                className="min-h-11 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-1.5 text-sm font-semibold text-[var(--theme-text-primary)] transition-colors hover:border-[var(--theme-comic-accent)]/40 hover:text-[var(--theme-comic-accent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] md:px-4 md:py-2"
               >
                 Pick manually
               </button>

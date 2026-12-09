@@ -99,6 +99,17 @@ const renderWithoutAuth = () => {
   )
 }
 
+function setDesktopViewport() {
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 })
+  window.matchMedia = vi.fn((query: string) => {
+    if (query === '(max-width: 767px)') return cast<MediaQueryList>({ matches: false, addListener: vi.fn(), removeListener: vi.fn() })
+    if (query.includes('min-width: 768px') && query.includes('max-width')) return cast<MediaQueryList>({ matches: false, addListener: vi.fn(), removeListener: vi.fn() })
+    if (query.includes('min-width: 1024px')) return cast<MediaQueryList>({ matches: true, addListener: vi.fn(), removeListener: vi.fn() })
+    return cast<MediaQueryList>({ matches: true, addListener: vi.fn(), removeListener: vi.fn() })
+  })
+  window.dispatchEvent(new Event('resize'))
+}
+
 test('renders retained navigation links when authenticated', async () => {
   renderWithAuth()
 
@@ -275,14 +286,7 @@ test('falls back to an empty username when the user profile omits it', async () 
 })
 
 test('renders desktop navigation sections on a desktop viewport', async () => {
-  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 })
-  window.matchMedia = vi.fn((query: string) => {
-    if (query === '(max-width: 767px)') return cast<MediaQueryList>({ matches: false, addListener: vi.fn(), removeListener: vi.fn() })
-    if (query.includes('min-width: 768px') && query.includes('max-width')) return cast<MediaQueryList>({ matches: false, addListener: vi.fn(), removeListener: vi.fn() })
-    if (query.includes('min-width: 1024px')) return cast<MediaQueryList>({ matches: true, addListener: vi.fn(), removeListener: vi.fn() })
-    return cast<MediaQueryList>({ matches: true, addListener: vi.fn(), removeListener: vi.fn() })
-  })
-  window.dispatchEvent(new Event('resize'))
+  setDesktopViewport()
   renderWithAuth()
 
   const desktopNav = await screen.findByRole('navigation', { name: /desktop navigation/i })
@@ -297,6 +301,19 @@ test('renders desktop navigation sections on a desktop viewport', async () => {
   expect(within(desktopNav).getByRole('link', { name: /settings page/i })).toBeInTheDocument()
   expect(within(desktopNav).getByRole('link', { name: /more page/i })).toBeInTheDocument()
   expect(within(desktopNav).queryByRole('button', { name: /more pages/i })).not.toBeInTheDocument()
+})
+
+test('keeps What’s New directly reachable from the desktop toolbar', async () => {
+  setDesktopViewport()
+  renderWithAuth('/whats-new')
+
+  const desktopNav = await screen.findByRole('navigation', { name: /desktop navigation/i })
+  const whatsNewLink = within(desktopNav).getByRole('link', { name: /what's new page/i })
+
+  expect(whatsNewLink).toHaveAttribute('href', '/whats-new')
+  expect(whatsNewLink).toHaveAttribute('aria-current', 'page')
+  expect(whatsNewLink).toHaveTextContent("What's New")
+  expect(desktopNav.querySelectorAll('[aria-current="page"]')).toHaveLength(1)
 })
 
 test('More menu exposes duplicate reconciliation without an inbox badge request', async () => {

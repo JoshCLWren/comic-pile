@@ -326,3 +326,21 @@ describe('glossary deep-link highlight (issue #3681)', () => {
     expect(document.getElementById('die-size')).not.toHaveClass('ring-2')
   })
 })
+
+describe('glossary presentation (issue #6403)', () => {
+  it('renders every glossary term as an h2 heading without eyebrow or tracking treatment', () => {
+    renderGlossary()
+    const terms = screen.getAllByTestId('glossary-term')
+    expect(terms).toHaveLength(GLOSSARY_TERMS.length)
+    for (const termEl of terms) {
+      // SAFETY: every rendered glossary term is expected to own the heading role.
+      expect(termEl.tagName).toBe('H2')
+      expect(termEl.className).not.toMatch(/uppercase|tracking-/)
+    }
+  })
+
+  it('does not pass an eyebrow to the shared glossary page frame', () => {
+    const source = readFileSync(resolve(__dirname, '../pages/HelpPage.tsx'), 'utf-8')
+    expect(source).not.toMatch(/eyebrow/)
+  })
+})

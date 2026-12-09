@@ -643,6 +643,21 @@ describe('Dice3D warm denomination transition (#6046)', () => {
     unmount()
   })
 
+  it('snaps the camera framing to a new denomination under reduced motion', () => {
+    const frames = frameDriver()
+    const { rerender, unmount } = render(<Dice3D sides={6} value={1} cameraDistance={4} reducedMotion />)
+    frames.tick(1000)
+    const camera = diceMock.lastCamera
+    if (camera == null) throw new Error('the mounted die must have a camera')
+
+    // Reduced motion must not interpolate the framing: the new distance is
+    // applied exactly, with no intermediate eased pose.
+    rerender(<Dice3D sides={6} value={1} cameraDistance={2.75} reducedMotion />)
+    frames.tick(1016)
+    expect(camera.position.z).toBeCloseTo(2.75, 6)
+    unmount()
+  })
+
   it('exposes the presented showcase face for the browser trajectory recording', () => {
     const frames = frameDriver()
     const onPreviewFace = vi.fn()
