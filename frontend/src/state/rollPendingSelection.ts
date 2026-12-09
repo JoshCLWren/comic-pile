@@ -177,7 +177,7 @@ export function seedRollPendingSelectionFromOffer(
     nextIssueId: positiveIntOrNull(offer.next_issue_id),
     nextIssueNumber: stringOrNull(offer.next_issue_number),
     result: intOrNull(offer.result),
-    issuesRemaining: intOrNull(offer.issuesRemaining ?? offer.issues_remaining),
+    issuesRemaining: intOrNull(offer.issues_remaining),
     queuePosition: intOrNull(offer.queue_position),
     totalIssues: intOrNull(offer.total_issues),
     readingProgress: stringOrNull(offer.reading_progress),

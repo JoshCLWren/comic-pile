@@ -56,7 +56,6 @@ import type { RollPoolThread } from '../../types/rollPool'
 import { resolveRollSelectedDie } from './selectedDie'
 import {
   useCommittedRollWriteAt,
-  useIsRollBootstrapCurrent,
   useRollCommittedPool,
   useRollSilentRefreshAt,
 } from './useRollCommittedPool'
@@ -219,18 +218,14 @@ export default function RollPage() {
     )
   }, [showToast, retrySnoozeRefresh])
 
-  useRollBootstrapSync({
-    isBootstrapError,
-    bootstrapError,
-    navigate,
-  })
-
   const [resetDiceError, setResetDiceError] = useState('')
 
   const handleResetDice = useCallback(async () => {
     setResetDiceError('')
     try {
       await resetDiceMutation.mutate()
+      // Explicit Reset clears the browser-owned pending selection (#6493).
+      clearRollPendingSelection(rollUserId)
       state.setIsRolling(false)
       state.setIsRatingView(false)
       state.setRolledResult(null)
@@ -242,52 +237,33 @@ export default function RollPage() {
       setResetDiceError(getApiErrorDetail(error))
       return false
     }
-  }, [resetDiceMutation, state])
+  }, [resetDiceMutation, rollUserId, state])
 
-  const rollPool = useMemo(() => bootstrap?.roll_pool ?? [], [bootstrap?.roll_pool])
-
-  // A bootstrap fetched before the latest committed write (a failed refetch
-  // keeps it cached) still names the pre-write pending offer. It must never
-  // re-open that offer over the committed winner, so only a current bootstrap
-  // hydrates the pending roll (#6029).
+  // The committed pool is built from the scoped eligible ids + visible
+  // cards only (#6495): no aggregate pool projection exists anymore. A read
+  // fetched before the latest committed die write never counts as current,
+  // so stale faces are withheld instead of mixing projections (#6029).
   const committedWriteAt = useCommittedRollWriteAt()
-  const bootstrapIsCurrent = useIsRollBootstrapCurrent(committedWriteAt)
-  // Pending-roll consumers (hydration, the die tap that re-opens a pending
-  // roll, the pending-only snooze guard) read this view: a pre-write
-  // bootstrap keeps its other fields but names no pending offer.
-  const pendingBootstrap = useMemo(
-    () =>
-      bootstrapIsCurrent || !bootstrap
-        ? bootstrap
-        : { ...bootstrap, pending_thread_id: null, active_thread: null, last_rolled_result: null },
-    [bootstrap, bootstrapIsCurrent],
-  )
-  useRollPendingSession({ state, bootstrap: pendingBootstrap, rollPool })
-
-  // A committed cancel whose follow-up refresh failed: the rating view has
-  // closed, so the page reports it with a refresh-only retry.
-  const reportCancelRefreshFailed = useCallback((refreshError: unknown) => {
-    showToast(
-      `Roll cancelled, but the page did not refresh. ${getApiErrorDetail(refreshError)}`,
-      'error',
-      {
-        label: 'Retry refresh',
-        onClick: () => {
-          void invalidateAfterRollDieModeUpdate(queryClient)
-        },
-      },
-    )
-  }, [showToast, queryClient])
+  const cardItems = useMemo(() => scopedIssueCards?.items ?? [], [scopedIssueCards?.items])
+  const committedPool = useRollCommittedPool({
+    bootstrapPool: [],
+    bootstrapIsError: scopedError != null,
+    bootstrapIsCurrent: false,
+    committedWriteAt,
+    silentRefreshAt: useRollSilentRefreshAt(),
+    committedDie: selectedDie || 6,
+    eligible: eligibleRead,
+    cards: cardItems,
+    cardsPending: cardsRead.isFetching ?? false,
+  })
+  const rollPool = committedPool.pool
+  useRollPendingSession({ state, selection: pendingSelection, rollPool })
 
   const rating = useRollRating({
     state,
-    bootstrap,
     rateMutation,
-    dismissPendingMutation,
-    refetchBootstrap,
     coverUrl: ratingArtUrl,
     issueId: ratingIssueId,
-    onRefreshFailed: reportCancelRefreshFailed,
   })
 
   // Undoing a rating restores the snapshot the rating itself wrote, which is the
@@ -295,7 +271,12 @@ export default function RollPage() {
   // disabled until a just-rated notice is on screen so Roll costs nothing at
   // rest, and the click path re-reads it before acting so a second rating inside
   // the snapshot query's stale window cannot undo two ratings at once.
-  const undoSessionId = rating.lastRated ? bootstrap?.session_id ?? null : null
+  const { data: undoSessionsPage } = useQuery({
+    queryKey: queryKeys.session.list({ pageSize: READING_SESSION_PAGE_SIZE }),
+    queryFn: () => sessionApi.list(),
+    enabled: rating.lastRated != null,
+  })
+  const undoSessionId = rating.lastRated ? undoSessionsPage?.items[0]?.session_id ?? null : null
   const { data: undoSnapshots, refetch: refetchUndoSnapshots } = useSnapshots(undoSessionId)
   const latestUndoSnapshot = undoSnapshots?.snapshots[0]
   const canUndoLastRating =
@@ -336,13 +317,13 @@ export default function RollPage() {
     rerollMutation: rollMutation,
     unsnoozeMutation,
     enterRatingView: rating.enterRatingView,
-    refetchBootstrap,
     onRefreshFailed: reportSnoozeRefreshFailed,
   })
 
   const actions = useRollActions({
     state,
-    bootstrap: pendingBootstrap,
+    pendingSelection,
+    snoozedThreadIds: browserSnoozedThreadIds,
     rollPool,
     navigate,
     mutations: {
@@ -354,7 +335,6 @@ export default function RollPage() {
       unsnoozeMutation,
       shuffleQueueMutation,
     },
-    refetchBootstrap,
     enterRatingView: enterRatingViewFromRoll,
     onSnoozeRefreshFailed: reportSnoozeRefreshFailed,
     getFaceArt: () => dieFaceArt,
@@ -362,9 +342,33 @@ export default function RollPage() {
     reducedMotion,
   })
 
+  // Snoozed-series chips come from the browser cookie ids (#6495). Titles
+  // resolve from one bounded series page, fetched only while the shelf is
+  // expanded; the header badge needs only the cookie count.
+  const snoozedSummariesQuery = useQuery({
+    queryKey: queryKeys.roll.snoozedSeries(browserSnoozedThreadIds),
+    queryFn: () => threadsApi.list({ page_size: 200 }),
+    enabled: state.snoozedExpanded && browserSnoozedThreadIds.length > 0,
+    staleTime: 0,
+  })
+  const snoozedThreadSummaries: RollPoolThread[] = useMemo(() => {
+    const byId = new Map(
+      (snoozedSummariesQuery.data?.threads ?? []).map((thread) => [thread.id, thread]),
+    )
+    return browserSnoozedThreadIds.map((id) => {
+      const thread = byId.get(id)
+      return {
+        id,
+        title: thread?.title ?? '',
+        issue_id: null,
+        issue_number: thread?.next_unread_issue_number ?? null,
+      }
+    })
+  }, [browserSnoozedThreadIds, snoozedSummariesQuery.data])
+  const snoozedThreads = snoozedThreadSummaries
   const modals = useRollModals({
     state,
-    bootstrap,
+    snoozedThreads: snoozedThreadSummaries,
     setRestoreAction,
     clearRestoreAction,
   })
@@ -376,9 +380,8 @@ export default function RollPage() {
 
   const { handleSetCurrentIssue, handleUndoRating } = useRollPageHandlers({
     state,
-    bootstrap,
+    undoSessionId,
     rating,
-    refetchBootstrap,
     refetchUndoSnapshots,
     undo,
     queryClient,
@@ -406,7 +409,6 @@ export default function RollPage() {
     rerollMutation: rollMutation,
     onReroll: snooze.handleReroll,
     onResetDice: () => state.setIsDieModalOpen(true),
-    dismissPendingMutation,
     ratingViewTopRef,
   })
 
@@ -419,9 +421,8 @@ export default function RollPage() {
     resetSettleSignal()
   })
 
-  const snoozedThreads = bootstrap?.snoozed_threads ?? []
-  // Snoozed bootstrap summaries have no owned issue id. Reuse cached
-  // series projections, then at most one bounded Queue page; never scan an
+  // Snoozed summaries have no owned issue id. Reuse cached series
+  // projections, then at most one bounded Queue page; never scan an
   // arbitrary number of pages just to paint a shelf thumbnail.
   const snoozedCoverQuery = useQuery({
     queryKey: queryKeys.roll.snoozedSeriesCovers(snoozedThreads.map((thread) => thread.id)),
@@ -435,24 +436,7 @@ export default function RollPage() {
   const effectiveDie = selectedDie
   const dieSize = effectiveDie || 6
   // The card projection is the single bounded source for the board, the Rate
-  // art and the die faces. Keep its identity stable across renders: Dice3D's
-  // face art is derived from it and must not be rebuilt on unrelated updates.
-  const cardItems = useMemo(() => scopedIssueCards?.items ?? [], [scopedIssueCards?.items])
-  // One projection for the board, gallery, header count and offset badge: the
-  // committed pool from a read fetched after the latest committed die write,
-  // or an explicit updating/unavailable state - never a mix of a fresh and a
-  // stale read (#6029).
-  const committedPool = useRollCommittedPool({
-    bootstrapPool: rollPool,
-    bootstrapIsError: isBootstrapError,
-    bootstrapIsCurrent,
-    committedWriteAt,
-    silentRefreshAt: useRollSilentRefreshAt(),
-    committedDie: dieSize,
-    eligible: eligibleRead,
-    cards: cardItems,
-    cardsPending: cardsRead.isFetching ?? false,
-  })
+  // art and the die faces (memoized with the committed pool above).
   // The Rating view hides its own thread from the die faces. Memoize the
   // filtered pool so a parent render cannot hand Dice3D a fresh array (#6086).
   const pool = useMemo(
@@ -502,13 +486,13 @@ export default function RollPage() {
   const winner = state.isRatingView && !state.isRolling && hasRolled ? state.activeRatingThread : null
   const winnerIssue = winner?.issue_number ?? winner?.next_issue_number
  
-  if (isBootstrapLoading && !bootstrap && !isBootstrapError) {
+  if (isRollLoading && !scopedDieState && !scopedEligibleIssueIds && !scopedError) {
     // A timed-out bootstrap stays pending through the shared retry policy
     // (issue #3429). Once an attempt has failed, say so and offer recovery
     // instead of holding a bare spinner until retries exhaust. isBootstrapRetrying
     // stays true across a user-initiated retry, so pressing Retry never drops
     // the user back onto the bare splash.
-    if (isBootstrapRetrying) {
+    if (isRollRetrying) {
       return (
         <div className="min-h-screen flex flex-col items-center justify-center p-4">
           <div className="text-center space-y-4">
@@ -520,7 +504,7 @@ export default function RollPage() {
             </p>
             <button
               type="button"
-              onClick={() => refetchBootstrap()}
+              onClick={() => { void refetchRollState() }}
               className="px-4 py-2 bg-[var(--theme-warning)]/20 border border-[var(--theme-warning)]/50 rounded-lg text-xs font-semibold text-[var(--theme-warning)] hover:bg-[var(--theme-warning)]/30 transition-colors"
             >
               Retry
@@ -539,9 +523,9 @@ export default function RollPage() {
   // Session Error is for a page with no Roll state at all, or an expired
   // session. A failed refetch over cached state stays on the page: the
   // committed pool projection withholds whatever it cannot vouch for (#6029).
-  if (!bootstrap || (isBootstrapError && getApiErrorStatus(bootstrapError) === 401)) {
-    const errorDetail = getApiErrorDetail(bootstrapError)
-    const status = getApiErrorStatus(bootstrapError)
+  if ((!scopedDieState && !scopedEligibleIssueIds) || (scopedError != null && getApiErrorStatus(scopedError) === 401 && !scopedDieState && !scopedEligibleIssueIds)) {
+    const errorDetail = getApiErrorDetail(scopedError)
+    const status = getApiErrorStatus(scopedError)
     return (
       <div className="min-h-screen flex flex-col items-center justify-center p-4">
         <div className="text-center space-y-4">
@@ -557,7 +541,7 @@ export default function RollPage() {
             </button>
           ) : (
             <button
-              onClick={() => refetchBootstrap()}
+              onClick={() => { void refetchRollState() }}
               className="px-4 py-2 bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/50 rounded-lg text-xs font-semibold text-[var(--theme-comic-accent)] hover:bg-[var(--theme-comic-accent)]/30 transition-colors"
             >
               Retry
@@ -713,7 +697,7 @@ export default function RollPage() {
               blockedRecovery={poolReason === 'all_blocked' ? <BlockedPoolRecovery {...blockedPoolRecovery} /> : null}
 
               snoozedThreads={snoozedThreads}
-              snoozedCount={bootstrap?.snoozed_count ?? snoozedThreads.length}
+              snoozedCount={browserSnoozedThreadIds.length}
               snoozedCovers={snoozedCoverQuery.data}
               poolStatus={committedPool.status}
               onRetryPool={retryPoolRefresh}
@@ -834,7 +818,7 @@ export default function RollPage() {
           isActionSheetOpen={state.isActionSheetOpen}
           selectedThread={state.selectedThread}
           candidateCards={scopedIssueCards?.items ?? null}
-          pendingThreadId={bootstrap.pending_thread_id}
+          pendingThreadId={pendingSelection?.threadId ?? null}
           onCloseActionSheet={() => state.setIsActionSheetOpen(false)}
           onAction={actions.handleAction}
           isSetCurrentIssueOpen={state.isSetCurrentIssueOpen}

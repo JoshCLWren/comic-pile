@@ -28,6 +28,10 @@ import type { AuthUser } from './types'
 import { useBugReport } from './hooks/useBugReport'
 import { useScrollRestoration } from './hooks/useScrollRestoration'
 import { useReaderProgressCrossTabSync } from './hooks/useReaderProgressCrossTabSync'
+import {
+  clearRollPendingSelection,
+  setCurrentRollPendingUserId,
+} from './state/rollPendingSelection'
 import ReadingPlanEditRoute from './pages/ReadingPlanEditRoute'
 import { useAuthDegradedState, ServiceUnavailableWrapper } from './hooks/useAuthDegradedState'
 import type { DiagnosticData } from './hooks/useDiagnostics'
@@ -344,6 +348,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [cancelBootstrapRetry, markDefinitivelyUnauthenticated, recoverSession, resetBootstrapRetry])
 
+  // The non-React Roll offer client seeds the browser-owned pending
+  // selection for whoever is signed in (#6493).
+  useEffect(() => {
+    setCurrentRollPendingUserId(authState.user?.id ?? null)
+  }, [authState.user])
+
   useEffect(() => {
     if (authState.status === 'service_unavailable' || authState.status === 'network_error') {
       // The bootstrap/recovery machinery already probes authentication with its
@@ -410,6 +420,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   const logout = () => {
+    clearRollPendingSelection(authState.user?.id ?? null)
     markDefinitivelyUnauthenticated()
     // Posting on the receiving instance excludes this tab from its own logout.
     authChannelRef.current?.postMessage({ type: 'logout' })
