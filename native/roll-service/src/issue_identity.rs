@@ -983,7 +983,7 @@ pub async fn find_v2_cbl_candidates_for_reading_list(
     }
 
     // Reuse compare logic over distinct confirmed input_ids, paginated.
-    let comparison = compute_source_comparison(&pool, &input_ids, limit as i64, offset).await?;
+    let comparison = compute_source_comparison(&pool, &input_ids, page_size, offset).await?;
 
     let candidates_total = comparison.candidates_total;
     let returned = comparison.candidates.len() as i64;
