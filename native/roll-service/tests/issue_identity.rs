@@ -932,6 +932,56 @@ async fn canonical_list_entries(state: &Arc<AppState>, list_id: i32) -> Vec<(i32
     .collect()
 }
 
+/// Canonical Reading List the source link points at (#4022 identity).
+async fn linked_list_id(state: &Arc<AppState>, source_list_id: i32) -> i32 {
+    state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one(
+            "SELECT custom_cbl_list_id FROM custom_cbl_source_links
+             WHERE cbl_source_list_id = $1",
+            &[&source_list_id],
+        )
+        .await
+        .unwrap()
+        .get(0)
+}
+
+/// Legacy continuity plans one reader owns; adoption must never add one.
+async fn owned_plan_count(state: &Arc<AppState>, user_id: i32) -> i64 {
+    state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one(
+            "SELECT COUNT(*)::bigint FROM continuity_plans WHERE user_id = $1",
+            &[&user_id],
+        )
+        .await
+        .unwrap()
+        .get(0)
+}
+
+/// A reader-owned legacy plan the targeted adoption route can address.
+async fn seed_reader_plan(state: &Arc<AppState>, plan_id: i32, user_id: i32, name: &str) {
+    state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .execute(
+            "INSERT INTO continuity_plans
+               (id, user_id, name, ordering_mode, lanes_json, nodes_json, created_at, updated_at)
+             VALUES ($1, $2, $3, 'informational', '[]'::jsonb, '[]'::jsonb, NOW(), NOW())",
+            &[&plan_id, &user_id, &name],
+        )
+        .await
+        .unwrap();
+}
+
 #[tokio::test]
 async fn adoption_commit_does_not_create_crossover_event_label_issue_3517() {
     let (state, token, csrf, _guard) = setup().await;
@@ -2142,19 +2192,11 @@ async fn adoption_commit_creates_fresh_plan_instead_of_reusing_orphan() {
         "the orphaned Plan's retained history must remain untouched"
     );
     // No Plan is created or reused by adoption: the orphan stays the only one.
-    let plan_count: i64 = state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query_one(
-            "SELECT COUNT(*)::bigint FROM continuity_plans WHERE user_id = $1",
-            &[&user_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(plan_count, 1, "adoption must not create or reuse a plan");
+    assert_eq!(
+        owned_plan_count(&state, user_id).await,
+        1,
+        "adoption must not create or reuse a plan"
+    );
     // The adopted content lands on the canonical Reading List.
     let entries = canonical_list_entries(&state, list_id).await;
     assert_eq!(entries.len(), 2, "{entries:?}");
