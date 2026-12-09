@@ -258,8 +258,10 @@ pub async fn import_issue(
         // No unique series mapping to join. Refuse to create a duplicate
         // thread when this user already owns the same issue in a same-titled
         // thread (CBL Add silently duplicated existing series; #6491).
-        if let Some((existing_thread_id, existing_thread_title, existing_issue_id)) = tx
-            .query_opt(
+        let title_conflict = if title.is_empty() {
+            None
+        } else {
+            tx.query_opt(
                 "SELECT t.id, t.title, i.id FROM threads t \
                  JOIN issues i ON i.thread_id = t.id \
                  WHERE t.user_id = $1 AND lower(t.title) = lower($2) AND i.issue_number = $3 \
@@ -275,7 +277,8 @@ pub async fn import_issue(
                     row.get::<_, i32>(2),
                 )
             })
-        {
+        };
+        if let Some((existing_thread_id, existing_thread_title, existing_issue_id)) = title_conflict {
             let message = format!(
                 "Issue number {issue_number} already exists in thread {existing_thread_id}"
             );
