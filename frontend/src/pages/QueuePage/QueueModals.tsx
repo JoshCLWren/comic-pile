@@ -1,5 +1,6 @@
 import type { ChangeEvent, FormEvent, KeyboardEvent } from 'react'
 import { useEffect, useRef, useState } from 'react'
+import { ChevronRightIcon } from '@heroicons/react/24/outline'
 import Modal from '../../components/Modal'
 import PositionSlider from '../../components/PositionSlider'
 import DependencyBuilder from '../../components/DependencyBuilder'
@@ -493,7 +494,11 @@ export function QueueModals({
                 )}
                 {issueParseBreakdown.length > 0 && (
                   <details className="group" data-testid="issue-parse-breakdown">
-                    <summary className="text-xs text-[var(--theme-text-dim)] cursor-pointer hover:text-[var(--theme-text-muted)] flex items-center gap-1 select-none">
+                    <summary className="text-xs text-[var(--theme-text-dim)] cursor-pointer hover:text-[var(--theme-text-muted)] flex items-center gap-1 select-none list-none [&::-webkit-details-marker]:hidden">
+                      <ChevronRightIcon
+                        aria-hidden="true"
+                        className="h-3.5 w-3.5 shrink-0 transition-transform motion-reduce:transition-none group-open:rotate-90"
+                      />
                       Show issue breakdown
                     </summary>
                     <div className="mt-1 ml-4 space-y-0.5 border-l border-[var(--theme-border)] pl-2">
