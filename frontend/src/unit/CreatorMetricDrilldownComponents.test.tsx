@@ -13,7 +13,7 @@ function makeCalculation(overrides?: Partial<CreatorMetricCalculation>): Creator
     formula: '9.0 total rating points ÷ 2 rated issues = 4.50★',
     numerator: '9.0 total rating points',
     denominator: '2 rated issues',
-    percentage: '4.50★',
+    percentage: '4.50/5',
     ...overrides,
   }
 }
@@ -47,7 +47,7 @@ describe('CalculationDisplay', () => {
     expect(screen.getByText('Numerator')).toBeInTheDocument()
     expect(screen.getByText('Denominator')).toBeInTheDocument()
     expect(screen.getByText('Result')).toBeInTheDocument()
-    expect(screen.getByText('4.50★')).toBeInTheDocument()
+    expect(screen.getByText('4.50/5')).toBeInTheDocument()
   })
 
   it('renders each formula line when the formula spans lines', () => {

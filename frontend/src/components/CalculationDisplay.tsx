@@ -47,7 +47,7 @@ export function CalculationDisplay({ calculation }: CalculationDisplayProps) {
               </div>
               <div 
                 className="text-lg font-bold"
-                style={{ color: 'var(--theme-personal-accent)' }}
+                style={{ color: 'var(--theme-primary-action-text)' }}
               >
                 {calculation.percentage}
               </div>
