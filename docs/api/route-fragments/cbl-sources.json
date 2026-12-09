@@ -64,8 +64,7 @@
       "status": "target",
       "owning_issue": 5713,
       "consumers": [
-        "frontend/src/services/api-cbl-sources.ts",
-        "frontend/src/services/api-reading-graph.ts"
+        "frontend/src/services/api-cbl-sources.ts"
       ]
     }
   ]
