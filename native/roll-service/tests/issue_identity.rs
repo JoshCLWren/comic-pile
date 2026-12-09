@@ -597,24 +597,17 @@ async fn adoption_commit_persists_canonical_reading_list_issue_5523() {
     let conn = state.pool.get().await.unwrap();
     // The source link owns the canonical list identity (#4022): the reader and
     // the stable source list, never a display name or a legacy Plan.
-    let linked_list_id: i32 = conn
-        .query_one(
-            "SELECT custom_cbl_list_id FROM custom_cbl_source_links
-             WHERE cbl_source_list_id = 1",
-            &[],
-        )
+    assert_eq!(
+        linked_list_id(&state, 1).await,
+        list_id,
+        "canonical reading list must be created"
+    );
+    let source_links: i64 = conn
+        .query_one("SELECT COUNT(*)::bigint FROM reading_plan_sources", &[])
         .await
         .unwrap()
         .get(0);
-    assert_eq!(linked_list_id, list_id, "canonical reading list must be created");
-    assert!(
-        conn.query_one("SELECT COUNT(*)::bigint FROM reading_plan_sources", &[])
-            .await
-            .unwrap()
-            .get::<_, i64>(0)
-            == 0,
-        "adoption must not write legacy plan source links"
-    );
+    assert_eq!(source_links, 0, "adoption writes no legacy plan source links");
 
     let entries: Vec<(i32, i32)> = conn
         .query(
@@ -1227,15 +1220,7 @@ async fn adoption_commit_large_source_commits_and_replays_receipt_5522() {
         "{reader_body}"
     );
 
-    let linked_list_id: i32 = conn
-        .query_one(
-            "SELECT custom_cbl_list_id FROM custom_cbl_source_links
-             WHERE cbl_source_list_id = 9001",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
+    let linked_list_id = linked_list_id(&state, 9001).await;
     assert_eq!(
         linked_list_id, list_id,
         "the canonical list identity comes from the source link"
