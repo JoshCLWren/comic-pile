@@ -190,3 +190,28 @@ pub async fn issue(conn: &Conn, thread_id: i32, number: &str, position: i32) -> 
     .unwrap()
     .get(0)
 }
+
+/// Confirm one ComicVine series identity on an owned thread.
+pub async fn series_mapping(conn: &Conn, thread_id: i32, volume: &str) {
+    let identity: i32 = conn
+        .query_one(
+            "INSERT INTO external_identities \
+                (provider, entity_type, external_id, metadata_json, created_at, updated_at) \
+             VALUES ('comicvine', 'series', $1, '{}'::json, NOW(), NOW()) \
+             ON CONFLICT ON CONSTRAINT uq_external_identity_provider_entity \
+             DO UPDATE SET updated_at = NOW() RETURNING id",
+            &[&volume],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "INSERT INTO thread_external_series_mappings \
+            (thread_id, external_identity_id, status, evidence_source, confidence, \
+             created_at, updated_at) \
+         VALUES ($1, $2, 'confirmed', 'comicvine_series_import', 1.0, NOW(), NOW())",
+        &[&thread_id, &identity],
+    )
+    .await
+    .unwrap();
+}
