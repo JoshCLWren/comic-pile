@@ -176,7 +176,7 @@ pub(crate) async fn ensure_source_definition_and_adopt_tx(
 
     // Resolve entries from the source list into the definition.
     // Only insert entries that don't already exist (idempotent by definition_id + position).
-    for entry_row in &entries_rows {
+    for entry_row in entries_rows.iter() {
         let position: i32 = entry_row.get::<_, i32>(0);
         let issue_id: Option<i32> = entry_row.get::<_, Option<i32>>(1);
         let is_checkpoint: bool = entry_row.get::<_, bool>(2);
