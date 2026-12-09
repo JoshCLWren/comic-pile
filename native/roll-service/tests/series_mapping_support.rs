@@ -397,7 +397,11 @@ pub async fn confirmed_identity(
         .await
         .unwrap()
         .query_opt(
-            "SELECT e.external_id, e.metadata_json->'image'->>'medium_url'
+            "SELECT e.external_id,
+                    COALESCE(
+                        e.metadata_json->>'primary_image',
+                        e.metadata_json->'raw_provider_payload'->'image'->>'medium_url'
+                    )
              FROM issue_external_identity_mappings m
              JOIN external_identities e ON e.id = m.external_identity_id
              WHERE m.issue_id = $1 AND m.status = 'confirmed'",

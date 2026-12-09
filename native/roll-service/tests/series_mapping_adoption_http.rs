@@ -15,11 +15,10 @@
 mod series_mapping_support;
 
 use axum::http::StatusCode;
-use comicpile_roll_service::test_support;
 use serde_json::{json, Value};
 use series_mapping_support::{
-    assert_no_mapping_writes, clear_roster, confirmed_external_id, confirmed_ids, entry_refs,
-    first_issue_id, install_roster, numbered_entries, post_json, setup_adoption, Ctx,
+    assert_no_mapping_writes, clear_roster, confirmed_external_id, entry_refs, first_issue_id,
+    install_roster, numbered_entries, post_json, setup_adoption, Ctx,
 };
 
 // The DB harness lives in the shared support module; keep the authoritative
