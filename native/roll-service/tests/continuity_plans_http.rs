@@ -70,13 +70,11 @@ async fn plan_save_edit_and_delete_leave_dependencies_unchanged() {
     let (token, csrf, user_id) = register(&state, "cp-6508").await;
     let auth = (token.as_str(), csrf.as_str());
 
-    // Four single-issue threads: a reader prerequisite pair plus the two plan
-    // nodes whose checkpoint the pre-#6508 writer compiled into a canonical
-    // dependency edge.
+    // Two threads for a reader-authored prerequisite plus one whose checkpoint
+    // pair the pre-#6508 writer compiled into a canonical dependency edge.
     let (_, source) = seed_thread(&state, user_id, "T1", 1, &["1"]).await;
     let (_, target) = seed_thread(&state, user_id, "T2", 2, &["1"]).await;
     let (_, hosts) = seed_thread(&state, user_id, "T3", 3, &["1", "2"]).await;
-    let _ = seed_thread(&state, user_id, "T4", 4, &["1"]).await;
     let (source, target, host, checkpoint) = (source["1"], target["1"], hosts["1"], hosts["2"]);
 
     // Without a reader prerequisite every frontier is eligible.
