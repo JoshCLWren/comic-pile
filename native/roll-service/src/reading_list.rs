@@ -7,11 +7,11 @@
 //! Queue use, so a persisted cycle cannot make this page fail globally.
 
 use crate::{
-    auth::AuthenticatedUser, db, issue_identity, option_inputs, reading_blocker_projection,
+    auth::AuthenticatedUser, db, option_inputs, reading_blocker_projection,
     reading_constraints::ValidatedReadingInputs, reading_eligibility, ApiError, AppState,
 };
 use axum::{
-    extract::{Path, Query, State},
+    extract::{Path, State},
     http::StatusCode,
     Json,
 };
