@@ -3023,7 +3023,6 @@ async fn do_cbl_adoption_commit(
         }
     })?;
 
-    let canonical_source_path = format!("custom-cbl:{canonical_list_id}");
     let adopted_issue_ids: Vec<i32> = merge.4.clone();
 
     // A single source can resolve several positions to the same canonical
@@ -3200,7 +3199,17 @@ async fn do_cbl_adoption_commit(
         overlap_decisions: Some(overlap_decisions),
         retired_source_list_ids,
     };
-    store_cbl_adoption_receipt(&tx, user_id, list_id, plan_id, &request_fingerprint, &resp).await?;
+    // The receipt's `plan_id` column is legacy storage; it now records the
+    // canonical Reading List identity that adoption actually committed.
+    store_cbl_adoption_receipt(
+        &tx,
+        user_id,
+        list_id,
+        canonical_list_id,
+        &request_fingerprint,
+        &resp,
+    )
+    .await?;
     tx.commit().await.map_err(|e| {
         if crate::db::is_transport_failure(&e) {
             CommitErr::Db(ApiError::database_unavailable())
