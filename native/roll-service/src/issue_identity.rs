@@ -3907,15 +3907,6 @@ async fn reconcile_entries_impl<E: DbExec>(
             candidate_thread_ids.push(m.3);
         }
     }
-    // The confirmed-series fallback may claim any owned issue whose thread is
-    // confirmed to the entry's ComicVine series, even when its series title
-    // differs from the CBL series name. Load the confirmed-mapping guards for
-    // every owned issue/thread (one bounded query each) so those candidates are
-    // actually verifiable instead of being treated as unconfirmed.
-    for owned in &fallback_index.rows {
-        candidate_issue_ids.push(owned.id);
-        candidate_thread_ids.push(owned.thread_id);
-    }
     sort_dedup(&mut cvids);
     sort_dedup(&mut candidate_issue_ids);
     sort_dedup(&mut candidate_thread_ids);
