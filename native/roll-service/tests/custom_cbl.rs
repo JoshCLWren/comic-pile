@@ -490,17 +490,37 @@ async fn apply_rebuilds_membership_without_compiling_rules() {
     assert_eq!(body["added_issue_ids"], json!([910201, 910203]));
 
     let conn = fixture.state.pool.get().await.unwrap();
+    // reading_plan_issues is no longer maintained (legacy table).
     let members: i64 = conn
         .query_one(
-            "SELECT count(*) FROM reading_plan_issues WHERE plan_id=920001",
+            "SELECT COUNT(*) FROM reading_plan_issues WHERE plan_id=920001",
             &[],
         )
         .await
         .unwrap()
         .get(0);
     assert_eq!(
-        members, 2,
-        "membership overlay must mirror merged plan nodes"
+        members, 0,
+        "reading_plan_issues must be empty (legacy table no longer maintained)"
+    );
+    // Verify canonical list membership instead.
+    let list_members: Vec<i32> = conn
+        .query(
+            "SELECT e.issue_id FROM custom_cbl_entries e
+             JOIN custom_cbl_lists l ON l.id = e.list_id
+             JOIN reading_plan_sources s ON s.custom_cbl_list_id = l.id
+             WHERE s.plan_id = 920001
+             ORDER BY e.position, e.id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|row| row.get(0))
+        .collect();
+    assert_eq!(
+        list_members.len(), 2,
+        "canonical list membership must mirror merged plan nodes: {list_members:?}"
     );
 
     let rules: i64 = conn
@@ -592,21 +612,38 @@ async fn apply_preserves_authoritative_plan_membership() {
     );
 
     let conn = fixture.state.pool.get().await.unwrap();
-    let members: Vec<i32> = conn
-        .query(
-            "SELECT issue_id FROM reading_plan_issues
-             WHERE plan_id=920002 ORDER BY display_position",
+    // reading_plan_issues is no longer maintained (legacy table).
+    let members: i64 = conn
+        .query_one(
+            "SELECT COUNT(*) FROM reading_plan_issues WHERE plan_id=920002",
             &[],
         )
         .await
         .unwrap()
-        .iter()
+        .get(0);
+    assert_eq!(
+        members, 0,
+        "reading_plan_issues must be empty (legacy table no longer maintained)"
+    );
+    // Verify canonical list membership.
+    let list_members: Vec<i32> = conn
+        .query(
+            "SELECT e.issue_id FROM custom_cbl_entries e
+             JOIN custom_cbl_lists l ON l.id = e.list_id
+             JOIN reading_plan_sources s ON s.custom_cbl_list_id = l.id
+             WHERE s.plan_id = 920002
+             ORDER BY e.position, e.id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .into_iter()
         .map(|row| row.get(0))
         .collect();
     assert_eq!(
-        members,
+        list_members,
         vec![910204, 910201, 910203],
-        "membership overlay must be derived from authoritative rows, not stale nodes_json"
+        "canonical list membership must include authoritative member: {list_members:?}"
     );
     drop(conn);
 }
