@@ -758,26 +758,42 @@ async fn apply_does_not_duplicate_cross_lane_source_issues() {
         .unwrap()
         .get(0);
     assert_eq!(rows, 0, "reading_plan_issues must be empty (legacy table no longer maintained)");
-    // Verify canonical list membership for the plan.
-    let list_members: Vec<i32> = conn
-        .query(
-            "SELECT e.issue_id FROM custom_cbl_entries e
-             JOIN custom_cbl_lists l ON l.id = e.list_id
-             JOIN reading_plan_sources s ON s.custom_cbl_list_id = l.id
-             WHERE s.plan_id = 920003
-             ORDER BY e.position, e.id",
+    // Verify plan's nodes_json has the correct issues (cross-lane not duplicated).
+    let nodes_json: Value = conn
+        .query_one(
+            "SELECT nodes_json FROM continuity_plans WHERE id = 920003",
             &[],
         )
         .await
         .unwrap()
-        .into_iter()
-        .map(|row| row.get(0))
+        .get(0);
+    let issue_nodes: Vec<&Value> = nodes_json
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|n| n["node_type"] == "issue")
         .collect();
-    // The plan should have the cross-lane issue (910201) and the new issue (910203)
-    // in the canonical list.
-    assert_eq!(list_members.len(), 2, "canonical list must have 2 entries: {list_members:?}");
-    assert!(list_members.contains(&910201), "cross-lane issue must be in canonical list");
-    assert!(list_members.contains(&910203), "new issue must be in canonical list");
+    assert_eq!(issue_nodes.len(), 2, "plan nodes_json must have 2 issue nodes: {nodes_json}");
+    let ref_ids: std::collections::HashSet<i64> = issue_nodes
+        .iter()
+        .filter_map(|n| n["ref_id"].as_i64())
+        .collect();
+    assert!(ref_ids.contains(&910201), "cross-lane issue must be in plan nodes");
+    assert!(ref_ids.contains(&910203), "new issue must be in plan nodes");
+    // Verify cross-lane issue is in the "other" lane, not duplicated in "custom-cbl" lane.
+    let cross_lane: Vec<&Value> = issue_nodes
+        .iter()
+        .filter(|n| n["ref_id"] == json!(910201))
+        .collect();
+    assert_eq!(cross_lane.len(), 1, "cross-lane issue must not be duplicated: {body}");
+    assert_eq!(cross_lane[0]["lane_id"], json!("other"));
+    // Verify new issue is in the target lane.
+    let target_lane: Vec<&Value> = issue_nodes
+        .iter()
+        .filter(|n| n["ref_id"] == json!(910203))
+        .collect();
+    assert_eq!(target_lane.len(), 1, "new issue must be in target lane: {body}");
+    assert_eq!(target_lane[0]["lane_id"], json!("custom-cbl"));
     drop(conn);
 }
 
