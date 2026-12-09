@@ -306,6 +306,47 @@ pub(crate) async fn delete_participation(
     }
 }
 
+pub(crate) async fn resolve_or_adopt_definition_id(
+    tx: &tokio_postgres::Transaction<'_>,
+    user_id: i32,
+    list_id: i32,
+) -> Result<i32, ApiError> {
+    let adoption = tx
+        .query_opt(
+            "SELECT definition_id FROM global_cbl_definition_adoptions WHERE custom_cbl_list_id = $1 AND user_id = $2",
+            &[&list_id, &user_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    if let Some(adoption) = adoption {
+        return Ok(adoption.get(0));
+    }
+    adopt_existing_list_tx(tx, user_id, list_id).await
+}
+
+pub(crate) async fn resolve_authorized_definition_for_edit(
+    tx: &tokio_postgres::Transaction<'_>,
+    user_id: i32,
+    list_id: i32,
+) -> Result<(i32, String), ApiError> {
+    let definition_id = resolve_or_adopt_definition_id(tx, user_id, list_id).await?;
+    let def_row = tx
+        .query_one(
+            "SELECT authority_user_id, updated_at::text FROM global_cbl_definitions WHERE id = $1 FOR UPDATE",
+            &[&definition_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let authority_user_id: i32 = def_row.get(0);
+    let definition_revision: String = def_row.get(1);
+    if authority_user_id != user_id {
+        return Err(ApiError::Forbidden(
+            "Only the definition authority may edit this definition".to_string(),
+        ));
+    }
+    Ok((definition_id, definition_revision))
+}
+
 pub(crate) use crate::global_cbl::source_definition_link::{
     adopt_existing_list_tx, ensure_source_definition_and_adopt_tx,
 };

@@ -829,21 +829,12 @@ pub async fn update_reading_list(
     }
 
     // Resolve the shared definition backing this participation list.
-    let adoption = tx
-        .query_opt(
-            "SELECT definition_id FROM global_cbl_definition_adoptions \
-             WHERE custom_cbl_list_id = $1 AND user_id = $2",
-            &[&list_id, &user.id()],
-        )
-        .await
-        .map_err(db::query_error)?;
-    let definition_id: i32 = if let Some(adoption) = adoption {
-        adoption.get(0)
-    } else {
-        crate::global_cbl::definition_writes::adopt_existing_list_tx(&tx, user.id(), list_id)
-            .await?
-    };
-
+    let definition_id = crate::global_cbl::definition_writes::resolve_or_adopt_definition_id(
+        &tx,
+        user.id(),
+        list_id,
+    )
+    .await?;
     let def_row = tx
         .query_one(
             "SELECT authority_user_id, updated_at::text FROM global_cbl_definitions WHERE id = $1 FOR UPDATE",
