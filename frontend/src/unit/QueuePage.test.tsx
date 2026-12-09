@@ -545,8 +545,11 @@ describe('Roll-owned pending selection (#6494)', () => {
     // Opening the issue card and saving rates the pending issue, clearing the store.
     await user.click(screen.getByText('Read / Rate / Map issue'))
     await waitFor(() => expect(screen.getByRole('button', { name: /Read now/i })).toBeEnabled())
+    console.log('DEBUG Read now enabled, clicking')
     await user.click(screen.getByRole('button', { name: /Read now/i }))
+    console.log('DEBUG editor open, mark button:', !!screen.queryByRole('button', { name: /mark read & save/i }))
     await user.click(screen.getByRole('button', { name: /mark read & save/i }))
+    console.log('DEBUG patchIssue calls:', mockedIssueCardsApi.patchIssue.mock.calls.length, 'store:', JSON.stringify(readRollPendingSelection(null)))
 
     await waitFor(() => {
       expect(readRollPendingSelection(null)).toBeNull()
