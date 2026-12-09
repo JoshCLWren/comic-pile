@@ -22,10 +22,12 @@ import { notifyReadingPlansChanged } from './crossTabDataSync'
  * of this module are prohibited in production code.
  * 
  * Intentional exceptions:
- * - `useRollBootstrap.ts` reconciliation events: The real-time reconciliation system
- *   requires direct `setQueryData` calls to update the bootstrap cache immediately
- *   when external events occur. This is explicitly documented and justified by the
- *   real-time nature of the reconciliation system.
+ * - `rollMutationReconciliation.ts` recovery events: the roll-mutation
+ *   reconciliation system requires direct `invalidateQueries` calls over the
+ *   scoped Roll resources (die-state, eligible ids, issue cards) so an
+ *   ambiguous write resolves against authoritative state before the next
+ *   render. This is explicitly documented and justified by the recovery
+ *   nature of the reconciliation system.
  */
 
 /** Remove session-owned data and cancel queries before another account can read it.
