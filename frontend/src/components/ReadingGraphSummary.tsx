@@ -59,7 +59,7 @@ export default function ReadingGraphSummary({
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3
           id="reading-graph-heading"
-          className="text-sm font-bold text-[var(--theme-text-primary)]"
+          className="text-sm font-semibold text-[var(--theme-text-primary)]"
         >
           Reading graph
         </h3>
@@ -99,7 +99,7 @@ export default function ReadingGraphSummary({
               className="rounded-lg border border-[var(--theme-border)] px-3 py-2"
             >
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <span className="text-sm font-bold text-[var(--theme-text-primary)]">
+                <span className="text-sm font-semibold text-[var(--theme-text-primary)]">
                   {readingGraphSeriesLabel(node)}
                 </span>
                 <span

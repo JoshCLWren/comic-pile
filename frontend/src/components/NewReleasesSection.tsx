@@ -255,7 +255,7 @@ export function NewReleasesSection({
                     <p className="truncate text-xs text-[var(--theme-text-muted)]">
                       Target thread #{candidate.thread_id} · {candidate.thread_title}
                     </p>
-                    <p className="mt-1 text-[11px] text-[var(--theme-text-dim)]">
+                    <p className="mt-1 text-xs text-[var(--theme-text-dim)]">
                       Confirmed ComicVine mapping · not followed yet
                     </p>
                   </div>
@@ -303,7 +303,7 @@ export function NewReleasesSection({
                   <p className="truncate text-xs text-[var(--theme-text-muted)]">
                     Target thread #{candidate.thread_id} · {candidate.thread_title}
                   </p>
-                  <p className="mt-1 text-[11px] text-[var(--theme-text-dim)]">
+                  <p className="mt-1 text-xs text-[var(--theme-text-dim)]">
                     {needsReview
                       ? 'This volume mapping is not confirmed yet, so it cannot be followed.'
                       : 'No ComicVine volume is mapped to this thread yet, so it cannot be followed.'}

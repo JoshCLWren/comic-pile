@@ -61,7 +61,7 @@ const OverlapChoiceButton = forwardRef<HTMLButtonElement, OverlapChoiceButtonPro
           : 'border-[var(--theme-border)] hover:bg-[var(--theme-bg-hover)]'
       }`}
     >
-        <span className="block text-sm font-black text-[var(--theme-text-primary)]">
+        <span className="block text-sm font-bold text-[var(--theme-text-primary)]">
           {effect.label}
         </span>
         <span className="mt-1 block text-xs text-[var(--theme-text-muted)]">
@@ -213,7 +213,7 @@ export default function ReadingGraphOverlapDialog({
             <div>
               <h3
                 id="reading-graph-overlap-question"
-                className="text-base font-black text-[var(--theme-text-primary)]"
+                className="text-base font-bold text-[var(--theme-text-primary)]"
               >
                 {overlap.question}
               </h3>
@@ -281,7 +281,7 @@ export default function ReadingGraphOverlapDialog({
             type="button"
             onClick={goForward}
             disabled={selected === null || busy}
-            className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50"
+            className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-bold text-[var(--theme-primary-action-text)] disabled:opacity-50"
           >
             {isLastStep ? 'Use these choices' : 'Next series'}
           </button>

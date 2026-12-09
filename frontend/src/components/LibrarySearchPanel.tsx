@@ -196,7 +196,7 @@ export default function LibrarySearchPanel({
                     const selected = param ? isSelected(selection[param], value.value) : false
                     const label = (
                       <>
-                        {value.name} <span className="opacity-70">({value.count})</span>
+                        {value.name} <span>({value.count})</span>
                       </>
                     )
                     return (
