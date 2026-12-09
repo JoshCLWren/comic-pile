@@ -133,13 +133,10 @@ pub(crate) struct DefinitionEdit {
     pub caller_skipped_intents: Option<std::collections::BTreeMap<i32, bool>>,
 }
 
-/// Trusted authored edit (#6288): lock the definition, fence on the expected
-/// revision, apply authored fields, then propagate into every adopter's
-/// participation in deterministic reader order. Personal state (skipped
-/// entries, overlap decisions) is preserved by the participation rebuild;
-/// any cycle a propagation would create aborts the whole edit.
-pub(crate) async fn edit_definition(
-    state: &Arc<AppState>,
+/// Core edit logic that runs inside an existing transaction.
+/// Used by callers that need atomicity with prior writes in the same transaction.
+pub(crate) async fn edit_definition_tx(
+    tx: &Transaction<'_>,
     editor: AuthenticatedUser,
     definition_id: i32,
     edit: DefinitionEdit,
@@ -161,18 +158,10 @@ pub(crate) async fn edit_definition(
         validate_entry_writes(some_entries)?;
     }
 
-    let mut connection = db::checkout(state).await?;
-    let tx = connection
-        .build_transaction()
-        .isolation_level(tokio_postgres::IsolationLevel::ReadCommitted)
-        .start()
-        .await
-        .map_err(db::query_error)?;
-
     // Lock order (deadlock-free across adopt/edit/remove): definition row,
     // then per-reader advisory locks in ascending user order, then that
     // reader's participation rows.
-    let (snapshot, current_revision) = load_snapshot(&tx, definition_id, true)
+    let (snapshot, current_revision) = load_snapshot(tx, definition_id, true)
         .await?
         .ok_or_else(not_found)?;
     if snapshot.authority_user_id != editor.id() {
@@ -192,7 +181,7 @@ pub(crate) async fn edit_definition(
         ));
     }
     if let Some(some_entries) = entries.as_deref() {
-        validate_entry_references(&tx, editor.id(), some_entries).await?;
+        validate_entry_references(tx, editor.id(), some_entries).await?;
     }
 
     let final_name = new_name.unwrap_or_else(|| snapshot.name.clone());
@@ -219,9 +208,9 @@ pub(crate) async fn edit_definition(
     .map_err(db::query_error)?;
 
     if let Some(some_entries) = entries.as_deref() {
-        replace_definition_entries(&tx, definition_id, some_entries).await?;
+        replace_definition_entries(tx, definition_id, some_entries).await?;
     }
-    let (updated_snapshot, _) = load_snapshot(&tx, definition_id, false)
+    let (updated_snapshot, _) = load_snapshot(tx, definition_id, false)
         .await?
         .ok_or_else(not_found)?;
 
@@ -241,7 +230,7 @@ pub(crate) async fn edit_definition(
         let adoption_id: i32 = adopter.get(0);
         let adopter_user_id: i32 = adopter.get(1);
         let list_id: i32 = adopter.get(2);
-        participation::lock_reader(&tx, adopter_user_id).await?;
+        participation::lock_reader(tx, adopter_user_id).await?;
         let still_adopted = tx
             .query_opt(
                 "SELECT id FROM global_cbl_definition_adoptions \
@@ -263,7 +252,7 @@ pub(crate) async fn edit_definition(
         if list_row.is_none() {
             continue;
         }
-        participation::rebuild_participation(&tx, adopter_user_id, list_id, &updated_snapshot)
+        participation::rebuild_participation(tx, adopter_user_id, list_id, &updated_snapshot)
             .await?;
 
         // Apply the caller's personal skipped flags after rebuild, if this is
@@ -285,13 +274,36 @@ pub(crate) async fn edit_definition(
             }
         }
 
-        crate::reading_list::graph_preflight(&tx, AuthenticatedUser::from_id(adopter_user_id))
+        crate::reading_list::graph_preflight(tx, AuthenticatedUser::from_id(adopter_user_id))
             .await?;
         propagated += 1;
     }
 
-    tx.commit().await.map_err(db::query_error)?;
     Ok(EditOutcome {
         propagated_adoption_count: propagated,
     })
+}
+
+/// Trusted authored edit (#6288): lock the definition, fence on the expected
+/// revision, apply authored fields, then propagate into every adopter's
+/// participation in deterministic reader order. Personal state (skipped
+/// entries, overlap decisions) is preserved by the participation rebuild;
+/// any cycle a propagation would create aborts the whole edit.
+pub(crate) async fn edit_definition(
+    state: &Arc<AppState>,
+    editor: AuthenticatedUser,
+    definition_id: i32,
+    edit: DefinitionEdit,
+) -> Result<EditOutcome, ApiError> {
+    let mut connection = db::checkout(state).await?;
+    let tx = connection
+        .build_transaction()
+        .isolation_level(tokio_postgres::IsolationLevel::ReadCommitted)
+        .start()
+        .await
+        .map_err(db::query_error)?;
+
+    let outcome = edit_definition_tx(&tx, editor, definition_id, edit).await?;
+    tx.commit().await.map_err(db::query_error)?;
+    Ok(outcome)
 }
