@@ -30,7 +30,12 @@ const MIRROR_SOURCE_PATH: &str =
     "/mnt/bigdata/CBL-ReadingLists/DC/Mister Miracle (1989)/Mister Miracle.cbl";
 const ISSUE_ID: &str = "4000-123";
 
-async fn setup() -> (Arc<AppState>, String, String, tokio::sync::MutexGuard<'static, ()>) {
+async fn setup() -> (
+    Arc<AppState>,
+    String,
+    String,
+    tokio::sync::MutexGuard<'static, ()>,
+) {
     let url = test_support::database_url().await;
     let state = Arc::new(test_support::test_app_state(
         Config::from_lookup(|key| match key {
@@ -87,7 +92,9 @@ async fn register(state: &Arc<AppState>, label: &str) -> (String, String) {
 async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Value) {
     let response = router(state.clone()).oneshot(request).await.unwrap();
     let status = response.status();
-    let bytes = to_bytes(response.into_body(), 4 * 1024 * 1024).await.unwrap();
+    let bytes = to_bytes(response.into_body(), 4 * 1024 * 1024)
+        .await
+        .unwrap();
     (
         status,
         serde_json::from_slice(&bytes).unwrap_or(Value::Null),
@@ -257,12 +264,7 @@ async fn adoption_preview_v2_is_repeatable_read_only_and_carries_the_fingerprint
     let (state, token, _csrf, _guard) = setup().await;
     let before = row_counts(&state).await;
 
-    let (status, first) = get(
-        &state,
-        &token,
-        "/api/v2/cblSources/1/adoptionPreview",
-    )
-    .await;
+    let (status, first) = get(&state, &token, "/api/v2/cblSources/1/adoptionPreview").await;
     assert_eq!(status, StatusCode::OK, "{first}");
     assert_eq!(first["source"]["source_list_id"], 1, "{first}");
     assert_eq!(
@@ -278,12 +280,7 @@ async fn adoption_preview_v2_is_repeatable_read_only_and_carries_the_fingerprint
         "{first}"
     );
 
-    let (status, second) = get(
-        &state,
-        &token,
-        "/api/v2/cblSources/1/adoptionPreview",
-    )
-    .await;
+    let (status, second) = get(&state, &token, "/api/v2/cblSources/1/adoptionPreview").await;
     assert_eq!(status, StatusCode::OK, "{second}");
     assert_eq!(first, second, "preview must be repeatable");
 
@@ -341,21 +338,11 @@ async fn adoption_preview_v2_cross_user_probes_are_404_and_stay_owner_scoped() {
     // The shared catalog is visible to the other reader, but their preview
     // never resolves the owner's issues.
     let before = row_counts(&state).await;
-    let (status, mine) = get(
-        &state,
-        &token,
-        "/api/v2/cblSources/40/adoptionPreview",
-    )
-    .await;
+    let (status, mine) = get(&state, &token, "/api/v2/cblSources/40/adoptionPreview").await;
     assert_eq!(status, StatusCode::OK, "{mine}");
     assert_eq!(mine["entries"][0]["resolved_issue_id"], 9411, "{mine}");
 
-    let (status, theirs) = get(
-        &state,
-        &other,
-        "/api/v2/cblSources/40/adoptionPreview",
-    )
-    .await;
+    let (status, theirs) = get(&state, &other, "/api/v2/cblSources/40/adoptionPreview").await;
     assert_eq!(status, StatusCode::OK, "{theirs}");
     for entry in theirs["entries"].as_array().unwrap() {
         assert!(
@@ -370,15 +357,16 @@ async fn adoption_preview_v2_cross_user_probes_are_404_and_stay_owner_scoped() {
 #[tokio::test]
 async fn adoption_preview_v2_fingerprint_conflicts_with_a_stale_source_revision() {
     let (state, token, csrf, _guard) = setup().await;
-    let (status, preview) = get(
-        &state,
-        &token,
-        "/api/v2/cblSources/1/adoptionPreview",
-    )
-    .await;
+    let (status, preview) = get(&state, &token, "/api/v2/cblSources/1/adoptionPreview").await;
     assert_eq!(status, StatusCode::OK, "{preview}");
-    let stale_hash = preview["source"]["content_hash"].as_str().unwrap().to_owned();
-    let stale_rev = preview["source"]["revision_sha"].as_str().unwrap().to_owned();
+    let stale_hash = preview["source"]["content_hash"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let stale_rev = preview["source"]["revision_sha"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     // The shared source advances after the preview was taken.
     let conn = state.pool.get().await.unwrap();
@@ -409,12 +397,7 @@ async fn adoption_preview_v2_fingerprint_conflicts_with_a_stale_source_revision(
     assert_eq!(body["detail"]["code"], "stale_preview", "{body}");
 
     // The read-only preview surfaces the advanced revision immediately.
-    let (status, refreshed) = get(
-        &state,
-        &token,
-        "/api/v2/cblSources/1/adoptionPreview",
-    )
-    .await;
+    let (status, refreshed) = get(&state, &token, "/api/v2/cblSources/1/adoptionPreview").await;
     assert_eq!(status, StatusCode::OK, "{refreshed}");
     assert_eq!(refreshed["source"]["content_hash"], "h-mm-2", "{refreshed}");
     assert_eq!(refreshed["source"]["revision_sha"], "rev-2", "{refreshed}");
