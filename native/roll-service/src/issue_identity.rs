@@ -1289,12 +1289,23 @@ fn cbl_series_group_id(entry: &serde_json::Map<String, JsonValue>) -> String {
             return format!("provider-series:{}:{}", provider, id_str);
         }
     }
-    let name = normalize_series_title_for_match(
-        entry
-            .get("series_name")
-            .and_then(|v| v.as_str())
-            .unwrap_or(""),
-    );
+    let raw_name = entry
+        .get("series_name")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    // Extract trailing year from the raw name before normalization, so that
+    // "Nova (2007)" and "Nova (2013)" produce distinct group IDs even when
+    // volume_year/publication_year are not explicitly set.
+    let (name_for_hash, extracted_year) = match strip_trailing_volume_year(raw_name) {
+        Some(stripped) => (
+            normalize_series_title_for_match(stripped),
+            raw_name[stripped.len()..]
+                .trim()
+                .trim_start_matches('(')
+                .trim_end_matches(')'),
+        ),
+        None => (normalize_series_title_for_match(raw_name), String::new()),
+    };
     let year = entry
         .get("volume_year")
         .and_then(|v| if v.is_null() { None } else { Some(v.clone()) })
@@ -1308,16 +1319,22 @@ fn cbl_series_group_id(entry: &serde_json::Map<String, JsonValue>) -> String {
     let year_str = match year {
         Some(JsonValue::Number(n)) => n.to_string(),
         Some(JsonValue::String(s)) => s,
-        _ => "unknown".to_string(),
+        _ => {
+            if !extracted_year.is_empty() && extracted_year.chars().all(|c| c.is_ascii_digit()) {
+                extracted_year
+            } else {
+                "unknown".to_string()
+            }
+        }
     };
     use std::collections::hash_map::DefaultHasher;
     use std::hash::Hash;
     let mut hasher = DefaultHasher::new();
-    format!("{}|{}", name, year_str).hash(&mut hasher);
+    format!("{}|{}", name_for_hash, year_str).hash(&mut hasher);
     // Python uses hashlib.sha256(...).hexdigest()[:16]; for wire compatibility of grouping keys we should match.
     // Compute sha256-like via a simple approach is hard without dep; but grouping key must match Python's cbl_series_group_id.
     // We'll compute using sha2 via ring? not available. Instead, implement with a minimal sha256.
-    let digest = sha256_hex(format!("{}|{}", name, year_str).as_bytes());
+    let digest = sha256_hex(format!("{}|{}", name_for_hash, year_str).as_bytes());
     format!("source-series:{}", &digest[..16])
 }
 
@@ -3568,6 +3585,104 @@ fn no_owned_issue_resolution() -> (
     )
 }
 
+/// Pure (no SQL) confirmed-series fallback: when the entry carries a ComicVine
+/// series id and the exact issue identity is unknown or unconfirmed, look for
+/// owned issues with the entry's issue number inside threads whose confirmed
+/// series mapping matches that series id. Resolve only a unique match, keep the
+/// existing confirmed-issue guard so a thread holding a different confirmed
+/// ComicVine issue at the same number is not claimed, and report multiple
+/// matches as ambiguous.
+fn confirmed_series_fallback_batched(
+    series_external_id: &str,
+    issue_number: &str,
+    fallback_index: &OwnedIssueFallbackIndex,
+    identity_index: &AdoptionIdentityIndex,
+) -> (
+    Option<i32>,
+    Option<i32>,
+    String,
+    bool,
+    Option<String>,
+    Option<String>,
+) {
+    let want_issue = normalize_title_number(issue_number);
+    if want_issue.is_empty() {
+        return no_owned_issue_resolution();
+    }
+
+    // Find all thread_ids confirmed to this ComicVine series.
+    let matching_thread_ids: Vec<i32> = identity_index
+        .confirmed_series_by_thread
+        .iter()
+        .filter_map(|(tid, series_ids)| {
+            if series_ids.contains(series_external_id) {
+                Some(*tid)
+            } else {
+                None
+            }
+        })
+        .collect();
+
+    if matching_thread_ids.is_empty() {
+        return no_owned_issue_resolution();
+    }
+
+    // Collect owned issues in those threads with the matching issue number.
+    let mut matches: Vec<(i32, Option<String>, Option<String>, i32)> = fallback_index
+        .rows
+        .iter()
+        .filter(|row| {
+            matching_thread_ids.contains(&row.thread_id) && row.issue_norm == want_issue
+        })
+        .map(|row| {
+            (
+                row.id,
+                row.status.clone(),
+                row.read_at.clone(),
+                row.thread_id,
+            )
+        })
+        .collect();
+
+    // An issue already confirmed against a DIFFERENT ComicVine issue must not be
+    // claimed by this series fallback. The confirmed-issue guard in
+    // `title_number_fallback_batched` only filters issues with ANY confirmed
+    // ComicVine identity; here we must be stricter: exclude issues confirmed to
+    // a different issue id at the same number.
+    matches.retain(|m| {
+        identity_index
+            .confirmed_cvids_by_issue
+            .get(&m.0)
+            .map(|ids| ids.is_empty())
+            .unwrap_or(true)
+    });
+
+    if matches.is_empty() {
+        return no_owned_issue_resolution();
+    }
+
+    if matches.len() == 1 {
+        let m = &matches[0];
+        return (
+            Some(m.0),
+            Some(m.0),
+            "resolved_via_confirmed_series_fallback".to_string(),
+            false,
+            m.1.clone(),
+            m.2.clone(),
+        );
+    }
+
+    (
+        None,
+        None,
+        "ambiguous_confirmed_series_multiple_matches".to_string(),
+        false,
+        None,
+        None,
+    )
+}
+
 /// Pure (no SQL) title/number fallback using the preloaded guard indexes.
 fn title_number_fallback_batched(
     series_name: &str,
@@ -3704,6 +3819,22 @@ fn resolve_canonical_for_entry_batched(
         .get(&eid)
         .filter(|issues| !issues.is_empty())
     else {
+        // Try confirmed-series fallback first when the entry carries a ComicVine
+        // series id. This resolves entries whose series title differs from the
+        // owned thread title but share the same confirmed series identity.
+        if let Some(series_id) = series_external_id.map(str::trim).filter(|s| !s.is_empty()) {
+            let result = confirmed_series_fallback_batched(
+                series_id,
+                issue_number,
+                fallback_index,
+                identity_index,
+            );
+            // If uniquely resolved or ambiguous, return it; otherwise fall through
+            // to the title/number fallback.
+            if result.0.is_some() || result.2 == "ambiguous_confirmed_series_multiple_matches" {
+                return result;
+            }
+        }
         return title_number_fallback_batched(
             series_name,
             issue_number,
