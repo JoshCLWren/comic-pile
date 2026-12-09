@@ -30,7 +30,7 @@ import { issueCardsApi } from '../services/issueCardsApi'
 import type { ThreadListItem } from '../types'
 import { SNOOZE_REQUIRES_PENDING_SERIES_REASON } from '../components/snoozeAvailability'
 import { useBugReportRestore } from '../contexts/useBugReportRestore'
-import { writeRollPendingSelection, readRollPendingSelection, rollPendingSelectionStorageKey } from '../state/rollPendingSelection'
+import { writeRollPendingSelection, readRollPendingSelection } from '../state/rollPendingSelection'
 
 vi.mock('../hooks/useCompletedThreads', () => ({
   useCompletedThreads: vi.fn(() => ({
