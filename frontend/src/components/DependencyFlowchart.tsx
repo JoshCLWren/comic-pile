@@ -301,18 +301,7 @@ export default function DependencyFlowchart({
       ref={containerRef} 
       data-testid="flowchart-container"
     >
-      <style>{`
-        @keyframes pulse-edge {
-          0%, 100% { stroke-opacity: 0.7; }
-          50% { stroke-opacity: 0.3; }
-        }
-        @media (prefers-reduced-motion: reduce) {
-          .flowchart-edge-blocking {
-            animation: none !important;
-            stroke-opacity: 0.7;
-          }
-        }
-      `}</style>
+      <style>{`@keyframes pulse-edge{0%,100%{stroke-opacity:.7}50%{stroke-opacity:.3}}@media (prefers-reduced-motion:reduce){.flowchart-edge-blocking{animation:none!important;stroke-opacity:.7}}`}</style>
       
       {isLargeGraph && (
         <div className="p-4 border border-[color-mix(in_srgb,var(--theme-warning)_30%,transparent)] rounded-lg bg-[color-mix(in_srgb,var(--theme-warning)_8%,transparent)] text-center" data-testid="flowchart-warning">
@@ -476,17 +465,11 @@ export default function DependencyFlowchart({
 
       {/* Pagination */}
       {totalPages > 1 && (
-        <div
-          className="absolute bottom-3 left-3 flex items-center gap-1"
-        >
+        <div className="absolute bottom-3 left-3 flex items-center gap-1">
           <button type="button" onClick={() => setPage((p) => Math.max(0, p - 1))} disabled={page === 0} className="w-8 h-8 flex items-center justify-center rounded-lg bg-[var(--theme-bg-page)] border border-[var(--theme-border)] text-[var(--theme-text-primary)] cursor-pointer transition-all duration-150 disabled:opacity-40" aria-label="Previous page">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
           </button>
-          <span
-            className="text-[var(--theme-text-muted)] text-xs font-bold"
-          >
-            {page + 1}/{totalPages}
-          </span>
+          <span className="text-[var(--theme-text-muted)] text-xs font-bold">{page + 1}/{totalPages}</span>
           <button type="button" onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))} disabled={page === totalPages - 1} className="w-8 h-8 flex items-center justify-center rounded-lg bg-[var(--theme-bg-page)] border border-[var(--theme-border)] text-[var(--theme-text-primary)] cursor-pointer transition-all duration-150 disabled:opacity-40" aria-label="Next page">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" /></svg>
           </button>
