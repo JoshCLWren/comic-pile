@@ -93,8 +93,11 @@ function syncPendingFromBootstrap(): void {
   const at = fixture?.active_thread
   if (pendingId) {
     const current = readRollPendingSelection(null)
-    const desiredIssueId = at?.issue_id ?? null
-    const desiredTitle = at?.title ?? null
+    // Session metadata only describes the pending offer when it names the
+    // same thread; otherwise the pool face owns the pending identity.
+    const atMatches = at?.id === pendingId ? at : null
+    const desiredIssueId = atMatches?.issue_id ?? null
+    const desiredTitle = atMatches?.title ?? null
     if (current?.threadId !== pendingId || current?.issueId !== desiredIssueId || (desiredTitle != null && current?.title !== desiredTitle)) {
       seedRollPendingSelectionFromOffer(null, {
         thread_id: pendingId,
@@ -104,10 +107,10 @@ function syncPendingFromBootstrap(): void {
         next_issue_id: at?.next_issue_id ?? null,
         next_issue_number: at?.next_issue_number ?? null,
         result: fixture?.last_rolled_result ?? at?.last_rolled_result ?? null,
-        issues_remaining: at?.issues_remaining ?? null,
-        queue_position: at?.queue_position ?? null,
-        total_issues: at?.total_issues ?? null,
-        reading_progress: at?.reading_progress ?? null,
+        issues_remaining: atMatches?.issues_remaining ?? null,
+        queue_position: atMatches?.queue_position ?? null,
+        total_issues: atMatches?.total_issues ?? null,
+        reading_progress: atMatches?.reading_progress ?? null,
       })
     }
   } else if (readRollPendingSelection(null)) {
@@ -265,6 +268,23 @@ function enterPendingRollRating() {
     issue_number: '2', next_issue_id: 12, next_issue_number: '3',
     result: 3,
   }
+  // The browser-owned selection is seeded by the successful offer; mirror
+  // that here so the dice tap re-opens the pending rating (#6493). Fields
+  // come from the active-thread fixture this test configured.
+  const at: any = bootstrapData.active_thread ?? {}
+  seedRollPendingSelectionFromOffer(null, {
+    thread_id: 1,
+    title: at.title ?? 'Saga',
+    issue_id: at.issue_id ?? 11,
+    issue_number: at.issue_number ?? '2',
+    next_issue_id: at.next_issue_id ?? 12,
+    next_issue_number: at.next_issue_number ?? '3',
+    result: at.result ?? bootstrapData.last_rolled_result ?? 3,
+    issues_remaining: at.issues_remaining ?? 2,
+    queue_position: at.queue_position ?? 1,
+    total_issues: at.total_issues ?? 10,
+    reading_progress: at.reading_progress ?? null,
+  })
   fireEvent.click(screen.getByRole('button', { name: 'Roll the dice' }))
 }
 
@@ -686,7 +706,9 @@ describe('RollPage parent handlers', () => {
     cleanup()
     vi.useFakeTimers()
     spies.roll.mockRejectedValue(Object.assign(new Error('pending'), { response: { status: 409, data: { detail: 'pending already exists' } } }))
-    spies.refetch.mockResolvedValue({ pending_thread_id: 1, last_rolled_result: 4, active_thread: { id: 1, title: 'Recovered', issues_remaining: 1, queue_position: 1, total_issues: 4 } })
+    bootstrapData.pending_thread_id = 1
+    bootstrapData.last_rolled_result = 4
+    bootstrapData.active_thread = { id: 1, title: 'Recovered', issues_remaining: 1, queue_position: 1, total_issues: 4 }
     render(<RollPage />)
     fireEvent.click(screen.getByRole('button', { name: 'Roll the dice' }))
     await act(async () => { await vi.advanceTimersByTimeAsync(1300) })
@@ -792,6 +814,7 @@ describe('RollPage parent handlers', () => {
     // The second render starts with an idle Roll die, as a fresh server state.
     bootstrapData.pending_thread_id = null
     bootstrapData.active_thread = null
+    clearAllRollPendingSelections()
     render(<RollPage />)
     await user.click(screen.getAllByRole('button', { name: 'd20' })[0]!)
     enterPendingRollRating()
@@ -1290,7 +1313,7 @@ describe('RollPage parent handlers', () => {
     expect(relatedApi.connectedThreads).not.toHaveBeenCalled()
   })
 
-  it('retries a non-401 bootstrap error and reopens the roll view', async () => {
+  it('retries a non-401 scoped error and reopens the roll view', async () => {
     bootstrapHook.value = {
       data: undefined,
       isPending: false,
@@ -1298,10 +1321,19 @@ describe('RollPage parent handlers', () => {
       error: Object.assign(new Error('boom'), { response: { status: 500, data: { detail: 'server down' } } }),
       refetch: spies.refetch,
     }
-    render(<RollPage />)
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
+    const { unmount } = render(<RollPage />)
     expect(screen.getByText('Session Error')).toBeInTheDocument()
     await userEvent.setup().click(screen.getByRole('button', { name: /retry/i }))
-    expect(spies.refetch).toHaveBeenCalled()
+    // Retry re-reads the scoped Roll resources, never an aggregate (#6497).
+    expect(invalidateSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ queryKey: queryKeys.roll.dieState(), exact: true }),
+    )
+    invalidateSpy.mockRestore()
+    unmount()
+    bootstrapHook.value = null
+    render(<RollPage />)
+    expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
   })
 
   it('does not query blocking info for the retired Roll exclusion sections', async () => {
@@ -1329,18 +1361,18 @@ describe('RollPage parent handlers', () => {
 
   it('recovers a roll conflict from roll-pool metadata when active thread does not match', async () => {
     bootstrapHook.value = null
+    bootstrapData.pending_thread_id = 3
+    bootstrapData.last_rolled_result = 5
+    bootstrapData.active_thread = { id: 9, title: 'Other', issues_remaining: 1, queue_position: 1, total_issues: 4 }
+    bootstrapData.roll_pool = [{ id: 3, title: 'Pool Thread' }]
     render(<RollPage />)
-    spies.refetch.mockResolvedValueOnce({
-      pending_thread_id: 3,
-      last_rolled_result: 5,
-      active_thread: { id: 9, title: 'Other', issues_remaining: 1, queue_position: 1, total_issues: 4 },
-      roll_pool: [{ id: 3, title: 'Pool Thread' }],
-    })
     spies.roll.mockRejectedValueOnce(Object.assign(new Error('pending'), { response: { status: 409, data: { detail: 'pending' } } }))
     vi.useFakeTimers()
     fireEvent.click(screen.getByRole('button', { name: 'Roll the dice' }))
     await act(async () => { await vi.advanceTimersByTimeAsync(1300) })
     await act(async () => { await Promise.resolve(); await Promise.resolve() })
+    // The browser-owned selection for thread 3 opens its rating view from
+    // pool metadata even though session metadata names another thread.
     expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument()
     vi.useRealTimers()
   })
