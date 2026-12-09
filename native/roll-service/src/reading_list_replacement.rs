@@ -995,6 +995,9 @@ pub async fn commit_replacement(
         ..response
     };
     // Link the participation list to the shared definition layer (idempotent).
+    // Skip updated_at because the replacement commit already captured the version
+    // token (after_state_json.updated_at) before this call; advancing it here
+    // would make GET /replacement-snapshots/latest return 404.
     let list_name: String = list_row.get(0);
     let rev = request.revision_sha.clone();
     let hash = request.content_hash.clone();
@@ -1007,6 +1010,7 @@ pub async fn commit_replacement(
         &request.issue_ids,
         &rev,
         &hash,
+        true, // skip_updated_at
     )
     .await?;
 
