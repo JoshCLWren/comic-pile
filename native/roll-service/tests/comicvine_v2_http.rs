@@ -4760,3 +4760,117 @@ async fn reopening_a_volume_keeps_cross_volume_issue_mappings_as_already_mapped(
         .get(0);
     assert_eq!(threads, 1, "reopening a volume never creates a second thread");
 }
+
+/// #6345: an explicit cross-volume confirmation on a distinct issue succeeds,
+/// while a competing confirmed identity on the same issue is still refused.
+/// A provider lookup failure never invalidates the local thread or order.
+#[tokio::test]
+async fn cross_volume_confirm_on_a_distinct_issue_keeps_sibling_identities() {
+    let (state, token, csrf, user_id, _guard) = setup_user("cvv2-mixed-confirm").await;
+    set_key(false);
+    let conn = state.pool.get().await.unwrap();
+    let t = thread(&conn, user_id, "X-Men").await;
+    let regular = issue(&conn, t, "1", 1).await;
+    let annual = issue(&conn, t, "Annual 1", 2).await;
+    let snapshot = conn
+        .query_one(
+            "SELECT json_build_object( \
+                'title', title, 'position', queue_position, 'status', status, \
+                'total', total_issues, 'remaining', issues_remaining, \
+                'issues', (SELECT array_agg(id || ':' || issue_number || ':' || \
+                                           position || ':' || status || ':' || \
+                                           COALESCE(read_at::text, '') ORDER BY position, id) \
+                           FROM issues WHERE thread_id = $1)) \
+             FROM threads WHERE id = $1",
+            &[&t],
+        )
+        .await
+        .unwrap()
+        .get::<_, Value>(0);
+
+    let confirm = |issue_id: i32, provider_id: i32| {
+        let path = format!("/api/v2/comicvine/issues/{issue_id}/identity:confirm");
+        send(
+            &state,
+            call("POST", &path, &token, &csrf, Some(json!({"comicvine_issue_id": provider_id}))),
+        )
+    };
+    let (status, body) = confirm(regular, 11_111).await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["comicvine_issue_id"], "11111");
+    // A differently numbered issue on another volume is not a conflict: the
+    // thread-level association must never restrict its member issues.
+    let (status, body) = confirm(annual, 22_222).await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["comicvine_issue_id"], "22222");
+    assert_eq!(
+        body["confirmed_mappings"].as_array().unwrap().len(),
+        1,
+        "the annual issue has its own confirmed identity"
+    );
+
+    // A competing confirmed identity on the SAME issue is still refused.
+    let (status, body) = confirm(annual, 33_333).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        body["detail"], "issue already has a confirmed comicvine identity"
+    );
+    let regular_id: String = conn
+        .query_one(
+            "SELECT e.external_id FROM issue_external_identity_mappings m \
+             JOIN external_identities e ON e.id = m.external_identity_id \
+             WHERE m.issue_id = $1 AND m.status = 'confirmed'",
+            &[&regular],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(regular_id, "11111", "the sibling identity is untouched");
+
+    // A provider lookup failure leaves both mappings and the local order alone.
+    set_key(true);
+    provider_throttled(&state, "120");
+    let (status, body) = send(
+        &state,
+        call(
+            "POST",
+            &format!("/api/v2/comicvine/issues/{annual}/metadata:refresh"),
+            &token,
+            &csrf,
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["outcome"], "rate_limited");
+    assert_eq!(body["refreshed"], false);
+    let ids: Vec<String> = conn
+        .query(
+            "SELECT e.external_id FROM issue_external_identity_mappings m \
+             JOIN external_identities e ON e.id = m.external_identity_id \
+             WHERE m.issue_id = ANY($1) AND m.status = 'confirmed' ORDER BY e.external_id",
+            &[&vec![regular, annual]],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| row.get(0))
+        .collect();
+    assert_eq!(ids, vec!["11111".to_owned(), "22222".to_owned()]);
+    let after = conn
+        .query_one(
+            "SELECT json_build_object( \
+                'title', title, 'position', queue_position, 'status', status, \
+                'total', total_issues, 'remaining', issues_remaining, \
+                'issues', (SELECT array_agg(id || ':' || issue_number || ':' || \
+                                           position || ':' || status || ':' || \
+                                           COALESCE(read_at::text, '') ORDER BY position, id) \
+                           FROM issues WHERE thread_id = $1)) \
+             FROM threads WHERE id = $1",
+            &[&t],
+        )
+        .await
+        .unwrap()
+        .get::<_, Value>(0);
+    assert_eq!(snapshot, after, "no provider-driven reorganisation or queue change");
+}
