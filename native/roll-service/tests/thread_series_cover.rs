@@ -757,3 +757,71 @@ async fn series_cover_is_present_on_later_cursor_pages() {
         Some("https://cv.example/far.jpg".to_owned())
     );
 }
+
+/// #6345: covers are per-issue provider provenance. A mixed-volume thread
+/// shows its own next-unread cover, and remapping one issue never borrows or
+/// loses another issue's art.
+#[tokio::test]
+async fn series_cover_survives_a_mixed_volume_remap() {
+    let ctx = setup("sc-mixed-volumes").await;
+    let thread_id = seed_thread(&ctx, ctx.user_id, "Mixed Volumes", "active", 1).await;
+    let first = seed_issue(&ctx, thread_id, "1", 1, "read").await;
+    let second = seed_issue(&ctx, thread_id, "Annual 1", 2, "unread").await;
+    set_frontier(&ctx, thread_id, Some(second)).await;
+    seed_confirmed_cover(&ctx, first, "volume-a-1", Some("https://cv.example/a1.jpg")).await;
+    seed_confirmed_cover(
+        &ctx,
+        second,
+        "volume-b-annual-1",
+        Some("https://cv.example/b-annual.jpg"),
+    )
+    .await;
+
+    let (status, body) = call(&ctx, "GET", "/api/v2/threads").await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(
+        thread_cover(&body, "Mixed Volumes"),
+        Some("https://cv.example/b-annual.jpg".to_owned()),
+        "the next unread issue supplies its own provider cover"
+    );
+
+    // Remap the first issue to a third volume. Its old cover is rejected and
+    // the sibling's cover remains intact.
+    let conn = ctx.state.pool.get().await.unwrap();
+    conn.execute(
+        "UPDATE issue_external_identity_mappings SET status = 'rejected', \
+            rejection_reason = 'wrong volume' WHERE issue_id = $1",
+        &[&first],
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "INSERT INTO external_identities \
+            (provider, entity_type, external_id, metadata_json, created_at, updated_at) \
+         VALUES ('comicvine', 'issue', 'volume-c-1', \
+                 '{\"image\":{\"original_url\":\"https://cv.example/c1.jpg\"}}'::json, \
+                 NOW(), NOW())",
+        &[],
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "INSERT INTO issue_external_identity_mappings \
+            (issue_id, external_identity_id, status, created_at, updated_at, evidence_json) \
+         SELECT $1, id, 'confirmed', NOW(), NOW(), '{}'::json \
+         FROM external_identities \
+         WHERE provider = 'comicvine' AND entity_type = 'issue' AND external_id = 'volume-c-1'",
+        &[&first],
+    )
+    .await
+    .unwrap();
+    drop(conn);
+
+    let (status, body) = call(&ctx, "GET", "/api/v2/threads").await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(
+        thread_cover(&body, "Mixed Volumes"),
+        Some("https://cv.example/b-annual.jpg".to_owned()),
+        "a remap of one issue leaves the other issue's cover intact"
+    );
+}

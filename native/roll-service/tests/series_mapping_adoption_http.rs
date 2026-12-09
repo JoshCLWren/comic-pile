@@ -262,12 +262,20 @@ async fn five_issues_keep_four_volume_provenances_in_one_thread() {
     let numbers = ["1", "2", "1/2", "Annual 1", "One-Shot 1"];
     let ctx = setup_mapping("mixed-five-volumes", "X-Men — Legacy", &numbers).await;
     let volume = "4050-6345-five-regular";
-    install_roster(volume, "X-Men: Legacy", 1991, &[("1", 940_001), ("2", 940_002)]);
+    install_roster(
+        volume,
+        "X-Men: Legacy",
+        1991,
+        &[("1", 940_001), ("2", 940_002)],
+    );
 
     // The regular issues are mapped by the reviewable series-mapping route.
     let body = preview(&ctx, volume).await;
     assert_eq!(body["scope"]["status"], "available", "{body}");
-    assert_eq!(body["scope"]["basis"], "queue_thread_bootstrap_exact_match", "{body}");
+    assert_eq!(
+        body["scope"]["basis"], "queue_thread_bootstrap_exact_match",
+        "{body}"
+    );
     let token = body["preview_token"].as_str().expect("token").to_owned();
     let approved = body["rows"]
         .as_array()
@@ -275,7 +283,10 @@ async fn five_issues_keep_four_volume_provenances_in_one_thread() {
         .iter()
         .filter(|row| {
             let issue = row["issue_id"].as_i64().unwrap();
-            ctx.issue_ids.iter().take(2).any(|id| i64::from(*id) == issue)
+            ctx.issue_ids
+                .iter()
+                .take(2)
+                .any(|id| i64::from(*id) == issue)
         })
         .map(|row| row["row_id"].as_str().unwrap().to_owned())
         .collect();
@@ -283,7 +294,10 @@ async fn five_issues_keep_four_volume_provenances_in_one_thread() {
     // supplies here; the unapproved rows stay untouched.
     let (status, committed) = commit(&ctx, &token, "mixed-five-partial", approved).await;
     assert_eq!(status, StatusCode::OK, "{committed}");
-    assert_eq!(committed["confirmed_issue_ids"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        committed["confirmed_issue_ids"].as_array().unwrap().len(),
+        2
+    );
     // The test roster carries covers but no volume object; production roster
     // rows do. Seed the same volume provenance the live provider supplies.
     {
@@ -295,7 +309,10 @@ async fn five_issues_keep_four_volume_provenances_in_one_thread() {
                  WHERE e.id = (SELECT external_identity_id \
                                FROM issue_external_identity_mappings \
                                WHERE issue_id = $1 AND status = 'confirmed')",
-                &[&issue_id, &json!({"id": volume, "name": "X-Men: Legacy", "issue": number}).to_string()],
+                &[
+                    &issue_id,
+                    &json!({"id": volume, "name": "X-Men: Legacy", "issue": number}).to_string(),
+                ],
             )
             .await
             .unwrap();
@@ -324,10 +341,14 @@ async fn five_issues_keep_four_volume_provenances_in_one_thread() {
         conn.execute(
             "UPDATE external_identities SET metadata_json = $2::text::json \
              WHERE provider = 'comicvine' AND entity_type = 'issue' AND external_id = $1",
-            &[&provider_id, &json!({
-                "volume": {"id": other_volume, "name": format!("Volume {other_volume}")},
-                "primary_image": format!("https://comicvine.example/{other_volume}.jpg"),
-            }).to_string()],
+            &[
+                &provider_id,
+                &json!({
+                    "volume": {"id": other_volume, "name": format!("Volume {other_volume}")},
+                    "primary_image": format!("https://comicvine.example/{other_volume}.jpg"),
+                })
+                .to_string(),
+            ],
         )
         .await
         .unwrap();
@@ -432,7 +453,10 @@ async fn five_issues_keep_four_volume_provenances_in_one_thread() {
         &ctx.state,
         &ctx.token,
         &ctx.csrf,
-        &format!("/api/v2/comicvine/issues/{}/identity:replace", ctx.issue_ids[4]),
+        &format!(
+            "/api/v2/comicvine/issues/{}/identity:replace",
+            ctx.issue_ids[4]
+        ),
         json!({"comicvine_issue_id": 940_015, "reason": "wrong volume"}),
     )
     .await;
@@ -444,17 +468,24 @@ async fn five_issues_keep_four_volume_provenances_in_one_thread() {
         &[
             &"940015",
             &json!({"volume": {"id": "4050-6345-five-one-shot-v2"},
-                    "primary_image": "https://comicvine.example/replacement.jpg"}).to_string(),
+                    "primary_image": "https://comicvine.example/replacement.jpg"})
+            .to_string(),
         ],
     )
     .await
     .unwrap();
     let after = structural(&conn, ctx.thread_id).await;
-    assert_eq!(before, after, "remapping one issue never reorders or renames the thread");
+    assert_eq!(
+        before, after,
+        "remapping one issue never reorders or renames the thread"
+    );
     drop(conn);
     let conn = ctx.state.pool.get().await.unwrap();
     let threads: i64 = conn
-        .query_one("SELECT count(*) FROM threads WHERE user_id = $1", &[&ctx.user_id])
+        .query_one(
+            "SELECT count(*) FROM threads WHERE user_id = $1",
+            &[&ctx.user_id],
+        )
         .await
         .unwrap()
         .get(0);
@@ -494,7 +525,10 @@ async fn other_volume_mappings_stay_already_mapped_when_a_volume_is_reopened() {
         .iter()
         .filter(|row| {
             let issue = row["issue_id"].as_i64().unwrap();
-            ctx.issue_ids.iter().take(2).any(|id| i64::from(*id) == issue)
+            ctx.issue_ids
+                .iter()
+                .take(2)
+                .any(|id| i64::from(*id) == issue)
         })
         .map(|row| row["row_id"].as_str().unwrap().to_owned())
         .collect();
@@ -508,7 +542,10 @@ async fn other_volume_mappings_stay_already_mapped_when_a_volume_is_reopened() {
         &ctx.state,
         &ctx.token,
         &ctx.csrf,
-        &format!("/api/v2/comicvine/issues/{}/identity:confirm", ctx.issue_ids[2]),
+        &format!(
+            "/api/v2/comicvine/issues/{}/identity:confirm",
+            ctx.issue_ids[2]
+        ),
         json!({"comicvine_issue_id": 940_003}),
     )
     .await;
@@ -552,10 +589,13 @@ async fn other_volume_mappings_stay_already_mapped_when_a_volume_is_reopened() {
         .as_str()
         .unwrap()
         .to_owned();
-    let (status, second) = commit(&ctx, &token, "mixed-volume-second-commit", vec![remaining]).await;
+    let (status, second) =
+        commit(&ctx, &token, "mixed-volume-second-commit", vec![remaining]).await;
     assert_eq!(status, StatusCode::OK, "{second}");
     assert_eq!(
-        confirmed_external_id(&ctx.state, ctx.issue_ids[2]).await.as_deref(),
+        confirmed_external_id(&ctx.state, ctx.issue_ids[2])
+            .await
+            .as_deref(),
         Some("940003"),
         "the annual identity is never overwritten"
     );

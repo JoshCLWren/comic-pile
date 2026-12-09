@@ -1534,11 +1534,9 @@ async fn build_queue_bootstrap_plan_db(
 /// absence is reported as `None` and never invents volume evidence.
 fn metadata_volume_id(metadata: Option<&Value>) -> Option<String> {
     let metadata = metadata?;
-    let value = metadata.get("volume_id").or_else(|| {
-        metadata
-            .get("volume")
-            .and_then(|volume| volume.get("id"))
-    })?;
+    let value = metadata
+        .get("volume_id")
+        .or_else(|| metadata.get("volume").and_then(|volume| volume.get("id")))?;
     value
         .as_str()
         .map(str::to_owned)

@@ -4736,7 +4736,10 @@ async fn reopening_a_volume_keeps_cross_volume_issue_mappings_as_already_mapped(
         .await
         .unwrap()
         .get(0);
-    assert_eq!(still_confirmed, "8803", "the annual mapping is never overwritten");
+    assert_eq!(
+        still_confirmed, "8803",
+        "the annual mapping is never overwritten"
+    );
     let after: Value = conn
         .query_one(
             "SELECT json_build_object( \
@@ -4751,14 +4754,23 @@ async fn reopening_a_volume_keeps_cross_volume_issue_mappings_as_already_mapped(
         .await
         .unwrap()
         .get(0);
-    assert_eq!(before, after, "the local thread and reading order are unchanged");
+    assert_eq!(
+        before, after,
+        "the local thread and reading order are unchanged"
+    );
 
     let threads: i64 = conn
-        .query_one("SELECT count(*) FROM threads WHERE user_id = $1", &[&user_id])
+        .query_one(
+            "SELECT count(*) FROM threads WHERE user_id = $1",
+            &[&user_id],
+        )
         .await
         .unwrap()
         .get(0);
-    assert_eq!(threads, 1, "reopening a volume never creates a second thread");
+    assert_eq!(
+        threads, 1,
+        "reopening a volume never creates a second thread"
+    );
 }
 
 /// #6345: an explicit cross-volume confirmation on a distinct issue succeeds,
@@ -4792,7 +4804,13 @@ async fn cross_volume_confirm_on_a_distinct_issue_keeps_sibling_identities() {
         let path = format!("/api/v2/comicvine/issues/{issue_id}/identity:confirm");
         send(
             &state,
-            call("POST", &path, &token, &csrf, Some(json!({"comicvine_issue_id": provider_id}))),
+            call(
+                "POST",
+                &path,
+                &token,
+                &csrf,
+                Some(json!({"comicvine_issue_id": provider_id})),
+            ),
         )
     };
     let (status, body) = confirm(regular, 11_111).await;
@@ -4813,7 +4831,8 @@ async fn cross_volume_confirm_on_a_distinct_issue_keeps_sibling_identities() {
     let (status, body) = confirm(annual, 33_333).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(
-        body["detail"], "issue already has a confirmed comicvine identity"
+        body["detail"],
+        "issue already has a confirmed comicvine identity"
     );
     let regular_id: String = conn
         .query_one(
@@ -4872,5 +4891,8 @@ async fn cross_volume_confirm_on_a_distinct_issue_keeps_sibling_identities() {
         .await
         .unwrap()
         .get::<_, Value>(0);
-    assert_eq!(snapshot, after, "no provider-driven reorganisation or queue change");
+    assert_eq!(
+        snapshot, after,
+        "no provider-driven reorganisation or queue change"
+    );
 }
