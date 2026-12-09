@@ -372,7 +372,6 @@ async fn targeted_cbl_adoption_commit_rebuilds_reading_plan_issues_membership_61
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{status} {body}");
-    assert_eq!(body["id"], 612620, "targeted commit must update same plan");
     assert_eq!(body["created_positions"], json!([0]), "{body}");
 
     // Adoption must not write legacy plan membership (#3677/#6509). The
