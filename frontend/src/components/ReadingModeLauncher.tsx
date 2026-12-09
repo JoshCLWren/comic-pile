@@ -61,7 +61,7 @@ export default function ReadingModeLauncher() {
         type="button"
         onClick={() => setQuizOpen(true)}
         data-testid="open-reading-mode-quiz"
-        className="rounded text-sm text-[var(--theme-comic-accent)] underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
+        className="rounded-lg text-sm text-[var(--theme-comic-accent)] underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
       >
         Find my reading mode
       </button>
