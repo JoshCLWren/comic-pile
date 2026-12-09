@@ -304,7 +304,10 @@ export function subscribeRollPendingSelection(
     if (event.key === key || event.key === null) onChange()
   }
   const onCustom = (event: Event) => {
-    const detail = (event as CustomEvent<unknown>).detail
+    // SAFETY: only this module dispatches CHANGED_EVENT, and it always sets
+    // `detail` to a storage-key string or '' (see `notifyChanged`), so the
+    // listener never reads a foreign event payload.
+    const detail = (event as CustomEvent<string>).detail
     if (detail === key || detail === '') onChange()
   }
   try {
