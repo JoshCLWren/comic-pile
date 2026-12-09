@@ -1352,6 +1352,231 @@ pub async fn export_custom_cbl(
         })
 }
 
+/// `GET /api/v2/reading-lists/{list_id}/cblCandidates` — AIP-132 bounded,
+/// paginated collection of ranked CBL source candidates for an owned Reading
+/// List. Reuses the v1 comparison logic from `issue_identity`.
+pub async fn get_reading_list_cbl_candidates(
+    State(state): State<Arc<AppState>>,
+    user: AuthenticatedUser,
+    Path(list_id): Path<i32>,
+    Query(query): Query<ReadingListCblCandidatesQuery>,
+) -> Result<Json<ReadingListCblCandidatesResponse>, ApiError> {
+    // Parse and validate pagination parameters.
+    let page_size = parse_bounded_page_size(query.page_size.as_deref())?;
+    let cursor = parse_cbl_candidates_cursor(query.page_token.as_deref(), page_size)?;
+
+    let conn = db::checkout(&state).await?;
+
+    // Load the owned reading list (404 if not owned).
+    let list_row = conn
+        .query_opt(
+            "SELECT id, name FROM custom_cbl_lists WHERE id = $1 AND user_id = $2",
+            &[&list_id, &user.id()],
+        )
+        .await
+        .map_err(db::query_error)?
+        .ok_or_else(|| ApiError::NotFound(format!("Reading List {list_id} not found")))?;
+    let list_name: String = list_row.get(1);
+
+    // Load the reading list entries with their thread/issue info.
+    let entry_rows = conn
+        .query(
+            r#"
+        SELECT e.position, e.issue_id, t.title, i.issue_number
+        FROM custom_cbl_entries e
+        JOIN issues i ON i.id = e.issue_id
+        JOIN threads t ON t.id = i.thread_id
+        WHERE e.list_id = $1
+        ORDER BY e.position ASC, e.id ASC
+        "#,
+            &[&list_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+
+    let mut issue_ids: Vec<i32> = Vec::new();
+    for row in &entry_rows {
+        issue_ids.push(row.get(1));
+    }
+
+    // Load confirmed ComicVine identities for the list's issues (owned by the user).
+    let mut identities_by_issue: std::collections::HashMap<i32, Vec<String>> =
+        std::collections::HashMap::new();
+    if !issue_ids.is_empty() {
+        let id_rows = conn
+            .query(
+                r#"
+            SELECT m.issue_id, ei.external_id
+            FROM issue_external_identity_mappings m
+            JOIN external_identities ei ON ei.id = m.external_identity_id
+            JOIN issues i ON i.id = m.issue_id
+            JOIN threads t ON t.id = i.thread_id
+            WHERE t.user_id = $1
+              AND m.issue_id = ANY($2::int[])
+              AND m.status = 'confirmed'
+              AND ei.provider = 'comicvine'
+              AND ei.entity_type = 'issue'
+            ORDER BY i.position ASC, i.id ASC, ei.id ASC
+            "#,
+                &[&user.id(), &issue_ids],
+            )
+            .await
+            .map_err(db::query_error)?;
+        for row in id_rows {
+            identities_by_issue
+                .entry(row.get(0))
+                .or_default()
+                .push(row.get(1));
+        }
+    }
+
+    // Build the input entries with identity status.
+    let mut entries: Vec<issue_identity::CblReadingListInputEntry> = Vec::new();
+    let mut input_ids: Vec<String> = Vec::new();
+    let mut seen_input_ids: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut missing_count = 0i32;
+    let mut conflict_count = 0i32;
+
+    for row in &entry_rows {
+        let position: i32 = row.get(0);
+        let issue_id: i32 = row.get(1);
+        let series_name: String = row.get(2);
+        let issue_number: String = row.get(3);
+        let confirmed_ids = identities_by_issue
+            .get(&issue_id)
+            .cloned()
+            .unwrap_or_default();
+        let (identity_status, comicvine_issue_id) = if confirmed_ids.is_empty() {
+            missing_count += 1;
+            ("missing".to_string(), None)
+        } else if confirmed_ids.len() == 1 {
+            let id = confirmed_ids[0].clone();
+            if seen_input_ids.insert(id.clone()) {
+                input_ids.push(id.clone());
+            }
+            ("confirmed".to_string(), Some(id))
+        } else {
+            conflict_count += 1;
+            ("conflict".to_string(), None)
+        };
+        entries.push(issue_identity::CblReadingListInputEntry {
+            position,
+            issue_id,
+            series_name,
+            issue_number,
+            comicvine_issue_id,
+            comicvine_issue_ids: confirmed_ids,
+            identity_status,
+        });
+    }
+
+    // Compute ranked CBL source candidates using the shared comparison logic.
+    let comparison = issue_identity::compute_source_comparison(&conn, &input_ids, i64::MAX).await?;
+
+    // Paginate the ranked candidates.
+    let all_candidates = comparison.candidates;
+    let total = all_candidates.len() as i64;
+    let total_pages = if total == 0 { 0 } else { (total + page_size - 1) / page_size };
+    let requested_page = cursor.as_ref().map_or(1, |c| c.p);
+    let effective_page = if total > 0 && requested_page > total_pages {
+        total_pages
+    } else {
+        requested_page
+    };
+    let offset = page_offset(effective_page, page_size)?;
+
+    let candidates_page: Vec<issue_identity::CblSourceComparisonMatch> = all_candidates
+        .into_iter()
+        .skip(offset as usize)
+        .take(page_size as usize)
+        .collect();
+
+    let next_page_token = (effective_page < total_pages).then(|| {
+        encode_cbl_candidates_cursor(&CblCandidatesPageCursor {
+            p: effective_page + 1,
+            s: page_size,
+        })
+    });
+    let previous_page_token = (effective_page > 1).then(|| {
+        encode_cbl_candidates_cursor(&CblCandidatesPageCursor {
+            p: effective_page - 1,
+            s: page_size,
+        })
+    });
+
+    Ok(Json(ReadingListCblCandidatesResponse {
+        list_id,
+        list_name,
+        input_entry_count: entries.len() as i32,
+        input_confirmed_total: input_ids.len() as i32,
+        input_missing_count: missing_count,
+        input_conflict_count: conflict_count,
+        input_ids,
+        entries,
+        candidates: candidates_page,
+        page: effective_page,
+        page_size,
+        total,
+        total_pages,
+        has_next: effective_page < total_pages,
+        has_previous: effective_page > 1,
+        next_page_token,
+        previous_page_token,
+    }))
+}
+
+/// Parse and validate the `page_size` parameter.
+fn parse_bounded_page_size(raw: Option<&str>) -> Result<i64, ApiError> {
+    let Some(value) = raw else {
+        return Ok(CBL_CANDIDATES_DEFAULT_PAGE_SIZE);
+    };
+    let parsed = value
+        .parse::<i64>()
+        .map_err(|_| ApiError::BadRequest("page_size must be an integer".to_string()))?;
+    if !(1..=CBL_CANDIDATES_MAX_PAGE_SIZE).contains(&parsed) {
+        return Err(ApiError::BadRequest(format!(
+            "page_size must be between 1 and {CBL_CANDIDATES_MAX_PAGE_SIZE}"
+        )));
+    }
+    Ok(parsed)
+}
+
+/// Parse and validate an opaque page cursor.
+fn parse_cbl_candidates_cursor(
+    token: Option<&str>,
+    page_size: i64,
+) -> Result<Option<CblCandidatesPageCursor>, ApiError> {
+    let Some(token) = token.filter(|value| !value.is_empty()) else {
+        return Ok(None);
+    };
+    let cursor: CblCandidatesPageCursor = decode_cbl_candidates_cursor(token)?;
+    if cursor.s != page_size || cursor.p < 1 {
+        return Err(ApiError::BadRequest("Invalid CBL candidates page token".to_string()));
+    }
+    Ok(Some(cursor))
+}
+
+/// Encode a CBL candidates page cursor as an opaque base64url string.
+fn encode_cbl_candidates_cursor(cursor: &CblCandidatesPageCursor) -> String {
+    let bytes = serde_json::to_vec(cursor).expect("cursor is serializable");
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
+}
+
+/// Decode a CBL candidates page cursor from an opaque base64url string.
+fn decode_cbl_candidates_cursor(token: &str) -> Result<CblCandidatesPageCursor, ApiError> {
+    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(token)
+        .map_err(|_| ApiError::BadRequest("Invalid CBL candidates page token".to_string()))?;
+    serde_json::from_slice(&bytes).map_err(|_| ApiError::BadRequest("Invalid CBL candidates page token".to_string()))
+}
+
+/// Calculate the SQL OFFSET for a 1-based page number.
+fn page_offset(page: i64, page_size: i64) -> Result<i64, ApiError> {
+    page.checked_sub(1)
+        .and_then(|value| value.checked_mul(page_size))
+        .ok_or_else(|| ApiError::BadRequest("Invalid CBL candidates page token".to_string()))
+}
+
 /// Validate every merged node reference before the plan document is written.
 ///
 /// Mirrors Python `validate_node_ownership`: issue refs resolve through the
