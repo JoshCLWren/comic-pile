@@ -636,10 +636,11 @@ async fn partial_commit_persists_every_identity_and_every_available_cover() {
         thread["maintenance"]["mapped_missing_cover_count"], 1,
         "{queue}"
     );
-    assert_eq!(
-        thread["maintenance"]["missing_cover_issue_count"], 1,
-        "{queue}"
-    );
+    let after_missing = thread["maintenance"]["missing_cover_issue_count"]
+        .as_i64()
+        .unwrap();
+    assert_eq!(after_missing, 1, "{queue}");
+    assert_eq!(before_missing - after_missing, 99);
     test_support::clear_test_volume_roster(&volume_id);
 }
 
