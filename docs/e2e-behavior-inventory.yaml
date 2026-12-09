@@ -422,7 +422,7 @@ behaviors:
     behavior: "Duplicate group resolution applies only the reviewed decision and returns the settled row to the originating Queue surface"
     priority: P1
     status: covered
-    specs: ["issue-4657-recovery-journey.spec.ts"]
+    specs: ["issue-4657-recovery-duplicate.spec.ts"]
 
   - id: RECOVERY-004
     area: regression

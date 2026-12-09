@@ -23,7 +23,6 @@ import {
   blockedRecoveryBoundary,
   createRecoveryJourneyState,
   syntheticIssueCard,
-  SYNTHETIC_LIST_NAME,
   SYNTHETIC_SERIES,
 } from './recoveryJourneyFixtures'
 import { installRecoveryJourneyApi, installSyntheticRollPool } from './recoveryJourneyApi'
