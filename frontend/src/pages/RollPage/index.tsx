@@ -384,17 +384,32 @@ export default function RollPage() {
     resetSettleSignal()
   })
 
-  const snoozedThreads = bootstrap?.snoozed_threads ?? []
-  // Snoozed bootstrap summaries have no owned issue id. Reuse cached
-  // series projections, then at most one bounded Queue page; never scan an
-  // arbitrary number of pages just to paint a shelf thumbnail.
+  // Snoozed series chips: browser cookie ids plus threads API for titles and covers.
+  // The browser-owned snooze cookie holds thread ids; the threads API provides
+  // titles and cover URLs from the queued series projection.
+  const snoozedThreadIds = readRollSnoozes()
   const snoozedCoverQuery = useQuery({
-    queryKey: queryKeys.roll.snoozedSeriesCovers(snoozedThreads.map((thread) => thread.id)),
-    queryFn: () => resolveSnoozedSeriesCovers(snoozedThreads, queryClient),
-    enabled: state.snoozedExpanded && snoozedThreads.length > 0 && !state.isRatingView,
+    queryKey: queryKeys.roll.snoozedSeriesCovers(snoozedThreadIds),
+    queryFn: () => resolveSnoozedSeriesCovers(snoozedThreadIds, queryClient),
+    enabled: state.snoozedExpanded && snoozedThreadIds.length > 0 && !state.isRatingView,
     // Reopening after mapping corrections must never retain a stale cover.
     staleTime: 0,
   })
+  // Transform snoozed series info to the format expected by ThreadPool.
+  // snoozedThreads provides title for each chip; snoozedCovers provides the thumbnail.
+  const snoozedThreads: Array<{ id: number; title: string }> = useMemo(() => {
+    return Object.entries(snoozedCoverQuery.data ?? {}).map(([id, info]) => ({
+      id: Number(id),
+      title: info.title,
+    }))
+  }, [snoozedCoverQuery.data])
+  const snoozedCovers = useMemo<Record<number, string | null> | undefined>(() => {
+    const data = snoozedCoverQuery.data
+    if (!data) return undefined
+    return Object.fromEntries(
+      Object.entries(data).map(([id, info]) => [Number(id), info.coverUrl]),
+    )
+  }, [snoozedCoverQuery.data])
   // Derived die drives the pool cutoff and 3D model; scoped-only with a d6
   // default (see `resolveRollSelectedDie` above).
   const effectiveDie = selectedDie
