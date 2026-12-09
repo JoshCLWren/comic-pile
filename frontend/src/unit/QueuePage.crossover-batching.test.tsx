@@ -130,7 +130,7 @@ beforeEach(() => {
   vi.mocked(useSnooze).mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
   // SAFETY: mock return object satisfies the hook return type; as never bridges the type gap
   vi.mocked(useRollBootstrap).mockReturnValue({
-    data: { pending_thread_id: 1, snoozed_threads: [] },
+    data: { snoozed_threads: [] },
     refetch: vi.fn(),
   } as never)
   // SAFETY: mock return object satisfies the hook return type; as never bridges the type gap

@@ -145,12 +145,14 @@ it('does not refresh session or threads when native reroll snooze fails', async 
     isLoading: false,
     refetch: refetchThreads,
   })
+  // The pending selection is browser-owned: seed the store so thread 1 is the pending series.
+  writeRollPendingSelection(null, { threadId: 1, title: 'Saga' })
   mockedUseRollBootstrap.mockReturnValue({
-    data: { pending_thread_id: 1, snoozed_threads: [] },
+    data: { snoozed_threads: [] },
     refetch: refetchSession,
   })
   mockedUseRollBootstrap.mockReturnValue({
-    data: { pending_thread_id: 1, snoozed_threads: [] },
+    data: { snoozed_threads: [] },
     refetch: refetchSession,
   })
 

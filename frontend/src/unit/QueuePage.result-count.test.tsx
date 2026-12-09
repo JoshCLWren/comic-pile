@@ -142,7 +142,7 @@ beforeEach(() => {
   vi.mocked(useSnooze).mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
   // SAFETY: QueuePage reads only pending/snoozed data and refetch here.
   vi.mocked(useRollBootstrap).mockReturnValue({
-    data: { pending_thread_id: 1, snoozed_threads: [] },
+    data: { snoozed_threads: [] },
     refetch: vi.fn(),
   } as never)
   // SAFETY: QueuePage's restore flow uses only these three mocked methods.
