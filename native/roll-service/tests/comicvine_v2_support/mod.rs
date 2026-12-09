@@ -226,10 +226,7 @@ pub async fn wait_for_queue_lock_waiters(
     }
 }
 
-pub async fn hold_queue_lock(
-    conn: &mut Conn,
-    user_id: i32,
-) -> deadpool_postgres::Transaction<'_> {
+pub async fn hold_queue_lock(conn: &mut Conn, user_id: i32) -> deadpool_postgres::Transaction<'_> {
     let tx = conn.transaction().await.unwrap();
     tx.execute(
         "SELECT pg_advisory_xact_lock($1, $2)",

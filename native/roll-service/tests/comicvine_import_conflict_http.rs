@@ -211,7 +211,10 @@ async fn import_issue_title_fallback_prevents_unmapped_duplicates() {
     assert_eq!(status, StatusCode::CONFLICT, "{body:?}");
     assert_eq!(body["detail"]["code"], "duplicate_issue_number");
     assert_eq!(body["detail"]["existing_thread_id"], first);
-    assert_eq!(body["detail"]["existing_thread_title"], "CBL: Astonishing X-Men (1999)");
+    assert_eq!(
+        body["detail"]["existing_thread_title"],
+        "CBL: Astonishing X-Men (1999)"
+    );
     assert_eq!(body["detail"]["existing_issue_id"], first_issue);
     assert_eq!(body["detail"]["existing_issue_number"], "1");
 
@@ -347,7 +350,10 @@ async fn concurrent_imports_of_the_same_volume_do_not_duplicate_it() {
         }
     };
     assert_eq!(refused["detail"]["code"], "issue_number_conflict");
-    assert_eq!(refused["detail"]["existing_thread_id"], created["thread_id"]);
+    assert_eq!(
+        refused["detail"]["existing_thread_id"],
+        created["thread_id"]
+    );
     let conn = state.pool.get().await.unwrap();
     let threads: i64 = conn
         .query_one(

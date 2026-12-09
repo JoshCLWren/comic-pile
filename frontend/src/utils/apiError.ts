@@ -139,7 +139,13 @@ export function getImportConflictTarget(error: unknown): ImportConflictTarget | 
   const detail = getApiErrorPayloadDetail(error)
   if (!isNonNullObject(detail)) return null
   const code = hasProperty(detail, 'code') && isString(detail.code) ? detail.code : null
-  if (!['duplicate_physical_issue', 'duplicate_issue_number', 'duplicate_series'].includes(code ?? '')) {
+  const conflictCodes = [
+    'duplicate_physical_issue',
+    'duplicate_issue_number',
+    'duplicate_series',
+    'issue_number_conflict',
+  ]
+  if (!conflictCodes.includes(code ?? '')) {
     return null
   }
   const threadId = hasProperty(detail, 'existing_thread_id')
@@ -193,7 +199,7 @@ export function formatImportConflictMessage(
         ? `${issueLabel(serverSeries, existingIssueNumber)} is already in your ComicPile.`
         : `${label} is already in your ComicPile.`
     }
-    if (code === 'duplicate_issue_number') {
+    if (code === 'duplicate_issue_number' || code === 'issue_number_conflict') {
       return `Issue ${existingIssueNumber || 'number'} is already in ${existingSeries}. Open that series instead of adding a duplicate.`
     }
     if (code === 'duplicate_series') {
