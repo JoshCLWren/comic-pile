@@ -172,13 +172,19 @@ function previewBody(sourceListId: number, entries: PreviewBodyEntry[]) {
  * The real Rust replacement endpoints are covered by dedicated DB-backed HTTP
  * tests in `native/roll-service/tests/reading_list_replacement.rs`.
  */
+type MockListEntry = {
+  issue_id: number
+  series_name: string
+  issue_number: string
+}
+
 type ReplacementMockConfig = {
   /** CBL source ID used in the preview/commit tokens. */
   sourceListId: number
   /** Reading List ID being replaced. */
   listId: number
-  /** Initial issue IDs on the list (before any replacement). */
-  initialIssueIds: number[]
+  /** Initial entries on the list (before any replacement), with full entry data. */
+  initialEntries: MockListEntry[]
   /** When false, the real commit endpoint is used (test 3 relies on its
    *  stale-version 409). Defaults to true. */
   mockCommit?: boolean
@@ -187,10 +193,13 @@ type ReplacementMockConfig = {
 }
 
 /** Current mocked contents of each Reading List, keyed by list ID. */
-const replacementMockListState = new Map<number, number[]>()
+const replacementMockListState = new Map<number, MockListEntry[]>()
+
+/** Entry data keyed by issue_id, so commits can rebuild full entries. */
+const replacementMockEntryData = new Map<number, MockListEntry>()
 
 /** Pre-commit snapshot of each list's contents, for undo restoration. */
-const replacementMockUndoSnapshot = new Map<number, number[]>();
+const replacementMockUndoSnapshot = new Map<number, MockListEntry[]>()
 
 /**
  * Set up Playwright route mocks for the v2 replacement endpoints plus the
@@ -198,9 +207,12 @@ const replacementMockUndoSnapshot = new Map<number, number[]>();
  * a commit or undo.
  */
 function setupReplacementMocks(page: Page, config: ReplacementMockConfig): void {
-  const { sourceListId, listId, initialIssueIds,
+  const { sourceListId, listId, initialEntries,
     mockCommit = true, mockGet = true } = config
-  replacementMockListState.set(listId, [...initialIssueIds])
+  replacementMockListState.set(listId, [...initialEntries])
+  for (const entry of initialEntries) {
+    replacementMockEntryData.set(entry.issue_id, entry)
+  }
 
   // Order matters: more specific routes are registered first so Playwright
   // matches them before the general `GET /v2/reading-lists/*` mock below.
@@ -238,7 +250,16 @@ function setupReplacementMocks(page: Page, config: ReplacementMockConfig): void 
         matchedListId,
         replacementMockListState.get(matchedListId) ?? [],
       )
-      replacementMockListState.set(matchedListId, body.issue_ids ?? [])
+      const entryFor = (issueId: number): MockListEntry =>
+        replacementMockEntryData.get(issueId) ?? {
+          issue_id: issueId,
+          series_name: `Issue ${issueId}`,
+          issue_number: '1',
+        }
+      replacementMockListState.set(
+        matchedListId,
+        (body.issue_ids ?? []).map(entryFor),
+      )
       route.fulfill({
         json: {
           target_list_id: matchedListId,
@@ -262,7 +283,7 @@ function setupReplacementMocks(page: Page, config: ReplacementMockConfig): void 
           target_list_id: matchedListId,
           snapshot_id: 1,
           updated_at: '2026-01-03T00:00:00Z',
-          restored_issue_ids: previous,
+          restored_issue_ids: previous.map((entry) => entry.issue_id),
           replayed: false,
         },
       })
