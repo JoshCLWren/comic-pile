@@ -1302,7 +1302,7 @@ pub async fn export_custom_cbl(
 /// Mirrors Python `validate_node_ownership`: issue refs resolve through the
 /// owning Thread, and thread/crossover refs are checked in bulk so validation
 /// never issues a query per node.
-async fn validate_merged_node_ownership(
+pub(crate) async fn validate_merged_node_ownership(
     tx: &Transaction<'_>,
     user: &AuthenticatedUser,
     owned_issues: &BTreeSet<i32>,
@@ -1379,7 +1379,7 @@ async fn validate_merged_node_ownership(
 /// matching occurrence ids. Legacy plans with no membership rows fall back to
 /// the persisted document. Applying on top of raw `nodes_json` would rebuild
 /// the overlay from a stale superset and silently drop authoritative members.
-async fn editor_nodes_for_plan(
+pub(crate) async fn editor_nodes_for_plan(
     tx: &Transaction<'_>,
     plan_id: i32,
     nodes_json: &serde_json::Value,
@@ -1494,21 +1494,6 @@ async fn editor_nodes_for_plan(
         nodes.push(serde_json::Value::Object(node));
     }
     nodes.extend(extra_non_issue);
-    fn node_position(node: &serde_json::Value) -> i64 {
-        node.get("position")
-            .and_then(|value| value.as_i64())
-            .unwrap_or(0)
-    }
-    fn node_lane(node: &serde_json::Value) -> &str {
-        node.get("lane_id")
-            .and_then(|value| value.as_str())
-            .unwrap_or("")
-    }
-    fn node_id(node: &serde_json::Value) -> &str {
-        node.get("id")
-            .and_then(|value| value.as_str())
-            .unwrap_or("")
-    }
     nodes.sort_by(|left, right| {
         node_position(left)
             .cmp(&node_position(right))
@@ -1516,6 +1501,18 @@ async fn editor_nodes_for_plan(
             .then_with(|| node_id(left).cmp(node_id(right)))
     });
     Ok(nodes)
+}
+
+pub(crate) fn node_position(node: &serde_json::Value) -> i64 {
+    node.get("position")
+        .and_then(|value| value.as_i64())
+        .unwrap_or(0)
+}
+
+pub(crate) fn node_id(node: &serde_json::Value) -> &str {
+    node.get("id")
+        .and_then(|value| value.as_str())
+        .unwrap_or("")
 }
 
 /// Re-attach current custom-CBL provenance to a reused or newly created plan
