@@ -991,10 +991,17 @@ pub async fn find_v2_cbl_candidates_for_reading_list(
 
     // Resolve page size: `page_size` preferred, legacy `limit` alias accepted.
     let page_size_raw = params.page_size.as_deref().or(params.limit.as_deref());
-    let page_size = match parse_int("page_size", page_size_raw, CANDIDATES_DEFAULT_PAGE_SIZE, 1, CANDIDATES_MAX_PAGE_SIZE) {
-        Ok(page_size) => page_size,
-        Err(errors) => return Err(IdentityError::Validation(errors)),
-    } as i32;
+    let page_size = match page_size_raw {
+        Some(raw) => match raw.parse::<i32>() {
+            Ok(value) if (1..=CANDIDATES_MAX_PAGE_SIZE).contains(&value) => value,
+            Ok(_) => return Err(bad_candidates_page_size().into()),
+            Err(_) => return Err(IdentityError::Validation(vec![int_parsing(
+                "page_size",
+                raw,
+            )])),
+        },
+        None => CANDIDATES_DEFAULT_PAGE_SIZE,
+    };
 
     // Decode the continuation cursor; reject a token issued for a different
     // page size so clients can't splice pages across inconsistent page sizes.
