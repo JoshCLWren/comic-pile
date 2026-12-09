@@ -121,6 +121,7 @@ export function useQueueThreadActions(
     toastHook = useToast,
     pendingSelection,
   } = deps
+  const seedFromOffer = pendingSelection?.seedFromOffer
   // Unsnooze is a write: it goes through the shared mutation, which owns the
   // roll cache effects in onSuccess.
   const unsnoozeMutation = useUnsnooze()
@@ -323,7 +324,7 @@ export function useQueueThreadActions(
           // browser snooze cookie. A restored pending roll re-seeds the
           // browser selection so Queue and Roll stay in sync (#6493/#6494).
           const result = await unsnooze(thread.id)
-          if (result.restored) pendingSelection?.seedFromOffer(result)
+          if (result.restored) seedFromOffer?.(result)
           showToast(
             result.restored
               ? `Restored "${thread.title}" as the pending roll.`
@@ -338,7 +339,7 @@ export function useQueueThreadActions(
           const offer = await reroll(thread.id)
           // The replacement offer becomes the browser-owned pending selection
           // so a reload or a cross-tab view restores it (#6493/#6494).
-          pendingSelection?.seedFromOffer(offer)
+          seedFromOffer?.(offer)
           showToast(`Snoozed "${thread.title}" and rolled "${offer.title}". Open Roll to read it.`, 'success')
         }
         // Native reroll/unsnooze do not own a session query refresh, so Queue must
