@@ -675,4 +675,98 @@ test.describe('CBL replacement review', () => {
     const restored = await getReadingList(page, listId)
     expect(restored.entries.map((entry) => entry.issue_id)).toEqual([firstIssueId, secondIssueId])
   })
+
+  test('stale source revision is rejected and concurrent duplicate commits replay one snapshot', async ({
+    authenticatedPage,
+  }) => {
+    const page = authenticatedPage
+    const suffix = Date.now()
+    const replacementTitle = `Retry Replacement ${suffix}`
+    const keptTitle = `Retry Kept ${suffix}`
+    const replacement = await createThread(page, {
+      title: replacementTitle,
+      issues_remaining: 1,
+      total_issues: 1,
+    })
+    const kept = await createThread(page, {
+      title: keptTitle,
+      issues_remaining: 1,
+      total_issues: 1,
+    })
+    const replacementIssueId = await getFirstIssueId(page, replacement.id)
+    const keptIssueId = await getFirstIssueId(page, kept.id)
+
+    await createReadingPlan(page, `Retry Plan ${suffix}`)
+    const listId = await createReadingList(
+      page,
+      `Retry List ${suffix}`,
+      'stale source and retry safety',
+      [keptIssueId],
+    )
+    seedCblSourceEntry(9501, 0, replacementTitle, '1', replacementIssueId)
+    const headers = await authHeaders(page)
+
+    const preview = async () => {
+      const response = await page.request.post(
+        `/api/v2/reading-lists/${listId}/replacements:preview`,
+        { headers, data: { source_list_id: 9501, series_decisions: {}, entry_decisions: {} } },
+      )
+      expect(response.ok(), await response.text()).toBeTruthy()
+      // SAFETY: the test reads only the guard tokens from the preview body.
+      return (await response.json()) as {
+        content_hash: string
+        revision_sha: string
+        expected_updated_at: string
+      }
+    }
+    const commitBody = (tokens: Awaited<ReturnType<typeof preview>>) => ({
+      source_list_id: 9501,
+      content_hash: tokens.content_hash,
+      revision_sha: tokens.revision_sha,
+      expected_updated_at: tokens.expected_updated_at,
+      issue_ids: [replacementIssueId, keptIssueId],
+      entry_intents: {},
+      confirm_manual_removals: false,
+      idempotency_key: `e2e-retry-${listId}-${suffix}`,
+      series_decisions: {},
+      entry_decisions: {},
+    })
+
+    // A source refresh after the preview invalidates its hash token: the
+    // commit must fail closed and leave the list exactly as saved.
+    const staleTokens = await preview()
+    setSeededSourceContentHash(9501, 'changed-after-preview')
+    const stale = await page.request.post(`/api/v2/reading-lists/${listId}/replacements`, {
+      headers,
+      data: commitBody(staleTokens),
+    })
+    expect(stale.status(), await stale.text()).toBe(409)
+    // SAFETY: the test reads only the structured error code.
+    const staleBody = (await stale.json()) as { detail: { code: string } }
+    expect(staleBody.detail.code).toBe('cbl_source_revision_stale')
+    expect((await getReadingList(page, listId)).entries.map((entry) => entry.issue_id)).toEqual([
+      keptIssueId,
+    ])
+
+    // Restore the seeded hash, preview afresh, then submit the same reviewed
+    // commit twice concurrently: one write lands and the duplicate replays it.
+    setSeededSourceContentHash(9501, 'fixture-hash-9501')
+    const body = commitBody(await preview())
+    const [firstCommit, secondCommit] = await Promise.all([
+      page.request.post(`/api/v2/reading-lists/${listId}/replacements`, { headers, data: body }),
+      page.request.post(`/api/v2/reading-lists/${listId}/replacements`, { headers, data: body }),
+    ])
+    expect(firstCommit.ok(), await firstCommit.text()).toBeTruthy()
+    expect(secondCommit.ok(), await secondCommit.text()).toBeTruthy()
+    // SAFETY: the test reads only the snapshot identity and replay flag.
+    const firstResult = (await firstCommit.json()) as { snapshot_id: number; replayed: boolean }
+    // SAFETY: the test reads only the snapshot identity and replay flag.
+    const secondResult = (await secondCommit.json()) as { snapshot_id: number; replayed: boolean }
+    expect(firstResult.snapshot_id).toBe(secondResult.snapshot_id)
+    expect(firstResult.replayed !== secondResult.replayed).toBe(true)
+    expect((await getReadingList(page, listId)).entries.map((entry) => entry.issue_id)).toEqual([
+      replacementIssueId,
+      keptIssueId,
+    ])
+  })
 })
