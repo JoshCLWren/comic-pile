@@ -1,0 +1,166 @@
+/**
+ * Empty-pool copy from scoped data with Bootstrap failed (#6495).
+ *
+ * The Roll page derives `pool_reason` from `GET /v2/roll/eligible-issue-ids`
+ * only: the page renders each empty-pool branch while the bootstrap query is
+ * in an error state, and a stale bootstrap reason never leaks into the copy.
+ */
+import { render, screen } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import RollPage from '../pages/RollPage'
+import { useRollBootstrap } from '../hooks/useRollBootstrap'
+import { useRollEligibleIssueIds } from '../hooks/useRollResources'
+import { useBugReportRestore } from '../contexts/useBugReportRestore'
+import { ToastProvider } from '../contexts/ToastProvider'
+import { useRoll } from '../hooks/useRoll'
+import { useSnooze } from '../hooks/useSnooze'
+import { useQueue } from '../hooks/useQueue'
+import { useRate } from '../hooks'
+import { writeRollSnoozes } from '../services/api-roll'
+import { cast } from '../utils/cast'
+
+vi.mock('react-router-dom', async () => {
+  const actual = await vi.importActual('react-router-dom')
+  return { ...actual, useNavigate: () => vi.fn() }
+})
+
+vi.mock('../components/LazyDice3D', () => ({
+  default: ({ sides }: { sides: number }) => <div data-testid="lazy-dice" data-sides={sides} />,
+}))
+
+vi.mock('../components/GlossaryLink', () => ({
+  default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}))
+
+vi.mock('../hooks/useRollBootstrap', () => ({ useRollBootstrap: vi.fn() }))
+vi.mock('../hooks/useRollResources', async () => {
+  const actual = await vi.importActual<typeof import('../hooks/useRollResources')>(
+    '../hooks/useRollResources',
+  )
+  return {
+    ...actual,
+    useRollDieState: vi.fn(() => ({ data: undefined })),
+    useRollIssueCards: vi.fn(() => ({ data: undefined })),
+    useRollEligibleIssueIds: vi.fn(),
+  }
+})
+vi.mock('../contexts/useBugReportRestore', () => ({ useBugReportRestore: vi.fn() }))
+vi.mock('../hooks/useRoll', () => ({
+  useUnsnooze: () => ({ mutate: vi.fn().mockResolvedValue({}), isPending: false }),
+  useSetDie: vi.fn(),
+  useResetDice: () => ({ mutate: vi.fn().mockResolvedValue({ die: 6, replayed: false }), isPending: false }),
+  useRoll: vi.fn(),
+  useDismissPending: vi.fn(),
+}))
+vi.mock('../hooks/useSnooze', () => ({ useSnooze: vi.fn() }))
+vi.mock('../hooks/useQueue', () => ({
+  useMoveToFront: vi.fn(),
+  useMoveToBack: vi.fn(),
+  useShuffleQueue: vi.fn(),
+  useActiveSeriesCount: () => null,
+  useRestoreExclusionGroup: vi.fn(),
+}))
+vi.mock('../hooks', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../hooks')>()
+  return { ...actual, useRate: vi.fn() }
+})
+vi.mock('../services/api-reading-orders', () => ({
+  readingOrdersApi: { getForThread: vi.fn().mockResolvedValue({ reading_orders: [] }) },
+}))
+vi.mock('../services/api-threads', () => ({
+  threadsApi: {
+    list: vi.fn().mockResolvedValue({ threads: [], next_page_token: null }),
+  },
+}))
+
+// SAFETY: vi.mocked returns a typed mock whose mockReturnValue surface matches the hook; cast preserves the mock call API.
+const mockedUseRollBootstrap = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollBootstrap))
+const mockedUseRollEligibleIssueIds = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollEligibleIssueIds))
+
+/**
+ * Bootstrap failed over last-known state: an empty cached pool plus an
+ * unrelated stale reason. The scoped eligible read alone drives the copy.
+ */
+function mockBootstrapFailed() {
+  const failed = {
+    session_id: 1,
+    user_id: 1,
+    pending_thread_id: null,
+    last_rolled_result: null,
+    active_thread: null,
+    roll_pool: [],
+    snoozed_threads: [],
+    snoozed_count: 0,
+    pool_reason: 'all_completed',
+  }
+  mockedUseRollBootstrap.mockReturnValue({
+    data: failed,
+    refetch: vi.fn().mockResolvedValue(failed),
+    isPending: false,
+    isError: true,
+    error: new Error('bootstrap refresh failed'),
+  })
+}
+
+function renderWithPoolReason(poolReason: string) {
+  mockedUseRollEligibleIssueIds.mockReturnValue({
+    data: { die: 6, issue_ids: [], thread_ids: [], pool_reason },
+    isError: false,
+  })
+  return render(
+    <ToastProvider>
+      <RollPage />
+    </ToastProvider>,
+  )
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  writeRollSnoozes([])
+  vi.mocked(useBugReportRestore).mockReturnValue(cast<ReturnType<typeof useBugReportRestore>>({
+    setRestoreAction: vi.fn(),
+    clearRestoreAction: vi.fn(),
+    restoreLastView: vi.fn(),
+  }))
+  vi.mocked(useRoll).mockReturnValue(cast<ReturnType<typeof useRoll>>({ mutate: vi.fn(), isPending: false }))
+  vi.mocked(useSnooze).mockReturnValue(cast<ReturnType<typeof useSnooze>>({ mutate: vi.fn(), isPending: false }))
+  const queueMocks = cast<ReturnType<typeof useQueue>>({})
+  vi.mocked(useQueue.useMoveToFront).mockReturnValue(cast<ReturnType<typeof useQueue.useMoveToFront>>({ mutate: vi.fn(), isPending: false }))
+  vi.mocked(useQueue.useMoveToBack).mockReturnValue(cast<ReturnType<typeof useQueue.useMoveToBack>>({ mutate: vi.fn(), isPending: false }))
+  vi.mocked(useQueue.useShuffleQueue).mockReturnValue(cast<ReturnType<typeof useQueue.useShuffleQueue>>({ mutate: vi.fn(), isPending: false }))
+  vi.mocked(useRate).mockReturnValue(cast<ReturnType<typeof useRate>>({ mutate: vi.fn(), isPending: false }))
+  void queueMocks
+})
+
+describe('Roll empty-pool reasons from scoped data with Bootstrap failed (#6495)', () => {
+  it('renders the no-series branch from the scoped reason', () => {
+    mockBootstrapFailed()
+    renderWithPoolReason('no_series')
+
+    expect(screen.getByText('Nothing to roll yet')).toBeInTheDocument()
+    expect(screen.queryByText('Every series is completed')).not.toBeInTheDocument()
+  })
+
+  it('renders the all-blocked branch from the scoped reason', () => {
+    mockBootstrapFailed()
+    renderWithPoolReason('all_blocked')
+
+    expect(screen.getByText('Series are waiting on earlier issues')).toBeInTheDocument()
+    expect(screen.queryByText('Every series is completed')).not.toBeInTheDocument()
+  })
+
+  it('renders the all-completed branch from the scoped reason', () => {
+    mockBootstrapFailed()
+    renderWithPoolReason('all_completed')
+
+    expect(screen.getByText('Every series is completed')).toBeInTheDocument()
+  })
+
+  it('renders the out-of-pool branch from the scoped reason', () => {
+    mockBootstrapFailed()
+    renderWithPoolReason('all_out_of_pool')
+
+    expect(screen.getByText('No series are in play')).toBeInTheDocument()
+    expect(screen.queryByText('Every series is completed')).not.toBeInTheDocument()
+  })
+})
