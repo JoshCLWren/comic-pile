@@ -217,7 +217,7 @@ export default function ContinuityCorrectionDialog({
 
       <fieldset className="space-y-3" disabled={isSaving}>
         <legend className="text-sm font-medium text-[var(--theme-text-primary)]">Crossover membership</legend>
-        <div className="flex gap-2" role="radiogroup" aria-label="Crossover membership option">
+        <div className="flex gap-2">
           {(['none', 'existing', 'new'] as const).map((option) => (
             <button
               key={option}
@@ -229,7 +229,6 @@ export default function ContinuityCorrectionDialog({
                   : 'border-[var(--theme-border)] bg-[var(--theme-bg-hover)] text-[var(--theme-text-muted)]'
               }`}
               aria-pressed={mode === option}
-              role="radio"
             >
               {option === 'none' ? 'Skip' : option === 'existing' ? 'Existing' : 'Create New'}
             </button>
