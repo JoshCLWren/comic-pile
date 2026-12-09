@@ -148,7 +148,7 @@ pub(crate) async fn ensure_source_definition_and_adopt_tx(
         .await
         .map_err(db::query_error)?;
 
-    let definition_id: i32 = def_row.get(0);
+    let definition_id: i32 = def_row.expect("definition row must exist").get(0);
 
     // Insert adoption for the canonical list (idempotent by custom_cbl_list_id).
     let adoption_row = tx
