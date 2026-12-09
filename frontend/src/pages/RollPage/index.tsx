@@ -558,11 +558,12 @@ export default function RollPage() {
       <RollHeader
         currentDie={selectedDie}
         dieSize={dieSize}
-        snoozedThreads={snoozedThreads}
+        // Pass bootstrap snoozed_threads for the counter, but API-fetched data for chips
+        snoozedThreads={bootstrap?.snoozed_threads?.map((t) => ({ id: t.id, title: t.title })) ?? []}
         pool={pool}
         isRatingView={rateWorkspaceOpen}
         manualRead={manualReadOpen}
-        setDiePending={setDieMutation.isPending}
+        setDiePending={dieMutation.isPending}
         onSetDie={actions.handleSetDie}
         onOpenOverride={modals.openOverrideModal}
         onOpenDieModal={() => state.setIsDieModalOpen(true)}
@@ -699,7 +700,7 @@ export default function RollPage() {
 
               snoozedThreads={snoozedThreads}
               snoozedCovers={snoozedCovers}
-              snoozedCount={snoozedThreads.length}
+              snoozedCount={bootstrap?.snoozed_count ?? snoozedThreads.length}
               poolStatus={committedPool.status}
               onRetryPool={retryPoolRefresh}
               browserSnoozedThreadIds={browserSnoozedThreadIds}
