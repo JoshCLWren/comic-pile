@@ -215,6 +215,7 @@ BEGIN
     JOIN public.global_comicvine_series_mappings gm ON gm.edition_key = e.edition_key
     JOIN public.external_identities ei ON ei.id = e.external_identity_id
     WHERE e.external_identity_id <> gm.external_identity_id
+      AND e.status = 'confirmed'
     ON CONFLICT (mapping_kind, edition_key, competing_identity_key) DO NOTHING;
 
     UPDATE public.threads t
@@ -350,6 +351,7 @@ BEGIN
     JOIN public.global_comicvine_issue_mappings gim ON gim.edition_key = e.edition_key
     JOIN public.external_identities ei ON ei.id = e.external_identity_id
     WHERE e.external_identity_id <> gim.external_identity_id
+      AND e.status = 'confirmed'
     ON CONFLICT (mapping_kind, edition_key, competing_identity_key) DO NOTHING;
 
     UPDATE public.issues i
