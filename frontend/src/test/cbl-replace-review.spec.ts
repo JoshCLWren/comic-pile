@@ -908,6 +908,11 @@ test.describe('CBL replacement review', () => {
     await applyReadingList(page, listId, planId)
     expect(await isThreadBlocked(page, second.id)).toBe(true)
 
+    // Seed the CBL source with entries so the real v2 replacement endpoint can
+    // resolve them to the owned Issues created above.
+    seedCblSourceEntry(9401, 0, secondTitle, '1', secondIssueId)
+    seedCblSourceEntry(9401, 1, firstTitle, '1', firstIssueId)
+
     await page.route('**/api/v2/cblSources*', (route) =>
       route.fulfill({
         json: catalogPage([
