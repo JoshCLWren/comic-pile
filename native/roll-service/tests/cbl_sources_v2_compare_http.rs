@@ -262,8 +262,8 @@ async fn compare_large_source_set() {
 #[tokio::test]
 async fn compare_cross_account_denial() {
     let (state, token, csrf, _guard) = setup().await;
-    // No credentials.
-    let (status, _body) = send(
+    // No credentials are denied.
+    let (status, body) = send(
         &state,
         Request::builder()
             .method("POST")
@@ -275,8 +275,45 @@ async fn compare_cross_account_denial() {
             .unwrap(),
     )
     .await;
-    assert_eq!(status, StatusCode::UNAUTHORIZED, "{_body}");
-    let _ = (token, csrf);
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+
+    // The compare surface reads the shared CBL catalog and is deliberately not
+    // user-scoped, so ownership cannot hide rows from a second account. A second
+    // account therefore sees the same ranked response; authentication is the
+    // only access boundary.
+    let conn = state.pool.get().await.unwrap();
+    let suffix = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let other = format!("cbl-compare-other-{suffix}");
+    conn.execute(
+        "INSERT INTO users (username, created_at) VALUES ($1, NOW())",
+        &[&other],
+    )
+    .await
+    .unwrap();
+    let other_token = mint_test_token(&other, &format!("jti-other-{suffix}"));
+
+    let (owner_status, owner_body) = post_json(
+        &state,
+        &token,
+        &csrf,
+        "/api/v2/cblSources:compare",
+        json!({"comicvine_issue_ids": [ISSUE_ID]}),
+    )
+    .await;
+    let (other_status, other_body) = post_json(
+        &state,
+        &other_token,
+        &csrf,
+        "/api/v2/cblSources:compare",
+        json!({"comicvine_issue_ids": [ISSUE_ID]}),
+    )
+    .await;
+    assert_eq!(owner_status, StatusCode::OK, "{owner_body}");
+    assert_eq!(other_status, StatusCode::OK, "{other_body}");
+    assert_eq!(owner_body, other_body);
 }
 
 #[tokio::test]
