@@ -239,7 +239,7 @@ describe('ContinuityCorrectionDialog', () => {
     renderDialog({ issueId: 42, connectedThreads: [] })
     await waitFor(() => expect(listGroups).toHaveBeenCalled())
 
-    const skipButton = screen.getByRole('button', { name: 'Skip' })
+    const skipButton = screen.getByRole('radio', { name: 'Skip' })
     expect(skipButton).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('button', { name: 'Save Changes' })).toBeDisabled()
     expect(createGroup).not.toHaveBeenCalled()
