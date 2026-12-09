@@ -5,13 +5,18 @@ import {
   COLLECT_ALL_DEFAULT_MAX_PAGES,
   collectAllPages,
 } from '../../pagination/collectAllPages'
-import type { RollBootstrapResponse } from '../../types/rollBootstrap'
 import type { ThreadListItem } from '../../types'
 import type { RollPageState, RollPageStateSetters } from './useRollPageState'
 
 interface UseRollModalsParams {
   state: RollPageState & RollPageStateSetters
-  bootstrap?: RollBootstrapResponse | null
+  /**
+   * Resolved, browser-cookie-scoped snoozed entries (cookie ids plus titles
+   * from the queue projection). The picker's snoozed group is rendered from
+   * this same list, so the submit path resolves against exactly the options
+   * the reader can pick.
+   */
+  snoozedThreads?: Array<{ id: number; title: string }>
   setRestoreAction: (action: () => void) => void
   clearRestoreAction: () => void
 }
@@ -24,7 +29,7 @@ interface UseRollModalsParams {
  */
 export function useRollModals({
   state,
-  bootstrap,
+  snoozedThreads,
   setRestoreAction,
   clearRestoreAction,
 }: UseRollModalsParams) {
@@ -150,25 +155,25 @@ export function useRollModals({
     // A manual series choice opens the same unified candidate inspection
     // surface as a die face, not an automatic Roll override and not a second
     // dialog. No persistent state changes on this path before an explicit
-    // action is chosen. The picker also displays owner-scoped snoozed entries
-    // from bootstrap; resolve those even when the paginated list read failed.
+    // action is chosen. Snoozed entries resolve through the same scoped,
+    // cookie-derived list the picker renders, so a failed paginated read
+    // cannot hide or fabricate a picked series.
     const selected = overrideThreads?.find((thread) => String(thread.id) === overrideThreadId)
-      ?? bootstrap?.snoozed_threads?.find((thread) => String(thread.id) === overrideThreadId)
+      ?? snoozedThreads?.find((thread) => String(thread.id) === overrideThreadId)
     if (!selected) {
       setOverrideErrorMessage('Choose an owned series first.')
       return
     }
-    const issueId = 'issue_id' in selected ? selected.issue_id : null
+    // Snoozed entries are scoped projections with no issue identity; only a
+    // queue row carries a next unread number.
     const issueNumber = 'next_unread_issue_number' in selected
-      ? selected.next_unread_issue_number
-      : 'issue_number' in selected
-        ? selected.issue_number
-        : null
+      ? selected.next_unread_issue_number ?? null
+      : null
     setSelectedThread({
       id: selected.id,
       title: selected.title,
-      issue_id: issueId ?? null,
-      issue_number: issueNumber ?? null,
+      issue_id: null,
+      issue_number: issueNumber,
     })
     setIsOverrideOpen(false)
     setOverrideThreadId('')

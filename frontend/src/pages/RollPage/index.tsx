@@ -328,12 +328,6 @@ export default function RollPage() {
     reducedMotion,
   })
 
-  const modals = useRollModals({
-    state,
-    bootstrap,
-    setRestoreAction,
-    clearRestoreAction,
-  })
 
   // The shuffle confirmation has to name the whole-queue blast radius, and the
   // Roll bootstrap only carries the die-sized roll_pool, so the authoritative
@@ -410,6 +404,12 @@ export default function RollPage() {
       Object.entries(data).map(([id, info]) => [Number(id), info.coverUrl]),
     )
   }, [snoozedCoverQuery.data])
+  const modals = useRollModals({
+    state,
+    snoozedThreads,
+    setRestoreAction,
+    clearRestoreAction,
+  })
   // Derived die drives the pool cutoff and 3D model; scoped-only with a d6
   // default (see `resolveRollSelectedDie` above).
   const effectiveDie = selectedDie
