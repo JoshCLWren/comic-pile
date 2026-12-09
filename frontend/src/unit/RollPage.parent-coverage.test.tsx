@@ -309,10 +309,27 @@ describe('RollPage parent handlers', () => {
 
   it('allows a visible snoozed manual pick when the whole-series list fails', async () => {
     const user = userEvent.setup()
-    bootstrapData.snoozed_threads = [
-      { id: 99, title: 'Snoozed Saga' },
-    ]
-    bootstrapData.snoozed_count = 1
+    // The resolved chip titles/covers come from the scoped planner projection,
+    // never from bootstrap; seed it so the scoped read succeeds from cache.
+    queryClient.setQueryData(queryKeys.thread.list(), [
+      {
+        id: 99,
+        title: 'Snoozed Saga',
+        issues_remaining: 1,
+        total_issues: 5,
+        next_unread_issue_number: '3',
+        queue_position: 1,
+        status: 'active',
+        is_blocked: false,
+        blocking_reasons: [],
+        notes: null,
+        last_activity_at: null,
+        created_at: '2026-11-19T00:00:00Z',
+        comicvine_mapping: null,
+        series_cover_image_url: null,
+      },
+    ])
+    writeRollSnoozes([99])
     vi.mocked(threadsApi.list).mockRejectedValueOnce(new Error('series list offline'))
     render(<RollPage />)
     await user.click(screen.getByRole('button', { name: /^Pick manually$/ }))
@@ -619,9 +636,7 @@ describe('RollPage parent handlers', () => {
   })
 
   it('renders snoozed and mobile die states without diagnostic reports', async () => {
-    sessionData.snoozed_threads = Array.from({ length: 6 }, (_, index) => ({ id: index + 9, title: `Snoozed ${index}` }))
-    bootstrapData.snoozed_threads = sessionData.snoozed_threads
-    bootstrapData.snoozed_count = 6
+    writeRollSnoozes(Array.from({ length: 6 }, (_, index) => index + 9))
     render(<RollPage />)
     expect(screen.getByText('offset active')).toBeInTheDocument()
     await userEvent.setup().click(screen.getByRole('button', { name: /^current die d6$/i }))
@@ -629,7 +644,6 @@ describe('RollPage parent handlers', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: 'close modal' }))
     expect(screen.getByRole('button', { name: 'toggle snoozed' })).toBeInTheDocument()
     expect(screen.queryByText(/out of the roll pool/i)).not.toBeInTheDocument()
-    sessionData.snoozed_threads = []
   })
 
   it('shows the maximum-die snooze guidance', () => {
@@ -640,9 +654,7 @@ describe('RollPage parent handlers', () => {
       data: { die: 20, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null },
       isError: false,
     }
-    sessionData.snoozed_threads = [{ id: 9, title: 'Snoozed' }]
-    bootstrapData.snoozed_threads = [{ id: 9, title: 'Snoozed' }]
-    bootstrapData.snoozed_count = 1
+    writeRollSnoozes([9])
     render(<RollPage />)
     expect(screen.getByText(/pool at max size/)).toBeInTheDocument()
   })
@@ -692,10 +704,16 @@ describe('RollPage parent handlers', () => {
     const user = userEvent.setup()
     sessionData.current_die = 4
     bootstrapData.current_die = 4
-    sessionData.snoozed_threads = [{ id: 1, title: 'Saga' }]
-    bootstrapData.snoozed_threads = [{ id: 1, title: 'Saga' }]
-    bootstrapData.snoozed_count = 1
+    writeRollSnoozes([1])
     render(<RollPage />)
+    // The resolved action sheet needs the scoped snooze projection before the
+    // selected-thread Unsnooze action can render.
+    await waitFor(() => {
+      const covers = queryClient.getQueryData<Record<number, { title: string }>>(
+        queryKeys.roll.snoozedSeriesCovers([1]),
+      )
+      expect(covers?.[1]?.title).toBe('Saga')
+    })
     await user.click(screen.getByRole('button', { name: 'thread' }))
     const action = screen.getAllByRole('button', { name: /unsnooze/i })
       .find((button) => button.textContent?.includes('Unsnooze') && !button.textContent?.includes('toggle'))
@@ -706,11 +724,9 @@ describe('RollPage parent handlers', () => {
     await user.click(screen.getByRole('button', { name: 'update low rating' }))
     await user.click(screen.getByRole('button', { name: 'update rating' }))
     cleanup()
+    writeRollSnoozes([])
     sessionData.current_die = 20
     bootstrapData.current_die = 20
-    sessionData.snoozed_threads = []
-    bootstrapData.snoozed_threads = []
-    bootstrapData.snoozed_count = 0
     // The first pending offer belongs to the previous unmounted component.
     // The second render starts with an idle Roll die, as a fresh server state.
     bootstrapData.pending_thread_id = null
