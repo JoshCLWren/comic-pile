@@ -16,9 +16,14 @@
 //! row (`FOR UPDATE OF i`), matching `thread_repository.py:155-158`.
 //! Chunk D adds the single-issue import (`import_comicvine_issue`), which
 //! takes the same queue lock before its duplicate check, queue-position
-//! assignment and reading-order insert. Chunk E adds the series import
+//! assignment and reading-order insert; its handler and the volume-qualified
+//! join live in [`issue_import`]. Chunk E adds the series import
 //! (`import_comicvine_series`) under the same lock order, and the canonical
 //! v2 import-status read.
+
+mod issue_import;
+
+pub use issue_import::{import_issue, ImportIssueRequest, ImportIssueResponse};
 
 use crate::{
     auth::AuthenticatedUser,
@@ -252,6 +257,7 @@ pub struct MetadataCorrectionRequest {
     pub reason: Option<String>,
 }
 
+<<<<<<< HEAD
 /// Python `ImportIssueRequest`: `title` 1-200 characters (stored stripped),
 /// `comicvine_issue_id > 0`, `issue_number` at most 50 characters, and the
 /// optional reading-order ids `> 0`.
@@ -287,6 +293,8 @@ pub struct ImportIssueResponse {
     pub metadata_hydration: Option<MetadataHydration>,
 }
 
+=======
+>>>>>>> origin/main
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct ImportSeriesRequest {
     #[serde(deserialize_with = "de_lax_i32")]
@@ -1627,7 +1635,9 @@ pub async fn refresh_metadata(
 }
 
 // ---------------------------------------------------------------------------
-// Single-issue import (chunk D).
+// Reading-order placement shared by the single-issue import (chunk D, handler
+// in `issue_import`) and the series import (chunk E), plus the confirmed
+// series-mapping lookup both of them reuse.
 // ---------------------------------------------------------------------------
 
 /// 1-based insertion position between neighbor anchors. Mirrors the Python
@@ -1733,6 +1743,7 @@ async fn insert_into_reading_order(
     Ok(())
 }
 
+<<<<<<< HEAD
 /// `POST /api/v2/comicvine/issues:import` (Python `import_comicvine_issue`).
 pub async fn import_issue(
     State(state): State<Arc<AppState>>,
@@ -1854,35 +1865,35 @@ pub async fn import_issue(
         let mut positions = HashMap::new();
         for row in &items {
             positions.insert(row.get::<_, i32>(0), row.get::<_, i32>(1));
+=======
+/// Owned threads confirmed to one ComicVine volume, deduplicated in mapping
+/// order. Series import and single-issue import share this lookup.
+async fn confirmed_series_threads(
+    tx: &Transaction<'_>,
+    user_id: i32,
+    volume_id: i32,
+) -> Result<Vec<i32>, ApiError> {
+    let rows = tx
+        .query(
+            "SELECT t.id FROM thread_external_series_mappings m \
+             JOIN threads t ON t.id = m.thread_id \
+             JOIN external_identities e ON e.id = m.external_identity_id \
+             WHERE t.user_id = $1 AND m.status = 'confirmed' \
+               AND e.entity_type = 'series' AND e.provider = 'comicvine' \
+               AND e.external_id = $2 ORDER BY m.id",
+            &[&user_id, &volume_id.to_string()],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let mut threads = Vec::new();
+    for row in &rows {
+        let thread_id: i32 = row.get(0);
+        if !threads.contains(&thread_id) {
+            threads.push(thread_id);
+>>>>>>> origin/main
         }
-        let target = resolve_anchored_position(
-            &positions,
-            request.anchor_before_thread_id,
-            request.anchor_after_thread_id,
-            items.len(),
-        );
-        insert_into_reading_order(&tx, order_id, thread_id, target).await?;
-        response.reading_order_id = Some(order_id);
-        response.position = Some(target);
-        response.total_items = Some(items.len() as i32 + 1);
     }
-    tx.commit().await.map_err(db::query_error)?;
-    // One bounded, awaited provider fetch for this exact issue only. It runs
-    // after the commit, outside any transaction or lock, and a failure never
-    // undoes the import. (Series import deliberately does not fan out.)
-    drop(connection);
-    // `None` means no credential, so no attempt was made: keep the original
-    // wire shape instead of inventing a `provider_not_configured` result.
-    response.metadata_hydration = hydrate_confirmed_identity_if_configured(
-        &state,
-        user.id(),
-        issue_id,
-        Some(&expected),
-        started,
-        false,
-    )
-    .await;
-    Ok((StatusCode::CREATED, Json(response)))
+    Ok(threads)
 }
 
 // ---------------------------------------------------------------------------
@@ -2155,19 +2166,10 @@ pub async fn import_series(
     }
     let user_id = user.id();
     let external_volume_id = volume_id.to_string();
-    let reused_thread_id: Option<i32> = tx
-        .query_opt(
-            "SELECT t.id FROM thread_external_series_mappings m \
-             JOIN threads t ON t.id = m.thread_id \
-             JOIN external_identities e ON e.id = m.external_identity_id \
-             WHERE t.user_id = $1 AND m.status = 'confirmed' \
-               AND e.entity_type = 'series' AND e.provider = 'comicvine' \
-               AND e.external_id = $2 ORDER BY m.id LIMIT 1",
-            &[&user_id, &external_volume_id],
-        )
-        .await
-        .map_err(db::query_error)?
-        .map(|row| row.get(0));
+    let reused_thread_id = confirmed_series_threads(&tx, user_id, volume_id)
+        .await?
+        .first()
+        .copied();
     let thread_created = reused_thread_id.is_none();
 
     // (status, total_issues, next_unread_issue_id) of a reused thread, used for
