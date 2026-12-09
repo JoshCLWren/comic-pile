@@ -1013,9 +1013,9 @@ pub async fn find_v2_cbl_candidates_for_reading_list(
         (offset + comparison.candidates.len() as i64) < comparison.candidates_total as i64;
     let next_page_token = has_next.then(|| {
         encode_cursor(&CandidatesPageCursor {
-            o: offset + page_size as i64,
-            s: page_size as i64,
-            l: page_size as i64,
+            o: offset + page_size,
+            s: page_size,
+            l: page_size,
             f: list_id.to_string(),
         })
     });
