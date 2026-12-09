@@ -373,6 +373,13 @@ behaviors:
     status: covered
     specs: ["cbl-add-update-owned-list.spec.ts"]
 
+  - id: LIST-003
+    area: order
+    behavior: "A committed CBL replacement stays undoable after leaving the Reading List editor and after a full reload, restoring list membership without erasing saved ratings"
+    priority: P1
+    status: covered
+    specs: ["replacement-undo-persistence.spec.ts"]
+
   # ---- Secondary features (P2) ----
   - id: CONT-001
     area: feature
