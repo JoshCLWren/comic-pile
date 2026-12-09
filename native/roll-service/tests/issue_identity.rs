@@ -1406,31 +1406,28 @@ async fn adoption_commit_seats_missing_low_issues_in_natural_order_3483() {
 #[tokio::test]
 async fn targeted_adoption_commit_route_returns_200() {
     let (state, token, csrf, _guard) = setup().await;
-    let (status, body) = post_json(
-        &state,
-        &token,
-        &csrf,
-        "/api/v2/reading-lists/1/adoption-commits",
-        json!({
-            "entry_decisions": {},
-            "series_decisions": [],
-            "series_overrides": [],
-            "content_hash": "h-mm",
-            "revision_sha": "rev-1"
-        }),
+    let (status, me) = get(&state, &token, "/api/v2/auth/me").await;
+    assert_eq!(status, StatusCode::OK, "{me}");
+    let user_id = me["id"].as_i64().unwrap() as i32;
+    // The targeted route addresses a plan the reader owns; adoption only reads
+    // that ownership and commits the canonical Reading List (#3677).
+    let conn = state.pool.get().await.unwrap();
+    conn.execute(
+        "INSERT INTO continuity_plans
+           (id, user_id, name, ordering_mode, lanes_json, nodes_json, created_at, updated_at)
+         VALUES
+           (1401, $1, 'Reader plan', 'informational', '[]'::jsonb, '[]'::jsonb, NOW(), NOW())",
+        &[&user_id],
     )
-    .await;
-    assert!(
-        status == StatusCode::CREATED || status == StatusCode::OK,
-        "{status} {body}"
-    );
-    let plan_id = body["id"].as_i64().expect("plan id");
+    .await
+    .unwrap();
+    drop(conn);
 
     let (status, body) = post_json(
         &state,
         &token,
         &csrf,
-        &format!("/api/v2/reading-lists/1/reading-plans/{plan_id}/adoption-commits"),
+        "/api/v2/reading-lists/1/reading-plans/1401/adoption-commits",
         json!({
             "entry_decisions": {},
             "series_decisions": [],
@@ -1441,7 +1438,26 @@ async fn targeted_adoption_commit_route_returns_200() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["id"], plan_id, "{body}");
+    let list_id = body["id"].as_i64().expect("list id");
+    assert_eq!(body["custom_cbl_list_id"], list_id, "{body}");
+
+    // A repeat targeted commit replays the authoritative receipt.
+    let (status, body) = post_json(
+        &state,
+        &token,
+        &csrf,
+        "/api/v2/reading-lists/1/reading-plans/1401/adoption-commits",
+        json!({
+            "entry_decisions": {},
+            "series_decisions": [],
+            "series_overrides": [],
+            "content_hash": "h-mm",
+            "revision_sha": "rev-1"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["id"], list_id, "{body}");
 }
 
 #[tokio::test]
