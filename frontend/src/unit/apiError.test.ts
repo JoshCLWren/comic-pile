@@ -440,13 +440,50 @@ describe('formatImportConflictMessage', () => {
   })
 })
 
-describe('getImportConflictTarget', () => {
-  const conflict409 = (detail: Record<string, unknown>) => ({
-    isAxiosError: true,
-    response: { status: 409, data: { detail } },
-    message: 'Request failed with status code 409',
-  })
+  it('names every matching series thread for existing_series_conflict', () => {
+    const error = {
+      isAxiosError: true,
+      response: {
+        status: 409,
+        data: {
+          detail: {
+            code: 'existing_series_conflict',
+            thread_id: 100,
+            thread_title: 'Astonishing X-Men (1999)',
+            threads: [
+              { thread_id: 100, thread_title: 'Astonishing X-Men (1999)' },
+              { thread_id: 101, thread_title: 'CBL: Astonishing X-Men (1999)' },
+            ],
+            message: 'This series already exists.',
+          },
+        },
+      },
+      message: 'Request failed with status code 409',
+    }
 
+    expect(
+      formatImportConflictMessage(error, { seriesName: 'Astonishing X-Men', issueNumber: '1' }),
+    ).toBe(
+      'Astonishing X-Men already exists as "Astonishing X-Men (1999)", "CBL: Astonishing X-Men (1999)". Open an existing series instead of adding a duplicate.',
+    )
+  })
+})
+
+interface ConflictDetail {
+  code?: string
+  thread_id?: number
+  thread_title?: string
+  existing_issue_id?: number
+  threads?: ConflictDetail[]
+}
+
+const conflict409 = (detail: ConflictDetail) => ({
+  isAxiosError: true,
+  response: { status: 409, data: { detail } },
+  message: 'Request failed with status code 409',
+})
+
+describe('getImportConflictTarget', () => {
   it('extracts the target from issue_number_conflict', () => {
     const target = getImportConflictTarget(
       conflict409({
@@ -469,6 +506,24 @@ describe('getImportConflictTarget', () => {
       }),
     )
     expect(target).toEqual({ threadId: 152, threadTitle: 'CBL: Gambit (1999)', issueId: 42 })
+  })
+
+  it('extracts every target from existing_series_conflict', () => {
+    const targets = getImportConflictTargets(
+      conflict409({
+        code: 'existing_series_conflict',
+        thread_id: 100,
+        thread_title: 'Astonishing X-Men (1999)',
+        threads: [
+          { thread_id: 100, thread_title: 'Astonishing X-Men (1999)' },
+          { thread_id: 101, thread_title: 'CBL: Astonishing X-Men (1999)' },
+        ],
+      }),
+    )
+    expect(targets).toEqual([
+      { threadId: 100, threadTitle: 'Astonishing X-Men (1999)', issueId: null },
+      { threadId: 101, threadTitle: 'CBL: Astonishing X-Men (1999)', issueId: null },
+    ])
   })
 
   it('returns null for an unrecognized conflict code', () => {
