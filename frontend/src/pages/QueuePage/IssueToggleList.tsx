@@ -1067,7 +1067,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                      isBusy ? '' : 'hover:opacity-80 cursor-grab active:cursor-grabbing',
                    ].join(' ')}
                     title={`#${issue.issue_number}: ${issue.status}. Reorder with the arrow buttons or by dragging.`}
-                   aria-label={`Toggle issue #${issue.issue_number}`}
+                   aria-label={`Toggle issue #${issue.issue_number} ${issue.status === 'read' ? 'read' : 'unread'}`}
                    data-testid={`issue-toggle-${issue.id}`}
                  >
                    #{issue.issue_number} <IssueReadState issue={issue} />
