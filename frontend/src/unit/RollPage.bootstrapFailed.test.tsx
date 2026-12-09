@@ -242,6 +242,6 @@ describe('Roll snooze shelf from scoped data with Bootstrap failed (#6495)', () 
       'src',
       'https://example.test/daredevil.jpg',
     )
-    expect(vi.mocked(threadsApi.list)).toHaveBeenCalledWith({ page_size: 200 }, undefined)
+    expect(vi.mocked(threadsApi.list)).toHaveBeenCalledWith({ page_size: 200 })
   })
 })
