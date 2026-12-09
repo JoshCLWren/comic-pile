@@ -48,24 +48,6 @@ function threadTitle(id: number, longTitle: boolean): string {
   return `The Unreasonably Long Comic Series Title Number ${id} That Must Never Clip Its Issue Number`
 }
 
-function thread(id: number, longTitle = false) {
-  return {
-    id,
-    title: threadTitle(id, longTitle),
-    issues_remaining: 2,
-    queue_position: id,
-    issue_id: id * 10,
-    issue_number: '1',
-    next_issue_id: id * 10,
-    next_issue_number: '1',
-    total_issues: 2,
-    reading_progress: null,
-    tags: [],
-    route_labels: [],
-    overflow_routes_count: 0,
-  }
-}
-
 export async function installFixtures(
   page: Page,
   selectedDie: { value: number },
