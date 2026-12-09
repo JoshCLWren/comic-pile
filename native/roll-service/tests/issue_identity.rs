@@ -7,7 +7,6 @@
 //! wrong: real column names, a 1:1 SELECT/`row.get` mapping, reader-safe
 //! repository/path projections, paging echoes, 404s, and FastAPI-compatible
 //! 422 validation envelopes.
-
 use axum::{
     body::{to_bytes, Body},
     http::{header, Request, StatusCode},
@@ -4364,4 +4363,5 @@ async fn adoption_commit_does_not_truncate_large_source_issue_4022() {
         .unwrap()
         .get(0);
     assert_eq!(count, 1001, "all 1001 adopted issues must be persisted");
-} include!("issue_identity_unit.rs");
+}
+include!("issue_identity_unit.rs");
