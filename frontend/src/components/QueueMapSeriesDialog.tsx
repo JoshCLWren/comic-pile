@@ -304,11 +304,8 @@ export default function QueueMapSeriesDialog({
   const providerInventoryCount = rows.length - ownedRows.length
 
   const selectedRowIds = useMemo(
-    () =>
-      approvableRows
-        .filter((row) => row.default_selected && !uncheckedRowIds.has(row.row_id))
-        .map((row) => row.row_id),
-    [approvableRows, uncheckedRowIds],
+    () => selectedSeriesMappingRowIds(approvableRows, rowSelection),
+    [approvableRows, rowSelection],
   )
   const includesMetadataRefresh = approvableRows.some(
     (row) => row.metadata_refresh_required && selectedRowIds.includes(row.row_id),
@@ -390,15 +387,9 @@ export default function QueueMapSeriesDialog({
         : 'Skip / needs review'
 
   const toggleRow = (rowId: string, checked: boolean) => {
-    setUncheckedRowIds((previous) => {
-      const next = new Set(previous)
-      if (checked) {
-        next.delete(rowId)
-      } else {
-        next.add(rowId)
-      }
-      return next
-    })
+    // Both directions are recorded, so a row the preview left unselected can
+    // be checked just like a row the reader previously cleared.
+    setRowSelection((previous) => toggleSeriesMappingRowSelection(previous, rowId, checked))
   }
 
   const approveSelected = () => {
