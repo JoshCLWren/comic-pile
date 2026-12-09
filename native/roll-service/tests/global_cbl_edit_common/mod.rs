@@ -21,10 +21,10 @@ static NEXT_IP: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new
 pub const PASSWORD: &str = "correct-horse-battery";
 
 #[derive(Clone)]
-struct Reader {
-    id: i32,
-    token: String,
-    csrf: String,
+pub struct Reader {
+    pub id: i32,
+    pub token: String,
+    pub csrf: String,
 }
 
 async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Value, Vec<String>) {
@@ -57,7 +57,7 @@ fn extract_csrf(cookies: &[String]) -> String {
         .expect("csrf cookie in register response")
 }
 
-async fn register(state: &Arc<AppState>, label: &str) -> Reader {
+pub async fn register(state: &Arc<AppState>, label: &str) -> Reader {
     let suffix = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -97,7 +97,7 @@ async fn register(state: &Arc<AppState>, label: &str) -> Reader {
     }
 }
 
-async fn authed(
+pub async fn authed(
     state: &Arc<AppState>,
     method: &str,
     uri: &str,
@@ -123,7 +123,7 @@ async fn authed(
     (status, value)
 }
 
-async fn setup() -> (Arc<AppState>, Reader, tokio::sync::MutexGuard<'static, ()>) {
+pub async fn setup() -> (Arc<AppState>, Reader, tokio::sync::MutexGuard<'static, ()>) {
     let url = test_support::database_url().await;
     let state = Arc::new(test_support::test_app_state(
         Config::from_lookup(|key| match key {
@@ -139,7 +139,7 @@ async fn setup() -> (Arc<AppState>, Reader, tokio::sync::MutexGuard<'static, ()>
     (state, reader, guard)
 }
 
-async fn seed_issues(state: &Arc<AppState>, user_id: i32) -> Vec<i32> {
+pub async fn seed_issues(state: &Arc<AppState>, user_id: i32) -> Vec<i32> {
     let conn = state.pool.get().await.unwrap();
     let thread_id = 82000 + user_id;
     conn.execute(
