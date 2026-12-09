@@ -67,6 +67,8 @@ const LADDER = [2, 4, 6, 8, 10, 12, 20]
 export function applyRollFixtureToMocks(fixture: RollFixture, mocks: RollScopedMocks): void {
   const die = fixture.current_die ?? 6
   const pool = fixture.roll_pool ?? []
+  // SAFETY: the scoped mocks are `never`-typed vi.mocked() hooks; the literal
+  // payloads below are the exact scoped response shapes each hook returns.
   mocks.dieState.mockReturnValue({
     data: { die, ladder: LADDER, default_die: 6, last_roll: null },
   } as never)
