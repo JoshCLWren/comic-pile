@@ -980,26 +980,15 @@ pub async fn update_reading_list(
         };
         let old = old_by_issue.get(issue_id);
         let intent = request.entry_intents.as_ref().and_then(|i| i.get(issue_id));
-        let gate = intent
-            .map(|e| e.gate.clone())
-            .or_else(|| old.map(|e| e.gate.clone()))
-            .unwrap_or_else(|| "none".to_string());
-        let skipped = intent
-            .map(|e| e.skipped)
-            .or_else(|| old.map(|e| e.skipped))
-            .unwrap_or(false);
+        let gate = intent.map(|e| e.gate.clone()).or_else(|| old.map(|e| e.gate.clone())).unwrap_or_else(|| "none".to_string());
+        let skipped = intent.map(|e| e.skipped).or_else(|| old.map(|e| e.skipped)).unwrap_or(false);
         synthetic_entries.push(ReadingListEntry {
-            id: 0,
-            position: position as i32,
-            issue_id: *issue_id,
+            id: 0, position: position as i32, issue_id: *issue_id,
             thread_id: old.map(|e| e.thread_id).unwrap_or(0),
             series_name: old.map(|e| e.series_name.clone()).unwrap_or_default(),
             issue_number: old.map(|e| e.issue_number.clone()).unwrap_or_default(),
             status: old.map(|e| e.status.clone()).unwrap_or_default(),
-            is_checkpoint: !targets.is_empty(),
-            gate,
-            skipped,
-            checkpoint_target_issue_ids: targets,
+            is_checkpoint: !targets.is_empty(), gate, skipped, checkpoint_target_issue_ids: targets,
         });
     }
     let new_requirements = stored_requirements(&mode, &synthetic_entries);
@@ -1043,20 +1032,9 @@ pub async fn update_reading_list(
     tx.commit().await.map_err(db::query_error)?;
     drop(conn);
 
-    // Extract skipped intents for the caller's own participation.
-    let skipped_intents: Option<std::collections::BTreeMap<i32, bool>> =
-        request.entry_intents.as_ref().map(|intents| {
-            intents
-                .iter()
-                .filter_map(|(issue_id, intent)| {
-                    if intent.skipped {
-                        Some((*issue_id, true))
-                    } else {
-                        None
-                    }
-                })
-                .collect()
-        });
+    let skipped_intents: Option<std::collections::BTreeMap<i32, bool>> = request.entry_intents.as_ref().map(|intents| {
+        intents.iter().filter_map(|(id, i)| if i.skipped { Some((*id, true)) } else { None }).collect()
+    });
 
     // Apply the shared definition edit (propagates to all adopters).
     let edit = crate::global_cbl::edit::DefinitionEdit {
@@ -1081,37 +1059,16 @@ pub async fn update_reading_list(
     drop(tx2);
     drop(conn);
     let mut json = serde_json::to_value(ReadingList {
-        id: 0,
-        // placeholder, replaced below
-        user_id: user.id(),
-        name: name.clone(),
-        description: request.description.clone(),
-        mode: mode.clone(),
-        issue_count: entries.len() as i32,
-        created_at: row.get(3),
-        updated_at: String::new(),
-        entries: entries.clone(),
-        warnings: warnings.clone(),
-        list_version: 0,
-        source_revision_sha: None,
-        source_content_hash: None,
-        selections: None,
-        overlap_decisions: None,
-    })
-    .map_err(|e| {
-        tracing::debug!(error_kind = crate::error_kind(&e), "serialization failed");
-        ApiError::Internal("Reading List serialization failed".into())
-    })?;
-    // Fix id and updated_at from persisted row.
-    json["id"] = serde_json::json!(list_id);
+        id: list_id, user_id: user.id(), name: name.clone(), description: request.description.clone(),
+        mode: mode.clone(), issue_count: entries.len() as i32, created_at: row.get(3), updated_at: String::new(),
+        entries: entries.clone(), warnings: warnings.clone(), list_version: 0,
+        source_revision_sha: None, source_content_hash: None, selections: None, overlap_decisions: None,
+    }).map_err(|e| { tracing::debug!(error_kind = crate::error_kind(&e), "serialization failed"); ApiError::Internal("Reading List serialization failed".into()) })?;
     let conn2 = db::checkout(&state).await?;
     if let Some(row) = load_list(&conn2, list_id, user.id()).await? {
-        json["updated_at"] = serde_json::json!(row.5);
-        json["list_version"] = serde_json::json!(row.7);
-        json["source_revision_sha"] = serde_json::json!(row.8);
-        json["source_content_hash"] = serde_json::json!(row.9);
-        json["selections"] = serde_json::json!(row.10);
-        json["overlap_decisions"] = serde_json::json!(row.11);
+        json["updated_at"] = serde_json::json!(row.5); json["list_version"] = serde_json::json!(row.7);
+        json["source_revision_sha"] = serde_json::json!(row.8); json["source_content_hash"] = serde_json::json!(row.9);
+        json["selections"] = serde_json::json!(row.10); json["overlap_decisions"] = serde_json::json!(row.11);
         json["created_at"] = serde_json::json!(row.4);
     }
     json["predecessor_changes"] = serde_json::to_value(&changes).unwrap_or_default();
