@@ -1732,6 +1732,7 @@ async fn persist_commit_or_replay(
     series_metadata: Option<&Value>,
     refused_rows: &[RefusedRow],
     correlation_id: &str,
+    hydration_queued_issue_ids: &[i32],
 ) -> Result<CommitResponse, ApiError> {
     match persist_commit_series_mapping_handler(
         conn,
@@ -1745,6 +1746,7 @@ async fn persist_commit_or_replay(
         series_metadata,
         refused_rows,
         correlation_id,
+        hydration_queued_issue_ids,
     )
     .await
     {
@@ -1809,6 +1811,7 @@ async fn persist_commit_series_mapping_handler(
     series_metadata: Option<&Value>,
     refused_rows: &[RefusedRow],
     correlation_id: &str,
+    hydration_queued_issue_ids: &[i32],
 ) -> Result<CommitResponse, ApiError> {
     let tx = conn.transaction().await.map_err(db::query_error)?;
     // Re-read the approved rows' current issue identity and confirmed mapping
@@ -1833,6 +1836,7 @@ async fn persist_commit_series_mapping_handler(
     all_refused.extend(guard.refused);
     let refused_rows = all_refused.as_slice();
     let mut confirmed_issue_ids: Vec<i32> = Vec::new();
+    let mut cover_outcomes: Vec<CoverOutcome> = Vec::new();
     let mut thread_ids: Vec<i32> = Vec::new();
     let mut providers = vec![provider.to_owned()];
     let mut external_ids = vec![series_external_id.to_owned()];
@@ -1934,6 +1938,11 @@ async fn persist_commit_series_mapping_handler(
         )
         .await
         .map_err(db::query_error)?;
+        // Derive the cover outcome from the metadata actually persisted, so a
+        // provider that returned nothing is reported as unresolved rather
+        // than as a successful hydration.
+        let persisted_metadata: Value = identity.get(1);
+        cover_outcomes.push(cover_outcome(row, previous, &persisted_metadata));
         confirmed_issue_ids.push(issue_id);
         if let Some(tid) = row
             .get("thread_id")
@@ -2033,7 +2042,9 @@ async fn persist_commit_series_mapping_handler(
         confirmed_issue_ids: confirmed_issue_ids.clone(),
         already_confirmed_issue_ids: already_confirmed,
         needs_review_issue_ids: needs_review,
-        hydration_queued_issue_ids: confirmed_issue_ids,
+        // Only issues whose cover was actually missing and attempted are
+        // reported as queued; a row that already had art needed no hydration.
+        hydration_queued_issue_ids: hydration_queued_issue_ids.to_vec(),
         series_mapping: CommitSeriesMapping {
             provider: provider.to_string(),
             external_id: series_external_id.to_string(),
@@ -2041,6 +2052,7 @@ async fn persist_commit_series_mapping_handler(
             evidence_source: USER_SERIES_CONFIRMATION_EVIDENCE_SOURCE.to_string(),
         },
         refused_rows: refused_rows.to_vec(),
+        cover_outcomes,
     };
     let response_json = serde_json::to_value(&response)
         .map_err(|_| ApiError::Internal("serialization failed".to_string()))?;
