@@ -128,7 +128,7 @@ async fn adoption_commit_keeps_each_source_on_its_own_canonical_list_issue_6424(
         INSERT INTO cbl_source_lists (id, source_id, source_path, name, declared_issue_count, content_hash, revision_sha, active, created_at, updated_at) VALUES
           (642401, 642401, 'DC/A/ListA.cbl', 'List A', 1, 'h-a', 'rev-6424', TRUE, NOW(), NOW()),
           (642402, 642401, 'DC/B/ListB.cbl', 'List B', 1, 'h-b', 'rev-6424', TRUE, NOW(), NOW());
-        INSERT INTO external_identities (id, provider, entity_type, external_id, created_at, updated_at) VALUES
+        INSERT INTO external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at) VALUES
           (642401, 'comicvine', 'issue', '4000-6424-a', '{{}}'::json, NOW(), NOW()),
           (642402, 'comicvine', 'series', '4050-6424-a', '{{}}'::json, NOW(), NOW()),
           (642403, 'comicvine', 'issue', '4000-6424-b', '{{}}'::json, NOW(), NOW()),
