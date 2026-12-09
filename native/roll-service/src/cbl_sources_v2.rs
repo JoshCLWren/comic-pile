@@ -24,6 +24,7 @@ mod tests;
 
 use axum::{
     extract::{Path, Query, State},
+    http::StatusCode,
     Json,
 };
 use filter::{
@@ -467,23 +468,33 @@ pub async fn compare_cbl_sources_v2(
         ));
     }
     if payload.comicvine_issue_ids.len() > 1000 {
-        return Err(ApiError::Unprocessable(serde_json::json!({"detail": [
-            {
-                "error_type": "too_long",
-                "loc": ["body", "comicvine_issue_ids"],
-                "msg": "List should have at most 1000 items after validation, not more",
-                "input": [],
-                "ctx": {"field_type": "List", "max_length": 1000, "actual_length": payload.comicvine_issue_ids.len()}
-            }
-        ]}).to_string()));
+        return Err(ApiError::StructuredDetail {
+            status: StatusCode::UNPROCESSABLE_ENTITY,
+            message: "List should have at most 1000 items after validation, not more".to_string(),
+            detail: serde_json::json!([
+                {
+                    "error_type": "too_long",
+                    "loc": ["body", "comicvine_issue_ids"],
+                    "msg": "List should have at most 1000 items after validation, not more",
+                    "input": [],
+                    "ctx": {"field_type": "List", "max_length": 1000, "actual_length": payload.comicvine_issue_ids.len()}
+                }
+            ]),
+        });
     }
 
     let input_ids = match issue_identity::normalize_comparison_ids(payload.comicvine_issue_ids) {
         Ok(ids) => ids,
         Err(errors) => {
-            return Err(ApiError::Unprocessable(
-                serde_json::json!({"detail": errors}).to_string(),
-            ))
+            let message = errors
+                .first()
+                .map(|e| e.msg.clone())
+                .unwrap_or_else(|| "Validation error".to_string());
+            return Err(ApiError::StructuredDetail {
+                status: StatusCode::UNPROCESSABLE_ENTITY,
+                message,
+                detail: serde_json::json!(errors),
+            });
         }
     };
 
