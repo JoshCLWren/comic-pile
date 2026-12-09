@@ -142,7 +142,6 @@ function renderSnoozeFlow(apis: Apis) {
       state,
       bootstrap: bootstrap.data,
       pendingSelection,
-      rollPool: bootstrap.data?.roll_pool ?? [],
       // SAFETY: the snooze path never navigates; the stub only satisfies the routing prop.
       navigate: vi.fn() as NavigateFunction,
       mutations: {

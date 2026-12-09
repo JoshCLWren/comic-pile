@@ -305,7 +305,6 @@ export default function RollPage() {
   const actions = useRollActions({
     state,
     bootstrap,
-    rollPool,
     pendingSelection,
     navigate,
     mutations: {

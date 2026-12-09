@@ -101,7 +101,6 @@ function renderActions(
         snoozed_threads: [],
         snoozed_count: 0,
       },
-      rollPool: [],
       // SAFETY: routing is never invoked by the activation paths exercised here.
       navigate: vi.fn() as NavigateFunction,
       mutations: {

@@ -86,7 +86,6 @@ function renderActionSheet(options: HarnessOptions = {}) {
       state,
       bootstrap,
       pendingSelection,
-      rollPool: bootstrap.roll_pool,
       // SAFETY: the hook only calls navigate in routing flows this test never triggers
       navigate: vi.fn() as NavigateFunction,
       mutations: {

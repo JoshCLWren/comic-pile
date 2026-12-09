@@ -156,42 +156,17 @@ vi.mock('../pages/RollPage/components/RatingView', () => ({ RatingView: (props: 
   </div>
 } }))
 
-interface PendingSeedThread {
-  id: number
-  title: string
-  issues_remaining?: number | null
-  queue_position?: number | null
-  total_issues?: number | null
-  reading_progress?: string | null
-  issue_id?: number | null
-  issue_number?: string | null
-  issue_number_alias?: string | null
-  provider_issue_number?: string | null
-  next_issue_id?: number | null
-  next_issue_number?: string | null
-  last_rolled_result?: number | null
-  result?: number | null
-}
+type PendingSeedThread = { id: number; title: string; issues_remaining?: number | null; queue_position?: number | null; total_issues?: number | null; reading_progress?: string | null; issue_id?: number | null; issue_number?: string | null; issue_number_alias?: string | null; provider_issue_number?: string | null; next_issue_id?: number | null; next_issue_number?: string | null; last_rolled_result?: number | null; result?: number | null }
 
-/**
- * Seed the browser-owned pending selection the way a successful offer
- * would (#6493). The page's user id is unknown in this harness (no auth
- * provider and no Bootstrap user id), so the pre-auth partition is used.
- */
+/** Seed the browser-owned pending selection as a successful offer would (#6493); no signed-in id exists in this harness, so the pre-auth partition is used. */
 function seedPendingSelection(thread: PendingSeedThread) {
   writeRollPendingSelection(null, {
-    threadId: thread.id,
-    issueId: thread.issue_id ?? null,
-    title: thread.title,
+    threadId: thread.id, issueId: thread.issue_id ?? null, title: thread.title,
     result: thread.last_rolled_result ?? thread.result ?? bootstrapData.last_rolled_result ?? null,
-    issuesRemaining: thread.issues_remaining ?? 0,
-    queuePosition: thread.queue_position ?? 0,
-    totalIssues: thread.total_issues ?? null,
-    readingProgress: thread.reading_progress ?? null,
-    issueNumber: thread.issue_number ?? null,
-    issueNumberAlias: thread.issue_number_alias ?? null,
-    providerIssueNumber: thread.provider_issue_number ?? null,
-    nextIssueId: thread.next_issue_id ?? null,
+    issuesRemaining: thread.issues_remaining ?? 0, queuePosition: thread.queue_position ?? 0,
+    totalIssues: thread.total_issues ?? null, readingProgress: thread.reading_progress ?? null,
+    issueNumber: thread.issue_number ?? null, issueNumberAlias: thread.issue_number_alias ?? null,
+    providerIssueNumber: thread.provider_issue_number ?? null, nextIssueId: thread.next_issue_id ?? null,
     nextIssueNumber: thread.next_issue_number ?? null,
   })
 }
@@ -201,19 +176,11 @@ function seedPendingFromBootstrapData() {
   const pendingId = bootstrapData.pending_thread_id
   if (pendingId == null) return
   const active = bootstrapData.active_thread as PendingSeedThread | null
-  if (active && active.id === pendingId) {
-    seedPendingSelection(active)
-    return
-  }
-  const pooled = bootstrapData.roll_pool.find((thread) => thread.id === pendingId)
-  seedPendingSelection({ id: pendingId, title: pooled?.title ?? 'Saga' })
+  if (active && active.id === pendingId) seedPendingSelection(active)
+  else seedPendingSelection({ id: pendingId, title: bootstrapData.roll_pool.find((t) => t.id === pendingId)?.title ?? 'Saga' })
 }
 
-/**
- * A rating workspace is reachable from a real pending random Roll offer,
- * not from an intentional manual Read Now action (#5525). Seeding the
- * browser selection hydrates it directly now (#6493).
- */
+/** A rating workspace is reachable from a real pending random Roll offer (#5525); seeding the browser selection hydrates it directly (#6493). */
 function enterPendingRollRating() {
   bootstrapData.pending_thread_id = 1
   bootstrapData.active_thread ??= {
@@ -973,11 +940,7 @@ describe('RollPage parent handlers', () => {
       isError: false,
       error: null,
     }
-    seedPendingSelection({
-      id: 1, title: 'Complete pending', issues_remaining: 2, queue_position: 2,
-      total_issues: 8, reading_progress: '0.25', issue_id: 12, issue_number: '4',
-      next_issue_id: 13, next_issue_number: '5', result: 4,
-    })
+    seedPendingSelection({ id: 1, title: 'Complete pending', issues_remaining: 2, queue_position: 2, total_issues: 8, reading_progress: '0.25', issue_id: 12, issue_number: '4', next_issue_id: 13, next_issue_number: '5', result: 4 })
     render(<RollPage />)
     await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
     expect(screen.getByTestId('rating-thread-metadata')).toHaveTextContent('Complete pending:4')
@@ -1222,11 +1185,7 @@ describe('RollPage parent handlers', () => {
     // A restored offer outside the eligible batch reuses the cover another
     // surface already cached; it must not issue a second issue-card request.
     queryClient.setQueryData(queryKeys.covers.issue(10), coverUrl)
-    seedPendingSelection({
-      id: 1, title: 'Pending Saga', issues_remaining: 2, queue_position: 1,
-      total_issues: 8, issue_id: 10, issue_number: '4', next_issue_id: 11,
-      next_issue_number: '5', result: 4,
-    })
+    seedPendingSelection({ id: 1, title: 'Pending Saga', issues_remaining: 2, queue_position: 1, total_issues: 8, issue_id: 10, issue_number: '4', next_issue_id: 11, next_issue_number: '5', result: 4 })
     render(<RollPage />)
     await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
     expect(screen.getByTestId('rating-thread-metadata')).toHaveTextContent('Pending Saga:4')

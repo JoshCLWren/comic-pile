@@ -45,7 +45,6 @@ interface RollMutations {
 interface UseRollActionsParams {
   state: RollPageState & RollPageStateSetters
   bootstrap?: RollBootstrapResponse | null
-  rollPool: RollBootstrapThread[]
   /**
    * Browser-owned pending selection (#6493). The die tap reopens it instead
    * of rolling again, the snooze guard reads its thread, and a successful
@@ -97,7 +96,6 @@ const POOL_REFRESH_FAILED_REASON = 'the Roll pool did not refresh. Refresh the p
 export function useRollActions({
   state,
   bootstrap,
-  rollPool,
   pendingSelection,
   navigate,
   mutations,
