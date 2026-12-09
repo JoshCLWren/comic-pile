@@ -1,44 +1,40 @@
-utc: 2026-12-09T12:21:40Z
-uptime: 431.27s load: 3.25 2.28 1.04
-processes: 192
+utc: 2026-12-09T12:21:57Z
+uptime: 448.09s load: 3.26 2.33 1.08
+processes: 181
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15983        4472        4041          52        7866       11510
+Mem:           15983        1744        5835          52        8799       14238
 Swap:           3071           0        3071
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
-/dev/root       145G   64G   82G  44% /
-/dev/root       145G   64G   82G  44% /
+/dev/root       145G   65G   81G  45% /
+/dev/root       145G   65G   81G  45% /
 --- top rss (KiB, name only)
-2866976 rustc
-333216 opencode.exe
-170600 cargo
-160332 Runner.Worker
-118600 provjobd3415083
-104900 Runner.Listener
-88896 opencode
+338720 opencode.exe
+160392 Runner.Worker
+131924 provjobd3415083
+104968 Runner.Listener
+88960 opencode
 80164 dockerd
-70048 pnpm
-57976 pnpm
 56288 php-fpm8.5
-51452 MainThread
-49964 MainThread
-47432 pnpm
-46112 containerd
+46116 containerd
+43700 ExtHandler
+36820 Daemon
+29864 networkd-dispat
+21468 php-fpm8.5
+21468 php-fpm8.5
+20316 opencode-pty
+18004 systemd-journal
 --- top cpu (name only)
- 134 rustc
- 100 ps
  6.4 provjobd3415083
- 2.2 opencode.exe
+ 2.1 opencode.exe
  2.0 Runner.Worker
- 1.8 cargo
- 1.8 hv_kvp_daemon
+ 1.9 hv_kvp_daemon
  0.9 systemd
+ 0.4 kworker/u16:4-iou_exit
+ 0.3 Runner.Listener
+ 0.2 ExtHandler
 --- kernel oom/kill
 --- shutdown/session signals
-2026-12-09T12:14:44+00:00 runnervm5g69j systemd[1]: Stopping docker.service - Docker Application Container Engine...
-2026-12-09T12:14:44+00:00 runnervm5g69j dockerd[1512]: time="2026-12-09T12:14:44.087808399Z" level=info msg="stopping event stream following graceful shutdown" error="<nil>" module=libcontainerd namespace=moby
-2026-12-09T12:14:44+00:00 runnervm5g69j dockerd[1512]: time="2026-12-09T12:14:44.088220146Z" level=info msg="Daemon shutdown complete"
-2026-12-09T12:14:44+00:00 runnervm5g69j dockerd[1512]: time="2026-12-09T12:14:44.088242304Z" level=info msg="stopping event stream following graceful shutdown" error="context canceled" module=libcontainerd namespace=plugins.moby
 2026-12-09T12:14:44+00:00 runnervm5g69j systemd[1]: Stopping systemd-resolved.service - Network Name Resolution...
 2026-12-09T12:14:45+00:00 runnervm5g69j hosted-compute-agent[2636]: {"level":"INFO","ts":1796818485.3887455,"logger":"hosted-compute-agent","msg":"Reading metadata to detect shutdown tag..."}
