@@ -558,7 +558,6 @@ export default function RollPage() {
       <RollHeader
         currentDie={selectedDie}
         dieSize={dieSize}
-        // Pass bootstrap snoozed_threads for the counter, but API-fetched data for chips
         snoozedThreads={snoozedThreads}
         pool={pool}
         isRatingView={rateWorkspaceOpen}
@@ -700,7 +699,7 @@ export default function RollPage() {
 
               snoozedThreads={snoozedThreads}
               snoozedCovers={snoozedCovers}
-              snoozedCount={bootstrap?.snoozed_count ?? snoozedThreads.length}
+              snoozedCount={browserSnoozedThreadIds.length}
               poolStatus={committedPool.status}
               onRetryPool={retryPoolRefresh}
               browserSnoozedThreadIds={browserSnoozedThreadIds}
