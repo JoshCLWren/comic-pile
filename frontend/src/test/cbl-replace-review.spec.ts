@@ -244,6 +244,7 @@ async function createReadingList(
   const getResp = await page.request.get(`/api/v2/reading-lists/${created.id}`, { headers })
   expect(getResp.ok(), await getResp.text()).toBeTruthy()
   const list = await getResp.json()
+  console.log('CAPTURED list', created.id, 'entries', JSON.stringify(list.entries))
   state.lists.set(created.id, list)
   return created.id
 }
