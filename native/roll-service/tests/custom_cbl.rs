@@ -503,9 +503,8 @@ async fn apply_rebuilds_membership_without_compiling_rules() {
         "membership overlay must mirror merged plan nodes"
     );
 
-    // The Reading List engine is the sole execution model (#3677): applying a
-    // reading list to a plan rebuilds the membership overlay but must not
-    // compile ContinuityRule rows or canonical dependency edges.
+    // Applying a list rebuilds the membership overlay only: no ContinuityRule
+    // rows or canonical dependency edges are compiled (#3677).
     let rule_count: i64 = conn
         .query_one(
             "SELECT count(*) FROM continuity_rules
@@ -515,10 +514,7 @@ async fn apply_rebuilds_membership_without_compiling_rules() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(
-        rule_count, 0,
-        "applying a list must not compile continuity rules"
-    );
+    assert_eq!(rule_count, 0, "apply must not compile continuity rules");
     let dependencies: i64 = conn
         .query_one(
             "SELECT count(*) FROM dependencies
@@ -530,7 +526,7 @@ async fn apply_rebuilds_membership_without_compiling_rules() {
         .get(0);
     assert_eq!(
         dependencies, 0,
-        "applying a list must not compile canonical dependency edges"
+        "apply must not compile canonical dependency edges"
     );
     drop(conn);
 }
@@ -848,9 +844,8 @@ async fn apply_reuse_clears_stale_checkpoint_target_ref_id() {
         stale_edges, 0,
         "stale singular checkpoint target must not compile into an edge"
     );
-    // The Reading List engine is the sole execution model (#3677): applying a
-    // list to a plan must not compile ContinuityRule rows, so no checkpoint
-    // rule exists for this plan after apply.
+    // Applying a list compiles no ContinuityRule rows at all (#3677), so no
+    // checkpoint rule exists for this plan after apply.
     let rule_count: i64 = conn
         .query_one(
             "SELECT count(*) FROM continuity_rules
@@ -860,10 +855,7 @@ async fn apply_reuse_clears_stale_checkpoint_target_ref_id() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(
-        rule_count, 0,
-        "applying a list must not compile continuity rules"
-    );
+    assert_eq!(rule_count, 0, "apply must not compile continuity rules");
     drop(conn);
 }
 
