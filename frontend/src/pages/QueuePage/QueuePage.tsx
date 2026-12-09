@@ -83,6 +83,18 @@ export default function QueuePage() {
   // Completed/excluded rows carry maintenance counts and honor the issue filter (#6204).
   const completedSearch = useQueueCompletedSearch(searchQuery, browseFilter)
 
+  // Browser-owned pending selection (#6493/#6494): partitioned by the signed-in
+  // user's id (auth identity first, Bootstrap's user id while auth settles),
+  // so Queue and Roll share the same pending issue across tabs.
+  const auth = useContext(AuthContext)
+  const pendingUserId = auth?.user?.id ?? rollBootstrap?.user_id ?? null
+  const pendingSelection = useRollPendingSelectionController(pendingUserId)
+  const rollPendingSync = useRollPendingSync({
+    rollBootstrap,
+    userId: pendingUserId,
+    refetchQueue: queueLoader.refetch,
+  })
+
   const actions = useQueueThreadActions({}, { pendingSelection })
 
   const submitCreate = useCallback(
