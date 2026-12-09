@@ -8,11 +8,13 @@ import {
   publishRollBootstrap,
   reconcileAmbiguousRollMutation,
   reconcileAmbiguousRollOffer,
+  seedRollPendingSelectionFromBootstrap,
   ROLL_BOOTSTRAP_RECONCILED_EVENT,
 } from '../hooks/rollMutationReconciliation'
 import { useRollBootstrap } from '../hooks/useRollBootstrap'
 import { rollBootstrapApi } from '../services/rollBootstrapApi'
 import { readRollSnoozes } from '../services/api-roll'
+import { readRollPendingSelection } from '../state/rollPendingSelection'
 import { queryClient } from '../query/queryClient'
 import type { RollBootstrapResponse } from '../types/rollBootstrap'
 
@@ -117,6 +119,24 @@ describe('Roll mutation reconciliation', () => {
     expect(onCommitted).not.toHaveBeenCalled()
     expect(readRollSnoozes()).toEqual([])
     expect(mockedBootstrap).toHaveBeenCalledTimes(1)
+  })
+
+  describe('seedRollPendingSelectionFromBootstrap', () => {
+    it('seeds the browser pending selection from a bootstrap payload that names a pending thread', () => {
+      const seeded = seedRollPendingSelectionFromBootstrap({
+        ...bootstrapState(12, 7),
+        roll_pool: [{ id: 7, title: 'Saga' }],
+      })
+
+      expect(seeded).toMatchObject({ threadId: 7, title: 'Saga', issueId: null })
+      expect(readRollPendingSelection(1)).toMatchObject({ threadId: 7, title: 'Saga' })
+    })
+
+    it('returns null and writes nothing when the bootstrap names no pending thread', () => {
+      const seeded = seedRollPendingSelectionFromBootstrap(bootstrapState(12, null))
+      expect(seeded).toBeNull()
+      expect(readRollPendingSelection(1)).toBeNull()
+    })
   })
 
   it('does not publish when the browser CustomEvent API is unavailable', () => {
