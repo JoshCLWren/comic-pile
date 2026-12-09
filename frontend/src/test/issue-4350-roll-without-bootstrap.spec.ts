@@ -134,6 +134,14 @@ async function installRollFixtures(page: Page): Promise<{ offers: number[] }> {
         },
       })
     }
+    if (request.method() === 'GET' && path === '/api/v2/readingSessions') {
+      return route.fulfill({
+        json: { reading_sessions: [{ session_id: 1, name: 'readingSessions/1' }], next_page_token: null },
+      })
+    }
+    if (path.endsWith('/undo/1/snapshots')) {
+      return route.fulfill({ json: { session_id: 1, snapshots: [{ id: 4, description: 'After rating' }] } })
+    }
     if (path.endsWith('/reading-graph')) {
       return route.fulfill({ json: { status: 'ok', cycles: [], repairs: [] } })
     }

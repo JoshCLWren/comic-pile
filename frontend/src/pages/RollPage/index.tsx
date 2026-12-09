@@ -276,9 +276,9 @@ export default function RollPage() {
     queryFn: () => sessionApi.list(),
     enabled: rating.lastRated != null,
   })
-  const undoSessionId = rating.lastRated ? undoSessionsPage?.items[0]?.session_id ?? null : null
+  const undoSessionId = rating.lastRated ? (undoSessionsPage?.items ?? [])[0]?.session_id ?? null : null
   const { data: undoSnapshots, refetch: refetchUndoSnapshots } = useSnapshots(undoSessionId)
-  const latestUndoSnapshot = undoSnapshots?.snapshots[0]
+  const latestUndoSnapshot = (undoSnapshots?.snapshots ?? [])[0]
   const canUndoLastRating =
     latestUndoSnapshot != null && latestUndoSnapshot.description !== 'Session start'
 
