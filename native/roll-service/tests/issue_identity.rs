@@ -389,7 +389,7 @@ async fn compare_cbl_sources_ranks_and_validates() {
         &state,
         &token,
         &csrf,
-        "/api/v1/issue-identity/cbl-sources/compare",
+        "/api/v2/cblSources:compare",
         json!({"comicvine_issue_ids": [ISSUE_ID, "4000-999"]}),
     )
     .await;
@@ -406,12 +406,23 @@ async fn compare_cbl_sources_ranks_and_validates() {
         &state,
         &token,
         &csrf,
-        "/api/v1/issue-identity/cbl-sources/compare?limit=0",
+        "/api/v2/cblSources:compare?limit=0",
         json!({"comicvine_issue_ids": [ISSUE_ID]}),
     )
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
     assert_eq!(body["detail"][0]["loc"], json!(["query", "limit"]));
+
+    // #6502: the retired v1 compare path stays 404 on the same router.
+    let (status, body) = post_json(
+        &state,
+        &token,
+        &csrf,
+        "/api/v1/issue-identity/cbl-sources/compare",
+        json!({"comicvine_issue_ids": [ISSUE_ID]}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
 }
 
 #[tokio::test]
@@ -448,12 +459,7 @@ async fn reading_list_candidates_reports_gaps_and_ranks() {
     .await
     .unwrap();
 
-    let (status, body) = get(
-        &state,
-        &token,
-        "/api/v1/issue-identity/reading-lists/910/cbl-candidates",
-    )
-    .await;
+    let (status, body) = get(&state, &token, "/api/v2/reading-lists/910/cblCandidates").await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["list_id"], 910);
     assert_eq!(body["list_name"], "My List");
@@ -473,6 +479,15 @@ async fn reading_list_candidates_reports_gaps_and_ranks() {
     assert_eq!(first["list_id"], 1);
     assert_eq!(first["matched_input_count"], 1);
     assert_eq!(first["missing_input_ids"], json!([]));
+
+    // #6502: the retired v1 candidates path stays 404 on the same router.
+    let (status, body) = get(
+        &state,
+        &token,
+        "/api/v1/issue-identity/reading-lists/910/cbl-candidates",
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
 }
 
 #[tokio::test]
@@ -1601,12 +1616,7 @@ async fn reading_list_candidates_other_user_returns_404() {
     )
     .await;
 
-    let (status, body) = get(
-        &state,
-        &token2,
-        "/api/v1/issue-identity/reading-lists/920/cbl-candidates",
-    )
-    .await;
+    let (status, body) = get(&state, &token2, "/api/v2/reading-lists/920/cblCandidates").await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
     assert_eq!(body["detail"], "Custom CBL 920 not found", "{body}");
 }

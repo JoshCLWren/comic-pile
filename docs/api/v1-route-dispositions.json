@@ -568,6 +568,24 @@
       "disposition": "GET /api/v2/threads?collection=stale&days=<days>",
       "notes": "#5972: retired the v1 stale-threads read after the v2 stale collection landed (#5971); absent from the Rust router, ingress and route fragment.",
       "retired_by_issue": 5972
+    },
+    {
+      "issue": 5713,
+      "method": "POST",
+      "path": "/api/v1/issue-identity/cbl-sources/compare",
+      "status": "not-live",
+      "disposition": "POST /api/v2/cblSources:compare",
+      "notes": "#5713/#6502: retired v1 compare; absent from the Rust router and generated ingress.",
+      "retired_by_issue": 5713
+    },
+    {
+      "issue": 5713,
+      "method": "GET",
+      "path": "/api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates",
+      "status": "not-live",
+      "disposition": "GET /api/v2/reading-lists/{list_id}/cblCandidates",
+      "notes": "#5713/#6502: retired v1 reading-list candidates; absent from the Rust router and generated ingress.",
+      "retired_by_issue": 5713
     }
   ],
   "families": [
@@ -658,18 +676,6 @@
       "owner_issue": 5707,
       "replacement": "PATCH /api/v2/issues/{issue_id}",
       "rollout_status": "slice-blocked-on-p0"
-    },
-    "POST /api/v1/issue-identity/cbl-sources/compare": {
-      "owner_issue": 5713,
-      "replacement": "POST /api/v2/cblSources:compare",
-      "rollout_status": "slice-open",
-      "notes": "AIP-136 stateless bulk ranking is owned by #5713, not the #5712 catalog-list family; do not fold this live POST into GET /api/v2/cblSources."
-    },
-    "GET /api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates": {
-      "owner_issue": 5713,
-      "replacement": "GET /api/v2/readingLists/{list_id}/cblCandidates",
-      "rollout_status": "slice-open",
-      "notes": "AIP-132 bounded owned collection is owned by #5713, not the #4844 adoption-commit/overlap-decision family; do not fold candidate discovery into the export route."
     },
     "GET /api/v2/roll/bootstrap": {
       "owner_issue": 4299,

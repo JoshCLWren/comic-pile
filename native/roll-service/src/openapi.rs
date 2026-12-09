@@ -581,8 +581,7 @@ mod tests {
         );
         let candidates = &doc["paths"]["/api/v2/reading-lists/{list_id}/cblCandidates"]["get"];
         assert_eq!(
-            candidates["operationId"],
-            "find_cbl_candidates_for_reading_list_v2_documentation",
+            candidates["operationId"], "find_cbl_candidates_for_reading_list_v2_documentation",
             "{candidates:?}"
         );
         assert_eq!(
@@ -606,8 +605,7 @@ mod tests {
             "retired v1 compare must not be published in the v2 contract"
         );
         assert!(
-            doc["paths"]["/api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates"]
-                .is_null(),
+            doc["paths"]["/api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates"].is_null(),
             "retired v1 candidates must not be published in the v2 contract"
         );
     }
