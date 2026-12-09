@@ -23,8 +23,14 @@ interface UseQueueThreadCardsParams {
   activeThreads: ThreadListItem[]
   /** Modal controllers from the queue modals module. */
   modals: QueueModals
-  /** Sessionless Roll state, used to resolve per-row snooze state. */
+  /** Sessionless Roll state, used to resolve per-row snoozed state. */
   rollState?: QueueRollState | null
+  /** Browser-owned pending thread id (#6493/#6494). Only this series may be
+   *  snoozed from the Queue; every other series keeps its Snooze disabled. */
+  pendingThreadId: number | null
+  /** Clears the browser-owned pending selection when the reader rates the
+   *  exact pending issue from Queue (#6493/#6494). */
+  onIssueSaved?: (issueId: number) => void
   /** Whether position-based actions (move to front/back, reposition) apply. */
   positionActionsAvailable?: boolean
   /** Current sort mode to determine drag handle visibility. */
@@ -50,6 +56,8 @@ export function useQueueThreadCards({
   activeThreads,
   modals,
   rollState,
+  pendingThreadId,
+  onIssueSaved,
   positionActionsAvailable = true,
   sortBy = 'position',
 }: UseQueueThreadCardsParams) {
@@ -98,7 +106,7 @@ export function useQueueThreadCards({
       const snoozeDisabled = !canSnoozeSeries({
         threadId: thread.id,
         isSnoozed,
-        pendingThreadId: rollState?.pending_thread_id,
+        pendingThreadId,
       })
 
       const recoveryLinks = boundaryRecoveryLinks(canonicalBoundary, blockedCardsByIssue)
@@ -135,10 +143,11 @@ export function useQueueThreadCards({
           positionActionsAvailable={positionActionsAvailable}
           sortBy={sortBy}
           recoveryLinks={recoveryLinks}
+          onIssueSaved={onIssueSaved}
         />
       )
     },
-    [actions, activeThreads, boundaryData, boundaryPending, blockedCardsByIssue, crossovers, modals, navigate, rollState, snoozedThreadIds, positionActionsAvailable, sortBy],
+    [actions, activeThreads, boundaryData, boundaryPending, blockedCardsByIssue, crossovers, modals, navigate, pendingThreadId, rollState, snoozedThreadIds, positionActionsAvailable, sortBy],
   )
 
   // One shared failure notice belongs above the list; repeating an error and

@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useContext } from 'react'
 import { useRollNudge } from './useRollNudge'
 import { useQueueCompletedSearch } from './useQueueCompletedSearch'
 import LoadingSpinner from '../../components/LoadingSpinner'
@@ -9,10 +9,12 @@ import { useExcludedThreads, useMoveToPosition, useQueueThreads, useShuffleQueue
 import { useCompletedThreads } from '../../hooks/useCompletedThreads'
 import { useRollBootstrap } from '../../hooks/useRollBootstrap'
 import { useRollPendingSync } from './useRollPendingSync'
+import { useRollPendingSelectionController } from '../../state/rollPendingSelection'
 import { useToast } from '../../contexts/useToast'
 import { invalidateAfterIssueEdit, invalidateAfterQueueMutation } from '../../query/cacheEffects'
 import { queryClient } from '../../query/queryClient'
 import { PositionMenuProvider } from '../../contexts/PositionMenuProvider'
+import { AuthContext } from '../../contexts/AuthContext'
 import type { ThreadListItem, ThreadCreatePayload, ThreadPatchPayload } from '../../types'
 import CompletedThreadsSection from './CompletedThreadsSection'
 import ExcludedThreadsSection from './ExcludedThreadsSection'
@@ -99,7 +101,17 @@ export default function QueuePage() {
   )
 
   const rollNudge = useRollNudge()
-  const rollPendingSync = useRollPendingSync({ rollBootstrap, refetchQueue: queueLoader.refetch })
+  // Browser-owned pending selection (#6493/#6494): partitioned by the signed-in
+  // user's id (auth identity first, Bootstrap's user id while auth settles),
+  // so Queue and Roll share the same pending issue across tabs.
+  const auth = useContext(AuthContext)
+  const pendingUserId = auth?.user?.id ?? rollBootstrap?.user_id ?? null
+  const pendingSelection = useRollPendingSelectionController(pendingUserId)
+  const rollPendingSync = useRollPendingSync({
+    rollBootstrap,
+    userId: pendingUserId,
+    refetchQueue: queueLoader.refetch,
+  })
   const modals = useQueueModalsHook({
     threads,
     onCreated: rollNudge.onCreated,
@@ -127,6 +139,10 @@ export default function QueuePage() {
     activeThreads,
     modals,
     rollState: rollPendingSync.rollState,
+    pendingThreadId: pendingSelection.selection?.threadId ?? null,
+    // Rating the pending issue from Queue clears the browser-owned selection
+    // so it disappears from Roll as well (#6493/#6494).
+    onIssueSaved: (issueId) => pendingSelection.clearForIssue(issueId),
     sortBy,
   })
 
