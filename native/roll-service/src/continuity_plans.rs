@@ -1533,17 +1533,6 @@ async fn compile_plan_rules(
         .map_err(db::query_error)?;
     }
 
-    // TEMPORARY mutation probe: restore the pre-#6508 canonical edge write so
-    // the #6508 regression test can be shown to fail without the fix.
-    tx.execute(
-        "INSERT INTO dependencies (source_issue_id, target_issue_id, note, created_at)
-         SELECT source_id, target_id, 'canonical:rule:1', NOW()
-         FROM continuity_rules WHERE note LIKE 'continuity-plan:%'",
-        &[],
-    )
-    .await
-    .map_err(db::query_error)?;
-
     Ok(())
 }
 
