@@ -413,7 +413,7 @@ async fn adopting_a_missing_definition_is_not_found_and_adoption_requires_auth()
             "/api/v2/globalCblDefinitions/{SOURCE_DEF}/adoptions/{b_adoption_id}/reading-plans/920002/applications"
         ),
         &reader_b,
-        Some(serde_json::json!({"lane_id": "custom-cbl"})),
+        Some(serde_json::json!({ "lane_id": "custom-cbl" })),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -443,45 +443,4 @@ async fn adopting_a_missing_definition_is_not_found_and_adoption_requires_auth()
     assert_eq!(rows.len(), 1, "membership keeps exactly one row");
     assert_eq!(rows[0].get::<_, String>(0), "other");
     drop(conn);
-}
-    let (state, _guard) = setup().await;
-    let authority = register(&state, "apply-auth-authority").await;
-    let reader_b = register(&state, "apply-auth-reader-b").await;
-    seed_world(&state, authority.id, reader_b.id, authority.id).await;
-    let (status, b_adopted) = authed(
-        &state,
-        "POST",
-        &format!("/api/v2/globalCblDefinitions/{SOURCE_DEF}/adoptions"),
-        &reader_b,
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::CREATED, "{b_adopted}");
-    let b_adoption_id = b_adopted["adoption_id"].as_i64().unwrap();
-    // Create a continuity plan
-    let conn = state.pool.get().await.unwrap();
-    conn.execute(
-        "INSERT INTO continuity_plans
-           (id, user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at)
-         VALUES (920004, $1, 'Auth target', 'strict_sequential',
-                 '[]'::json, '[{\"id\":\"custom-cbl\",\"name\":\"Custom CBL\",\"order\":0}]'::json,
-                 NOW(), NOW())",
-        &[&reader_b.id],
-    )
-    .await
-    .unwrap();
-    drop(conn);
-    // Unauthenticated request should fail
-    let (status, _, _) = send(
-        &state,
-        axum::http::Request::builder()
-            .method("POST")
-            .uri(format!(
-                "/api/v2/globalCblDefinitions/{SOURCE_DEF}/adoptions/{b_adoption_id}/reading-plans/920004/applications"
-            ))
-            .body(axum::body::Body::empty())
-            .unwrap(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::UNAUTHORIZED);
 }

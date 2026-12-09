@@ -6,12 +6,10 @@
 use crate::{
     auth::AuthenticatedUser,
     custom_cbl::{
-        attach_source_provenance, editor_nodes_for_plan, load_entries, lock_reader,
-        node_lane, node_position, CustomCBLApplyResponse,
+        attach_source_provenance, editor_nodes_for_plan, load_entries, lock_reader, node_lane,
+        node_position, CustomCBLApplyResponse,
     },
-    db,
-    reading_plan_sync,
-    ApiError, AppState,
+    db, reading_plan_sync, ApiError, AppState,
 };
 use axum::{
     extract::{Path, State},
@@ -74,7 +72,8 @@ pub async fn apply_global_cbl_participation(
         )
         .await
         .map_err(db::query_error)?;
-    let adoption = adoption_row.ok_or_else(|| ApiError::NotFound("Adoption not found".to_string()))?;
+    let adoption =
+        adoption_row.ok_or_else(|| ApiError::NotFound("Adoption not found".to_string()))?;
     let list_id: i32 = adoption.get(0);
 
     // Delegate to the shared apply logic
@@ -410,7 +409,15 @@ async fn apply_cbl_participation_shared(
     let lane_order: BTreeMap<String, i64> = lanes
         .iter()
         .enumerate()
-        .map(|(i, l)| (l.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string(), i as i64))
+        .map(|(i, l)| {
+            (
+                l.get("id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string(),
+                i as i64,
+            )
+        })
         .collect();
     final_nodes.sort_by(|a, b| {
         let lane_a = node_lane(a);

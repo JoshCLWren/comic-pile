@@ -77,7 +77,10 @@ mod tests {
             ("PATCH", "/api/v2/globalCblDefinitions/7"),
             ("POST", "/api/v2/globalCblDefinitions/7/adoptions"),
             ("DELETE", "/api/v2/globalCblDefinitions/7/adoptions/11"),
-            ("POST", "/api/v2/globalCblDefinitions/7/adoptions/11/reading-plans/13/applications"),
+            (
+                "POST",
+                "/api/v2/globalCblDefinitions/7/adoptions/11/reading-plans/13/applications",
+            ),
         ] {
             let response = router
                 .clone()

@@ -79,7 +79,10 @@ async fn apply_global_cbl_participation_to_reading_plan() {
     assert_eq!(body["adoption_id"], b_adoption_id);
     assert_eq!(body["custom_cbl_list_id"], b_list_id);
     assert_eq!(body["plan_id"], 920001);
-    assert_eq!(body["added_issue_ids"], serde_json::json!([7201, 7202, 7203]));
+    assert_eq!(
+        body["added_issue_ids"],
+        serde_json::json!([7201, 7202, 7203])
+    );
     assert_eq!(body["skipped_existing_issue_ids"], serde_json::json!([]));
 
     // Verify membership was created
@@ -152,7 +155,10 @@ async fn apply_global_cbl_participation_preserves_cross_lane_issues() {
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["added_issue_ids"], serde_json::json!([7202, 7203]));
-    assert_eq!(body["skipped_existing_issue_ids"], serde_json::json!([7201]));
+    assert_eq!(
+        body["skipped_existing_issue_ids"],
+        serde_json::json!([7201])
+    );
 
     // Verify cross-lane issue was not duplicated
     let nodes = body["nodes"].as_array().unwrap();
@@ -160,12 +166,20 @@ async fn apply_global_cbl_participation_preserves_cross_lane_issues() {
         .iter()
         .filter(|node| node["ref_id"] == serde_json::json!(7201))
         .collect();
-    assert_eq!(cross_lane.len(), 1, "cross-lane source issue must not be duplicated");
+    assert_eq!(
+        cross_lane.len(),
+        1,
+        "cross-lane source issue must not be duplicated"
+    );
     assert_eq!(cross_lane[0]["lane_id"], serde_json::json!("other"));
-    assert!(cross_lane[0]["source_paths"]
-        .as_array()
-        .is_some_and(|paths| paths.iter().any(|p| p.as_str() == Some(source_path.as_str()))),
-        "cross-lane node provenance must stay untouched");
+    assert!(
+        cross_lane[0]["source_paths"]
+            .as_array()
+            .is_some_and(|paths| paths
+                .iter()
+                .any(|p| p.as_str() == Some(source_path.as_str()))),
+        "cross-lane node provenance must stay untouched"
+    );
 
     // Verify membership keeps exactly one row for the cross-lane issue
     let conn = state.pool.get().await.unwrap();
@@ -185,7 +199,7 @@ async fn apply_global_cbl_participation_preserves_cross_lane_issues() {
 async fn apply_global_cbl_participation_rejects_stale_plan_version() {
     let (state, _guard) = setup().await;
     let authority = register(&state, "apply-stale-authority").await;
-    let reader_b = register(&state, "apply-stale-reader-b").await
+    let reader_b = register(&state, "apply-stale-reader-b").await;
     seed_world(&state, authority.id, reader_b.id, authority.id).await;
 
     // Reader B adopts the source-backed definition
@@ -233,7 +247,7 @@ async fn apply_global_cbl_participation_rejects_stale_plan_version() {
 async fn apply_global_cbl_participation_requires_auth() {
     let (state, _guard) = setup().await;
     let authority = register(&state, "apply-auth-authority").await;
-    let reader_b = register(&state, "apply-auth-reader-b").await
+    let reader_b = register(&state, "apply-auth-reader-b").await;
     seed_world(&state, authority.id, reader_b.id, authority.id).await;
 
     let (status, b_adopted) = authed(
