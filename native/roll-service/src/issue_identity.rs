@@ -2730,7 +2730,7 @@ async fn store_cbl_adoption_receipt(
     tx: &tokio_postgres::Transaction<'_>,
     user_id: i32,
     list_id: i32,
-    plan_id: i32,
+    plan_id: Option<i32>,
     fingerprint: &str,
     response: &CblAdoptionCommitResponseWire,
 ) -> Result<(), CommitErr> {
