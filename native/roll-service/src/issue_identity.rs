@@ -3593,7 +3593,7 @@ fn no_owned_issue_resolution() -> (
 /// existing confirmed-issue guard so a thread holding a different confirmed
 /// ComicVine issue at the same number is not claimed, and report multiple
 /// matches as ambiguous.
-fn confirmed_series_fallback_batched(
+pub(crate) fn confirmed_series_fallback_batched(
     series_external_id: &str,
     issue_number: &str,
     fallback_index: &OwnedIssueFallbackIndex,
