@@ -465,9 +465,11 @@ test('#4657 a duplicate group is resolved by reviewed choice and the row returns
   await page.goto('/queue')
   await waitForQueueReady(page)
   await expect(page.getByTestId('queue-thread-blocked-detail')).toHaveCount(0)
-  await installSyntheticRollPool(page, [
-    { threadId: thread.id, threadTitle: seriesTitle, issueId: canonical.id, issueNumber: '3' },
-  ])
+  await installSyntheticRollPool(page, () =>
+    state.boundaries[thread.id]?.state === 'available'
+      ? [{ threadId: thread.id, threadTitle: seriesTitle, issueId: canonical.id, issueNumber: '3' }]
+      : [],
+  )
   await assertRollOffersFace(page, seriesTitle)
 
   // Phone width keeps the recovery target and the reviewed-choice controls
