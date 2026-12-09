@@ -16,6 +16,8 @@
 #![forbid(unsafe_code)]
 
 mod creators_v2_identity;
+mod showcase;
+pub use showcase::*;
 
 use crate::{
     auth::VerifiedAccessClaims,
@@ -2121,11 +2123,14 @@ fn build_series_issues(
 // List, summaries and comparison
 // ---------------------------------------------------------------------------
 
-fn creator_headline_ratings(
+/// Headline-role issue ids carrying a latest effective personal rating. This
+/// is the one rated population shared by summaries, comparisons and the
+/// showcase, so their averages and counts can never diverge.
+fn creator_headline_rated_ids(
     library: &CreatorLibrary,
     creator_id: i64,
     issue_ids: &BTreeSet<i64>,
-) -> Vec<f64> {
+) -> BTreeSet<i64> {
     issue_ids
         .iter()
         .copied()
@@ -2138,7 +2143,17 @@ fn creator_headline_ratings(
                     .flatten()
                     .any(|credit| credit.external_id == creator_id && has_headline_role(credit))
         })
-        .filter_map(|id| library.ratings.get(&id).copied())
+        .collect()
+}
+
+fn creator_headline_ratings(
+    library: &CreatorLibrary,
+    creator_id: i64,
+    issue_ids: &BTreeSet<i64>,
+) -> Vec<f64> {
+    creator_headline_rated_ids(library, creator_id, issue_ids)
+        .iter()
+        .filter_map(|id| library.ratings.get(id).copied())
         .collect()
 }
 
