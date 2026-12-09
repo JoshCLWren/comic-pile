@@ -1,40 +1,39 @@
-utc: 2026-12-09T01:16:50Z
-uptime: 611.16s load: 0.92 0.68 0.36
-processes: 166
+utc: 2026-12-09T01:17:08Z
+uptime: 628.22s load: 1.83 0.89 0.43
+processes: 189
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15982        1580        9466          51        5331       14401
+Mem:           15982        2266        8147          51        5963       13715
 Swap:           3071           0        3071
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
-/dev/root       145G   61G   84G  42% /
-/dev/root       145G   61G   84G  42% /
+/dev/root       145G   61G   84G  43% /
+/dev/root       145G   61G   84G  43% /
 --- top rss (KiB, name only)
-447212 opencode.exe
-218032 Runner.Worker
-115732 provjobd4552263
-107840 Runner.Listener
-89628 opencode
+357560 opencode.exe
+243160 rustc
+218128 Runner.Worker
+178308 rustc
+169216 cargo
+141760 provjobd4552263
+108100 rustc
+107908 Runner.Listener
+102696 MainThread
+100636 MainThread
+100352 MainThread
+100292 MainThread
+89108 opencode
 82552 dockerd
-55988 php-fpm8.5
-46384 containerd
-44444 ExtHandler
-37060 Daemon
-32988 opencode-pty
-30128 networkd-dispat
-21332 php-fpm8.5
-21324 php-fpm8.5
-17992 systemd-journal
+66732 cargo
 --- top cpu (name only)
+ 108 rustc
+97.1 rustc
+92.3 rustc
+86.0 perl
+10.4 cargo
  3.6 opencode.exe
- 1.8 provjobd4552263
- 1.3 Runner.Worker
- 0.3 systemd
- 0.2 Runner.Listener
- 0.2 hv_kvp_daemon
- 0.2 opencode
- 0.1 ExtHandler
+ 2.2 MainThread
+ 2.1 MainThread
 --- kernel oom/kill
 --- shutdown/session signals
-2026-12-09T01:06:50+00:00 runnervm5g69j python3[1289]: 2026-12-09T01:06:50.014805Z INFO MonitorHandler ExtHandler KernelSoftLockup: Boot ID changed (saved=0c3897e7-ac7a-4107-a055-b76857b82055, current=d18e62ae-8a41-4865-a394-7bd7290ccf1e). Resetting timestamp watermark due to reboot.
 2026-12-09T01:06:51+00:00 runnervm5g69j hosted-compute-agent[1963]: {"level":"INFO","ts":1796778411.030407,"logger":"hosted-compute-agent","msg":"Reading metadata to detect shutdown tag..."}
