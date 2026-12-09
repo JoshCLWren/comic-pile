@@ -7,21 +7,20 @@ use axum::{
 };
 use comicpile_roll_service::{config::Config, router, test_support, AppState};
 use serde_json::{json, Value};
-use std::sync::{
-    atomic::{AtomicUsize, Ordering},
-    Arc,
-};
+use std::sync::Arc;
 use tower::ServiceExt;
 
-static NEXT_CLIENT: AtomicUsize = AtomicUsize::new(1);
-
 const MIRROR_REPOSITORY: &str = "/mnt/bigdata/CBL-ReadingLists";
-const PUBLIC_REPOSITORY: &str = "JoshCLWren/CBL-ReadingLists";
 const MIRROR_SOURCE_PATH: &str =
     "/mnt/bigdata/CBL-ReadingLists/DC/Mister Miracle (1989)/Mister Miracle.cbl";
 const ISSUE_ID: &str = "4000-123";
 
-async fn setup() -> (Arc<AppState>, String, String, tokio::sync::MutexGuard<'static, ()>) {
+async fn setup() -> (
+    Arc<AppState>,
+    String,
+    String,
+    tokio::sync::MutexGuard<'static, ()>,
+) {
     let url = test_support::database_url().await;
     let state = Arc::new(test_support::test_app_state(
         Config::from_lookup(|key| match key {
@@ -110,7 +109,9 @@ async fn seed_catalog(state: &Arc<AppState>) {
 async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Value) {
     let response = router(state.clone()).oneshot(request).await.unwrap();
     let status = response.status();
-    let bytes = to_bytes(response.into_body(), 4 * 1024 * 1024).await.unwrap();
+    let bytes = to_bytes(response.into_body(), 4 * 1024 * 1024)
+        .await
+        .unwrap();
     (
         status,
         serde_json::from_slice(&bytes).unwrap_or(Value::Null),
@@ -258,7 +259,9 @@ async fn compare_cross_account_denial() {
             .method("POST")
             .uri("/api/v2/cblSources:compare")
             .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(json!({"comicvine_issue_ids": [ISSUE_ID]}).to_string()))
+            .body(Body::from(
+                json!({"comicvine_issue_ids": [ISSUE_ID]}).to_string(),
+            ))
             .unwrap(),
     )
     .await;
