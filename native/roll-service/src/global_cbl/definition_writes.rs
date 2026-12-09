@@ -122,7 +122,7 @@ pub(crate) async fn ensure_source_definition_and_adopt_tx(
                 Some(row) => (row.get::<_, String>(0), row.get::<_, Option<String>>(1), row.get::<_, String>(2)),
                 None => ("Untitled".to_string(), None, "loose".to_string()),
             };
-            (n, Some(d), m)
+            (n, d, m)
         }
     };
 
