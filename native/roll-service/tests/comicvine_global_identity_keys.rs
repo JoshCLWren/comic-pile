@@ -5,8 +5,7 @@
 use comicpile_roll_service::comicvine_global_identity as gi;
 
 fn issue_key(publisher: Option<&str>, volume: &str, year: Option<i32>, number: &str) -> String {
-    gi::issue_edition_key(publisher, volume, year, number)
-        .expect("identifiable issue edition key")
+    gi::issue_edition_key(publisher, volume, year, number).expect("identifiable issue edition key")
 }
 
 #[test]
@@ -100,7 +99,7 @@ fn keys_never_merge_by_title_or_number_alone() {
     assert_ne!(series, issue);
     // The issue key carries all three components, not the number alone.
     assert!(issue.ends_with(":1"));
-    assert!(issue.contains("amazing spider-man"));
+    assert!(issue.contains("amazing spider man"));
     assert!(issue.contains("marvel"));
     // The same issue number under two titles is not the same comic.
     assert_ne!(
@@ -112,12 +111,24 @@ fn keys_never_merge_by_title_or_number_alone() {
 #[test]
 fn empty_identity_components_yield_no_key() {
     // An empty issue label never matches anything, not even another empty one.
-    assert_eq!(gi::issue_edition_key(Some("Marvel"), "Conan", Some(1970), ""), None);
-    assert_eq!(gi::issue_edition_key(Some("Marvel"), "Conan", Some(1970), "  "), None);
-    assert_eq!(gi::issue_edition_key(Some("Marvel"), "Conan", Some(1970), "#"), None);
+    assert_eq!(
+        gi::issue_edition_key(Some("Marvel"), "Conan", Some(1970), ""),
+        None
+    );
+    assert_eq!(
+        gi::issue_edition_key(Some("Marvel"), "Conan", Some(1970), "  "),
+        None
+    );
+    assert_eq!(
+        gi::issue_edition_key(Some("Marvel"), "Conan", Some(1970), "#"),
+        None
+    );
     // An empty volume name yields no series or issue key.
     assert_eq!(gi::series_edition_key(Some("Marvel"), "", None), None);
-    assert_eq!(gi::issue_edition_key(Some("Marvel"), "   ", Some(1970), "1"), None);
+    assert_eq!(
+        gi::issue_edition_key(Some("Marvel"), "   ", Some(1970), "1"),
+        None
+    );
 }
 
 #[test]
@@ -127,7 +138,10 @@ fn volume_run_key_combines_name_and_year() {
         gi::volume_run_key("Superman (2023)", None),
         gi::volume_run_key("Superman", Some(2023))
     );
-    assert_eq!(gi::volume_run_key("Superman", Some(2023)), "superman::y2023");
+    assert_eq!(
+        gi::volume_run_key("Superman", Some(2023)),
+        "superman::y2023"
+    );
     // Without any year the name alone is the run key.
     assert_eq!(gi::volume_run_key("  Superman  ", None), "superman");
     // Different years are different runs.
@@ -146,7 +160,7 @@ fn volume_run_key_combines_name_and_year() {
 fn series_edition_keys_are_edition_aware() {
     let asm_1963 = gi::series_edition_key(Some("Marvel"), "Amazing Spider-Man", Some(1963))
         .expect("series key");
-    assert_eq!(asm_1963, "series-edition:marvel:amazing spider-man::y1963");
+    assert_eq!(asm_1963, "series-edition:marvel:amazing spider man::y1963");
     // Distinct runs and publishers stay distinct.
     assert_ne!(
         asm_1963,
@@ -166,6 +180,12 @@ fn series_edition_keys_are_edition_aware() {
 fn mapping_statuses_match_the_schema_check_constraint() {
     assert_eq!(
         gi::MAPPING_STATUSES,
-        ["unresolved", "candidate", "confirmed", "rejected", "deferred"]
+        [
+            "unresolved",
+            "candidate",
+            "confirmed",
+            "rejected",
+            "deferred"
+        ]
     );
 }
