@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import RollPage from '../pages/RollPage'
 import { useRollBootstrap } from '../hooks/useRollBootstrap'
 import {
@@ -568,4 +568,31 @@ it('recovers the idle Roll reset action from the die modal with the real reset m
 
   await waitFor(() => expect(screen.getByRole('button', { name: /current die d6/i })).toBeInTheDocument())
   expectRealResetEffects(harness)
+})
+
+describe.each([
+  ['no_series', 'Nothing to roll yet'],
+  ['all_blocked', 'Series are waiting on earlier issues'],
+  ['all_completed', 'Every series is completed'],
+  ['all_out_of_pool', 'No series are in play'],
+] as const)('empty-pool copy from scoped data with Bootstrap failing: %s', (reason, expectedCopy) => {
+  it('renders the %s copy from scoped eligibility data', () => {
+    // Bootstrap retains its last cached payload but fails to refresh; the
+    // page must still render, and the scoped reason owns the empty-pool copy.
+    mockedUseRollBootstrap.mockReturnValue({
+      data: { ...bootstrap, roll_pool: [] },
+      refetch: vi.fn(),
+      isPending: false,
+      isError: true,
+      error: new Error('bootstrap unavailable'),
+    })
+    mockedUseRollEligibleIssueIds.mockReturnValue({
+      data: { die: 6, issue_ids: [], thread_ids: [], pool_reason: reason },
+    })
+    mockedUseRollIssueCards.mockReturnValue({ data: { items: [] } })
+
+    renderRollPage()
+
+    expect(screen.getByText(expectedCopy)).toBeInTheDocument()
+  })
 })
