@@ -20,10 +20,10 @@ const DRILLDOWN: CreatorMetricDrilldown = {
   metric_type: 'average-rating',
   creator_key: 'creator:1',
   calculation: {
-    formula: '9.0 total rating points ÷ 2 rated issues = 4.50★',
+    formula: '9.0 total rating points ÷ 2 rated issues = 4.50/5',
     numerator: '9.0 total rating points',
     denominator: '2 rated issues',
-    percentage: '4.50★',
+    percentage: '4.50/5',
   },
   total_count: 2,
   included_issues: [
@@ -93,7 +93,7 @@ describe('CreatorMetricDrilldownModal', () => {
 
     expect(screen.getByText('Average rating Details')).toBeInTheDocument()
     expect(
-      screen.getByText('9.0 total rating points ÷ 2 rated issues = 4.50★'),
+      screen.getByText('9.0 total rating points ÷ 2 rated issues = 4.50/5'),
     ).toBeInTheDocument()
     expect(screen.getByText('Supporting Issues')).toBeInTheDocument()
     expect(screen.getByText('1 of 2 shown')).toBeInTheDocument()
