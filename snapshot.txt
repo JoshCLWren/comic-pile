@@ -1,38 +1,38 @@
-utc: 2026-12-09T12:23:04Z
-uptime: 515.00s load: 3.95 2.70 1.29
-processes: 198
+utc: 2026-12-09T12:23:21Z
+uptime: 531.95s load: 4.10 2.81 1.36
+processes: 202
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15983        2168        1495          52       12716       13814
+Mem:           15983        2025        1424          52       12930       13957
 Swap:           3071           0        3071
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
-/dev/root       145G   68G   77G  47% /
-/dev/root       145G   68G   77G  47% /
+/dev/root       145G   68G   77G  48% /
+/dev/root       145G   68G   77G  48% /
 --- top rss (KiB, name only)
-337180 opencode.exe
-282688 rustc
-246492 rustc
-184596 cargo
-160828 Runner.Worker
-149296 rustc
-142812 dockerd
-118584 provjobd3415083
-105792 Runner.Listener
-88928 opencode
-65700 docker-buildx
+337100 opencode.exe
+261756 rustc
+194588 rustc
+184700 cargo
+160852 Runner.Worker
+142824 dockerd
+117832 provjobd3415083
+105776 Runner.Listener
+88904 opencode
+77664 rustc
+65856 docker-buildx
 56288 php-fpm8.5
 54744 containerd
-43896 ExtHandler
-36820 Daemon
+49684 cc1
+43956 ExtHandler
 --- top cpu (name only)
- 100 ps
-94.7 rustc
-94.6 rustc
-93.6 perl
-92.8 rustc
-85.7 perl
-10.1 cargo
- 6.0 provjobd3415083
+98.7 rustc
+96.5 rustc
+86.6 rustc
+83.3 cc1
+ 7.8 cargo
+ 5.9 provjobd3415083
+ 3.1 make
+ 3.1 containerd
 --- kernel oom/kill
 --- shutdown/session signals
