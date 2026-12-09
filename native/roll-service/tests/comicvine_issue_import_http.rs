@@ -350,7 +350,10 @@ async fn import_issue_with_ambiguous_volume_mappings_conflicts_without_creating_
         .await
         .unwrap()
         .get(0);
-    assert_eq!(threads, 2, "an ambiguous series must not create a duplicate");
+    assert_eq!(
+        threads, 2,
+        "an ambiguous series must not create a duplicate"
+    );
 }
 
 /// Joining a thread that already belongs to the selected reading order keeps a

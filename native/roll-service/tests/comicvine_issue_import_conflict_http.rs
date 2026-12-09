@@ -15,7 +15,12 @@ use axum::http::StatusCode;
 use comicvine_v2_support::*;
 use serde_json::json;
 
-fn import_body(title: &str, issue_id: i32, number: &str, volume: Option<&str>) -> serde_json::Value {
+fn import_body(
+    title: &str,
+    issue_id: i32,
+    number: &str,
+    volume: Option<&str>,
+) -> serde_json::Value {
     let mut body = json!({
         "title": title,
         "comicvine_issue_id": issue_id,
@@ -177,5 +182,8 @@ async fn import_issue_with_multiple_title_matches_conflicts_without_creating_a_t
         .await
         .unwrap()
         .get(0);
-    assert_eq!(threads, 2, "ambiguous title matches must not add a duplicate");
+    assert_eq!(
+        threads, 2,
+        "ambiguous title matches must not add a duplicate"
+    );
 }
