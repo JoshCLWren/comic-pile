@@ -1223,48 +1223,13 @@ async fn editor_nodes_for_plan(
     Ok(nodes)
 }
 
-/// A persisted plan-owned rule, decoded by column name.
-struct StoredRule {
-    id: i32,
-    edge: CompiledEdge,
-}
-
-fn decode_rule(row: &tokio_postgres::Row) -> StoredRule {
-    let satisfaction: String = row.get("satisfaction_type");
-    let extra = match satisfaction.as_str() {
-        "checkpoint" => row
-            .get::<_, Option<i32>>("checkpoint_issue_id")
-            .map(EdgeExtra::Checkpoint),
-        "converged" => {
-            let raw: Option<serde_json::Value> = row.get("convergence_targets");
-            let targets = raw
-                .and_then(|value| value.as_array().cloned())
-                .unwrap_or_default()
-                .iter()
-                .filter_map(|item| {
-                    let kind = item.get("type")?.as_str()?.to_string();
-                    let id = item.get("id")?.as_i64()? as i32;
-                    Some((kind, id))
-                })
-                .collect();
-            Some(EdgeExtra::Converged(targets))
-        }
-        _ => None,
-    };
-    StoredRule {
-        id: row.get("id"),
-        edge: CompiledEdge {
-            source_type: row.get("source_type"),
-            source_id: row.get("source_id"),
-            target_type: row.get("target_type"),
-            target_id: row.get("target_id"),
-            satisfaction,
-            extra,
-        },
-    }
-}
-
-fn checkpoint_edges(nodes: &[ContinuityPlanNode]) -> Vec<CompiledEdge> {
+/// Authored gating edges inside one plan document.
+///
+/// A checkpoint node blocks its explicit targets (or, without a target, the
+/// next node in its lane), and a convergence gate makes the gated node wait
+/// for every gate target. These pairs validate the document itself; nothing
+/// here is persisted as a rule or a canonical dependency edge.
+fn plan_gating_edges(nodes: &[ContinuityPlanNode]) -> Vec<(PlanNodeKey, PlanNodeKey)> {
     use std::collections::{BTreeSet, HashMap};
 
     let mut by_lane: HashMap<&str, Vec<&ContinuityPlanNode>> = HashMap::new();
@@ -1280,63 +1245,47 @@ fn checkpoint_edges(nodes: &[ContinuityPlanNode]) -> Vec<CompiledEdge> {
         .map(|node| (node.ref_id, node))
         .collect();
 
-    let mut edges = Vec::new();
+    let mut edges: Vec<(PlanNodeKey, PlanNodeKey)> = Vec::new();
     for node in nodes {
-        if !node.is_checkpoint {
-            continue;
-        }
-        let mut explicit: BTreeSet<i32> = node.checkpoint_target_ref_ids.iter().copied().collect();
-        if let Some(target) = node.checkpoint_target_ref_id {
-            explicit.insert(target);
-        }
-        let checkpoint_issue_id = if node.node_type == "issue" {
-            Some(node.ref_id)
-        } else {
-            None
-        };
-        if !explicit.is_empty() {
-            for target in explicit {
-                let target_node = match by_issue.get(&target) {
-                    Some(value) => *value,
-                    None => continue,
-                };
-                if target_node.ref_id == node.ref_id {
+        if node.is_checkpoint {
+            let source = (node.node_type.clone(), node.ref_id);
+            let mut explicit: BTreeSet<i32> = node.checkpoint_target_ref_ids.iter().copied().collect();
+            if let Some(target) = node.checkpoint_target_ref_id {
+                explicit.insert(target);
+            }
+            if !explicit.is_empty() {
+                for target in explicit {
+                    let target_node = match by_issue.get(&target) {
+                        Some(value) => *value,
+                        None => continue,
+                    };
+                    if target_node.ref_id == node.ref_id {
+                        continue;
+                    }
+                    edges.push((
+                        source.clone(),
+                        (target_node.node_type.clone(), target_node.ref_id),
+                    ));
+                }
+            } else {
+                let lane_nodes = by_lane
+                    .get(node.lane_id.as_str())
+                    .cloned()
+                    .unwrap_or_default();
+                let index = lane_nodes
+                    .iter()
+                    .position(|candidate| candidate.id == node.id);
+                let Some(index) = index else { continue };
+                if index + 1 >= lane_nodes.len() {
                     continue;
                 }
-                edges.push(CompiledEdge {
-                    source_type: node.node_type.clone(),
-                    source_id: node.ref_id,
-                    target_type: target_node.node_type.clone(),
-                    target_id: target_node.ref_id,
-                    satisfaction: "checkpoint".into(),
-                    extra: checkpoint_issue_id.map(EdgeExtra::Checkpoint),
-                });
+                let next = lane_nodes[index + 1];
+                if next.node_type == node.node_type && next.ref_id == node.ref_id {
+                    continue;
+                }
+                edges.push((source, (next.node_type.clone(), next.ref_id)));
             }
-            continue;
         }
-        let lane_nodes = by_lane
-            .get(node.lane_id.as_str())
-            .cloned()
-            .unwrap_or_default();
-        let index = lane_nodes
-            .iter()
-            .position(|candidate| candidate.id == node.id);
-        let Some(index) = index else { continue };
-        if index + 1 >= lane_nodes.len() {
-            continue;
-        }
-        let next = lane_nodes[index + 1];
-        if next.node_type == node.node_type && next.ref_id == node.ref_id {
-            continue;
-        }
-        edges.push(CompiledEdge {
-            source_type: node.node_type.clone(),
-            source_id: node.ref_id,
-            target_type: next.node_type.clone(),
-            target_id: next.ref_id,
-            satisfaction: "checkpoint".into(),
-            extra: checkpoint_issue_id.map(EdgeExtra::Checkpoint),
-        });
     }
     edges
 }
