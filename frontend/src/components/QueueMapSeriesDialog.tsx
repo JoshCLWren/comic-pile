@@ -406,10 +406,11 @@ export default function QueueMapSeriesDialog({
         },
         onError: (error) => {
           // A stale or expired preview cannot be re-committed, so re-read the plan
-          // instead of leaving the reader with a dead approval.
+          // instead of leaving the reader with a dead approval. The reader's
+          // explicit row decisions survive the re-read: they describe the rows
+          // they want, and a re-read of the same volume lists the same rows.
           if (STALE_PREVIEW_DETAILS.has(getApiErrorDetail(error))) {
             commit.reset()
-            setUncheckedRowIds(new Set())
             void preview.refetch()
           }
         },
