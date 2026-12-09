@@ -17,7 +17,7 @@ import { AuthContext } from '../../contexts/AuthContext'
 import { useToast } from '../../contexts/useToast'
 import { invalidateAfterQueueMovement } from '../../query/cacheEffects'
 import {
-  writeRollPendingSelectionFromOffer,
+  useRollPendingSelectionController,
   type RollPendingSelectionController,
   type RollPendingUserId,
 } from '../../state/rollPendingSelection'
@@ -33,9 +33,10 @@ interface UseQueueThreadActionsParams {
    */
   restoreSeriesActionsFocus?: (threadId: number) => void
   /**
-   * Browser-owned Roll pending selection controller (#6493). When provided, a
-   * Queue snooze seeds the announced replacement roll through it so the Roll
-   * page (and a reload) reopen that pick instead of the snoozed series.
+   * Browser-owned Roll pending selection controller (#6493). When omitted, the
+   * hook creates one — see `useRollPendingSelectionController` — so a Queue
+   * snooze seeds the announced replacement roll so the Roll page (and a
+   * reload) reopens that pick instead of the snoozed series.
    */
   pendingSelection?: RollPendingSelectionController | null
   /** Partition key for the browser-owned selection when no controller is passed. */
@@ -73,15 +74,6 @@ export interface UseQueueThreadActionsDeps {
   toastHook?: typeof useToast
   pendingSelection?: RollPendingSelectionController | null
   userId?: RollPendingUserId
-  /**
-   * Optional seam for writing the replacement roll into the browser-owned
-   * pending selection. Defaults to `writeRollPendingSelectionFromOffer`.
-   */
-  writeRollPendingSelection?: (
-    userId: RollPendingUserId,
-    response: Parameters<typeof writeRollPendingSelectionFromOffer>[1],
-  ) => ReturnType<typeof writeRollPendingSelectionFromOffer>
-  seedRollPendingSelection?: (response: Parameters<typeof writeRollPendingSelectionFromOffer>[1]) => void
 }
 
 interface QueueThreadActionResult {
@@ -144,11 +136,14 @@ export function useQueueThreadActions(
     toastHook = useToast,
     pendingSelection: pendingSelectionDep,
     userId: userIdDep,
-    writeRollPendingSelection: writePendingSelectionDep,
-    seedRollPendingSelection: seedPendingSelectionDep,
   } = deps
-  const pendingSelection = pendingSelectionParam ?? pendingSelectionDep ?? null
   const resolvedUserId = userIdParam ?? userIdDep ?? auth?.user?.id ?? null
+  // Browser-owned Roll pending selection (#6493, #6555). The queue snooze
+  // replacement seed writes through it so Roll reopens that pick instead of
+  // the snoozed series. Tests inject an explicit double; every other caller
+  // gets the internal controller, partitioned by the resolved user id.
+  const internalSelection = useRollPendingSelectionController(resolvedUserId)
+  const pendingSelection = pendingSelectionParam ?? pendingSelectionDep ?? internalSelection
   // Unsnooze is a write: it goes through the shared mutation, which owns the
   // roll cache effects in onSuccess.
   const unsnoozeMutation = useUnsnooze()
@@ -350,12 +345,7 @@ export function useQueueThreadActions(
           // pending roll and revert the die. The endpoint also clears the
           // browser snooze cookie.
           const result = await unsnooze(thread.id)
-          if (result.restored) {
-            if (pendingSelection) pendingSelection.seedFromOffer(result)
-            else if (seedPendingSelectionDep) seedPendingSelectionDep(result)
-            else if (writePendingSelectionDep) writePendingSelectionDep(resolvedUserId, result)
-            else writeRollPendingSelectionFromOffer(resolvedUserId, result)
-          }
+          if (result.restored) pendingSelection.seedFromOffer(result)
           showToast(
             result.restored
               ? `Restored "${thread.title}" as the pending roll.`
@@ -368,10 +358,7 @@ export function useQueueThreadActions(
           // v1 snooze clears session.pending_thread_id without selecting a new
           // offer, which loses a native pending roll (#4589).
           const offer = await reroll(thread.id)
-          if (pendingSelection) pendingSelection.seedFromOffer(offer)
-          else if (seedPendingSelectionDep) seedPendingSelectionDep(offer)
-          else if (writePendingSelectionDep) writePendingSelectionDep(resolvedUserId, offer)
-          else writeRollPendingSelectionFromOffer(resolvedUserId, offer)
+          pendingSelection.seedFromOffer(offer)
           showToast(`Snoozed "${thread.title}" and rolled "${offer.title}". Open Roll to read it.`, 'success')
         }
         // Native reroll/unsnooze do not own a session query refresh, so Queue must
@@ -391,7 +378,7 @@ export function useQueueThreadActions(
         )
       }
     },
-    [reroll, unsnooze, restoreSeriesActionsFocus, showToast, pendingSelection, resolvedUserId, writePendingSelectionDep, seedPendingSelectionDep],
+    [reroll, unsnooze, restoreSeriesActionsFocus, showToast, pendingSelection, resolvedUserId],
   )
 
   return {
