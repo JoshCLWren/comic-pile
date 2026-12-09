@@ -259,9 +259,17 @@ export default function ReadingPlanDetailPage() {
   }
 
   if (readerQuery.isError || !readerQuery.data) {
+    const errorMessage = readerQuery.error?.message || 'Unable to load this Reading Plan.'
+    // For ambiguous-authority 409 errors, surface the recovery decision as primary
+    const isAmbiguousOrOrphaned = errorMessage.includes('Ambiguous Reading List') ||
+      errorMessage.includes('no linked authoritative Reading List')
+    if (isAmbiguousOrOrphaned) {
+      // Recovery component is the primary action for 409 conflicts
+      return <ReadingPlanRecovery planId={planId} onRecovered={() => void readerQuery.refetch()} />
+    }
     return (
       <div role="alert" className="rounded-2xl border border-[var(--theme-danger)] bg-[var(--theme-bg-panel)] p-4 text-[var(--theme-danger)]">
-        <p>{readerQuery.error?.message || 'Unable to load this Reading Plan.'}</p>
+        <p>{errorMessage}</p>
         <button
           type="button"
           onClick={() => void readerQuery.refetch()}
