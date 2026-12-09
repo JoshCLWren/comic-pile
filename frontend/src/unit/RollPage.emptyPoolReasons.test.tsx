@@ -14,7 +14,7 @@ import { useBugReportRestore } from '../contexts/useBugReportRestore'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { useRoll } from '../hooks/useRoll'
 import { useSnooze } from '../hooks/useSnooze'
-import { useQueue } from '../hooks/useQueue'
+import { useMoveToBack, useMoveToFront, useShuffleQueue } from '../hooks/useQueue'
 import { useRate } from '../hooks'
 import { writeRollSnoozes } from '../services/api-roll'
 import { cast } from '../utils/cast'
@@ -124,12 +124,10 @@ beforeEach(() => {
   }))
   vi.mocked(useRoll).mockReturnValue(cast<ReturnType<typeof useRoll>>({ mutate: vi.fn(), isPending: false }))
   vi.mocked(useSnooze).mockReturnValue(cast<ReturnType<typeof useSnooze>>({ mutate: vi.fn(), isPending: false }))
-  const queueMocks = cast<ReturnType<typeof useQueue>>({})
-  vi.mocked(useQueue.useMoveToFront).mockReturnValue(cast<ReturnType<typeof useQueue.useMoveToFront>>({ mutate: vi.fn(), isPending: false }))
-  vi.mocked(useQueue.useMoveToBack).mockReturnValue(cast<ReturnType<typeof useQueue.useMoveToBack>>({ mutate: vi.fn(), isPending: false }))
-  vi.mocked(useQueue.useShuffleQueue).mockReturnValue(cast<ReturnType<typeof useQueue.useShuffleQueue>>({ mutate: vi.fn(), isPending: false }))
+  vi.mocked(useMoveToFront).mockReturnValue(cast<ReturnType<typeof useMoveToFront>>({ mutate: vi.fn(), isPending: false }))
+  vi.mocked(useMoveToBack).mockReturnValue(cast<ReturnType<typeof useMoveToBack>>({ mutate: vi.fn(), isPending: false }))
+  vi.mocked(useShuffleQueue).mockReturnValue(cast<ReturnType<typeof useShuffleQueue>>({ mutate: vi.fn(), isPending: false }))
   vi.mocked(useRate).mockReturnValue(cast<ReturnType<typeof useRate>>({ mutate: vi.fn(), isPending: false }))
-  void queueMocks
 })
 
 describe('Roll empty-pool reasons from scoped data with Bootstrap failed (#6495)', () => {
