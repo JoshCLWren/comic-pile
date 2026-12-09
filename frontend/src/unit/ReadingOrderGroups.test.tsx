@@ -5,82 +5,94 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ReadingOrderGroups } from '../pages/RollPage/components/ReadingOrderGroups'
 import { useDependencyGroups } from '../hooks/useDependencyGroups'
 import {
-  fetchAndPublishRollBootstrap,
-  isAmbiguousNetworkFailure,
-} from '../hooks/rollMutationReconciliation'
-import { useRollBootstrap } from '../hooks/useRollBootstrap'
+  readRollPendingSelection,
+  useRollPendingSelection,
+  type RollPendingSelection,
+} from '../state/rollPendingSelection'
+import { dependenciesApi } from '../services/api-dependencies'
 import { rollBootstrapApi } from '../services/rollBootstrapApi'
 import { issueCardsApi } from '../services/issueCardsApi'
-vi.spyOn(issueCardsApi, 'fetchCards').mockResolvedValue([])
+import { isAmbiguousNetworkFailure } from '../hooks/rollMutationReconciliation'
+import { queryClient } from '../query/queryClient'
+import { queryKeys } from '../query/queryKeys'
 
 vi.mock('../hooks/useDependencyGroups', () => ({
   useDependencyGroups: vi.fn(),
 }))
-vi.mock('../hooks/useRollBootstrap', () => ({
-  useRollBootstrap: vi.fn(),
-}))
-vi.mock('../hooks/rollMutationReconciliation', () => ({
-  fetchAndPublishRollBootstrap: vi.fn(),
-  isAmbiguousNetworkFailure: vi.fn(),
+vi.mock('../state/rollPendingSelection', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../state/rollPendingSelection')>()
+  return { ...actual, useRollPendingSelection: vi.fn() }
+})
+vi.mock('../services/api-dependencies', () => ({
+  dependenciesApi: {
+    getIssueDependencies: vi.fn(),
+    listBlockedThreadIds: vi.fn(),
+  },
 }))
 vi.mock('../services/rollBootstrapApi', () => ({
   rollBootstrapApi: {
+    get: vi.fn(),
     switchPrerequisite: vi.fn(),
   },
 }))
+vi.mock('../hooks/rollMutationReconciliation', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../hooks/rollMutationReconciliation')>()
+  return { ...actual, isAmbiguousNetworkFailure: vi.fn() }
+})
 
 const mockedUseDependencyGroups = vi.mocked(useDependencyGroups)
-const mockedUseRollBootstrap = vi.mocked(useRollBootstrap)
+const mockedUseRollPendingSelection = vi.mocked(useRollPendingSelection)
+const mockedGetIssueDependencies = vi.mocked(dependenciesApi.getIssueDependencies)
+const mockedListBlockedThreadIds = vi.mocked(dependenciesApi.listBlockedThreadIds)
 const mockedSwitchPrerequisite = vi.mocked(rollBootstrapApi.switchPrerequisite)
-const mockedFetchAndPublishRollBootstrap = vi.mocked(fetchAndPublishRollBootstrap)
+const mockedBootstrapGet = vi.mocked(rollBootstrapApi.get)
 const mockedIsAmbiguousNetworkFailure = vi.mocked(isAmbiguousNetworkFailure)
+const fetchCardsSpy = vi.spyOn(issueCardsApi, 'fetchCards')
 
-const recovery = {
-  original_thread_id: 17,
-  original_thread_title: 'Original Roll',
-  direct_blockers: [{
-    rule_id: 1,
-    source_type: 'issue' as const,
-    source_id: 90,
-    source_label: 'Earlier Series #3',
-    satisfaction_type: 'item_read' as const,
-    satisfied: false as const,
-    causing_issue_ids: [90],
-    causing_member_issue_ids: [],
-    note: null,
-  }],
-  readable_prerequisites: [{
-    node_type: 'issue' as const,
-    node_id: 90,
-    label: 'Earlier Series #3',
-  }],
+function makePendingSelection(overrides: Partial<RollPendingSelection> = {}): RollPendingSelection {
+  return {
+    userId: '1',
+    threadId: 17,
+    issueId: 55,
+    title: 'Original Roll',
+    result: 4,
+    issuesRemaining: 3,
+    queuePosition: 1,
+    totalIssues: 5,
+    readingProgress: '3/5',
+    issueNumber: '1',
+    issueNumberAlias: null,
+    providerIssueNumber: null,
+    nextIssueId: 56,
+    nextIssueNumber: '2',
+    explanation: null,
+    ...overrides,
+  }
 }
 
-const bootstrapWithRecovery = {
-  session_id: 1,
-  user_id: 1,
-  current_die: 8,
-  manual_die: null,
-  pending_thread_id: 17,
-  last_rolled_result: 4,
-  session_mode: {
-    active_bandwidth: null,
-    predicted_bandwidth: null,
-    bandwidth_confidence: null,
-    bandwidth_source: null,
-    bandwidth_version: null,
-    active_intent: null,
-    predicted_intent: null,
-    intent_confidence: null,
-    intent_source: null,
-    intent_version: null,
-    session_mode_correction_guidance: null,
-  },
-  active_thread: null,
-  roll_recovery: recovery,
-  roll_pool: [],
-  snoozed_threads: [],
-  snoozed_count: 0,
+function incomingEdge(
+  sourceIssueId: number,
+  sourceThreadId: number,
+  sourceThreadTitle: string,
+  sourceIssueNumber: string,
+) {
+  return {
+    dependency_id: sourceIssueId,
+    source_issue_id: sourceIssueId,
+    source_issue_number: sourceIssueNumber,
+    source_thread_id: sourceThreadId,
+    source_thread_title: sourceThreadTitle,
+  }
+}
+
+function mockUnreadCards(issueIds: number[]): void {
+  fetchCardsSpy.mockImplementation(async (ids) => ids.map((issueId) => ({
+    issue_id: issueId,
+    thread_id: 1000 + issueId,
+    thread_title: `Series ${issueId}`,
+    issue_number: String(issueId),
+    status: issueIds.includes(issueId) ? 'unread' : 'read',
+  }) as never))
 }
 
 function renderGroups(threadId: number | null) {
@@ -93,26 +105,17 @@ function renderGroups(threadId: number | null) {
 
 describe('ReadingOrderGroups', () => {
   beforeEach(() => {
-    mockedUseDependencyGroups.mockReset()
-    mockedUseRollBootstrap.mockReset()
-    mockedSwitchPrerequisite.mockReset()
-    mockedFetchAndPublishRollBootstrap.mockReset()
-    mockedIsAmbiguousNetworkFailure.mockReset()
+    vi.clearAllMocks()
+    localStorage.clear()
+    mockedUseDependencyGroups.mockReturnValue({ groups: [], isLoading: false, error: null })
+    mockedUseRollPendingSelection.mockReturnValue(null)
+    mockedGetIssueDependencies.mockResolvedValue({ issue_id: 55, incoming: [], outgoing: [] })
+    mockedListBlockedThreadIds.mockResolvedValue([])
     mockedIsAmbiguousNetworkFailure.mockReturnValue(false)
-    mockedUseRollBootstrap.mockReturnValue({
-      data: null,
-      isPending: false,
-      isError: false,
-      error: null,
-      failureCount: 0,
-      isRetrying: false,
-      refetch: vi.fn(),
-    })
+    fetchCardsSpy.mockResolvedValue([])
   })
 
   it('renders nothing when there is no active thread', () => {
-    mockedUseDependencyGroups.mockReturnValue({ groups: [], isLoading: false, error: null })
-
     const { container } = renderGroups(null)
 
     expect(container).toBeEmptyDOMElement()
@@ -141,8 +144,6 @@ describe('ReadingOrderGroups', () => {
   })
 
   it('does not add an empty section for threads without crossovers', () => {
-    mockedUseDependencyGroups.mockReturnValue({ groups: [], isLoading: false, error: null })
-
     const { container } = renderGroups(17)
 
     expect(container).toBeEmptyDOMElement()
@@ -168,17 +169,82 @@ describe('ReadingOrderGroups', () => {
     ).toHaveClass('break-words')
   })
 
-  it('switches to the selected readable prerequisite and publishes fresh Roll state', async () => {
+  it('renders direct blockers and readable prerequisites from dependency diagnostics with no Bootstrap request', async () => {
+    mockedUseRollPendingSelection.mockReturnValue(makePendingSelection())
+    mockUnreadCards([90])
+    mockedGetIssueDependencies.mockResolvedValue({
+      issue_id: 55,
+      incoming: [incomingEdge(90, 9, 'Earlier Series', '3')],
+      outgoing: [],
+    })
+
+    renderGroups(17)
+
+    expect(await screen.findByRole('button', { name: /Earlier Series #3.*Read now/i })).toBeInTheDocument()
+    expect(screen.getAllByText('Original Roll').length).toBeGreaterThan(0)
+    expect(mockedGetIssueDependencies).toHaveBeenCalledWith(55)
+    expect(mockedBootstrapGet).not.toHaveBeenCalled()
+  })
+
+  it('renders no recovery card for an unblocked pending issue', async () => {
+    mockedUseRollPendingSelection.mockReturnValue(makePendingSelection())
+
+    const { container } = renderGroups(17)
+
+    await waitFor(() => expect(mockedGetIssueDependencies).toHaveBeenCalledWith(55))
+    await waitFor(() => expect(container).toBeEmptyDOMElement())
+    expect(mockedBootstrapGet).not.toHaveBeenCalled()
+  })
+
+  it('renders cycle diagnostics instead of presenting a looping chain as complete', async () => {
+    mockedUseRollPendingSelection.mockReturnValue(makePendingSelection())
+    mockUnreadCards([90, 55])
+    mockedGetIssueDependencies.mockImplementation(async (issueId) => {
+      if (issueId === 55) {
+        return { issue_id: 55, incoming: [incomingEdge(90, 9, 'Earlier Series', '3')], outgoing: [] }
+      }
+      if (issueId === 90) {
+        return { issue_id: 90, incoming: [incomingEdge(55, 17, 'Original Roll', '1')], outgoing: [] }
+      }
+      return { issue_id: issueId, incoming: [], outgoing: [] }
+    })
+
+    renderGroups(17)
+
+    expect(await screen.findByText(/contains a cycle/)).toBeInTheDocument()
+  })
+
+  it('renders depth-limit diagnostics for a chain deeper than the bounded walk', async () => {
+    mockedUseRollPendingSelection.mockReturnValue(makePendingSelection())
+    fetchCardsSpy.mockImplementation(async (ids) => ids.map((issueId) => ({
+      issue_id: issueId,
+      thread_id: 1000 + issueId,
+      thread_title: `Series ${issueId}`,
+      issue_number: String(issueId),
+      status: 'unread',
+    }) as never))
+    mockedGetIssueDependencies.mockImplementation(async (issueId) => {
+      const next = issueId === 55 ? 100 : issueId + 1
+      return {
+        issue_id: issueId,
+        incoming: [incomingEdge(next, 1000 + next, `Series ${next}`, String(next))],
+        outgoing: [],
+      }
+    })
+
+    renderGroups(17)
+
+    expect(await screen.findByText(/deeper than ComicPile can safely traverse/)).toBeInTheDocument()
+  })
+
+  it('switches to the selected readable prerequisite and refreshes scoped guidance', async () => {
     const user = userEvent.setup()
-    mockedUseDependencyGroups.mockReturnValue({ groups: [], isLoading: false, error: null })
-    mockedUseRollBootstrap.mockReturnValue({
-      data: bootstrapWithRecovery,
-      isPending: false,
-      isError: false,
-      error: null,
-      failureCount: 0,
-      isRetrying: false,
-      refetch: vi.fn(),
+    mockedUseRollPendingSelection.mockReturnValue(makePendingSelection())
+    mockUnreadCards([90])
+    mockedGetIssueDependencies.mockResolvedValue({
+      issue_id: 55,
+      incoming: [incomingEdge(90, 9, 'Earlier Series', '3')],
+      outgoing: [],
     })
     mockedSwitchPrerequisite.mockResolvedValue({
       original_thread_id: 17,
@@ -188,27 +254,26 @@ describe('ReadingOrderGroups', () => {
       target_issue_number: '3',
       changed: true,
     })
-    // SAFETY: mock payload supplies only the fields this test asserts
-    mockedFetchAndPublishRollBootstrap.mockResolvedValue({} as never)
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
 
     renderGroups(17)
-    await user.click(screen.getByRole('button', { name: /Earlier Series #3.*Read now/i }))
+    await user.click(await screen.findByRole('button', { name: /Earlier Series #3.*Read now/i }))
 
     expect(mockedSwitchPrerequisite).toHaveBeenCalledWith({ node_type: 'issue', node_id: 90 })
-    expect(mockedFetchAndPublishRollBootstrap).toHaveBeenCalledTimes(1)
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.dependencies.all })
+    expect(mockedBootstrapGet).not.toHaveBeenCalled()
+    expect(readRollPendingSelection(null)).toMatchObject({ threadId: 9, issueId: 90 })
+    invalidateSpy.mockRestore()
   })
 
   it('reports a successful switch separately when refreshing guidance fails', async () => {
     const user = userEvent.setup()
-    mockedUseDependencyGroups.mockReturnValue({ groups: [], isLoading: false, error: null })
-    mockedUseRollBootstrap.mockReturnValue({
-      data: bootstrapWithRecovery,
-      isPending: false,
-      isError: false,
-      error: null,
-      failureCount: 0,
-      isRetrying: false,
-      refetch: vi.fn(),
+    mockedUseRollPendingSelection.mockReturnValue(makePendingSelection())
+    mockUnreadCards([90])
+    mockedGetIssueDependencies.mockResolvedValue({
+      issue_id: 55,
+      incoming: [incomingEdge(90, 9, 'Earlier Series', '3')],
+      outgoing: [],
     })
     mockedSwitchPrerequisite.mockResolvedValue({
       original_thread_id: 17,
@@ -218,60 +283,50 @@ describe('ReadingOrderGroups', () => {
       target_issue_number: '3',
       changed: true,
     })
-    mockedFetchAndPublishRollBootstrap.mockRejectedValue(new Error('refresh failed'))
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries').mockRejectedValue(new Error('refresh failed'))
 
     renderGroups(17)
-    await user.click(screen.getByRole('button', { name: /Earlier Series #3.*Read now/i }))
+    await user.click(await screen.findByRole('button', { name: /Earlier Series #3.*Read now/i }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('The roll switched')
-    expect(screen.getByRole('alert')).toHaveTextContent('could not refresh')
+    expect(await screen.findByText(/The roll switched/)).toBeInTheDocument()
+    expect(screen.getByText(/could not refresh/)).toBeInTheDocument()
+    invalidateSpy.mockRestore()
   })
 
   it('keeps the original roll and refreshes guidance when the switch becomes stale', async () => {
     const user = userEvent.setup()
-    mockedUseDependencyGroups.mockReturnValue({ groups: [], isLoading: false, error: null })
-    mockedUseRollBootstrap.mockReturnValue({
-      data: bootstrapWithRecovery,
-      isPending: false,
-      isError: false,
-      error: null,
-      failureCount: 0,
-      isRetrying: false,
-      refetch: vi.fn(),
+    mockedUseRollPendingSelection.mockReturnValue(makePendingSelection())
+    mockUnreadCards([90])
+    mockedGetIssueDependencies.mockResolvedValue({
+      issue_id: 55,
+      incoming: [incomingEdge(90, 9, 'Earlier Series', '3')],
+      outgoing: [],
     })
     mockedSwitchPrerequisite.mockRejectedValue(new Error('stale'))
-    // SAFETY: mock payload supplies only the fields this test asserts
-    mockedFetchAndPublishRollBootstrap.mockResolvedValue({} as never)
 
     renderGroups(17)
-    await user.click(screen.getByRole('button', { name: /Earlier Series #3.*Read now/i }))
+    await user.click(await screen.findByRole('button', { name: /Earlier Series #3.*Read now/i }))
 
-    await waitFor(() => expect(mockedFetchAndPublishRollBootstrap).toHaveBeenCalledTimes(1))
-    expect(screen.getByRole('alert')).toHaveTextContent('guidance has been refreshed')
+    expect(await screen.findByText(/guidance has been refreshed/)).toBeInTheDocument()
     expect(screen.getByText('Your original roll is still preserved.')).toBeInTheDocument()
   })
 
   it('uses neutral copy when a network failure leaves the switch outcome ambiguous', async () => {
     const user = userEvent.setup()
-    mockedUseDependencyGroups.mockReturnValue({ groups: [], isLoading: false, error: null })
-    mockedUseRollBootstrap.mockReturnValue({
-      data: bootstrapWithRecovery,
-      isPending: false,
-      isError: false,
-      error: null,
-      failureCount: 0,
-      isRetrying: false,
-      refetch: vi.fn(),
+    mockedUseRollPendingSelection.mockReturnValue(makePendingSelection())
+    mockUnreadCards([90])
+    mockedGetIssueDependencies.mockResolvedValue({
+      issue_id: 55,
+      incoming: [incomingEdge(90, 9, 'Earlier Series', '3')],
+      outgoing: [],
     })
     mockedIsAmbiguousNetworkFailure.mockReturnValue(true)
     mockedSwitchPrerequisite.mockRejectedValue(new Error('Network Error'))
-    // SAFETY: mock payload supplies only the fields this test asserts
-    mockedFetchAndPublishRollBootstrap.mockResolvedValue({} as never)
 
     renderGroups(17)
-    await user.click(screen.getByRole('button', { name: /Earlier Series #3.*Read now/i }))
+    await user.click(await screen.findByRole('button', { name: /Earlier Series #3.*Read now/i }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('could not confirm whether the roll switched')
-    expect(screen.getByRole('alert')).not.toHaveTextContent('switch failed')
+    expect(await screen.findByText(/could not confirm whether the roll switched/)).toBeInTheDocument()
+    expect(screen.queryByText(/switch failed/)).not.toBeInTheDocument()
   })
 })
