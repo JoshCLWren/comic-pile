@@ -663,7 +663,7 @@ it('recovers the real reset flow from browser-only snoozes at zero choice withou
 
   fireEvent.click(resetButton)
 
-  await waitFor(() => expect(screen.getByTestId('roll-candidates-trigger')).toBeInTheDocument())
+  await waitFor(() => expect(screen.getByTestId('roll-candidates-trigger')).not.toBeDisabled())
   openCandidates()
   await waitFor(() => expect(screen.getByRole('button', { name: /Die face \d+: Saga/i })).toBeInTheDocument())
   expect(screen.getByRole('button', { name: /current die d6/i })).toBeInTheDocument()
@@ -674,6 +674,7 @@ it('recovers the idle Roll reset action from the die modal with the real reset m
   const harness = await setupRealResetHarness(false)
 
   renderRollPage()
+  await waitFor(() => expect(screen.getByTestId('roll-candidates-trigger')).not.toBeDisabled())
   openCandidates()
   expect(await screen.findByRole('button', { name: /Die face \d+: Saga/i })).toBeInTheDocument()
   expect(screen.queryByText('Every series is snoozed')).not.toBeInTheDocument()

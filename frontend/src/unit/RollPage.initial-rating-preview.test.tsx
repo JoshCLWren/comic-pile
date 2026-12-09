@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import RollPage from '../pages/RollPage'
-import { useRollBootstrap } from '../hooks/useRollBootstrap'
+import { seedRollPendingSelectionFromOffer } from '../state/rollPendingSelection'
 import { useRollDieState } from '../hooks/useRollResources'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { cast } from '../utils/cast'
@@ -14,7 +14,6 @@ vi.mock('react-router-dom', () => ({ useNavigate: () => spies.navigate }))
 vi.mock('../contexts/useBugReportRestore', () => ({
   useBugReportRestore: () => ({ setRestoreAction: vi.fn(), clearRestoreAction: vi.fn() }),
 }))
-vi.mock('../hooks/useRollBootstrap', () => ({ useRollBootstrap: vi.fn() }))
 vi.mock('../hooks/useRollResources', () => ({
   useRollDieState: vi.fn(),
   useRollEligibleIssueIds: () => ({ data: undefined }),
@@ -92,9 +91,6 @@ const pendingBootstrap = {
   snoozed_count: 0,
 }
 
-// SAFETY: The mocked useRollBootstrap return value is read by the page hooks;
-// the cast reuses the same widening used across the RollPage test suite.
-const mockedUseRollBootstrap = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollBootstrap))
 // SAFETY: Same mock-shape widening for the scoped die-state hook; the test only reads its return object.
 const mockedUseRollDieState = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollDieState))
 
@@ -111,12 +107,18 @@ describe('RollPage initial rating preview (issue #2533 regression)', () => {
     vi.clearAllMocks()
     spies.list.mockResolvedValue({ threads: [], next_page_token: null })
     spies.refetch.mockResolvedValue({})
-    mockedUseRollBootstrap.mockReturnValue({
-      data: pendingBootstrap,
-      refetch: spies.refetch,
-      isPending: false,
-      isError: false,
-      error: null,
+    // The pending offer is browser-owned: seed the exact selection the
+    // retired bootstrap fixture carried, including its active-thread data.
+    seedRollPendingSelectionFromOffer(null, {
+      thread_id: pendingBootstrap.pending_thread_id,
+      title: pendingBootstrap.active_thread.title,
+      issue_id: pendingBootstrap.active_thread.issue_id,
+      issue_number: pendingBootstrap.active_thread.issue_number,
+      next_issue_number: pendingBootstrap.active_thread.next_issue_number,
+      issues_remaining: pendingBootstrap.active_thread.issues_remaining,
+      queue_position: pendingBootstrap.active_thread.queue_position,
+      total_issues: pendingBootstrap.active_thread.total_issues,
+      reading_progress: pendingBootstrap.active_thread.reading_progress,
     })
     // Selected die is scoped-only (#4352): drive d8 from die-state, not the
     // bootstrap fixture's current_die field.
