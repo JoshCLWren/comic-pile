@@ -393,50 +393,6 @@ async fn adopting_a_missing_definition_is_not_found_and_adoption_requires_auth()
     .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
-    let (state, _guard) = setup().await;
-    let authority = register(&state, "apply-authority").await;
-    let reader_b = register(&state, "apply-reader-b").await;
-    let reader_c = register(&state, "apply-reader-c").await;
-    seed_world(&state, authority.id, reader_b.id, reader_c.id).await;
-
-    // Reader B adopts the source-backed definition
-    let (status, b_adopted) = authed(
-        &state,
-        "POST",
-        &format!("/api/v2/globalCblDefinitions/{SOURCE_DEF}/adoptions"),
-        &reader_b,
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::CREATED, "{b_adopted}");
-    let b_list_id = b_adopted["custom_cbl_list_id"].as_i64().unwrap() as i32;
-    let b_adoption_id = b_adopted["adoption_id"].as_i64().unwrap();
-
-    // Create a continuity plan for reader B
-    let conn = state.pool.get().await.unwrap();
-    conn.execute(
-        "INSERT INTO continuity_plans
-           (id, user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at)
-         VALUES (920001, $1, 'Apply target', 'strict_sequential',
-                 '[]'::json, '[{\"id\":\"custom-cbl\",\"name\":\"Custom CBL\",\"order\":0}]'::json,
-                 NOW(), NOW())",
-        &[&reader_b.id],
-    )
-    .await
-    .unwrap();
-    drop(conn);
-
-    // Apply B's participation to the plan
-    let (status, body) = authed(
-        &state,
-        "POST",
-        &format!(
-            "/api/v2/globalCblDefinitions/{SOURCE_DEF}/adoptions/{b_adoption_id}/reading-plans/920001/applications"
-        ),
-        &reader_b,
-        Some(serde_json::json!({})),
-    )
-    .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["definition_id"], SOURCE_DEF);
     assert_eq!(body["adoption_id"], b_adoption_id);
