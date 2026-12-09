@@ -778,88 +778,44 @@ mod tests {
         assert_eq!(remaining, 0);
     }
 
-    async fn dependency_rows(
-        conn: &tokio_postgres::Client,
-    ) -> Vec<(i32, i32, i32, Option<String>)> {
-        conn.query(
-            "SELECT id, source_issue_id, target_issue_id, note
-             FROM dependencies ORDER BY id",
-            &[],
-        )
-        .await
-        .expect("dependency rows")
-        .iter()
-        .map(|row| (row.get(0), row.get(1), row.get(2), row.get(3)))
-        .collect()
+    async fn dependency_rows(conn: &tokio_postgres::Client) -> Vec<(i32, i32, i32, Option<String>)> {
+        conn.query("SELECT id, source_issue_id, target_issue_id, note FROM dependencies ORDER BY id", &[])
+            .await.expect("dependency rows").iter()
+            .map(|row| (row.get(0), row.get(1), row.get(2), row.get(3))).collect()
     }
 
     #[tokio::test]
     async fn continuity_rule_writes_leave_dependencies_untouched() {
         let (state, user, _guard) = database_fixture().await;
         let connection = db::checkout(&state).await.expect("seed connection");
-        // Preserve a legacy generated row across create, update and delete:
-        // the rule API no longer compiles or retires dependency edges.
-        connection
-            .execute(
-                "INSERT INTO dependencies (source_issue_id, target_issue_id, note, created_at)
-                 VALUES (3001, 3002, 'canonical:rule:424242', NOW())",
-                &[],
-            )
-            .await
-            .expect("seed legacy dependency");
+        // Preserve a legacy generated row across create, update and delete: the rule API
+        // no longer compiles or retires dependency edges.
+        connection.execute(
+            "INSERT INTO dependencies (source_issue_id, target_issue_id, note, created_at)
+             VALUES (3001, 3002, 'canonical:rule:424242', NOW())",
+            &[],
+        ).await.expect("seed legacy dependency");
         let before = dependency_rows(&connection).await;
         drop(connection);
 
-        let (_, Json(created)) = create(
-            State(state.clone()),
-            user,
-            Json(ContinuityRuleRequest {
-                source_id: 3001,
-                target_id: 3002,
-                ..request("item_read")
-            }),
-        )
-        .await
-        .expect("create continuity rule");
+        let (_, Json(created)) = create(State(state.clone()), user, Json(ContinuityRuleRequest {
+            source_id: 3001, target_id: 3002, ..request("item_read")
+        })).await.expect("create continuity rule");
         let connection = db::checkout(&state).await.expect("verify create");
-        assert_eq!(
-            dependency_rows(&connection).await,
-            before,
-            "creating a continuity rule must not insert or upsert dependencies"
-        );
+        assert_eq!(dependency_rows(&connection).await, before, "creating a continuity rule must not insert or upsert dependencies");
         drop(connection);
 
-        let Json(_updated) = update(
-            State(state.clone()),
-            user,
-            Path(created.id),
-            Json(ContinuityRuleRequest {
-                source_id: 3002,
-                target_id: 3001,
-                note: Some("updated".to_string()),
-                ..request("item_read")
-            }),
-        )
-        .await
-        .expect("update continuity rule");
+        let Json(_updated) = update(State(state.clone()), user, Path(created.id), Json(ContinuityRuleRequest {
+            source_id: 3002, target_id: 3001, note: Some("updated".to_string()), ..request("item_read")
+        })).await.expect("update continuity rule");
         let connection = db::checkout(&state).await.expect("verify update");
-        assert_eq!(
-            dependency_rows(&connection).await,
-            before,
-            "updating a continuity rule must not insert, upsert or retire dependencies"
-        );
+        assert_eq!(dependency_rows(&connection).await, before, "updating a continuity rule must not insert, upsert or retire dependencies");
         drop(connection);
 
-        let response = delete(State(state.clone()), user, Path(created.id))
-            .await
-            .expect("delete continuity rule");
+        let response = delete(State(state.clone()), user, Path(created.id)).await.expect("delete continuity rule");
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
         let connection = db::checkout(&state).await.expect("verify delete");
-        assert_eq!(
-            dependency_rows(&connection).await,
-            before,
-            "deleting a continuity rule must not retire dependencies"
-        );
+        assert_eq!(dependency_rows(&connection).await, before, "deleting a continuity rule must not retire dependencies");
     }
 
     #[test]
