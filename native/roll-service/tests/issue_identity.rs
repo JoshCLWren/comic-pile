@@ -2088,6 +2088,8 @@ async fn assert_plan_nodes(state: &Arc<AppState>, plan_id: i32) -> Value {
 
 /// #3933's orphan re-adoption report: the source receipt must not make an
 /// unusable orphaned Plan the implicit target of another successful commit.
+/// Adoption no longer reads or writes any Plan (#3677), so the orphan is
+/// structurally unreachable: no plan is reused, replaced or created.
 #[tokio::test]
 async fn adoption_commit_creates_fresh_plan_instead_of_reusing_orphan() {
     let (state, token, csrf, _guard) = setup().await;
@@ -2112,18 +2114,35 @@ async fn adoption_commit_creates_fresh_plan_instead_of_reusing_orphan() {
     .await;
 
     assert_eq!(status, StatusCode::CREATED, "{status} {body}");
-    assert_ne!(body["id"], 960, "orphan must not be reused: {body}");
-    assert_eq!(body["name"], "Mister Miracle 1989 (2)", "{body}");
+    let list_id = body["id"].as_i64().expect("list id") as i32;
+    assert_eq!(body["custom_cbl_list_id"], json!(list_id), "{body}");
     assert_eq!(
         assert_plan_nodes(&state, 960).await,
         original_nodes,
         "the orphaned Plan's retained history must remain untouched"
     );
+    // No Plan is created or reused by adoption: the orphan stays the only one.
+    let plan_count: i64 = state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one(
+            "SELECT COUNT(*)::bigint FROM continuity_plans WHERE user_id = $1",
+            &[&user_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(plan_count, 1, "adoption must not create or reuse a plan");
+    // The adopted content lands on the canonical Reading List.
+    let entries = canonical_list_entries(&state, list_id).await;
+    assert_eq!(entries.len(), 2, "{entries:?}");
 }
 
 /// The collision UI uses the targeted route when it finds the source receipt.
-/// That route must apply the same orphan safeguard instead of returning 200
-/// for a write that leaves the reader on a persistent 409 recovery screen.
+/// That route must leave an orphaned Plan untouched instead of routing the
+/// reader into a write that keeps them on a persistent 409 recovery screen.
 #[tokio::test]
 async fn targeted_adoption_commit_creates_fresh_plan_instead_of_updating_orphan() {
     let (state, token, csrf, _guard) = setup().await;
@@ -2147,16 +2166,32 @@ async fn targeted_adoption_commit_creates_fresh_plan_instead_of_updating_orphan(
     )
     .await;
 
-    // Keep the targeted route's established 200 wire contract even though the
-    // response identifies the fresh Plan that replaced the unusable target.
+    // Keep the targeted route's established 200 wire contract; the response
+    // identifies the canonical Reading List the commit actually wrote.
     assert_eq!(status, StatusCode::OK, "{status} {body}");
-    assert_ne!(body["id"], 961, "orphan must not be updated: {body}");
-    assert_eq!(body["name"], "Mister Miracle 1989 (2)", "{body}");
+    let list_id = body["id"].as_i64().expect("list id") as i32;
+    assert_eq!(body["custom_cbl_list_id"], json!(list_id), "{body}");
     assert_eq!(
         assert_plan_nodes(&state, 961).await,
         original_nodes,
         "the explicitly selected orphan must remain preserved for recovery"
     );
+    // The targeted route never writes the Plan document either.
+    let plan_count: i64 = state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one(
+            "SELECT COUNT(*)::bigint FROM continuity_plans WHERE user_id = $1",
+            &[&user_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(plan_count, 1, "adoption must not create or update a plan");
+    let entries = canonical_list_entries(&state, list_id).await;
+    assert_eq!(entries.len(), 2, "{entries:?}");
 }
 
 #[tokio::test]
