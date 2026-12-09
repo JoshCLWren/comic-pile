@@ -4,6 +4,7 @@ use crate::global_cbl::api::{
     GlobalCblAdoption, GlobalCblDefinitionDetail, GlobalCblDefinitionEdit,
     GlobalCblDefinitionEntry, GlobalCblDefinitionList, GlobalCblDefinitionListQuery,
     GlobalCblDefinitionSummary, GlobalCblDefinitionWrite, GlobalCblEntryWrite,
+    GlobalCblParticipationApplyRequest, GlobalCblParticipationApplyResponse,
     GlobalCblUnresolvedReference,
 };
 
@@ -15,7 +16,8 @@ use crate::global_cbl::api::{
         get_global_cbl_definition_docs,
         edit_global_cbl_definition_docs,
         adopt_global_cbl_definition_docs,
-        remove_global_cbl_adoption_docs
+        remove_global_cbl_adoption_docs,
+        apply_global_cbl_participation_docs
     ),
     components(schemas(
         GlobalCblDefinitionListQuery,
@@ -28,6 +30,8 @@ use crate::global_cbl::api::{
         GlobalCblDefinitionWrite,
         GlobalCblAdoption,
         GlobalCblDefinitionEdit,
+        GlobalCblParticipationApplyRequest,
+        GlobalCblParticipationApplyResponse,
     )),
     modifiers(&GlobalCblSecurityAddon)
 )]
