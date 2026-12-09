@@ -1996,7 +1996,14 @@ async fn superseded_list_deletable() {
         .unwrap()
         .get(0);
     assert_eq!(current_authority, other);
-    let (status, plan_body) = send(&state, auth, "GET", &format!("/api/v2/continuity-plans/{plan}"), None).await;
+    let (status, plan_body) = send(
+        &state,
+        auth,
+        "GET",
+        &format!("/api/v2/continuity-plans/{plan}"),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{plan_body}");
 }
 
@@ -2020,7 +2027,14 @@ async fn legacy_orphan_not_deletable() {
     // foreign list remains not found (not 409/conflict leakage)
     let (_t2, _c2, other_owner) = register(&state, "del-orphan-other").await;
     let foreign: i32 = conn.query_one("INSERT INTO custom_cbl_lists (user_id,name,mode,created_at,updated_at) VALUES ($1,'Foreign','loose',NOW(),NOW()) RETURNING id", &[&other_owner]).await.unwrap().get(0);
-    let (status, foreign_body) = send(&state, auth, "DELETE", &format!("/api/v2/reading-lists/{foreign}"), None).await;
+    let (status, foreign_body) = send(
+        &state,
+        auth,
+        "DELETE",
+        &format!("/api/v2/reading-lists/{foreign}"),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{foreign_body}");
 }
 
@@ -2060,8 +2074,19 @@ async fn unresolved_ambiguous_plan_blocks_deleting_either_list() {
     .unwrap();
 
     for list_id in [list_a, list_b] {
-        let (status, body) = send(&state, auth, "DELETE", &format!("/api/v2/reading-lists/{list_id}"), None).await;
-        assert_eq!(status, StatusCode::CONFLICT, "list {list_id} should be blocked: {body}");
+        let (status, body) = send(
+            &state,
+            auth,
+            "DELETE",
+            &format!("/api/v2/reading-lists/{list_id}"),
+            None,
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::CONFLICT,
+            "list {list_id} should be blocked: {body}"
+        );
         let detail = body["detail"].as_str().unwrap_or_default();
         assert!(detail.contains("Ambiguous Plan"), "{body}");
         assert!(detail.contains("Relink that plan"), "{body}");
