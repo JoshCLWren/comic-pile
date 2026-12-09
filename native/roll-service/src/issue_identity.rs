@@ -580,7 +580,7 @@ pub async fn compare_cbl_sources(
 /// Shared implementation behind the v1 and v2 CBL source comparison custom
 /// methods. Validates the request, then reuses `compute_source_comparison`.
 #[instrument(skip(state, payload))]
-pub async fn compare_cbl_sources_shared(
+pub(crate) async fn compare_cbl_sources_shared(
     state: Arc<AppState>,
     params: CompareQueryParams,
     payload: CblSourceComparisonRequest,
@@ -807,7 +807,7 @@ pub async fn find_cbl_candidates_for_reading_list(
     }))
 }
 
-pub async fn compute_source_comparison(
+async fn compute_source_comparison(
     pool: &deadpool_postgres::Object,
     input_ids: &[String],
     limit: i64,
