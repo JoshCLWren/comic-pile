@@ -39,7 +39,7 @@ pub(crate) enum ImportDecision {
     NewThread,
     /// Exactly one owned thread is confirmed to the volume and the requested
     /// issue number is free: insert the issue into that thread.
-    JoinThread(i32),
+    JoinThread,
     /// The import would duplicate an owned series or occupied issue number.
     Conflict(ApiError),
 }
@@ -272,7 +272,7 @@ pub(crate) async fn resolve_import(
                 requested_issue_number,
             )));
         }
-        return Ok(ImportDecision::JoinThread(series.id));
+        return Ok(ImportDecision::JoinThread);
     }
 
     // No unique volume mapping: a title-equivalent owned series is still a
@@ -416,7 +416,7 @@ async fn preflight_conflict(
     tx.commit().await.map_err(db::query_error)?;
     Ok(match decision {
         ImportDecision::Conflict(error) => Some(error),
-        ImportDecision::NewThread | ImportDecision::JoinThread(_) => None,
+        ImportDecision::NewThread | ImportDecision::JoinThread => None,
     })
 }
 
