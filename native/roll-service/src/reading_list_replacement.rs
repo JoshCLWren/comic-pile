@@ -1157,6 +1157,7 @@ pub async fn undo_replacement(
 
     // Ensure the participation is linked to the shared source-backed definition.
     // This is required for the undo to properly maintain the definition link.
+    // Skip updated_at because the undo flow updates it explicitly below (line ~1184).
     let list_name = before
         .get("name")
         .and_then(|value| value.as_str())
@@ -1170,6 +1171,7 @@ pub async fn undo_replacement(
         &ids,
         &revision_sha,
         &content_hash,
+        true, // skip_updated_at
     )
     .await?;
 

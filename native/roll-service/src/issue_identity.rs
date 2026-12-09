@@ -3361,6 +3361,8 @@ async fn do_cbl_adoption_commit(
     })?;
 
     // Link the participation list to the shared definition layer (idempotent).
+    // This flow does not manage custom_cbl_lists.updated_at itself, so allow the
+    // helper to advance it.
     crate::global_cbl::definition_writes::ensure_source_definition_and_adopt_tx(
         &tx,
         user_id,
@@ -3370,6 +3372,7 @@ async fn do_cbl_adoption_commit(
         &adopted_issue_ids,
         &revision_sha,
         &content_hash,
+        false, // skip_updated_at
     )
     .await
     .map_err(|e| {
