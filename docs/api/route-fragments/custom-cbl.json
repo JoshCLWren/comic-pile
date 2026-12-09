@@ -176,6 +176,20 @@
       "consumers": [
         "frontend/src/services/api-cbl-sources.ts"
       ]
+    },
+    {
+      "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/readingLists/{list_id}/cblCandidates",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/readingLists/[^/]+/cblCandidates$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 5713,
+      "consumers": [
+        "frontend/src/services/api-cbl-sources.ts",
+        "frontend/src/services/api-reading-graph.ts"
+      ]
     }
   ]
 }
