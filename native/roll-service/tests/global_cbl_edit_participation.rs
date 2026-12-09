@@ -488,23 +488,22 @@ async fn concurrent_adoption_same_source_one_wins() {
 
     // Create a source CBL list first
     let conn = state.pool.get().await.unwrap();
-    let source_list_id: i32 = conn
+    let source_id: i32 = conn
         .query_one(
-            "INSERT INTO cbl_source_lists (source_id, source_path, name, declared_issue_count, content_hash, revision_sha, active, created_at, updated_at) VALUES (999, '/test/source', 'Source for Concurrent Adopt', 3, 'hash', 'rev', true, NOW(), NOW()) RETURNING id",
+            "INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at) VALUES (88888, 'test/repo', 'rev', NOW(), NOW(), NOW()) RETURNING id",
             &[],
         )
         .await
         .unwrap()
         .get(0);
-    // Add issues to the source list
-    for (pos, issue_id) in issue_ids.iter().enumerate() {
-        conn.execute(
-            "INSERT INTO cbl_source_list_entries (cbl_source_list_id, issue_id, position, created_at) VALUES ($1, $2, $3, NOW())",
-            &[&source_list_id, issue_id, &(pos as i32)],
+    let source_list_id: i32 = conn
+        .query_one(
+            "INSERT INTO cbl_source_lists (source_id, source_path, name, declared_issue_count, content_hash, revision_sha, active, created_at, updated_at) VALUES ($1, '/test/source', 'Source for Concurrent Adopt', 3, 'hash', 'rev', true, NOW(), NOW()) RETURNING id",
+            &[&source_id],
         )
         .await
-        .unwrap();
-    }
+        .unwrap()
+        .get(0);
     let revision_sha = "test-rev-concurrent-adopt";
     let content_hash = "test-hash-concurrent-adopt";
     conn.execute(
