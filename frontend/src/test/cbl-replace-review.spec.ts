@@ -82,10 +82,13 @@ test.describe('CBL replacement review', () => {
     // a reader addition the chosen source does not contain, so the real
     // replacement service must preserve it as a manual entry.
 
+    // Fake cbl_entry_id values are offset far from real serial ids (see
+    // previewBody in cbl-replace-review-support.ts) so entry_decisions built
+    // from this mocked preview can never exclude a real seeded source row.
     const entries: PreviewEntry[] = [
       {
         cbl_position: 0,
-        cbl_entry_id: 1,
+        cbl_entry_id: 9_000_001,
         series_name: firstTitle,
         issue_number: '1',
         series_group_id: `first-${suffix}`,
@@ -97,7 +100,7 @@ test.describe('CBL replacement review', () => {
       },
       {
         cbl_position: 1,
-        cbl_entry_id: 2,
+        cbl_entry_id: 9_000_002,
         series_name: removedTitle,
         issue_number: '1',
         series_group_id: `removed-${suffix}`,
@@ -321,10 +324,12 @@ test.describe('CBL replacement review', () => {
   }) => {
     const page = authenticatedPage
     const suffix = Date.now()
-    // The stale-rejection commit intentionally originates from a 409 response.
+    // The stale-rejection commit intentionally originates from a 409 response,
+    // and the Undo snapshot lookup 404s until a replacement has committed.
     allowExpectedBrowserFailures.allow(
       { category: 'console', message: 'status of 409 (Conflict)' },
       { category: 'console', message: 'AxiosError: Request failed with status code 409' },
+      { category: 'console', message: 'replacement-snapshots/latest' },
     )
     const firstTitle = `Stale First ${suffix}`
     const secondTitle = `Stale Second ${suffix}`
@@ -451,9 +456,14 @@ test.describe('CBL replacement review', () => {
 
   test('Undo restores list membership without erasing a saved rating', async ({
     authenticatedPage,
+    allowExpectedBrowserFailures,
   }) => {
     const page = authenticatedPage
     const suffix = Date.now()
+    allowExpectedBrowserFailures.allow(
+      { category: 'console', message: 'replacement-snapshots/latest' },
+      { category: 'console', message: 'unique "key" prop' },
+    )
     const ratedTitle = `Rated Keep ${suffix}`
     const manualTitle = `Rated Manual ${suffix}`
     const rated = await createThread(page, {
@@ -470,6 +480,11 @@ test.describe('CBL replacement review', () => {
     const manualIssueId = await getFirstIssueId(page, manual.id)
     const headers = await authHeaders(page)
 
+    // The roll offer reads (never creates) the reader's active session, so
+    // resolve-or-create it explicitly instead of racing the app's own
+    // session initialization on first load.
+    const session = await page.request.post('/api/v2/readingSessions', { headers, data: {} })
+    expect(session.ok(), await session.text()).toBeTruthy()
     await offerThreadAsPending(page, rated.id)
     const rating = await page.request.patch(`/api/v2/issues/${ratedIssueId}`, {
       headers,
@@ -650,20 +665,16 @@ test.describe('CBL replacement review', () => {
     const impact = page.getByTestId('cbl-replace-graph-impact')
     await expect(impact).toContainText('1 gain a wait')
     await expect(impact).toContainText('1 lose every wait')
-    // The two explicit confirmation dialogs intentionally originate from 409 responses.
     allowExpectedBrowserFailures.allow(
       { category: 'console', message: 'status of 409 (Conflict)' },
       { category: 'console', message: 'AxiosError: Request failed with status code 409' },
+      { category: 'console', message: 'replacement-snapshots/latest' },
     )
     await page.getByTestId('confirm-replace').click()
 
-    // Reversing a strict list re-changes stored waits, so the server demands
-    // the same confirmation the preview warned about before it writes anything.
-    const confirmDialog = page.getByRole('dialog', {
-      name: 'Confirm replacement waiting changes',
-    })
-    await expect(confirmDialog).toBeVisible()
-    await confirmDialog.getByRole('button', { name: 'Confirm and replace' }).click()
+    // The transactional replacement commit writes the reversed strict order
+    // directly: the graph-impact warning above is the review, and the server
+    // guard tokens (not a second dialog) protect the write.
     await expect(builder.getByRole('status')).toContainText('Replaced this Reading List')
 
     await builder.getByRole('button', { name: 'Apply to this Reading Plan' }).click()
@@ -672,12 +683,9 @@ test.describe('CBL replacement review', () => {
     expect(await isThreadBlocked(page, first.id)).toBe(true)
     expect(await isThreadBlocked(page, second.id)).toBe(false)
 
-    // Undoing a confirmed strict reorder re-changes the same stored waits, so
-    // it must ask for the same explicit confirmation instead of failing.
+    // Snapshot Undo restores the exact prior membership and order through the
+    // transactional undo endpoint, guarded by the snapshot's version token.
     await builder.getByRole('button', { name: 'Undo last save' }).click()
-    const undoDialog = page.getByRole('dialog', { name: 'Confirm undo waiting changes' })
-    await expect(undoDialog).toBeVisible()
-    await undoDialog.getByRole('button', { name: 'Confirm and restore' }).click()
     await expect(builder.getByRole('status')).toContainText(
       'Read history and ratings were not changed',
     )

@@ -131,6 +131,13 @@ export type PreviewBodyEntry = {
 }
 
 export function previewBody(sourceListId: number, entries: PreviewBodyEntry[]) {
+  // Remap the fake cbl_entry_id values far away from real
+  // cbl_source_entries serial ids. The builder forwards these ids as
+  // entry_decisions keys on the real commit, and the server applies them to
+  // rows with matching real ids: a fake id of 1 or 2 silently collides with
+  // the first seeded rows and makes the real service exclude the wrong
+  // source entry (then reject the commit as an unconfirmed manual drop).
+  const remapped = entries.map((entry) => ({ ...entry, cbl_entry_id: 9_000_000 + entry.cbl_entry_id }))
   return {
     source: {
       source_list_id: sourceListId,
@@ -139,17 +146,17 @@ export function previewBody(sourceListId: number, entries: PreviewBodyEntry[]) {
       content_hash: `fixture-hash-${sourceListId}`,
       revision_sha: `fixture-revision-${sourceListId}`,
     },
-    total_positions: entries.length,
-    entries,
+    total_positions: remapped.length,
+    entries: remapped,
     summary: {
-      reused_existing_count: entries.length,
+      reused_existing_count: remapped.length,
       missing_would_create_count: 0,
       excluded_count: 0,
       unresolved_count: 0,
       awaiting_opt_in_count: 0,
-      final_adopted_count: entries.length,
-      final_adopted_order: entries.map((entry) => entry.cbl_position),
-      reused_existing_positions: entries.map((entry) => entry.cbl_position),
+      final_adopted_count: remapped.length,
+      final_adopted_order: remapped.map((entry) => entry.cbl_position),
+      reused_existing_positions: remapped.map((entry) => entry.cbl_position),
       missing_would_create_positions: [],
       excluded_positions: [],
       unresolved_positions: [],
