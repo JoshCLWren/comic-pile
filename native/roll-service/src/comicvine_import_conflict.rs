@@ -322,14 +322,10 @@ pub(crate) async fn resolve_import(
         }
     }
 
-    Ok(ImportDecision::Conflict(conflict(
-        "duplicate_series",
-        comicvine_issue_id,
-        comicvine_volume_id,
-        requested_issue_number,
-        &candidates[0],
-        None,
-    )))
+    // When no issue is occupied on any candidate thread, join the first candidate
+    // thread instead of creating a duplicate. This ensures the second issue of the
+    // same volume joins the existing thread rather than creating a new one (#6417).
+    Ok(ImportDecision::JoinThread)
 }
 
 /// `POST /api/v2/comicvine/issues:import` with the #6491 conflict named first.
