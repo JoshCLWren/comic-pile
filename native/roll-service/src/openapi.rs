@@ -108,6 +108,7 @@ use utoipa::OpenApi;
         crate::reading_list::delete_reading_list_documentation,
         crate::reading_list::update_reading_list_documentation,
         crate::reading_list::read_reading_list_documentation,
+        crate::reading_list::get_reading_list_cbl_candidates_documentation,
         crate::reading_plan_recovery::preview_documentation,
         crate::reading_plan_recovery::relink_documentation,
         crate::reading_plan_reader::read_documentation,
