@@ -64,12 +64,12 @@ export default function ReadingOrderTimeline({ thread, dependencies }: Props) {
 
   return (
     <div className="rounded-3xl border border-[var(--theme-border)] bg-[var(--theme-bg-hover)] surface-panel p-4 space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-black uppercase tracking-widest text-[var(--theme-text-muted)]">
-        <span>Reading Position</span>
-        <span className="text-[var(--theme-text-primary)]">{nextIssueLabel}</span>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--theme-text-muted)]">
+        <span className="font-semibold">Reading position</span>
+        <span className="font-semibold text-[var(--theme-text-primary)]">{nextIssueLabel}</span>
       </div>
       {thread.total_issues == null && (
-        <div className="rounded-2xl border border-[var(--theme-comic-accent)]/30 bg-[var(--theme-comic-accent)]/10 p-3 text-[11px] font-semibold uppercase tracking-widest text-[var(--theme-comic-accent)]">
+        <div className="rounded-2xl border border-[var(--theme-comic-accent)]/30 bg-[var(--theme-comic-accent)]/10 p-3 text-xs font-semibold text-[var(--theme-comic-accent)]">
           Reading order will be more precise after migrating this thread to per-issue tracking.
         </div>
       )}
@@ -109,7 +109,7 @@ function GateCard({ gate, card }: { gate: TimelineGateEntry; card?: IssueCard })
             </>
           )}
         </div>
-        <span className={`rounded-full border px-2 py-0.5 text-[11px] font-black uppercase tracking-wide ${statusMeta.classes}`}>
+        <span className={`rounded-full border px-2 py-0.5 text-[11px] font-bold ${statusMeta.classes}`}>
           {statusMeta.label}
         </span>
       </div>
@@ -121,10 +121,13 @@ function GateCard({ gate, card }: { gate: TimelineGateEntry; card?: IssueCard })
           ? gate.prerequisiteLabels[0]
           : `${prerequisiteCount} required`}
       </p>
-      <p className="mt-1 text-[11px] uppercase tracking-widest text-[var(--theme-text-dim)]">{statusMeta.description}</p>
+      <p className="mt-1 text-xs text-[var(--theme-text-muted)]">{statusMeta.description}</p>
       {gate.isCurrent && (
-        <div className="mt-2 inline-flex items-center gap-1 rounded-full bg-[var(--theme-continuity-accent)]/10 px-2 py-0.5 text-[11px] font-black uppercase tracking-widest text-[var(--theme-continuity-accent)]">
-          <span aria-hidden="true">📍</span>
+        <div className="mt-2 inline-flex items-center gap-1 rounded-full bg-[var(--theme-continuity-accent)]/10 px-2 py-0.5 text-[11px] font-bold text-[var(--theme-continuity-accent)]">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-3.5 w-3.5" aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+            <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 10.5c0 7.142-7.5 10.5-7.5 10.5S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z" />
+          </svg>
           Current position
         </div>
       )}
@@ -141,7 +144,7 @@ function SpanCard({ span }: { span: TimelineSpanEntry }) {
           <p className="text-xs text-[var(--theme-text-muted)]">No dependency gates in this range</p>
         </div>
         {span.isCurrent && (
-          <span className="rounded-full bg-[var(--theme-continuity-accent)]/10 px-2 py-0.5 text-[11px] font-black uppercase tracking-widest text-[var(--theme-continuity-accent)]">
+          <span className="rounded-full bg-[var(--theme-continuity-accent)]/10 px-2 py-0.5 text-[11px] font-bold text-[var(--theme-continuity-accent)]">
             You are here
           </span>
         )}

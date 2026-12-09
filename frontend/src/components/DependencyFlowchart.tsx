@@ -286,7 +286,7 @@ export default function DependencyFlowchart({
 
   if (adjustedNodes.length === 0) {
     return (
-      <div className="p-8 text-center text-[var(--theme-text-muted)] text-sm font-semibold uppercase tracking-wide" data-testid="flowchart-empty">
+      <div className="p-8 text-center text-[var(--theme-text-muted)] text-sm font-semibold" data-testid="flowchart-empty">
         No dependency relationships to visualize
       </div>
     )
@@ -316,7 +316,13 @@ export default function DependencyFlowchart({
       
       {isLargeGraph && (
         <div className="p-4 border border-[color-mix(in_srgb,var(--theme-warning)_30%,transparent)] rounded-lg bg-[color-mix(in_srgb,var(--theme-warning)_8%,transparent)] text-center" data-testid="flowchart-warning">
-          <h3 className="m-0 mb-2 text-[var(--theme-warning)] text-sm font-extrabold uppercase tracking-wide">⚠️ Large Dependency Graph</h3>
+          <h3 className="m-0 mb-2 text-[var(--theme-warning)] text-sm font-bold flex items-center justify-center gap-2">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4 shrink-0" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m0 3h.008v.008H12v-.008z" />
+              <path strokeLinecap="round" strokeLinejoin="round" d="M10.29 3.86 1.82 18a1.5 1.5 0 0 0 1.29 2.25h17.78A1.5 1.5 0 0 0 22.18 18L13.71 3.86a1.5 1.5 0 0 0-2.42 0Z" />
+            </svg>
+            Large dependency graph
+          </h3>
           <p className="m-0 text-[var(--theme-text-muted)] text-xs">
             This view has {threads.length} related threads. Showing {PAGE_SIZE} threads per page for performance.
           </p>
@@ -435,7 +441,11 @@ export default function DependencyFlowchart({
                 </text>
 
                 {node.isBlocked && !node.isIssueNode && (
-                  <LockClosedIcon x={nodeW - 22} y={3} width={14} height={14} pointerEvents="none" aria-hidden="true" />
+                  <g transform={`translate(${nodeW - 22}, 3)`} pointerEvents="none" aria-hidden="true" color="var(--theme-warning)">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 10.5V7.125a4.5 4.5 0 1 0-9 0V10.5m-.75 0h10.5a.75.75 0 0 1 .75.75v7.5a.75.75 0 0 1-.75.75H6.75a.75.75 0 0 1-.75-.75v-7.5a.75.75 0 0 1 .75-.75Z" />
+                    </svg>
+                  </g>
                 )}
               </g>
             )
@@ -460,29 +470,35 @@ export default function DependencyFlowchart({
 
       {/* Zoom controls */}
       <div className="absolute bottom-3 right-3 flex gap-1" data-testid="flowchart-controls">
-        <button 
-          type="button" 
-          onClick={handleZoomIn} 
+        <button
+          type="button"
+          onClick={handleZoomIn}
           aria-label="Zoom in"
-          className="w-8 h-8 flex items-center justify-center rounded-lg bg-[var(--theme-bg-page)] border border-[var(--theme-border)] text-[var(--theme-text-primary)] text-sm font-bold cursor-pointer transition-all duration-150 hover:bg-[var(--theme-bg-panel)] hover:border-[color-mix(in_srgb,white_25%,transparent)]"
+          className="w-8 h-8 flex items-center justify-center rounded-lg bg-[var(--theme-bg-page)] border border-[var(--theme-border)] text-[var(--theme-text-primary)] cursor-pointer transition-all duration-150 hover:bg-[var(--theme-bg-panel)] hover:border-[color-mix(in_srgb,white_25%,transparent)]"
         >
-          +
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4" aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+          </svg>
         </button>
-        <button 
-          type="button" 
-          onClick={handleZoomOut} 
+        <button
+          type="button"
+          onClick={handleZoomOut}
           aria-label="Zoom out"
-          className="w-8 h-8 flex items-center justify-center rounded-lg bg-[var(--theme-bg-page)] border border-[var(--theme-border)] text-[var(--theme-text-primary)] text-sm font-bold cursor-pointer transition-all duration-150 hover:bg-[var(--theme-bg-panel)] hover:border-[color-mix(in_srgb,white_25%,transparent)]"
+          className="w-8 h-8 flex items-center justify-center rounded-lg bg-[var(--theme-bg-page)] border border-[var(--theme-border)] text-[var(--theme-text-primary)] cursor-pointer transition-all duration-150 hover:bg-[var(--theme-bg-panel)] hover:border-[color-mix(in_srgb,white_25%,transparent)]"
         >
-          −
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4" aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M5.25 12h13.5" />
+          </svg>
         </button>
-        <button 
-          type="button" 
-          onClick={handleReset} 
+        <button
+          type="button"
+          onClick={handleReset}
           aria-label="Reset view"
-          className="w-8 h-8 flex items-center justify-center rounded-lg bg-[var(--theme-bg-page)] border border-[var(--theme-border)] text-[var(--theme-text-primary)] text-sm font-bold cursor-pointer transition-all duration-150 hover:bg-[var(--theme-bg-panel)] hover:border-[color-mix(in_srgb,white_25%,transparent)]"
+          className="w-8 h-8 flex items-center justify-center rounded-lg bg-[var(--theme-bg-page)] border border-[var(--theme-border)] text-[var(--theme-text-primary)] cursor-pointer transition-all duration-150 hover:bg-[var(--theme-bg-panel)] hover:border-[color-mix(in_srgb,white_25%,transparent)]"
         >
-          ⟳
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4" aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992V4.356m-1.06 4.06A8.25 8.25 0 1 0 19.5 12" />
+          </svg>
         </button>
       </div>
 
@@ -495,10 +511,12 @@ export default function DependencyFlowchart({
             type="button"
             onClick={() => setPage((p) => Math.max(0, p - 1))}
             disabled={page === 0}
-            className="w-8 h-8 flex items-center justify-center rounded-lg bg-[var(--theme-bg-page)] border border-[var(--theme-border)] text-[var(--theme-text-primary)] text-sm font-bold cursor-pointer transition-all duration-150 disabled:opacity-40"
+            className="w-8 h-8 flex items-center justify-center rounded-lg bg-[var(--theme-bg-page)] border border-[var(--theme-border)] text-[var(--theme-text-primary)] cursor-pointer transition-all duration-150 disabled:opacity-40"
             aria-label="Previous page"
           >
-            ←
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
+            </svg>
           </button>
           <span
             className="text-[var(--theme-text-muted)] text-xs font-bold"
@@ -509,10 +527,12 @@ export default function DependencyFlowchart({
             type="button"
             onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
             disabled={page === totalPages - 1}
-            className="w-8 h-8 flex items-center justify-center rounded-lg bg-[var(--theme-bg-page)] border border-[var(--theme-border)] text-[var(--theme-text-primary)] text-sm font-bold cursor-pointer transition-all duration-150 disabled:opacity-40"
+            className="w-8 h-8 flex items-center justify-center rounded-lg bg-[var(--theme-bg-page)] border border-[var(--theme-border)] text-[var(--theme-text-primary)] cursor-pointer transition-all duration-150 disabled:opacity-40"
             aria-label="Next page"
           >
-            →
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
+            </svg>
           </button>
         </div>
       )}
