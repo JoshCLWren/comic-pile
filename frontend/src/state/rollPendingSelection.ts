@@ -334,11 +334,13 @@ export function useOptionalAuthUserId(): number | null {
  * Restores across reload (localStorage) and syncs across tabs (storage event).
  */
 export function useRollPendingSelection(
-  userId: RollPendingUserKey = useOptionalAuthUserId(),
+  userId?: RollPendingUserKey,
 ): RollPendingSelection | null {
+  const authUserId = useOptionalAuthUserId()
+  const resolvedUserId = userId !== undefined ? userId : authUserId
   return useSyncExternalStore(
-    (onChange) => subscribeRollPendingSelection(userId, onChange),
-    () => snapshotFor(userId),
+    (onChange) => subscribeRollPendingSelection(resolvedUserId, onChange),
+    () => snapshotFor(resolvedUserId),
     () => null,
   )
 }

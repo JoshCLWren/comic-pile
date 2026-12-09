@@ -6,8 +6,6 @@ import type { SnoozeMutationOutcome } from '../hooks/useSnooze'
 import type { RatingThread } from '../pages/RollPage/types'
 import type { RollResponse } from '../types'
 import { protectedRollMutationApi } from '../services/protectedRollMutationApi'
-import { queryClient } from '../query/queryClient'
-import { queryKeys } from '../query/queryKeys'
 import type { RollScopedSnapshot } from '../services/apiTypes'
 
 vi.mock('../services/protectedRollMutationApi', () => ({

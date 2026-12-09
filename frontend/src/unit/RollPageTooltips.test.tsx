@@ -72,11 +72,8 @@ vi.mock('../hooks', async (importOriginal) => {
 // SAFETY: vi.mocked() widens to the full hook type; tests only read the mockReturnValue shape and `any` keeps that ergonomic.
 const mockedUseStaleThreads = vi.mocked(useStaleThreads) as any
 // SAFETY: the mocked scoped hooks are only driven through mockReturnValue in applyRollFixture.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const mockedUseRollDieState = vi.mocked(useRollDieState) as any
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const mockedUseRollEligibleIssueIds = vi.mocked(useRollEligibleIssueIds) as any
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const mockedUseRollIssueCards = vi.mocked(useRollIssueCards) as any
 // SAFETY: vi.mocked() widens to the full hook type; tests only read the mockReturnValue shape and `any` keeps that ergonomic.
 interface RollFixtureThread {

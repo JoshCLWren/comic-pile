@@ -1190,6 +1190,19 @@ export async function invalidateRollResourcesOnNavigation(
  * authoritative state (used after direct issue corrections that bypass
  * cache-effect helpers).
  */
+/**
+ * Invalidate the scoped Roll resources (die-state, eligible ids, cards) so
+ * active Roll observers refetch authoritative state. The single scoped
+ * refresh path for Queue/Roll recovery surfaces (#6497).
+ */
+export async function invalidateRollScopedResources(client: QueryClient): Promise<void> {
+  await Promise.all([
+    client.invalidateQueries({ queryKey: queryKeys.roll.dieState(), exact: true }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() }),
+  ])
+}
+
 export async function invalidateRollResources(client: QueryClient): Promise<void> {
   await Promise.all([
     client.invalidateQueries({

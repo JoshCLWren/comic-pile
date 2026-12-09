@@ -51,15 +51,10 @@ const spies = vi.hoisted(() => ({
   rate: vi.fn(),
 }))
 
-interface HoistedHookValue {
-  value: unknown
-}
-
 interface HoistedCardHookValue {
   items: IssueCard[]
 }
 
-const bootstrapHook = vi.hoisted((): HoistedHookValue => ({ value: null }))
 const cardHook = vi.hoisted((): HoistedCardHookValue => ({ items: [] }))
 const relatedApi = vi.hoisted(() => ({
   readingOrders: vi.fn(),

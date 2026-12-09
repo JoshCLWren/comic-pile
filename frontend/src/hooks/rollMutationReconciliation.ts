@@ -3,7 +3,7 @@ import type { ProtectedRollMutationApi, RollScopedSnapshot } from '../services/a
 import { addRollSnooze } from '../services/api-roll'
 import { protectedRollMutationApi } from '../services/protectedRollMutationApi'
 import { queryClient as defaultQueryClient } from '../query/queryClient'
-import { queryKeys } from '../query/queryKeys'
+import { invalidateRollScopedResources } from '../query/cacheEffects'
 import { isWindowDefined, isNonNullObject } from '../utils/runtimeChecks'
 
 const AUTH_RECOVERY_DELAYS_MS = [250, 500, 1000, 2000, 4000]
@@ -35,11 +35,7 @@ export function isAuthenticationMutationFailure(error: unknown): boolean {
 export async function refreshRollScopedState(
   client: QueryClient = defaultQueryClient,
 ): Promise<void> {
-  await Promise.all([
-    client.invalidateQueries({ queryKey: queryKeys.roll.dieState(), exact: true }),
-    client.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }),
-    client.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() }),
-  ])
+  await invalidateRollScopedResources(client)
 }
 
 /** Fetch one scoped snapshot through the protected mutation API. */

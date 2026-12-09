@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react'
 import { queryClient } from '../../query/queryClient'
-import { queryKeys } from '../../query/queryKeys'
+import { invalidateRollScopedResources } from '../../query/cacheEffects'
 import { readRollSnoozes } from '../../services/api-roll'
 import { useRollPendingSelection } from '../../state/rollPendingSelection'
 
@@ -36,11 +36,7 @@ export function useRollPendingSync({
   }), [selection])
 
   const refreshRollResources = useCallback(async () => {
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: queryKeys.roll.dieState(), exact: true }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() }),
-    ])
+    await invalidateRollScopedResources(queryClient)
   }, [])
 
   const onUpdated = useCallback(async () => {
