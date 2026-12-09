@@ -2102,7 +2102,7 @@ DECLARE
     n text;
 BEGIN
     v := public.comicvine_volume_run_key(volume_name, start_year);
-    n := lower(trim(regexp_replace(COALESCE(issue_number, ''), '\s+', ' ', 'g')));
+    n := public.normalize_comicvine_issue_label(issue_number);
     IF v = '' OR n = '' THEN RETURN NULL; END IF;
     RETURN 'issue-edition:' || public.normalize_comicvine_title(COALESCE(publisher, '')) || ':' || v || ':' || n;
 END;
@@ -2180,6 +2180,160 @@ END;
 $$;
 
 --
+-- Name: normalize_comicvine_issue_label(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.normalize_comicvine_issue_label(value text) RETURNS text
+    LANGUAGE plpgsql IMMUTABLE
+    AS $_$
+DECLARE
+    simple text;
+    n int;
+    d int;
+    a int;
+    b int;
+    r int;
+    gcdv int;
+    pos int;
+    base_part text;
+    suffix_part text;
+    cleaned text;
+    base_norm text;
+    rest text;
+BEGIN
+    IF value IS NULL THEN RETURN ''; END IF;
+    simple := lower(trim(value));
+    simple := regexp_replace(simple, '^#+', '');
+    simple := regexp_replace(simple, '\s+', ' ', 'g');
+    simple := trim(simple);
+    IF simple = '' THEN RETURN ''; END IF;
+
+    -- unicode fractions
+    simple := replace(simple, chr(189), '1/2');
+    simple := replace(simple, chr(188), '1/4');
+    simple := replace(simple, chr(190), '3/4');
+
+    -- fraction
+    IF simple ~ '^[0-9]+\s*/\s*[0-9]+$' THEN
+        n := NULLIF(regexp_replace(split_part(simple, '/', 1), '\s', '', 'g'), '')::int;
+        d := NULLIF(regexp_replace(split_part(simple, '/', 2), '\s', '', 'g'), '')::int;
+        IF n IS NOT NULL AND d IS NOT NULL AND d <> 0 THEN
+            a := n; b := d;
+            WHILE b <> 0 LOOP r := a % b; a := b; b := r; END LOOP;
+            gcdv := a;
+            IF gcdv = 0 THEN gcdv := 1; END IF;
+            RETURN (n / gcdv)::text || '/' || (d / gcdv)::text;
+        END IF;
+    END IF;
+
+    -- point-one
+    pos := strpos(simple, '.');
+    IF pos > 0 THEN
+        base_part := substr(simple, 1, pos - 1);
+        suffix_part := substr(simple, pos + 1);
+        IF base_part ~ '^[0-9,]+$' AND suffix_part <> '' THEN
+            cleaned := regexp_replace(lower(suffix_part), '[^a-z0-9]', '', 'g');
+            IF cleaned <> '' AND cleaned !~ '^[0-9]+$' THEN
+                base_norm := public.normalize_comicvine_number(base_part);
+                IF base_norm IS NOT NULL THEN
+                    RETURN base_norm || '.' || upper(cleaned);
+                END IF;
+            END IF;
+        END IF;
+    END IF;
+
+    -- numeric
+    base_norm := public.normalize_comicvine_number(simple);
+    IF base_norm IS NOT NULL THEN
+        RETURN base_norm;
+    END IF;
+
+    -- annual prefix
+    IF simple LIKE 'annual%' THEN
+        rest := trim(substr(simple, 7));
+        rest := regexp_replace(rest, '^[#\-:\s]+', '');
+        rest := trim(rest);
+        IF rest = '' THEN RETURN 'annual'; END IF;
+        base_norm := public.normalize_comicvine_number(rest);
+        IF base_norm IS NOT NULL THEN RETURN 'annual ' || base_norm; END IF;
+        cleaned := regexp_replace(rest, '[^a-z0-9]', '', 'g');
+        IF cleaned = '' THEN RETURN 'annual'; END IF;
+        RETURN 'annual ' || upper(cleaned);
+    END IF;
+
+    -- special prefix
+    IF simple LIKE 'special%' THEN
+        rest := trim(substr(simple, 8));
+        rest := regexp_replace(rest, '^[#\-:\s]+', '');
+        rest := trim(rest);
+        IF rest = '' THEN RETURN 'special'; END IF;
+        base_norm := public.normalize_comicvine_number(rest);
+        IF base_norm IS NOT NULL THEN RETURN 'special ' || base_norm; END IF;
+        cleaned := regexp_replace(rest, '[^a-z0-9]', '', 'g');
+        IF cleaned = '' THEN RETURN 'special'; END IF;
+        RETURN 'special ' || upper(cleaned);
+    END IF;
+
+    RETURN simple;
+END;
+$_$;
+
+--
+-- Name: normalize_comicvine_number(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.normalize_comicvine_number(value text) RETURNS text
+    LANGUAGE plpgsql IMMUTABLE
+    AS $_$
+DECLARE
+    s text;
+    groups text[];
+    i int;
+    valid boolean := true;
+    a text;
+    b text;
+BEGIN
+    IF value IS NULL THEN RETURN NULL; END IF;
+    s := lower(trim(value));
+    s := regexp_replace(s, '\s+', '', 'g');
+    IF s = '' THEN RETURN NULL; END IF;
+    IF position(',' in s) > 0 THEN
+        groups := string_to_array(s, ',');
+        IF array_length(groups, 1) IS NULL OR array_length(groups, 1) < 2 THEN
+            RETURN NULL;
+        END IF;
+        IF length(groups[1]) < 1 OR length(groups[1]) > 3 THEN valid := false; END IF;
+        FOR i IN 1..length(groups[1]) LOOP
+            IF substr(groups[1], i, 1) !~ '[0-9]' THEN valid := false; END IF;
+        END LOOP;
+        FOR i IN 2..array_length(groups, 1) LOOP
+            IF length(groups[i]) <> 3 THEN valid := false; END IF;
+            FOR j IN 1..3 LOOP
+                IF substr(groups[i], j, 1) !~ '[0-9]' THEN valid := false; END IF;
+            END LOOP;
+        END LOOP;
+        IF NOT valid THEN RETURN NULL; END IF;
+        s := array_to_string(groups, '');
+    END IF;
+    IF s ~ '^[0-9]+$' THEN
+        s := ltrim(s, '0');
+        IF s = '' THEN s := '0'; END IF;
+        RETURN s;
+    END IF;
+    IF s ~ '^[0-9]+\.[0-9]+$' THEN
+        a := split_part(s, '.', 1);
+        b := split_part(s, '.', 2);
+        a := ltrim(a, '0');
+        IF a = '' THEN a := '0'; END IF;
+        b := rtrim(b, '0');
+        IF b = '' THEN RETURN a; END IF;
+        RETURN a || '.' || b;
+    END IF;
+    RETURN NULL;
+END;
+$_$;
+
+--
 -- Name: normalize_comicvine_title(text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2197,7 +2351,7 @@ DECLARE
 BEGIN
     IF value IS NULL THEN RETURN ''; END IF;
     lowered := lower(regexp_replace(value, '&', ' and ', 'g'));
-    lowered := regexp_replace(lowered, '[^a-z0-9]+', ' ', 'g');
+    lowered := regexp_replace(lowered, '[^[:alnum:]]+', ' ', 'g');
     lowered := regexp_replace(lowered, '\s+', ' ', 'g');
     lowered := trim(lowered);
     IF lowered = '' THEN RETURN ''; END IF;
