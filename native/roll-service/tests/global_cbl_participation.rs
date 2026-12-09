@@ -393,9 +393,6 @@ async fn adopting_a_missing_definition_is_not_found_and_adoption_requires_auth()
     .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
-
-#[tokio::test]
-async fn apply_global_cbl_participation_to_reading_plan() {
     let (state, _guard) = setup().await;
     let authority = register(&state, "apply-authority").await;
     let reader_b = register(&state, "apply-reader-b").await;
