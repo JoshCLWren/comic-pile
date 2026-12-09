@@ -1077,9 +1077,10 @@ async fn adoption_plan_reports_confirmed_series_ambiguity_status() {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["total_positions"], 1, "{body}");
     let entry = &body["entries"][0];
-    // The confirmed-series fallback (#6419) runs before the title/number
-    // fallback and reports this ambiguity at the series-identity level.
-    assert_eq!(entry["resolution_status"], "ambiguous_confirmed_series_multiple_matches", "{body}");
+    assert_eq!(
+        entry["resolution_status"], "ambiguous_confirmed_series_multiple_matches",
+        "{body}"
+    );
     assert_eq!(entry["adoption_decision"], "unresolved", "{body}");
     assert!(entry["resolved_issue_id"].is_null(), "{body}");
 }
