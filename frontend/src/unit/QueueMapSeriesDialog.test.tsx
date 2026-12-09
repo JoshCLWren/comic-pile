@@ -381,7 +381,7 @@ describe('QueueMapSeriesDialog', () => {
 
     expect(onClose).toHaveBeenCalledTimes(1)
     expect(mockedCommit).not.toHaveBeenCalled()
-    expect(invalidateQueueSpy).not.toHaveBeenCalled()
+    expect(invalidateSeriesMappingSpy).not.toHaveBeenCalled()
   })
 
   it('reports a provider search failure without closing the dialog', async () => {
@@ -751,7 +751,7 @@ describe('QueueMapSeriesDialog', () => {
       'Could not map the series. Nothing was changed.',
     )
     expect(onMapped).not.toHaveBeenCalled()
-    expect(invalidateQueueSpy).not.toHaveBeenCalled()
+    expect(invalidateSeriesMappingSpy).not.toHaveBeenCalled()
   })
 
   it('distinguishes a refused commit from a committed mapping whose follow-up hydration failed', async () => {
@@ -840,7 +840,7 @@ describe('QueueMapSeriesDialog', () => {
       expect(request).toEqual(originalRequest)
     }
     expect(onMapped).not.toHaveBeenCalled()
-    expect(invalidateQueueSpy).not.toHaveBeenCalled()
+    expect(invalidateSeriesMappingSpy).not.toHaveBeenCalled()
 
     mockedCommit.mockResolvedValueOnce(COMMIT_SUCCESS)
     await user.click(screen.getByTestId('queue-map-series-approve'))
@@ -865,7 +865,7 @@ describe('QueueMapSeriesDialog', () => {
     // must not be replayed against a preview the server already rejected.
     expect(mockedCommit).toHaveBeenCalledTimes(1)
     expect(onMapped).not.toHaveBeenCalled()
-    expect(invalidateQueueSpy).not.toHaveBeenCalled()
+    expect(invalidateSeriesMappingSpy).not.toHaveBeenCalled()
   })
 
   it('uses plural wording when multiple issues map and some still need review', async () => {
