@@ -1410,4 +1410,3 @@ pub async fn get_reading_list_cbl_candidates(
         assert_eq!(validate_mode(None).unwrap(), "loose");
         assert_eq!(validate_mode(Some("strict")).unwrap(), "strict");
     }
-}
