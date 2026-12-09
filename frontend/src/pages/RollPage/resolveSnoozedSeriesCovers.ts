@@ -53,9 +53,14 @@ export async function resolveSnoozedSeriesCovers(
     }
   }
 
-  const plannerState = queryClient.getQueryState<ThreadListItem[]>(queryKeys.thread.list())
-  if (plannerState?.data && !plannerState.isInvalidated) {
-    applyThreads(plannerState.data, plannerState.dataUpdatedAt)
+  const plannerData = queryClient.getQueryData<ThreadListItem[]>(queryKeys.thread.list())
+  if (plannerData) {
+    const state = queryClient.getQueryState(queryKeys.thread.list())
+    // Use dataUpdatedAt if available (from normal fetch), otherwise assume fresh (from setQueryData)
+    const updatedAt = state?.dataUpdatedAt
+    if (!state?.isInvalidated) {
+      applyThreads(plannerData, updatedAt)
+    }
   }
   const queuePages = queryClient.getQueriesData<InfiniteData<ThreadListResponse>>({
     queryKey: queryKeys.queue.pages(),
