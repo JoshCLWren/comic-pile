@@ -341,15 +341,17 @@ describe('ambiguous Reading Plan recovery', () => {
 
   it('previews the membership and order diff and posts the chosen list with its optimistic tokens', async () => {
     const user = userEvent.setup()
-    const { onRecovered } = renderRecovery()
     previewApi.mockResolvedValue(ambiguousPreview)
+    const { onRecovered } = renderRecovery()
     await screen.findByRole('heading', { name: "Choose this Plan's reading-order source" })
     await user.click(screen.getByRole('radio', { name: /QA Destructive B - Tab2/ }))
 
     expect(screen.getByText('Newly authoritative issues (1):')).toBeInTheDocument()
     expect(screen.getByText('Saved Plan issues absent from this list (1):')).toBeInTheDocument()
-    expect(screen.getByText(/issue ID 1121328/)).toBeInTheDocument()
-    expect(screen.getByText(/issue ID 1121031/)).toBeInTheDocument()
+    // The replacement appears in both the change summary and the complete order.
+    expect(screen.getAllByText(/issue ID 1121328/)).toHaveLength(2)
+    // The dropped issue stays in the surviving references, the removal diff and the order.
+    expect(screen.getAllByText(/issue ID 1121031/)).toHaveLength(3)
 
     // The losing authority is named before the reader commits.
     const retirement = screen.getByText(/stay as history and no longer drive this Plan/)
