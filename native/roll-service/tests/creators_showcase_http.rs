@@ -480,8 +480,7 @@ async fn showcase_all_unrated_library_returns_a_mixed_scene_without_rating_field
     assert_no_rating_fields(&body);
 
     let empty = add_reader(&state, "showcase-empty").await;
-    let (_, empty_body) =
-        send(&state, get("/api/v2/creators/showcase", Some(&empty.token))).await;
+    let (_, empty_body) = send(&state, get("/api/v2/creators/showcase", Some(&empty.token))).await;
     assert!(scenes(&empty_body).is_empty() && empty_body["mixed_scene"].is_null());
 }
 
