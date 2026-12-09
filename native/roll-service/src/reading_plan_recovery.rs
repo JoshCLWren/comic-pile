@@ -246,9 +246,7 @@ pub async fn relink(
         .ok_or_else(|| ApiError::NotFound("Reading Plan not found".to_string()))?;
     let updated_at: String = plan.get(0);
     if updated_at != request.expected_plan_updated_at {
-        return Err(ApiError::Conflict(
-            "Reading Plan changed; refresh the repair preview".to_string(),
-        ));
+        return Err(ApiError::Conflict("Plan changed; refresh".to_string()));
     }
     let list = tx
         .query_opt(
@@ -260,9 +258,7 @@ pub async fn relink(
         .ok_or_else(|| ApiError::NotFound("Reading List not found".to_string()))?;
     let list_updated_at: String = list.get(0);
     if list_updated_at != request.expected_list_updated_at {
-        return Err(ApiError::Conflict(
-            "Reading List changed; refresh the repair preview".to_string(),
-        ));
+        return Err(ApiError::Conflict("List changed; refresh".to_string()));
     }
     let linked: BTreeSet<i32> = tx
         .query(
