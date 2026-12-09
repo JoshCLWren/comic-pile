@@ -1601,19 +1601,13 @@ fn classify_queue_bootstrap_rows(
         } else if issue_label_unidentifiable(label) {
             "needs_review_ambiguous"
         } else if mapping_status == Some("confirmed") {
-            if match_count == 0 {
-                "unresolved"
-            } else if match_count > 1 {
-                "needs_review_ambiguous"
-            } else if match_row
-                .and_then(|r| r.get("external_id"))
-                .and_then(Value::as_str)
-                != row.get("external_id").and_then(Value::as_str)
-            {
-                "needs_review_conflict"
-            } else {
-                "already_confirmed"
-            }
+            // A confirmed provider identity is authoritative for this local
+            // issue. It either is this volume's own identity (refreshable
+            // below) or belongs to another provider volume: a ComicPile
+            // thread may legitimately span volumes (#6345), so both are
+            // already mapped, never a conflict needing repair. The commit
+            // guard still refuses to overwrite it without explicit replace.
+            "already_confirmed"
         } else if !issue_label_unidentifiable(label) && local_row_count == 1 && match_count == 1 {
             if let Some(match_row) = match_row {
                 if let Some(external_id) = match_row.get("external_id").and_then(Value::as_str) {
