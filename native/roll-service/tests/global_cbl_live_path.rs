@@ -585,11 +585,9 @@ async fn source_adoption_commit_resolves_or_creates_the_shared_definition() {
     let conn = state.pool.get().await.unwrap();
     conn.batch_execute(
         r#"
-        INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
-        VALUES (9102, 'JoshCLWren/CBL-ReadingLists', 'rev-fresh', NOW(), NOW(), NOW());
         INSERT INTO cbl_source_lists
           (id, source_id, source_path, name, declared_issue_count, content_hash, revision_sha, active, created_at, updated_at)
-        VALUES (9202, 9102, 'Marvel/Fresh.cbl', 'Fresh Source', 1, 'hash-fresh', 'rev-fresh', TRUE, NOW(), NOW());
+        VALUES (9202, 9101, 'Marvel/Fresh.cbl', 'Fresh Source', 1, 'hash-fresh', 'rev-fresh', TRUE, NOW(), NOW());
         INSERT INTO cbl_source_entries
           (id, list_id, "position", series_name, issue_number, volume_year,
            publication_year, external_issue_identity_id, external_series_identity_id, created_at)
