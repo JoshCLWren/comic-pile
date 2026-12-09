@@ -3360,7 +3360,6 @@ async fn do_cbl_adoption_commit(
         }
     })?;
 
-    // Link the participation list to the shared definition layer (idempotent).
     crate::global_cbl::source_definition_link::link_source_definition_for_adoption(
         &tx,
         user_id,
