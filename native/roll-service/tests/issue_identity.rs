@@ -985,8 +985,16 @@ async fn adoption_commit_does_not_create_crossover_event_label_issue_3517() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{status} {body}");
-    let plan_id = body["id"].as_i64().expect("plan id");
-    assert_one_selected_adoption(&body, plan_id);
+    let list_id = body["id"].as_i64().expect("list id");
+    assert_one_selected_adoption(&body, list_id);
+
+    // Only the approved entry reaches the canonical Reading List.
+    let entries = canonical_list_entries(&state, list_id as i32).await;
+    assert_eq!(
+        entries.len(),
+        1,
+        "only the selected entry belongs in the canonical list: {entries:?}"
+    );
 
     assert_eq!(
         crossover_snapshot(&state).await,
@@ -1031,7 +1039,16 @@ async fn targeted_adoption_commit_does_not_create_crossover_event_label_issue_35
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{status} {body}");
-    assert_one_selected_adoption(&body, 351710);
+    let list_id = body["id"].as_i64().expect("list id");
+    assert_one_selected_adoption(&body, list_id);
+
+    // Only the approved entry reaches the canonical Reading List.
+    let entries = canonical_list_entries(&state, list_id as i32).await;
+    assert_eq!(
+        entries.len(),
+        1,
+        "only the selected entry belongs in the canonical list: {entries:?}"
+    );
 
     assert_eq!(
         crossover_snapshot(&state).await,
