@@ -133,7 +133,7 @@ export function useRollRecovery(
     || (sourceIssueIds.length > 0 && cardsQuery.isPending)
   )
   const error = dependenciesQuery.isError
-    ? (dependenciesQuery.error as Error)
+    ? dependenciesQuery.error ?? null
     : null
 
   return { recovery, isLoading, error }

@@ -262,10 +262,15 @@ export function clearAllRollPendingSelections(): void {
   notifyChanged('')
 }
 
+interface RollPendingSnapshotCache {
+  raw: string | null | undefined
+  selection: RollPendingSelection | null
+}
+
 // Cached snapshot per raw payload so `useSyncExternalStore` keeps a stable
 // reference between renders (a fresh parse every read would loop forever).
-let snapshotCache: { raw: string | null; selection: RollPendingSelection | null } = {
-  raw: undefined as unknown as string | null,
+let snapshotCache: RollPendingSnapshotCache = {
+  raw: undefined,
   selection: null,
 }
 
@@ -298,7 +303,8 @@ export function subscribeRollPendingSelection(
     if (event.key === key || event.key === null) onChange()
   }
   const onCustom = (event: Event) => {
-    const detail = (event as CustomEvent<unknown>).detail
+    // SAFETY: `notifyChanged` dispatches this private event with a string key detail.
+    const detail = (event as CustomEvent<string>).detail
     if (detail === key || detail === '') onChange()
   }
   try {
