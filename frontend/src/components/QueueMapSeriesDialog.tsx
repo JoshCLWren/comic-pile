@@ -137,6 +137,39 @@ const STATUS_ACCENT_CLASS: Record<SeriesMappingClassification, string> = {
  */
 const STALE_PREVIEW_DETAILS = new Set(['preview_expired', 'preview_stale'])
 
+/**
+ * Safe, reader-facing explanations for per-row outcomes (#6346). A partial
+ * commit always names what happened to each group instead of collapsing a
+ * mixed result into a generic failure or "nothing changed".
+ */
+const COVER_REASON_LABEL: Record<string, string> = {
+  provider_not_configured: 'ComicVine is not configured here',
+  provider_has_no_artwork: 'ComicVine has no usable cover',
+  cover_hydration_limit: 'the bounded cover lookup stopped before this issue',
+}
+
+const REFUSED_REASON_LABEL: Record<string, string> = {
+  row_not_approvable: 'the row is no longer safe to approve',
+  row_identity_changed: 'the provider identity changed after preview',
+  confirmed_mapping_conflict: 'the issue already has a different confirmed mapping',
+  duplicate_identity: 'two approved rows point at the same provider issue',
+  provider_mismatch: 'the row belongs to a different provider',
+  row_not_applicable: 'the issue is no longer available',
+}
+
+function uniqueReasonLabels(
+  values: readonly (string | null | undefined)[],
+  labels: Record<string, string>,
+  fallback: string,
+): string[] {
+  const unique = new Set<string>()
+  for (const value of values) {
+    if (!value) continue
+    unique.add(labels[value] ?? fallback)
+  }
+  return [...unique]
+}
+
 function issueNumberLabel(row: SeriesMappingPreviewRow): string {
   return row.issue_number ? `#${row.issue_number}` : 'Unnumbered'
 }
