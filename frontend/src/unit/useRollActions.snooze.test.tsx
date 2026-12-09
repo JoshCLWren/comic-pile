@@ -18,6 +18,7 @@ import type { RollBootstrapResponse, RollBootstrapThread } from '../types/rollBo
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
 import {
+  readRollPendingSelection,
   useRollPendingSelectionController,
   writeRollPendingSelection,
 } from '../state/rollPendingSelection'
@@ -135,6 +136,8 @@ describe('Roll pool action sheet snooze (issue #3260)', () => {
     expect(snoozeMutate).toHaveBeenCalledWith(8)
     // Successful snooze must not trigger a second bootstrap refresh.
     expect(refetchBootstrap).not.toHaveBeenCalled()
+    // The snoozed series' browser pending selection is cleared (#6493).
+    expect(readRollPendingSelection(1)).toBeNull()
   })
 
   it('reports an exhausted authoritative refresh after a committed snooze', async () => {
@@ -169,7 +172,7 @@ describe('Roll pool action sheet snooze (issue #3260)', () => {
 
   it('explains the restriction instead of failing when nothing is rolled', async () => {
     const { result, snoozeMutate } = renderActionSheet({
-      bootstrap: bootstrapWith({ pending_thread_id: null }),
+      bootstrap: bootstrapWith(),
     })
     selectThread(result, 8)
 
@@ -183,7 +186,7 @@ describe('Roll pool action sheet snooze (issue #3260)', () => {
 
   it('unsnoozes the selected series regardless of the pending thread', async () => {
     const { result, snoozeMutate, refetchBootstrap, unsnoozeMutate } = renderActionSheet({
-      bootstrap: bootstrapWith({ snoozed_threads: [pooledThread(8)], pending_thread_id: null }),
+      bootstrap: bootstrapWith({ snoozed_threads: [pooledThread(8)] }),
     })
     selectThread(result, 8)
 

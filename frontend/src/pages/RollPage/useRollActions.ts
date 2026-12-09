@@ -389,22 +389,30 @@ export function useRollActions({
     const snapshot = snapshotRollFaces(getFaceArt(), getDieSides())
     setSpin(null)
     setIsRolling(true)
+    // Seeding the offer response below must not let the pending-session
+    // hydration open Rate before the die settles (#6493/#6046): suppress the
+    // auto-open for the duration of the spin. `enterRatingView` clears the
+    // suppression when the settle opens Rate; failure paths clear it below.
+    suppressPendingAutoOpenRef.current = true
 
     void (async () => {
       try {
         // One authoritative command per activation, issued immediately. Motion
         // never decides the winner and never delays state correctness.
         const response = await rollMutation.mutate()
-        // Seed the browser-owned pending selection from the offer response
-        // (#6493): this is now the restore source after a reload.
-        pendingSelection?.seedFromOffer(response)
         const face = resolveRollWinningFace(snapshot, response)
         if (face == null) {
           rollGuardRef.current = false
+          suppressPendingAutoOpenRef.current = false
           setIsRolling(false)
           setErrorMessage('The roll result could not be matched to a die face. Please roll again.')
           return
         }
+        // Seed the browser-owned pending selection from the offer response
+        // (#6493): this is now the restore source after a reload. Seeding
+        // only after the face matched keeps an unmappable response from
+        // installing a selection the die tap would reopen instead of re-rolling.
+        pendingSelection?.seedFromOffer(response)
         const token = ++spinTokenRef.current
         pendingSettleRef.current = { token, face, response }
         setSpin({ ...getRollSettleIdentity(snapshot, face), token })
@@ -427,6 +435,7 @@ export function useRollActions({
           const recovered = await recoverPendingRollConflict()
           if (!recovered) {
             rollGuardRef.current = false
+            suppressPendingAutoOpenRef.current = false
             setErrorMessage(
               detail || 'A roll is already pending. Rate, snooze, or cancel it before rolling again.',
             )
@@ -436,6 +445,7 @@ export function useRollActions({
         }
         console.error('Roll failed:', error)
         rollGuardRef.current = false
+        suppressPendingAutoOpenRef.current = false
         setErrorMessage(detail || 'Failed to roll')
         setIsRolling(false)
       }
