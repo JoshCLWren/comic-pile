@@ -4364,8 +4364,4 @@ async fn adoption_commit_does_not_truncate_large_source_issue_4022() {
         .unwrap()
         .get(0);
     assert_eq!(count, 1001, "all 1001 adopted issues must be persisted");
-}
-
-
-// Unit tests live in a sibling file to keep this integration test file under its size ratchet.
-include!("issue_identity_unit.rs");
+} include!("issue_identity_unit.rs");

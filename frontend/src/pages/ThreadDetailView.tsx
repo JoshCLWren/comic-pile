@@ -50,7 +50,6 @@ import {
   TAG_EDITOR_THREAD,
   tagEditorSearch,
 } from '../components/Tags/sourceNavigation'
-
 function IssueCreator({
   creators,
   fallbackCreators,
