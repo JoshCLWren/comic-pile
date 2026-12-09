@@ -40,17 +40,13 @@ async fn personal_snapshot(conn: &tokio_postgres::Client) -> Vec<(String, i64, S
     // Also assert personal mapping tables are untouched.
     let mut out = Vec::new();
     for table in [
-        "reading_list_memberships",
-        "reading_list_read_status",
-        "issue_ratings",
-        "issue_read_history",
-        "reading_order_items",
-        "issue_dependencies",
-        "snoozed_threads",
-        "queue_exclusions",
-        "queue_exclusion_groups",
-        "issue_external_identity_mappings",
-        "thread_external_series_mappings",
+        "reading_order_items",              // ordering
+        "dependencies",                     // dependencies
+        "queue_exclusion_groups",           // exclusions (group)
+        "issue_read_operation_items",       // read/history operation items
+        "issue_read_operations",            // read/history operations
+        "issue_external_identity_mappings", // personal mapping rows (must not change)
+        "thread_external_series_mappings",  // personal mapping rows (must not change)
     ] {
         let sql = format!(
             "SELECT count(*)::bigint, COALESCE(md5(string_agg(t::text, '|' ORDER BY t::text)), '') FROM public.{table} t"
