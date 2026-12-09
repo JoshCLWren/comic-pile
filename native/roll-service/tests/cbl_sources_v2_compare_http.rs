@@ -261,7 +261,7 @@ async fn compare_large_source_set() {
 }
 
 #[tokio::test]
-async fn compare_cross_account_denial() {
+async fn compare_cross_account_shared_catalog() {
     let (state, token, csrf, _guard) = setup().await;
     // No credentials.
     let (status, _body) = send(
