@@ -5,12 +5,13 @@
 
 use crate::{
     db,
-    reading_list_replacement::{structured, ReplacementEntryIntent, ReplacementEntryView},
+    reading_list_replacement::{
+        default_gate, structured, ReplacementEntryIntent, ReplacementEntryView,
+    },
     ApiError,
 };
-use serde::{Deserialize, Serialize};
 use serde_json::{json, Value as JsonValue};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 
 #[derive(Debug, Clone)]
 pub(crate) struct EntryRow {

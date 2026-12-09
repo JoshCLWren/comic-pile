@@ -16,7 +16,7 @@
 
 use crate::reading_list_replacement_state::{
     entries_from_state, intent_json, load_entries, load_overlap_decisions, project_after,
-    state_json, write_entries, write_overlap_decisions, EntryRow,
+    state_json, write_entries, write_overlap_decisions,
 };
 use crate::{
     auth::AuthenticatedUser,
@@ -139,7 +139,7 @@ pub struct ReplacementEntryIntent {
     pub skipped: bool,
 }
 
-fn default_gate() -> String {
+pub(crate) fn default_gate() -> String {
     "none".to_string()
 }
 
@@ -962,6 +962,8 @@ impl utoipa::Modify for ReplacementSecurityAddon {
 
 #[cfg(test)]
 mod tests {
+    use crate::reading_list_replacement_state::EntryRow;
+
     use super::*;
 
     #[test]
