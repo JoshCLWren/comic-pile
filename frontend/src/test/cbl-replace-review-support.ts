@@ -251,8 +251,10 @@ export function seedCblSourceEntry(
     { stdio: 'pipe' },
   )
 
+  // `-q` is required: psql -c prints the `INSERT 0 1` command tag alongside the
+  // RETURNING value, which would otherwise be captured as part of the id.
   const identityId = execSync(
-    `PGPASSWORD=postgres psql -h localhost -p 5437 -U postgres -d comic_pile_test -t -A -c `
+    `PGPASSWORD=postgres psql -h localhost -p 5437 -U postgres -d comic_pile_test -t -A -q -c `
     + `"INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, created_at, updated_at) VALUES ('comicvine', 'issue', '${externalId}', '{}', NOW(), NOW()) ON CONFLICT (provider, entity_type, external_id) DO UPDATE SET updated_at = EXCLUDED.updated_at RETURNING id"`,
     { stdio: 'pipe' },
   ).toString().trim()
