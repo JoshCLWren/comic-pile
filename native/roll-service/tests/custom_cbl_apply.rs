@@ -276,6 +276,7 @@ async fn apply_neither_inserts_nor_retires_dependencies() {
 async fn strict_list_roll_eligibility_matches_the_canonical_reader_after_apply() {
     let fixture = setup().await;
     let conn = fixture.state.pool.get().await.unwrap();
+    let user_id = fixture.user_id;
     conn.batch_execute(&format!(
         "INSERT INTO threads
            (id, user_id, title, issues_remaining, queue_position, status,
@@ -288,7 +289,7 @@ async fn strict_list_roll_eligibility_matches_the_canonical_reader_after_apply()
             (id, user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at)
          VALUES (920006, {}, 'Eligibility target', 'strict_sequential',
                  '[]'::json, '[]'::json, NOW(), NOW());",
-        fixture.user_id
+        user_id, user_id
     ))
     .await
     .expect("seed eligibility fixture");
