@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom'
 import RollPage from '../pages/RollPage'
+import { writeRollSnoozes } from '../services/api-roll'
 import { useStaleThreads } from '../hooks/useThread'
 import {
  useDismissPending,
@@ -81,17 +82,14 @@ const mockedUseShuffleQueue = vi.mocked(useShuffleQueue) as any
 const mockedUseRate = vi.mocked(useRate) as any
 
 beforeEach(() => {
+  // Scoped snooze state lives in the browser cookie; bootstrap no longer owns it.
+  writeRollSnoozes([1, 2])
   const mockBootstrapData = {
     current_die: 6,
     last_rolled_result: null,
     manual_die: null,
     pending_thread_id: null,
     active_thread: null,
-    snoozed_threads: [
-      { id: 1, title: 'Saga' },
-      { id: 2, title: 'X-Men' },
-    ],
-    snoozed_count: 2,
     roll_pool: [
       { id: 1, title: 'Saga' },
       { id: 2, title: 'X-Men' },
@@ -121,6 +119,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  writeRollSnoozes([])
   vi.restoreAllMocks()
 })
 
