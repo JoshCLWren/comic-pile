@@ -334,10 +334,19 @@ test('real session and undo fragments retain native-only supported operations', 
     const op = liveOperation(sessions, method, route);
     assert.equal(op.dest, '/api/native_api.rs', route);
     assert.equal(op.bucket, 'operations', route);
+    // The durable History reads stay on `api-sessions.ts`. Session
+    // initialization (`POST /api/v2/readingSessions`) lost its last browser
+    // caller when #4350 retired `ensureSession`; the operation remains a live
+    // native target with no first-party consumer until #5886 removes the
+    // server route, so only the reads pin a consumer file.
     const expectedConsumer = method === 'POST'
-      ? 'frontend/src/services/rollBootstrapApi.ts'
+      ? null
       : 'frontend/src/services/api-sessions.ts';
-    assert.ok(op.consumers.includes(expectedConsumer), route);
+    if (expectedConsumer === null) {
+      assert.deepEqual(op.consumers, [], route);
+    } else {
+      assert.ok(op.consumers.includes(expectedConsumer), route);
+    }
   }
 
   assert.equal(undo.operations.length, undoExpected.length);
