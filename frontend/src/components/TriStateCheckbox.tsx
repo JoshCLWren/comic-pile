@@ -47,6 +47,7 @@ export default function TriStateCheckbox({
       disabled={disabled}
       aria-label={label}
       onChange={(event) => onChange(event.target.checked)}
+      className="h-4 w-4 shrink-0 accent-[var(--theme-comic-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
     />
   )
 }
