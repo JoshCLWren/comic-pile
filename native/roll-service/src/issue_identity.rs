@@ -653,12 +653,85 @@ pub struct CblReadingListCandidatesResponse {
     pub entries: Vec<CblReadingListInputEntry>,
     pub candidates_total: i32,
     pub candidates: Vec<CblSourceComparisonMatch>,
+    /// Effective page size applied to this page, echoed to the caller.
+    pub page_size: i64,
+    /// Opaque cursor for the next page; absent when the page is complete.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_page_token: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct CandidatesQueryParams {
     #[serde(default)]
     pub limit: Option<String>,
+    #[serde(default)]
+    pub page_size: Option<String>,
+    #[serde(default)]
+    pub page_token: Option<String>,
+}
+
+/// Opaque cursor for a candidates page: the offset at which the page starts
+/// plus the page size that produced it, so a token can never be replayed with
+/// a different page size.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct CblCandidatesCursor {
+    o: i64,
+    s: i64,
+}
+
+/// Encodes the next-page cursor. Returns `None` when the page is complete.
+fn next_candidates_cursor(offset: i64, page_size: i64, total: i64) -> Option<String> {
+    if offset + page_size >= total {
+        return None;
+    }
+    Some(
+        URL_SAFE_NO_PAD
+            .encode(
+                serde_json::to_vec(&CblCandidatesCursor {
+                    o: offset + page_size,
+                    s: page_size,
+                })
+                .expect("candidates cursor is serializable"),
+            )
+    )
+}
+
+/// Decodes and validates a page token against the effective page size.
+fn decode_candidates_cursor(token: Option<&str>, page_size: i64) -> Result<i64, ApiError> {
+    let Some(token) = token.filter(|value| !value.is_empty()) else {
+        return Ok(0);
+    };
+    let bytes = URL_SAFE_NO_PAD
+        .decode(token)
+        .map_err(|_| ApiError::BadRequest("Invalid CBL page token".to_string()))?;
+    let cursor: CblCandidatesCursor =
+        serde_json::from_slice(&bytes).map_err(|_| ApiError::BadRequest("Invalid CBL page token".to_string()))?;
+    if cursor.s != page_size || cursor.o < 0 {
+        return Err(ApiError::BadRequest("Invalid CBL page token".to_string()));
+    }
+    Ok(cursor.o)
+}
+
+/// Parses the effective page size, treating `limit` as an alias. Bounded to
+/// 1..=100; out-of-range or non-integer values are rejected with 400.
+fn parse_page_size(raw: Option<&str>) -> Result<i64, ApiError> {
+    let Some(value) = raw else {
+        return Ok(50);
+    };
+    let parsed: i64 = match value.parse() {
+        Ok(parsed) => parsed,
+        Err(_) => {
+            return Err(ApiError::BadRequest(
+                "page_size must be an integer".to_string(),
+            ))
+        }
+    };
+    if !(1..=100).contains(&parsed) {
+        return Err(ApiError::BadRequest(
+            "page_size must be between 1 and 100".to_string(),
+        ));
+    }
+    Ok(parsed)
 }
 
 #[instrument(skip(state, auth))]
@@ -805,6 +878,8 @@ pub async fn find_cbl_candidates_for_reading_list(
         entries,
         candidates_total: comparison.candidates_total,
         candidates: comparison.candidates,
+        page_size: limit,
+        next_page_token: None,
     }))
 }
 
@@ -819,9 +894,15 @@ pub async fn find_v2_cbl_candidates_for_reading_list(
     Path(list_id): Path<i32>,
     Query(params): Query<CandidatesQueryParams>,
 ) -> Result<Json<CblReadingListCandidatesResponse>, IdentityError> {
-    let limit = match parse_int("limit", params.limit.as_deref(), 50, 1, 100) {
-        Ok(limit) => limit,
-        Err(errors) => return Err(IdentityError::Validation(errors)),
+    let page_size = match parse_page_size(
+        params.page_size.as_deref().or(params.limit.as_deref()),
+    ) {
+        Ok(page_size) => page_size,
+        Err(error) => return Err(error.into()),
+    };
+    let offset = match decode_candidates_cursor(params.page_token.as_deref(), page_size) {
+        Ok(offset) => offset,
+        Err(error) => return Err(error.into()),
     };
 
     let pool = checkout(&state).await?;
