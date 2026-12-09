@@ -194,28 +194,18 @@ async fn global_comicvine_mapping_backfill_runs_and_is_idempotent() {
           (11,1500, 9111, 'confirmed', 'comicvine', 1.0, NOW(), NOW(), '{"case":"aquaman-user1-b"}'::json);
 
         -- Personal rows that must remain byte-identical.
-        INSERT INTO public.snoozed_threads (id, user_id, thread_id, snoozed_at)
-        VALUES (501, 1, 110, NOW()) ON CONFLICT DO NOTHING;
         INSERT INTO public.queue_exclusion_groups (id, user_id, scope_key, created_at, updated_at)
         VALUES (502, 1, 'scope-a', NOW(), NOW()) ON CONFLICT DO NOTHING;
-        INSERT INTO public.queue_exclusions (id, user_id, thread_id, group_id, created_at, updated_at)
-        VALUES (503, 1, 120, 502, NOW(), NOW()) ON CONFLICT DO NOTHING;
-        INSERT INTO public.reading_lists (id, user_id, name, created_at, updated_at)
-        VALUES (600, 1, 'My List', NOW(), NOW()) ON CONFLICT DO NOTHING;
-        INSERT INTO public.reading_list_memberships (id, reading_list_id, issue_id, position, created_at)
-        VALUES (601, 600, 1000, 1, NOW()) ON CONFLICT DO NOTHING;
-        INSERT INTO public.reading_list_read_status (id, reading_list_id, issue_id, read_at, created_at)
-        VALUES (602, 600, 1000, NOW(), NOW()) ON CONFLICT DO NOTHING;
-        INSERT INTO public.issue_read_history (id, issue_id, read_at, created_at)
-        VALUES (603, 1000, NOW(), NOW()) ON CONFLICT DO NOTHING;
-        INSERT INTO public.issue_ratings (id, user_id, issue_id, rating, created_at, updated_at)
-        VALUES (604, 1, 1000, 5, NOW(), NOW()) ON CONFLICT DO NOTHING;
         INSERT INTO public.reading_orders (id, user_id, name, created_at, updated_at)
         VALUES (700, 1, 'Order', NOW(), NOW()) ON CONFLICT DO NOTHING;
         INSERT INTO public.reading_order_items (id, reading_order_id, issue_id, position, created_at)
         VALUES (701, 700, 1000, 1, NOW()) ON CONFLICT DO NOTHING;
-        INSERT INTO public.issue_dependencies (id, issue_id, depends_on_issue_id, created_at)
-        VALUES (800, 1000, 1100, NOW()) ON CONFLICT DO NOTHING;
+        INSERT INTO public.dependencies (id, source_type, source_id, target_type, target_id, created_at)
+        VALUES (800, 'issue', 1000, 'issue', 1100, NOW()) ON CONFLICT DO NOTHING;
+        INSERT INTO public.issue_read_operations (id, user_id, operation_type, created_at)
+        VALUES (900, 1, 'mark_read', NOW()) ON CONFLICT DO NOTHING;
+        INSERT INTO public.issue_read_operation_items (id, operation_id, issue_id, created_at)
+        VALUES (901, 900, 1000, NOW()) ON CONFLICT DO NOTHING;
         "#,
     )
     .await
