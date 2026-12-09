@@ -3631,9 +3631,7 @@ fn confirmed_series_fallback_batched(
     let mut matches: Vec<(i32, Option<String>, Option<String>, i32)> = fallback_index
         .rows
         .iter()
-        .filter(|row| {
-            matching_thread_ids.contains(&row.thread_id) && row.issue_norm == want_issue
-        })
+        .filter(|row| matching_thread_ids.contains(&row.thread_id) && row.issue_norm == want_issue)
         .map(|row| {
             (
                 row.id,
