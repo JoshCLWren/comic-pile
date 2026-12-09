@@ -167,9 +167,9 @@ BEGIN
     IF simple = '' THEN RETURN ''; END IF;
 
     -- unicode fractions
-    simple := replace(simple, '½', '1/2');
-    simple := replace(simple, '¼', '1/4');
-    simple := replace(simple, '¾', '3/4');
+    simple := replace(simple, chr(189), '1/2');
+    simple := replace(simple, chr(188), '1/4');
+    simple := replace(simple, chr(190), '3/4');
 
     -- fraction
     IF simple ~ '^[0-9]+\s*/\s*[0-9]+$' THEN
