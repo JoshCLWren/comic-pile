@@ -268,7 +268,7 @@ export default function PositionMenu({
     window.setTimeout(focusFirstMenuItem, 0)
   }, [isOpen, focusFirstMenuItem])
 
-  type MenuIcon = ComponentType<{ className?: string; 'aria-hidden'?: boolean }>
+  type MenuIcon = ComponentType<SVGProps<SVGSVGElement>>
 
   const menuItems: Array<{
     label: string
@@ -445,9 +445,7 @@ export default function PositionMenu({
                   }`}
                   role="menuitem"
                 >
-                  {item.icon ? (
-                    <item.icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  ) : null}
+                  {item.icon ? <item.icon className="h-4 w-4 shrink-0" /> : null}
                   <span className="font-medium">{item.label}</span>
                 </button>
               )
