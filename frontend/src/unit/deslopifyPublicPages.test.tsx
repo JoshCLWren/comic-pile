@@ -33,6 +33,9 @@ const SLICE_PAGES = [
 
 type SlicePage = (typeof SLICE_PAGES)[number]
 
+/** MorePage renders one labelled section and h2 per link group. */
+const MORE_GROUP_COUNT = 3
+
 const PAGES_DIRECTORY = resolve(__dirname, '../pages')
 
 function pageSource(page: SlicePage): string {
@@ -42,10 +45,17 @@ function pageSource(page: SlicePage): string {
 const FORBIDDEN_TREATMENTS: ReadonlyArray<{ label: string; pattern: RegExp }> = [
   { label: 'font-mono', pattern: /font-mono/ },
   { label: 'italic', pattern: /(?<![\w-])italic(?![\w-])/ },
-  { label: 'bg-gradient-', pattern: /bg-gradient-/ },
+  {
+    label: 'bg-gradient-*, bg-linear-*, bg-radial-* or bg-conic-*',
+    // Tailwind 4 canonicalises gradients as bg-linear-* / bg-radial-* / bg-conic-*.
+    pattern: /bg-(?:gradient|linear|radial|conic)-/,
+  },
   { label: 'backdrop-blur-', pattern: /backdrop-blur-/ },
   { label: 'animate-pulse, animate-bounce or animate-ping', pattern: /animate-(pulse|bounce|ping)\b/ },
-  { label: 'border-l with a 2-9px width', pattern: /border-l-[2-9]\b/ },
+  {
+    label: 'border-l with a 2-9 width or an arbitrary 2-99px thickness',
+    pattern: /border-l-(?:[2-9]\b|\[(?:[2-9]|[1-9][0-9])px\])/,
+  },
   { label: 'blur-3xl', pattern: /blur-3xl/ },
   { label: 'hover:opacity-*', pattern: /hover:opacity-/ },
 ]
@@ -78,8 +88,16 @@ describe('public pages deslopify guard (#6404)', () => {
       </MemoryRouter>,
     )
 
+    const headings = container.querySelectorAll('h2')
+    expect(
+      headings.length,
+      `MorePage must render ${MORE_GROUP_COUNT} group headings; found ${headings.length}`,
+    ).toBe(MORE_GROUP_COUNT)
     const sections = container.querySelectorAll('section[aria-labelledby]')
-    expect(sections.length).toBeGreaterThan(0)
+    expect(
+      sections.length,
+      'every More group section needs aria-labelledby; a missing attribute must fail the guard instead of silently skipping that group',
+    ).toBe(headings.length)
     for (const section of sections) {
       const heading = section.querySelector('h2')
       expect(heading, 'each More group section must label an h2').not.toBeNull()
