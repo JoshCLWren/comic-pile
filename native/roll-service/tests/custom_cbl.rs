@@ -742,24 +742,36 @@ async fn apply_does_not_duplicate_cross_lane_source_issues() {
     );
 
     let conn = fixture.state.pool.get().await.unwrap();
-    let rows = conn
-        .query(
-            "SELECT lane_id FROM reading_plan_issues WHERE plan_id=920003 AND issue_id=910201",
-            &[],
-        )
-        .await
-        .unwrap();
-    assert_eq!(rows.len(), 1, "membership keeps exactly one row: {body}");
-    assert_eq!(rows[0].get::<_, String>(0), "other");
-    let target_members: i64 = conn
+    // reading_plan_issues is no longer maintained (legacy table).
+    let rows: i64 = conn
         .query_one(
-            "SELECT count(*) FROM reading_plan_issues WHERE plan_id=920003 AND lane_id='custom-cbl'",
+            "SELECT COUNT(*) FROM reading_plan_issues WHERE plan_id=920003",
             &[],
         )
         .await
         .unwrap()
         .get(0);
-    assert_eq!(target_members, 1);
+    assert_eq!(rows, 0, "reading_plan_issues must be empty (legacy table no longer maintained)");
+    // Verify canonical list membership for the plan.
+    let list_members: Vec<i32> = conn
+        .query(
+            "SELECT e.issue_id FROM custom_cbl_entries e
+             JOIN custom_cbl_lists l ON l.id = e.list_id
+             JOIN reading_plan_sources s ON s.custom_cbl_list_id = l.id
+             WHERE s.plan_id = 920003
+             ORDER BY e.position, e.id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|row| row.get(0))
+        .collect();
+    // The plan should have the cross-lane issue (910201) and the new issue (910203)
+    // in the canonical list.
+    assert_eq!(list_members.len(), 2, "canonical list must have 2 entries: {list_members:?}");
+    assert!(list_members.contains(&910201), "cross-lane issue must be in canonical list");
+    assert!(list_members.contains(&910203), "new issue must be in canonical list");
     drop(conn);
 }
 
