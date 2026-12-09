@@ -1078,7 +1078,7 @@ async fn adoption_plan_reports_title_number_ambiguity_statuses() {
     assert_eq!(body["total_positions"], 1, "{body}");
     let entry = &body["entries"][0];
     assert_eq!(
-        entry["resolution_status"], "ambiguous_title_number_multiple_matches",
+        entry["resolution_status"], "ambiguous_confirmed_series_multiple_matches",
         "{body}"
     );
     assert_eq!(entry["adoption_decision"], "unresolved", "{body}");
@@ -4270,8 +4270,8 @@ async fn adoption_commit_revised_selection_keeps_manual_history_issue_4022() {
         .collect();
     assert_eq!(
         entries.len(),
-        2,
-        "one adopted issue plus the manual extra: {entries:?}"
+        3,
+        "two adopted issues plus the manual extra: {entries:?}"
     );
     assert!(
         entries.iter().any(|(issue_id, _)| *issue_id == 40221),
