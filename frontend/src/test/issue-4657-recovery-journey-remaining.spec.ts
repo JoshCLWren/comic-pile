@@ -91,7 +91,9 @@ test('#4657 an accidental bulk completion is reopened from History and Roll elig
     Object.keys(window.localStorage).filter((key) => key.startsWith('issueReadOperation:')),
   )
   expect(receipt).toHaveLength(1)
-  await page.getByRole('link', { name: 'History page' }).click()
+  const historyLink = page.getByRole('link', { name: 'History page' })
+  await historyLink.focus()
+  await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/\/history$/)
   const reviewable = page.getByTestId('bulk-read-operations')
   await expect(reviewable).toBeVisible()
@@ -105,7 +107,8 @@ test('#4657 an accidental bulk completion is reopened from History and Roll elig
   await expectPhoneTouchTarget(undo, reviewable)
 
   // History keeps the completion reviewable and reopens it on explicit undo.
-  await undo.click()
+  await undo.focus()
+  await page.keyboard.press('Enter')
   await expect(page.getByRole('status').filter({ hasText: 'Bulk read undone.' })).toBeVisible()
   await expect(reviewable).toBeHidden()
 
