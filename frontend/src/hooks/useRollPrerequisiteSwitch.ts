@@ -21,16 +21,15 @@ interface RollPrerequisiteSwitchState {
 /**
  * Move the browser-owned pending selection to the accepted prerequisite.
  *
- * The switch response is the authoritative target; the previous selection only
- * contributes display fields the switch does not return (result, progress).
- * A `changed: false` response means the server already pointed there, so the
- * stored selection is left untouched.
+ * The switch response is the authoritative target. Only the die result is
+ * carried over: the switch moves the pending pointer to a different series, so
+ * the previous series' progress fields would be stale, and the scoped Roll
+ * reads refresh the rest of the page.
  */
 function seedPendingFromSwitch(
   userId: RollPendingUserId,
   response: RollPrerequisiteSwitchResponse,
 ): void {
-  if (!response.changed) return
   const previous = readRollPendingSelection(userId)
   writeRollPendingSelection(userId, {
     threadId: response.target_thread_id,
@@ -38,15 +37,6 @@ function seedPendingFromSwitch(
     title: response.target_thread_title,
     issueNumber: response.target_issue_number,
     result: previous?.result ?? null,
-    issuesRemaining: previous?.issuesRemaining ?? 0,
-    queuePosition: previous?.queuePosition ?? 0,
-    totalIssues: previous?.totalIssues ?? null,
-    readingProgress: previous?.readingProgress ?? null,
-    issueNumberAlias: previous?.issueNumberAlias ?? null,
-    providerIssueNumber: previous?.providerIssueNumber ?? null,
-    nextIssueId: previous?.nextIssueId ?? null,
-    nextIssueNumber: previous?.nextIssueNumber ?? null,
-    explanation: previous?.explanation ?? null,
   })
 }
 
