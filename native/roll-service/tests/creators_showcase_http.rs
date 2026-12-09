@@ -21,17 +21,11 @@ struct Reader {
 }
 
 fn suffix() -> u128 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos()
+    chrono::Utc::now().timestamp_nanos_opt().unwrap() as u128
 }
 
 fn token(username: &str, jti: &str) -> String {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_secs() as i64;
+    let now = chrono::Utc::now().timestamp();
     jsonwebtoken::encode(
         &jsonwebtoken::Header::new(jsonwebtoken::Algorithm::HS256),
         &json!({"sub": username, "jti": jti, "type": "access", "exp": now + 3600}),
@@ -77,10 +71,7 @@ async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Val
     let response = router(state.clone()).oneshot(request).await.unwrap();
     let status = response.status();
     let bytes = to_bytes(response.into_body(), 1 << 20).await.unwrap();
-    (
-        status,
-        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
-    )
+    (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
 }
 
 fn get(path: &str, token: Option<&str>) -> Request<Body> {
@@ -115,7 +106,7 @@ async fn issue(conn: &Conn, thread_id: i32, number: i32, status: &str) -> i32 {
 }
 
 /// Confirmed ComicVine mapping carrying one creator credit and, when given, a
-/// stored provider cover.
+/// stored provider cover. Identity and mapping are written in one statement.
 async fn credit(
     conn: &Conn,
     issue_id: i32,
@@ -125,25 +116,19 @@ async fn credit(
     name: &str,
     cover: Option<&str>,
 ) {
-    let mut metadata = json!({
-        "creator_credits": [{"id": creator_id, "name": name, "role": role}]
-    });
-    if let Some(cover) = cover {
-        metadata["image"] = json!({"medium_url": cover});
-    }
-    let identity: i32 = conn
-        .query_one(
-            "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, \
-             created_at, updated_at) VALUES ('comicvine', 'issue', $1, $2, NOW(), NOW()) RETURNING id",
-            &[&external_id, &metadata],
-        )
-        .await
-        .unwrap()
-        .get(0);
+    let credits = json!([{"id": creator_id, "name": name, "role": role}]);
+    let metadata = match cover {
+        Some(cover) => json!({"creator_credits": credits, "image": {"medium_url": cover}}),
+        None => json!({"creator_credits": credits}),
+    };
     conn.execute(
-        "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, \
-         created_at, updated_at, evidence_json) VALUES ($1, $2, 'confirmed', NOW(), NOW(), '{}'::json)",
-        &[&issue_id, &identity],
+        "WITH identity AS (
+             INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, \
+             created_at, updated_at) VALUES ('comicvine', 'issue', $1, $2, NOW(), NOW()) RETURNING id)
+         INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, \
+         created_at, updated_at, evidence_json)
+         SELECT $3, id, 'confirmed', NOW(), NOW(), '{}'::json FROM identity",
+        &[&external_id, &metadata, &issue_id],
     )
     .await
     .unwrap();
