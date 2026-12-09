@@ -122,7 +122,7 @@ describe('History date-grouped timeline (#6035)', () => {
       'src',
       'https://comicvine.gamespot.com/a/uploads/scale_small/saga4.jpg',
     )
-    expect(within(rows[1]).getByLabelText('Your rating 4.5 out of 5')).toHaveTextContent('4.5★')
+    expect(within(rows[1]).getByLabelText('Your rating 4.5 out of 5')).toHaveTextContent('4.5 / 5')
   })
 
   it('keeps legacy events visible without inventing an issue or rating target', async () => {
