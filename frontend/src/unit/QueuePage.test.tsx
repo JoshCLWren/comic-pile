@@ -29,6 +29,7 @@ import { rollApi } from '../services/api-roll'
 import type { ThreadListItem } from '../types'
 import { SNOOZE_REQUIRES_PENDING_SERIES_REASON } from '../components/snoozeAvailability'
 import { useBugReportRestore } from '../contexts/useBugReportRestore'
+import { writeRollPendingSelection } from '../state/rollPendingSelection'
 
 vi.mock('../hooks/useCompletedThreads', () => ({
   useCompletedThreads: vi.fn(() => ({
@@ -151,6 +152,7 @@ const mockedDependenciesApi = vi.mocked(dependenciesApi) as any
 const mockedIssuesApi = vi.mocked(issuesApi) as any
 
 beforeEach(() => {
+  localStorage.clear()
   // Completed rows come from the independent Rust collection, never the active Queue response.
   // SAFETY: The test-only hook mock supplies a bounded completed-series fixture with required display and paging fields.
   mockedUseCompletedThreads.mockReturnValue({
@@ -323,8 +325,11 @@ describe('Visible action Snooze/Unsnooze', () => {
   })
 
   it('uses native reroll when the pending comic Snooze action is clicked', async () => {
+    // The pending selection is browser-owned now: seed the store instead of the
+    // Bootstrap pending pointer (#6493/#6494).
+    writeRollPendingSelection(null, { threadId: 1, title: 'Saga' })
     mockedUseRollBootstrap.mockReturnValue({
-      data: { snoozed_threads: [], pending_thread_id: 1 },
+      data: { snoozed_threads: [] },
       refetch: vi.fn(),
     })
 
@@ -346,11 +351,10 @@ describe('Visible action Snooze/Unsnooze', () => {
   })
 
   it('explains why Snooze is unavailable for a series the reader did not roll (#3260)', async () => {
+    // Pending selection is browser-owned: thread 2 is pending, so thread 1 cannot be snoozed.
+    writeRollPendingSelection(null, { threadId: 2, title: 'Saga' })
     mockedUseRollBootstrap.mockReturnValue({
-      data: {
-        snoozed_threads: [],
-        pending_thread_id: 2,
-      },
+      data: { snoozed_threads: [] },
       refetch: vi.fn(),
     })
 
@@ -402,8 +406,10 @@ describe('Visible action Snooze/Unsnooze', () => {
   it('does not run a second session fetch after the snooze action', async () => {
     const mockRefetchSession = vi.fn()
     const mockRefetch = vi.fn()
+    // The pending selection is browser-owned: seed the store so thread 1 is the pending series.
+    writeRollPendingSelection(null, { threadId: 1, title: 'Saga' })
     mockedUseRollBootstrap.mockReturnValue({
-      data: { snoozed_threads: [], pending_thread_id: 1 },
+      data: { snoozed_threads: [] },
       refetch: mockRefetchSession,
     })
     mockedUseQueueThreads.mockReturnValue({
