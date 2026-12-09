@@ -71,7 +71,7 @@ test('#4657 an accidental bulk completion is reopened from History and Roll elig
     'Marking 2 issues as read before #3',
   )
   await correction.getByRole('button', { name: 'Confirm bulk read' }).click()
-  // The dialog auto-closes after confirmation; no "Done" button needed.
+  await correction.getByRole('button', { name: 'Done' }).click()
 
   // The bulk completion really settled: the earlier issues are read, the
   // corrected-to issue is still unread, and Roll now offers exactly that one.
@@ -83,13 +83,28 @@ test('#4657 an accidental bulk completion is reopened from History and Roll elig
     .toBe('unread')
   await expect.poll(async () => await eligibleIssueIds()).toEqual([current.id])
 
-  // History keeps the completion reviewable and reopens it on explicit undo.
-  await page.goto('/history')
+  // The committed bulk read wrote a durable undo receipt, and History discovers
+  // that receipt through the real router navigation so the completion stays
+  // reviewable on the surface the reader reaches it from.
+  const receipt = await page.evaluate(() =>
+    Object.keys(window.localStorage).filter((key) => key.startsWith('issueReadOperation:')),
+  )
+  expect(receipt).toHaveLength(1)
+  await page.getByRole('link', { name: 'History page' }).click()
+  await expect(page).toHaveURL(/\/history$/)
   const reviewable = page.getByTestId('bulk-read-operations')
   await expect(reviewable).toBeVisible()
   await expect(reviewable).toContainText('Reviewable bulk reads')
-  await expect(reviewable.getByRole('button', { name: 'Undo', exact: true })).toBeVisible()
-  await reviewable.getByRole('button', { name: 'Undo', exact: true }).click()
+  const undo = reviewable.getByRole('button', { name: 'Undo', exact: true })
+  await expect(undo).toBeVisible()
+
+  // Phone width keeps the reopen control a 44px touch target beside the
+  // explanatory copy.
+  await page.setViewportSize(PHONE)
+  await expectPhoneTouchTarget(undo, reviewable)
+
+  // History keeps the completion reviewable and reopens it on explicit undo.
+  await undo.click()
   await expect(page.getByRole('status').filter({ hasText: 'Bulk read undone.' })).toBeVisible()
   await expect(reviewable).toBeHidden()
 
@@ -103,15 +118,6 @@ test('#4657 an accidental bulk completion is reopened from History and Roll elig
   for (const issue of issues) {
     await expect(page.locator(`#issue-${issue.id}`)).toBeVisible()
   }
-
-  // Phone width keeps the reopen control a 44px touch target beside the
-  // explanatory copy.
-  await page.setViewportSize(PHONE)
-  await page.goto('/history')
-  await expectPhoneTouchTarget(
-    page.getByTestId('bulk-read-operations').getByRole('button', { name: 'Undo', exact: true }),
-    page.getByTestId('bulk-read-operations'),
-  )
 })
 
 test('#4657 an ordering cycle is caught before commit and repaired only on explicit confirmation', async ({ authenticatedPage: page }) => {
@@ -351,6 +357,18 @@ test('#4657 an authored-order numbering conflict is resolved only by a reviewed 
   await expect(correction).toBeVisible()
   await expect(correction).toContainText('Nothing changes until you review and confirm a correction.')
 
+  // Phone width keeps both reviewed choices 44px targets beside the conflict
+  // copy, before either choice resolves the conflict.
+  await page.setViewportSize(PHONE)
+  await expectPhoneTouchTarget(
+    page.getByTestId('apply-reviewed-correction'),
+    correction,
+  )
+  await expectPhoneTouchTarget(
+    page.getByTestId('keep-authored-order'),
+    correction,
+  )
+
   // Keeping the authored order changes nothing at all.
   await correction.getByTestId('keep-authored-order').click()
   await expect(correction).toContainText('Keeping the authored order. Nothing was changed.')
@@ -380,16 +398,4 @@ test('#4657 an authored-order numbering conflict is resolved only by a reviewed 
     },
   ])
   await assertRollOffersFace(page, `${SYNTHETIC_SERIES} ${suffix}`)
-
-  // Phone width keeps both reviewed choices 44px targets beside the conflict copy.
-  await page.setViewportSize(PHONE)
-  await page.goto(`/reading-lists/${list.id}`)
-  await expectPhoneTouchTarget(
-    page.getByTestId('apply-reviewed-correction'),
-    page.getByTestId('reading-list-order-correction'),
-  )
-  await expectPhoneTouchTarget(
-    page.getByTestId('keep-authored-order'),
-    page.getByTestId('reading-list-order-correction'),
-  )
 })
