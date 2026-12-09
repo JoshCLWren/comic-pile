@@ -450,22 +450,30 @@ async fn preview_reading_graph_returns_200_and_is_non_mutating() {
         "issue_filter": ""
     });
     let request = axum::body::Body::from(serde_json::to_string(&body).unwrap());
-    let req = Request::builder()
+    // First call
+    let req1 = Request::builder()
+        .method("POST")
+        .uri("/api/v2/cblSources/1:previewReadingGraph")
+        .header(axum::http::header::AUTHORIZATION, format!("Bearer {token}"))
+        .header(axum::http::header::CONTENT_TYPE, "application/json")
+        .body(request.clone())
+        .unwrap();
+    let resp1 = router(state.clone()).oneshot(req1).await.unwrap();
+    assert_eq!(resp1.status(), StatusCode::OK);
+
+    // Second call should also succeed (non-mutation) - create a fresh request
+    let req2 = Request::builder()
         .method("POST")
         .uri("/api/v2/cblSources/1:previewReadingGraph")
         .header(axum::http::header::AUTHORIZATION, format!("Bearer {token}"))
         .header(axum::http::header::CONTENT_TYPE, "application/json")
         .body(request)
         .unwrap();
-    let resp1 = router(state.clone()).oneshot(req).await.unwrap();
-    assert_eq!(resp1.status(), StatusCode::OK);
-
-    // Second call should also succeed (non-mutation)
-    let resp2 = router(state.clone()).oneshot(req).await.unwrap();
+    let resp2 = router(state.clone()).oneshot(req2).await.unwrap();
     assert_eq!(resp2.status(), StatusCode::OK);
 
     // Verify the source wasn't mutated
-    let (status, detail) = get(&state, &token, "/api/v2/cblSources/1").await;
+    let (status, _detail) = get(&state, &token, "/api/v2/cblSources/1").await;
     assert_eq!(status, StatusCode::OK);
 }
 
