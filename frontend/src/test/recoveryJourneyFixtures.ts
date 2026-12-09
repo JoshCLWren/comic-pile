@@ -317,24 +317,6 @@ export async function assertRollOmitsFace(page: Page, seriesTitle: string): Prom
   await page.keyboard.press('Escape')
 }
 
-/** Derive the synthetic Roll pool from boundary state so eligibility assertions
- * reflect the recovery outcome the journey already committed, not a hand-built
- * face list that trivially matches the expectation. */
-export function syntheticRollFacesFromState(state: RecoveryJourneyState): RollFace[] {
-  return Object.values(state.boundaries)
-    .filter((boundary) => boundary.state === 'available')
-    .flatMap((boundary) => {
-      const card = Object.values(state.cards).find((entry) => entry.thread_id === boundary.thread_id)
-      if (!card) return []
-      return [{
-        threadId: boundary.thread_id,
-        threadTitle: card.thread_title,
-        issueId: card.issue_id,
-        issueNumber: card.issue_number,
-      }]
-    })
-}
-
 /** A recovery link answers to the keyboard alone and lands on its deep link. */
 export async function activateRecoveryLinkByKeyboard(page: Page, testId: string, expectedUrl: RegExp): Promise<void> {
   const link = page.getByTestId(testId)

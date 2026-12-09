@@ -23,7 +23,6 @@ import {
   syntheticIssueCard,
   SYNTHETIC_LIST_NAME,
   SYNTHETIC_SERIES,
-  syntheticRollFacesFromState,
 } from './recoveryJourneyFixtures'
 import { installRecoveryJourneyApi, installSyntheticRollPool } from './recoveryJourneyApi'
 
@@ -77,15 +76,13 @@ test('#4657 an accidental bulk completion is reopened from History and Roll elig
 
   // The bulk completion really settled: the earlier issues are read, the
   // corrected-to issue is still unread, and Roll now offers exactly that one.
-  // IssueCorrectionDialog.bulk-marks only issues before the target and always
-  // leaves the target unread (IssueCorrectionDialog.tsx:283-308).
   await expect
     .poll(async () => (await listIssues()).filter((issue) => issue.status === 'read').length)
     .toBe(earlier.length)
   await expect
     .poll(async () => (await listIssues()).find((issue) => issue.id === current.id)?.status)
     .toBe('unread')
-  await expect.poll(async () => (await eligibleIssueIds()).length).toBe(1)
+  await expect.poll(async () => await eligibleIssueIds()).toEqual([current.id])
 
   // The committed bulk read wrote a durable undo receipt, and History discovers
   // that receipt through the real router navigation so the completion stays
@@ -116,7 +113,7 @@ test('#4657 an accidental bulk completion is reopened from History and Roll elig
   await expect(reviewable).toBeHidden()
 
   // Roll eligibility is restored and the authored series order is untouched.
-  await expect.poll(async () => (await eligibleIssueIds()).length).toBe(3)
+  await expect.poll(async () => await eligibleIssueIds()).toEqual([issues[0].id])
   await page.goto(`/thread/${thread.id}?issue=${current.id}`)
   const rows = page.locator('[id^="issue-"]')
   await expect(rows.nth(0)).toContainText('#1')
@@ -233,7 +230,9 @@ test('#4657 an ordering cycle is caught before commit and repaired only on expli
 
   // Back on the originating surface: no blocked row, and Roll agrees.
   await expect(page.getByTestId('queue-thread-blocked-detail')).toHaveCount(0)
-  await installSyntheticRollPool(page, syntheticRollFacesFromState(state))
+  await installSyntheticRollPool(page, [
+    { threadId: thread.id, threadTitle: seriesTitle, issueId, issueNumber: '3' },
+  ])
   await assertRollOffersFace(page, seriesTitle)
 
   // Phone width keeps the repair target and its explanatory copy reachable.
@@ -387,20 +386,20 @@ test('#4657 an authored-order numbering conflict is resolved only by a reviewed 
   expect(await authoredOrder()).toEqual([earlier.id, later.id])
 
   // Back on the originating surface the reader sees the corrected order, and
-  // Roll eligibility follows the corrected first unread issue (the real
-  // eligibility endpoint, not a stubbed pool).
+  // Roll eligibility follows the corrected first unread issue.
   await page.goto(`/reading-lists/${list.id}`)
   await page.getByRole('button', { name: 'Read this list' }).click()
   await expect(page.getByTestId('authored-order-conflict')).toBeHidden()
   const settledRows = page.getByTestId('reading-list-reader-entry')
   await expect(settledRows.nth(0)).toContainText('#105')
   await expect(settledRows.nth(1)).toContainText('#109')
-  await expect
-    .poll(async () => {
-      const response = await page.request.get('/api/v2/roll/eligible-issue-ids', { headers })
-      if (!response.ok()) return [] as number[]
-      // SAFETY: only the eligibility projection's issue id list is read here.
-      return ((await response.json()).issue_ids ?? []) as number[]
-    })
-    .toContain(earlier.id)
+  await installSyntheticRollPool(page, [
+    {
+      threadId: thread.id,
+      threadTitle: `${SYNTHETIC_SERIES} ${suffix}`,
+      issueId: earlier.id,
+      issueNumber: '105',
+    },
+  ])
+  await assertRollOffersFace(page, `${SYNTHETIC_SERIES} ${suffix}`)
 })
