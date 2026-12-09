@@ -1603,8 +1603,7 @@ fn classify_queue_bootstrap_rows(
         } else if issue_label_unidentifiable(label) {
             "needs_review_ambiguous"
         } else if mapping_status == Some("confirmed") {
-            // Mixed-volume threads are legitimate: a confirmed identity from
-            // another volume is already mapped, not a conflict to repair.
+            // Mixed-volume membership: another volume's identity is already mapped.
             if confirmed_mapping_outside_volume(info, series_external_id) {
                 "already_confirmed"
             } else if match_count == 0 {

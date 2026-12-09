@@ -408,4 +408,3 @@ async fn other_volume_mappings_stay_already_mapped_when_a_volume_is_reopened() {
     assert_eq!(unread_count(&ctx.state, ctx.thread_id).await, 4);
     clear_roster(volume);
 }
-
