@@ -1,21 +1,23 @@
 import { useEffect } from 'react'
-import type { RollBootstrapResponse, RollPoolThread } from '../../types/rollPool'
+import type { RollPoolThread } from '../../types/rollPool'
+import type { RollPendingSelection } from '../../state/rollPendingSelection'
 import type { RollPageState, RollPageStateSetters } from './useRollPageState'
 import type { ThreadMetadata } from './types'
 
 interface UseRollPendingSessionParams {
   state: RollPageState & RollPageStateSetters
-  bootstrap?: RollBootstrapResponse | null
+  /** Browser-owned pending selection; null when no offer is pending. */
+  selection: RollPendingSelection | null
   rollPool: RollPoolThread[]
 }
 
 /**
- * Hydrates an existing pending roll into the rating view whenever the
- * bootstrap payload exposes one. This is the active-session recovery boundary:
- * it restores the full rating context without issuing any additional request,
- * so a reload or navigation never loses an in-flight read.
+ * Hydrates the browser-owned pending selection into the rating view (#6493).
+ * The selection is restored from browser storage across reloads and synced
+ * across tabs, so this hook issues no request: it restores the full rating
+ * context from the persisted offer plus any matching pool face.
  */
-export function useRollPendingSession({ state, bootstrap, rollPool }: UseRollPendingSessionParams): void {
+export function useRollPendingSession({ state, selection, rollPool }: UseRollPendingSessionParams): void {
   const {
     suppressPendingAutoOpenRef,
     selectedThreadId,
@@ -32,9 +34,12 @@ export function useRollPendingSession({ state, bootstrap, rollPool }: UseRollPen
     setIsDieModalOpen,
   } = state
 
+  const pendingThreadId = selection?.threadId ?? null
+  const pendingIssueId = selection?.issueId ?? null
+  const pendingResult = selection?.result ?? null
+
   useEffect(() => {
     if (suppressPendingAutoOpenRef.current) return
-    const pendingThreadId = bootstrap?.pending_thread_id
     if (!pendingThreadId) return
 
     const pendingId = Number(pendingThreadId)
@@ -44,33 +49,29 @@ export function useRollPendingSession({ state, bootstrap, rollPool }: UseRollPen
 
     if (isRatingView && isCurrentPendingSelection && hasHydratedPendingMetadata) return
 
-    const pendingFromSession =
-      bootstrap?.active_thread && bootstrap.active_thread.id === pendingId
-        ? {
-            id: bootstrap.active_thread.id,
-            title: bootstrap.active_thread.title,
-            issues_remaining: bootstrap.active_thread.issues_remaining ?? 0,
-            queue_position: bootstrap.active_thread.queue_position ?? 0,
-            total_issues: bootstrap.active_thread.total_issues ?? null,
-            reading_progress: bootstrap.active_thread.reading_progress ?? null,
-            issue_id: bootstrap.active_thread.issue_id ?? null,
-            issue_number: bootstrap.active_thread.issue_number ?? null,
-            next_issue_id: bootstrap.active_thread.next_issue_id ?? null,
-            next_issue_number: bootstrap.active_thread.next_issue_number ?? null,
-            last_rolled_result:
-              bootstrap.last_rolled_result ?? bootstrap.active_thread.last_rolled_result ?? null,
-          }
-        : null
+    const pendingFromPool = rollPool.length > 0
+      ? rollPool.find((thread) => thread.id === pendingId)
+      : undefined
 
-    const pendingFromPool =
-      !pendingFromSession && rollPool.length > 0
-        ? rollPool.find((thread) => thread.id === pendingId)
-        : null
-
-    const pendingResult =
-      pendingFromSession?.last_rolled_result ?? bootstrap?.last_rolled_result ?? null
-    // SAFETY: both pendingFromSession and pendingFromPool carry ThreadMetadata when present; the union falls back to null.
-    const pendingMetadata = (pendingFromSession ?? pendingFromPool) as ThreadMetadata | null
+    // The persisted selection carries the offered issue/title; the pool face
+    // (when it still names the same issue) adds series-level metadata.
+    const poolMatchesSelection = pendingFromPool != null
+      && (pendingIssueId == null || pendingFromPool.issue_id === pendingIssueId)
+    const pendingMetadata: ThreadMetadata | null = selection?.title || poolMatchesSelection
+      ? {
+          id: pendingId,
+          title: selection?.title ?? pendingFromPool?.title ?? '',
+          issues_remaining: selection?.issuesRemaining ?? 0,
+          queue_position: selection?.queuePosition ?? 0,
+          total_issues: selection?.totalIssues ?? null,
+          reading_progress: selection?.readingProgress ?? null,
+          issue_id: selection?.issueId ?? pendingFromPool?.issue_id ?? null,
+          issue_number: selection?.issueNumber ?? pendingFromPool?.issue_number ?? null,
+          next_issue_id: selection?.nextIssueId ?? null,
+          next_issue_number: selection?.nextIssueNumber ?? null,
+          last_rolled_result: pendingResult,
+        }
+      : null
     const shouldInitializeRatingView = !isRatingView || !isCurrentPendingSelection
 
     setSelectedThreadId(pendingId)
@@ -101,9 +102,10 @@ export function useRollPendingSession({ state, bootstrap, rollPool }: UseRollPen
     setIsOverrideOpen(false)
     setIsDieModalOpen(false)
   }, [
-    bootstrap?.pending_thread_id,
-    bootstrap?.active_thread,
-    bootstrap?.last_rolled_result,
+    pendingThreadId,
+    pendingIssueId,
+    pendingResult,
+    selection,
     rollPool,
     activeRatingThread,
     isRatingView,

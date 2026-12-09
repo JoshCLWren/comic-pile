@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import type { CacheEffectsApi, ProtectedRollMutationApi, RollBootstrapApi, RollMutationDeps } from '../services/apiTypes'
+import type { CacheEffectsApi, ProtectedRollMutationApi, RollMutationDeps } from '../services/apiTypes'
 import {
   applyCommittedRollDie,
   applyRecoveredRollOffer,
@@ -8,19 +8,20 @@ import {
 } from '../query/cacheEffects'
 import { protectedRollMutationApi } from '../services/protectedRollMutationApi'
 import {
-  fetchAndPublishRollBootstrap,
   isAmbiguousNetworkFailure,
   isAuthenticationMutationFailure,
   reconcileAmbiguousRollOffer,
   recoverProtectedRollMutation,
+  refreshRollScopedState,
 } from './rollMutationReconciliation'
+import { clearRollPendingSelection, useOptionalAuthUserId } from '../state/rollPendingSelection'
 
 type SnoozeResult = Awaited<ReturnType<typeof protectedRollMutationApi.snooze>> | undefined
 
 /**
  * Result of one committed Snooze submission.
  *
- * The mutation owns the single authoritative bootstrap refresh, so callers must
+ * The mutation owns the single authoritative scoped refresh, so callers must
  * read the refresh outcome from this value instead of the hook's render state:
  * a `hasRefreshError` field captured in the caller's closure is the value from
  * the render *before* the mutation settled and cannot report a failure that the
@@ -29,7 +30,7 @@ type SnoozeResult = Awaited<ReturnType<typeof protectedRollMutationApi.snooze>> 
 export interface SnoozeMutationOutcome {
   /** Backend response for a committed snooze; undefined when the call reconciled without one. */
   response: SnoozeResult
-  /** True when the post-mutation authoritative bootstrap refresh published fresh state. */
+  /** True when the post-mutation scoped refresh published fresh state. */
   refreshed: boolean
   /** Failure from the exhausted refresh attempts, when `refreshed` is false. */
   refreshError: unknown
@@ -43,11 +44,11 @@ interface RefreshOutcome {
 const SNOOZE_REFRESH_ATTEMPTS = 2
 
 export function useSnooze(deps: RollMutationDeps = {}) {
-  const { protectedApi, bootstrapApi, cacheEffects } = deps
+  const { protectedApi, cacheEffects } = deps
   const protectedRollApi = protectedApi ?? protectedRollMutationApi
-  const rollBootstrap = bootstrapApi
   const invalidateRollResources = cacheEffects?.invalidateRollResourcesAfterSnooze ?? invalidateRollResourcesAfterSnooze
   const queryClient = useQueryClient()
+  const userId = useOptionalAuthUserId()
   const [isPending, setIsPending] = useState(false)
   const [isError, setIsError] = useState(false)
   const [refreshError, setRefreshError] = useState<unknown>(null)
@@ -60,7 +61,7 @@ export function useSnooze(deps: RollMutationDeps = {}) {
     const request = (async (): Promise<RefreshOutcome> => {
       for (let attempt = 1; attempt <= SNOOZE_REFRESH_ATTEMPTS; attempt += 1) {
         try {
-          await fetchAndPublishRollBootstrap(rollBootstrap)
+          await refreshRollScopedState(queryClient)
           // The header die and the board pool are scoped reads; a failure
           // here is a failed refresh, never a silently stale "success".
           await invalidateRollResources(queryClient)
@@ -82,7 +83,7 @@ export function useSnooze(deps: RollMutationDeps = {}) {
     } finally {
       refreshRequest.current = null
     }
-  }, [rollBootstrap, invalidateRollResources, queryClient])
+  }, [invalidateRollResources, queryClient])
 
   const retryRefresh = useCallback(async (): Promise<boolean> => {
     setIsPending(true)
@@ -109,6 +110,8 @@ export function useSnooze(deps: RollMutationDeps = {}) {
       try {
         const result = await protectedRollApi.snooze(expectedPendingThreadId)
         applyCommittedRollDie(queryClient, result.current_die)
+        // The offer client seeded the replacement selection from its
+        // response, so the snoozed thread's selection is already superseded.
         const refresh = await refreshAuthoritativeState()
         return { response: result, refreshed: refresh.refreshed, refreshError: refresh.error }
       } catch (error: unknown) {
@@ -143,8 +146,8 @@ export function useSnooze(deps: RollMutationDeps = {}) {
           // returns the stored offer - including the passed series, which the
           // client writes into the browser snooze cookie - and never records a
           // second snooze or a second die step. If the replay is also lost,
-          // authoritative pending state plus the expected series id proves a
-          // commit and lets reconciliation restore the browser snooze cookie.
+          // the scoped snapshot's last roll proves a commit and lets
+          // reconciliation restore the browser snooze cookie.
           try {
             const replayed = await protectedRollApi.snooze(expectedPendingThreadId)
             applyCommittedRollDie(queryClient, replayed.current_die)
@@ -158,13 +161,14 @@ export function useSnooze(deps: RollMutationDeps = {}) {
               try {
                 const recovered = await reconcileAmbiguousRollOffer(
                   expectedPendingThreadId,
-                  rollBootstrap,
+                  protectedRollApi,
                   () => applyRecoveredRollOffer(queryClient),
                 )
                 if (recovered.committed) {
-                  // The server receipt is still unanswered, but authoritative
-                  // state now proves the snooze and replacement committed.
-                  // Publish that truth instead of leaving the pre-write pool.
+                  // The server receipt is still unanswered, but the scoped
+                  // snapshot proves the snooze and replacement committed.
+                  // The snoozed thread is no longer the pending selection.
+                  clearRollPendingSelection(userId, { threadId: expectedPendingThreadId })
                   setIsError(false)
                   setRefreshError(null)
                   return { response: undefined, refreshed: true, refreshError: null }

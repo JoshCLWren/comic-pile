@@ -6,7 +6,6 @@ import type { ContinuityPlan } from '../services/api-continuity-plans'
 import type { CustomCBL, CustomCBLListItem, ReplacementUndoSnapshot } from '../services/api-custom-cbl'
 import type { IssueMutationSnapshot } from '../pages/thread-detail/issueMutationState'
 import type { RateResponsePayload } from '../types'
-import type { RollBootstrapResponse } from '../types/rollPool'
 import type { DieStateResponse } from '../generated/nativeV2Client'
 import { DICE_LADDER } from '../components/diceLadder'
 import type { IssueCard, IssueReadRateResponse } from '../services/issueCardsApi'
@@ -134,7 +133,7 @@ export interface ApplyRatedThreadCacheOptions {
    * observers. Roll rating flows that fetch/publish the authoritative
    * bootstrap themselves should disable auto-refetch to avoid duplicates.
    */
-  refetchRollBootstrap?: boolean
+  refetchRollResources?: boolean
 }
 
 export async function applyRatedThreadCache(
@@ -142,7 +141,7 @@ export async function applyRatedThreadCache(
   thread: RateResponsePayload,
   options: ApplyRatedThreadCacheOptions = {},
 ): Promise<void> {
-  const { refetchRollBootstrap = true } = options
+  const { refetchRollResources = true } = options
   // The native PATCH writer returns issue/thread progress, not a complete
   // ThreadResponse. The compatibility adapter fills other fields solely for
   // legacy callers. Never overwrite real cached thread metadata, queue rank,
@@ -168,10 +167,6 @@ export async function applyRatedThreadCache(
   const lastRead = thread.roll_reconciliation?.last_read
   if (lastRead) {
     client.setQueryData(queryKeys.roll.lastRead(), thread)
-    const bootstrap = client.getQueryData<RollBootstrapResponse>(queryKeys.roll.bootstrap())
-    if (bootstrap) {
-      client.setQueryData(queryKeys.roll.bootstrap(), { ...bootstrap, last_read: lastRead })
-    }
   }
 
   await Promise.all([
@@ -194,7 +189,7 @@ export async function applyRatedThreadCache(
     // Rating reorders the Queue, so the paginated loader is reset (not just
     // invalidated) to avoid refetching loaded pages through stale cursors
     // (#933). Other read/progress flows keep ordinary invalidation semantics.
-    invalidateAfterReaderProgress(client, { refetchRollBootstrap, resetQueue: true }),
+    invalidateAfterReaderProgress(client, { refetchRollResources, resetQueue: true }),
   ])
 }
 
@@ -210,10 +205,6 @@ export async function applyUpdatedThreadCache(
     ...(thread.status === 'completed'
       ? [client.resetQueries({ queryKey: queryKeys.completed.pages() })]
       : []),
-    client.invalidateQueries({
-      queryKey: queryKeys.roll.bootstrap(),
-      exact: true,
-    }),
     client.invalidateQueries({
       queryKey: queryKeys.roll.eligibleIssueIdsAll(),
     }),
@@ -275,7 +266,6 @@ export function markRollCommittedWrite(client: QueryClient): void {
   // Every pool projection fetched before this moment is pre-write state. An
   // in-flight read started before the write could still land afterwards and
   // look current, so it is cancelled; only reads started from here count.
-  void client.cancelQueries({ queryKey: queryKeys.roll.bootstrap(), exact: true })
   void client.cancelQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() })
   client.setQueryData(queryKeys.roll.committedWriteAt(), Date.now())
 }
@@ -347,7 +337,7 @@ export async function invalidateRollResourcesAfterSnooze(
 export async function invalidateAfterResumeRecovery(client: QueryClient): Promise<void> {
   await Promise.all([
     client.invalidateQueries({
-      queryKey: queryKeys.roll.bootstrap(),
+      queryKey: queryKeys.roll.dieState(),
       exact: true,
     }),
     client.invalidateQueries({
@@ -382,14 +372,10 @@ export async function invalidateAfterResumeRecovery(client: QueryClient): Promis
  * an invalidated-but-cached bootstrap would still be handed to Roll on mount
  * and briefly render the empty dice view before the refetch settles.
  */
-export async function resetRollBootstrapAfterManualSelection(
+export async function resetRollResourcesAfterManualSelection(
   client: QueryClient,
 ): Promise<void> {
   await Promise.all([
-    client.resetQueries({
-      queryKey: queryKeys.roll.bootstrap(),
-      exact: true,
-    }),
     client.resetQueries({
       queryKey: queryKeys.roll.eligibleIssueIdsAll(),
     }),
@@ -410,10 +396,6 @@ export async function invalidateAfterQueueMovement(client: QueryClient): Promise
     client.resetQueries({ queryKey: queryKeys.queue.pages() }),
     client.invalidateQueries({
       queryKey: queryKeys.queue.activeCount(),
-      exact: true,
-    }),
-    client.invalidateQueries({
-      queryKey: queryKeys.roll.bootstrap(),
       exact: true,
     }),
     client.invalidateQueries({
@@ -502,10 +484,6 @@ export async function invalidateComicVineImportStatus(
 export async function invalidateAfterThreadMetadataEdit(client: QueryClient): Promise<void> {
   await Promise.all([
     client.invalidateQueries({
-      queryKey: queryKeys.roll.bootstrap(),
-      exact: true,
-    }),
-    client.invalidateQueries({
       queryKey: queryKeys.roll.eligibleIssueIdsAll(),
     }),
     client.invalidateQueries({
@@ -534,10 +512,6 @@ export async function invalidateAfterThreadMetadataEdit(client: QueryClient): Pr
 export async function invalidateAfterIssueMappingChange(client: QueryClient): Promise<void> {
   await Promise.all([
     client.invalidateQueries({ queryKey: queryKeys.queue.pages() }),
-    client.invalidateQueries({
-      queryKey: queryKeys.roll.bootstrap(),
-      exact: true,
-    }),
     client.invalidateQueries({
       queryKey: queryKeys.roll.eligibleIssueIdsAll(),
     }),
@@ -1018,7 +992,7 @@ export async function invalidateSessionRecoveryCache(
   client: QueryClient,
 ): Promise<void> {
   await Promise.all([
-    client.invalidateQueries({ queryKey: queryKeys.roll.bootstrap(), exact: true }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.dieState(), exact: true }),
     client.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }),
     client.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() }),
     client.invalidateQueries({ queryKey: queryKeys.queue.pages() }),
@@ -1166,10 +1140,6 @@ export async function invalidateAfterRollDieModeUpdate(
   client: QueryClient,
 ): Promise<void> {
   await Promise.all([
-    client.invalidateQueries({
-      queryKey: queryKeys.roll.bootstrap(),
-      exact: true,
-    }),
     // The Roll header now reads its selected die from the scoped resource, so a
     // die command must refresh that query too or the header keeps showing the
     // die the reader just replaced until the query's stale window elapses.
@@ -1189,31 +1159,50 @@ export async function invalidateAfterRollDieModeUpdate(
 }
 
 /**
- * Mark the roll bootstrap query stale when navigating away from Roll
+ * Mark the scoped Roll resources stale when navigating away from Roll
  * (e.g., Roll -> Queue). This avoids an eager HTTP request on navigation
- * while preserving the #3761 pending-roll correctness guarantee: the query
- * will refetch on the next active use (returning to Roll) instead of
- * replaying a stale snapshot with `pending_thread_id: null`.
+ * while preserving correctness: the queries refetch on the next active use
+ * (returning to Roll) instead of replaying a stale snapshot. The pending
+ * selection itself is browser-owned storage and needs no server refresh.
  */
-export async function invalidateRollBootstrapOnNavigation(
+export async function invalidateRollResourcesOnNavigation(
   client: QueryClient,
 ): Promise<void> {
-  await client.invalidateQueries({
-    queryKey: queryKeys.roll.bootstrap(),
-    exact: true,
-    refetchType: 'none',
-  })
+  await Promise.all([
+    client.invalidateQueries({
+      queryKey: queryKeys.roll.dieState(),
+      exact: true,
+      refetchType: 'none',
+    }),
+    client.invalidateQueries({
+      queryKey: queryKeys.roll.eligibleIssueIdsAll(),
+      refetchType: 'none',
+    }),
+    client.invalidateQueries({
+      queryKey: queryKeys.roll.issueCardsAll(),
+      refetchType: 'none',
+    }),
+  ])
 }
 
 /**
- * Refresh the roll bootstrap so active Roll views refetch authoritative state
- * (used after direct issue corrections that bypass cache-effect helpers).
+ * Refresh the scoped Roll resources so active Roll views refetch
+ * authoritative state (used after direct issue corrections that bypass
+ * cache-effect helpers).
  */
-export async function invalidateRollBootstrap(client: QueryClient): Promise<void> {
-  await client.invalidateQueries({
-    queryKey: queryKeys.roll.bootstrap(),
-    exact: true,
-  })
+export async function invalidateRollResources(client: QueryClient): Promise<void> {
+  await Promise.all([
+    client.invalidateQueries({
+      queryKey: queryKeys.roll.dieState(),
+      exact: true,
+    }),
+    client.invalidateQueries({
+      queryKey: queryKeys.roll.eligibleIssueIdsAll(),
+    }),
+    client.invalidateQueries({
+      queryKey: queryKeys.roll.issueCardsAll(),
+    }),
+  ])
 }
 
 /**
@@ -1234,10 +1223,6 @@ export async function invalidateAfterTagMutation(
 ): Promise<void> {
   await Promise.all([
     client.invalidateQueries({ queryKey: queryKeys.tags.all }),
-    client.invalidateQueries({
-      queryKey: queryKeys.roll.bootstrap(),
-      exact: true,
-    }),
   ])
 }
 
@@ -1248,7 +1233,7 @@ interface ReadingEligibilityInvalidationOptions {
    * observers. Use when the caller will fetch and publish the authoritative
    * bootstrap itself (e.g. Roll rating flow) to avoid duplicate requests.
    */
-  refetchRollBootstrap?: boolean
+  refetchRollResources?: boolean
   /**
    * Reset the paginated Queue instead of invalidating it. Rating can reorder
    * the Queue, and refetching loaded pages through their pre-mutation cursors
@@ -1265,7 +1250,7 @@ async function invalidateReadingEligibility(
 ): Promise<void> {
   const {
     includeAuthoringLists = false,
-    refetchRollBootstrap = true,
+    refetchRollResources = true,
     resetQueue = false,
   } = options
   // An initial request with no cached data is not restarted by invalidateQueries.
@@ -1280,7 +1265,6 @@ async function invalidateReadingEligibility(
     queryKeys.roll.issueCardsAll(),
     queryKeys.roll.dieState(),
     queryKeys.roll.lastRead(),
-    ...(refetchRollBootstrap ? [queryKeys.roll.bootstrap()] : []),
     queryKeys.dependencies.all,
     queryKeys.readerContext.all,
     queryKeys.readingPlans.all,
@@ -1317,11 +1301,6 @@ async function invalidateReadingEligibility(
     client.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() }),
     client.invalidateQueries({ queryKey: queryKeys.roll.dieState(), exact: true }),
     client.invalidateQueries({ queryKey: queryKeys.roll.lastRead(), exact: true }),
-    client.invalidateQueries(
-      refetchRollBootstrap
-        ? { queryKey: queryKeys.roll.bootstrap(), exact: true }
-        : { queryKey: queryKeys.roll.bootstrap(), exact: true, refetchType: 'none' },
-    ),
     client.invalidateQueries({ queryKey: queryKeys.dependencies.all }),
     // Reader context includes neighboring issues' statuses and rating counts.
     client.invalidateQueries({ queryKey: queryKeys.readerContext.all }),
@@ -1339,11 +1318,11 @@ async function invalidateReadingEligibility(
 /** Refresh global read state without refetching a just-saved authoring draft. */
 export async function invalidateAfterReaderProgress(
   client: QueryClient,
-  options: { refetchRollBootstrap?: boolean; resetQueue?: boolean } = {},
+  options: { refetchRollResources?: boolean; resetQueue?: boolean } = {},
 ): Promise<void> {
   await invalidateReadingEligibility(client, {
     includeAuthoringLists: true,
-    refetchRollBootstrap: options.refetchRollBootstrap,
+    refetchRollResources: options.refetchRollResources,
     resetQueue: options.resetQueue,
   })
 }

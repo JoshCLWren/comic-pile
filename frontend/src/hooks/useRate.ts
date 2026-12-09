@@ -1,19 +1,22 @@
 import { useRef, useState } from 'react'
-import type { CacheEffectsApi, ProtectedRollMutationApi, RollBootstrapApi } from '../services/apiTypes'
-import type { RollBootstrapResponse } from '../types/rollPool'
+import type { CacheEffectsApi, ProtectedRollMutationApi, RollMutationDeps } from '../services/apiTypes'
 import { applyCommittedRollDie, applyRatedThreadCache } from '../query/cacheEffects'
 import { queryClient } from '../query/queryClient'
 import { protectedRollMutationApi } from '../services/protectedRollMutationApi'
 import type { RatePayload, RateResponsePayload } from '../types'
 import {
-  fetchAndPublishRollBootstrap,
   isAmbiguousNetworkFailure,
   isAuthenticationMutationFailure,
   reconcileAmbiguousRollMutation,
   recoverProtectedRollMutation,
+  refreshRollScopedState,
 } from './rollMutationReconciliation'
 import { addRollSnooze } from '../services/api-roll'
 import { RATING_THRESHOLD } from '../pages/RollPage/utils'
+import {
+  clearRollPendingSelection,
+  useOptionalAuthUserId,
+} from '../state/rollPendingSelection'
 
 /**
  * Whether a committed Roll-offer rating should temporarily snooze its thread
@@ -45,34 +48,49 @@ function shouldSnoozeAfterRating(
 /**
  * Result of one successful Rate mutation.
  *
- * `bootstrap` is the authoritative Roll state that this mutation already
- * fetched and published, or `null` when that follow-up refresh failed. Callers
- * must use this published snapshot instead of refetching bootstrap: the
- * network request has already happened, and a second one would both duplicate
- * traffic and depend on the zero-delay reconciliation window still being open.
+ * `refreshed` is true when the scoped Roll resources were invalidated and
+ * refetched after the rating committed, or false when that follow-up refresh
+ * failed. Callers must not issue a second refresh of their own.
  */
 export interface RateMutationOutcome {
   rate: RateResponsePayload | undefined
-  bootstrap: RollBootstrapResponse | null
+  refreshed: boolean
 }
 
-export interface RateDeps {
-  protectedApi?: ProtectedRollMutationApi
-  bootstrapApi?: RollBootstrapApi
-  cacheEffects?: CacheEffectsApi
+export interface RateDeps extends RollMutationDeps {
   queryClientInstance?: typeof queryClient
 }
 
 export function useRate(deps: RateDeps = {}) {
-  const { protectedApi, bootstrapApi, cacheEffects, queryClientInstance } = deps
+  const { protectedApi, cacheEffects, queryClientInstance } = deps
   const protectedRollApi = protectedApi ?? protectedRollMutationApi
-  const rollBootstrap = bootstrapApi
   const applyCache = cacheEffects?.applyRatedThreadCache ?? applyRatedThreadCache
   const applyCommittedDie = cacheEffects?.applyCommittedRollDie ?? applyCommittedRollDie
   const client = queryClientInstance ?? queryClient
+  const userId = useOptionalAuthUserId()
   const [isPending, setIsPending] = useState(false)
   const [isError, setIsError] = useState(false)
   const inFlightRequest = useRef<Promise<RateMutationOutcome> | null>(null)
+
+  // A successful read/rating of the exact pending issue clears the
+  // browser-owned selection (#6493); a failed rating never reaches here, and
+  // an unrelated issue never matches, so both keep the selection.
+  const clearMatchingPending = (data: RatePayload) => {
+    clearRollPendingSelection(userId, { threadId: data.thread_id, issueId: data.issue_id ?? null })
+  }
+
+  const refreshScoped = async (): Promise<boolean> => {
+    try {
+      await refreshRollScopedState(client)
+      return true
+    } catch (reconciliationError: unknown) {
+      console.error(
+        'Rating saved but authoritative Roll state failed to refresh:',
+        reconciliationError,
+      )
+      return false
+    }
+  }
 
   const mutate = async (data: RatePayload): Promise<RateMutationOutcome> => {
     if (inFlightRequest.current) return inFlightRequest.current
@@ -89,26 +107,18 @@ export function useRate(deps: RateDeps = {}) {
           // the pre-rating die or eligible pool looking current.
           applyCommittedDie(client, result.die_after)
         }
-        await applyCache(client, result, { refetchRollBootstrap: false })
+        await applyCache(client, result, { refetchRollResources: false })
 
-        // Write the temporary snooze before refetching bootstrap so the
-        // published pool already excludes the just-rated below-threshold
-        // comic (#4699).
+        // Write the temporary snooze before refreshing the scoped resources
+        // so the published pool already excludes the just-rated
+        // below-threshold comic (#4699).
         if (shouldSnoozeAfterRating(data, result?.issues_remaining)) {
           addRollSnooze(data.thread_id)
         }
+        clearMatchingPending(data)
 
-        let bootstrap: RollBootstrapResponse | null = null
-        try {
-          bootstrap = await fetchAndPublishRollBootstrap(rollBootstrap)
-        } catch (reconciliationError: unknown) {
-          console.error(
-            'Rating saved but authoritative Roll state failed to refresh:',
-            reconciliationError,
-          )
-        }
-
-        return { rate: result, bootstrap }
+        const refreshed = await refreshScoped()
+        return { rate: result, refreshed }
       } catch (error: unknown) {
         if (isAuthenticationMutationFailure(error)) {
           try {
@@ -117,25 +127,19 @@ export function useRate(deps: RateDeps = {}) {
               () => protectedRollApi.rate(data),
               undefined,
               protectedRollApi,
+              data.issue_id ?? null,
             )
             if (recovery.status === 'retried') {
               if (recovery.value?.die_after != null) {
                 applyCommittedDie(client, recovery.value.die_after)
               }
-              await applyCache(client, recovery.value, { refetchRollBootstrap: false })
+              await applyCache(client, recovery.value, { refetchRollResources: false })
               if (shouldSnoozeAfterRating(data, recovery.value?.issues_remaining)) {
                 addRollSnooze(data.thread_id)
               }
-              let bootstrap: RollBootstrapResponse | null = null
-              try {
-                bootstrap = await fetchAndPublishRollBootstrap(rollBootstrap)
-              } catch (reconciliationError: unknown) {
-                console.error(
-                  'Rating saved but authoritative Roll state failed to refresh:',
-                  reconciliationError,
-                )
-              }
-              return { rate: recovery.value, bootstrap }
+              clearMatchingPending(data)
+              const refreshed = await refreshScoped()
+              return { rate: recovery.value, refreshed }
             }
           } catch (recoveryError: unknown) {
             console.error(
@@ -149,17 +153,20 @@ export function useRate(deps: RateDeps = {}) {
           try {
             const reconciliation = await reconcileAmbiguousRollMutation(
               data.thread_id,
-              rollBootstrap,
+              data.issue_id ?? null,
+              protectedRollApi,
             )
             if (reconciliation.committed) {
+              clearMatchingPending(data)
               if (shouldSnoozeAfterRating(data, undefined)) {
-                // The reconciling bootstrap was fetched before the snooze was
-                // recorded; refetch so the published pool excludes the comic.
+                // The reconciling snapshot predates the snooze record;
+                // refresh again so the pool excludes the comic.
                 addRollSnooze(data.thread_id)
-                const bootstrap = await fetchAndPublishRollBootstrap(rollBootstrap)
-                return { rate: undefined, bootstrap }
+                const refreshed = await refreshScoped()
+                return { rate: undefined, refreshed }
               }
-              return { rate: undefined, bootstrap: reconciliation.bootstrap }
+              const refreshed = await refreshScoped()
+              return { rate: undefined, refreshed }
             }
           } catch (reconciliationError: unknown) {
             console.error(

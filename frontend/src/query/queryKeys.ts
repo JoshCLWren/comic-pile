@@ -128,6 +128,7 @@ export const queryKeys = {
   },
   roll: {
     all: ['roll'] as const,
+    /** @deprecated Retired with the aggregate Roll read (#4350); scoped keys replace it. */
     bootstrap: () => ['roll', 'bootstrap'] as const,
     dieState: () => ['roll', 'die-state'] as const,
     blockedPoolThreads: () => ['roll', 'blocked-pool-threads'] as const,
