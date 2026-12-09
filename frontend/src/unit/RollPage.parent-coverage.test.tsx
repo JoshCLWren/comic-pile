@@ -5,10 +5,9 @@ import RollPage from '../pages/RollPage'
 import { threadsApi } from '../services/api-threads'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
-import { readRollSnoozes, writeRollSnoozes } from '../services/api-roll'
+import { writeRollSnoozes } from '../services/api-roll'
 import {
   clearAllRollPendingSelections,
-  readRollPendingSelection,
   seedRollPendingSelectionFromOffer,
 } from '../state/rollPendingSelection'
 vi.mock('../contexts/useToast', () => ({ useToast: () => ({ toasts: [], showToast: vi.fn(), removeToast: vi.fn() }) }))
@@ -77,108 +76,15 @@ vi.mock('../contexts/useBugReportRestore', () => ({
   }),
 }))
 vi.mock('../hooks/useSession', () => ({ useSession: () => sessionHook.value ?? ({ data: sessionData, refetch: spies.refetch }) }))
-/** The fixture the scoped mocks and pending sync derive from (retired bootstrap shape). */
-function currentRollFixture(): any {
-  return (bootstrapHook.value as any)?.data ?? bootstrapData
-}
-
-/**
- * Keep the browser-owned pending selection and snooze cookie in sync with
- * the fixture the tests mutate, mirroring what the retired bootstrap
- * projection used to carry. Guarded so render-time calls stay idempotent.
- */
-function syncPendingFromBootstrap(): void {
-  const fixture: any = currentRollFixture()
-  const pendingId = fixture?.pending_thread_id
-  const at = fixture?.active_thread
-  if (pendingId) {
-    const current = readRollPendingSelection(null)
-    // Session metadata only describes the pending offer when it names the
-    // same thread; otherwise the pool face owns the pending identity.
-    const atMatches = at?.id === pendingId ? at : null
-    const desiredIssueId = atMatches?.issue_id ?? null
-    const desiredTitle = atMatches?.title ?? null
-    if (current?.threadId !== pendingId || current?.issueId !== desiredIssueId || (desiredTitle != null && current?.title !== desiredTitle)) {
-      seedRollPendingSelectionFromOffer(null, {
-        thread_id: pendingId,
-        title: desiredTitle,
-        issue_id: desiredIssueId,
-        issue_number: at?.issue_number ?? null,
-        next_issue_id: at?.next_issue_id ?? null,
-        next_issue_number: at?.next_issue_number ?? null,
-        result: fixture?.last_rolled_result ?? at?.last_rolled_result ?? null,
-        issues_remaining: atMatches?.issues_remaining ?? null,
-        queue_position: atMatches?.queue_position ?? null,
-        total_issues: atMatches?.total_issues ?? null,
-        reading_progress: atMatches?.reading_progress ?? null,
-      })
-    }
-  } else if (readRollPendingSelection(null)) {
-    clearAllRollPendingSelections()
-  }
-  const snoozedIds: number[] = (fixture?.snoozed_threads ?? []).map((thread: { id: number }) => thread.id)
-  if (JSON.stringify(readRollSnoozes()) !== JSON.stringify(snoozedIds)) {
-    writeRollSnoozes(snoozedIds)
-  }
-}
-
-vi.mock('../hooks/useRollResources', () => ({
-  useRollDieState: () => {
-    syncPendingFromBootstrap()
-    if (dieStateHook.value) return dieStateHook.value
-    const fixture: any = currentRollFixture()
-    const hookValue: any = bootstrapHook.value
-    return {
-      data: fixture && !hookValue?.isPending && !hookValue?.isError ? { die: fixture.current_die ?? 6, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null } : undefined,
-      isPending: hookValue?.isPending ?? false,
-      isError: hookValue?.isError ?? false,
-      error: hookValue?.error ?? null,
-      failureCount: hookValue?.isError ? 1 : 0,
-      isSuccess: !hookValue?.isPending && !hookValue?.isError,
-    }
-  },
-  useRollEligibleIssueIds: () => {
-    syncPendingFromBootstrap()
-    if (eligibleHook.value) return eligibleHook.value
-    const fixture: any = currentRollFixture()
-    const hookValue: any = bootstrapHook.value
-    const pool: any[] = fixture?.roll_pool ?? []
-    return {
-      data: fixture && !hookValue?.isPending && !hookValue?.isError ? {
-        die: fixture.current_die ?? 6,
-        issue_ids: pool.map((thread: any) => thread.issue_id ?? thread.id * 100),
-        thread_ids: pool.map((thread: any) => thread.id),
-        pool_reason: fixture.pool_reason ?? 'ready',
-      } : undefined,
-      isPending: hookValue?.isPending ?? false,
-      isError: hookValue?.isError ?? false,
-      error: hookValue?.error ?? null,
-      failureCount: hookValue?.isError ? 1 : 0,
-      isSuccess: !hookValue?.isPending && !hookValue?.isError,
-    }
-  },
-  useRollIssueCards: () => {
-    const fixture: any = currentRollFixture()
-    const pool: any[] = fixture?.roll_pool ?? []
-    return {
-      data: {
-        items: pool.map((thread: any) => ({
-          issue_id: thread.issue_id ?? thread.id * 100,
-          thread_id: thread.id,
-          thread_title: thread.title,
-          issue_number: String(thread.issue_number ?? '1'),
-          status: 'unread',
-          has_confirmed_identity: false,
-          mapping_state: 'unresolved',
-          cover_image_url: null,
-        })),
-      },
-      isPending: false,
-      isFetching: false,
-      isError: false,
-    }
-  },
-}))
+vi.mock('../hooks/useRollResources', async () => {
+  const { createParentRollResourceMocks } = await import('./rollFixtureMocks')
+  return createParentRollResourceMocks({
+    getFixture: () => ((bootstrapHook.value as { data?: never } | null)?.data ?? bootstrapData) as never,
+    getHookValue: () => bootstrapHook.value,
+    getDieOverride: () => dieStateHook.value,
+    getEligibleOverride: () => eligibleHook.value,
+  })
+})
 vi.mock('../hooks/useIssueCards', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../hooks/useIssueCards')>()),
   useIssueCards: spies.fetchRatingCard,
@@ -273,17 +179,11 @@ function enterPendingRollRating() {
   // come from the active-thread fixture this test configured.
   const at: any = bootstrapData.active_thread ?? {}
   seedRollPendingSelectionFromOffer(null, {
-    thread_id: 1,
-    title: at.title ?? 'Saga',
-    issue_id: at.issue_id ?? 11,
-    issue_number: at.issue_number ?? '2',
-    next_issue_id: at.next_issue_id ?? 12,
-    next_issue_number: at.next_issue_number ?? '3',
-    result: at.result ?? bootstrapData.last_rolled_result ?? 3,
-    issues_remaining: at.issues_remaining ?? 2,
-    queue_position: at.queue_position ?? 1,
-    total_issues: 'total_issues' in at ? at.total_issues : 10,
-    reading_progress: at.reading_progress ?? null,
+    thread_id: 1, title: at.title ?? 'Saga', issue_id: at.issue_id ?? 11,
+    issue_number: at.issue_number ?? '2', next_issue_id: at.next_issue_id ?? 12,
+    next_issue_number: at.next_issue_number ?? '3', result: at.result ?? bootstrapData.last_rolled_result ?? 3,
+    issues_remaining: at.issues_remaining ?? 2, queue_position: at.queue_position ?? 1,
+    total_issues: 'total_issues' in at ? at.total_issues : 10, reading_progress: at.reading_progress ?? null,
   })
   fireEvent.click(screen.getByRole('button', { name: 'Roll the dice' }))
 }
@@ -407,10 +307,7 @@ describe('RollPage parent handlers', () => {
     vi.mocked(threadsApi.list)
       .mockRejectedValueOnce(new Error('series list offline'))
       .mockResolvedValue({
-        threads: [
-          { id: 1, title: 'Saga', status: 'active' },
-          { id: 99, title: 'Snoozed Saga', status: 'active' },
-        ],
+        threads: [{ id: 1, title: 'Saga', status: 'active' }, { id: 99, title: 'Snoozed Saga', status: 'active' }],
         next_page_token: null,
       } as never)
     render(<RollPage />)

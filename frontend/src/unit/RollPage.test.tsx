@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { clearAllRollPendingSelections, seedRollPendingSelectionFromOffer } from '../state/rollPendingSelection'
+import { applyRollFixtureToMocks, createBootstrapFixtureFake } from './rollFixtureMocks'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, it, vi } from 'vitest'
 import RollPage from '../pages/RollPage'
@@ -90,88 +90,12 @@ vi.mock('../services/api', async (importOriginal) => {
 })
 
 // SAFETY: vi.mocked returns a typed mock whose mockReturnValue surface matches the hook; cast preserves the mock call API.
-interface RollFixtureThread {
-  id: number
-  title: string
-  issue_id?: number | null
-  issue_number?: string | number | null
-  cover_image_url?: string | null
-  [key: string]: unknown
-}
-
-interface RollFixture {
-  current_die?: number
-  pending_thread_id?: number | null
-  last_rolled_result?: number | null
-  active_thread?: {
-    id: number
-    title: string
-    issue_id?: number | null
-    issue_number?: string | null
-    last_rolled_result?: number | null
-  } | null
-  roll_pool?: RollFixtureThread[]
-  snoozed_threads?: RollFixtureThread[]
-  pool_reason?: string
-  [key: string]: unknown
-}
-
-/**
- * Drive the scoped Roll resource mocks (die-state, eligible ids, cards) and
- * the browser-owned pending selection from one former bootstrap fixture.
- */
-function applyRollFixture(fixture: RollFixture): void {
-  const die = fixture.current_die ?? 6
-  const pool = fixture.roll_pool ?? []
-  mockedUseRollDieState.mockReturnValue({
-    data: { die, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null },
-  })
-  mockedUseRollEligibleIssueIds.mockReturnValue({
-    data: {
-      die,
-      issue_ids: pool.map((thread) => thread.issue_id ?? thread.id),
-      thread_ids: pool.map((thread) => thread.id),
-      pool_reason: fixture.pool_reason ?? 'ready',
-    },
-  })
-  mockedUseRollIssueCards.mockReturnValue({
-    data: {
-      items: pool.map((thread) => ({
-        issue_id: thread.issue_id ?? thread.id,
-        thread_id: thread.id,
-        thread_title: thread.title,
-        issue_number: String(thread.issue_number ?? '1'),
-        status: 'unread',
-        has_confirmed_identity: false,
-        mapping_state: 'unresolved',
-        cover_image_url: thread.cover_image_url ?? null,
-      })),
-    },
-  })
-  writeRollSnoozes((fixture.snoozed_threads ?? []).map((thread) => thread.id))
-  if (fixture.pending_thread_id) {
-    const pendingThread = pool.find((thread) => thread.id === fixture.pending_thread_id)
-    seedRollPendingSelectionFromOffer(null, {
-      thread_id: fixture.pending_thread_id,
-      title: fixture.active_thread?.title ?? pendingThread?.title,
-      issue_id: fixture.active_thread?.issue_id ?? pendingThread?.issue_id ?? null,
-      issue_number: fixture.active_thread?.issue_number ?? (pendingThread?.issue_number != null ? String(pendingThread.issue_number) : null),
-      result: fixture.last_rolled_result ?? fixture.active_thread?.last_rolled_result ?? null,
-    })
-  } else {
-    clearAllRollPendingSelections()
-  }
-}
-
-const mockedUseRollBootstrap: {
-  mockReturnValue: (value: { data: RollFixture; [key: string]: unknown }) => void
-  mockClear: () => void
-} = {
-  mockReturnValue: (value) => {
-    applyRollFixture(value.data)
-  },
-  mockClear: () => undefined,
-}
+const mockedUseRollBootstrap = createBootstrapFixtureFake((fixture) =>
+  applyRollFixtureToMocks(fixture, {
+    dieState: mockedUseRollDieState,
+    eligible: mockedUseRollEligibleIssueIds,
+    cards: mockedUseRollIssueCards,
+  }))
 // SAFETY: Same mock-shape widening for the scoped resource hooks; safe because the test only reads their return objects.
 const mockedUseRollEligibleIssueIds = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollEligibleIssueIds))
 const mockedUseRollIssueCards = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollIssueCards))
@@ -179,29 +103,21 @@ const mockedUseRollDieState = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollDi
 // SAFETY: Same mock-shape widening for the restore hook; safe because the test only reads the mocked return object.
 const mockedUseBugReportRestore = cast<ReturnType<typeof vi.fn>>(vi.mocked(useBugReportRestore))
 
+// Fixture faces carry their frontier issue id, as the scoped reads return them.
 const bootstrap = {
-  session_id: 1,
-  user_id: 1,
   current_die: 6,
-  manual_die: null,
   pending_thread_id: null,
   last_rolled_result: null,
   active_thread: null,
-  // Bootstrap faces carry their frontier issue, as the v2 adapter maps them.
   roll_pool: [
     { id: 1, title: 'Saga', issue_id: 101 },
     { id: 2, title: 'X-Men', issue_id: 201 },
   ],
-  snoozed_threads: [],
-  snoozed_count: 0,
+  snoozed_threads: [], snoozed_count: 0,
 }
 
 function renderRollPage() {
-  return render(
-    <ToastProvider>
-      <RollPage />
-    </ToastProvider>
-  )
+  return render(<ToastProvider><RollPage /></ToastProvider>)
 }
 
 /** The retired board/gallery is replaced by a compact candidate picker (#6045). */
@@ -228,21 +144,13 @@ beforeEach(() => {
     restoreLastView: vi.fn(),
   })
 
-  // SAFETY: Test stub for useSetDie; stub shape matches the hook's mutation return and is only read for isPending/mutate.
   vi.mocked(useSetDie).mockReturnValue(cast<ReturnType<typeof useSetDie>>({ mutate: vi.fn(), isPending: false }))
-  // SAFETY: Test stub for useRoll; minimal stub preserves the mutation contract used by the component.
   vi.mocked(useRoll).mockReturnValue(cast<ReturnType<typeof useRoll>>({ mutate: vi.fn(), isPending: false }))
-  // SAFETY: Test stub for useDismissPending; only mutate/isPending are observed.
   vi.mocked(useDismissPending).mockReturnValue(cast<ReturnType<typeof useDismissPending>>({ mutate: vi.fn(), isPending: false }))
-  // SAFETY: Test stub for useSnooze; stub matches the hook's mutation surface.
   vi.mocked(useSnooze).mockReturnValue(cast<ReturnType<typeof useSnooze>>({ mutate: vi.fn(), isPending: false }))
-  // SAFETY: Test stub for useMoveToFront; minimal shape covers the exercised mutation.
   vi.mocked(useMoveToFront).mockReturnValue(cast<ReturnType<typeof useMoveToFront>>({ mutate: vi.fn(), isPending: false }))
-  // SAFETY: Test stub for useMoveToBack; cast preserves the hook's return contract for the test.
   vi.mocked(useMoveToBack).mockReturnValue(cast<ReturnType<typeof useMoveToBack>>({ mutate: vi.fn(), isPending: false }))
-  // SAFETY: Test stub for useShuffleQueue; stub is sufficient for the rendered harness.
   vi.mocked(useShuffleQueue).mockReturnValue(cast<ReturnType<typeof useShuffleQueue>>({ mutate: vi.fn(), isPending: false }))
-  // SAFETY: Test stub for useRate; cast is safe because only mutate/isPending are read.
   vi.mocked(useRate).mockReturnValue(cast<ReturnType<typeof useRate>>({ mutate: vi.fn(), isPending: false }))
   vi.mocked(useResetDice).mockReturnValue(cast<ReturnType<typeof useResetDice>>({ mutate: vi.fn().mockResolvedValue({ die: 6, replayed: false }), isPending: false }))
 })
@@ -511,22 +419,9 @@ it('names the mobile die control for the event-derived die without an Auto mode 
 it('shows a retry action when scoped loading fails', async () => {
   const user = userEvent.setup()
   const scopedFailure = new Error('scoped unavailable')
-  mockedUseRollDieState.mockReturnValue({
-    data: undefined,
-    isPending: false,
-    isError: true,
-    error: scopedFailure,
-    failureCount: 1,
-    isSuccess: false,
-  })
-  mockedUseRollEligibleIssueIds.mockReturnValue({
-    data: undefined,
-    isPending: false,
-    isError: true,
-    error: scopedFailure,
-    failureCount: 1,
-    isSuccess: false,
-  })
+  const failedRead = { data: undefined, isPending: false, isError: true, error: scopedFailure, failureCount: 1, isSuccess: false }
+  mockedUseRollDieState.mockReturnValue(failedRead)
+  mockedUseRollEligibleIssueIds.mockReturnValue(failedRead)
   const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
 
   renderRollPage()
@@ -576,18 +471,10 @@ async function setupRealResetHarness(emptyPool: boolean) {
       pool_reason: 'ready' as const,
     })),
     issueCards: vi.fn(async (ids: readonly number[]) => ({
-      items: ids
-        .filter((id) => id === 101)
-        .map((id) => ({
-          issue_id: id,
-          thread_id: 1,
-          thread_title: 'Saga',
-          issue_number: '1',
-          status: 'unread',
-          has_confirmed_identity: false,
-          mapping_state: 'unresolved',
-          cover_image_url: null,
-        })),
+      items: ids.filter((id) => id === 101).map((id) => ({
+        issue_id: id, thread_id: 1, thread_title: 'Saga', issue_number: '1',
+        status: 'unread', has_confirmed_identity: false, mapping_state: 'unresolved', cover_image_url: null,
+      })),
     })),
   }
   const realRollHooks = await vi.importActual<typeof import('../hooks/useRoll')>('../hooks/useRoll')
@@ -625,13 +512,9 @@ async function setupRealResetHarness(emptyPool: boolean) {
   mockedUseRollIssueCards.mockImplementation((ids: readonly number[]) =>
     realResources.useRollIssueCards(ids, resourcesApi),
   )
-  queryClient.setQueryData(queryKeys.roll.dieState(), {
-    die: 20, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null,
-  })
+  queryClient.setQueryData(queryKeys.roll.dieState(), { die: 20, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null })
   if (emptyPool) {
-    queryClient.setQueryData(queryKeys.roll.eligibleIssueIds([1]), {
-      die: 20, issue_ids: [], thread_ids: [], pool_reason: 'ready',
-    })
+    queryClient.setQueryData(queryKeys.roll.eligibleIssueIds([1]), { die: 20, issue_ids: [], thread_ids: [], pool_reason: 'ready' })
   }
   return { rollClient, resourcesApi, rollMutate, rateMutate, bootstrapRefetch }
 }

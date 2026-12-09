@@ -28,10 +28,7 @@ import type { AuthUser } from './types'
 import { useBugReport } from './hooks/useBugReport'
 import { useScrollRestoration } from './hooks/useScrollRestoration'
 import { useReaderProgressCrossTabSync } from './hooks/useReaderProgressCrossTabSync'
-import {
-  clearRollPendingSelection,
-  setCurrentRollPendingUserId,
-} from './state/rollPendingSelection'
+import { clearRollPendingSelection, setCurrentRollPendingUserId } from './state/rollPendingSelection'
 import ReadingPlanEditRoute from './pages/ReadingPlanEditRoute'
 import { useAuthDegradedState, ServiceUnavailableWrapper } from './hooks/useAuthDegradedState'
 import type { DiagnosticData } from './hooks/useDiagnostics'
@@ -348,13 +345,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [cancelBootstrapRetry, markDefinitivelyUnauthenticated, recoverSession, resetBootstrapRetry])
 
-  // The non-React Roll offer client seeds the browser-owned pending
-  // selection for whoever is signed in (#6493).
   useEffect(() => {
+    // The non-React Roll offer client seeds the browser-owned pending
+    // selection for whoever is signed in (#6493).
     setCurrentRollPendingUserId(authState.user?.id ?? null)
-  }, [authState.user])
-
-  useEffect(() => {
     if (authState.status === 'service_unavailable' || authState.status === 'network_error') {
       // The bootstrap/recovery machinery already probes authentication with its
       // own bounded budget. Independent query retries would multiply that load.
@@ -365,7 +359,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Resume the queries that failed while degraded once per distinct key.
       void resumeQueriesAfterOutage(client)
     }
-  }, [authState.status, client])
+  }, [authState.status, authState.user, client])
 
   const login = async (accessToken: string) => {
     const generation = ++sessionGeneration.current
