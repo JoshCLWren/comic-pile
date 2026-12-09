@@ -297,6 +297,7 @@ pub async fn import_issue(
         metadata_hydration: None,
     };
     if let Some(order_id) = request.reading_order_id {
+        owned_reading_order(&tx, user.id(), order_id).await?;
         let items = tx
             .query(
                 "SELECT thread_id, position FROM reading_order_items \
