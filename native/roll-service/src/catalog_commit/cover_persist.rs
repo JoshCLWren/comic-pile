@@ -10,7 +10,8 @@
 //! commit failure.
 
 use crate::{
-    comicvine_limits::ComicVineLimits, comicvine_provider,
+    comicvine_limits::ComicVineLimits,
+    comicvine_provider,
     issue_cover::{cover_from_metadata, fetch_cover_patches},
     outbound::OutboundHttp,
 };
@@ -158,9 +159,7 @@ pub(crate) async fn hydrate_approved_covers(
         }
         match patches.get(&external_id) {
             Some(patch) => merge_cover_patch(&mut rows[index], patch),
-            None if within_bound => {
-                mark_reason(&mut rows[index], COVER_REASON_PROVIDER_NO_ARTWORK)
-            }
+            None if within_bound => mark_reason(&mut rows[index], COVER_REASON_PROVIDER_NO_ARTWORK),
             None => mark_reason(&mut rows[index], COVER_REASON_HYDRATION_LIMIT),
         }
     }
@@ -169,7 +168,11 @@ pub(crate) async fn hydrate_approved_covers(
 /// Classify one applied row from its persisted metadata and the metadata that
 /// existed before the commit. The result is derived from what was stored, not
 /// from what the provider was expected to return.
-pub(crate) fn cover_outcome(row: &Value, previous: Option<&Value>, persisted: &Value) -> CoverOutcome {
+pub(crate) fn cover_outcome(
+    row: &Value,
+    previous: Option<&Value>,
+    persisted: &Value,
+) -> CoverOutcome {
     let previous_cover = previous.and_then(cover_from_metadata);
     let persisted_cover = cover_from_metadata(persisted);
     let status = match persisted_cover {
@@ -242,7 +245,8 @@ mod tests {
 
     #[test]
     fn null_or_empty_provider_patch_never_erases_art() {
-        let mut row = json!({"_provider_metadata": {"primary_image": "https://example.test/kept.jpg"}});
+        let mut row =
+            json!({"_provider_metadata": {"primary_image": "https://example.test/kept.jpg"}});
         merge_cover_patch(&mut row, &json!({"primary_image": ""}));
         assert_eq!(
             row["_provider_metadata"]["primary_image"],

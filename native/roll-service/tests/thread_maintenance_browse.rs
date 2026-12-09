@@ -507,7 +507,9 @@ async fn mixed_volume_thread_with_all_covers_has_zero_missing_cover_count() {
     // The missing-cover filter cannot include a fully covered series.
     let (status, missing) = call(&ctx, "/api/v2/threads?browse=missing_cover").await;
     assert_eq!(status, StatusCode::OK, "{missing:?}");
-    assert!(!titles(&missing).iter().any(|title| title == "Mixed Volume Covers"));
+    assert!(!titles(&missing)
+        .iter()
+        .any(|title| title == "Mixed Volume Covers"));
 
     let (status, all) = call(&ctx, "/api/v2/threads").await;
     assert_eq!(status, StatusCode::OK, "{all:?}");

@@ -12,11 +12,11 @@ mod volume_identity;
 
 use crate::comicvine_matching::NormalizedIssueLabel;
 use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
-use cover_persist::{cover_outcome, hydrate_approved_covers, CoverOutcome};
 use axum::{
     extract::{Json as AxumJson, State},
     Json,
 };
+use cover_persist::{cover_outcome, hydrate_approved_covers, CoverOutcome};
 use hmac::{digest::KeyInit, Hmac, Mac};
 use issue_label::{
     equivalent_label_counts, issue_label_unidentifiable, issue_labels_match,

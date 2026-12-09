@@ -11,9 +11,7 @@ use axum::{
     http::{header, HeaderMap, Request, StatusCode},
 };
 use bytes::Bytes;
-use comicpile_roll_service::{
-    outbound::RecordingFakeOutbound, router, test_support, AppState,
-};
+use comicpile_roll_service::{outbound::RecordingFakeOutbound, router, test_support, AppState};
 use serde_json::{json, Value};
 use std::sync::{
     atomic::{AtomicUsize, Ordering},
@@ -519,7 +517,10 @@ async fn partial_commit_persists_every_identity_and_every_available_cover() {
     test_support::install_test_volume_roster(&volume_id, volume(&volume_id), roster_rows);
 
     let preview_body = preview(&ctx, &volume_id).await;
-    assert_eq!(preview_body["counts"]["safe_exact_match"], 100, "{preview_body}");
+    assert_eq!(
+        preview_body["counts"]["safe_exact_match"], 100,
+        "{preview_body}"
+    );
     let approved: Vec<String> = ctx
         .issue_ids
         .iter()
@@ -548,8 +549,15 @@ async fn partial_commit_persists_every_identity_and_every_available_cover() {
         None => std::env::remove_var("COMICVINE_API_KEY"),
     }
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["confirmed_issue_ids"].as_array().unwrap().len(), 100, "{body}");
-    assert!(body["refused_rows"].as_array().unwrap().is_empty(), "{body}");
+    assert_eq!(
+        body["confirmed_issue_ids"].as_array().unwrap().len(),
+        100,
+        "{body}"
+    );
+    assert!(
+        body["refused_rows"].as_array().unwrap().is_empty(),
+        "{body}"
+    );
     let cover_outcomes = body["cover_outcomes"].as_array().unwrap();
     assert_eq!(cover_outcomes.len(), 100, "{body}");
     assert_eq!(
@@ -609,8 +617,14 @@ async fn partial_commit_persists_every_identity_and_every_available_cover() {
         .find(|thread| thread["title"] == VOLUME_NAME)
         .expect("committed series remains in the missing-cover filter for its one artless issue");
     assert_eq!(thread["maintenance"]["unmapped_issue_count"], 0, "{queue}");
-    assert_eq!(thread["maintenance"]["mapped_missing_cover_count"], 1, "{queue}");
-    assert_eq!(thread["maintenance"]["missing_cover_issue_count"], 1, "{queue}");
+    assert_eq!(
+        thread["maintenance"]["mapped_missing_cover_count"], 1,
+        "{queue}"
+    );
+    assert_eq!(
+        thread["maintenance"]["missing_cover_issue_count"], 1,
+        "{queue}"
+    );
     test_support::clear_test_volume_roster(&volume_id);
 }
 

@@ -390,7 +390,10 @@ mod tests {
                 QueueBrowseFilter::Unmapped,
                 "NOT confirmed.has_confirmed_identity",
             ),
-            (QueueBrowseFilter::MissingCover, "confirmed.cover_url IS NULL"),
+            (
+                QueueBrowseFilter::MissingCover,
+                "confirmed.cover_url IS NULL",
+            ),
         ] {
             let sql = build_threads_sql("active", "t.title, t.id", "", "false", browse);
             // The bound applies to matching issues, not to a series' whole
