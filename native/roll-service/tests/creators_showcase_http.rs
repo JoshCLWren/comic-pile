@@ -491,19 +491,16 @@ async fn showcase_all_unrated_library_returns_a_mixed_scene_without_rating_field
 }
 
 fn assert_no_rating_fields(value: &Value) {
-    if let Value::Object(map) = value {
-        for key in [
-            "average_rating",
-            "ratings_count",
-            "personal_rating",
-            "creator_key",
-        ] {
-            assert!(!map.contains_key(key), "{key} present in {value:?}");
-        }
-    }
-    match value {
-        Value::Object(map) => map.values().for_each(assert_no_rating_fields),
-        Value::Array(items) => items.iter().for_each(assert_no_rating_fields),
-        _ => {}
+    let text = value.to_string();
+    for key in [
+        "average_rating",
+        "ratings_count",
+        "personal_rating",
+        "creator_key",
+    ] {
+        assert!(
+            !text.contains(&format!("\"{key}\"")),
+            "{key} present in {text}"
+        );
     }
 }
