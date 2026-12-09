@@ -2036,35 +2036,6 @@ async fn plan_adoption_commit_preserves_single_linked_source() {
         "Plan B recovery must NOT list List A as linked (closure-critical: separate authorities)"
     );
 
-    // Cross-verification: Plan A recovery must not mark List B as linked,
-    // and Plan B recovery must not mark List A as linked - this is the
-    // closure-critical separation of authorities.
-    let linked_list_ids_a: Vec<i32> = linked_lists_a
-        .iter()
-        .map(|item| item["list_id"].as_i64().unwrap() as i32)
-        .collect();
-    assert!(
-        linked_list_ids_a.contains(&list_a),
-        "Plan A recovery must list List A as linked"
-    );
-    assert!(
-        !linked_list_ids_a.contains(&list_b),
-        "Plan A recovery must NOT list List B as linked (closure-critical: previous authority preserved)"
-    );
-
-    let linked_list_ids_b: Vec<i32> = linked_lists_b
-        .iter()
-        .map(|item| item["list_id"].as_i64().unwrap() as i32)
-        .collect();
-    assert!(
-        linked_list_ids_b.contains(&list_b),
-        "Plan B recovery must list List B as linked"
-    );
-    assert!(
-        !linked_list_ids_b.contains(&list_a),
-        "Plan B recovery must NOT list List A as linked (closure-critical: separate authorities)"
-    );
-
     // Verify the is_linked flag on candidates: each candidate's is_linked
     // must correctly reflect whether that list is the linked authority for
     // the given plan. This is the closure-critical acceptance: the is_linked
