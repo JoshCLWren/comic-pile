@@ -2661,7 +2661,12 @@ async fn replay_cbl_adoption_receipt(
             return Ok(Some(resp));
         }
     }
-    let plan_id: i32 = row.get(2);
+    // Legacy receipts predating `response_json` still name a Plan. Adoption no
+    // longer writes one (#3677), so a receipt without a Plan identity cannot
+    // replay from a document and the caller recomputes the commit.
+    let Some(plan_id) = row.get::<_, Option<i32>>(2) else {
+        return Ok(None);
+    };
     let prow = tx
         .run_query_opt(
             "SELECT id,user_id,name,ordering_mode,lanes_json::text,nodes_json::text,created_at::text,updated_at::text FROM continuity_plans WHERE id=$1 AND user_id=$2",
@@ -3182,17 +3187,9 @@ async fn do_cbl_adoption_commit(
         overlap_decisions: Some(overlap_decisions),
         retired_source_list_ids,
     };
-    // The receipt's `plan_id` column is legacy storage; it now records the
-    // canonical Reading List identity that adoption actually committed.
-    store_cbl_adoption_receipt(
-        &tx,
-        user_id,
-        list_id,
-        canonical_list_id,
-        &request_fingerprint,
-        &resp,
-    )
-    .await?;
+    // The receipt's legacy `plan_id` column records no Plan identity anymore:
+    // adoption commits only the canonical Reading List (#3677).
+    store_cbl_adoption_receipt(&tx, user_id, list_id, &request_fingerprint, &resp).await?;
     tx.commit().await.map_err(|e| {
         if crate::db::is_transport_failure(&e) {
             CommitErr::Db(ApiError::database_unavailable())
