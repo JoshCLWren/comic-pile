@@ -1,8 +1,6 @@
-//! Owner-scoped, explicit recovery for orphaned or ambiguous Reading List
-//! continuity plans. The persisted Plan is historical provenance; the selected
-//! Reading List becomes the authority only after a before/after preview and an
-//! optimistic-lock check. No existing membership, issue, rating, or event is
-//! rewritten.
+//! Owner-scoped, explicit recovery for orphaned or ambiguous continuity plans.
+//! The persisted Plan is history; a chosen owned Reading List becomes the
+//! authority after a before/after preview and optimistic-lock check.
 
 use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
 use axum::{
@@ -217,10 +215,8 @@ pub async fn preview(
 
 /// `POST /api/v2/continuity-plans/{plan_id}/recovery`
 ///
-/// Resolves an orphaned or ambiguous Plan to one deliberately chosen, owned
-/// Reading List. Other authority FKs are retired to history (raw source paths
-/// survive) so exactly one non-null authority remains. Never mutates the Plan
-/// snapshot, membership, issue identities, reading events or ratings.
+/// Resolves an orphaned or ambiguous Plan to one chosen owned Reading List and
+/// retires other authority FKs to history. Membership, events and ratings survive.
 pub async fn relink(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -278,7 +274,6 @@ pub async fn relink(
         .iter()
         .filter_map(|row| row.get::<_, Option<i32>>(0))
         .collect();
-
     // Replaying the same explicit decision must not create or retire rows.
     if linked.len() == 1 && linked.contains(&request.list_id) {
         tx.rollback().await.map_err(db::query_error)?;
@@ -288,7 +283,6 @@ pub async fn relink(
             status: "already_linked".to_string(),
         }));
     }
-
     // Link the chosen list first, reusing a historical path row when present.
     if !linked.contains(&request.list_id) {
         let source_path = format!("custom-cbl:{}", request.list_id);
