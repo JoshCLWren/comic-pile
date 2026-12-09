@@ -19,6 +19,7 @@ use std::sync::Arc;
 use tracing::instrument;
 
 use crate::cbl_sources_v2::loaders::{load_cbl_comicvine_occurrences, load_cbl_source_detail};
+use crate::cbl_sources_v2::filter::{bad_page_token, decode_cursor, encode_cursor};
 use crate::{
     auth::AuthenticatedUser, db::checkout, reading_plan_sync, thread_issues::natural_issue_order,
     ApiError, AppState,
@@ -626,7 +627,7 @@ pub(crate) async fn compare_cbl_sources_shared(
     }
 
     let pool = checkout(&state).await?;
-    compute_source_comparison(&pool, &input_ids, limit).await
+    compute_source_comparison(&pool, &input_ids, limit, 0).await
 }
 
 #[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
@@ -652,12 +653,29 @@ pub struct CblReadingListCandidatesResponse {
     pub entries: Vec<CblReadingListInputEntry>,
     pub candidates_total: i32,
     pub candidates: Vec<CblSourceComparisonMatch>,
+    /// Echoed effective page size, kept for the browser's deep-linkable position.
+    pub page_size: i32,
+    /// Opaque continuation cursor for the next page, null when no more pages.
+    pub next_page_token: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct CandidatesQueryParams {
     #[serde(default)]
     pub limit: Option<String>,
+    #[serde(default)]
+    pub page_size: Option<String>,
+    #[serde(default)]
+    pub page_token: Option<String>,
+}
+
+/// Opaque continuation cursor for paginated CBL candidate lists. Encodes the
+/// page number and page size so a replay with a different page size is
+/// rejected (AIP-132 bounded collection).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct CblCandidatesCursor {
+    pub(crate) page: i64,
+    pub(crate) page_size: i64,
 }
 
 #[instrument(skip(state, auth))]
@@ -959,6 +977,7 @@ async fn compute_source_comparison(
     pool: &deadpool_postgres::Object,
     input_ids: &[String],
     limit: i64,
+    offset: i64,
 ) -> Result<CblSourceComparisonResponse, IdentityError> {
     // Same algorithm as compare_cbl_sources but operates on provided pool/ids.
     if input_ids.is_empty() {
@@ -1155,12 +1174,17 @@ async fn compute_source_comparison(
             .then(a.list_id.cmp(&b.list_id))
     });
     let candidates_total = comparisons.len() as i32;
-    comparisons.truncate(limit as usize);
+    let end = (offset as usize).saturating_add(limit as usize);
+    let page: Vec<CblSourceComparisonMatch> = comparisons
+        .into_iter()
+        .skip(offset as usize)
+        .take(limit as usize)
+        .collect();
     Ok(CblSourceComparisonResponse {
         comicvine_issue_ids: input_ids_vec,
         input_total,
         candidates_total,
-        candidates: comparisons,
+        candidates: page,
     })
 }
 
