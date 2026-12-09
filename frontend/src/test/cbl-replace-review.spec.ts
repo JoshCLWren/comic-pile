@@ -55,13 +55,11 @@ async function createReadingPlan(page: Page, name: string): Promise<number> {
 
 async function installReplacementRoutes(page: Page, state: TestState) {
   await page.route(/\/api\/v2\/reading-lists\/\d+$/, async (route) => {
-    console.log('BASE ROUTE HIT', route.request().method(), route.request().url())
     const url = route.request().url()
     const id = Number(url.match(/\/reading-lists\/(\d+)$/)?.[1])
     const method = route.request().method()
     console.log('BASE METHOD VAR', JSON.stringify(method))
     if (method === 'GET') {
-      console.log('BASE GET', id)
       const cached = state.lists.get(id)
       if (cached) {
         await route.fulfill({ json: cached })
@@ -70,9 +68,7 @@ async function installReplacementRoutes(page: Page, state: TestState) {
       await route.fallback()
       return
     }
-    console.log('BEFORE PUT CHECK', method === 'PUT')
     if (method === 'PUT') {
-      console.log('MOCK PUT', id)
       const body = (route.request().postDataJSON() ?? {}) as any
       const current = state.lists.get(id)
       const issueIds: number[] = body.issue_ids ?? current?.entries?.map((e: any) => e.issue_id) ?? []
@@ -134,7 +130,6 @@ async function installReplacementRoutes(page: Page, state: TestState) {
     const id = Number(url.match(/\/reading-lists\/(\d+)\/replacements$/)?.[1])
     const body = (route.request().postDataJSON() ?? {}) as any
     const current = state.lists.get(id)
-    console.log('COMMIT id', id, 'current entries', JSON.stringify(current?.entries))
     const expected = body.expected_updated_at
     if (current && expected && current.updated_at !== expected) {
       await route.fulfill({
@@ -144,18 +139,15 @@ async function installReplacementRoutes(page: Page, state: TestState) {
       return
     }
     if (state.edited.has(id)) {
-      console.log('COMMIT stale for', id)
       await route.fulfill({
         status: 409,
         json: { detail: { code: 'reading_list_replacement_stale', message: 'changed after you reviewed it' } },
       })
       return
     }
-    console.log('COMMIT success for', id)
     const previous = current ? JSON.parse(JSON.stringify(current)) : null
     if (previous) state.undo.set(id, previous)
     const issueIds: number[] = body.issue_ids ?? []
-    console.log('COMMIT body issue_ids', JSON.stringify(issueIds))
     const baseEntries = current?.entries ?? []
     const newEntries = issueIds.map((iid: number, idx: number) => {
       const existing = baseEntries.find((e: any) => e.issue_id === iid)
@@ -251,7 +243,6 @@ async function createReadingList(
   const getResp = await page.request.get(`/api/v2/reading-lists/${created.id}`, { headers })
   expect(getResp.ok(), await getResp.text()).toBeTruthy()
   const list = await getResp.json()
-  console.log('CAPTURED list', created.id, 'entries', JSON.stringify(list.entries))
   state.lists.set(created.id, list)
   return created.id
 }
