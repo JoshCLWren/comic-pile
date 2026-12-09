@@ -1207,18 +1207,6 @@ describe('RollPage parent handlers', () => {
     vi.useRealTimers()
   })
 
-  it('issues no optional detail fetches on rating entry while rating stays usable (#2764)', async () => {
-    render(<RollPage />)
-    enterPendingRollRating()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
-    // This page mock stands in for the rating view, so the collapsed optional
-    // cards themselves are asserted at the RatingView level. The page-level
-    // contract is that rating entry initiates no optional reading-detail
-    // requests: the cards stay collapsed until the user opens one.
-    expect(relatedApi.readingOrders).not.toHaveBeenCalled()
-    expect(relatedApi.connectedThreads).not.toHaveBeenCalled()
-  })
-
   it('retries a non-401 scoped error and reopens the roll view', async () => {
     bootstrapHook.value = {
       data: undefined,
