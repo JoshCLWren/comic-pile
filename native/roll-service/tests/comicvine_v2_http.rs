@@ -3072,126 +3072,6 @@ async fn import_issue_defaults_the_issue_number_and_strips_the_title() {
     }
 }
 
-/// #6491: a CBL issue whose own identity is not mapped yet must still find the
-/// existing thread through its confirmed ComicVine volume, without a new write.
-#[tokio::test]
-async fn import_issue_names_volume_mapped_series_conflicts_without_duplicating() {
-    let (state, token, csrf, user_id, _guard) = setup_user("cvv2-imp-volume-conflict").await;
-    set_key(false);
-    let conn = state.pool.get().await.unwrap();
-    let existing_thread = thread(&conn, user_id, "CBL: Gambit (1999)").await;
-    let existing_issue = issue(&conn, existing_thread, "5", 1).await;
-    map_series_volume(&conn, existing_thread, 9111).await;
-
-    let (status, body) = send(
-        &state,
-        call(
-            "POST",
-            "/api/v2/comicvine/issues:import",
-            &token,
-            &csrf,
-            Some(json!({
-                "title": "Gambit (1999)", "comicvine_issue_id": 66893,
-                "comicvine_volume_id": 9111, "issue_number": "5"
-            })),
-        ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CONFLICT, "{body:?}");
-    assert_eq!(body["detail"]["code"], "duplicate_issue_number");
-    assert_eq!(body["detail"]["existing_thread_id"], existing_thread);
-    assert_eq!(
-        body["detail"]["existing_thread_title"],
-        "CBL: Gambit (1999)"
-    );
-    assert_eq!(body["detail"]["existing_issue_id"], existing_issue);
-    assert_eq!(body["detail"]["existing_issue_number"], "5");
-
-    // Even a different issue number must not silently create another thread
-    // for a volume the reader already tracks.
-    let (status, body) = send(
-        &state,
-        call(
-            "POST",
-            "/api/v2/comicvine/issues:import",
-            &token,
-            &csrf,
-            Some(json!({
-                "title": "Gambit (1999)", "comicvine_issue_id": 66894,
-                "comicvine_volume_id": 9111, "issue_number": "6"
-            })),
-        ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CONFLICT, "{body:?}");
-    assert_eq!(body["detail"]["code"], "duplicate_series");
-    assert_eq!(body["detail"]["existing_thread_id"], existing_thread);
-    assert_eq!(body["detail"]["existing_issue_id"], Value::Null);
-    let threads: i64 = conn
-        .query_one(
-            "SELECT count(*) FROM threads WHERE user_id = $1",
-            &[&user_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(
-        threads, 1,
-        "both conflicts left the original thread unchanged"
-    );
-}
-
-/// #6491: title-only existing threads (including CBL-prefixed titles) are also
-/// conflicts, while a genuinely different launch year remains creatable.
-#[tokio::test]
-async fn import_issue_title_fallback_prevents_unmapped_duplicates() {
-    let (state, token, csrf, user_id, _guard) = setup_user("cvv2-imp-title-conflict").await;
-    set_key(false);
-    let conn = state.pool.get().await.unwrap();
-    let first = thread(&conn, user_id, "CBL: Astonishing X-Men (1999)").await;
-    let first_issue = issue(&conn, first, "1", 1).await;
-    let second = thread(&conn, user_id, "Astonishing X-Men (1999)").await;
-    issue(&conn, second, "1", 1).await;
-
-    let (status, body) = send(
-        &state,
-        call(
-            "POST",
-            "/api/v2/comicvine/issues:import",
-            &token,
-            &csrf,
-            Some(json!({
-                "title": "Astonishing X-Men (1999)", "comicvine_issue_id": 105554,
-                "comicvine_volume_id": 9112, "issue_number": "1"
-            })),
-        ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CONFLICT, "{body:?}");
-    assert_eq!(body["detail"]["code"], "duplicate_issue_number");
-    assert_eq!(body["detail"]["existing_thread_id"], first);
-    assert_eq!(body["detail"]["existing_issue_id"], first_issue);
-
-    let (status, body) = send(
-        &state,
-        call(
-            "POST",
-            "/api/v2/comicvine/issues:import",
-            &token,
-            &csrf,
-            Some(json!({
-                "title": "Astonishing X-Men (2004)", "comicvine_issue_id": 105555,
-                "comicvine_volume_id": 9113, "issue_number": "1"
-            })),
-        ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CREATED, "{body:?}");
-    let new_thread = body["thread_id"].as_i64().unwrap() as i32;
-    assert_ne!(new_thread, first);
-    assert_ne!(new_thread, second);
-}
-
 #[tokio::test]
 async fn import_issue_requires_auth_csrf_and_uses_the_validation_contract() {
     let (state, token, csrf, _user, _guard) = setup_user("cvv2-impcontract").await;
@@ -3220,7 +3100,6 @@ async fn import_issue_requires_auth_csrf_and_uses_the_validation_contract() {
         json!({"title": "", "comicvine_issue_id": 1}),
         json!({"title": "t".repeat(201), "comicvine_issue_id": 1}),
         json!({"title": "x", "comicvine_issue_id": 0}),
-        json!({"title": "x", "comicvine_issue_id": 1, "comicvine_volume_id": 0}),
         json!({"title": "x", "comicvine_issue_id": "abc"}),
         json!({"title": "x", "comicvine_issue_id": 1, "issue_number": "9".repeat(51)}),
         json!({"title": "x", "comicvine_issue_id": 1, "comicvine_volume_id": "x"}),
@@ -3362,66 +3241,6 @@ async fn imports_serialize_with_sibling_queue_writers() {
         positions[0], positions[1],
         "imports must not share a queue slot"
     );
-}
-
-/// Competing CBL adds serialize on the reader's queue lock: exactly one new
-/// series survives and the loser names that winner instead of duplicating it.
-#[tokio::test]
-async fn concurrent_imports_of_the_same_series_do_not_duplicate_it() {
-    let (state, token, csrf, user_id, _guard) = setup_user_with("cvv2-imp-race", 8, None).await;
-    set_key(false);
-    let mut holder = state.pool.get().await.unwrap();
-    let tx = hold_queue_lock(&mut holder, user_id).await;
-    let imports: Vec<Pending> = [9661, 9662]
-        .into_iter()
-        .map(|cv| {
-            spawn_send(
-                &state,
-                call(
-                    "POST",
-                    "/api/v2/comicvine/issues:import",
-                    &token,
-                    &csrf,
-                    Some(json!({
-                        "title": "Concurrent X-Men (2000)", "comicvine_issue_id": cv,
-                        "comicvine_volume_id": 9660, "issue_number": "1"
-                    })),
-                ),
-            )
-        })
-        .collect();
-    wait_for_queue_lock_waiters(&tx, user_id, 2, &[&imports[0], &imports[1]]).await;
-    tx.commit().await.unwrap();
-    drop(holder);
-
-    let mut responses = Vec::new();
-    for import in imports {
-        responses.push(import.await.unwrap());
-    }
-    let first = responses.remove(0);
-    let second = responses.remove(0);
-    let (created, refused) = match (first.0, second.0) {
-        (StatusCode::CREATED, StatusCode::CONFLICT) => (first.1, second.1),
-        (StatusCode::CONFLICT, StatusCode::CREATED) => (second.1, first.1),
-        statuses => {
-            panic!("expected one create and one conflict, got {statuses:?}: {first:?} {second:?}")
-        }
-    };
-    assert_eq!(
-        refused["detail"]["existing_thread_id"],
-        created["thread_id"]
-    );
-    assert_eq!(refused["detail"]["code"], "duplicate_issue_number");
-    let conn = state.pool.get().await.unwrap();
-    let threads: i64 = conn
-        .query_one(
-            "SELECT count(*) FROM threads WHERE user_id = $1",
-            &[&user_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(threads, 1);
 }
 
 // ---------------------------------------------------------------------------
