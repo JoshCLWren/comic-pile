@@ -559,7 +559,7 @@ export default function RollPage() {
         currentDie={selectedDie}
         dieSize={dieSize}
         // Pass bootstrap snoozed_threads for the counter, but API-fetched data for chips
-        snoozedThreads={bootstrap?.snoozed_threads?.map((t) => ({ id: t.id, title: t.title })) ?? []}
+        snoozedThreads={snoozedThreads}
         pool={pool}
         isRatingView={rateWorkspaceOpen}
         manualRead={manualReadOpen}
