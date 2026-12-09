@@ -430,7 +430,7 @@ export default function DependencyBuilder({
             {showReadingOrder && (
               <div className="space-y-3 rounded-3xl border border-[var(--theme-border)] bg-[var(--theme-bg-page)]/20 p-3">
                 <div
-                  className="flex gap-2 text-[11px] font-black uppercase tracking-widest"
+                  className="flex gap-2 text-xs font-semibold"
                   role="tablist"
                   aria-label="Reading order view"
                   onKeyDown={(e) => {
@@ -523,16 +523,16 @@ export default function DependencyBuilder({
         )}
 
         <div className="space-y-2">
-          <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">
+          <p className="text-sm font-semibold text-[var(--theme-text-primary)]">
             Dependency type
           </p>
-          <p className="text-xs text-[var(--theme-text-dim)]">
+          <p className="text-xs text-[var(--theme-text-muted)]">
             Issue-level: blocks only when the target issue becomes next unread.
           </p>
         </div>
 
         <div className="space-y-2">
-          <label htmlFor="search-prereq-thread" className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">
+          <label htmlFor="search-prereq-thread" className="text-sm font-medium text-[var(--theme-text-primary)]">
             Search prerequisite series
           </label>
           <input
@@ -574,15 +574,15 @@ export default function DependencyBuilder({
                  <button
                    type="button"
                    onClick={() => setShowInlineMigration(true)}
-                   className="text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)]"
+                   className="text-xs font-semibold text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)]"
                  >
-                   Migrate Now
+                   Migrate now
                  </button>
                 ) : (
                   <form onSubmit={handleInlineMigration} className="space-y-2">
                     <div className="flex flex-col md:flex-row gap-2">
                       <div className="flex-1">
-                        <label htmlFor="migration-last-read" className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">Last issue read</label>
+                        <label htmlFor="migration-last-read" className="text-xs font-medium text-[var(--theme-text-muted)]">Last issue read</label>
                         <input
                           id="migration-last-read"
                           type="number"
@@ -594,7 +594,7 @@ export default function DependencyBuilder({
                         />
                       </div>
                       <div className="flex-1">
-                        <label htmlFor="migration-total" className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">Total issues</label>
+                        <label htmlFor="migration-total" className="text-xs font-medium text-[var(--theme-text-muted)]">Total issues</label>
                         <input
                           id="migration-total"
                           type="number"
@@ -609,7 +609,7 @@ export default function DependencyBuilder({
                     <button
                       type="submit"
                       disabled={isMigrating}
-                      className="w-full py-1.5 bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/30 rounded-lg text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] disabled:opacity-50"
+                      className="w-full py-1.5 bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/30 rounded-lg text-xs font-semibold text-[var(--theme-comic-accent)] disabled:opacity-50"
                     >
                       {isMigrating ? 'Migrating…' : 'Migrate'}
                     </button>
@@ -625,7 +625,7 @@ export default function DependencyBuilder({
                ) : (
                  <div className="flex flex-col md:flex-row gap-2 min-w-0">
                    <div className="min-w-0 w-full">
-                     <label htmlFor="source-issue" className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">
+                     <label htmlFor="source-issue" className="text-xs font-medium text-[var(--theme-text-muted)]">
                        Prerequisite issue
                      </label>
                      <select
@@ -650,7 +650,7 @@ export default function DependencyBuilder({
                       </select>
                     </div>
                     <div className="min-w-0 w-full">
-                      <label htmlFor="target-issue" className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">
+                      <label htmlFor="target-issue" className="text-xs font-medium text-[var(--theme-text-muted)]">
                         Target issue
                       </label>
                       <select
@@ -707,7 +707,7 @@ export default function DependencyBuilder({
          </div>
 
          <div className="space-y-2">
-           <h3 className="text-sm font-black uppercase tracking-widest text-[var(--theme-text-primary)]">This series is blocked by</h3>
+           <h3 className="text-sm font-bold text-[var(--theme-text-primary)]">This series is blocked by</h3>
            {isLoadingDeps ? (
              <p className="text-xs text-[var(--theme-text-dim)]">Loading dependencies…</p>
            ) : dependencies.blocked_by.length === 0 ? (
@@ -743,7 +743,7 @@ export default function DependencyBuilder({
          </div>
 
          <div className="space-y-2">
-           <h3 className="text-sm font-black uppercase tracking-widest text-[var(--theme-text-primary)]">This series blocks</h3>
+           <h3 className="text-sm font-bold text-[var(--theme-text-primary)]">This series blocks</h3>
            {isLoadingDeps ? (
              <p className="text-xs text-[var(--theme-text-dim)]">Loading dependencies…</p>
            ) : dependencies.blocking.length === 0 ? (
@@ -822,12 +822,12 @@ function DependencyRow({
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="text-sm text-[var(--theme-text-primary)] truncate">{title}</p>
-          <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">{subtitle}</p>
+          <p className="text-xs text-[var(--theme-text-muted)]">{subtitle}</p>
         </div>
         <button
           type="button"
           onClick={() => onDelete(dependency.id)}
-          className="text-[var(--theme-error)] hover:text-[var(--theme-error)] text-xs font-black uppercase tracking-widest"
+          className="text-[var(--theme-error)] hover:text-[var(--theme-error)] text-xs font-semibold"
         >
           Remove
         </button>
@@ -846,25 +846,25 @@ function DependencyRow({
             type="button"
             onClick={() => onSaveNote(dependency.id)}
             disabled={isSavingNote || noteText.length > 255}
-            className="min-h-[44px] px-3 bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/40 text-[var(--theme-comic-accent)] rounded-lg text-xs font-black uppercase tracking-widest disabled:opacity-50"
+            className="min-h-[44px] px-3 bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/40 text-[var(--theme-comic-accent)] rounded-lg text-xs font-semibold disabled:opacity-50"
           >
             {isSavingNote ? 'Saving...' : 'Save'}
           </button>
           <button
             type="button"
             onClick={onCancelNote}
-            className="min-h-[44px] px-3 text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] text-xs font-black uppercase tracking-widest"
+            className="min-h-[44px] px-3 text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] text-xs font-semibold"
           >
             Cancel
           </button>
         </div>
       ) : dependency.note ? (
         <div className="flex items-center gap-2">
-          <p className="text-xs text-[var(--theme-text-muted)] italic flex-1">{dependency.note}</p>
+          <p className="text-xs text-[var(--theme-text-muted)] flex-1">{dependency.note}</p>
           <button
             type="button"
             onClick={() => onEditNote(dependency)}
-            className="text-[var(--theme-text-dim)] hover:text-[var(--theme-text-primary)] text-[10px] font-black uppercase tracking-widest"
+            className="text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] text-xs font-medium"
           >
             Edit note
           </button>
@@ -873,7 +873,7 @@ function DependencyRow({
         <button
           type="button"
           onClick={() => onEditNote(dependency)}
-          className="text-[var(--theme-text-muted)] hover:text-[var(--theme-text-muted)] text-[10px] font-black uppercase tracking-widest text-left"
+          className="text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] text-xs font-medium text-left"
         >
           + Add note
         </button>
