@@ -627,7 +627,7 @@ pub(crate) async fn compare_cbl_sources_shared(
     }
 
     let pool = checkout(&state).await?;
-    compute_source_comparison(&pool, &input_ids, limit).await
+    compute_source_comparison(&pool, &input_ids, 0, limit).await
 }
 
 #[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
