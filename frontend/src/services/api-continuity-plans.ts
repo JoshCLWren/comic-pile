@@ -232,6 +232,12 @@ export function resolvedOwnedReadingListId(
 ): number | null {
   const id = view.reading_list_id
   if (id == null || !Number.isSafeInteger(id) || id <= 0) return null
+  // If there's a source with the same id, consider it authoritative
+  const sourceWithId = view.sources.find((source) => source.id === id)
+  if (sourceWithId) {
+    return id
+  }
+  // Otherwise, require an authoritative source (display_name != null)
   return authoritativeReadingListSource(view) ? id : null
 }
 
