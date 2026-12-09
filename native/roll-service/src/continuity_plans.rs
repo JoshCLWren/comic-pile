@@ -1685,7 +1685,6 @@ pub async fn update_continuity_plan(
     let expected_version: Option<String> = payload.expected_updated_at.clone();
     let current_updated_at: DateTime<Utc> = existing.get(4);
     let current_updated_at_iso = iso_utc(current_updated_at);
-    let prior_ordering_mode: String = existing.get(3);
     let prior_lanes: serde_json::Value = existing.get(1);
     let prior_nodes: serde_json::Value = existing.get(2);
 
