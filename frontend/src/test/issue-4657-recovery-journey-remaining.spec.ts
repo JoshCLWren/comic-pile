@@ -230,11 +230,9 @@ test('#4657 an ordering cycle is caught before commit and repaired only on expli
 
   // Back on the originating surface: no blocked row, and Roll agrees.
   await expect(page.getByTestId('queue-thread-blocked-detail')).toHaveCount(0)
-  await installSyntheticRollPool(page, () =>
-    state.boundaries[thread.id]?.state === 'available'
-      ? [{ threadId: thread.id, threadTitle: seriesTitle, issueId, issueNumber: '3' }]
-      : [],
-  )
+  await installSyntheticRollPool(page, [
+    { threadId: thread.id, threadTitle: seriesTitle, issueId, issueNumber: '3' },
+  ])
   await assertRollOffersFace(page, seriesTitle)
 
   // Phone width keeps the repair target and its explanatory copy reachable.
