@@ -3,7 +3,8 @@
   "owned_path_patterns": [
     "^/api/v2/cblSources$",
     "^/api/v2/cblSources/[^/]+$",
-    "^/api/v2/cblSources/[^/]+:(?:(?:add|update|preview|check)Action|[a-z][a-zA-Z0-9]*)",
+    "^/api/v2/cblSources/[^/]+:planAdoption$",
+    "^/api/v2/cblSources/[^/]+:previewReadingGraph$",
     "^/api/v2/cblOccurrences$"
   ],
   "defaults": {
