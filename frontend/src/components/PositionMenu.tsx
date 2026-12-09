@@ -16,6 +16,8 @@ import OverlayPortal from './OverlayPortal'
 import { SERIES_ACTIONS_TRIGGER_ATTRIBUTE } from './seriesActionsTrigger'
 import { SNOOZE_REQUIRES_PENDING_SERIES_REASON } from './snoozeAvailability'
 
+type MenuIcon = ComponentType<SVGProps<SVGSVGElement>>
+
 interface PositionMenuProps {
   thread: ThreadListItem
   onMoveToFront: (threadId: number) => void
@@ -267,8 +269,6 @@ export default function PositionMenu({
     // setTimeout(0) works in both browser and jsdom test environment.
     window.setTimeout(focusFirstMenuItem, 0)
   }, [isOpen, focusFirstMenuItem])
-
-  type MenuIcon = ComponentType<SVGProps<SVGSVGElement>>
 
   const menuItems: Array<{
     label: string
