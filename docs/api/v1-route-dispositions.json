@@ -667,7 +667,7 @@
     },
     "GET /api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates": {
       "owner_issue": 5713,
-      "replacement": "GET /api/v2/readingLists/{list_id}/cblCandidates",
+      "replacement": "GET /api/v2/reading-lists/{list_id}/cblCandidates",
       "rollout_status": "slice-open",
       "notes": "AIP-132 bounded owned collection is owned by #5713, not the #4844 adoption-commit/overlap-decision family; do not fold candidate discovery into the export route."
     },
