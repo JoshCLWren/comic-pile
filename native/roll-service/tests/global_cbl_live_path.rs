@@ -378,3 +378,93 @@ async fn concurrent_authority_puts_with_one_token_have_exactly_one_winner() {
     };
     assert_eq!(final_list["name"], winner_name);
 }
+
+#[tokio::test]
+async fn cycle_forming_shared_edit_fails_before_commit_for_every_adopter() {
+    let (state, _guard) = setup().await;
+    let authority = register(&state, "live-cycle-authority").await;
+    let reader_b = register(&state, "live-cycle-b").await;
+    let reader_c = register(&state, "live-cycle-c").await;
+    seed_world(&state, authority.id, reader_b.id, reader_c.id).await;
+
+    // A strict list in series order is cycle-safe for every adopter.
+    let (status, created) = authed(
+        &state,
+        "POST",
+        "/api/v2/reading-lists",
+        &authority,
+        Some(json!({
+            "name": "Strict Live",
+            "description": null,
+            "mode": "strict",
+            "issue_ids": [7101, 7102]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let list_id = created["id"].as_i64().unwrap() as i32;
+    let token = created["updated_at"].as_str().unwrap().to_owned();
+
+    let conn = state.pool.get().await.unwrap();
+    let definition_id: i32 = conn
+        .query_one(
+            "SELECT definition_id FROM global_cbl_definition_adoptions WHERE custom_cbl_list_id = $1",
+            &[&list_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    drop(conn);
+    let (status, adopted) = authed(
+        &state,
+        "POST",
+        &format!("/api/v2/globalCblDefinitions/{definition_id}/adoptions"),
+        &reader_b,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{adopted}");
+    let b_list_id = adopted["custom_cbl_list_id"].as_i64().unwrap() as i32;
+
+    // Reversing a strict list fights each adopter's own series order:
+    // the shared edit must fail before commit and change nothing.
+    let (status, body) = authed(
+        &state,
+        "PUT",
+        &format!("/api/v2/reading-lists/{list_id}"),
+        &authority,
+        Some(json!({
+            "name": "Strict Live Reversed",
+            "description": null,
+            "mode": "strict",
+            "issue_ids": [7102, 7101],
+            "expected_updated_at": token
+        })),
+    )
+    .await;
+    assert!(
+        status == StatusCode::CONFLICT || status == StatusCode::UNPROCESSABLE_ENTITY,
+        "{status} {body}"
+    );
+    assert!(
+        body.to_string().to_lowercase().contains("cycle"),
+        "cycle-forming edit must be rejected as a cycle: {body}"
+    );
+
+    for (reader, id, expected) in [
+        (&authority, list_id, vec![7101, 7102]),
+        (&reader_b, b_list_id, vec![7201, 7202]),
+    ] {
+        let (status, list) = authed(
+            &state,
+            "GET",
+            &format!("/api/v2/reading-lists/{id}"),
+            reader,
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{list}");
+        assert_eq!(list["name"], "Strict Live", "nothing committed: {list}");
+        assert_eq!(entry_issue_ids(&list), expected, "{list}");
+    }
+}
