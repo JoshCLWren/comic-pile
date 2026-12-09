@@ -24,6 +24,13 @@ const MIN_SCALE = 0.25
 const MAX_SCALE = 3
 const ZOOM_STEP = 1.2
 
+/**
+ * Shared treatment for the zoom and pagination icon controls. Both groups sit
+ * on the same overlay chrome, so they share size, radius, surface and focus
+ * behavior; `disabled:opacity-40` is added only by the pagination buttons.
+ */
+const CONTROL_BUTTON_CLASS = 'w-8 h-8 flex items-center justify-center rounded-lg bg-[var(--theme-bg-page)] border border-[var(--theme-border)] text-[var(--theme-text-primary)] text-sm font-bold cursor-pointer transition-all duration-150 hover:bg-[var(--theme-bg-panel)] hover:border-[color-mix(in_srgb,white_25%,transparent)]'
+
 interface DependencyFlowchartProps {
   threads: Pick<ThreadListItem, 'id' | 'title'>[]
   dependencies: FlowchartDependency[]
@@ -472,56 +479,35 @@ export default function DependencyFlowchart({
 
       {/* Zoom controls */}
       <div className="absolute bottom-3 right-3 flex gap-1" data-testid="flowchart-controls">
-        <button 
-          type="button" 
-          onClick={handleZoomIn} 
-          aria-label="Zoom in"
-          className="w-8 h-8 flex items-center justify-center rounded-lg bg-[var(--theme-bg-page)] border border-[var(--theme-border)] text-[var(--theme-text-primary)] text-sm font-bold cursor-pointer transition-all duration-150 hover:bg-[var(--theme-bg-panel)] hover:border-[color-mix(in_srgb,white_25%,transparent)]"
-        >
+        <button type="button" onClick={handleZoomIn} aria-label="Zoom in" className={CONTROL_BUTTON_CLASS}>
           <PlusIcon className="h-4 w-4" aria-hidden="true" />
         </button>
-        <button 
-          type="button" 
-          onClick={handleZoomOut} 
-          aria-label="Zoom out"
-          className="w-8 h-8 flex items-center justify-center rounded-lg bg-[var(--theme-bg-page)] border border-[var(--theme-border)] text-[var(--theme-text-primary)] text-sm font-bold cursor-pointer transition-all duration-150 hover:bg-[var(--theme-bg-panel)] hover:border-[color-mix(in_srgb,white_25%,transparent)]"
-        >
+        <button type="button" onClick={handleZoomOut} aria-label="Zoom out" className={CONTROL_BUTTON_CLASS}>
           <MinusIcon className="h-4 w-4" aria-hidden="true" />
         </button>
-        <button 
-          type="button" 
-          onClick={handleReset} 
-          aria-label="Reset view"
-          className="w-8 h-8 flex items-center justify-center rounded-lg bg-[var(--theme-bg-page)] border border-[var(--theme-border)] text-[var(--theme-text-primary)] text-sm font-bold cursor-pointer transition-all duration-150 hover:bg-[var(--theme-bg-panel)] hover:border-[color-mix(in_srgb,white_25%,transparent)]"
-        >
+        <button type="button" onClick={handleReset} aria-label="Reset view" className={CONTROL_BUTTON_CLASS}>
           <ArrowPathIcon className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
 
       {/* Pagination */}
       {totalPages > 1 && (
-        <div
-          className="absolute bottom-3 left-3 flex items-center gap-1"
-        >
+        <div className="absolute bottom-3 left-3 flex items-center gap-1">
           <button
             type="button"
             onClick={() => setPage((p) => Math.max(0, p - 1))}
             disabled={page === 0}
-            className="w-8 h-8 flex items-center justify-center rounded-lg bg-[var(--theme-bg-page)] border border-[var(--theme-border)] text-[var(--theme-text-primary)] text-sm font-bold cursor-pointer transition-all duration-150 disabled:opacity-40"
+            className={`${CONTROL_BUTTON_CLASS} disabled:opacity-40`}
             aria-label="Previous page"
           >
             <ArrowLeftIcon className="h-4 w-4" aria-hidden="true" />
           </button>
-          <span
-            className="text-[var(--theme-text-muted)] text-xs font-bold"
-          >
-            {page + 1}/{totalPages}
-          </span>
+          <span className="text-[var(--theme-text-muted)] text-xs font-bold">{page + 1}/{totalPages}</span>
           <button
             type="button"
             onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
             disabled={page === totalPages - 1}
-            className="w-8 h-8 flex items-center justify-center rounded-lg bg-[var(--theme-bg-page)] border border-[var(--theme-border)] text-[var(--theme-text-primary)] text-sm font-bold cursor-pointer transition-all duration-150 disabled:opacity-40"
+            className={`${CONTROL_BUTTON_CLASS} disabled:opacity-40`}
             aria-label="Next page"
           >
             <ArrowRightIcon className="h-4 w-4" aria-hidden="true" />
