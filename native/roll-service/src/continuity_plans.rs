@@ -3791,14 +3791,14 @@ mod tests {
             .expect("membership count")
             .get(0);
         assert_eq!(membership, 2);
-        let edge_snapshot = |conn: &deadpool_postgres::Object| async {
+        async fn edge_snapshot(conn: &deadpool_postgres::Object) -> Vec<tokio_postgres::Row> {
             conn.query(
                 "SELECT source_issue_id, target_issue_id, note FROM dependencies ORDER BY 1,2",
                 &[],
             )
             .await
             .expect("dependency snapshot")
-        };
+        }
         let after_create = edge_snapshot(&conn).await;
         assert_eq!(
             after_create.len(),
