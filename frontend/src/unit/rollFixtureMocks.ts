@@ -80,9 +80,11 @@ const LADDER = [2, 4, 6, 8, 10, 12, 20]
 export function applyRollFixtureToMocks(fixture: RollFixture, mocks: RollScopedMocks): void {
   const die = fixture.current_die ?? 6
   const pool = fixture.roll_pool ?? []
+  // SAFETY: the mocked scoped hooks return these domain fixtures instead of real query results.
   mocks.dieState.mockReturnValue({
     data: { die, ladder: LADDER, default_die: 6, last_roll: null },
   } as never)
+  // SAFETY: the mocked scoped hooks return these domain fixtures instead of real query results.
   mocks.eligible.mockReturnValue({
     data: {
       die,
@@ -91,6 +93,7 @@ export function applyRollFixtureToMocks(fixture: RollFixture, mocks: RollScopedM
       pool_reason: fixture.pool_reason ?? 'ready',
     },
   } as never)
+  // SAFETY: the mocked scoped hooks return these domain fixtures instead of real query results.
   mocks.cards.mockReturnValue({
     data: {
       items: pool.map((thread) => ({

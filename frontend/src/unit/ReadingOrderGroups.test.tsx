@@ -60,6 +60,7 @@ function mockBlockedDependencies(): void {
     }],
     outgoing: [],
   })
+  // SAFETY: only the batch-blocking fields the recovery card reads are exercised here.
   mockedGetBatchBlockingInfo.mockResolvedValue({
     threads: {
       9: { is_blocked: false, blocking_reasons: [], blocking_dependencies: [] },
@@ -82,8 +83,8 @@ describe('ReadingOrderGroups', () => {
     mockedUseDependencyGroups.mockReturnValue({ groups: [], isLoading: false, error: null })
     mockedGetIssueDependencies.mockResolvedValue({ issue_id: 55, incoming: [], outgoing: [] })
     mockedGetBatchBlockingInfo.mockResolvedValue({ threads: {} } as never)
+    // SAFETY: only the fields the recovery proof/card trigger read are exercised.
     fetchCardsSpy.mockResolvedValue([
-      // SAFETY: only the fields the recovery proof/card trigger read are exercised.
       {
         issue_id: 90,
         thread_id: 9,

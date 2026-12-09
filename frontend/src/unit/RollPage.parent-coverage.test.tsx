@@ -312,6 +312,7 @@ describe('RollPage parent handlers', () => {
       { id: 99, title: 'Snoozed Saga' },
     ]
     bootstrapData.snoozed_count = 1
+    // SAFETY: only the list fields the manual picker reads are exercised here.
     vi.mocked(threadsApi.list)
       .mockRejectedValueOnce(new Error('series list offline'))
       .mockResolvedValue({

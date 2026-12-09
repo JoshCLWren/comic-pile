@@ -74,7 +74,9 @@ vi.mock('../hooks', async (importOriginal) => {
 const mockedUseStaleThreads = vi.mocked(useStaleThreads) as any
 // SAFETY: the mocked scoped hooks are only driven through mockReturnValue in applyRollFixture.
 const mockedUseRollDieState = vi.mocked(useRollDieState) as any
+// SAFETY: the mocked scoped hooks are only driven through mockReturnValue in applyRollFixture.
 const mockedUseRollEligibleIssueIds = vi.mocked(useRollEligibleIssueIds) as any
+// SAFETY: the mocked scoped hooks are only driven through mockReturnValue in applyRollFixture.
 const mockedUseRollIssueCards = vi.mocked(useRollIssueCards) as any
 /**
  * Drive the scoped Roll resource mocks (die-state, eligible ids, cards) and
