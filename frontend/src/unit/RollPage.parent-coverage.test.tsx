@@ -10,6 +10,7 @@ import {
   readRollPendingSelection,
   writeRollPendingSelection,
 } from '../state/rollPendingSelection'
+import { writeRollSnoozes } from '../services/api-roll'
 vi.mock('../contexts/useToast', () => ({ useToast: () => ({ toasts: [], showToast: vi.fn(), removeToast: vi.fn() }) }))
 
 const spies = vi.hoisted(() => ({
@@ -202,11 +203,19 @@ vi.mock('../components/DirectReadIssuePanel', () => ({
 }))
 
 describe('RollPage parent handlers', () => {
-  afterEach(() => vi.useRealTimers())
+  afterEach(() => {
+    vi.useRealTimers()
+    // Scoped snooze state lives in the browser cookie and the shared cache;
+    // keep each test ordered so no resolved snoozed projection leaks forward.
+    writeRollSnoozes([])
+    queryClient.removeQueries({ queryKey: queryKeys.thread.list() })
+    queryClient.removeQueries({ queryKey: ['roll', 'snoozed-series-covers'] })
+  })
 
   beforeEach(() => {
     vi.clearAllMocks()
     localStorage.clear()
+    writeRollSnoozes([])
     sessionHook.value = null
     bootstrapHook.value = null
     dieStateHook.value = null
