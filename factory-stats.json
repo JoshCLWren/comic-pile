@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-09T05:50:38+00:00",
+  "generated_at": "2026-12-09T06:07:09+00:00",
   "models": [
     {
       "health": {
@@ -12094,7 +12094,7 @@
   },
   "counts_generated_at": "2026-12-09T05:16:20.532898+00:00",
   "model_exclusions": {
-    "generated_at": "2026-12-09T05:50:39Z",
+    "generated_at": "2026-12-09T06:07:10Z",
     "sources": {
       "@credit_pool": [
         "z-ai"
@@ -12123,22 +12123,14 @@
         "liquid/lfm-3-1.7b:free",
         "nvidia/nemotron-3.5-lightning:free"
       ],
-      "requesty-free": [
-        "nvidia/nemotron-3.5-lightning-30b-a3b"
-      ],
       "routeway-free": [
-        "gemma-4-26b-a4b-it-chimerax:free",
-        "gemma-4-26b-a4b-it-darksoul:free",
-        "gemma-4-26b-a4b-it-luminous:free"
+        "gemma-4-26b-a4b-it-chimerax:free"
       ],
       "tokenharbor-free": [
         "deepseek-v4.1-flash:free",
         "deepseek-v4-flash:free",
         "mimo-v2.5:free",
         "mimo-v2.6-flash:free"
-      ],
-      "vercel-ai-gateway": [
-        "sakana/fugu-ultra-v2"
       ],
       "z-ai": [
         "glm-4.5",
@@ -12163,10 +12155,10 @@
       "reads": false,
       "writes": false
     },
-    "checked_at": "2026-12-09T05:50:39.354310+00:00",
-    "days_elapsed": 8.244,
+    "checked_at": "2026-12-09T06:07:10.967246+00:00",
+    "days_elapsed": 8.255,
     "days_in_month": 31.0,
-    "days_left": 22.76,
+    "days_left": 22.75,
     "in_use": true,
     "label": "",
     "metrics": {
@@ -12182,31 +12174,31 @@
       },
       "rows_read": {
         "allowance": 500000000,
-        "database": 104580345,
-        "organization": 104580345,
+        "database": 104587798,
+        "organization": 104587798,
         "owner_target": 50000000,
-        "projected_database": 393254572,
-        "projected_organization": 393254572,
-        "projected_share": 0.7865,
+        "projected_database": 392758539,
+        "projected_organization": 392758539,
+        "projected_share": 0.7855,
         "share_used": 0.2092
       },
       "rows_written": {
         "allowance": 10000000,
-        "database": 398796,
-        "organization": 398796,
+        "database": 399042,
+        "organization": 399042,
         "owner_target": 1000000,
-        "projected_database": 1499597,
-        "projected_organization": 1499597,
-        "projected_share": 0.15,
+        "projected_database": 1498522,
+        "projected_organization": 1498522,
+        "projected_share": 0.1499,
         "share_used": 0.0399
       },
       "storage_bytes": {
         "allowance": 5000000000,
-        "database": 68775936,
-        "organization": 68775936,
+        "database": 68808704,
+        "organization": 68808704,
         "owner_target": 250000000,
-        "projected_database": 68775936,
-        "projected_organization": 68775936,
+        "projected_database": 68808704,
+        "projected_organization": 68808704,
         "projected_share": 0.0138,
         "share_used": 0.0138
       }
@@ -12250,7 +12242,7 @@
       },
       {
         "query": "SELECT max(version) AS v FROM _schema_version",
-        "rows_read": 15647,
+        "rows_read": 15670,
         "rows_written": 0
       },
       {
@@ -12276,7 +12268,7 @@
     ]
   },
   "schema": {
-    "checked_at": "2026-12-09T05:50:42+00:00",
+    "checked_at": "2026-12-09T06:07:14+00:00",
     "code_version": 9,
     "last_upgrade": {
       "at": "2026-12-09T03:59:43+00:00",
@@ -12481,7 +12473,7 @@
     "stored_version": 9
   },
   "crashes": {
-    "generated_at": "2026-12-09T05:50:42Z",
+    "generated_at": "2026-12-09T06:07:14Z",
     "groups": [
       {
         "count": 1,
@@ -12662,7 +12654,7 @@
     ]
   },
   "gh_usage": {
-    "generated_at": "2026-12-09T05:50:44Z",
+    "generated_at": "2026-12-09T06:07:15Z",
     "jobs": {
       "dispatch": [
         {
