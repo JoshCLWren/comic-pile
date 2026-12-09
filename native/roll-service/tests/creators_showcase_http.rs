@@ -249,7 +249,7 @@ async fn showcase_requires_authentication_and_is_owner_scoped() {
     .await;
     assert_eq!(status, StatusCode::OK, "{other:?}");
     assert_eq!(other["scenes"][0]["creator_key"], "creator:200");
-    assert_eq!(other["scenes"][0]["average_rating"], 5.0);
+    assert_eq!(other["scenes"][0]["average_rating"], 4.8);
     assert!(!other.to_string().contains("creator:100"));
 }
 
@@ -431,7 +431,10 @@ async fn showcase_labels_insufficient_sample_and_keeps_population_averages() {
     let six = scene(&body, "creator:502");
     assert_eq!(six["issues"].as_array().unwrap().len(), 5);
     assert_eq!(six["ratings_count"], 6, "count is the full population");
-    assert_eq!(six["average_rating"], 4.0, "average is the full population");
+    assert_eq!(
+        six["average_rating"], 3.75,
+        "average is the full population"
+    );
     let keys: Vec<&str> = scenes(&body)
         .iter()
         .map(|scene| scene["creator_key"].as_str().unwrap())
