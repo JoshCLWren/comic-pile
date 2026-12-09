@@ -315,12 +315,15 @@ describe('RollPage parent handlers', () => {
       { id: 99, title: 'Snoozed Saga' },
     ]
     bootstrapData.snoozed_count = 1
-    vi.mocked(threadsApi.list)
-      .mockRejectedValueOnce(new Error('series list offline'))
-      .mockResolvedValue({
-        threads: [{ id: 1, title: 'Saga', status: 'active' }, { id: 99, title: 'Snoozed Saga', status: 'active' }],
-        next_page_token: null,
-      } as never)
+    // SAFETY: the literal is a complete ThreadListResponse; the `as never` only
+// satisfies the mock chain's mockResolvedValue narrowing after the rejection.
+const seriesListFailureResponse = {
+  threads: [{ id: 1, title: 'Saga', status: 'active' }, { id: 99, title: 'Snoozed Saga', status: 'active' }],
+  next_page_token: null,
+} as never
+vi.mocked(threadsApi.list)
+  .mockRejectedValueOnce(new Error('series list offline'))
+  .mockResolvedValue(seriesListFailureResponse)
     render(<RollPage />)
     await user.click(screen.getByRole('button', { name: /^Pick manually$/ }))
     const picker = screen.getAllByRole('combobox').at(-1)!
