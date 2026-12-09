@@ -627,7 +627,7 @@ pub(crate) async fn compare_cbl_sources_shared(
     }
 
     let pool = checkout(&state).await?;
-    compute_source_comparison(&pool, &input_ids, 0, limit).await
+    compute_source_comparison(&pool, &input_ids, limit).await
 }
 
 #[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
@@ -808,7 +808,7 @@ pub async fn find_cbl_candidates_for_reading_list(
     }
 
     // Reuse compare logic over distinct confirmed input_ids.
-    let comparison = compute_source_comparison(&pool, &input_ids, 0, limit).await?;
+    let comparison = compute_source_comparison(&pool, &input_ids, limit).await?;
 
     Ok(Json(CblReadingListCandidatesResponse {
         list_id,
@@ -821,10 +821,609 @@ pub async fn find_cbl_candidates_for_reading_list(
         entries,
         candidates_total: comparison.candidates_total,
         candidates: comparison.candidates,
-        page_size: limit as i32,
-        next_page_token: None,
     }))
 }
+
+/// `GET /api/v2/reading-lists/{list_id}/cblCandidates` — V2 API 12: CBL source
+/// catalog list candidates per reading list. Owned-list lookup; returns 404 if
+/// missing or not owned, 401 if unauthenticated. Shapesidentical to the v1
+/// `find_cbl_candidates_for_reading_list` handler so parity tests can compare.
+#[instrument(skip(state, auth))]
+pub async fn find_v2_cbl_candidates_for_reading_list(
+    State(state): State<Arc<AppState>>,
+    auth: AuthenticatedUser,
+    Path(list_id): Path<i32>,
+    Query(params): Query<CandidatesQueryParams>,
+) -> Result<Json<CblReadingListCandidatesResponse>, IdentityError> {
+    let limit = match parse_int("limit", params.limit.as_deref(), 50, 1, 100) {
+        Ok(limit) => limit,
+        Err(errors) => return Err(IdentityError::Validation(errors)),
+    };
+
+    let pool = checkout(&state).await?;
+    // Owned reading list lookup: must be 404 if missing or not owned.
+    let list_row = pool
+        .run_query_opt(
+            "SELECT id, name FROM custom_cbl_lists WHERE id = $1 AND user_id = $2",
+            &[&list_id, &auth.id()],
+        )
+        .await
+        .map_err(|error| {
+            tracing::error!(
+                error_kind = crate::error_kind(&error),
+                "reading list load failed"
+            );
+            ApiError::Internal("Internal Server Error".to_string())
+        })?
+        .ok_or_else(|| ApiError::NotFound(format!("Custom CBL {list_id} not found")))?;
+    let list_name: String = list_row.get(1);
+
+    let entry_rows = pool
+        .run_query(
+            r#"
+        SELECT e.position, e.issue_id, t.title, i.issue_number
+        FROM custom_cbl_entries e
+        JOIN issues i ON i.id = e.issue_id
+        JOIN threads t ON t.id = i.thread_id
+        WHERE e.list_id = $1
+        ORDER BY e.position ASC, e.id ASC
+        "#,
+            &[&list_id],
+        )
+        .await
+        .map_err(|error| {
+            tracing::error!(
+                error_kind = crate::error_kind(&error),
+                "reading list entries load failed"
+            );
+            ApiError::Internal("Internal Server Error".to_string())
+        })?;
+
+    let mut issue_ids: Vec<i32> = Vec::new();
+    for row in &entry_rows {
+        issue_ids.push(row.get(1));
+    }
+
+    let mut identities_by_issue: HashMap<i32, Vec<String>> = HashMap::new();
+    if !issue_ids.is_empty() {
+        let id_rows = pool
+            .run_query(
+                r#"
+            SELECT m.issue_id, ei.external_id
+            FROM issue_external_identity_mappings m
+            JOIN external_identities ei ON ei.id = m.external_identity_id
+            JOIN issues i ON i.id = m.issue_id
+            JOIN threads t ON t.id = i.thread_id
+            WHERE t.user_id = $1
+              AND m.issue_id = ANY($2::int[])
+              AND m.status = 'confirmed'
+              AND ei.provider = 'comicvine'
+              AND ei.entity_type = 'issue'
+            ORDER BY i.position ASC, i.id ASC, ei.id ASC
+            "#,
+                &[&auth.id(), &issue_ids],
+            )
+            .await
+            .map_err(|error| {
+                tracing::error!(
+                    error_kind = crate::error_kind(&error),
+                    "confirmed identities load failed"
+                );
+                ApiError::Internal("Internal Server Error".to_string())
+            })?;
+        for row in id_rows {
+            identities_by_issue
+                .entry(row.get(0))
+                .or_default()
+                .push(row.get(1));
+        }
+    }
+
+    let mut entries: Vec<CblReadingListInputEntry> = Vec::new();
+    let mut input_ids: Vec<String> = Vec::new();
+    let mut seen_input_ids: HashSet<String> = HashSet::new();
+    let mut missing_count = 0i32;
+    let mut conflict_count = 0i32;
+
+    for row in &entry_rows {
+        let position: i32 = row.get(0);
+        let issue_id: i32 = row.get(1);
+        let series_name: String = row.get(2);
+        let issue_number: String = row.get(3);
+        let confirmed_ids = identities_by_issue.get(&issue_id).cloned().unwrap_or_default();
+        let (identity_status, comicvine_issue_id) = if confirmed_ids.is_empty() {
+            missing_count += 1;
+            ("missing".to_string(), None)
+        } else if confirmed_ids.len() == 1 {
+            let id = confirmed_ids[0].clone();
+            if seen_input_ids.insert(id.clone()) {
+                input_ids.push(id.clone());
+            }
+            ("confirmed".to_string(), Some(id))
+        } else {
+            conflict_count += 1;
+            ("conflict".to_string(), None)
+        };
+        entries.push(CblReadingListInputEntry {
+            position,
+            issue_id,
+            series_name,
+            issue_number,
+            comicvine_issue_id,
+            comicvine_issue_ids: confirmed_ids,
+            identity_status,
+        });
+    }
+
+    // Reuse compare logic over distinct confirmed input_ids.
+    let comparison = compute_source_comparison(&pool, &input_ids, limit as i64).await?;
+
+    Ok(Json(CblReadingListCandidatesResponse {
+        list_id,
+        list_name,
+        input_entry_count: entries.len() as i32,
+        input_confirmed_total: input_ids.len() as i32,
+        input_missing_count: missing_count,
+        input_conflict_count: conflict_count,
+        input_ids,
+        entries,
+        candidates_total: comparison.candidates_total,
+        candidates: comparison.candidates,
+    }))
+}
+
+async fn compute_source_comparison(
+    pool: &deadpool_postgres::Object,
+    input_ids: &[String],
+    limit: i64,
+) -> Result<CblSourceComparisonResponse, IdentityError> {
+    // Same algorithm as compare_cbl_sources but operates on provided pool/ids.
+    if input_ids.is_empty() {
+        return Ok(CblSourceComparisonResponse {
+            comicvine_issue_ids: vec![],
+            input_total: 0,
+            candidates_total: 0,
+            candidates: vec![],
+        });
+    }
+    let input_ids_vec = input_ids.to_vec();
+    let coverage_rows = pool
+        .run_query(
+            r#"
+        WITH matched AS (
+            SELECT DISTINCT cse.list_id
+            FROM cbl_source_entries cse
+            JOIN external_identities ei ON ei.id = cse.external_issue_identity_id
+            WHERE ei.provider = 'comicvine'
+              AND ei.entity_type = 'issue'
+              AND ei.external_id = ANY($1::text[])
+        )
+        SELECT csl.id, csl.name, csl.source_path, cs.repository, csl.revision_sha,
+               csl.declared_issue_count,
+               COUNT(cse.id)::int AS entries_total,
+               COUNT(DISTINCT iei.id)::int AS distinct_source_issues
+        FROM cbl_source_lists csl
+        JOIN cbl_sources cs ON cs.id = csl.source_id
+        JOIN cbl_source_entries cse ON cse.list_id = csl.id
+        LEFT JOIN external_identities iei
+               ON iei.id = cse.external_issue_identity_id
+              AND iei.provider = 'comicvine' AND iei.entity_type = 'issue'
+        WHERE csl.active = true
+          AND csl.id IN (SELECT list_id FROM matched)
+        GROUP BY csl.id, cs.id
+        ORDER BY csl.name ASC, csl.id ASC
+        "#,
+            &[&input_ids_vec],
+        )
+        .await
+        .map_err(|error| {
+            tracing::error!(
+                error_kind = crate::error_kind(&error),
+                "CBL compare coverage failed"
+            );
+            ApiError::Internal("CBL compare failed".to_string())
+        })?;
+
+    let list_ids: Vec<i32> = coverage_rows.iter().map(|r| r.get(0)).collect();
+    let mut rows_by_list: HashMap<i32, Vec<(i32, String)>> = HashMap::new();
+    if !list_ids.is_empty() {
+        let matched_rows = pool
+            .run_query(
+                r#"
+            SELECT cse.list_id, cse.position, ei.external_id
+            FROM cbl_source_entries cse
+            JOIN external_identities ei ON ei.id = cse.external_issue_identity_id
+            WHERE ei.provider = 'comicvine'
+              AND ei.entity_type = 'issue'
+              AND cse.list_id = ANY($1::int[])
+              AND ei.external_id = ANY($2::text[])
+            ORDER BY cse.list_id ASC, cse.position ASC, cse.id ASC
+            "#,
+                &[&list_ids, &input_ids_vec],
+            )
+            .await
+            .map_err(|error| {
+                tracing::error!(
+                    error_kind = crate::error_kind(&error),
+                    "CBL compare matches failed"
+                );
+                ApiError::Internal("CBL compare failed".to_string())
+            })?;
+        for row in matched_rows {
+            rows_by_list
+                .entry(row.get(0))
+                .or_default()
+                .push((row.get(1), row.get(2)));
+        }
+    }
+
+    let input_total = input_ids_vec.len() as i32;
+    let input_position: HashMap<&str, usize> = input_ids_vec
+        .iter()
+        .enumerate()
+        .map(|(i, id)| (id.as_str(), i))
+        .collect();
+
+    let mut comparisons: Vec<CblSourceComparisonMatch> = Vec::new();
+    for row in &coverage_rows {
+        let list_id: i32 = row.get(0);
+        let list_name: String = row.get(1);
+        let raw_source_path: String = row.get(2);
+        let repository: String = row.get(3);
+        let revision_sha: String = row.get(4);
+        let declared_issue_count: Option<i32> = row.get(5);
+        let entries_total: i32 = row.get(6);
+        let distinct_source_issues: i32 = row.get(7);
+
+        let matched = rows_by_list.get(&list_id).cloned().unwrap_or_default();
+        let mut matched_seen: HashSet<String> = HashSet::new();
+        let mut matched_distinct: Vec<String> = Vec::new();
+        for (_, id) in &matched {
+            if matched_seen.insert(id.clone()) {
+                matched_distinct.push(id.clone());
+            }
+        }
+        let matched_input_ids: Vec<String> = input_ids_vec
+            .iter()
+            .filter(|id| matched_seen.contains(*id))
+            .cloned()
+            .collect();
+        let missing_input_ids: Vec<String> = input_ids_vec
+            .iter()
+            .filter(|id| !matched_seen.contains(*id))
+            .cloned()
+            .collect();
+        let matched_count = matched_input_ids.len() as i32;
+        let input_coverage = if input_total > 0 {
+            matched_count as f64 / input_total as f64
+        } else {
+            0.0
+        };
+        let source_coverage = if distinct_source_issues > 0 {
+            matched_count as f64 / distinct_source_issues as f64
+        } else {
+            0.0
+        };
+        let mut positions: Vec<usize> = Vec::new();
+        for id in &matched_distinct {
+            if let Some(p) = input_position.get(id.as_str()) {
+                positions.push(*p);
+            }
+        }
+        let mut pair_count = 0i32;
+        let mut disagreement_count = 0i32;
+        for i in 0..positions.len() {
+            for j in (i + 1)..positions.len() {
+                pair_count += 1;
+                if positions[i] > positions[j] {
+                    disagreement_count += 1;
+                }
+            }
+        }
+        let order_agreement = if pair_count == 0 {
+            1.0
+        } else {
+            1.0 - (disagreement_count as f64 / pair_count as f64)
+        };
+        let score = ((55.0 * input_coverage) + (25.0 * source_coverage) + (20.0 * order_agreement))
+            .round() as i32;
+        let order_status = if matched_count < 2 {
+            "not_comparable"
+        } else if disagreement_count > 0 {
+            "reordered"
+        } else {
+            "same_order"
+        };
+
+        comparisons.push(CblSourceComparisonMatch {
+            list_id,
+            list_name,
+            source_path: public_cbl_source_path(&raw_source_path),
+            source_repository: public_cbl_repository(&repository),
+            source_ref: public_cbl_source_ref(&repository, &raw_source_path),
+            revision_sha,
+            declared_issue_count,
+            entries_total,
+            distinct_source_issues,
+            matched_input_count: matched_count,
+            input_total,
+            matched_occurrence_count: matched.len() as i32,
+            duplicate_match_count: std::cmp::max(0, matched.len() as i32 - matched_count),
+            source_only_issue_count: std::cmp::max(0, distinct_source_issues - matched_count),
+            input_coverage_percentage: (100.0 * input_coverage).round() as i32,
+            source_coverage_percentage: (100.0 * source_coverage).round() as i32,
+            order_status: order_status.to_string(),
+            order_pair_count: pair_count,
+            order_disagreement_count: disagreement_count,
+            matched_input_ids,
+            missing_input_ids,
+            score,
+        });
+    }
+    comparisons.sort_by(|a, b| {
+        b.score
+            .cmp(&a.score)
+            .then(b.matched_input_count.cmp(&a.matched_input_count))
+            .then(
+                b.source_coverage_percentage
+                    .cmp(&a.source_coverage_percentage),
+            )
+            .then(a.list_name.cmp(&b.list_name))
+            .then(a.list_id.cmp(&b.list_id))
+    });
+    let candidates_total = comparisons.len() as i32;
+    comparisons.truncate(limit as usize);
+    Ok(CblSourceComparisonResponse {
+        comicvine_issue_ids: input_ids_vec,
+        input_total,
+        candidates_total,
+        candidates: comparisons,
+    })
+}
+
+// Adoption plan (read-only) - mirrors app/api/issue_identity.py
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+pub struct CblAdoptionPlanRequest {
+    #[serde(default)]
+    pub series_decisions: std::collections::HashMap<String, bool>,
+    #[serde(default)]
+    pub entry_decisions: std::collections::HashMap<String, bool>,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct CblSourceFingerprintResponse {
+    pub source_list_id: i32,
+    pub source_repository: String,
+    pub source_path: String,
+    pub content_hash: String,
+    pub revision_sha: String,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct CblAdoptionEntryResponse {
+    pub collection_excluded: bool,
+    pub collection_exclusion_reason: Option<String>,
+    pub collection_exclusion_ids: Vec<i32>,
+    pub cbl_position: i32,
+    pub cbl_entry_id: i32,
+    pub series_name: String,
+    pub issue_number: String,
+    pub series_group_id: String,
+    pub volume_year: Option<i32>,
+    pub publication_year: Option<i32>,
+    pub adoption_class: String,
+    pub adoption_decision: String,
+    pub adopted: bool,
+    pub comicvine_issue_id: Option<String>,
+    pub comicvine_series_id: Option<String>,
+    pub series_provider: Option<String>,
+    pub series_external_id: Option<String>,
+    pub resolved_issue_id: Option<i32>,
+    pub canonical_issue_id: Option<i32>,
+    pub read_status: Option<String>,
+    pub read_at: Option<String>,
+    pub resolution_status: String,
+    pub is_duplicate_identity: bool,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct CblAdoptionSummaryResponse {
+    pub reused_existing_count: i32,
+    pub missing_would_create_count: i32,
+    pub excluded_count: i32,
+    pub unresolved_count: i32,
+    pub awaiting_opt_in_count: i32,
+    pub final_adopted_count: i32,
+    pub final_adopted_order: Vec<i32>,
+    pub reused_existing_positions: Vec<i32>,
+    pub missing_would_create_positions: Vec<i32>,
+    pub excluded_positions: Vec<i32>,
+    pub unresolved_positions: Vec<i32>,
+    pub awaiting_opt_in_positions: Vec<i32>,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct CblAdoptionPreviewResponse {
+    pub source: CblSourceFingerprintResponse,
+    pub total_positions: i32,
+    pub entries: Vec<CblAdoptionEntryResponse>,
+    pub summary: CblAdoptionSummaryResponse,
+}
+
+fn cbl_series_group_id(entry: &serde_json::Map<String, JsonValue>) -> String {
+    let external_series_id = entry
+        .get("series_external_id")
+        .or(entry.get("comicvine_series_id"));
+    if let Some(v) = external_series_id {
+        if !v.is_null() {
+            let provider = entry
+                .get("series_provider")
+                .and_then(|p| p.as_str())
+                .unwrap_or("comicvine")
+                .trim()
+                .to_lowercase();
+            let id_str = match v {
+                JsonValue::String(s) => s.clone(),
+                JsonValue::Number(n) => n.to_string(),
+                _ => v.to_string(),
+            };
+            return format!("provider-series:{}:{}", provider, id_str);
+        }
+    }
+    let name = entry
+        .get("series_name")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_lowercase();
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    let year = entry
+        .get("volume_year")
+        .and_then(|v| if v.is_null() { None } else { Some(v.clone()) })
+        .or(entry.get("publication_year").and_then(|v| {
+            if v.is_null() {
+                None
+            } else {
+                Some(v.clone())
+            }
+        }));
+    let year_str = match year {
+        Some(JsonValue::Number(n)) => n.to_string(),
+        Some(JsonValue::String(s)) => s,
+        _ => "unknown".to_string(),
+    };
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::Hash;
+    let mut hasher = DefaultHasher::new();
+    format!("{}|{}", name, year_str).hash(&mut hasher);
+    // Python uses hashlib.sha256(...).hexdigest()[:16]; for wire compatibility of grouping keys we should match.
+    // Compute sha256-like via a simple approach is hard without dep; but grouping key must match Python's cbl_series_group_id.
+    // We'll compute using sha2 via ring? not available. Instead, implement with a minimal sha256.
+    let digest = sha256_hex(format!("{}|{}", name, year_str).as_bytes());
+    format!("source-series:{}", &digest[..16])
+}
+
+// Minimal SHA-256 implementation for deterministic series_group_id parity with Python.
+pub(crate) fn sha256_hex(data: &[u8]) -> String {
+    // Use a tiny pure-rust sha256 implementation inline to avoid new deps.
+    // Constants
+    const K: [u32; 64] = [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
+        0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
+        0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
+        0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+        0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
+        0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+        0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
+        0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+        0xc67178f2,
+    ];
+    let mut h: [u32; 8] = [
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+        0x5be0cd19,
+    ];
+    let mut msg = data.to_vec();
+    let bit_len = (msg.len() as u64) * 8;
+    msg.push(0x80);
+    while msg.len() % 64 != 56 {
+        msg.push(0);
+    }
+    msg.extend_from_slice(&bit_len.to_be_bytes());
+    for chunk in msg.chunks(64) {
+        let mut w = [0u32; 64];
+        for i in 0..16 {
+            w[i] = u32::from_be_bytes([
+                chunk[i * 4],
+                chunk[i * 4 + 1],
+                chunk[i * 4 + 2],
+                chunk[i * 4 + 3],
+            ]);
+        }
+        for i in 16..64 {
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16]
+                .wrapping_add(s0)
+                .wrapping_add(w[i - 7])
+                .wrapping_add(s1);
+        }
+        let (mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh) =
+            (h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7]);
+        for i in 0..64 {
+            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+            let ch = (e & f) ^ ((!e) & g);
+            let t1 = hh
+                .wrapping_add(s1)
+                .wrapping_add(ch)
+                .wrapping_add(K[i])
+                .wrapping_add(w[i]);
+            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+            let maj = (a & b) ^ (a & c) ^ (b & c);
+            let t2 = s0.wrapping_add(maj);
+            hh = g;
+            g = f;
+            f = e;
+            e = d.wrapping_add(t1);
+            d = c;
+            c = b;
+            b = a;
+            a = t1.wrapping_add(t2);
+        }
+        h[0] = h[0].wrapping_add(a);
+        h[1] = h[1].wrapping_add(b);
+        h[2] = h[2].wrapping_add(c);
+        h[3] = h[3].wrapping_add(d);
+        h[4] = h[4].wrapping_add(e);
+        h[5] = h[5].wrapping_add(f);
+        h[6] = h[6].wrapping_add(g);
+        h[7] = h[7].wrapping_add(hh);
+    }
+    let mut out = String::with_capacity(64);
+    for v in h {
+        out.push_str(&format!("{:08x}", v));
+    }
+    out
+}
+
+#[derive(Debug, Clone)]
+#[allow(dead_code)]
+pub(crate) struct CblListMeta {
+    pub(crate) id: i32,
+    source_repository: String,
+    source_path: String,
+    pub(crate) content_hash: String,
+    pub(crate) revision_sha: String,
+    pub(crate) name: String,
+    declared_issue_count: Option<i32>,
+}
+
+pub(crate) async fn load_active_cbl_list_meta<E: DbExec>(
+    pool: &E,
+    list_id: i32,
+) -> Result<CblListMeta, ApiError> {
+    let row = pool
+        .run_query_opt(
+            r#"
+        SELECT csl.id, cs.repository, csl.source_path, csl.content_hash, csl.revision_sha, csl.name, csl.declared_issue_count
+        FROM cbl_source_lists csl
+        JOIN cbl_sources cs ON cs.id = csl.source_id
+        WHERE csl.id = $1 AND csl.active = true
+        "#,
+            &[&list_id],
+        )
+        .await
+        .map_err(|e| { tracing::error!(error_kind = crate::error_kind(&e), "load cbl list failed"); ApiError::Internal("Internal Server Error".to_string()) })?
+        .ok_or_else(|| ApiError::NotFound(format!("CBL source list {list_id} not found or not active")))?;
+    Ok(CblListMeta {
+        id: row.get(0),
+        source_repository: row.get(1),
+        source_path: row.get(2),
+        content_hash: row.get(3),
+        revision_sha: row.get(4),
+        name: row.get(5),
+        declared_issue_count: row.get(6),
+    })
 }
 
 #[instrument(skip(state, auth))]
