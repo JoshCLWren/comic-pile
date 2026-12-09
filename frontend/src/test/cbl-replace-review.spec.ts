@@ -55,6 +55,7 @@ async function createReadingPlan(page: Page, name: string): Promise<number> {
 
 async function installReplacementRoutes(page: Page, state: TestState) {
   await page.route(/\/api\/v2\/reading-lists\/\d+$/, async (route) => {
+    console.log('BASE ROUTE HIT', route.request().method(), route.request().url())
     const url = route.request().url()
     const id = Number(url.match(/\/reading-lists\/(\d+)$/)?.[1])
     const method = route.request().method()
