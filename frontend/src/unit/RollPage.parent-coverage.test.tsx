@@ -43,7 +43,7 @@ interface BootstrapData {
   manual_die?: number | null
   last_rolled_result?: number | null
   pending_thread_id?: number | null
-  active_thread?: unknown
+  active_thread?: PendingSeedThread | null
   snoozed_count: number
   pool_reason?: 'ready' | 'no_series' | 'all_blocked' | 'all_completed' | 'all_out_of_pool'
 }
@@ -175,7 +175,7 @@ function seedPendingSelection(thread: PendingSeedThread) {
 function seedPendingFromBootstrapData() {
   const pendingId = bootstrapData.pending_thread_id
   if (pendingId == null) return
-  const active = bootstrapData.active_thread as PendingSeedThread | null
+  const active = bootstrapData.active_thread
   if (active && active.id === pendingId) seedPendingSelection(active)
   else seedPendingSelection({ id: pendingId, title: bootstrapData.roll_pool.find((t) => t.id === pendingId)?.title ?? 'Saga' })
 }
@@ -189,7 +189,7 @@ function enterPendingRollRating() {
     issue_number: '2', next_issue_id: 12, next_issue_number: '3',
     result: 3,
   }
-  seedPendingSelection(bootstrapData.active_thread as PendingSeedThread)
+  seedPendingSelection(bootstrapData.active_thread)
 }
 
 vi.mock('../components/DirectReadIssuePanel', () => ({

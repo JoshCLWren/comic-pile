@@ -325,12 +325,20 @@ export function clearRollPendingSelectionForThread(userId: RollPendingUserId, th
   return true
 }
 
+/** Decode the detail of the same-tab event emitted by `notifyChange`. */
+function customEventDetail(event: Event): JsonRecord | null {
+  // SAFETY: this listener is registered only for ROLL_PENDING_SELECTION_CHANGED_EVENT,
+  // whose detail is always the { userId: string } object written by notifyChange.
+  const detail = (event as CustomEvent<unknown>).detail
+  return isObject(detail) ? detail : null
+}
+
 function subscribeToRollPendingSelection(userId: RollPendingUserId, onStoreChange: () => void): () => void {
   const userKey = normalizeUserKey(userId)
   const key = rollPendingSelectionStorageKey(userKey)
 
   const handleCustomEvent = (event: Event) => {
-    const detail = (event as CustomEvent<{ userId?: unknown }>).detail
+    const detail = customEventDetail(event)
     if (!detail || detail.userId === userKey) onStoreChange()
   }
   const handleStorage = (event: StorageEvent) => {
