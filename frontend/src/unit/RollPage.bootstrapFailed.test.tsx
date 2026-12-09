@@ -121,6 +121,10 @@ function renderWithPoolReason(poolReason: string) {
 beforeEach(() => {
   vi.clearAllMocks()
   writeRollSnoozes([])
+  vi.mocked(threadsApi.list).mockResolvedValue({
+    threads: [],
+    next_page_token: null,
+  } as unknown as Awaited<ReturnType<typeof threadsApi.list>>)
   vi.mocked(useBugReportRestore).mockReturnValue(cast<ReturnType<typeof useBugReportRestore>>({
     setRestoreAction: vi.fn(),
     clearRestoreAction: vi.fn(),
@@ -185,5 +189,59 @@ describe('Roll empty-pool reasons from scoped data with Bootstrap failed (#6495)
 
     expect(screen.getByText('Nothing to roll yet')).toBeInTheDocument()
     expect(screen.queryByText('Every series is completed')).not.toBeInTheDocument()
+  })
+})
+
+describe('Roll snooze shelf from scoped data with Bootstrap failed (#6495)', () => {
+  it('renders the snoozed count and chip from the cookie plus threads projection', async () => {
+    mockBootstrapFailed()
+    // Bootstrap reports zero snoozes: the shelf must come from the browser
+    // snooze cookie and the threads projection, never the failed snapshot.
+    vi.mocked(threadsApi.list).mockResolvedValue({
+      threads: [
+        {
+          id: 42,
+          title: 'Daredevil',
+          issues_remaining: 3,
+          total_issues: 5,
+          next_unread_issue_number: '4',
+          queue_position: 1,
+          status: 'active',
+          is_blocked: false,
+          blocking_reasons: [],
+          notes: null,
+          last_activity_at: null,
+          comicvine_mapping: null,
+          series_cover_image_url: 'https://example.test/daredevil.jpg',
+          tags: [],
+        },
+      ],
+      next_page_token: null,
+      active_count: 1,
+    } as unknown as Awaited<ReturnType<typeof threadsApi.list>>)
+    writeRollSnoozes([42])
+    mockedUseRollEligibleIssueIds.mockReturnValue({
+      data: { die: 6, issue_ids: [], thread_ids: [], pool_reason: 'no_series' },
+      isError: false,
+    })
+
+    render(
+      <ToastProvider>
+        <RollPage />
+      </ToastProvider>,
+    )
+
+    // Cookie-backed emptiness: the count is scoped even with bootstrap failed.
+    expect(screen.getByText('Every series is snoozed')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Snoozed \(1\)/ })).toBeInTheDocument()
+
+    // The chip label and cover resolve from the threads projection.
+    fireEvent.click(screen.getByRole('button', { name: /Snoozed \(1\)/ }))
+    expect(await screen.findByText('Daredevil')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: /Daredevil/i })).toHaveAttribute(
+      'src',
+      '/api/v2/images/proxy?url=https%3A%2F%2Fexample.test%2Fdaredevil.jpg',
+    )
+    expect(vi.mocked(threadsApi.list)).toHaveBeenCalledWith({ page_size: 200 }, undefined)
   })
 })
