@@ -11,8 +11,7 @@ pub async fn compare_cbl_sources(
     Query(params): Query<issue_identity::CompareQueryParams>,
     Json(payload): Json<issue_identity::CblSourceComparisonRequest>,
 ) -> Result<Json<issue_identity::CblSourceComparisonResponse>, issue_identity::IdentityError> {
-    let response =
-        issue_identity::compare_cbl_sources_shared(state, params, payload).await?;
+    let response = issue_identity::compare_cbl_sources_shared(state, params, payload).await?;
     Ok(Json(response))
 }
 

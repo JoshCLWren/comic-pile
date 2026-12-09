@@ -11,10 +11,10 @@
 //! page size and limit before it can affect an offset.
 
 use crate::{auth::AuthenticatedUser, cbl_catalog, db, issue_identity, ApiError, AppState};
+mod compare;
 mod filter;
 pub(crate) mod loaders;
 pub mod openapi;
-mod compare;
 pub use compare::*;
 #[cfg(test)]
 mod tests;
