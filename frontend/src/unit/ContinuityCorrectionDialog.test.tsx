@@ -262,7 +262,7 @@ describe('ContinuityCorrectionDialog', () => {
     renderDialog()
 
     await waitFor(() => expect(listGroups).toHaveBeenCalled())
-    await user.click(screen.getByRole('button', { name: 'Create New' }))
+    await user.click(screen.getByRole('radio', { name: 'Create New' }))
     await user.type(screen.getByPlaceholderText(/ultimate universe/i), 'Newly Made')
     await user.click(screen.getByRole('button', { name: 'Save Changes' }))
 
@@ -285,7 +285,7 @@ describe('ContinuityCorrectionDialog', () => {
   it('shows the loading state while crossover groups are still loading', async () => {
     listGroups.mockReturnValueOnce(new Promise(() => {}))
     const { user } = renderDialog({ issueId: null, connectedThreads: [] })
-    await user.click(screen.getByRole('button', { name: 'Existing' }))
+    await user.click(screen.getByRole('radio', { name: 'Existing' }))
     expect(screen.getByRole('combobox', { name: /existing crossover/i })).toBeInTheDocument()
     expect(screen.getByRole('option', { name: /loading crossovers/i })).toBeInTheDocument()
   })
