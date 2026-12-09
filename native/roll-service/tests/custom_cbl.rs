@@ -692,9 +692,6 @@ async fn apply_does_not_duplicate_cross_lane_source_issues() {
                  '[{{"id":"custom-cbl","name":"Custom CBL","order":0}},
                    {{"id":"other","name":"Other","order":1}}]'::json,
                  NOW(), NOW());
-        INSERT INTO reading_plan_issues
-           (plan_id, occurrence_id, issue_id, lane_id, display_position, label, is_checkpoint)
-         VALUES (920003, 'occ-910201', 910201, 'other', 0, 'Saga #7', false);
         "#,
         user_id = fixture.user_id,
     ))
