@@ -1,21 +1,46 @@
 import { useEffect } from 'react'
-import type { RollBootstrapResponse, RollBootstrapThread } from '../../types/rollBootstrap'
+import type { RollPendingSelection } from '../../state/rollPendingSelection'
+import type { RollBootstrapThread } from '../../types/rollBootstrap'
 import type { RollPageState, RollPageStateSetters } from './useRollPageState'
-import type { ThreadMetadata } from './types'
+import type { RatingThread } from './types'
 
 interface UseRollPendingSessionParams {
   state: RollPageState & RollPageStateSetters
-  bootstrap?: RollBootstrapResponse | null
+  /** Browser-owned pending selection (#6493); null when nothing is rolled. */
+  pendingSelection: RollPendingSelection | null
   rollPool: RollBootstrapThread[]
 }
 
+/** Map the browser-owned selection onto the rating-thread shape the page renders. */
+export function ratingThreadFromPendingSelection(selection: RollPendingSelection): RatingThread {
+  return {
+    id: selection.threadId,
+    title: selection.title,
+    issues_remaining: selection.issuesRemaining,
+    queue_position: selection.queuePosition,
+    total_issues: selection.totalIssues,
+    reading_progress: selection.readingProgress,
+    issue_id: selection.issueId,
+    issue_number: selection.issueNumber,
+    issue_number_alias: selection.issueNumberAlias,
+    provider_issue_number: selection.providerIssueNumber,
+    next_issue_id: selection.nextIssueId,
+    next_issue_number: selection.nextIssueNumber,
+    explanation: selection.explanation,
+    last_rolled_result: selection.result,
+  }
+}
+
 /**
- * Hydrates an existing pending roll into the rating view whenever the
- * bootstrap payload exposes one. This is the active-session recovery boundary:
- * it restores the full rating context without issuing any additional request,
- * so a reload or navigation never loses an in-flight read.
+ * Hydrates the browser-owned pending roll into the rating view whenever one
+ * exists (#6493). This is the active-selection recovery boundary: it
+ * restores the full rating context from the stored selection (falling back
+ * to the visible pool for identity fields the offer did not carry) without
+ * issuing any additional request, so a reload or navigation never loses an
+ * in-flight read. A cleared selection (rated, snoozed, cancelled or reset)
+ * simply leaves the page on the die.
  */
-export function useRollPendingSession({ state, bootstrap, rollPool }: UseRollPendingSessionParams): void {
+export function useRollPendingSession({ state, pendingSelection, rollPool }: UseRollPendingSessionParams): void {
   const {
     suppressPendingAutoOpenRef,
     selectedThreadId,
@@ -34,64 +59,27 @@ export function useRollPendingSession({ state, bootstrap, rollPool }: UseRollPen
 
   useEffect(() => {
     if (suppressPendingAutoOpenRef.current) return
-    const pendingThreadId = bootstrap?.pending_thread_id
-    if (!pendingThreadId) return
+    if (!pendingSelection) return
 
-    const pendingId = Number(pendingThreadId)
-
+    const pendingId = pendingSelection.threadId
     const isCurrentPendingSelection = Number(selectedThreadId) === pendingId
     const hasHydratedPendingMetadata = Boolean(activeRatingThread?.title)
 
     if (isRatingView && isCurrentPendingSelection && hasHydratedPendingMetadata) return
 
-    const pendingFromSession =
-      bootstrap?.active_thread && bootstrap.active_thread.id === pendingId
-        ? {
-            id: bootstrap.active_thread.id,
-            title: bootstrap.active_thread.title,
-            issues_remaining: bootstrap.active_thread.issues_remaining ?? 0,
-            queue_position: bootstrap.active_thread.queue_position ?? 0,
-            total_issues: bootstrap.active_thread.total_issues ?? null,
-            reading_progress: bootstrap.active_thread.reading_progress ?? null,
-            issue_id: bootstrap.active_thread.issue_id ?? null,
-            issue_number: bootstrap.active_thread.issue_number ?? null,
-            next_issue_id: bootstrap.active_thread.next_issue_id ?? null,
-            next_issue_number: bootstrap.active_thread.next_issue_number ?? null,
-            last_rolled_result:
-              bootstrap.last_rolled_result ?? bootstrap.active_thread.last_rolled_result ?? null,
-          }
-        : null
-
-    const pendingFromPool =
-      !pendingFromSession && rollPool.length > 0
-        ? rollPool.find((thread) => thread.id === pendingId)
-        : null
-
-    const pendingResult =
-      pendingFromSession?.last_rolled_result ?? bootstrap?.last_rolled_result ?? null
-    // SAFETY: both pendingFromSession and pendingFromPool carry ThreadMetadata when present; the union falls back to null.
-    const pendingMetadata = (pendingFromSession ?? pendingFromPool) as ThreadMetadata | null
+    const pooled = rollPool.find((thread) => thread.id === pendingId) ?? null
+    const pendingResult = pendingSelection.result
     const shouldInitializeRatingView = !isRatingView || !isCurrentPendingSelection
 
     setSelectedThreadId(pendingId)
     if (pendingResult !== null && pendingResult !== undefined) setRolledResult(pendingResult)
-    if (pendingMetadata && pendingMetadata.title) {
-      setActiveRatingThread({
-        id: pendingMetadata.id ?? pendingId,
-        title: pendingMetadata.title,
-        issues_remaining: pendingMetadata.issues_remaining ?? 0,
-        queue_position: pendingMetadata.queue_position ?? 0,
-        total_issues: pendingMetadata.total_issues ?? null,
-        reading_progress: pendingMetadata.reading_progress ?? null,
-        issue_id: pendingMetadata.issue_id ?? null,
-        issue_number: pendingMetadata.issue_number ?? null,
-        issue_number_alias: pendingMetadata.issue_number_alias ?? null,
-        provider_issue_number: pendingMetadata.provider_issue_number ?? null,
-        next_issue_id: pendingMetadata.next_issue_id ?? null,
-        next_issue_number: pendingMetadata.next_issue_number ?? null,
-        last_rolled_result: pendingMetadata.last_rolled_result ?? pendingResult,
-      })
-    }
+    setActiveRatingThread({
+      ...ratingThreadFromPendingSelection(pendingSelection),
+      // The offer snapshot is authoritative; the pool only fills identity
+      // fields an older stored selection may not carry.
+      issue_id: pendingSelection.issueId ?? pooled?.issue_id ?? null,
+      issue_number: pendingSelection.issueNumber ?? pooled?.issue_number ?? null,
+    })
     if (shouldInitializeRatingView) {
       setRating(3.0)
       setErrorMessage('')
@@ -101,9 +89,7 @@ export function useRollPendingSession({ state, bootstrap, rollPool }: UseRollPen
     setIsOverrideOpen(false)
     setIsDieModalOpen(false)
   }, [
-    bootstrap?.pending_thread_id,
-    bootstrap?.active_thread,
-    bootstrap?.last_rolled_result,
+    pendingSelection,
     rollPool,
     activeRatingThread,
     isRatingView,
