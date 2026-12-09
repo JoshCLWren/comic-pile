@@ -343,7 +343,7 @@ describe('isIndeterminateApiOutcome', () => {
   })
 })
 describe('formatImportConflictMessage', () => {
-  it('names the existing series and issue for an already-owned 409', () => {
+  it('names the existing thread and issue for an already-owned 409', () => {
     const error = {
       isAxiosError: true,
       response: {
@@ -353,6 +353,8 @@ describe('formatImportConflictMessage', () => {
             code: 'duplicate_physical_issue',
             comicvine_issue_id: 12345,
             existing_issue_id: 42,
+            thread_id: 77,
+            thread_title: 'CBL: Astonishing X-Men (2004)',
             message: 'ComicVine issue 12345 already exists as issue 42',
           },
         },
@@ -362,7 +364,7 @@ describe('formatImportConflictMessage', () => {
 
     expect(
       formatImportConflictMessage(error, { seriesName: 'Astonishing X-Men', issueNumber: '1' }),
-    ).toBe('Astonishing X-Men #1 is already in your ComicPile.')
+    ).toBe('Astonishing X-Men #1 is already in "CBL: Astonishing X-Men (2004)" (Issue 42). Open that thread instead of adding a duplicate.')
   })
 
   it('names the existing series thread for an occupied issue number', () => {

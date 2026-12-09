@@ -119,7 +119,7 @@ describe('AddToComicPileDialog', () => {
     )
   })
 
-  it('renders a plain conflict sentence for an already-owned 409 response', async () => {
+  it('renders a conflict sentence naming the existing thread and issue for an already-owned 409 response', async () => {
     const user = userEvent.setup()
     mocks.importIssue.mockRejectedValue({
       isAxiosError: true,
@@ -130,6 +130,8 @@ describe('AddToComicPileDialog', () => {
             code: 'duplicate_physical_issue',
             comicvine_issue_id: 12345,
             existing_issue_id: 42,
+            thread_id: 77,
+            thread_title: 'CBL: Astonishing X-Men (2004)',
             message: 'ComicVine issue 12345 already exists as issue 42',
           },
         },
@@ -153,7 +155,9 @@ describe('AddToComicPileDialog', () => {
     await user.click(screen.getByRole('button', { name: 'Add to ComicPile' }))
 
     const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent('Astonishing X-Men #1 is already in your ComicPile.')
+    expect(alert).toHaveTextContent(
+      'Astonishing X-Men #1 is already in "CBL: Astonishing X-Men (2004)" (Issue 42). Open that thread instead of adding a duplicate.',
+    )
     expect(alert).not.toHaveTextContent('Request failed with status code 409')
   })
 

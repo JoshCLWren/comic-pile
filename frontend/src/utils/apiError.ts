@@ -192,6 +192,20 @@ export function formatImportConflictMessage(
   if (status === 409 && isNonNullObject(detail)) {
     const code = hasProperty(detail, 'code') && isString(detail.code) ? detail.code : null
     if (code === 'duplicate_physical_issue') {
+      const threadTitle =
+        hasProperty(detail, 'thread_title') && isString(detail.thread_title)
+          ? detail.thread_title
+          : null
+      const existingIssueId =
+        hasProperty(detail, 'existing_issue_id') && isNumber(detail.existing_issue_id)
+          ? detail.existing_issue_id
+          : null
+      if (threadTitle && existingIssueId) {
+        return `${label} is already in "${threadTitle}" (Issue ${existingIssueId}). Open that thread instead of adding a duplicate.`
+      }
+      if (threadTitle) {
+        return `${label} is already in "${threadTitle}". Open that thread instead of adding a duplicate.`
+      }
       return `${label} is already in your ComicPile.`
     }
     if (code === 'duplicate_issue_number') {
