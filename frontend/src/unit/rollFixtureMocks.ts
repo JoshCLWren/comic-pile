@@ -288,7 +288,8 @@ export function enterPendingRollRating(fixture: RollFixture): void {
   const at = fixture.active_thread ?? {}
   seedRollPendingSelectionFromOffer(null, {
     thread_id: 1, title: at.title ?? 'Saga', issue_id: at.issue_id ?? 11,
-    issue_number: at.issue_number ?? '2', next_issue_id: at.next_issue_id ?? 12,
+    issue_number: at.issue_number != null ? String(at.issue_number) : '2',
+    next_issue_id: at.next_issue_id ?? 12,
     next_issue_number: at.next_issue_number ?? '3', result: at.result ?? fixture.last_rolled_result ?? 3,
     issues_remaining: at.issues_remaining ?? 2, queue_position: at.queue_position ?? 1,
     total_issues: at.total_issues === undefined ? 10 : at.total_issues,
