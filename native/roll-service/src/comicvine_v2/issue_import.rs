@@ -198,20 +198,66 @@ pub async fn import_issue(
         });
     }
 
-    // A confirmed series mapping joins exactly one owned thread. Zero or
-    // several matches keep the original new-thread import: guessing between
-    // sibling threads would put the issue on the wrong series.
-    let joined_thread_id = match request.comicvine_volume_id {
-        Some(volume_id) => {
-            let matching = confirmed_series_threads(&tx, user.id(), volume_id).await?;
-            if matching.len() == 1 {
-                Some(matching[0])
-            } else {
-                None
-            }
-        }
-        None => None,
-    };
+    // Join an existing owned thread for this series instead of silently
+    // creating a near-duplicate. A confirmed ComicVine volume mapping is the
+    // strongest signal; the dialog title (and its CBL-prefixed variant) covers
+    // series adopted before mappings were recorded. Several matches are
+    // ambiguous: name them instead of guessing or creating another thread.
+    let volume_external_id = request
+        .comicvine_volume_id
+        .map(|volume_id| volume_id.to_string());
+    let title_variants = series_title_variants(title);
+    let existing_series: Vec<(i32, String)> = tx
+        .query(
+            "SELECT DISTINCT t.id, t.title FROM threads t \
+             LEFT JOIN thread_external_series_mappings m \
+                    ON m.thread_id = t.id AND m.status = 'confirmed' \
+             LEFT JOIN external_identities e \
+                    ON e.id = m.external_identity_id \
+                   AND e.provider = 'comicvine' AND e.entity_type = 'series' \
+             WHERE t.user_id = $1 \
+               AND (($2::text IS NOT NULL AND e.external_id = $2) \
+                    OR lower(btrim(t.title)) = ANY($3::text[])) \
+             ORDER BY t.id LIMIT 6",
+            &[&user.id(), &volume_external_id, &title_variants],
+        )
+        .await
+        .map_err(db::query_error)?
+        .iter()
+        .map(|row| (row.get::<_, i32>(0), row.get::<_, String>(1)))
+        .collect();
+    if existing_series.len() > 1 {
+        let threads: Vec<Value> = existing_series
+            .iter()
+            .map(|(thread_id, thread_title)| {
+                serde_json::json!({
+                    "thread_id": thread_id,
+                    "thread_title": thread_title,
+                })
+            })
+            .collect();
+        let names = existing_series
+            .iter()
+            .map(|(_, thread_title)| format!("\"{thread_title}\""))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let message = format!(
+            "This series already exists as {names}. Open an existing series instead of adding a duplicate."
+        );
+        let (thread_id, thread_title) = &existing_series[0];
+        return Err(ApiError::StructuredDetail {
+            status: StatusCode::CONFLICT,
+            message: message.clone(),
+            detail: serde_json::json!({
+                "code": "existing_series_conflict",
+                "thread_id": thread_id,
+                "thread_title": thread_title,
+                "threads": threads,
+                "message": message,
+            }),
+        });
+    }
+    let joined_thread_id = existing_series.first().map(|(thread_id, _)| *thread_id);
 
     let (thread_id, issue_id, external_identity_id, expected) = if let Some(thread_id) =
         joined_thread_id
@@ -252,6 +298,11 @@ pub async fn import_issue(
             ));
         }
         let issue_id = insert_issue_in_natural_order(&tx, thread_id, &issue_number).await?;
+        // A title-matched thread is now confirmed to this volume too, so the
+        // next issue joins it without relying on the title heuristics again.
+        if let Some(volume_id) = request.comicvine_volume_id {
+            record_series_mapping(&tx, thread_id, volume_id).await?;
+        }
         // Hydration for the exact imported issue runs after the commit below.
         let (external_identity_id, expected) =
             link_with_source(&tx, issue_id, request.comicvine_issue_id, "user_confirmed").await?;
@@ -366,6 +417,27 @@ pub async fn import_issue(
     )
     .await;
     Ok((StatusCode::CREATED, Json(response)))
+}
+
+/// Owned thread titles that can represent the dialog's `title`: the plain
+/// series title and the `CBL: ` prefix used by CBL-adopted series threads.
+fn series_title_variants(title: &str) -> Vec<String> {
+    let trimmed = title.trim();
+    let mut variants = vec![trimmed.to_lowercase()];
+    if trimmed
+        .get(..4)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("cbl:"))
+    {
+        let bare = trimmed[4..].trim();
+        if !bare.is_empty() {
+            variants.push(bare.to_lowercase());
+        }
+    } else if !trimmed.is_empty() {
+        variants.push(format!("cbl: {}", trimmed.to_lowercase()));
+    }
+    variants.sort();
+    variants.dedup();
+    variants
 }
 
 /// Record a confirmed ComicVine series mapping for a newly imported issue
