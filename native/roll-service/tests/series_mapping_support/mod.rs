@@ -166,6 +166,48 @@ pub async fn seed_series(
     (thread_id, issue_ids)
 }
 
+/// A fresh reader with an owned thread, exactly as a Queue mapping session
+/// starts: minted token, CSRF cookie and reader-chosen issue labels.
+pub async fn setup_mapping(label: &str, thread_title: &str, numbers: &[&str]) -> Ctx {
+    let state = test_support::test_state(1)
+        .await
+        .expect("disposable PostgreSQL required");
+    let guard = test_support::reset_for_test(&state).await;
+    let (token, csrf, user_id) = create_reader(&state, label).await;
+    let (thread_id, issue_ids) = seed_series(&state, user_id, thread_title, numbers).await;
+    Ctx {
+        state,
+        token,
+        csrf,
+        user_id,
+        thread_id,
+        issue_ids,
+        _guard: guard,
+    }
+}
+
+/// A fresh reader whose thread is titled exactly as a CBL adoption leaves it.
+pub async fn setup_adoption(thread_title: &str, issue_count: i32) -> Ctx {
+    let state = test_support::test_state(1)
+        .await
+        .expect("disposable PostgreSQL required");
+    let guard = test_support::reset_for_test(&state).await;
+    let username = format!("adoption-map-{}-{}", std::process::id(), unique_suffix());
+    let (token, csrf, user_id) = register_user(&state, &username).await;
+    let numbers: Vec<String> = (1..=issue_count).map(|number| number.to_string()).collect();
+    let numbers: Vec<&str> = numbers.iter().map(String::as_str).collect();
+    let (thread_id, issue_ids) = seed_series(&state, user_id, thread_title, &numbers).await;
+    Ctx {
+        state,
+        token,
+        csrf,
+        user_id,
+        thread_id,
+        issue_ids,
+        _guard: guard,
+    }
+}
+
 /// The provider volume and its issue roster, the shape `catalog_volume_roster`
 /// returns to the plan builder.
 pub fn volume_fixture(external_id: &str, name: &str, start_year: i32, issue_count: i32) -> Value {
