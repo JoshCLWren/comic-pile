@@ -13,6 +13,7 @@ import { useSnooze } from '../hooks/useSnooze'
 import { useMoveToBack, useMoveToFront, useShuffleQueue } from '../hooks/useQueue'
 import { useRate } from '../hooks'
 import { useRollBootstrap } from '../hooks/useRollBootstrap'
+import { writeRollSnoozes } from '../services/api-roll'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { BugReportRestoreProvider } from '../contexts/BugReportRestoreContext'
 
@@ -87,11 +88,8 @@ beforeEach(() => {
     manual_die: null,
     pending_thread_id: null,
     active_thread: null,
-    snoozed_threads: [
-      { id: 1, title: 'Saga' },
-      { id: 2, title: 'X-Men' },
-    ],
-    snoozed_count: 2,
+    snoozed_threads: [],
+    snoozed_count: 0,
     roll_pool: [
       { id: 1, title: 'Saga' },
       { id: 2, title: 'X-Men' },
@@ -118,6 +116,11 @@ beforeEach(() => {
   mockedUseMoveToBack.mockReturnValue({ mutate: vi.fn(), isPending: false })
   mockedUseShuffleQueue.mockReturnValue({ mutate: vi.fn(), isPending: false })
   mockedUseRate.mockReturnValue({ mutate: vi.fn(), isPending: false })
+  writeRollSnoozes([1, 2])
+})
+
+afterEach(() => {
+  writeRollSnoozes([])
 })
 
 afterEach(() => {
@@ -188,6 +191,7 @@ it('renders tooltip for die indicator', async () => {
 })
 
 it('does not render snoozed indicators when no snoozed threads', async () => {
+  writeRollSnoozes([])
   mockedUseRollBootstrap.mockReturnValue({
     data: {
       current_die: 6,

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import RollPage from '../pages/RollPage'
 import { threadsApi } from '../services/api-threads'
+import { writeRollSnoozes } from '../services/api-roll'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
 import {
@@ -207,6 +208,7 @@ describe('RollPage parent handlers', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     localStorage.clear()
+    writeRollSnoozes([])
     sessionHook.value = null
     bootstrapHook.value = null
     dieStateHook.value = null
@@ -300,11 +302,14 @@ describe('RollPage parent handlers', () => {
 
   it('allows a visible snoozed manual pick when the whole-series list fails', async () => {
     const user = userEvent.setup()
-    bootstrapData.snoozed_threads = [
-      { id: 99, title: 'Snoozed Saga' },
-    ]
-    bootstrapData.snoozed_count = 1
-    vi.mocked(threadsApi.list).mockRejectedValueOnce(new Error('series list offline'))
+    bootstrapData.snoozed_threads = []
+    writeRollSnoozes([99])
+    // The whole-series override list fails (every 2-arg call rejects); the
+    // snoozed-chip cover lookup (one-arg) still resolves the snoozed title.
+    vi.mocked(threadsApi.list).mockImplementation((...args: unknown[]) => {
+      if (args.length >= 2) return Promise.reject(new Error('series list offline'))
+      return Promise.resolve({ threads: [{ id: 99, title: 'Snoozed Saga', status: 'active' }], next_page_token: null } as never)
+    })
     render(<RollPage />)
     await user.click(screen.getByRole('button', { name: /^Pick manually$/ }))
     const picker = screen.getAllByRole('combobox').at(-1)!
@@ -611,8 +616,9 @@ describe('RollPage parent handlers', () => {
 
   it('renders snoozed and mobile die states without diagnostic reports', async () => {
     sessionData.snoozed_threads = Array.from({ length: 6 }, (_, index) => ({ id: index + 9, title: `Snoozed ${index}` }))
-    bootstrapData.snoozed_threads = sessionData.snoozed_threads
-    bootstrapData.snoozed_count = 6
+    bootstrapData.snoozed_threads = []
+    writeRollSnoozes(sessionData.snoozed_threads.map((thread) => thread.id))
+    bootstrapData.snoozed_count = 0
     render(<RollPage />)
     expect(screen.getByText('offset active')).toBeInTheDocument()
     await userEvent.setup().click(screen.getByRole('button', { name: /^current die d6$/i }))
@@ -632,8 +638,9 @@ describe('RollPage parent handlers', () => {
       isError: false,
     }
     sessionData.snoozed_threads = [{ id: 9, title: 'Snoozed' }]
-    bootstrapData.snoozed_threads = [{ id: 9, title: 'Snoozed' }]
-    bootstrapData.snoozed_count = 1
+    bootstrapData.snoozed_threads = []
+    bootstrapData.snoozed_count = 0
+    writeRollSnoozes([9])
     render(<RollPage />)
     expect(screen.getByText(/pool at max size/)).toBeInTheDocument()
   })
@@ -646,8 +653,9 @@ describe('RollPage parent handlers', () => {
 
   it('separates snoozed threads from the active pool', () => {
     sessionData.snoozed_threads = [{ id: 1, title: 'Saga' }]
-    bootstrapData.snoozed_threads = [{ id: 1, title: 'Saga' }]
-    bootstrapData.snoozed_count = 1
+    bootstrapData.snoozed_threads = []
+    writeRollSnoozes([1])
+    bootstrapData.snoozed_count = 0
     bootstrapData.roll_pool = [{ id: 1, title: 'Saga' }]
     render(<RollPage />)
     expect(screen.getByRole('button', { name: 'toggle snoozed' })).toBeInTheDocument()
@@ -684,8 +692,9 @@ describe('RollPage parent handlers', () => {
     sessionData.current_die = 4
     bootstrapData.current_die = 4
     sessionData.snoozed_threads = [{ id: 1, title: 'Saga' }]
-    bootstrapData.snoozed_threads = [{ id: 1, title: 'Saga' }]
-    bootstrapData.snoozed_count = 1
+    bootstrapData.snoozed_threads = []
+    bootstrapData.snoozed_count = 0
+    writeRollSnoozes([1])
     render(<RollPage />)
     await user.click(screen.getByRole('button', { name: 'thread' }))
     const action = screen.getAllByRole('button', { name: /unsnooze/i })
