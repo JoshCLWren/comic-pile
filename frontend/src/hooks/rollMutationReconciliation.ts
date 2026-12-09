@@ -61,6 +61,8 @@ export interface AmbiguousRollMutationReconciliation {
   committed: boolean
   /** Authoritative state fetched and published while reconciling. */
   bootstrap: RollBootstrapResponse
+  /** The pending thread id derived from the bootstrap for recovery seeding. */
+  pendingThreadId: number | null
 }
 
 export async function reconcileAmbiguousRollMutation(
@@ -74,7 +76,7 @@ export async function reconcileAmbiguousRollMutation(
     ? pendingThreadId === null
     : pendingThreadId !== expectedPendingThreadId
 
-  return { committed, bootstrap: state }
+  return { committed, bootstrap: state, pendingThreadId }
 }
 
 /**
