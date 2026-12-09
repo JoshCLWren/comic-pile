@@ -21,6 +21,13 @@ function prerequisiteLabel(sourceThreadTitle: string, sourceIssueNumber: string)
   return sourceIssueNumber ? `${sourceThreadTitle} #${sourceIssueNumber}` : sourceThreadTitle
 }
 
+/** Normalize any query failure into the concrete Error the card renders. */
+function toError(value: unknown): Error {
+  // SAFETY: TanStack Query types `error` as `Error` once a query has failed;
+  // the default keeps a thrown non-Error from widening the render contract.
+  return value instanceof Error ? value : new Error('Recovery diagnostics failed to load')
+}
+
 /**
  * Build the blocked-roll recovery context from the canonical dependency
  * diagnostics resource (#6496): `GET /v2/issues/{issue_id}/dependencies`
@@ -133,7 +140,7 @@ export function useRollRecovery(
     || (sourceIssueIds.length > 0 && cardsQuery.isPending)
   )
   const error = dependenciesQuery.isError
-    ? (dependenciesQuery.error as Error)
+    ? toError(dependenciesQuery.error)
     : null
 
   return { recovery, isLoading, error }
