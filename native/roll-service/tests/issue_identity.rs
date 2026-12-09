@@ -592,7 +592,10 @@ async fn adoption_commit_persists_canonical_reading_list_issue_5523() {
     assert_eq!(body["created_positions"], json!([0]), "{body}");
     assert_eq!(body["excluded_positions"], json!([1]), "{body}");
     let list_id = body["custom_cbl_list_id"].as_i64().unwrap() as i32;
-    assert!(list_id > 0, "canonical reading list must be created: {body}");
+    assert!(
+        list_id > 0,
+        "canonical reading list must be created: {body}"
+    );
 
     let conn = state.pool.get().await.unwrap();
     let entries: Vec<(i32, i32)> = conn
@@ -624,7 +627,10 @@ async fn adoption_commit_persists_canonical_reading_list_issue_5523() {
         &state,
         &token,
         &csrf,
-        &format!("/api/v2/reading-lists/1/reading-plans/{}/adoption-commits", body["id"].as_i64().unwrap()),
+        &format!(
+            "/api/v2/reading-lists/1/reading-plans/{}/adoption-commits",
+            body["id"].as_i64().unwrap()
+        ),
         json!({
             "entry_decisions": {},
             "series_decisions": [],
@@ -653,7 +659,10 @@ async fn adoption_commit_persists_canonical_reading_list_issue_5523() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(plan_sources, 0, "adoption must not write reading_plan_sources (#3677)");
+    assert_eq!(
+        plan_sources, 0,
+        "adoption must not write reading_plan_sources (#3677)"
+    );
 }
 
 #[tokio::test]
