@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test'
 import { test } from '../fixtures'
+import { waitForRollPageReady } from '../helpers'
 
 test('debug bulk receipt', async ({ authenticatedPage: page }) => {
   const suffix = `${Date.now()}`
@@ -11,7 +12,7 @@ test('debug bulk receipt', async ({ authenticatedPage: page }) => {
   await page.request.post(`/api/v2/threads/${thread.id}/issues`, { data: { issue_range: '1-3' } })
 
   await page.goto('/')
-  await expect(page.getByTestId('roll-stage')).toBeVisible()
+  await waitForRollPageReady(page)
   await page.locator('#main-die-3d').click()
   await expect(page.getByTestId('comic-header-title')).toContainText(title, { timeout: 15000 })
   await page.getByTestId('comic-corrections-menu').click()
