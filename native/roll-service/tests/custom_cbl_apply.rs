@@ -276,14 +276,27 @@ async fn apply_neither_inserts_nor_retires_dependencies() {
 async fn strict_list_roll_eligibility_matches_the_canonical_reader_after_apply() {
     let fixture = setup().await;
     let conn = fixture.state.pool.get().await.unwrap();
+    // Discriminating fixture: the two issues live in separate threads, the
+    // strict list below orders them against natural queue order (910201 in
+    // queue position 1 precedes 910203 in queue position 2), and each issue
+    // is its own thread's only/frontier issue. Ignoring the canonical list
+    // constraints would therefore return both thread frontiers
+    // ([910201, 910203]) instead of only the list head (910203), so the
+    // assertions below cannot pass from natural thread order alone.
     conn.batch_execute(&format!(
-        "INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
-         VALUES (910203, 910101, '8', 'unread', NOW(), 2);
+        "UPDATE threads SET issues_remaining = 1 WHERE id = 910101;
+         INSERT INTO threads
+            (id, user_id, title, issues_remaining, queue_position, status,
+             manual_creator_credits, is_test, is_blocked, queue_position_is_manual, created_at)
+         VALUES (910102, {}, 'Second Saga', 1, 2, 'active',
+                 '[]'::json, false, false, false, NOW());
+         INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
+         VALUES (910203, 910102, '1', 'unread', NOW(), 1);
          INSERT INTO continuity_plans
             (id, user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at)
          VALUES (920006, {}, 'Eligibility target', 'strict_sequential',
                  '[]'::json, '[]'::json, NOW(), NOW());",
-        fixture.user_id
+        fixture.user_id, fixture.user_id
     ))
     .await
     .expect("seed eligibility fixture");
@@ -297,7 +310,7 @@ async fn strict_list_roll_eligibility_matches_the_canonical_reader_after_apply()
         json!({
             "name": "Strict eligibility source",
             "mode": "strict",
-            "issue_ids": [910201, 910203]
+            "issue_ids": [910203, 910201]
         }),
     )
     .await;
@@ -346,7 +359,10 @@ async fn strict_list_roll_eligibility_matches_the_canonical_reader_after_apply()
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{reader}");
-    assert_eq!(roll_ids(&roll), vec![910201], "{roll}");
+    // Only the strict-list head (910203, from the later queue thread) is
+    // eligible; 910201 is blocked by the list despite being the frontier of
+    // the earlier queue thread.
+    assert_eq!(roll_ids(&roll), vec![910203], "{roll}");
     assert_eq!(
         roll_ids(&roll),
         reader_available(&reader),
@@ -354,7 +370,7 @@ async fn strict_list_roll_eligibility_matches_the_canonical_reader_after_apply()
     );
 
     let conn = fixture.state.pool.get().await.unwrap();
-    conn.execute("UPDATE issues SET status='read' WHERE id=910201", &[])
+    conn.execute("UPDATE issues SET status='read' WHERE id=910203", &[])
         .await
         .expect("mark first list issue read");
     drop(conn);
@@ -373,7 +389,7 @@ async fn strict_list_roll_eligibility_matches_the_canonical_reader_after_apply()
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{reader}");
-    assert_eq!(roll_ids(&roll), vec![910203], "{roll}");
+    assert_eq!(roll_ids(&roll), vec![910201], "{roll}");
     assert_eq!(
         roll_ids(&roll),
         reader_available(&reader),
