@@ -112,7 +112,7 @@ async fn plan_save_edit_delete_leaves_dependencies_unchanged_6508() {
     let user_id = {
         let conn = db::checkout(&state).await.unwrap();
         let row = conn
-            .query_one("SELECT id FROM users WHERE username = $1", &["cp-6508"])
+            .query_one("SELECT id FROM users WHERE username = $1", &[&"cp-6508"])
             .await
             .unwrap();
         row.get::<_, i32>(0)
@@ -140,7 +140,15 @@ async fn plan_save_edit_delete_leaves_dependencies_unchanged_6508() {
             {"id": "n1", "node_type": "issue", "ref_id": 9650821, "lane_id": "main", "position": 1}
         ]
     });
-    let (status, created) = authed_json(&state, "POST", "/api/v2/continuity-plans/", &token, &csrf, Some(body)).await;
+    let (status, created) = authed_json(
+        &state,
+        "POST",
+        "/api/v2/continuity-plans/",
+        &token,
+        &csrf,
+        Some(body),
+    )
+    .await;
     assert_eq!(status, StatusCode::CREATED, "{created}");
     let plan_id = created["id"].as_i64().unwrap();
 
@@ -148,7 +156,7 @@ async fn plan_save_edit_delete_leaves_dependencies_unchanged_6508() {
     assert_eq!(before, after_create);
 
     // edit
-    let mut update = json!({
+    let update = json!({
         "name": "P2",
         "ordering_mode": "strict_sequential",
         "lanes": [{"id": "main", "name": "Main", "order": 0}],
@@ -158,13 +166,29 @@ async fn plan_save_edit_delete_leaves_dependencies_unchanged_6508() {
         ],
         "expected_updated_at": created["updated_at"]
     });
-    let (status, updated) = authed_json(&state, "PUT", &format!("/api/v2/continuity-plans/{plan_id}"), &token, &csrf, Some(update)).await;
+    let (status, updated) = authed_json(
+        &state,
+        "PUT",
+        &format!("/api/v2/continuity-plans/{plan_id}"),
+        &token,
+        &csrf,
+        Some(update),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{updated}");
     let after_update = count_dependencies(&state).await;
     assert_eq!(before, after_update);
 
     // delete
-    let (status, _) = authed_json(&state, "DELETE", &format!("/api/v2/continuity-plans/{plan_id}"), &token, &csrf, None).await;
+    let (status, _) = authed_json(
+        &state,
+        "DELETE",
+        &format!("/api/v2/continuity-plans/{plan_id}"),
+        &token,
+        &csrf,
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     let after_delete = count_dependencies(&state).await;
     assert_eq!(before, after_delete);
