@@ -192,7 +192,9 @@ async fn apply_global_cbl_participation_preserves_cross_lane_issues() {
     assert!(
         cross_lane[0]["source_paths"]
             .as_array()
-            .is_some_and(|paths| !paths.iter().any(|p| p.as_str() == Some(source_path.as_str()))),
+            .is_some_and(|paths| !paths
+                .iter()
+                .any(|p| p.as_str() == Some(source_path.as_str()))),
         "cross-lane node must not gain the participation's source path"
     );
 
