@@ -2597,6 +2597,60 @@ async fn identity_removal_and_readd_leave_thread_series_metadata_untouched() {
     }
 }
 
+type Pending = tokio::task::JoinHandle<(StatusCode, Value)>;
+
+/// Deterministic signal that `expected` requests are blocked on the reader's
+/// queue advisory lock: poll `pg_locks` for ungranted waiters on that exact
+/// key. No sleeps or deadlines. A writer that skips the queue lock never
+/// becomes a waiter and instead runs to completion, which fails the test
+/// immediately instead of hanging it.
+async fn wait_for_queue_lock_waiters(
+    tx: &deadpool_postgres::Transaction<'_>,
+    user_id: i32,
+    expected: i64,
+    pending: &[&Pending],
+) {
+    loop {
+        let waiting: i64 = tx
+            .query_one(
+                "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted \
+                 AND classid = 699001 AND objid = $1::int4::oid \
+                 AND database = (SELECT oid FROM pg_database WHERE datname = current_database())",
+                &[&user_id],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        if waiting >= expected {
+            return;
+        }
+        assert!(
+            pending.iter().all(|handle| !handle.is_finished()),
+            "a writer finished while the reader's queue lock was held: it never took the queue lock"
+        );
+        tokio::task::yield_now().await;
+    }
+}
+
+async fn hold_queue_lock(
+    conn: &mut deadpool_postgres::Object,
+    user_id: i32,
+) -> deadpool_postgres::Transaction<'_> {
+    let tx = conn.transaction().await.unwrap();
+    tx.execute(
+        "SELECT pg_advisory_xact_lock($1, $2)",
+        &[&699001_i32, &user_id],
+    )
+    .await
+    .unwrap();
+    tx
+}
+
+fn spawn_send(state: &Arc<AppState>, request: Request<Body>) -> Pending {
+    let state = state.clone();
+    tokio::spawn(async move { send(&state, request).await })
+}
+
 /// Holds the reader's queue advisory lock in one session and proves a request
 /// is blocked on it BEFORE it takes any thread/issue row lock (lock order:
 /// queue lock first, then row locks; #5398/#5419). While the request waits, a
