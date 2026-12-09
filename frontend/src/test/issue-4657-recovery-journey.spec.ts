@@ -118,6 +118,14 @@ test('#4657 an arc-local number is corrected to overall numbering with an alias 
   await expect(card.getByTestId('comic-mapping-status')).toHaveAttribute('data-mapping-status', 'linked')
   expect(state.identityConfirmations).toBe(1)
 
+  // Roll eligibility follows the same synthetic boundary state the Queue uses.
+  await installSyntheticRollPool(page, () =>
+    state.boundaries[thread.id]?.state === 'available'
+      ? [{ threadId: thread.id, threadTitle: seriesTitle, issueId, issueNumber: '3' }]
+      : [],
+  )
+  await assertRollOmitsFace(page, seriesTitle)
+
   // The recovery action settles: the row is available again and the authored
   // series order is untouched.
   state.boundaries[thread.id] = availableBoundary(thread.id)
@@ -128,11 +136,6 @@ test('#4657 an arc-local number is corrected to overall numbering with an alias 
   await expect(page.locator(`#issue-${issueId}`)).toContainText('#3')
 
   // Roll eligibility agrees with the originating surface.
-  await installSyntheticRollPool(page, () =>
-    state.boundaries[thread.id]?.state === 'available'
-      ? [{ threadId: thread.id, threadTitle: seriesTitle, issueId, issueNumber: '3' }]
-      : [],
-  )
   await assertRollOffersFace(page, seriesTitle)
 
   // Phone width: the recovery target stays a 44px touch target beside the
