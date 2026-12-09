@@ -5275,3 +5275,33 @@ CREATE OR REPLACE VIEW public.global_comicvine_mapping_reconciliation_report_v A
     SELECT * FROM public.global_comicvine_mapping_reconciliation_v;
 CREATE OR REPLACE VIEW public.global_comicvine_reconciliation_v AS
     SELECT * FROM public.global_comicvine_mapping_reconciliation_v;
+
+CREATE OR REPLACE FUNCTION public.global_comicvine_mapping_reconciliation_report()
+RETURNS TABLE (
+    mapping_kind text,
+    edition_key text,
+    global_mapping_id integer,
+    winning_external_id text,
+    user_1_confirmed_external_ids text[],
+    retained_user_1_confirmed boolean,
+    personal_mapping_count integer,
+    distinct_user_count integer,
+    confirmed_count integer,
+    conflict_count integer
+) LANGUAGE sql STABLE AS $$
+    SELECT * FROM public.global_comicvine_mapping_reconciliation_v
+    ORDER BY mapping_kind, edition_key;
+$$;
+
+CREATE OR REPLACE VIEW public.global_comicvine_mapping_unresolved_conflicts_v AS
+SELECT
+    c.mapping_kind,
+    c.edition_key,
+    c.competing_identity_key,
+    c.competing_external_identity_id,
+    c.reason,
+    c.evidence_json,
+    c.created_at,
+    CASE WHEN c.mapping_kind = 'series' THEN c.winning_series_mapping_id ELSE c.winning_issue_mapping_id END AS winning_mapping_id
+FROM public.global_comicvine_mapping_conflicts c
+WHERE c.resolved_at IS NULL;
