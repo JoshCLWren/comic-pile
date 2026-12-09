@@ -281,12 +281,14 @@ pub async fn import_issue(
         let title_conflict = if title.is_empty() {
             None
         } else {
+            let cbl_title = format!("CBL: {title}");
             tx.query_opt(
                 "SELECT t.id, t.title, i.id FROM threads t \
                  JOIN issues i ON i.thread_id = t.id \
-                 WHERE t.user_id = $1 AND lower(t.title) = lower($2) AND i.issue_number = $3 \
+                 WHERE t.user_id = $1 AND i.issue_number = $2 \
+                   AND (lower(t.title) = lower($3) OR lower(t.title) = lower($4) OR lower($3) = lower('CBL: ' || t.title)) \
                  ORDER BY t.id LIMIT 1",
-                &[&user.id(), &title, &issue_number],
+                &[&user.id(), &issue_number, &title, &cbl_title],
             )
             .await
             .map_err(db::query_error)?
