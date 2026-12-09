@@ -233,6 +233,8 @@ openapi.json
 
 # Factory Greptile outcome file (generated, never committed)
 .factory-greptile-outcomes.json
+# Factory acceptance record (regenerated per exact head, never committed)
+FACTORY_ACCEPTANCE_V1.json
 docs/typing/mypy-inventory.json
 
 # Rotisserie factory runtime checkout (see .rotisserie/config.toml)
