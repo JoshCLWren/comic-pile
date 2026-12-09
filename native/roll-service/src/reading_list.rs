@@ -842,6 +842,15 @@ fn confirmed_changes_match(
 /// Replaces only this owner's list. Requires an exact structured acknowledgment
 /// when the persistent predecessor constraints change. A cycle/invalid-target
 /// error leaves all rows as they were because the transaction never commits.
+///
+/// #6290: authored fields (name, description, mode, order, gates,
+/// checkpoints) live on the one shared definition. The authority's edit
+/// rewrites that definition and propagates to every adopter in this
+/// transaction, graph-preflighting each affected reader before commit;
+/// a non-authority adopter may change only personal `skipped` flags on
+/// their own participation. A legacy list with no shared definition is
+/// linked to one from its current authored rows first (rolled back with
+/// the transaction if the write does not commit).
 pub async fn update_reading_list(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -858,6 +867,26 @@ pub async fn update_reading_list(
         .start()
         .await
         .map_err(db::query_error)?;
+    // Lock order (shared with global adopt/edit/remove): definition row
+    // first, then the per-reader advisory lock, then the list row. The
+    // peek inside `lock_linked_definition` holds no lock yet.
+    let mut linked = definition_writes::lock_linked_definition(&tx, list_id, user.id()).await?;
+    if let Some((snapshot, _revision)) = &linked {
+        // Re-verify the adoption under the definition lock: a removal
+        // that won the race before the lock falls back to lazy linking.
+        let adoption = tx
+            .query_opt(
+                "SELECT id FROM global_cbl_definition_adoptions \
+                 WHERE custom_cbl_list_id = $1 AND definition_id = $2 AND user_id = $3 \
+                 FOR UPDATE",
+                &[&list_id, &snapshot.id, &user.id()],
+            )
+            .await
+            .map_err(db::query_error)?;
+        if adoption.is_none() {
+            linked = None;
+        }
+    }
     lock_reader(&tx, user.id()).await?;
     let row = tx
         .query_opt(
@@ -868,6 +897,8 @@ pub async fn update_reading_list(
         .await
         .map_err(db::query_error)?
         .ok_or_else(|| ApiError::NotFound("Reading List not found".to_string()))?;
+    let current_name: String = row.get(0);
+    let current_description: Option<String> = row.get(1);
     let current_mode: String = row.get(2);
     let current_updated_at: String = row.get(4);
     if let Some(expected) = request.expected_updated_at.as_deref() {
@@ -887,6 +918,33 @@ pub async fn update_reading_list(
     }
     let mode = validate_mode(request.mode.as_deref().or(Some(&current_mode)))?;
     let old_entries = load_entries(&tx, list_id).await?;
+
+    // Lazy-link a legacy unlinked list: create the one shared definition
+    // from its current authored rows and adopt it for the caller, who
+    // becomes the definition authority. If this write later aborts
+    // (stale, cycle, unconfirmed predecessors), the transaction rolls
+    // the new definition back with everything else.
+    if linked.is_none() {
+        let authored_old =
+            definition_writes::authored_entries_from_participation(&tx, list_id).await?;
+        let definition_id = definition_writes::create_authored_definition(
+            &tx,
+            user.id(),
+            Some(list_id),
+            &current_name,
+            current_description.as_deref(),
+            &current_mode,
+            &authored_old,
+        )
+        .await?;
+        definition_writes::set_list_definition_link(&tx, definition_id, user.id(), list_id)
+            .await?;
+        linked = definition_writes::lock_definition_by_id(&tx, definition_id).await?;
+    }
+    let (definition_snapshot, _definition_revision) = linked
+        .ok_or_else(|| ApiError::Internal("shared definition link missing".to_string()))?;
+    let is_authority = definition_snapshot.authority_user_id == user.id();
+
     let old_requirements = stored_requirements(&current_mode, &old_entries);
     let old_by_issue: BTreeMap<i32, ReadingListEntry> = old_entries
         .iter()
@@ -918,21 +976,19 @@ pub async fn update_reading_list(
             "custom_cbl_invalid_checkpoint_targets".to_string(),
         ));
     }
-    tx.execute(
-        "UPDATE custom_cbl_lists
-         SET name=$3,description=$4,mode=$5,updated_at=NOW()
-         WHERE id=$1 AND user_id=$2",
-        &[&list_id, &user.id(), &name, &request.description, &mode],
-    )
-    .await
-    .map_err(db::query_error)?;
-    tx.execute(
-        "DELETE FROM custom_cbl_entries WHERE list_id=$1",
-        &[&list_id],
-    )
-    .await
-    .map_err(db::query_error)?;
 
+    // Project the caller's new participation in memory first, with the
+    // exact intent/defaulting rules the write path has always used, so
+    // authorization, predecessor confirmation, and the shared edit all
+    // reason over the same authored rows.
+    struct Projected {
+        issue_id: i32,
+        gate: String,
+        skipped: bool,
+        targets: Vec<i32>,
+        is_checkpoint: bool,
+    }
+    let mut projected: Vec<Projected> = Vec::with_capacity(request.issue_ids.len());
     for (position, issue_id) in request.issue_ids.iter().enumerate() {
         let old = old_by_issue.get(issue_id);
         let intent = request
@@ -985,7 +1041,54 @@ pub async fn update_reading_list(
                 "custom_cbl_invalid_checkpoint_targets".to_string(),
             ));
         }
-        let targets_json = serde_json::to_string(&targets).map_err(|e| {
+        projected.push(Projected {
+            issue_id: *issue_id,
+            gate: gate.to_string(),
+            skipped,
+            targets,
+            is_checkpoint: !targets.is_empty(),
+        });
+    }
+
+    // A non-authority adopter owns only personal state: any authored
+    // difference from the shared definition is forbidden, while
+    // `skipped`-only changes apply locally below.
+    if !is_authority {
+        let authored_changed = name != definition_snapshot.name
+            || request.description != definition_snapshot.description
+            || mode != definition_snapshot.mode
+            || projected.len() != old_entries.len()
+            || projected.iter().zip(old_entries.iter()).any(|(next, old)| {
+                next.issue_id != old.issue_id
+                    || next.gate != old.gate
+                    || next.is_checkpoint != old.is_checkpoint
+                    || next.targets != old.checkpoint_target_issue_ids
+            });
+        if authored_changed {
+            return Err(ApiError::Forbidden(
+                "Only the definition authority may edit this shared Reading List definition"
+                    .to_string(),
+            ));
+        }
+    }
+
+    tx.execute(
+        "UPDATE custom_cbl_lists
+         SET name=$3,description=$4,mode=$5,updated_at=NOW()
+         WHERE id=$1 AND user_id=$2",
+        &[&list_id, &user.id(), &name, &request.description, &mode],
+    )
+    .await
+    .map_err(db::query_error)?;
+    tx.execute(
+        "DELETE FROM custom_cbl_entries WHERE list_id=$1",
+        &[&list_id],
+    )
+    .await
+    .map_err(db::query_error)?;
+
+    for (position, entry) in projected.iter().enumerate() {
+        let targets_json = serde_json::to_string(&entry.targets).map_err(|e| {
             tracing::debug!(
                 error_kind = crate::error_kind(&e),
                 "preserved underlying error before mapping"
@@ -996,9 +1099,71 @@ pub async fn update_reading_list(
             "INSERT INTO custom_cbl_entries
              (list_id,issue_id,position,created_at,is_checkpoint,checkpoint_target_issue_ids,gate,skipped)
              VALUES ($1,$2,$3,NOW(),$4,$5::text::json,$6,$7)",
-            &[&list_id, issue_id, &(position as i32), &(!targets.is_empty()),
-              &targets_json, &gate, &skipped],
-        ).await.map_err(db::query_error)?;
+            &[
+                &list_id,
+                &entry.issue_id,
+                &(position as i32),
+                &entry.is_checkpoint,
+                &targets_json,
+                &entry.gate,
+                &entry.skipped,
+            ],
+        )
+        .await
+        .map_err(db::query_error)?;
+    }
+
+    // The authority edits the one shared definition; every adopter's
+    // participation is rebuilt from it in this transaction (personal
+    // skips and overlap decisions preserved), and each affected reader
+    // is graph-preflighted before commit. The caller's own projected
+    // skips are re-applied to their participation only.
+    if is_authority {
+        let mut authored_new: Vec<AuthoredEntryWrite> = projected
+            .iter()
+            .map(|entry| AuthoredEntryWrite {
+                external_issue_identity_id: None,
+                issue_id: Some(entry.issue_id),
+                is_checkpoint: entry.is_checkpoint,
+                checkpoint_target_issue_ids: entry.targets.clone(),
+                gate: entry.gate.clone(),
+            })
+            .collect();
+        definition_writes::fill_external_identities(&tx, &mut authored_new).await?;
+        tx.execute(
+            "UPDATE global_cbl_definitions \
+             SET name = $2, description = $3, mode = $4, updated_at = clock_timestamp() \
+             WHERE id = $1",
+            &[
+                &definition_snapshot.id,
+                &name,
+                &request.description,
+                &mode,
+            ],
+        )
+        .await
+        .map_err(db::query_error)?;
+        definition_writes::replace_definition_entries_in_tx(
+            &tx,
+            definition_snapshot.id,
+            &authored_new,
+        )
+        .await?;
+        let (updated_snapshot, _revision) =
+            definition_writes::lock_definition_by_id(&tx, definition_snapshot.id)
+                .await?
+                .ok_or_else(|| ApiError::Internal("shared definition missing".to_string()))?;
+        let skipped_intents: BTreeMap<i32, bool> = projected
+            .iter()
+            .map(|entry| (entry.issue_id, entry.skipped))
+            .collect();
+        definition_writes::propagate_definition_in_tx(
+            &tx,
+            definition_snapshot.id,
+            &updated_snapshot,
+            Some((user.id(), list_id, &skipped_intents)),
+        )
+        .await?;
     }
 
     let inputs = graph_preflight(&tx, user).await?;
@@ -1079,6 +1244,7 @@ pub async fn update_reading_list(
     Ok((StatusCode::OK, Json(json)).into_response())
 }
 
+
 #[utoipa::path(
     put,
     path = "/api/v2/reading-lists/{list_id}",
@@ -1110,6 +1276,30 @@ pub async fn delete_reading_list(
         .start()
         .await
         .map_err(db::query_error)?;
+    // #6290: lock the shared definition first (shared lock order), then
+    // the reader, then the participation row. Deleting removes only the
+    // caller's adoption; the definition is retired only when the caller
+    // is its authority and no other reader adopts it any more. A legacy
+    // unlinked list deletes exactly as before.
+    let mut linked = definition_writes::lock_linked_definition(&tx, list_id, user.id()).await?;
+    if let Some((snapshot, _revision)) = &linked {
+        let adoption = tx
+            .query_opt(
+                "SELECT id FROM global_cbl_definition_adoptions \
+                 WHERE custom_cbl_list_id = $1 AND definition_id = $2 AND user_id = $3 \
+                 FOR UPDATE",
+                &[&list_id, &snapshot.id, &user.id()],
+            )
+            .await
+            .map_err(db::query_error)?;
+        if adoption.is_none() {
+            linked = None;
+        }
+    }
+    let retire_candidate = linked
+        .as_ref()
+        .filter(|(snapshot, _)| snapshot.authority_user_id == user.id())
+        .map(|(snapshot, _)| snapshot.id);
     lock_reader(&tx, user.id()).await?;
     ensure_list_unlinked(&tx, user.id(), list_id).await?;
     let deleted = tx
@@ -1122,6 +1312,11 @@ pub async fn delete_reading_list(
     if deleted == 0 {
         tx.rollback().await.map_err(db::query_error)?;
         return Err(ApiError::NotFound("Reading List not found".to_string()));
+    }
+    // The caller's adoption cascaded with the participation row. Retire
+    // the definition only when this authority was its last adopter.
+    if let Some(definition_id) = retire_candidate {
+        definition_writes::retire_definition_if_unadopted(&tx, definition_id).await?;
     }
     tx.commit().await.map_err(db::query_error)?;
     Ok(StatusCode::NO_CONTENT)
