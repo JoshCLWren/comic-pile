@@ -162,12 +162,15 @@ export function useRollModals({
       setOverrideErrorMessage('Choose an owned series first.')
       return
     }
-    const issueId = 'issue_id' in selected ? selected.issue_id : null
-    const issueNumber = 'next_unread_issue_number' in selected
-      ? selected.next_unread_issue_number
-      : 'issue_number' in selected
-        ? selected.issue_number
-        : null
+    // Override rows carry issue identity; the snoozed fallback only carries a
+    // title, so those fields stay null rather than fabricated.
+    const selectedIssue = selected as {
+      issue_id?: number | null
+      next_unread_issue_number?: string | null
+      issue_number?: string | null
+    }
+    const issueId = selectedIssue.issue_id ?? null
+    const issueNumber = selectedIssue.next_unread_issue_number ?? selectedIssue.issue_number ?? null
     setSelectedThread({
       id: selected.id,
       title: selected.title,
