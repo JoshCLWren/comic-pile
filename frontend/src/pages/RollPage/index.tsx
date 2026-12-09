@@ -128,7 +128,7 @@ export default function RollPage() {
   const scopedEligibleIssueIds = eligibleRead.data
   // All-blocked empty state (#6156): name the first readable comic and its
   // blocker from one bounded Queue page and boundary batch, only while blocked.
-  const poolReason = scopedEligibleIssueIds?.pool_reason ?? bootstrap?.pool_reason
+  const poolReason = scopedEligibleIssueIds?.pool_reason
   const blockedPoolRecovery = useBlockedPoolRecovery(poolReason === 'all_blocked')
 
   // Issue-card surface migration (#4719): enrich the visible eligible batch
