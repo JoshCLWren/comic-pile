@@ -71,7 +71,12 @@ ALTER TABLE ONLY public.global_comicvine_issue_mappings
     ALTER COLUMN id SET DEFAULT nextval('public.global_comicvine_issue_mappings_id_seq'::regclass);
 
 -- Competing evidence for one canonical edition. The winning mapping is
--- referenced per kind (a polymorphic FK is not expressible), the losing claim
+-- referenced per kind (a polymorphic FK is not expressible). Those references
+-- use ON DELETE SET NULL, so deleting a winning mapping never deletes the
+-- retained evidence, which is why both winner columns are nullable. The CHECK
+-- below therefore pins only the per-kind shape (a series conflict never
+-- carries an issue winner and vice versa); `resolved_at` records the decision
+-- independently of whether the winning mapping still exists. The losing claim
 -- keeps its external identity and evidence so nothing is silently dropped.
 CREATE TABLE IF NOT EXISTS public.global_comicvine_mapping_conflicts (
     id integer NOT NULL,
