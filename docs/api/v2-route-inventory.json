@@ -2267,7 +2267,9 @@
       "owning_issue": 5708,
       "runtime": "native-rust",
       "status": "target",
-      "consumers": [],
+      "consumers": [
+        "frontend/src/services/rollBootstrapApi.ts"
+      ],
       "method": "POST",
       "path": "/api/v2/readingSessions",
       "sql_budget": {
@@ -2343,12 +2345,18 @@
       "verified_against": "vercel.json"
     },
     {
+      "method": "GET",
+      "path": "/api/v2/roll/bootstrap",
       "runtime": "native-rust",
       "status": "transitional",
       "owning_issue": 4335,
-      "consumers": [],
-      "method": "GET",
-      "path": "/api/v2/roll/bootstrap",
+      "consumers": [
+        "frontend/src/services/rollBootstrapApi.ts",
+        "frontend/src/services/protectedRollMutationApi.ts"
+      ],
+      "ingress_destination": "/api/native_api.rs",
+      "burndown_status": "native Rust",
+      "verified_against": "vercel.json",
       "sql_budget": {
         "application_statements": 11,
         "transaction_control_statements": 5,
@@ -2360,10 +2368,7 @@
         "measurement_status": "measured",
         "measured_test_reference": "native/roll-service/parity/test_http_bootstrap_n1.py",
         "runtime_overhead_statements": 4
-      },
-      "ingress_destination": "/api/native_api.rs",
-      "burndown_status": "native Rust",
-      "verified_against": "vercel.json"
+      }
     },
     {
       "method": "POST",
@@ -2502,7 +2507,7 @@
       "status": "target",
       "owning_issue": 4850,
       "consumers": [
-        "frontend/src/services/api-roll.ts"
+        "frontend/src/services/rollBootstrapApi.ts"
       ],
       "method": "POST",
       "path": "/api/v2/roll/switch-prerequisite",
