@@ -90,11 +90,11 @@ test('#4657 an accidental bulk completion is reopened from History and Roll elig
   await expect(reviewable).toContainText('Reviewable bulk reads')
   await expect(reviewable.getByRole('button', { name: 'Undo', exact: true })).toBeVisible()
   await reviewable.getByRole('button', { name: 'Undo', exact: true }).click()
-  await expect(page.getByRole('status').filter({ hasText: /Undid|restored/i })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'Bulk read undone.' })).toBeVisible()
   await expect(reviewable).toBeHidden()
 
   // Roll eligibility is restored and the authored series order is untouched.
-  await expect.poll(async () => (await eligibleIssueIds()).length).toBe(issues.length)
+  await expect.poll(async () => await eligibleIssueIds()).toEqual([issues[0].id])
   await page.goto(`/thread/${thread.id}?issue=${current.id}`)
   const rows = page.locator('[id^="issue-"]')
   await expect(rows.nth(0)).toContainText('#1')
@@ -197,7 +197,12 @@ test('#4657 an ordering cycle is caught before commit and repaired only on expli
   const repair = problem.getByRole('button', { name: new RegExp(`Remove the ${SYNTHETIC_LIST_NAME} order rule`) })
   await expect(repair).toBeVisible()
 
-  // The cycle is caught before commit: cancelling the preview writes nothing.
+  // The cycle is caught before commit: the repair opens a preview that writes
+  // nothing, so cancelling it leaves the stored rule exactly as it was.
+  await repair.focus()
+  expect(
+    await page.evaluate(() => document.activeElement?.textContent?.includes('order rule') ?? false),
+  ).toBe(true)
   await page.keyboard.press('Enter')
   await expect(problem).toContainText('Nothing is saved yet.')
   await expect(problem).toContainText('This will restore eligibility for the affected series.')
@@ -297,7 +302,12 @@ test('#4657 an authored-order numbering conflict is resolved only by a reviewed 
     data: {
       name: listName,
       description: 'Synthetic #6160 fixture',
-      mode: 'strict',
+      // Loose mode stores the reader-authored sequence without adding order
+      // rules, so the authored order can place the higher number first. A
+      // strict list may not: the shared graph validator rejects a strict order
+      // that contradicts the thread's series order as a cycle (409, nothing
+      // changed), which is exactly the conflict the reader explains here.
+      mode: 'loose',
       // Authored order places the higher number first, which is the conflict.
       issue_ids: [later.id, earlier.id],
       entry_intents: {
