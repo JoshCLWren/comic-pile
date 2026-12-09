@@ -344,11 +344,20 @@ test('#4657 a safe sibling mapping preview commits only the reviewed exact match
   // series is not silently eligible. The pool is derived from synthetic recovery
   // boundary state so eligibility follows the committed mapping action.
   state.boundaries[threadId] = availableBoundary(threadId)
-  await installSyntheticRollPool(page, () =>
-    state.boundaries[threadId]?.state === 'available' && state.seriesMappingCommits.length > 0
-      ? [{ threadId, threadTitle: SYNTHETIC_SERIES, issueId, issueNumber: '3' }]
-      : [],
-  )
+  state.boundaries[9200] = availableBoundary(9200)
+  await installSyntheticRollPool(page, () => {
+    const candidates: RollFace[] = [
+      { threadId, threadTitle: SYNTHETIC_SERIES, issueId, issueNumber: '3' },
+      { threadId: 9200, threadTitle: 'Synthetic Unmapped Series', issueId: 9201, issueNumber: '1' },
+    ]
+    return candidates.filter((candidate) => {
+      if (state.boundaries[candidate.threadId]?.state !== 'available') return false
+      if (candidate.threadId === threadId) return state.seriesMappingCommits.length > 0
+      // The sibling is never mapping-confirmed in this journey, so it stays
+      // out of the eligible pool even though its boundary is available.
+      return candidate.threadTitle !== 'Synthetic Unmapped Series'
+    })
+  })
   await assertRollOffersFace(page, SYNTHETIC_SERIES)
   await assertRollOmitsFace(page, 'Synthetic Unmapped Series')
 
