@@ -1,18 +1,19 @@
 /**
- * #6026: an undone rating must clear the Snoozed shelf and the d20 offset badge
- * as part of the post-undo refresh, not only after a page reload.
+ * #6026: an undone rating must clear the Snoozed shelf and the d20 offset
+ * badge as part of the post-undo refresh, not only after a page reload.
  *
- * The bootstrap projection is seeded with the snoozed series and then its next
- * read is held open, so the assertions prove the rendered correction comes from
- * the undo cache effect rather than from a lucky refetch.
+ * The snoozed shelf derives from the browser cookie and the last-read strip
+ * from the seeded last-read cache, so the assertions prove the rendered
+ * correction comes from the undo handler's local effects (cookie removal +
+ * last-read clear) rather than from a lucky refetch.
  */
+import { useState } from 'react'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '../contexts/ToastProvider'
-import { useRollBootstrap } from '../hooks/useRollBootstrap'
 import { useRollLastRead } from '../hooks/useRollLastRead'
 import { LastReadStrip } from '../pages/RollPage/components/LastReadStrip'
 import { RollHeader } from '../pages/RollPage/components/RollHeader'
@@ -21,8 +22,6 @@ import { useRollPageHandlers } from '../pages/RollPage/useRollPageHandlers'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
 import { readRollSnoozes, writeRollSnoozes } from '../services/api-roll'
-import type { RollBootstrapApi } from '../services/apiTypes'
-import type { RollBootstrapResponse } from '../types/rollPool'
 
 const snoozedThread = { id: 42, title: 'Daredevil' }
 const pool = Array.from({ length: 20 }, (_, index) => ({
@@ -30,59 +29,33 @@ const pool = Array.from({ length: 20 }, (_, index) => ({
   title: `Series ${index + 1}`,
 }))
 
-const bootstrapState: RollBootstrapResponse = {
-  session_id: 7,
-  user_id: 1,
-  pending_thread_id: null,
-  last_rolled_result: null,
-  session_mode: {
-    active_bandwidth: null,
-    predicted_bandwidth: null,
-    bandwidth_confidence: null,
-    bandwidth_source: null,
-    bandwidth_version: null,
-    active_intent: null,
-    predicted_intent: null,
-    intent_confidence: null,
-    intent_source: null,
-    intent_version: null,
-    session_mode_correction_guidance: null,
-  },
-  active_thread: null,
-  roll_pool: pool,
-  snoozed_threads: [snoozedThread],
-  snoozed_count: 1,
-  snoozed_thread_ids: [42],
-  last_read: {
-    issue_id: 168,
-    issue_number: '168',
-    read_at: '2026-12-01T09:28:00Z',
-    thread_id: 42,
-    thread_title: 'Daredevil',
+const seededLastReadRate = {
+  id: 42,
+  title: 'Daredevil',
+  roll_reconciliation: {
+    last_read: {
+      issue_id: 168,
+      issue_number: '168',
+      read_at: '2026-12-01T09:28:00Z',
+      thread_id: 42,
+      thread_title: 'Daredevil',
+    },
   },
 }
 
-function deferredBootstrapApi(): RollBootstrapApi {
-  return {
-    // The post-undo refresh never settles, so any visible correction has to
-    // come from the optimistic undo projection rather than the network.
-    get: () => new Promise<RollBootstrapResponse>(() => {}),
-    switchPrerequisite: vi.fn(),
-  }
-}
-
-function Harness({ bootstrapApi }: { bootstrapApi: RollBootstrapApi }) {
-  const { data } = useRollBootstrap(bootstrapApi)
+function Harness() {
+  const [, setTick] = useState(0)
   const { handleUndoRating } = useRollPageHandlers({
     // SAFETY: this regression only exercises the undo handler's cache effects.
     state: {} as never,
-    bootstrap: data,
+    undoSessionId: 7,
     rating: {
       lastRated: { title: 'Daredevil', issueNumber: '168', rating: 3.5, threadId: 42 },
       enterRatingView: vi.fn(),
-      clearLastRated: vi.fn(),
+      // Mirrors the real page: clearing the post-rate notice re-renders with
+      // the corrected cookie-derived snooze shelf.
+      clearLastRated: () => setTick((tick) => tick + 1),
     },
-    refetchBootstrap: vi.fn(),
     refetchUndoSnapshots: vi.fn().mockResolvedValue({
       data: { snapshots: [{ id: 5, description: 'Rated' }] },
     }),
@@ -91,9 +64,8 @@ function Harness({ bootstrapApi }: { bootstrapApi: RollBootstrapApi }) {
     showToast: vi.fn(),
   })
 
-  if (!data) return null
-  const snoozedThreads = data.snoozed_threads ?? []
-  const lastRead = useRollLastRead(data.last_read ?? null)
+  const snoozedThreads = readRollSnoozes().map((id) => (id === snoozedThread.id ? snoozedThread : { id, title: `Series ${id}` }))
+  const lastRead = useRollLastRead(null)
 
   return (
     <>
@@ -113,7 +85,7 @@ function Harness({ bootstrapApi }: { bootstrapApi: RollBootstrapApi }) {
         currentDie={20}
         dieSize={20}
         snoozedThreads={snoozedThreads}
-        pool={data.roll_pool}
+        pool={pool}
         isRatingView={false}
         setDiePending={false}
         onSetDie={() => true}
@@ -122,12 +94,12 @@ function Harness({ bootstrapApi }: { bootstrapApi: RollBootstrapApi }) {
         dieState={null}
       />
       <ThreadPool
-        pool={data.roll_pool}
+        pool={pool}
         dieSize={20}
         isRatingView={false}
         selectedThreadId={null}
         snoozedThreads={snoozedThreads}
-        snoozedCount={data.snoozed_count}
+        snoozedCount={snoozedThreads.length}
         snoozedExpanded
         onThreadClick={vi.fn()}
         onUnsnooze={vi.fn()}
@@ -144,7 +116,7 @@ function Harness({ bootstrapApi }: { bootstrapApi: RollBootstrapApi }) {
 describe('Roll undo clears snooze display without reload (#6026)', () => {
   beforeEach(() => {
     writeRollSnoozes([42])
-    queryClient.setQueryData(queryKeys.roll.bootstrap(), bootstrapState)
+    queryClient.setQueryData(queryKeys.roll.lastRead(), seededLastReadRate)
   })
   afterEach(() => {
     writeRollSnoozes([])
@@ -157,7 +129,7 @@ describe('Roll undo clears snooze display without reload (#6026)', () => {
       <QueryClientProvider client={queryClient}>
         <MemoryRouter>
           <ToastProvider>
-            <Harness bootstrapApi={deferredBootstrapApi()} />
+            <Harness />
           </ToastProvider>
         </MemoryRouter>
       </QueryClientProvider>,
