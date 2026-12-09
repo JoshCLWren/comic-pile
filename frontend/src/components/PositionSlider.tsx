@@ -137,7 +137,7 @@ export default function PositionSlider({
           aria-valuemax={maxPosition}
           aria-valuenow={clampedValue}
           aria-valuetext={`Position ${clampedValue === 0 ? 'Front' : clampedValue === maxPosition ? 'Back' : clampedValue}`}
-          className="w-full h-2 bg-[var(--theme-bg-hover)] rounded-full appearance-none cursor-pointer
+          className="w-full h-2 bg-[var(--theme-bg-panel)] border border-[var(--theme-border)] rounded-full appearance-none cursor-pointer
             [&::-webkit-slider-thumb]:appearance-none
             [&::-webkit-slider-thumb]:w-5
             [&::-webkit-slider-thumb]:h-5
@@ -201,7 +201,7 @@ export default function PositionSlider({
                     ? 'bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/40'
                     : isTargetPosition
                       ? 'bg-[var(--theme-comic-accent)]/10 border border-[var(--theme-comic-accent)]/30'
-                      : 'bg-[var(--theme-bg-hover)]'
+                      : 'bg-[var(--theme-bg-panel)]'
                 }`}
               >
                 <span className="text-[10px] font-bold text-[var(--theme-text-dim)] w-6">{position}</span>

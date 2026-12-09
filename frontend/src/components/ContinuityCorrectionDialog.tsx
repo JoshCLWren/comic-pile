@@ -226,7 +226,7 @@ export default function ContinuityCorrectionDialog({
               className={`flex-1 rounded-lg border py-2 text-sm font-bold transition-colors ${
                 mode === option
                   ? 'border-[var(--theme-comic-accent)] bg-[var(--theme-comic-accent)]/20 text-[var(--theme-comic-accent)]'
-                  : 'border-[var(--theme-border)] bg-[var(--theme-bg-hover)] text-[var(--theme-text-muted)]'
+                  : 'border-[var(--theme-border)] bg-[var(--theme-bg-panel)] text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-hover)]'
               }`}
               aria-pressed={mode === option}
             >
@@ -300,7 +300,7 @@ export default function ContinuityCorrectionDialog({
             type="button"
             onClick={onClose}
             disabled={isSaving}
-            className="flex-1 min-h-11 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-hover)] py-3 text-sm font-bold text-[var(--theme-text-primary)] transition hover:bg-[var(--theme-bg-hover)] focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
+            className="flex-1 min-h-11 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] py-3 text-sm font-bold text-[var(--theme-text-primary)] transition hover:bg-[var(--theme-bg-hover)] focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
           >
             Cancel
           </button>

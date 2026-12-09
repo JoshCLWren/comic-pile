@@ -509,7 +509,7 @@ export default function IssueCorrectionDialog({
                 type="button"
                 onClick={() => adjustIssue(-1)}
                 disabled={isLoading || !hasNumericSelection}
-                className="w-14 h-14 flex items-center justify-center bg-[var(--theme-bg-hover)] hover:bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl text-2xl font-bold text-[var(--theme-text-primary)] transition-all disabled:opacity-50 active:scale-95 focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
+                className="w-14 h-14 flex items-center justify-center bg-[var(--theme-bg-panel)] hover:bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl text-2xl font-bold text-[var(--theme-text-primary)] transition-all disabled:opacity-50 active:scale-95 focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
                 aria-label="Decrease issue number"
               >
                 −
@@ -542,7 +542,7 @@ export default function IssueCorrectionDialog({
                 type="button"
                 onClick={() => adjustIssue(1)}
                 disabled={isLoading || !hasNumericSelection}
-                className="w-14 h-14 flex items-center justify-center bg-[var(--theme-bg-hover)] hover:bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl text-2xl font-bold text-[var(--theme-text-primary)] transition-all disabled:opacity-50 active:scale-95 focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
+                className="w-14 h-14 flex items-center justify-center bg-[var(--theme-bg-panel)] hover:bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl text-2xl font-bold text-[var(--theme-text-primary)] transition-all disabled:opacity-50 active:scale-95 focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
                 aria-label="Increase issue number"
               >
                 +
@@ -628,7 +628,7 @@ export default function IssueCorrectionDialog({
                 type="button"
                 onClick={() => void handleUndo()}
                 disabled={isUndoing}
-                className="min-h-11 px-3 bg-[var(--theme-bg-hover)] hover:bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-lg text-sm font-bold transition-all disabled:opacity-50"
+                className="min-h-11 px-3 bg-[var(--theme-bg-panel)] hover:bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-lg text-sm font-bold transition-all disabled:opacity-50"
               >
                 {isUndoing ? 'Undoing…' : 'Undo'}
               </button>
@@ -659,7 +659,7 @@ export default function IssueCorrectionDialog({
               onClose()
             }}
             disabled={isLoading || isUndoing}
-            className="flex-1 min-h-11 bg-[var(--theme-bg-hover)] hover:bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl text-sm font-bold transition-all disabled:opacity-50"
+            className="flex-1 min-h-11 bg-[var(--theme-bg-panel)] hover:bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl text-sm font-bold transition-all disabled:opacity-50"
           >
             {preview ? 'Back' : 'Cancel'}
           </button>
