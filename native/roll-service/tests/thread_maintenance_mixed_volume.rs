@@ -32,7 +32,10 @@ async fn get_json(ctx: &support::Ctx, uri: &str) -> (StatusCode, Value) {
         .unwrap();
     let status = response.status();
     let bytes = to_bytes(response.into_body(), 256 * 1024).await.unwrap();
-    (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
 }
 
 fn titles(body: &Value) -> Vec<String> {
@@ -100,7 +103,10 @@ async fn mixed_volume_thread_with_all_covers_has_zero_missing_cover_count() {
             *issue_id,
             "comicvine",
             &format!("mixed-volume-{}", index + 1),
-            Some(&format!("https://cv.example/mixed-volume-{}.jpg", index + 1)),
+            Some(&format!(
+                "https://cv.example/mixed-volume-{}.jpg",
+                index + 1
+            )),
         )
         .await;
     }
@@ -217,12 +223,7 @@ async fn mixed_volume_thread_with_all_covers_has_zero_missing_cover_count() {
 
 #[tokio::test]
 async fn non_comicvine_confirmed_mapping_is_mapped_but_still_needs_a_cover() {
-    let ctx = support::setup_mapping(
-        "otherprovider",
-        "Other Provider Mapped",
-        &["1"],
-    )
-    .await;
+    let ctx = support::setup_mapping("otherprovider", "Other Provider Mapped", &["1"]).await;
     confirm_identity(&ctx, ctx.issue_ids[0], "metron", "metron-1", None).await;
 
     let (status, unmapped) = get_json(&ctx, "/api/v2/threads?browse=unmapped").await;

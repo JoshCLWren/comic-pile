@@ -36,7 +36,10 @@ async fn get_json(ctx: &support::Ctx, uri: &str) -> (StatusCode, Value) {
         .unwrap();
     let status = response.status();
     let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
-    (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
 }
 
 fn queue_thread(body: &Value) -> &Value {
@@ -168,7 +171,10 @@ async fn partial_commit_persists_every_identity_and_every_available_cover() {
         ISSUE_COUNT as usize,
         "{body}"
     );
-    assert!(body["refused_rows"].as_array().unwrap().is_empty(), "{body}");
+    assert!(
+        body["refused_rows"].as_array().unwrap().is_empty(),
+        "{body}"
+    );
     let cover_outcomes = body["cover_outcomes"].as_array().unwrap();
     assert_eq!(cover_outcomes.len(), ISSUE_COUNT as usize, "{body}");
     assert_eq!(
