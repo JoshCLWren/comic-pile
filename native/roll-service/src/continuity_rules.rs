@@ -427,28 +427,6 @@ pub(crate) async fn compile_edges(
     Ok(())
 }
 
-pub(crate) async fn retire_edges(
-    tx: &Transaction<'_>,
-    user_id: i32,
-    pairs: &[(i32, i32)],
-    exclude_rule_id: i32,
-) -> Result<(), ApiError> {
-    for (source, target) in pairs {
-        let still_used = tx.query_opt(
-            "SELECT 1 FROM continuity_rules r
-             WHERE r.user_id=$1 AND r.id<>$2 AND (
-               (r.satisfaction_type IN ('item_read','checkpoint') AND r.source_type='issue' AND r.target_type='issue' AND COALESCE(r.checkpoint_issue_id,r.source_id)=$3 AND r.target_id=$4)
-               OR (r.satisfaction_type='converged' AND r.target_type='issue' AND EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(r.convergence_targets::jsonb,'[]'::jsonb)) t WHERE t->>'type'='issue' AND (t->>'id')::int=$3) AND r.target_id=$4)
-             ) LIMIT 1",
-            &[&user_id, &exclude_rule_id, &source, &target],
-        ).await.map_err(db::query_error)?.is_some();
-        if !still_used {
-            tx.execute("DELETE FROM dependencies WHERE source_issue_id=$1 AND target_issue_id=$2 AND (note LIKE 'canonical:rule:%' OR note LIKE 'canonical:rule-backfill:%')", &[&source, &target]).await.map_err(db::query_error)?;
-        }
-    }
-    Ok(())
-}
-
 async fn insert_members(
     tx: &Transaction<'_>,
     rule_id: i32,
