@@ -159,10 +159,15 @@ test('#4657 a safe sibling mapping preview commits only the reviewed exact match
   const unmappedIssueId = 9103
   const unmappedSeries = 'Synthetic Unmapped Series'
   let confirmedCount = 0
-  state.boundaries[threadId] = availableBoundary(threadId, {
+  // The mapped series starts blocked on its incomplete mapping; committing the
+  // reviewed preview is what makes it available (and therefore Roll-eligible).
+  state.boundaries[threadId] = blockedRecoveryBoundary({
+    threadId,
     issueId,
     issueNumber: '3',
     seriesTitle: SYNTHETIC_SERIES,
+    reason: 'Series mapping is incomplete',
+    summary: `Waiting on ${SYNTHETIC_SERIES} #3: series mapping is incomplete`,
   })
   // The unmapped sibling stays blocked in the same recovery state, so its
   // absence from the Roll pool below is caused by the boundary, not a typo in
@@ -345,6 +350,13 @@ test('#4657 a safe sibling mapping preview commits only the reviewed exact match
   await expect(dialog).toBeHidden()
   expect(state.seriesMappingCommits).toEqual([{ approvedRowIds: ['row-3'] }])
   confirmedCount = 1
+  // The reviewed commit settles this series' boundary, so the Roll pool below
+  // can only contain it because the recovery action made it available.
+  state.boundaries[threadId] = availableBoundary(threadId, {
+    issueId,
+    issueNumber: '3',
+    seriesTitle: SYNTHETIC_SERIES,
+  })
 
   // Back on the originating surface the indicator reports the mapped series.
   await page.reload()
