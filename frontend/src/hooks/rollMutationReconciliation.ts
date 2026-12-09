@@ -65,23 +65,6 @@ export interface PendingThreadFromBootstrap {
   lastRolledResult: number | null
 }
 
-/**
- * Extract pending thread info from a bootstrap response. This helper
- * allows recovery functions to accept the extracted data as parameters
- * instead of reading `pending_thread_id` directly from the bootstrap.
- */
-export function extractPendingThreadFromBootstrap(
-  bootstrap: RollBootstrapResponse,
-): PendingThreadFromBootstrap {
-  return {
-    userId: bootstrap.user_id,
-    pendingThreadId: normalizePendingThreadId(bootstrap.pending_thread_id),
-    activeThread: bootstrap.active_thread,
-    rollPool: bootstrap.roll_pool ?? [],
-    lastRolledResult: bootstrap.last_rolled_result,
-  }
-}
-
 export interface AmbiguousRollMutationReconciliation {
   committed: boolean
   /** Authoritative state fetched and published while reconciling. */
