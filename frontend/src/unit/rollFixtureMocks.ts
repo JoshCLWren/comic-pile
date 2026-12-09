@@ -291,7 +291,8 @@ export function enterPendingRollRating(fixture: RollFixture): void {
     issue_number: at.issue_number ?? '2', next_issue_id: at.next_issue_id ?? 12,
     next_issue_number: at.next_issue_number ?? '3', result: at.result ?? fixture.last_rolled_result ?? 3,
     issues_remaining: at.issues_remaining ?? 2, queue_position: at.queue_position ?? 1,
-    total_issues: at.total_issues ?? 10, reading_progress: isString(at.reading_progress) ? at.reading_progress : null,
+    total_issues: at.total_issues === undefined ? 10 : at.total_issues,
+    reading_progress: isString(at.reading_progress) ? at.reading_progress : null,
   })
   fireEvent.click(screen.getByRole('button', { name: 'Roll the dice' }))
 }
