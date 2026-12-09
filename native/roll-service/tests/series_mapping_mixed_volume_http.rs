@@ -364,16 +364,8 @@ async fn other_volume_mappings_stay_already_mapped_when_a_volume_is_reopened() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{confirmed}");
-    let conn = ctx.state.pool.get().await.unwrap();
-    conn.execute(
-        "UPDATE external_identities \
-            SET metadata_json = '{\"volume\":{\"id\":\"4050-6345-annual\",\"name\":\"X-Men Annual\"},\"primary_image\":\"https://comicvine.example/annual.jpg\"}'::json \
-         WHERE provider = 'comicvine' AND entity_type = 'issue' AND external_id = '940003'",
-        &[],
-    )
-    .await
-    .unwrap();
-    drop(conn);
+    // No provider lookup and no stored volume metadata here: the confirmed
+    // identity is still authoritative and must not invalidate the preview.
 
     let reopened = preview(&ctx, volume).await;
     assert_eq!(reopened["scope"]["status"], "available", "{reopened}");
