@@ -2,21 +2,21 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import Modal from '../../../components/Modal'
 import { ComicIssueCover } from '../../../components/ComicIssueCard'
 import type { IssueCard } from '../../../services/issueCardsApi'
-import type { RollBootstrapThread } from '../../../types/rollBootstrap'
+import type { RollPoolThread } from '../../../types/rollPool'
 import { computeHeroDieSize } from '../rollStageLayout'
 
 interface RollStageProps {
   /** Authoritative ordered pool; never reordered here. */
-  pool: RollBootstrapThread[]
+  pool: RollPoolThread[]
   cardByIssueId: Map<number, IssueCard>
   /** The single real die renderer, owned by the page. */
   dieSlot: ReactNode
   selectedThreadId: number | null
   isRolling: boolean
-  onThreadClick: (thread: RollBootstrapThread) => void
+  onThreadClick: (thread: RollPoolThread) => void
 }
 
-function candidateLabel(thread: RollBootstrapThread, face: number, card: IssueCard | undefined): string {
+function candidateLabel(thread: RollPoolThread, face: number, card: IssueCard | undefined): string {
   const title = card?.thread_title ?? thread.title
   const issueNumber = card?.issue_number ?? thread.issue_number
   const tagNames = (thread.tags ?? []).map((tag) => tag.name).filter(Boolean)

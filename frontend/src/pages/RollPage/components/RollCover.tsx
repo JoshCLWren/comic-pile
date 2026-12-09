@@ -2,10 +2,10 @@ import type { CSSProperties, KeyboardEvent } from 'react'
 import { ComicIssueCover } from '../../../components/ComicIssueCard'
 import { useIssueCover } from '../../../hooks/useIssueCover'
 import type { IssueCard } from '../../../services/issueCardsApi'
-import type { RollBootstrapThread } from '../../../types/rollBootstrap'
+import type { RollPoolThread } from '../../../types/rollPool'
 
 interface RollCoverProps {
-  thread: RollBootstrapThread
+  thread: RollPoolThread
   /** One-based die face, stable for the lifetime of the current pool. */
   face: number
   card?: IssueCard | null

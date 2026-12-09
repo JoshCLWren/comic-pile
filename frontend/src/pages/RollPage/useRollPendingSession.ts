@@ -1,12 +1,12 @@
 import { useEffect } from 'react'
-import type { RollBootstrapResponse, RollBootstrapThread } from '../../types/rollBootstrap'
+import type { RollBootstrapResponse, RollPoolThread } from '../../types/rollPool'
 import type { RollPageState, RollPageStateSetters } from './useRollPageState'
 import type { ThreadMetadata } from './types'
 
 interface UseRollPendingSessionParams {
   state: RollPageState & RollPageStateSetters
   bootstrap?: RollBootstrapResponse | null
-  rollPool: RollBootstrapThread[]
+  rollPool: RollPoolThread[]
 }
 
 /**

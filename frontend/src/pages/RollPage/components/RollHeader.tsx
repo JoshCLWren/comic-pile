@@ -2,7 +2,7 @@ import OverflowMenu from '../../../components/OverflowMenu'
 import Tooltip from '../../../components/Tooltip'
 import GlossaryLink from '../../../components/GlossaryLink'
 import { DICE_LADDER } from '../../../components/diceLadder'
-import type { RollBootstrapThread } from '../../../types/rollBootstrap'
+import type { RollPoolThread } from '../../../types/rollPool'
 import {
   ROLL_WORKSPACE_GUTTER,
   ROLL_WORKSPACE_MAX_WIDTH,
@@ -13,8 +13,8 @@ import type { DieStateResponse } from '../../../generated/nativeV2Client'
 interface RollHeaderProps {
   currentDie: number
   dieSize: number
-  snoozedThreads: RollBootstrapThread[]
-  pool: RollBootstrapThread[]
+  snoozedThreads: RollPoolThread[]
+  pool: RollPoolThread[]
   isRatingView: boolean
   manualRead?: boolean
   setDiePending: boolean

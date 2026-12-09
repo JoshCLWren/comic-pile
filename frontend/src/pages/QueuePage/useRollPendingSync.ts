@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from 'react'
-import type { RollBootstrapResponse } from '../../types/rollBootstrap'
+import type { RollBootstrapResponse } from '../../types/rollPool'
 import { queryClient } from '../../query/queryClient'
 
 /**

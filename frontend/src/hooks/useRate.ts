@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import type { CacheEffectsApi, ProtectedRollMutationApi, RollBootstrapApi } from '../services/apiTypes'
-import type { RollBootstrapResponse } from '../types/rollBootstrap'
+import type { RollBootstrapResponse } from '../types/rollPool'
 import { applyCommittedRollDie, applyRatedThreadCache } from '../query/cacheEffects'
 import { queryClient } from '../query/queryClient'
 import { protectedRollMutationApi } from '../services/protectedRollMutationApi'

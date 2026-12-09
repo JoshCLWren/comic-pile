@@ -1,6 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { queryKeys } from './queryKeys'
-import type { RollBootstrapResponse } from '../types/rollBootstrap'
+import type { RollBootstrapResponse } from '../types/rollPool'
 
 /**
  * Publish the Roll state an undone rating leaves behind before the refresh

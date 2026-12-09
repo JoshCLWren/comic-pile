@@ -6,7 +6,7 @@ import SimpleMigrationDialog from '../../../components/SimpleMigrationDialog'
 import ShuffleQueueDialog from '../../QueuePage/ShuffleQueueDialog'
 import { DICE_LADDER } from '../../../components/diceLadder'
 import type { Thread, ThreadListItem } from '../../../types'
-import type { RollBootstrapThread } from '../../../types/rollBootstrap'
+import type { RollPoolThread } from '../../../types/rollPool'
 import type { RatingThread } from '../types'
 import { buildManualPickerOptions } from '../manualPickerOptions'
 import { ManualPickerSearch } from './ManualPickerSearch'
@@ -98,7 +98,7 @@ interface RollModalsProps {
   onOverrideThreadIdChange: (value: string) => void
   overrideErrorMessage: string
   onSubmitOverride: (event: FormEvent<HTMLFormElement>) => void
-  snoozedThreads: RollBootstrapThread[]
+  snoozedThreads: RollPoolThread[]
   onCloseOverride: () => void
   isDieModalOpen: boolean
   onCloseDieModal: () => void
@@ -109,7 +109,7 @@ interface RollModalsProps {
   resetDiceError: string
   setDiePending: boolean
   isActionSheetOpen: boolean
-  selectedThread: RollBootstrapThread | null
+  selectedThread: RollPoolThread | null
   /** Already-loaded card projections; the inspected candidate reuses its own row. */
   candidateCards?: readonly IssueCard[] | null
   /**

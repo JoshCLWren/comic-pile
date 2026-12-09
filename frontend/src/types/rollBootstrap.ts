@@ -20,7 +20,7 @@ export type RollPoolReason =
   | 'all_out_of_pool'
 
 /** Lightweight thread summary returned by the Roll bootstrap endpoint. */
-export interface RollBootstrapThread {
+export interface RollPoolThread {
   id: number
   title: string
   issue_id?: number | null
@@ -104,8 +104,8 @@ export interface RollBootstrapResponse {
   session_mode: SessionMode
   active_thread: SessionThread | null
   roll_recovery?: RollRecoveryInfo | null
-  roll_pool: RollBootstrapThread[]
-  snoozed_threads: RollBootstrapThread[]
+  roll_pool: RollPoolThread[]
+  snoozed_threads: RollPoolThread[]
   snoozed_count: number
   /** Complete, uncapped snoozed series ids; `snoozed_threads` is a 20-row display summary. */
   snoozed_thread_ids?: number[]

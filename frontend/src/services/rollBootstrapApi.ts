@@ -6,7 +6,7 @@ import type {
   RollBootstrapResponse,
   RollPrerequisiteSwitchRequest,
   RollPrerequisiteSwitchResponse,
-} from '../types/rollBootstrap'
+} from '../types/rollPool'
 
 /**
  * Client-lifetime reading-session resolution state (#4276).

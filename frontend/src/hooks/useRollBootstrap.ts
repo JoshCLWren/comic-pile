@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import type { RollBootstrapResponse } from '../types/rollBootstrap'
+import type { RollBootstrapResponse } from '../types/rollPool'
 import type { RollBootstrapApi } from '../services/apiTypes'
 import { rollBootstrapApi } from '../services/rollBootstrapApi'
 import { useToast } from '../contexts/useToast'

@@ -1,6 +1,14 @@
 import { defaultHttpClient, type HttpClient } from './httpClient'
 import type { RollResponse } from '../types'
 import type { RollUnsnoozeResponse } from './apiTypes'
+import {
+  clearCurrentRollPendingSelection,
+  seedRollPendingSelectionFromOfferForCurrentUser,
+} from '../state/rollPendingSelection'
+import type {
+  RollPrerequisiteSwitchRequest,
+  RollPrerequisiteSwitchResponse,
+} from '../types/rollPool'
 import { hasProperty, isNumber, isObject, isString } from '../utils/runtimeChecks'
 
 type ManualDieCommand = {
@@ -206,6 +214,9 @@ export function createRollApi(client: HttpClient) {
     if (response.snoozed_thread_id) {
       writeRollSnoozes([...readRollSnoozes(), response.snoozed_thread_id])
     }
+    // The browser owns the pending selection (#6493): seed the exact offered
+    // issue so a reload or a second tab restores this same pending read.
+    seedRollPendingSelectionFromOfferForCurrentUser(response)
     return response
   }
 
@@ -217,6 +228,22 @@ export function createRollApi(client: HttpClient) {
     },
     roll: offer,
     dismissPending: () => client.post<void>('/v2/roll/dismiss-pending'),
+    switchPrerequisite: async (
+      request: RollPrerequisiteSwitchRequest,
+    ): Promise<RollPrerequisiteSwitchResponse> => {
+      const response = await client.post<RollPrerequisiteSwitchResponse, RollPrerequisiteSwitchRequest>(
+        '/v2/roll/switch-prerequisite',
+        request,
+      )
+      // The accepted prerequisite becomes the browser-owned pending selection.
+      seedRollPendingSelectionFromOfferForCurrentUser({
+        thread_id: response.target_thread_id,
+        title: response.target_thread_title,
+        issue_id: response.target_issue_id,
+        issue_number: response.target_issue_number,
+      })
+      return response
+    },
     reroll: offer,
     unsnooze: async (threadId: number): Promise<RollUnsnoozeResponse> => {
       const response = await client.post<RollUnsnoozeResponse, { thread_id: number }>('/v2/roll/unsnooze', { thread_id: threadId })
@@ -244,6 +271,9 @@ export function createRollApi(client: HttpClient) {
         { die: number; replayed: boolean },
         { idempotency_key: string }
       >('/v2/roll/reset', { idempotency_key: key })
+      // Explicit Reset is one of the two events that clear the pending
+      // selection (the other is a successful read/rating of that exact issue).
+      clearCurrentRollPendingSelection()
       if (unresolvedResetKey === key) unresolvedResetKey = null
       clearPendingResetKey(key)
       // Reset Dice clears this browser's temporary snoozes by definition.

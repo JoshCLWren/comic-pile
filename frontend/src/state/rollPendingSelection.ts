@@ -215,6 +215,34 @@ export function clearRollPendingSelection(
   return true
 }
 
+/**
+ * The signed-in user the non-React offer client seeds selections for.
+ * The auth provider publishes it on sign-in/out so `POST /v2/roll/offer`
+ * responses land in the right reader's bucket without threading React state
+ * through the transport layer.
+ */
+let currentOfferUserId: RollPendingUserKey = null
+
+export function setCurrentRollPendingUserId(userId: RollPendingUserKey): void {
+  currentOfferUserId = userId
+}
+
+export function currentRollPendingUserId(): RollPendingUserKey {
+  return currentOfferUserId
+}
+
+/** Seed the selection for whoever is currently signed in (offer-client path). */
+export function seedRollPendingSelectionFromOfferForCurrentUser(
+  offer: RollOfferSelectionSource,
+): RollPendingSelection | null {
+  return seedRollPendingSelectionFromOffer(currentOfferUserId, offer)
+}
+
+/** Clear the current signed-in user's selection (Reset / cancel paths). */
+export function clearCurrentRollPendingSelection(expected?: RollPendingClearExpectation): boolean {
+  return clearRollPendingSelection(currentOfferUserId, expected)
+}
+
 /** Drop every persisted selection (logout hygiene for storage-blocked fallbacks). */
 export function clearAllRollPendingSelections(): void {
   memorySelection = null

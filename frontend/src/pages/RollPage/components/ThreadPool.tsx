@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { scrollToTopSemantic } from '../../../scroll/scrollCoordinator'
 import { ComicIssueCover } from '../../../components/ComicIssueCard'
-import type { RollBootstrapThread, RollPoolReason } from '../../../types/rollBootstrap'
+import type { RollPoolThread, RollPoolReason } from '../../../types/rollPool'
 import type { IssueCardsResponse } from '../../../generated/nativeV2Client'
 import type { RollPoolStatus } from '../useRollCommittedPool'
 import { RollStage } from './RollStage'
@@ -23,7 +23,7 @@ export interface RollPresentationProps {
 }
 
 interface ThreadPoolProps {
-  pool: RollBootstrapThread[]
+  pool: RollPoolThread[]
   dieSize?: number
   isRatingView: boolean
   selectedThreadId: number | null
@@ -37,7 +37,7 @@ interface ThreadPoolProps {
   snoozedCovers?: Record<number, string | null>
   snoozedCount?: number
   snoozedExpanded: boolean
-  onThreadClick: (thread: RollBootstrapThread) => void
+  onThreadClick: (thread: RollPoolThread) => void
   onUnsnooze: (threadId: number) => void
   onToggleSnoozed: () => void
   onShuffle: () => void

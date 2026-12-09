@@ -5,7 +5,7 @@ import {
   reconcileAmbiguousRollOffer,
 } from '../../hooks/rollMutationReconciliation'
 import { getApiErrorDetail } from '../../utils/apiError'
-import type { RollBootstrapResponse } from '../../types/rollBootstrap'
+import type { RollBootstrapResponse } from '../../types/rollPool'
 import type { RollResponse } from '../../types'
 import type { RollUnsnoozeResponse } from '../../services/apiTypes'
 import type { ThreadMetadata } from './types'

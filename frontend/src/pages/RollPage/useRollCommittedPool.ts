@@ -3,7 +3,7 @@ import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
 import { queryKeys } from '../../query/queryKeys'
 import type { EligibleIssueIdsResponse } from '../../services/rollResourcesApi'
 import type { IssueCard } from '../../services/issueCardsApi'
-import type { RollBootstrapThread } from '../../types/rollBootstrap'
+import type { RollPoolThread } from '../../types/rollPool'
 
 /** Whether the rendered pool is the committed pool, or why it is withheld. */
 export type RollPoolStatus = 'ready' | 'updating' | 'unavailable'
@@ -42,7 +42,7 @@ export function useIsRollBootstrapCurrent(committedWriteAt: number): boolean {
 export interface RollCommittedPool {
   status: RollPoolStatus
   /** The committed pool in queue order; empty unless `status` is `ready`. */
-  pool: RollBootstrapThread[]
+  pool: RollPoolThread[]
 }
 
 interface EligibleRead {
@@ -54,7 +54,7 @@ interface EligibleRead {
 
 export interface UseRollCommittedPoolParams {
   /** Bootstrap `roll_pool`: server-built from the committed die and the cookie at fetch time. */
-  bootstrapPool: RollBootstrapThread[]
+  bootstrapPool: RollPoolThread[]
   bootstrapIsError: boolean
   /** From `useIsRollBootstrapCurrent`: the bootstrap postdates the latest write. */
   bootstrapIsCurrent: boolean
@@ -104,7 +104,7 @@ export function useRollCommittedPool({
   // pool unchanged: holding its faces avoids replacing the board with a status
   // screen. The marker is only published by that write, so a snooze, die step or
   // reset cannot show faces the committed state no longer maps (#6029).
-  const lastReady = useRef<{ die: number; pool: RollBootstrapThread[] } | null>(null)
+  const lastReady = useRef<{ die: number; pool: RollPoolThread[] } | null>(null)
   const silentRefresh = silentRefreshAt > 0 && silentRefreshAt >= committedWriteAt
   // Callers rebuild their wrapper objects (and sometimes the empty card
   // fallback array) on every render. Depending on the stable source values
@@ -117,7 +117,7 @@ export function useRollCommittedPool({
     if (eligibleIsCurrent && eligibleData) {
       const rows = new Map(bootstrapPool.map((thread) => [thread.id, thread]))
       const cardByIssueId = new Map(cards.map((card) => [card.issue_id, card]))
-      const pool: RollBootstrapThread[] = []
+      const pool: RollPoolThread[] = []
       for (const [index, threadId] of eligibleData.thread_ids.entries()) {
         const issueId = eligibleData.issue_ids[index]
         const row = rows.get(threadId)

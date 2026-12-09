@@ -2,7 +2,7 @@ import type { ProtectedRollMutationApi, RollBootstrapApi } from '../services/api
 import { addRollSnooze } from '../services/api-roll'
 import { protectedRollMutationApi } from '../services/protectedRollMutationApi'
 import { rollBootstrapApi } from '../services/rollBootstrapApi'
-import type { RollBootstrapResponse } from '../types/rollBootstrap'
+import type { RollBootstrapResponse } from '../types/rollPool'
 import { isWindowDefined, isFunction, isNonNullObject } from '../utils/runtimeChecks'
 
 export const ROLL_BOOTSTRAP_RECONCILED_EVENT = 'comic-pile:roll-bootstrap-reconciled'

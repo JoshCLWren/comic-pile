@@ -5,7 +5,7 @@ import {
   COLLECT_ALL_DEFAULT_MAX_PAGES,
   collectAllPages,
 } from '../../pagination/collectAllPages'
-import type { RollBootstrapResponse } from '../../types/rollBootstrap'
+import type { RollBootstrapResponse } from '../../types/rollPool'
 import type { ThreadListItem } from '../../types'
 import type { RollPageState, RollPageStateSetters } from './useRollPageState'
 

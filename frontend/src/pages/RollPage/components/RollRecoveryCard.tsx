@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import type { RollRecoveryInfo, RollRecoveryPrerequisite } from '../../../types/rollBootstrap'
+import type { RollRecoveryInfo, RollRecoveryPrerequisite } from '../../../types/rollPool'
 import CompactIssueCardTrigger from '../../../components/CompactIssueCardTrigger'
 import { useIssueCards, indexIssueCards } from '../../../hooks/useIssueCards'
 

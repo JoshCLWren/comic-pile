@@ -8,7 +8,7 @@ import {
   SNOOZE_REQUIRES_PENDING_SERIES_REASON,
 } from '../../components/snoozeAvailability'
 import { getApiErrorDetail, getApiErrorStatus } from '../../utils/apiError'
-import type { RollBootstrapResponse, RollBootstrapThread } from '../../types/rollBootstrap'
+import type { RollBootstrapResponse, RollPoolThread } from '../../types/rollPool'
 import type { RollResponse } from '../../types'
 import type { RollUnsnoozeResponse } from '../../services/apiTypes'
 import type { SnoozeMutationOutcome } from '../../hooks/useSnooze'
@@ -42,7 +42,7 @@ interface RollMutations {
 interface UseRollActionsParams {
   state: RollPageState & RollPageStateSetters
   bootstrap?: RollBootstrapResponse | null
-  rollPool: RollBootstrapThread[]
+  rollPool: RollPoolThread[]
   navigate: NavigateFunction
   mutations: RollMutations
   refetchBootstrap: () => Promise<RollBootstrapResponse | undefined>
@@ -125,7 +125,7 @@ export function useRollActions({
     unsnoozeMutation,
   } = mutations
 
-  function handleThreadClick(thread: RollBootstrapThread) {
+  function handleThreadClick(thread: RollPoolThread) {
     setSelectedThread(thread)
     setIsActionSheetOpen(true)
   }

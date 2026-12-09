@@ -18,17 +18,17 @@ import { useIssueCards } from '../../../hooks/useIssueCards'
 import { queryKeys } from '../../../query/queryKeys'
 import { issuesApi } from '../../../services/api-issues'
 import type { IssueCard } from '../../../services/issueCardsApi'
-import type { RollBootstrapThread } from '../../../types/rollBootstrap'
+import type { RollPoolThread } from '../../../types/rollPool'
 import { getApiErrorDetail } from '../../../utils/apiError'
 
 interface RollCandidateActionsModalProps {
   isOpen: boolean
-  thread: RollBootstrapThread | null
+  thread: RollPoolThread | null
   /** Already-loaded card projections; the inspected candidate reuses its own row. */
   candidateCards?: readonly IssueCard[] | null
   /** The reading session's pending thread; Snooze only acts on that series. */
   pendingThreadId: number | null
-  snoozedThreads: RollBootstrapThread[]
+  snoozedThreads: RollPoolThread[]
   onClose: () => void
   /** `issueId` is the exact inspected issue, so a lookup-resolved read keeps it. */
   onAction: (action: string, issueId?: number) => void

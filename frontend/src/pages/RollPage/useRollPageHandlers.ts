@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import type { QueryClient } from '@tanstack/react-query'
 import { threadsApi } from '../../services/api-threads'
-import type { RollBootstrapResponse } from '../../types/rollBootstrap'
+import type { RollBootstrapResponse } from '../../types/rollPool'
 import { removeRollSnooze } from '../../services/api-roll'
 import { invalidateAfterUndo } from '../../query/cacheEffects'
 import { applyUndoneRollRating } from '../../query/rollUndoEffects'
