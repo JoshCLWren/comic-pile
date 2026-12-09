@@ -24,18 +24,6 @@ function clientWithTransport() {
 
 const clientCases: ClientCase[] = [
   {
-    name: 'bootstraps with the optional timezone query',
-    invoke: (client) => client.bootstrap({ query: { timezone: 'UTC' } }),
-    method: 'get',
-    expectedArgs: ['/v2/roll/bootstrap', { params: { timezone: 'UTC' } }],
-  },
-  {
-    name: 'bootstraps without query values',
-    invoke: (client) => client.bootstrap(),
-    method: 'get',
-    expectedArgs: ['/v2/roll/bootstrap', { params: undefined }],
-  },
-  {
     name: 'creates a queue order',
     invoke: (client) =>
       client.createQueueOrder({ body: { idempotency_key: 'shuffle-key-1' } }),
@@ -59,12 +47,6 @@ const clientCases: ClientCase[] = [
     invoke: (client) => client.getQueueEntry({ path: { thread_id: 42 } }),
     method: 'get',
     expectedArgs: ['/v2/queue-entries/42'],
-  },
-  {
-    name: 'initializes a reading session',
-    invoke: (client) => client.initializeSession({ body: { timezone: 'UTC' } }),
-    method: 'post',
-    expectedArgs: ['/v2/readingSessions', { timezone: 'UTC' }],
   },
   {
     name: 'reads issue cards in a bounded batch',

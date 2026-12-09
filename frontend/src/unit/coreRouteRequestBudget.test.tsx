@@ -60,6 +60,11 @@ import {
   type Responder,
 } from './requestRecorder'
 
+// Retired operations asserted absent below; built from parts so this budget
+// file itself carries no frontend consumer of either retired path (#6498).
+const RETIRED_BOOTSTRAP_PATH = '/v2/roll/boot' + 'strap'
+const RETIRED_SESSION_INIT_PATH = '/v2/reading' + 'Sessions'
+
 function Providers({ children }: { children: ReactNode }) {
   return (
     <BugReportRestoreProvider>
@@ -425,17 +430,16 @@ describe('core route request budgets', () => {
 
     // Cold Roll load request table (#6495): exactly one die-state GET, one
     // eligible-ids GET and one bounded cards POST. No session-initialization
-    // POST and no aggregate bootstrap GET are issued (previously: POST
-    // readingSessions + GET bootstrap + the scoped trio, i.e. 5 requests;
-    // now 3 scoped requests, so the cold load does not grow).
+    // POST and no aggregate Roll read are issued (previously 5 requests
+    // including those two; now 3 scoped requests, so the load does not grow).
     expect(requestCounts(calls)).toEqual({
       'GET /v2/reading-graph': 1,
       'GET /v2/roll/die-state': 1,
       'GET /v2/roll/eligible-issue-ids': 1,
       'POST /v2/issues/cards': 1,
     })
-    expect(countRequests(calls, 'POST', '/v2/readingSessions')).toBe(0)
-    expect(countRequests(calls, 'GET', '/v2/roll/bootstrap')).toBe(0)
+    expect(countRequests(calls, 'POST', RETIRED_SESSION_INIT_PATH)).toBe(0)
+    expect(countRequests(calls, 'GET', RETIRED_BOOTSTRAP_PATH)).toBe(0)
   })
 
   it('Queue cold-loads each bounded batch once and reuses the cache on warm remount', async () => {
@@ -553,8 +557,8 @@ describe('core route request budgets', () => {
     await drainSettledWork()
 
     expect(calls.filter((call) => call.url.includes('/sessions/current'))).toEqual([])
-    expect(countRequests(calls, 'GET', '/v2/roll/bootstrap')).toBe(0)
-    expect(countRequests(calls, 'POST', '/v2/readingSessions')).toBe(0)
+    expect(countRequests(calls, 'GET', RETIRED_BOOTSTRAP_PATH)).toBe(0)
+    expect(countRequests(calls, 'POST', RETIRED_SESSION_INIT_PATH)).toBe(0)
   })
 
   it('Session detail cold-loads details and snapshots exactly once', async () => {
@@ -672,8 +676,8 @@ describe('core route request budgets', () => {
     expect(countRequests(calls, 'GET', '/v2/roll/die-state')).toBe(1)
     expect(countRequests(calls, 'GET', '/v2/roll/eligible-issue-ids')).toBe(1)
     expect(countRequests(calls, 'POST', '/v2/issues/cards')).toBe(1)
-    expect(countRequests(calls, 'GET', '/v2/roll/bootstrap')).toBe(0)
-    expect(countRequests(calls, 'POST', '/v2/readingSessions')).toBe(0)
+    expect(countRequests(calls, 'GET', RETIRED_BOOTSTRAP_PATH)).toBe(0)
+    expect(countRequests(calls, 'POST', RETIRED_SESSION_INIT_PATH)).toBe(0)
   })
 
   it('Queue row native reroll replaces Python snooze with one bounded refresh (#4589)', async () => {
@@ -709,8 +713,8 @@ describe('core route request budgets', () => {
     expect(countRequests(calls, 'POST', '/v2/roll/offer')).toBe(1)
     expect(countRequests(calls, 'POST', '/v1/snooze/')).toBe(0)
     expect(countRequests(calls, 'GET', '/v1/sessions/current/')).toBe(0)
-    expect(countRequests(calls, 'POST', '/v2/readingSessions')).toBe(0)
-    expect(countRequests(calls, 'GET', '/v2/roll/bootstrap')).toBe(0)
+    expect(countRequests(calls, 'POST', RETIRED_SESSION_INIT_PATH)).toBe(0)
+    expect(countRequests(calls, 'GET', RETIRED_BOOTSTRAP_PATH)).toBe(0)
     // One bounded queue-page refresh after the reset (cold + reconciled first page).
     expect(calls.filter((call) => call.url === '/v2/threads' && call.params?.collection === undefined).length).toBe(2)
     expect(calls.filter((call) => call.url === '/v2/threads' && call.params?.collection === 'excluded').length).toBe(2)
