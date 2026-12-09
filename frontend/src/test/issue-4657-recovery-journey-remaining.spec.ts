@@ -214,9 +214,9 @@ test('#4657 an ordering cycle is caught before commit and repaired only on expli
   // Only the explicit confirmation applies the repair and restores eligibility.
   await problem.getByRole('button', { name: new RegExp(`Remove the ${SYNTHETIC_LIST_NAME} order rule`) }).click()
   await problem.getByRole('button', { name: 'Apply repair' }).click()
-  expect(state.repairApplies).toBe(1)
   state.boundaries[thread.id] = availableBoundary(thread.id)
   await expect(problem).toBeHidden()
+  expect(state.repairApplies).toBe(1)
 
   // Back on the originating surface: no blocked row, and Roll agrees.
   await expect(page.getByTestId('queue-thread-blocked-detail')).toHaveCount(0)
