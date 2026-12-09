@@ -39,7 +39,7 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             get(reading_list::read_reading_list),
         )
         .route(
-            "/api/v2/readingLists/{list_id}/cblCandidates",
+            "/api/v2/reading-lists/{list_id}/cblCandidates",
             get(reading_list::get_reading_list_cbl_candidates),
         )
 }
@@ -73,7 +73,7 @@ where
             get(native_dispatch.clone()),
         )
         .route(
-            "/api/v2/readingLists/{list_id}/cblCandidates",
+            "/api/v2/reading-lists/{list_id}/cblCandidates",
             get(native_dispatch.clone()),
         )
 }

@@ -1376,7 +1376,7 @@ pub async fn check_thread_memberships(
     }))
 }
 
-/// `GET /api/v2/readingLists/{list_id}/cblCandidates` — AIP-132 bounded collection
+/// `GET /api/v2/reading-lists/{list_id}/cblCandidates` — AIP-132 bounded collection
 /// for discovering shared CBL sources matching a reader's owned reading list.
 ///
 /// Reports gaps and conflicts in the reader's confirmed Comic Vine identities,
