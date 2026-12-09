@@ -71,7 +71,10 @@ async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Val
     let response = router(state.clone()).oneshot(request).await.unwrap();
     let status = response.status();
     let bytes = to_bytes(response.into_body(), 1 << 20).await.unwrap();
-    (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
 }
 
 fn get(path: &str, token: Option<&str>) -> Request<Body> {
@@ -207,36 +210,8 @@ async fn showcase_requires_authentication_and_is_owner_scoped() {
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     let reader_b = add_reader(&state, "showcase-other").await;
     let conn = state.pool.get().await.unwrap();
-    let thread_a = thread(&conn, reader_a.user_id, "Alpha").await;
-    for (index, rating) in [5.0, 4.0, 4.5, 3.0, 5.0].into_iter().enumerate() {
-        let issue_id = issue(&conn, thread_a, index as i32 + 1, "read").await;
-        credit(
-            &conn,
-            issue_id,
-            &format!("cv-a-{index}"),
-            100,
-            "writer",
-            "Writer One",
-            Some(&format!("https://cdn.test/a{index}.jpg")),
-        )
-        .await;
-        rate(&conn, reader_a.user_id, thread_a, issue_id, rating).await;
-    }
-    let thread_b = thread(&conn, reader_b.user_id, "Beta").await;
-    for index in 0..5 {
-        let issue_id = issue(&conn, thread_b, index + 1, "read").await;
-        credit(
-            &conn,
-            issue_id,
-            &format!("cv-b-{index}"),
-            200,
-            "writer",
-            "Writer Two",
-            Some(&format!("https://cdn.test/b{index}.jpg")),
-        )
-        .await;
-        rate(&conn, reader_b.user_id, thread_b, issue_id, 5.0).await;
-    }
+    rated_creator(&conn, &reader_a, 100, "Writer One", 5, 5.0).await;
+    rated_creator(&conn, &reader_b, 200, "Writer Two", 5, 5.0).await;
 
     let (status, body) = send(
         &state,
@@ -247,7 +222,7 @@ async fn showcase_requires_authentication_and_is_owner_scoped() {
     assert_eq!(scenes(&body).len(), 1, "{body:?}");
     let first = &scenes(&body)[0];
     assert_eq!(first["creator_key"], "creator:100");
-    assert_eq!(first["average_rating"], 4.3);
+    assert_eq!(first["average_rating"], 4.8);
     assert_eq!(first["ratings_count"], 5);
     assert_eq!(first["reliable_sample"], true);
     assert!(body["mixed_scene"].is_null());
@@ -256,7 +231,7 @@ async fn showcase_requires_authentication_and_is_owner_scoped() {
         !text.contains("creator:200"),
         "second reader leaked: {text}"
     );
-    assert!(!text.contains("https://cdn.test/b"), "cover leaked");
+    assert!(!text.contains("https://cdn.test/200"), "cover leaked");
 
     let path = "/api/v2/creators/summaries?keys=creator:100";
     let (status, summaries) = send(&state, get(path, Some(&reader_a.token))).await;
