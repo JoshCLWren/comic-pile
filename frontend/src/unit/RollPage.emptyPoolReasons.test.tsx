@@ -163,4 +163,23 @@ describe('Roll empty-pool reasons from scoped data with Bootstrap failed (#6495)
     expect(screen.getByText('No series are in play')).toBeInTheDocument()
     expect(screen.queryByText('Every series is completed')).not.toBeInTheDocument()
   })
+
+  it('never falls back to a failed bootstrap pool reason', () => {
+    mockBootstrapFailed()
+    // A scoped response without a reason: the page renders the neutral
+    // zero-choice branch, not the stale bootstrap reason.
+    mockedUseRollEligibleIssueIds.mockReturnValue({
+      data: { die: 6, issue_ids: [], thread_ids: [] },
+      isError: false,
+    })
+
+    render(
+      <ToastProvider>
+        <RollPage />
+      </ToastProvider>,
+    )
+
+    expect(screen.getByText('Nothing to roll yet')).toBeInTheDocument()
+    expect(screen.queryByText('Every series is completed')).not.toBeInTheDocument()
+  })
 })
