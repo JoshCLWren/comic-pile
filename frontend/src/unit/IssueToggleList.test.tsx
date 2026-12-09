@@ -143,6 +143,13 @@ beforeEach(() => {
   })
 })
 describe('IssueToggleList', () => {
+  it('includes each issue read state in the toggle accessible name', async () => {
+    await renderIssueToggleList()
+
+    expect(screen.getByRole('button', { name: 'Toggle issue #1: Unread' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Toggle issue #3: Read' })).toBeInTheDocument()
+  })
+
   it('uses the timeout focus fallback when animation frames are unavailable', async () => {
     const original = window.requestAnimationFrame
     Object.defineProperty(window, 'requestAnimationFrame', { configurable: true, value: undefined })
