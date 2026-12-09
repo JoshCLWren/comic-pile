@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { queryKeys } from '../../query/queryKeys'
@@ -15,11 +15,12 @@ import {
 import { useBugReportRestore } from '../../contexts/useBugReportRestore'
 import {
   useResetDice,
-  useDismissPending,
   useRoll,
   useUnsnooze,
   useSetDie,
 } from '../../hooks/useRoll'
+import { AuthContext } from '../../contexts/AuthContext'
+import { useRollPendingSelectionController } from '../../state/rollPendingSelection'
 import { useSnooze } from '../../hooks/useSnooze'
 import { useMoveToBack, useMoveToFront, useShuffleQueue, useActiveSeriesCount } from '../../hooks/useQueue'
 import { useRate } from '../../hooks'
@@ -98,6 +99,14 @@ export default function RollPage() {
     isRetrying: isBootstrapRetrying,
   } = useRollBootstrap()
 
+  // Browser-owned pending selection (#6493): partitioned by the signed-in
+  // user's id (auth identity first, Bootstrap's user id while auth settles).
+  // The store falls back to a pre-auth partition only until an id is known,
+  // so a logout/account switch never surfaces another reader's selection.
+  const auth = useContext(AuthContext)
+  const pendingUserId = auth?.user?.id ?? bootstrap?.user_id ?? null
+  const pendingSelection = useRollPendingSelectionController(pendingUserId)
+
   // Die-header surface migration (#4719): the scoped die resource is
   // authoritative for the selected die, ladder readout, die size and 3D
   // model. Bootstrap no longer carries die fields; the scoped query is the
@@ -152,11 +161,10 @@ export default function RollPage() {
 
   const handleBackToQueue = useCallback(() => {
     // Leaving for the queue is navigation, not resolution (issue #3761): the
-    // pending read stays server-side, so the unresolved selection is still
-    // there when the reader comes back. Mark the bootstrap cache stale so the
-    // next active use (returning to Roll) refetches instead of replaying a
-    // snapshot captured before the roll. This avoids an eager HTTP request on
-    // navigation while preserving the no-stale-pending guarantee.
+    // browser pending selection stays in partitioned local storage (#6493),
+    // so the unresolved selection is still there when the reader comes back.
+    // Mark the bootstrap cache stale so the next active use (returning to
+    // Roll) refetches instead of replaying a snapshot captured before the roll.
     void invalidateRollBootstrapOnNavigation(queryClient)
     navigate('/queue')
   }, [navigate, queryClient])

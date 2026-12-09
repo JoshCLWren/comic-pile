@@ -46,6 +46,12 @@ interface UseRollActionsParams {
   state: RollPageState & RollPageStateSetters
   bootstrap?: RollBootstrapResponse | null
   rollPool: RollBootstrapThread[]
+  /**
+   * Browser-owned pending selection (#6493). The die tap reopens it instead
+   * of rolling again, the snooze guard reads its thread, and a successful
+   * offer seeds it.
+   */
+  pendingSelection?: RollPendingSelectionController | null
   navigate: NavigateFunction
   mutations: RollMutations
   refetchBootstrap: () => Promise<RollBootstrapResponse | undefined>
@@ -92,6 +98,7 @@ export function useRollActions({
   state,
   bootstrap,
   rollPool,
+  pendingSelection,
   navigate,
   mutations,
   refetchBootstrap,
@@ -188,8 +195,11 @@ export function useRollActions({
           if (isSnoozed) {
             // The server endpoint removes the snooze (restoring the pending
             // roll and die when it is still the latest action) and the client
-            // clears the browser cookie. The mutation refreshes die state.
-            await unsnoozeMutation.mutate(selectedThread!.id)
+            // clears the browser cookie. The mutation refreshes die state. A
+            // restored pending roll is seeded into the browser selection so
+            // the Roll page can reopen it like any other offer (#6493).
+            const restored = await unsnoozeMutation.mutate(selectedThread!.id)
+            if (restored?.restored) pendingSelection?.seedFromOffer(restored)
             break
           }
           // The snooze endpoint acts on the session's pending thread, so the
@@ -201,7 +211,7 @@ export function useRollActions({
           if (!canSnoozeSeries({
             threadId: selectedThread!.id,
             isSnoozed,
-            pendingThreadId: bootstrap?.pending_thread_id,
+            pendingThreadId: pendingSelection?.read()?.threadId ?? pendingSelection?.selection?.threadId ?? null,
           })) {
             setErrorMessage(SNOOZE_REQUIRES_PENDING_SERIES_REASON)
             break
@@ -211,6 +221,10 @@ export function useRollActions({
           // The mutation owns the single authoritative refresh; this handler
           // only reports its outcome so a stale pool is never silent.
           const outcome = await snoozeMutation.mutate(selectedThread!.id)
+          // The snooze consumed the pending series: clear the browser
+          // selection for that thread (#6493). A failed snooze throws above
+          // and keeps the selection.
+          pendingSelection?.clearForThread(selectedThread!.id)
           if (!outcome.refreshed) {
             if (onSnoozeRefreshFailed) {
               onSnoozeRefreshFailed(outcome.refreshError)
@@ -248,18 +262,20 @@ export function useRollActions({
   }
 
   async function recoverPendingRollConflict() {
+    // Steady state: the browser-owned selection is the pending source (#6493).
+    const current = pendingSelection?.read() ?? pendingSelection?.selection ?? null
+    if (current) {
+      enterRatingView(current.threadId, current.result, ratingThreadFromPendingSelection(current))
+      return true
+    }
+    // Ambiguous-response recovery only: the reconciler seeds the browser
+    // selection from the authoritative payload it fetched, so this page
+    // never reads the Bootstrap pending fields itself (#6497 replaces this
+    // reconciliation path with scoped resources).
     const latest = await refetchBootstrap()
-    const pendingId = Number(latest?.pending_thread_id ?? bootstrap?.pending_thread_id ?? 0)
-    if (!pendingId) return false
-    const pendingMetadata =
-      latest?.active_thread && latest.active_thread.id === pendingId
-        ? latest.active_thread
-        : latest?.roll_pool?.find((thread) => thread.id === pendingId)
-    enterRatingView(
-      pendingId,
-      latest?.last_rolled_result ?? bootstrap?.last_rolled_result ?? null,
-      pendingMetadata,
-    )
+    const seeded = seedRollPendingSelectionFromBootstrap(latest ?? undefined, pendingSelection?.userId)
+    if (!seeded) return false
+    enterRatingView(seeded.threadId, seeded.result, ratingThreadFromPendingSelection(seeded))
     return true
   }
 
@@ -354,17 +370,13 @@ export function useRollActions({
     if (isRolling || rollGuardRef.current) return
     rollGuardRef.current = true
     navigator.vibrate?.(15)
-    if (bootstrap?.pending_thread_id && !suppressPendingAutoOpenRef.current) {
-      const pendingId = Number(bootstrap.pending_thread_id)
-      const pendingMetadata =
-        bootstrap?.active_thread && bootstrap.active_thread.id === pendingId
-          ? bootstrap.active_thread
-          : rollPool.find((thread) => thread.id === pendingId)
-      enterRatingView(pendingId, bootstrap?.last_rolled_result ?? null, pendingMetadata)
+    const pending = pendingSelection?.read() ?? pendingSelection?.selection ?? null
+    if (pending && !suppressPendingAutoOpenRef.current) {
+      enterRatingView(pending.threadId, pending.result, ratingThreadFromPendingSelection(pending))
       return
     }
 
-    if (suppressPendingAutoOpenRef.current && bootstrap?.pending_thread_id) {
+    if (suppressPendingAutoOpenRef.current && pending) {
       suppressPendingAutoOpenRef.current = false
     }
 
@@ -383,6 +395,9 @@ export function useRollActions({
         // One authoritative command per activation, issued immediately. Motion
         // never decides the winner and never delays state correctness.
         const response = await rollMutation.mutate()
+        // Seed the browser-owned pending selection from the offer response
+        // (#6493): this is now the restore source after a reload.
+        pendingSelection?.seedFromOffer(response)
         const face = resolveRollWinningFace(snapshot, response)
         if (face == null) {
           rollGuardRef.current = false
