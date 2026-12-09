@@ -113,13 +113,12 @@ async fn user_id_for(state: &Arc<AppState>, username: &str) -> i32 {
     row.get(0)
 }
 
-/// #6315: CBL adoption commit must populate reading_plan_issues membership
-/// for the adopted plan after updating nodes_json and custom_cbl_entries.
-/// The membership rebuild runs inside the same transaction as the nodes_json
-/// update and list entry writes, so a failed commit cannot persist
-/// nodes/entries without matching membership.
+/// #3677: CBL adoption commit writes canonical Reading List membership
+/// only; it must not create a continuity Plan, write plan nodes_json, or
+/// populate reading_plan_issues. List entries carry source provenance and
+/// the reader projection is served from custom_cbl_entries.
 #[tokio::test]
-async fn cbl_adoption_commit_rebuilds_reading_plan_issues_membership_6126() {
+async fn cbl_adoption_commit_writes_canonical_list_only() {
     let (state, _db) = database().await;
     let (token, csrf) = register_and_login(&state, "cp-6126-membership").await;
     let user_id = user_id_for(&state, "cp-6126-membership").await;
@@ -191,7 +190,9 @@ async fn cbl_adoption_commit_rebuilds_reading_plan_issues_membership_6126() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{status} {body}");
-    let plan_id = body["id"].as_i64().expect("plan id") as i32;
+    // The echoed identity is the canonical Reading List, not a legacy Plan.
+    let list_id = body["id"].as_i64().expect("list id") as i32;
+    assert_eq!(body["custom_cbl_list_id"], json!(list_id), "{body}");
     assert_eq!(body["created_positions"], json!([1]), "{body}");
     assert_eq!(body["reused_positions"], json!([0]), "{body}");
     assert!(
@@ -199,38 +200,28 @@ async fn cbl_adoption_commit_rebuilds_reading_plan_issues_membership_6126() {
         "{body}"
     );
 
-    // Verify the plan's nodes_json has both issue nodes.
+    // No continuity Plan is created by adoption (#3677).
     let conn = db::checkout(&state).await.expect("verify db");
-    let nodes_text: String = conn
+    let plan_count: i64 = conn
         .query_one(
-            "SELECT nodes_json::text FROM continuity_plans WHERE id = $1",
-            &[&plan_id],
+            "SELECT count(*) FROM continuity_plans WHERE user_id = $1",
+            &[&user_id],
         )
         .await
-        .expect("plan row")
+        .expect("plan count query")
         .get(0);
-    let nodes: Value = serde_json::from_str(&nodes_text).expect("valid nodes_json");
-    let issue_nodes: Vec<&Value> = nodes
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|n| n["node_type"] == "issue")
-        .collect();
     assert_eq!(
-        issue_nodes.len(),
-        2,
-        "plan nodes_json must have 2 issue nodes: {nodes}"
+        plan_count, 0,
+        "adoption must not create a continuity plan: {plan_count}"
     );
 
-    // Verify custom_cbl_entries has both issues.
+    // Verify custom_cbl_entries has both issues on the canonical list.
     let entries: Vec<(i32, i32)> = conn
         .query(
             "SELECT e.issue_id, e.position FROM custom_cbl_entries e
-             JOIN custom_cbl_lists l ON l.id = e.list_id
-             JOIN reading_plan_sources s ON s.custom_cbl_list_id = l.id
-             WHERE s.plan_id = $1
+             WHERE e.list_id = $1
              ORDER BY e.position, e.id",
-            &[&plan_id],
+            &[&list_id],
         )
         .await
         .expect("list entries query")
@@ -243,53 +234,18 @@ async fn cbl_adoption_commit_rebuilds_reading_plan_issues_membership_6126() {
         "canonical reading list must have 2 entries: {entries:?}"
     );
 
-    // CRITICAL ASSERTION: reading_plan_issues must be populated with the same
-    // two issues. This is the membership rebuild that #6315 adds.
-    let plan_issues: Vec<(i32, i32, String)> = conn
-        .query(
-            "SELECT plan_id, issue_id, occurrence_id FROM reading_plan_issues WHERE plan_id = $1 ORDER BY display_position, occurrence_id",
-            &[&plan_id],
+    // reading_plan_issues must NOT be populated by adoption (#3677).
+    let plan_issues_count: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM reading_plan_issues",
+            &[],
         )
         .await
-        .expect("reading_plan_issues query")
-        .into_iter()
-        .map(|row| (row.get(0), row.get(1), row.get(2)))
-        .collect();
+        .expect("reading_plan_issues count query")
+        .get(0);
     assert_eq!(
-        plan_issues.len(),
-        2,
-        "reading_plan_issues must be populated with 2 rows after adoption commit: {plan_issues:?}"
-    );
-    // Verify the issue_ids match the adopted issues (order may differ but set must match).
-    let plan_issue_ids: std::collections::HashSet<i32> =
-        plan_issues.iter().map(|(_, id, _)| *id).collect();
-    let entry_issue_ids: std::collections::HashSet<i32> =
-        entries.iter().map(|(id, _)| *id).collect();
-    assert_eq!(
-        plan_issue_ids, entry_issue_ids,
-        "reading_plan_issues issue_ids must match custom_cbl_entries issue_ids: plan={plan_issue_ids:?} entries={entry_issue_ids:?}"
-    );
-
-    // Also verify the reader projection shows both issues (end-to-end).
-    let (reader_status, reader_body) = authed_json(
-        &state,
-        "GET",
-        &format!("/api/v2/continuity-plans/{plan_id}/reader"),
-        &token,
-        &csrf,
-        None,
-    )
-    .await;
-    assert_eq!(reader_status, StatusCode::OK, "{reader_body}");
-    assert_eq!(reader_body["progress"]["total_issues"], 2, "{reader_body}");
-    let lanes = reader_body["lanes"].as_array().unwrap();
-    let issue_count: usize = lanes
-        .iter()
-        .map(|lane| lane["issues"].as_array().map(|a| a.len()).unwrap_or(0))
-        .sum();
-    assert_eq!(
-        issue_count, 2,
-        "reader must project both adopted issues: {reader_body}"
+        plan_issues_count, 0,
+        "reading_plan_issues must not be written by CBL adoption: {plan_issues_count}"
     );
 }
 
