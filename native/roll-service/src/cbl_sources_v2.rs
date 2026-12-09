@@ -446,15 +446,19 @@ pub async fn compare_cbl_sources_v2(
     let limit = match issue_identity::parse_int("limit", params.limit.as_deref(), 50, 1, 100) {
         Ok(limit) => limit,
         Err(errors) => {
-            return Err(ApiError::Unprocessable(
-                serde_json::json!({"detail": errors}).to_string(),
-            ))
+            return Err(ApiError::StructuredDetail {
+                status: 422,
+                message: "Failed to parse limit parameter".to_string(),
+                detail: serde_json::json!({"detail": errors}),
+            })
         }
     };
 
     if payload.comicvine_issue_ids.is_empty() {
-        return Err(ApiError::Unprocessable(
-            serde_json::json!({"detail": [
+        return Err(ApiError::StructuredDetail {
+            status: 422,
+            message: "comicvine_issue_ids list is empty".to_string(),
+            detail: serde_json::json!({"detail": [
                 {
                     "error_type": "too_short",
                     "loc": ["body", "comicvine_issue_ids"],
@@ -462,28 +466,33 @@ pub async fn compare_cbl_sources_v2(
                     "input": [],
                     "ctx": {"field_type": "List", "min_length": 1, "actual_length": 0}
                 }
-            ]})
-            .to_string(),
-        ));
+            ]}),
+        });
     }
     if payload.comicvine_issue_ids.len() > 1000 {
-        return Err(ApiError::Unprocessable(serde_json::json!({"detail": [
-            {
-                "error_type": "too_long",
-                "loc": ["body", "comicvine_issue_ids"],
-                "msg": "List should have at most 1000 items after validation, not more",
-                "input": [],
-                "ctx": {"field_type": "List", "max_length": 1000, "actual_length": payload.comicvine_issue_ids.len()}
-            }
-        ]}).to_string()));
+        return Err(ApiError::StructuredDetail {
+            status: 422,
+            message: "comicvine_issue_ids list exceeds maximum length".to_string(),
+            detail: serde_json::json!({"detail": [
+                {
+                    "error_type": "too_long",
+                    "loc": ["body", "comicvine_issue_ids"],
+                    "msg": "List should have at most 1000 items after validation, not more",
+                    "input": [],
+                    "ctx": {"field_type": "List", "max_length": 1000, "actual_length": payload.comicvine_issue_ids.len()}
+                }
+            ]}),
+        });
     }
 
     let input_ids = match issue_identity::normalize_comparison_ids(payload.comicvine_issue_ids) {
         Ok(ids) => ids,
         Err(errors) => {
-            return Err(ApiError::Unprocessable(
-                serde_json::json!({"detail": errors}).to_string(),
-            ))
+            return Err(ApiError::StructuredDetail {
+                status: 422,
+                message: "Failed to normalize comparison IDs".to_string(),
+                detail: serde_json::json!({"detail": errors}),
+            })
         }
     };
 
@@ -502,7 +511,11 @@ pub async fn compare_cbl_sources_v2(
         .map_err(|error| match error {
             issue_identity::IdentityError::Api(api_error) => api_error,
             issue_identity::IdentityError::Validation(errors) => {
-                ApiError::Unprocessable(serde_json::json!({"detail": errors}).to_string())
+                ApiError::StructuredDetail {
+                    status: 422,
+                    message: "Comparison validation failed".to_string(),
+                    detail: serde_json::json!({"detail": errors}),
+                }
             }
         })?;
 
