@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import RollPage from '../pages/RollPage'
+import { writeRollSnoozes } from '../services/api-roll'
 import { ToastProvider } from '../contexts/ToastProvider'
 
 // SAFETY: Hoisted bootstrap modal state holds nullable manualDie; null represents automatic die mode in the fixture.
@@ -95,9 +96,14 @@ describe('RollPage bootstrap modal coverage', () => {
     state.setDiePending = false
     state.manualDie = null
     spies.list.mockResolvedValue({
-      threads: [{ id: 1, title: 'Saga', status: 'active' }],
+      threads: [
+        { id: 1, title: 'Saga', status: 'active' },
+        { id: 2, title: 'Watchmen', status: 'active' },
+      ],
       next_page_token: null,
     })
+    // The cookie owns the snoozed ids; the picker resolves the Watchmen snoozed chip from it.
+    writeRollSnoozes([2])
     spies.setDie.mockResolvedValue(undefined)
     spies.clearDie.mockResolvedValue(undefined)
     spies.refetch.mockResolvedValue({})
