@@ -26,6 +26,7 @@ import { useToast } from '../contexts/useToast'
 import { dependenciesApi } from '../services/api-dependencies'
 import { issuesApi } from '../services/api-issues'
 import { rollApi } from '../services/api-roll'
+import { issueCardsApi } from '../services/issueCardsApi'
 import type { ThreadListItem } from '../types'
 import { SNOOZE_REQUIRES_PENDING_SERIES_REASON } from '../components/snoozeAvailability'
 import { useBugReportRestore } from '../contexts/useBugReportRestore'
@@ -98,6 +99,17 @@ vi.mock('../services/api-issues', () => ({
   },
 }))
 
+vi.mock('../services/issueCardsApi', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../services/issueCardsApi')>()
+  return {
+    ...actual,
+    issueCardsApi: {
+      ...actual.issueCardsApi,
+      patchIssue: vi.fn().mockResolvedValue({ issue: { issue_id: 700 } }),
+    },
+  }
+})
+
 vi.mock('../services/api-roll', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../services/api-roll')>()),
   rollApi: {
@@ -150,6 +162,8 @@ const mockedUseSnooze = vi.mocked(useSnooze) as any
 const mockedDependenciesApi = vi.mocked(dependenciesApi) as any
 // SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
 const mockedIssuesApi = vi.mocked(issuesApi) as any
+// SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
+const mockedIssueCardsApi = vi.mocked(issueCardsApi) as any
 
 beforeEach(() => {
   localStorage.clear()
