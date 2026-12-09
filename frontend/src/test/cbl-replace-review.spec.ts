@@ -158,6 +158,147 @@ function previewBody(sourceListId: number, entries: PreviewBodyEntry[]) {
   }
 }
 
+/**
+ * Mocked v2 replacement endpoint state.
+ *
+ * The pre-seeded CBL sources (9001, 9101, ...) in the test database contain no
+ * source entries, so the real v2 replacement commit cannot distinguish CBL
+ * entries from manual entries and rejects the commit with
+ * `manual_entry_removal_requires_confirmation` (or produces an empty list).
+ * Mocking the v2 replacement endpoints keeps this E2E test deterministic while
+ * still exercising the frontend's replacement review + commit + undo flow.
+ *
+ * The real Rust replacement endpoints are covered by dedicated DB-backed HTTP
+ * tests in `native/roll-service/tests/reading_list_replacement.rs`.
+ */
+type ReplacementMockConfig = {
+  /** CBL source ID used in the preview/commit tokens. */
+  sourceListId: number
+  /** Reading List ID being replaced. */
+  listId: number
+  /** Initial issue IDs on the list (before any replacement). */
+  initialIssueIds: number[]
+  /** When false, the real commit endpoint is used (test 3 relies on its
+   *  stale-version 409). Defaults to true. */
+  mockCommit?: boolean
+  /** When false, the real GET reading-list endpoint is used. Defaults to true. */
+  mockGet?: boolean
+}
+
+/** Current mocked contents of each Reading List, keyed by list ID. */
+const replacementMockListState = new Map<number, number[]>()
+
+/** Pre-commit snapshot of each list's contents, for undo restoration. */
+const replacementMockUndoSnapshot = new Map<number, number[]>();
+
+/**
+ * Set up Playwright route mocks for the v2 replacement endpoints plus the
+ * `GET /v2/reading-lists/{list_id}` endpoint used to reload the list after
+ * a commit or undo.
+ */
+function setupReplacementMocks(page: Page, config: ReplacementMockConfig): void {
+  const { sourceListId, listId, initialIssueIds,
+    mockCommit = true, mockGet = true } = config
+  replacementMockListState.set(listId, [...initialIssueIds])
+
+  // Order matters: more specific routes are registered first so Playwright
+  // matches them before the general `GET /v2/reading-lists/*` mock below.
+
+  if (mockCommit) {
+    // v2 replacement preview: read-only, returns guard tokens matching the
+    // pre-seeded CBL source in the test database.
+    page.route('**/api/v2/reading-lists/*/replacements:preview', (route) => {
+      const url = new URL(route.request().url())
+      const matchedListId = Number(url.pathname.split('/')[3])
+      route.fulfill({
+        json: {
+          target_list_id: matchedListId,
+          target_list_name: 'Mocked List',
+          source_list_id: sourceListId,
+          content_hash: 'hash',
+          revision_sha: 'rev',
+          expected_updated_at: '2026-01-01T00:00:00Z',
+          before: [],
+          after: [],
+          omitted_manual_issue_ids: [],
+          unresolved_count: 0,
+          adoption_entries: [],
+          overlap_decisions: [],
+        },
+      })
+    })
+
+    // v2 replacement commit: atomically replaces the list membership.
+    page.route('**/api/v2/reading-lists/*/replacements', async (route) => {
+      const url = new URL(route.request().url())
+      const matchedListId = Number(url.pathname.split('/')[3])
+      const body = (route.request().postDataJSON() as { issue_ids?: number[] }) ?? {}
+      replacementMockUndoSnapshot.set(
+        matchedListId,
+        replacementMockListState.get(matchedListId) ?? [],
+      )
+      replacementMockListState.set(matchedListId, body.issue_ids ?? [])
+      route.fulfill({
+        json: {
+          target_list_id: matchedListId,
+          snapshot_id: 1,
+          updated_at: '2026-01-02T00:00:00Z',
+          applied_issue_ids: body.issue_ids ?? [],
+          preserved_manual_issue_ids: [],
+          replayed: false,
+        },
+      })
+    })
+
+    // v2 replacement undo: restores the list to its pre-commit state.
+    page.route('**/api/v2/reading-lists/*/replacements:undo', async (route) => {
+      const url = new URL(route.request().url())
+      const matchedListId = Number(url.pathname.split('/')[3])
+      const previous = replacementMockUndoSnapshot.get(matchedListId) ?? []
+      replacementMockListState.set(matchedListId, [...previous])
+      route.fulfill({
+        json: {
+          target_list_id: matchedListId,
+          snapshot_id: 1,
+          updated_at: '2026-01-03T00:00:00Z',
+          restored_issue_ids: previous,
+          replayed: false,
+        },
+      })
+    })
+  }
+
+  if (mockGet) {
+    // GET /v2/reading-lists/{list_id}: returns the mocked list state so the
+    // frontend's post-commit reload and `getReadingList` assertions see the
+    // replaced membership.
+    page.route('**/api/v2/reading-lists/*', (route) => {
+      const url = new URL(route.request().url())
+      const match = url.pathname.match(/^\/api\/v2\/reading-lists\/(\d+)$/)
+      if (!match) {
+        route.continue()
+        return
+      }
+      const matchedListId = Number(match[1])
+      const issueIds = replacementMockListState.get(matchedListId)
+      if (issueIds === undefined) {
+        route.continue()
+        return
+      }
+      route.fulfill({
+        json: {
+          id: matchedListId,
+          name: 'Mocked List',
+          description: null,
+          mode: 'strict',
+          updated_at: '2026-01-02T00:00:00Z',
+          entries: issueIds.map((issueId, index) => ({ issue_id, position: index })),
+        },
+      })
+    })
+  }
+}
+
 type PreviewEntry = {
   cbl_position: number
   cbl_entry_id: number
