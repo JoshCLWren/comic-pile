@@ -152,7 +152,11 @@ export default function RollPage() {
 
   // The committed rate response seeds this cache, so the idle strip renders
   // the saved rating and updated stats without a second GET (#2720).
-  const lastRead = useRollLastRead(bootstrap?.last_read ?? null)
+  // Pool reason and last_read come from scoped resources, not bootstrap.
+  // Reader-context is queried internally by useRollLastRead for the strip's
+  // canonical series stats; the strip shows the most recent rate's
+  // roll_reconciliation.last_read, never bootstrap's snapshot.
+  const lastRead = useRollLastRead(null)
   const lastReadKey = lastRead
     ? `${lastRead.lastRead.issue_id ?? 'none'}:${lastRead.lastRead.read_at ?? ''}`
     : null
