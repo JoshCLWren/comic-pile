@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import { useRollPendingSync } from '../pages/QueuePage/useRollPendingSync'
-import { writeRollPendingSelection } from '../../state/rollPendingSelection'
+import { writeRollPendingSelection } from '../state/rollPendingSelection'
 import type { RollBootstrapResponse } from '../types/rollBootstrap'
 
 const USER_ID = 42
