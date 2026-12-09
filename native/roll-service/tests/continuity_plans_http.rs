@@ -114,7 +114,6 @@ async fn plan_save_edit_and_delete_leave_dependencies_unchanged() {
     // Snapshot every dependency row so an insert, upsert or retire cannot hide.
     let before = dependency_rows(&state).await;
     assert_eq!(before.len(), 1, "only the reader prerequisite exists");
-    drop(other);
 
     // Save: the checkpoint node compiles a rule, never a dependency edge.
     let (status, created) = send(
