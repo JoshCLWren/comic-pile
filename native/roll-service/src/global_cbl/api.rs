@@ -7,8 +7,7 @@ use crate::{
     auth::AuthenticatedUser,
     custom_cbl::{
         attach_source_provenance, editor_nodes_for_plan, load_entries, lock_reader,
-        node_lane, node_position, validate_merged_node_ownership,
-        CustomCBLApplyResponse,
+        node_lane, node_position, CustomCBLApplyResponse,
     },
     db,
     global_cbl::{
@@ -16,7 +15,6 @@ use crate::{
         domain::{self, AuthoredEntryWrite, DefinitionDetailRecord, DefinitionSummaryRecord},
         edit,
     },
-    option_inputs::normalize_volume,
     reading_list::ReadingList,
     reading_plan_sync,
     ApiError, AppState,
@@ -27,7 +25,6 @@ use axum::{
     Json,
 };
 use base64::Engine;
-use chrono::DateTime;
 use deadpool_postgres::Transaction;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
