@@ -20,7 +20,11 @@ const ISSUE_COUNT: i32 = 4;
 
 /// An owned thread carrying one unread issue per roster entry, exactly as a
 /// restored CBL adoption leaves the queue.
-async fn seed_adoption_series(state: &Arc<comicpile_roll_service::AppState>, user_id: i32, thread_title: &str) -> i32 {
+async fn seed_adoption_series(
+    state: &Arc<comicpile_roll_service::AppState>,
+    user_id: i32,
+    thread_title: &str,
+) -> i32 {
     series_mapping_test_support::seed_adoption_series(state, user_id, thread_title).await
 }
 
@@ -37,13 +41,20 @@ fn roster_fixture(external_id: &str, first_provider_id: i64) -> Vec<Value> {
 
 /// Register through the mounted route so the reader, token and CSRF cookie are
 /// the real ones the preview handler validates.
-async fn register_user(state: &Arc<comicpile_roll_service::AppState>, username: &str) -> (String, String, i32) {
+async fn register_user(
+    state: &Arc<comicpile_roll_service::AppState>,
+    username: &str,
+) -> (String, String, i32) {
     series_mapping_test_support::register_user(state, username).await
 }
 
 /// Seed a thread carrying one unread issue per roster entry, exactly as a
 /// restored CBL adoption leaves the queue.
-async fn seed_adoption_series_impl(state: &Arc<comicpile_roll_service::AppState>, user_id: i32, thread_title: &str) -> i32 {
+async fn seed_adoption_series_direct(
+    state: &Arc<comicpile_roll_service::AppState>,
+    user_id: i32,
+    thread_title: &str,
+) -> i32 {
     series_mapping_test_support::seed_adoption_series(state, user_id, thread_title).await
 }
 
@@ -63,18 +74,18 @@ pub fn adoption_thread_id(ctx: &series_mapping_test_support::Ctx) -> i32 {
 }
 
 /// POST the commit endpoint.
-async fn commit(ctx: &series_mapping_test_support::Ctx, token: &str, key: &str, ids: Vec<String>) -> (StatusCode, Value) {
+async fn commit(
+    ctx: &series_mapping_test_support::Ctx,
+    token: &str,
+    key: &str,
+    ids: Vec<String>,
+) -> (StatusCode, Value) {
     series_mapping_test_support::commit(ctx, token, key, ids).await
 }
 
 /// Clear test volume roster.
 pub fn clear_test_volume_roster(volume: &str) {
-    series_mapping_test_support::clear_test_volume_roster(volume);
-}
-
-/// A thread ID from the test's thread (internal helper).
-pub fn adoption_thread_id_impl(ctx: &series_mapping_test_support::Ctx) -> i32 {
-    series_mapping_test_support::adoption_thread_id(ctx)
+    series_mapping_test_support::clear_test_volume_roster(volume)
 }
 
 /// Assert that no mapping writes occurred during a preview.
@@ -102,7 +113,11 @@ async fn assert_no_mapping_writes(ctx: &series_mapping_test_support::Ctx) {
 
 /// An owned thread carrying one unread issue per roster entry, exactly as a
 /// restored CBL adoption leaves the queue.
-async fn seed_adoption_series_direct(state: &Arc<comicpile_roll_service::AppState>, user_id: i32, thread_title: &str) -> i32 {
+async fn seed_adoption_series_v2(
+    state: &Arc<comicpile_roll_service::AppState>,
+    user_id: i32,
+    thread_title: &str,
+) -> i32 {
     series_mapping_test_support::seed_adoption_series(state, user_id, thread_title).await
 }
 
