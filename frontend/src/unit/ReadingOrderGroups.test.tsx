@@ -48,20 +48,21 @@ function seedBlockedPending(): void {
   })
 }
 
+// SAFETY: the literal carries every field the dependencies query reads; the
+// `as never` only satisfies the mock's mockResolvedValue narrowing.
+const blockedDependencies = {
+  issue_id: 55,
+  incoming: [{
+    dependency_id: 1,
+    source_issue_id: 90,
+    source_issue_number: '3',
+    source_thread_id: 9,
+    source_thread_title: 'Earlier Series',
+  }],
+  outgoing: [],
+} as never
+
 function mockBlockedDependencies(): void {
-  // SAFETY: the literal carries every field the dependencies query reads; the
-  // `as never` only satisfies the mock's mockResolvedValue narrowing.
-  const blockedDependencies = {
-    issue_id: 55,
-    incoming: [{
-      dependency_id: 1,
-      source_issue_id: 90,
-      source_issue_number: '3',
-      source_thread_id: 9,
-      source_thread_title: 'Earlier Series',
-    }],
-    outgoing: [],
-  } as never
   mockedGetIssueDependencies.mockResolvedValue(blockedDependencies)
   mockedGetBatchBlockingInfo.mockResolvedValue({
     threads: {
