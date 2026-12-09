@@ -147,7 +147,7 @@ export function useQueueThreadCards({
         />
       )
     },
-    [actions, activeThreads, boundaryData, boundaryPending, blockedCardsByIssue, crossovers, modals, navigate, pendingThreadId, rollState, snoozedThreadIds, positionActionsAvailable, sortBy],
+    [actions, activeThreads, boundaryData, boundaryPending, blockedCardsByIssue, crossovers, modals, navigate, pendingThreadId, rollState, snoozedThreadIds, onIssueSaved, positionActionsAvailable, sortBy],
   )
 
   // One shared failure notice belongs above the list; repeating an error and

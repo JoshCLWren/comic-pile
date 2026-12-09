@@ -23,6 +23,9 @@ interface DirectReadIssuePanelProps {
   onMigrate?: () => void
   renderEditor?: (issue: Issue, card: IssueCard | null, setBusy: (busy: boolean) => void) => ReactNode
   onCancel?: () => void
+  /** Clears the browser-owned pending selection when the reader rates the
+   *  exact pending issue (#6493/#6494). */
+  onSaved?: (issueId: number) => void
 }
 
 /**
@@ -47,6 +50,7 @@ export function DirectReadIssuePanel({
   onMigrate,
   renderEditor,
   onCancel,
+  onSaved,
 }: DirectReadIssuePanelProps) {
   const [selectedIssue, setSelectedIssue] = useState<Issue | null>(null)
   const [browseOpen, setBrowseOpen] = useState(false)
@@ -190,6 +194,7 @@ export function DirectReadIssuePanel({
                 status={issue.status}
                 variant="compact"
                 showCover={showLocalCover}
+                onSaved={onSaved}
               />
             )}
           </div>

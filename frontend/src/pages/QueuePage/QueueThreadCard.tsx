@@ -58,6 +58,9 @@ interface QueueThreadCardProps {
   positionActionsAvailable?: boolean
   sortBy?: 'position' | 'alphabetical' | 'created'
   recoveryLinks?: readonly RecoveryLink[]
+  /** Clears the browser-owned pending selection when the reader rates the
+   *  exact pending issue from this row (#6493/#6494). */
+  onIssueSaved?: (issueId: number) => void
 }
 
 type SeriesMetadata = NonNullable<ThreadListItem['series_metadata']>
@@ -124,6 +127,7 @@ export default function QueueThreadCard({
   positionActionsAvailable = true,
   sortBy = 'position',
   recoveryLinks = [],
+  onIssueSaved,
 }: QueueThreadCardProps) {
   // `total_issues` is optional in the generated list item; absent and null
   // both mean the thread has no known issue total.
@@ -436,7 +440,7 @@ export default function QueueThreadCard({
         aria-label={`Exact issue actions for ${thread.title}`}
         className="mx-3 mb-3 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-3"
       >
-        <QueueNextIssueCard threadId={thread.id} threadTitle={thread.title} issuesRemaining={thread.issues_remaining} onMigrate={onMigrate} />
+        <QueueNextIssueCard threadId={thread.id} threadTitle={thread.title} issuesRemaining={thread.issues_remaining} onMigrate={onMigrate} onSaved={onIssueSaved} />
       </section>
     )}
     <QueueMapSeriesDialog
