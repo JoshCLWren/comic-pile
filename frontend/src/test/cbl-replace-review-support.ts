@@ -184,11 +184,6 @@ export type ReplacementMockConfig = {
   listId: number
   /** Initial entries on the list (before any replacement), with full entry data. */
   initialEntries: MockListEntry[]
-  /** When false, the real commit endpoint is used (test 3 relies on its
-   *  stale-version 409). Defaults to true. */
-  mockCommit?: boolean
-  /** When false, the real GET reading-list endpoint is used. Defaults to true. */
-  mockGet?: boolean
 }
 
 /** Current mocked contents of each Reading List, keyed by list ID. */
@@ -197,130 +192,21 @@ const replacementMockListState = new Map<number, MockListEntry[]>()
 /** Entry data keyed by issue_id, so commits can rebuild full entries. */
 const replacementMockEntryData = new Map<number, MockListEntry>()
 
-/** Pre-commit snapshot of each list's contents, for undo restoration. */
-const replacementMockUndoSnapshot = new Map<number, MockListEntry[]>()
-
 /**
  * Set up Playwright route mocks for the v2 replacement endpoints plus the
  * `GET /v2/reading-lists/{list_id}` endpoint used to reload the list after
  * a commit or undo.
+ *
+ * Replacement endpoints are intentionally NOT mocked here: tests seed the CBL
+ * source via `seedCblSourceEntry` and hit the real v2 replacement
+ * preview/commit/undo endpoints. This function is retained for call-site
+ * compatibility but registers no routes.
  */
 export function setupReplacementMocks(page: Page, config: ReplacementMockConfig): void {
-  const { sourceListId, listId, initialEntries,
-    mockCommit = true, mockGet = true } = config
+  const { sourceListId, listId, initialEntries } = config
   replacementMockListState.set(listId, [...initialEntries])
   for (const entry of initialEntries) {
     replacementMockEntryData.set(entry.issue_id, entry)
-  }
-
-  // Order matters: more specific routes are registered first so Playwright
-  // matches them before the general `GET /v2/reading-lists/*` mock below.
-
-  if (mockCommit) {
-    // v2 replacement preview: read-only, returns guard tokens matching the
-    // pre-seeded CBL source in the test database.
-    page.route('**/api/v2/reading-lists/*/replacements:preview', (route) => {
-      const url = new URL(route.request().url())
-      const matchedListId = Number(url.pathname.split('/')[3])
-      route.fulfill({
-        json: {
-          target_list_id: matchedListId,
-          target_list_name: 'Mocked List',
-          source_list_id: sourceListId,
-          content_hash: 'hash',
-          revision_sha: 'rev',
-          expected_updated_at: '2026-01-01T00:00:00Z',
-          before: [],
-          after: [],
-          omitted_manual_issue_ids: [],
-          unresolved_count: 0,
-          adoption_entries: [],
-          overlap_decisions: [],
-        },
-      })
-    })
-
-    // v2 replacement commit: atomically replaces the list membership.
-    page.route('**/api/v2/reading-lists/*/replacements', async (route) => {
-      const url = new URL(route.request().url())
-      const matchedListId = Number(url.pathname.split('/')[3])
-      // SAFETY: the commit request body carries only the reviewed issue_ids list
-      const body = (route.request().postDataJSON() as { issue_ids?: number[] }) ?? {}
-      replacementMockUndoSnapshot.set(
-        matchedListId,
-        replacementMockListState.get(matchedListId) ?? [],
-      )
-      const entryFor = (issueId: number): MockListEntry =>
-        replacementMockEntryData.get(issueId) ?? {
-          issue_id: issueId,
-          series_name: `Issue ${issueId}`,
-          issue_number: '1',
-        }
-      replacementMockListState.set(
-        matchedListId,
-        (body.issue_ids ?? []).map(entryFor),
-      )
-      route.fulfill({
-        json: {
-          target_list_id: matchedListId,
-          snapshot_id: 1,
-          updated_at: '2026-01-02T00:00:00Z',
-          applied_issue_ids: body.issue_ids ?? [],
-          preserved_manual_issue_ids: [],
-          replayed: false,
-        },
-      })
-    })
-
-    // v2 replacement undo: restores the list to its pre-commit state.
-    page.route('**/api/v2/reading-lists/*/replacements:undo', async (route) => {
-      const url = new URL(route.request().url())
-      const matchedListId = Number(url.pathname.split('/')[3])
-      const previous = replacementMockUndoSnapshot.get(matchedListId) ?? []
-      replacementMockListState.set(matchedListId, [...previous])
-      route.fulfill({
-        json: {
-          target_list_id: matchedListId,
-          snapshot_id: 1,
-          updated_at: '2026-01-03T00:00:00Z',
-          restored_issue_ids: previous.map((entry) => entry.issue_id),
-          replayed: false,
-        },
-      })
-    })
-  }
-
-  if (mockGet) {
-    // GET /v2/reading-lists/{list_id}: returns the mocked list state so the
-    // frontend's post-commit reload and `getReadingList` assertions see the
-    // replaced membership.
-    page.route('**/api/v2/reading-lists/*', (route) => {
-      const url = new URL(route.request().url())
-      const match = url.pathname.match(/^\/api\/v2\/reading-lists\/(\d+)$/)
-      if (!match) {
-        route.continue()
-        return
-      }
-      const matchedListId = Number(match[1])
-      const entries = replacementMockListState.get(matchedListId)
-      if (entries === undefined) {
-        route.continue()
-        return
-      }
-      route.fulfill({
-        json: {
-          id: matchedListId,
-          name: 'Mocked List',
-          description: null,
-          mode: 'strict',
-          updated_at: '2026-01-02T00:00:00Z',
-          entries: entries.map((entry, index) => ({
-            ...entry,
-            position: index,
-          })),
-        },
-      })
-    })
   }
 }
 
@@ -341,6 +227,27 @@ export function seedCblSourceEntry(
   resolvedIssueId: number,
 ): void {
   const externalId = `cbl-e2e-${sourceListId}-${position}`
+  const sourceId = sourceListId * 10
+  const sourcePath = `fixture-${sourceListId}.cbl`
+  const contentHash = `fixture-hash-${sourceListId}`
+  const revisionSha = `fixture-revision-${sourceListId}`
+
+  // Ensure the CBL source and source list exist so the real v2 replacement
+  // endpoints can resolve entries and validate source hash/revision guards.
+  // `ON CONFLICT ... DO NOTHING` keeps repeated calls for the same source id
+  // (e.g. one call per entry position) idempotent across parallel workers.
+  execSync(
+    `PGPASSWORD=postgres psql -h localhost -p 5437 -U postgres -d comic_pile_test -t -A -c `
+    + `"INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at) VALUES (${sourceId}, 'shared/cbls', '${revisionSha}', NOW(), NOW(), NOW()) ON CONFLICT (id) DO NOTHING"`,
+    { stdio: 'pipe' },
+  )
+
+  execSync(
+    `PGPASSWORD=postgres psql -h localhost -p 5437 -U postgres -d comic_pile_test -t -A -c `
+    + `"INSERT INTO cbl_source_lists (id, source_id, source_path, name, declared_issue_count, content_hash, revision_sha, active, created_at, updated_at) VALUES (${sourceListId}, ${sourceId}, '${sourcePath.replace(/'/g, "''")}', 'Fixture Source', 0, '${contentHash}', '${revisionSha}', TRUE, NOW(), NOW()) ON CONFLICT (id) DO NOTHING"`,
+    { stdio: 'pipe' },
+  )
+
   const identityId = execSync(
     `PGPASSWORD=postgres psql -h localhost -p 5437 -U postgres -d comic_pile_test -t -A -c `
     + `"INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, created_at, updated_at) VALUES ('comicvine', 'issue', '${externalId}', '{}', NOW(), NOW()) RETURNING id"`,
