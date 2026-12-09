@@ -10,6 +10,33 @@ import {
   readRollPendingSelection,
   writeRollPendingSelection,
 } from '../state/rollPendingSelection'
+import { writeRollSnoozes } from '../services/api-roll'
+import type { ThreadListItem } from '../types'
+
+/**
+ * Snoozed chips are browser-cookie owned (#6495): seed the cookie ids and the
+ * cached planner threads list so titles/covers resolve without any HTTP call.
+ */
+function seedSnoozedChips(threads: Array<{ id: number; title: string }>) {
+  writeRollSnoozes(threads.map((thread) => thread.id))
+  const plannerThreads: ThreadListItem[] = threads.map((thread) => ({
+    id: thread.id,
+    title: thread.title,
+    issues_remaining: 1,
+    total_issues: 5,
+    next_unread_issue_number: '1',
+    queue_position: thread.id,
+    status: 'active',
+    is_blocked: false,
+    blocking_reasons: [],
+    notes: null,
+    last_activity_at: null,
+    created_at: '2026-11-19T00:00:00Z',
+    comicvine_mapping: null,
+    series_cover_image_url: null,
+  }))
+  queryClient.setQueryData(queryKeys.thread.list(), plannerThreads)
+}
 vi.mock('../contexts/useToast', () => ({ useToast: () => ({ toasts: [], showToast: vi.fn(), removeToast: vi.fn() }) }))
 
 const spies = vi.hoisted(() => ({
@@ -300,10 +327,7 @@ describe('RollPage parent handlers', () => {
 
   it('allows a visible snoozed manual pick when the whole-series list fails', async () => {
     const user = userEvent.setup()
-    bootstrapData.snoozed_threads = [
-      { id: 99, title: 'Snoozed Saga' },
-    ]
-    bootstrapData.snoozed_count = 1
+    seedSnoozedChips([{ id: 99, title: 'Snoozed Saga' }])
     vi.mocked(threadsApi.list).mockRejectedValueOnce(new Error('series list offline'))
     render(<RollPage />)
     await user.click(screen.getByRole('button', { name: /^Pick manually$/ }))
@@ -610,9 +634,7 @@ describe('RollPage parent handlers', () => {
   })
 
   it('renders snoozed and mobile die states without diagnostic reports', async () => {
-    sessionData.snoozed_threads = Array.from({ length: 6 }, (_, index) => ({ id: index + 9, title: `Snoozed ${index}` }))
-    bootstrapData.snoozed_threads = sessionData.snoozed_threads
-    bootstrapData.snoozed_count = 6
+    seedSnoozedChips(Array.from({ length: 6 }, (_, index) => ({ id: index + 9, title: `Snoozed ${index}` })))
     render(<RollPage />)
     expect(screen.getByText('offset active')).toBeInTheDocument()
     await userEvent.setup().click(screen.getByRole('button', { name: /^current die d6$/i }))
