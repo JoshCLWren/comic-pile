@@ -1828,14 +1828,7 @@ async fn adoption_commit_large_228_entry_commit_and_receipt_replay_is_atomic() {
     );
 
     let conn = state.pool.get().await.unwrap();
-    let persisted_entries: i64 = conn
-        .query_one(
-            "SELECT COUNT(*)::bigint FROM custom_cbl_entries WHERE list_id = $1",
-            &[&(list_id as i32)],
-        )
-        .await
-        .unwrap()
-        .get(0);
+    let persisted_entries = canonical_list_entries(&state, list_id as i32).await.len();
     assert_eq!(
         persisted_entries, 228,
         "replayed large adoption must not duplicate persisted entries"
