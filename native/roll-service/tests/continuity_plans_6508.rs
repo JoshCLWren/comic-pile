@@ -96,13 +96,37 @@ async fn authed_json(
     (status, value)
 }
 
-async fn count_dependencies(state: &Arc<AppState>) -> i64 {
+async fn dependency_rows(state: &Arc<AppState>) -> Vec<(i32, i32, i32, Option<String>)> {
     let conn = db::checkout(state).await.expect("conn");
-    let row = conn
-        .query_one("SELECT COUNT(*) FROM dependencies", &[])
-        .await
-        .expect("count");
-    row.get(0)
+    conn.query(
+        "SELECT id, source_issue_id, target_issue_id, note
+         FROM dependencies ORDER BY id",
+        &[],
+    )
+    .await
+    .expect("dependency rows")
+    .iter()
+    .map(|row| (row.get(0), row.get(1), row.get(2), row.get(3)))
+    .collect()
+}
+
+async fn eligible_ids(state: &Arc<AppState>, token: &str, csrf: &str) -> Vec<i32> {
+    let (status, body) = authed_json(
+        state,
+        "GET",
+        "/api/v2/roll/eligible-issue-ids",
+        token,
+        csrf,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    body["issue_ids"]
+        .as_array()
+        .expect("eligible issue_ids array")
+        .iter()
+        .map(|value| value.as_i64().unwrap() as i32)
+        .collect()
 }
 
 #[tokio::test]
@@ -118,54 +142,110 @@ async fn plan_save_edit_delete_leaves_dependencies_unchanged_6508() {
         row.get::<_, i32>(0)
     };
 
-    // seed issues
+    // Four single-issue threads: two hosts for a reader-authored prerequisite
+    // and two for a plan checkpoint that the pre-#6508 writer would have
+    // compiled into a canonical dependency edge.
     let conn = db::checkout(&state).await.unwrap();
     conn.batch_execute(&format!(
         "INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status)
-         VALUES (965081, {user_id}, 'T1', 2, 1, 'active'), (965082, {user_id}, 'T2', 2, 2, 'active');
+         VALUES (965081, {user_id}, 'T1', 1, 1, 'active'),
+                (965082, {user_id}, 'T2', 1, 2, 'active'),
+                (965083, {user_id}, 'T3', 1, 3, 'active'),
+                (965084, {user_id}, 'T4', 1, 4, 'active');
          INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
-         VALUES (9650811, 965081, '1', 'unread', NOW(), 1), (9650821, 965082, '1', 'unread', NOW(), 1);"
+         VALUES (9650811, 965081, '1', 'unread', NOW(), 1),
+                (9650821, 965082, '1', 'unread', NOW(), 1),
+                (9650831, 965083, '1', 'unread', NOW(), 1),
+                (9650841, 965084, '1', 'unread', NOW(), 1);"
     ))
     .await
     .unwrap();
+    drop(conn);
 
-    let before = count_dependencies(&state).await;
+    // Without a reader prerequisite every thread frontier is eligible.
+    let eligible = eligible_ids(&state, &token, &csrf).await;
+    assert!(
+        eligible.contains(&9650821),
+        "the dependency target starts eligible: {eligible:?}"
+    );
 
-    let body = json!({
-        "name": "P",
-        "ordering_mode": "strict_sequential",
-        "lanes": [{"id": "main", "name": "Main", "order": 0}],
-        "nodes": [
-            {"id": "n0", "node_type": "issue", "ref_id": 9650811, "lane_id": "main", "position": 0},
-            {"id": "n1", "node_type": "issue", "ref_id": 9650821, "lane_id": "main", "position": 1}
-        ]
-    });
+    // A reader-authored prerequisite through the canonical API must keep
+    // blocking its target exactly as before this change.
+    let (status, created_dep) = authed_json(
+        &state,
+        "POST",
+        "/api/v2/dependencies/",
+        &token,
+        &csrf,
+        Some(json!({
+            "source_type": "issue",
+            "source_id": 9650811,
+            "target_type": "issue",
+            "target_id": 9650821
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created_dep}");
+    let eligible = eligible_ids(&state, &token, &csrf).await;
+    assert!(
+        eligible.contains(&9650811),
+        "the prerequisite source stays eligible: {eligible:?}"
+    );
+    assert!(
+        !eligible.contains(&9650821),
+        "the reader prerequisite must block its target: {eligible:?}"
+    );
+
+    // Snapshot every dependency row (id, endpoints and note) so an insert,
+    // upsert or retire cannot hide behind a COUNT(*) that stays equal.
+    let before = dependency_rows(&state).await;
+    assert_eq!(before.len(), 1, "only the reader prerequisite exists");
+
+    let plan_body = |name: &str| {
+        json!({
+            "name": name,
+            "ordering_mode": "informational",
+            "lanes": [{"id": "main", "name": "Main", "order": 0}],
+            "nodes": [
+                {"id": "n0", "node_type": "issue", "ref_id": 9650831, "lane_id": "main", "position": 0},
+                {
+                    "id": "n1",
+                    "node_type": "issue",
+                    "ref_id": 9650841,
+                    "lane_id": "main",
+                    "position": 1,
+                    "is_checkpoint": true,
+                    "checkpoint_target_ref_id": 9650831
+                }
+            ]
+        })
+    };
     let (status, created) = authed_json(
         &state,
         "POST",
         "/api/v2/continuity-plans/",
         &token,
         &csrf,
-        Some(body),
+        Some(plan_body("P")),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{created}");
     let plan_id = created["id"].as_i64().unwrap();
 
-    let after_create = count_dependencies(&state).await;
-    assert_eq!(before, after_create);
+    assert_eq!(
+        dependency_rows(&state).await,
+        before,
+        "plan create must not insert or upsert a canonical dependency edge"
+    );
+    let eligible = eligible_ids(&state, &token, &csrf).await;
+    assert!(
+        !eligible.contains(&9650821),
+        "plan create must not unblock the reader prerequisite target: {eligible:?}"
+    );
 
     // edit
-    let update = json!({
-        "name": "P2",
-        "ordering_mode": "strict_sequential",
-        "lanes": [{"id": "main", "name": "Main", "order": 0}],
-        "nodes": [
-            {"id": "n0", "node_type": "issue", "ref_id": 9650811, "lane_id": "main", "position": 0},
-            {"id": "n1", "node_type": "issue", "ref_id": 9650821, "lane_id": "main", "position": 1}
-        ],
-        "expected_updated_at": created["updated_at"]
-    });
+    let mut update = plan_body("P2");
+    update["expected_updated_at"] = created["updated_at"].clone();
     let (status, updated) = authed_json(
         &state,
         "PUT",
@@ -176,8 +256,17 @@ async fn plan_save_edit_delete_leaves_dependencies_unchanged_6508() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{updated}");
-    let after_update = count_dependencies(&state).await;
-    assert_eq!(before, after_update);
+
+    assert_eq!(
+        dependency_rows(&state).await,
+        before,
+        "plan edit must not insert, upsert or retire a canonical dependency edge"
+    );
+    let eligible = eligible_ids(&state, &token, &csrf).await;
+    assert!(
+        !eligible.contains(&9650821),
+        "plan edit must not unblock the reader prerequisite target: {eligible:?}"
+    );
 
     // delete
     let (status, _) = authed_json(
@@ -190,6 +279,15 @@ async fn plan_save_edit_delete_leaves_dependencies_unchanged_6508() {
     )
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
-    let after_delete = count_dependencies(&state).await;
-    assert_eq!(before, after_delete);
+
+    assert_eq!(
+        dependency_rows(&state).await,
+        before,
+        "plan delete must not retire dependency edges"
+    );
+    let eligible = eligible_ids(&state, &token, &csrf).await;
+    assert!(
+        !eligible.contains(&9650821),
+        "plan delete must not unblock the reader prerequisite target: {eligible:?}"
+    );
 }

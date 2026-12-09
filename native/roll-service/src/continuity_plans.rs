@@ -715,7 +715,6 @@ struct CompiledEdge {
     extra: Option<EdgeExtra>,
 }
 
-
 /// Cycle detection over the plan's own issue/crossover graph.
 /// Ports `_detect_plan_cycles` in `continuity_plan_writer.py`.
 fn detect_plan_cycles(
@@ -1512,26 +1511,26 @@ async fn compile_plan_rules(
                 None => (None, None),
             };
         tx.query_one(
-                "INSERT INTO continuity_rules
+            "INSERT INTO continuity_rules
                  (user_id, source_type, source_id, target_type, target_id,
                   satisfaction_type, checkpoint_issue_id, convergence_targets, note,
                   created_at, updated_at)
                  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,NOW(),NOW())
                  RETURNING id",
-                &[
-                    &user_id,
-                    &edge.source_type,
-                    &edge.source_id,
-                    &edge.target_type,
-                    &edge.target_id,
-                    &edge.satisfaction,
-                    &checkpoint_issue_id,
-                    &convergence_targets,
-                    &marker,
-                ],
-            )
-            .await
-            .map_err(db::query_error)?;
+            &[
+                &user_id,
+                &edge.source_type,
+                &edge.source_id,
+                &edge.target_type,
+                &edge.target_id,
+                &edge.satisfaction,
+                &checkpoint_issue_id,
+                &convergence_targets,
+                &marker,
+            ],
+        )
+        .await
+        .map_err(db::query_error)?;
     }
 
     Ok(())
