@@ -1269,7 +1269,7 @@ pub struct CblAdoptionPreviewResponse {
     pub summary: CblAdoptionSummaryResponse,
 }
 
-pub(crate) fn cbl_series_group_id(entry: &serde_json::Map<String, JsonValue>) -> String {
+pub fn cbl_series_group_id(entry: &serde_json::Map<String, JsonValue>) -> String {
     let external_series_id = entry
         .get("series_external_id")
         .or(entry.get("comicvine_series_id"));
@@ -2311,7 +2311,7 @@ fn calculate_adoption_plan_entries(
     planned
 }
 
-pub(crate) fn normalize_title_number(value: &str) -> String {
+pub fn normalize_title_number(value: &str) -> String {
     value
         .split_whitespace()
         .collect::<Vec<_>>()
@@ -2338,7 +2338,7 @@ fn strip_trailing_volume_year(value: &str) -> Option<&str> {
 /// so a CBL entry that omits the year still matches an owned thread titled
 /// with it, and vice versa. Titles without a trailing year suffix normalize
 /// exactly like [`normalize_title_number`].
-pub(crate) fn normalize_series_title_for_match(value: &str) -> String {
+pub fn normalize_series_title_for_match(value: &str) -> String {
     let collapsed = value.split_whitespace().collect::<Vec<_>>().join(" ");
     match strip_trailing_volume_year(&collapsed) {
         Some(stripped) => stripped.to_lowercase(),
@@ -3445,10 +3445,10 @@ pub(crate) async fn reconcile_entries_for_adoption_positions<E: DbExec>(
 
 /// One owned issue confirmed against a ComicVine issue identity.
 #[derive(Clone)]
-pub(crate) struct ConfirmedOwnedIssue {
-    pub(crate) id: i32,
-    pub(crate) status: Option<String>,
-    pub(crate) read_at: Option<String>,
+pub struct ConfirmedOwnedIssue {
+    pub id: i32,
+    pub status: Option<String>,
+    pub read_at: Option<String>,
 }
 
 /// Owner-scoped identity lookups for a whole source list, loaded in a fixed
@@ -3462,15 +3462,15 @@ pub(crate) struct ConfirmedOwnedIssue {
 /// the whole list, so preview and commit share a statement count that does not
 /// grow with the number of positions.
 #[derive(Default)]
-pub(crate) struct AdoptionIdentityIndex {
+pub struct AdoptionIdentityIndex {
     /// ComicVine issue external id -> `external_identities.id`.
-    pub(crate) cvid_identity_ids: std::collections::HashMap<String, i32>,
+    pub cvid_identity_ids: std::collections::HashMap<String, i32>,
     /// Identity id -> this reader's confirmed issues (ordered by id).
-    pub(crate) confirmed_owned_by_identity: std::collections::HashMap<i32, Vec<ConfirmedOwnedIssue>>,
+    pub confirmed_owned_by_identity: std::collections::HashMap<i32, Vec<ConfirmedOwnedIssue>>,
     /// Issue id -> confirmed ComicVine external ids (title/number guard).
-    pub(crate) confirmed_cvids_by_issue: std::collections::HashMap<i32, std::collections::HashSet<String>>,
+    pub confirmed_cvids_by_issue: std::collections::HashMap<i32, std::collections::HashSet<String>>,
     /// Thread id -> confirmed ComicVine series external ids (series guard).
-    pub(crate) confirmed_series_by_thread: std::collections::HashMap<i32, std::collections::HashSet<String>>,
+    pub confirmed_series_by_thread: std::collections::HashMap<i32, std::collections::HashSet<String>>,
 }
 
 async fn load_adoption_identity_index<E: DbExec>(
@@ -3593,7 +3593,7 @@ fn no_owned_issue_resolution() -> (
 /// existing confirmed-issue guard so a thread holding a different confirmed
 /// ComicVine issue at the same number is not claimed, and report multiple
 /// matches as ambiguous.
-pub(crate) fn confirmed_series_fallback_batched(
+pub fn confirmed_series_fallback_batched(
     series_external_id: &str,
     issue_number: &str,
     fallback_index: &OwnedIssueFallbackIndex,
@@ -3683,7 +3683,7 @@ pub(crate) fn confirmed_series_fallback_batched(
 }
 
 /// Pure (no SQL) title/number fallback using the preloaded guard indexes.
-pub(crate) fn title_number_fallback_batched(
+pub fn title_number_fallback_batched(
     series_name: &str,
     issue_number: &str,
     series_external_id: Option<&str>,
@@ -4147,20 +4147,20 @@ fn sort_dedup<T: Ord + Clone>(values: &mut Vec<T>) {
 }
 
 #[derive(Clone)]
-pub(crate) struct OwnedIssueFallbackRow {
-    pub(crate) id: i32,
-    pub(crate) status: Option<String>,
-    pub(crate) read_at: Option<String>,
-    pub(crate) thread_id: i32,
-    pub(crate) series_norm: String,
-    pub(crate) issue_norm: String,
+pub struct OwnedIssueFallbackRow {
+    pub id: i32,
+    pub status: Option<String>,
+    pub read_at: Option<String>,
+    pub thread_id: i32,
+    pub series_norm: String,
+    pub issue_norm: String,
 }
 
 /// Preloaded owned-issue index for title/number fallback matching.
 /// Loading this once per reconciliation avoids repeating a whole-library scan
 /// for every unresolved entry (no SQL in row loops).
-pub(crate) struct OwnedIssueFallbackIndex {
-    pub(crate) rows: Vec<OwnedIssueFallbackRow>,
+pub struct OwnedIssueFallbackIndex {
+    pub rows: Vec<OwnedIssueFallbackRow>,
 }
 
 async fn load_owned_issue_fallback_index<E: DbExec>(
