@@ -645,8 +645,9 @@ async fn concurrent_delete_and_edit_no_partial_propagation() {
     let auth2 = authority.clone();
     let lid1 = list_id;
     let lid2 = list_id;
-    let rev1 = revision.clone();
+    let _rev1 = revision.clone();
     let rev2 = updated_at.clone(); // delete uses list's updated_at, edit uses definition revision
+    let issue_ids_edit = issue_ids.clone();
 
     let task_delete = tokio::spawn(async move {
         authed(
@@ -668,15 +669,15 @@ async fn concurrent_delete_and_edit_no_partial_propagation() {
             Some(json!({
                 "expected_updated_at": rev2, // Note: this is the list's updated_at, not definition revision
                 "name": "Edited during delete",
-                "issue_ids": vec![issue_ids[0]],
+                "issue_ids": vec![issue_ids_edit[0]],
             })),
         )
         .await
     });
 
     let (res_delete, res_edit) = tokio::join!(task_delete, task_edit);
-    let (status_delete, body_delete) = res_delete.unwrap();
-    let (status_edit, body_edit) = res_edit.unwrap();
+    let (status_delete, _body_delete) = res_delete.unwrap();
+    let (status_edit, _body_edit) = res_edit.unwrap();
 
     // One should succeed, the other should get 404 (list not found)
     // The exact outcome depends on timing, but neither should leave partial state
