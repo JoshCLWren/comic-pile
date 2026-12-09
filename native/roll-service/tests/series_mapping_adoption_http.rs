@@ -16,11 +16,11 @@ mod series_mapping_support;
 
 use axum::http::StatusCode;
 use comicpile_roll_service::test_support;
+use serde_json::{json, Value};
 use series_mapping_support::{
     assert_no_mapping_writes, clear_roster, confirmed_external_id, confirmed_ids, entry_refs,
     first_issue_id, install_roster, numbered_entries, post_json, setup_adoption, Ctx,
 };
-use serde_json::{json, Value};
 
 // The DB harness lives in the shared support module; keep the authoritative
 // markers in this crate for scripts/check_native_route_db_tests.mjs, which
@@ -178,7 +178,12 @@ async fn approved_rows_commit_past_a_conflicting_confirmed_mapping() {
     let volume = "4050-6343-adoption-commit";
     let entries = numbered_entries(504_000, ISSUE_COUNT);
     install_roster(volume, VOLUME_NAME, 1988, &entry_refs(&entries));
-    let body = preview(&ctx, volume, first_issue_id(&ctx.state, ctx.thread_id).await).await;
+    let body = preview(
+        &ctx,
+        volume,
+        first_issue_id(&ctx.state, ctx.thread_id).await,
+    )
+    .await;
     let token = body["preview_token"].as_str().unwrap();
     let issue_ids: Vec<i32> = body["rows"]
         .as_array()

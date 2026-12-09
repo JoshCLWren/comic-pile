@@ -10,12 +10,12 @@ mod series_mapping_support;
 
 use axum::http::StatusCode;
 use comicpile_roll_service::test_support;
+use serde_json::{json, Value};
 use series_mapping_support::{
     clear_roster, confirmed_external_ids, confirmed_identity, confirmed_identity_count,
     confirmed_ids, default_selected_row_ids, post_json, roster_fixture, series_link_saved,
     setup_mapping, thread_title, unread_count, volume_fixture, Ctx,
 };
-use serde_json::{json, Value};
 
 // The DB harness lives in the shared support module; keep the authoritative
 // markers in this crate for scripts/check_native_route_db_tests.mjs, which
@@ -103,7 +103,11 @@ async fn punctuation_variant_title_previews_commits_and_keeps_thread_title() {
     );
     let series_link = series_link_saved(&ctx.state, ctx.thread_id, volume).await;
     assert!(series_link, "the selected series identity is saved");
-    assert_eq!(unread_count(&ctx.state, ctx.thread_id).await, 3, "reading state and order stay untouched");
+    assert_eq!(
+        unread_count(&ctx.state, ctx.thread_id).await,
+        3,
+        "reading state and order stay untouched"
+    );
 
     // Every verified row persists its own provider identity and roster cover.
     for (index, issue_id) in ctx.issue_ids.iter().enumerate() {
@@ -184,7 +188,11 @@ async fn deliberate_alias_does_not_silently_confirm_but_explicit_selection_commi
     );
     let series_link = series_link_saved(&ctx.state, ctx.thread_id, volume).await;
     assert!(series_link, "the selected series identity is saved");
-    assert_eq!(unread_count(&ctx.state, ctx.thread_id).await, 3, "reading state and order stay untouched");
+    assert_eq!(
+        unread_count(&ctx.state, ctx.thread_id).await,
+        3,
+        "reading state and order stay untouched"
+    );
     assert_eq!(
         confirmed_external_ids(&ctx.state, ctx.thread_id).await,
         vec![
@@ -278,10 +286,7 @@ async fn mismatched_title_never_auto_confirms_or_merges_issues() {
     );
     assert_eq!(
         confirmed_external_ids(&ctx.state, ctx.thread_id).await,
-        vec![
-            format!("{volume}-issue-1"),
-            format!("{volume}-issue-2"),
-        ],
+        vec![format!("{volume}-issue-1"), format!("{volume}-issue-2"),],
         "each issue keeps its own provider identity; none are merged"
     );
     for number in ["1", "2"] {

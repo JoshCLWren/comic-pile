@@ -244,7 +244,12 @@ pub fn roster_fixture(external_id: &str, entries: &[(&str, i64)]) -> Vec<Value> 
 
 pub fn numbered_entries(first_provider_id: i64, count: i32) -> Vec<(String, i64)> {
     (1..=count)
-        .map(|number| (number.to_string(), first_provider_id + i64::from(number) - 1))
+        .map(|number| {
+            (
+                number.to_string(),
+                first_provider_id + i64::from(number) - 1,
+            )
+        })
         .collect()
 }
 

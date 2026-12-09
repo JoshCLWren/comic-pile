@@ -6,6 +6,7 @@
 pub(crate) mod approval_validation;
 mod approved_row_guard;
 mod issue_label;
+mod mismatch_evidence;
 mod volume_identity;
 
 use crate::comicvine_matching::NormalizedIssueLabel;
@@ -28,6 +29,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
+use mismatch_evidence::{bootstrap_basis, with_explicit_selection};
 use volume_identity::volume_identity_matches;
 
 type HmacSha256 = Hmac<Sha256>;
@@ -1422,10 +1424,8 @@ async fn build_queue_bootstrap_plan_db(
         .get("name")
         .and_then(Value::as_str)
         .unwrap_or("");
-    // A mismatched title is evidence to explain, not a hard authorization
-    // failure when the reader explicitly selected the volume. Keep the plan
-    // loadable so the verified rows can be reviewed and explicitly confirmed,
-    // but never pre-select them on a mismatch.
+    // A mismatched title is evidence to explain, not an authorization failure:
+    // the plan stays reviewable but never pre-selects the verified rows.
     let titles_match = volume_identity_matches(&thread_title, volume_title);
     let db_rows = conn
         .query(
@@ -1479,15 +1479,7 @@ async fn build_queue_bootstrap_plan_db(
     );
     attach_verified_roster_metadata(&mut classified, &roster);
     let scope_key = derive_scope_key(&classified, origin_issue_id);
-    let basis = if titles_match {
-        if scope_key.is_some() {
-            "queue_thread_bootstrap_exact_match"
-        } else {
-            "queue_thread_bootstrap_no_exact_match"
-        }
-    } else {
-        "queue_thread_bootstrap_volume_identity_mismatch"
-    };
+    let basis = bootstrap_basis(titles_match, scope_key.is_some());
     let status = if scope_key.is_some() {
         "available"
     } else {
@@ -1497,16 +1489,9 @@ async fn build_queue_bootstrap_plan_db(
         counts = empty_counts();
         classified.clear();
     }
-    // Never silently confirm on a mismatched title: every verified row stays
-    // unselected until the reader explicitly approves it, and the thread title
-    // is never renamed by the commit.
-    if !titles_match {
-        for row in &mut classified {
-            if let Some(obj) = row.as_object_mut() {
-                obj.insert("default_selected".to_owned(), serde_json::json!(false));
-            }
-        }
-    }
+    // No silent confirmation: every row needs explicit reader approval when
+    // the volume title disagrees (see mismatch_evidence).
+    with_explicit_selection(&mut classified, titles_match);
     let issue_numbers: Vec<String> = classified
         .iter()
         .filter_map(|r| {
