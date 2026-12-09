@@ -72,7 +72,7 @@ export default function QueueMappingHealthIndicator({
             event.stopPropagation()
             onMapSeries()
           }}
-          className="underline underline-offset-2 hover:text-[var(--theme-text-primary)] transition-colors"
+          className="inline-flex min-h-11 items-center underline underline-offset-2 hover:text-[var(--theme-text-primary)] transition-colors"
           aria-label="Map series"
           data-testid="queue-map-series-btn"
         >

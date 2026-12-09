@@ -36,7 +36,7 @@ export default function QueueBulkReadOperations() {
             </span>
             <button
               type="button"
-              className="text-xs font-semibold text-[var(--theme-text-primary)] underline disabled:opacity-50"
+              className="inline-flex min-h-11 items-center text-xs font-semibold text-[var(--theme-text-primary)] underline disabled:opacity-50"
               onClick={() => void undoBulkRead(threadId, operation.id)}
             >
               Undo
