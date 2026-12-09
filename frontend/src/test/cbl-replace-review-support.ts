@@ -253,19 +253,19 @@ export function seedCblSourceEntry(
 
   const identityId = execSync(
     `PGPASSWORD=postgres psql -h localhost -p 5437 -U postgres -d comic_pile_test -t -A -c `
-    + `"INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, created_at, updated_at) VALUES ('comicvine', 'issue', '${externalId}', '{}', NOW(), NOW()) RETURNING id"`,
+    + `"INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, created_at, updated_at) VALUES ('comicvine', 'issue', '${externalId}', '{}', NOW(), NOW()) ON CONFLICT (provider, entity_type, external_id) DO UPDATE SET updated_at = EXCLUDED.updated_at RETURNING id"`,
     { stdio: 'pipe' },
   ).toString().trim()
 
   execSync(
     `PGPASSWORD=postgres psql -h localhost -p 5437 -U postgres -d comic_pile_test -t -A -c `
-    + `"INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, evidence_source, confidence, evidence_json, created_at, updated_at) VALUES (${resolvedIssueId}, ${identityId}, 'confirmed', 'test', 1.0, '{}', NOW(), NOW())"`,
+    + `"INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, evidence_source, confidence, evidence_json, created_at, updated_at) VALUES (${resolvedIssueId}, ${identityId}, 'confirmed', 'test', 1.0, '{}', NOW(), NOW()) ON CONFLICT (issue_id, external_identity_id) DO NOTHING"`,
     { stdio: 'pipe' },
   )
 
   execSync(
     `PGPASSWORD=postgres psql -h localhost -p 5437 -U postgres -d comic_pile_test -t -A -c `
-    + `"INSERT INTO cbl_source_entries (list_id, position, series_name, issue_number, external_issue_identity_id, created_at) VALUES (${sourceListId}, ${position}, '${seriesName.replace(/'/g, "''")}', '${issueNumber.replace(/'/g, "''")}', ${identityId}, NOW())"`,
+    + `"INSERT INTO cbl_source_entries (list_id, position, series_name, issue_number, external_issue_identity_id, created_at) VALUES (${sourceListId}, ${position}, '${seriesName.replace(/'/g, "''")}', '${issueNumber.replace(/'/g, "''")}', ${identityId}, NOW()) ON CONFLICT (list_id, position) DO NOTHING"`,
     { stdio: 'pipe' },
   )
 }
