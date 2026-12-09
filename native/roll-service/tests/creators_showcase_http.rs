@@ -1,10 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 //! PostgreSQL-backed HTTP regressions for `GET /api/v2/creators/showcase`
-//! (#6513). Seeds real integer rows (threads, issues, events, external
-//! identities, mappings) so ownership, the canonical creator population,
-//! cover resolution, bounds and deduplication are exercised against the
-//! canonical schema. Requires `RUST_ROLL_TEST_DATABASE_URL` and hard-fails
-//! without it.
+//! (#6513): ownership, canonical creator population, cover resolution, bounds
+//! and deduplication against the real schema. Requires
+//! `RUST_ROLL_TEST_DATABASE_URL` and hard-fails without it.
 
 use axum::{
     body::{to_bytes, Body},
@@ -22,32 +20,28 @@ struct Reader {
     user_id: i32,
 }
 
-fn unique_suffix() -> u128 {
+fn suffix() -> u128 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_nanos()
 }
 
-fn mint_test_token(username: &str, jti: &str) -> String {
+fn token(username: &str, jti: &str) -> String {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_secs() as i64;
-    let key = jsonwebtoken::EncodingKey::from_secret(
-        comicpile_roll_service::test_support::TEST_JWT_SECRET.as_bytes(),
-    );
     jsonwebtoken::encode(
         &jsonwebtoken::Header::new(jsonwebtoken::Algorithm::HS256),
         &json!({"sub": username, "jti": jti, "type": "access", "exp": now + 3600}),
-        &key,
+        &jsonwebtoken::EncodingKey::from_secret(test_support::TEST_JWT_SECRET.as_bytes()),
     )
     .unwrap()
 }
 
 async fn add_reader(state: &Arc<AppState>, prefix: &str) -> Reader {
-    let suffix = unique_suffix();
-    let username = format!("{prefix}-{}-{suffix}", std::process::id());
+    let username = format!("{prefix}-{}-{}", std::process::id(), suffix());
     let conn = state.pool.get().await.unwrap();
     let user_id: i32 = conn
         .query_one(
@@ -58,7 +52,7 @@ async fn add_reader(state: &Arc<AppState>, prefix: &str) -> Reader {
         .unwrap()
         .get(0);
     Reader {
-        token: mint_test_token(&username, &format!("jti-{prefix}-{suffix}")),
+        token: token(&username, &format!("jti-{username}")),
         user_id,
     }
 }
@@ -68,9 +62,7 @@ async fn setup() -> (Arc<AppState>, Reader, tokio::sync::MutexGuard<'static, ()>
     let state = Arc::new(test_support::test_app_state(
         Config::from_lookup(|key| match key {
             "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
-            "RUST_ROLL_JWT_SECRET" => {
-                Some(comicpile_roll_service::test_support::TEST_JWT_SECRET.into())
-            }
+            "RUST_ROLL_JWT_SECRET" => Some(test_support::TEST_JWT_SECRET.into()),
             "RUST_ROLL_POOL_SIZE" => Some("2".into()),
             _ => None,
         })
@@ -84,7 +76,7 @@ async fn setup() -> (Arc<AppState>, Reader, tokio::sync::MutexGuard<'static, ()>
 async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Value) {
     let response = router(state.clone()).oneshot(request).await.unwrap();
     let status = response.status();
-    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    let bytes = to_bytes(response.into_body(), 1 << 20).await.unwrap();
     (
         status,
         serde_json::from_slice(&bytes).unwrap_or(Value::Null),
@@ -93,13 +85,11 @@ async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Val
 
 fn get(path: &str, token: Option<&str>) -> Request<Body> {
     let builder = Request::builder().method("GET").uri(path);
-    match token {
-        Some(token) => builder
-            .header(header::AUTHORIZATION, format!("Bearer {token}"))
-            .body(Body::empty())
-            .unwrap(),
-        None => builder.body(Body::empty()).unwrap(),
-    }
+    let builder = match token {
+        Some(token) => builder.header(header::AUTHORIZATION, format!("Bearer {token}")),
+        None => builder,
+    };
+    builder.body(Body::empty()).unwrap()
 }
 
 async fn thread(conn: &Conn, user_id: i32, title: &str) -> i32 {
@@ -126,20 +116,20 @@ async fn issue(conn: &Conn, thread_id: i32, number: i32, status: &str) -> i32 {
 
 /// Confirmed ComicVine mapping carrying one creator credit and, when given, a
 /// stored provider cover.
-async fn credit_identity(
+async fn credit(
     conn: &Conn,
     issue_id: i32,
     external_id: &str,
     creator_id: i64,
     role: &str,
     name: &str,
-    cover_url: Option<&str>,
+    cover: Option<&str>,
 ) {
     let mut metadata = json!({
         "creator_credits": [{"id": creator_id, "name": name, "role": role}]
     });
-    if let Some(cover_url) = cover_url {
-        metadata["image"] = json!({"medium_url": cover_url});
+    if let Some(cover) = cover {
+        metadata["image"] = json!({"medium_url": cover});
     }
     let identity: i32 = conn
         .query_one(
@@ -182,7 +172,7 @@ async fn rated_creator(
     let mut ids = Vec::new();
     for index in 0..count {
         let issue_id = issue(conn, thread_id, index as i32 + 1, "read").await;
-        credit_identity(
+        credit(
             conn,
             issue_id,
             &format!("cv-{creator_id}-{index}"),
@@ -205,23 +195,37 @@ async fn rated_creator(
     ids
 }
 
-#[tokio::test]
-async fn showcase_requires_authentication() {
-    let (state, _reader, _guard) = setup().await;
-    let (status, body) = send(&state, get("/api/v2/creators/showcase", None)).await;
-    assert_eq!(status, StatusCode::UNAUTHORIZED, "{body:?}");
+fn scenes(body: &Value) -> &Vec<Value> {
+    body["scenes"].as_array().unwrap()
+}
+
+fn scene<'a>(body: &'a Value, key: &str) -> &'a Value {
+    scenes(body)
+        .iter()
+        .find(|scene| scene["creator_key"] == key)
+        .unwrap_or_else(|| panic!("missing {key}: {body:?}"))
+}
+
+fn ids(scene: &Value) -> Vec<i64> {
+    scene["issues"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|issue| issue["issue_id"].as_i64().unwrap())
+        .collect()
 }
 
 #[tokio::test]
-async fn showcase_is_owner_scoped_and_matches_the_creator_summary() {
+async fn showcase_requires_authentication_and_is_owner_scoped() {
     let (state, reader_a, _guard) = setup().await;
+    let (status, _) = send(&state, get("/api/v2/creators/showcase", None)).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
     let reader_b = add_reader(&state, "showcase-other").await;
     let conn = state.pool.get().await.unwrap();
-
     let thread_a = thread(&conn, reader_a.user_id, "Alpha").await;
     for (index, rating) in [5.0, 4.0, 4.5, 3.0, 5.0].into_iter().enumerate() {
         let issue_id = issue(&conn, thread_a, index as i32 + 1, "read").await;
-        credit_identity(
+        credit(
             &conn,
             issue_id,
             &format!("cv-a-{index}"),
@@ -236,7 +240,7 @@ async fn showcase_is_owner_scoped_and_matches_the_creator_summary() {
     let thread_b = thread(&conn, reader_b.user_id, "Beta").await;
     for index in 0..5 {
         let issue_id = issue(&conn, thread_b, index + 1, "read").await;
-        credit_identity(
+        credit(
             &conn,
             issue_id,
             &format!("cv-b-{index}"),
@@ -255,39 +259,30 @@ async fn showcase_is_owner_scoped_and_matches_the_creator_summary() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
-    let scenes = body["scenes"].as_array().unwrap();
-    assert_eq!(scenes.len(), 1, "{body:?}");
-    assert_eq!(scenes[0]["creator_key"], "creator:100");
-    assert_eq!(scenes[0]["average_rating"], 4.3);
-    assert_eq!(scenes[0]["ratings_count"], 5);
-    assert_eq!(scenes[0]["reliable_sample"], true);
-    assert!(body["mixed_scene"].is_null(), "all covers consumed");
+    assert_eq!(scenes(&body).len(), 1, "{body:?}");
+    let first = &scenes(&body)[0];
+    assert_eq!(first["creator_key"], "creator:100");
+    assert_eq!(first["average_rating"], 4.3);
+    assert_eq!(first["ratings_count"], 5);
+    assert_eq!(first["reliable_sample"], true);
+    assert!(body["mixed_scene"].is_null());
     let text = body.to_string();
     assert!(
         !text.contains("creator:200"),
         "second reader leaked: {text}"
     );
-    assert!(
-        !text.contains("https://cdn.test/b"),
-        "second reader cover leaked"
-    );
+    assert!(!text.contains("https://cdn.test/b"), "cover leaked");
 
-    let (status, summaries) = send(
-        &state,
-        get(
-            "/api/v2/creators/summaries?keys=creator:100",
-            Some(&reader_a.token),
-        ),
-    )
-    .await;
+    let path = "/api/v2/creators/summaries?keys=creator:100";
+    let (status, summaries) = send(&state, get(path, Some(&reader_a.token))).await;
     assert_eq!(status, StatusCode::OK, "{summaries:?}");
     assert_eq!(
         summaries["summaries"]["creator:100"]["average_rating"],
-        scenes[0]["average_rating"]
+        first["average_rating"]
     );
     assert_eq!(
         summaries["summaries"]["creator:100"]["ratings_count"],
-        scenes[0]["ratings_count"]
+        first["ratings_count"]
     );
     assert_eq!(summaries["coverage"], body["coverage"]);
 
@@ -306,8 +301,8 @@ async fn showcase_is_owner_scoped_and_matches_the_creator_summary() {
 async fn showcase_is_bounded_and_deduplicated() {
     let (state, reader, _guard) = setup().await;
     let conn = state.pool.get().await.unwrap();
-    for creator_offset in 0..6 {
-        let creator_id = 300 + creator_offset as i64;
+    for offset in 0..6 {
+        let creator_id = 300 + offset as i64;
         let thread_id = thread(&conn, reader.user_id, &format!("Series {creator_id}")).await;
         for index in 0..8 {
             let issue_id = issue(&conn, thread_id, index + 1, "read").await;
@@ -316,7 +311,7 @@ async fn showcase_is_bounded_and_deduplicated() {
                 (302, 0) | (302, 1) => "https://cdn.test/dup302.jpg".to_string(),
                 _ => format!("https://cdn.test/{creator_id}-{index}.jpg"),
             };
-            credit_identity(
+            credit(
                 &conn,
                 issue_id,
                 &format!("cv-{creator_id}-{index}"),
@@ -336,7 +331,6 @@ async fn showcase_is_bounded_and_deduplicated() {
             .await;
         }
     }
-
     let (status, body) = send(
         &state,
         get("/api/v2/creators/showcase", Some(&reader.token)),
@@ -345,17 +339,16 @@ async fn showcase_is_bounded_and_deduplicated() {
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(body["max_creator_scenes"], 4);
     assert_eq!(body["max_issues_per_scene"], 6);
-    let scenes = body["scenes"].as_array().unwrap();
-    assert_eq!(scenes.len(), 4, "{body:?}");
+    assert_eq!(scenes(&body).len(), 4, "{body:?}");
     let mut issue_ids = HashSet::new();
     let mut cover_urls = HashSet::new();
-    for scene in scenes {
-        let issues = scene["issues"].as_array().unwrap();
-        assert!(!issues.is_empty());
-        assert!(issues.len() <= 6, "scene over bound: {scene:?}");
-        for issue in issues {
-            assert!(issue_ids.insert(issue["issue_id"].as_i64().unwrap()));
-            assert!(cover_urls.insert(issue["cover_url"].as_str().unwrap().to_string()));
+    for scene in scenes(&body) {
+        let found = scene["issues"].as_array().unwrap();
+        assert!(!found.is_empty());
+        assert!(found.len() <= 6, "scene over bound: {scene:?}");
+        for item in found {
+            assert!(issue_ids.insert(item["issue_id"].as_i64().unwrap()));
+            assert!(cover_urls.insert(item["cover_url"].as_str().unwrap().to_string()));
         }
     }
     assert_eq!(issue_ids.len(), 24, "four scenes of six distinct issues");
@@ -363,11 +356,10 @@ async fn showcase_is_bounded_and_deduplicated() {
     let mixed = &body["mixed_scene"];
     assert!(!mixed.is_null(), "{body:?}");
     let mixed_issues = mixed["issues"].as_array().unwrap();
-    assert!(!mixed_issues.is_empty());
-    assert!(mixed_issues.len() <= 6);
-    for issue in mixed_issues {
-        assert!(issue_ids.insert(issue["issue_id"].as_i64().unwrap()));
-        assert!(cover_urls.insert(issue["cover_url"].as_str().unwrap().to_string()));
+    assert!(!mixed_issues.is_empty() && mixed_issues.len() <= 6);
+    for item in mixed_issues {
+        assert!(issue_ids.insert(item["issue_id"].as_i64().unwrap()));
+        assert!(cover_urls.insert(item["cover_url"].as_str().unwrap().to_string()));
     }
     assert!(mixed["average_rating"].is_null());
     assert!(mixed["ratings_count"].is_null());
@@ -381,7 +373,7 @@ async fn showcase_ranks_ties_deterministically_and_excludes_unrated_issues() {
     let amy_ids = rated_creator(&conn, &reader, 401, "Amy Artist", 5, 4.0).await;
     let thread_id = thread(&conn, reader.user_id, "Zed Extras").await;
     let unrated = issue(&conn, thread_id, 1, "read").await;
-    credit_identity(
+    credit(
         &conn,
         unrated,
         "cv-unrated-extra",
@@ -392,7 +384,7 @@ async fn showcase_ranks_ties_deterministically_and_excludes_unrated_issues() {
     )
     .await;
     let cover_only = issue(&conn, thread_id, 2, "read").await;
-    credit_identity(
+    credit(
         &conn,
         cover_only,
         "cv-cover-only",
@@ -410,66 +402,50 @@ async fn showcase_ranks_ties_deterministically_and_excludes_unrated_issues() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
-    let scenes = body["scenes"].as_array().unwrap();
-    assert_eq!(scenes.len(), 2, "{body:?}");
+    assert_eq!(scenes(&body).len(), 2, "{body:?}");
     assert_eq!(
-        scenes[0]["creator_key"], "creator:401",
-        "name breaks the tie"
+        scenes(&body)[0]["creator_key"],
+        "creator:401",
+        "name breaks tie"
     );
-    assert_eq!(scenes[1]["creator_key"], "creator:400");
-    let zed_issues: Vec<i64> = scenes[1]["issues"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|issue| issue["issue_id"].as_i64().unwrap())
-        .collect();
-    assert!(zed_issues.windows(2).all(|pair| pair[0] < pair[1]));
+    assert_eq!(scenes(&body)[1]["creator_key"], "creator:400");
+    let zed = ids(scene(&body, "creator:400"));
+    assert!(zed.windows(2).all(|pair| pair[0] < pair[1]));
     for excluded in [unrated, cover_only] {
-        assert!(
-            !zed_issues.contains(&(excluded as i64)),
-            "unranked issue shown"
-        );
+        assert!(!zed.contains(&(excluded as i64)), "unranked issue shown");
     }
-    assert!(scenes[1]["issues"]
+    assert!(scene(&body, "creator:400")["issues"]
         .as_array()
         .unwrap()
         .iter()
         .all(|issue| issue["personal_rating"].as_f64().is_some()));
-    let amy_shown: Vec<i64> = scenes[0]["issues"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|issue| issue["issue_id"].as_i64().unwrap())
-        .collect();
     let mut expected = amy_ids.iter().map(|id| *id as i64).collect::<Vec<_>>();
     expected.sort_unstable();
-    assert_eq!(amy_shown, expected);
+    assert_eq!(ids(scene(&body, "creator:401")), expected);
 }
 
 #[tokio::test]
-async fn showcase_labels_insufficient_sample_and_keeps_population_averages_under_partial_coverage()
-{
+async fn showcase_labels_insufficient_sample_and_keeps_population_averages() {
     let (state, reader, _guard) = setup().await;
     let conn = state.pool.get().await.unwrap();
     rated_creator(&conn, &reader, 500, "Small Sample", 2, 5.0).await;
     rated_creator(&conn, &reader, 501, "Reliable Sample", 5, 3.0).await;
     rated_creator(&conn, &reader, 502, "Six Rated", 6, 4.0).await;
 
-    // One of the six rated issues for 502 has a creator credit but no cover.
-    let mut rows = conn
-        .query(
+    // 502's lowest-rated issue keeps its credit but loses its stored cover.
+    let no_cover: i32 = conn
+        .query_one(
             "SELECT i.id FROM issues i JOIN threads t ON t.id = i.thread_id \
              WHERE t.user_id = $1 AND t.title = 'Series 502' ORDER BY i.id DESC LIMIT 1",
             &[&reader.user_id],
         )
         .await
-        .unwrap();
-    let no_cover = rows.pop().unwrap().get::<_, i32>(0);
+        .unwrap()
+        .get(0);
     conn.execute(
-        "UPDATE external_identities SET metadata_json = metadata_json::jsonb - 'image' \
-         WHERE external_id IN (SELECT e.external_id FROM external_identities e \
-             JOIN issue_external_identity_mappings m ON m.external_identity_id = e.id \
-             WHERE m.issue_id = $1)",
+        "UPDATE external_identities e SET metadata_json = e.metadata_json::jsonb - 'image' \
+         FROM issue_external_identity_mappings m \
+         WHERE m.external_identity_id = e.id AND m.issue_id = $1",
         &[&no_cover],
     )
     .await
@@ -488,34 +464,21 @@ async fn showcase_labels_insufficient_sample_and_keeps_population_averages_under
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(body["coverage"]["ratings_complete"], false, "{body:?}");
     assert_eq!(body["minimum_reliable_sample"], 5);
-    let scenes = body["scenes"].as_array().unwrap();
-    let scene = |key: &str| {
-        scenes
-            .iter()
-            .find(|scene| scene["creator_key"] == key)
-            .unwrap_or_else(|| panic!("missing {key}: {body:?}"))
-    };
-    assert_eq!(scene("creator:502")["reliable_sample"], true);
-    assert_eq!(scene("creator:501")["reliable_sample"], true);
-    assert_eq!(scene("creator:500")["reliable_sample"], false);
-    let six = scene("creator:502");
+    assert_eq!(scene(&body, "creator:502")["reliable_sample"], true);
+    assert_eq!(scene(&body, "creator:501")["reliable_sample"], true);
+    assert_eq!(scene(&body, "creator:500")["reliable_sample"], false);
+    let six = scene(&body, "creator:502");
     assert_eq!(six["issues"].as_array().unwrap().len(), 5);
     assert_eq!(six["ratings_count"], 6, "count is the full population");
     assert_eq!(six["average_rating"], 4.0, "average is the full population");
-    let keys: Vec<&str> = scenes
+    let keys: Vec<&str> = scenes(&body)
         .iter()
         .map(|scene| scene["creator_key"].as_str().unwrap())
         .collect();
     assert_eq!(keys, vec!["creator:502", "creator:501", "creator:500"]);
 
-    let (status, summaries) = send(
-        &state,
-        get(
-            "/api/v2/creators/summaries?keys=creator:502",
-            Some(&reader.token),
-        ),
-    )
-    .await;
+    let path = "/api/v2/creators/summaries?keys=creator:502";
+    let (status, summaries) = send(&state, get(path, Some(&reader.token))).await;
     assert_eq!(status, StatusCode::OK, "{summaries:?}");
     assert_eq!(
         summaries["summaries"]["creator:502"]["average_rating"],
@@ -535,7 +498,7 @@ async fn showcase_all_unrated_library_returns_a_mixed_scene_without_rating_field
     let second = thread(&conn, reader.user_id, "Unrated Two").await;
     for (index, thread_id) in [first, second, first].into_iter().enumerate() {
         let issue_id = issue(&conn, thread_id, index as i32 + 1, "unread").await;
-        credit_identity(
+        credit(
             &conn,
             issue_id,
             &format!("cv-unrated-{index}"),
@@ -553,7 +516,7 @@ async fn showcase_all_unrated_library_returns_a_mixed_scene_without_rating_field
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
-    assert!(body["scenes"].as_array().unwrap().is_empty(), "{body:?}");
+    assert!(scenes(&body).is_empty(), "{body:?}");
     let mixed = &body["mixed_scene"];
     assert!(!mixed.is_null(), "{body:?}");
     assert_eq!(mixed["kind"], "mixed_collection");
@@ -564,7 +527,7 @@ async fn showcase_all_unrated_library_returns_a_mixed_scene_without_rating_field
     let (status, empty_body) =
         send(&state, get("/api/v2/creators/showcase", Some(&empty.token))).await;
     assert_eq!(status, StatusCode::OK, "{empty_body:?}");
-    assert!(empty_body["scenes"].as_array().unwrap().is_empty());
+    assert!(scenes(&empty_body).is_empty());
     assert!(empty_body["mixed_scene"].is_null());
 }
 
@@ -583,11 +546,7 @@ fn assert_no_rating_fields(value: &Value) {
                 assert_no_rating_fields(nested);
             }
         }
-        Value::Array(items) => {
-            for item in items {
-                assert_no_rating_fields(item);
-            }
-        }
+        Value::Array(items) => items.iter().for_each(assert_no_rating_fields),
         _ => {}
     }
 }
