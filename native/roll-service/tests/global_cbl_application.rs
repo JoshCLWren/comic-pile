@@ -68,7 +68,7 @@ async fn apply_global_cbl_participation_to_reading_plan() {
         &state,
         "POST",
         &format!(
-            "/api/v2/globalCblDefinitions/{SOURCE_DEF}/adoptions/{b_adoption_id}/reading-plans/920001/applications"
+            "/api/v2/globalCblDefinitions/{SOURCE_DEF}/adoptions/{b_adoption_id}/readingPlans/920001/applications"
         ),
         &reader_b,
         Some(serde_json::json!({})),
@@ -147,7 +147,7 @@ async fn apply_global_cbl_participation_preserves_cross_lane_issues() {
         &state,
         "POST",
         &format!(
-            "/api/v2/globalCblDefinitions/{SOURCE_DEF}/adoptions/{b_adoption_id}/reading-plans/920002/applications"
+            "/api/v2/globalCblDefinitions/{SOURCE_DEF}/adoptions/{b_adoption_id}/readingPlans/920002/applications"
         ),
         &reader_b,
         Some(serde_json::json!({"lane_id": "custom-cbl"})),
@@ -233,7 +233,7 @@ async fn apply_global_cbl_participation_rejects_stale_plan_version() {
         &state,
         "POST",
         &format!(
-            "/api/v2/globalCblDefinitions/{SOURCE_DEF}/adoptions/{b_adoption_id}/reading-plans/920003/applications"
+            "/api/v2/globalCblDefinitions/{SOURCE_DEF}/adoptions/{b_adoption_id}/readingPlans/920003/applications"
         ),
         &reader_b,
         Some(serde_json::json!({"expected_updated_at": "2000-01-01T00:00:00Z"})),
@@ -281,7 +281,7 @@ async fn apply_global_cbl_participation_requires_auth() {
         axum::http::Request::builder()
             .method("POST")
             .uri(format!(
-                "/api/v2/globalCblDefinitions/{SOURCE_DEF}/adoptions/{b_adoption_id}/reading-plans/920004/applications"
+                "/api/v2/globalCblDefinitions/{SOURCE_DEF}/adoptions/{b_adoption_id}/readingPlans/920004/applications"
             ))
             .body(axum::body::Body::empty())
             .unwrap(),

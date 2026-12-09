@@ -149,7 +149,7 @@ pub fn remove_global_cbl_adoption_docs() {}
 
 #[utoipa::path(
     post,
-    path = "/api/v2/globalCblDefinitions/{definition_id}/adoptions/{adoption_id}/reading-plans/{plan_id}/applications",
+    path = "/api/v2/globalCblDefinitions/{definition_id}/adoptions/{adoption_id}/readingPlans/{plan_id}/applications",
     tag = "globalCblDefinitions",
     description = "Apply the caller's participation in a shared definition to a continuity plan. The participation's issues are merged into the plan's target lane (defaulting to the first lane). Cross-lane source issues are reused in place, not duplicated. Personal skipped/overlap state on the participation is preserved. Does not compile plan-owned continuity rules.",
     params(
