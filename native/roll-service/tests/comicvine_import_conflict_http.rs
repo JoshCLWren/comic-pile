@@ -59,8 +59,8 @@ async fn issue_identity(conn: &Conn, issue_id: i32, comicvine_issue_id: i32) {
     conn.execute(
         "INSERT INTO issue_external_identity_mappings \
             (issue_id, external_identity_id, status, evidence_source, confidence, \
-             created_at, updated_at) \
-         VALUES ($1, $2, 'confirmed', 'comicvine_issue_import', 1.0, NOW(), NOW())",
+             evidence_json, created_at, updated_at) \
+         VALUES ($1, $2, 'confirmed', 'comicvine_issue_import', 1.0, '{}'::json, NOW(), NOW())",
         &[&issue_id, &identity],
     )
     .await
