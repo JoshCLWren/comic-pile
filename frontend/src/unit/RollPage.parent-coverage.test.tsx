@@ -330,6 +330,10 @@ describe('RollPage parent handlers', () => {
   it('allows a visible snoozed manual pick when the whole-series list fails', async () => {
     const user = userEvent.setup()
     seedSnoozedChips([{ id: 99, title: 'Snoozed Saga' }])
+    // The override submit still resolves the chosen entry from the bootstrap
+    // snoozed summary when the whole-series list is offline.
+    bootstrapData.snoozed_threads = [{ id: 99, title: 'Snoozed Saga' }]
+    bootstrapData.snoozed_count = 1
     vi.mocked(threadsApi.list).mockRejectedValueOnce(new Error('series list offline'))
     render(<RollPage />)
     await user.click(screen.getByRole('button', { name: /^Pick manually$/ }))
@@ -638,7 +642,7 @@ describe('RollPage parent handlers', () => {
   it('renders snoozed and mobile die states without diagnostic reports', async () => {
     seedSnoozedChips(Array.from({ length: 6 }, (_, index) => ({ id: index + 9, title: `Snoozed ${index}` })))
     render(<RollPage />)
-    expect(screen.getByText('offset active')).toBeInTheDocument()
+    expect(await screen.findByText('offset active')).toBeInTheDocument()
     await userEvent.setup().click(screen.getByRole('button', { name: /^current die d6$/i }))
     expect(screen.getByRole('heading', { name: 'Select Die' })).toBeInTheDocument()
     await userEvent.setup().click(screen.getByRole('button', { name: 'close modal' }))
@@ -647,7 +651,7 @@ describe('RollPage parent handlers', () => {
     sessionData.snoozed_threads = []
   })
 
-  it('shows the maximum-die snooze guidance', () => {
+  it('shows the maximum-die snooze guidance', async () => {
     sessionData.current_die = 20
     bootstrapData.current_die = 20
     dieStateHook.value = {
@@ -657,7 +661,7 @@ describe('RollPage parent handlers', () => {
     }
     seedSnoozedChips([{ id: 9, title: 'Snoozed' }])
     render(<RollPage />)
-    expect(screen.getByText(/pool at max size/)).toBeInTheDocument()
+    expect(await screen.findByText(/pool at max size/)).toBeInTheDocument()
   })
 
   it('falls back to the standard die display for an unsupported session die', () => {
