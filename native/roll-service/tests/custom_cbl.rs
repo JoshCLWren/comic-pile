@@ -856,7 +856,10 @@ async fn apply_reuse_clears_stale_checkpoint_target_ref_id() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(compiled_rules, 0, "CBL apply must not compile continuity rules");
+    assert_eq!(
+        compiled_rules, 0,
+        "CBL apply must not compile continuity rules"
+    );
     drop(conn);
 }
 
