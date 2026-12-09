@@ -54,19 +54,22 @@ export async function resolveSnoozedSeriesCovers(
   }
 
   // Check planner data first (from threads list query)
-  // Use getQueryState first, fall back to getQueryData for setQueryData scenarios
-  const plannerState = queryClient.getQueryState<ThreadListItem[]>(queryKeys.thread.list())
-  const plannerData = plannerState?.data ?? queryClient.getQueryData<ThreadListItem[]>(queryKeys.thread.list())
-  if (plannerData && (!plannerState || !plannerState.isInvalidated)) {
-    for (const thread of plannerData) {
-      if (!wantedIds.has(thread.id)) continue
-      byId.set(thread.id, {
-        info: {
-          title: thread.title,
-          coverUrl: thread.series_cover_image_url ?? null,
-        },
-        updatedAt: plannerState?.dataUpdatedAt ?? Date.now(),
-      })
+  // Use getQueryData to check cache, fall back to state for timestamps
+  const plannerData = queryClient.getQueryData<ThreadListItem[]>(queryKeys.thread.list())
+  if (plannerData) {
+    const state = queryClient.getQueryState(queryKeys.thread.list())
+    // Process data if not invalidated OR if we just set it (no state means fresh)
+    if (!state || !state.isInvalidated) {
+      for (const thread of plannerData) {
+        if (!wantedIds.has(thread.id)) continue
+        byId.set(thread.id, {
+          info: {
+            title: thread.title,
+            coverUrl: thread.series_cover_image_url ?? null,
+          },
+          updatedAt: state?.dataUpdatedAt ?? Date.now(),
+        })
+      }
     }
   }
   const queuePages = queryClient.getQueriesData<InfiniteData<ThreadListResponse>>({
