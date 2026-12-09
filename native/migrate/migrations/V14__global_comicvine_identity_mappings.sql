@@ -78,12 +78,12 @@ ALTER TABLE ONLY public.global_comicvine_issue_mappings
 
 -- Competing evidence for one canonical edition. The winning mapping is
 -- referenced per kind (a polymorphic FK is not expressible). Those references
--- use ON DELETE SET NULL, so deleting a winning mapping never deletes the
--- retained evidence, which is why both winner columns are nullable. The CHECK
--- below therefore pins only the per-kind shape (a series conflict never
--- carries an issue winner and vice versa); `resolved_at` records the decision
--- independently of whether the winning mapping still exists. The losing claim
--- keeps its external identity and evidence so nothing is silently dropped.
+-- use ON DELETE RESTRICT, so a winning mapping cannot be deleted while it is
+-- the resolved winner of a conflict. The CHECK constraint below requires
+-- exactly one non-NULL winner of the correct kind (series or issue), ensuring
+-- every conflict row has a live winner. `resolved_at` records the decision
+-- timestamp. The losing claim keeps its external identity and evidence so
+-- nothing is silently dropped.
 CREATE TABLE IF NOT EXISTS public.global_comicvine_mapping_conflicts (
     id integer NOT NULL,
     mapping_kind character varying(10) NOT NULL,
@@ -100,8 +100,8 @@ CREATE TABLE IF NOT EXISTS public.global_comicvine_mapping_conflicts (
     CONSTRAINT uq_global_comicvine_mapping_conflict UNIQUE (mapping_kind, edition_key, competing_identity_key),
     CONSTRAINT ck_global_comicvine_conflict_kind CHECK (((mapping_kind)::text = ANY (ARRAY[('series'::character varying)::text, ('issue'::character varying)::text]))),
     CONSTRAINT ck_global_comicvine_conflict_winner CHECK (
-        ((mapping_kind)::text = 'series'::text AND winning_issue_mapping_id IS NULL)
-        OR ((mapping_kind)::text = 'issue'::text AND winning_series_mapping_id IS NULL)
+        (mapping_kind = 'series' AND winning_series_mapping_id IS NOT NULL AND winning_issue_mapping_id IS NULL)
+        OR (mapping_kind = 'issue' AND winning_issue_mapping_id IS NOT NULL AND winning_series_mapping_id IS NULL)
     )
 );
 
@@ -136,12 +136,12 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'global_comicvine_conflict_series_fkey') THEN
         ALTER TABLE ONLY public.global_comicvine_mapping_conflicts
             ADD CONSTRAINT global_comicvine_conflict_series_fkey
-            FOREIGN KEY (winning_series_mapping_id) REFERENCES public.global_comicvine_series_mappings(id) ON DELETE SET NULL;
+            FOREIGN KEY (winning_series_mapping_id) REFERENCES public.global_comicvine_series_mappings(id) ON DELETE RESTRICT;
     END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'global_comicvine_conflict_issue_fkey') THEN
         ALTER TABLE ONLY public.global_comicvine_mapping_conflicts
             ADD CONSTRAINT global_comicvine_conflict_issue_fkey
-            FOREIGN KEY (winning_issue_mapping_id) REFERENCES public.global_comicvine_issue_mappings(id) ON DELETE SET NULL;
+            FOREIGN KEY (winning_issue_mapping_id) REFERENCES public.global_comicvine_issue_mappings(id) ON DELETE RESTRICT;
     END IF;
     -- Competing evidence keeps its provider identity row.
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'global_comicvine_conflict_competing_fkey') THEN
