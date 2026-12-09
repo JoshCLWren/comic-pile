@@ -808,7 +808,7 @@ pub async fn find_cbl_candidates_for_reading_list(
     }
 
     // Reuse compare logic over distinct confirmed input_ids.
-    let comparison = compute_source_comparison(&pool, &input_ids, limit).await?;
+    let comparison = compute_source_comparison(&pool, &input_ids, 0, limit).await?;
 
     Ok(Json(CblReadingListCandidatesResponse {
         list_id,
@@ -821,6 +821,8 @@ pub async fn find_cbl_candidates_for_reading_list(
         entries,
         candidates_total: comparison.candidates_total,
         candidates: comparison.candidates,
+        page_size: limit as i32,
+        next_page_token: None,
     }))
 }
 
@@ -835,9 +837,54 @@ pub async fn find_v2_cbl_candidates_for_reading_list(
     Path(list_id): Path<i32>,
     Query(params): Query<CandidatesQueryParams>,
 ) -> Result<Json<CblReadingListCandidatesResponse>, IdentityError> {
-    let limit = match parse_int("limit", params.limit.as_deref(), 50, 1, 100) {
-        Ok(limit) => limit,
+    let page_size = match parse_int(
+        "page_size",
+        params.page_size.as_deref().or(params.limit.as_deref()),
+        50,
+        1,
+        100,
+    ) {
+        Ok(page_size) => page_size,
         Err(errors) => return Err(IdentityError::Validation(errors)),
+    };
+
+    // Decode and validate the page token when present. The token binds the
+    // page size so a replay with a different page_size is rejected with 400.
+    let offset: i64 = match params.page_token.as_deref() {
+        Some(token) => {
+            let cursor: CandidatesPageCursor = match decode_cursor(token) {
+                Ok(cursor) => cursor,
+                Err(_) => {
+                    return Err(IdentityError::Validation(vec![ValidationErrorItem {
+                        error_type: "value_error".to_string(),
+                        loc: vec!["query".to_string(), "page_token".to_string()],
+                        msg: "Invalid CBL page token".to_string(),
+                        input: serde_json::Value::String(token.to_string()),
+                        ctx: None,
+                    }]))
+                }
+            };
+            if cursor.s != page_size || cursor.l != page_size {
+                return Err(IdentityError::Validation(vec![ValidationErrorItem {
+                    error_type: "value_error".to_string(),
+                    loc: vec!["query".to_string(), "page_token".to_string()],
+                    msg: "Page token page size does not match request page_size".to_string(),
+                    input: serde_json::Value::String(token.to_string()),
+                    ctx: None,
+                }]));
+            }
+            if cursor.f != list_id.to_string() {
+                return Err(IdentityError::Validation(vec![ValidationErrorItem {
+                    error_type: "value_error".to_string(),
+                    loc: vec!["query".to_string(), "page_token".to_string()],
+                    msg: "Page token belongs to a different reading list".to_string(),
+                    input: serde_json::Value::String(token.to_string()),
+                    ctx: None,
+                }]));
+            }
+            cursor.o
+        }
+        None => 0,
     };
 
     let pool = checkout(&state).await?;
@@ -956,7 +1003,18 @@ pub async fn find_v2_cbl_candidates_for_reading_list(
     }
 
     // Reuse compare logic over distinct confirmed input_ids.
-    let comparison = compute_source_comparison(&pool, &input_ids, limit as i64).await?;
+    // Reuse compare logic over distinct confirmed input_ids.
+    let comparison = compute_source_comparison(&pool, &input_ids, offset, page_size).await?;
+
+    let has_next = (offset + comparison.candidates.len() as i64) < comparison.candidates_total as i64;
+    let next_page_token = has_next.then(|| {
+        encode_cursor(&CandidatesPageCursor {
+            o: offset + page_size as i64,
+            s: page_size as i64,
+            l: page_size as i64,
+            f: list_id.to_string(),
+        })
+    });
 
     Ok(Json(CblReadingListCandidatesResponse {
         list_id,
@@ -969,12 +1027,15 @@ pub async fn find_v2_cbl_candidates_for_reading_list(
         entries,
         candidates_total: comparison.candidates_total,
         candidates: comparison.candidates,
+        page_size: page_size as i32,
+        next_page_token,
     }))
 }
 
 async fn compute_source_comparison(
     pool: &deadpool_postgres::Object,
     input_ids: &[String],
+    offset: i64,
     limit: i64,
 ) -> Result<CblSourceComparisonResponse, IdentityError> {
     // Same algorithm as compare_cbl_sources but operates on provided pool/ids.
@@ -1172,6 +1233,8 @@ async fn compute_source_comparison(
             .then(a.list_id.cmp(&b.list_id))
     });
     let candidates_total = comparisons.len() as i32;
+    let skip = offset.min(comparisons.len() as i64) as usize;
+    comparisons.drain(..skip);
     comparisons.truncate(limit as usize);
     Ok(CblSourceComparisonResponse {
         comicvine_issue_ids: input_ids_vec,
@@ -5150,6 +5213,28 @@ pub fn compare_cbl_sources_documentation() {}
 )]
 #[allow(dead_code)]
 pub fn find_cbl_candidates_for_reading_list_documentation() {}
+
+/// Documentation-only operation for v2 reading-list CBL candidates.
+#[utoipa::path(
+    get,
+    path = "/api/v2/reading-lists/{list_id}/cblCandidates",
+    tag = "issue-identity",
+    params(
+        ("list_id" = i32, Path, description = "Owned custom CBL list identifier"),
+        ("page_size" = Option<i32>, Query, description = "Maximum ranked candidates per page, 1-100 (default 50)"),
+        ("limit" = Option<i32>, Query, description = "Alias of page_size"),
+        ("page_token" = Option<String>, Query, description = "Opaque cursor for the next page"),
+    ),
+    responses(
+        (status = 200, description = "Reading-list gaps and ranked CBL candidates", body = CblReadingListCandidatesResponse),
+        (status = 400, description = "Query failed validation or invalid page token"),
+        (status = 404, description = "Custom CBL not found"),
+        (status = 422, description = "Query failed validation", body = crate::cbl_catalog::ValidationErrorResponse),
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn find_v2_cbl_candidates_for_reading_list_documentation() {}
 
 /// Documentation-only operation for the CBL adoption preview.
 #[utoipa::path(
