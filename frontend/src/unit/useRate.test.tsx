@@ -8,6 +8,7 @@ import { queryClient } from '../query/queryClient'
 import { protectedRollMutationApi } from '../services/protectedRollMutationApi'
 import type { RatePayload, RateResponsePayload, Thread } from '../types'
 import type { RollScopedSnapshot } from '../services/apiTypes'
+import { clearAllRollPendingSelections, readRollPendingSelection, seedRollPendingSelectionFromOffer } from '../state/rollPendingSelection'
 import { cast } from '../utils/cast'
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -34,7 +35,7 @@ function scopedSnapshot(cardStatus: 'read' | 'unread'): RollScopedSnapshot {
   }
 }
 
-beforeEach(() => { vi.clearAllMocks(); mockedProtectedApi.rate.mockResolvedValue(thread); mockedApplyRatedThreadCache.mockResolvedValue(); globalThis.document.cookie = 'comicpile_roll_snoozes=; expires=Thu, 01 Jan 1970 00:00:00 GMT' })
+beforeEach(() => { vi.clearAllMocks(); clearAllRollPendingSelections(); mockedProtectedApi.rate.mockResolvedValue(thread); mockedApplyRatedThreadCache.mockResolvedValue(); globalThis.document.cookie = 'comicpile_roll_snoozes=; expires=Thu, 01 Jan 1970 00:00:00 GMT' })
 
 it('submits ratings, applies the authoritative thread cache, and refreshes scoped Roll state', async () => {
   const { result } = renderHook(() => useRate(), { wrapper }); const payload: RatePayload = { thread_id: 1, rating: 4, issue_id: 1, source: 'roll_offer' }; let response: Awaited<ReturnType<typeof result.current.mutate>> | undefined; await act(async () => { response = await result.current.mutate(payload) }); expect(mockedProtectedApi.rate).toHaveBeenCalledWith(payload); expect(mockedApplyRatedThreadCache).toHaveBeenCalledWith(queryClient, thread, { refetchRollResources: false }); expect(response?.rate).toBe(thread); expect(response?.refreshed).toBe(true); expect(result.current.isError).toBe(false)
