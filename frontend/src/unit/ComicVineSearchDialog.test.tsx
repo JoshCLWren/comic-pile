@@ -1175,8 +1175,7 @@ describe('ComicVineSearchDialog exact-issue scope (#6203)', () => {
     await confirmStormwatchIssue()
     await waitFor(() => expect(replaceIdentitySpy).toHaveBeenCalledWith(43, 36956))
     expect(confirmIdentitySpy).not.toHaveBeenCalled()
-    expect(await screen.findByTestId('comicvine-map-only')).toBeInTheDocument()
-    fireEvent.click(screen.getByTestId('comicvine-map-only'))
+    fireEvent.click(await screen.findByTestId('comicvine-map-only'))
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
@@ -1217,7 +1216,7 @@ describe('ComicVineSearchDialog exact-issue scope (#6203)', () => {
     await waitFor(() => expect(confirmIdentitySpy).toHaveBeenCalledWith(43, 36956))
     expect(await screen.findByTestId('comicvine-map-only')).toBeInTheDocument()
     expect(screen.queryByText('Failed to confirm identity. Please try again.')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByTestId('comicvine-map-only'))
+    fireEvent.click(await screen.findByTestId('comicvine-map-only'))
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 })
