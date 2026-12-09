@@ -89,7 +89,8 @@ async function getReadingList(page: Page, listId: number): Promise<ReadingListRe
   const headers = await authHeaders(page)
   const response = await page.request.get(`/api/v2/reading-lists/${listId}`, { headers })
   expect(response.ok(), await response.text()).toBeTruthy()
-  return (await response.json()) as ReadingListResponse // SAFETY: test reads only fields listed in ReadingListResponse
+  // SAFETY: test reads only fields listed in ReadingListResponse
+  return (await response.json()) as ReadingListResponse
 }
 
 async function applyReadingList(
