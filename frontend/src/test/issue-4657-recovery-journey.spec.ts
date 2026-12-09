@@ -83,6 +83,14 @@ test('#4657 an arc-local number is corrected to overall numbering with an alias 
   )
   await expect(blockedRow.getByTestId('recovery-map-exact-issue')).toBeVisible()
 
+  // Every recovery link in this flow is reachable by keyboard alone.
+  await activateRecoveryLinkByKeyboard(
+    page,
+    'recovery-fix-number-alias',
+    new RegExp(`/thread/${thread.id}\\?issue=${issueId}#issue-${issueId}$`),
+  )
+  await page.goto('/queue')
+  await waitForQueueReady(page)
   // Dedicated keyboard-only pass: the sibling exact-issue control answers to
   // focus + Enter and arrives on the exact issue before the alias editor runs.
   await activateRecoveryLinkByKeyboard(
