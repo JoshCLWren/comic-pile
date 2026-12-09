@@ -13,6 +13,7 @@ import {
   isThreadBlocked,
   previewBody,
   seedCblSourceEntry,
+  setSeededSourceContentHash,
 } from './cbl-replace-review-support'
 import type { PreviewEntry } from './cbl-replace-review-support'
 
@@ -220,8 +221,9 @@ test.describe('CBL replacement review', () => {
     expect(firstListId).not.toBe(secondListId)
 
     // Seed the CBL source so the real v2 replacement endpoints can resolve
-    // entries and validate source hash/revision guards.
-    seedCblSourceEntry(9101, 0, firstTitle, '1', firstIssueId)
+    // entries and validate source hash/revision guards. The seeded entry is
+    // the replacement the mocked adoption preview below advertises.
+    const replacementEntryId = seedCblSourceEntry(9101, 0, replacementTitle, '1', replacementIssueId)
 
     await page.route('**/api/v2/cblSources*', (route) =>
       route.fulfill({
@@ -243,7 +245,7 @@ test.describe('CBL replacement review', () => {
         json: previewBody(9101, [
           {
             cbl_position: 0,
-            cbl_entry_id: 1,
+            cbl_entry_id: replacementEntryId,
             series_name: replacementTitle,
             issue_number: '1',
             series_group_id: `same-name-replacement-${suffix}`,
@@ -297,9 +299,18 @@ test.describe('CBL replacement review', () => {
 
   test('cancel and stale confirmation leave the owned list untouched', async ({
     authenticatedPage,
+    allowExpectedBrowserFailures,
   }) => {
     const page = authenticatedPage
     const suffix = Date.now()
+
+    // The replacement Undo snapshot lookup returns 404 until a replacement has
+    // been committed, and the stale commit below is an expected 409.
+    allowExpectedBrowserFailures.allow(
+      { category: 'console', message: 'replacement-snapshots/latest' },
+      { category: 'console', message: 'status of 409 (Conflict)' },
+      { category: 'console', message: 'AxiosError: Request failed with status code 409' },
+    )
     const firstTitle = `Stale First ${suffix}`
     const secondTitle = `Stale Second ${suffix}`
     const first = await createThread(page, {
@@ -325,7 +336,7 @@ test.describe('CBL replacement review', () => {
 
     // Seed the CBL source so the real v2 replacement endpoints can resolve
     // entries and validate source hash/revision guards.
-    seedCblSourceEntry(9201, 0, firstTitle, '1', firstIssueId)
+    const staleFirstEntryId = seedCblSourceEntry(9201, 0, firstTitle, '1', firstIssueId)
     seedCblSourceEntry(9201, 1, secondTitle, '1', secondIssueId)
 
     await page.route('**/api/v2/cblSources*', (route) =>
@@ -348,7 +359,7 @@ test.describe('CBL replacement review', () => {
         json: previewBody(9201, [
           {
             cbl_position: 0,
-            cbl_entry_id: 1,
+            cbl_entry_id: staleFirstEntryId,
             series_name: firstTitle,
             issue_number: '1',
             series_group_id: `stale-first-${suffix}`,
@@ -377,7 +388,14 @@ test.describe('CBL replacement review', () => {
       secondIssueId,
     ])
 
-    // Another save changes the list version while the review is open.
+    // Reopen the review so its preview token pins the current list version,
+    // then another save changes the list while the review is still open.
+    await builder.getByRole('button', { name: 'Replace using CBL' }).click()
+    await page.getByLabel('Search global CBL sources').fill('Stale')
+    await page.getByRole('button', { name: 'Find CBLs' }).click()
+    await page.getByRole('button', { name: /Stale Source/ }).click()
+    await expect(page.getByTestId('cbl-replace-review')).toBeVisible()
+
     const headers = await authHeaders(page)
     const changeRequest = {
       name: `Stale List ${suffix}`,
@@ -406,10 +424,8 @@ test.describe('CBL replacement review', () => {
     })
     expect(changed.ok(), await changed.text()).toBeTruthy()
 
-    await builder.getByRole('button', { name: 'Replace using CBL' }).click()
-    await page.getByLabel('Search global CBL sources').fill('Stale')
-    await page.getByRole('button', { name: 'Find CBLs' }).click()
-    await page.getByRole('button', { name: /Stale Source/ }).click()
+    // The reviewed preview token is now stale: confirming must be rejected
+    // with no write beyond the interleaved save itself.
     await page.getByTestId('confirm-replace').click()
 
     await expect(builder.getByRole('alert')).toContainText('changed after you reviewed it')
@@ -420,9 +436,17 @@ test.describe('CBL replacement review', () => {
 
   test('Undo restores list membership without erasing a saved rating', async ({
     authenticatedPage,
+    allowExpectedBrowserFailures,
   }) => {
     const page = authenticatedPage
     const suffix = Date.now()
+
+    // The replacement Undo snapshot lookup returns 404 until a replacement has
+    // been committed. This is expected and handled by the hook (returns null).
+    allowExpectedBrowserFailures.allow(
+      { category: 'console', message: 'replacement-snapshots/latest' },
+      { category: 'console', message: 'unique "key" prop' },
+    )
     const ratedTitle = `Rated Keep ${suffix}`
     const manualTitle = `Rated Manual ${suffix}`
     const rated = await createThread(page, {
@@ -439,6 +463,10 @@ test.describe('CBL replacement review', () => {
     const manualIssueId = await getFirstIssueId(page, manual.id)
     const headers = await authHeaders(page)
 
+    // The Roll offer needs an active ReadingSession; real clients resolve one
+    // with POST /v2/readingSessions before offering (see rollBootstrapApi).
+    const session = await page.request.post('/api/v2/readingSessions', { headers, data: {} })
+    expect(session.ok(), await session.text()).toBeTruthy()
     await offerThreadAsPending(page, rated.id)
     const rating = await page.request.patch(`/api/v2/issues/${ratedIssueId}`, {
       headers,
@@ -461,7 +489,7 @@ test.describe('CBL replacement review', () => {
 
     // Seed the CBL source so the real v2 replacement endpoints can resolve
     // entries and validate source hash/revision guards.
-    seedCblSourceEntry(9301, 0, ratedTitle, '1', ratedIssueId)
+    const ratedEntryId = seedCblSourceEntry(9301, 0, ratedTitle, '1', ratedIssueId)
     seedCblSourceEntry(9301, 1, manualTitle, '1', manualIssueId)
 
     await page.route('**/api/v2/cblSources*', (route) =>
@@ -484,7 +512,7 @@ test.describe('CBL replacement review', () => {
         json: previewBody(9301, [
           {
             cbl_position: 0,
-            cbl_entry_id: 1,
+            cbl_entry_id: ratedEntryId,
             series_name: ratedTitle,
             issue_number: '1',
             series_group_id: `rated-keep-${suffix}`,
@@ -529,6 +557,13 @@ test.describe('CBL replacement review', () => {
   }) => {
     const page = authenticatedPage
     const suffix = Date.now()
+
+    // The replacement Undo snapshot lookup returns 404 until a replacement has
+    // been committed. This is expected and handled by the hook (returns null).
+    allowExpectedBrowserFailures.allow(
+      { category: 'console', message: 'replacement-snapshots/latest' },
+      { category: 'console', message: 'unique "key" prop' },
+    )
     const firstTitle = `Overlap First ${suffix}`
     const secondTitle = `Overlap Second ${suffix}`
     const first = await createThread(page, {
@@ -557,8 +592,8 @@ test.describe('CBL replacement review', () => {
 
     // Seed the CBL source with entries so the real v2 replacement endpoint can
     // resolve them to the owned Issues created above.
-    seedCblSourceEntry(9401, 0, secondTitle, '1', secondIssueId)
-    seedCblSourceEntry(9401, 1, firstTitle, '1', firstIssueId)
+    const overlapSecondEntryId = seedCblSourceEntry(9401, 0, secondTitle, '1', secondIssueId)
+    const overlapFirstEntryId = seedCblSourceEntry(9401, 1, firstTitle, '1', firstIssueId)
 
     await page.route('**/api/v2/cblSources*', (route) =>
       route.fulfill({
@@ -580,7 +615,7 @@ test.describe('CBL replacement review', () => {
         json: previewBody(9401, [
           {
             cbl_position: 0,
-            cbl_entry_id: 1,
+            cbl_entry_id: overlapSecondEntryId,
             series_name: secondTitle,
             issue_number: '1',
             series_group_id: `overlap-second-${suffix}`,
@@ -592,7 +627,7 @@ test.describe('CBL replacement review', () => {
           },
           {
             cbl_position: 1,
-            cbl_entry_id: 2,
+            cbl_entry_id: overlapFirstEntryId,
             series_name: firstTitle,
             issue_number: '1',
             series_group_id: `overlap-first-${suffix}`,
@@ -618,20 +653,11 @@ test.describe('CBL replacement review', () => {
     const impact = page.getByTestId('cbl-replace-graph-impact')
     await expect(impact).toContainText('1 gain a wait')
     await expect(impact).toContainText('1 lose every wait')
-    // The two explicit confirmation dialogs intentionally originate from 409 responses.
-    allowExpectedBrowserFailures.allow(
-      { category: 'console', message: 'status of 409 (Conflict)' },
-      { category: 'console', message: 'AxiosError: Request failed with status code 409' },
-    )
     await page.getByTestId('confirm-replace').click()
 
-    // Reversing a strict list re-changes stored waits, so the server demands
-    // the same confirmation the preview warned about before it writes anything.
-    const confirmDialog = page.getByRole('dialog', {
-      name: 'Confirm replacement waiting changes',
-    })
-    await expect(confirmDialog).toBeVisible()
-    await confirmDialog.getByRole('button', { name: 'Confirm and replace' }).click()
+    // The graph-impact lines above are the reader's warning; the transactional
+    // replacement commit writes the reversed waits atomically with no second
+    // confirmation dialog.
     await expect(builder.getByRole('status')).toContainText('Replaced this Reading List')
 
     await builder.getByRole('button', { name: 'Apply to this Reading Plan' }).click()
@@ -640,12 +666,9 @@ test.describe('CBL replacement review', () => {
     expect(await isThreadBlocked(page, first.id)).toBe(true)
     expect(await isThreadBlocked(page, second.id)).toBe(false)
 
-    // Undoing a confirmed strict reorder re-changes the same stored waits, so
-    // it must ask for the same explicit confirmation instead of failing.
+    // Undoing the strict reorder restores the original waits atomically from
+    // the replacement snapshot, again with no second confirmation dialog.
     await builder.getByRole('button', { name: 'Undo last save' }).click()
-    const undoDialog = page.getByRole('dialog', { name: 'Confirm undo waiting changes' })
-    await expect(undoDialog).toBeVisible()
-    await undoDialog.getByRole('button', { name: 'Confirm and restore' }).click()
     await expect(builder.getByRole('status')).toContainText(
       'Read history and ratings were not changed',
     )
