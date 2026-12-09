@@ -28,12 +28,12 @@ use axum::{
 };
 use base64::Engine;
 use chrono::DateTime;
+use deadpool_postgres::Transaction;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::sync::Arc;
-use tokio_postgres::Transaction;
 
 const MAX_PAGE_SIZE: i32 = 50;
 const DEFAULT_PAGE_SIZE: i32 = 20;
@@ -807,10 +807,14 @@ async fn apply_cbl_participation_shared(
         })
         .collect();
 
+    let (before_anchor, after_anchor): (Vec<_>, Vec<_>) = target_without_source
+        .into_iter()
+        .enumerate()
+        .partition(|(i, _)| *i < anchor_index);
     let mut merged_target = Vec::new();
-    merged_target.extend(target_without_source.into_iter().take(anchor_index));
+    merged_target.extend(before_anchor.into_iter().map(|(_, v)| v));
     merged_target.extend(ordered_source_nodes);
-    merged_target.extend(target_without_source.into_iter().skip(anchor_index));
+    merged_target.extend(after_anchor.into_iter().map(|(_, v)| v));
 
     let mut final_nodes = Vec::new();
     final_nodes.extend(other_nodes);
