@@ -12,6 +12,7 @@ import { useDeleteThread, useExcludeThread } from '../../hooks/useThread'
 import { rollApi } from '../../services/api-roll'
 import { useUnsnooze } from '../../hooks/useRoll'
 import type { RollUnsnoozeResponse } from '../../services/apiTypes'
+import type { RollPendingSelectionController } from '../../state/rollPendingSelection'
 
 import { useToast } from '../../contexts/useToast'
 import { invalidateAfterQueueMovement } from '../../query/cacheEffects'
@@ -57,6 +58,10 @@ export interface UseQueueThreadActionsDeps {
   reroll?: typeof rollApi.reroll
   unsnooze?: (threadId: number) => Promise<RollUnsnoozeResponse>
   toastHook?: typeof useToast
+  /** Browser-owned pending selection (#6493/#6494). A Queue unsnooze that
+   *  restores the pending roll re-seeds the store; a snooze/reroll replaces
+   *  it with the offered selection. */
+  pendingSelection?: RollPendingSelectionController | null
 }
 
 interface QueueThreadActionResult {
@@ -114,6 +119,7 @@ export function useQueueThreadActions(
     reroll = rollApi.reroll,
     unsnooze: unsnoozeOverride,
     toastHook = useToast,
+    pendingSelection,
   } = deps
   // Unsnooze is a write: it goes through the shared mutation, which owns the
   // roll cache effects in onSuccess.

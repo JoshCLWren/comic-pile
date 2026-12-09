@@ -298,6 +298,10 @@ export interface ComicIssueCardProps {
   children?: ReactNode
   /** Notified after a committed mutation so parents can reconcile snapshots. */
   onMutated?: (response: IssueReadRateResponse) => void
+  /** Notified with the exact issue id after a successful read/rating save, so
+   *  the owning page can clear the browser pending selection when this is the
+   *  pending issue (#6493/#6494). */
+  onSaved?: (issueId: number) => void
   /** Request the shared provider/tag reading details when an editor opens. */
   onReadingDetailsRequest?: () => void
   /** Hide the mapping control (provider-only entries use Add to ComicPile instead). */
@@ -356,6 +360,7 @@ export function ComicIssueCard({
   showCover = true,
   onAddToLibrary,
   isOwned = true,
+  onSaved,
 }: ComicIssueCardProps) {
   const queryClient = useQueryClient()
   // Each card instance owns stable, unique ids for its slider controls so
@@ -394,6 +399,8 @@ export function ComicIssueCard({
       } else {
         await actions.markReadAndRate(editor.draftRating)
       }
+      // Only reached on success; a failed save keeps any pending selection.
+      onSaved?.(issueId)
       setEditor(null)
     } catch {
       // The mutation owns the error state; the editor stays open with Retry.
