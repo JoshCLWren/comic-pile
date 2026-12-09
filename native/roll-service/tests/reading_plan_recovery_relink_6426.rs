@@ -380,10 +380,8 @@ async fn ambiguous_plan_relink_chooses_other_owned_candidate_and_checks_tokens()
     assert_eq!(event_rows(&state, owner).await, events_before);
 }
 
-/// #6556: the chosen list may be linked only through a source row keeping its
-/// original CBL path. Relinking it must still leave exactly one authority
-/// (that list), add its canonical `custom-cbl:<id>` row, and let the reader
-/// resolve it; replaying the decision is then a no-op.
+/// #6556: relinking a list linked only via a non-canonical row must leave
+/// exactly one authority (that list) plus its canonical `custom-cbl:<id>` row.
 #[tokio::test]
 async fn ambiguous_relink_via_noncanonical_row_gains_canonical_link_6556() {
     let (state, _db) = database().await;
@@ -462,9 +460,8 @@ async fn ambiguous_relink_via_noncanonical_row_gains_canonical_link_6556() {
     assert_eq!(source_rows(&state, plan).await, sources);
 }
 
-/// #6556: a Plan already relinked through a non-canonical source row (no
-/// `custom-cbl:<id>` row at all) still resolves in the reader via its FK:
-/// `reading_list_id` is set and that source carries the list's display name.
+/// #6556: a Plan relinked through a non-canonical row still resolves via its
+/// FK: `reading_list_id` set, and that source carries the list's display name.
 #[tokio::test]
 async fn reader_resolves_single_noncanonical_link_6556() {
     let (state, _db) = database().await;
