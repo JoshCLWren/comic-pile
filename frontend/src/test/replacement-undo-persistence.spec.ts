@@ -5,7 +5,8 @@
  * rating. The Undo token is server state, so this spec deliberately does not
  * mock the replacement-snapshot or undo endpoints.
  */
-import { test, expect, type Page } from './fixtures'
+import { test, expect } from './fixtures'
+import type { Page } from '@playwright/test'
 import { authHeaders, createThread } from './helpers'
 import { offerThreadAsPending } from './pendingOffer'
 
