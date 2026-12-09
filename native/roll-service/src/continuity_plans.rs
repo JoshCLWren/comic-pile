@@ -681,14 +681,14 @@ impl ContinuityPlanWrite {
 }
 
 // ============================================================================
-// Compiled-rule writer — ports app/services/continuity_plan_writer.py.
+// Plan writer — ports app/services/continuity_plan_writer.py.
 //
-// A plan is not merely a stored JSON document. Saving it must compile its
-// strict/checkpoint/convergence intent into `continuity_rules` rows and the
-// canonical `dependencies` edges that Roll actually enforces, rebuild the
-// normalized `reading_plan_issues` membership, and refresh the derived
-// blocked state atomically. Deleting it must retire only the edges it owned.
-// These helpers keep that contract on the native write path (#4838 P1 #3).
+// A plan is not merely a stored JSON document. Saving it rebuilds its own
+// `continuity_rules` rows and the normalized `reading_plan_issues` membership,
+// then refreshes the derived blocked state atomically. Plan writes never
+// insert, upsert or retire `dependencies` rows; reader-authored prerequisites
+// are owned only by the canonical Reading List engine. Deleting a plan removes
+// its own rules and membership and never retires dependency edges (#6508).
 // ============================================================================
 
 fn plan_rule_marker(plan_id: i32) -> String {
@@ -715,35 +715,6 @@ struct CompiledEdge {
     extra: Option<EdgeExtra>,
 }
 
-impl CompiledEdge {
-    /// Canonical `(source_issue_id, target_issue_id)` pairs this rule compiles to.
-    /// Mirrors `canonical_constraint_compiler.rule_edge_pairs`.
-    fn pairs(&self) -> Vec<(i32, i32)> {
-        match self.satisfaction.as_str() {
-            "item_read" | "checkpoint"
-                if self.source_type == "issue" && self.target_type == "issue" =>
-            {
-                let source = match &self.extra {
-                    Some(EdgeExtra::Checkpoint(id)) => *id,
-                    _ => self.source_id,
-                };
-                vec![(source, self.target_id)]
-            }
-            "converged" if self.target_type == "issue" => {
-                let mut pairs = Vec::new();
-                if let Some(EdgeExtra::Converged(targets)) = &self.extra {
-                    for (kind, id) in targets {
-                        if kind == "issue" && *id != self.target_id {
-                            pairs.push((*id, self.target_id));
-                        }
-                    }
-                }
-                pairs
-            }
-            _ => Vec::new(),
-        }
-    }
-}
 
 /// Cycle detection over the plan's own issue/crossover graph.
 /// Ports `_detect_plan_cycles` in `continuity_plan_writer.py`.
@@ -1316,8 +1287,10 @@ fn checkpoint_edges(nodes: &[ContinuityPlanNode]) -> Vec<CompiledEdge> {
     edges
 }
 
-/// Compile a plan's stored JSON into rules, canonical edges and membership.
-/// The caller owns the surrounding transaction and must roll it back on error.
+/// Compile a plan's stored JSON into plan-owned `continuity_rules` rows and
+/// normalized `reading_plan_issues` membership. This never inserts, upserts or
+/// retires `dependencies` rows. The caller owns the surrounding transaction and
+/// must roll it back on error.
 async fn compile_plan_rules(
     tx: &Transaction<'_>,
     user_id: i32,
@@ -1480,8 +1453,6 @@ async fn compile_plan_rules(
         return Ok(());
     }
 
-    let mut created: Vec<(i32, Vec<(i32, i32)>)> = Vec::new();
-    let mut new_pairs: HashSet<(i32, i32)> = HashSet::new();
     for edge in &edges_to_add {
         // A colliding rule owned by somebody else is a 409, never overwritten.
         let existing: Option<i32> = tx
@@ -1540,8 +1511,7 @@ async fn compile_plan_rules(
                 ),
                 None => (None, None),
             };
-        let id: i32 = tx
-            .query_one(
+        tx.query_one(
                 "INSERT INTO continuity_rules
                  (user_id, source_type, source_id, target_type, target_id,
                   satisfaction_type, checkpoint_issue_id, convergence_targets, note,
@@ -1561,11 +1531,7 @@ async fn compile_plan_rules(
                 ],
             )
             .await
-            .map_err(db::query_error)?
-            .get(0);
-        let pairs = edge.pairs();
-        new_pairs.extend(pairs.iter().copied());
-        created.push((id, pairs));
+            .map_err(db::query_error)?;
     }
 
     Ok(())
@@ -1804,11 +1770,11 @@ pub async fn create_continuity_plan(
     let created_at = iso_utc(row.get::<_, DateTime<Utc>>(6));
     let updated_at = iso_utc(row.get::<_, DateTime<Utc>>(7));
 
-    // Compile the plan's strict/checkpoint/convergence intent into rules and
-    // canonical edges, and rebuild normalized membership, in this transaction.
-    // Python also calls `ensure_new_plan_has_authority` here, but that adapter
-    // was gated on an experimental rollout switch that the native service
-    // never exposed; it is intentionally not ported.
+    // Compile the plan's strict/checkpoint/convergence intent into plan-owned
+    // rules and rebuild normalized membership, in this transaction. This never
+    // writes `dependencies`. Python also calls `ensure_new_plan_has_authority`
+    // here, but that adapter was gated on an experimental rollout switch that
+    // the native service never exposed; it is intentionally not ported.
     if let Err(error) = compile_plan_rules(
         &tx,
         user.id(),
