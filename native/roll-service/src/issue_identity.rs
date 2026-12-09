@@ -3856,19 +3856,6 @@ async fn load_owned_issue_fallback_index<E: DbExec>(
     Ok(OwnedIssueFallbackIndex { rows: out })
 }
 
-/// Return Plans whose former authoritative Reading List no longer exists.
-/// This is the same ownership and provenance boundary as the Plan reader: a
-/// live owned List keeps the Plan usable, while retained `custom-cbl:` history
-/// with no live List requires explicit recovery.
-struct MergeAdoptionCtx<'a> {
-    user_id: i32,
-    planned: &'a [serde_json::Map<String, JsonValue>],
-    source_path: &'a str,
-    series_overrides: &'a std::collections::HashMap<String, bool>,
-    preserve_existing_order: bool,
-    target_lane_id: &'a str,
-}
-
 /// Resolve every planned adoption entry to a canonical issue id.
 ///
 /// This is the write-relevant core of adoption (#3677): decisions are
