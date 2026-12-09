@@ -223,7 +223,7 @@ async fn exact_issue_retry_saves_cover_without_replacing_the_mapping() {
         Bytes::from(
             json!({
                 "status_code": 1,
-                "results": [{
+                "results": {
                     "id": 6199,
                     "name": "Retry Cover",
                     "issue_number": "1",
@@ -231,13 +231,13 @@ async fn exact_issue_retry_saves_cover_without_replacing_the_mapping() {
                     "store_date": null,
                     "image": {"original_url": COVER},
                     "volume": {"id": 77, "name": "Supreme"},
-                    "person_credits": [],
+                    "person_credits": [{"id": 1, "name": "Writer", "role": "writer"}],
                     "character_credits": [],
                     "team_credits": [],
                     "story_arc_credits": [],
                     "date_last_updated": null,
                     "site_detail_url": null,
-                }]
+                }
             })
             .to_string(),
         ),
