@@ -681,18 +681,14 @@ impl ContinuityPlanWrite {
 }
 
 // ============================================================================
-// Compiled-rule writer — ports app/services/continuity_plan_writer.py.
+// Plan document validation and membership projection.
 //
-// A plan is not merely a stored JSON document. Saving it must compile its
-// strict/checkpoint/convergence intent into `continuity_rules` rows and the
-// canonical `dependencies` edges that Roll actually enforces, rebuild the
-// normalized `reading_plan_issues` membership, and refresh the derived
-// blocked state atomically. Deleting it must retire only the edges it owned.
-// These helpers keep that contract on the native write path (#4838 P1 #3).
+// The Reading List engine is the sole execution model (#3677): saving or
+// deleting a plan must not compile, upsert or retire ContinuityRule-derived
+// dependency edges. What remains is document validation (authored gating
+// cycles), the normalized membership projection the editor reads back, and
+// cleanup of the plan's own legacy rule rows on delete.
 // ============================================================================
-
-const RULE_NOTE_PREFIX: &str = "canonical:rule:";
-const RULE_BACKFILL_NOTE_PREFIX: &str = "canonical:rule-backfill:";
 
 fn plan_rule_marker(plan_id: i32) -> String {
     format!("continuity-plan:{plan_id}")
@@ -700,53 +696,6 @@ fn plan_rule_marker(plan_id: i32) -> String {
 
 /// Identity of one plan graph node: `(node_type, ref_id)`.
 type PlanNodeKey = (String, i32);
-
-/// One edge the plan compiler wants to enforce.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-enum EdgeExtra {
-    Checkpoint(i32),
-    Converged(Vec<(String, i32)>),
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-struct CompiledEdge {
-    source_type: String,
-    source_id: i32,
-    target_type: String,
-    target_id: i32,
-    satisfaction: String,
-    extra: Option<EdgeExtra>,
-}
-
-impl CompiledEdge {
-    /// Canonical `(source_issue_id, target_issue_id)` pairs this rule compiles to.
-    /// Mirrors `canonical_constraint_compiler.rule_edge_pairs`.
-    fn pairs(&self) -> Vec<(i32, i32)> {
-        match self.satisfaction.as_str() {
-            "item_read" | "checkpoint"
-                if self.source_type == "issue" && self.target_type == "issue" =>
-            {
-                let source = match &self.extra {
-                    Some(EdgeExtra::Checkpoint(id)) => *id,
-                    _ => self.source_id,
-                };
-                vec![(source, self.target_id)]
-            }
-            "converged" if self.target_type == "issue" => {
-                let mut pairs = Vec::new();
-                if let Some(EdgeExtra::Converged(targets)) = &self.extra {
-                    for (kind, id) in targets {
-                        if kind == "issue" && *id != self.target_id {
-                            pairs.push((*id, self.target_id));
-                        }
-                    }
-                }
-                pairs
-            }
-            _ => Vec::new(),
-        }
-    }
-}
 
 /// Cycle detection over the plan's own issue/crossover graph.
 /// Ports `_detect_plan_cycles` in `continuity_plan_writer.py`.
