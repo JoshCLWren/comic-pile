@@ -99,6 +99,19 @@ async fn event_rows(state: &Arc<AppState>, owner: i32) -> Vec<String> {
     .collect()
 }
 
+async fn event_ratings(state: &Arc<AppState>, owner: i32) -> Vec<Option<f64>> {
+    let conn = state.pool.get().await.unwrap();
+    conn.query(
+        "SELECT rating FROM events WHERE user_id=$1 ORDER BY id",
+        &[&owner],
+    )
+    .await
+    .unwrap()
+    .iter()
+    .map(|row| row.get(0))
+    .collect()
+}
+
 async fn issue_row(state: &Arc<AppState>, issue_id: i32) -> String {
     let conn = state.pool.get().await.unwrap();
     conn.query_one(
@@ -148,7 +161,10 @@ async fn ambiguous_plan_relink_chooses_linked_authority_and_preserves_history() 
     let plan_before = plan_row(&state, plan).await;
     let membership_before = membership_rows(&state, plan).await;
     let events_before = event_rows(&state, owner).await;
+    let ratings_before = event_ratings(&state, owner).await;
     let issue_before = issue_row(&state, su["1"]).await;
+    assert!(!membership_before.is_empty());
+    assert!(ratings_before.contains(&Some(4.5)), "{ratings_before:?}");
 
     let endpoint = format!("/api/v2/continuity-plans/{plan}/recovery");
     let (status, preview) = send(&state, auth, "GET", &endpoint, None).await;
@@ -262,6 +278,7 @@ async fn ambiguous_plan_relink_chooses_linked_authority_and_preserves_history() 
     assert_eq!(plan_row(&state, plan).await, plan_before);
     assert_eq!(membership_rows(&state, plan).await, membership_before);
     assert_eq!(event_rows(&state, owner).await, events_before);
+    assert_eq!(event_ratings(&state, owner).await, ratings_before);
     assert_eq!(issue_row(&state, su["1"]).await, issue_before);
 }
 
