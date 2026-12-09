@@ -13,6 +13,7 @@ import {
   readRollPendingSelection,
   seedRollPendingSelectionFromOffer,
 } from '../state/rollPendingSelection'
+import type { JsonValue } from '../utils/runtimeChecks'
 
 export interface RollFixtureThread {
   id: number
@@ -20,7 +21,7 @@ export interface RollFixtureThread {
   issue_id?: number | null
   issue_number?: string | number | null
   cover_image_url?: string | null
-  [key: string]: unknown
+  [key: string]: JsonValue
 }
 
 export interface RollFixture {
@@ -43,7 +44,7 @@ export interface RollFixture {
   roll_pool?: RollFixtureThread[]
   snoozed_threads?: RollFixtureThread[]
   pool_reason?: string
-  [key: string]: unknown
+  [key: string]: JsonValue
 }
 
 interface ScopedMock {
