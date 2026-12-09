@@ -145,8 +145,9 @@ async fn external_identity_map(
         .map_err(db::query_error)?;
     let mut map = HashMap::new();
     for row in rows {
-        map.entry::<i32, i32>(row.get(0))
-            .or_insert_with(|| row.get(1));
+        let issue_id: i32 = row.get(0);
+        let external_id: i32 = row.get(1);
+        map.entry(issue_id).or_insert(external_id);
     }
     Ok(map)
 }

@@ -1045,8 +1045,8 @@ pub async fn update_reading_list(
             issue_id: *issue_id,
             gate: gate.to_string(),
             skipped,
-            targets,
             is_checkpoint: !targets.is_empty(),
+            targets,
         });
     }
 
