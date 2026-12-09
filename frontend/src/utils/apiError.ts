@@ -5,7 +5,6 @@ import {
   hasProperty,
   isString,
   isNumber,
-  type JsonRecord,
   type JsonValue,
 } from './runtimeChecks'
 
@@ -143,40 +142,17 @@ export interface ImportConflictTarget {
 }
 
 /**
- * Extract the conflict targets from a 409 import response. Recognizes
- * `issue_number_conflict`, `duplicate_physical_issue` and
- * `existing_series_conflict`. The first two name one thread/issue; the series
- * conflict names every matching thread so the reader can choose one. Returns
- * an empty list for anything else so callers degrade gracefully to a plain
- * sentence.
- */
-export function getImportConflictTargets(error: unknown): ImportConflictTarget[] {
-  if (getApiErrorStatus(error) !== 409) return []
-  const detail = getApiErrorPayloadDetail(error)
-  if (!isNonNullObject(detail)) return []
-  const code = hasProperty(detail, 'code') && isString(detail.code) ? detail.code : null
-  if (code === 'existing_series_conflict') {
-    const targets = conflictTargetsFromThreads(detail)
-    if (targets.length > 0) return targets
-    const target = conflictTargetFromDetail(detail)
-    return target ? [target] : []
-  }
-  if (code === 'duplicate_physical_issue' || code === 'issue_number_conflict') {
-    const target = conflictTargetFromDetail(detail)
-    return target ? [target] : []
-  }
-  return []
-}
-
-/**
- * The single owned thread/issue named by a structured import conflict, when
- * the server supplies it. Used by callers that only need one target.
+ * Extract the conflict target from a 409 import response. Recognizes both
+ * shapes the server can emit: `issue_number_conflict` (thread_id /
+ * thread_title / existing_issue_id) and `duplicate_physical_issue` (which now
+ * also carries thread_id and thread_title). Returns null for anything else so
+ * callers degrade gracefully to a plain sentence.
  */
 export function getImportConflictTarget(error: unknown): ImportConflictTarget | null {
-  return getImportConflictTargets(error)[0] ?? null
-}
-
-function conflictTargetFromDetail(detail: JsonRecord): ImportConflictTarget | null {
+  if (getApiErrorStatus(error) !== 409) return null
+  const detail = getApiErrorPayloadDetail(error)
+  if (!isNonNullObject(detail)) return null
+  const code = hasProperty(detail, 'code') && isString(detail.code) ? detail.code : null
   const threadId =
     hasProperty(detail, 'thread_id') && isNumber(detail.thread_id) ? detail.thread_id : null
   const threadTitle =
@@ -187,29 +163,14 @@ function conflictTargetFromDetail(detail: JsonRecord): ImportConflictTarget | nu
     hasProperty(detail, 'existing_issue_id') && isNumber(detail.existing_issue_id)
       ? detail.existing_issue_id
       : null
-  if (threadId !== null && threadTitle !== null) {
+  if (
+    (code === 'duplicate_physical_issue' || code === 'issue_number_conflict') &&
+    threadId &&
+    threadTitle
+  ) {
     return { threadId, threadTitle, issueId }
   }
   return null
-}
-
-function conflictTargetsFromThreads(detail: JsonRecord): ImportConflictTarget[] {
-  if (!hasProperty(detail, 'threads') || !Array.isArray(detail.threads)) return []
-  const targets: ImportConflictTarget[] = []
-  for (const item of detail.threads) {
-    if (!isNonNullObject(item)) continue
-    const target = conflictTargetFromDetail(item)
-    if (target) targets.push(target)
-  }
-  return targets
-}
-
-function conflictThreadTitles(detail: JsonRecord): string[] {
-  const titles = conflictTargetsFromThreads(detail).map((target) => target.threadTitle)
-  if (titles.length === 0 && hasProperty(detail, 'thread_title') && isString(detail.thread_title)) {
-    titles.push(detail.thread_title)
-  }
-  return titles
 }
 
 /**
@@ -232,11 +193,6 @@ export function formatImportConflictMessage(
     const code = hasProperty(detail, 'code') && isString(detail.code) ? detail.code : null
     if (code === 'duplicate_physical_issue') {
       return `${label} is already in your ComicPile.`
-    }
-    if (code === 'existing_series_conflict') {
-      const titles = conflictThreadTitles(detail)
-      const named = titles.length > 0 ? titles.map((title) => `"${title}"`).join(', ') : series
-      return `${series} already exists as ${named}. Open an existing series instead of adding a duplicate.`
     }
     if (code === 'duplicate_issue_number') {
       return `Issue ${context.issueNumber?.trim() || 'number'} is already in ${series}. Open that series instead of adding a duplicate.`

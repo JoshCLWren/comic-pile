@@ -302,10 +302,9 @@ async fn import_issue_records_the_volume_mapping_for_the_next_issue() {
 }
 
 /// Several owned threads confirmed to one volume are ambiguous: the import
-/// names them in a structured conflict instead of guessing or creating another
-/// duplicate thread (#6491).
+/// keeps creating a new thread instead of guessing.
 #[tokio::test]
-async fn import_issue_with_ambiguous_volume_mappings_conflicts_without_creating_a_thread() {
+async fn import_issue_with_ambiguous_volume_mappings_creates_a_new_thread() {
     let (state, token, csrf, user_id, _guard) = setup_user("cvv2-ambiguousvol").await;
     set_key(false);
     let conn = state.pool.get().await.unwrap();
@@ -328,20 +327,10 @@ async fn import_issue_with_ambiguous_volume_mappings_conflicts_without_creating_
         ),
     )
     .await;
-    assert_eq!(status, StatusCode::CONFLICT, "{body:?}");
-    let detail = &body["detail"];
-    assert_eq!(detail["code"], "existing_series_conflict");
-    let mut matched: Vec<i32> = detail["threads"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|thread| thread["thread_id"].as_i64().unwrap() as i32)
-        .collect();
-    matched.sort_unstable();
-    let mut expected = vec![left, right];
-    expected.sort_unstable();
-    assert_eq!(matched, expected);
-    assert_eq!(detail["thread_id"], expected[0]);
+    assert_eq!(status, StatusCode::CREATED, "{body:?}");
+    let created = body["thread_id"].as_i64().unwrap() as i32;
+    assert_ne!(created, left);
+    assert_ne!(created, right);
     let threads: i64 = conn
         .query_one(
             "SELECT count(*) FROM threads WHERE user_id = $1",
@@ -350,10 +339,7 @@ async fn import_issue_with_ambiguous_volume_mappings_conflicts_without_creating_
         .await
         .unwrap()
         .get(0);
-    assert_eq!(
-        threads, 2,
-        "an ambiguous series must not create a duplicate"
-    );
+    assert_eq!(threads, 3);
 }
 
 /// Joining a thread that already belongs to the selected reading order keeps a
