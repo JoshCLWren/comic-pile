@@ -251,7 +251,7 @@ fn build_mixed_scene(
             )
         })
         .collect();
-    (!issues.is_empty()).then(|| CreatorShowcaseScene {
+    (!issues.is_empty()).then_some(CreatorShowcaseScene {
         kind: CreatorShowcaseSceneKind::MixedCollection,
         creator_key: None,
         display_name: None,
