@@ -682,7 +682,7 @@ async fn adoption_commit_persists_canonical_reading_list_issue_5523() {
 }
 
 #[tokio::test]
-async fn targeted_adoption_commit_uses_plan_lane_and_reconciles_exclusions_issue_5523() {
+async fn targeted_adoption_commit_reconciles_exclusions_issue_5523() {
     let (state, token, csrf, _guard) = setup().await;
     let (status, me) = get(&state, &token, "/api/v2/auth/me").await;
     assert_eq!(status, StatusCode::OK, "{me}");
@@ -692,17 +692,13 @@ async fn targeted_adoption_commit_uses_plan_lane_and_reconciles_exclusions_issue
         "INSERT INTO continuity_plans
            (id, user_id, name, ordering_mode, lanes_json, nodes_json, created_at, updated_at)
          VALUES
-           (552310, $1, 'Custom lane plan', 'informational',
-            '[{\"id\":\"custom-lane\",\"name\":\"Custom\",\"order\":0}]'::jsonb,
-            '[]'::jsonb, NOW(), NOW())",
+           (552310, $1, 'Reader plan', 'informational', '[]'::jsonb, '[]'::jsonb, NOW(), NOW())",
         &[&user_id],
     )
     .await
     .unwrap();
     drop(conn);
 
-    // The plan has a single non-default lane; the committed step must inherit
-    // that lane id instead of the hard-coded "default" from the repro.
     let (status, body) = post_json(
         &state,
         &token,
@@ -721,41 +717,29 @@ async fn targeted_adoption_commit_uses_plan_lane_and_reconciles_exclusions_issue
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{status} {body}");
-    let nodes = body["nodes"].as_array().unwrap();
-    let issue_nodes: Vec<&Value> = nodes
-        .iter()
-        .filter(|node| node["node_type"] == "issue")
-        .collect();
-    assert_eq!(issue_nodes.len(), 1, "{body}");
-    assert_eq!(issue_nodes[0]["lane_id"], "custom-lane", "{body}");
-    let issue_id = issue_nodes[0]["ref_id"].as_i64().unwrap() as i32;
-
-    // The edit-lane projection shows the step too (not just "No steps in lane").
-    let (edit_status, edit_body) = get(&state, &token, "/api/v2/continuity-plans/552310").await;
-    assert_eq!(edit_status, StatusCode::OK, "{edit_body}");
-    let edit_nodes = edit_body["nodes"].as_array().unwrap();
-    let lane_nodes: Vec<&Value> = edit_nodes
-        .iter()
-        .filter(|node| node["node_type"] == "issue" && node["lane_id"] == "custom-lane")
-        .collect();
-    assert_eq!(lane_nodes.len(), 1, "{edit_body}");
-
-    let (reader_status, reader_body) =
-        get(&state, &token, "/api/v2/continuity-plans/552310/reader").await;
-    assert_eq!(reader_status, StatusCode::OK, "{reader_body}");
-    assert_eq!(reader_body["progress"]["total_issues"], 1, "{reader_body}");
-
-    let conn = state.pool.get().await.unwrap();
-    let list_id: i32 = conn
+    let list_id = body["id"].as_i64().unwrap() as i32;
+    assert_eq!(body["custom_cbl_list_id"], json!(list_id), "{body}");
+    assert_eq!(body["created_positions"], json!([0]), "{body}");
+    let issue_id: i32 = state
+        .pool
+        .get()
+        .await
+        .unwrap()
         .query_one(
-            "SELECT custom_cbl_list_id FROM reading_plan_sources
-             WHERE plan_id = 552310 AND custom_cbl_list_id IS NOT NULL
-             ORDER BY id DESC LIMIT 1",
-            &[],
+            "SELECT issue_id FROM custom_cbl_entries WHERE list_id = $1",
+            &[&list_id],
         )
         .await
         .unwrap()
         .get(0);
+
+    // The reader projection serves the canonical list (no plan is involved).
+    let (reader_status, reader_body) =
+        get(&state, &token, &format!("/api/v2/reading-lists/{list_id}/reader")).await;
+    assert_eq!(reader_status, StatusCode::OK, "{reader_body}");
+    assert_eq!(reader_body["entries"].as_array().unwrap().len(), 1, "{reader_body}");
+
+    let conn = state.pool.get().await.unwrap();
     let entry_count: i64 = conn
         .query_one(
             "SELECT COUNT(*)::bigint FROM custom_cbl_entries WHERE list_id = $1",
@@ -799,10 +783,11 @@ async fn targeted_adoption_commit_uses_plan_lane_and_reconciles_exclusions_issue
         "excluded issue must not survive in the canonical list: {body2}"
     );
     let (reader_status2, reader_body2) =
-        get(&state, &token, "/api/v2/continuity-plans/552310/reader").await;
+        get(&state, &token, &format!("/api/v2/reading-lists/{list_id}/reader")).await;
     assert_eq!(reader_status2, StatusCode::OK, "{reader_body2}");
     assert_eq!(
-        reader_body2["progress"]["total_issues"], 0,
+        reader_body2["entries"].as_array().unwrap().len(),
+        0,
         "{reader_body2}"
     );
 
@@ -820,18 +805,17 @@ async fn targeted_adoption_commit_uses_plan_lane_and_reconciles_exclusions_issue
         issue_rows, 1,
         "adoption must not delete issues or reading history"
     );
-    let list_id2: i32 = conn
+    let linked_list_id: i32 = conn
         .query_one(
-            "SELECT custom_cbl_list_id FROM reading_plan_sources
-             WHERE plan_id = 552310 AND custom_cbl_list_id IS NOT NULL
-             ORDER BY id DESC LIMIT 1",
+            "SELECT custom_cbl_list_id FROM custom_cbl_source_links
+             WHERE cbl_source_list_id = 1",
             &[],
         )
         .await
         .unwrap()
         .get(0);
     assert_eq!(
-        list_id2, list_id,
+        linked_list_id, list_id,
         "the source-linked list ID must stay stable"
     );
 }
