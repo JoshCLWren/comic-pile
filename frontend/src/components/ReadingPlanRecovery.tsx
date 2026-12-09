@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
+  type LinkedList,
+  type PlanRecoveryPreview,
   type RecoveryCandidate,
   type RecoveryStep,
 } from '../services/api-reading-plan-recovery'
