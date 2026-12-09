@@ -104,7 +104,7 @@ function mockBootstrapFailed() {
 
 function renderWithPoolReason(poolReason: string) {
   mockedUseRollEligibleIssueIds.mockReturnValue({
-    data: { die: 6, issue_ids: [], thread_ids: [], pool_reason },
+    data: { die: 6, issue_ids: [], thread_ids: [], pool_reason: poolReason },
     isError: false,
   })
   return render(
