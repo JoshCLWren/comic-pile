@@ -1,7 +1,10 @@
 import { vi } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import { useRollPendingSync } from '../pages/QueuePage/useRollPendingSync'
+import { writeRollPendingSelection } from '../../state/rollPendingSelection'
 import type { RollBootstrapResponse } from '../types/rollBootstrap'
+
+const USER_ID = 42
 
 function bootstrap(overrides: Partial<RollBootstrapResponse> = {}): RollBootstrapResponse {
   return {
@@ -19,32 +22,60 @@ function bootstrap(overrides: Partial<RollBootstrapResponse> = {}): RollBootstra
   }
 }
 
+beforeEach(() => {
+  localStorage.clear()
+})
+
 describe('useRollPendingSync', () => {
   it('has no Roll state until the bootstrap resolves', () => {
     const { result: absent } = renderHook(() =>
-      useRollPendingSync({ rollBootstrap: null, refetchQueue: vi.fn() }),
+      useRollPendingSync({ rollBootstrap: null, userId: USER_ID, refetchQueue: vi.fn() }),
     )
     const { result: undef } = renderHook(() =>
-      useRollPendingSync({ rollBootstrap: undefined, refetchQueue: vi.fn() }),
+      useRollPendingSync({ rollBootstrap: undefined, userId: USER_ID, refetchQueue: vi.fn() }),
     )
 
     expect(absent.current.rollState).toBeUndefined()
     expect(undef.current.rollState).toBeUndefined()
   })
 
-  it('derives the pending thread and snoozed series from the Roll bootstrap', () => {
+  it('derives the complete snoozed id list from the Roll bootstrap', () => {
     const { result } = renderHook(() =>
       useRollPendingSync({
-        rollBootstrap: bootstrap({
-          pending_thread_id: 99,
-          snoozed_threads: [{ id: 5, title: 'Saga' }],
-        }),
+        rollBootstrap: bootstrap({ snoozed_threads: [{ id: 5, title: 'Saga' }] }),
+        userId: USER_ID,
         refetchQueue: vi.fn(),
       }),
     )
 
-    expect(result.current.rollState?.pending_thread_id).toBe(99)
     expect(result.current.rollState?.snoozed_thread_ids).toEqual([5])
+  })
+
+  it('reads the pending thread from the browser-owned store, not Bootstrap', () => {
+    writeRollPendingSelection(USER_ID, { threadId: 7, title: 'Saga' })
+
+    const { result } = renderHook(() =>
+      useRollPendingSync({
+        rollBootstrap: bootstrap({ pending_thread_id: 99 }),
+        userId: USER_ID,
+        refetchQueue: vi.fn(),
+      }),
+    )
+
+    // Bootstrap names 99, the store names 7 — the browser-owned store wins.
+    expect(result.current.rollState?.pending_thread_id).toBe(7)
+  })
+
+  it('reports null pending when the browser store is empty', () => {
+    const { result } = renderHook(() =>
+      useRollPendingSync({
+        rollBootstrap: bootstrap({ pending_thread_id: 99 }),
+        userId: USER_ID,
+        refetchQueue: vi.fn(),
+      }),
+    )
+
+    expect(result.current.rollState?.pending_thread_id).toBeNull()
   })
 
   it('uses the complete snoozed id list rather than the 20-row display summary', () => {
@@ -56,6 +87,7 @@ describe('useRollPendingSync', () => {
     const { result } = renderHook(() =>
       useRollPendingSync({
         rollBootstrap: bootstrap({ snoozed_threads: displayed, snoozed_thread_ids: allIds, snoozed_count: 25 }),
+        userId: USER_ID,
         refetchQueue: vi.fn(),
       }),
     )
@@ -63,21 +95,10 @@ describe('useRollPendingSync', () => {
     expect(result.current.rollState?.snoozed_thread_ids).toEqual(allIds)
   })
 
-  it('treats a null pending_thread_id as authoritative (post-dismiss scenario)', () => {
-    const { result } = renderHook(() =>
-      useRollPendingSync({
-        rollBootstrap: bootstrap({ pending_thread_id: null }),
-        refetchQueue: vi.fn(),
-      }),
-    )
-
-    expect(result.current.rollState?.pending_thread_id).toBeNull()
-  })
-
   it('refetches the queue on update without any session call', async () => {
     const refetchQueue = vi.fn().mockResolvedValue(undefined)
     const { result } = renderHook(() =>
-      useRollPendingSync({ rollBootstrap: bootstrap(), refetchQueue }),
+      useRollPendingSync({ rollBootstrap: bootstrap(), userId: USER_ID, refetchQueue }),
     )
 
     await result.current.onUpdated()
