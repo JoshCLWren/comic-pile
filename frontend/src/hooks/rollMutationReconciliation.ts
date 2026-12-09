@@ -128,6 +128,11 @@ export async function reconcileAmbiguousRollOffer(
  *
  * The pending thread details are extracted from the bootstrap by the caller
  * (which has permission to read `pending_thread_id`) and passed here.
+ *
+ * Note: The RollBootstrapThread type is a lightweight summary; it lacks the
+ * rich issue metadata (issues_remaining, queue_position, etc.) that a
+ * RollResponse would provide. Recovery seeds a minimal selection which
+ * will be replaced by the next offer response when the reader taps the die.
  */
 export function seedRollPendingSelectionFromBootstrap(
   userId: RollPendingUserId,
@@ -146,16 +151,6 @@ export function seedRollPendingSelectionFromBootstrap(
     issueId: active?.issue_id ?? pooled?.issue_id ?? null,
     title,
     result: lastRolledResult,
-    issuesRemaining: active?.issues_remaining ?? 0,
-    queuePosition: active?.queue_position ?? 0,
-    totalIssues: active?.total_issues ?? null,
-    readingProgress: active?.reading_progress ?? null,
-    issueNumber: active?.issue_number ?? pooled?.issue_number ?? null,
-    issueNumberAlias: active?.issue_number_alias ?? pooled?.issue_number_alias ?? null,
-    providerIssueNumber: active?.provider_issue_number ?? pooled?.provider_issue_number ?? null,
-    nextIssueId: active?.next_issue_id ?? pooled?.next_issue_id ?? null,
-    nextIssueNumber: active?.next_issue_number ?? pooled?.next_issue_number ?? null,
-    explanation: active?.explanation ?? pooled?.explanation ?? null,
   })
 }
 
