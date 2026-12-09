@@ -4059,7 +4059,7 @@ mod tests {
 
         let mut edit = payload("informational", vec![lane("l1", 0)], nodes());
         edit.name = "Plan edited".to_string();
-        let (status, Json(updated)) = update_continuity_plan(
+        let Json(updated) = update_continuity_plan(
             State(state.clone()),
             user,
             axum::extract::Path(created.id),
@@ -4067,7 +4067,6 @@ mod tests {
         )
         .await
         .expect("edit plan");
-        assert_eq!(status, StatusCode::OK);
         assert_eq!(updated.name, "Plan edited");
 
         let conn = db::checkout(&state)
