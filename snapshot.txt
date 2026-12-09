@@ -1,39 +1,39 @@
-utc: 2026-12-09T01:17:25Z
-uptime: 645.55s load: 2.38 1.06 0.50
-processes: 194
+utc: 2026-12-09T01:17:42Z
+uptime: 662.85s load: 3.22 1.33 0.60
+processes: 193
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15982        2257        7819          51        6300       13724
+Mem:           15982        1987        7949          51        6441       13994
 Swap:           3071           0        3071
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/root       145G   62G   84G  43% /
 /dev/root       145G   62G   84G  43% /
 --- top rss (KiB, name only)
-357232 opencode.exe
-327796 rustc
-235832 rustc
-218128 Runner.Worker
-183264 rustc
-169324 cargo
-116872 provjobd4552263
-107908 Runner.Listener
+357400 opencode.exe
+218164 Runner.Worker
+169684 cargo
+116340 provjobd4552263
+112148 Runner.Listener
 102700 MainThread
 100636 MainThread
 100352 MainThread
 100292 MainThread
-89560 opencode
+89040 opencode
 82552 dockerd
 66732 cargo
+55988 php-fpm8.5
+52612 MainThread
+52588 MainThread
 --- top cpu (name only)
- 100 rustc
-98.0 rustc
-95.0 rustc
-20.0 make
-12.5 cc1
- 6.1 cargo
- 3.4 opencode.exe
+ 200 cc1
+ 150 cc1
+ 106 cc1
+ 4.0 cargo
+ 3.2 opencode.exe
  1.8 provjobd4552263
+ 1.2 Runner.Worker
+ 1.2 make
 --- kernel oom/kill
 --- shutdown/session signals
 2026-12-09T01:06:51+00:00 runnervm5g69j hosted-compute-agent[1963]: {"level":"INFO","ts":1796778411.030407,"logger":"hosted-compute-agent","msg":"Reading metadata to detect shutdown tag..."}
