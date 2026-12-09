@@ -86,6 +86,7 @@ function incomingEdge(
 }
 
 function mockUnreadCards(issueIds: number[]): void {
+  // SAFETY: test-only IssueCard stub includes the fields this component reads; full generated shape is not needed.
   fetchCardsSpy.mockImplementation(async (ids) => ids.map((issueId) => ({
     issue_id: issueId,
     thread_id: 1000 + issueId,
@@ -198,6 +199,7 @@ describe('ReadingOrderGroups', () => {
 
   it('renders no recovery card when every incoming prerequisite is already read', async () => {
     mockedUseRollPendingSelection.mockReturnValue(makePendingSelection())
+    // SAFETY: test-only IssueCard stub includes the fields this component reads; full generated shape is not needed.
     fetchCardsSpy.mockResolvedValue([{
       issue_id: 90,
       thread_id: 9,
@@ -253,6 +255,7 @@ describe('ReadingOrderGroups', () => {
 
   it('renders depth-limit diagnostics for a chain deeper than the bounded walk', async () => {
     mockedUseRollPendingSelection.mockReturnValue(makePendingSelection())
+    // SAFETY: test-only IssueCard stub includes the fields this component reads; full generated shape is not needed.
     fetchCardsSpy.mockImplementation(async (ids) => ids.map((issueId) => ({
       issue_id: issueId,
       thread_id: 1000 + issueId,
