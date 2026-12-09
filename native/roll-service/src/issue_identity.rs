@@ -24,6 +24,8 @@ use crate::{
     ApiError, AppState,
 };
 
+pub mod series_fallback;
+
 // Public projection constants mirror `app.services.cbl_source_public` and the
 // existing native `cbl_catalog` module. The local mirror path must never reach
 // a browser response.
@@ -2594,7 +2596,7 @@ fn normalize_decisions(
     (req.entry_decisions.clone(), series, overrides)
 }
 
-fn tx_db_error(error: tokio_postgres::Error, context: &str) -> ApiError {
+pub(crate) fn tx_db_error(error: tokio_postgres::Error, context: &str) -> ApiError {
     if crate::db::is_transport_failure(&error) {
         ApiError::database_unavailable()
     } else if context.is_empty() {
@@ -3569,7 +3571,7 @@ async fn load_adoption_identity_index<E: DbExec>(
     Ok(index)
 }
 
-fn no_owned_issue_resolution() -> (
+pub(crate) fn no_owned_issue_resolution() -> (
     Option<i32>,
     Option<i32>,
     String,
