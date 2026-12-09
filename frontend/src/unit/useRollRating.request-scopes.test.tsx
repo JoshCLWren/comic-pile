@@ -6,6 +6,12 @@ import { readingOrdersApi } from '../services/api-reading-orders'
 import { dependenciesApi } from '../services/api-dependencies'
 import type { RollPageState, RollPageStateSetters } from '../pages/RollPage/useRollPageState'
 import type { RatingThread, ThreadMetadata } from '../pages/RollPage/types'
+import {
+  readRollPendingSelection,
+  useRollPendingSelectionController,
+  writeRollPendingSelection,
+  type RollPendingSelectionController,
+} from '../state/rollPendingSelection'
 
 vi.mock('../services/api-reading-orders', () => ({
   readingOrdersApi: { getForThread: vi.fn() },
@@ -97,7 +103,6 @@ function mockState(overrides: Partial<RollPageState & RollPageStateSetters> = {}
 }
 
 const mockRateMutation = { mutate: vi.fn().mockResolvedValue({ rate: undefined, bootstrap: null }), isPending: false }
-const mockDismissPendingMutation = { mutate: vi.fn().mockResolvedValue(undefined), isPending: false }
 const mockRefetchBootstrap = vi.fn().mockResolvedValue(undefined)
 
 function renderUseRollRating(
@@ -105,21 +110,33 @@ function renderUseRollRating(
   paramsOverrides: Partial<Parameters<typeof useRollRating>[0]> = {},
 ) {
   const state = mockState({ activeRatingThread: ACTIVE_THREAD, ...stateOverrides })
-  const { result } = renderHook(
-    () => useRollRating({
-      state,
-      bootstrap: null,
-      rateMutation: mockRateMutation,
-      dismissPendingMutation: mockDismissPendingMutation,
-      refetchBootstrap: mockRefetchBootstrap,
-      ...paramsOverrides,
-    }),
+  let controller: RollPendingSelectionController | null = null
+  const { result, rerender } = renderHook(
+    () => {
+      controller = useRollPendingSelectionController(1)
+      return useRollRating({
+        state,
+        rateMutation: mockRateMutation,
+        refetchBootstrap: mockRefetchBootstrap,
+        pendingSelection: controller,
+        ...paramsOverrides,
+      })
+    },
     { wrapper: createWrapper() },
   )
-  return { result, state }
+  return {
+    result,
+    state,
+    rerender,
+    getController: () => {
+      if (!controller) throw new Error('pending-selection controller was not captured')
+      return controller
+    },
+  }
 }
 
 beforeEach(() => {
+  localStorage.clear()
   getForThread.mockReset()
   getConnectedThreads.mockReset()
   getForThread.mockResolvedValue({ reading_orders: [] })

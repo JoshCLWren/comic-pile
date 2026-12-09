@@ -172,7 +172,6 @@ export default function RollPage() {
   const setDieMutation = useSetDie()
   const resetDiceMutation = useResetDice()
   const rollMutation = useRoll()
-  const dismissPendingMutation = useDismissPending()
   const snoozeMutation = useSnooze()
   const moveToFrontMutation = useMoveToFront()
   const moveToBackMutation = useMoveToBack()
@@ -213,6 +212,9 @@ export default function RollPage() {
     setResetDiceError('')
     try {
       await resetDiceMutation.mutate()
+      // Explicit Reset is one of only two unconditional clears (#6493); a
+      // failed reset falls into the catch below and keeps the selection.
+      pendingSelection.clear()
       state.setIsRolling(false)
       state.setIsRatingView(false)
       state.setRolledResult(null)
@@ -224,7 +226,7 @@ export default function RollPage() {
       setResetDiceError(getApiErrorDetail(error))
       return false
     }
-  }, [resetDiceMutation, state])
+  }, [resetDiceMutation, state, pendingSelection])
 
   const rollPool = useMemo(() => bootstrap?.roll_pool ?? [], [bootstrap?.roll_pool])
 
@@ -235,41 +237,18 @@ export default function RollPage() {
   const committedWriteAt = useCommittedRollWriteAt()
   const bootstrapIsCurrent = useIsRollBootstrapCurrent(committedWriteAt)
   // Pending-roll consumers (hydration, the die tap that re-opens a pending
-  // roll, the pending-only snooze guard) read this view: a pre-write
-  // bootstrap keeps its other fields but names no pending offer.
-  const pendingBootstrap = useMemo(
-    () =>
-      bootstrapIsCurrent || !bootstrap
-        ? bootstrap
-        : { ...bootstrap, pending_thread_id: null, active_thread: null, last_rolled_result: null },
-    [bootstrap, bootstrapIsCurrent],
-  )
-  useRollPendingSession({ state, bootstrap: pendingBootstrap, rollPool })
-
-  // A committed cancel whose follow-up refresh failed: the rating view has
-  // closed, so the page reports it with a refresh-only retry.
-  const reportCancelRefreshFailed = useCallback((refreshError: unknown) => {
-    showToast(
-      `Roll cancelled, but the page did not refresh. ${getApiErrorDetail(refreshError)}`,
-      'error',
-      {
-        label: 'Retry refresh',
-        onClick: () => {
-          void invalidateAfterRollDieModeUpdate(queryClient)
-        },
-      },
-    )
-  }, [showToast, queryClient])
+  // roll, the pending-only snooze guard) read the browser-owned selection
+  // (#6493), never the Bootstrap pending fields.
+  useRollPendingSession({ state, pendingSelection: pendingSelection.selection, rollPool })
 
   const rating = useRollRating({
     state,
-    bootstrap,
     rateMutation,
-    dismissPendingMutation,
     refetchBootstrap,
+    pendingSelection,
+    rollPool,
     coverUrl: ratingArtUrl,
     issueId: ratingIssueId,
-    onRefreshFailed: reportCancelRefreshFailed,
   })
 
   // Undoing a rating restores the snapshot the rating itself wrote, which is the
@@ -318,14 +297,16 @@ export default function RollPage() {
     rerollMutation: rollMutation,
     unsnoozeMutation,
     enterRatingView: rating.enterRatingView,
+    pendingSelection,
     refetchBootstrap,
     onRefreshFailed: reportSnoozeRefreshFailed,
   })
 
   const actions = useRollActions({
     state,
-    bootstrap: pendingBootstrap,
+    bootstrap,
     rollPool,
+    pendingSelection,
     navigate,
     mutations: {
       setDieMutation,
@@ -388,7 +369,6 @@ export default function RollPage() {
     rerollMutation: rollMutation,
     onReroll: snooze.handleReroll,
     onResetDice: () => state.setIsDieModalOpen(true),
-    dismissPendingMutation,
     ratingViewTopRef,
   })
 
@@ -625,6 +605,11 @@ export default function RollPage() {
                       currentDie={selectedDie}
                       onClose={() => state.setIsDirectReadOpen(false)}
                       onBusy={setBusy}
+                      onSaved={(savedIssueId) => {
+                        // A direct read clears the pending selection only for
+                        // the exact pending issue (#6493); unrelated saves keep it.
+                        pendingSelection.clearForIssue(savedIssueId)
+                      }}
                     />
                   )}
                   onMigrate={() => {
@@ -816,7 +801,7 @@ export default function RollPage() {
           isActionSheetOpen={state.isActionSheetOpen}
           selectedThread={state.selectedThread}
           candidateCards={scopedIssueCards?.items ?? null}
-          pendingThreadId={bootstrap.pending_thread_id}
+          pendingThreadId={pendingSelection.selection?.threadId ?? null}
           onCloseActionSheet={() => state.setIsActionSheetOpen(false)}
           onAction={actions.handleAction}
           isSetCurrentIssueOpen={state.isSetCurrentIssueOpen}
