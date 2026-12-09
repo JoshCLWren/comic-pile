@@ -11,8 +11,10 @@ async function getCsrf(page: Page, token: string | null): Promise<string> {
     headers: token ? { Authorization: `Bearer ${token}` } : undefined,
   })
   expect(response.ok()).toBeTruthy()
-  // SAFETY: the test reads only csrf_token from the response body
-  const data = await response.json() as { csrf_token?: string }
+  const data = (await response.json()) as {
+    // SAFETY: the test reads only csrf_token from the response body
+    csrf_token?: string
+  }
   expect(data.csrf_token).toBeDefined()
   return data.csrf_token!
 }
@@ -32,8 +34,10 @@ async function getFirstIssueId(page: Page, threadId: number): Promise<number> {
   const headers = await authHeaders(page)
   const response = await page.request.get(`/api/v2/threads/${threadId}/issues`, { headers })
   expect(response.ok(), await response.text()).toBeTruthy()
-  // SAFETY: the test reads only the response fields listed in this type
-  const data = await response.json() as { issues: Array<{ id: number }> }
+  const data = (await response.json()) as {
+    // SAFETY: the test reads only the response fields listed in this type
+    issues: Array<{ id: number }>
+  }
   expect(data.issues.length).toBeGreaterThan(0)
   return data.issues[0].id
 }
@@ -80,8 +84,10 @@ async function createReadingList(
     },
   })
   expect(response.ok(), await response.text()).toBeTruthy()
-  // SAFETY: the test reads only the response fields listed in this type
-  const created = (await response.json()) as { id: number }
+  const created = (await response.json()) as {
+    // SAFETY: the test reads only the response fields listed in this type
+    id: number
+  }
   return created.id
 }
 
@@ -89,8 +95,7 @@ async function getReadingList(page: Page, listId: number): Promise<ReadingListRe
   const headers = await authHeaders(page)
   const response = await page.request.get(`/api/v2/reading-lists/${listId}`, { headers })
   expect(response.ok(), await response.text()).toBeTruthy()
-  // SAFETY: the test reads only the response fields listed in this type
-  return (await response.json()) as ReadingListResponse
+  return (await response.json()) as ReadingListResponse // SAFETY: test reads only fields listed in ReadingListResponse
 }
 
 async function applyReadingList(
@@ -245,8 +250,10 @@ function setupReplacementMocks(page: Page, config: ReplacementMockConfig): void 
     page.route('**/api/v2/reading-lists/*/replacements', async (route) => {
       const url = new URL(route.request().url())
       const matchedListId = Number(url.pathname.split('/')[3])
-      // SAFETY: the mocked commit request body only needs optional issue_ids
-      const body = (route.request().postDataJSON() as { issue_ids?: number[] }) ?? {}
+      const body = (route.request().postDataJSON() as {
+        // SAFETY: the mocked commit request body only needs optional issue_ids
+        issue_ids?: number[]
+      }) ?? {}
       replacementMockUndoSnapshot.set(
         matchedListId,
         replacementMockListState.get(matchedListId) ?? [],
@@ -437,8 +444,8 @@ test.describe('CBL replacement review', () => {
     const headers = await authHeaders(page)
     const listsResponse = await page.request.get('/api/v2/reading-lists', { headers })
     expect(listsResponse.ok(), await listsResponse.text()).toBeTruthy()
-    // SAFETY: the test reads only id/name from the reading-lists list response
     const lists = (await listsResponse.json()) as Array<{
+      // SAFETY: the test reads only id/name from the reading-lists list response
       id: number
       name: string
     }>
