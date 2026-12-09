@@ -235,13 +235,13 @@ test('real creator source retains all eleven native v2 browser routes', () => {
 
 test('real custom CBL source retains native reading-list route ownership', () => {
   const fragment = liveFragment('custom-cbl');
-  assert.equal(fragment.operations.length, 15);
+  assert.equal(fragment.operations.length, 16);
   assert.deepEqual(new Set(fragment.operations.map(op => op.bucket)), new Set(['operations']));
   assert.ok(!fragment.operations.some(op => op.method === 'OPTIONS'));
   for (const op of fragment.operations) {
     assert.equal(op.dest, '/api/native_api.rs', op.path);
     assert.equal(op.runtime, 'native-rust', op.path);
-    assert.ok([4684, 4844, 5435].includes(op.owning_issue), op.path + ' owning_issue=' + op.owning_issue);
+    assert.ok([4684, 4844, 5435, 6500].includes(op.owning_issue), op.path + ' owning_issue=' + op.owning_issue);
   }
   for (const [method, route, owningIssue] of [
     ['GET', '/api/v2/reading-lists', 4684],
@@ -251,6 +251,7 @@ test('real custom CBL source retains native reading-list route ownership', () =>
     ['PUT', '/api/v2/reading-lists/{list_id}', 4684],
     ['DELETE', '/api/v2/reading-lists/{list_id}', 4684],
     ['GET', '/api/v2/reading-lists/{list_id}/reader', 4684],
+    ['GET', '/api/v2/reading-lists/{list_id}/cblCandidates', 6500],
     ['GET', '/api/v2/reading-lists/issue-candidates', 4844],
     ['GET', '/api/v2/reading-lists/{list_id}/export', 4844],
     ['POST', '/api/v2/reading-lists/{list_id}/reading-plans/{plan_id}/applications', 4844],
