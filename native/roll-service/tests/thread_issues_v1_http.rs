@@ -792,6 +792,42 @@ async fn v2_thread_issue_list_is_owner_scoped_and_paginated() {
 }
 
 #[tokio::test]
+async fn merged_alias_issue_is_excluded_from_thread_issue_list_and_count() {
+    let (state, token, csrf, user_id, _guard) = setup_user("tiss-merged-alias").await;
+    let conn = state.pool.get().await.unwrap();
+    let thread = plain_thread(&conn, user_id, "Merged Alias", 0, 1).await;
+    let canonical = issue(&conn, thread, "21", 1, "unread").await;
+    let alias = issue(&conn, thread, "1", 2, "unread").await;
+    let other = issue(&conn, thread, "45", 3, "unread").await;
+
+    // Accept the alias: mark it as merged into the canonical issue.
+    conn.execute(
+        "UPDATE issues SET merged_into_issue_id = $1, merged_at = NOW() WHERE id = $2",
+        &[&canonical, &alias],
+    )
+    .await
+    .unwrap();
+
+    let (status, body) = send(
+        &state,
+        get(&format!("/api/v2/threads/{thread}/issues"), &token, &csrf),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    // The merged alias is excluded from both the collapsed header count and
+    // the expanded list, so the two counts match and the alias is not listed.
+    assert_eq!(body["total_count"], 2);
+    let ids: Vec<i32> = body["issues"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v["id"].as_i64().unwrap() as i32)
+        .collect();
+    assert_eq!(ids, vec![canonical, other]);
+    assert!(!ids.contains(&alias));
+}
+
+#[tokio::test]
 async fn v2_creator_credits_are_bounded_paginated_and_owner_scoped() {
     let (state, token, csrf, user_id, _guard) = setup_user("tiss-v2-credits").await;
     let (other_token, other_csrf, _) = register_extra_user(&state, "tiss-v2-credits-other").await;
