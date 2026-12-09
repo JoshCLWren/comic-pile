@@ -2036,36 +2036,66 @@ async fn plan_adoption_commit_preserves_single_linked_source() {
         "Plan B recovery must NOT list List A as linked (closure-critical: separate authorities)"
     );
 
-    // is_linked flag must be true for the correct list and false for the other.
-    let is_linked_a = linked_lists_a
-        .iter()
-        .find(|item| item["list_id"] == json!(list_a))
-        .unwrap()["is_linked"]
-        .clone();
-    assert_eq!(is_linked_a, json!(true), "List A linked flag must be true");
-
-    let is_linked_b = linked_lists_b
-        .iter()
-        .find(|item| item["list_id"] == json!(list_b))
-        .unwrap()["is_linked"]
-        .clone();
-    assert_eq!(is_linked_b, json!(true), "List B linked flag must be true");
-
     // Cross-verification: Plan A recovery must not mark List B as linked,
     // and Plan B recovery must not mark List A as linked - this is the
     // closure-critical separation of authorities.
-    for linked in &linked_lists_a {
-        let lid = linked["list_id"].as_i64().unwrap() as i32;
-        assert!(
-            lid != list_b,
-            "Plan A recovery must not mark List B as linked (closure-critical)"
-        );
-    }
-    for linked in &linked_lists_b {
-        let lid = linked["list_id"].as_i64().unwrap() as i32;
-        assert!(
-            lid != list_a,
-            "Plan B recovery must not mark List A as linked (closure-critical)"
-        );
-    }
+    let linked_list_ids_a: Vec<i32> = linked_lists_a
+        .iter()
+        .map(|item| item["list_id"].as_i64().unwrap() as i32)
+        .collect();
+    assert!(
+        linked_list_ids_a.contains(&list_a),
+        "Plan A recovery must list List A as linked"
+    );
+    assert!(
+        !linked_list_ids_a.contains(&list_b),
+        "Plan A recovery must NOT list List B as linked (closure-critical: previous authority preserved)"
+    );
+
+    let linked_list_ids_b: Vec<i32> = linked_lists_b
+        .iter()
+        .map(|item| item["list_id"].as_i64().unwrap() as i32)
+        .collect();
+    assert!(
+        linked_list_ids_b.contains(&list_b),
+        "Plan B recovery must list List B as linked"
+    );
+    assert!(
+        !linked_list_ids_b.contains(&list_a),
+        "Plan B recovery must NOT list List A as linked (closure-critical: separate authorities)"
+    );
+
+    // Verify the is_linked flag on candidates: each candidate's is_linked
+    // must correctly reflect whether that list is the linked authority for
+    // the given plan. This is the closure-critical acceptance: the is_linked
+    // field must be true only for the plan's actual linked list.
+    let candidates_a = preview_a["candidates"].as_array().unwrap();
+    let is_linked_for_list_a = candidates_a
+        .iter()
+        .find(|c| c["list_id"] == json!(list_a))
+        .map(|c| c["is_linked"].clone())
+        .unwrap_or_else(|| panic!("candidate List A missing in plan A preview"));
+    assert_eq!(is_linked_for_list_a, json!(true), "Plan A candidate for List A must have is_linked=true");
+
+    let is_linked_for_list_b_in_a = candidates_a
+        .iter()
+        .find(|c| c["list_id"] == json!(list_b))
+        .map(|c| c["is_linked"].clone())
+        .unwrap_or_else(|| panic!("candidate List B missing in plan A preview"));
+    assert_eq!(is_linked_for_list_b_in_a, json!(false), "Plan A candidate for List B must have is_linked=false (closure-critical)");
+
+    let candidates_b = preview_b["candidates"].as_array().unwrap();
+    let is_linked_for_list_b = candidates_b
+        .iter()
+        .find(|c| c["list_id"] == json!(list_b))
+        .map(|c| c["is_linked"].clone())
+        .unwrap_or_else(|| panic!("candidate List B missing in plan B preview"));
+    assert_eq!(is_linked_for_list_b, json!(true), "Plan B candidate for List B must have is_linked=true");
+
+    let is_linked_for_list_a_in_b = candidates_b
+        .iter()
+        .find(|c| c["list_id"] == json!(list_a))
+        .map(|c| c["is_linked"].clone())
+        .unwrap_or_else(|| panic!("candidate List A missing in plan B preview"));
+    assert_eq!(is_linked_for_list_a_in_b, json!(false), "Plan B candidate for List A must have is_linked=false (closure-critical)");
 }
