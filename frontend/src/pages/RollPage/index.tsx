@@ -137,7 +137,7 @@ export default function RollPage() {
   const scopedError = eligibleRead.error ?? dieStateRead.error ?? null
   const isRollLoading = dieStateRead.isPending
     || eligibleRead.isPending
-    || ((scopedEligibleIssueIds?.issue_ids.length ?? 0) > 0 && cardsRead.isPending)
+    || ((scopedEligibleIssueIds?.issue_ids ?? []).length > 0 && cardsRead.isPending)
   const [hasFailedRollLoad, setHasFailedRollLoad] = useState(false)
   useEffect(() => {
     if (dieStateRead.failureCount > 0 || eligibleRead.failureCount > 0) {
