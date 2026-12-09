@@ -8,6 +8,7 @@
  * not carry its own copy of the translation.
  */
 import { readRollSnoozes, writeRollSnoozes } from '../services/api-roll'
+import { isString } from '../utils/runtimeChecks'
 import {
   clearAllRollPendingSelections,
   readRollPendingSelection,
@@ -134,14 +135,16 @@ export function syncRollPendingFromFixture(fixture: RollFixture): void {
         thread_id: pendingId,
         title: desiredTitle,
         issue_id: desiredIssueId,
-        issue_number: atMatches?.issue_number ?? (poolThread?.issue_number != null ? String(poolThread.issue_number) : null),
+        issue_number: atMatches?.issue_number != null
+          ? String(atMatches.issue_number)
+          : (poolThread?.issue_number != null ? String(poolThread.issue_number) : null),
         next_issue_id: atMatches?.next_issue_id ?? null,
         next_issue_number: atMatches?.next_issue_number ?? null,
         result: fixture.last_rolled_result ?? atMatches?.last_rolled_result ?? null,
         issues_remaining: atMatches?.issues_remaining ?? null,
         queue_position: atMatches?.queue_position ?? null,
         total_issues: atMatches?.total_issues ?? null,
-        reading_progress: atMatches?.reading_progress ?? null,
+        reading_progress: isString(atMatches?.reading_progress) ? atMatches.reading_progress : null,
       })
     }
   } else if (readRollPendingSelection(null)) {
