@@ -6,7 +6,7 @@
 //! still carries issue nodes, and the canonical source link did not record an
 //! explicit "adopt nothing" decision.
 
-use crate::{db, reading_plan_sync, ApiError, AppState};
+use crate::{db, ApiError, AppState};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::sync::Arc;
