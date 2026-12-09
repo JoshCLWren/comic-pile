@@ -1,0 +1,48 @@
+import { expect } from '@playwright/test'
+import { test } from '../fixtures'
+
+test('debug bulk receipt', async ({ authenticatedPage: page }) => {
+  const suffix = `${Date.now()}`
+  const title = `Debug Series ${suffix}`
+  const response = await page.request.post('/api/v2/threads', {
+    data: { title, issues_remaining: 3 },
+  })
+  const thread = await response.json()
+  await page.request.post(`/api/v2/threads/${thread.id}/issues`, { data: { issue_range: '1-3' } })
+
+  await page.goto('/')
+  await expect(page.getByTestId('roll-stage')).toBeVisible()
+  await page.locator('#main-die-3d').click()
+  await expect(page.getByTestId('comic-header-title')).toContainText(title, { timeout: 15000 })
+  await page.getByTestId('comic-corrections-menu').click()
+  await page.getByRole('menuitem', { name: 'Fix issue number' }).click()
+  const correction = page.getByTestId('issue-correction-dialog')
+  await expect(correction).toBeVisible()
+  await correction.getByLabel('What issue are you currently on?').fill('3')
+  await correction.getByRole('button', { name: 'Review changes' }).click()
+  await expect(correction.getByTestId('bulk-read-preview')).toContainText('Marking 2 issues as read before #3')
+  await correction.getByRole('button', { name: 'Confirm bulk read' }).click()
+  await page.waitForTimeout(1500)
+
+  const receipts = await page.evaluate(() =>
+    Object.fromEntries(
+      Object.entries(window.localStorage).filter(([key]) => key.includes('issueReadOperation')),
+    ),
+  )
+  console.log('RECEIPTS AFTER COMMIT:', JSON.stringify(receipts))
+
+  const opResponse = await page.request.get('/api/v2/issue-read-operations/1')
+  console.log('OPERATION PROBE STATUS:', opResponse.status())
+
+  await page.goto('/history')
+  await page.waitForTimeout(3000)
+  const receiptsAfter = await page.evaluate(() =>
+    Object.fromEntries(
+      Object.entries(window.localStorage).filter(([key]) => key.includes('issueReadOperation')),
+    ),
+  )
+  console.log('RECEIPTS ON HISTORY:', JSON.stringify(receiptsAfter))
+  const section = await page.getByTestId('bulk-read-operations').count()
+  console.log('HISTORY SECTION COUNT:', section)
+  expect(true).toBe(true)
+})
