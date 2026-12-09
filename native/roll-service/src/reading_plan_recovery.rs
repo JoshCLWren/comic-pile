@@ -1,7 +1,8 @@
-//! Owner-scoped, explicit recovery for orphaned Reading List continuity plans.
-//! The persisted Plan is historical provenance; the selected Reading List becomes
-//! the authority only after a before/after preview and an optimistic-lock check.
-//! No existing membership, issue, rating, or event is rewritten.
+//! Owner-scoped, explicit recovery for orphaned or ambiguous Reading List
+//! continuity plans. The persisted Plan is historical provenance; the selected
+//! Reading List becomes the authority only after a before/after preview and an
+//! optimistic-lock check. No existing membership, issue, rating, or event is
+//! rewritten.
 
 use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
 use axum::{
@@ -216,7 +217,9 @@ pub async fn preview(
 
 /// `POST /api/v2/continuity-plans/{plan_id}/recovery`
 ///
-/// Adds new provenance for a deliberately chosen list. Never mutates the Plan
+/// Resolves an orphaned or ambiguous Plan to one deliberately chosen, owned
+/// Reading List. Other authority FKs are retired to history (raw source paths
+/// survive) so exactly one non-null authority remains. Never mutates the Plan
 /// snapshot, membership, issue identities, reading events or ratings.
 pub async fn relink(
     State(state): State<Arc<AppState>>,
@@ -280,37 +283,60 @@ pub async fn relink(
         .iter()
         .filter_map(|row| row.get::<_, Option<i32>>(0))
         .collect();
-    if !linked.is_empty() {
-        if linked.len() == 1 && linked.contains(&request.list_id) {
-            tx.rollback().await.map_err(db::query_error)?;
-            return Ok(Json(PlanRelinkResult {
-                plan_id,
-                list_id: request.list_id,
-                status: "already_linked".to_string(),
-            }));
-        }
-        return Err(ApiError::Conflict(
-            "Reading Plan is already linked to another authoritative Reading List".to_string(),
-        ));
+    // Replaying the same explicit decision must not create or retire rows.
+    if linked.len() == 1 && linked.contains(&request.list_id) {
+        tx.rollback().await.map_err(db::query_error)?;
+        return Ok(Json(PlanRelinkResult {
+            plan_id,
+            list_id: request.list_id,
+            status: "already_linked".to_string(),
+        }));
     }
 
     let source_path = format!("custom-cbl:{}", request.list_id);
-    // A legacy deleted source may retain the exact path with a NULL FK.
-    let existing = tx
-        .execute(
-            "UPDATE reading_plan_sources SET custom_cbl_list_id=$1
-         WHERE plan_id=$2 AND raw_source_path=$3 AND custom_cbl_list_id IS NULL",
-            &[&request.list_id, &plan_id, &source_path],
+    // Pick the one row that will carry the explicit authority. Prefer a row
+    // already linked to this list, then a historical row with the canonical
+    // path (a deleted list leaves the path with a NULL FK), and insert only
+    // when neither exists.
+    let target_id: Option<i32> = tx
+        .query_opt(
+            "SELECT id FROM reading_plan_sources
+             WHERE plan_id=$1 AND (custom_cbl_list_id=$2 OR raw_source_path=$3)
+             ORDER BY (custom_cbl_list_id=$2) DESC NULLS LAST, id LIMIT 1",
+            &[&plan_id, &request.list_id, &source_path],
         )
         .await
-        .map_err(db::query_error)?;
-    if existing == 0 {
-        tx.execute(
+        .map_err(db::query_error)?
+        .map(|row| row.get(0));
+    let target_id = if let Some(id) = target_id {
+        id
+    } else {
+        tx.query_one(
             "INSERT INTO reading_plan_sources (plan_id,raw_source_path,custom_cbl_list_id,recorded_at)
-             VALUES ($1,$2,$3,NOW())",
+             VALUES ($1,$2,$3,NOW()) RETURNING id",
             &[&plan_id, &source_path, &request.list_id],
-        ).await.map_err(db::query_error)?;
-    }
+        )
+        .await
+        .map_err(db::query_error)?
+        .get(0)
+    };
+
+    // Retire every other authority FK to history. The raw source path survives,
+    // so a losing list stays visible as provenance and remains a candidate.
+    tx.execute(
+        "UPDATE reading_plan_sources SET custom_cbl_list_id=NULL
+         WHERE plan_id=$1 AND custom_cbl_list_id IS NOT NULL AND id<>$2",
+        &[&plan_id, &target_id],
+    )
+    .await
+    .map_err(db::query_error)?;
+    tx.execute(
+        "UPDATE reading_plan_sources SET custom_cbl_list_id=$1
+         WHERE id=$2 AND custom_cbl_list_id IS DISTINCT FROM $1",
+        &[&request.list_id, &target_id],
+    )
+    .await
+    .map_err(db::query_error)?;
     tx.commit().await.map_err(db::query_error)?;
     Ok(Json(PlanRelinkResult {
         plan_id,
