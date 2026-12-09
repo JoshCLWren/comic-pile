@@ -3,6 +3,12 @@
 //! An exact issue mapping is only one way an import can duplicate a reader's
 //! library. CBL source rows also carry a volume identity and a series title;
 //! both must find an existing series before the import creates another thread.
+//!
+//! A volume confirmed on exactly one owned thread joins that thread when the
+//! requested issue number is free (#6417). An occupied number, or a title that
+//! already names an owned series without a confirmed volume, is a structured
+//! 409 that names the thread and issue so the reader can open it instead of
+//! creating a silent duplicate (#6491).
 
 use crate::{
     catalog_commit::volume_identity::equivalent_title,
@@ -12,6 +18,17 @@ use crate::{
 use axum::http::StatusCode;
 use serde_json::json;
 use tokio_postgres::Transaction;
+
+/// What a single-issue import must do after checking the reader's library.
+pub(crate) enum ImportDecision {
+    /// No owned series matches: create a thread and record the volume mapping.
+    NewThread,
+    /// Exactly one owned thread is confirmed to the volume and the requested
+    /// issue number is free: insert the issue into that thread.
+    JoinThread(i32),
+    /// The import would duplicate an owned series or occupied issue number.
+    Conflict(ApiError),
+}
 
 struct ExistingSeries {
     id: i32,
@@ -69,6 +86,33 @@ fn conflict(
     }
 }
 
+/// #6417 join contract plus the #6491 open-existing identity, in one body.
+fn issue_number_conflict(
+    series: &ExistingSeries,
+    issue: &ExistingIssue,
+    requested_issue_number: &str,
+) -> ApiError {
+    let message = format!(
+        "Issue number {} already exists in {}",
+        issue.number, series.title
+    );
+    ApiError::structured(
+        StatusCode::CONFLICT,
+        json!({
+            "code": "issue_number_conflict",
+            "thread_id": series.id,
+            "thread_title": series.title,
+            "issue_number": requested_issue_number,
+            "existing_issue_id": issue.id,
+            // CBL Add dialog: name and open the owned thread/issue (#6491).
+            "existing_thread_id": series.id,
+            "existing_thread_title": series.title,
+            "existing_issue_number": issue.number,
+            "message": message,
+        }),
+    )
+}
+
 /// Significant literal terms used only to bound the title-candidate query.
 /// Exact title equivalence is decided in Rust by [`equivalent_title`].
 fn title_search_terms(title: &str) -> Vec<String> {
@@ -91,17 +135,62 @@ fn title_search_terms(title: &str) -> Vec<String> {
     significant.into_iter().take(6).collect()
 }
 
-/// Find an exact owned issue, a confirmed ComicVine volume, or an equivalent
-/// series title before an import writes anything. The caller holds the reader's
-/// queue advisory lock, so concurrent imports make the same decision serially.
-pub(crate) async fn find_import_conflict(
+/// One set-based read of every issue in the candidate threads.
+async fn issues_by_thread(
+    tx: &Transaction<'_>,
+    thread_ids: &[i32],
+) -> Result<Vec<(i32, ExistingIssue)>, ApiError> {
+    let rows = tx
+        .query(
+            "SELECT id, thread_id, issue_number FROM issues \
+             WHERE thread_id = ANY($1::int[]) ORDER BY thread_id, position, id",
+            &[&thread_ids],
+        )
+        .await
+        .map_err(db::query_error)?;
+    Ok(rows
+        .iter()
+        .map(|row| {
+            (
+                row.get::<_, i32>(1),
+                ExistingIssue {
+                    id: row.get(0),
+                    number: row.get(2),
+                },
+            )
+        })
+        .collect())
+}
+
+fn occupied_issue(
+    issues: &[(i32, ExistingIssue)],
+    thread_id: i32,
+    requested_issue_number: &str,
+) -> Option<ExistingIssue> {
+    issues
+        .iter()
+        .find(|(candidate, issue)| {
+            *candidate == thread_id
+                && compare_issue_labels(&issue.number, requested_issue_number) != LabelMatch::None
+        })
+        .map(|(_, issue)| ExistingIssue {
+            id: issue.id,
+            number: issue.number.clone(),
+        })
+}
+
+/// Decide whether the import joins an owned thread, creates one, or conflicts.
+///
+/// The caller holds the reader's queue advisory lock, so concurrent imports
+/// make the same decision serially against committed state.
+pub(crate) async fn resolve_import(
     tx: &Transaction<'_>,
     user_id: i32,
     comicvine_issue_id: i32,
     title: &str,
     comicvine_volume_id: Option<i32>,
     requested_issue_number: &str,
-) -> Result<Option<ApiError>, ApiError> {
+) -> Result<ImportDecision, ApiError> {
     let external_id = comicvine_issue_id.to_string();
     if let Some(row) = tx
         .query_opt(
@@ -126,7 +215,7 @@ pub(crate) async fn find_import_conflict(
             id: row.get(0),
             number: row.get(1),
         };
-        return Ok(Some(conflict(
+        return Ok(ImportDecision::Conflict(conflict(
             "duplicate_physical_issue",
             comicvine_issue_id,
             comicvine_volume_id,
@@ -136,7 +225,7 @@ pub(crate) async fn find_import_conflict(
         )));
     }
 
-    let mut candidates = Vec::new();
+    let mut volume_candidates = Vec::new();
     if let Some(volume_id) = comicvine_volume_id {
         let rows = tx
             .query(
@@ -150,62 +239,64 @@ pub(crate) async fn find_import_conflict(
             )
             .await
             .map_err(db::query_error)?;
-        candidates.extend(rows.iter().map(|row| ExistingSeries {
+        volume_candidates.extend(rows.iter().map(|row| ExistingSeries {
             id: row.get(0),
             title: row.get(1),
         }));
     }
 
-    let terms = title_search_terms(title);
-    if !terms.is_empty() {
-        let volume_thread_ids: Vec<i32> = candidates.iter().map(|series| series.id).collect();
-        let rows = tx
-            .query(
-                "SELECT t.id, t.title FROM threads t \
-                 WHERE t.user_id = $1 AND NOT (t.id = ANY($3::int[])) \
-                   AND EXISTS (SELECT 1 FROM unnest($2::text[]) AS term \
-                               WHERE strpos(lower(t.title), term) > 0) \
-                 ORDER BY t.id",
-                &[&user_id, &terms, &volume_thread_ids],
-            )
-            .await
-            .map_err(db::query_error)?;
-        candidates.extend(
-            rows.iter()
-                .filter(|row| equivalent_title(row.get::<_, String>(1).as_str(), title))
-                .map(|row| ExistingSeries {
-                    id: row.get(0),
-                    title: row.get(1),
-                }),
-        );
-    }
-    if candidates.is_empty() {
-        return Ok(None);
+    // A confirmed volume on exactly one owned thread is the successful join
+    // path (#6417). Only an occupied number stops it.
+    if volume_candidates.len() == 1 {
+        let series = volume_candidates.remove(0);
+        let issues = issues_by_thread(tx, &[series.id]).await?;
+        if let Some(issue) = occupied_issue(&issues, series.id, requested_issue_number) {
+            return Ok(ImportDecision::Conflict(issue_number_conflict(
+                &series,
+                &issue,
+                requested_issue_number,
+            )));
+        }
+        return Ok(ImportDecision::JoinThread(series.id));
     }
 
-    // One set-based read covers every candidate. Prefer a thread that already
-    // occupies the requested issue number; otherwise name the first series so
-    // the reader can open it and map the issue there instead of duplicating it.
-    let candidate_ids: Vec<i32> = candidates.iter().map(|series| series.id).collect();
-    let issue_rows = tx
+    // No unique volume mapping: a title-equivalent owned series is still a
+    // duplicate. Several volume mappings stay a new-thread import rather than
+    // guessing between sibling threads (#6417); only an explicit title match
+    // overrides that.
+    let terms = title_search_terms(title);
+    if terms.is_empty() {
+        return Ok(ImportDecision::NewThread);
+    }
+    let volume_thread_ids: Vec<i32> = volume_candidates.iter().map(|series| series.id).collect();
+    let rows = tx
         .query(
-            "SELECT id, thread_id, issue_number FROM issues \
-             WHERE thread_id = ANY($1::int[]) ORDER BY thread_id, position, id",
-            &[&candidate_ids],
+            "SELECT t.id, t.title FROM threads t \
+             WHERE t.user_id = $1 AND NOT (t.id = ANY($3::int[])) \
+               AND EXISTS (SELECT 1 FROM unnest($2::text[]) AS term \
+                           WHERE strpos(lower(t.title), term) > 0) \
+             ORDER BY t.id",
+            &[&user_id, &terms, &volume_thread_ids],
         )
         .await
         .map_err(db::query_error)?;
+    let candidates: Vec<ExistingSeries> = rows
+        .iter()
+        .filter(|row| equivalent_title(row.get::<_, String>(1).as_str(), title))
+        .map(|row| ExistingSeries {
+            id: row.get(0),
+            title: row.get(1),
+        })
+        .collect();
+    if candidates.is_empty() {
+        return Ok(ImportDecision::NewThread);
+    }
+
+    let candidate_ids: Vec<i32> = candidates.iter().map(|series| series.id).collect();
+    let issues = issues_by_thread(tx, &candidate_ids).await?;
     for series in &candidates {
-        if let Some(row) = issue_rows.iter().find(|row| {
-            row.get::<_, i32>(1) == series.id
-                && compare_issue_labels(row.get::<_, String>(2).as_str(), requested_issue_number)
-                    != LabelMatch::None
-        }) {
-            let issue = ExistingIssue {
-                id: row.get(0),
-                number: row.get(2),
-            };
-            return Ok(Some(conflict(
+        if let Some(issue) = occupied_issue(&issues, series.id, requested_issue_number) {
+            return Ok(ImportDecision::Conflict(conflict(
                 "duplicate_issue_number",
                 comicvine_issue_id,
                 comicvine_volume_id,
@@ -216,7 +307,7 @@ pub(crate) async fn find_import_conflict(
         }
     }
 
-    Ok(Some(conflict(
+    Ok(ImportDecision::Conflict(conflict(
         "duplicate_series",
         comicvine_issue_id,
         comicvine_volume_id,

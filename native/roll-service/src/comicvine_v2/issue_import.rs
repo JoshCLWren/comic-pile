@@ -12,7 +12,7 @@
 //! of the same volume joins it (mirroring series import).
 
 use super::{
-    confirmed_series_threads, de_lax_i32, de_lax_opt_i32, hydrate_confirmed_identity_if_configured,
+    de_lax_i32, de_lax_opt_i32, hydrate_confirmed_identity_if_configured,
     insert_into_reading_order, link_with_source, not_found, owned_reading_order,
     resolve_anchored_position, unprocessable, validation_failed,
 };
@@ -151,55 +151,28 @@ pub async fn import_issue(
     // Lock order: queue advisory lock first, then thread/issue row locks; it
     // also serializes the duplicate check and queue-position assignment.
     crate::queue::lock_queue(&tx, user.id()).await?;
-    let external_id = request.comicvine_issue_id.to_string();
     if let Some(order_id) = request.reading_order_id {
         owned_reading_order(&tx, user.id(), order_id).await?;
     }
-    let duplicate: Option<i32> = tx
-        .query_opt(
-            "SELECT i.id FROM external_identities e \
-             JOIN issue_external_identity_mappings m ON m.external_identity_id = e.id \
-             JOIN issues i ON i.id = m.issue_id \
-             JOIN threads t ON t.id = i.thread_id \
-             WHERE e.provider = 'comicvine' AND e.entity_type = 'issue' \
-               AND e.external_id = $1 AND m.status = 'confirmed' AND t.user_id = $2 \
-             ORDER BY (i.status = 'read') DESC, i.read_at ASC NULLS LAST, i.id \
-             LIMIT 1",
-            &[&external_id, &user.id()],
-        )
-        .await
-        .map_err(db::query_error)?
-        .map(|row| row.get(0));
-    if let Some(existing_issue_id) = duplicate {
-        let message = format!(
-            "ComicVine issue {} already exists as issue {}",
-            request.comicvine_issue_id, existing_issue_id
-        );
-        return Err(ApiError::StructuredDetail {
-            status: StatusCode::CONFLICT,
-            message: message.clone(),
-            detail: serde_json::json!({
-                "code": "duplicate_physical_issue",
-                "comicvine_issue_id": request.comicvine_issue_id,
-                "existing_issue_id": existing_issue_id,
-                "message": message,
-            }),
-        });
-    }
-
-    // A confirmed series mapping joins exactly one owned thread. Zero or
-    // several matches keep the original new-thread import: guessing between
-    // sibling threads would put the issue on the wrong series.
-    let joined_thread_id = match request.comicvine_volume_id {
-        Some(volume_id) => {
-            let matching = confirmed_series_threads(&tx, user.id(), volume_id).await?;
-            if matching.len() == 1 {
-                Some(matching[0])
-            } else {
-                None
-            }
+    // One owner-scoped decision covers the exact issue identity, a confirmed
+    // series volume, and a title-equivalent owned series (#6417/#6491): join
+    // the one confirmed thread when the number is free, otherwise answer a
+    // structured conflict that names the owned thread and issue.
+    let joined_thread_id = match crate::comicvine_import_conflict::resolve_import(
+        &tx,
+        user.id(),
+        request.comicvine_issue_id,
+        title,
+        request.comicvine_volume_id,
+        &issue_number,
+    )
+    .await?
+    {
+        crate::comicvine_import_conflict::ImportDecision::Conflict(conflict) => {
+            return Err(conflict)
         }
-        None => None,
+        crate::comicvine_import_conflict::ImportDecision::JoinThread(thread_id) => Some(thread_id),
+        crate::comicvine_import_conflict::ImportDecision::NewThread => None,
     };
 
     let (thread_id, issue_id, external_identity_id, expected) = if let Some(thread_id) =
