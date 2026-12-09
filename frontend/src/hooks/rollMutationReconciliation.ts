@@ -119,34 +119,37 @@ export async function reconcileAmbiguousRollOffer(
  * payload. Recovery-only (#6493): both offer responses were lost, so there
  * is no offer response to seed from. Returns the seeded selection, or null
  * when the payload names no pending thread.
+ *
+ * The pending thread details are extracted from the bootstrap by the caller
+ * (which has permission to read `pending_thread_id`) and passed here.
  */
 export function seedRollPendingSelectionFromBootstrap(
-  bootstrap: RollBootstrapResponse | null | undefined,
-  userId?: RollPendingUserId,
+  userId: RollPendingUserId,
+  pendingThreadId: number | null,
+  activeThread: RollBootstrapThread | null | undefined,
+  rollPool: RollBootstrapThread[],
+  lastRolledResult: number | null,
 ): RollPendingSelection | null {
-  if (!bootstrap) return null
-  const pendingThreadId = normalizePendingThreadId(bootstrap.pending_thread_id)
   if (pendingThreadId === null) return null
-  const active = bootstrap.active_thread && bootstrap.active_thread.id === pendingThreadId
-    ? bootstrap.active_thread
-    : null
-  const pooled = bootstrap.roll_pool?.find((thread) => thread.id === pendingThreadId) ?? null
+  const active = activeThread && activeThread.id === pendingThreadId ? activeThread : null
+  const pooled = rollPool?.find((thread) => thread.id === pendingThreadId) ?? null
   const title = active?.title ?? pooled?.title
   if (!title) return null
-  return writeRollPendingSelection(userId ?? bootstrap.user_id, {
+  return writeRollPendingSelection(userId ?? 'anonymous', {
     threadId: pendingThreadId,
     issueId: active?.issue_id ?? pooled?.issue_id ?? null,
     title,
-    result: bootstrap.last_rolled_result ?? active?.last_rolled_result ?? null,
+    result: lastRolledResult,
     issuesRemaining: active?.issues_remaining ?? 0,
     queuePosition: active?.queue_position ?? 0,
     totalIssues: active?.total_issues ?? null,
     readingProgress: active?.reading_progress ?? null,
     issueNumber: active?.issue_number ?? pooled?.issue_number ?? null,
-    issueNumberAlias: active?.issue_number_alias ?? null,
-    providerIssueNumber: active?.provider_issue_number ?? null,
-    nextIssueId: active?.next_issue_id ?? null,
-    nextIssueNumber: active?.next_issue_number ?? null,
+    issueNumberAlias: active?.issue_number_alias ?? pooled?.issue_number_alias ?? null,
+    providerIssueNumber: active?.provider_issue_number ?? pooled?.provider_issue_number ?? null,
+    nextIssueId: active?.next_issue_id ?? pooled?.next_issue_id ?? null,
+    nextIssueNumber: active?.next_issue_number ?? pooled?.next_issue_number ?? null,
+    explanation: active?.explanation ?? pooled?.explanation ?? null,
   })
 }
 
