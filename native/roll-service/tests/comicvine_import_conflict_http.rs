@@ -22,6 +22,15 @@ use comicvine_v2_support::*;
 use serde_json::{json, Value};
 use std::sync::Arc;
 
+/// A pooled connection after the shared harness provisioned the canonical
+/// schema from `RUST_ROLL_TEST_DATABASE_URL`. Asking for the URL here keeps a
+/// missing database a clear setup failure instead of a confusing first-request
+/// panic, and keeps this suite visible to the native route DB-test guard.
+async fn db(state: &Arc<AppState>) -> Conn {
+    let _url = comicpile_roll_service::test_support::database_url().await;
+    state.pool.get().await.unwrap()
+}
+
 /// Confirm one ComicVine series identity on an owned thread.
 async fn series_mapping(conn: &Conn, thread_id: i32, volume_id: i32) {
     let identity: i32 = conn
@@ -79,7 +88,7 @@ async fn issue_identity(conn: &Conn, issue_id: i32, comicvine_issue_id: i32) {
 async fn import_issue_occupied_number_in_confirmed_volume_thread_conflicts() {
     let (state, token, csrf, user_id, _guard) = setup_user("cvv2-imp-occupied").await;
     set_key(false);
-    let conn = state.pool.get().await.unwrap();
+    let conn = db(&state).await;
     let existing_thread = thread(&conn, user_id, "CBL: Gambit (1999)").await;
     let existing_issue = issue(&conn, existing_thread, "5", 1).await;
     series_mapping(&conn, existing_thread, 9111).await;
@@ -142,7 +151,7 @@ async fn import_issue_occupied_number_in_confirmed_volume_thread_conflicts() {
 async fn import_issue_joins_confirmed_volume_thread_for_a_free_number() {
     let (state, token, csrf, user_id, _guard) = setup_user("cvv2-imp-join").await;
     set_key(false);
-    let conn = state.pool.get().await.unwrap();
+    let conn = db(&state).await;
     let existing_thread = thread(&conn, user_id, "CBL: Gambit (1999)").await;
     issue(&conn, existing_thread, "5", 1).await;
     series_mapping(&conn, existing_thread, 9111).await;
@@ -193,7 +202,7 @@ async fn import_issue_joins_confirmed_volume_thread_for_a_free_number() {
 async fn import_issue_title_fallback_prevents_unmapped_duplicates() {
     let (state, token, csrf, user_id, _guard) = setup_user("cvv2-imp-title").await;
     set_key(false);
-    let conn = state.pool.get().await.unwrap();
+    let conn = db(&state).await;
     let first = thread(&conn, user_id, "CBL: Astonishing X-Men (1999)").await;
     let first_issue = issue(&conn, first, "1", 1).await;
     let second = thread(&conn, user_id, "Astonishing X-Men (1999)").await;
@@ -280,7 +289,7 @@ async fn import_issue_title_fallback_prevents_unmapped_duplicates() {
 async fn import_issue_duplicate_identity_names_the_owned_thread() {
     let (state, token, csrf, user_id, _guard) = setup_user("cvv2-imp-identity").await;
     set_key(false);
-    let conn = state.pool.get().await.unwrap();
+    let conn = db(&state).await;
     let existing_thread = thread(&conn, user_id, "CBL: Gambit (1999)").await;
     let existing_issue = issue(&conn, existing_thread, "5", 1).await;
     series_mapping(&conn, existing_thread, 9111).await;
@@ -317,7 +326,7 @@ async fn import_issue_duplicate_identity_names_the_owned_thread() {
 async fn concurrent_imports_of_the_same_volume_do_not_duplicate_it() {
     let (state, token, csrf, user_id, _guard) = setup_user_with("cvv2-imp-race", 8, None).await;
     set_key(false);
-    let mut holder = state.pool.get().await.unwrap();
+    let mut holder = db(&state).await;
     let tx = hold_queue_lock(&mut holder, user_id).await;
     let imports: Vec<Pending> = [9661, 9662]
         .into_iter()
@@ -362,7 +371,7 @@ async fn concurrent_imports_of_the_same_volume_do_not_duplicate_it() {
         .as_i64()
         .or_else(|| refused["detail"]["thread_id"].as_i64());
     assert_eq!(named_thread, Some(created_thread));
-    let conn = state.pool.get().await.unwrap();
+    let conn = db(&state).await;
     let threads: i64 = conn
         .query_one(
             "SELECT count(*) FROM threads WHERE user_id = $1",
