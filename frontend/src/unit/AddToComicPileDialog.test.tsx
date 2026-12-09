@@ -150,6 +150,7 @@ describe('AddToComicPileDialog', () => {
         onClose={vi.fn()}
         onAdded={vi.fn()}
       />,
+      { wrapper: ({ children }) => <MemoryRouter>{children}</MemoryRouter> },
     )
 
     await user.click(screen.getByRole('button', { name: 'Add to ComicPile' }))
