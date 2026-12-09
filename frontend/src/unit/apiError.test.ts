@@ -4,6 +4,7 @@ import {
   getApiErrorDetail,
   getApiErrorStatus,
   getImportConflictTarget,
+  getImportConflictTargets,
   isIndeterminateApiOutcome,
 } from '../utils/apiError'
 
@@ -438,7 +439,6 @@ describe('formatImportConflictMessage', () => {
       'Could not add this issue to ComicPile.',
     )
   })
-})
 
   it('names every matching series thread for existing_series_conflict', () => {
     const error = {
