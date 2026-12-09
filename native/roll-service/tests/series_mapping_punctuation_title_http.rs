@@ -411,10 +411,16 @@ async fn deliberate_alias_does_not_silently_confirm_but_explicit_selection_commi
 async fn mismatched_title_never_auto_confirms_or_merges_issues() {
     let ctx = setup("mystery-alias", "Mystery Alias", &["1", "2"]).await;
     let volume = "4050-6344-mystery";
+    let volume_dup = "4050-6344-mystery-dup";
     test_support::install_test_volume_roster(
         volume,
         volume_fixture(volume, "Other Series", 2),
         roster_fixture(volume, &[("1", 801_001), ("2", 801_002)]),
+    );
+    test_support::install_test_volume_roster(
+        volume_dup,
+        volume_fixture(volume_dup, "Other Series", 2),
+        roster_fixture(volume_dup, &[("1", 801_003), ("2", 801_004)]),
     );
 
     let (status, body) = preview(&ctx, volume).await;
@@ -479,7 +485,31 @@ async fn mismatched_title_never_auto_confirms_or_merges_issues() {
             "4050-6344-mystery-issue-1".to_owned(),
             "4050-6344-mystery-issue-2".to_owned()
         ],
-        "each issue keeps its own provider identity; none are merged"
+        "each issue keeps its own provider identity; none are merged; no cross-volume external_id written"
+    );
+    // The duplicate volume's issues must stay unconfirmed: no cross-volume
+    // external_id mappings should exist for the dup volume's issue numbers.
+    let dup_prefix = format!("{}-issue-", volume_dup);
+    let dup_external_ids: Vec<String> = connection
+        .query(
+            "SELECT e.external_id
+             FROM issue_external_identity_mappings m
+             JOIN external_identities e ON e.id = m.external_identity_id
+             JOIN issues i ON i.id = m.issue_id
+             WHERE i.thread_id = $1 AND m.status = 'confirmed'
+               AND e.external_id LIKE $2",
+            &[&ctx.thread_id, &dup_prefix],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| row.get::<_, String>(0))
+        .collect();
+    assert!(
+        dup_external_ids.is_empty(),
+        "duplicate volume's issues must stay unconfirmed; found: {:?}",
+        dup_external_ids
     );
     test_support::clear_test_volume_roster(volume);
+    test_support::clear_test_volume_roster(volume_dup);
 }
