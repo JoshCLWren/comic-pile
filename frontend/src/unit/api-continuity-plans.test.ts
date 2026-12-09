@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import { createContinuityPlansApi, readingPlanModeLabel } from '../services/api-continuity-plans'
+import {
+  createContinuityPlansApi,
+  readingPlanModeLabel,
+  readingPlanSourceNames,
+  resolvedOwnedReadingListId,
+} from '../services/api-continuity-plans'
 import { createHttpClientStub } from './httpClientStub'
 
 const client = createHttpClientStub()
@@ -149,5 +154,27 @@ describe('continuityPlansApi', () => {
       lanes: parallelPlan.lanes,
       nodes: parallelPlan.nodes,
     })
+  })
+})
+
+describe('resolvedOwnedReadingListId (#6556)', () => {
+  const source = (raw_source_path: string, display_name: string | null) => ({ raw_source_path, display_name })
+
+  it('uses the reader-resolved id even when the linked source keeps its original CBL path', () => {
+    const view = { reading_list_id: 11000009, sources: [source('DC/Absolute Universe.cbl', 'Absolute Universe')] }
+    expect(resolvedOwnedReadingListId(view)).toBe(11000009)
+    expect(readingPlanSourceNames(view)['custom-cbl:11000009']).toBe('Absolute Universe')
+  })
+
+  it('never parses an id out of a raw source path', () => {
+    const view = { reading_list_id: 11000009, sources: [source('custom-cbl:9999', 'Absolute Universe')] }
+    expect(resolvedOwnedReadingListId(view)).toBe(11000009)
+  })
+
+  it('fails closed without an owner-resolved source or a valid id', () => {
+    expect(resolvedOwnedReadingListId({ reading_list_id: 9999, sources: [source('custom-cbl:9999', null)] })).toBeNull()
+    expect(resolvedOwnedReadingListId({ reading_list_id: null, sources: [source('custom-cbl:2', 'Mine')] })).toBeNull()
+    expect(resolvedOwnedReadingListId({ reading_list_id: 0, sources: [source('x.cbl', 'Mine')] })).toBeNull()
+    expect(resolvedOwnedReadingListId({ reading_list_id: 1.5, sources: [source('x.cbl', 'Mine')] })).toBeNull()
   })
 })

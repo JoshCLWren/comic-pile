@@ -5,7 +5,9 @@
 
 #[allow(dead_code)]
 mod reading_plan_test_support;
-use reading_plan_test_support::{mark_read_and_rate, register, seed_list, seed_thread, send};
+use reading_plan_test_support::{
+    mark_read_and_rate, register, seed_list, seed_plan, seed_thread, send,
+};
 
 use axum::http::StatusCode;
 use comicpile_roll_service::{test_support, AppState};
@@ -376,4 +378,126 @@ async fn ambiguous_plan_relink_chooses_other_owned_candidate_and_checks_tokens()
     assert_eq!(plan_row(&state, plan).await, plan_before);
     assert_eq!(membership_rows(&state, plan).await, membership_before);
     assert_eq!(event_rows(&state, owner).await, events_before);
+}
+
+/// #6556: the chosen list may be linked only through a source row keeping its
+/// original CBL path. Relinking it must still leave exactly one authority
+/// (that list), add its canonical `custom-cbl:<id>` row, and let the reader
+/// resolve it; replaying the decision is then a no-op.
+#[tokio::test]
+async fn ambiguous_relink_via_noncanonical_row_gains_canonical_link_6556() {
+    let (state, _db) = database().await;
+    let (token, csrf, owner) = register(&state, "relink-noncanonical").await;
+    let auth = (token.as_str(), csrf.as_str());
+    let (_superman, su) = seed_thread(&state, owner, "Superman", 1, &["1", "2", "3"]).await;
+    let list_a = seed_list(&state, owner, "Linked A", "strict", &[su["1"]]).await;
+    let list_b = seed_list(&state, owner, "Linked B", "strict", &[su["2"], su["3"]]).await;
+    let plan = seed_ambiguous_plan(&state, owner, &[list_a, list_b], su["1"]).await;
+    let conn = state.pool.get().await.unwrap();
+    conn.execute(
+        "UPDATE reading_plan_sources SET raw_source_path='DC/Absolute Universe.cbl'
+         WHERE plan_id=$1 AND custom_cbl_list_id=$2",
+        &[&plan, &list_b],
+    )
+    .await
+    .unwrap();
+    drop(conn);
+
+    let endpoint = format!("/api/v2/continuity-plans/{plan}/recovery");
+    let (status, preview) = send(&state, auth, "GET", &endpoint, None).await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(preview["status"], "ambiguous", "{preview}");
+    let candidate_b = preview["candidates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|candidate| candidate["list_id"] == json!(list_b))
+        .unwrap();
+    let request = json!({
+        "list_id": list_b,
+        "expected_plan_updated_at": preview["plan_updated_at"],
+        "expected_list_updated_at": candidate_b["list_updated_at"],
+        "confirm": true,
+    });
+    let (status, relinked) = send(&state, auth, "POST", &endpoint, Some(request.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{relinked}");
+    assert_eq!(relinked["status"], "relinked", "{relinked}");
+
+    let sources = source_rows(&state, plan).await;
+    let authorities: std::collections::BTreeSet<i32> =
+        sources.iter().filter_map(|(id, _)| *id).collect();
+    assert_eq!(
+        authorities,
+        std::collections::BTreeSet::from([list_b]),
+        "{sources:?}"
+    );
+    assert!(
+        sources
+            .iter()
+            .any(|(id, path)| *id == Some(list_b) && path == &format!("custom-cbl:{list_b}")),
+        "canonical row for the chosen list must exist: {sources:?}"
+    );
+    assert!(
+        sources
+            .iter()
+            .any(|(id, path)| id.is_none() && path == &format!("custom-cbl:{list_a}")),
+        "losing list stays as history with no FK: {sources:?}"
+    );
+
+    let (status, reader) = send(
+        &state,
+        auth,
+        "GET",
+        &format!("/api/v2/continuity-plans/{plan}/reader"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{reader}");
+    assert_eq!(reader["reading_list_id"], json!(list_b), "{reader}");
+    assert_eq!(reader["progress"]["total_issues"], json!(2), "{reader}");
+
+    let (status, replay) = send(&state, auth, "POST", &endpoint, Some(request)).await;
+    assert_eq!(status, StatusCode::OK, "{replay}");
+    assert_eq!(replay["status"], "already_linked", "{replay}");
+    assert_eq!(source_rows(&state, plan).await, sources);
+}
+
+/// #6556: a Plan already relinked through a non-canonical source row (no
+/// `custom-cbl:<id>` row at all) still resolves in the reader via its FK:
+/// `reading_list_id` is set and that source carries the list's display name.
+#[tokio::test]
+async fn reader_resolves_single_noncanonical_link_6556() {
+    let (state, _db) = database().await;
+    let (token, csrf, owner) = register(&state, "reader-noncanonical").await;
+    let auth = (token.as_str(), csrf.as_str());
+    let (_superman, su) = seed_thread(&state, owner, "Superman", 1, &["1", "2"]).await;
+    let list = seed_list(
+        &state,
+        owner,
+        "Absolute Universe",
+        "strict",
+        &[su["1"], su["2"]],
+    )
+    .await;
+    let plan = seed_plan(&state, owner, "Noncanonical Plan", list).await;
+
+    let (status, reader) = send(
+        &state,
+        auth,
+        "GET",
+        &format!("/api/v2/continuity-plans/{plan}/reader"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{reader}");
+    assert_eq!(reader["reading_list_id"], json!(list), "{reader}");
+    assert_eq!(reader["progress"]["total_issues"], json!(2), "{reader}");
+    assert!(
+        reader["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|source| source["display_name"] == json!("Absolute Universe")),
+        "the FK-linked source must carry the list name: {reader}"
+    );
 }
