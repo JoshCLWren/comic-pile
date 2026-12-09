@@ -371,9 +371,157 @@ async fn query_validation_rejects_bad_filter_order_and_replayed_token() {
         &format!("/api/v2/cblSources?page_size=1&filter=q:JLI&page_token={cursor}"),
     )
     .await;
+    #[tokio::test]
+async fn adoption_preview_returns_preview_shape_for_active_source() {
+    let (state, token, _guard) = setup().await;
+    let (status, body) = get(
+        &state,
+        &token,
+        "/api/v2/cblSources/1/adoptionPreview",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["source"]["source_list_id"], 1);
     assert_eq!(
-        status,
-        StatusCode::BAD_REQUEST,
-        "a token is bound to its filter: {replay}"
+        body["source"]["source_path"],
+        PUBLIC_SOURCE_PATH,
+        "adoption preview must return raw stored source_path like Python"
     );
+    assert!(body["total_positions"].as_i64().unwrap() >= 1, "{body}");
+    assert!(body["entries"].is_array(), "{body}");
+    assert!(body["summary"]["final_adopted_count"].is_number(), "{body}");
+}
+
+#[tokio::test]
+async fn adoption_preview_requires_authentication() {
+    let (state, _token, _guard) = setup().await;
+    let (status, body) = get(&state, "invalid", "/api/v2/cblSources/1/adoptionPreview").await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+}
+
+#[tokio::test]
+async fn adoption_preview_reports_404_for_missing_source() {
+    let (state, token, _guard) = setup().await;
+    let (status, body) = get(&state, &token, "/api/v2/cblSources/999999/adoptionPreview").await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+}
+
+#[tokio::test]
+async fn plan_adoption_returns_preview_shape_for_active_source() {
+    let (state, token, _guard) = setup().await;
+    let (status, body) = post_json(
+        &state,
+        &token,
+        "/api/v2/cblSources/1:planAdoption",
+        json!({"series_decisions": {}, "entry_decisions": {}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["source"]["source_list_id"], 1);
+    assert!(body["total_positions"].as_i64().unwrap() >= 1, "{body}");
+    assert!(body["entries"].is_array(), "{body}");
+}
+
+#[tokio::test]
+async fn plan_adoption_requires_authentication() {
+    let (state, _token, _guard) = setup().await;
+    let (status, body) = post_json(&state, "invalid", "/api/v2/cblSources/1:planAdoption", json!({}))).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+}
+
+#[tokio::test]
+async fn plan_adoption_reports_404_for_missing_source() {
+    let (state, token, _guard) = setup().await;
+    let (status, body) = post_json(
+        &state,
+        &token,
+        "/api/v2/cblSources/999999:planAdoption",
+        json!({"series_decisions": {}, "entry_decisions": {}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+}
+
+#[tokio::test]
+async fn preview_reading_graph_returns_200_for_valid_source() {
+    let (state, token, _guard) = setup().await;
+    // First get a preview to know which positions are resolved
+    let (status, preview) = get(&state, &token, "/api/v2/cblSources/1/adoptionPreview").await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+
+    // Get positions from the preview - these are the resolved issues
+    let positions: Vec<i64> = preview
+        .get("entries")
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|entry| entry.get("resolved_issue_id").and_then(|v| v.as_i64()))
+        .collect();
+
+    if !positions.is_empty() {
+        let (status, body) = post_json(
+            &state,
+            &token,
+            "/api/v2/cblSources/1:previewReadingGraph",
+            json!({"included_positions": positions}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(body["source_list_id"].is_number(), "{body}");
+        assert!(body["series"].is_array(), "{body}");
+        assert!(body["issues"].is_array(), "{body}");
+    }
+}
+
+#[tokio::test]
+async fn preview_reading_graph_requires_authentication() {
+    let (state, _token, _guard) = setup().await;
+    let (status, _body) = post_json(&state, "invalid", "/api/v2/cblSources/1:previewReadingGraph", json!({})).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn preview_reading_graph_reports_404_for_missing_source() {
+    let (state, token, _guard) = setup().await;
+    let (status, _body) = post_json(
+        &state,
+        &token,
+        "/api/v2/cblSources/999999:previewReadingGraph",
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn unknown_action_returns_404() {
+    let (state, token, _guard) = setup().await;
+    let (status, body) = post_json(
+        &state,
+        &token,
+        "/api/v2/cblSources/1:unknownAction",
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert_eq!(body["detail"], "Not Found");
+}
+
+async fn post_json(
+    state: &Arc<AppState>,
+    token: &str,
+    uri: &str,
+    body: Value,
+) -> (StatusCode, Value) {
+    send(
+        state,
+        Request::builder()
+            .method("POST")
+            .uri(uri)
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap(),
+    )
+    .await
 }
