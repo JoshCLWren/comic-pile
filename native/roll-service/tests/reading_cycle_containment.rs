@@ -2012,6 +2012,60 @@ async fn legacy_orphan_not_deletable() {
     let plan: i32 = conn.query_one("INSERT INTO continuity_plans (user_id,name,ordering_mode,nodes_json,lanes_json,created_at,updated_at) VALUES ($1,'P','strict_sequential','[]'::json,'[]'::json,NOW(),NOW()) RETURNING id", &[&owner]).await.unwrap().get(0);
     conn.execute("INSERT INTO reading_plan_sources (plan_id,raw_source_path,custom_cbl_list_id,recorded_at) VALUES ($1,$2,NULL,NOW())", &[&plan, &format!("custom-cbl:{list}")]).await.unwrap();
     let path = format!("/api/v2/reading-lists/{list}");
-    let (status, _) = send(&state, auth, "DELETE", &path, None).await;
-    assert_eq!(status, StatusCode::CONFLICT);
+    let (status, body) = send(&state, auth, "DELETE", &path, None).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    let detail = body["detail"].as_str().unwrap_or_default();
+    assert!(detail.contains("Relink that plan"), "{body}");
+
+    // foreign list remains not found (not 409/conflict leakage)
+    let (_t2, _c2, other_owner) = register(&state, "del-orphan-other").await;
+    let foreign: i32 = conn.query_one("INSERT INTO custom_cbl_lists (user_id,name,mode,created_at,updated_at) VALUES ($1,'Foreign','loose',NOW(),NOW()) RETURNING id", &[&other_owner]).await.unwrap().get(0);
+    let (status, foreign_body) = send(&state, auth, "DELETE", &format!("/api/v2/reading-lists/{foreign}"), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{foreign_body}");
+}
+
+#[tokio::test]
+async fn unresolved_ambiguous_plan_blocks_deleting_either_list() {
+    let Some((state, _db)) = database().await else {
+        return;
+    };
+    let (token, csrf, owner) = register(&state, "del-ambig").await;
+    let auth = (token.as_str(), csrf.as_str());
+    let conn = state.pool.get().await.unwrap();
+    let list_a = seed_list(&state, owner, "A", "loose", &[]).await;
+    let list_b = seed_list(&state, owner, "B", "loose", &[]).await;
+    let plan: i32 = conn
+        .query_one(
+            "INSERT INTO continuity_plans
+               (user_id,name,ordering_mode,nodes_json,lanes_json,created_at,updated_at)
+             VALUES ($1,'Ambiguous Plan','strict_sequential','[]'::json,'[]'::json,NOW(),NOW())
+             RETURNING id",
+            &[&owner],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "INSERT INTO reading_plan_sources (plan_id,raw_source_path,custom_cbl_list_id,recorded_at)
+         VALUES ($1,$2,$3,NOW()),($1,$4,$5,NOW())",
+        &[
+            &plan,
+            &format!("custom-cbl:{list_a}"),
+            &list_a,
+            &format!("custom-cbl:{list_b}"),
+            &list_b,
+        ],
+    )
+    .await
+    .unwrap();
+
+    for list_id in [list_a, list_b] {
+        let (status, body) = send(&state, auth, "DELETE", &format!("/api/v2/reading-lists/{list_id}"), None).await;
+        assert_eq!(status, StatusCode::CONFLICT, "list {list_id} should be blocked: {body}");
+        let detail = body["detail"].as_str().unwrap_or_default();
+        assert!(detail.contains("Ambiguous Plan"), "{body}");
+        assert!(detail.contains("Relink that plan"), "{body}");
+        // "source-decision hint" per acceptance: the 409 must point to source decision via relink guidance
+        assert!(detail.contains("before deleting the list"), "{body}");
+    }
 }
