@@ -1393,9 +1393,11 @@ pub async fn get_reading_list_cbl_candidates(
     let limit = match issue_identity::parse_int("limit", params.limit.as_deref(), 50, 1, 100) {
         Ok(limit) => limit,
         Err(errors) => {
-            return Err(ApiError::Unprocessable(
-                serde_json::json!({"detail": errors}).to_string(),
-            ))
+            return Err(ApiError::StructuredDetail {
+                status: StatusCode::UNPROCESSABLE_ENTITY,
+                message: "Validation error".to_string(),
+                detail: serde_json::json!(errors),
+            })
         }
     };
 
