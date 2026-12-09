@@ -33,12 +33,12 @@ use serde_json::json;
 use std::sync::Arc;
 use tokio_postgres::Transaction;
 
-/// What a single-issue import must do after checking the reader's library.
+/// Read-only classification of what the canonical import will do.
 pub(crate) enum ImportDecision {
-    /// No owned series matches: create a thread and record the volume mapping.
+    /// No owned series matches; the canonical handler creates a thread.
     NewThread,
     /// Exactly one owned thread is confirmed to the volume and the requested
-    /// issue number is free: insert the issue into that thread.
+    /// issue number is free; the canonical handler joins it.
     JoinThread,
     /// The import would duplicate an owned series or occupied issue number.
     Conflict(ApiError),
