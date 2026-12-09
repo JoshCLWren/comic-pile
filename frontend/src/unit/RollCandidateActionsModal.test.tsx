@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RollCandidateActionsModal } from '../pages/RollPage/components/RollCandidateActionsModal'
 import { issuesApi } from '../services/api-issues'
 import { issueCardsApi, type IssueCard } from '../services/issueCardsApi'
-import type { RollBootstrapThread } from '../types/rollBootstrap'
+import type { RollPoolThread } from '../types/rollPool'
 import { cast } from '../utils/cast'
 
 const listIssues = vi.spyOn(issuesApi, 'list')
@@ -26,14 +26,14 @@ const issueCard: IssueCard = {
   cover_image_url: 'https://example.test/saga-12.jpg',
 }
 
-const knownThread: RollBootstrapThread = {
+const knownThread: RollPoolThread = {
   id: 71,
   title: 'Saga',
   issue_id: 88,
   issue_number: '12',
 }
 
-const pickerThread: RollBootstrapThread = {
+const pickerThread: RollPoolThread = {
   id: 71,
   title: 'Saga',
   issue_number: '12',
@@ -54,7 +54,7 @@ function setup(node: React.ReactNode) {
 }
 
 function modal(
-  thread: RollBootstrapThread,
+  thread: RollPoolThread,
   overrides: Partial<Parameters<typeof RollCandidateActionsModal>[0]> = {},
 ) {
   return (

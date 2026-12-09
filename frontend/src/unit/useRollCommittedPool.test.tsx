@@ -8,13 +8,13 @@ import { useRollCommittedPool, type UseRollCommittedPoolParams } from '../pages/
 import type { IssueCard } from '../services/issueCardsApi'
 import type { EligibleIssueIdsResponse } from '../services/rollResourcesApi'
 import type { Tag } from '../services/api-tags'
-import type { RollBootstrapThread } from '../types/rollBootstrap'
+import type { RollPoolThread } from '../types/rollPool'
 import { cast } from '../utils/cast'
 
 const WRITTEN_AT = 1_000
 
 function project(options: {
-  bootstrapPool: RollBootstrapThread[]
+  bootstrapPool: RollPoolThread[]
   issueIds: number[]
   threadIds: number[]
   cards?: IssueCard[]
@@ -44,7 +44,7 @@ function project(options: {
 // correction), but the cached bootstrap still names issue 200.
 // SAFETY: the projection only carries tags through; their fields are not read.
 const mutants = cast<Tag>({ id: 7, name: 'mutants' })
-const staleRow: RollBootstrapThread = {
+const staleRow: RollPoolThread = {
   id: 2,
   title: 'X-Men',
   issue_id: 200,

@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useSnooze } from '../hooks/useSnooze'
 import { ROLL_BOOTSTRAP_RECONCILED_EVENT } from '../hooks/rollMutationReconciliation'
 import { queryKeys } from '../query/queryKeys'
-import type { RollBootstrapResponse } from '../types/rollBootstrap'
+import type { RollBootstrapResponse } from '../types/rollPool'
 
 let client: QueryClient
 

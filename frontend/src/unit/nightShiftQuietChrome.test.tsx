@@ -13,7 +13,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { QueueControls } from '../pages/QueuePage/QueueControls'
 import ShuffleQueueDialog from '../pages/QueuePage/ShuffleQueueDialog'
 import { ThreadPool } from '../pages/RollPage/components/ThreadPool'
-import type { RollBootstrapThread } from '../types/rollBootstrap'
+import type { RollPoolThread } from '../types/rollPool'
 import type { QueueSortBy } from '../pages/QueuePage/useQueueFilters'
 
 function readSource(relativePath: string): string {
@@ -38,7 +38,7 @@ const controlProps = {
   onBrowseFilterChange: vi.fn(),
 }
 
-const pool: RollBootstrapThread[] = [
+const pool: RollPoolThread[] = [
   {
     id: 1,
     title: 'The Amazing Spider-Man',

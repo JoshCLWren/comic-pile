@@ -4,7 +4,7 @@ import {
   recoverProtectedRollMutation,
 } from '../hooks/rollMutationReconciliation'
 import type { ProtectedRollMutationApi } from '../services/apiTypes'
-import type { RollBootstrapResponse } from '../types/rollBootstrap'
+import type { RollBootstrapResponse } from '../types/rollPool'
 
 function makeProtectedApi(): ProtectedRollMutationApi {
   return { rate: vi.fn(), snooze: vi.fn(), bootstrap: vi.fn() }

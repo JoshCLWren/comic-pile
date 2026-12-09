@@ -6,11 +6,11 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { ThreadPool } from '../pages/RollPage/components/ThreadPool'
-import type { RollBootstrapThread } from '../types/rollBootstrap'
+import type { RollPoolThread } from '../types/rollPool'
 
 type ThreadPoolProps = Parameters<typeof ThreadPool>[0]
 
-const pool: RollBootstrapThread[] = [
+const pool: RollPoolThread[] = [
   { id: 1, title: 'Series 1', issue_id: 100, issue_number: '1' },
   { id: 2, title: 'Series 2', issue_id: 200, issue_number: '1' },
 ]

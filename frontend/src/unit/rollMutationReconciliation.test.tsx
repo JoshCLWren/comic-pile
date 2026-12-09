@@ -14,7 +14,7 @@ import { useRollBootstrap } from '../hooks/useRollBootstrap'
 import { rollBootstrapApi } from '../services/rollBootstrapApi'
 import { readRollSnoozes } from '../services/api-roll'
 import { queryClient } from '../query/queryClient'
-import type { RollBootstrapResponse } from '../types/rollBootstrap'
+import type { RollBootstrapResponse } from '../types/rollPool'
 
 vi.mock('../services/rollBootstrapApi', () => ({
   rollBootstrapApi: {

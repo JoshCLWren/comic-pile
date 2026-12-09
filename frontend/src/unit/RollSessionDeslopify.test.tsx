@@ -9,7 +9,7 @@ import { ReadingRouteExplanation } from '../pages/RollPage/components/ReadingRou
 import { ThreadPool } from '../pages/RollPage/components/ThreadPool'
 import { issueCardsApi } from '../services/issueCardsApi'
 import type { ConnectedThreadInfo, ReaderContextResponse } from '../types'
-import type { RollBootstrapThread } from '../types/rollBootstrap'
+import type { RollPoolThread } from '../types/rollPool'
 import type { ReadingOrder } from '../services/api-reading-orders'
 
 vi.mock('react-router-dom', async (importOriginal) => ({
@@ -17,7 +17,7 @@ vi.mock('react-router-dom', async (importOriginal) => ({
   useNavigate: () => vi.fn(),
 }))
 
-const thread: RollBootstrapThread = {
+const thread: RollPoolThread = {
   id: 71,
   title: 'Saga',
   issue_id: 88,

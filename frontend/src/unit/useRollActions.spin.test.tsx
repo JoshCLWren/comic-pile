@@ -16,7 +16,7 @@ import {
 import { useRollPageState } from '../pages/RollPage/useRollPageState'
 import type { DiceFaceArt } from '../components/diceTypes'
 import type { RollResponse } from '../types'
-import type { RollBootstrapResponse } from '../types/rollBootstrap'
+import type { RollBootstrapResponse } from '../types/rollPool'
 import { cast } from '../utils/cast'
 
 const faceArt: DiceFaceArt[] = Array.from({ length: 6 }, (_, index) => ({

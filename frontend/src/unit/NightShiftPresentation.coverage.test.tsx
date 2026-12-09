@@ -9,7 +9,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { IssueCard } from '../services/issueCardsApi'
 import type { Tag } from '../services/api-tags'
-import type { RollBootstrapThread } from '../types/rollBootstrap'
+import type { RollPoolThread } from '../types/rollPool'
 import { CoverFlight, type CoverFlightState } from '../pages/RollPage/components/CoverFlight'
 import { RollCover } from '../pages/RollPage/components/RollCover'
 import { RollDiceButton } from '../pages/RollPage/components/RollDiceButton'
@@ -20,7 +20,7 @@ const flight: CoverFlightState = {
   rect: { left: 10, top: 20, width: 100, height: 150 },
 }
 
-const pool: RollBootstrapThread[] = [
+const pool: RollPoolThread[] = [
   { id: 1, title: 'Alpha' },
   { id: 2, title: 'Beta' },
   { id: 3, title: 'Gamma' },
@@ -230,7 +230,7 @@ describe('RollStage presentation guards (#6045)', () => {
       created_at: '',
       updated_at: '',
     }
-    const taggedPool: RollBootstrapThread[] = [
+    const taggedPool: RollPoolThread[] = [
       {
         id: 9,
         title: 'Omega',
@@ -288,7 +288,7 @@ describe('RollStage presentation guards (#6045)', () => {
 
   it('keeps the picker reachable with exact identity and disables it while rolling or empty', () => {
     const cardMap = new Map([[100, { ...issueCardFixture, status: 'read' }]])
-    const issuePool: RollBootstrapThread[] = [
+    const issuePool: RollPoolThread[] = [
       { id: 1, title: 'Alpha', issue_id: 100 },
     ]
     const onThreadClick = vi.fn()
@@ -403,7 +403,7 @@ describe('RollCover guard branches (#5981)', () => {
       created_at: '',
       updated_at: '',
     }
-    const richThread: RollBootstrapThread = {
+    const richThread: RollPoolThread = {
       id: 11,
       title: 'Omega',
       issue_id: 300,

@@ -22,7 +22,7 @@ import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
 import { readRollSnoozes, writeRollSnoozes } from '../services/api-roll'
 import type { RollBootstrapApi } from '../services/apiTypes'
-import type { RollBootstrapResponse } from '../types/rollBootstrap'
+import type { RollBootstrapResponse } from '../types/rollPool'
 
 const snoozedThread = { id: 42, title: 'Daredevil' }
 const pool = Array.from({ length: 20 }, (_, index) => ({

@@ -13,7 +13,6 @@ import {
   useQueueThreads,
   useShuffleQueue,
 } from '../hooks/useQueue'
-import { useRollBootstrap } from '../hooks/useRollBootstrap'
 import { useSnooze } from '../hooks/useSnooze'
 import {
   useCreateThread,
@@ -22,6 +21,7 @@ import {
   useUpdateThread,
 } from '../hooks/useThread'
 import QueuePage from '../pages/QueuePage'
+import { clearAllRollPendingSelections, seedRollPendingSelectionFromOffer } from '../state/rollPendingSelection'
 
 vi.mock('../hooks/useCompletedThreads', () => ({
   useCompletedThreads: vi.fn(() => ({
@@ -49,7 +49,6 @@ vi.mock('../hooks/useQueue', () => ({
   useShuffleQueue: vi.fn(),
 }))
 
-vi.mock('../hooks/useRollBootstrap', () => ({ useRollBootstrap: vi.fn() }))
 vi.mock('../hooks/useSnooze', () => ({ useSnooze: vi.fn() }))
 vi.mock('../hooks/useQueueBlockingInfo', () => ({ useQueueBlockingInfo: vi.fn(() => ({})) }))
 vi.mock('../contexts/useBugReportRestore', () => ({ useBugReportRestore: vi.fn() }))
@@ -77,7 +76,6 @@ vi.mock('../contexts/useToast', () => ({
 }))
 
 const mockedUseQueueThreads = cast<ReturnType<typeof vi.fn>>(vi.mocked(useQueueThreads))
-const mockedUseRollBootstrap = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollBootstrap))
 const mockedUseSnooze = cast<ReturnType<typeof vi.fn>>(vi.mocked(useSnooze))
 
 class NoopIntersectionObserver {
@@ -161,10 +159,7 @@ it('offers a retry affordance when the next-page fetch fails', async () => {
     nextPageToken: 'page-2',
     loadMore,
   })
-  mockedUseRollBootstrap.mockReturnValue({
-    data: { pending_thread_id: 1, snoozed_threads: [] },
-    refetch: vi.fn(),
-  })
+  seedRollPendingSelectionFromOffer(null, { thread_id: 1 })
 
   const user = userEvent.setup()
   renderQueue()
@@ -196,10 +191,7 @@ it('does not offer a retry affordance when there is no further page', async () =
     nextPageToken: null,
     loadMore: vi.fn().mockResolvedValue(undefined),
   })
-  mockedUseRollBootstrap.mockReturnValue({
-    data: { pending_thread_id: 1, snoozed_threads: [] },
-    refetch: vi.fn(),
-  })
+  seedRollPendingSelectionFromOffer(null, { thread_id: 1 })
 
   renderQueue()
 

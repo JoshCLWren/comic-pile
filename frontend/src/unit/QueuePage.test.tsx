@@ -17,7 +17,6 @@ import {
   useQueueThreads,
   useShuffleQueue,
 } from '../hooks/useQueue'
-import { useRollBootstrap } from '../hooks/useRollBootstrap'
 import { useCompletedThreads } from '../hooks/useCompletedThreads'
 import { useQueueBlockingInfo } from '../hooks/useQueueBlockingInfo'
 import { useReadingBoundaries } from '../hooks/useReadingBoundaries'
@@ -29,6 +28,8 @@ import { rollApi } from '../services/api-roll'
 import type { ThreadListItem } from '../types'
 import { SNOOZE_REQUIRES_PENDING_SERIES_REASON } from '../components/snoozeAvailability'
 import { useBugReportRestore } from '../contexts/useBugReportRestore'
+import { clearAllRollPendingSelections, seedRollPendingSelectionFromOffer } from '../state/rollPendingSelection'
+import { writeRollSnoozes } from '../services/api-roll'
 
 vi.mock('../hooks/useCompletedThreads', () => ({
   useCompletedThreads: vi.fn(() => ({
@@ -56,9 +57,6 @@ vi.mock('../hooks/useQueue', () => ({
   useShuffleQueue: vi.fn(),
 }))
 
-vi.mock('../hooks/useRollBootstrap', () => ({
-  useRollBootstrap: vi.fn(),
-}))
 
 vi.mock('../hooks/useSnooze', () => ({
   useSnooze: vi.fn(),
@@ -135,7 +133,6 @@ const mockedUseMoveToPosition = vi.mocked(useMoveToPosition) as any
 // SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
 const mockedUseShuffleQueue = vi.mocked(useShuffleQueue) as any
 // SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
-const mockedUseRollBootstrap = vi.mocked(useRollBootstrap) as any
 // SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
 const mockedUseQueueBlockingInfo = vi.mocked(useQueueBlockingInfo) as any
 // SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
@@ -179,10 +176,7 @@ beforeEach(() => {
   mockedUseMoveToBack.mockReturnValue({ mutate: vi.fn(), isPending: false })
   mockedUseMoveToPosition.mockReturnValue({ mutate: vi.fn(), isPending: false })
   mockedUseShuffleQueue.mockReturnValue({ mutate: vi.fn(), isPending: false })
-  mockedUseRollBootstrap.mockReturnValue({
-    data: { snoozed_threads: [] },
-    refetch: vi.fn(),
-  })
+  clearAllRollPendingSelections()
   mockedUseSnooze.mockReturnValue({ mutate: vi.fn(), isPending: false })
   mockedUseReadingBoundaries.mockReturnValue({
     data: { threads: {} },
@@ -323,10 +317,7 @@ describe('Visible action Snooze/Unsnooze', () => {
   })
 
   it('uses native reroll when the pending comic Snooze action is clicked', async () => {
-    mockedUseRollBootstrap.mockReturnValue({
-      data: { snoozed_threads: [], pending_thread_id: 1 },
-      refetch: vi.fn(),
-    })
+    seedRollPendingSelectionFromOffer(null, { thread_id: 1 })
 
     const user = userEvent.setup()
     render(
@@ -346,13 +337,7 @@ describe('Visible action Snooze/Unsnooze', () => {
   })
 
   it('explains why Snooze is unavailable for a series the reader did not roll (#3260)', async () => {
-    mockedUseRollBootstrap.mockReturnValue({
-      data: {
-        snoozed_threads: [],
-        pending_thread_id: 2,
-      },
-      refetch: vi.fn(),
-    })
+    seedRollPendingSelectionFromOffer(null, { thread_id: 2 })
 
     const user = userEvent.setup()
     render(
@@ -374,12 +359,7 @@ describe('Visible action Snooze/Unsnooze', () => {
   })
 
   it('removes thread from snooze cookie when Unsnooze action is clicked', async () => {
-    mockedUseRollBootstrap.mockReturnValue({
-      data: {
-        snoozed_threads: [{ id: 1, title: 'Saga' }],
-      },
-      refetch: vi.fn(),
-    })
+    clearAllRollPendingSelections(); writeRollSnoozes([1])
 
     const user = userEvent.setup()
     render(
@@ -402,10 +382,7 @@ describe('Visible action Snooze/Unsnooze', () => {
   it('does not run a second session fetch after the snooze action', async () => {
     const mockRefetchSession = vi.fn()
     const mockRefetch = vi.fn()
-    mockedUseRollBootstrap.mockReturnValue({
-      data: { snoozed_threads: [], pending_thread_id: 1 },
-      refetch: mockRefetchSession,
-    })
+    seedRollPendingSelectionFromOffer(null, { thread_id: 1 })
     mockedUseQueueThreads.mockReturnValue({
       data: [
         { id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 5, total_issues: null, is_blocked: false, blocking_reasons: [] },
@@ -438,12 +415,7 @@ describe('Visible action Snooze/Unsnooze', () => {
   it('does not run a second session fetch after the unsnooze action', async () => {
     const mockRefetchSession = vi.fn()
     const mockRefetch = vi.fn()
-    mockedUseRollBootstrap.mockReturnValue({
-      data: {
-        snoozed_threads: [{ id: 1, title: 'Saga' }],
-      },
-      refetch: mockRefetchSession,
-    })
+    clearAllRollPendingSelections(); writeRollSnoozes([1])
     mockedUseQueueThreads.mockReturnValue({
       data: [
         { id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 5, total_issues: null, is_blocked: false, blocking_reasons: [] },

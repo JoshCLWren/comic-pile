@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import { useRollPendingSync } from '../pages/QueuePage/useRollPendingSync'
-import type { RollBootstrapResponse } from '../types/rollBootstrap'
+import type { RollBootstrapResponse } from '../types/rollPool'
 
 function bootstrap(overrides: Partial<RollBootstrapResponse> = {}): RollBootstrapResponse {
   return {

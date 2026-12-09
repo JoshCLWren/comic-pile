@@ -32,7 +32,7 @@ import { createRollApi, readRollSnoozes, writeRollSnoozes } from '../services/ap
 import type { RollBootstrapApi } from '../services/apiTypes'
 import type { HttpClient } from '../services/httpClient'
 import type { RollResourcesApi } from '../services/rollResourcesApi'
-import type { RollBootstrapResponse } from '../types/rollBootstrap'
+import type { RollBootstrapResponse } from '../types/rollPool'
 import { cast } from '../utils/cast'
 import { hasProperty, isNumber, isObject } from '../utils/runtimeChecks'
 

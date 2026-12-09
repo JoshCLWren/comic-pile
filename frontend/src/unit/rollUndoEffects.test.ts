@@ -2,7 +2,7 @@ import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it } from 'vitest'
 import { applyUndoneRollRating } from '../query/rollUndoEffects'
 import { queryKeys } from '../query/queryKeys'
-import type { RollBootstrapResponse } from '../types/rollBootstrap'
+import type { RollBootstrapResponse } from '../types/rollPool'
 
 function bootstrapWith(overrides: Partial<RollBootstrapResponse>): RollBootstrapResponse {
   // SAFETY: the literal supplies every required bootstrap field; the spread only narrows them

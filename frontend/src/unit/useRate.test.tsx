@@ -9,7 +9,7 @@ import { queryClient } from '../query/queryClient'
 import { protectedRollMutationApi } from '../services/protectedRollMutationApi'
 import { rollBootstrapApi } from '../services/rollBootstrapApi'
 import type { RatePayload, RateResponsePayload, Thread } from '../types'
-import type { RollBootstrapResponse } from '../types/rollBootstrap'
+import type { RollBootstrapResponse } from '../types/rollPool'
 import { cast } from '../utils/cast'
 
 function wrapper({ children }: { children: ReactNode }) {

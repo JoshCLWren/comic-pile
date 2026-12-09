@@ -270,9 +270,10 @@ let snapshotCache: { raw: string | null; selection: RollPendingSelection | null 
 }
 
 function snapshotFor(userId: RollPendingUserKey): RollPendingSelection | null {
-  // An unknown user never reads the anonymous bucket: a signed-out tab must
-  // not resurrect a selection written before the account was known.
-  if (userId == null || userId === '') return null
+  // An unknown user reads only the anonymous bucket, which offers never seed
+  // (a successful offer requires an authenticated reader, by which time the
+  // auth provider has published the real user id). Known readers each read
+  // only their own bucket, so an account switch cannot leak a selection.
   const raw = readRaw(rollPendingSelectionStorageKey(userId))
   if (raw === snapshotCache.raw) return snapshotCache.selection
   const selection = parseRollPendingSelection(raw)

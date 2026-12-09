@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useRollPageHandlers } from '../pages/RollPage/useRollPageHandlers'
 import { readRollSnoozes, writeRollSnoozes } from '../services/api-roll'
 import { queryKeys } from '../query/queryKeys'
-import type { RollBootstrapResponse } from '../types/rollBootstrap'
+import type { RollBootstrapResponse } from '../types/rollPool'
 import type { RollPageState, RollPageStateSetters } from '../pages/RollPage/useRollPageState'
 
 const bootstrapState: RollBootstrapResponse = {

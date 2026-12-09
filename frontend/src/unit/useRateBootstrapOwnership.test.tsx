@@ -8,7 +8,7 @@ import { queryKeys } from '../query/queryKeys'
 import { protectedRollMutationApi } from '../services/protectedRollMutationApi'
 import { rollBootstrapApi } from '../services/rollBootstrapApi'
 import type { RatePayload, Thread } from '../types'
-import type { RollBootstrapResponse } from '../types/rollBootstrap'
+import type { RollBootstrapResponse } from '../types/rollPool'
 
 // Deliberately DO NOT mock ../query/cacheEffects here: the whole point of this
 // file is to exercise the real applyRatedThreadCache against a live bootstrap
