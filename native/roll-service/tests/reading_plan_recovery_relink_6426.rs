@@ -3,6 +3,7 @@
 //! List is resolved by an explicit owner relink decision. The losing sources
 //! are retired to history while Plan membership, events and ratings survive.
 
+#[allow(dead_code)]
 mod reading_plan_test_support;
 use reading_plan_test_support::{mark_read_and_rate, register, seed_list, seed_thread, send};
 
