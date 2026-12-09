@@ -4,7 +4,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { queryKeys } from '../../query/queryKeys'
 import ImageWithLoading from '../../components/ImageWithLoading'
 import { ExclamationTriangleIcon } from '@heroicons/react/24/outline'
-import { useRollBootstrap } from '../../hooks/useRollBootstrap'
 import { useIssueCover } from '../../hooks/useIssueCover'
 import { coverUrlForDisplay } from '../../utils/coverImageSource'
 import {
@@ -15,7 +14,6 @@ import {
 import { useBugReportRestore } from '../../contexts/useBugReportRestore'
 import {
   useResetDice,
-  useDismissPending,
   useRoll,
   useUnsnooze,
   useSetDie,
@@ -30,7 +28,6 @@ import { readRollSnoozes } from '../../services/api-roll'
 import type { Thread } from '../../types'
 import type { ThreadMetadata } from './types'
 import { useRollPageState } from './useRollPageState'
-import { useRollBootstrapSync } from './useRollBootstrapSync'
 import { useRollPendingSession } from './useRollPendingSession'
 import { useRollRating } from './useRollRating'
 import { useRollSnooze } from './useRollSnooze'
@@ -47,7 +44,15 @@ import { LastReadStrip } from './components/LastReadStrip'
 import { useRollLastRead } from '../../hooks/useRollLastRead'
 import { useSnapshots, useUndo } from '../../hooks/useUndo'
 import { useToast } from '../../contexts/useToast'
-import { invalidateAfterRollDieModeUpdate, invalidateDirectReadIssueSelection, invalidateRollBootstrapOnNavigation } from '../../query/cacheEffects'
+import { invalidateAfterRollDieModeUpdate, invalidateDirectReadIssueSelection, invalidateRollResourcesOnNavigation } from '../../query/cacheEffects'
+import {
+  clearRollPendingSelection,
+  useOptionalAuthUserId,
+  useRollPendingSelection,
+} from '../../state/rollPendingSelection'
+import { sessionApi, READING_SESSION_PAGE_SIZE } from '../../services/api-sessions'
+import { threadsApi } from '../../services/api-threads'
+import type { RollPoolThread } from '../../types/rollPool'
 import { resolveRollSelectedDie } from './selectedDie'
 import {
   useCommittedRollWriteAt,
@@ -89,23 +94,19 @@ export default function RollPage() {
   // Keep its completion in the direct issue card, not the Roll rating workspace.
   const directMigrationRef = useRef(false)
 
-  const {
-    data: bootstrap,
-    refetch: refetchBootstrap,
-    isPending: isBootstrapLoading,
-    isError: isBootstrapError,
-    error: bootstrapError,
-    isRetrying: isBootstrapRetrying,
-  } = useRollBootstrap()
+  // Browser-owned pending selection (#6493): restored across reloads and
+  // synced across tabs from storage keyed by the signed-in user. This page
+  // never reads a server pending pointer again (#4350).
+  const rollUserId = useOptionalAuthUserId()
+  const pendingSelection = useRollPendingSelection(rollUserId)
 
-  // Die-header surface migration (#4719): the scoped die resource is
-  // authoritative for the selected die, ladder readout, die size and 3D
-  // model. Bootstrap no longer carries die fields; the scoped query is the
-  // only die source with a d6 default while it settles or fails.
-  // Every committed die write seeds this cache with the die it committed, and
-  // TanStack Query keeps that data when a later refetch fails. A failed refresh
-  // therefore shows the last committed die, never a fabricated d6 (#6029).
-  const { data: scopedDieState } = useRollDieState()
+  // The scoped die resource is authoritative for the selected die, ladder
+  // readout, die size and 3D model. Every committed die write seeds this
+  // cache with the die it committed, and TanStack Query keeps that data when
+  // a later refetch fails. A failed refresh therefore shows the last
+  // committed die, never a fabricated d6 (#6029).
+  const dieStateRead = useRollDieState()
+  const scopedDieState = dieStateRead.data
   // #4352: derive during render, no effect/no state. Scoped-only, defaulting
   // to d6 only before the reader's die has ever been read.
   const selectedDie = resolveRollSelectedDie(scopedDieState)
@@ -119,7 +120,7 @@ export default function RollPage() {
   const scopedEligibleIssueIds = eligibleRead.data
   // All-blocked empty state (#6156): name the first readable comic and its
   // blocker from one bounded Queue page and boundary batch, only while blocked.
-  const poolReason = scopedEligibleIssueIds?.pool_reason ?? bootstrap?.pool_reason
+  const poolReason = scopedEligibleIssueIds?.pool_reason
   const blockedPoolRecovery = useBlockedPoolRecovery(poolReason === 'all_blocked')
 
   // Issue-card surface migration (#4719): enrich the visible eligible batch
@@ -129,6 +130,32 @@ export default function RollPage() {
     scopedEligibleIssueIds?.issue_ids ?? [],
   )
   const scopedIssueCards = cardsRead.data
+
+  // Cold-load state comes from the scoped reads only (#6497): die-state and
+  // eligible ids gate the page, cards enrich visible faces. A failed load
+  // latches so the Retry affordance survives user-initiated retries (the
+  // frozen-splash symptom) until a scoped read actually succeeds.
+  const scopedError = eligibleRead.error ?? dieStateRead.error ?? null
+  const isRollLoading = dieStateRead.isPending
+    || eligibleRead.isPending
+    || ((scopedEligibleIssueIds?.issue_ids.length ?? 0) > 0 && cardsRead.isPending)
+  const [hasFailedRollLoad, setHasFailedRollLoad] = useState(false)
+  useEffect(() => {
+    if (dieStateRead.failureCount > 0 || eligibleRead.failureCount > 0) {
+      setHasFailedRollLoad(true)
+    } else if (dieStateRead.isSuccess && eligibleRead.isSuccess) {
+      setHasFailedRollLoad(false)
+    }
+  }, [dieStateRead.failureCount, dieStateRead.isSuccess, eligibleRead.failureCount, eligibleRead.isSuccess])
+  const isRollRetrying = isRollLoading && hasFailedRollLoad
+  const refetchRollState = useCallback(async () => {
+    await invalidateAfterRollDieModeUpdate(queryClient)
+  }, [queryClient])
+  useEffect(() => {
+    if (scopedError && getApiErrorStatus(scopedError) === 401) {
+      navigate('/login')
+    }
+  }, [scopedError, navigate])
 
   // One bounded card projection already loaded for the die board is the first
   // source of rating artwork. A restored offer that outlived the eligible batch
@@ -143,7 +170,7 @@ export default function RollPage() {
 
   // The committed rate response seeds this cache, so the idle strip renders
   // the saved rating and updated stats without a second GET (#2720).
-  const lastRead = useRollLastRead(bootstrap?.last_read ?? null)
+  const lastRead = useRollLastRead(null)
   const lastReadKey = lastRead
     ? `${lastRead.lastRead.issue_id ?? 'none'}:${lastRead.lastRead.read_at ?? ''}`
     : null
@@ -157,14 +184,13 @@ export default function RollPage() {
     // next active use (returning to Roll) refetches instead of replaying a
     // snapshot captured before the roll. This avoids an eager HTTP request on
     // navigation while preserving the no-stale-pending guarantee.
-    void invalidateRollBootstrapOnNavigation(queryClient)
+    void invalidateRollResourcesOnNavigation(queryClient)
     navigate('/queue')
   }, [navigate, queryClient])
 
   const setDieMutation = useSetDie()
   const resetDiceMutation = useResetDice()
   const rollMutation = useRoll()
-  const dismissPendingMutation = useDismissPending()
   const snoozeMutation = useSnooze()
   const moveToFrontMutation = useMoveToFront()
   const moveToBackMutation = useMoveToBack()

@@ -6,6 +6,10 @@ import {
   newDirectIssueKey,
   type IssueReadRateResponse,
 } from '../services/issueCardsApi'
+import {
+  clearRollPendingSelection,
+  useOptionalAuthUserId,
+} from '../state/rollPendingSelection'
 
 /** One direct manual action against an exact owned issue. */
 export interface ComicIssueActionInput {
@@ -37,6 +41,7 @@ export function useComicIssueActions(
   options?: { onMutated?: (response: IssueReadRateResponse) => void },
 ) {
   const client = useQueryClient()
+  const userId = useOptionalAuthUserId()
   const onMutatedRef = useRef(options?.onMutated)
   useLayoutEffect(() => {
     onMutatedRef.current = options?.onMutated
@@ -77,8 +82,17 @@ export function useComicIssueActions(
         idempotencyKey: key,
       })
     },
-    onSuccess: async (response) => {
+    onSuccess: async (response, input) => {
       unresolvedRef.current = null
+      // A successful direct read/rating of the exact pending issue clears
+      // the browser-owned Roll selection (#6493/#6494); corrections that
+      // only change an alias, or mark-read of an unrelated issue, keep it.
+      if (input.status === 'read' || input.rating != null) {
+        clearRollPendingSelection(userId, {
+          threadId: response.issue?.thread_id ?? null,
+          issueId: response.issue?.issue_id ?? issueId,
+        })
+      }
       await applyIssueCardMutation(client, response)
       onMutatedRef.current?.(response)
     },

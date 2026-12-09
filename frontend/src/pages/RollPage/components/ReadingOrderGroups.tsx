@@ -1,7 +1,8 @@
 import { CrossoverTags } from '../../../components/CrossoverTags'
 import { useDependencyGroups } from '../../../hooks/useDependencyGroups'
-import { useRollBootstrap } from '../../../hooks/useRollBootstrap'
 import { useRollPrerequisiteSwitch } from '../../../hooks/useRollPrerequisiteSwitch'
+import { useRollPendingSelection } from '../../../state/rollPendingSelection'
+import { useRollRecovery } from '../useRollRecovery'
 import type { RollRecoveryPrerequisite } from '../../../types/rollPool'
 import { getApiErrorDetail } from '../../../utils/apiError'
 import { readingContextType } from '../readingContextTypography'
@@ -14,12 +15,12 @@ interface ReadingOrderGroupsProps {
 
 export function ReadingOrderGroups({ threadId, className }: ReadingOrderGroupsProps) {
   const { groups, isLoading, error } = useDependencyGroups(threadId)
+  const selection = useRollPendingSelection()
   const {
-    data: bootstrap,
-    isPending: isBootstrapLoading,
-    isError: isBootstrapError,
-    error: bootstrapError,
-  } = useRollBootstrap()
+    recovery,
+    isLoading: isRecoveryLoading,
+    error: recoveryError,
+  } = useRollRecovery(threadId, selection)
   const {
     isPending: isSwitching,
     errorMessage: switchError,
@@ -28,19 +29,18 @@ export function ReadingOrderGroups({ threadId, className }: ReadingOrderGroupsPr
 
   if (threadId == null) return null
 
-  const recovery = bootstrap?.roll_recovery
   const handleReadNow = async (prerequisite: RollRecoveryPrerequisite) => {
     if (prerequisite.node_type !== 'issue') return
     await switchIssue(prerequisite.node_id)
   }
 
-  const recoveryCard = recovery ? (
+  const recoveryCard = recovery || isRecoveryLoading || recoveryError ? (
     <RollRecoveryCard
       recovery={recovery}
       onReadNow={handleReadNow}
       isPending={isSwitching}
-      isLoading={isBootstrapLoading}
-      errorMessage={switchError ?? (isBootstrapError ? getApiErrorDetail(bootstrapError) : null)}
+      isLoading={isRecoveryLoading}
+      errorMessage={switchError ?? (recoveryError ? getApiErrorDetail(recoveryError) : null)}
     />
   ) : null
 

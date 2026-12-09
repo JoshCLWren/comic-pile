@@ -153,6 +153,9 @@ export const queryKeys = {
      * every snoozed-value variant rather than one exact key.
      */
     eligibleIssueIdsAll: () => ['roll', 'eligible-issue-ids'] as const,
+    /** Bounded series summaries for the browser-cookie snoozed ids. */
+    snoozedSeries: (threadIds: readonly number[]) =>
+      ['roll', 'snoozed-series', [...new Set(threadIds)].sort((a, b) => a - b)] as const,
     /** Representative series covers for the bounded Roll snooze shelf. */
     snoozedSeriesCovers: (threadIds: readonly number[]) =>
       ['roll', 'snoozed-series-covers', [...new Set(threadIds)].sort((a, b) => a - b)] as const,
@@ -259,6 +262,8 @@ export const queryKeys = {
     list: () => ['dependencies', 'list'] as const,
     forThread: (threadId: number) => ['dependencies', 'thread', threadId] as const,
     blocking: (threadId: number) => ['dependencies', 'blocking', threadId] as const,
+    /** Canonical per-issue dependency diagnostics (`GET /v2/issues/{id}/dependencies`). */
+    issueDependencies: (issueId: number) => ['dependencies', 'issue', issueId] as const,
     blockingBatch: (threadIds: number[]) =>
       ['dependencies', 'blocking-batch', [...threadIds].sort((a, b) => a - b)] as const,
     connected: (threadId: number) => ['dependencies', 'connected', threadId] as const,

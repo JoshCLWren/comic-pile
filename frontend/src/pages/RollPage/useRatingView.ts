@@ -34,7 +34,8 @@ interface UseRatingViewParams {
   rateMutation: { isPending: boolean }
   snoozeMutation: { isPending: boolean }
   rerollMutation?: { isPending: boolean }
-  dismissPendingMutation: { isPending: boolean }
+  /** Retained for callers that still track a dismiss command; cancel is local now. */
+  dismissPendingMutation?: { isPending: boolean }
   ratingViewTopRef: React.RefObject<HTMLDivElement | null> | null
 }
 
@@ -146,7 +147,7 @@ export function useRatingView({
     errorMessage,
     rateIsPending: rateMutation.isPending,
     snoozeIsPending: (rerollMutation ?? snoozeMutation).isPending,
-    dismissIsPending: dismissPendingMutation.isPending,
+    dismissIsPending: dismissPendingMutation?.isPending ?? false,
     onUpdateRating: rating.updateRatingUI,
     onSubmitRating: rating.handleSubmitRating,
     onSnooze: snooze.handleSnooze,
