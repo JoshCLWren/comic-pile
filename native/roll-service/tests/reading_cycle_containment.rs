@@ -11,6 +11,7 @@
 //! mock validation.
 
 mod incident_fixtures;
+#[allow(dead_code)]
 mod reading_plan_test_support;
 use incident_fixtures as fixture;
 

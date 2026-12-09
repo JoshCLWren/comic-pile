@@ -13,6 +13,7 @@
 //! loudly when `RUST_ROLL_TEST_DATABASE_URL` is absent; there is no skip path
 //! (CI provides the DSN).
 
+#[allow(dead_code)]
 mod reading_plan_test_support;
 
 use axum::http::StatusCode;
