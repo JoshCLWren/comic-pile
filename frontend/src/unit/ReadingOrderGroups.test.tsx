@@ -82,6 +82,7 @@ describe('ReadingOrderGroups', () => {
     clearAllRollPendingSelections()
     mockedUseDependencyGroups.mockReturnValue({ groups: [], isLoading: false, error: null })
     mockedGetIssueDependencies.mockResolvedValue({ issue_id: 55, incoming: [], outgoing: [] })
+    // SAFETY: only the batch-blocking fields the recovery card reads are exercised here.
     mockedGetBatchBlockingInfo.mockResolvedValue({ threads: {} } as never)
     // SAFETY: only the fields the recovery proof/card trigger read are exercised.
     fetchCardsSpy.mockResolvedValue([

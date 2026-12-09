@@ -19,8 +19,7 @@
 
 The wire contract is the native operation `GET /api/v2/roll/bootstrap` and its
 `BootstrapResponseV2` component. `frontend/src/generated/openapi.ts` is generated
-from it; `frontend/src/types/rollV2.ts` is the hand-maintained UI type over the
-same payload. Do not introduce a second schema or another field inventory.
+from it. Do not introduce a second schema or another field inventory.
 
 The executable witnesses are the Rust unit tests in
 `native/roll-service/src/bootstrap.rs` plus the native contract-generation check

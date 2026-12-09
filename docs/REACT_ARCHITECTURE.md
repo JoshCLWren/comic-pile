@@ -99,8 +99,8 @@ hooks. The pre-Query pattern (custom hooks with `isMounted` refs and imperative
   helpers here (`optimisticallyUpdateThreadCache`, `applyEditedThreadToQueuePages`,
   `invalidateAfterQueueMutation`, `invalidateAfterResumeRecovery`, ...). Direct
   `setQueryData` / `invalidateQueries` / `removeQueries` calls in production
-  code are prohibited outside this module (except the documented roll-bootstrap
-  reconciliation seam in `useRollBootstrap.ts`).
+  code are prohibited outside this module (except the documented Roll
+  reconciliation seam in `hooks/rollMutationReconciliation.ts`).
 
 Hook conventions (mirroring the `AGENTS.md` frontend section):
 
