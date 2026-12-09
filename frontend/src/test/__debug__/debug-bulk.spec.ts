@@ -10,6 +10,15 @@ test('debug bulk receipt', async ({ authenticatedPage: page }) => {
   const issuesProbe = await page.request.get(`/api/v2/threads/${thread.id}/issues`, { headers })
   console.log('ISSUES PROBE:', (await issuesProbe.json()).issues?.map((i: {issue_number: string}) => i.issue_number))
 
+  await page.addInitScript(() => {
+    const original = Storage.prototype.removeItem
+    Storage.prototype.removeItem = function patched(key: string) {
+      if (key.includes('issueReadOperation')) {
+        console.log('REMOVEITEM', key, new Error('trace').stack)
+      }
+      original.call(this, key)
+    }
+  })
   await page.goto('/')
   await waitForRollPageReady(page)
   await page.locator('#main-die-3d').click()
@@ -34,6 +43,7 @@ test('debug bulk receipt', async ({ authenticatedPage: page }) => {
   const opResponse = await page.request.get('/api/v2/issue-read-operations/1')
   console.log('OPERATION PROBE STATUS:', opResponse.status())
 
+  page.on('console', (m) => { if (m.text().includes('REMOVEITEM')) console.log(m.text()) })
   page.on('response', (r) => {
     if (r.url().includes('issue-read-operations')) console.log('OPS RESPONSE:', r.status(), r.url())
   })
