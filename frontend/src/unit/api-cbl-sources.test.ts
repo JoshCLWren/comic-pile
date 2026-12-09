@@ -393,3 +393,29 @@ describe('cblSourcesApi.commitSource', () => {
     expect(payload).not.toHaveProperty('idempotency_key')
   })
 })
+
+describe('cblSourcesApi compare and reading list candidates paths (#5713)', () => {
+  beforeEach(() => {
+    client.post.mockReset()
+    client.get.mockReset()
+    client.post.mockResolvedValue({ comicvine_issue_ids: [], input_total: 0, candidates_total: 0, candidates: [] })
+    client.get.mockResolvedValue({ list_id: 1, list_name: 'L', input_entry_count: 0, input_confirmed_total: 0, input_missing_count: 0, input_conflict_count: 0, input_ids: [], entries: [], candidates_total: 0, candidates: [] })
+  })
+
+  it('compare posts to the canonical v2 path', async () => {
+    await cblSourcesApi.compare(['4000-123'], 10)
+    expect(client.post).toHaveBeenCalledWith(
+      '/v2/cblSources:compare',
+      { comicvine_issue_ids: ['4000-123'] },
+      { params: { limit: 10 } },
+    )
+  })
+
+  it('readingListCandidates gets the canonical v2 path', async () => {
+    await cblSourcesApi.readingListCandidates(42, 10)
+    expect(client.get).toHaveBeenCalledWith(
+      '/v2/readingLists/42/cblCandidates',
+      { params: { limit: 10 } },
+    )
+  })
+})
