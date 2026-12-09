@@ -125,10 +125,11 @@ test('#4657 an arc-local number is corrected to overall numbering with an alias 
   await expect(page.getByTestId('queue-thread-blocked-detail')).toHaveCount(0)
   await page.goto(`/thread/${thread.id}?issue=${issueId}`)
   await expect(page.locator(`#issue-${issueId}`)).toContainText('#3')
+  // The authored series still holds exactly its single authored issue, still
+  // numbered #3: correcting the alias to 108 never renumbers the authored row.
   const authoredRows = page.locator('[id^="issue-"]')
-  await expect(authoredRows.nth(0)).toContainText('#1')
-  await expect(authoredRows.nth(1)).toContainText('#2')
-  await expect(authoredRows.nth(2)).toContainText('#3')
+  await expect(authoredRows).toHaveCount(1)
+  await expect(authoredRows.first()).toContainText('#3')
 
   // Roll eligibility is derived from the settled boundary, so the pool proves
   // the recovery action made this comic eligible.
