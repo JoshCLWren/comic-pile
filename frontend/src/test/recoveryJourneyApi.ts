@@ -271,7 +271,7 @@ export async function installRecoveryJourneyApi(
 
 /** Synthetic response for one Roll resource, or null when not owned here. */
 function rollPoolResponse(
-  faces: readonly RollFace[],
+  state: RecoveryJourneyState,
   path: string,
   method: string,
   body: RecoveryJourneyRequestBody | null,
@@ -283,13 +283,21 @@ function rollPoolResponse(
     }
   }
   if (path.endsWith('/v2/roll/eligible-issue-ids') && method === 'GET') {
+    const threadIds: number[] = []
+    const issueIds: number[] = []
+    for (const [threadId, boundary] of Object.entries(state.boundaries)) {
+      threadIds.push(Number(threadId))
+      if (boundary.state === 'available') {
+        issueIds.push(Number(threadId))
+      }
+    }
     return {
       status: 200,
       body: {
         die: 6,
-        thread_ids: faces.map((face) => face.threadId),
-        issue_ids: faces.map((face) => face.issueId),
-        pool_reason: faces.length > 0 ? 'ready' : 'empty',
+        thread_ids: threadIds,
+        issue_ids: issueIds,
+        pool_reason: issueIds.length > 0 ? 'ready' : 'empty',
       },
     }
   }
@@ -355,15 +363,17 @@ function rollPoolResponse(
 /**
  * Bind the Roll resources one eligibility assertion reads.
  *
- * The pool is served from the given faces so the reader is proven to land back
- * on Roll with exactly the comics the recovery action made (or kept) eligible.
+ * The pool is derived from `state.boundaries` (already maintained by the
+ * journeys) so eligibility is driven by the real recovery logic, not by
+ * synthetic fixture data. The reader is proven to land back on Roll with the
+ * correct Roll eligibility.
  */
-export async function installSyntheticRollPool(page: Page, faces: readonly RollFace[]): Promise<void> {
+export async function installSyntheticRollPool(page: Page, state: RecoveryJourneyState): Promise<void> {
   await page.route('**/api/**', async (route) => {
     const url = new URL(route.request().url())
     const method = route.request().method()
     const body = method === 'POST' ? jsonBody(route) : null
-    const response = rollPoolResponse(faces, url.pathname, method, body)
+    const response = rollPoolResponse(state, url.pathname, method, body)
     if (response == null) return route.fallback()
     return route.fulfill({
       status: response.status,

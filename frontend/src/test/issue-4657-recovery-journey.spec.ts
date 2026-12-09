@@ -135,10 +135,7 @@ test('#4657 an arc-local number is corrected to overall numbering with an alias 
   await expect(page.locator(`#issue-${issueId}`)).toContainText('#3')
 
   // Roll eligibility agrees with the originating surface.
-  const faces: RollFace[] = [
-    { threadId: thread.id, threadTitle: seriesTitle, issueId, issueNumber: '3' },
-  ]
-  await installSyntheticRollPool(page, faces)
+  await installSyntheticRollPool(page, state)
   await assertRollOffersFace(page, seriesTitle)
 
   // Phone width: the recovery target stays a 44px touch target beside the
@@ -345,9 +342,7 @@ test('#4657 a safe sibling mapping preview commits only the reviewed exact match
 
   // Roll eligibility reflects the committed mapping, and the unmapped sibling
   // series is not silently eligible.
-  await installSyntheticRollPool(page, [
-    { threadId, threadTitle: SYNTHETIC_SERIES, issueId, issueNumber: '3' },
-  ])
+  await installSyntheticRollPool(page, state)
   await assertRollOffersFace(page, SYNTHETIC_SERIES)
   await assertRollOmitsFace(page, 'Synthetic Unmapped Series')
 
@@ -468,9 +463,7 @@ test('#4657 a duplicate group is resolved by reviewed choice and the row returns
   await page.goto('/queue')
   await waitForQueueReady(page)
   await expect(page.getByTestId('queue-thread-blocked-detail')).toHaveCount(0)
-  await installSyntheticRollPool(page, [
-    { threadId: thread.id, threadTitle: seriesTitle, issueId: canonical.id, issueNumber: '3' },
-  ])
+  await installSyntheticRollPool(page, state)
   await assertRollOffersFace(page, seriesTitle)
 
   // Phone width keeps the recovery target and the reviewed-choice controls
