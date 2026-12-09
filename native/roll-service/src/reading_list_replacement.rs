@@ -918,23 +918,9 @@ pub async fn commit_replacement(
     if request.overlap_decisions.is_some() {
         write_overlap_decisions(&tx, user.id(), list_id, &new_overlaps).await?;
     }
-    // Link the participation list to the shared definition layer (idempotent).
-    // Must run before the final updated_at capture so the snapshot version
-    // matches the committed list row.
-    let list_name: String = list_row.get(0);
-    let rev = request.revision_sha.clone();
-    let hash = request.content_hash.clone();
     crate::global_cbl::definition_writes::ensure_source_definition_and_adopt_tx(
-        &tx,
-        user.id(),
-        request.source_list_id,
-        list_id,
-        &list_name,
-        &request.issue_ids,
-        &rev,
-        &hash,
-    )
-    .await?;
+        &tx, user.id(), request.source_list_id, list_id, &list_row.get::<_, String>(0),
+        &request.issue_ids, &request.revision_sha, &request.content_hash).await?;
     tx.execute(
         "UPDATE custom_cbl_lists SET updated_at = NOW() WHERE id = $1 AND user_id = $2",
         &[&list_id, &user.id()],
@@ -1130,45 +1116,19 @@ pub async fn undo_replacement(
         .map_err(|error| ApiError::Internal(error.to_string()))?;
     let after: JsonValue = serde_json::from_str(&snapshot.get::<_, String>(2))
         .map_err(|error| ApiError::Internal(error.to_string()))?;
-    // Extract source info for definition linking
-    let source_list_id: i32 = snapshot.get(3);
-    let revision_sha: String = snapshot.get(4);
-    let content_hash: String = snapshot.get(5);
-    // The snapshot must be the state that produced the version token the
-    // client reviewed. Otherwise a later replacement already changed the list.
-    let after_updated_marker = after
-        .get("updated_at")
-        .and_then(|value| value.as_str())
-        .unwrap_or_default();
+    let (source_list_id, revision_sha, content_hash): (i32, String, String) = (snapshot.get(3), snapshot.get(4), snapshot.get(5));
+    let after_updated_marker = after.get("updated_at").and_then(|value| value.as_str()).unwrap_or_default();
     if !after_updated_marker.is_empty() && after_updated_marker != current_updated_at {
-        return Err(structured(
-            axum::http::StatusCode::CONFLICT,
-            "replacement_undo_stale",
-            "The retained snapshot is not the last applied replacement",
-        ));
+        return Err(structured(axum::http::StatusCode::CONFLICT, "replacement_undo_stale", "The retained snapshot is not the last applied replacement"));
     }
-
     let entries = entries_from_state(&before)?;
     let ids: Vec<i32> = entries.iter().map(|entry| entry.issue_id).collect();
     let intents = intent_json(&entries, &None);
-
-    // Ensure the participation is linked to the shared source-backed definition.
-    // This is required for the undo to properly maintain the definition link.
-    let list_name = before
-        .get("name")
-        .and_then(|value| value.as_str())
-        .unwrap_or_default();
     crate::global_cbl::definition_writes::ensure_source_definition_and_adopt_tx(
-        &tx,
-        user.id(),
-        source_list_id,
-        list_id,
-        list_name,
-        &ids,
-        &revision_sha,
-        &content_hash,
-    )
-    .await?;
+        &tx, user.id(), source_list_id, list_id,
+        before.get("name").and_then(|value| value.as_str()).unwrap_or_default(),
+        &ids, &revision_sha, &content_hash,
+    ).await?;
 
     write_entries(&tx, list_id, &ids, &intents).await?;
     let before_overlaps = before
