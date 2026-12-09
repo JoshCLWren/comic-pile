@@ -176,7 +176,8 @@ async fn compare_ranks_and_validates() {
     assert_eq!(first["list_id"], 1);
     assert_eq!(first["matched_input_count"], 1);
     assert_eq!(first["missing_input_ids"], json!(["4000-999"]));
-    // Provenance of the top-ranked candidate is carried into the response.
+    // Provenance of the top-ranked candidate is carried into the response
+    // (source_path/source_repository are the public mirror-stripped forms).
     assert_eq!(
         first["source_path"],
         json!("DC/Mister Miracle (1989)/Mister Miracle.cbl")
