@@ -173,7 +173,7 @@ export default function ContinuityCorrectionDialog({
       overlayClassName="bg-[var(--theme-bg-page)]/70 surface-glass"
     >
       <section aria-labelledby="continuity-current-heading" className="rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-hover)] p-3">
-        <h3 id="continuity-current-heading" className="text-[10px] font-black uppercase tracking-[0.18em] text-[var(--theme-text-dim)]">
+        <h3 id="continuity-current-heading" className="text-base font-bold text-[var(--theme-text-primary)]">
           Current Comic
         </h3>
         <p className="mt-1 text-sm text-[var(--theme-text-primary)]">
@@ -184,7 +184,7 @@ export default function ContinuityCorrectionDialog({
 
       {connectedThreads.length > 0 ? (
         <section aria-labelledby="continuity-connections-heading" className="rounded-2xl border border-[var(--theme-continuity-accent)]/30 bg-[var(--theme-continuity-accent)]/15 p-3">
-          <h3 id="continuity-connections-heading" className="text-[10px] font-black uppercase tracking-[0.18em] text-[var(--theme-continuity-accent)]">
+          <h3 id="continuity-connections-heading" className="text-base font-bold text-[var(--theme-continuity-accent)]">
             Verified connections
           </h3>
           {isResolvingConnected ? (
@@ -301,7 +301,7 @@ export default function ContinuityCorrectionDialog({
             type="button"
             onClick={onClose}
             disabled={isSaving}
-            className="flex-1 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-hover)] py-3 text-xs font-black uppercase tracking-wider text-[var(--theme-text-primary)] transition hover:bg-[var(--theme-bg-hover)] focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
+            className="flex-1 min-h-11 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-hover)] py-3 text-sm font-bold text-[var(--theme-text-primary)] transition hover:bg-[var(--theme-bg-hover)] focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
           >
             Cancel
           </button>
@@ -309,7 +309,7 @@ export default function ContinuityCorrectionDialog({
             type="button"
             onClick={handleSaveMemberships}
             disabled={isSaving || !hasSomethingToAdd}
-            className="flex-1 rounded-xl border border-[var(--theme-comic-accent)]/50 bg-[var(--theme-comic-accent)]/20 py-3 text-xs font-black uppercase tracking-wider text-[var(--theme-comic-accent)] transition hover:bg-[var(--theme-comic-accent)]/30 focus:outline-none focus:ring-2 focus:ring-[var(--theme-focus-ring)] disabled:opacity-50"
+            className="flex-1 min-h-11 rounded-xl border border-[var(--theme-comic-accent)]/50 bg-[var(--theme-comic-accent)]/20 py-3 text-sm font-bold text-[var(--theme-comic-accent)] transition hover:bg-[var(--theme-comic-accent)]/30 focus:outline-none focus:ring-2 focus:ring-[var(--theme-focus-ring)] disabled:opacity-50"
           >
             {isSaving ? 'Saving…' : 'Save Changes'}
           </button>
