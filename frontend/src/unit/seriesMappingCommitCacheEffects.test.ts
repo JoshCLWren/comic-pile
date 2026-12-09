@@ -1,6 +1,6 @@
 import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
-import { invalidateAfterSeriesMappingCommit } from '../query/cacheEffects'
+import { invalidateAfterSeriesMappingCommit } from '../query/seriesMappingCacheEffects'
 import { queryKeys } from '../query/queryKeys'
 
 function createSpiedClient() {

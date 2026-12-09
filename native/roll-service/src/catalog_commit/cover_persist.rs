@@ -199,6 +199,33 @@ pub(crate) fn cover_outcome(
     }
 }
 
+/// Record the persisted cover result for one applied row.
+pub(crate) fn record_cover_outcome(
+    outcomes: &mut Vec<CoverOutcome>,
+    row: &Value,
+    previous: Option<&Value>,
+    persisted: Value,
+) {
+    outcomes.push(cover_outcome(row, previous, &persisted));
+}
+
+/// Issues whose cover was missing and for which a bounded provider attempt
+/// actually ran. A row that already had art needed no hydration.
+pub(crate) fn hydration_queued_issue_ids(rows: &[Value]) -> Vec<i32> {
+    let mut ids: Vec<i32> = rows
+        .iter()
+        .filter(|row| {
+            row.get("_cover_attempted")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+        })
+        .filter_map(|row| row_int(row, "issue_id"))
+        .collect();
+    ids.sort_unstable();
+    ids.dedup();
+    ids
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

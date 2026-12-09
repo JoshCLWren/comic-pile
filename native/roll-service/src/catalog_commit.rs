@@ -16,7 +16,9 @@ use axum::{
     extract::{Json as AxumJson, State},
     Json,
 };
-use cover_persist::{cover_outcome, hydrate_approved_covers, CoverOutcome};
+use cover_persist::{
+    hydrate_approved_covers, hydration_queued_issue_ids, record_cover_outcome, CoverOutcome,
+};
 use hmac::{digest::KeyInit, Hmac, Mac};
 use issue_label::{
     equivalent_label_counts, issue_label_unidentifiable, issue_labels_match,
@@ -1939,8 +1941,7 @@ async fn persist_commit_series_mapping_handler(
         // Derive the cover outcome from the metadata actually persisted, so a
         // provider that returned nothing is reported as unresolved rather
         // than as a successful hydration.
-        let persisted_metadata: Value = identity.get(1);
-        cover_outcomes.push(cover_outcome(row, previous, &persisted_metadata));
+        record_cover_outcome(&mut cover_outcomes, row, previous, identity.get(1));
         confirmed_issue_ids.push(issue_id);
         if let Some(tid) = row
             .get("thread_id")
@@ -2035,32 +2036,12 @@ async fn persist_commit_series_mapping_handler(
         })
         .collect();
 
-    // Only issues whose cover was actually missing and attempted are reported
-    // as queued; a row that already had art needed no hydration.
-    let hydration_queued_issue_ids: Vec<i32> = {
-        let mut ids: Vec<i32> = approved_rows
-            .iter()
-            .filter(|row| {
-                row.get("_cover_attempted")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(false)
-            })
-            .filter_map(|row| {
-                row.get("issue_id")
-                    .and_then(Value::as_i64)
-                    .and_then(|id| i32::try_from(id).ok())
-            })
-            .collect();
-        ids.sort_unstable();
-        ids.dedup();
-        ids
-    };
     let response = CommitResponse {
         idempotency_key: idempotency_key.to_string(),
         confirmed_issue_ids: confirmed_issue_ids.clone(),
         already_confirmed_issue_ids: already_confirmed,
         needs_review_issue_ids: needs_review,
-        hydration_queued_issue_ids,
+        hydration_queued_issue_ids: hydration_queued_issue_ids(approved_rows),
         series_mapping: CommitSeriesMapping {
             provider: provider.to_string(),
             external_id: series_external_id.to_string(),

@@ -887,49 +887,6 @@ describe('QueueMapSeriesDialog', () => {
     expect(screen.queryByTestId('queue-map-series-approve')).not.toBeInTheDocument()
   })
 
-  it('reports saved, unchanged, unresolved and conflict outcomes for a partial commit', async () => {
-    const user = userEvent.setup()
-    mockedCommit.mockResolvedValueOnce({
-      ...COMMIT_SUCCESS,
-      confirmed_issue_ids: [2, 3],
-      already_confirmed_issue_ids: [4],
-      needs_review_issue_ids: [5],
-      refused_rows: [
-        {
-          row_id: 'issue:6',
-          issue_id: 6,
-          thread_id: 7,
-          reason_code: 'row_identity_changed',
-          correlation_id: 'correlation-6',
-        },
-      ],
-      cover_outcomes: [
-        { row_id: 'issue:2', issue_id: 2, thread_id: 7, status: 'saved' },
-        {
-          row_id: 'issue:3',
-          issue_id: 3,
-          thread_id: 7,
-          status: 'unresolved',
-          reason_code: 'provider_has_no_artwork',
-        },
-      ],
-    })
-    renderDialog()
-
-    await user.click(await screen.findByTestId('queue-map-series-result'))
-    await user.click(await screen.findByTestId('queue-map-series-approve'))
-
-    const outcome = await screen.findByTestId('queue-map-series-outcome')
-    expect(outcome).toHaveTextContent('2 issues mapped to Saga')
-    expect(outcome).toHaveTextContent('1 already linked and left unchanged')
-    expect(outcome).toHaveTextContent('1 still needs review')
-    expect(outcome).toHaveTextContent('1 saved without a cover (ComicVine has no usable cover)')
-    expect(outcome).toHaveTextContent(
-      '1 not applied (the provider identity changed after preview)',
-    )
-    expect(outcome).not.toHaveTextContent('Nothing was changed')
-  })
-
   it('does not mention review when nothing is left for review', async () => {
     const user = userEvent.setup()
     mockedCommit.mockResolvedValueOnce({

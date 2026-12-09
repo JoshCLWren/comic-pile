@@ -4,7 +4,7 @@ import { seriesMappingApi } from '../services/api-series-mapping'
 import type { SeriesMappingCommitResponse } from '../services/api-series-mapping'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
-import { invalidateAfterSeriesMappingCommit } from '../query/cacheEffects'
+import { invalidateAfterSeriesMappingCommit } from '../query/seriesMappingCacheEffects'
 import { isIndeterminateApiOutcome } from '../utils/apiError'
 
 /**

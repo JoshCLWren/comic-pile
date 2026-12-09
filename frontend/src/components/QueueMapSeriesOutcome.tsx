@@ -1,0 +1,88 @@
+import type { SeriesMappingCommitResponse } from '../services/api-series-mapping'
+
+/**
+ * Safe, reader-facing explanations for per-row outcomes (#6346). A partial
+ * commit always names what happened to each group instead of collapsing a
+ * mixed result into a generic failure or "nothing changed".
+ */
+const COVER_REASON_LABEL: Record<string, string> = {
+  provider_not_configured: 'ComicVine is not configured here',
+  provider_has_no_artwork: 'ComicVine has no usable cover',
+  cover_hydration_limit: 'the bounded cover lookup stopped before this issue',
+}
+
+const REFUSED_REASON_LABEL: Record<string, string> = {
+  row_not_approvable: 'the row is no longer safe to approve',
+  row_identity_changed: 'the provider identity changed after preview',
+  confirmed_mapping_conflict: 'the issue already has a different confirmed mapping',
+  duplicate_identity: 'two approved rows point at the same provider issue',
+  provider_mismatch: 'the row belongs to a different provider',
+  row_not_applicable: 'the issue is no longer available',
+}
+
+function uniqueReasonLabels(
+  values: readonly (string | null | undefined)[],
+  labels: Record<string, string>,
+  fallback: string,
+): string[] {
+  const unique = new Set<string>()
+  for (const value of values) {
+    if (!value) continue
+    unique.add(labels[value] ?? fallback)
+  }
+  return [...unique]
+}
+
+interface QueueMapSeriesOutcomeProps {
+  result: SeriesMappingCommitResponse
+  seriesName: string
+  includesMetadataRefresh: boolean
+}
+
+/**
+ * Truthful summary of one committed series-mapping plan.
+ *
+ * Separates rows that were newly saved, rows already linked and left
+ * unchanged, rows still waiting for review, confirmed identities whose cover is
+ * unresolved, and rows the server refused with a reason. A partial success
+ * therefore never reads as a generic failure or as "nothing changed".
+ */
+export default function QueueMapSeriesOutcome({
+  result,
+  seriesName,
+  includesMetadataRefresh,
+}: QueueMapSeriesOutcomeProps) {
+  const saved = result.confirmed_issue_ids.length
+  const unchanged = result.already_confirmed_issue_ids.length
+  const review = result.needs_review_issue_ids.length
+  const refused = result.refused_rows ?? []
+  const withoutCover = (result.cover_outcomes ?? []).filter(
+    (outcome) => outcome.status === 'unresolved',
+  )
+  const coverReasons = uniqueReasonLabels(
+    withoutCover.map((outcome) => outcome.reason_code),
+    COVER_REASON_LABEL,
+    'the provider returned no usable cover',
+  )
+  const refusedReasons = uniqueReasonLabels(
+    refused.map((row) => row.reason_code),
+    REFUSED_REASON_LABEL,
+    'the row could not be applied',
+  )
+  return (
+    <p
+      role="status"
+      data-testid="queue-map-series-outcome"
+      className="rounded-lg border border-[var(--theme-primary-action)]/40 bg-[var(--theme-bg-panel)]/40 p-3 text-sm text-[var(--theme-text-primary)]"
+    >
+      {saved} {saved === 1 ? 'issue' : 'issues'}{' '}
+      {includesMetadataRefresh ? 'updated from' : 'mapped to'} {seriesName}.
+      {review > 0 && ` ${review} still need${review === 1 ? 's' : ''} review.`}
+      {unchanged > 0 && ` ${unchanged} already linked and left unchanged.`}
+      {withoutCover.length > 0 &&
+        ` ${withoutCover.length} saved without a cover (${coverReasons.join('; ')}).`}
+      {refused.length > 0 &&
+        ` ${refused.length} not applied (${refusedReasons.join('; ')}).`}
+    </p>
+  )
+}
