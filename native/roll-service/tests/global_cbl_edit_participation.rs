@@ -20,6 +20,7 @@ static NEXT_IP: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new
 
 pub const PASSWORD: &str = "correct-horse-battery";
 
+#[derive(Clone)]
 struct Reader {
     id: i32,
     token: String,
