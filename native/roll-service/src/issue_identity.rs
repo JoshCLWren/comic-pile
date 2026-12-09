@@ -4999,9 +4999,6 @@ async fn insert_issue_with_integrity_fallback_tx(
         .map_err(|e| tx_to_commit_err(e, "create issue insert savepoint"))?;
     match insert_issue_natural_order_tx(&insert_sp, thread_id, issue_number).await {
         Ok(issue_id) => {
-            // The reuse-by-number path confirms the comicvine mapping below;
-            // the freshly inserted issue must carry the same confirmation or
-            // a later revised commit would not resolve this position to it.
             if let Some(cvid) = comicvine_id {
                 confirm_comicvine_issue_mapping_tx(&insert_sp, issue_id, cvid).await?;
             }
