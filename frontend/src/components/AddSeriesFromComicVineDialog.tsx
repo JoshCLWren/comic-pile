@@ -604,7 +604,7 @@ export default function AddSeriesFromComicVineDialog({
               ← Back to search
             </button>
             <div className="p-4 rounded-xl bg-[var(--theme-bg-panel)]/50 border border-[var(--theme-border)]/50 space-y-3" data-testid="add-series-confirm-card">
-              <p className="text-xs font-black uppercase tracking-wider text-[var(--theme-text-muted)]">Selected series</p>
+              <h4 className="text-sm font-bold text-[var(--theme-text-primary)]">Selected series</h4>
               <div className="flex items-start gap-3">
                 {selectedSeries.image_url && (
                   <ImageWithLoading

@@ -580,7 +580,7 @@ export default function QueueMapSeriesDialog({
               type="button"
               onClick={handleBackToSearch}
               data-testid="queue-map-series-back"
-              className="text-xs font-bold uppercase tracking-wider text-[var(--theme-text-muted)] underline underline-offset-2 hover:text-[var(--theme-text-primary)] transition-colors"
+              className="text-sm font-bold text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] transition-colors"
             >
               Choose a different volume
             </button>
