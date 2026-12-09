@@ -226,13 +226,15 @@ async fn seed_overlap_scenario(state: &Arc<AppState>, user_id: i32) {
           (40, 'comicvine', 'issue', '4000-beta1', '{{}}'::json, NOW(), NOW()),
           (41, 'comicvine', 'issue', '4000-alpha1', '{{}}'::json, NOW(), NOW()),
           (42, 'comicvine', 'series', '4050-1000', '{{"start_year": 1999}}'::json, NOW(), NOW()),
-          (43, 'comicvine', 'series', '4050-2000', '{{}}'::json, NOW(), NOW());
+          (43, 'comicvine', 'series', '4050-2000', '{{}}'::json, NOW(), NOW()),
+          (44, 'comicvine', 'issue', '4000-ghost', '{{}}'::json, NOW(), NOW());
         INSERT INTO cbl_source_entries
           (id, list_id, "position", series_name, issue_number, volume_year,
            publication_year, external_issue_identity_id, external_series_identity_id, created_at)
         VALUES
           (40, 40, 1, 'Beta', '1', 2001, 2001, 40, 43, NOW()),
-          (41, 40, 2, 'Alpha', '1', NULL, 1999, 41, 42, NOW());
+          (41, 40, 2, 'Alpha', '1', NULL, 1999, 41, 42, NOW()),
+          (42, 40, 3, 'Ghost', '1', 2010, 2010, 44, NULL, NOW());
         INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, total_issues, reading_progress, created_at)
         VALUES
           (940, {user_id}, 'Alpha', 1, 90, 'active', 1, 'in_progress', NOW()),
