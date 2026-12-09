@@ -707,20 +707,44 @@ export default function QueueMapSeriesDialog({
 
             {preview.data && preview.data.scope.status !== 'unavailable' && (
               <div className="space-y-3">
-                {commit.isSuccess && (
-                  <p
-                    role="status"
-                    className="rounded-lg border border-[var(--theme-primary-action)]/40 bg-[var(--theme-bg-panel)]/40 p-3 text-sm text-[var(--theme-text-primary)]"
-                  >
-                    {commit.data.confirmed_issue_ids.length}{' '}
-                    {commit.data.confirmed_issue_ids.length === 1 ? 'issue' : 'issues'} {includesMetadataRefresh ? 'updated from' : 'mapped to'}{' '}
-                    {selectedSeries.name}.
-                    {commit.data.needs_review_issue_ids.length > 0 &&
-                      ` ${commit.data.needs_review_issue_ids.length} still need${
-                        commit.data.needs_review_issue_ids.length === 1 ? 's' : ''
-                      } review.`}
-                  </p>
-                )}
+                {commit.isSuccess && (() => {
+                  const saved = commit.data.confirmed_issue_ids.length
+                  const unchanged = commit.data.already_confirmed_issue_ids.length
+                  const review = commit.data.needs_review_issue_ids.length
+                  const refused = commit.data.refused_rows ?? []
+                  const withoutCover = (commit.data.cover_outcomes ?? []).filter(
+                    (outcome) => outcome.status === 'unresolved',
+                  )
+                  const coverReasons = uniqueReasonLabels(
+                    withoutCover.map((outcome) => outcome.reason_code),
+                    COVER_REASON_LABEL,
+                    'the provider returned no usable cover',
+                  )
+                  const refusedReasons = uniqueReasonLabels(
+                    refused.map((row) => row.reason_code),
+                    REFUSED_REASON_LABEL,
+                    'the row could not be applied',
+                  )
+                  return (
+                    <p
+                      role="status"
+                      data-testid="queue-map-series-outcome"
+                      className="rounded-lg border border-[var(--theme-primary-action)]/40 bg-[var(--theme-bg-panel)]/40 p-3 text-sm text-[var(--theme-text-primary)]"
+                    >
+                      {saved} {saved === 1 ? 'issue' : 'issues'}{' '}
+                      {includesMetadataRefresh ? 'updated from' : 'mapped to'}{' '}
+                      {selectedSeries.name}.
+                      {review > 0 &&
+                        ` ${review} still need${review === 1 ? 's' : ''} review.`}
+                      {unchanged > 0 &&
+                        ` ${unchanged} already linked and left unchanged.`}
+                      {withoutCover.length > 0 &&
+                        ` ${withoutCover.length} saved without a cover (${coverReasons.join('; ')}).`}
+                      {refused.length > 0 &&
+                        ` ${refused.length} not applied (${refusedReasons.join('; ')}).`}
+                    </p>
+                  )
+                })()}
 
                 {commitMessage && (
                   <p
