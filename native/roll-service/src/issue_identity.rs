@@ -3470,7 +3470,8 @@ pub struct AdoptionIdentityIndex {
     /// Issue id -> confirmed ComicVine external ids (title/number guard).
     pub confirmed_cvids_by_issue: std::collections::HashMap<i32, std::collections::HashSet<String>>,
     /// Thread id -> confirmed ComicVine series external ids (series guard).
-    pub confirmed_series_by_thread: std::collections::HashMap<i32, std::collections::HashSet<String>>,
+    pub confirmed_series_by_thread:
+        std::collections::HashMap<i32, std::collections::HashSet<String>>,
 }
 
 async fn load_adoption_identity_index<E: DbExec>(
