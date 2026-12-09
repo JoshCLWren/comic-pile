@@ -6,6 +6,7 @@ import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
 import type { IssueCard } from '../services/issueCardsApi'
 import type { RateResponsePayload } from '../types'
+import { writeRollPendingSelection } from '../state/rollPendingSelection'
 
 const undoSpies = vi.hoisted(() => ({
   undo: vi.fn(),
@@ -202,6 +203,22 @@ vi.mock('../components/GlossaryLink', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
+  localStorage.clear()
+  // The pending rating view now restores from the browser-owned selection
+  // (#6493), seeded to match the Bootstrap fixture's active thread below.
+  writeRollPendingSelection(1, {
+    threadId: 1,
+    issueId: 10,
+    title: 'Saga',
+    result: 4,
+    issuesRemaining: 2,
+    queuePosition: 1,
+    totalIssues: 10,
+    readingProgress: '25.0%',
+    issueNumber: '4',
+    nextIssueId: 11,
+    nextIssueNumber: '5',
+  })
   bootstrapHook.value = null
   cardHook.items = []
   undoSpies.undo.mockResolvedValue(undefined)

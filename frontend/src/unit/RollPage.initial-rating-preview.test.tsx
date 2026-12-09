@@ -5,6 +5,7 @@ import { useRollBootstrap } from '../hooks/useRollBootstrap'
 import { useRollDieState } from '../hooks/useRollResources'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { cast } from '../utils/cast'
+import { writeRollPendingSelection } from '../state/rollPendingSelection'
 
 const spies = vi.hoisted(() => ({
   refetch: vi.fn(), navigate: vi.fn(), list: vi.fn(),
@@ -64,9 +65,10 @@ vi.mock('../components/MigrationDialog', () => ({ default: () => null }))
 vi.mock('../components/SimpleMigrationDialog', () => ({ default: () => null }))
 vi.mock('../pages/RollPage/components/ThreadPool', () => ({ ThreadPool: () => <div>pool</div> }))
 
-// Emulates a pending roll for a d8 current die: useRollPendingSession hydrates
-// the rating view with the default 3.0 rating on first paint, before the slider
-// is touched (issue #2533 repro).
+// Emulates a pending roll for a d8 current die: the browser-owned pending
+// selection (seeded in beforeEach, #6493) hydrates the rating view with the
+// default 3.0 rating on first paint, before the slider is touched
+// (issue #2533 repro).
 const pendingBootstrap = {
   session_id: 1,
   user_id: 1,
@@ -109,6 +111,18 @@ function renderRollPage() {
 describe('RollPage initial rating preview (issue #2533 regression)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    localStorage.clear()
+    writeRollPendingSelection(1, {
+      threadId: 1,
+      issueId: null,
+      title: 'Annihilation: Super-Skrull',
+      issuesRemaining: 6,
+      queuePosition: 2,
+      totalIssues: 12,
+      readingProgress: 'in_progress',
+      issueNumber: '1',
+      nextIssueNumber: '2',
+    })
     spies.list.mockResolvedValue({ threads: [], next_page_token: null })
     spies.refetch.mockResolvedValue({})
     mockedUseRollBootstrap.mockReturnValue({
