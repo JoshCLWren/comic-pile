@@ -254,6 +254,7 @@ test('real custom CBL source retains native reading-list route ownership', () =>
     ['PUT', '/api/v2/reading-lists/{list_id}', 4684],
     ['DELETE', '/api/v2/reading-lists/{list_id}', 4684],
     ['GET', '/api/v2/reading-lists/{list_id}/reader', 4684],
+    ['GET', '/api/v2/reading-lists/{list_id}/cblCandidates', 6500],
     ['GET', '/api/v2/reading-lists/issue-candidates', 4844],
     ['GET', '/api/v2/reading-lists/{list_id}/export', 4844],
     ['POST', '/api/v2/reading-lists/{list_id}/reading-plans/{plan_id}/applications', 4844],
