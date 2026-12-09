@@ -255,6 +255,41 @@ pub async fn import_issue(
         settle_thread_after_issue_insert(&tx, user.id(), thread_id).await?;
         (thread_id, issue_id, external_identity_id, expected)
     } else {
+        // No unique series mapping to join. Refuse to create a duplicate
+        // thread when this user already owns the same issue in a same-titled
+        // thread (CBL Add silently duplicated existing series; #6491).
+        if let Some((existing_thread_id, existing_thread_title, existing_issue_id)) = tx
+            .query_opt(
+                "SELECT t.id, t.title, i.id FROM threads t \
+                 JOIN issues i ON i.thread_id = t.id \
+                 WHERE t.user_id = $1 AND lower(t.title) = lower($2) AND i.issue_number = $3 \
+                 ORDER BY t.id LIMIT 1",
+                &[&user.id(), &title, &issue_number],
+            )
+            .await
+            .map_err(db::query_error)?
+            .map(|row| {
+                (
+                    row.get::<_, i32>(0),
+                    row.get::<_, String>(1),
+                    row.get::<_, i32>(2),
+                )
+            })
+        {
+            let message =
+                format!("Issue number {issue_number} already exists in thread {existing_thread_id}");
+            return Err(ApiError::structured(
+                StatusCode::CONFLICT,
+                serde_json::json!({
+                    "code": "issue_number_conflict",
+                    "thread_id": existing_thread_id,
+                    "thread_title": existing_thread_title,
+                    "issue_number": issue_number,
+                    "existing_issue_id": existing_issue_id,
+                    "message": message,
+                }),
+            ));
+        }
         let next_position: i32 = tx
             .query_one(
                 "SELECT COALESCE(MAX(queue_position), 0) + 1 FROM threads WHERE user_id = $1",
