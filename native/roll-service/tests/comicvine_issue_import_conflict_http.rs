@@ -82,7 +82,10 @@ async fn import_issue_occupied_number_in_joined_thread_conflicts_without_writing
             .unwrap();
         (row.get(0), row.get(1), row.get(2), row.get(3))
     };
-    assert_eq!(before, after, "Thread state should be unchanged after conflict");
+    assert_eq!(
+        before, after,
+        "Thread state should be unchanged after conflict"
+    );
 }
 
 /// The unmapped Astonishing X-Men case: no confirmed volume, but an equivalent
