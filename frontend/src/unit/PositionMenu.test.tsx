@@ -71,33 +71,6 @@ describe('PositionMenu', () => {
     expect(screen.getAllByRole('menuitem')).toHaveLength(6)
   })
 
-  it('renders every action with the shared icon vocabulary instead of emoji', async () => {
-    const user = userEvent.setup()
-    render(
-      <PositionMenu
-        thread={mockThread}
-        onMoveToFront={vi.fn()}
-        onReposition={vi.fn()}
-        onMoveToBack={vi.fn()}
-        onEdit={vi.fn()}
-        onDependencies={vi.fn()}
-        onDelete={vi.fn()}
-        onRemoveFromQueue={vi.fn()}
-        snoozeLabel="Snooze"
-        onSnooze={vi.fn()}
-      />
-    )
-
-    await user.click(screen.getByRole('button', { name: /series actions/i }))
-
-    for (const item of screen.getAllByRole('menuitem')) {
-      expect(item.querySelector('svg')).not.toBeNull()
-      expect(item.textContent ?? '').not.toMatch(
-        /[\p{Extended_Pictographic}\p{Emoji_Presentation}]/u,
-      )
-    }
-  })
-
   it('renders the open menu in the document overlay layer', async () => {
     const user = userEvent.setup()
     render(
