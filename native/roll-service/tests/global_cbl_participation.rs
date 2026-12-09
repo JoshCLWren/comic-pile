@@ -369,41 +369,6 @@ async fn adopting_a_missing_definition_is_not_found_and_adoption_requires_auth()
     .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
-    let source_path = format!("custom-cbl:{b_list_id}");
-    // Create a plan that already has issue 7201 in another lane
-    let conn = state.pool.get().await.unwrap();
-    conn.execute(
-        r#"
-        INSERT INTO continuity_plans
-           (id, user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at)
-        VALUES (920002, $1, 'Cross-lane target', 'strict_sequential',
-                '[{"id":"occ-7201","node_type":"issue","ref_id":7201,"lane_id":"other","position":0,"label":"Saga #1","is_checkpoint":false,"checkpoint_target_ref_id":null,"checkpoint_target_ref_ids":[],"convergence_gate":[],"source_paths":["custom-cbl:999999","reading-list:55"],"source_cbl_placements":[{"source_path":"custom-cbl:999999","position":0}],"source_explanation":"Added from custom CBL"}]}'::json,
-                '[{"id":"custom-cbl","name":"Custom CBL","order":0},{"id":"other","name":"Other","order":1}]'::json,
-                NOW(), NOW());
-        INSERT INTO reading_plan_issues
-           (plan_id, occurrence_id, issue_id, lane_id, display_position, label, is_checkpoint)
-        VALUES (920002, 'occ-7201', 7201, 'other', 0, 'Saga #1', false);
-        "#,
-        &[&reader_b.id],
-    )
-    .await
-    .unwrap();
-    drop(conn);
-    // Apply B's participation to the plan targeting the custom-cbl lane
-    let lane_choice = serde_json::to_value(
-        serde_json::Map::from_iter([("lane_id".to_string(), json!("custom-cbl"))]),
-    )
-    .unwrap();
-    let (status, body) = authed(
-        &state,
-        "POST",
-        &format!(
-            "/api/v2/globalCblDefinitions/{SOURCE_DEF}/adoptions/{b_adoption_id}/reading-plans/920002/applications"
-        ),
-        &reader_b,
-        Some(lane_choice),
-    )
-    .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["added_issue_ids"], serde_json::json!([7202, 7203]));
     assert_eq!(body["skipped_existing_issue_ids"], serde_json::json!([7201]));
