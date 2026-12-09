@@ -6,6 +6,7 @@
 pub(crate) mod approval_validation;
 mod approved_row_guard;
 mod issue_label;
+mod mismatch_evidence;
 mod volume_identity;
 
 use crate::comicvine_matching::NormalizedIssueLabel;
@@ -28,6 +29,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
+use mismatch_evidence::{bootstrap_basis, with_explicit_selection};
 use volume_identity::volume_identity_matches;
 
 type HmacSha256 = Hmac<Sha256>;
@@ -1422,13 +1424,10 @@ async fn build_queue_bootstrap_plan_db(
         .get("name")
         .and_then(Value::as_str)
         .unwrap_or("");
-    if !volume_identity_matches(&thread_title, volume_title) {
-        return Ok(unavailable_plan(
-            origin_issue_id,
-            "queue_thread_bootstrap_volume_identity_mismatch",
-            "queue_thread_bootstrap",
-        ));
-    }
+    // A mismatched title is evidence to explain, not an authorization failure:
+    // the reader explicitly selected this volume, so the plan stays reviewable
+    // but never pre-selects rows (see `mismatch_evidence`).
+    let titles_match = volume_identity_matches(&thread_title, volume_title);
     let db_rows = conn
         .query(
             "SELECT i.id, i.issue_number, i.thread_id, t.title, m.status,
@@ -1481,11 +1480,7 @@ async fn build_queue_bootstrap_plan_db(
     );
     attach_verified_roster_metadata(&mut classified, &roster);
     let scope_key = derive_scope_key(&classified, origin_issue_id);
-    let basis = if scope_key.is_some() {
-        "queue_thread_bootstrap_exact_match"
-    } else {
-        "queue_thread_bootstrap_no_exact_match"
-    };
+    let basis = bootstrap_basis(titles_match, scope_key.is_some());
     let status = if scope_key.is_some() {
         "available"
     } else {
@@ -1495,6 +1490,9 @@ async fn build_queue_bootstrap_plan_db(
         counts = empty_counts();
         classified.clear();
     }
+    // No silent confirmation: on a title disagreement every verified row needs
+    // explicit reader approval before the commit may apply it.
+    with_explicit_selection(&mut classified, titles_match);
     let issue_numbers: Vec<String> = classified
         .iter()
         .filter_map(|r| {

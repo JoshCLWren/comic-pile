@@ -1119,10 +1119,12 @@ mod tests {
         crate::test_support::clear_test_volume_roster(volume);
     }
 
-    /// A provider volume whose identity disagrees with the owned thread is an
-    /// unavailable preview: no token, no rows, no writes.
+    /// A provider volume whose identity disagrees with the owned thread loads a
+    /// reviewable preview instead of a hard refusal: the verified rows are
+    /// present but none is pre-selected, so an explicit reader selection can
+    /// still commit them without renaming the thread (#6344).
     #[tokio::test]
-    async fn v2_preview_volume_identity_mismatch_is_unavailable() {
+    async fn v2_preview_volume_identity_mismatch_loads_reviewable_rows() {
         let state = crate::test_support::test_state(2)
             .await
             .expect("disposable PostgreSQL required");
@@ -1140,15 +1142,28 @@ mod tests {
 
         let Json(preview) = load_v2_preview(state.clone(), 9102, 5711200, volume)
             .await
-            .expect("v2 preview must return an unavailable scope");
-        assert_eq!(preview.scope.status, "unavailable");
+            .expect("v2 preview must load a reviewable scope on a title mismatch");
+        assert_eq!(preview.scope.status, "available");
         assert_eq!(
             preview.scope.basis.as_deref(),
             Some("queue_thread_bootstrap_volume_identity_mismatch")
         );
-        assert!(preview.preview_token.is_none());
-        assert!(preview.rows.is_empty());
-        assert_eq!(preview.counts.safe_exact_match, 0);
+        assert!(
+            preview.preview_token.is_some(),
+            "an explicitly selected volume must issue a token"
+        );
+        assert_eq!(
+            preview.rows.len(),
+            3,
+            "verified rows stay visible: {:?}",
+            preview.rows
+        );
+        assert_eq!(preview.counts.safe_exact_match, 3);
+        assert!(
+            preview.rows.iter().all(|row| !row.default_selected),
+            "no row is pre-selected on a mismatched title: {:?}",
+            preview.rows
+        );
         assert_no_preview_writes(&state).await;
         crate::test_support::clear_test_volume_roster(volume);
     }
