@@ -24,8 +24,6 @@ vi.mock('../hooks/useRollBootstrap', () => ({
       pending_thread_id: null,
       active_thread: null,
       roll_pool: [{ id: 1, title: 'Saga' }],
-      snoozed_threads: [{ id: 2, title: 'Watchmen' }],
-      snoozed_count: 1,
     },
     refetch: spies.refetch,
     isPending: false,
