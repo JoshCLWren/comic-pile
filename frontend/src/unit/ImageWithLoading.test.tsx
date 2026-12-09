@@ -26,6 +26,7 @@ describe('ImageWithLoading', () => {
     // Should not show the actual image yet (should be transparent)
     const img = document.querySelector('img')
     expect(img).toHaveClass('opacity-0')
+    expect(img).toHaveClass('motion-reduce:transition-none')
   })
 
   it('overlays the spinner on reserved space without adding layout footprint', () => {

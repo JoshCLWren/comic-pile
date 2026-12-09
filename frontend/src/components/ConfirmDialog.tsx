@@ -79,7 +79,7 @@ export default function ConfirmDialog({
             onClick={onConfirm}
             disabled={isPending}
             data-testid={testId ? `confirm-${testId}` : undefined}
-            className="min-h-11 sm:min-h-9 rounded-lg bg-[var(--theme-danger)] px-4 py-2 text-sm font-black text-[var(--theme-primary-action-text)] hover:bg-[var(--theme-danger-hover)] transition-colors disabled:opacity-50"
+            className="min-h-11 sm:min-h-9 rounded-lg bg-[var(--theme-danger)] px-4 py-2 text-sm font-black text-[var(--theme-primary-action-text)] hover:bg-[var(--theme-danger-hover)] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] disabled:opacity-50"
           >
             {isPending && pendingLabel ? pendingLabel : confirmLabel}
           </button>

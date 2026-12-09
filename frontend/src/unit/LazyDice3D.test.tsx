@@ -32,4 +32,6 @@ it('keeps the suspense fallback transparent outside the die silhouette', async (
   expect(fallback.className).not.toMatch(/(^|\s)bg-/)
   expect(ring.className).toContain('border-dashed')
   expect(ring.className).not.toMatch(/(^|\s)bg-/)
+  // The placeholder only pulses for real loading and stops under reduced motion.
+  expect(ring.className).toContain('motion-reduce:animate-none')
 })

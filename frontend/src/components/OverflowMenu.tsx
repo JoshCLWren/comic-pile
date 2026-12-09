@@ -252,7 +252,7 @@ export default function OverflowMenu({
             role="menu"
             aria-label={label}
             onKeyDown={handleMenuKeyDown}
-            className="surface-glass fixed min-w-[13rem] max-w-[min(20rem,calc(100vw-1rem))] p-1 shadow-xl"
+            className="surface-panel fixed min-w-[13rem] max-w-[min(20rem,calc(100vw-1rem))] p-1 shadow-xl"
             style={position ?? { top: 0, left: 0, visibility: 'hidden' }}
           >
             {items.map((item, index) => (
@@ -276,7 +276,7 @@ export default function OverflowMenu({
                   {item.label}
                 </span>
                 {item.description ? (
-                  <span className="text-[11px] font-normal leading-snug text-[var(--theme-text-muted)]">
+                  <span className="text-xs font-normal leading-snug text-[var(--theme-text-muted)]">
                     {item.description}
                   </span>
                 ) : null}
