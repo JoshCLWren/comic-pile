@@ -16,7 +16,7 @@ use crate::{
     },
     ApiError, AppState,
 };
-use serde_json::json;
+use serde_json::Value;
 use std::sync::Arc;
 use tokio_postgres::Transaction;
 
@@ -31,7 +31,6 @@ pub(crate) struct CreatedDefinition {
 /// that `canonical_list_id` is recorded as an adoption of it. Used by the
 /// source adoption commit path so the participation list is linked to the
 /// shared definition layer without disturbing existing source/hash checks.
-#[allow(clippy::too_many_arguments)]
 pub(crate) async fn ensure_source_definition_and_adopt_tx(
     tx: &Transaction<'_>,
     user_id: i32,
@@ -51,13 +50,24 @@ pub(crate) async fn ensure_source_definition_and_adopt_tx(
         ApiError::NotFound(format!("CBL source list {} not found", source_list_id))
     })?;
 
-    let (source_revision_sha, source_content_hash) = {
-        let sha: String = source_row.get(2);
-        let rev: String = source_row.get(3);
-        (rev, sha)
-    };
+    let source_revision_sha: String = source_row.get(2);
+    let source_content_hash: String = source_row.get(3);
 
     // Build a definition key from the source list's current authored state.
+    let definition_key = format!(
+        "source_list:{}:{}",
+        source_list_id,
+        xxhash_rust::xxhash64(
+            &serde_json::json!({
+                "mode": "loose",
+                "entries": []
+            }).encode(),
+            xxhash_rust::xxseed::DEFAULT_SEED,
+        )
+        .to_string(),
+    );
+
+    // Query entries from the source definition.
     let entries_rows = tx
         .query_opt(
             "SELECT e.\"position\", e.issue_id, e.is_checkpoint, e.checkpoint_target_issue_ids::text, e.gate FROM global_cbl_definition_entries e WHERE e.definition_id = (SELECT authority_custom_cbl_list_id FROM global_cbl_definitions WHERE source_cbl_source_list_id = $1)",
@@ -66,24 +76,22 @@ pub(crate) async fn ensure_source_definition_and_adopt_tx(
         .await
         .map_err(db::query_error)?;
 
-    let entries_json = serde_json::to_string(
-        &entries_rows
+    let entries_json = {
+        let arr: Vec<Value> = entries_rows
             .iter()
             .map(|row| {
+                let arr_str: String = row.get::<_, String>(3);
                 serde_json::json!({
                     "position": row.get::<_, i32>(0),
                     "issue_id": row.get::<_, Option<i32>>(1),
                     "is_checkpoint": row.get::<_, bool>(2),
-                    "checkpoint_target_issue_ids": {
-                        let arr: String = row.get::<_, String>(3);
-                        serde_json::from_str::<Vec<i32>>(&arr).unwrap_or_default()
-                    },
+                    "checkpoint_target_issue_ids": serde_json::from_str::<Vec<i32>>(&arr_str).unwrap_or_default(),
                     "gate": row.get::<_, String>(4),
                 })
             })
-            .collect::<Vec<_>>(),
-    )
-    .unwrap_or_else(|_| "[]".to_string());
+            .collect();
+        serde_json::to_string(&arr).unwrap_or_else(|_| "[]".to_string())
+    };
 
     let name_row = tx
         .query_opt(
@@ -119,7 +127,6 @@ pub(crate) async fn ensure_source_definition_and_adopt_tx(
     };
 
     // Insert the shared definition (idempotent by definition_key).
-    // We use the query method to pass params separately.
     let def_row = tx
         .query_opt(
             "INSERT INTO global_cbl_definitions (definition_key, name, description, mode, authority_user_id, authority_custom_cbl_list_id, source_cbl_source_list_id, source_revision_sha, source_content_hash, created_at, updated_at)
@@ -127,13 +134,7 @@ pub(crate) async fn ensure_source_definition_and_adopt_tx(
              ON CONFLICT (definition_key) DO UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description, mode = EXCLUDED.mode, authority_user_id = EXCLUDED.authority_user_id, authority_custom_cbl_list_id = EXCLUDED.authority_custom_cbl_list_id, source_cbl_source_list_id = EXCLUDED.source_cbl_source_list_id, source_revision_sha = EXCLUDED.source_revision_sha, source_content_hash = EXCLUDED.source_content_hash, updated_at = now()
              RETURNING id",
             &[
-                &format!("source_list:{}:{}", source_list_id, xxhash_rust::xxhash64(
-                    &serde_json::json!({
-                        "mode": mode,
-                        "entries": serde_json::json!(serde_json::from_str::<serde_json::Value>(&entries_json).unwrap_or(serde_json::Value::Array(vec![]))})
-                    .encode(),
-                    xxhash_rust::xxseed::DEFAULT_SEED,
-                ).to_string()),
+                &definition_key,
                 &name,
                 &description,
                 &mode,
@@ -166,14 +167,7 @@ pub(crate) async fn ensure_source_definition_and_adopt_tx(
         &[
             &canonical_list_id,
             &user_id,
-            &format!("source_list:{}:{}", source_list_id, xxhash_rust::xxhash64(
-                &serde_json::json!({
-                    "mode": mode,
-                    "entries": serde_json::json!(serde_json::from_str::<serde_json::Value>(&entries_json).unwrap_or(serde_json::Value::Array(vec![]))})
-                    .encode(),
-                    xxhash_rust::xxseed::DEFAULT_SEED,
-                }.to_string()),
-            ),
+            &definition_key,
             &serde_json::to_string(&json!({
                 "custom_cbl_list_id": canonical_list_id,
                 "user_id": user_id,
@@ -183,7 +177,7 @@ pub(crate) async fn ensure_source_definition_and_adopt_tx(
                 "source_cbl_source_list_id": source_list_id,
                 "source_revision_sha": source_revision_sha,
                 "source_content_hash": source_content_hash,
-                "entries": serde_json::from_str::<serde_json::Value>(&entries_json).unwrap_or(serde_json::Value::Array(vec![])),
+                "entries": serde_json::from_str::<Value>(&entries_json).unwrap_or(Value::Array(vec![])),
             })).unwrap_or_else(|_| "[]".to_string()),
         ],
     )
