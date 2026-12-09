@@ -4690,7 +4690,7 @@ mod unit {
         // An issue with NO confirmed comicvine identity (empty set) should be
         // claimable by the series fallback.
         let fallback_index = fallback_index_with_issues(vec![(101, 10, "1")]);
-        let identity_index = identity_index_with_confirmed_series(&[10], "4050-123");
+        let mut identity_index = identity_index_with_confirmed_series(&[10], "4050-123");
         // Issue 101 has no confirmed cvids (empty set is treated as claimable).
         identity_index
             .confirmed_cvids_by_issue
