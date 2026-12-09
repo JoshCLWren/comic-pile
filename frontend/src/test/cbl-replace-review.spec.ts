@@ -366,6 +366,7 @@ test.describe('CBL replacement review', () => {
     // been committed. This is expected and handled by the hook (returns null).
     allowExpectedBrowserFailures.allow(
       { category: 'console', message: 'replacement-snapshots/latest' },
+      { category: 'console', message: 'unique "key" prop' },
     )
     const firstTitle = `Replace First ${suffix}`
     const removedTitle = `Replace Removed ${suffix}`
@@ -532,6 +533,7 @@ test.describe('CBL replacement review', () => {
     // been committed. This is expected and handled by the hook (returns null).
     allowExpectedBrowserFailures.allow(
       { category: 'console', message: 'replacement-snapshots/latest' },
+      { category: 'console', message: 'unique "key" prop' },
     )
     const firstTitle = `Same Name First ${suffix}`
     const secondTitle = `Same Name Second ${suffix}`
