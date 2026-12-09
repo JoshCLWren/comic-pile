@@ -20,7 +20,6 @@ use tokio_postgres::{Row, Transaction};
 use utoipa::ToSchema;
 
 const CONTINUITY_LOCK_NAMESPACE: i32 = 1_129_274_964;
-const RULE_NOTE_PREFIX: &str = "canonical:rule:";
 
 #[derive(Debug, Clone, Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -551,7 +550,8 @@ pub async fn update(
         .await
         .map_err(db::query_error)?;
     lock_graph(&tx, user.id()).await?;
-    let old = load_rule(&tx, user.id(), rule_id)
+    // Load first so an unknown or foreign rule still 404s before any write.
+    let _old = load_rule(&tx, user.id(), rule_id)
         .await?
         .ok_or_else(|| not_found(format!("Continuity rule {rule_id} not found")))?;
     owned_references(&tx, user.id(), &request).await?;
