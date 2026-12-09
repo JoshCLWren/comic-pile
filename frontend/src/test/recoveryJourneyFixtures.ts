@@ -326,3 +326,11 @@ export async function activateRecoveryLinkByKeyboard(page: Page, testId: string,
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(expectedUrl)
 }
+
+/** Build roll faces from synthetic boundary state: only available threads are eligible. */
+export function rollFacesFromBoundaries(
+  state: { boundaries: Record<number, RecoveryBoundary> },
+  candidates: readonly RollFace[],
+): RollFace[] {
+  return candidates.filter((face) => state.boundaries[face.threadId]?.state === 'available')
+}
