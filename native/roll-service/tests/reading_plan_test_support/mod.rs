@@ -187,6 +187,25 @@ pub async fn seed_plan(state: &Arc<AppState>, owner: i32, name: &str, source_lis
     plan_id
 }
 
+/// Every canonical `dependencies` row as `(id, source_issue_id, target_issue_id, note)`.
+///
+/// Ordered by id so a caller can compare whole snapshots: an insert, an upsert
+/// that only rewrites `note`, or a retire cannot hide behind a `COUNT(*)` that
+/// happens to stay equal.
+pub async fn dependency_rows(state: &Arc<AppState>) -> Vec<(i32, i32, i32, Option<String>)> {
+    let conn = state.pool.get().await.unwrap();
+    conn.query(
+        "SELECT id, source_issue_id, target_issue_id, note
+         FROM dependencies ORDER BY id",
+        &[],
+    )
+    .await
+    .unwrap()
+    .iter()
+    .map(|row| (row.get(0), row.get(1), row.get(2), row.get(3)))
+    .collect()
+}
+
 pub async fn mark_read_and_rate(
     state: &Arc<AppState>,
     owner: i32,
