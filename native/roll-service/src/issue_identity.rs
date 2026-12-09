@@ -685,11 +685,11 @@ struct CandidatesPageCursor {
 
 fn encode_candidates_cursor(offset: i64, page_size: i32) -> String {
     let payload = serde_json::to_string(&CandidatesPageCursor { offset, page_size }).unwrap();
-    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(payload)
+    URL_SAFE_NO_PAD.encode(payload)
 }
 
 fn decode_candidates_cursor(token: &str) -> Result<CandidatesPageCursor, ApiError> {
-    let bytes = match base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(token) {
+    let bytes = match URL_SAFE_NO_PAD.decode(token) {
         Ok(bytes) => bytes,
         Err(_) => return Err(ApiError::BadRequest("Invalid CBL candidates page token".to_string())),
     };
@@ -849,6 +849,8 @@ pub async fn find_cbl_candidates_for_reading_list(
         input_conflict_count: conflict_count,
         input_ids,
         entries,
+        page_size: limit as i32,
+        next_page_token: None,
         candidates_total: comparison.candidates_total,
         candidates: comparison.candidates,
     }))
