@@ -20,8 +20,7 @@ use tracing::instrument;
 
 use crate::cbl_sources_v2::loaders::{load_cbl_comicvine_occurrences, load_cbl_source_detail};
 use crate::{
-    auth::AuthenticatedUser, db::checkout, reading_plan_sync, thread_issues::natural_issue_order,
-    ApiError, AppState,
+    auth::AuthenticatedUser, db::checkout, thread_issues::natural_issue_order, ApiError, AppState,
 };
 
 // Public projection constants mirror `app.services.cbl_source_public` and the
@@ -3143,7 +3142,7 @@ async fn do_cbl_adoption_commit(
     // The response keeps its wire shape, but the echoed document is the
     // canonical Reading List identity: no legacy Plan participates in
     // adoption anymore (#3677), and the reader-facing identity is the list.
-    let status = if requested_target_plan_id.is_some() {
+    let status = if target_plan_id.is_some() {
         StatusCode::OK
     } else {
         StatusCode::CREATED
