@@ -7,9 +7,10 @@
 //! thread instead of creating a second, near-duplicate series: it is seated in
 //! natural issue order, the thread's tracking counters and next unread issue
 //! are re-derived, and the Queue slot stays valid. An occupied issue number
-//! answers a structured 409 instead of a bare constraint failure, and a
-//! newly created thread records the confirmed series mapping so the next issue
-//! of the same volume joins it (mirroring series import).
+//! answers a structured 409 naming the thread and issue, a title-equivalent
+//! owned series without a volume mapping is also a structured 409 (#6491),
+//! and a newly created thread records the confirmed series mapping so the next
+//! issue of the same volume joins it (mirroring series import).
 
 use super::{
     de_lax_i32, de_lax_opt_i32, hydrate_confirmed_identity_if_configured,
