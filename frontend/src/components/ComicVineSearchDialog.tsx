@@ -709,7 +709,7 @@ export default function ComicVineSearchDialog({
               {directIssue ? '← Back to search' : '← Back to issues'}
             </button>
             <div className="p-4 rounded-xl bg-[var(--theme-bg-panel)]/50 border border-[var(--theme-border)]/50 space-y-3" data-testid="comicvine-confirm-card">
-              <h4 className="text-sm font-bold text-[var(--theme-text-primary)]">Selected match</h4>
+              <h3 className="text-sm font-bold text-[var(--theme-text-primary)]">Selected match</h3>
               <div className="flex items-start gap-3">
                 {confirmIssue.image_url && (
                   <ImageWithLoading
