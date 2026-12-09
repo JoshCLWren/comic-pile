@@ -5,7 +5,6 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { applyCommittedReadingPlan, applyCreatedCustomCBL, applyUpdatedCustomCBL, applyDeletedCustomCBL, setReplacementUndoSnapshot } from '../query/cacheEffects'
 import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'
 import { useReadingListsCrossTabSync } from '../hooks/useReadingListsCrossTabSync'
-import { useReplacementUndoSnapshot } from '../hooks/useReplacementUndoSnapshot'
 import { queryKeys } from '../query/queryKeys'
 import Modal from './Modal'
 import { requestSemanticScroll } from '../scroll/scrollCoordinator'
@@ -27,7 +26,7 @@ import { buildReplacementModel } from '../utils/readingListReplacementModel'
 import { describeReplacementError } from '../utils/readingListReplacementCommit'
 import { useReplacementCommit, useReplacementPreview } from '../hooks/useReadingListReplacement'
 import { getReadingListProgressIndex } from '../utils/readingListProgress'
-
+import { parseReplacementUndoSnapshot } from '../utils/cblAdoptionOwnership'
 import ConfirmDialog from './ConfirmDialog'
 import { computeEntryRequirements, decodeCustomCBLError, describeCyclePath, describePredecessorChange } from '../utils/readingListAuthoring'
 import {
@@ -131,11 +130,7 @@ export default function CustomCBLBuilder({
   const [undoConfirmation, setUndoConfirmation] = useState<
     ReadingListPredecessorChange[] | null
   >(null)
-  const replacementUndoQuery = useReplacementUndoSnapshot(selectedId)
   const [replacementUndo, setReplacementUndo] = useState<ReplacementUndoSnapshot | null>(null)
-  useEffect(() => {
-    setReplacementUndo(replacementUndoQuery.data ?? null)
-  }, [replacementUndoQuery.data])
   const [replaceError, setReplaceError] = useState<string | null>(null)
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
   const listsQuery = useQuery({
@@ -216,8 +211,19 @@ export default function CustomCBLBuilder({
     if (!list || list.id !== selectedId) return
     setEntries((current) => reconcileEntryTitles(current, list.entries))
   }, [detailQuery.data, selectedId])
-  // The hook revalidates the durable server snapshot on mount so a reload or
-  // remount restores the affordance; its select() enforces the exact-list guard.
+  // A committed replacement's Undo token is cached for its exact list, so
+  // navigating back to that editor restores the affordance. A token for any
+  // other list (including a same-named one) is never adopted here.
+  useEffect(() => {
+    if (selectedId === null) {
+      setReplacementUndo(null)
+      return
+    }
+    const cached = parseReplacementUndoSnapshot(
+      queryClient.getQueryData(queryKeys.customCBLs.replacementUndo(selectedId)),
+    )
+    setReplacementUndo(cached?.listId === selectedId ? cached : null)
+  }, [queryClient, selectedId])
   const createMutation = useMutation({
     mutationFn: () => customCBLApi.create({ name: newName.trim(), issue_ids: [] }),
     onSuccess: async (created) => {
