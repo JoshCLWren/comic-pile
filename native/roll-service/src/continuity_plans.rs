@@ -1362,10 +1362,6 @@ async fn compile_plan_rules(
         .await
         .map_err(db::query_error)?;
     let old_rules: Vec<StoredRule> = old_rows.iter().map(decode_rule).collect();
-    let old_pairs: HashSet<(i32, i32)> = old_rules
-        .iter()
-        .flat_map(|rule| rule.edge.pairs())
-        .collect();
     let old_identities: HashSet<&CompiledEdge> = old_rules.iter().map(|rule| &rule.edge).collect();
 
     let unchanged_strict_save = ordering_mode == "strict_sequential"
@@ -1440,30 +1436,6 @@ async fn compile_plan_rules(
 
     let desired_identities: HashSet<&CompiledEdge> = edges_to_add.iter().collect();
     if unchanged_strict_save && desired_identities == old_identities {
-        // No rule churn, but repair a missing canonical edge for a surviving
-        // plan-owned rule so Roll eligibility cannot silently change.
-        for rule in &old_rules {
-            for pair in rule.edge.pairs() {
-                let exists: bool = tx
-                    .query_one(
-                        "SELECT EXISTS(SELECT 1 FROM dependencies
-                          WHERE source_issue_id = $1 AND target_issue_id = $2
-                            AND (note LIKE $3 OR note LIKE $4))",
-                        &[
-                            &pair.0,
-                            &pair.1,
-                            &format!("{RULE_NOTE_PREFIX}%"),
-                            &format!("{RULE_BACKFILL_NOTE_PREFIX}%"),
-                        ],
-                    )
-                    .await
-                    .map_err(db::query_error)?
-                    .get(0);
-                if !exists {
-                    crate::continuity_rules::compile_edges(tx, &[pair], rule.id).await?;
-                }
-            }
-        }
         return Ok(());
     }
 
@@ -1510,11 +1482,6 @@ async fn compile_plan_rules(
     .map_err(db::query_error)?;
 
     if edges_to_add.is_empty() {
-        // Retire all previously compiled pairs so orphaned edges stop blocking.
-        let pairs: Vec<(i32, i32)> = old_pairs.into_iter().collect();
-        if !pairs.is_empty() {
-            crate::continuity_rules::retire_edges(tx, user_id, &pairs, -1).await?;
-        }
         return Ok(());
     }
 
@@ -1606,120 +1573,9 @@ async fn compile_plan_rules(
         created.push((id, pairs));
     }
 
-    // Retire edges the new rule set no longer intends, then compile all new
-    // pairs. compile_edges upserts notes so surviving edges reference live IDs.
-    let retired: Vec<(i32, i32)> = old_pairs.difference(&new_pairs).copied().collect();
-    if !retired.is_empty() {
-        crate::continuity_rules::retire_edges(tx, user_id, &retired, -1).await?;
-    }
-    for (rule_id, pairs) in &created {
-        if !pairs.is_empty() {
-            crate::continuity_rules::compile_edges(tx, pairs, *rule_id).await?;
-        }
-    }
     Ok(())
 }
 
-/// Retire canonical edges compiled by one plan before its rules are deleted.
-/// Mirrors `retire_plan_edges_for_deletion`: a pair survives when another
-/// rule or another plan still links it, otherwise it is deleted so orphaned
-/// Dependency rows cannot keep blocking Roll.
-async fn retire_plan_edges_for_deletion(
-    tx: &Transaction<'_>,
-    user_id: i32,
-    plan_id: i32,
-) -> Result<(), ApiError> {
-    use std::collections::HashSet;
-
-    let marker = plan_rule_marker(plan_id);
-    let plan_rules = tx
-        .query(
-            "SELECT id, source_type, source_id, target_type, target_id, satisfaction_type,
-             checkpoint_issue_id, convergence_targets
-             FROM continuity_rules WHERE user_id = $1 AND note = $2",
-            &[&user_id, &marker],
-        )
-        .await
-        .map_err(db::query_error)?
-        .iter()
-        .map(decode_rule)
-        .collect::<Vec<_>>();
-    let deleted_ids: HashSet<i32> = plan_rules.iter().map(|rule| rule.id).collect();
-    let mut pairs: HashSet<(i32, i32)> = plan_rules
-        .iter()
-        .flat_map(|rule| rule.edge.pairs())
-        .collect();
-
-    // Pairs this plan explicitly links through reading_plan_dependencies.
-    let linked = tx
-        .query(
-            "SELECT d.source_issue_id, d.target_issue_id
-             FROM dependencies d
-             JOIN reading_plan_dependencies rpd ON rpd.dependency_id = d.id
-             WHERE rpd.plan_id = $1",
-            &[&plan_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    for row in &linked {
-        pairs.insert((row.get(0), row.get(1)));
-    }
-    if pairs.is_empty() {
-        return Ok(());
-    }
-
-    // Survivors: other rules owned by this user, and other plans' links.
-    let mut keep: HashSet<(i32, i32)> = HashSet::new();
-    let survivor_rows = tx
-        .query(
-            "SELECT id, source_type, source_id, target_type, target_id, satisfaction_type,
-             checkpoint_issue_id, convergence_targets
-             FROM continuity_rules
-             WHERE user_id = $1 AND satisfaction_type IN ('item_read','checkpoint','converged')",
-            &[&user_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    for row in &survivor_rows {
-        let rule = decode_rule(row);
-        if !deleted_ids.contains(&rule.id) {
-            keep.extend(rule.edge.pairs());
-        }
-    }
-    let other_plan_rows = tx
-        .query(
-            "SELECT d.source_issue_id, d.target_issue_id
-             FROM dependencies d
-             JOIN reading_plan_dependencies rpd ON rpd.dependency_id = d.id
-             WHERE rpd.plan_id <> $1",
-            &[&plan_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    for row in &other_plan_rows {
-        let pair = (row.get::<_, i32>(0), row.get::<_, i32>(1));
-        if pairs.contains(&pair) {
-            keep.insert(pair);
-        }
-    }
-
-    for (source, target) in pairs.difference(&keep) {
-        tx.execute(
-            "DELETE FROM dependencies
-             WHERE source_issue_id = $1 AND target_issue_id = $2
-               AND (note LIKE $3 OR note LIKE $4)",
-            &[
-                source,
-                target,
-                &format!("{RULE_NOTE_PREFIX}%"),
-                &format!("{RULE_BACKFILL_NOTE_PREFIX}%"),
-            ],
-        )
-        .await
-        .map_err(db::query_error)?;
-    }
-    Ok(())
-}
 
 /// Persist the derived blocked projection after a plan write, mirroring
 /// Python `_refresh_blocked_state` (which commits its own transaction).
@@ -2300,11 +2156,6 @@ pub async fn delete_continuity_plan(
     .await
     .map_err(db::query_error)?
     .ok_or_else(|| not_found(format!("Continuity plan {plan_id} not found")))?;
-
-    // Retire canonical edges compiled by this plan before its rules vanish.
-    // After the Roll cutover those Dependency rows are the only authority, so
-    // orphaned edges would otherwise keep blocking issues forever.
-    retire_plan_edges_for_deletion(&tx, user.id(), plan_id).await?;
 
     // Get marker for deleting plan rules
     let marker = plan_rule_marker(plan_id);
