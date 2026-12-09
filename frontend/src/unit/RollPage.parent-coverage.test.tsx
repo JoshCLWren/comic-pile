@@ -7,6 +7,7 @@ import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
 import {
   clearRollPendingSelection,
+  readRollPendingSelection,
   writeRollPendingSelection,
 } from '../state/rollPendingSelection'
 vi.mock('../contexts/useToast', () => ({ useToast: () => ({ toasts: [], showToast: vi.fn(), removeToast: vi.fn() }) }))
@@ -592,14 +593,15 @@ describe('RollPage parent handlers', () => {
     await user.click(screen.getByRole('button', { name: 'refresh rating' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'cancel rating' })).toBeInTheDocument())
     spies.refetch.mockResolvedValue({})
-    // The native dismiss removes the pending offer before bootstrap refresh.
-    // Keep this mock faithful so pending-session hydration cannot reopen it.
-    spies.dismissPending.mockImplementationOnce(async () => {
-      bootstrapData.pending_thread_id = null
-      bootstrapData.active_thread = null
-    })
+    // Cancel clears the browser selection locally (#6493): no dismiss-pending
+    // request and no Bootstrap refetch, asserted by spies. The cleared store
+    // is what stops pending-session hydration from reopening the rating.
+    const refetchCallsBeforeCancel = spies.refetch.mock.calls.length
     await user.click(screen.getByRole('button', { name: 'cancel rating' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument())
+    expect(spies.dismissPending).not.toHaveBeenCalled()
+    expect(spies.refetch.mock.calls.length).toBe(refetchCallsBeforeCancel)
+    expect(readRollPendingSelection(null)).toBeNull()
     await user.click(screen.getByRole('button', { name: /^Pick manually$/ }))
     const picker = screen.getAllByRole('combobox').at(-1)!
     await user.click(picker)
@@ -1036,6 +1038,7 @@ describe('RollPage parent handlers', () => {
       isError: false,
       error: null,
     }
+    seedPendingSelection({ id: 1, title: 'Sparse pending' })
     render(<RollPage />)
     await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
   })
@@ -1219,6 +1222,11 @@ describe('RollPage parent handlers', () => {
     // A restored offer outside the eligible batch reuses the cover another
     // surface already cached; it must not issue a second issue-card request.
     queryClient.setQueryData(queryKeys.covers.issue(10), coverUrl)
+    seedPendingSelection({
+      id: 1, title: 'Pending Saga', issues_remaining: 2, queue_position: 1,
+      total_issues: 8, issue_id: 10, issue_number: '4', next_issue_id: 11,
+      next_issue_number: '5', result: 4,
+    })
     render(<RollPage />)
     await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
     expect(screen.getByTestId('rating-thread-metadata')).toHaveTextContent('Pending Saga:4')
@@ -1226,6 +1234,9 @@ describe('RollPage parent handlers', () => {
     expect(screen.getByRole('img', { name: 'Rating cover' })).toHaveAttribute('src', coverUrl)
     cleanup()
     bootstrapHook.value = null
+    // Fresh page state for the conflict path: no browser selection, so the
+    // 409 recovery must seed it from the authoritative payload (#6493).
+    clearRollPendingSelection(null)
     render(<RollPage />)
     spies.refetch.mockResolvedValueOnce({ pending_thread_id: 1, last_rolled_result: 3, active_thread: { id: 1, title: 'Recovered', issues_remaining: 1, queue_position: 1, total_issues: 4 } })
     spies.roll.mockRejectedValueOnce(Object.assign(new Error('pending'), { response: { status: 409, data: { detail: 'pending' } } }))
