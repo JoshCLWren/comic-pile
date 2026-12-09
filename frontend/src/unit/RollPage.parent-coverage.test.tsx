@@ -282,7 +282,7 @@ function enterPendingRollRating() {
     result: at.result ?? bootstrapData.last_rolled_result ?? 3,
     issues_remaining: at.issues_remaining ?? 2,
     queue_position: at.queue_position ?? 1,
-    total_issues: at.total_issues ?? 10,
+    total_issues: 'total_issues' in at ? at.total_issues : 10,
     reading_progress: at.reading_progress ?? null,
   })
   fireEvent.click(screen.getByRole('button', { name: 'Roll the dice' }))

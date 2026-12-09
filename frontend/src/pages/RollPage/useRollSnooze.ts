@@ -112,18 +112,35 @@ export function useRollSnooze({
             () => applyRecoveredRollOffer(queryClient),
           )
           if (recovered.committed) {
-            // The scoped snapshot proved the snooze committed; the passed
-            // series is no longer the pending selection. The replacement
-            // offer's selection is seeded by the offer client on replay;
-            // this fallback only closes the stale rating view over the
-            // refreshed scoped pool.
+            // The scoped snapshot proved the snooze committed. The passed
+            // series is no longer the pending selection; when the snapshot
+            // names the replacement winner, seed and enter it directly so
+            // the reader lands on the committed offer (#6029).
             clearRollPendingSelection(userId, { threadId: expectedPendingThreadId })
             await invalidateRollResources(queryClient)
-            setIsRolling(false)
-            setIsRatingView(false)
-            setRolledResult(null)
-            setSelectedThreadId(null)
-            setActiveRatingThread(null)
+            const winner = recovered.snapshot.dieState.last_roll
+            const winnerCard = winner?.issue_id != null
+              ? recovered.snapshot.cards.find((card) => card.issue_id === winner.issue_id)
+              : undefined
+            if (winner?.thread_id != null && winnerCard?.thread_title && enterRatingView) {
+              await enterRatingView(winner.thread_id, winner.result ?? null, {
+                id: winner.thread_id,
+                title: winnerCard?.thread_title ?? '',
+                issue_id: winner.issue_id ?? winnerCard?.issue_id ?? null,
+                issue_number: winner.issue_number ?? winnerCard?.issue_number ?? null,
+                issues_remaining: 0,
+                queue_position: 0,
+                total_issues: null,
+                reading_progress: null,
+                last_rolled_result: winner.result ?? null,
+              })
+            } else {
+              setIsRolling(false)
+              setIsRatingView(false)
+              setRolledResult(null)
+              setSelectedThreadId(null)
+              setActiveRatingThread(null)
+            }
             setErrorMessage('')
             return
           }
