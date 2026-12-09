@@ -3742,8 +3742,19 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn create_compiles_checkpoint_rule_and_delete_retires_edge() {
+    async fn save_edit_delete_leaves_dependencies_unchanged() {
         let (state, user, _guard) = plan_db_fixture().await;
+        // A reader-authored canonical dependency that must survive every plan
+        // write untouched.
+        let conn = db::checkout(&state).await.expect("seed connection");
+        conn.batch_execute(
+            "INSERT INTO dependencies (source_issue_id, target_issue_id, note, created_at)
+             VALUES (483801, 483802, 'reader-authored', NOW())",
+        )
+        .await
+        .expect("seed reader-authored dependency");
+        drop(conn);
+
         let mut second = node("n2", "issue", 483802, "l1", 1);
         second.is_checkpoint = true;
         second.checkpoint_target_ref_id = Some(483801);
@@ -3767,7 +3778,10 @@ mod tests {
             .await
             .expect("rule count")
             .get(0);
-        assert_eq!(rule_count, 1);
+        assert_eq!(
+            rule_count, 0,
+            "saving a plan must not compile continuity rules"
+        );
         let membership: i64 = conn
             .query_one(
                 "SELECT count(*) FROM reading_plan_issues WHERE plan_id = $1",
@@ -3777,17 +3791,43 @@ mod tests {
             .expect("membership count")
             .get(0);
         assert_eq!(membership, 2);
-        let edge: Option<i32> = conn
-            .query_opt(
-                "SELECT id FROM dependencies
-                 WHERE source_issue_id = 483802 AND target_issue_id = 483801
-                   AND note LIKE 'canonical:rule:%'",
+        let edge_snapshot = |conn: &deadpool_postgres::Object| async {
+            conn.query(
+                "SELECT source_issue_id, target_issue_id, note FROM dependencies ORDER BY 1,2",
                 &[],
             )
             .await
-            .expect("compiled edge")
-            .map(|row| row.get(0));
-        assert!(edge.is_some(), "checkpoint must compile a canonical edge");
+            .expect("dependency snapshot")
+        };
+        let after_create = edge_snapshot(&conn).await;
+        assert_eq!(
+            after_create.len(),
+            1,
+            "plan save must not write generated edges: {after_create:?}"
+        );
+        drop(conn);
+
+        // Edit the plan (replace the checkpoint with a plain node).
+        let edited = payload(
+            "informational",
+            vec![lane("l1", 0)],
+            vec![
+                node("n1", "issue", 483801, "l1", 0),
+                node("n2", "issue", 483802, "l1", 1),
+            ],
+        );
+        let (status, Json(_updated)) =
+            update_continuity_plan(State(state.clone()), user, axum::extract::Path(created.id), Json(edited))
+                .await
+                .expect("update plan");
+        assert_eq!(status, StatusCode::OK);
+        let conn = db::checkout(&state).await.expect("verify connection 2");
+        let after_edit = edge_snapshot(&conn).await;
+        assert_eq!(
+            after_edit.len(),
+            1,
+            "plan edit must not write or retire generated edges: {after_edit:?}"
+        );
         drop(conn);
 
         let status =
@@ -3796,18 +3836,18 @@ mod tests {
                 .expect("delete plan");
         assert_eq!(status, StatusCode::NO_CONTENT);
 
-        let conn = db::checkout(&state).await.expect("verify connection 2");
-        let edge_after: Option<i32> = conn
-            .query_opt(
-                "SELECT id FROM dependencies
-                 WHERE source_issue_id = 483802 AND target_issue_id = 483801
-                   AND note LIKE 'canonical:rule:%'",
-                &[],
-            )
-            .await
-            .expect("edge after delete")
-            .map(|row| row.get(0));
-        assert!(edge_after.is_none(), "deleting a plan must retire its edge");
+        let conn = db::checkout(&state).await.expect("verify connection 3");
+        let after_delete = edge_snapshot(&conn).await;
+        assert_eq!(
+            after_delete.len(),
+            1,
+            "plan delete must not retire generated edges: {after_delete:?}"
+        );
+        assert_eq!(
+            after_delete[0].get::<_, String>(2),
+            "reader-authored",
+            "the reader-authored dependency must survive untouched"
+        );
         let rule_after: i64 = conn
             .query_one(
                 "SELECT count(*) FROM continuity_rules WHERE note = $1",
@@ -3816,7 +3856,7 @@ mod tests {
             .await
             .expect("rules after delete")
             .get(0);
-        assert_eq!(rule_after, 0);
+        assert_eq!(rule_after, 0, "deleting a plan cleans up its own rule rows");
     }
 
     #[tokio::test]
