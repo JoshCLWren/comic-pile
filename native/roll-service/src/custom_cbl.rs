@@ -1949,8 +1949,6 @@ pub async fn apply_custom_cbl(
         .map_err(db::query_error)?;
     let new_updated_at: chrono::DateTime<chrono::Utc> = updated_row.get(0);
 
-    crate::reading_plan_sync::rebuild_plan_issues_from_nodes_json(&tx, plan_id).await?;
-
     tx.commit().await.map_err(db::query_error)?;
 
     // Return the updated plan with the persisted token
