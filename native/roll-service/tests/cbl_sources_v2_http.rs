@@ -465,8 +465,8 @@ async fn preview_reading_graph_returns_200_for_valid_source() {
     // Get positions from the preview - these are the resolved issues
     let positions: Vec<i64> = preview
         .get("entries")
-        .as_array()
-        .unwrap()
+        .and_then(|v| v.as_array())
+        .unwrap_or_default()
         .iter()
         .filter_map(|entry| entry.get("resolved_issue_id").and_then(|v| v.as_i64()))
         .collect();
