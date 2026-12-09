@@ -14,7 +14,10 @@ pub struct ReadingListPredecessorChange {
     pub after_issue_names: Vec<String>,
 }
 
-fn stored_requirements(mode: &str, entries: &[ReadingListEntry]) -> BTreeMap<i32, Vec<i32>> {
+pub(crate) fn stored_requirements(
+    mode: &str,
+    entries: &[ReadingListEntry],
+) -> BTreeMap<i32, Vec<i32>> {
     let mut results = BTreeMap::new();
     let mut earlier = Vec::<i32>::new();
     let mut hold = BTreeSet::<i32>::new();
@@ -47,7 +50,7 @@ fn stored_requirements(mode: &str, entries: &[ReadingListEntry]) -> BTreeMap<i32
     results
 }
 
-fn predecessor_changes(
+pub(crate) fn predecessor_changes(
     before: &BTreeMap<i32, Vec<i32>>,
     after: &BTreeMap<i32, Vec<i32>>,
     labels: &BTreeMap<i32, String>,
@@ -78,7 +81,7 @@ fn predecessor_changes(
         .collect()
 }
 
-fn confirmed_changes_match(
+pub(crate) fn confirmed_changes_match(
     actual: &[ReadingListPredecessorChange],
     confirmed: &[ReadingListPredecessorChange],
 ) -> bool {
