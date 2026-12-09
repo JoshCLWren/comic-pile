@@ -38,7 +38,7 @@ function headerProps(overrides: Partial<React.ComponentProps<typeof RollHeader>>
     currentDie: 6,
     dieSize: 6,
     displayDie: 6 as const,
-    snoozedThreads: [],
+    snoozedCount: 0,
     pool: [],
     isRatingView: false,
     setDiePending: false,

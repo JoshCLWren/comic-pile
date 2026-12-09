@@ -384,10 +384,10 @@ export default function RollPage() {
     resetSettleSignal()
   })
 
-  // Snoozed series chips: browser cookie ids plus threads API for titles and covers.
-  // The browser-owned snooze cookie holds thread ids; the threads API provides
-  // titles and cover URLs from the queued series projection.
-  const snoozedThreadIds = readRollSnoozes()
+  // Snoozed series chips: the browser-owned snooze cookie is the sole source
+  // of snoozed thread ids; the queue projection supplies titles and covers for
+  // the resolved chips (browser cookie ids plus cards, no bootstrap read).
+  const snoozedThreadIds = browserSnoozedThreadIds
   const snoozedCoverQuery = useQuery({
     queryKey: queryKeys.roll.snoozedSeriesCovers(snoozedThreadIds),
     queryFn: () => resolveSnoozedSeriesCovers(snoozedThreadIds, queryClient),
@@ -558,12 +558,12 @@ export default function RollPage() {
       <RollHeader
         currentDie={selectedDie}
         dieSize={dieSize}
-        // Pass bootstrap snoozed_threads for the counter, but API-fetched data for chips
-        snoozedThreads={snoozedThreads}
+        // Scoped snooze count: browser cookie ids, never the bootstrap snapshot.
+        snoozedCount={snoozedThreadIds.length}
         pool={pool}
         isRatingView={rateWorkspaceOpen}
         manualRead={manualReadOpen}
-        setDiePending={dieMutation.isPending}
+        setDiePending={setDieMutation.isPending}
         onSetDie={actions.handleSetDie}
         onOpenOverride={modals.openOverrideModal}
         onOpenDieModal={() => state.setIsDieModalOpen(true)}
@@ -700,7 +700,7 @@ export default function RollPage() {
 
               snoozedThreads={snoozedThreads}
               snoozedCovers={snoozedCovers}
-              snoozedCount={bootstrap?.snoozed_count ?? snoozedThreads.length}
+              snoozedCount={snoozedThreadIds.length}
               poolStatus={committedPool.status}
               onRetryPool={retryPoolRefresh}
               browserSnoozedThreadIds={browserSnoozedThreadIds}

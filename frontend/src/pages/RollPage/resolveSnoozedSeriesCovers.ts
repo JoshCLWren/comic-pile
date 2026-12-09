@@ -10,13 +10,16 @@ export interface SnoozedSeriesInfo {
   coverUrl: string | null
 }
 
+/** Latest a cached projection may be before it is treated as stale. */
+const MAX_SOURCE_AGE_MS = 60_000
+
 /**
- * Resolve art and title for the compact Roll snooze shelf without N+1 requests or a
+ * Resolve title and art for the compact Roll snooze shelf without N+1 requests or a
  * whole-queue waterfall. Only accept non-invalidated, recent snapshots and
  * choose the newest projection when multiple views have cached a series.
  *
  * Uses the queue threads list as the authoritative source for snoozed series info.
- * The browser cookie holds snoozed thread ids; titles and covers come from the
+ * The browser cookie holds the snoozed thread ids; titles and covers come from the
  * queued series projection.
  */
 export async function resolveSnoozedSeriesCovers(
@@ -28,59 +31,43 @@ export async function resolveSnoozedSeriesCovers(
   if (wantedIds.size === 0) return {}
 
   const now = Date.now()
-  const byId = new Map<
-    number,
-    { info: SnoozedSeriesInfo; updatedAt: number }
-  >()
-
-  // Check planner data first (from threads list query)
-  const plannerData = queryClient.getQueryData<ThreadListItem[]>(queryKeys.thread.list())
-  if (plannerData) {
-    for (const thread of plannerData) {
+  const latestById = new Map<number, { info: SnoozedSeriesInfo; updatedAt: number }>()
+  const applyThreads = (threads: ThreadListItem[], updatedAt: number) => {
+    // Invalidated, expired and older projections must not override a
+    // corrected mapping; one timestamp applies to each source batch.
+    if (!updatedAt || now - updatedAt > MAX_SOURCE_AGE_MS) return
+    for (const thread of threads) {
       if (!wantedIds.has(thread.id)) continue
-      byId.set(thread.id, {
+      const previous = latestById.get(thread.id)
+      if (previous && previous.updatedAt > updatedAt) continue
+      latestById.set(thread.id, {
         info: {
           title: thread.title,
           coverUrl: thread.series_cover_image_url ?? null,
         },
-        updatedAt: now,
+        updatedAt,
       })
     }
+  }
+
+  const plannerState = queryClient.getQueryState<ThreadListItem[]>(queryKeys.thread.list())
+  if (plannerState?.data && !plannerState.isInvalidated) {
+    applyThreads(plannerState.data, plannerState.dataUpdatedAt)
   }
   const queuePages = queryClient.getQueriesData<InfiniteData<ThreadListResponse>>({
     queryKey: queryKeys.queue.pages(),
   })
   for (const [key, pageData] of queuePages) {
+    const state = queryClient.getQueryState<InfiniteData<ThreadListResponse>>(key)
+    if (!state || state.isInvalidated) continue
     for (const page of pageData?.pages ?? []) {
-      for (const thread of page.threads) {
-        if (!wantedIds.has(thread.id)) continue
-        const previous = byId.get(thread.id)
-        if (previous) continue
-        byId.set(thread.id, {
-          info: {
-            title: thread.title,
-            coverUrl: thread.series_cover_image_url ?? null,
-          },
-          updatedAt: now,
-        })
-      }
+      applyThreads(page.threads, state.dataUpdatedAt)
     }
   }
-  if ([...wantedIds].some((id) => !byId.has(id))) {
+  if ([...wantedIds].some((id) => !latestById.has(id))) {
     // Fetch exactly one page to resolve remaining snoozes, never all pages.
     const page = await listThreads.list({ page_size: 200 })
-    for (const thread of page.threads) {
-      if (!wantedIds.has(thread.id)) continue
-      const previous = byId.get(thread.id)
-      if (previous) continue
-      byId.set(thread.id, {
-        info: {
-          title: thread.title,
-          coverUrl: thread.series_cover_image_url ?? null,
-        },
-        updatedAt: Date.now(),
-      })
-    }
+    applyThreads(page.threads, Date.now())
   }
-  return Object.fromEntries([...byId].map(([id, value]) => [id, value.info]))
+  return Object.fromEntries([...latestById].map(([id, value]) => [id, value.info]))
 }

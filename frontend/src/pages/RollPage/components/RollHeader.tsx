@@ -13,7 +13,7 @@ import type { DieStateResponse } from '../../../generated/nativeV2Client'
 interface RollHeaderProps {
   currentDie: number
   dieSize: number
-  snoozedThreads: Array<{ id: number; title: string }>
+  snoozedCount: number
   pool: RollBootstrapThread[]
   isRatingView: boolean
   manualRead?: boolean
@@ -54,7 +54,7 @@ interface RollHeaderProps {
 export function RollHeader({
   currentDie,
   dieSize,
-  snoozedThreads,
+  snoozedCount,
   pool,
   isRatingView,
   manualRead = false,
@@ -91,18 +91,18 @@ export function RollHeader({
         </span>
       ) : (
         <>
-          {snoozedThreads.length > 0 && effectiveDie >= maxLadderDie && (
+          {snoozedCount > 0 && effectiveDie >= maxLadderDie && (
             <div className="mt-1 flex items-center gap-2">
               <span className="text-xs text-[var(--theme-text-muted)]">
                 pool at max size (d{dieSize}) - snoozing won&apos;t increase it further
               </span>
             </div>
           )}
-          {snoozedThreads.length > 0 && pool.length + snoozedThreads.length > dieSize && (
+          {snoozedCount > 0 && pool.length + snoozedCount > dieSize && (
             <div className="mt-1 flex items-center gap-2">
               <Tooltip content="Snoozed offset">
                 <span className="modifier-badge cursor-help border-b border-dashed border-[var(--theme-border)] text-[10px] font-black text-[var(--theme-comic-accent)]">
-                  +{snoozedThreads.length}
+                  +{snoozedCount}
                 </span>
               </Tooltip>
               <Tooltip content="Snoozed offset active">
