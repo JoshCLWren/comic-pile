@@ -432,6 +432,34 @@ pub(crate) fn confirmed_changes_match(
     left == right
 }
 
+pub(crate) async fn adopt_source_for_undo_snapshot_tx(
+    tx: &tokio_postgres::Transaction<'_>,
+    user_id: i32,
+    list_id: i32,
+    snapshot: &tokio_postgres::Row,
+    before: &serde_json::Value,
+    issue_ids: &[i32],
+) -> Result<(), ApiError> {
+    let source_list_id: i32 = snapshot.get(3);
+    let revision_sha: String = snapshot.get(4);
+    let content_hash: String = snapshot.get(5);
+    let before_name = before
+        .get("name")
+        .and_then(|v| v.as_str())
+        .unwrap_or_default();
+    ensure_source_definition_and_adopt_tx(
+        tx,
+        user_id,
+        source_list_id,
+        list_id,
+        before_name,
+        issue_ids,
+        &revision_sha,
+        &content_hash,
+    )
+    .await
+}
+
 pub(crate) use crate::global_cbl::source_definition_link::{
     adopt_existing_list_tx, ensure_source_definition_and_adopt_tx,
 };

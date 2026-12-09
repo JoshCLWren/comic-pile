@@ -694,7 +694,6 @@ pub struct ReadingListPredecessorChange {
     pub after_issue_names: Vec<String>,
 }
 
-
 /// PUT /api/v2/reading-lists/{list_id}
 ///
 /// Replaces only this owner's list. Requires an exact structured acknowledgment
@@ -772,7 +771,8 @@ pub async fn update_reading_list(
 
     let mode = validate_mode(request.mode.as_deref().or(Some(&current_mode)))?;
     let old_entries = load_entries(&tx, list_id).await?;
-    let old_requirements = crate::global_cbl::definition_writes::stored_requirements(&current_mode, &old_entries);
+    let old_requirements =
+        crate::global_cbl::definition_writes::stored_requirements(&current_mode, &old_entries);
     let old_by_issue: BTreeMap<i32, ReadingListEntry> = old_entries
         .iter()
         .cloned()
@@ -916,7 +916,8 @@ pub async fn update_reading_list(
             checkpoint_target_issue_ids: targets,
         });
     }
-    let new_requirements = crate::global_cbl::definition_writes::stored_requirements(&mode, &synthetic_entries);
+    let new_requirements =
+        crate::global_cbl::definition_writes::stored_requirements(&mode, &synthetic_entries);
     let labels: BTreeMap<i32, String> = old_entries
         .iter()
         .chain(synthetic_entries.iter())
@@ -927,7 +928,11 @@ pub async fn update_reading_list(
             )
         })
         .collect();
-    let changes = crate::global_cbl::definition_writes::predecessor_changes(&old_requirements, &new_requirements, &labels);
+    let changes = crate::global_cbl::definition_writes::predecessor_changes(
+        &old_requirements,
+        &new_requirements,
+        &labels,
+    );
     let confirmation: Vec<ReadingListPredecessorChange> = request
         .confirmed_predecessor_changes
         .as_ref()
@@ -940,7 +945,9 @@ pub async fn update_reading_list(
                 ApiError::Unprocessable("Invalid predecessor confirmation".into())
             })
         })?;
-    if !changes.is_empty() && !crate::global_cbl::definition_writes::confirmed_changes_match(&changes, &confirmation) {
+    if !changes.is_empty()
+        && !crate::global_cbl::definition_writes::confirmed_changes_match(&changes, &confirmation)
+    {
         tx.rollback().await.map_err(db::query_error)?;
         return Ok((
             StatusCode::CONFLICT,
