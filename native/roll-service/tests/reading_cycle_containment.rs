@@ -1958,10 +1958,14 @@ async fn current_authority_not_deletable() {
     let (token, csrf, owner) = register(&state, "del-current").await;
     let auth = (token.as_str(), csrf.as_str());
     let list = seed_list(&state, owner, "Current", "loose", &[]).await;
-    seed_plan(&state, owner, "Plan", list).await;
+    let plan = seed_plan(&state, owner, "Plan", list).await;
     let path = format!("/api/v2/reading-lists/{list}");
-    let (status, _) = send(&state, auth, "DELETE", &path, None).await;
-    assert_eq!(status, StatusCode::CONFLICT);
+    let (status, body) = send(&state, auth, "DELETE", &path, None).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    let detail = body["detail"].as_str().unwrap();
+    assert!(detail.contains("Plan"), "{detail}");
+    assert!(detail.contains(&format!("#{plan}")), "{detail}");
+    assert!(detail.contains("Relink that plan"), "{detail}");
 }
 
 #[tokio::test]
@@ -1982,6 +1986,60 @@ async fn superseded_list_deletable() {
     let path = format!("/api/v2/reading-lists/{list}");
     let (status, _) = send(&state, auth, "DELETE", &path, None).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
+    let current_authority: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM reading_plan_sources WHERE plan_id=$1 AND custom_cbl_list_id=$2",
+            &[&plan, &other],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(current_authority, 1, "current authority must remain intact");
+    let superseded_row: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM reading_plan_sources WHERE plan_id=$1 AND raw_source_path=$2 AND custom_cbl_list_id IS NULL",
+            &[&plan, &retired],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(superseded_row, 1, "retired provenance row remains history");
+}
+
+#[tokio::test]
+async fn unresolved_ambiguous_lists_not_deletable() {
+    let Some((state, _db)) = database().await else {
+        return;
+    };
+    let (token, csrf, owner) = register(&state, "del-ambig").await;
+    let auth = (token.as_str(), csrf.as_str());
+    let conn = state.pool.get().await.unwrap();
+    let list_a = seed_list(&state, owner, "A", "loose", &[]).await;
+    let list_b = seed_list(&state, owner, "B", "loose", &[]).await;
+    let plan = seed_plan(&state, owner, "Ambiguous", list_a).await;
+    conn.execute(
+        "INSERT INTO reading_plan_sources (plan_id,raw_source_path,custom_cbl_list_id,recorded_at) VALUES ($1,$2,$3,NOW())",
+        &[&plan, &format!("custom-cbl:{list_b}"), &list_b],
+    )
+    .await
+    .unwrap();
+    for list_id in [list_a, list_b] {
+        let path = format!("/api/v2/reading-lists/{list_id}");
+        let (status, body) = send(&state, auth, "DELETE", &path, None).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        let detail = body["detail"].as_str().unwrap();
+        assert!(detail.contains("Ambiguous"), "{detail}");
+        assert!(detail.contains("Relink that plan"), "{detail}");
+    }
+    let remaining: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM custom_cbl_lists WHERE id=ANY($1::int[])",
+            &[&vec![list_a, list_b]],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(remaining, 2);
 }
 
 #[tokio::test]
@@ -1996,6 +2054,23 @@ async fn legacy_orphan_not_deletable() {
     let plan: i32 = conn.query_one("INSERT INTO continuity_plans (user_id,name,ordering_mode,nodes_json,lanes_json,created_at,updated_at) VALUES ($1,'P','strict_sequential','[]'::json,'[]'::json,NOW(),NOW()) RETURNING id", &[&owner]).await.unwrap().get(0);
     conn.execute("INSERT INTO reading_plan_sources (plan_id,raw_source_path,custom_cbl_list_id,recorded_at) VALUES ($1,$2,NULL,NOW())", &[&plan, &format!("custom-cbl:{list}")]).await.unwrap();
     let path = format!("/api/v2/reading-lists/{list}");
-    let (status, _) = send(&state, auth, "DELETE", &path, None).await;
-    assert_eq!(status, StatusCode::CONFLICT);
+    let (status, body) = send(&state, auth, "DELETE", &path, None).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    let detail = body["detail"].as_str().unwrap();
+    assert!(detail.contains("P"), "{detail}");
+    assert!(detail.contains("Relink that plan"), "{detail}");
+}
+
+#[tokio::test]
+async fn foreign_list_delete_is_not_found() {
+    let Some((state, _db)) = database().await else {
+        return;
+    };
+    let (token, csrf, _owner) = register(&state, "del-owner").await;
+    let (_other_token, _other_csrf, other_owner) = register(&state, "del-foreign").await;
+    let auth = (token.as_str(), csrf.as_str());
+    let foreign_list = seed_list(&state, other_owner, "Foreign", "loose", &[]).await;
+    let path = format!("/api/v2/reading-lists/{foreign_list}");
+    let (status, body) = send(&state, auth, "DELETE", &path, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
 }
