@@ -1401,60 +1401,6 @@ pub async fn get_reading_list_cbl_candidates(
             }
         })?
 
-            .cloned()
-            .unwrap_or_default();
-        let (identity_status, comicvine_issue_id) = if confirmed_ids.is_empty() {
-            missing_count += 1;
-            ("missing".to_string(), None)
-        } else if confirmed_ids.len() == 1 {
-            let id = confirmed_ids[0].clone();
-            if seen_input_ids.insert(id.clone()) {
-                input_ids.push(id.clone());
-            }
-            ("confirmed".to_string(), Some(id))
-        } else {
-            conflict_count += 1;
-            ("conflict".to_string(), None)
-        };
-        entries.push(issue_identity::CblReadingListInputEntry {
-            position,
-            issue_id,
-            series_name,
-            issue_number,
-            comicvine_issue_id,
-            comicvine_issue_ids: confirmed_ids,
-            identity_status,
-        });
-    }
-
-    // Reuse compare logic over distinct confirmed input_ids.
-    let comparison = crate::issue_identity::compute_source_comparison(&pool, &input_ids, limit)
-        .await
-        .map_err(|error| match error {
-            crate::issue_identity::IdentityError::Api(api_error) => api_error,
-            crate::issue_identity::IdentityError::Validation(errors) => {
-                ApiError::Unprocessable(serde_json::json!({"detail": errors}).to_string())
-            }
-        })?;
-
-    Ok(Json(issue_identity::CblReadingListCandidatesResponse {
-        list_id,
-        list_name,
-        input_entry_count: entries.len() as i32,
-        input_confirmed_total: input_ids.len() as i32,
-        input_missing_count: missing_count,
-        input_conflict_count: conflict_count,
-        input_ids,
-        entries,
-        candidates_total: comparison.candidates_total,
-        candidates: comparison.candidates,
-    }))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
     #[test]
     fn metadata_validation_rejects_empty_names_and_unknown_modes() {
         assert!(validate_name("   ").is_err());
