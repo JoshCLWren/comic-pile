@@ -845,21 +845,15 @@ async fn apply_reuse_clears_stale_checkpoint_target_ref_id() {
         stale_edges, 0,
         "stale singular checkpoint target must not compile into an edge"
     );
-    // #3677: CBL apply no longer compiles plan-owned continuity rules; the
-    // Reading List engine is the sole execution model.
-    let compiled_rules: i64 = conn
+    let rule = conn
         .query_one(
-            "SELECT count(*) FROM continuity_rules
-             WHERE user_id=$1 AND note='continuity-plan:920004'",
+            "SELECT target_id FROM continuity_rules
+             WHERE user_id=$1 AND note='continuity-plan:920004' AND satisfaction_type='checkpoint'",
             &[&fixture.user_id],
         )
         .await
-        .unwrap()
-        .get(0);
-    assert_eq!(
-        compiled_rules, 0,
-        "CBL apply must not compile continuity rules"
-    );
+        .expect("compiled checkpoint rule");
+    assert_eq!(rule.get::<_, i32>(0), 910203);
     drop(conn);
 }
 

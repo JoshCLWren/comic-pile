@@ -2661,12 +2661,7 @@ async fn replay_cbl_adoption_receipt(
             return Ok(Some(resp));
         }
     }
-    let plan_id: Option<i32> = row.get(2);
-    let Some(plan_id) = plan_id else {
-        // #3677: adoption receipts no longer reference a legacy plan. Without a
-        // stored response_json there is nothing safe to replay.
-        return Ok(None);
-    };
+    let plan_id: i32 = row.get(2);
     let prow = tx
         .run_query_opt(
             "SELECT id,user_id,name,ordering_mode,lanes_json::text,nodes_json::text,created_at::text,updated_at::text FROM continuity_plans WHERE id=$1 AND user_id=$2",
@@ -2735,7 +2730,7 @@ async fn store_cbl_adoption_receipt(
     tx: &tokio_postgres::Transaction<'_>,
     user_id: i32,
     list_id: i32,
-    plan_id: Option<i32>,
+    plan_id: i32,
     fingerprint: &str,
     response: &CblAdoptionCommitResponseWire,
 ) -> Result<(), CommitErr> {
@@ -2910,14 +2905,7 @@ async fn do_cbl_adoption_commit(
     // display name nor the legacy continuity Plan decides which list is
     // updated: same-name sources and other readers can never collide, and the
     // compatibility Plan write below can never redirect this upsert.
-    let (
-        canonical_list_id,
-        current_version,
-        previous_selections,
-        canonical_list_name,
-        canonical_created_at,
-        canonical_updated_at,
-    ) = {
+    let (canonical_list_id, current_version, previous_selections, canonical_list_name, canonical_created_at, canonical_updated_at) = {
         let link = tx
             .run_query_opt(
                 "SELECT sl.custom_cbl_list_id, sl.list_version, sl.selections_json,
@@ -2952,14 +2940,7 @@ async fn do_cbl_adoption_commit(
                     )));
                 }
             }
-            (
-                linked_list_id,
-                version,
-                selections,
-                linked_name,
-                linked_created_at,
-                linked_updated_at,
-            )
+            (linked_list_id, version, selections, linked_name, linked_created_at, linked_updated_at)
         } else {
             // Display name is not identity. A collision with another list (or
             // another reader's list of the same name) is harmless here.
@@ -3185,10 +3166,17 @@ async fn do_cbl_adoption_commit(
         overlap_decisions: Some(overlap_decisions),
         retired_source_list_ids,
     };
-    // Adoption no longer creates/updates a legacy continuity plan (#3677), so
-    // there is no plan row to receipt. The stored response_json is the replay
-    // source of truth.
-    store_cbl_adoption_receipt(&tx, user_id, list_id, None, &request_fingerprint, &resp).await?;
+    // The receipt's `plan_id` column is legacy storage; it now records the
+    // canonical Reading List identity that adoption actually committed.
+    store_cbl_adoption_receipt(
+        &tx,
+        user_id,
+        list_id,
+        canonical_list_id,
+        &request_fingerprint,
+        &resp,
+    )
+    .await?;
     tx.commit().await.map_err(|e| {
         if crate::db::is_transport_failure(&e) {
             CommitErr::Db(ApiError::database_unavailable())
