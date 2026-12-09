@@ -222,7 +222,7 @@ export default function QueueMapSeriesDialog({
       setQuery(initial)
       setSearchTerm(initial)
       setSelectedSeries(null)
-      setUncheckedRowIds(new Set())
+      setRowSelection(new Map())
       commit.reset()
     }
     // Reset only on open transitions; the search query is stable.
