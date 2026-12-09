@@ -148,14 +148,21 @@ export function getImportConflictTarget(error: unknown): ImportConflictTarget | 
   if (!conflictCodes.includes(code ?? '')) {
     return null
   }
+  // CBL conflicts name the owned thread as `existing_thread_id`; the
+  // volume-qualified import's canonical 409 names it as `thread_id`.
   const threadId = hasProperty(detail, 'existing_thread_id')
     ? positiveInteger(detail.existing_thread_id)
-    : null
+    : hasProperty(detail, 'thread_id')
+      ? positiveInteger(detail.thread_id)
+      : null
   if (threadId === null) return null
-  const threadTitle = hasProperty(detail, 'existing_thread_title')
-    && isString(detail.existing_thread_title)
-    && detail.existing_thread_title.trim()
-    ? detail.existing_thread_title.trim()
+  const rawThreadTitle = hasProperty(detail, 'existing_thread_title')
+    ? detail.existing_thread_title
+    : hasProperty(detail, 'thread_title')
+      ? detail.thread_title
+      : null
+  const threadTitle = isString(rawThreadTitle) && rawThreadTitle.trim()
+    ? rawThreadTitle.trim()
     : 'existing series'
   const issueId = hasProperty(detail, 'existing_issue_id')
     ? positiveInteger(detail.existing_issue_id)
@@ -178,18 +185,27 @@ export function formatImportConflictMessage(
   const detail = getApiErrorPayloadDetail(error)
   const label = issueLabel(context.seriesName, context.issueNumber)
   const series = context.seriesName?.trim() || 'this series'
-  const serverSeries = isNonNullObject(detail)
-    && hasProperty(detail, 'existing_thread_title')
-    && isString(detail.existing_thread_title)
-    && detail.existing_thread_title.trim()
-    ? detail.existing_thread_title.trim()
+  const rawServerSeries = isNonNullObject(detail)
+    ? hasProperty(detail, 'existing_thread_title')
+      ? detail.existing_thread_title
+      : hasProperty(detail, 'thread_title')
+        ? detail.thread_title
+        : null
+    : null
+  const serverSeries = isString(rawServerSeries) && rawServerSeries.trim()
+    ? rawServerSeries.trim()
     : null
   const existingSeries = serverSeries ?? series
-  const existingIssueNumber = isNonNullObject(detail)
-    && hasProperty(detail, 'existing_issue_number')
-    && isString(detail.existing_issue_number)
-    && detail.existing_issue_number.trim()
-    ? detail.existing_issue_number.trim()
+  const rawExistingIssueNumber = isNonNullObject(detail)
+    ? hasProperty(detail, 'existing_issue_number')
+      ? detail.existing_issue_number
+      : hasProperty(detail, 'issue_number')
+        ? detail.issue_number
+        : null
+    : null
+  const existingIssueNumber = isString(rawExistingIssueNumber)
+    && rawExistingIssueNumber.trim()
+    ? rawExistingIssueNumber.trim()
     : context.issueNumber?.trim()
 
   if (status === 409 && isNonNullObject(detail)) {

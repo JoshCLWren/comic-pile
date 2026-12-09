@@ -475,4 +475,31 @@ describe('formatImportConflictMessage', () => {
       issueId: 42,
     })
   })
+
+  it('targets the canonical thread_id shape when the CBL aliases are absent', () => {
+    const error = {
+      isAxiosError: true,
+      response: {
+        status: 409,
+        data: {
+          detail: {
+            code: 'issue_number_conflict',
+            thread_id: 152,
+            thread_title: 'CBL: Gambit (1999)',
+            issue_number: '5',
+            existing_issue_id: 42,
+          },
+        },
+      },
+    }
+
+    expect(formatImportConflictMessage(error, { seriesName: 'Gambit', issueNumber: '5' })).toBe(
+      'Issue 5 is already in CBL: Gambit (1999). Open that series instead of adding a duplicate.',
+    )
+    expect(getImportConflictTarget(error)).toEqual({
+      threadId: 152,
+      threadTitle: 'CBL: Gambit (1999)',
+      issueId: 42,
+    })
+  })
 })
