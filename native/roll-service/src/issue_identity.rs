@@ -969,7 +969,10 @@ pub async fn find_v2_cbl_candidates_for_reading_list(
         let issue_id: i32 = row.get(1);
         let series_name: String = row.get(2);
         let issue_number: String = row.get(3);
-        let confirmed_ids = identities_by_issue.get(&issue_id).cloned().unwrap_or_default();
+        let confirmed_ids = identities_by_issue
+            .get(&issue_id)
+            .cloned()
+            .unwrap_or_default();
         let (identity_status, comicvine_issue_id) = if confirmed_ids.is_empty() {
             missing_count += 1;
             ("missing".to_string(), None)
@@ -995,10 +998,14 @@ pub async fn find_v2_cbl_candidates_for_reading_list(
     }
 
     // Reuse compare logic over distinct confirmed input_ids.
-    let comparison =
-        compute_source_comparison(&pool, &input_ids, offset, page_size as i64).await?;
+    let comparison = compute_source_comparison(&pool, &input_ids, offset, page_size as i64).await?;
     let has_more = (offset + (page_size as i64)) < (comparison.candidates_total as i64);
-    let next_page_token = has_more.then(|| encode_token(offset + comparison.candidates.len() as i64, page_size as i32));
+    let next_page_token = has_more.then(|| {
+        encode_token(
+            offset + comparison.candidates.len() as i64,
+            page_size as i32,
+        )
+    });
 
     Ok(Json(CblReadingListCandidatesResponse {
         list_id,
