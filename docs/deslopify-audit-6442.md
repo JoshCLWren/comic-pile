@@ -1,5 +1,7 @@
 # Deslopify audit: issue toggle list (#6442)
 
+<!-- docs-path-check: historical -->
+
 Audit of the 21 AI-slop patterns from
 [Signs of AI slop in design](https://www.paralect.com/blog/signs-of-ai-slop-in-design)
 against the files named by issue #6442. Every cell uses one of the three
