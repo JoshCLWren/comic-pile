@@ -50,8 +50,8 @@ pub(crate) async fn ensure_source_definition_and_adopt_tx(
         ApiError::NotFound(format!("CBL source list {} not found", source_list_id))
     })?;
 
-    let source_revision_sha: String = source_row.get(2);
-    let source_content_hash: String = source_row.get(3);
+    let source_revision_sha: String = source_row.get::<_, String>(2);
+    let source_content_hash: String = source_row.get::<_, String>(3);
 
     // Build a definition key from the source list's current authored state.
     let definition_key = format!(
@@ -80,13 +80,13 @@ pub(crate) async fn ensure_source_definition_and_adopt_tx(
         let arr: Vec<Value> = entries_rows
             .iter()
             .map(|row| {
-                let arr_str: String = row.get(3);
+                let arr_str: String = row.get::<_, String>(3);
                 serde_json::json!({
-                    "position": row.get(0),
-                    "issue_id": row.get(1),
-                    "is_checkpoint": row.get(2),
+                    "position": row.get::<_, i32>(0),
+                    "issue_id": row.get::<_, Option<i32>>(1),
+                    "is_checkpoint": row.get::<_, bool>(2),
                     "checkpoint_target_issue_ids": serde_json::from_str::<Vec<i32>>(&arr_str).unwrap_or_default(),
-                    "gate": row.get(4),
+                    "gate": row.get::<_, String>(4),
                 })
             })
             .collect();
@@ -103,9 +103,9 @@ pub(crate) async fn ensure_source_definition_and_adopt_tx(
 
     let (name, description, mode) = match name_row {
         Some(row) => {
-            let n: String = row.get(0);
-            let d: Option<String> = row.get(1);
-            let m: String = row.get(2);
+            let n: String = row.get::<_, String>(0);
+            let d: Option<String> = row.get::<_, Option<String>>(1);
+            let m: String = row.get::<_, String>(2);
             (n, d, m)
         }
         None => {
@@ -119,7 +119,7 @@ pub(crate) async fn ensure_source_definition_and_adopt_tx(
                 .map_err(db::query_error)?;
 
             let (n, d, m) = match src_row {
-                Some(row) => (row.get(0), row.get(1), row.get(2)),
+                Some(row) => (row.get::<_, String>(0), row.get::<_, Option<String>>(1), row.get::<_, String>(2)),
                 None => ("Untitled".to_string(), None, "loose".to_string()),
             };
             (n, Some(d), m)
@@ -191,11 +191,11 @@ pub(crate) async fn ensure_source_definition_and_adopt_tx(
     // Resolve entries from the source list into the definition.
     // Only insert entries that don't already exist (idempotent by definition_id + position).
     for entry_row in &entries_rows {
-        let position: i32 = entry_row.get(0);
-        let issue_id: Option<i32> = entry_row.get(1);
-        let is_checkpoint: bool = entry_row.get(2);
-        let checkpoint_target_issue_ids: Vec<i32> = serde_json::from_str(&entry_row.get(3)).unwrap_or_default();
-        let gate: String = entry_row.get(4);
+        let position: i32 = entry_row.get::<_, i32>(0);
+        let issue_id: Option<i32> = entry_row.get::<_, Option<i32>>(1);
+        let is_checkpoint: bool = entry_row.get::<_, bool>(2);
+        let checkpoint_target_issue_ids: Vec<i32> = serde_json::from_str(&entry_row.get::<_, String>(3)).unwrap_or_default();
+        let gate: String = entry_row.get::<_, String>(4);
 
         tx.execute(
             "INSERT INTO global_cbl_definition_entries (definition_id, \"position\", issue_id, external_issue_identity_id, is_checkpoint, checkpoint_target_issue_ids, gate, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, now()) ON CONFLICT (definition_id, \"position\") DO NOTHING",
