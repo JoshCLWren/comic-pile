@@ -55,7 +55,8 @@ describe('Roll snoozed series cover resolution', () => {
         },
       },
     } as any)
-    expect(await resolveSnoozedSeriesCovers([{ id: 7 }], client, api)).toEqual({
+    const result = await resolveSnoozedSeriesCovers([{ id: 7 }], client, api)
+    expect(result).toEqual({
       7: { title: 'Series 7', coverUrl: 'https://example.test/plan.jpg' },
     })
     expect(api.list).not.toHaveBeenCalled()
@@ -77,7 +78,8 @@ describe('Roll snoozed series cover resolution', () => {
       dataUpdatedAt: now - 500,
       isInvalidated: false,
     })
-    expect(await resolveSnoozedSeriesCovers([{ id: 7 }], client, api)).toEqual({
+    const result = await resolveSnoozedSeriesCovers([{ id: 7 }], client, api)
+    expect(result).toEqual({
       7: { title: 'Series 7', coverUrl: 'https://example.test/new.jpg' },
     })
     expect(api.list).not.toHaveBeenCalled()
@@ -99,7 +101,8 @@ describe('Roll snoozed series cover resolution', () => {
     client.setQueryData(queryKeys.thread.list(), [thread(9, 'https://example.test/stale.jpg')], {
       updatedAt: Date.now() - 120_000,
     })
-    expect(await resolveSnoozedSeriesCovers([{ id: 9 }], client, api)).toEqual({ 9: { title: 'Series 9', coverUrl: null } })
+    const result = await resolveSnoozedSeriesCovers([{ id: 9 }], client, api)
+    expect(result).toEqual({ 9: { title: 'Series 9', coverUrl: null } })
     expect(api.list).toHaveBeenCalledTimes(1)
   })
 
@@ -118,7 +121,8 @@ describe('Roll snoozed series cover resolution', () => {
       dataUpdatedAt: Date.now(),
       isInvalidated: false,
     })
-    expect(await resolveSnoozedSeriesCovers([{ id: 90 }], client, api)).toEqual({
+    const result = await resolveSnoozedSeriesCovers([{ id: 90 }], client, api)
+    expect(result).toEqual({
       90: { title: 'Series 90', coverUrl: 'https://example.test/later.jpg' },
     })
     expect(api.list).not.toHaveBeenCalled()
