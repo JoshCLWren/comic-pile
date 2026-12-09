@@ -2730,12 +2730,14 @@ async fn store_cbl_adoption_receipt(
     tx: &tokio_postgres::Transaction<'_>,
     user_id: i32,
     list_id: i32,
-    plan_id: i32,
     fingerprint: &str,
     response: &CblAdoptionCommitResponseWire,
 ) -> Result<(), CommitErr> {
     let response_json =
         serde_json::to_value(response).map_err(|e| CommitErr::Unexpected(e.to_string()))?;
+    // The legacy `plan_id` column is inert (#3677): adoption commits only the
+    // canonical Reading List, so the receipt records no Plan identity.
+    let plan_id: Option<i32> = None;
     tx.run_execute(
         "INSERT INTO cbl_adoption_receipts (user_id, cbl_source_list_id, plan_id, request_fingerprint, created_at, response_json)
          VALUES ($1,$2,$3,$4,NOW(),$5)
