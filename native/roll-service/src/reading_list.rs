@@ -217,6 +217,27 @@ pub fn create_reading_list_documentation() {}
 #[allow(dead_code)]
 pub fn delete_reading_list_documentation() {}
 
+/// Documentation-only operation for the owned Reading List CBL candidate collection.
+#[utoipa::path(
+    get,
+    path = "/api/v2/reading-lists/{list_id}/cblCandidates",
+    tag = "reading-lists",
+    params(
+        ("list_id" = i32, Path, description = "Owned Reading List identifier"),
+        ("limit" = Option<String>, Query, description = "Maximum ranked candidates, 1-100 (default 50)")
+    ),
+    responses(
+        (status = 200, description = "Ranked shared-source candidates for the owned list's confirmed identities", body = crate::issue_identity::CblReadingListCandidatesResponse),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Reading List not found"),
+        (status = 422, description = "Query failed validation"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn cbl_candidates_documentation() {}
+
 /// Documentation-only operation for the live Reading List reader.
 #[utoipa::path(
     get,
