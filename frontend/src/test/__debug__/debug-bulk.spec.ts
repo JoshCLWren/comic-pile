@@ -34,8 +34,12 @@ test('debug bulk receipt', async ({ authenticatedPage: page }) => {
   const opResponse = await page.request.get('/api/v2/issue-read-operations/1')
   console.log('OPERATION PROBE STATUS:', opResponse.status())
 
+  page.on('response', (r) => {
+    if (r.url().includes('issue-read-operations')) console.log('OPS RESPONSE:', r.status(), r.url())
+  })
   await page.goto('/history')
   await page.waitForTimeout(3000)
+  console.log('ALL STORAGE KEYS:', JSON.stringify(await page.evaluate(() => Object.keys(window.localStorage))))
   const receiptsAfter = await page.evaluate(() =>
     Object.fromEntries(
       Object.entries(window.localStorage).filter(([key]) => key.includes('issueReadOperation')),
