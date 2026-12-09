@@ -1031,7 +1031,8 @@ pub async fn find_v2_cbl_candidates_for_reading_list(
         .skip(offset as usize)
         .take(page_size as usize)
         .collect::<Vec<_>>();
-    let next_page_token = next_candidates_cursor(offset, page_size, comparison.candidates_total as i64);
+    let next_page_token =
+        next_candidates_cursor(offset, page_size, comparison.candidates_total as i64);
 
     Ok(Json(CblReadingListCandidatesResponse {
         list_id,
