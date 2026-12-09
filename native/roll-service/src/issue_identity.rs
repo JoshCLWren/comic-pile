@@ -691,7 +691,7 @@ fn next_candidates_cursor(offset: i64, page_size: i64, total: i64) -> Option<Str
                 s: page_size,
             })
             .expect("candidates cursor is serializable"),
-        )
+        ),
     )
 }
 
