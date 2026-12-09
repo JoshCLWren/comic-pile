@@ -4403,7 +4403,7 @@ mod unit {
         series_name: &str,
         volume_year: Option<i32>,
         publication_year: Option<i32>,
-    ) -> serde_json::Map<String, JsonValue> {
+    ) -> serde_json::Map<String, serde_json::Value> {
         let mut entry = serde_json::Map::new();
         entry.insert("series_name".to_string(), json!(series_name.to_string()));
         if let Some(y) = volume_year {
