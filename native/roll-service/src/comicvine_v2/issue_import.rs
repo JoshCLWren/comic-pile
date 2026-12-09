@@ -423,6 +423,11 @@ pub async fn import_issue(
 /// series title and the `CBL: ` prefix used by CBL-adopted series threads.
 fn series_title_variants(title: &str) -> Vec<String> {
     let trimmed = title.trim();
+    if trimmed.is_empty() {
+        // A whitespace-only title is stored as "" for Python parity; it names
+        // no series and must not make unrelated empty-title threads collide.
+        return Vec::new();
+    }
     let mut variants = vec![trimmed.to_lowercase()];
     if trimmed
         .get(..4)
@@ -432,7 +437,7 @@ fn series_title_variants(title: &str) -> Vec<String> {
         if !bare.is_empty() {
             variants.push(bare.to_lowercase());
         }
-    } else if !trimmed.is_empty() {
+    } else {
         variants.push(format!("cbl: {}", trimmed.to_lowercase()));
     }
     variants.sort();
