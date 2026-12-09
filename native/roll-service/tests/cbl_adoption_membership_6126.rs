@@ -1,12 +1,12 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-//! Regression for #6315 (Part of #6126): CBL adoption commit must rebuild
-//! normalized reading_plan_issues membership from nodes_json.
+//! Regression for #6509 (Part of #3677): CBL adoption commit must write only
+//! canonical Reading List membership with provenance and leave legacy Plan
+//! nodes and reading_plan_issues untouched.
 //!
-//! Before the fix, do_cbl_adoption_commit updated the plan's nodes_json and
-//! inserted/linked custom_cbl_entries, but never called
-//! reading_plan_sync::rebuild_plan_issues_from_nodes_json. This left the
-//! plan with populated nodes_json and list entries but empty reading_plan_issues,
-//! causing nodes/list/membership inconsistency.
+//! Per #3677 and the owner directive of 2026-11-27, CBL adoption must no
+//! longer write or execute legacy Plans: adoption and released-issue sync
+//! write only canonical Reading List membership with source provenance. The
+//! legacy `reading_plan_issues` table is no longer maintained.
 
 use axum::{
     body::{to_bytes, Body},
