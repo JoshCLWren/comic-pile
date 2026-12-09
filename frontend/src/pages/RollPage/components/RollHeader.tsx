@@ -13,7 +13,7 @@ import type { DieStateResponse } from '../../../generated/nativeV2Client'
 interface RollHeaderProps {
   currentDie: number
   dieSize: number
-  snoozedThreads: RollBootstrapThread[]
+  snoozedThreads: Array<{ id: number; title: string }>
   pool: RollBootstrapThread[]
   isRatingView: boolean
   manualRead?: boolean
