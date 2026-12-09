@@ -20,6 +20,9 @@ use std::sync::{atomic::AtomicUsize, Arc};
 use tower::ServiceExt;
 
 static NEXT_CLIENT: AtomicUsize = AtomicUsize::new(1);
+/// Provider configuration is process-wide, so tests that set the key must not
+/// run their provider section concurrently.
+static PROVIDER_ENV_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 const MIRROR_REPOSITORY: &str = "/mnt/bigdata/CBL-ReadingLists";
 const COVER: &str = "https://comicvine.gamespot.com/a/uploads/original/1/6195-cover.jpg";
 
@@ -152,6 +155,7 @@ async fn exact_issue_retry_saves_cover_without_replacing_the_mapping() {
     // refreshable through the existing exact-issue retry path. The retry saves
     // the provider cover, keeps the same identity mapping, adds no series
     // mapping and makes one bounded provider request.
+    let _provider_env = PROVIDER_ENV_LOCK.lock().await;
     let previous_key = std::env::var("COMICVINE_API_KEY").ok();
     std::env::set_var("COMICVINE_API_KEY", "TESTKEY123");
     let (state, token, csrf, _guard) = setup().await;
@@ -297,6 +301,7 @@ async fn exact_issue_retry_saves_cover_without_replacing_the_mapping() {
 
 #[tokio::test]
 async fn adoption_hydrates_cover_for_cards_without_detail_visit() {
+    let _provider_env = PROVIDER_ENV_LOCK.lock().await;
     let previous_key = std::env::var("COMICVINE_API_KEY").ok();
     std::env::set_var("COMICVINE_API_KEY", "TESTKEY123");
     let (state, token, csrf, _guard) = setup().await;
