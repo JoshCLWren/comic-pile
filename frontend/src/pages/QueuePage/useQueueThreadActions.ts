@@ -71,6 +71,17 @@ export interface UseQueueThreadActionsDeps {
   reroll?: typeof rollApi.reroll
   unsnooze?: (threadId: number) => Promise<RollUnsnoozeResponse>
   toastHook?: typeof useToast
+  pendingSelection?: RollPendingSelectionController | null
+  userId?: RollPendingUserId
+  /**
+   * Optional seam for writing the replacement roll into the browser-owned
+   * pending selection. Defaults to `writeRollPendingSelectionFromOffer`.
+   */
+  writeRollPendingSelection?: (
+    userId: RollPendingUserId,
+    response: Parameters<typeof writeRollPendingSelectionFromOffer>[1],
+  ) => ReturnType<typeof writeRollPendingSelectionFromOffer>
+  seedRollPendingSelection?: (response: Parameters<typeof writeRollPendingSelectionFromOffer>[1]) => void
 }
 
 interface QueueThreadActionResult {
@@ -117,7 +128,10 @@ export function useQueueThreadActions(
 ): QueueThreadActionResult {
   const {
     restoreSeriesActionsFocus = restoreSeriesActionsFocusByThreadId,
+    pendingSelection: pendingSelectionParam,
+    userId: userIdParam,
   } = params
+  const auth = useContext(AuthContext)
   const {
     deleteHook = useDeleteThread,
     excludeHook = useExcludeThread,
@@ -128,7 +142,13 @@ export function useQueueThreadActions(
     reroll = rollApi.reroll,
     unsnooze: unsnoozeOverride,
     toastHook = useToast,
+    pendingSelection: pendingSelectionDep,
+    userId: userIdDep,
+    writeRollPendingSelection: writePendingSelectionDep,
+    seedRollPendingSelection: seedPendingSelectionDep,
   } = deps
+  const pendingSelection = pendingSelectionParam ?? pendingSelectionDep ?? null
+  const resolvedUserId = userIdParam ?? userIdDep ?? auth?.user?.id ?? null
   // Unsnooze is a write: it goes through the shared mutation, which owns the
   // roll cache effects in onSuccess.
   const unsnoozeMutation = useUnsnooze()
@@ -330,6 +350,12 @@ export function useQueueThreadActions(
           // pending roll and revert the die. The endpoint also clears the
           // browser snooze cookie.
           const result = await unsnooze(thread.id)
+          if (result.restored) {
+            if (pendingSelection) pendingSelection.seedFromOffer(result)
+            else if (seedPendingSelectionDep) seedPendingSelectionDep(result)
+            else if (writePendingSelectionDep) writePendingSelectionDep(resolvedUserId, result)
+            else writeRollPendingSelectionFromOffer(resolvedUserId, result)
+          }
           showToast(
             result.restored
               ? `Restored "${thread.title}" as the pending roll.`
@@ -342,6 +368,10 @@ export function useQueueThreadActions(
           // v1 snooze clears session.pending_thread_id without selecting a new
           // offer, which loses a native pending roll (#4589).
           const offer = await reroll(thread.id)
+          if (pendingSelection) pendingSelection.seedFromOffer(offer)
+          else if (seedPendingSelectionDep) seedPendingSelectionDep(offer)
+          else if (writePendingSelectionDep) writePendingSelectionDep(resolvedUserId, offer)
+          else writeRollPendingSelectionFromOffer(resolvedUserId, offer)
           showToast(`Snoozed "${thread.title}" and rolled "${offer.title}". Open Roll to read it.`, 'success')
         }
         // Native reroll/unsnooze do not own a session query refresh, so Queue must
@@ -361,7 +391,7 @@ export function useQueueThreadActions(
         )
       }
     },
-    [reroll, unsnooze, restoreSeriesActionsFocus, showToast],
+    [reroll, unsnooze, restoreSeriesActionsFocus, showToast, pendingSelection, resolvedUserId, writePendingSelectionDep, seedPendingSelectionDep],
   )
 
   return {

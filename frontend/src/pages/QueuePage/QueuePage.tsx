@@ -9,6 +9,9 @@ import { useExcludedThreads, useMoveToPosition, useQueueThreads, useShuffleQueue
 import { useCompletedThreads } from '../../hooks/useCompletedThreads'
 import { useRollBootstrap } from '../../hooks/useRollBootstrap'
 import { useRollPendingSync } from './useRollPendingSync'
+import { useContext } from 'react'
+import { AuthContext } from '../../contexts/AuthContext'
+import { useRollPendingSelectionController } from '../../state/rollPendingSelection'
 import { useToast } from '../../contexts/useToast'
 import { invalidateAfterIssueEdit, invalidateAfterQueueMutation } from '../../query/cacheEffects'
 import { queryClient } from '../../query/queryClient'
@@ -62,6 +65,9 @@ export default function QueuePage() {
   // Series that show the per-row `Map series` repair action are the bulk scope.
   const bulkMapping = useQueueBulkMapping(queueLoader)
   const { data: rollBootstrap } = useRollBootstrap()
+  const auth = useContext(AuthContext)
+  const pendingUserId = auth?.user?.id ?? rollBootstrap?.user_id ?? null
+  const pendingSelection = useRollPendingSelectionController(pendingUserId)
   const createMutation = useCreateThread()
   const updateMutation = useUpdateThread()
   const reactivateMutation = useReactivateThread()
@@ -81,7 +87,7 @@ export default function QueuePage() {
   // Completed/excluded rows carry maintenance counts and honor the issue filter (#6204).
   const completedSearch = useQueueCompletedSearch(searchQuery, browseFilter)
 
-  const actions = useQueueThreadActions({})
+  const actions = useQueueThreadActions({ pendingSelection })
 
   const submitCreate = useCallback(
     (input: ThreadCreatePayload) =>
