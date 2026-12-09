@@ -447,15 +447,19 @@ pub async fn compare_cbl_sources_v2(
     let limit = match issue_identity::parse_int("limit", params.limit.as_deref(), 50, 1, 100) {
         Ok(limit) => limit,
         Err(errors) => {
-            return Err(ApiError::Unprocessable(
-                serde_json::json!({"detail": errors}).to_string(),
-            ))
+            return Err(ApiError::StructuredDetail {
+                status: StatusCode::UNPROCESSABLE_ENTITY,
+                message: "Validation error".to_string(),
+                detail: serde_json::json!(errors),
+            })
         }
     };
 
     if payload.comicvine_issue_ids.is_empty() {
-        return Err(ApiError::Unprocessable(
-            serde_json::json!({"detail": [
+        return Err(ApiError::StructuredDetail {
+            status: StatusCode::UNPROCESSABLE_ENTITY,
+            message: "List should have at least 1 item after validation, not 0".to_string(),
+            detail: serde_json::json!([
                 {
                     "error_type": "too_short",
                     "loc": ["body", "comicvine_issue_ids"],
@@ -463,9 +467,8 @@ pub async fn compare_cbl_sources_v2(
                     "input": [],
                     "ctx": {"field_type": "List", "min_length": 1, "actual_length": 0}
                 }
-            ]})
-            .to_string(),
-        ));
+            ]),
+        });
     }
     if payload.comicvine_issue_ids.len() > 1000 {
         return Err(ApiError::StructuredDetail {
@@ -513,7 +516,11 @@ pub async fn compare_cbl_sources_v2(
         .map_err(|error| match error {
             issue_identity::IdentityError::Api(api_error) => api_error,
             issue_identity::IdentityError::Validation(errors) => {
-                ApiError::Unprocessable(serde_json::json!({"detail": errors}).to_string())
+                ApiError::StructuredDetail {
+                    status: StatusCode::UNPROCESSABLE_ENTITY,
+                    message: "Validation error".to_string(),
+                    detail: serde_json::json!(errors),
+                }
             }
         })?;
 
