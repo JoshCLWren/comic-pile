@@ -377,7 +377,7 @@ async fn concurrent_update_same_definition_one_wins_one_conflicts() {
     .await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     let list_id = body["id"].as_i64().unwrap() as i32;
-    let updated_at = body["updated_at"].as_str().unwrap().to_owned();
+    let _updated_at = body["updated_at"].as_str().unwrap().to_owned();
 
     // Fetch the definition revision
     let conn = state.pool.get().await.unwrap();
@@ -408,6 +408,8 @@ async fn concurrent_update_same_definition_one_wins_one_conflicts() {
     let rev2 = revision.clone();
     let lid1 = list_id;
     let lid2 = list_id;
+    let issue_ids_1 = issue_ids.clone();
+    let issue_ids_2 = issue_ids.clone();
 
     let task1 = tokio::spawn(async move {
         authed(
@@ -418,7 +420,7 @@ async fn concurrent_update_same_definition_one_wins_one_conflicts() {
             Some(json!({
                 "expected_updated_at": rev1,
                 "name": "Updated by Task 1",
-                "issue_ids": vec![issue_ids[0]],
+                "issue_ids": vec![issue_ids_1[0]],
             })),
         )
         .await
@@ -433,7 +435,7 @@ async fn concurrent_update_same_definition_one_wins_one_conflicts() {
             Some(json!({
                 "expected_updated_at": rev2,
                 "name": "Updated by Task 2",
-                "issue_ids": vec![issue_ids[1]],
+                "issue_ids": vec![issue_ids_2[1]],
             })),
         )
         .await
