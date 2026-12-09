@@ -512,20 +512,9 @@ pub async fn create_reading_list(
         });
     }
 
-    // Extract skipped intents to pass to create_and_adopt for atomic transaction.
-    let skipped_intents: Option<std::collections::BTreeMap<i32, bool>> =
-        request.entry_intents.as_ref().map(|intents| {
-            intents
-                .iter()
-                .filter_map(|(issue_id, intent)| {
-                    if intent.skipped {
-                        Some((*issue_id, true))
-                    } else {
-                        None
-                    }
-                })
-                .collect()
-        });
+    let skipped_intents: Option<std::collections::BTreeMap<i32, bool>> = request.entry_intents.as_ref().map(|intents| {
+        intents.iter().filter_map(|(id, i)| if i.skipped { Some((*id, true)) } else { None }).collect()
+    });
 
     let created = crate::global_cbl::definition_writes::create_and_adopt(
         &state,
@@ -904,8 +893,6 @@ pub async fn update_reading_list(
         ));
     }
 
-    // Compute targets + predecessor changes before any write, so an unconfirmed
-    // edit is a pure 409 with no mutation.
     let mut authored_entries: Vec<crate::global_cbl::domain::AuthoredEntryWrite> = Vec::new();
     for (position, issue_id) in request.issue_ids.iter().enumerate() {
         let old = old_by_issue.get(issue_id);
