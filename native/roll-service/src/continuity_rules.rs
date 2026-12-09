@@ -407,26 +407,6 @@ async fn load_rule(
     Ok(Some(response_from_row(&row, members)))
 }
 
-pub(crate) async fn compile_edges(
-    tx: &Transaction<'_>,
-    pairs: &[(i32, i32)],
-    rule_id: i32,
-) -> Result<(), ApiError> {
-    if pairs.is_empty() {
-        return Ok(());
-    }
-    let sources: Vec<i32> = pairs.iter().map(|pair| pair.0).collect();
-    let targets: Vec<i32> = pairs.iter().map(|pair| pair.1).collect();
-    tx.execute(
-        "INSERT INTO dependencies (source_issue_id,target_issue_id,note,created_at)
-         SELECT * FROM unnest($1::int[],$2::int[],$3::text[],ARRAY(SELECT now() FROM generate_series(1,cardinality($1))))
-         ON CONFLICT (source_issue_id,target_issue_id) DO UPDATE SET note=EXCLUDED.note
-         WHERE dependencies.note LIKE 'canonical:rule:%' OR dependencies.note LIKE 'canonical:rule-backfill:%'",
-        &[&sources, &targets, &vec![format!("{RULE_NOTE_PREFIX}{rule_id}"); pairs.len()]],
-    ).await.map_err(db::query_error)?;
-    Ok(())
-}
-
 async fn insert_members(
     tx: &Transaction<'_>,
     rule_id: i32,
@@ -645,27 +625,18 @@ pub async fn delete(
         .await
         .map_err(db::query_error)?;
     lock_graph(&tx, user.id()).await?;
-    let old = load_rule(&tx, user.id(), rule_id)
+    // Load first so an unknown or foreign rule still 404s before any write.
+    let _old = load_rule(&tx, user.id(), rule_id)
         .await?
         .ok_or_else(|| not_found(format!("Continuity rule {rule_id} not found")))?;
-    let old_request = ContinuityRuleRequest {
-        source_type: old.source_type,
-        source_id: old.source_id,
-        target_type: old.target_type,
-        target_id: old.target_id,
-        satisfaction_type: old.satisfaction_type,
-        checkpoint_issue_id: old.checkpoint_issue_id,
-        convergence_targets: old.convergence_targets,
-        selected_member_issue_ids: old.selected_member_issue_ids,
-        note: old.note,
-    };
     tx.execute(
         "DELETE FROM continuity_rules WHERE id=$1 AND user_id=$2",
         &[&rule_id, &user.id()],
     )
     .await
     .map_err(db::query_error)?;
-    retire_edges(&tx, user.id(), &edge_pairs(&old_request), rule_id).await?;
+    // Deleting a rule no longer retires canonical dependency edges; generated
+    // edges are inert legacy storage handled by the storage-retirement pass.
     refresh_blocked_threads(&tx, user.id()).await?;
     tx.commit().await.map_err(db::query_error)?;
     Ok(StatusCode::NO_CONTENT.into_response())
