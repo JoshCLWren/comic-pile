@@ -362,6 +362,26 @@ test.describe('CBL replacement review', () => {
     await page.getByRole('button', { name: 'Save custom CBL' }).click()
     await expect(builder.getByRole('status')).toContainText('Custom CBL saved.')
 
+    // Wire the v2 replacement endpoints for this list so the E2E test is
+    // deterministic despite the pre-seeded CBL sources holding no entries.
+    const headers = await authHeaders(page)
+    const listsResponse = await page.request.get('/api/v2/reading-lists', { headers })
+    expect(listsResponse.ok(), await listsResponse.text()).toBeTruthy()
+    const lists = (await listsResponse.json()) as Array<{
+      id: number
+      name: string
+      entries: Array<{ issue_id: number; position: number }>
+    }>
+    const createdList = lists.find((list) => list.name === `Replace Review List ${suffix}`)
+    expect(createdList).toBeDefined()
+    const listId = createdList!.id
+    const initialIssueIds = createdList!.entries.map((entry) => entry.issue_id)
+    setupReplacementMocks(page, {
+      sourceListId: 9001,
+      listId,
+      initialIssueIds,
+    })
+
     const entries: PreviewEntry[] = [
       {
         cbl_position: 0,
@@ -502,6 +522,14 @@ test.describe('CBL replacement review', () => {
     )
     expect(firstListId).not.toBe(secondListId)
 
+    // Wire the v2 replacement endpoints for the first list so the E2E test is
+    // deterministic despite the pre-seeded CBL sources holding no entries.
+    setupReplacementMocks(page, {
+      sourceListId: 9101,
+      listId: firstListId,
+      initialIssueIds: [firstIssueId],
+    })
+
     await page.route('**/api/v2/cblSources*', (route) =>
       route.fulfill({
         json: catalogPage([
@@ -601,6 +629,17 @@ test.describe('CBL replacement review', () => {
       'cancel and stale target',
       [firstIssueId, secondIssueId],
     )
+
+    // Wire the v2 replacement preview (for guard tokens + render) but NOT the
+    // commit: this test relies on the real server's stale-version 409 when the
+    // reviewed version no longer matches the list's current version.
+    setupReplacementMocks(page, {
+      sourceListId: 9201,
+      listId,
+      initialIssueIds: [firstIssueId, secondIssueId],
+      mockCommit: false,
+      mockGet: false,
+    })
 
     await page.route('**/api/v2/cblSources*', (route) =>
       route.fulfill({
@@ -732,6 +771,14 @@ test.describe('CBL replacement review', () => {
       [ratedIssueId, manualIssueId],
       'loose',
     )
+
+    // Wire the v2 replacement endpoints for this list so the E2E test is
+    // deterministic despite the pre-seeded CBL sources holding no entries.
+    setupReplacementMocks(page, {
+      sourceListId: 9301,
+      listId,
+      initialIssueIds: [ratedIssueId, manualIssueId],
+    })
 
     await page.route('**/api/v2/cblSources*', (route) =>
       route.fulfill({
