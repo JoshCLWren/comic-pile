@@ -216,19 +216,20 @@ export default function ContinuityCorrectionDialog({
       ) : null}
 
       <fieldset className="space-y-3" disabled={isSaving}>
-        <legend className="text-[10px] font-black uppercase tracking-[0.18em] text-[var(--theme-text-dim)]">Crossover membership</legend>
-        <div className="flex gap-2">
+        <legend className="text-sm font-medium text-[var(--theme-text-primary)]">Crossover membership</legend>
+        <div className="flex gap-2" role="radiogroup" aria-label="Crossover membership option">
           {(['none', 'existing', 'new'] as const).map((option) => (
             <button
               key={option}
               type="button"
               onClick={() => setMode(option)}
-              className={`flex-1 rounded-lg border py-2 text-[10px] font-black uppercase tracking-wider transition-colors ${
+              className={`flex-1 rounded-lg border py-2 text-sm font-bold transition-colors ${
                 mode === option
                   ? 'border-[var(--theme-comic-accent)] bg-[var(--theme-comic-accent)]/20 text-[var(--theme-comic-accent)]'
                   : 'border-[var(--theme-border)] bg-[var(--theme-bg-hover)] text-[var(--theme-text-muted)]'
               }`}
               aria-pressed={mode === option}
+              role="radio"
             >
               {option === 'none' ? 'Skip' : option === 'existing' ? 'Existing' : 'Create New'}
             </button>
@@ -236,7 +237,7 @@ export default function ContinuityCorrectionDialog({
 
           {mode === 'existing' ? (
             <label className="block">
-              <span className="text-[10px] font-black uppercase tracking-[0.18em] text-[var(--theme-text-dim)]">Existing crossover</span>
+              <span className="block text-sm font-medium text-[var(--theme-text-primary)] mb-1.5">Existing crossover</span>
               <select
                 value={selectedGroupId ?? ''}
                 onChange={(event) => setSelectedGroupId(event.target.value ? Number(event.target.value) : null)}
@@ -255,7 +256,7 @@ export default function ContinuityCorrectionDialog({
 
           {mode === 'new' ? (
             <label className="block">
-              <span className="text-[10px] font-black uppercase tracking-[0.18em] text-[var(--theme-text-dim)]">Crossover name</span>
+              <span className="block text-sm font-medium text-[var(--theme-text-primary)] mb-1.5">Crossover name</span>
               <input
                 type="text"
                 value={newName}
