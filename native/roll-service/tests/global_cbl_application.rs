@@ -179,13 +179,21 @@ async fn apply_global_cbl_participation_preserves_cross_lane_issues() {
         "cross-lane source issue must not be duplicated"
     );
     assert_eq!(cross_lane[0]["lane_id"], serde_json::json!("other"));
+    assert_eq!(
+        cross_lane[0]["source_paths"],
+        serde_json::json!(["custom-cbl:999999", "reading-list:55"]),
+        "cross-lane node provenance must stay untouched"
+    );
+    assert_eq!(
+        cross_lane[0]["source_cbl_placements"],
+        serde_json::json!([{"source_path": "custom-cbl:999999", "position": 0}]),
+        "cross-lane node placements must stay untouched"
+    );
     assert!(
         cross_lane[0]["source_paths"]
             .as_array()
-            .is_some_and(|paths| paths
-                .iter()
-                .any(|p| p.as_str() == Some(source_path.as_str()))),
-        "cross-lane node provenance must stay untouched"
+            .is_some_and(|paths| !paths.iter().any(|p| p.as_str() == Some(source_path.as_str()))),
+        "cross-lane node must not gain the participation's source path"
     );
 
     // Verify membership keeps exactly one row for the cross-lane issue
