@@ -3,7 +3,10 @@ import { useCommitSeriesMapping, useSiblingSeriesMappingPreview } from '../hooks
 import {
   bulkApprovableSeriesMappingRows,
   isOwnedSeriesMappingRow,
+  selectedSeriesMappingRowIds,
   seriesMappingScopeMessage,
+  toggleSeriesMappingRowSelection,
+  type SeriesMappingRowSelection,
 } from '../services/api-series-mapping'
 import type {
   SeriesMappingClassification,
