@@ -21,6 +21,9 @@ test.describe('series mapping partial success in Queue (#6346)', () => {
     await missingCovers.click()
     await expect(missingCovers).toHaveAttribute('aria-pressed', 'true')
 
+    // End any in-flight route restore watch before moving programmatically;
+    // a real wheel gesture would do the same for the reader.
+    await page.evaluate(() => window.dispatchEvent(new Event('wheel')))
     // Move away from the top so a lost restore is unambiguous.
     await scrollAppTo(page, 900)
     await expect
