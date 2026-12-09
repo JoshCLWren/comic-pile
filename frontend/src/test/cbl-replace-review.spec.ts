@@ -129,6 +129,7 @@ async function installReplacementRoutes(page: Page, state: TestState) {
     const id = Number(url.match(/\/reading-lists\/(\d+)\/replacements$/)?.[1])
     const body = (route.request().postDataJSON() ?? {}) as any
     const current = state.lists.get(id)
+    console.log('COMMIT id', id, 'current entries', JSON.stringify(current?.entries))
     const expected = body.expected_updated_at
     if (current && expected && current.updated_at !== expected) {
       await route.fulfill({
@@ -147,6 +148,7 @@ async function installReplacementRoutes(page: Page, state: TestState) {
     const previous = current ? JSON.parse(JSON.stringify(current)) : null
     if (previous) state.undo.set(id, previous)
     const issueIds: number[] = body.issue_ids ?? []
+    console.log('COMMIT body issue_ids', JSON.stringify(issueIds))
     const baseEntries = current?.entries ?? []
     const newEntries = issueIds.map((iid: number, idx: number) => {
       const existing = baseEntries.find((e: any) => e.issue_id === iid)
