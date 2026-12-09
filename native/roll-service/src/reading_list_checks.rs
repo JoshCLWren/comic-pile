@@ -222,8 +222,8 @@ pub(crate) fn confirmed_changes_match(
 }
 
 /// An authoritative Reading List must not be removed while an owned Plan
-/// still points to its immutable identity. A same-name replacement is not a
-/// substitute: this would otherwise strand a Plan with HTTP 409 forever.
+/// still points to its immutable identity. A superseded link (raw path only,
+/// another authority stands) is deletable; a legacy orphan row still blocks.
 /// Reuse this preflight in graph repairs, not just the normal DELETE route.
 pub(crate) async fn ensure_list_unlinked(
     tx: &Transaction<'_>,
@@ -235,7 +235,7 @@ pub(crate) async fn ensure_list_unlinked(
         .query_opt(
             "SELECT p.id, p.name FROM reading_plan_sources s
          JOIN continuity_plans p ON p.id=s.plan_id
-         WHERE p.user_id=$1 AND (s.custom_cbl_list_id=$2 OR s.raw_source_path=$3)
+         WHERE p.user_id=$1 AND (s.custom_cbl_list_id=$2 OR (s.raw_source_path=$3 AND s.custom_cbl_list_id IS NULL AND NOT EXISTS (SELECT 1 FROM reading_plan_sources s2 WHERE s2.plan_id=s.plan_id AND s2.custom_cbl_list_id IS NOT NULL)))
          ORDER BY p.id LIMIT 1",
             &[&user_id, &list_id, &raw_source_path],
         )
