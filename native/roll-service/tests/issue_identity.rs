@@ -1041,13 +1041,12 @@ async fn adoption_plan_reports_title_number_ambiguity_statuses() {
         INSERT INTO external_identities
           (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
         VALUES
-          (20, 'comicvine', 'issue', '4000-amb', '{{}}'::json, NOW(), NOW()),
-          (21, 'comicvine', 'series', '4050-amb', '{{}}'::json, NOW(), NOW());
+          (20, 'comicvine', 'issue', '4000-amb', '{{}}'::json, NOW(), NOW());
         INSERT INTO cbl_source_entries
           (id, list_id, "position", series_name, issue_number, volume_year,
            publication_year, external_issue_identity_id, external_series_identity_id, created_at)
         VALUES
-          (20, 20, 0, 'Ambiguous Series', '1', 2000, 2000, 20, 21, NOW());
+          (20, 20, 0, 'Ambiguous Series', '1', 2000, 2000, 20, NULL, NOW());
 
         INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, total_issues, reading_progress, created_at)
         VALUES
@@ -1057,10 +1056,6 @@ async fn adoption_plan_reports_title_number_ambiguity_statuses() {
         VALUES
           (9201, 920, '1', 0, 'unread', NOW()),
           (9211, 921, '1', 0, 'unread', NOW());
-        INSERT INTO thread_external_series_mappings (thread_id, external_identity_id, status, evidence_source, created_at, updated_at)
-        VALUES
-          (920, 21, 'confirmed', 'test', NOW(), NOW()),
-          (921, 21, 'confirmed', 'test', NOW(), NOW());
         "#
     ))
     .await
