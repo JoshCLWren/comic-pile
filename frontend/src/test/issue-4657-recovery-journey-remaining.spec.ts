@@ -310,6 +310,16 @@ test('#4657 an authored-order numbering conflict is resolved only by a reviewed 
   const later = issues.find((issue) => issue.issue_number === '109')
   const earlier = issues.find((issue) => issue.issue_number === '105')
   if (!later || !earlier) throw new Error('Synthetic 105,109 fixture issues were not created')
+  const seriesTitle = `${SYNTHETIC_SERIES} ${suffix}`
+  // The Roll pool is derived from this boundary, so correcting the authored
+  // order has to move the eligible face from #109 to #105 to satisfy the
+  // assertion below.
+  const state = createRecoveryJourneyState()
+  state.boundaries[thread.id] = availableBoundary(thread.id, {
+    issueId: later.id,
+    issueNumber: '109',
+    seriesTitle,
+  })
   const created = await page.request.post('/api/v2/reading-lists', {
     headers,
     data: {
@@ -396,13 +406,13 @@ test('#4657 an authored-order numbering conflict is resolved only by a reviewed 
   const settledRows = page.getByTestId('reading-list-reader-entry')
   await expect(settledRows.nth(0)).toContainText('#105')
   await expect(settledRows.nth(1)).toContainText('#109')
-  await installSyntheticRollPool(page, [
-    {
-      threadId: thread.id,
-      threadTitle: `${SYNTHETIC_SERIES} ${suffix}`,
-      issueId: earlier.id,
-      issueNumber: '105',
-    },
-  ])
-  await assertRollOffersFace(page, `${SYNTHETIC_SERIES} ${suffix}`)
+  // The corrected order moves the boundary's next issue, and only then does
+  // Roll derive the corrected face.
+  state.boundaries[thread.id] = availableBoundary(thread.id, {
+    issueId: earlier.id,
+    issueNumber: '105',
+    seriesTitle,
+  })
+  await installSyntheticRollPool(page, state)
+  await assertRollOffersFace(page, seriesTitle)
 })

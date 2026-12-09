@@ -184,8 +184,9 @@ export function availableBoundary(
 export function rollFacesFromState(state: RecoveryJourneyState): RollFace[] {
   const faces: RollFace[] = []
   for (const boundary of Object.values(state.boundaries)) {
-    if (boundary.state !== 'available' || boundary.next == null) continue
-    const issue = boundary.next.issue
+    const next = boundary.next
+    if (boundary.state !== 'available' || next == null) continue
+    const issue = next.issue
     faces.push({
       threadId: boundary.thread_id,
       threadTitle: issue.thread_title,
