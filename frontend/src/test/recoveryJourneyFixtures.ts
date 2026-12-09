@@ -142,15 +142,58 @@ export function blockedRecoveryBoundary(input: {
   }
 }
 
-/** The available projection a row returns to once its recovery action commits. */
-export function availableBoundary(threadId: number): RecoveryBoundary {
+/**
+ * The available projection a row returns to once its recovery action commits.
+ *
+ * The optional next issue is what the Roll pool derives its eligible faces
+ * from, so a journey's committed recovery — not an arbitrary list literal —
+ * decides which comics Roll can offer.
+ */
+export function availableBoundary(
+  threadId: number,
+  next?: { issueId: number; issueNumber: string; seriesTitle?: string },
+): RecoveryBoundary {
+  const seriesTitle = next?.seriesTitle ?? SYNTHETIC_SERIES
+  const issue: RecoveryBoundaryIssue | null = next
+    ? {
+        issue_id: next.issueId,
+        issue_number: next.issueNumber,
+        label: `${seriesTitle} #${next.issueNumber}`,
+        reading_lists: [],
+        thread_id: threadId,
+        thread_title: seriesTitle,
+        volume_label: null,
+      }
+    : null
   return {
     thread_id: threadId,
     state: 'available',
     summary: 'Available now',
-    next: null,
+    next: issue ? { issue, editor: null } : null,
     blockers: [],
   }
+}
+
+/**
+ * The Roll faces a journey's committed boundaries make eligible.
+ *
+ * Only an available boundary with a next issue contributes a face, so the
+ * asserted Roll pool is a projection of the recovery state the journey just
+ * settled rather than a copy of the expected outcome.
+ */
+export function rollFacesFromState(state: RecoveryJourneyState): RollFace[] {
+  const faces: RollFace[] = []
+  for (const boundary of Object.values(state.boundaries)) {
+    if (boundary.state !== 'available' || boundary.next == null) continue
+    const issue = boundary.next.issue
+    faces.push({
+      threadId: boundary.thread_id,
+      threadTitle: issue.thread_title,
+      issueId: issue.issue_id,
+      issueNumber: issue.issue_number,
+    })
+  }
+  return faces
 }
 
 /** Reading-list reader payload whose authored order disagrees with numbering. */

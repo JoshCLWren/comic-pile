@@ -13,6 +13,7 @@ import {
   repairedGraph,
   requestedIds,
   requestedThreadIds,
+  rollFacesFromState,
   syntheticIssueCard,
   SYNTHETIC_SERIES,
   type RecoveryBoundary,
@@ -355,10 +356,13 @@ function rollPoolResponse(
 /**
  * Bind the Roll resources one eligibility assertion reads.
  *
- * The pool is served from the given faces so the reader is proven to land back
- * on Roll with exactly the comics the recovery action made (or kept) eligible.
+ * The pool is derived from the journey's committed recovery boundaries, so the
+ * reader is proven to land back on Roll with exactly the comics the recovery
+ * action made (or kept) eligible instead of a list literal copied from the
+ * expected result.
  */
-export async function installSyntheticRollPool(page: Page, faces: readonly RollFace[]): Promise<void> {
+export async function installSyntheticRollPool(page: Page, state: RecoveryJourneyState): Promise<void> {
+  const faces = rollFacesFromState(state)
   await page.route('**/api/**', async (route) => {
     const url = new URL(route.request().url())
     const method = route.request().method()
