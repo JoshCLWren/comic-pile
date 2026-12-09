@@ -110,6 +110,7 @@ export async function reconcileAmbiguousRollOffer(
   return {
     committed: true,
     bootstrap,
+    pendingThreadId: reconciliation.pendingThreadId,
   }
 }
 
