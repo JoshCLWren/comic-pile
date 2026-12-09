@@ -200,7 +200,7 @@ const replacementMockEntryData = new Map<number, MockListEntry>()
  * compatibility but registers no routes.
  */
 export function setupReplacementMocks(page: Page, config: ReplacementMockConfig): void {
-  const { sourceListId, listId, initialEntries } = config
+  const { listId, initialEntries } = config
   replacementMockListState.set(listId, [...initialEntries])
   for (const entry of initialEntries) {
     replacementMockEntryData.set(entry.issue_id, entry)
