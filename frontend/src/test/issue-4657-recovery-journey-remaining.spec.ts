@@ -73,10 +73,15 @@ test('#4657 an accidental bulk completion is reopened from History and Roll elig
   await correction.getByRole('button', { name: 'Confirm bulk read' }).click()
   // The dialog auto-closes after confirmation; no "Done" button needed.
 
-  // The bulk completion really settled: the earlier issues are read and the
-  // series left the Roll pool.
-  await expect.poll(async () => (await listIssues()).every((issue) => issue.status === 'read')).toBe(true)
-  await expect.poll(async () => (await eligibleIssueIds()).length).toBe(0)
+  // The bulk completion really settled: the earlier issues are read, the
+  // corrected-to issue is still unread, and Roll now offers exactly that one.
+  await expect
+    .poll(async () => (await listIssues()).filter((issue) => issue.status === 'read').length)
+    .toBe(earlier.length)
+  await expect
+    .poll(async () => (await listIssues()).find((issue) => issue.id === current.id)?.status)
+    .toBe('unread')
+  await expect.poll(async () => await eligibleIssueIds()).toEqual([current.id])
 
   // History keeps the completion reviewable and reopens it on explicit undo.
   await page.goto('/history')
