@@ -69,26 +69,18 @@ async function installReplacementRoutes(page: Page, state: TestState) {
       return
     }
     if (method === 'PUT') {
-      const body = (route.request().postDataJSON() ?? {}) as any
-      const current = state.lists.get(id)
-      const issueIds: number[] = body.issue_ids ?? current?.entries?.map((e: any) => e.issue_id) ?? []
-      const baseEntries = current?.entries ?? []
-      const newEntries = issueIds.map((iid: number, idx: number) => {
-        const existing = baseEntries.find((e: any) => e.issue_id === iid)
-        return existing ? { ...existing, position: idx } : { issue_id: iid, position: idx }
+      const headers = route.request().headers()
+      const body = route.request().postData() ?? ''
+      const resp = await fetch(route.request().url(), {
+        method: 'PUT',
+        headers: headers as any,
+        body: body as any,
       })
-      const updated = {
-        ...(current ?? {}),
-        id,
-        name: body.name ?? current?.name,
-        description: body.description ?? current?.description,
-        mode: body.mode ?? current?.mode,
-        entries: newEntries,
-        updated_at: `mock-${Date.now()}`,
-      }
-      state.lists.set(id, updated)
-      state.edited.add(id)
-      await route.fulfill({ json: updated })
+      const text = await resp.text()
+      let data: any = null
+      try { data = JSON.parse(text) } catch { data = text }
+      if (resp.ok && data && typeof data === 'object') state.lists.set(id, data)
+      await route.fulfill({ status: resp.status, body: text, contentType: resp.headers.get('content-type') ?? 'application/json' })
       return
     }
     await route.fallback()
@@ -491,6 +483,7 @@ test.describe('CBL replacement review', () => {
     expect(changed.ok(), await changed.text()).toBeTruthy()
     // update mocked state from response
     state.lists.set(listId, await changed.json())
+    state.edited.add(listId)
 
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
     await page.getByLabel('Search global CBL sources').fill('Stale')
