@@ -108,6 +108,8 @@ use utoipa::OpenApi;
         crate::reading_list::delete_reading_list_documentation,
         crate::reading_list::update_reading_list_documentation,
         crate::reading_list::read_reading_list_documentation,
+        // #5713: bounded CBL candidates under the live reading-lists resource.
+        crate::issue_identity::find_cbl_candidates_for_reading_list_v2_documentation,
         crate::reading_plan_recovery::preview_documentation,
         crate::reading_plan_recovery::relink_documentation,
         crate::reading_plan_reader::read_documentation,
@@ -305,6 +307,10 @@ use utoipa::OpenApi;
         crate::issue_identity::CommitSeriesDecision,
         crate::issue_identity::CommitEntryOverride,
         crate::issue_identity::CblAdoptionCommitRequest,
+        // #5713: candidate DTOs shared with the compare response shape.
+        crate::issue_identity::CblReadingListInputEntry,
+        crate::issue_identity::CblReadingListCandidatesResponse,
+        crate::issue_identity::CblSourceComparisonMatch,
         crate::issue_identity::ContinuityPlanResponseWire,
         crate::issue_identity::CblAdoptionCommitResponseWire,
         crate::releases::PublicReleaseResponse,
@@ -551,6 +557,58 @@ mod tests {
         assert!(
             doc["paths"]["/api/v2/series-mapping-commits"]["post"].is_object(),
             "durable v2 commit must stay registered"
+        );
+    }
+
+    /// #5713: the CBL compare custom method and the reading-list candidates
+    /// collection must both be published in the canonical v2 contract with
+    /// their shared DTOs, and neither retired v1 alias may leak back in.
+    #[test]
+    fn cbl_compare_and_candidates_v2_operations_are_in_v2_contract() {
+        let doc = document();
+        let compare = &doc["paths"]["/api/v2/cblSources:compare"]["post"];
+        assert_eq!(
+            compare["operationId"], "compare_cbl_sources_v2_documentation",
+            "{compare:?}"
+        );
+        assert_eq!(
+            compare["requestBody"]["content"]["application/json"]["schema"]["$ref"],
+            "#/components/schemas/CblSourceComparisonRequest"
+        );
+        assert_eq!(
+            compare["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
+            "#/components/schemas/CblSourceComparisonResponse"
+        );
+        let candidates = &doc["paths"]["/api/v2/reading-lists/{list_id}/cblCandidates"]["get"];
+        assert_eq!(
+            candidates["operationId"],
+            "find_cbl_candidates_for_reading_list_v2_documentation",
+            "{candidates:?}"
+        );
+        assert_eq!(
+            candidates["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
+            "#/components/schemas/CblReadingListCandidatesResponse"
+        );
+        for schema in [
+            "CblSourceComparisonRequest",
+            "CblSourceComparisonResponse",
+            "CblSourceComparisonMatch",
+            "CblReadingListCandidatesResponse",
+            "CblReadingListInputEntry",
+        ] {
+            assert!(
+                doc["components"]["schemas"][schema].is_object(),
+                "missing {schema} in v2 contract"
+            );
+        }
+        assert!(
+            doc["paths"]["/api/v1/issue-identity/cbl-sources/compare"].is_null(),
+            "retired v1 compare must not be published in the v2 contract"
+        );
+        assert!(
+            doc["paths"]["/api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates"]
+                .is_null(),
+            "retired v1 candidates must not be published in the v2 contract"
         );
     }
 

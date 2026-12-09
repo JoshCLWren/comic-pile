@@ -7,11 +7,11 @@
 //! Queue use, so a persisted cycle cannot make this page fail globally.
 
 use crate::{
-    auth::AuthenticatedUser, db, issue_identity, option_inputs, reading_blocker_projection,
+    auth::AuthenticatedUser, db, option_inputs, reading_blocker_projection,
     reading_constraints::ValidatedReadingInputs, reading_eligibility, ApiError, AppState,
 };
 use axum::{
-    extract::{Path, Query, State},
+    extract::{Path, State},
     http::StatusCode,
     Json,
 };
@@ -1373,154 +1373,6 @@ pub async fn check_thread_memberships(
 
     Ok(Json(ReadingListMembershipCheckResponse {
         thread_ids: matched,
-    }))
-}
-
-/// `GET /api/v2/readingLists/{list_id}/cblCandidates` — AIP-132 bounded collection
-/// for discovering shared CBL sources matching a reader's owned reading list.
-///
-/// Reports gaps and conflicts in the reader's confirmed Comic Vine identities,
-/// then ranks shared sources by coverage and order agreement.
-#[tracing::instrument(skip(state, user))]
-pub async fn get_reading_list_cbl_candidates(
-    State(state): State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    Path(list_id): Path<i32>,
-    Query(params): Query<issue_identity::CandidatesQueryParams>,
-) -> Result<Json<issue_identity::CblReadingListCandidatesResponse>, ApiError> {
-    use std::collections::{HashMap, HashSet};
-
-    let limit = match issue_identity::parse_int("limit", params.limit.as_deref(), 50, 1, 100) {
-        Ok(limit) => limit,
-        Err(errors) => {
-            return Err(ApiError::Unprocessable(
-                serde_json::json!({"detail": errors}).to_string(),
-            ))
-        }
-    };
-
-    let pool = db::checkout(&state).await?;
-
-    // Owned reading list lookup: must be 404 if missing or not owned.
-    let list_row = pool
-        .query_opt(
-            "SELECT id, name FROM custom_cbl_lists WHERE id = $1 AND user_id = $2",
-            &[&list_id, &user.id()],
-        )
-        .await
-        .map_err(db::query_error)?
-        .ok_or_else(|| ApiError::NotFound(format!("Custom CBL {list_id} not found")))?;
-    let list_name: String = list_row.get(1);
-
-    let entry_rows = pool
-        .query(
-            r#"
-        SELECT e.position, e.issue_id, t.title, i.issue_number
-        FROM custom_cbl_entries e
-        JOIN issues i ON i.id = e.issue_id
-        JOIN threads t ON t.id = i.thread_id
-        WHERE e.list_id = $1
-        ORDER BY e.position ASC, e.id ASC
-        "#,
-            &[&list_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-
-    let mut issue_ids: Vec<i32> = Vec::new();
-    for row in &entry_rows {
-        issue_ids.push(row.get(1));
-    }
-
-    let mut identities_by_issue: HashMap<i32, Vec<String>> = HashMap::new();
-    if !issue_ids.is_empty() {
-        let id_rows = pool
-            .query(
-                r#"
-            SELECT m.issue_id, ei.external_id
-            FROM issue_external_identity_mappings m
-            JOIN external_identities ei ON ei.id = m.external_identity_id
-            JOIN issues i ON i.id = m.issue_id
-            JOIN threads t ON t.id = m.thread_id
-            WHERE t.user_id = $1
-              AND m.issue_id = ANY($2::int[])
-              AND m.status = 'confirmed'
-              AND ei.provider = 'comicvine'
-              AND ei.entity_type = 'issue'
-            ORDER BY i.position ASC, i.id ASC, ei.id ASC
-            "#,
-                &[&user.id(), &issue_ids],
-            )
-            .await
-            .map_err(db::query_error)?;
-        for row in id_rows {
-            identities_by_issue
-                .entry(row.get(0))
-                .or_default()
-                .push(row.get(1));
-        }
-    }
-
-    let mut entries: Vec<issue_identity::CblReadingListInputEntry> = Vec::new();
-    let mut input_ids: Vec<String> = Vec::new();
-    let mut seen_input_ids: HashSet<String> = HashSet::new();
-    let mut missing_count = 0i32;
-    let mut conflict_count = 0i32;
-
-    for row in &entry_rows {
-        let position: i32 = row.get(0);
-        let issue_id: i32 = row.get(1);
-        let series_name: String = row.get(2);
-        let issue_number: String = row.get(3);
-        let confirmed_ids = identities_by_issue
-            .get(&issue_id)
-            .cloned()
-            .unwrap_or_default();
-        let (identity_status, comicvine_issue_id) = if confirmed_ids.is_empty() {
-            missing_count += 1;
-            ("missing".to_string(), None)
-        } else if confirmed_ids.len() == 1 {
-            let id = confirmed_ids[0].clone();
-            if seen_input_ids.insert(id.clone()) {
-                input_ids.push(id.clone());
-            }
-            ("confirmed".to_string(), Some(id))
-        } else {
-            conflict_count += 1;
-            ("conflict".to_string(), None)
-        };
-        entries.push(issue_identity::CblReadingListInputEntry {
-            position,
-            issue_id,
-            series_name,
-            issue_number,
-            comicvine_issue_id,
-            comicvine_issue_ids: confirmed_ids,
-            identity_status,
-        });
-    }
-
-    // Reuse compare logic over distinct confirmed input_ids.
-    let comparison = crate::issue_identity::compute_source_comparison(&pool, &input_ids, limit)
-        .await
-        .map_err(|error| match error {
-            crate::issue_identity::IdentityError::Api(api_error) => api_error,
-            crate::issue_identity::IdentityError::Validation(errors) => {
-                ApiError::Unprocessable(serde_json::json!({"detail": errors}).to_string())
-            }
-        })?;
-
-    Ok(Json(issue_identity::CblReadingListCandidatesResponse {
-        list_id,
-        list_name,
-        input_entry_count: entries.len() as i32,
-        input_confirmed_total: input_ids.len() as i32,
-        input_missing_count: missing_count,
-        input_conflict_count: conflict_count,
-        input_ids,
-        entries,
-        candidates_total: comparison.candidates_total,
-        candidates: comparison.candidates,
     }))
 }
 

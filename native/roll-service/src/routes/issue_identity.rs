@@ -21,14 +21,9 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v1/issue-identity/cbl-sources/by-comicvine-issue/{comicvine_issue_id}",
             get(issue_identity::find_cbl_sources_by_comicvine_issue),
         )
-        .route(
-            "/api/v1/issue-identity/cbl-sources/compare",
-            post(issue_identity::compare_cbl_sources),
-        )
-        .route(
-            "/api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates",
-            get(issue_identity::find_cbl_candidates_for_reading_list),
-        )
+        // #5713/#6502: the v1 compare and cbl-candidates routes are retired;
+        // the handlers are mounted only on their v2 paths (see
+        // routes/cbl_sources_v2.rs and routes/reading_list.rs).
         .route(
             "/api/v1/issue-identity/cbl/{list_id}/adoption-plan",
             post(issue_identity::cbl_adoption_plan),
@@ -78,14 +73,7 @@ where
             "/api/v1/issue-identity/cbl-sources/by-comicvine-issue/{comicvine_issue_id}",
             get(native_dispatch.clone()),
         )
-        .route(
-            "/api/v1/issue-identity/cbl-sources/compare",
-            post(native_dispatch.clone()),
-        )
-        .route(
-            "/api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates",
-            get(native_dispatch.clone()),
-        )
+        // #5713/#6502: retired v1 compare/candidates ingress entries removed.
         .route(
             "/api/v1/issue-identity/cbl/{list_id}/adoption-plan",
             post(native_dispatch.clone()),

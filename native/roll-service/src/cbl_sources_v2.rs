@@ -1,10 +1,8 @@
-//! Canonical owner-authenticated CBL source catalog resource (#5712, #5713).
+//! Canonical owner-authenticated CBL source catalog resource (#5712).
 //!
 //! `GET /api/v2/cblSources` serves discovery and folder browse via `filter`,
 //! `order_by`, `page_size` and `page_token`; `/{source_id}` is the read-only Get
 //! and `/api/v2/cblOccurrences` resolves exact Comic Vine issue occurrences.
-//! `POST /api/v2/cblSources:compare` (AIP-136 custom method) ranks shared sources
-//! by distinct coverage and relative order for input Comic Vine issue IDs.
 //! There is no `browse`, `by-*` or `issue-identity` action path, same-path v1
 //! port or feature flag. Only shared catalog tables and public external
 //! identities are read, so no private reader list can leak.
@@ -12,10 +10,7 @@
 //! `page_token` is an opaque cursor replay-checked against the filter, ordering,
 //! page size and limit before it can affect an offset.
 
-use crate::issue_identity;
-use crate::{auth::AuthenticatedUser, cbl_catalog, db, ApiError, AppState};
-use std::sync::Arc;
-
+use crate::{auth::AuthenticatedUser, cbl_catalog, db, issue_identity, ApiError, AppState};
 mod filter;
 pub(crate) mod loaders;
 pub mod openapi;
@@ -33,6 +28,7 @@ use filter::{
     MAX_OCCURRENCE_PAGE_SIZE, MAX_PAGE_SIZE,
 };
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 use utoipa::ToSchema;
 
 /// One root-through-folder breadcrumb.
@@ -430,105 +426,6 @@ pub async fn list_cbl_occurrences(
         next_page_token,
     }))
 }
-
-/// `POST /api/v2/cblSources:compare` — AIP-136 custom method for ranking shared sources.
-///
-/// Ranks shared CBL source lists by their coverage and order agreement with the
-/// provided Comic Vine issue IDs. No Roll automatic gating is performed from this comparison.
-#[tracing::instrument(skip(state, _auth, payload))]
-pub async fn compare_cbl_sources_v2(
-    State(state): State<Arc<AppState>>,
-    _auth: AuthenticatedUser,
-    Query(params): Query<issue_identity::CompareQueryParams>,
-    Json(payload): Json<issue_identity::CblSourceComparisonRequest>,
-) -> Result<Json<issue_identity::CblSourceComparisonResponse>, ApiError> {
-    // Same logic as v1 compare_cbl_sources, delegating to compute_source_comparison.
-    let limit = match issue_identity::parse_int("limit", params.limit.as_deref(), 50, 1, 100) {
-        Ok(limit) => limit,
-        Err(errors) => {
-            return Err(ApiError::Unprocessable(
-                serde_json::json!({"detail": errors}).to_string(),
-            ))
-        }
-    };
-
-    if payload.comicvine_issue_ids.is_empty() {
-        return Err(ApiError::Unprocessable(
-            serde_json::json!({"detail": [
-                {
-                    "error_type": "too_short",
-                    "loc": ["body", "comicvine_issue_ids"],
-                    "msg": "List should have at least 1 item after validation, not 0",
-                    "input": [],
-                    "ctx": {"field_type": "List", "min_length": 1, "actual_length": 0}
-                }
-            ]})
-            .to_string(),
-        ));
-    }
-    if payload.comicvine_issue_ids.len() > 1000 {
-        return Err(ApiError::Unprocessable(serde_json::json!({"detail": [
-            {
-                "error_type": "too_long",
-                "loc": ["body", "comicvine_issue_ids"],
-                "msg": "List should have at most 1000 items after validation, not more",
-                "input": [],
-                "ctx": {"field_type": "List", "max_length": 1000, "actual_length": payload.comicvine_issue_ids.len()}
-            }
-        ]}).to_string()));
-    }
-
-    let input_ids = match issue_identity::normalize_comparison_ids(payload.comicvine_issue_ids) {
-        Ok(ids) => ids,
-        Err(errors) => {
-            return Err(ApiError::Unprocessable(
-                serde_json::json!({"detail": errors}).to_string(),
-            ))
-        }
-    };
-
-    if input_ids.is_empty() {
-        return Ok(Json(issue_identity::CblSourceComparisonResponse {
-            comicvine_issue_ids: vec![],
-            input_total: 0,
-            candidates_total: 0,
-            candidates: vec![],
-        }));
-    }
-
-    let pool = db::checkout(&state).await?;
-    let comparison = issue_identity::compute_source_comparison(&pool, &input_ids, limit)
-        .await
-        .map_err(|error| match error {
-            issue_identity::IdentityError::Api(api_error) => api_error,
-            issue_identity::IdentityError::Validation(errors) => {
-                ApiError::Unprocessable(serde_json::json!({"detail": errors}).to_string())
-            }
-        })?;
-
-    Ok(Json(comparison))
-}
-
-/// Documentation-only Compare operation.
-#[utoipa::path(
-    post,
-    path = "/api/v2/cblSources:compare",
-    tag = "cbl-sources",
-    request_body = issue_identity::CblSourceComparisonRequest,
-    params(
-        ("limit" = Option<String>, Query, description = "Bounded result limit (1-100, default 50)")
-    ),
-    responses(
-        (status = 200, description = "Ranked candidate sources with comparison metrics", body = issue_identity::CblSourceComparisonResponse),
-        (status = 400, description = "Invalid limit parameter"),
-        (status = 401, description = "Not authenticated"),
-        (status = 422, description = "Invalid comicvine_issue_ids"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn compare_cbl_sources_documentation() {}
 
 /// Documentation-only List operation for the canonical source collection.
 #[utoipa::path(

@@ -20,9 +20,10 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/cblOccurrences",
             get(cbl_sources_v2::list_cbl_occurrences),
         )
+        // #5713: reuse the single ranking handler; no duplicate v2 copy.
         .route(
             "/api/v2/cblSources:compare",
-            post(cbl_sources_v2::compare_cbl_sources_v2),
+            post(issue_identity::compare_cbl_sources),
         )
 }
 

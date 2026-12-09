@@ -152,12 +152,12 @@ pub struct CblOccurrenceParams {
 #[derive(Debug, Serialize)]
 pub struct ValidationErrorItem {
     #[serde(rename = "type")]
-    pub error_type: String,
-    pub loc: Vec<String>,
-    pub msg: String,
-    pub input: serde_json::Value,
+    error_type: String,
+    loc: Vec<String>,
+    msg: String,
+    input: serde_json::Value,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub ctx: Option<serde_json::Value>,
+    ctx: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Serialize)]
@@ -235,7 +235,7 @@ fn too_long(field: &str, input: &str, max: usize, loc_kind: &str) -> ValidationE
 
 /// Parse an optional integer query parameter with Python `Query(ge=…, le=…)`
 /// semantics, returning a FastAPI-style validation item on any failure.
-pub(crate) fn parse_int(
+fn parse_int(
     field: &str,
     raw: Option<&str>,
     default: i64,
@@ -533,9 +533,7 @@ pub struct CompareQueryParams {
     pub limit: Option<String>,
 }
 
-pub(crate) fn normalize_comparison_ids(
-    raw: Vec<String>,
-) -> Result<Vec<String>, Vec<ValidationErrorItem>> {
+fn normalize_comparison_ids(raw: Vec<String>) -> Result<Vec<String>, Vec<ValidationErrorItem>> {
     // Mirrors Pydantic field_validator normalize_issue_ids for CBLSourceComparisonRequest
     let mut normalized = Vec::new();
     let mut seen = HashSet::new();
@@ -567,7 +565,7 @@ pub(crate) fn normalize_comparison_ids(
     Ok(normalized)
 }
 
-/// `POST /api/v1/issue-identity/cbl-sources/compare`
+/// `POST /api/v2/cblSources:compare` (#5713; handler reused from the former v1 route)
 #[instrument(skip(state, _auth, payload))]
 pub async fn compare_cbl_sources(
     State(state): State<Arc<AppState>>,
@@ -993,7 +991,7 @@ pub async fn find_cbl_candidates_for_reading_list(
     }))
 }
 
-pub(crate) async fn compute_source_comparison(
+async fn compute_source_comparison(
     pool: &deadpool_postgres::Object,
     input_ids: &[String],
     limit: i64,
@@ -5090,40 +5088,48 @@ pub fn get_cbl_source_list_documentation() {}
 #[allow(dead_code)]
 pub fn find_cbl_sources_by_comicvine_issue_documentation() {}
 
-/// Documentation-only operation for CBL source comparison.
+/// Documentation-only v2 operation for CBL source comparison (#5713).
+/// Registered in `CblSourcesApi`; the mounted handler is
+/// [`compare_cbl_sources`], so the 422 envelope stays `{"detail":[...]}`.
 #[utoipa::path(
     post,
-    path = "/api/v1/issue-identity/cbl-sources/compare",
-    tag = "issue-identity",
+    path = "/api/v2/cblSources:compare",
+    tag = "cbl-sources",
     params(("limit" = Option<i32>, Query, description = "Maximum ranked candidates, 1-100 (default 50)")),
     request_body = CblSourceComparisonRequest,
     responses(
         (status = 200, description = "Ranked coverage comparison", body = CblSourceComparisonResponse),
+        (status = 401, description = "Not authenticated"),
         (status = 422, description = "Request or query failed validation", body = crate::cbl_catalog::ValidationErrorResponse),
+        (status = 503, description = "Database temporarily unavailable"),
     ),
     security(("HTTPBearer" = []))
 )]
 #[allow(dead_code)]
-pub fn compare_cbl_sources_documentation() {}
+pub fn compare_cbl_sources_v2_documentation() {}
 
-/// Documentation-only operation for reading-list CBL candidates.
+/// Documentation-only v2 operation for reading-list CBL candidates (#5713).
+/// Registered in the canonical v2 aggregate; the mounted handler is
+/// [`find_cbl_candidates_for_reading_list`].
 #[utoipa::path(
     get,
-    path = "/api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates",
-    tag = "issue-identity",
+    path = "/api/v2/reading-lists/{list_id}/cblCandidates",
+    tag = "reading-lists",
     params(
         ("list_id" = i32, Path, description = "Owned custom CBL list identifier"),
         ("limit" = Option<i32>, Query, description = "Maximum ranked candidates, 1-100 (default 50)"),
     ),
     responses(
         (status = 200, description = "Reading-list gaps and ranked CBL candidates", body = CblReadingListCandidatesResponse),
+        (status = 401, description = "Not authenticated"),
         (status = 404, description = "Custom CBL not found"),
         (status = 422, description = "Query failed validation", body = crate::cbl_catalog::ValidationErrorResponse),
+        (status = 503, description = "Database temporarily unavailable"),
     ),
     security(("HTTPBearer" = []))
 )]
 #[allow(dead_code)]
-pub fn find_cbl_candidates_for_reading_list_documentation() {}
+pub fn find_cbl_candidates_for_reading_list_v2_documentation() {}
 
 /// Documentation-only operation for the CBL adoption preview.
 #[utoipa::path(
@@ -5209,8 +5215,8 @@ pub fn cbl_targeted_adoption_commit_documentation() {}
         discover_cbl_source_lists_documentation,
         get_cbl_source_list_documentation,
         find_cbl_sources_by_comicvine_issue_documentation,
-        compare_cbl_sources_documentation,
-        find_cbl_candidates_for_reading_list_documentation,
+        // #5713: compare/candidates v1 doc paths retired; their v2 doc fns
+        // are registered in CblSourcesApi / the canonical v2 aggregate.
         cbl_adoption_preview_documentation,
         cbl_adoption_plan_documentation,
     ),

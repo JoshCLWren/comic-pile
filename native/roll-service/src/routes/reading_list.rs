@@ -38,9 +38,11 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/reading-lists/{list_id}/reader",
             get(reading_list::read_reading_list),
         )
+        // #5713/#6500: bounded candidates under the live reading-lists
+        // resource; reuse the single handler instead of a duplicate copy.
         .route(
-            "/api/v2/readingLists/{list_id}/cblCandidates",
-            get(reading_list::get_reading_list_cbl_candidates),
+            "/api/v2/reading-lists/{list_id}/cblCandidates",
+            get(issue_identity::find_cbl_candidates_for_reading_list),
         )
 }
 
@@ -73,7 +75,7 @@ where
             get(native_dispatch.clone()),
         )
         .route(
-            "/api/v2/readingLists/{list_id}/cblCandidates",
+            "/api/v2/reading-lists/{list_id}/cblCandidates",
             get(native_dispatch.clone()),
         )
 }

@@ -209,16 +209,15 @@ mod tests {
                 "/api/v1/issue-identity/cbl-sources/by-comicvine-issue/{comicvine_issue_id}",
                 "get",
             ),
-            ("/api/v1/issue-identity/cbl-sources/compare", "post"),
-            (
-                "/api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates",
-                "get",
-            ),
             (
                 "/api/v1/issue-identity/cbl/{list_id}/adoption-preview",
                 "get",
             ),
             ("/api/v1/issue-identity/cbl/{list_id}/adoption-plan", "post"),
+            // #5713: the v2 replacements are published via the canonical
+            // v2 aggregate merged into this document.
+            ("/api/v2/cblSources:compare", "post"),
+            ("/api/v2/reading-lists/{list_id}/cblCandidates", "get"),
         ] {
             let operation = &paths[path][method];
             assert!(
@@ -229,6 +228,16 @@ mod tests {
                 operation["responses"]["200"].is_object()
                     || operation["responses"]["201"].is_object(),
                 "{method} {path} has no success response"
+            );
+        }
+        // #5713/#6502: retired v1 aliases must not be published.
+        for path in [
+            "/api/v1/issue-identity/cbl-sources/compare",
+            "/api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates",
+        ] {
+            assert!(
+                !paths.contains_key(path),
+                "retired v1 operation {path} must not be published"
             );
         }
     }

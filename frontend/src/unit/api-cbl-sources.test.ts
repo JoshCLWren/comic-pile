@@ -182,6 +182,39 @@ describe('cblSourcesApi canonical v2 catalog reads (#5712)', () => {
   })
 })
 
+describe('cblSourcesApi canonical v2 compare and candidates (#5713)', () => {
+  beforeEach(() => {
+    client.get.mockReset()
+    client.post.mockReset()
+  })
+
+  it('posts comparison to the v2 custom method on the cblSources collection', async () => {
+    client.post.mockResolvedValue({
+      comicvine_issue_ids: ['4000-1'],
+      input_total: 1,
+      candidates_total: 0,
+      candidates: [],
+    })
+
+    await cblSourcesApi.compare(['4000-1'], 10)
+    // The shared client baseURL is `/api`, so service paths must not repeat it.
+    expect(client.post).toHaveBeenCalledWith(
+      '/v2/cblSources:compare',
+      { comicvine_issue_ids: ['4000-1'] },
+      { params: { limit: 10 } },
+    )
+  })
+
+  it('reads one owned list candidates from the v2 reading-lists collection', async () => {
+    client.get.mockResolvedValue({ candidates: [], candidates_total: 0 })
+
+    await cblSourcesApi.readingListCandidates(9, 25)
+    expect(client.get).toHaveBeenCalledWith('/v2/reading-lists/9/cblCandidates', {
+      params: { limit: 25 },
+    })
+  })
+})
+
 describe('cblSourcesApi.commit', () => {
   beforeEach(() => {
     client.post.mockReset()
