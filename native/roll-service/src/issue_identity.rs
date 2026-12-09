@@ -1020,8 +1020,18 @@ pub async fn find_v2_cbl_candidates_for_reading_list(
         });
     }
 
-    // Reuse compare logic over distinct confirmed input_ids.
-    let comparison = compute_source_comparison(&pool, &input_ids, limit as i64).await?;
+    // Reuse compare logic over distinct confirmed input_ids. Fetch the full
+    // ranked candidate set (the comparison query is set-based; no per-candidate
+    // query) then slice one bounded page in memory.
+    let comparison = compute_source_comparison(&pool, &input_ids, i32::MAX as i64).await?;
+
+    let candidates = comparison
+        .candidates
+        .into_iter()
+        .skip(offset as usize)
+        .take(page_size as usize)
+        .collect::<Vec<_>>();
+    let next_page_token = next_candidates_cursor(offset, page_size, comparison.candidates_total as i64);
 
     Ok(Json(CblReadingListCandidatesResponse {
         list_id,
@@ -1033,7 +1043,9 @@ pub async fn find_v2_cbl_candidates_for_reading_list(
         input_ids,
         entries,
         candidates_total: comparison.candidates_total,
-        candidates: comparison.candidates,
+        candidates,
+        page_size,
+        next_page_token,
     }))
 }
 
