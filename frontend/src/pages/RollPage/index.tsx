@@ -112,8 +112,8 @@ export default function RollPage() {
 
   // Eligible-pool surface migration (#4719): the scoped resource owns the
   // ordered thread ids for the current die, with the browser snooze cookie
-  // passed exactly as Roll's offer sends it. Bootstrap remains the source of
-  // each face's display metadata and the fallback while this query settles.
+  // passed exactly as Roll's offer sends it. The visible cards below supply
+  // each face's display metadata (#6495).
   const browserSnoozedThreadIds = readRollSnoozes()
   const eligibleRead = useRollEligibleIssueIds(browserSnoozedThreadIds)
   const scopedEligibleIssueIds = eligibleRead.data
@@ -124,7 +124,7 @@ export default function RollPage() {
 
   // Issue-card surface migration (#4719): enrich the visible eligible batch
   // from one bounded scoped read. Cards are authoritative for the fields they
-  // carry; bootstrap remains the fallback while this query settles or fails.
+  // carry; there is no aggregate fallback (#6495).
   const cardsRead = useRollIssueCards(
     scopedEligibleIssueIds?.issue_ids ?? [],
   )
