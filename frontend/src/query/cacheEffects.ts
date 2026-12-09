@@ -338,6 +338,28 @@ export async function invalidateRollResourcesAfterSnooze(
 }
 
 /**
+ * Refresh the scoped reads that can change after accepting a blocked-roll
+ * prerequisite (#6496).
+ *
+ * The recovery card is built from the canonical dependency diagnostics, and
+ * the switch moves the pending roll and its series snooze, so only dependency
+ * and scoped Roll reads are invalidated. The Roll Bootstrap aggregate is
+ * deliberately absent.
+ */
+export async function invalidateAfterRollPrerequisiteSwitch(
+  client: QueryClient,
+): Promise<void> {
+  await Promise.all([
+    client.invalidateQueries({ queryKey: queryKeys.dependencies.all }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.dieState(), exact: true }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.lastRead() }),
+    client.invalidateQueries({ queryKey: queryKeys.queue.pages() }),
+  ])
+}
+
+/**
  * Refresh the minimal auth-resume set after a bfcache/visibility resume
  * recovery (`ResumeRecovery`, #2582). Scoped to the retained resume
  * resources — roll bootstrap and queue pages — so recovery reconciles data

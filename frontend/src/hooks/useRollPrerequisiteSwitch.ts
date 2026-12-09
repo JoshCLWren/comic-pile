@@ -1,7 +1,7 @@
 import { useContext, useState } from 'react'
-import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { AuthContext } from '../contexts/AuthContext'
-import { queryKeys } from '../query/queryKeys'
+import { invalidateAfterRollPrerequisiteSwitch } from '../query/cacheEffects'
 import { isAmbiguousNetworkFailure } from './rollMutationReconciliation'
 import { rollBootstrapApi } from '../services/rollBootstrapApi'
 import {
@@ -16,25 +16,6 @@ interface RollPrerequisiteSwitchState {
   isPending: boolean
   errorMessage: string | null
   switchIssue: (issueId: number) => Promise<void>
-}
-
-/**
- * Refresh the scoped Roll reads that can change after a prerequisite switch.
- *
- * This deliberately spans the canonical dependency diagnostics and the scoped
- * Roll resources, never the Roll Bootstrap aggregate: the recovery card is
- * built from dependency edges, and the die/pool/cards are the real Roll state
- * the switch moves.
- */
-async function refreshRecoveryGuidance(queryClient: QueryClient): Promise<void> {
-  await Promise.all([
-    queryClient.invalidateQueries({ queryKey: queryKeys.dependencies.all }),
-    queryClient.invalidateQueries({ queryKey: queryKeys.roll.dieState(), exact: true }),
-    queryClient.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }),
-    queryClient.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() }),
-    queryClient.invalidateQueries({ queryKey: queryKeys.roll.lastRead() }),
-    queryClient.invalidateQueries({ queryKey: queryKeys.queue.pages() }),
-  ])
 }
 
 /**
