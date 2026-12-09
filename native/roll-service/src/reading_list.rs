@@ -7,8 +7,10 @@
 //! Queue use, so a persisted cycle cannot make this page fail globally.
 
 use crate::{
-    auth::AuthenticatedUser, db, option_inputs, reading_blocker_projection,
-    reading_constraints::ValidatedReadingInputs, reading_eligibility, ApiError, AppState,
+    auth::AuthenticatedUser, db,
+    global_cbl::{definition_writes, domain::AuthoredEntryWrite},
+    option_inputs, reading_blocker_projection, reading_constraints::ValidatedReadingInputs,
+    reading_eligibility, ApiError, AppState,
 };
 use axum::{
     extract::{Path, State},
@@ -502,6 +504,10 @@ pub async fn create_reading_list(
         .unwrap_or_default()
         .into_iter()
         .collect();
+    // Authored rows for the one shared definition (#6290). Personal
+    // `skipped` choices stay only on this participation below.
+    let mut authored_entries: Vec<AuthoredEntryWrite> =
+        Vec::with_capacity(request.issue_ids.len());
     for (position, issue_id) in request.issue_ids.iter().enumerate() {
         let intent = request
             .entry_intents
@@ -519,6 +525,14 @@ pub async fn create_reading_list(
             .and_then(|targets| targets.get(issue_id))
             .cloned()
             .unwrap_or_default();
+        let is_checkpoint = checkpoints.contains(issue_id);
+        authored_entries.push(AuthoredEntryWrite {
+            external_issue_identity_id: None,
+            issue_id: Some(*issue_id),
+            is_checkpoint,
+            checkpoint_target_issue_ids: targets.clone(),
+            gate: gate.to_string(),
+        });
         tx.execute(
             "INSERT INTO custom_cbl_entries
                (list_id, issue_id, position, created_at, is_checkpoint,
@@ -528,7 +542,7 @@ pub async fn create_reading_list(
                 &list_id,
                 issue_id,
                 &(position as i32),
-                &checkpoints.contains(issue_id),
+                &is_checkpoint,
                 &serde_json::to_string(&targets).map_err(|e| {
                     tracing::debug!(
                         error_kind = crate::error_kind(&e),
@@ -543,6 +557,23 @@ pub async fn create_reading_list(
         .await
         .map_err(db::query_error)?;
     }
+
+    // #6290: create makes one shared definition and adopts it for the
+    // caller. The participation rows above stay as the caller's personal
+    // container (including personal skips); the definition carries only
+    // authored order, checkpoints, targets, and gates.
+    definition_writes::fill_external_identities(&tx, &mut authored_entries).await?;
+    let definition_id = definition_writes::create_authored_definition(
+        &tx,
+        user.id(),
+        Some(list_id),
+        &name,
+        request.description.as_deref(),
+        &mode,
+        &authored_entries,
+    )
+    .await?;
+    definition_writes::set_list_definition_link(&tx, definition_id, user.id(), list_id).await?;
 
     let inputs = graph_preflight(&tx, user).await?;
     let entries = load_entries(&tx, list_id).await?;

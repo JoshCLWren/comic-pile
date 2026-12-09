@@ -8,10 +8,10 @@ use crate::{
     auth::AuthenticatedUser,
     db,
     global_cbl::{
+        definition_writes::{propagate_definition_in_tx, replace_definition_entries_in_tx},
         domain::{
             load_snapshot, not_found, validate_entry_writes, AuthoredEntryWrite, EditOutcome,
         },
-        participation,
     },
     reading_list::{validate_mode, validate_name},
     ApiError, AppState,
@@ -66,59 +66,6 @@ async fn validate_entry_references(
             ));
         }
     }
-    Ok(())
-}
-
-/// Replace the authored entry sequence with one set-based insert.
-async fn replace_definition_entries(
-    tx: &Transaction<'_>,
-    definition_id: i32,
-    entries: &[AuthoredEntryWrite],
-) -> Result<(), ApiError> {
-    tx.execute(
-        "DELETE FROM global_cbl_definition_entries WHERE definition_id = $1",
-        &[&definition_id],
-    )
-    .await
-    .map_err(db::query_error)?;
-    let positions: Vec<i32> = (0..entries.len() as i32).collect();
-    let externals: Vec<i32> = entries
-        .iter()
-        .map(|entry| entry.external_issue_identity_id.unwrap_or(0))
-        .collect();
-    let issue_ids: Vec<i32> = entries
-        .iter()
-        .map(|entry| entry.issue_id.unwrap_or(0))
-        .collect();
-    let checkpoints: Vec<bool> = entries.iter().map(|entry| entry.is_checkpoint).collect();
-    let targets: Vec<String> = entries
-        .iter()
-        .map(|entry| {
-            serde_json::to_string(&entry.checkpoint_target_issue_ids)
-                .unwrap_or_else(|_| "[]".to_string())
-        })
-        .collect();
-    let gates: Vec<String> = entries.iter().map(|entry| entry.gate.clone()).collect();
-    tx.execute(
-        r#"INSERT INTO global_cbl_definition_entries
-             (definition_id, "position", issue_id, external_issue_identity_id,
-              is_checkpoint, checkpoint_target_issue_ids, gate, created_at)
-           SELECT $1, pos, NULLIF(issue_id, 0), NULLIF(external, 0), is_cp,
-                  targets::json, gate::varchar(14), NOW()
-           FROM unnest($2::int[], $3::int[], $4::int[], $5::bool[], $6::text[], $7::text[])
-             AS e(pos, issue_id, external, is_cp, targets, gate)"#,
-        &[
-            &definition_id,
-            &positions,
-            &issue_ids,
-            &externals,
-            &checkpoints,
-            &targets,
-            &gates,
-        ],
-    )
-    .await
-    .map_err(db::query_error)?;
     Ok(())
 }
 
@@ -216,56 +163,18 @@ pub(crate) async fn edit_definition(
     .map_err(db::query_error)?;
 
     if let Some(some_entries) = entries.as_deref() {
-        replace_definition_entries(&tx, definition_id, some_entries).await?;
+        replace_definition_entries_in_tx(&tx, definition_id, some_entries).await?;
     }
     let (updated_snapshot, _) = load_snapshot(&tx, definition_id, false)
         .await?
         .ok_or_else(not_found)?;
 
     // Adopters in deterministic order; advisory lock precedes each reader's
-    // row locks, matching the canonical Reading List writer order.
-    let adopters = tx
-        .query(
-            "SELECT id, user_id, custom_cbl_list_id \
-             FROM global_cbl_definition_adoptions \
-             WHERE definition_id = $1 ORDER BY user_id, id",
-            &[&definition_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    let mut propagated: i32 = 0;
-    for adopter in &adopters {
-        let adoption_id: i32 = adopter.get(0);
-        let adopter_user_id: i32 = adopter.get(1);
-        let list_id: i32 = adopter.get(2);
-        participation::lock_reader(&tx, adopter_user_id).await?;
-        let still_adopted = tx
-            .query_opt(
-                "SELECT id FROM global_cbl_definition_adoptions \
-                 WHERE id = $1 AND definition_id = $2 FOR UPDATE",
-                &[&adoption_id, &definition_id],
-            )
-            .await
-            .map_err(db::query_error)?;
-        if still_adopted.is_none() {
-            continue;
-        }
-        let list_row = tx
-            .query_opt(
-                "SELECT id FROM custom_cbl_lists WHERE id = $1 AND user_id = $2 FOR UPDATE",
-                &[&list_id, &adopter_user_id],
-            )
-            .await
-            .map_err(db::query_error)?;
-        if list_row.is_none() {
-            continue;
-        }
-        participation::rebuild_participation(&tx, adopter_user_id, list_id, &updated_snapshot)
-            .await?;
-        crate::reading_list::graph_preflight(&tx, AuthenticatedUser::from_id(adopter_user_id))
-            .await?;
-        propagated += 1;
-    }
+    // row locks, matching the canonical Reading List writer order. Each
+    // affected reader is graph-preflighted inside the shared propagation
+    // helper, so a cycle-forming edit aborts before commit.
+    let propagated =
+        propagate_definition_in_tx(&tx, definition_id, &updated_snapshot, None).await?;
 
     tx.commit().await.map_err(db::query_error)?;
     Ok(EditOutcome {
