@@ -127,10 +127,8 @@ for (const count of [1, 25]) {
       }
       await checkFaces(page)
       await page.reload()
-      // The pending winner restores into the rating view on reload; cancel
-      // it (browser-local) to return to the pool this check measures.
-      await expect(page.getByTestId('rating-view-top')).toBeVisible({ timeout: 20000 })
-      await page.getByRole('button', { name: 'Cancel roll' }).click()
+      // The cancel above cleared the browser-owned selection, so the reload
+      // stays on the idle pool instead of reopening the cancelled offer.
       await expect(page.locator('[data-roll-pool]')).toBeVisible()
       await checkFaces(page)
 
