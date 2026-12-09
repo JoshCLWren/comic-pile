@@ -68,6 +68,7 @@ async function installReplacementRoutes(page: Page, state: TestState) {
       return
     }
     if (method === 'PUT') {
+      console.log('MOCK PUT', id)
       const body = (route.request().postDataJSON() ?? {}) as any
       const current = state.lists.get(id)
       const issueIds: number[] = body.issue_ids ?? current?.entries?.map((e: any) => e.issue_id) ?? []
