@@ -719,15 +719,11 @@ async fn targeted_adoption_commit_reconciles_exclusions_issue_5523() {
     assert_eq!(reader_body["entries"].as_array().unwrap().len(), 1, "{reader_body}");
 
     let conn = state.pool.get().await.unwrap();
-    let entry_count: i64 = conn
-        .query_one(
-            "SELECT COUNT(*)::bigint FROM custom_cbl_entries WHERE list_id = $1",
-            &[&list_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(entry_count, 1, "only the approved entry may be persisted");
+    assert_eq!(
+        canonical_list_entries(&state, list_id).await.len(),
+        1,
+        "only the approved entry may be persisted"
+    );
 
     // A later explicit commit that excludes every source issue must remove the
     // previously adopted entry from the canonical list and its reader projection.
@@ -749,16 +745,9 @@ async fn targeted_adoption_commit_reconciles_exclusions_issue_5523() {
     )
     .await;
     assert_eq!(status2, StatusCode::OK, "{status2} {body2}");
-    let entry_count2: i64 = conn
-        .query_one(
-            "SELECT COUNT(*)::bigint FROM custom_cbl_entries WHERE list_id = $1",
-            &[&list_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
     assert_eq!(
-        entry_count2, 0,
+        canonical_list_entries(&state, list_id).await.len(),
+        0,
         "excluded issue must not survive in the canonical list: {body2}"
     );
     let (reader_status2, reader_body2) =
@@ -773,10 +762,7 @@ async fn targeted_adoption_commit_reconciles_exclusions_issue_5523() {
     // Reconciliation only removes list membership: the issue and any reading
     // history survive, and the source-linked list ID stays stable.
     let issue_rows: i64 = conn
-        .query_one(
-            "SELECT COUNT(*)::bigint FROM issues WHERE id = $1",
-            &[&issue_id],
-        )
+        .query_one("SELECT COUNT(*)::bigint FROM issues WHERE id = $1", &[&issue_id])
         .await
         .unwrap()
         .get(0);
@@ -784,17 +770,9 @@ async fn targeted_adoption_commit_reconciles_exclusions_issue_5523() {
         issue_rows, 1,
         "adoption must not delete issues or reading history"
     );
-    let linked_list_id: i32 = conn
-        .query_one(
-            "SELECT custom_cbl_list_id FROM custom_cbl_source_links
-             WHERE cbl_source_list_id = 1",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
     assert_eq!(
-        linked_list_id, list_id,
+        linked_list_id(&state, 1).await,
+        list_id,
         "the source-linked list ID must stay stable"
     );
 }
