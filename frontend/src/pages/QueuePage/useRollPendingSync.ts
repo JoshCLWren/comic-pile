@@ -1,10 +1,15 @@
 import { useCallback, useMemo } from 'react'
+import { useRollPendingSelection } from '../../state/rollPendingSelection'
 import type { RollBootstrapResponse } from '../../types/rollBootstrap'
 import { queryClient } from '../../query/queryClient'
 
 /**
  * Sessionless Roll state the Queue reads: the pending roll and the snoozed
- * series, both derived from the Roll bootstrap (event-derived state).
+ * series. The pending thread now comes from the browser-owned pending store
+ * (#6493/#6494), partitioned by the signed-in user and synced across tabs, so
+ * Queue and Roll agree on the same pending issue without reading the server
+ * pending pointer. The complete snoozed id list still comes from the Roll
+ * bootstrap.
  */
 export interface QueueRollState {
   pending_thread_id: number | null
@@ -14,6 +19,8 @@ export interface QueueRollState {
 
 interface UseRollPendingSyncParams {
   rollBootstrap: RollBootstrapResponse | null | undefined
+  /** Partition key for the browser-owned pending store. */
+  userId: number | string | null | undefined
   refetchQueue: () => Promise<void>
 }
 
@@ -25,9 +32,14 @@ interface UseRollPendingSyncResult {
 
 export function useRollPendingSync({
   rollBootstrap,
+  userId,
   refetchQueue,
 }: UseRollPendingSyncParams): UseRollPendingSyncResult {
-  // Bootstrap is authoritative, including when pending_thread_id is null.
+  // Browser-owned pending selection (#6493): the store is the pending source
+  // of truth for both Roll and Queue. A null selection means nothing is
+  // pending, which is authoritative.
+  const pendingSelection = useRollPendingSelection(userId)
+
   const rollState = useMemo<QueueRollState | undefined>(() => {
     if (rollBootstrap == null) return undefined
     // `snoozed_threads` is capped at 20 display rows; the id list is complete.
@@ -35,10 +47,10 @@ export function useRollPendingSync({
     const snoozedIds = new Set<number>(rollBootstrap.snoozed_thread_ids ?? [])
     for (const thread of rollBootstrap.snoozed_threads ?? []) snoozedIds.add(thread.id)
     return {
-      pending_thread_id: rollBootstrap.pending_thread_id,
+      pending_thread_id: pendingSelection?.threadId ?? null,
       snoozed_thread_ids: Array.from(snoozedIds),
     }
-  }, [rollBootstrap])
+  }, [rollBootstrap, pendingSelection])
 
   const onUpdated = useCallback(async () => {
     await refetchQueue()
