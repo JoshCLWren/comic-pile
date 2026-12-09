@@ -276,8 +276,9 @@ pub async fn import_issue(
                 )
             })
         {
-            let message =
-                format!("Issue number {issue_number} already exists in thread {existing_thread_id}");
+            let message = format!(
+                "Issue number {issue_number} already exists in thread {existing_thread_id}"
+            );
             return Err(ApiError::structured(
                 StatusCode::CONFLICT,
                 serde_json::json!({
