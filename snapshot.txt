@@ -1,21 +1,21 @@
-utc: 2026-12-09T12:20:50Z
-uptime: 381.69s load: 4.46 2.29 0.97
-processes: 196
+utc: 2026-12-09T12:21:07Z
+uptime: 398.20s load: 4.06 2.31 1.00
+processes: 192
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15983        1677        7002          52        7699       14305
+Mem:           15983        2525        6151          52        7702       13457
 Swap:           3071           0        3071
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/root       145G   64G   82G  44% /
 /dev/root       145G   64G   82G  44% /
 --- top rss (KiB, name only)
-333012 opencode.exe
-170540 cargo
-168136 ar
+1068708 rustc
+333116 opencode.exe
+170600 cargo
 160308 Runner.Worker
-117904 provjobd3415083
-106160 Runner.Listener
+118500 provjobd3415083
+106176 Runner.Listener
 88948 opencode
 80164 dockerd
 70048 pnpm
@@ -26,14 +26,14 @@ Filesystem      Size  Used Avail Use% Mounted on
 47432 pnpm
 46112 containerd
 --- top cpu (name only)
- 100 ar
- 6.7 provjobd3415083
- 2.6 opencode.exe
- 2.4 cargo
- 2.3 Runner.Worker
- 2.0 hv_kvp_daemon
- 1.3 make
- 1.1 systemd
+ 100 rustc
+ 6.5 provjobd3415083
+ 2.5 opencode.exe
+ 2.2 cargo
+ 2.2 Runner.Worker
+ 1.9 hv_kvp_daemon
+ 1.0 systemd
+ 0.4 kworker/u16:4-events_power_efficient
 --- kernel oom/kill
 --- shutdown/session signals
 2026-12-09T12:14:44+00:00 runnervm5g69j systemd[1]: Stopping docker.service - Docker Application Container Engine...
