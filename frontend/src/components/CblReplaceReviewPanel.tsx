@@ -262,7 +262,7 @@ export function CblReplaceReviewPanel({
             {manualEntries.length > 0 && (
               <li className="rounded-lg border border-[var(--theme-border)] p-2">
                 <div className="flex items-center gap-2 mb-2">
-                  <span className="text-sm font-semibold text-[var(--theme-text-primary)]">
+                  <span className="text-base font-bold text-[var(--theme-text-primary)]">
                     Manual additions
                   </span>
                 </div>
