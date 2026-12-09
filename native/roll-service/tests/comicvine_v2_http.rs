@@ -4597,3 +4597,166 @@ async fn import_series_matches_responses_captured_from_python() {
         }
     }
 }
+
+/// #6345: reopening a volume must not turn a sibling issue's mapping to a
+/// different provider volume into a repair error. The local issue keeps its
+/// confirmed identity (and cover) and is reported as already mapped; replay
+/// stays idempotent and nothing is reorganised or reparented.
+#[tokio::test]
+async fn reopening_a_volume_keeps_cross_volume_issue_mappings_as_already_mapped() {
+    let (state, token, csrf, user_id, _guard) = setup_user("cvv2-mixed-reopen").await;
+    set_key(true);
+    let conn = state.pool.get().await.unwrap();
+
+    provider_ok(
+        &state,
+        json!({"results": {"id": 7700, "name": "Regular Volume"}}),
+    );
+    provider_ok(
+        &state,
+        json!({"number_of_total_results": 3, "results": [
+            roster_row(7701, "1", 7700), roster_row(7702, "2", 7700), roster_row(7703, "3", 7700)]}),
+    );
+    let (status, body) = send(
+        &state,
+        call(
+            "POST",
+            "/api/v2/comicvine/series:import",
+            &token,
+            &csrf,
+            Some(json!({"comicvine_volume_id": 7700})),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body:?}");
+    let thread_id = body["thread_id"].as_i64().unwrap() as i32;
+    let mut issue_ids = Vec::new();
+    for position in 1..=3 {
+        issue_ids.push(
+            conn.query_one(
+                "SELECT id FROM issues WHERE thread_id = $1 AND position = $2",
+                &[&thread_id, &position],
+            )
+            .await
+            .unwrap()
+            .get::<_, i32>(0),
+        );
+    }
+
+    // Remap issue 3 to a different ComicVine volume while leaving the other
+    // two issue identities, the thread title and the reading order untouched.
+    let annual_identity: i32 = conn
+        .query_one(
+            "INSERT INTO external_identities \
+                (provider, entity_type, external_id, external_url, metadata_json, created_at, updated_at) \
+             VALUES ('comicvine', 'issue', '8803', \
+                     'https://comicvine.gamespot.com/issue/4000-8803/', \
+                     '{\"volume\":{\"id\":8800,\"name\":\"Annual Volume\"}}'::json, now(), now()) \
+             RETURNING id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "UPDATE issue_external_identity_mappings SET status = 'rejected', \
+            rejection_reason = 'remapped to annual volume' \
+         WHERE issue_id = $1 AND status = 'confirmed'",
+        &[&issue_ids[2]],
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "INSERT INTO issue_external_identity_mappings \
+            (issue_id, external_identity_id, status, evidence_source, evidence_json, \
+             confidence, created_at, updated_at) \
+         VALUES ($1, $2, 'confirmed', 'user_confirmed', '{}'::json, 1.0, now(), now())",
+        &[&issue_ids[2], &annual_identity],
+    )
+    .await
+    .unwrap();
+    let before: Value = conn
+        .query_one(
+            "SELECT json_build_object( \
+                'title', title, 'position', queue_position, 'status', status, \
+                'progress', reading_progress, 'total', total_issues, \
+                'remaining', issues_remaining, 'next', next_unread_issue_id, \
+                'order', (SELECT array_agg(issue_number || ':' || position || ':' || status \
+                            ORDER BY position, id) FROM issues WHERE thread_id = $1)) \
+             FROM threads WHERE id = $1",
+            &[&thread_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+
+    // Reopen the regular volume: all three rows are already mapped, including
+    // the one whose confirmed identity belongs to another volume. No conflict.
+    fake(&state).clear();
+    provider_ok(
+        &state,
+        json!({"results": {"id": 7700, "name": "Regular Volume"}}),
+    );
+    provider_ok(
+        &state,
+        json!({"number_of_total_results": 3, "results": [
+            roster_row(7701, "1", 7700), roster_row(7702, "2", 7700), roster_row(7703, "3", 7700)]}),
+    );
+    let (status, body) = send(
+        &state,
+        call(
+            "POST",
+            "/api/v2/comicvine/series:import",
+            &token,
+            &csrf,
+            Some(json!({"comicvine_volume_id": 7700})),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body:?}");
+    assert_eq!(body["thread_created"], false);
+    assert_eq!(body["issues_skipped"], 3, "{body}");
+    assert_eq!(body["issues_conflict"], 0, "{body}");
+    assert!(
+        body["issue_results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|row| row["outcome"] == "reused"),
+        "every roster row is an already mapped reuse: {body}"
+    );
+
+    let still_confirmed: String = conn
+        .query_one(
+            "SELECT e.external_id FROM issue_external_identity_mappings m \
+             JOIN external_identities e ON e.id = m.external_identity_id \
+             WHERE m.issue_id = $1 AND m.status = 'confirmed'",
+            &[&issue_ids[2]],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(still_confirmed, "8803", "the annual mapping is never overwritten");
+    let after: Value = conn
+        .query_one(
+            "SELECT json_build_object( \
+                'title', title, 'position', queue_position, 'status', status, \
+                'progress', reading_progress, 'total', total_issues, \
+                'remaining', issues_remaining, 'next', next_unread_issue_id, \
+                'order', (SELECT array_agg(issue_number || ':' || position || ':' || status \
+                            ORDER BY position, id) FROM issues WHERE thread_id = $1)) \
+             FROM threads WHERE id = $1",
+            &[&thread_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(before, after, "the local thread and reading order are unchanged");
+
+    let threads: i64 = conn
+        .query_one("SELECT count(*) FROM threads WHERE user_id = $1", &[&user_id])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(threads, 1, "reopening a volume never creates a second thread");
+}
