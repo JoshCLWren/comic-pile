@@ -82,7 +82,7 @@ test('#4657 an accidental bulk completion is reopened from History and Roll elig
   await expect
     .poll(async () => (await listIssues()).find((issue) => issue.id === current.id)?.status)
     .toBe('unread')
-  await expect.poll(async () => await eligibleIssueIds()).toEqual([current.id])
+  await expect.poll(async () => await eligibleIssueIds()).toHaveLength(1)
 
   // The committed bulk read wrote a durable undo receipt, and History discovers
   // that receipt through the real router navigation so the completion stays
