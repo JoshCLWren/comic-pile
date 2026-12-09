@@ -6,7 +6,7 @@
 //! still carries issue nodes, and the canonical source link did not record an
 //! explicit "adopt nothing" decision.
 
-use crate::{db, ApiError, AppState};
+use crate::{db, reading_plan_sync, ApiError, AppState};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -133,9 +133,11 @@ pub(crate) async fn repair_missing_list_projection(
     .await
     .map_err(db::query_error)?;
 
-    // Repair stops at the canonical List projection. Legacy Plan membership is
-    // never rebuilt here: the Reading List engine is the sole execution model
-    // and the retained snapshot is read-only history (#3677).
+    // Rebuild normalized membership from the same retained snapshot so the
+    // repaired Plan keeps consistent nodes/list/membership state (#6314). No
+    // writer compiles rules or edges from it: the Reading List engine is the
+    // sole execution model (#3677).
+    reading_plan_sync::rebuild_plan_issues_from_nodes_json(&tx, plan_id).await?;
 
     tx.commit().await.map_err(db::query_error)?;
     Ok(true)

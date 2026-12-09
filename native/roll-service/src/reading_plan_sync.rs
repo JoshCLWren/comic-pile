@@ -728,6 +728,126 @@ async fn fetch_volume_issues(
     Ok(rows)
 }
 
+/// Rebuild normalized Plan membership from the retained `nodes_json` snapshot.
+///
+/// The read-side repair path for a linked Plan whose canonical List lost its
+/// projection still needs the same normalized membership projection the save
+/// path writes (#6314), even though no writer compiles it anymore (#3677).
+pub(crate) async fn rebuild_plan_issues_from_nodes_json(
+    tx: &tokio_postgres::Transaction<'_>,
+    plan_id: i32,
+) -> Result<(), ApiError> {
+    let rows = tx
+        .query(
+            "SELECT nodes_json FROM continuity_plans WHERE id = $1 FOR UPDATE",
+            &[&plan_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    tx.execute("DELETE FROM reading_plan_issues WHERE plan_id = $1", &[&plan_id])
+        .await
+        .map_err(db::query_error)?;
+
+    let Some(nodes_json) = rows.first().map(|row| row.try_get::<_, Value>(0)) else {
+        return Ok(());
+    };
+    let nodes_json = nodes_json.unwrap_or(Value::Array(Vec::new()));
+    let nodes = nodes_json.as_array().cloned().unwrap_or_default();
+    let mut rebuilt: Vec<Value> = Vec::new();
+    let mut seen_issue_ids: std::collections::HashSet<i32> = std::collections::HashSet::new();
+    for node in &nodes {
+        if node.get("node_type").and_then(Value::as_str) != Some("issue") {
+            continue;
+        }
+        let Some(ref_id) = node.get("ref_id").and_then(Value::as_i64) else {
+            continue;
+        };
+        let issue_id = i32::try_from(ref_id).unwrap_or(-1);
+        if issue_id <= 0 || !seen_issue_ids.insert(issue_id) {
+            continue;
+        }
+        let occurrence_id = node
+            .get("id")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| format!("release-{issue_id}"));
+        let lane_id = node
+            .get("lane_id")
+            .and_then(Value::as_str)
+            .unwrap_or("unread-tail")
+            .to_string();
+        let display_position = node.get("position").and_then(Value::as_i64).unwrap_or(0) as i32;
+        let label = node
+            .get("label")
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        let reader_role = node
+            .get("reader_role")
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        let reader_optional = node.get("reader_optional").and_then(Value::as_bool);
+        let is_checkpoint = node
+            .get("is_checkpoint")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+
+        // Collect source metadata annotations similar to the save projection.
+        let mut meta = serde_json::Map::new();
+        for key in [
+            "source_role",
+            "source_confidence",
+            "source_explanation",
+            "source_story_arc_ids",
+            "source_target_story_arc_id",
+        ] {
+            if let Some(value) = node.get(key) {
+                if !value.is_null() {
+                    meta.insert(key.into(), value.clone());
+                }
+            }
+        }
+        let source_metadata_json: Option<Value> = if meta.is_empty() {
+            None
+        } else {
+            Some(Value::Object(meta))
+        };
+
+        rebuilt.push(serde_json::json!({
+            "plan_id": plan_id,
+            "occurrence_id": occurrence_id,
+            "issue_id": issue_id,
+            "lane_id": lane_id,
+            "display_position": display_position,
+            "label": label,
+            "reader_role": reader_role,
+            "reader_optional": reader_optional,
+            "is_checkpoint": is_checkpoint,
+            "source_metadata_json": source_metadata_json,
+        }));
+    }
+
+    if !rebuilt.is_empty() {
+        tx.execute(
+            "INSERT INTO reading_plan_issues \
+              (plan_id, occurrence_id, issue_id, lane_id, display_position, label, reader_role, reader_optional, is_checkpoint, source_metadata_json) \
+              SELECT plan_id, occurrence_id, issue_id, lane_id, display_position, label, reader_role, reader_optional, is_checkpoint, source_metadata_json \
+              FROM jsonb_to_recordset($1::jsonb) AS rebuilt(\
+                plan_id integer, occurrence_id text, issue_id integer, lane_id text, \
+                display_position integer, label text, reader_role text, reader_optional boolean, \
+                is_checkpoint boolean, source_metadata_json jsonb) \
+              ON CONFLICT (plan_id, occurrence_id) DO UPDATE SET \
+                issue_id = EXCLUDED.issue_id, lane_id = EXCLUDED.lane_id, display_position = EXCLUDED.display_position, \
+                label = EXCLUDED.label, reader_role = EXCLUDED.reader_role, reader_optional = EXCLUDED.reader_optional, \
+                is_checkpoint = EXCLUDED.is_checkpoint, source_metadata_json = EXCLUDED.source_metadata_json",
+            &[&Value::Array(rebuilt)],
+        )
+        .await
+        .map_err(db::query_error)?;
+    }
+    Ok(())
+}
+
 async fn extend_adopted_issues_to_following_plans(
     tx: &tokio_postgres::Transaction<'_>,
     user_id: i32,
