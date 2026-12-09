@@ -30,3 +30,4 @@ pub mod definition_writes;
 pub mod domain;
 pub mod edit;
 pub mod participation;
+pub mod source_definition;
