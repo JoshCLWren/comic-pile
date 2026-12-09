@@ -1,42 +1,41 @@
-utc: 2026-12-09T12:17:40Z
-uptime: 191.19s load: 1.00 0.68 0.29
-processes: 195
+utc: 2026-12-09T12:18:02Z
+uptime: 213.59s load: 1.65 0.85 0.35
+processes: 200
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15983        1907        8421          51        6050       14075
+Mem:           15983        2075        8078          53        6227       13907
 Swap:           3071           0        3071
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
-/dev/root       145G   62G   83G  43% /
-/dev/root       145G   62G   83G  43% /
+/dev/root       145G   63G   83G  44% /
+/dev/root       145G   63G   83G  44% /
 --- top rss (KiB, name only)
-349132 opencode.exe
-194248 MainThread
-158264 Runner.Worker
-153336 MainThread
-115528 provjobd3415083
-103316 Runner.Listener
-89996 opencode
+351008 opencode.exe
+212208 MainThread
+158364 Runner.Worker
+156604 MainThread
+119264 provjobd3415083
+110892 chrome-headless
+105212 Runner.Listener
+94584 chrome-headless
+90024 opencode
 80008 dockerd
+79924 chrome-headless
+75280 chrome-headless
+57428 chrome-headless
+56964 chrome-headless
 56288 php-fpm8.5
-47748 pnpm
-46128 containerd
-43540 ExtHandler
-36820 Daemon
-29864 networkd-dispat
-21468 php-fpm8.5
 --- top cpu (name only)
- 157 MainThread
-18.1 MainThread
- 8.3 opencode.exe
- 7.4 provjobd3415083
- 4.3 Runner.Worker
- 3.5 git
- 2.6 git
- 2.2 systemd
+37.7 MainThread
+ 9.0 MainThread
+ 7.9 provjobd3415083
+ 6.4 opencode.exe
+ 5.1 chrome-headless
+ 3.9 Runner.Worker
+ 2.2 chrome-headless
+ 2.1 hv_kvp_daemon
 --- kernel oom/kill
 --- shutdown/session signals
-2026-12-09T12:14:42+00:00 runnervm5g69j python3[1429]: 2026-12-09T12:14:42.166181Z INFO MonitorHandler ExtHandler KernelSoftLockup: Boot ID changed (saved=0c3897e7-ac7a-4107-a055-b76857b82055, current=6b4ea89f-688c-4e4b-a867-036d58b3ff33). Resetting timestamp watermark due to reboot.
 2026-12-09T12:14:44+00:00 runnervm5g69j systemd[1]: Stopping docker.service - Docker Application Container Engine...
 2026-12-09T12:14:44+00:00 runnervm5g69j dockerd[1512]: time="2026-12-09T12:14:44.087808399Z" level=info msg="stopping event stream following graceful shutdown" error="<nil>" module=libcontainerd namespace=moby
 2026-12-09T12:14:44+00:00 runnervm5g69j dockerd[1512]: time="2026-12-09T12:14:44.088220146Z" level=info msg="Daemon shutdown complete"
