@@ -300,7 +300,8 @@ pub async fn import_issue(
                 )
             })
         };
-        if let Some((existing_thread_id, existing_thread_title, existing_issue_id)) = title_conflict {
+        if let Some((existing_thread_id, existing_thread_title, existing_issue_id)) = title_conflict
+        {
             let message = format!(
                 "Issue number {issue_number} already exists in thread {existing_thread_id}"
             );
