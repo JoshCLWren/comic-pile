@@ -179,48 +179,46 @@ async fn adoption_commit_supersedes_previous_authority_issue_6424() {
     assert_eq!(s, StatusCode::OK, "{s} {first_b}");
     let list_b_id = first_b["custom_cbl_list_id"].as_i64().unwrap() as i32;
     assert!(list_b_id > 0 && list_b_id != list_a_id);
-
-    // Each source list keeps its own canonical reading list and source link
-    // (no plan-projection authority retirement in the canonical model, #3677).
-    let links: Vec<(i32, i32)> = conn
-        .query(
-            "SELECT cbl_source_list_id, custom_cbl_list_id
-             FROM custom_cbl_source_links
-             WHERE user_id = $1
-             ORDER BY cbl_source_list_id",
-            &[&user_id],
-        )
-        .await
+    let retired: Vec<i32> = first_b["retired_source_list_ids"]
+        .as_array()
         .unwrap()
-        .into_iter()
-        .map(|r| (r.get(0), r.get(1)))
+        .iter()
+        .map(|v| v.as_i64().unwrap() as i32)
         .collect();
     assert_eq!(
-        links,
-        vec![(642401, list_a_id), (642402, list_b_id)],
-        "each source must keep its own canonical list link: {links:?}"
+        retired,
+        vec![list_a_id],
+        "retired IDs must name previous authority: {first_b}"
     );
 
-    let (ra, list_a) = authed_json(
+    let sources: Vec<(Option<i32>, String)> = conn.query("SELECT custom_cbl_list_id, raw_source_path FROM reading_plan_sources WHERE plan_id = $1 ORDER BY id", &[&plan_id]).await.unwrap().iter().map(|r| (r.get(0), r.get(1))).collect();
+    let non_null: Vec<&i32> = sources.iter().filter_map(|(id, _)| id.as_ref()).collect();
+    assert_eq!(
+        non_null,
+        vec![&list_b_id],
+        "exactly one authority remains: {sources:?}"
+    );
+    assert!(
+        sources
+            .iter()
+            .any(|(_, p)| p == &format!("custom-cbl:{list_a_id}")),
+        "list A raw path remains as history: {sources:?}"
+    );
+
+    let (rs, reader) = authed_json(
         &state,
         "GET",
-        &format!("/api/v2/reading-lists/{list_a_id}"),
+        &format!("/api/v2/continuity-plans/{plan_id}/reader"),
         &token,
         &csrf,
         None,
     )
     .await;
-    assert_eq!(ra, StatusCode::OK, "{list_a}");
-    let (rb, list_b) = authed_json(
-        &state,
-        "GET",
-        &format!("/api/v2/reading-lists/{list_b_id}"),
-        &token,
-        &csrf,
-        None,
-    )
-    .await;
-    assert_eq!(rb, StatusCode::OK, "{list_b}");
+    assert_eq!(rs, StatusCode::OK, "{reader}");
+    assert_eq!(
+        reader["reading_list_id"], list_b_id,
+        "reader must resolve to list B: {reader}"
+    );
 
     let (rs2, retry) = authed_json(
         &state,
@@ -236,9 +234,23 @@ async fn adoption_commit_supersedes_previous_authority_issue_6424() {
         "{rs2} {retry}"
     );
     assert_eq!(
-        retry["custom_cbl_list_id"].as_i64().unwrap() as i32,
-        list_b_id,
-        "retry keeps same canonical list: {retry}"
+        retry["retired_source_list_ids"],
+        json!([list_a_id]),
+        "retry replays same retired IDs: {retry}"
+    );
+    let source_count: i64 = conn
+        .query_one(
+            "SELECT COUNT(*)::bigint FROM reading_plan_sources WHERE plan_id = $1",
+            &[&plan_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let non_null_after: i64 = conn.query_one("SELECT COUNT(*)::bigint FROM reading_plan_sources WHERE plan_id = $1 AND custom_cbl_list_id IS NOT NULL", &[&plan_id]).await.unwrap().get(0);
+    assert_eq!(
+        (source_count, non_null_after),
+        (2, 1),
+        "retry must not add/retire rows: {retry}"
     );
 
     let (token2, csrf2) = register_and_login(&state, "cp-6424-other").await;

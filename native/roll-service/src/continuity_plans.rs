@@ -1198,8 +1198,7 @@ fn plan_gating_edges(nodes: &[ContinuityPlanNode]) -> Vec<(PlanNodeKey, PlanNode
     for node in nodes {
         if node.is_checkpoint {
             let source = (node.node_type.clone(), node.ref_id);
-            let mut explicit: BTreeSet<i32> =
-                node.checkpoint_target_ref_ids.iter().copied().collect();
+            let mut explicit: BTreeSet<i32> = node.checkpoint_target_ref_ids.iter().copied().collect();
             if let Some(target) = node.checkpoint_target_ref_id {
                 explicit.insert(target);
             }
@@ -3817,14 +3816,10 @@ mod tests {
                 node("n2", "issue", 483802, "l1", 1),
             ],
         );
-        let Json(_updated) = update_continuity_plan(
-            State(state.clone()),
-            user,
-            axum::extract::Path(created.id),
-            Json(edited),
-        )
-        .await
-        .expect("update plan");
+        let Json(_updated) =
+            update_continuity_plan(State(state.clone()), user, axum::extract::Path(created.id), Json(edited))
+                .await
+                .expect("update plan");
         let conn = db::checkout(&state).await.expect("verify connection 2");
         let after_edit = edge_snapshot(&conn).await;
         assert_eq!(
