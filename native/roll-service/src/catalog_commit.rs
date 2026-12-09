@@ -1497,9 +1497,6 @@ async fn build_queue_bootstrap_plan_db(
         counts = empty_counts();
         classified.clear();
     }
-    // Never silently confirm on a mismatched title: every verified row stays
-    // unselected until the reader explicitly approves it, and the thread title
-    // is never renamed by the commit.
     suppress_default_selection_on_mismatch(!titles_match, &mut classified);
     let issue_numbers: Vec<String> = classified
         .iter()
