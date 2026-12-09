@@ -345,7 +345,9 @@ export function ReadingPlanRecovery({
         const canonicalIssueId = canonicalRecoveryIssueId(step.issue_id)
         if (canonicalIssueId != null) ids.add(canonicalIssueId)
       }
-      if (showSavedRefs) {
+      // The ambiguous flow always renders the surviving Plan references, so
+      // those cards are visible from the first paint there too.
+      if (previewForCards.status === 'ambiguous' || showSavedRefs) {
         for (const step of previewForCards.retained_steps) addStep(step)
       }
       const selectedCandidate = previewForCards.candidates.find(
@@ -374,7 +376,24 @@ export function ReadingPlanRecovery({
   const preview = recovery.data
   if (preview.status === 'linked') return null
   if (preview.status === 'ambiguous') {
-    return <p role="alert">This plan has multiple authoritative sources. It needs an explicit source decision; nothing was changed.</p>
+    return (
+      <AmbiguousPlanRecovery
+        preview={preview}
+        selectedId={selectedId}
+        onSelect={(listId) => {
+          setSelectedId(listId)
+          setAcknowledged(false)
+          apply.reset()
+        }}
+        acknowledged={acknowledged}
+        onAcknowledge={setAcknowledged}
+        cardsByIssue={cardsByIssue}
+        showFullOrder={showFullOrder}
+        onToggleFullOrder={setShowFullOrder}
+        apply={apply}
+        onRefresh={() => void recovery.refetch()}
+      />
+    )
   }
 
   const selected = preview.candidates.find((candidate) => candidate.list_id === selectedId)
@@ -454,16 +473,7 @@ export function ReadingPlanRecovery({
           >
             {apply.isPending ? 'Relinking…' : `Relink to ${selected.name}`}
           </button>
-          {apply.isError && (
-            <p role="alert" className="text-[var(--theme-error)]">
-              {apply.error.message}. Refresh the preview before retrying.
-              <button
-                type="button"
-                className="ml-2 underline"
-                onClick={() => void recovery.refetch()}
-              >Refresh preview</button>
-            </p>
-          )}
+          <RelinkFailure apply={apply} onRefresh={() => void recovery.refetch()} />
         </>
       )}
     </section>
