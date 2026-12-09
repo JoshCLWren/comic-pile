@@ -2268,15 +2268,17 @@ mod tests {
             assert_eq!(node["position"], index as i64);
             assert_eq!(node["ref_id"], expected_refs[index]);
         }
+        // Legacy reading_plan_issues table is no longer maintained.
+        // Canonical Reading List membership is the sole authority.
         let membership_count: i64 = connection
             .query_one(
                 "SELECT count(*) FROM reading_plan_issues WHERE plan_id = $1",
                 &[&LIST_SYNC_PLAN_ID],
             )
             .await
-            .expect("rebuilt membership")
+            .expect("legacy membership should be empty")
             .get(0);
-        assert_eq!(membership_count, 3);
+        assert_eq!(membership_count, 0, "reading_plan_issues must not be populated");
         let list_entry_count: i64 = connection
             .query_one(
                 "SELECT count(*) FROM custom_cbl_entries WHERE list_id = $1",
@@ -2285,7 +2287,7 @@ mod tests {
             .await
             .expect("unlinked source does not append to list")
             .get(0);
-        assert_eq!(list_entry_count, 1);
+        assert_eq!(list_entry_count, 1, "unlinked source must not append to canonical list");
         drop(connection);
 
         let retry = sync_released_issues_for_user_with_rosters(
