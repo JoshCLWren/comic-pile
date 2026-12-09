@@ -204,13 +204,13 @@ pub async fn setup_mapping(label: &str, thread_title: &str, numbers: &[&str]) ->
     }
 }
 
-pub fn volume_fixture(external_id: &str, name: &str, start_year: i32) -> Value {
+pub fn volume_fixture(external_id: &str, name: &str, start_year: i32, issue_count: usize) -> Value {
     json!({
         "id": external_id,
         "name": name,
         "publisher": {"name": "DC Comics"},
         "start_year": start_year,
-        "count_of_issues": 4,
+        "count_of_issues": issue_count,
         "site_detail_url": format!("https://comicvine.gamespot.com/volume/{external_id}/"),
         "image": null,
     })
@@ -258,7 +258,7 @@ pub fn entry_refs(entries: &[(String, i64)]) -> Vec<(&str, i64)> {
 pub fn install_roster(volume: &str, name: &str, start_year: i32, entries: &[(&str, i64)]) {
     test_support::install_test_volume_roster(
         volume,
-        volume_fixture(volume, name, start_year),
+        volume_fixture(volume, name, start_year, entries.len()),
         roster_fixture(volume, entries),
     );
 }
