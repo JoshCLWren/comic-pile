@@ -138,7 +138,7 @@ it('does not invalidate reader surfaces when a removal fails, then does once on 
 
   await act(async () => { await result.current.handleRemoveMapping() })
   expect(queryClient.invalidateQueries).toHaveBeenCalledWith(
-    expect.objectContaining({ queryKey: queryKeys.roll.bootstrap() }),
+    expect.objectContaining({ queryKey: queryKeys.roll.dieState() }),
   )
 })
 
@@ -157,7 +157,7 @@ it('reconciles Roll, Queue, list reader and History after a committed removal', 
 
   await waitFor(() => expect(removeIdentitySpy).toHaveBeenCalledWith(77))
   for (const key of [
-    queryKeys.roll.bootstrap(),
+    queryKeys.roll.dieState(),
     queryKeys.queue.all,
     queryKeys.customCBLs.all,
     queryKeys.readingPlans.all,

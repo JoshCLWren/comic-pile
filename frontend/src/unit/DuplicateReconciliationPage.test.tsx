@@ -352,7 +352,7 @@ describe('DuplicateReconciliationPage', () => {
         queryKeys.issueDuplicateReconciliation.all,
         queryKeys.readingGraph.all,
         queryKeys.activity.all,
-        queryKeys.roll.bootstrap(),
+        queryKeys.roll.dieState(),
         queryKeys.customCBLs.all,
       ]) {
         expect(invalidate).toHaveBeenCalledWith(

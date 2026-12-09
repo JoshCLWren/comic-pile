@@ -94,8 +94,9 @@ describe('auxiliary route network budgets', () => {
 
     expect(app.currentPath()).toBe('/')
     const ownRows = app.rows().filter(row => !isPeerRollRow(row))
+    // No CSRF probe: the retired session-initialization POST that required
+    // one no longer fires on a Roll cold load (#6497).
     expect(ownRows).toEqual([
-      'GET /api/v2/auth/csrf x1',
       'GET /api/v2/auth/me x1',
     ])
   })

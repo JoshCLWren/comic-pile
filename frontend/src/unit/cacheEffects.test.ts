@@ -40,7 +40,7 @@ describe('recovery cache effects (#6159)', () => {
     await invalidateAfterMappingRecovery(client)
 
     for (const key of [
-      queryKeys.roll.bootstrap(),
+      queryKeys.roll.dieState(),
       queryKeys.roll.eligibleIssueIdsAll(),
       queryKeys.roll.issueCardsAll(),
       queryKeys.roll.dieState(),
@@ -77,7 +77,7 @@ describe('recovery cache effects (#6159)', () => {
     expect(resetQueries).toHaveBeenCalledWith({ queryKey: queryKeys.queue.pages() })
     expect(resetQueries).toHaveBeenCalledWith({ queryKey: queryKeys.excluded.pages() })
     for (const key of [
-      queryKeys.roll.bootstrap(),
+      queryKeys.roll.dieState(),
       queryKeys.roll.dieState(),
       queryKeys.roll.eligibleIssueIdsAll(),
       queryKeys.roll.issueCardsAll(),
@@ -113,7 +113,7 @@ describe('recovery cache effects (#6159)', () => {
     expect(resetQueries).toHaveBeenCalledWith({ queryKey: queryKeys.queue.pages() })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.activity.all })
     expect(invalidateQueries).toHaveBeenCalledWith({
-      queryKey: queryKeys.roll.bootstrap(),
+      queryKey: queryKeys.roll.dieState(),
       exact: true,
     })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.customCBLs.all })
@@ -168,7 +168,7 @@ describe('recovery cache effects (#6159)', () => {
     // reader-progress pass must reach Roll, Queue, list/plan readers and
     // History without a per-issue request.
     for (const key of [
-      queryKeys.roll.bootstrap(),
+      queryKeys.roll.dieState(),
       queryKeys.queue.all,
       queryKeys.customCBLs.all,
       queryKeys.readingPlans.all,
@@ -185,7 +185,7 @@ describe('recovery cache effects (#6159)', () => {
   it('leaves mapping recovery prefixes invalidated so a reload refetches them', async () => {
     const client = new QueryClient()
     const invalidated = [
-      queryKeys.roll.bootstrap(),
+      queryKeys.roll.dieState(),
       queryKeys.activity.all,
       queryKeys.customCBLs.readers(),
       queryKeys.readingPlans.all,
@@ -203,7 +203,7 @@ describe('recovery cache effects (#6159)', () => {
   it('leaves recovery prefixes invalidated so a retry or reload refetches once', async () => {
     const client = new QueryClient()
     const invalidated = [
-      queryKeys.roll.bootstrap(),
+      queryKeys.roll.dieState(),
       queryKeys.activity.all,
       queryKeys.customCBLs.readers(),
       queryKeys.readingPlans.all,

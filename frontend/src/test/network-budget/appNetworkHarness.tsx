@@ -132,7 +132,14 @@ export function defaultHandlers(auth: AuthMode, user: HarnessUser): HandlerMap {
     'GET /api/v2/users/me/preferences': () => ({ data: { theme: 'classic', user_id: user.id } }),
     'GET /api/v2/releases': () => ({ data: { releases: [], total: 0 } }),
     'GET /api/v2/demo-roll': () => ({ data: DEMO_ROLL }),
-    'POST /api/v2/readingSessions': () => ({ data: { session_id: 1, created: false } }),
+    'GET /api/v2/reading-graph': () => ({ data: { status: 'ok' } }),
+    'GET /api/v2/roll/die-state': () => ({
+      data: { die: 6, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null },
+    }),
+    'GET /api/v2/roll/eligible-issue-ids': () => ({
+      data: { die: 6, issue_ids: [], thread_ids: [], pool_reason: 'no_series' },
+    }),
+    'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
   }
 }
 
