@@ -10,6 +10,7 @@ pub mod catalog_series_mapping_preview;
 pub mod cbl_catalog;
 pub mod cbl_ingest;
 pub mod cbl_sources_v2;
+pub mod comicvine_global_identity;
 pub mod comicvine_issue;
 pub mod comicvine_limits;
 pub mod comicvine_matching;
