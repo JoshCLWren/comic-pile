@@ -694,87 +694,6 @@ pub struct ReadingListPredecessorChange {
     pub after_issue_names: Vec<String>,
 }
 
-fn stored_requirements(mode: &str, entries: &[ReadingListEntry]) -> BTreeMap<i32, Vec<i32>> {
-    let mut results = BTreeMap::new();
-    let mut earlier = Vec::<i32>::new();
-    let mut hold = BTreeSet::<i32>::new();
-    for entry in entries {
-        if entry.skipped {
-            continue;
-        }
-        let mut sources = hold.clone();
-        if mode == "strict" || entry.gate == "hold" {
-            sources.extend(&earlier);
-        }
-        if entry.gate == "after_previous" {
-            if let Some(last) = earlier.last() {
-                sources.insert(*last);
-            }
-        }
-        results.insert(
-            entry.issue_id,
-            earlier
-                .iter()
-                .copied()
-                .filter(|id| sources.contains(id))
-                .collect(),
-        );
-        earlier.push(entry.issue_id);
-        if entry.gate == "hold" {
-            hold.extend(&earlier);
-        }
-    }
-    results
-}
-
-fn predecessor_changes(
-    before: &BTreeMap<i32, Vec<i32>>,
-    after: &BTreeMap<i32, Vec<i32>>,
-    labels: &BTreeMap<i32, String>,
-) -> Vec<ReadingListPredecessorChange> {
-    let ids: BTreeSet<i32> = before.keys().chain(after.keys()).copied().collect();
-    ids.into_iter()
-        .filter_map(|issue_id| {
-            let old = before.get(&issue_id).cloned().unwrap_or_default();
-            let new = after.get(&issue_id).cloned().unwrap_or_default();
-            if old == new {
-                return None;
-            }
-            let name = |id: &i32| {
-                labels
-                    .get(id)
-                    .cloned()
-                    .unwrap_or_else(|| format!("Issue #{id}"))
-            };
-            Some(ReadingListPredecessorChange {
-                issue_id,
-                issue_name: name(&issue_id),
-                before_issue_names: old.iter().map(&name).collect(),
-                after_issue_names: new.iter().map(&name).collect(),
-                before_issue_ids: old,
-                after_issue_ids: new,
-            })
-        })
-        .collect()
-}
-
-fn confirmed_changes_match(
-    actual: &[ReadingListPredecessorChange],
-    confirmed: &[ReadingListPredecessorChange],
-) -> bool {
-    let key = |row: &ReadingListPredecessorChange| {
-        let mut before = row.before_issue_ids.clone();
-        let mut after = row.after_issue_ids.clone();
-        before.sort();
-        after.sort();
-        (row.issue_id, before, after)
-    };
-    let mut left: Vec<_> = actual.iter().map(&key).collect();
-    let mut right: Vec<_> = confirmed.iter().map(&key).collect();
-    left.sort();
-    right.sort();
-    left == right
-}
 
 /// PUT /api/v2/reading-lists/{list_id}
 ///
@@ -853,7 +772,7 @@ pub async fn update_reading_list(
 
     let mode = validate_mode(request.mode.as_deref().or(Some(&current_mode)))?;
     let old_entries = load_entries(&tx, list_id).await?;
-    let old_requirements = stored_requirements(&current_mode, &old_entries);
+    let old_requirements = crate::global_cbl::definition_writes::stored_requirements(&current_mode, &old_entries);
     let old_by_issue: BTreeMap<i32, ReadingListEntry> = old_entries
         .iter()
         .cloned()
@@ -997,7 +916,7 @@ pub async fn update_reading_list(
             checkpoint_target_issue_ids: targets,
         });
     }
-    let new_requirements = stored_requirements(&mode, &synthetic_entries);
+    let new_requirements = crate::global_cbl::definition_writes::stored_requirements(&mode, &synthetic_entries);
     let labels: BTreeMap<i32, String> = old_entries
         .iter()
         .chain(synthetic_entries.iter())
@@ -1008,7 +927,7 @@ pub async fn update_reading_list(
             )
         })
         .collect();
-    let changes = predecessor_changes(&old_requirements, &new_requirements, &labels);
+    let changes = crate::global_cbl::definition_writes::predecessor_changes(&old_requirements, &new_requirements, &labels);
     let confirmation: Vec<ReadingListPredecessorChange> = request
         .confirmed_predecessor_changes
         .as_ref()
@@ -1021,7 +940,7 @@ pub async fn update_reading_list(
                 ApiError::Unprocessable("Invalid predecessor confirmation".into())
             })
         })?;
-    if !changes.is_empty() && !confirmed_changes_match(&changes, &confirmation) {
+    if !changes.is_empty() && !crate::global_cbl::definition_writes::confirmed_changes_match(&changes, &confirmation) {
         tx.rollback().await.map_err(db::query_error)?;
         return Ok((
             StatusCode::CONFLICT,

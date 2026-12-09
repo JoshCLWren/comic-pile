@@ -1118,12 +1118,10 @@ pub async fn undo_replacement(
         .map_err(|error| ApiError::Internal(error.to_string()))?;
     let after: JsonValue = serde_json::from_str(&snapshot.get::<_, String>(2))
         .map_err(|error| ApiError::Internal(error.to_string()))?;
-    let (source_list_id, revision_sha, content_hash): (i32, String, String) =
-        (snapshot.get(3), snapshot.get(4), snapshot.get(5));
-    let after_marker = after
-        .get("updated_at")
-        .and_then(|v| v.as_str())
-        .unwrap_or_default();
+    let source_list_id: i32 = snapshot.get(3);
+    let revision_sha: String = snapshot.get(4);
+    let content_hash: String = snapshot.get(5);
+    let after_marker = after.get("updated_at").and_then(|v| v.as_str()).unwrap_or_default();
     if !after_marker.is_empty() && after_marker != current_updated_at {
         return Err(structured(
             axum::http::StatusCode::CONFLICT,
