@@ -14,8 +14,8 @@ use axum::{
     response::{IntoResponse, Response},
     Json,
 };
-use serde::{Deserialize, Serialize};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tracing::instrument;
 
@@ -691,14 +691,24 @@ fn encode_candidates_cursor(offset: i64, page_size: i32) -> String {
 fn decode_candidates_cursor(token: &str) -> Result<CandidatesPageCursor, ApiError> {
     let bytes = match URL_SAFE_NO_PAD.decode(token) {
         Ok(bytes) => bytes,
-        Err(_) => return Err(ApiError::BadRequest("Invalid CBL candidates page token".to_string())),
+        Err(_) => {
+            return Err(ApiError::BadRequest(
+                "Invalid CBL candidates page token".to_string(),
+            ))
+        }
     };
     let cursor: CandidatesPageCursor = match serde_json::from_slice(&bytes) {
         Ok(cursor) => cursor,
-        Err(_) => return Err(ApiError::BadRequest("Invalid CBL candidates page token".to_string())),
+        Err(_) => {
+            return Err(ApiError::BadRequest(
+                "Invalid CBL candidates page token".to_string(),
+            ))
+        }
     };
     if cursor.offset < 0 || cursor.page_size < 1 {
-        return Err(ApiError::BadRequest("Invalid CBL candidates page token".to_string()));
+        return Err(ApiError::BadRequest(
+            "Invalid CBL candidates page token".to_string(),
+        ));
     }
     Ok(cursor)
 }
@@ -957,7 +967,10 @@ pub async fn find_v2_cbl_candidates_for_reading_list(
         let issue_id: i32 = row.get(1);
         let series_name: String = row.get(2);
         let issue_number: String = row.get(3);
-        let confirmed_ids = identities_by_issue.get(&issue_id).cloned().unwrap_or_default();
+        let confirmed_ids = identities_by_issue
+            .get(&issue_id)
+            .cloned()
+            .unwrap_or_default();
         let (identity_status, comicvine_issue_id) = if confirmed_ids.is_empty() {
             missing_count += 1;
             ("missing".to_string(), None)
@@ -993,10 +1006,12 @@ pub async fn find_v2_cbl_candidates_for_reading_list(
         Some(raw) => match raw.parse::<i32>() {
             Ok(value) if (1..=CANDIDATES_MAX_PAGE_SIZE).contains(&value) => value,
             Ok(_) => return Err(bad_candidates_page_size().into()),
-            Err(_) => return Err(IdentityError::Validation(vec![int_parsing(
-                "page_size",
-                raw,
-            )])),
+            Err(_) => {
+                return Err(IdentityError::Validation(vec![int_parsing(
+                    "page_size",
+                    raw,
+                )]))
+            }
         },
         None => CANDIDATES_DEFAULT_PAGE_SIZE,
     };
@@ -1028,7 +1043,10 @@ pub async fn find_v2_cbl_candidates_for_reading_list(
         .collect();
     let has_more = end < total;
     let next_page_token = if has_more {
-        Some(encode_candidates_cursor(offset + page_size as i64, page_size))
+        Some(encode_candidates_cursor(
+            offset + page_size as i64,
+            page_size,
+        ))
     } else {
         None
     };
