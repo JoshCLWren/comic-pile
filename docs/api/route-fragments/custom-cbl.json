@@ -1,7 +1,8 @@
 {
   "family": "custom-cbl",
   "owned_path_patterns": [
-    "^/api/v2/reading-lists(?:/.*)?$"
+    "^/api/v2/reading-lists(?:/.*)?$",
+    "^/api/v2/readingLists/[^/]+/cblCandidates$"
   ],
   "defaults": {
     "runtime": "python-fastapi",
@@ -175,6 +176,20 @@
       "owning_issue": 4844,
       "consumers": [
         "frontend/src/services/api-cbl-sources.ts"
+      ]
+    },
+    {
+      "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/readingLists/{list_id}/cblCandidates",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/readingLists/[^/]+/cblCandidates$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 5713,
+      "consumers": [
+        "frontend/src/services/api-cbl-sources.ts",
+        "frontend/src/services/api-reading-graph.ts"
       ]
     }
   ]
