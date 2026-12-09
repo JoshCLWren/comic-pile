@@ -52,7 +52,11 @@ async fn personal_snapshot(conn: &tokio_postgres::Client) -> Vec<(String, i64, S
             "SELECT count(*)::bigint, COALESCE(md5(string_agg(t::text, '|' ORDER BY t::text)), '') FROM public.{table} t"
         );
         let row = conn.query_one(&sql, &[]).await.unwrap();
-        out.push((table.to_string(), row.get::<_, i64>(0), row.get::<_, String>(1)));
+        out.push((
+            table.to_string(),
+            row.get::<_, i64>(0),
+            row.get::<_, String>(1),
+        ));
     }
     out
 }

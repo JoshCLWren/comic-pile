@@ -223,7 +223,8 @@ BEGIN
     SET global_series_mapping_id = gm.id
     FROM tmp_cv_series_evidence e
     JOIN public.global_comicvine_series_mappings gm ON gm.edition_key = e.edition_key
-    WHERE e.thread_id = t.id;
+    WHERE e.thread_id = t.id
+      AND (t.global_series_mapping_id IS NULL OR t.global_series_mapping_id = gm.id);
 END $$;
 
 -- Issue backfill.
@@ -358,7 +359,8 @@ BEGIN
     SET global_issue_mapping_id = gim.id
     FROM tmp_cv_issue_evidence e
     JOIN public.global_comicvine_issue_mappings gim ON gim.edition_key = e.edition_key
-    WHERE e.issue_id = i.id;
+    WHERE e.issue_id = i.id
+      AND (i.global_issue_mapping_id IS NULL OR i.global_issue_mapping_id = gim.id);
 END $$;
 
 -- Reconciliation view(s).
