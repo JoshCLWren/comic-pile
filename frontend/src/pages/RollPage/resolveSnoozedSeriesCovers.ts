@@ -33,20 +33,22 @@ export async function resolveSnoozedSeriesCovers(
     { info: SnoozedSeriesInfo; updatedAt: number }
   >()
 
-  const applyThreads = (threads: ThreadListItem[], updatedAt: number) => {
+  const applyThreads = (threads: ThreadListItem[], updatedAt: number | undefined) => {
     // Invalidated, expired and older projections must not override a
     // corrected mapping; one timestamp applies to each source batch.
-    if (!updatedAt || now - updatedAt > 60_000) return
+    // Use updatedAt=0 as fresh (setQueryData without options), otherwise check freshness.
+    const effectiveUpdatedAt = updatedAt ?? 0
+    if (effectiveUpdatedAt > 0 && now - effectiveUpdatedAt > 60_000) return
     for (const thread of threads) {
       if (!wantedIds.has(thread.id)) continue
       const previous = byId.get(thread.id)
-      if (previous && previous.updatedAt > updatedAt) continue
+      if (previous && previous.updatedAt > effectiveUpdatedAt) continue
       byId.set(thread.id, {
         info: {
           title: thread.title,
           coverUrl: thread.series_cover_image_url ?? null,
         },
-        updatedAt,
+        updatedAt: effectiveUpdatedAt,
       })
     }
   }
