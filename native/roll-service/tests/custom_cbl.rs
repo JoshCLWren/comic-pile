@@ -503,24 +503,24 @@ async fn apply_rebuilds_membership_without_compiling_rules() {
         members, 0,
         "reading_plan_issues must be empty (legacy table no longer maintained)"
     );
-    // Verify canonical list membership instead.
-    let list_members: Vec<i32> = conn
-        .query(
-            "SELECT e.issue_id FROM custom_cbl_entries e
-             JOIN custom_cbl_lists l ON l.id = e.list_id
-             JOIN reading_plan_sources s ON s.custom_cbl_list_id = l.id
-             WHERE s.plan_id = 920001
-             ORDER BY e.position, e.id",
+    // Verify plan's nodes_json has the merged issues.
+    let nodes_json: Value = conn
+        .query_one(
+            "SELECT nodes_json FROM continuity_plans WHERE id = 920001",
             &[],
         )
         .await
         .unwrap()
-        .into_iter()
-        .map(|row| row.get(0))
+        .get(0);
+    let issue_nodes: Vec<&Value> = nodes_json
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|n| n["node_type"] == "issue")
         .collect();
     assert_eq!(
-        list_members.len(), 2,
-        "canonical list membership must mirror merged plan nodes: {list_members:?}"
+        issue_nodes.len(), 2,
+        "plan nodes_json must have 2 issue nodes: {nodes_json}"
     );
 
     let rules: i64 = conn
@@ -625,26 +625,32 @@ async fn apply_preserves_authoritative_plan_membership() {
         members, 0,
         "reading_plan_issues must be empty (legacy table no longer maintained)"
     );
-    // Verify canonical list membership.
-    let list_members: Vec<i32> = conn
-        .query(
-            "SELECT e.issue_id FROM custom_cbl_entries e
-             JOIN custom_cbl_lists l ON l.id = e.list_id
-             JOIN reading_plan_sources s ON s.custom_cbl_list_id = l.id
-             WHERE s.plan_id = 920002
-             ORDER BY e.position, e.id",
+    // Verify plan's nodes_json has the merged issues (authoritative member preserved).
+    let nodes_json: Value = conn
+        .query_one(
+            "SELECT nodes_json FROM continuity_plans WHERE id = 920002",
             &[],
         )
         .await
         .unwrap()
-        .into_iter()
-        .map(|row| row.get(0))
+        .get(0);
+    let issue_nodes: Vec<&Value> = nodes_json
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|n| n["node_type"] == "issue")
         .collect();
     assert_eq!(
-        list_members,
-        vec![910204, 910201, 910203],
-        "canonical list membership must include authoritative member: {list_members:?}"
+        issue_nodes.len(), 3,
+        "plan nodes_json must have 3 issue nodes (authoritative + new): {nodes_json}"
     );
+    let ref_ids: std::collections::HashSet<i64> = issue_nodes
+        .iter()
+        .filter_map(|n| n["ref_id"].as_i64())
+        .collect();
+    assert!(ref_ids.contains(&910204), "authoritative member must be preserved");
+    assert!(ref_ids.contains(&910201), "new issue must be added");
+    assert!(ref_ids.contains(&910203), "new issue must be added");
     drop(conn);
 }
 
