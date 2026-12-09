@@ -170,7 +170,9 @@ async fn global_comicvine_mapping_backfill_runs_and_is_idempotent() {
           (9108, 'comicvine', 'issue', 'cv-issue-detective-1-u1', '{}'::json, NOW(), NOW()),
           (9109, 'comicvine', 'issue', 'cv-issue-detective-annual-u1', '{}'::json, NOW(), NOW()),
           (9110, 'comicvine', 'issue', 'cv-issue-aquaman-u1-a', '{}'::json, NOW(), NOW()),
-          (9111, 'comicvine', 'issue', 'cv-issue-aquaman-u1-b', '{}'::json, NOW(), NOW());
+          (9111, 'comicvine', 'issue', 'cv-issue-aquaman-u1-b', '{}'::json, NOW(), NOW()),
+          (9012, 'comicvine', 'series', 'cv-series-gl-other', '{}'::json, NOW(), NOW()),
+          (9112, 'comicvine', 'issue', 'cv-issue-gl-other', '{}'::json, NOW(), NOW());
 
         -- Series mappings. IDs chosen so "other-user first" is lower for Batman, "user1 first" lower for Superman.
         INSERT INTO public.thread_external_series_mappings (id, thread_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at)
@@ -184,7 +186,8 @@ async fn global_comicvine_mapping_backfill_runs_and_is_idempotent() {
           (7, 130, 9007, 'confirmed', 'comicvine', 1.0, NOW(), NOW()), -- Flash no user1 mapping
           (8, 140, 9008, 'confirmed', 'comicvine', 1.0, NOW(), NOW()), -- Detective user1 confirmed
           (9, 150, 9009, 'confirmed', 'comicvine', 1.0, NOW(), NOW()), -- Aquaman conflicting user1 confirmations
-          (10,150, 9010, 'confirmed', 'comicvine', 1.0, NOW(), NOW());
+          (10,150, 9010, 'confirmed', 'comicvine', 1.0, NOW(), NOW()),
+          (11,161, 9012, 'confirmed', 'comicvine', 1.0, NOW(), NOW());
 
         -- Issue mappings with same insertion-order pattern.
         INSERT INTO public.issue_external_identity_mappings (id, issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at, evidence_json)
@@ -199,7 +202,8 @@ async fn global_comicvine_mapping_backfill_runs_and_is_idempotent() {
           (8, 1400, 9108, 'confirmed', 'comicvine', 1.0, NOW(), NOW(), '{"case":"detective-1"}'::json),
           (9, 1401, 9109, 'confirmed', 'comicvine', 1.0, NOW(), NOW(), '{"case":"detective-annual-1"}'::json),
           (10,1500, 9110, 'confirmed', 'comicvine', 1.0, NOW(), NOW(), '{"case":"aquaman-user1-a"}'::json),
-          (11,1500, 9111, 'confirmed', 'comicvine', 1.0, NOW(), NOW(), '{"case":"aquaman-user1-b"}'::json);
+          (11,1500, 9111, 'confirmed', 'comicvine', 1.0, NOW(), NOW(), '{"case":"aquaman-user1-b"}'::json),
+          (12,1601, 9112, 'confirmed', 'comicvine', 1.0, NOW(), NOW(), '{"case":"gl-no-user1"}'::json);
 
         -- Personal rows that must remain byte-identical.
         INSERT INTO public.queue_exclusion_groups (id, user_id, scope_key, created_at, updated_at)
@@ -292,6 +296,15 @@ async fn global_comicvine_mapping_backfill_runs_and_is_idempotent() {
         .unwrap()
         .get(0);
     assert_eq!(flash_series, "cv-series-flash-u2");
+    let gl_series: String = conn
+        .query_one(
+            "SELECT ei.external_id FROM global_comicvine_series_mappings gm JOIN external_identities ei ON ei.id=gm.external_identity_id JOIN threads t ON t.global_series_mapping_id=gm.id WHERE t.id=161",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(gl_series, "cv-series-gl-other");
 
     // Case E: annual/special distinct from issue 1.
     let detective_issue_count: i64 = conn
