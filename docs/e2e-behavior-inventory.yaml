@@ -373,6 +373,13 @@ behaviors:
     status: covered
     specs: ["cbl-add-update-owned-list.spec.ts"]
 
+  - id: LIST-003
+    area: order
+    behavior: "Replacement Undo survives leaving the Reading List editor for the Reading Lists index and returning and a full editor reload, then restores membership while leaving a saved rating unchanged"
+    priority: P1
+    status: covered
+    specs: ["replacement-undo-persistence.spec.ts"]
+
   # ---- Secondary features (P2) ----
   - id: CONT-001
     area: feature
