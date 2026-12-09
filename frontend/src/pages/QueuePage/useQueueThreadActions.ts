@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useContext, useState } from 'react'
 import type { DragEvent } from 'react'
 import type { ThreadListItem } from '../../types'
 import { focusSeriesActionsTrigger } from '../../components/seriesActionsTrigger'
@@ -13,8 +13,14 @@ import { rollApi } from '../../services/api-roll'
 import { useUnsnooze } from '../../hooks/useRoll'
 import type { RollUnsnoozeResponse } from '../../services/apiTypes'
 
+import { AuthContext } from '../../contexts/AuthContext'
 import { useToast } from '../../contexts/useToast'
 import { invalidateAfterQueueMovement } from '../../query/cacheEffects'
+import {
+  writeRollPendingSelectionFromOffer,
+  type RollPendingSelectionController,
+  type RollPendingUserId,
+} from '../../state/rollPendingSelection'
 import { queryClient } from '../../query/queryClient'
 import { getApiErrorDetail, getApiErrorStatus } from '../../utils/apiError'
 
@@ -26,6 +32,14 @@ interface UseQueueThreadActionsParams {
    * resolves (issue #3147). Omit to use the default restore below.
    */
   restoreSeriesActionsFocus?: (threadId: number) => void
+  /**
+   * Browser-owned Roll pending selection controller (#6493). When provided, a
+   * Queue snooze seeds the announced replacement roll through it so the Roll
+   * page (and a reload) reopen that pick instead of the snoozed series.
+   */
+  pendingSelection?: RollPendingSelectionController | null
+  /** Partition key for the browser-owned selection when no controller is passed. */
+  userId?: RollPendingUserId
 }
 
 /**
