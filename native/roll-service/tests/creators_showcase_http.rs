@@ -12,10 +12,7 @@ use axum::{
 };
 use comicpile_roll_service::{config::Config, router, test_support, AppState};
 use serde_json::{json, Value};
-use std::{
-    collections::HashSet,
-    sync::Arc,
-};
+use std::{collections::HashSet, sync::Arc};
 use tower::ServiceExt;
 
 type Conn = deadpool_postgres::Object;
@@ -66,11 +63,7 @@ async fn add_reader(state: &Arc<AppState>, prefix: &str) -> Reader {
     }
 }
 
-async fn setup() -> (
-    Arc<AppState>,
-    Reader,
-    tokio::sync::MutexGuard<'static, ()>,
-) {
+async fn setup() -> (Arc<AppState>, Reader, tokio::sync::MutexGuard<'static, ()>) {
     let url = test_support::database_url().await;
     let state = Arc::new(test_support::test_app_state(
         Config::from_lookup(|key| match key {
@@ -92,7 +85,10 @@ async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Val
     let response = router(state.clone()).oneshot(request).await.unwrap();
     let status = response.status();
     let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
-    (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
 }
 
 fn get(path: &str, token: Option<&str>) -> Request<Body> {
@@ -253,7 +249,11 @@ async fn showcase_is_owner_scoped_and_matches_the_creator_summary() {
         rate(&conn, reader_b.user_id, thread_b, issue_id, 5.0).await;
     }
 
-    let (status, body) = send(&state, get("/api/v2/creators/showcase", Some(&reader_a.token))).await;
+    let (status, body) = send(
+        &state,
+        get("/api/v2/creators/showcase", Some(&reader_a.token)),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     let scenes = body["scenes"].as_array().unwrap();
     assert_eq!(scenes.len(), 1, "{body:?}");
@@ -263,12 +263,21 @@ async fn showcase_is_owner_scoped_and_matches_the_creator_summary() {
     assert_eq!(scenes[0]["reliable_sample"], true);
     assert!(body["mixed_scene"].is_null(), "all covers consumed");
     let text = body.to_string();
-    assert!(!text.contains("creator:200"), "second reader leaked: {text}");
-    assert!(!text.contains("https://cdn.test/b"), "second reader cover leaked");
+    assert!(
+        !text.contains("creator:200"),
+        "second reader leaked: {text}"
+    );
+    assert!(
+        !text.contains("https://cdn.test/b"),
+        "second reader cover leaked"
+    );
 
     let (status, summaries) = send(
         &state,
-        get("/api/v2/creators/summaries?keys=creator:100", Some(&reader_a.token)),
+        get(
+            "/api/v2/creators/summaries?keys=creator:100",
+            Some(&reader_a.token),
+        ),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{summaries:?}");
@@ -282,7 +291,11 @@ async fn showcase_is_owner_scoped_and_matches_the_creator_summary() {
     );
     assert_eq!(summaries["coverage"], body["coverage"]);
 
-    let (status, other) = send(&state, get("/api/v2/creators/showcase", Some(&reader_b.token))).await;
+    let (status, other) = send(
+        &state,
+        get("/api/v2/creators/showcase", Some(&reader_b.token)),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{other:?}");
     assert_eq!(other["scenes"][0]["creator_key"], "creator:200");
     assert_eq!(other["scenes"][0]["average_rating"], 5.0);
@@ -324,7 +337,11 @@ async fn showcase_is_bounded_and_deduplicated() {
         }
     }
 
-    let (status, body) = send(&state, get("/api/v2/creators/showcase", Some(&reader.token))).await;
+    let (status, body) = send(
+        &state,
+        get("/api/v2/creators/showcase", Some(&reader.token)),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(body["max_creator_scenes"], 4);
     assert_eq!(body["max_issues_per_scene"], 6);
@@ -387,11 +404,18 @@ async fn showcase_ranks_ties_deterministically_and_excludes_unrated_issues() {
     .await;
     rate(&conn, reader.user_id, thread_id, cover_only, 5.0).await;
 
-    let (status, body) = send(&state, get("/api/v2/creators/showcase", Some(&reader.token))).await;
+    let (status, body) = send(
+        &state,
+        get("/api/v2/creators/showcase", Some(&reader.token)),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     let scenes = body["scenes"].as_array().unwrap();
     assert_eq!(scenes.len(), 2, "{body:?}");
-    assert_eq!(scenes[0]["creator_key"], "creator:401", "name breaks the tie");
+    assert_eq!(
+        scenes[0]["creator_key"], "creator:401",
+        "name breaks the tie"
+    );
     assert_eq!(scenes[1]["creator_key"], "creator:400");
     let zed_issues: Vec<i64> = scenes[1]["issues"]
         .as_array()
@@ -401,7 +425,10 @@ async fn showcase_ranks_ties_deterministically_and_excludes_unrated_issues() {
         .collect();
     assert!(zed_issues.windows(2).all(|pair| pair[0] < pair[1]));
     for excluded in [unrated, cover_only] {
-        assert!(!zed_issues.contains(&(excluded as i64)), "unranked issue shown");
+        assert!(
+            !zed_issues.contains(&(excluded as i64)),
+            "unranked issue shown"
+        );
     }
     assert!(scenes[1]["issues"]
         .as_array()
@@ -420,7 +447,8 @@ async fn showcase_ranks_ties_deterministically_and_excludes_unrated_issues() {
 }
 
 #[tokio::test]
-async fn showcase_labels_insufficient_sample_and_keeps_population_averages_under_partial_coverage() {
+async fn showcase_labels_insufficient_sample_and_keeps_population_averages_under_partial_coverage()
+{
     let (state, reader, _guard) = setup().await;
     let conn = state.pool.get().await.unwrap();
     rated_creator(&conn, &reader, 500, "Small Sample", 2, 5.0).await;
@@ -452,7 +480,11 @@ async fn showcase_labels_insufficient_sample_and_keeps_population_averages_under
     let bare = issue(&conn, bare_thread, 1, "read").await;
     rate(&conn, reader.user_id, bare_thread, bare, 2.0).await;
 
-    let (status, body) = send(&state, get("/api/v2/creators/showcase", Some(&reader.token))).await;
+    let (status, body) = send(
+        &state,
+        get("/api/v2/creators/showcase", Some(&reader.token)),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(body["coverage"]["ratings_complete"], false, "{body:?}");
     assert_eq!(body["minimum_reliable_sample"], 5);
@@ -478,7 +510,10 @@ async fn showcase_labels_insufficient_sample_and_keeps_population_averages_under
 
     let (status, summaries) = send(
         &state,
-        get("/api/v2/creators/summaries?keys=creator:502", Some(&reader.token)),
+        get(
+            "/api/v2/creators/summaries?keys=creator:502",
+            Some(&reader.token),
+        ),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{summaries:?}");
@@ -512,7 +547,11 @@ async fn showcase_all_unrated_library_returns_a_mixed_scene_without_rating_field
         .await;
     }
 
-    let (status, body) = send(&state, get("/api/v2/creators/showcase", Some(&reader.token))).await;
+    let (status, body) = send(
+        &state,
+        get("/api/v2/creators/showcase", Some(&reader.token)),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert!(body["scenes"].as_array().unwrap().is_empty(), "{body:?}");
     let mixed = &body["mixed_scene"];

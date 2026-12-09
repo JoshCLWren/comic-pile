@@ -69,10 +69,7 @@ where
             "/api/v2/creators/team-chemistry",
             get(native_dispatch.clone()),
         )
-        .route(
-            "/api/v2/creators/showcase",
-            get(native_dispatch.clone()),
-        )
+        .route("/api/v2/creators/showcase", get(native_dispatch.clone()))
         .route(
             "/api/v2/creators/{creator_key}",
             get(native_dispatch.clone()),

@@ -243,7 +243,12 @@ fn build_mixed_scene(
     let issues: Vec<CreatorShowcaseIssue> = picked
         .into_iter()
         .filter_map(|issue_id| {
-            scene_issue(library, covers, issue_id, library.ratings.get(&issue_id).copied())
+            scene_issue(
+                library,
+                covers,
+                issue_id,
+                library.ratings.get(&issue_id).copied(),
+            )
         })
         .collect();
     (!issues.is_empty()).then(|| CreatorShowcaseScene {
@@ -469,6 +474,9 @@ mod tests {
             .map(|issue| issue.cover_url.as_str())
             .collect();
         assert_eq!(urls.len(), mixed.issues.len());
-        assert!(mixed.issues.iter().all(|issue| issue.personal_rating.is_none()));
+        assert!(mixed
+            .issues
+            .iter()
+            .all(|issue| issue.personal_rating.is_none()));
     }
 }
