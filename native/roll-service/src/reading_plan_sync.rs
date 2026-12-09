@@ -2097,7 +2097,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn legacy_release_sync_appends_multiple_issues_without_rewriting_existing_nodes() {
+    async fn unlinked_release_sync_writes_only_canonical_targets_and_leaves_plans_untouched() {
         let _guard = DB_LOCK.lock().await;
         let state = test_state().await;
         crate::test_support::reset(&state).await;
@@ -2109,7 +2109,7 @@ mod tests {
                 &[&LIST_SYNC_SOURCE_ID],
             )
             .await
-            .expect("use legacy unlinked source");
+            .expect("use unlinked release source");
         drop(connection);
 
         let report = sync_released_issues_for_user_with_rosters(
