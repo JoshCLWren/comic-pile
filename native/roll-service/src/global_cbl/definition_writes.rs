@@ -18,7 +18,7 @@ use crate::{
     reading_list::{graph_preflight, ReadingList},
     ApiError, AppState,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 /// Outcome of creating a shared definition plus the caller's adoption.
