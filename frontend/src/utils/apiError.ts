@@ -5,6 +5,7 @@ import {
   hasProperty,
   isString,
   isNumber,
+  type JsonRecord,
   type JsonValue,
 } from './runtimeChecks'
 
