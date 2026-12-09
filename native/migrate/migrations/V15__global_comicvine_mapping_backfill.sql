@@ -174,16 +174,7 @@ BEGIN
         now(), now()
     FROM tmp_cv_series_winners w
     JOIN public.external_identities ei ON ei.id = w.external_identity_id
-    ON CONFLICT (edition_key) DO UPDATE SET
-        identity_key = EXCLUDED.identity_key,
-        external_identity_id = EXCLUDED.external_identity_id,
-        publisher_key = EXCLUDED.publisher_key,
-        volume_key = EXCLUDED.volume_key,
-        status = EXCLUDED.status,
-        provenance_source = EXCLUDED.provenance_source,
-        confidence = EXCLUDED.confidence,
-        evidence_json = EXCLUDED.evidence_json,
-        updated_at = now();
+    ON CONFLICT (edition_key) DO NOTHING;
 
     INSERT INTO public.global_comicvine_mapping_conflicts (
         mapping_kind, edition_key, winning_series_mapping_id, competing_identity_key,
@@ -208,7 +199,13 @@ BEGIN
             WHEN e.status = 'confirmed' THEN 'conflicting_confirmation'
             ELSE 'competing_evidence'
         END,
-        '{}'::jsonb,
+        jsonb_build_object(
+            'user_id', e.user_id,
+            'personal_mapping_id', e.personal_mapping_id,
+            'status', e.status,
+            'external_id', ei.external_id,
+            'edition_key', e.edition_key
+        ),
         NULL,
         now()
     FROM tmp_cv_series_evidence e
@@ -308,18 +305,7 @@ BEGIN
         now(), now()
     FROM tmp_cv_issue_winners w
     JOIN public.external_identities ei ON ei.id = w.external_identity_id
-    ON CONFLICT (edition_key) DO UPDATE SET
-        identity_key = EXCLUDED.identity_key,
-        external_identity_id = EXCLUDED.external_identity_id,
-        series_mapping_id = COALESCE(EXCLUDED.series_mapping_id, public.global_comicvine_issue_mappings.series_mapping_id),
-        publisher_key = EXCLUDED.publisher_key,
-        volume_key = EXCLUDED.volume_key,
-        issue_number_key = EXCLUDED.issue_number_key,
-        status = EXCLUDED.status,
-        provenance_source = EXCLUDED.provenance_source,
-        confidence = EXCLUDED.confidence,
-        evidence_json = EXCLUDED.evidence_json,
-        updated_at = now();
+    ON CONFLICT (edition_key) DO NOTHING;
 
     INSERT INTO public.global_comicvine_mapping_conflicts (
         mapping_kind, edition_key, winning_issue_mapping_id, competing_identity_key,
@@ -344,7 +330,13 @@ BEGIN
             WHEN e.status = 'confirmed' THEN 'conflicting_confirmation'
             ELSE 'competing_evidence'
         END,
-        e.evidence_json::jsonb,
+        COALESCE(e.evidence_json, '{}'::jsonb) || jsonb_build_object(
+            'user_id', e.user_id,
+            'personal_mapping_id', e.personal_mapping_id,
+            'status', e.status,
+            'external_id', ei.external_id,
+            'edition_key', e.edition_key
+        ),
         NULL,
         now()
     FROM tmp_cv_issue_evidence e
