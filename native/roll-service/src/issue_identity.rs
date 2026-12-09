@@ -3119,90 +3119,10 @@ async fn do_cbl_adoption_commit(
         })?;
     }
 
-    // Retire any previous authoritative Reading List for this plan so that
-    // exactly one custom-cbl authority remains. The old row keeps its raw
-    // source path as history; only the FK to the canonical list is cleared.
-    // Collect the retired IDs first because RETURNING yields the post-update
-    // (NULL) value, not the old one.
-    let retired_source_list_ids: Vec<i32> = tx
-        .run_query(
-            "SELECT custom_cbl_list_id FROM reading_plan_sources
-             WHERE plan_id = $1
-               AND custom_cbl_list_id IS NOT NULL
-               AND custom_cbl_list_id <> $2",
-            &[&plan_id, &canonical_list_id],
-        )
-        .await
-        .map_err(|e| {
-            if crate::db::is_transport_failure(&e) {
-                CommitErr::Db(ApiError::database_unavailable())
-            } else {
-                CommitErr::Unexpected(format!("retire previous authority: {e}"))
-            }
-        })?
-        .into_iter()
-        .map(|row| row.get::<_, Option<i32>>(0).unwrap_or_default())
-        .collect();
-    tx.run_execute(
-        "UPDATE reading_plan_sources
-         SET custom_cbl_list_id = NULL
-         WHERE plan_id = $1
-           AND custom_cbl_list_id IS NOT NULL
-           AND custom_cbl_list_id <> $2",
-        &[&plan_id, &canonical_list_id],
-    )
-    .await
-    .map_err(|e| {
-        if crate::db::is_transport_failure(&e) {
-            CommitErr::Db(ApiError::database_unavailable())
-        } else {
-            CommitErr::Unexpected(format!("retire previous authority: {e}"))
-        }
-    })?;
-
-    // Link plan to authoritative reading list via reading_plan_sources.
-    tx.run_execute(
-        "UPDATE reading_plan_sources
-         SET custom_cbl_list_id = $1, cbl_source_list_id = $4, adopted_at = COALESCE(adopted_at, NOW())
-         WHERE plan_id = $2 AND raw_source_path = $3",
-        &[&canonical_list_id, &plan_id, &canonical_source_path, &list_id],
-    )
-    .await
-    .map_err(|e| {
-        if crate::db::is_transport_failure(&e) {
-            CommitErr::Db(ApiError::database_unavailable())
-        } else {
-            CommitErr::Unexpected(format!("update reading plan source link: {e}"))
-        }
-    })?;
-    let updated_source = tx
-        .run_query_opt(
-            "SELECT id FROM reading_plan_sources WHERE plan_id = $1 AND raw_source_path = $2",
-            &[&plan_id, &canonical_source_path],
-        )
-        .await
-        .map_err(|e| {
-            if crate::db::is_transport_failure(&e) {
-                CommitErr::Db(ApiError::database_unavailable())
-            } else {
-                CommitErr::Unexpected(format!("lookup reading plan source: {e}"))
-            }
-        })?;
-    if updated_source.is_none() {
-        tx.run_execute(
-            "INSERT INTO reading_plan_sources (plan_id, raw_source_path, custom_cbl_list_id, cbl_source_list_id, adopted_at, recorded_at)
-             VALUES ($1, $2, $3, $4, NOW(), NOW())",
-            &[&plan_id, &canonical_source_path, &canonical_list_id, &list_id],
-        )
-        .await
-        .map_err(|e| {
-            if crate::db::is_transport_failure(&e) {
-                CommitErr::Db(ApiError::database_unavailable())
-            } else {
-                CommitErr::Unexpected(format!("insert reading plan source: {e}"))
-            }
-        })?;
-    }
+    // Canonical list membership is the only write target left. Legacy
+    // `reading_plan_sources` links are no longer maintained: adoption writes
+    // only canonical Reading List membership with source provenance (#3677).
+    let retired_source_list_ids: Vec<i32> = Vec::new();
 
     // Persist the committed source identity, checkbox decisions and approved
     // overlap decisions in the same transaction as the list entries. This is
@@ -3253,23 +3173,23 @@ async fn do_cbl_adoption_commit(
         }
     })?;
 
-    let prow = tx.run_query_one("SELECT id,user_id,name,ordering_mode,lanes_json::text,nodes_json::text,created_at::text,updated_at::text FROM continuity_plans WHERE id=$1", &[&plan_id]).await.map_err(|e| if crate::db::is_transport_failure(&e) { CommitErr::Db(ApiError::database_unavailable()) } else { CommitErr::Unexpected(format!("reload plan: {e}")) })?;
+    // The response keeps its wire shape, but the echoed document is the
+    // canonical Reading List identity: no legacy Plan participates in
+    // adoption anymore (#3677), and the reader-facing identity is the list.
     let status = if requested_target_plan_id.is_some() {
         StatusCode::OK
     } else {
         StatusCode::CREATED
     }; // Python: targeted=200, general=201
     let resp = CblAdoptionCommitResponseWire {
-        id: prow.get(0),
-        user_id: prow.get(1),
-        name: prow.get(2),
-        ordering_mode: prow.get(3),
-        lanes: serde_json::from_str::<JsonValue>(&prow.get::<_, String>(4))
-            .unwrap_or(serde_json::json!([])),
-        nodes: serde_json::from_str::<JsonValue>(&prow.get::<_, String>(5))
-            .unwrap_or(serde_json::json!([])),
-        created_at: prow.get(6),
-        updated_at: prow.get(7),
+        id: canonical_list_id,
+        user_id,
+        name: canonical_list_name,
+        ordering_mode: "informational".to_string(),
+        lanes: serde_json::json!([]),
+        nodes: serde_json::json!([]),
+        created_at: canonical_created_at,
+        updated_at: canonical_updated_at,
         reused_positions: merge.0,
         created_positions: merge.1,
         excluded_positions: merge.2,
