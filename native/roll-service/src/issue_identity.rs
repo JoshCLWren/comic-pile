@@ -807,11 +807,11 @@ pub async fn find_cbl_candidates_for_reading_list(
     }))
 }
 
-async fn compute_source_comparison(
+pub(crate) async fn compute_source_comparison(
     pool: &deadpool_postgres::Object,
     input_ids: &[String],
     limit: i64,
-) -> Result<CblSourceComparisonResponse, IdentityError> {
+) -> Result<CblSourceComparisonResponse, ApiError> {
     // Same algorithm as compare_cbl_sources but operates on provided pool/ids.
     if input_ids.is_empty() {
         return Ok(CblSourceComparisonResponse {
