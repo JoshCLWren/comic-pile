@@ -1560,12 +1560,12 @@ fn parse_cbl_candidates_cursor(
 /// Encode a CBL candidates page cursor as an opaque base64url string.
 fn encode_cbl_candidates_cursor(cursor: &CblCandidatesPageCursor) -> String {
     let bytes = serde_json::to_vec(cursor).expect("cursor is serializable");
-    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
+    URL_SAFE_NO_PAD.encode(bytes)
 }
 
 /// Decode a CBL candidates page cursor from an opaque base64url string.
 fn decode_cbl_candidates_cursor(token: &str) -> Result<CblCandidatesPageCursor, ApiError> {
-    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
+    let bytes = URL_SAFE_NO_PAD
         .decode(token)
         .map_err(|_| ApiError::BadRequest("Invalid CBL candidates page token".to_string()))?;
     serde_json::from_slice(&bytes).map_err(|_| ApiError::BadRequest("Invalid CBL candidates page token".to_string()))
