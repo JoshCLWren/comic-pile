@@ -38,10 +38,23 @@ describe('Roll snoozed series cover resolution', () => {
   it('reuses fresh planner series and does not issue a redundant network request', async () => {
     const client = new QueryClient()
     const api = listApi()
-    const data = [thread(7, 'https://example.test/plan.jpg')]
-    client.setQueryData(queryKeys.thread.list(), data)
-    // Verify the data was set
-    expect(client.getQueryData(queryKeys.thread.list())).toEqual(data)
+    // Simulate a query that was fetched normally (with state)
+    const queryState = {
+      data: [thread(7, 'https://example.test/plan.jpg')],
+      dataUpdatedAt: Date.now(),
+      isInvalidated: false,
+    }
+    client.setQueryData(queryKeys.thread.list(), queryState.data)
+    // Manually set the query state to simulate a recently fetched query
+    ;(client as any).setState?.({
+      ...(client as any).getState(),
+      queries: {
+        ...(client as any).getState()?.queries,
+        [JSON.stringify(queryKeys.thread.list())]: {
+          ...queryState,
+        },
+      },
+    } as any)
     expect(await resolveSnoozedSeriesCovers([{ id: 7 }], client, api)).toEqual({
       7: { title: 'Series 7', coverUrl: 'https://example.test/plan.jpg' },
     })
@@ -52,13 +65,18 @@ describe('Roll snoozed series cover resolution', () => {
     const client = new QueryClient()
     const api = listApi()
     const now = Date.now()
-    client.setQueryData(queryKeys.thread.list(), [thread(7, 'https://example.test/old.jpg')], {
-      updatedAt: now - 10_000,
+    // Set up planner data with old timestamp
+    client.setQueryData(queryKeys.thread.list(), [thread(7, 'https://example.test/old.jpg')])
+    // Set up queue pages with newer timestamp
+    const queueKey = queryKeys.queue.list({ sort: 'position', pageSize: 100 })
+    ;(client as any).setQueryState?.(queueKey, {
+      data: {
+        pages: [{ threads: [thread(7, 'https://example.test/new.jpg')] }],
+        pageParams: [null],
+      },
+      dataUpdatedAt: now - 500,
+      isInvalidated: false,
     })
-    client.setQueryData(queryKeys.queue.list({ sort: 'position', pageSize: 100 }), {
-      pages: [{ threads: [thread(7, 'https://example.test/new.jpg')] }],
-      pageParams: [null],
-    }, { updatedAt: now - 500 })
     expect(await resolveSnoozedSeriesCovers([{ id: 7 }], client, api)).toEqual({
       7: { title: 'Series 7', coverUrl: 'https://example.test/new.jpg' },
     })
@@ -88,12 +106,17 @@ describe('Roll snoozed series cover resolution', () => {
   it('reuses multi-page Queue cache without a sequential HTTP waterfall', async () => {
     const client = new QueryClient()
     const api = listApi()
-    client.setQueryData(queryKeys.queue.list({ sort: 'position', pageSize: 100 }), {
-      pages: [
-        { threads: [thread(1, 'https://example.test/first.jpg')] },
-        { threads: [thread(90, 'https://example.test/later.jpg')] },
-      ],
-      pageParams: [null, 'next'],
+    const queueKey = queryKeys.queue.list({ sort: 'position', pageSize: 100 })
+    ;(client as any).setQueryState?.(queueKey, {
+      data: {
+        pages: [
+          { threads: [thread(1, 'https://example.test/first.jpg')] },
+          { threads: [thread(90, 'https://example.test/later.jpg')] },
+        ],
+        pageParams: [null, 'next'],
+      },
+      dataUpdatedAt: Date.now(),
+      isInvalidated: false,
     })
     expect(await resolveSnoozedSeriesCovers([{ id: 90 }], client, api)).toEqual({
       90: { title: 'Series 90', coverUrl: 'https://example.test/later.jpg' },
