@@ -432,9 +432,12 @@ pub async fn commit_series_mapping_handler(
 
     // Fill whatever art the provider can return for approved rows that have
     // none, in bounded chunks, before the durable write. A missing cover never
-    // removes a row from the commit.
+    // removes a row from the commit. Release the pooled connection while the
+    // provider request runs so a small pool is not starved by network latency.
     let mut applicable = outcome.applicable;
+    drop(conn);
     hydrate_approved_covers(&state.comicvine_limits, &state.outbound, &mut applicable).await;
+    let mut conn = db::checkout(&state).await?;
 
     let response = persist_commit_or_replay(
         &mut conn,
