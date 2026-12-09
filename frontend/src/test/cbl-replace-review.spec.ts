@@ -1,3 +1,4 @@
+import { execSync } from 'child_process'
 import { test, expect } from './fixtures'
 import type { ReadingListPredecessorChange } from '../services/api-custom-cbl'
 import type { Page } from '@playwright/test'
@@ -297,6 +298,42 @@ function setupReplacementMocks(page: Page, config: ReplacementMockConfig): void 
       })
     })
   }
+}
+
+/**
+ * Seed CBL source entries into the test database so the real v2 replacement
+ * endpoint can resolve them to owned Issues.
+ *
+ * Each entry requires three rows: an external_identity (ComicVine issue
+ * identity), an issue_external_identity_mapping (linking the identity to the
+ * owned Issue), and the cbl_source_entry itself. The external_id is keyed by
+ * source + position to stay unique across parallel test workers.
+ */
+function seedCblSourceEntry(
+  sourceListId: number,
+  position: number,
+  seriesName: string,
+  issueNumber: string,
+  resolvedIssueId: number,
+): void {
+  const externalId = `cbl-e2e-${sourceListId}-${position}`
+  const identityId = execSync(
+    `PGPASSWORD=postgres psql -h localhost -p 5437 -U postgres -d comic_pile_test -t -A -c `
+    + `"INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, created_at, updated_at) VALUES ('comicvine', 'issue', '${externalId}', '{}', NOW(), NOW()) RETURNING id"`,
+    { stdio: 'pipe' },
+  ).toString().trim()
+
+  execSync(
+    `PGPASSWORD=postgres psql -h localhost -p 5437 -U postgres -d comic_pile_test -t -A -c `
+    + `"INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, evidence_source, confidence, evidence_json, created_at, updated_at) VALUES (${resolvedIssueId}, ${identityId}, 'confirmed', 'test', 1.0, '{}', NOW(), NOW())"`,
+    { stdio: 'pipe' },
+  )
+
+  execSync(
+    `PGPASSWORD=postgres psql -h localhost -p 5437 -U postgres -d comic_pile_test -t -A -c `
+    + `"INSERT INTO cbl_source_entries (list_id, position, series_name, issue_number, external_issue_identity_id, created_at) VALUES (${sourceListId}, ${position}, '${seriesName.replace(/'/g, "''")}', '${issueNumber.replace(/'/g, "''")}', ${identityId}, NOW())"`,
+    { stdio: 'pipe' },
+  )
 }
 
 type PreviewEntry = {
