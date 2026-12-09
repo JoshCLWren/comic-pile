@@ -65,12 +65,24 @@ export interface RollPendingSelectionInput {
   explanation?: string | null
 }
 
+/**
+ * The offer fields a pending selection is seeded from. A structural subset
+ * of `RollResponse` so restored-unsnooze responses (which omit the snoozed
+ * count) seed through the same path.
+ */
+export type RollOfferSelectionSource = Pick<
+  RollResponse,
+  | 'thread_id' | 'title' | 'result' | 'issues_remaining' | 'queue_position'
+  | 'total_issues' | 'reading_progress' | 'issue_id' | 'issue_number'
+  | 'next_issue_id' | 'next_issue_number' | 'explanation'
+>
+
 interface RollPendingSelectionController {
   /** The normalized partition key this controller reads and writes. */
   userId: string
   selection: RollPendingSelection | null
   /** Seed (or replace) the selection from a successful offer response. */
-  seedFromOffer: (response: RollResponse) => RollPendingSelection | null
+  seedFromOffer: (response: RollOfferSelectionSource) => RollPendingSelection | null
   /** Explicit clear: cancel rating or Reset Dice. */
   clear: () => void
   /** Clear only when the completed issue is the exact pending issue. */
@@ -266,7 +278,7 @@ export function writeRollPendingSelection(
 /** Seed the selection from a successful `POST /v2/roll/offer` response. */
 export function writeRollPendingSelectionFromOffer(
   userId: RollPendingUserId,
-  response: RollResponse,
+  response: RollOfferSelectionSource,
 ): RollPendingSelection | null {
   return writeRollPendingSelection(userId, {
     threadId: response.thread_id,
@@ -354,7 +366,7 @@ export function useRollPendingSelectionController(userId: RollPendingUserId): Ro
   const userKey = normalizeUserKey(userId)
   const selection = useRollPendingSelection(userId)
   const seedFromOffer = useCallback(
-    (response: RollResponse) => writeRollPendingSelectionFromOffer(userId, response),
+    (response: RollOfferSelectionSource) => writeRollPendingSelectionFromOffer(userId, response),
     [userId],
   )
   const clear = useCallback(() => clearRollPendingSelection(userId), [userId])

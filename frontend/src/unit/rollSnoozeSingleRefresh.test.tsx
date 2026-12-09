@@ -20,6 +20,10 @@ import { useRollSnooze } from '../pages/RollPage/useRollSnooze'
 import { useRollActions } from '../pages/RollPage/useRollActions'
 import type { RollBootstrapResponse, RollBootstrapThread } from '../types/rollBootstrap'
 import type { RatingThread } from '../pages/RollPage/types'
+import {
+  useRollPendingSelectionController,
+  writeRollPendingSelection,
+} from '../state/rollPendingSelection'
 
 const PENDING_THREAD_ID = 8
 
@@ -110,15 +114,26 @@ function renderSnoozeFlow(apis: Apis) {
   const onRefreshFailed = vi.fn()
   const onSnoozeRefreshFailed = vi.fn()
 
+  // The action-sheet snooze guard reads the browser-owned selection (#6493),
+  // seeded here as the pending offer a prior roll would have stored.
+  localStorage.clear()
+  writeRollPendingSelection(1, {
+    threadId: PENDING_THREAD_ID,
+    issueId: PENDING_THREAD_ID * 100,
+    title: `Series ${PENDING_THREAD_ID}`,
+  })
+
   const rendered = renderHook(() => {
     const state = useRollPageState()
     const bootstrap = useRollBootstrap(apis.bootstrapApi)
     const snoozeMutation = useSnooze(apis)
+    const pendingSelection = useRollPendingSelectionController(1)
 
     const snooze = useRollSnooze({
       state,
       snoozeMutation,
       unsnoozeMutation: { mutate: vi.fn().mockResolvedValue({}) },
+      pendingSelection,
       refetchBootstrap: bootstrap.refetch,
       onRefreshFailed,
     })
@@ -126,6 +141,7 @@ function renderSnoozeFlow(apis: Apis) {
     const actions = useRollActions({
       state,
       bootstrap: bootstrap.data,
+      pendingSelection,
       rollPool: bootstrap.data?.roll_pool ?? [],
       // SAFETY: the snooze path never navigates; the stub only satisfies the routing prop.
       navigate: vi.fn() as NavigateFunction,
