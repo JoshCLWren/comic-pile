@@ -24,7 +24,7 @@ import {
   syntheticIssueCard,
   SYNTHETIC_LIST_NAME,
   SYNTHETIC_SERIES,
-  type RollFace,
+  syntheticRollFacesFromState,
 } from './recoveryJourneyFixtures'
 import { installRecoveryJourneyApi, installSyntheticRollPool } from './recoveryJourneyApi'
 
@@ -127,11 +127,9 @@ test('#4657 an arc-local number is corrected to overall numbering with an alias 
   await page.goto(`/thread/${thread.id}?issue=${issueId}`)
   await expect(page.locator(`#issue-${issueId}`)).toContainText('#3')
 
-  // Roll eligibility agrees with the originating surface.
-  const faces: RollFace[] = [
-    { threadId: thread.id, threadTitle: seriesTitle, issueId, issueNumber: '3' },
-  ]
-  await installSyntheticRollPool(page, faces)
+  // Roll eligibility agrees with the originating surface (derived from the
+  // boundary state the recovery just settled).
+  await installSyntheticRollPool(page, syntheticRollFacesFromState(state))
   await assertRollOffersFace(page, seriesTitle)
 
   // Phone width: the recovery target stays a 44px touch target beside the
@@ -337,10 +335,10 @@ test('#4657 a safe sibling mapping preview commits only the reviewed exact match
   await expect(page.getByTestId('queue-mapping-health-indicator')).toContainText('1 of 2 mapped')
 
   // Roll eligibility reflects the committed mapping, and the unmapped sibling
-  // series is not silently eligible.
-  await installSyntheticRollPool(page, [
-    { threadId, threadTitle: SYNTHETIC_SERIES, issueId, issueNumber: '3' },
-  ])
+  // series is not silently eligible. Pool is derived from boundary state.
+  state.boundaries[threadId] = availableBoundary(threadId)
+  state.cards[issueId] = syntheticIssueCard({ issueId, threadId, threadTitle: SYNTHETIC_SERIES, issueNumber: '3' })
+  await installSyntheticRollPool(page, syntheticRollFacesFromState(state))
   await assertRollOffersFace(page, SYNTHETIC_SERIES)
   await assertRollOmitsFace(page, 'Synthetic Unmapped Series')
 
