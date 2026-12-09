@@ -441,7 +441,17 @@ describe('formatImportConflictMessage', () => {
 })
 
 describe('getImportConflictTarget', () => {
-  const conflict409 = (detail: Record<string, unknown>) => ({
+  type ImportConflictDetail = {
+    code?: string
+    thread_id?: number
+    thread_title?: string
+    issue_number?: string
+    existing_issue_id?: number
+    comicvine_issue_id?: number
+    message?: string
+  }
+
+  const conflict409 = (detail: ImportConflictDetail) => ({
     isAxiosError: true,
     response: { status: 409, data: { detail } },
     message: 'Request failed with status code 409',
