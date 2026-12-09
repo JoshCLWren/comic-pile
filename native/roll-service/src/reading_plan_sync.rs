@@ -872,6 +872,9 @@ async fn extend_adopted_issues_to_following_plans(
     // source without a linked owned list has no subscription target and
     // contributes nothing until the reader links one.
 
+    Ok(())
+}
+
 type SourceTxOutcome = Result<(i64, i64, i64, i64, i64, i64, i64, i64, bool), ApiError>;
 
 pub async fn sync_released_issues_endpoint(
