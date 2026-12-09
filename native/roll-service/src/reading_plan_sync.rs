@@ -2119,7 +2119,7 @@ mod tests {
             Some(list_sync_rosters()),
         )
         .await
-        .expect("legacy release sync");
+        .expect("unlinked release sync");
         assert_eq!(report.failed_sources, 0);
         assert_eq!(report.created_issues, 2);
         assert_eq!(report.reused_issues, 1);
@@ -2127,6 +2127,9 @@ mod tests {
         let connection = crate::db::checkout(&state)
             .await
             .expect("verify connection");
+        // A release source with no linked canonical list has no subscription
+        // target: the legacy Plan document and its membership are never an
+        // append target anymore (#3677).
         let nodes_json: Value = connection
             .query_one(
                 "SELECT nodes_json FROM continuity_plans WHERE id = $1",
@@ -2136,44 +2139,17 @@ mod tests {
             .expect("legacy plan JSON")
             .get(0);
         let nodes = nodes_json.as_array().expect("plan nodes");
-        assert_eq!(nodes.len(), 4);
+        assert_eq!(nodes.len(), 1);
         assert_eq!(nodes[0]["id"], "legacy-sentinel");
-        assert_eq!(nodes[0]["position"], 0);
-        let second_issue_id: i32 = connection
-            .query_one(
-                "SELECT id FROM issues WHERE thread_id = $1 AND issue_number = '2'",
-                &[&LIST_SYNC_THREAD_ID],
-            )
-            .await
-            .expect("second issue")
-            .get(0);
-        let third_issue_id: i32 = connection
-            .query_one(
-                "SELECT id FROM issues WHERE thread_id = $1 AND issue_number = '3'",
-                &[&LIST_SYNC_THREAD_ID],
-            )
-            .await
-            .expect("third issue")
-            .get(0);
-        let expected_refs = [
-            i64::from(LIST_SYNC_THREAD_ID),
-            i64::from(LIST_SYNC_FIRST_ISSUE_ID),
-            i64::from(second_issue_id),
-            i64::from(third_issue_id),
-        ];
-        for (index, node) in nodes.iter().enumerate() {
-            assert_eq!(node["position"], index as i64);
-            assert_eq!(node["ref_id"], expected_refs[index]);
-        }
         let membership_count: i64 = connection
             .query_one(
                 "SELECT count(*) FROM reading_plan_issues WHERE plan_id = $1",
                 &[&LIST_SYNC_PLAN_ID],
             )
             .await
-            .expect("rebuilt membership")
+            .expect("legacy membership untouched")
             .get(0);
-        assert_eq!(membership_count, 3);
+        assert_eq!(membership_count, 0);
         let list_entry_count: i64 = connection
             .query_one(
                 "SELECT count(*) FROM custom_cbl_entries WHERE list_id = $1",
@@ -2192,7 +2168,7 @@ mod tests {
             Some(list_sync_rosters()),
         )
         .await
-        .expect("legacy retry");
+        .expect("unlinked retry");
         assert_eq!(retry.created_issues, 0);
         let connection = crate::db::checkout(&state).await.expect("retry connection");
         let retry_nodes: Value = connection
