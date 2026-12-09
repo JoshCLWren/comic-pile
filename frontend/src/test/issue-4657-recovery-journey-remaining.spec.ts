@@ -387,15 +387,20 @@ test('#4657 an authored-order numbering conflict is resolved only by a reviewed 
   expect(await authoredOrder()).toEqual([earlier.id, later.id])
 
   // Back on the originating surface the reader sees the corrected order, and
-  // Roll eligibility follows the corrected first unread issue.
+  // Roll eligibility follows the corrected first unread issue (the real
+  // eligibility endpoint, not a stubbed pool).
   await page.goto(`/reading-lists/${list.id}`)
   await page.getByRole('button', { name: 'Read this list' }).click()
   await expect(page.getByTestId('authored-order-conflict')).toBeHidden()
   const settledRows = page.getByTestId('reading-list-reader-entry')
   await expect(settledRows.nth(0)).toContainText('#105')
   await expect(settledRows.nth(1)).toContainText('#109')
-  state.boundaries[thread.id] = availableBoundary(thread.id)
-  state.cards[earlier.id] = syntheticIssueCard({ issueId: earlier.id, threadId: thread.id, threadTitle: `${SYNTHETIC_SERIES} ${suffix}`, issueNumber: earlier.issue_number })
-  await installSyntheticRollPool(page, syntheticRollFacesFromState(state))
-  await assertRollOffersFace(page, `${SYNTHETIC_SERIES} ${suffix}`)
+  await expect
+    .poll(async () => {
+      const response = await page.request.get('/api/v2/roll/eligible-issue-ids', { headers })
+      if (!response.ok()) return [] as number[]
+      // SAFETY: only the eligibility projection's issue id list is read here.
+      return ((await response.json()).issue_ids ?? []) as number[]
+    })
+    .toContain(earlier.id)
 })
