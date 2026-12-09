@@ -13,10 +13,13 @@ test('debug bulk receipt', async ({ authenticatedPage: page }) => {
   await page.addInitScript(() => {
     const original = Storage.prototype.removeItem
     Storage.prototype.removeItem = function patched(key: string) {
-      if (key.includes('issueReadOperation')) {
-        console.log('REMOVEITEM', key, new Error('trace').stack)
-      }
+      console.log('REMOVEITEM', key, new Error('trace').stack?.split('\n').slice(0, 6).join(' | '))
       original.call(this, key)
+    }
+    const originalClear = Storage.prototype.clear
+    Storage.prototype.clear = function patchedClear() {
+      console.log('STORAGE CLEAR', new Error('trace').stack?.split('\n').slice(0, 8).join(' | '))
+      originalClear.call(this)
     }
   })
   await page.goto('/')
@@ -47,9 +50,11 @@ test('debug bulk receipt', async ({ authenticatedPage: page }) => {
   page.on('response', (r) => {
     if (r.url().includes('issue-read-operations')) console.log('OPS RESPONSE:', r.status(), r.url())
   })
+  await page.evaluate(() => window.localStorage.setItem('debug-marker', 'kept'))
   await page.goto('/history')
   await page.waitForTimeout(3000)
   console.log('ALL STORAGE KEYS:', JSON.stringify(await page.evaluate(() => Object.keys(window.localStorage))))
+  console.log('MARKER:', await page.evaluate(() => window.localStorage.getItem('debug-marker')))
   const receiptsAfter = await page.evaluate(() =>
     Object.fromEntries(
       Object.entries(window.localStorage).filter(([key]) => key.includes('issueReadOperation')),
