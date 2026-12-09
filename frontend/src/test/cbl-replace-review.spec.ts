@@ -78,7 +78,9 @@ test.describe('CBL replacement review', () => {
     // entries and validate source hash/revision guards.
     seedCblSourceEntry(9001, 0, firstTitle, '1', firstIssueId)
     seedCblSourceEntry(9001, 1, removedTitle, '1', removedIssueId)
-    seedCblSourceEntry(9001, 2, manualTitle, '1', manualIssueId)
+    // The manual extra is deliberately NOT seeded into the CBL source: it is
+    // a reader addition the chosen source does not contain, so the real
+    // replacement service must preserve it as a manual entry.
 
     const entries: PreviewEntry[] = [
       {
@@ -229,8 +231,12 @@ test.describe('CBL replacement review', () => {
     expect(firstListId).not.toBe(secondListId)
 
     // Seed the CBL source so the real v2 replacement endpoints can resolve
-    // entries and validate source hash/revision guards.
-    seedCblSourceEntry(9101, 0, firstTitle, '1', firstIssueId)
+    // entries and validate source hash/revision guards. The seeded entry must
+    // be the replacement series the mocked adoption preview resolves to: the
+    // server preview/commit derive adopted source ids from these rows, so
+    // seeding the first list's issue here would make the real commit drop the
+    // reviewed replacement row instead of applying it.
+    seedCblSourceEntry(9101, 0, replacementTitle, '1', replacementIssueId)
 
     await page.route('**/api/v2/cblSources*', (route) =>
       route.fulfill({
@@ -276,9 +282,14 @@ test.describe('CBL replacement review', () => {
     await page.getByLabel('Search global CBL sources').fill('Same Name')
     await page.getByRole('button', { name: 'Find CBLs' }).click()
     await page.getByRole('button', { name: /Same Name Source/ }).click()
-    // The saved entry stays checked as a manual addition by default. Replace
-    // this list's membership with only the CBL source, exactly as reviewed.
-    await dropSavedEntryAndConfirm(page, firstIssueId)
+    // The saved entry stays checked as a manual addition by default. Dropping
+    // it needs the explicit opt-out: Confirm stays disabled after unchecking
+    // until the reader confirms the manual removal.
+    await page.getByTestId(`toggle-${firstIssueId}`).uncheck()
+    await expect(page.getByTestId('confirm-replace')).toBeDisabled()
+    await page.getByTestId('confirm-manual-removal').check()
+    await expect(page.getByTestId('confirm-replace')).toBeEnabled()
+    // Replace this list's membership with only the CBL source, exactly as reviewed.
     await page.getByTestId('confirm-replace').click()
     await expect(builder.getByRole('status')).toContainText('Replaced this Reading List')
 
@@ -471,7 +482,8 @@ test.describe('CBL replacement review', () => {
     // Seed the CBL source so the real v2 replacement endpoints can resolve
     // entries and validate source hash/revision guards.
     seedCblSourceEntry(9301, 0, ratedTitle, '1', ratedIssueId)
-    seedCblSourceEntry(9301, 1, manualTitle, '1', manualIssueId)
+    // The manual extra stays out of the CBL source so dropping it exercises
+    // the manual-removal consent the Undo scenario must survive.
 
     await page.route('**/api/v2/cblSources*', (route) =>
       route.fulfill({

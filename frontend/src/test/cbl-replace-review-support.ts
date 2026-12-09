@@ -159,63 +159,19 @@ export function previewBody(sourceListId: number, entries: PreviewBodyEntry[]) {
 }
 
 /**
- * v2 replacement endpoint state (retained for call-site compatibility).
- *
- * `setupReplacementMocks` no longer registers routes: tests seed CBL sources
- * via `seedCblSourceEntry` and hit the real v2 replacement preview/commit/undo
- * endpoints. The state maps below are no longer consulted by any route mock.
- *
- * The real Rust replacement endpoints are covered by dedicated DB-backed HTTP
- * tests in `native/roll-service/tests/reading_list_replacement.rs`.
- */
-export type MockListEntry = {
-  issue_id: number
-  series_name: string
-  issue_number: string
-}
-
-export type ReplacementMockConfig = {
-  /** CBL source ID used in the preview/commit tokens. */
-  sourceListId: number
-  /** Reading List ID being replaced. */
-  listId: number
-  /** Initial entries on the list (before any replacement), with full entry data. */
-  initialEntries: MockListEntry[]
-}
-
-/** Current mocked contents of each Reading List, keyed by list ID. */
-const replacementMockListState = new Map<number, MockListEntry[]>()
-
-/** Entry data keyed by issue_id, so commits can rebuild full entries. */
-const replacementMockEntryData = new Map<number, MockListEntry>()
-
-/**
- * Set up Playwright route mocks for the v2 replacement endpoints plus the
- * `GET /v2/reading-lists/{list_id}` endpoint used to reload the list after
- * a commit or undo.
- *
- * Replacement endpoints are intentionally NOT mocked here: tests seed the CBL
- * source via `seedCblSourceEntry` and hit the real v2 replacement
- * preview/commit/undo endpoints. This function is retained for call-site
- * compatibility but registers no routes.
- */
-export function setupReplacementMocks(page: Page, config: ReplacementMockConfig): void {
-  const { listId, initialEntries } = config
-  replacementMockListState.set(listId, [...initialEntries])
-  for (const entry of initialEntries) {
-    replacementMockEntryData.set(entry.issue_id, entry)
-  }
-}
-
-/**
  * Seed CBL source entries into the test database so the real v2 replacement
- * endpoint can resolve them to owned Issues.
+ * endpoints can resolve them to owned Issues. The replacement endpoints are
+ * never route-mocked: preview/commit/undo run against the real Rust service
+ * (also covered by DB-backed HTTP tests in
+ * `native/roll-service/tests/reading_list_replacement.rs`).
  *
  * Each entry requires three rows: an external_identity (ComicVine issue
  * identity), an issue_external_identity_mapping (linking the identity to the
- * owned Issue), and the cbl_source_entry itself. The external_id is keyed by
- * source + position to stay unique across parallel test workers.
+ * owned Issue), and the cbl_source_entry itself. The external_id carries the
+ * worker pid and a timestamp so a retry or rerun against the same database
+ * never reuses an identity (or its confirmed mapping) from an earlier run.
  */
+
 export function seedCblSourceEntry(
   sourceListId: number,
   position: number,
@@ -223,7 +179,7 @@ export function seedCblSourceEntry(
   issueNumber: string,
   resolvedIssueId: number,
 ): void {
-  const externalId = `cbl-e2e-${sourceListId}-${position}`
+  const externalId = `cbl-e2e-${sourceListId}-${position}-${process.pid}-${Date.now()}`
   const sourceId = sourceListId * 10
   // cbl_sources.repository is UNIQUE (cbl_sources_repository_key), so a shared
   // literal like 'shared/cbls' makes the second distinct source's insert fail.
@@ -267,7 +223,10 @@ export function seedCblSourceEntry(
 
   execSync(
     `PGPASSWORD=postgres psql -h localhost -p 5437 -U postgres -d comic_pile_test -t -A -c `
-    + `"INSERT INTO cbl_source_entries (list_id, position, series_name, issue_number, external_issue_identity_id, created_at) VALUES (${sourceListId}, ${position}, '${seriesName.replace(/'/g, "''")}', '${issueNumber.replace(/'/g, "''")}', ${identityId}, NOW()) ON CONFLICT (list_id, position) DO NOTHING"`,
+    // DO UPDATE (not DO NOTHING) so a retry/rerun repoints the fixed
+    // (list_id, position) row at this run's series title and fresh identity
+    // instead of resolving through the previous run's retired rows.
+    + `"INSERT INTO cbl_source_entries (list_id, position, series_name, issue_number, external_issue_identity_id, created_at) VALUES (${sourceListId}, ${position}, '${seriesName.replace(/'/g, "''")}', '${issueNumber.replace(/'/g, "''")}', ${identityId}, NOW()) ON CONFLICT (list_id, position) DO UPDATE SET series_name = EXCLUDED.series_name, issue_number = EXCLUDED.issue_number, external_issue_identity_id = EXCLUDED.external_issue_identity_id"`,
     { stdio: 'pipe' },
   )
 }
