@@ -82,6 +82,21 @@ pub(crate) fn equivalent_title(thread_title: &str, volume_title: &str) -> bool {
     !matches!((thread_year, volume_year), (Some(a), Some(b)) if a != b)
 }
 
+/// Suppress default_selected on all classified rows when titles don't match,
+/// preventing silent confirmation on a volume identity mismatch.
+pub(crate) fn suppress_default_selection_on_mismatch(mismatch: bool, classified: &mut Vec<Value>) {
+    if mismatch {
+        for row in classified {
+            if let Some(obj) = row.as_object_mut() {
+                obj.insert(
+                    "default_selected".to_owned(),
+                    serde_json::json!(false),
+                );
+            }
+        }
+    }
+}
+
 /// Punctuation-tolerant comparison key: non-alphanumeric runs collapse to a
 /// single space. Case and whitespace are already normalized by the caller.
 fn punctuation_key(value: &str) -> String {
