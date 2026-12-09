@@ -18,7 +18,7 @@ use serde_json::{json, Value};
 use series_mapping_support::{
     assert_no_mapping_writes, clear_roster, confirmed_external_id, confirmed_identity,
     confirmed_ids, default_selected_row_ids, install_roster, post_json, series_link_saved,
-    setup_adoption, thread_title, unread_count, Ctx,
+    setup_adoption, setup_mapping, thread_title, unread_count, Ctx,
 };
 
 // The DB harness lives in the shared support module; keep the authoritative
@@ -250,6 +250,95 @@ async fn adoption_decorated_title_commits_through_the_same_route() {
             "issue {number} keeps its verified cover"
         );
     }
+    clear_roster(volume);
+}
+
+/// #6345: reopening a volume after issues were explicitly mapped to other
+/// volumes keeps those mappings visible as already mapped. The plan stays
+/// available, no cross-volume row is reported as a conflict requiring repair,
+/// and committing a still-unmapped row never overwrites an existing identity.
+#[tokio::test]
+async fn other_volume_mappings_stay_already_mapped_when_a_volume_is_reopened() {
+    let ctx = setup_mapping("mixed-volume-reopen", "X-Men", &["1", "2", "3", "4"]).await;
+    let volume = "4050-6345-regular";
+    install_roster(volume, "X-Men", 1991, &adoption_entries(920_000));
+
+    let body = preview(&ctx, volume).await;
+    assert_eq!(body["scope"]["status"], "available", "{body}");
+    let token = body["preview_token"].as_str().expect("token").to_owned();
+    let row_ids: Vec<String> = body["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|row| {
+            let issue = row["issue_id"].as_i64().unwrap();
+            ctx.issue_ids.iter().take(2).any(|id| i64::from(*id) == issue)
+        })
+        .map(|row| row["row_id"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(row_ids.len(), 2, "{body}");
+    let (status, committed) = commit(&ctx, &token, "mixed-volume-first-commit", row_ids).await;
+    assert_eq!(status, StatusCode::OK, "{committed}");
+
+    // Explicitly map issue 3 to a separate annual volume. The regular issue 1
+    // stays untouched, and this issue gets its own provider id and cover.
+    let (status, confirmed) = post_json(
+        &ctx.state,
+        &ctx.token,
+        &ctx.csrf,
+        &format!("/api/v2/comicvine/issues/{}/identity:confirm", ctx.issue_ids[2]),
+        json!({"comicvine_issue_id": 940_003}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{confirmed}");
+    let conn = ctx.state.pool.get().await.unwrap();
+    conn.execute(
+        "UPDATE external_identities \
+            SET metadata_json = '{\"volume\":{\"id\":\"4050-6345-annual\",\"name\":\"X-Men Annual\"},\"primary_image\":\"https://comicvine.example/annual.jpg\"}'::json \
+         WHERE provider = 'comicvine' AND entity_type = 'issue' AND external_id = '940003'",
+        &[],
+    )
+    .await
+    .unwrap();
+    drop(conn);
+
+    let reopened = preview(&ctx, volume).await;
+    assert_eq!(reopened["scope"]["status"], "available", "{reopened}");
+    let annual_row = reopened["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["issue_id"] == json!(ctx.issue_ids[2]))
+        .expect("the annual-mapped issue stays in the preview");
+    assert_eq!(annual_row["current_mapping_status"], "confirmed");
+    assert_eq!(annual_row["external_id"], "940003");
+    assert!(
+        !matches!(
+            annual_row["classification"].as_str(),
+            Some("needs_review_conflict") | Some("unresolved")
+        ),
+        "a mapping from another volume is already mapped, not a repair error: {annual_row}"
+    );
+
+    // Commit the remaining regular issue; the annual identity survives.
+    let remaining = reopened["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["issue_id"] == json!(ctx.issue_ids[3]))
+        .expect("the unmatched regular issue is actionable")["row_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (status, second) = commit(&ctx, &token, "mixed-volume-second-commit", vec![remaining]).await;
+    assert_eq!(status, StatusCode::OK, "{second}");
+    assert_eq!(
+        confirmed_external_id(&ctx.state, ctx.issue_ids[2]).await.as_deref(),
+        Some("940003"),
+        "the annual identity is never overwritten"
+    );
+    assert_eq!(thread_title(&ctx.state, ctx.thread_id).await, "X-Men");
+    assert_eq!(unread_count(&ctx.state, ctx.thread_id).await, 4);
     clear_roster(volume);
 }
 
