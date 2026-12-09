@@ -544,7 +544,9 @@ pub async fn create(
     let row = tx.query_one("INSERT INTO continuity_rules (user_id,source_type,source_id,target_type,target_id,satisfaction_type,checkpoint_issue_id,convergence_targets,note,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::text::json,$9,NOW(),NOW()) RETURNING id", &[&user.id(),&request.source_type,&request.source_id,&request.target_type,&request.target_id,&request.satisfaction_type,&request.checkpoint_issue_id,&targets,&request.note]).await.map_err(|error| if error.as_db_error().is_some_and(|e| e.code().code()=="23505") { conflict("continuity_rule_exists") } else { db::query_error(error) })?;
     let rule_id: i32 = row.get(0);
     insert_members(&tx, rule_id, &request.selected_member_issue_ids).await?;
-    compile_edges(&tx, &edge_pairs(&request), rule_id).await?;
+    // Rules no longer derive canonical dependency edges: the Reading List
+    // engine is the sole execution model (#3677). The rule row itself is
+    // legacy storage until the storage-retirement pass removes it.
     refresh_blocked_threads(&tx, user.id()).await?;
     let response = load_rule(&tx, user.id(), rule_id)
         .await?
