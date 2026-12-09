@@ -80,7 +80,7 @@ async function createReadingList(
     },
   })
   expect(response.ok(), await response.text()).toBeTruthy()
-  // SAFETY: the test reads only the response fields listed in this type
+  // SAFETY: test reads only id from created reading list response
   const created = (await response.json()) as { id: number }
   return created.id
 }
@@ -89,7 +89,7 @@ async function getReadingList(page: Page, listId: number): Promise<ReadingListRe
   const headers = await authHeaders(page)
   const response = await page.request.get(`/api/v2/reading-lists/${listId}`, { headers })
   expect(response.ok(), await response.text()).toBeTruthy()
-  // SAFETY: the test reads only the response fields listed in this type
+  // SAFETY: test reads only fields declared on ReadingListResponse
   return (await response.json()) as ReadingListResponse
 }
 
@@ -113,7 +113,7 @@ async function isThreadBlocked(page: Page, threadId: number): Promise<boolean> {
     { headers },
   )
   expect(response.ok(), await response.text()).toBeTruthy()
-  // SAFETY: the test reads only is_blocked from the response body
+  // SAFETY: test reads only is_blocked from thread eligibility response
   const payload = (await response.json()) as { is_blocked: boolean }
   return payload.is_blocked
 }
