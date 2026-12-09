@@ -146,3 +146,29 @@ pub fn adopt_global_cbl_definition_docs() {}
 )]
 #[allow(dead_code)]
 pub fn remove_global_cbl_adoption_docs() {}
+
+#[utoipa::path(
+    post,
+    path = "/api/v2/globalCblDefinitions/{definition_id}/adoptions/{adoption_id}/reading-plans/{plan_id}/applications",
+    tag = "globalCblDefinitions",
+    description = "Apply the caller's participation in a shared definition to a continuity plan. The participation's issues are merged into the plan's target lane (defaulting to the first lane). Cross-lane source issues are reused in place, not duplicated. Personal skipped/overlap state on the participation is preserved. Does not compile plan-owned continuity rules.",
+    params(
+        ("definition_id" = i32, Path, description = "Shared definition identifier"),
+        ("adoption_id" = i32, Path, description = "The caller's adoption identifier"),
+        ("plan_id" = i32, Path, description = "Continuity plan identifier")
+    ),
+    request_body = GlobalCblParticipationApplyRequest,
+    responses(
+        (status = 200, description = "Participation applied to plan", body = GlobalCblParticipationApplyResponse),
+        (status = 400, description = "Invalid authored fields or entries"),
+        (status = 401, description = "Not authenticated"),
+        (status = 403, description = "Caller is not the definition authority"),
+        (status = 404, description = "Definition, adoption, or plan not found"),
+        (status = 409, description = "Stale expected_updated_at or participation would cycle the reader's graph"),
+        (status = 422, description = "Validation failed (empty CBL, unknown lane, duplicate plan issue)"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn apply_global_cbl_participation_docs() {}
