@@ -12,7 +12,7 @@ async function getCsrf(page: Page, token: string | null): Promise<string> {
   })
   expect(response.ok()).toBeTruthy()
   // SAFETY: the test reads only csrf_token from the response body
-  const data = (await response.json()) as { csrf_token?: string }
+  const data = await response.json() as { csrf_token?: string }
   expect(data.csrf_token).toBeDefined()
   return data.csrf_token!
 }
@@ -245,7 +245,6 @@ function setupReplacementMocks(page: Page, config: ReplacementMockConfig): void 
     page.route('**/api/v2/reading-lists/*/replacements', async (route) => {
       const url = new URL(route.request().url())
       const matchedListId = Number(url.pathname.split('/')[3])
-      // SAFETY: mocked route reads only optional issue_ids from replacement commit body
       const body = (route.request().postDataJSON() as { issue_ids?: number[] }) ?? {}
       replacementMockUndoSnapshot.set(
         matchedListId,
@@ -437,7 +436,6 @@ test.describe('CBL replacement review', () => {
     const headers = await authHeaders(page)
     const listsResponse = await page.request.get('/api/v2/reading-lists', { headers })
     expect(listsResponse.ok(), await listsResponse.text()).toBeTruthy()
-    // SAFETY: test reads only id/name from reading-lists response
     const lists = (await listsResponse.json()) as Array<{
       id: number
       name: string
