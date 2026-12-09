@@ -74,7 +74,7 @@ export function useRollPrerequisiteSwitch(): RollPrerequisiteSwitchState {
         })
         seedPendingFromSwitch(userId, response)
         try {
-          await refreshRecoveryGuidance(queryClient)
+          await invalidateAfterRollPrerequisiteSwitch(queryClient)
         } catch {
           setErrorMessage(
             'The roll switched, but ComicPile could not refresh its recovery guidance. The new reading target may already be active.',
@@ -84,7 +84,7 @@ export function useRollPrerequisiteSwitch(): RollPrerequisiteSwitchState {
         const ambiguous = isAmbiguousNetworkFailure(error)
         const switchFailure = getApiErrorDetail(error)
         try {
-          await refreshRecoveryGuidance(queryClient)
+          await invalidateAfterRollPrerequisiteSwitch(queryClient)
           setErrorMessage(
             ambiguous
               ? 'ComicPile could not confirm whether the roll switched. Recovery guidance has been refreshed.'
