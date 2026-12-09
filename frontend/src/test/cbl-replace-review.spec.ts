@@ -59,6 +59,7 @@ async function installReplacementRoutes(page: Page, state: TestState) {
     const id = Number(url.match(/\/reading-lists\/(\d+)$/)?.[1])
     const method = route.request().method()
     if (method === 'GET') {
+      console.log('BASE GET', id)
       const cached = state.lists.get(id)
       if (cached) {
         await route.fulfill({ json: cached })
