@@ -2,59 +2,63 @@
  * Issue #6439 Chromium acceptance: a committed CBL replacement must stay
  * undoable after the reader leaves the Reading List editor for the index and
  * after a full reload. Undo then restores membership without erasing a saved
- * rating. The Undo token is server state, so this spec deliberately does not
- * mock the replacement-snapshot or undo endpoints.
+ * rating.
+ *
+ * The replacement, durable Undo token, and Undo write all go through the real
+ * native v2 API. The shared CBL catalog is empty in a disposable test database,
+ * so this spec inserts one source list whose entries resolve to the threads the
+ * test just created. Nothing is mocked at the HTTP boundary.
  */
+import { execFileSync } from 'node:child_process'
 import { test, expect } from './fixtures'
 import type { Page } from '@playwright/test'
 import { authHeaders, createThread } from './helpers'
 import { offerThreadAsPending } from './pendingOffer'
 
-const catalogPage = (items: unknown[]) => ({
-  items,
-  total: items.length,
-  catalog_total: items.length,
-})
-
-type PreviewEntry = {
-  cbl_position: number
-  cbl_entry_id: number
-  series_name: string
-  issue_number: string
-  series_group_id: string
-  adoption_class: string
-  adoption_decision: string
-  adopted: boolean
-  resolved_issue_id: number | null
-  resolution_status: string
+/** Quote one string literal for the disposable test database. */
+function sqlLiteral(value: string): string {
+  return `'${value.replaceAll("'", "''")}'`
 }
 
-function previewBody(sourceListId: number, entries: PreviewEntry[]) {
-  return {
-    source: {
-      source_list_id: sourceListId,
-      source_repository: 'shared/cbls',
-      source_path: `undo-persistence-${sourceListId}.cbl`,
-      content_hash: `undo-persistence-hash-${sourceListId}`,
-      revision_sha: `undo-persistence-revision-${sourceListId}`,
-    },
-    total_positions: entries.length,
-    entries,
-    summary: {
-      reused_existing_count: entries.length,
-      missing_would_create_count: 0,
-      excluded_count: 0,
-      unresolved_count: 0,
-      awaiting_opt_in_count: 0,
-      final_adopted_count: entries.length,
-      final_adopted_order: entries.map((entry) => entry.cbl_position),
-      reused_existing_positions: entries.map((entry) => entry.cbl_position),
-      missing_would_create_positions: [],
-      excluded_positions: [],
-      unresolved_positions: [],
-      awaiting_opt_in_positions: [],
-    },
+/**
+ * Insert a shared CBL source list for this run. Both entries resolve to the
+ * reader's owned issues through the title/number fallback, so the real
+ * replacement preview and commit can run against a fresh database.
+ */
+function seedCblSource(
+  sourceId: number,
+  listId: number,
+  firstEntryId: number,
+  sourceName: string,
+  suffix: number,
+  keepTitle: string,
+  removedTitle: string,
+): void {
+  const databaseUrl = process.env.RUST_ROLL_DATABASE_URL ?? process.env.E2E_TEST_DB_URL
+  if (!databaseUrl) {
+    throw new Error(
+      'Replacement Undo persistence needs RUST_ROLL_DATABASE_URL or E2E_TEST_DB_URL for its disposable catalog fixture.',
+    )
   }
+  const sql = `
+    INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
+    VALUES (${sourceId}, ${sqlLiteral(`e2e/undo-persistence-${suffix}`)}, ${sqlLiteral(`rev-${suffix}`)}, NOW(), NOW(), NOW());
+    INSERT INTO cbl_source_lists
+      (id, source_id, source_path, name, declared_issue_count, content_hash,
+       revision_sha, active, created_at, updated_at)
+    VALUES (${listId}, ${sourceId}, ${sqlLiteral(`E2E/Undo-Persistence-${suffix}.cbl`)},
+            ${sqlLiteral(sourceName)}, 2, ${sqlLiteral(`hash-${suffix}`)},
+            ${sqlLiteral(`rev-${suffix}`)}, TRUE, NOW(), NOW());
+    INSERT INTO cbl_source_entries
+      (id, list_id, "position", series_name, issue_number, volume_year,
+       publication_year, external_series_identity_id, external_issue_identity_id, created_at)
+    VALUES
+      (${firstEntryId}, ${listId}, 0, ${sqlLiteral(keepTitle)}, '1', NULL, NULL, NULL, NULL, NOW()),
+      (${firstEntryId + 1}, ${listId}, 1, ${sqlLiteral(removedTitle)}, '1', NULL, NULL, NULL, NULL, NOW());
+  `
+  execFileSync('psql', [databaseUrl, '-v', 'ON_ERROR_STOP=1', '-c', sql], {
+    stdio: 'pipe',
+  })
 }
 
 async function getFirstIssueId(page: Page, threadId: number): Promise<number> {
@@ -115,6 +119,7 @@ test.describe('Replacement Undo persistence', () => {
     const removedTitle = `Undo Persist Removed ${suffix}`
     const manualTitle = `Undo Persist Manual ${suffix}`
     const listName = `Undo Persist List ${suffix}`
+    const sourceName = `Undo Persistence Source ${suffix}`
 
     const keep = await createThread(page, {
       title: keepTitle,
@@ -158,61 +163,27 @@ test.describe('Replacement Undo persistence', () => {
       removedIssueId,
       manualIssueId,
     ])
+
+    const sourceId = 1_000_000_000 + (suffix % 1_000_000_000)
+    seedCblSource(
+      sourceId,
+      sourceId + 1,
+      sourceId + 2,
+      sourceName,
+      suffix,
+      keepTitle,
+      removedTitle,
+    )
+
     await page.goto(`/reading-lists/${listId}`, { waitUntil: 'domcontentloaded' })
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     const ordered = builder.getByRole('list', { name: 'Custom CBL ordered issues' })
     await expect(ordered).toContainText(manualTitle)
 
-    const sourceId = 9601
-    const entries: PreviewEntry[] = [
-      {
-        cbl_position: 0,
-        cbl_entry_id: 1,
-        series_name: keepTitle,
-        issue_number: '1',
-        series_group_id: `undo-keep-${suffix}`,
-        adoption_class: 'existing',
-        adoption_decision: 'included_existing',
-        adopted: true,
-        resolved_issue_id: keepIssueId,
-        resolution_status: 'resolved_exact',
-      },
-      {
-        cbl_position: 1,
-        cbl_entry_id: 2,
-        series_name: removedTitle,
-        issue_number: '1',
-        series_group_id: `undo-removed-${suffix}`,
-        adoption_class: 'existing',
-        adoption_decision: 'included_existing',
-        adopted: true,
-        resolved_issue_id: removedIssueId,
-        resolution_status: 'resolved_exact',
-      },
-    ]
-    await page.route('**/api/v2/cblSources*', (route) =>
-      route.fulfill({
-        json: catalogPage([
-          {
-            id: sourceId,
-            name: 'Undo Persistence Source',
-            source_path: `undo-persistence-${suffix}.cbl`,
-            source_repository: 'shared/cbls',
-            declared_issue_count: entries.length,
-            content_hash: 'undo-persistence-hash',
-            revision_sha: 'undo-persistence-revision',
-          },
-        ]),
-      }),
-    )
-    await page.route(`**/api/v1/issue-identity/cbl/${sourceId}/adoption-preview`, (route) =>
-      route.fulfill({ json: previewBody(sourceId, entries) }),
-    )
-
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
-    await page.getByLabel('Search global CBL sources').fill('Undo Persistence')
+    await page.getByLabel('Search global CBL sources').fill(sourceName)
     await page.getByRole('button', { name: 'Find CBLs' }).click()
-    await page.getByRole('button', { name: /Undo Persistence Source/ }).click()
+    await page.getByRole('button', { name: new RegExp(sourceName) }).click()
 
     const review = page.getByTestId('cbl-replace-review')
     await expect(review).toBeVisible()
