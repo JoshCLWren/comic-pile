@@ -285,6 +285,7 @@ pub(crate) async fn adopt_existing_list_tx(
 /// Link an existing participation list to its source-backed shared definition
 /// from the source adoption commit path, mapping failures onto that path's
 /// commit error so no partial adoption is reported.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn link_source_definition_for_adoption(
     tx: &Transaction<'_>,
     user_id: i32,
