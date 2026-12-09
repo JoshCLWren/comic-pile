@@ -4,6 +4,11 @@ import { protectedRollMutationApi } from '../services/protectedRollMutationApi'
 import { rollBootstrapApi } from '../services/rollBootstrapApi'
 import type { RollBootstrapResponse } from '../types/rollBootstrap'
 import { isWindowDefined, isFunction, isNonNullObject } from '../utils/runtimeChecks'
+import {
+  writeRollPendingSelection,
+  type RollPendingSelection,
+  type RollPendingUserId,
+} from '../state/rollPendingSelection'
 
 export const ROLL_BOOTSTRAP_RECONCILED_EVENT = 'comic-pile:roll-bootstrap-reconciled'
 
@@ -93,10 +98,53 @@ export async function reconcileAmbiguousRollOffer(
 
   addRollSnooze(expectedPendingThreadId)
   onCommitted?.()
+  const bootstrap = await fetchAndPublishRollBootstrap(bootstrapApi)
+  // The offer response was lost, so nothing seeded the browser selection.
+  // Recovery is the one remaining reader of the server pending pointer
+  // (#6497 replaces this reconciliation path with scoped resources); seed
+  // the browser-owned selection from the authoritative state it fetched so
+  // RollPage itself never reads the Bootstrap pending fields.
+  seedRollPendingSelectionFromBootstrap(bootstrap)
   return {
     committed: true,
-    bootstrap: await fetchAndPublishRollBootstrap(bootstrapApi),
+    bootstrap,
   }
+}
+
+/**
+ * Seed the browser-owned pending selection from one authoritative Bootstrap
+ * payload. Recovery-only (#6493): both offer responses were lost, so there
+ * is no offer response to seed from. Returns the seeded selection, or null
+ * when the payload names no pending thread.
+ */
+export function seedRollPendingSelectionFromBootstrap(
+  bootstrap: RollBootstrapResponse | null | undefined,
+  userId?: RollPendingUserId,
+): RollPendingSelection | null {
+  if (!bootstrap) return null
+  const pendingThreadId = normalizePendingThreadId(bootstrap.pending_thread_id)
+  if (pendingThreadId === null) return null
+  const active = bootstrap.active_thread && bootstrap.active_thread.id === pendingThreadId
+    ? bootstrap.active_thread
+    : null
+  const pooled = bootstrap.roll_pool?.find((thread) => thread.id === pendingThreadId) ?? null
+  const title = active?.title ?? pooled?.title
+  if (!title) return null
+  return writeRollPendingSelection(userId ?? bootstrap.user_id, {
+    threadId: pendingThreadId,
+    issueId: active?.issue_id ?? pooled?.issue_id ?? null,
+    title,
+    result: bootstrap.last_rolled_result ?? active?.last_rolled_result ?? null,
+    issuesRemaining: active?.issues_remaining ?? 0,
+    queuePosition: active?.queue_position ?? 0,
+    totalIssues: active?.total_issues ?? null,
+    readingProgress: active?.reading_progress ?? null,
+    issueNumber: active?.issue_number ?? pooled?.issue_number ?? null,
+    issueNumberAlias: active?.issue_number_alias ?? null,
+    providerIssueNumber: active?.provider_issue_number ?? null,
+    nextIssueId: active?.next_issue_id ?? null,
+    nextIssueNumber: active?.next_issue_number ?? null,
+  })
 }
 
 function delay(ms: number): Promise<void> {

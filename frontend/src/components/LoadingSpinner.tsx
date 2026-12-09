@@ -20,11 +20,15 @@ export default function LoadingSpinner({
   const spinnerClass = sizeClasses[size]
 
   const content = (
-    <div className="flex flex-col items-center justify-center gap-3">
+    <div
+      className="flex flex-col items-center justify-center gap-3"
+      role="status"
+      aria-live="polite"
+      aria-label={message ? undefined : 'Loading'}
+    >
       <div
-        className={`${spinnerClass} border-[var(--theme-border)] border-t-[var(--theme-comic-accent)] rounded-full animate-spin`}
-        role="status"
-        aria-label="Loading"
+        className={`${spinnerClass} border-[var(--theme-border)] border-t-[var(--theme-comic-accent)] rounded-full animate-spin motion-reduce:animate-none`}
+        aria-hidden="true"
       />
       {message && <span className="text-sm text-[var(--theme-text-muted)]">{message}</span>}
     </div>

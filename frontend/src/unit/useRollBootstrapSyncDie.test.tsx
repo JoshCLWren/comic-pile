@@ -214,67 +214,63 @@ describe('pending session hydration (#4352 wider source kept)', () => {
     }
   }
 
-  it('hydrates rolledResult from active_thread.last_rolled_result when bootstrap rolled is null', () => {
+  it('hydrates rolledResult from the stored pending selection result (#6493)', () => {
     const setRolled = vi.fn<(value: number | null) => void>()
-    const bootstrap = bootstrapWith({
-      pending_thread_id: 1,
-      last_rolled_result: null,
-      active_thread: {
-        id: 1,
-        title: 'Saga',
-        issues_remaining: 5,
-        queue_position: 0,
-        total_issues: 10,
-        reading_progress: null,
-        issue_id: 100,
-        issue_number: '1',
-        next_issue_id: null,
-        next_issue_number: '2',
-        last_rolled_result: 7,
-      },
-    })
 
     renderHook(() =>
       useRollPendingSession({
         state: pendingState(setRolled),
-        bootstrap,
+        pendingSelection: {
+          userId: '1',
+          threadId: 1,
+          issueId: 100,
+          title: 'Saga',
+          result: 7,
+          issuesRemaining: 5,
+          queuePosition: 0,
+          totalIssues: 10,
+          readingProgress: null,
+          issueNumber: '1',
+          issueNumberAlias: null,
+          providerIssueNumber: null,
+          nextIssueId: null,
+          nextIssueNumber: '2',
+          explanation: null,
+        },
         rollPool: [],
       }),
     )
 
-    // Wider source: active_thread.last_rolled_result ?? bootstrap.last_rolled_result
-    // So a pending roll lights rolled even when bootstrap reports null.
     expect(setRolled).toHaveBeenCalledWith(7)
   })
 
-  it('hydrates rolledResult from bootstrap.last_rolled_result when active_thread has none', () => {
+  it('leaves rolledResult unset when the stored selection carries no result', () => {
     const setRolled = vi.fn<(value: number | null) => void>()
-    const bootstrap = bootstrapWith({
-      pending_thread_id: 1,
-      last_rolled_result: 4,
-      active_thread: {
-        id: 1,
-        title: 'Saga',
-        issues_remaining: 5,
-        queue_position: 0,
-        total_issues: 10,
-        reading_progress: null,
-        issue_id: 100,
-        issue_number: '1',
-        next_issue_id: null,
-        next_issue_number: '2',
-        last_rolled_result: null,
-      },
-    })
 
     renderHook(() =>
       useRollPendingSession({
         state: pendingState(setRolled),
-        bootstrap,
+        pendingSelection: {
+          userId: '1',
+          threadId: 1,
+          issueId: 100,
+          title: 'Saga',
+          result: null,
+          issuesRemaining: 5,
+          queuePosition: 0,
+          totalIssues: 10,
+          readingProgress: null,
+          issueNumber: '1',
+          issueNumberAlias: null,
+          providerIssueNumber: null,
+          nextIssueId: null,
+          nextIssueNumber: '2',
+          explanation: null,
+        },
         rollPool: [],
       }),
     )
 
-    expect(setRolled).toHaveBeenCalledWith(4)
+    expect(setRolled).not.toHaveBeenCalled()
   })
 })

@@ -34,7 +34,6 @@ interface UseRatingViewParams {
   rateMutation: { isPending: boolean }
   snoozeMutation: { isPending: boolean }
   rerollMutation?: { isPending: boolean }
-  dismissPendingMutation: { isPending: boolean }
   ratingViewTopRef: React.RefObject<HTMLDivElement | null> | null
 }
 
@@ -113,7 +112,6 @@ export function useRatingView({
   rateMutation,
   snoozeMutation,
   rerollMutation,
-  dismissPendingMutation,
   ratingViewTopRef,
 }: UseRatingViewParams): RatingViewData {
   const {
@@ -146,7 +144,10 @@ export function useRatingView({
     errorMessage,
     rateIsPending: rateMutation.isPending,
     snoozeIsPending: (rerollMutation ?? snoozeMutation).isPending,
-    dismissIsPending: dismissPendingMutation.isPending,
+    // Cancel is a local browser-selection clear now (#6493): no server
+    // dismissal is ever in flight, so the cancel control is never disabled
+    // by a dismiss request.
+    dismissIsPending: false,
     onUpdateRating: rating.updateRatingUI,
     onSubmitRating: rating.handleSubmitRating,
     onSnooze: snooze.handleSnooze,

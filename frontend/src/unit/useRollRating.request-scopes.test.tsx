@@ -6,6 +6,12 @@ import { readingOrdersApi } from '../services/api-reading-orders'
 import { dependenciesApi } from '../services/api-dependencies'
 import type { RollPageState, RollPageStateSetters } from '../pages/RollPage/useRollPageState'
 import type { RatingThread, ThreadMetadata } from '../pages/RollPage/types'
+import {
+  readRollPendingSelection,
+  useRollPendingSelectionController,
+  writeRollPendingSelection,
+  type RollPendingSelectionController,
+} from '../state/rollPendingSelection'
 
 vi.mock('../services/api-reading-orders', () => ({
   readingOrdersApi: { getForThread: vi.fn() },
@@ -97,7 +103,6 @@ function mockState(overrides: Partial<RollPageState & RollPageStateSetters> = {}
 }
 
 const mockRateMutation = { mutate: vi.fn().mockResolvedValue({ rate: undefined, bootstrap: null }), isPending: false }
-const mockDismissPendingMutation = { mutate: vi.fn().mockResolvedValue(undefined), isPending: false }
 const mockRefetchBootstrap = vi.fn().mockResolvedValue(undefined)
 
 function renderUseRollRating(
@@ -105,21 +110,33 @@ function renderUseRollRating(
   paramsOverrides: Partial<Parameters<typeof useRollRating>[0]> = {},
 ) {
   const state = mockState({ activeRatingThread: ACTIVE_THREAD, ...stateOverrides })
-  const { result } = renderHook(
-    () => useRollRating({
-      state,
-      bootstrap: null,
-      rateMutation: mockRateMutation,
-      dismissPendingMutation: mockDismissPendingMutation,
-      refetchBootstrap: mockRefetchBootstrap,
-      ...paramsOverrides,
-    }),
+  let controller: RollPendingSelectionController | null = null
+  const { result, rerender } = renderHook(
+    () => {
+      controller = useRollPendingSelectionController(1)
+      return useRollRating({
+        state,
+        rateMutation: mockRateMutation,
+        refetchBootstrap: mockRefetchBootstrap,
+        pendingSelection: controller,
+        ...paramsOverrides,
+      })
+    },
     { wrapper: createWrapper() },
   )
-  return { result, state }
+  return {
+    result,
+    state,
+    rerender,
+    getController: () => {
+      if (!controller) throw new Error('pending-selection controller was not captured')
+      return controller
+    },
+  }
 }
 
 beforeEach(() => {
+  localStorage.clear()
   getForThread.mockReset()
   getConnectedThreads.mockReset()
   getForThread.mockResolvedValue({ reading_orders: [] })
@@ -226,10 +243,12 @@ it('a failed reading-orders request stays local and leaves rating actions usable
   expect(setErrorMessage).not.toHaveBeenCalled()
 
   // Rating and completion actions remain callable after the optional failure.
+  mockRefetchBootstrap.mockClear()
   await act(async () => { await result.current.handleSubmitRating(false) })
   await act(async () => { await result.current.handleCancelRating() })
   expect(mockRateMutation.mutate).toHaveBeenCalled()
-  expect(mockDismissPendingMutation.mutate).toHaveBeenCalled()
+  // Cancel is a local browser-selection clear (#6493): no Bootstrap refetch.
+  expect(mockRefetchBootstrap).not.toHaveBeenCalled()
   // Those actions only ever clear the channel; the optional failure never wrote to it.
   for (const call of setErrorMessage.mock.calls) {
     expect(call[0]).not.toContain('reading orders')
@@ -325,4 +344,76 @@ it('migration completion refreshes Roll state and keeps the offered rating targe
   expect(mockRateMutation.mutate).not.toHaveBeenCalled()
   expect(getForThread).not.toHaveBeenCalled()
   expect(getConnectedThreads).not.toHaveBeenCalled()
+})
+
+describe('browser pending selection lifetime through rating (#6493)', () => {
+  function seedPending(issueId = ACTIVE_THREAD.issue_id ?? 100) {
+    writeRollPendingSelection(1, { threadId: ACTIVE_THREAD.id, issueId, title: ACTIVE_THREAD.title })
+  }
+
+  it('a failed rate keeps the pending selection', async () => {
+    seedPending()
+    const setErrorMessage = vi.fn()
+    const rateMutate = vi.fn().mockRejectedValue(new Error('rate failed'))
+    const { result } = renderUseRollRating(
+      { setErrorMessage },
+      { rateMutation: { mutate: rateMutate, isPending: false } },
+    )
+
+    await act(async () => { await result.current.handleSubmitRating(false) })
+
+    expect(rateMutate).toHaveBeenCalledTimes(1)
+    expect(setErrorMessage).toHaveBeenCalledWith('rate failed')
+    expect(readRollPendingSelection(1)).toMatchObject({ threadId: ACTIVE_THREAD.id, issueId: 100 })
+  })
+
+  it('a successful rate of the pending issue clears the selection', async () => {
+    seedPending()
+    const rateMutate = vi.fn().mockResolvedValue({ rate: undefined, bootstrap: null })
+    const { result } = renderUseRollRating({}, { rateMutation: { mutate: rateMutate, isPending: false } })
+
+    await act(async () => { await result.current.handleSubmitRating(false) })
+
+    expect(rateMutate).toHaveBeenCalledWith(expect.objectContaining({ issue_id: 100 }))
+    expect(readRollPendingSelection(1)).toBeNull()
+  })
+
+  it('a successful rate of a different issue keeps the pending selection', async () => {
+    // The pending issue is 999; the rating view rates issue 100 instead.
+    seedPending(999)
+    const rateMutate = vi.fn().mockResolvedValue({ rate: undefined, bootstrap: null })
+    const { result } = renderUseRollRating({}, { rateMutation: { mutate: rateMutate, isPending: false } })
+
+    await act(async () => { await result.current.handleSubmitRating(false) })
+
+    expect(rateMutate).toHaveBeenCalledWith(expect.objectContaining({ issue_id: 100 }))
+    expect(readRollPendingSelection(1)).toMatchObject({ issueId: 999 })
+  })
+
+  it('cancel makes no network request and the selection stays cleared after a re-render', async () => {
+    seedPending()
+    const rateMutate = vi.fn().mockResolvedValue({ rate: undefined, bootstrap: null })
+    const refetchBootstrap = vi.fn().mockResolvedValue(undefined)
+    const { result, state, rerender, getController } = renderUseRollRating(
+      {},
+      {
+        rateMutation: { mutate: rateMutate, isPending: false },
+        refetchBootstrap,
+      },
+    )
+    expect(getController().selection).toMatchObject({ issueId: 100 })
+
+    await act(async () => { await result.current.handleCancelRating() })
+
+    // No dismiss-pending call and no Bootstrap refetch: cancel is local only.
+    expect(rateMutate).not.toHaveBeenCalled()
+    expect(refetchBootstrap).not.toHaveBeenCalled()
+    expect(state.setIsRatingView).toHaveBeenCalledWith(false)
+    expect(readRollPendingSelection(1)).toBeNull()
+
+    rerender()
+    await act(async () => { await Promise.resolve() })
+    expect(readRollPendingSelection(1)).toBeNull()
+    expect(getController().selection).toBeNull()
+  })
 })

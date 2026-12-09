@@ -4,6 +4,8 @@ import type { components } from '../generated/openapi'
 
 export type RecoveryStep = components['schemas']['RecoveryStep']
 export type RecoveryCandidate = components['schemas']['RecoveryCandidate']
+/** One authority currently linked to the Plan; an ambiguous Plan returns several. */
+export type LinkedList = components['schemas']['LinkedList']
 export type PlanRecoveryPreview = components['schemas']['PlanRecoveryPreview']
 export type PlanRelinkRequest = components['schemas']['PlanRelinkRequest']
 export type PlanRelinkResult = components['schemas']['PlanRelinkResult']

@@ -13,7 +13,10 @@ import type { RollResponse } from '../../types'
 import type { RollUnsnoozeResponse } from '../../services/apiTypes'
 import type { SnoozeMutationOutcome } from '../../hooks/useSnooze'
 import { isAmbiguousNetworkFailure } from '../../hooks/ambiguousNetworkFailure'
+import { seedRollPendingSelectionFromBootstrap } from '../../hooks/rollMutationReconciliation'
+import type { RollPendingSelectionController } from '../../state/rollPendingSelection'
 import type { RollPageState, RollPageStateSetters } from './useRollPageState'
+import { ratingThreadFromPendingSelection } from './useRollPendingSession'
 import type { ThreadMetadata } from './types'
 import type { DiceFaceArt, DiceSpinCommand } from '../../components/diceTypes'
 import {
@@ -42,7 +45,12 @@ interface RollMutations {
 interface UseRollActionsParams {
   state: RollPageState & RollPageStateSetters
   bootstrap?: RollBootstrapResponse | null
-  rollPool: RollBootstrapThread[]
+  /**
+   * Browser-owned pending selection (#6493). The die tap reopens it instead
+   * of rolling again, the snooze guard reads its thread, and a successful
+   * offer seeds it.
+   */
+  pendingSelection?: RollPendingSelectionController | null
   navigate: NavigateFunction
   mutations: RollMutations
   refetchBootstrap: () => Promise<RollBootstrapResponse | undefined>
@@ -88,7 +96,7 @@ const POOL_REFRESH_FAILED_REASON = 'the Roll pool did not refresh. Refresh the p
 export function useRollActions({
   state,
   bootstrap,
-  rollPool,
+  pendingSelection,
   navigate,
   mutations,
   refetchBootstrap,
@@ -185,8 +193,11 @@ export function useRollActions({
           if (isSnoozed) {
             // The server endpoint removes the snooze (restoring the pending
             // roll and die when it is still the latest action) and the client
-            // clears the browser cookie. The mutation refreshes die state.
-            await unsnoozeMutation.mutate(selectedThread!.id)
+            // clears the browser cookie. The mutation refreshes die state. A
+            // restored pending roll is seeded into the browser selection so
+            // the Roll page can reopen it like any other offer (#6493).
+            const restored = await unsnoozeMutation.mutate(selectedThread!.id)
+            if (restored?.restored) pendingSelection?.seedFromOffer(restored)
             break
           }
           // The snooze endpoint acts on the session's pending thread, so the
@@ -198,7 +209,7 @@ export function useRollActions({
           if (!canSnoozeSeries({
             threadId: selectedThread!.id,
             isSnoozed,
-            pendingThreadId: bootstrap?.pending_thread_id,
+            pendingThreadId: pendingSelection?.read()?.threadId ?? pendingSelection?.selection?.threadId ?? null,
           })) {
             setErrorMessage(SNOOZE_REQUIRES_PENDING_SERIES_REASON)
             break
@@ -208,6 +219,10 @@ export function useRollActions({
           // The mutation owns the single authoritative refresh; this handler
           // only reports its outcome so a stale pool is never silent.
           const outcome = await snoozeMutation.mutate(selectedThread!.id)
+          // The snooze consumed the pending series: clear the browser
+          // selection for that thread (#6493). A failed snooze throws above
+          // and keeps the selection.
+          pendingSelection?.clearForThread(selectedThread!.id)
           if (!outcome.refreshed) {
             if (onSnoozeRefreshFailed) {
               onSnoozeRefreshFailed(outcome.refreshError)
@@ -245,18 +260,20 @@ export function useRollActions({
   }
 
   async function recoverPendingRollConflict() {
+    // Steady state: the browser-owned selection is the pending source (#6493).
+    const current = pendingSelection?.read() ?? pendingSelection?.selection ?? null
+    if (current) {
+      enterRatingView(current.threadId, current.result, ratingThreadFromPendingSelection(current))
+      return true
+    }
+    // Ambiguous-response recovery only: the reconciler seeds the browser
+    // selection from the authoritative payload it fetched, so this page
+    // never reads the Bootstrap pending fields itself (#6497 replaces this
+    // reconciliation path with scoped resources).
     const latest = await refetchBootstrap()
-    const pendingId = Number(latest?.pending_thread_id ?? bootstrap?.pending_thread_id ?? 0)
-    if (!pendingId) return false
-    const pendingMetadata =
-      latest?.active_thread && latest.active_thread.id === pendingId
-        ? latest.active_thread
-        : latest?.roll_pool?.find((thread) => thread.id === pendingId)
-    enterRatingView(
-      pendingId,
-      latest?.last_rolled_result ?? bootstrap?.last_rolled_result ?? null,
-      pendingMetadata,
-    )
+    const seeded = seedRollPendingSelectionFromBootstrap(latest ?? undefined, pendingSelection?.userId)
+    if (!seeded) return false
+    enterRatingView(seeded.threadId, seeded.result, ratingThreadFromPendingSelection(seeded))
     return true
   }
 
@@ -351,17 +368,13 @@ export function useRollActions({
     if (isRolling || rollGuardRef.current) return
     rollGuardRef.current = true
     navigator.vibrate?.(15)
-    if (bootstrap?.pending_thread_id && !suppressPendingAutoOpenRef.current) {
-      const pendingId = Number(bootstrap.pending_thread_id)
-      const pendingMetadata =
-        bootstrap?.active_thread && bootstrap.active_thread.id === pendingId
-          ? bootstrap.active_thread
-          : rollPool.find((thread) => thread.id === pendingId)
-      enterRatingView(pendingId, bootstrap?.last_rolled_result ?? null, pendingMetadata)
+    const pending = pendingSelection?.read() ?? pendingSelection?.selection ?? null
+    if (pending && !suppressPendingAutoOpenRef.current) {
+      enterRatingView(pending.threadId, pending.result, ratingThreadFromPendingSelection(pending))
       return
     }
 
-    if (suppressPendingAutoOpenRef.current && bootstrap?.pending_thread_id) {
+    if (suppressPendingAutoOpenRef.current && pending) {
       suppressPendingAutoOpenRef.current = false
     }
 
@@ -374,6 +387,11 @@ export function useRollActions({
     const snapshot = snapshotRollFaces(getFaceArt(), getDieSides())
     setSpin(null)
     setIsRolling(true)
+    // Seeding the offer response below must not let the pending-session
+    // hydration open Rate before the die settles (#6493/#6046): suppress the
+    // auto-open for the duration of the spin. `enterRatingView` clears the
+    // suppression when the settle opens Rate; failure paths clear it below.
+    suppressPendingAutoOpenRef.current = true
 
     void (async () => {
       try {
@@ -383,10 +401,16 @@ export function useRollActions({
         const face = resolveRollWinningFace(snapshot, response)
         if (face == null) {
           rollGuardRef.current = false
+          suppressPendingAutoOpenRef.current = false
           setIsRolling(false)
           setErrorMessage('The roll result could not be matched to a die face. Please roll again.')
           return
         }
+        // Seed the browser-owned pending selection from the offer response
+        // (#6493): this is now the restore source after a reload. Seeding
+        // only after the face matched keeps an unmappable response from
+        // installing a selection the die tap would reopen instead of re-rolling.
+        pendingSelection?.seedFromOffer(response)
         const token = ++spinTokenRef.current
         pendingSettleRef.current = { token, face, response }
         setSpin({ ...getRollSettleIdentity(snapshot, face), token })
@@ -409,6 +433,7 @@ export function useRollActions({
           const recovered = await recoverPendingRollConflict()
           if (!recovered) {
             rollGuardRef.current = false
+            suppressPendingAutoOpenRef.current = false
             setErrorMessage(
               detail || 'A roll is already pending. Rate, snooze, or cancel it before rolling again.',
             )
@@ -418,6 +443,7 @@ export function useRollActions({
         }
         console.error('Roll failed:', error)
         rollGuardRef.current = false
+        suppressPendingAutoOpenRef.current = false
         setErrorMessage(detail || 'Failed to roll')
         setIsRolling(false)
       }

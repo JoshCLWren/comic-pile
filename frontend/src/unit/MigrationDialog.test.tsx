@@ -27,6 +27,9 @@ describe('MigrationDialog', () => {
     await user.clear(last); await user.type(last, '5')
     expect(screen.getByRole('status')).toHaveTextContent('Completing the series')
     expect(screen.getByText(/All 5 issues will be marked as read/)).toBeInTheDocument()
+    expect(screen.getByRole('dialog').textContent ?? '').not.toMatch(
+      /[\p{Extended_Pictographic}\p{Emoji_Presentation}]/u,
+    )
     fireEvent.change(last, { target: { value: '1' } })
     fireEvent.change(total, { target: { value: '0' } })
     fireEvent.submit(screen.getByRole('button', { name: 'Start Tracking' }).closest('form')!)
@@ -98,6 +101,8 @@ describe('MigrationDialog', () => {
     fireEvent.click(backdrop)
     expect(onClose).toHaveBeenCalledTimes(1)
     await userEvent.setup().click(screen.getByRole('button', { name: 'Skip' }))
+    expect(screen.getByRole('group', { name: 'Confirm skip' })).toBeInTheDocument()
+    expect(document.querySelector('.migration-dialog__confirm-overlay')).toBeNull()
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByText(/Skip migration/)).not.toBeInTheDocument()
     expect(onClose).toHaveBeenCalledTimes(1)

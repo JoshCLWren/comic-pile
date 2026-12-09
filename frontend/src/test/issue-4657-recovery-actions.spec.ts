@@ -9,7 +9,7 @@
  */
 import { expect } from '@playwright/test'
 import { test } from './fixtures'
-import { authHeaders, createThread } from './helpers'
+import { authHeaders, createThread, getFirstIssueId } from './helpers'
 import type { CustomCBL, ReadingListReader } from '../services/api-custom-cbl'
 
 const SYNTHETIC_SERIES = 'Synthetic Series'
@@ -79,14 +79,17 @@ test('#4657 Reading List shows named blockers, recovery deep links and an author
     total_issues: 1,
   })
   const headers = await authHeaders(page)
+  // The list is built from the thread's own first issue: the create endpoint
+  // validates issue ids, and a thread id is not an issue id.
+  const seedIssueId = await getFirstIssueId(page, thread.id)
   const created = await page.request.post('/api/v2/reading-lists', {
     headers,
     data: {
       name: listName,
       description: 'Synthetic #4657 fixture',
       mode: 'strict',
-      issue_ids: [thread.id],
-      entry_intents: { [thread.id]: { gate: 'none', skipped: false } },
+      issue_ids: [seedIssueId],
+      entry_intents: { [seedIssueId]: { gate: 'none', skipped: false } },
       checkpoint_issue_ids: [],
     },
   })

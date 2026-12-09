@@ -2,7 +2,8 @@ import { useCallback, useState } from 'react'
 import { useConnectedThreads, useReadingOrdersForThread } from '../../hooks/useReaderContext'
 import { getApiErrorDetail } from '../../utils/apiError'
 import type { RatePayload, Thread } from '../../types'
-import type { RollBootstrapResponse } from '../../types/rollBootstrap'
+import type { RollBootstrapResponse, RollBootstrapThread } from '../../types/rollBootstrap'
+import type { RollPendingSelectionController } from '../../state/rollPendingSelection'
 import { queryClient } from '../../query/queryClient'
 import { queryKeys } from '../../query/queryKeys'
 import type { RollPageState, RollPageStateSetters } from './useRollPageState'
@@ -13,10 +14,16 @@ import { RATING_THRESHOLD, buildRatingThread, createExplosion } from './utils'
 
 interface UseRollRatingParams {
   state: RollPageState & RollPageStateSetters
-  bootstrap?: RollBootstrapResponse | null
   rateMutation: { mutate: (payload: RatePayload) => Promise<RateMutationOutcome>; isPending: boolean }
-  dismissPendingMutation: { mutate: () => Promise<void>; isPending: boolean }
   refetchBootstrap: () => Promise<RollBootstrapResponse | undefined>
+  /**
+   * Browser-owned pending selection (#6493). A successful rating of the exact
+   * pending issue clears it; a failed rating keeps it; cancel clears it
+   * locally with no server call.
+   */
+  pendingSelection?: RollPendingSelectionController | null
+  /** Visible pool threads, used only to refresh identity fields in the rating view. */
+  rollPool?: RollBootstrapThread[]
   /**
    * Exact card-projection cover URL already loaded for the rating view. It is
    * retained in the post-rate notice instead of being fetched again (#6111).
@@ -24,11 +31,6 @@ interface UseRollRatingParams {
   coverUrl?: string | null
   /** Canonical issue id paired with `coverUrl` for shared-cache publication. */
   issueId?: number | null
-  /**
-   * Reports that a committed cancel could not refresh Roll state. The rating
-   * view has closed by then, so the page owns the visible recovery.
-   */
-  onRefreshFailed?: (refreshError: unknown) => void
 }
 
 /**
@@ -39,13 +41,12 @@ interface UseRollRatingParams {
  */
 export function useRollRating({
   state,
-  bootstrap,
   rateMutation,
-  dismissPendingMutation,
   refetchBootstrap,
+  pendingSelection,
+  rollPool,
   coverUrl,
   issueId,
-  onRefreshFailed,
 }: UseRollRatingParams) {
   const {
     activeRatingThread,
@@ -114,7 +115,7 @@ export function useRollRating({
       result: number | null = null,
       threadMetadata: ThreadMetadata | null = null,
     ) => {
-      const ratingThread = buildRatingThread(threadId, result, threadMetadata, bootstrap?.active_thread)
+      const ratingThread = buildRatingThread(threadId, result, threadMetadata, null)
       if (!ratingThread) {
         setErrorMessage('Unable to load the selected thread.')
         setIsRatingView(false)
@@ -145,7 +146,6 @@ export function useRollRating({
       suppressPendingAutoOpenRef.current = false
     },
     [
-      bootstrap,
       suppressPendingAutoOpenRef,
       setSelectedThreadId,
       setRolledResult,
@@ -209,6 +209,9 @@ export function useRollRating({
           source: 'roll_offer',
         })
         .then((outcome) => {
+          // A successful rating of the exact pending issue clears the
+          // browser selection (#6493); the catch below keeps it on failure.
+          pendingSelection?.clearForIssue(issueId)
           const rateResponse = outcome.rate
           if (rateResponse && activeRatingThread) {
             setActiveRatingThread({
@@ -243,6 +246,7 @@ export function useRollRating({
       activeRatingThread,
       rating,
       coverUrl,
+      pendingSelection,
       rateMutation,
       setShowSimpleMigration,
       suppressPendingAutoOpenRef,
@@ -272,10 +276,10 @@ export function useRollRating({
 
     suppressPendingAutoOpenRef.current = true
 
-    const freshTotalIssues =
-      bootstrap?.active_thread?.id === activeRatingThread?.id
-        ? bootstrap?.active_thread?.total_issues ?? activeRatingThread?.total_issues
-        : activeRatingThread?.total_issues
+    // The offer snapshot carried in the rating thread is the total-issues
+    // source; a null total still routes through simple migration (#6493
+    // removed the Bootstrap active-thread fallback).
+    const freshTotalIssues = activeRatingThread?.total_issues
 
     if (activeRatingThread && freshTotalIssues === null) {
       setShowSimpleMigration(true)
@@ -300,6 +304,10 @@ export function useRollRating({
         issue_id: ratedIssueId,
         source: 'roll_offer',
       })
+      // The rating committed (including an ambiguous outcome the mutation
+      // reconciled): clear the browser selection only for this exact issue
+      // (#6493). The catch below keeps the selection on failure.
+      pendingSelection?.clearForIssue(ratedIssueId)
       const rateResponse = outcome.rate
 
       if (rateResponse) {
@@ -340,78 +348,66 @@ export function useRollRating({
 
   async function handleRefreshThread(options?: { forceRefresh?: boolean }) {
     try {
+      if (!activeRatingThread) return
       // Prefer the bootstrap cache after mapping/cache-effect invalidations have
       // already refreshed active roll observers, so this apply path does not
       // issue a duplicate network fetch (#5264). Correction saves that mutate
       // server state outside those helpers must force a fresh bootstrap read.
+      // Only the visible pool identity is refreshed here (#6493): the rating
+      // counters come from the offer snapshot and are never nulled out by a
+      // refresh, so a correction cannot strand the rating in migration.
       const forceRefresh = options?.forceRefresh === true
       const cached = forceRefresh
         ? undefined
         : queryClient.getQueryData<RollBootstrapResponse>(queryKeys.roll.bootstrap())
       const latest = cached ?? (await refetchBootstrap())
-      const refreshedThread = latest?.active_thread
+      const pooled = latest?.roll_pool?.find((thread) => thread.id === activeRatingThread.id)
+        ?? rollPool?.find((thread) => thread.id === activeRatingThread.id)
+      const stored = pendingSelection?.read()
+      const storedMatches = stored && stored.threadId === activeRatingThread.id ? stored : null
 
-      if (activeRatingThread && refreshedThread?.id === activeRatingThread.id) {
-        setActiveRatingThread({
-          ...activeRatingThread,
-          issues_remaining: refreshedThread.issues_remaining ?? 0,
-          queue_position: refreshedThread.queue_position ?? activeRatingThread.queue_position,
-          total_issues: refreshedThread.total_issues ?? null,
-          reading_progress: refreshedThread.reading_progress ?? null,
-          issue_id: refreshedThread.issue_id ?? null,
-          issue_number: refreshedThread.issue_number ?? null,
-          issue_number_alias: refreshedThread.issue_number_alias ?? null,
-          provider_issue_number: refreshedThread.provider_issue_number ?? null,
-          next_issue_id: refreshedThread.next_issue_id ?? null,
-          next_issue_number: refreshedThread.next_issue_number ?? null,
-          last_rolled_result:
-            refreshedThread.last_rolled_result ?? activeRatingThread.last_rolled_result,
-        })
-      }
+      setActiveRatingThread({
+        ...activeRatingThread,
+        title: pooled?.title ?? storedMatches?.title ?? activeRatingThread.title,
+        issue_id: pooled?.issue_id ?? storedMatches?.issueId ?? activeRatingThread.issue_id,
+        issue_number: pooled?.issue_number ?? storedMatches?.issueNumber ?? activeRatingThread.issue_number,
+        issues_remaining: storedMatches?.issuesRemaining ?? activeRatingThread.issues_remaining,
+        queue_position: storedMatches?.queuePosition ?? activeRatingThread.queue_position,
+        total_issues: storedMatches?.totalIssues ?? activeRatingThread.total_issues,
+        reading_progress: storedMatches?.readingProgress ?? activeRatingThread.reading_progress,
+        next_issue_id: storedMatches?.nextIssueId ?? activeRatingThread.next_issue_id,
+        next_issue_number: storedMatches?.nextIssueNumber ?? activeRatingThread.next_issue_number,
+        last_rolled_result: activeRatingThread.last_rolled_result,
+      })
     } catch (error: unknown) {
       setErrorMessage(getApiErrorDetail(error))
     }
   }
 
   /**
-   * Leaves the rating view without rating, discarding the in-flight pending read.
+   * Leaves the rating view without rating, discarding the in-flight pending
+   * selection (#6493).
    *
-   * Clearing local state alone is not enough: `useRollPendingSession` rehydrates
-   * the rating view from `bootstrap.pending_thread_id` whenever one exists, so a
-   * purely local exit is undone on the next render. Dismissing the pending read
-   * and refetching is what makes the exit stick. This is also the single exit
-   * path for the header's `Back to queue` chrome (issue #2712), so the header
-   * action and the decision card's cancel cannot drift into different semantics.
+   * The pending selection is browser-owned now, so clearing it is the whole
+   * dismissal: no `dismiss-pending` request and no Bootstrap refetch. The
+   * cleared store is what makes the exit stick — `useRollPendingSession`
+   * rehydrates from the store, and an empty store never reopens the rating
+   * view on the next render. This remains the single exit path for the
+   * decision card's cancel (issue #2712).
    */
   const handleCancelRating = useCallback(
     async () => {
-      try {
-        await dismissPendingMutation.mutate()
-      } catch (error) {
-        setErrorMessage(getApiErrorDetail(error))
-        return
-      }
-      // The dismissal is committed: leave the rating view even when the
-      // follow-up refresh fails, and say the refresh failed instead of
-      // presenting a committed cancel as a failed one (#6029).
-      const refreshError = await refetchBootstrap().then(
-        () => null,
-        (error: unknown) => error ?? new Error('Roll did not refresh'),
-      )
+      pendingSelection?.clear()
+      suppressPendingAutoOpenRef.current = true
       setIsRatingView(false)
       setRolledResult(null)
       setSelectedThreadId(null)
       setActiveRatingThread(null)
       setErrorMessage('')
-      if (refreshError != null) {
-        if (onRefreshFailed) onRefreshFailed(refreshError)
-        else setErrorMessage(`Roll cancelled, but the page did not refresh. ${getApiErrorDetail(refreshError)}`)
-      }
     },
     [
-      dismissPendingMutation,
-      refetchBootstrap,
-      onRefreshFailed,
+      pendingSelection,
+      suppressPendingAutoOpenRef,
       setIsRatingView,
       setRolledResult,
       setSelectedThreadId,
