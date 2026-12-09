@@ -334,7 +334,7 @@ export function useQueueThreadActions(
         } else {
           // The canonical Rust offer atomically records the pending reroll
           // snooze, advances the die, and selects the replacement. The legacy
-          // v1 snooze clears session.pending_thread_id without selecting a new
+          // v1 snooze clears the server pending pointer without selecting a new
           // offer, which loses a native pending roll (#4589).
           const offer = await reroll(thread.id)
           // The replacement offer becomes the browser-owned pending selection
