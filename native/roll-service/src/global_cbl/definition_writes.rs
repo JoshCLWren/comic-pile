@@ -20,7 +20,6 @@ use crate::{
 };
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use tokio_postgres::Transaction;
 
 /// Outcome of creating a shared definition plus the caller's adoption.
 #[allow(dead_code)]
@@ -307,4 +306,4 @@ pub(crate) async fn delete_participation(
     }
 }
 
-pub(crate) use crate::global_cbl::source_definition_link::ensure_source_definition_and_adopt_tx;
+pub(crate) use crate::global_cbl::source_definition_link::{adopt_existing_list_tx, ensure_source_definition_and_adopt_tx};
