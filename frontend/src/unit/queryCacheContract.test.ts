@@ -275,8 +275,12 @@ describe('targeted cache effects', () => {
       exact: true,
       refetchType: 'none',
     })
-    // The scoped Roll resources are still reconciled by the shared pass.
-    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.roll.eligibleIssueIdsAll() })
+    // The scoped Roll resources are marked stale without refetching: the
+    // caller's own authoritative pass is the single scoped GET (#6497).
+    expect(invalidateQueries).toHaveBeenCalledWith({
+      queryKey: queryKeys.roll.eligibleIssueIdsAll(),
+      refetchType: 'none',
+    })
   })
 
   it('seeds the session last-read cache from a committed rate (#6497)', async () => {

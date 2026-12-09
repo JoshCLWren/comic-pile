@@ -6,21 +6,17 @@ import { useRate } from '../hooks/useRate'
 import { applyRatedThreadCache } from '../query/cacheEffects'
 import { queryKeys } from '../query/queryKeys'
 import { protectedRollMutationApi } from '../services/protectedRollMutationApi'
-import { rollBootstrapApi } from '../services/rollBootstrapApi'
 import type { RatePayload, Thread } from '../types'
-import type { RollBootstrapResponse } from '../types/rollPool'
 
 // Deliberately DO NOT mock ../query/cacheEffects here: the whole point of this
-// file is to exercise the real applyRatedThreadCache against a live bootstrap
-// observer. The existing useRate.test.tsx mocks it and can only assert the
-// option was passed, not that a second GET was actually avoided.
+// file is to exercise the real applyRatedThreadCache against a live scoped
+// die-state observer. The existing useRate.test.tsx mocks it and can only
+// assert the option was passed, not that a second GET was actually avoided.
 vi.mock('../services/protectedRollMutationApi', () => ({
-  protectedRollMutationApi: { rate: vi.fn(), snooze: vi.fn(), bootstrap: vi.fn() },
+  protectedRollMutationApi: { rate: vi.fn(), snooze: vi.fn(), scopedSnapshot: vi.fn() },
 }))
-vi.mock('../services/rollBootstrapApi', () => ({ rollBootstrapApi: { get: vi.fn() } }))
 
 const mockedRate = vi.mocked(protectedRollMutationApi.rate)
-const mockedBootstrapGet = vi.mocked(rollBootstrapApi.get)
 
 const thread: Thread = {
   id: 1,
@@ -38,29 +34,7 @@ const thread: Thread = {
   created_at: '2026-08-03T00:00:00Z',
 }
 
-const bootstrapState = (): RollBootstrapResponse => ({
-  session_id: 1,
-  user_id: 1,
-  pending_thread_id: null,
-  last_rolled_result: null,
-  session_mode: {
-    active_bandwidth: null,
-    predicted_bandwidth: null,
-    bandwidth_confidence: null,
-    bandwidth_source: null,
-    bandwidth_version: null,
-    active_intent: null,
-    predicted_intent: null,
-    intent_confidence: null,
-    intent_source: null,
-    intent_version: null,
-    session_mode_correction_guidance: null,
-  },
-  active_thread: null,
-  roll_pool: [],
-  snoozed_threads: [],
-  snoozed_count: 0,
-})
+let dieStateFetches = 0
 
 function makeClient(): QueryClient {
   return new QueryClient({
@@ -72,14 +46,17 @@ function makeClient(): QueryClient {
 }
 
 /**
- * Mounts a live Roll bootstrap observer on the same client the cache effect
- * invalidates. With the default refetchType, invalidating bootstrap re-runs
- * `queryFn`, so a duplicate GET is directly observable rather than inferred.
+ * Mounts a live scoped die-state observer on the same client the cache
+ * effect invalidates. Invalidating die-state re-runs `queryFn`, so a
+ * duplicate GET is directly observable rather than inferred.
  */
-function BootstrapObserver() {
+function DieStateObserver() {
   useQuery({
-    queryKey: queryKeys.roll.bootstrap(),
-    queryFn: () => mockedBootstrapGet(),
+    queryKey: queryKeys.roll.dieState(),
+    queryFn: async () => {
+      dieStateFetches += 1
+      return { die: 6, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null }
+    },
     // Finite staleTime keeps the observer non-static: TanStack skips refetch
     // for queries whose observers all use a static (Infinity) staleTime.
     staleTime: 30_000,
@@ -90,7 +67,7 @@ function BootstrapObserver() {
 function Harness({ client, children }: { client: QueryClient; children: ReactNode }) {
   return (
     <QueryClientProvider client={client}>
-      <BootstrapObserver />
+      <DieStateObserver />
       {children}
     </QueryClientProvider>
   )
@@ -98,12 +75,12 @@ function Harness({ client, children }: { client: QueryClient; children: ReactNod
 
 beforeEach(() => {
   vi.clearAllMocks()
+  dieStateFetches = 0
   mockedRate.mockResolvedValue(thread)
-  mockedBootstrapGet.mockResolvedValue(bootstrapState())
   globalThis.document.cookie = 'comicpile_roll_snoozes=; expires=Thu, 01 Jan 1970 00:00:00 GMT'
 })
 
-it('does not issue a second bootstrap GET when useRate owns the authoritative fetch (#5264)', async () => {
+it('issues exactly one scoped refetch when useRate owns the authoritative refresh (#5264)', async () => {
   const client = makeClient()
   const wrapper = ({ children }: { children: ReactNode }) => (
     <Harness client={client}>{children}</Harness>
@@ -111,8 +88,8 @@ it('does not issue a second bootstrap GET when useRate owns the authoritative fe
   const { result } = renderHook(() => useRate({ queryClientInstance: client }), { wrapper })
 
   // Settle the observer's initial fetch, then count only the rating path.
-  await waitFor(() => expect(mockedBootstrapGet).toHaveBeenCalledTimes(1))
-  mockedBootstrapGet.mockClear()
+  await waitFor(() => expect(dieStateFetches).toBe(1))
+  dieStateFetches = 0
 
   const payload: RatePayload = {
     thread_id: thread.id,
@@ -124,30 +101,32 @@ it('does not issue a second bootstrap GET when useRate owns the authoritative fe
     await result.current.mutate(payload)
   })
 
-  // Exactly one GET: the authoritative one owned by the rating flow. The real
-  // applyRatedThreadCache ran with refetchRollBootstrap:false, so the live
-  // observer above did not re-fetch. The control test below proves this
-  // observer does detect a refetch when one is actually triggered.
-  expect(mockedBootstrapGet).toHaveBeenCalledTimes(1)
+  // Exactly one refetch: the authoritative scoped refresh owned by the
+  // rating flow. The real applyRatedThreadCache ran with
+  // refetchRollResources:false, so it only marked the scoped resources stale
+  // and the live observer above did not refetch. The control test below
+  // proves this observer does detect a refetch when one is triggered.
+  await waitFor(() => expect(dieStateFetches).toBe(1))
 })
 
-it('proves the live observer detects a bootstrap refetch under the default cache effect', async () => {
+it('proves the live observer detects a scoped refetch under the default cache effect', async () => {
   const client = makeClient()
   const wrapper = ({ children }: { children: ReactNode }) => (
     <Harness client={client}>{children}</Harness>
   )
   renderHook(() => useRate({ queryClientInstance: client }), { wrapper })
 
-  await waitFor(() => expect(mockedBootstrapGet).toHaveBeenCalledTimes(1))
-  mockedBootstrapGet.mockClear()
+  await waitFor(() => expect(dieStateFetches).toBe(1))
+  dieStateFetches = 0
 
   // Control: the default (refetching) invalidation must re-run the observer's
-  // query. No code here calls the bootstrap API directly, so this single GET
-  // can only have come from the live observer. That proves the observer is
-  // actually watching, making the useRate test's one-GET count non-vacuous:
-  // if its cache effect had refetched, that test would have seen two GETs.
+  // query. No code here calls the die-state API directly, so this refetch can
+  // only have come from the live observer. That proves the observer is
+  // actually watching, making the useRate test's one-refetch count
+  // non-vacuous: if its cache effect had refetched, that test would have
+  // seen two.
   await act(async () => {
     await applyRatedThreadCache(client, thread)
   })
-  await waitFor(() => expect(mockedBootstrapGet).toHaveBeenCalledTimes(1))
+  await waitFor(() => expect(dieStateFetches).toBe(1))
 })

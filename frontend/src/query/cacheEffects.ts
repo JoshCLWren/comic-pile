@@ -1295,11 +1295,24 @@ async function invalidateReadingEligibility(
     // shelf stays mounted; invalidate active observers without clearing data.
     // Rating keeps its own conditional reset when it marks a series completed.
     client.invalidateQueries({ queryKey: queryKeys.completed.pages() }),
-    // Keep other Roll surfaces actively refreshed; bootstrap may be owned by an
-    // explicit authoritative fetch in some rating flows.
-    client.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }),
-    client.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() }),
-    client.invalidateQueries({ queryKey: queryKeys.roll.dieState(), exact: true }),
+    // Keep other Roll surfaces actively refreshed. When the caller owns the
+    // authoritative scoped refresh (the Roll rating flow), only mark the
+    // scoped Roll resources stale so that single owned pass is the one GET.
+    client.invalidateQueries(
+      refetchRollResources
+        ? { queryKey: queryKeys.roll.eligibleIssueIdsAll() }
+        : { queryKey: queryKeys.roll.eligibleIssueIdsAll(), refetchType: 'none' as const },
+    ),
+    client.invalidateQueries(
+      refetchRollResources
+        ? { queryKey: queryKeys.roll.issueCardsAll() }
+        : { queryKey: queryKeys.roll.issueCardsAll(), refetchType: 'none' as const },
+    ),
+    client.invalidateQueries(
+      refetchRollResources
+        ? { queryKey: queryKeys.roll.dieState(), exact: true }
+        : { queryKey: queryKeys.roll.dieState(), exact: true, refetchType: 'none' as const },
+    ),
     client.invalidateQueries({ queryKey: queryKeys.roll.lastRead(), exact: true }),
     client.invalidateQueries({ queryKey: queryKeys.dependencies.all }),
     // Reader context includes neighboring issues' statuses and rating counts.

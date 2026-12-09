@@ -1,24 +1,23 @@
 /**
  * Issue #4141 — a successful Snooze must own exactly one authoritative
- * `GET /api/v1/roll/bootstrap`. These tests compose the real snooze mutation,
- * the real bootstrap query hook, and each Roll caller (rating view and pool
- * action sheet) so the assertion counts actual API `get` calls instead of a
- * stubbed `refetchBootstrap`. Completion is delayed across a timer turn so the
- * zero-delay `justReconciledRef` window in `useRollBootstrap` has expired and a
- * caller-driven refresh can no longer hide behind it.
+ * scoped refresh (die-state, eligible ids, cards). These tests compose the
+ * real snooze mutation, a live scoped die-state observer, and each Roll
+ * caller (rating view and pool action sheet) so the assertion counts actual
+ * scoped refetches instead of a stubbed refetch callback.
  */
 import { type ReactNode } from 'react'
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
 import type { NavigateFunction } from 'react-router-dom'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { useSnooze } from '../hooks/useSnooze'
-import { useRollBootstrap } from '../hooks/useRollBootstrap'
 import { useRollPageState } from '../pages/RollPage/useRollPageState'
 import { useRollSnooze } from '../pages/RollPage/useRollSnooze'
 import { useRollActions } from '../pages/RollPage/useRollActions'
-import type { RollBootstrapResponse, RollPoolThread } from '../types/rollPool'
+import { invalidateRollResourcesAfterSnooze } from '../query/cacheEffects'
+import { queryKeys } from '../query/queryKeys'
+import type { RollPoolThread } from '../types/rollPool'
 import type { RatingThread } from '../pages/RollPage/types'
 
 const PENDING_THREAD_ID = 8
@@ -29,32 +28,6 @@ const COMMITTED_SNOOZE = {
   pending_thread_id: 9,
   reading_mode_suggested: false,
   correction: null,
-}
-
-function bootstrapState(pendingThreadId: number | null): RollBootstrapResponse {
-  return {
-    session_id: 1,
-    user_id: 1,
-    pending_thread_id: pendingThreadId,
-    last_rolled_result: pendingThreadId === null ? null : 3,
-    session_mode: {
-      active_bandwidth: null,
-      predicted_bandwidth: null,
-      bandwidth_confidence: null,
-      bandwidth_source: null,
-      bandwidth_version: null,
-      active_intent: null,
-      predicted_intent: null,
-      intent_confidence: null,
-      intent_source: null,
-      intent_version: null,
-      session_mode_correction_guidance: null,
-    },
-    active_thread: null,
-    roll_pool: [],
-    snoozed_threads: [],
-    snoozed_count: 0,
-  }
 }
 
 function ratingThread(id: number): RatingThread {
@@ -77,25 +50,42 @@ function pooledThread(id: number): RollPoolThread {
   return { id, title: `Series ${id}` }
 }
 
-/** Resolve after a macrotask so the reconciliation suppression window expires. */
+/** Resolve after a macrotask so any deferred caller refresh would have fired. */
 function afterMacrotask<T>(value: T): Promise<T> {
   return new Promise((resolve) => {
     setTimeout(() => resolve(value), 0)
   })
 }
 
+let dieStateFetches = 0
+let dieStateShouldFail = false
+
 function makeApis() {
   return {
-    bootstrapApi: { get: vi.fn(), switchPrerequisite: vi.fn() },
-    protectedApi: { rate: vi.fn(), snooze: vi.fn(), bootstrap: vi.fn() },
+    protectedApi: { rate: vi.fn(), snooze: vi.fn(), scopedSnapshot: vi.fn() },
     cacheEffects: {
       applyRatedThreadCache: vi.fn(),
-      invalidateRollResourcesAfterSnooze: vi.fn().mockResolvedValue(undefined),
+      // The real pass: it is what refetches the scoped observer below.
+      invalidateRollResourcesAfterSnooze,
     },
   }
 }
 
 type Apis = ReturnType<typeof makeApis>
+
+function DieStateObserver() {
+  useQuery({
+    queryKey: queryKeys.roll.dieState(),
+    queryFn: async () => {
+      dieStateFetches += 1
+      if (dieStateShouldFail) throw new Error('die-state unavailable')
+      return { die: 6, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null }
+    },
+    retry: false,
+    staleTime: 0,
+  })
+  return null
+}
 
 function renderSnoozeFlow(apis: Apis) {
   const client = new QueryClient({
@@ -103,7 +93,10 @@ function renderSnoozeFlow(apis: Apis) {
   })
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>
-      <ToastProvider>{children}</ToastProvider>
+      <ToastProvider>
+        <DieStateObserver />
+        {children}
+      </ToastProvider>
     </QueryClientProvider>
   )
 
@@ -112,21 +105,32 @@ function renderSnoozeFlow(apis: Apis) {
 
   const rendered = renderHook(() => {
     const state = useRollPageState()
-    const bootstrap = useRollBootstrap(apis.bootstrapApi)
     const snoozeMutation = useSnooze(apis)
 
     const snooze = useRollSnooze({
       state,
       snoozeMutation,
       unsnoozeMutation: { mutate: vi.fn().mockResolvedValue({}) },
-      refetchBootstrap: bootstrap.refetch,
       onRefreshFailed,
     })
 
     const actions = useRollActions({
       state,
-      bootstrap: bootstrap.data,
-      rollPool: bootstrap.data?.roll_pool ?? [],
+      pendingSelection: {
+        threadId: PENDING_THREAD_ID,
+        issueId: null,
+        title: null,
+        issueNumber: null,
+        nextIssueId: null,
+        nextIssueNumber: null,
+        result: null,
+        issuesRemaining: null,
+        queuePosition: null,
+        totalIssues: null,
+        readingProgress: null,
+      },
+      snoozedThreadIds: [],
+      rollPool: [pooledThread(PENDING_THREAD_ID)],
       // SAFETY: the snooze path never navigates; the stub only satisfies the routing prop.
       navigate: vi.fn() as NavigateFunction,
       mutations: {
@@ -138,33 +142,28 @@ function renderSnoozeFlow(apis: Apis) {
         unsnoozeMutation: { mutate: vi.fn().mockResolvedValue({}), isPending: false },
         shuffleQueueMutation: { mutate: vi.fn().mockResolvedValue(undefined), isPending: false },
       },
-      refetchBootstrap: bootstrap.refetch,
       enterRatingView: vi.fn().mockResolvedValue(undefined),
       onSnoozeRefreshFailed,
     })
 
-    return { state, snooze, actions, bootstrap }
+    return { state, snooze, actions }
   }, { wrapper })
 
   return { rendered, onRefreshFailed, onSnoozeRefreshFailed }
 }
 
-async function settleInitialBootstrap(
-  apis: Apis,
-  rendered: { result: { current: { bootstrap: { data: RollBootstrapResponse | null } } } },
-): Promise<void> {
-  await waitFor(() => expect(apis.bootstrapApi.get).toHaveBeenCalledTimes(1))
-  await waitFor(() => expect(rendered.result.current.bootstrap.data).not.toBeNull())
-  apis.bootstrapApi.get.mockClear()
+async function settleInitialObserver(): Promise<void> {
+  await waitFor(() => expect(dieStateFetches).toBeGreaterThanOrEqual(1))
+  dieStateFetches = 0
 }
 
-describe('successful Roll snooze issues one authoritative bootstrap refresh', () => {
-  it('rating view: one snooze request and one bootstrap request across a macrotask', async () => {
+describe('successful Roll snooze issues one authoritative scoped refresh', () => {
+  it('rating view: one snooze request and one scoped refetch across a macrotask', async () => {
+    dieStateShouldFail = false
     const apis = makeApis()
-    apis.bootstrapApi.get.mockImplementation(() => afterMacrotask(bootstrapState(null)))
     apis.protectedApi.snooze.mockImplementation(() => afterMacrotask(COMMITTED_SNOOZE))
     const { rendered } = renderSnoozeFlow(apis)
-    await settleInitialBootstrap(apis, rendered)
+    await settleInitialObserver()
 
     act(() => {
       rendered.result.current.state.setActiveRatingThread(ratingThread(PENDING_THREAD_ID))
@@ -179,15 +178,15 @@ describe('successful Roll snooze issues one authoritative bootstrap refresh', ()
     })
 
     expect(apis.protectedApi.snooze).toHaveBeenCalledTimes(1)
-    expect(apis.bootstrapApi.get).toHaveBeenCalledTimes(1)
+    expect(dieStateFetches).toBe(1)
   })
 
-  it('action sheet: one snooze request and one bootstrap request across a macrotask', async () => {
+  it('action sheet: one snooze request and one scoped refetch across a macrotask', async () => {
+    dieStateShouldFail = false
     const apis = makeApis()
-    apis.bootstrapApi.get.mockImplementation(() => afterMacrotask(bootstrapState(PENDING_THREAD_ID)))
     apis.protectedApi.snooze.mockImplementation(() => afterMacrotask(COMMITTED_SNOOZE))
     const { rendered } = renderSnoozeFlow(apis)
-    await settleInitialBootstrap(apis, rendered)
+    await settleInitialObserver()
 
     act(() => {
       rendered.result.current.state.setSelectedThread(pooledThread(PENDING_THREAD_ID))
@@ -201,17 +200,15 @@ describe('successful Roll snooze issues one authoritative bootstrap refresh', ()
     })
 
     expect(apis.protectedApi.snooze).toHaveBeenCalledTimes(1)
-    expect(apis.bootstrapApi.get).toHaveBeenCalledTimes(1)
+    expect(dieStateFetches).toBe(1)
   })
 
   it('rating view: an exhausted refresh is reported and never retried by the caller', async () => {
     const apis = makeApis()
-    const refreshFailure = new Error('bootstrap unavailable')
-    apis.bootstrapApi.get.mockImplementation(() => afterMacrotask(bootstrapState(null)))
     apis.protectedApi.snooze.mockImplementation(() => afterMacrotask(COMMITTED_SNOOZE))
     const { rendered, onRefreshFailed } = renderSnoozeFlow(apis)
-    await settleInitialBootstrap(apis, rendered)
-    apis.bootstrapApi.get.mockImplementation(() => Promise.reject(refreshFailure))
+    await settleInitialObserver()
+    dieStateShouldFail = true
 
     act(() => {
       rendered.result.current.state.setActiveRatingThread(ratingThread(PENDING_THREAD_ID))
@@ -226,19 +223,18 @@ describe('successful Roll snooze issues one authoritative bootstrap refresh', ()
     })
 
     expect(apis.protectedApi.snooze).toHaveBeenCalledTimes(1)
-    // The bounded refresh (two attempts) is the only refresh the snooze owns.
-    expect(apis.bootstrapApi.get).toHaveBeenCalledTimes(2)
-    expect(onRefreshFailed).toHaveBeenCalledWith(refreshFailure)
+    // The bounded scoped refresh (two attempts) is the only refresh the snooze owns.
+    expect(dieStateFetches).toBe(2)
+    expect(onRefreshFailed).toHaveBeenCalledTimes(1)
+    dieStateShouldFail = false
   })
 
   it('action sheet: an exhausted refresh is reported and never retried by the caller', async () => {
     const apis = makeApis()
-    const refreshFailure = new Error('bootstrap unavailable')
-    apis.bootstrapApi.get.mockImplementation(() => afterMacrotask(bootstrapState(PENDING_THREAD_ID)))
     apis.protectedApi.snooze.mockImplementation(() => afterMacrotask(COMMITTED_SNOOZE))
     const { rendered, onSnoozeRefreshFailed } = renderSnoozeFlow(apis)
-    await settleInitialBootstrap(apis, rendered)
-    apis.bootstrapApi.get.mockImplementation(() => Promise.reject(refreshFailure))
+    await settleInitialObserver()
+    dieStateShouldFail = true
 
     act(() => {
       rendered.result.current.state.setSelectedThread(pooledThread(PENDING_THREAD_ID))
@@ -252,7 +248,8 @@ describe('successful Roll snooze issues one authoritative bootstrap refresh', ()
     })
 
     expect(apis.protectedApi.snooze).toHaveBeenCalledTimes(1)
-    expect(apis.bootstrapApi.get).toHaveBeenCalledTimes(2)
-    expect(onSnoozeRefreshFailed).toHaveBeenCalledWith(refreshFailure)
+    expect(dieStateFetches).toBe(2)
+    expect(onSnoozeRefreshFailed).toHaveBeenCalledTimes(1)
+    dieStateShouldFail = false
   })
 })
