@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
+  type LinkedList,
+  type PlanRecoveryPreview,
   type RecoveryCandidate,
   type RecoveryStep,
 } from '../services/api-reading-plan-recovery'
@@ -98,6 +100,219 @@ function canonicalRecoveryIssueId(id: number | null | undefined): number | null 
   return id != null && Number.isInteger(id) && id > 0 ? id : null
 }
 
+/** The shared relink mutation both recovery flows drive and report on. */
+type RelinkMutation = ReturnType<typeof useRelinkReadingPlan>
+
+/** A stale optimistic token or a rejected write is never a silent no-op. */
+function RelinkFailure({ apply, onRefresh }: { apply: RelinkMutation; onRefresh: () => void }) {
+  if (!apply.isError) return null
+  return (
+    <p role="alert" className="text-sm text-[var(--theme-error)]">
+      {apply.error?.message ?? 'The relink failed'}. Refresh the preview before retrying.
+      <button
+        type="button"
+        className="ml-2 underline"
+        onClick={onRefresh}
+      >Refresh preview</button>
+    </p>
+  )
+}
+
+/** One candidate authority. Linked lists are marked so the loss is never a surprise. */
+function AuthorityOption({
+  candidate,
+  isLinked,
+  checked,
+  onSelect,
+}: {
+  candidate: RecoveryCandidate
+  isLinked: boolean
+  checked: boolean
+  onSelect: (listId: number) => void
+}) {
+  return (
+    <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-3">
+      <input
+        type="radio"
+        name="plan-recovery-authority"
+        className="mt-1"
+        value={candidate.list_id}
+        checked={checked}
+        onChange={() => onSelect(candidate.list_id)}
+      />
+      <span className="min-w-0 space-y-1">
+        <span className="flex flex-wrap items-center gap-2 font-semibold">
+          {candidate.name}
+          {isLinked && (
+            <span className="rounded-full border border-[var(--theme-continuity-accent)] px-2 py-0.5 text-[11px] font-semibold text-[var(--theme-continuity-accent)]">
+              Currently linked
+            </span>
+          )}
+        </span>
+        <span className="block text-xs text-[var(--theme-text-muted)]">
+          {candidate.steps.length} entries · {candidate.mode} mode · updated {candidate.list_updated_at}
+        </span>
+      </span>
+    </label>
+  )
+}
+
+/**
+ * An ambiguous Plan has more than one linked authority, so the reader must name
+ * the single source explicitly (#6428). Every linked authority is listed, the
+ * surviving Plan references stay visible, the chosen list's added, removed and
+ * reordered steps are previewed, and the optimistic tokens only move after
+ * confirmation. The losing authorities are retired to history by the server.
+ */
+function AmbiguousPlanRecovery({
+  preview,
+  selectedId,
+  onSelect,
+  acknowledged,
+  onAcknowledge,
+  cardsByIssue,
+  showFullOrder,
+  onToggleFullOrder,
+  apply,
+  onRefresh,
+}: {
+  preview: PlanRecoveryPreview
+  selectedId: number | null
+  onSelect: (listId: number | null) => void
+  acknowledged: boolean
+  onAcknowledge: (acknowledged: boolean) => void
+  cardsByIssue: Map<number, IssueCard>
+  showFullOrder: boolean
+  onToggleFullOrder: (open: boolean) => void
+  apply: RelinkMutation
+  onRefresh: () => void
+}) {
+  const linkedIds = new Set(preview.linked_lists.map((list) => list.list_id))
+  const candidateIds = new Set(preview.candidates.map((candidate) => candidate.list_id))
+  const linkedOptions = preview.candidates.filter((candidate) => linkedIds.has(candidate.list_id))
+  const otherOptions = preview.candidates.filter((candidate) => !linkedIds.has(candidate.list_id))
+  // A linked authority whose entries the preview could not read (for example a
+  // list deleted between the two preview reads) is named but never selectable:
+  // relinking needs its steps and its optimistic token.
+  const unresolvedAuthorities: LinkedList[] = preview.linked_lists.filter(
+    (list) => !candidateIds.has(list.list_id),
+  )
+  const selected = preview.candidates.find((candidate) => candidate.list_id === selectedId) ?? null
+  // Everything still linked that is not the choice loses authority on confirm.
+  const retiredAuthorities: LinkedList[] = selected
+    ? preview.linked_lists.filter((list) => list.list_id !== selected.list_id)
+    : []
+
+  return (
+    <section
+      className="mt-4 space-y-4 rounded-xl border border-[var(--theme-warning)] p-4 text-[var(--theme-text-primary)]"
+      aria-label="Choose a Reading Plan source"
+      data-testid="ambiguous-plan-recovery"
+    >
+      <h2 className="text-lg font-bold">Choose this Plan&apos;s reading-order source</h2>
+      <p>
+        More than one Reading List claims authority over <strong>{preview.plan_name}</strong>, so
+        no single source can be assumed. Choose the one list whose issues and order this Plan must
+        follow. Nothing changes until you confirm.
+      </p>
+
+      <div>
+        <h3 className="text-sm font-semibold">
+          Surviving Plan references ({preview.retained_steps.length})
+        </h3>
+        {preview.retained_steps.length > 0 ? (
+          <StepNames steps={preview.retained_steps} cardsByIssue={cardsByIssue} />
+        ) : (
+          <p className="text-sm text-[var(--theme-text-muted)]">
+            This Plan has no surviving issue references.
+          </p>
+        )}
+      </div>
+
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-semibold">Authoritative Reading List</legend>
+        {linkedOptions.length > 0 && (
+          <p className="text-xs text-[var(--theme-text-muted)]">
+            Currently linked authorities ({linkedOptions.length})
+          </p>
+        )}
+        {linkedOptions.map((candidate) => (
+          <AuthorityOption
+            key={candidate.list_id}
+            candidate={candidate}
+            isLinked
+            checked={selectedId === candidate.list_id}
+            onSelect={onSelect}
+          />
+        ))}
+        {otherOptions.length > 0 && (
+          <p className="text-xs text-[var(--theme-text-muted)]">
+            Other owned Reading Lists ({otherOptions.length})
+          </p>
+        )}
+        {otherOptions.map((candidate) => (
+          <AuthorityOption
+            key={candidate.list_id}
+            candidate={candidate}
+            isLinked={false}
+            checked={selectedId === candidate.list_id}
+            onSelect={onSelect}
+          />
+        ))}
+        {unresolvedAuthorities.map((list) => (
+          <p key={list.list_id} className="text-xs text-[var(--theme-text-muted)]">
+            {list.name} is linked, but its current entries are unavailable, so it cannot be chosen.
+          </p>
+        ))}
+      </fieldset>
+
+      {selected && (
+        <>
+          <CandidateChanges
+            candidate={selected}
+            cardsByIssue={cardsByIssue}
+            showFullOrder={showFullOrder}
+            onToggleFullOrder={onToggleFullOrder}
+          />
+          {retiredAuthorities.length > 0 && (
+            <p className="text-sm">
+              Confirming makes {selected.name} the only authority. The other linked{' '}
+              {retiredAuthorities.length === 1 ? 'list' : 'lists'} stay as history and no longer
+              drive this Plan: {retiredAuthorities.map((list) => list.name).join(', ')}.
+            </p>
+          )}
+          <label className="flex items-start gap-3">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={acknowledged}
+              onChange={(event) => onAcknowledge(event.target.checked)}
+            />
+            <span>
+              I reviewed the differences and authorize this list as the reading-order source.
+              Existing Plan snapshots, reads, ratings, and events must remain untouched.
+            </span>
+          </label>
+          <button
+            type="button"
+            disabled={!acknowledged || apply.isPending}
+            className="min-h-11 rounded-xl bg-[var(--theme-primary-action)] px-4 font-bold text-[var(--theme-primary-action-text)] disabled:opacity-50"
+            onClick={() => void apply.mutate({
+              list_id: selected.list_id,
+              expected_plan_updated_at: preview.plan_updated_at,
+              expected_list_updated_at: selected.list_updated_at,
+              confirm: true,
+            })}
+          >
+            {apply.isPending ? 'Relinking…' : `Relink to ${selected.name}`}
+          </button>
+          <RelinkFailure apply={apply} onRefresh={onRefresh} />
+        </>
+      )}
+    </section>
+  )
+}
+
 /**
  * Plan A's original list primary key was deleted. Recovery never infers authority
  * from a matching title or copies old Plan steps into a new Reading List.
@@ -131,7 +346,9 @@ export function ReadingPlanRecovery({
         const canonicalIssueId = canonicalRecoveryIssueId(step.issue_id)
         if (canonicalIssueId != null) ids.add(canonicalIssueId)
       }
-      if (showSavedRefs) {
+      // The ambiguous flow always renders the surviving Plan references, so
+      // those cards are visible from the first paint there too.
+      if (previewForCards.status === 'ambiguous' || showSavedRefs) {
         for (const step of previewForCards.retained_steps) addStep(step)
       }
       const selectedCandidate = previewForCards.candidates.find(
@@ -160,7 +377,24 @@ export function ReadingPlanRecovery({
   const preview = recovery.data
   if (preview.status === 'linked') return null
   if (preview.status === 'ambiguous') {
-    return <p role="alert">This plan has multiple authoritative sources. It needs an explicit source decision; nothing was changed.</p>
+    return (
+      <AmbiguousPlanRecovery
+        preview={preview}
+        selectedId={selectedId}
+        onSelect={(listId) => {
+          setSelectedId(listId)
+          setAcknowledged(false)
+          apply.reset()
+        }}
+        acknowledged={acknowledged}
+        onAcknowledge={setAcknowledged}
+        cardsByIssue={cardsByIssue}
+        showFullOrder={showFullOrder}
+        onToggleFullOrder={setShowFullOrder}
+        apply={apply}
+        onRefresh={() => void recovery.refetch()}
+      />
+    )
   }
 
   const selected = preview.candidates.find((candidate) => candidate.list_id === selectedId)
@@ -240,16 +474,7 @@ export function ReadingPlanRecovery({
           >
             {apply.isPending ? 'Relinking…' : `Relink to ${selected.name}`}
           </button>
-          {apply.isError && (
-            <p role="alert" className="text-[var(--theme-error)]">
-              {apply.error.message}. Refresh the preview before retrying.
-              <button
-                type="button"
-                className="ml-2 underline"
-                onClick={() => void recovery.refetch()}
-              >Refresh preview</button>
-            </p>
-          )}
+          <RelinkFailure apply={apply} onRefresh={() => void recovery.refetch()} />
         </>
       )}
     </section>
