@@ -337,18 +337,8 @@ export async function invalidateRollResourcesAfterSnooze(
   ])
 }
 
-/**
- * Refresh the scoped reads that can change after accepting a blocked-roll
- * prerequisite (#6496).
- *
- * The recovery card is built from the canonical dependency diagnostics, and
- * the switch moves the pending roll and its series snooze, so only dependency
- * and scoped Roll reads are invalidated. The Roll Bootstrap aggregate is
- * deliberately absent.
- */
-export async function invalidateAfterRollPrerequisiteSwitch(
-  client: QueryClient,
-): Promise<void> {
+/** Refresh scoped Roll + dependency reads after a blocked-roll prerequisite switch (#6496). */
+export async function invalidateAfterRollPrerequisiteSwitch(client: QueryClient): Promise<void> {
   await Promise.all([
     client.invalidateQueries({ queryKey: queryKeys.dependencies.all }),
     client.invalidateQueries({ queryKey: queryKeys.roll.dieState(), exact: true }),
