@@ -328,9 +328,31 @@ export default function RollPage() {
     reducedMotion,
   })
 
+  // Snoozed series chips: browser cookie ids plus one bounded threads read.
+  // The browser cookie owns the snoozed thread ids; shelf titles and covers
+  // are resolved lazily, only when the shelf is expanded, so a cold Roll load
+  // makes no extra request. Counts (badge, empty state, counter) derive from
+  // the cookie ids, never from a bootstrap snapshot.
+  const snoozedThreadIds = readRollSnoozes()
+  const snoozedCoverQuery = useQuery({
+    queryKey: queryKeys.roll.snoozedSeriesCovers(snoozedThreadIds),
+    queryFn: () => resolveSnoozedSeriesCovers(snoozedThreadIds, queryClient),
+    enabled: snoozedThreadIds.length > 0 && (state.snoozedExpanded || state.isOverrideOpen || state.isActionSheetOpen) && !state.isRatingView,
+    // Reopening after mapping corrections must never retain a stale cover.
+    staleTime: 0,
+  })
+  // Transform snoozed series info to the format expected by ThreadPool.
+  // snoozedThreads provides title for each chip; snoozedCovers provides the thumbnail.
+  const snoozedThreads: Array<{ id: number; title: string }> = useMemo(() => {
+    return Object.entries(snoozedCoverQuery.data ?? {}).map(([id, info]) => ({
+      id: Number(id),
+      title: info.title,
+    }))
+  }, [snoozedCoverQuery.data])
+
   const modals = useRollModals({
     state,
-    bootstrap,
+    snoozedThreads,
     setRestoreAction,
     clearRestoreAction,
   })
@@ -384,27 +406,6 @@ export default function RollPage() {
     resetSettleSignal()
   })
 
-  // Snoozed series chips: browser cookie ids plus one bounded threads read.
-  // The browser cookie owns the snoozed thread ids; shelf titles and covers
-  // are resolved lazily, only when the shelf is expanded, so a cold Roll load
-  // makes no extra request. Counts (badge, empty state, counter) derive from
-  // the cookie ids, never from a bootstrap snapshot.
-  const snoozedThreadIds = readRollSnoozes()
-  const snoozedCoverQuery = useQuery({
-    queryKey: queryKeys.roll.snoozedSeriesCovers(snoozedThreadIds),
-    queryFn: () => resolveSnoozedSeriesCovers(snoozedThreadIds, queryClient),
-    enabled: snoozedThreadIds.length > 0 && (state.snoozedExpanded || state.isOverrideOpen || state.isActionSheetOpen) && !state.isRatingView,
-    // Reopening after mapping corrections must never retain a stale cover.
-    staleTime: 0,
-  })
-  // Transform snoozed series info to the format expected by ThreadPool.
-  // snoozedThreads provides title for each chip; snoozedCovers provides the thumbnail.
-  const snoozedThreads: Array<{ id: number; title: string }> = useMemo(() => {
-    return Object.entries(snoozedCoverQuery.data ?? {}).map(([id, info]) => ({
-      id: Number(id),
-      title: info.title,
-    }))
-  }, [snoozedCoverQuery.data])
   const snoozedCovers = useMemo<Record<number, string | null> | undefined>(() => {
     const data = snoozedCoverQuery.data
     if (!data) return undefined

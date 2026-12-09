@@ -214,6 +214,12 @@ describe('RollPage parent handlers', () => {
     dieStateHook.value = null
     eligibleHook.value = null
     spies.fetchRatingCard.mockReturnValue({ data: undefined })
+    // Restore the default list implementation so a test that swaps the mock
+    // back in (e.g. the failing-list coverage test) cannot leak into later tests.
+    vi.mocked(threadsApi.list).mockResolvedValue({
+      threads: [{ id: 1, title: 'Saga', status: 'active' }],
+      next_page_token: null,
+    } as never)
     relatedApi.readingOrders.mockResolvedValue({ reading_orders: [] })
     relatedApi.connectedThreads.mockResolvedValue({ connected_threads: [] })
     relatedApi.blockingInfo.mockResolvedValue({ blocking_reasons: ['Read the prerequisite first'] })
