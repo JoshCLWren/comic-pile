@@ -30,7 +30,7 @@ import { issueCardsApi } from '../services/issueCardsApi'
 import type { ThreadListItem } from '../types'
 import { SNOOZE_REQUIRES_PENDING_SERIES_REASON } from '../components/snoozeAvailability'
 import { useBugReportRestore } from '../contexts/useBugReportRestore'
-import { writeRollPendingSelection, readRollPendingSelection, clearRollPendingSelectionForIssue } from '../state/rollPendingSelection'
+import { writeRollPendingSelection, readRollPendingSelection, rollPendingSelectionStorageKey } from '../state/rollPendingSelection'
 
 vi.mock('../hooks/useCompletedThreads', () => ({
   useCompletedThreads: vi.fn(() => ({
@@ -549,8 +549,7 @@ describe('Roll-owned pending selection (#6494)', () => {
     await user.click(screen.getByRole('button', { name: /Read now/i }))
     console.log('DEBUG editor open, mark button:', !!screen.queryByRole('button', { name: /mark read & save/i }))
     await user.click(screen.getByRole('button', { name: /mark read & save/i }))
-    console.log('DEBUG patchIssue calls:', mockedIssueCardsApi.patchIssue.mock.calls.length, 'store:', JSON.stringify(readRollPendingSelection(null)))
-    console.log('DEBUG clearForIssue spy calls:', vi.mocked(clearRollPendingSelectionForIssue).mock.calls.length)
+    console.log('DEBUG patchIssue calls:', mockedIssueCardsApi.patchIssue.mock.calls.length, 'store:', JSON.stringify(readRollPendingSelection(null)), 'localStorage:', JSON.stringify(localStorage.getItem(rollPendingSelectionStorageKey(null))))
 
     await waitFor(() => {
       expect(readRollPendingSelection(null)).toBeNull()
