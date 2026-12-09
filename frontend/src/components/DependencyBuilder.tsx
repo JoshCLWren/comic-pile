@@ -586,7 +586,7 @@ export default function DependencyBuilder({
                    onClick={() => setShowInlineMigration(true)}
                    className="text-xs font-semibold text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)]"
                  >
-                   Migrate now
+                   Migrate Now
                  </button>
                 ) : (
                   <form onSubmit={handleInlineMigration} className="space-y-2">
