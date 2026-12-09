@@ -209,15 +209,21 @@ pub async fn import_issue(
     let title_variants = series_title_variants(title);
     let existing_series: Vec<(i32, String)> = tx
         .query(
-            "SELECT DISTINCT t.id, t.title FROM threads t \
-             LEFT JOIN thread_external_series_mappings m \
-                    ON m.thread_id = t.id AND m.status = 'confirmed' \
-             LEFT JOIN external_identities e \
-                    ON e.id = m.external_identity_id \
-                   AND e.provider = 'comicvine' AND e.entity_type = 'series' \
+            "SELECT t.id, t.title FROM threads t \
              WHERE t.user_id = $1 \
-               AND (($2::text IS NOT NULL AND e.external_id = $2) \
-                    OR lower(btrim(t.title)) = ANY($3::text[])) \
+               AND ( \
+                 ($2::text IS NOT NULL AND EXISTS ( \
+                    SELECT 1 FROM thread_external_series_mappings m \
+                    JOIN external_identities e ON e.id = m.external_identity_id \
+                    WHERE m.thread_id = t.id AND m.status = 'confirmed' \
+                      AND e.provider = 'comicvine' AND e.entity_type = 'series' \
+                      AND e.external_id = $2)) \
+                 OR (lower(btrim(t.title)) = ANY($3::text[]) AND NOT EXISTS ( \
+                    SELECT 1 FROM thread_external_series_mappings m \
+                    JOIN external_identities e ON e.id = m.external_identity_id \
+                    WHERE m.thread_id = t.id AND m.status = 'confirmed' \
+                      AND e.provider = 'comicvine' AND e.entity_type = 'series')) \
+               ) \
              ORDER BY t.id LIMIT 6",
             &[&user.id(), &volume_external_id, &title_variants],
         )
