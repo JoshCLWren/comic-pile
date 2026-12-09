@@ -160,7 +160,12 @@ async fn mismatched_title_never_auto_confirms_or_merges_issues() {
     let ctx = setup_mapping("mystery-alias", "Mystery Alias", &["1", "2"]).await;
     let volume = "4050-6344-mystery";
     let other_volume = "4050-6344-other-volume";
-    install_roster(volume, "Other Series", 1980, &[("1", 801_001), ("2", 801_002)]);
+    install_roster(
+        volume,
+        "Other Series",
+        1980,
+        &[("1", 801_001), ("2", 801_002)],
+    );
     install_roster(
         other_volume,
         "Another Series",

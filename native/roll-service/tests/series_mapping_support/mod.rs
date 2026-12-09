@@ -248,12 +248,7 @@ pub fn roster_fixture(external_id: &str, entries: &[(&str, i64)]) -> Vec<Value> 
         .collect()
 }
 
-pub fn install_roster(
-    volume: &str,
-    name: &str,
-    start_year: i32,
-    entries: &[(&str, i64)],
-) {
+pub fn install_roster(volume: &str, name: &str, start_year: i32, entries: &[(&str, i64)]) {
     test_support::install_test_volume_roster(
         volume,
         volume_fixture(volume, name, start_year, entries.len() as i32),
