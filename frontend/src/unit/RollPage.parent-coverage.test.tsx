@@ -5,6 +5,10 @@ import RollPage from '../pages/RollPage'
 import { threadsApi } from '../services/api-threads'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
+import {
+  clearRollPendingSelection,
+  writeRollPendingSelection,
+} from '../state/rollPendingSelection'
 vi.mock('../contexts/useToast', () => ({ useToast: () => ({ toasts: [], showToast: vi.fn(), removeToast: vi.fn() }) }))
 
 const spies = vi.hoisted(() => ({
