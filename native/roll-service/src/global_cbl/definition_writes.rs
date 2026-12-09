@@ -315,6 +315,10 @@ pub(crate) async fn delete_participation(
 /// When a definition already exists, locks it, verifies/updates revision/hash,
 /// replaces entries, and uses the request's name for the participation.
 /// Fails if the list is already adopted to a different definition.
+///
+/// If `skip_updated_at` is true, the caller's `custom_cbl_lists.updated_at`
+/// is not advanced; the caller manages the version token (e.g., replacement
+/// commit captures the version before linking).
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn ensure_source_definition_and_adopt_tx(
     tx: &Transaction<'_>,
@@ -325,6 +329,7 @@ pub(crate) async fn ensure_source_definition_and_adopt_tx(
     adopted_issue_ids: &[i32],
     revision_sha: &str,
     content_hash: &str,
+    skip_updated_at: bool,
 ) -> Result<(), ApiError> {
     // First check if this user's list already has an adoption of any definition.
     // Use FOR UPDATE to prevent race conditions with concurrent adoptions.
@@ -391,12 +396,22 @@ pub(crate) async fn ensure_source_definition_and_adopt_tx(
 
             // Update the list's name to use the request's name if it was previously empty
             // or source-backed. Use COALESCE to preserve user-set name.
-            tx.execute(
-                "UPDATE custom_cbl_lists SET name = COALESCE(NULLIF($2, ''), name), updated_at = clock_timestamp() WHERE id = $1",
-                &[&canonical_list_id, &name],
-            )
-            .await
-            .map_err(db::query_error)?;
+            // Optionally skip advancing updated_at when the caller manages the version token.
+            if skip_updated_at {
+                tx.execute(
+                    "UPDATE custom_cbl_lists SET name = COALESCE(NULLIF($2, ''), name) WHERE id = $1",
+                    &[&canonical_list_id, &name],
+                )
+                .await
+                .map_err(db::query_error)?;
+            } else {
+                tx.execute(
+                    "UPDATE custom_cbl_lists SET name = COALESCE(NULLIF($2, ''), name), updated_at = clock_timestamp() WHERE id = $1",
+                    &[&canonical_list_id, &name],
+                )
+                .await
+                .map_err(db::query_error)?;
+            }
 
             return Ok(());
         } else {
