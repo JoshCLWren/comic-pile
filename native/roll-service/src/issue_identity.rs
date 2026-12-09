@@ -809,7 +809,7 @@ pub async fn find_cbl_candidates_for_reading_list(
     }
 
     // Reuse compare logic over distinct confirmed input_ids.
-    let comparison = compute_source_comparison(&pool, &input_ids, limit).await?;
+    let comparison = compute_source_comparison(&pool, &input_ids, limit, 0).await?;
 
     Ok(Json(CblReadingListCandidatesResponse {
         list_id,
@@ -827,8 +827,11 @@ pub async fn find_cbl_candidates_for_reading_list(
 
 /// `GET /api/v2/reading-lists/{list_id}/cblCandidates` — V2 API 12: CBL source
 /// catalog list candidates per reading list. Owned-list lookup; returns 404 if
-/// missing or not owned, 401 if unauthenticated. Shapesidentical to the v1
-/// `find_cbl_candidates_for_reading_list` handler so parity tests can compare.
+/// missing or not owned, 401 if unauthenticated. AIP-132 bounded paginated
+/// collection: `page_size` (default 50, max 100) and `limit` (alias) bound the
+/// page; `page_token` is an opaque cursor replay-checked against page size.
+/// Shapes identical to the v1 `find_cbl_candidates_for_reading_list` handler so
+/// parity tests can compare.
 #[instrument(skip(state, auth))]
 pub async fn find_v2_cbl_candidates_for_reading_list(
     State(state): State<Arc<AppState>>,
@@ -836,10 +839,31 @@ pub async fn find_v2_cbl_candidates_for_reading_list(
     Path(list_id): Path<i32>,
     Query(params): Query<CandidatesQueryParams>,
 ) -> Result<Json<CblReadingListCandidatesResponse>, IdentityError> {
-    let limit = match parse_int("limit", params.limit.as_deref(), 50, 1, 100) {
-        Ok(limit) => limit,
-        Err(errors) => return Err(IdentityError::Validation(errors)),
+    // `page_size` takes precedence; `limit` is retained as an alias. Both are
+    // bounded 1..=100 and out-of-range values yield 400 (not 422).
+    let page_size_raw = params.page_size.as_deref().or(params.limit.as_deref());
+    let page_size = match parse_bounded_int("page_size", page_size_raw, 50, 100) {
+        Ok(page_size) => page_size,
+        Err(error) => return Err(IdentityError::from(error)),
     };
+
+    // Decode and replay-check the page token: its page size must match the
+    // request's page size, otherwise the token is invalid.
+    let cursor: Option<CblCandidatesCursor> =
+        match params.page_token.as_deref().filter(|t| !t.is_empty()) {
+            Some(token) => {
+                let decoded: CblCandidatesCursor = decode_cursor(token)
+                    .map_err(|_| IdentityError::from(bad_page_token()))?;
+                if decoded.page_size != page_size || decoded.page < 1 {
+                    return Err(IdentityError::from(bad_page_token()));
+                }
+                Some(decoded)
+            }
+            None => None,
+        };
+
+    let page = cursor.map_or(1, |c| c.page);
+    let offset = (page - 1) * page_size;
 
     let pool = checkout(&state).await?;
     // Owned reading list lookup: must be 404 if missing or not owned.
@@ -956,8 +980,18 @@ pub async fn find_v2_cbl_candidates_for_reading_list(
         });
     }
 
-    // Reuse compare logic over distinct confirmed input_ids.
-    let comparison = compute_source_comparison(&pool, &input_ids, limit as i64).await?;
+    // Reuse compare logic over distinct confirmed input_ids, paginated.
+    let comparison = compute_source_comparison(&pool, &input_ids, limit as i64, offset).await?;
+
+    let candidates_total = comparison.candidates_total;
+    let returned = comparison.candidates.len() as i64;
+    let has_next = (offset + returned) < candidates_total as i64;
+    let next_page_token = has_next.then(|| {
+        encode_cursor(&CblCandidatesCursor {
+            page: page + 1,
+            page_size,
+        })
+    });
 
     Ok(Json(CblReadingListCandidatesResponse {
         list_id,
@@ -968,8 +1002,10 @@ pub async fn find_v2_cbl_candidates_for_reading_list(
         input_conflict_count: conflict_count,
         input_ids,
         entries,
-        candidates_total: comparison.candidates_total,
+        candidates_total,
         candidates: comparison.candidates,
+        page_size: page_size as i32,
+        next_page_token,
     }))
 }
 
@@ -5157,6 +5193,29 @@ pub fn compare_cbl_sources_documentation() {}
 )]
 #[allow(dead_code)]
 pub fn find_cbl_candidates_for_reading_list_documentation() {}
+
+/// Documentation-only operation for the v2 reading-list CBL candidates endpoint.
+/// Documents the same wire shape as the v1 handler under the canonical v2 path.
+#[utoipa::path(
+    get,
+    path = "/api/v2/reading-lists/{list_id}/cblCandidates",
+    tag = "issue-identity",
+    params(
+        ("list_id" = i32, Path, description = "Owned reading list identifier"),
+        ("page_size" = Option<String>, Query, description = "Bounded page size (1-100, default 50); `limit` is accepted as an alias"),
+        ("page_token" = Option<String>, Query, description = "Opaque continuation cursor, replay-checked against page size"),
+        ("limit" = Option<String>, Query, description = "Alias for `page_size`")
+    ),
+    responses(
+        (status = 200, description = "Bounded page of ranked CBL source candidates", body = CblReadingListCandidatesResponse),
+        (status = 400, description = "Invalid paging parameter or page token"),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Reading list not found or not owned"),
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn find_v2_cbl_candidates_for_reading_list_documentation() {}
 
 /// Documentation-only operation for the CBL adoption preview.
 #[utoipa::path(
