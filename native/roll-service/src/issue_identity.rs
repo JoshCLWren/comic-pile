@@ -652,12 +652,18 @@ pub struct CblReadingListCandidatesResponse {
     pub entries: Vec<CblReadingListInputEntry>,
     pub candidates_total: i32,
     pub candidates: Vec<CblSourceComparisonMatch>,
+    pub page_size: i32,
+    pub next_page_token: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct CandidatesQueryParams {
     #[serde(default)]
     pub limit: Option<String>,
+    #[serde(default)]
+    pub page_size: Option<String>,
+    #[serde(default)]
+    pub page_token: Option<String>,
 }
 
 #[instrument(skip(state, auth))]

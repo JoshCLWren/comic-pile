@@ -12,7 +12,7 @@
 
 use crate::{auth::AuthenticatedUser, cbl_catalog, db, issue_identity, ApiError, AppState};
 mod compare;
-mod filter;
+pub(crate) mod filter;
 pub(crate) mod loaders;
 pub mod openapi;
 pub use compare::*;
