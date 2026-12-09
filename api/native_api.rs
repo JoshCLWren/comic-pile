@@ -775,7 +775,10 @@ mod tests {
             // POST /api/v2/cblSources:compare and
             // GET /api/v2/reading-lists/{list_id}/cblCandidates.
             ("POST", "/api/v1/issue-identity/cbl-sources/compare"),
-            ("GET", "/api/v1/issue-identity/reading-lists/9/cbl-candidates"),
+            (
+                "GET",
+                "/api/v1/issue-identity/reading-lists/9/cbl-candidates",
+            ),
         ];
         for (method, uri) in retired {
             let mut router = app();
