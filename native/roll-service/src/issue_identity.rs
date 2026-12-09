@@ -684,15 +684,13 @@ fn next_candidates_cursor(offset: i64, page_size: i64, total: i64) -> Option<Str
     if offset + page_size >= total {
         return None;
     }
-    Some(
-        URL_SAFE_NO_PAD.encode(
-            serde_json::to_vec(&CblCandidatesCursor {
-                o: offset + page_size,
-                s: page_size,
-            })
-            .expect("candidates cursor is serializable"),
-        ),
-    )
+    #[allow(clippy::expect_used)]
+    let bytes = serde_json::to_vec(&CblCandidatesCursor {
+        o: offset + page_size,
+        s: page_size,
+    })
+    .expect("candidates cursor is serializable");
+    Some(URL_SAFE_NO_PAD.encode(bytes))
 }
 
 /// Decodes and validates a page token against the effective page size.
