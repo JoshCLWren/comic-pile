@@ -240,7 +240,7 @@ describe('Roll snooze shelf from scoped data with Bootstrap failed (#6495)', () 
     expect(await screen.findByText('Daredevil')).toBeInTheDocument()
     expect(screen.getByRole('img', { name: /Daredevil/i })).toHaveAttribute(
       'src',
-      '/api/v2/images/proxy?url=https%3A%2F%2Fexample.test%2Fdaredevil.jpg',
+      'https://example.test/daredevil.jpg',
     )
     expect(vi.mocked(threadsApi.list)).toHaveBeenCalledWith({ page_size: 200 }, undefined)
   })
