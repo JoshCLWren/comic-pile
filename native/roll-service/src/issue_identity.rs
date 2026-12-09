@@ -822,6 +822,8 @@ pub async fn find_cbl_candidates_for_reading_list(
         entries,
         candidates_total: comparison.candidates_total,
         candidates: comparison.candidates,
+        page_size: limit as i32,
+        next_page_token: None,
     }))
 }
 
@@ -1210,7 +1212,6 @@ async fn compute_source_comparison(
             .then(a.list_id.cmp(&b.list_id))
     });
     let candidates_total = comparisons.len() as i32;
-    let end = (offset as usize).saturating_add(limit as usize);
     let page: Vec<CblSourceComparisonMatch> = comparisons
         .into_iter()
         .skip(offset as usize)
