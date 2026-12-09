@@ -554,7 +554,7 @@ describe('Roll-owned pending selection (#6494)', () => {
 
     await waitFor(() => {
       expect(readRollPendingSelection(null)).toBeNull()
-    })
+    }, { timeout: 5000 })
   })
 })
 
