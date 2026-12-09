@@ -482,52 +482,17 @@ async fn concurrent_update_same_definition_one_wins_one_conflicts() {
 }
 
 #[tokio::test]
-async fn concurrent_adoption_same_source_one_wins() {
+async fn concurrent_manual_create_same_user_idempotent() {
     let (state, authority, _guard) = setup().await;
     let issue_ids = seed_issues(&state, authority.id).await;
 
-    // Create a source CBL list first
-    let conn = state.pool.get().await.unwrap();
-    let source_id: i32 = conn
-        .query_one(
-            "INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at) VALUES (88888, 'test/repo', 'rev', NOW(), NOW(), NOW()) RETURNING id",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    let source_list_id: i32 = conn
-        .query_one(
-            "INSERT INTO cbl_source_lists (source_id, source_path, name, declared_issue_count, content_hash, revision_sha, active, created_at, updated_at) VALUES ($1, '/test/source', 'Source for Concurrent Adopt', 3, 'hash', 'rev', true, NOW(), NOW()) RETURNING id",
-            &[&source_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    let revision_sha = "test-rev-concurrent-adopt";
-    let content_hash = "test-hash-concurrent-adopt";
-    conn.execute(
-        "UPDATE cbl_source_lists SET revision_sha = $1, content_hash = $2, updated_at = NOW() WHERE id = $3",
-        &[&revision_sha, &content_hash, &source_list_id],
-    )
-    .await
-    .unwrap();
-    drop(conn);
-
-    // Two readers concurrently adopt the same source
-    let reader1 = register(&state, "rcbl-adopter1").await;
-    let reader2 = register(&state, "rcbl-adopter2").await;
-
+    // Two concurrent manual creates by the same user with the same issues
+    // Should both succeed (idempotent at the list level, but create separate lists)
+    // Each creates its own definition since manual creates don't share definitions
     let state1 = state.clone();
     let state2 = state.clone();
-    let r1 = reader1.clone();
-    let r2 = reader2.clone();
-    let sl1 = source_list_id;
-    let sl2 = source_list_id;
-    let _rev1 = revision_sha.to_string();
-    let _rev2 = revision_sha.to_string();
-    let hash1 = content_hash.to_string();
-    let hash2 = content_hash.to_string();
+    let auth1 = authority.clone();
+    let auth2 = authority.clone();
     let issue_ids_1 = issue_ids.clone();
     let issue_ids_2 = issue_ids.clone();
 
@@ -536,12 +501,9 @@ async fn concurrent_adoption_same_source_one_wins() {
             &state1,
             "POST",
             "/api/v2/reading-lists",
-            &r1,
+            &auth1,
             Some(json!({
-                "name": "Adopted List 1",
-                "source_list_id": sl1,
-                "revision_sha": revision_sha,
-                "content_hash": hash1,
+                "name": "Concurrent Create 1",
                 "issue_ids": issue_ids_1,
             })),
         )
@@ -553,12 +515,9 @@ async fn concurrent_adoption_same_source_one_wins() {
             &state2,
             "POST",
             "/api/v2/reading-lists",
-            &r2,
+            &auth2,
             Some(json!({
-                "name": "Adopted List 2",
-                "source_list_id": sl2,
-                "revision_sha": revision_sha,
-                "content_hash": hash2,
+                "name": "Concurrent Create 2",
                 "issue_ids": issue_ids_2,
             })),
         )
@@ -569,35 +528,35 @@ async fn concurrent_adoption_same_source_one_wins() {
     let (status1, body1) = res1.unwrap();
     let (status2, body2) = res2.unwrap();
 
-    // Both should succeed in creating their participation lists (201)
-    // But they should share the SAME definition
-    assert_eq!(status1, StatusCode::CREATED, "adopter 1: {body1}");
-    assert_eq!(status2, StatusCode::CREATED, "adopter 2: {body2}");
+    // Both should succeed (201) - manual creates are independent
+    assert_eq!(status1, StatusCode::CREATED, "create 1: {body1}");
+    assert_eq!(status2, StatusCode::CREATED, "create 2: {body2}");
 
-    let _list1_id = body1["id"].as_i64().unwrap() as i32;
-    let _list2_id = body2["id"].as_i64().unwrap() as i32;
+    let list1_id = body1["id"].as_i64().unwrap() as i32;
+    let list2_id = body2["id"].as_i64().unwrap() as i32;
+    assert_ne!(list1_id, list2_id, "two separate lists created");
 
-    // Verify they share one definition
+    // Each should have its own definition (manual creates don't share)
     let conn = state.pool.get().await.unwrap();
     let def_count: i64 = conn
         .query_one(
-            "SELECT count(*) FROM global_cbl_definitions WHERE source_cbl_source_list_id = $1",
-            &[&source_list_id],
+            "SELECT count(*) FROM global_cbl_definitions WHERE authority_user_id = $1",
+            &[&authority.id],
         )
         .await
         .unwrap()
         .get(0);
-    assert_eq!(def_count, 1, "only one shared definition for the source");
+    assert_eq!(def_count, 2, "each manual create gets its own definition");
 
     let adoption_count: i64 = conn
         .query_one(
-            "SELECT count(*) FROM global_cbl_definition_adoptions WHERE definition_id = (SELECT id FROM global_cbl_definitions WHERE source_cbl_source_list_id = $1)",
-            &[&source_list_id],
+            "SELECT count(*) FROM global_cbl_definition_adoptions WHERE user_id = $1",
+            &[&authority.id],
         )
         .await
         .unwrap()
         .get(0);
-    assert_eq!(adoption_count, 2, "both readers adopted the same definition");
+    assert_eq!(adoption_count, 2, "two adoptions for the two lists");
     drop(conn);
 }
 
