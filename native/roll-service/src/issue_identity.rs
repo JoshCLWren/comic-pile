@@ -2905,7 +2905,14 @@ async fn do_cbl_adoption_commit(
     // display name nor the legacy continuity Plan decides which list is
     // updated: same-name sources and other readers can never collide, and the
     // compatibility Plan write below can never redirect this upsert.
-    let (canonical_list_id, current_version, previous_selections, canonical_list_name, canonical_created_at, canonical_updated_at) = {
+    let (
+        canonical_list_id,
+        current_version,
+        previous_selections,
+        canonical_list_name,
+        canonical_created_at,
+        canonical_updated_at,
+    ) = {
         let link = tx
             .run_query_opt(
                 "SELECT sl.custom_cbl_list_id, sl.list_version, sl.selections_json,
@@ -2940,7 +2947,14 @@ async fn do_cbl_adoption_commit(
                     )));
                 }
             }
-            (linked_list_id, version, selections, linked_name, linked_created_at, linked_updated_at)
+            (
+                linked_list_id,
+                version,
+                selections,
+                linked_name,
+                linked_created_at,
+                linked_updated_at,
+            )
         } else {
             // Display name is not identity. A collision with another list (or
             // another reader's list of the same name) is harmless here.
@@ -3147,10 +3161,10 @@ async fn do_cbl_adoption_commit(
     } else {
         StatusCode::CREATED
     }; // Python: targeted=200, general=201
-    // The receipt's `plan_id` column is legacy storage with a FK to
-    // continuity_plans (#3679 removes it). Use the targeted plan when present;
-    // otherwise insert a minimal anchor row only to satisfy the FK. No nodes,
-    // no membership, and no compiled rules are written or executed (#3677/#6509).
+       // The receipt's `plan_id` column is legacy storage with a FK to
+       // continuity_plans (#3679 removes it). Use the targeted plan when present;
+       // otherwise insert a minimal anchor row only to satisfy the FK. No nodes,
+       // no membership, and no compiled rules are written or executed (#3677/#6509).
     let receipt_plan_id = match target_plan_id {
         Some(pid) => pid,
         None => {
