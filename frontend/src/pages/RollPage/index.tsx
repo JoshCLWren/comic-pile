@@ -384,14 +384,16 @@ export default function RollPage() {
     resetSettleSignal()
   })
 
-  // Snoozed series chips: browser cookie ids plus threads API for titles and covers.
-  // The browser-owned snooze cookie holds thread ids; the threads API provides
-  // titles and cover URLs from the queued series projection.
+  // Snoozed series chips: browser cookie ids plus one bounded threads read.
+  // The browser cookie owns the snoozed thread ids; shelf titles and covers
+  // are resolved lazily, only when the shelf is expanded, so a cold Roll load
+  // makes no extra request. Counts (badge, empty state, counter) derive from
+  // the cookie ids, never from a bootstrap snapshot.
   const snoozedThreadIds = readRollSnoozes()
   const snoozedCoverQuery = useQuery({
     queryKey: queryKeys.roll.snoozedSeriesCovers(snoozedThreadIds),
     queryFn: () => resolveSnoozedSeriesCovers(snoozedThreadIds, queryClient),
-    enabled: snoozedThreadIds.length > 0 && !state.isRatingView,
+    enabled: snoozedThreadIds.length > 0 && state.snoozedExpanded && !state.isRatingView,
     // Reopening after mapping corrections must never retain a stale cover.
     staleTime: 0,
   })
@@ -558,8 +560,9 @@ export default function RollPage() {
       <RollHeader
         currentDie={selectedDie}
         dieSize={dieSize}
-        // Chips come from browser cookie ids plus a one-shot threads read; no bootstrap snoozed data
-        snoozedThreads={snoozedThreads}
+        // The header badge and max-size notice need only the count, derived from
+        // the browser cookie ids; chip titles/covers stay lazy.
+        snoozedCount={snoozedThreadIds.length}
         pool={pool}
         isRatingView={rateWorkspaceOpen}
         manualRead={manualReadOpen}

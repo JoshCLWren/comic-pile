@@ -112,7 +112,7 @@ function Harness({ bootstrapApi }: { bootstrapApi: RollBootstrapApi }) {
       <RollHeader
         currentDie={20}
         dieSize={20}
-        snoozedThreads={snoozedThreads}
+        snoozedCount={snoozedThreads.length}
         pool={data.roll_pool}
         isRatingView={false}
         setDiePending={false}
