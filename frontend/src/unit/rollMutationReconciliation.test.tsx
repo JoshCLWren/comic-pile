@@ -1,63 +1,46 @@
-import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { QueryClientProvider } from '@tanstack/react-query'
-import { ToastProvider } from '../contexts/ToastProvider'
-import { cast } from '../utils/cast'
+import { QueryClient } from '@tanstack/react-query'
 import {
   isAmbiguousNetworkFailure,
-  publishRollBootstrap,
   reconcileAmbiguousRollMutation,
   reconcileAmbiguousRollOffer,
-  ROLL_BOOTSTRAP_RECONCILED_EVENT,
+  refreshRollScopedState,
 } from '../hooks/rollMutationReconciliation'
-import { useRollBootstrap } from '../hooks/useRollBootstrap'
-import { rollBootstrapApi } from '../services/rollBootstrapApi'
 import { readRollSnoozes } from '../services/api-roll'
-import { queryClient } from '../query/queryClient'
-import type { RollBootstrapResponse } from '../types/rollPool'
+import { queryKeys } from '../query/queryKeys'
+import type { ProtectedRollMutationApi, RollScopedSnapshot } from '../services/apiTypes'
 
-vi.mock('../services/rollBootstrapApi', () => ({
-  rollBootstrapApi: {
-    get: vi.fn(),
-  },
-}))
+function snapshot(lastRollThreadId: number | null): RollScopedSnapshot {
+  return {
+    dieState: {
+      die: 6,
+      ladder: [2, 4, 6, 8, 10, 12, 20],
+      default_die: 6,
+      last_roll: lastRollThreadId == null
+        ? null
+        : {
+            thread_id: lastRollThreadId,
+            issue_id: 100,
+            issue_number: '1',
+            result: 3,
+            die: 6,
+            rolled_at: '2026-01-01T00:00:00.000Z',
+          },
+    },
+    eligible: { die: 6, issue_ids: [], thread_ids: [], pool_reason: 'ready' },
+    cards: [],
+  }
+}
 
-const mockedBootstrap = vi.mocked(rollBootstrapApi.get)
-const wrapper = ({ children }: { children: React.ReactNode }) => (
-  <QueryClientProvider client={queryClient}>
-    <ToastProvider>{children}</ToastProvider>
-  </QueryClientProvider>
-)
+function makeApi(): ProtectedRollMutationApi {
+  return { rate: vi.fn(), snooze: vi.fn(), scopedSnapshot: vi.fn() }
+}
 
-const bootstrapState = (
-  sessionId: number,
-  pendingThreadId: number | null,
-): RollBootstrapResponse => ({
-  session_id: sessionId,
-  user_id: 1,
-  pending_thread_id: pendingThreadId,
-  last_rolled_result: pendingThreadId === null ? null : 1,
-  session_mode: {
-    active_bandwidth: null,
-    predicted_bandwidth: null,
-    bandwidth_confidence: null,
-    bandwidth_source: null,
-    bandwidth_version: null,
-    active_intent: null,
-    predicted_intent: null,
-    intent_confidence: null,
-    intent_source: null,
-    intent_version: null,
-    session_mode_correction_guidance: null,
-  },
-  active_thread: null,
-  roll_pool: [],
-  snoozed_threads: [],
-  snoozed_count: 0,
-})
+const api = makeApi()
+const mockedSnapshot = vi.mocked(api.scopedSnapshot)
 
 beforeEach(() => {
-  mockedBootstrap.mockReset()
+  mockedSnapshot.mockReset()
   localStorage.clear()
   globalThis.document.cookie = 'comicpile_roll_snoozes=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/'
 })
@@ -74,146 +57,75 @@ describe('Roll mutation reconciliation', () => {
     expect(isAmbiguousNetworkFailure(new Error('ordinary failure'))).toBe(false)
   })
 
-  it('distinguishes committed and still-pending mutations with and without an expected thread', async () => {
-    mockedBootstrap
-      .mockResolvedValueOnce(bootstrapState(12, null))
-      .mockResolvedValueOnce(bootstrapState(12, 7))
-      .mockResolvedValueOnce(bootstrapState(12, 7))
-      .mockResolvedValueOnce(bootstrapState(12, 9))
-      .mockResolvedValueOnce({
-        ...bootstrapState(12, null),
-        pending_thread_id: cast<number>('invalid'),
-      })
+  it('proves a snooze committed when the last roll names the replacement thread', async () => {
+    mockedSnapshot.mockResolvedValue(snapshot(9))
 
-    await expect(reconcileAmbiguousRollMutation()).resolves.toMatchObject({ committed: true })
-    await expect(reconcileAmbiguousRollMutation()).resolves.toMatchObject({ committed: false })
-    await expect(reconcileAmbiguousRollMutation(7)).resolves.toMatchObject({ committed: false })
-    await expect(reconcileAmbiguousRollMutation(7)).resolves.toMatchObject({ committed: true })
-    await expect(reconcileAmbiguousRollMutation()).resolves.toMatchObject({ committed: true })
-    expect(mockedBootstrap).toHaveBeenCalledTimes(5)
+    await expect(reconcileAmbiguousRollMutation(7, null, api)).resolves.toMatchObject({ committed: true })
+    expect(mockedSnapshot).toHaveBeenCalledTimes(1)
   })
 
-  it('records the passed snooze before republishing a committed replacement pool', async () => {
-    const onCommitted = vi.fn()
-    mockedBootstrap
-      .mockResolvedValueOnce(bootstrapState(12, 9))
-      .mockResolvedValueOnce(bootstrapState(12, 9))
+  it('does not prove a snooze when the passed series is still the last roll', async () => {
+    mockedSnapshot.mockResolvedValue(snapshot(7))
 
-    const recovered = await reconcileAmbiguousRollOffer(7, rollBootstrapApi, onCommitted)
+    await expect(reconcileAmbiguousRollMutation(7, null, api)).resolves.toMatchObject({ committed: false })
+  })
+
+  it('proves a rating committed from the rated issue card alone', async () => {
+    const readSnapshot = snapshot(7)
+    readSnapshot.cards = [
+      // SAFETY: only the fields the proof reads are exercised here.
+      { issue_id: 100, status: 'read', rating: 4 } as RollScopedSnapshot['cards'][number],
+    ]
+    mockedSnapshot.mockResolvedValue(readSnapshot)
+
+    await expect(reconcileAmbiguousRollMutation(7, 100, api)).resolves.toMatchObject({ committed: true })
+    expect(mockedSnapshot).toHaveBeenCalledWith([100])
+  })
+
+  it('does not prove a rating when the card is still unread', async () => {
+    const unreadSnapshot = snapshot(7)
+    unreadSnapshot.cards = [
+      // SAFETY: only the fields the proof reads are exercised here.
+      { issue_id: 100, status: 'unread', rating: null } as RollScopedSnapshot['cards'][number],
+    ]
+    mockedSnapshot.mockResolvedValue(unreadSnapshot)
+
+    await expect(reconcileAmbiguousRollMutation(7, 100, api)).resolves.toMatchObject({ committed: false })
+  })
+
+  it('records the passed snooze before refreshing after a committed replacement', async () => {
+    const onCommitted = vi.fn()
+    mockedSnapshot.mockResolvedValue(snapshot(9))
+
+    const recovered = await reconcileAmbiguousRollOffer(7, api, onCommitted)
 
     expect(recovered.committed).toBe(true)
     expect(onCommitted).toHaveBeenCalledTimes(1)
     expect(readRollSnoozes()).toEqual([7])
-    expect(mockedBootstrap).toHaveBeenCalledTimes(2)
+    expect(mockedSnapshot).toHaveBeenCalledTimes(2)
   })
 
   it('does not invent a snooze when the passed series is still pending', async () => {
     const onCommitted = vi.fn()
-    mockedBootstrap.mockResolvedValue(bootstrapState(12, 7))
+    mockedSnapshot.mockResolvedValue(snapshot(7))
 
-    const recovered = await reconcileAmbiguousRollOffer(7, rollBootstrapApi, onCommitted)
+    const recovered = await reconcileAmbiguousRollOffer(7, api, onCommitted)
 
     expect(recovered.committed).toBe(false)
     expect(onCommitted).not.toHaveBeenCalled()
     expect(readRollSnoozes()).toEqual([])
-    expect(mockedBootstrap).toHaveBeenCalledTimes(1)
+    expect(mockedSnapshot).toHaveBeenCalledTimes(1)
   })
 
-  it('does not publish when the browser CustomEvent API is unavailable', () => {
-    const reconciled = vi.fn()
-    window.addEventListener(ROLL_BOOTSTRAP_RECONCILED_EVENT, reconciled)
-    vi.stubGlobal('CustomEvent', undefined)
+  it('refreshes only the scoped Roll resources', async () => {
+    const client = new QueryClient()
+    const invalidate = vi.spyOn(client, 'invalidateQueries').mockResolvedValue(undefined)
 
-    try {
-      publishRollBootstrap(bootstrapState(8, null))
-      expect(reconciled).not.toHaveBeenCalled()
-    } finally {
-      vi.unstubAllGlobals()
-      window.removeEventListener(ROLL_BOOTSTRAP_RECONCILED_EVENT, reconciled)
-    }
-  })
+    await refreshRollScopedState(client)
 
-  it('replaces mounted state and reuses it for the caller immediate refetch', async () => {
-    const initial = bootstrapState(6, 7)
-    const reconciled = bootstrapState(8, null)
-    mockedBootstrap.mockResolvedValue(initial)
-
-    const { result } = renderHook(() => useRollBootstrap(), { wrapper })
-    await waitFor(() => expect(result.current.data).toBe(initial))
-
-    act(() => {
-      window.dispatchEvent(new Event(ROLL_BOOTSTRAP_RECONCILED_EVENT))
-    })
-    expect(result.current.data).toBe(initial)
-
-    act(() => {
-      publishRollBootstrap(reconciled)
-      publishRollBootstrap(reconciled)
-    })
-
-    let reused: RollBootstrapResponse | undefined
-    await act(async () => {
-      reused = await result.current.refetch()
-    })
-
-    expect(reused).toBe(reconciled)
-    expect(mockedBootstrap).toHaveBeenCalledTimes(1)
-    // React Query applies the reconciled cache value to the observer asynchronously
-    // and structurally shares it, so compare by content.
-    await waitFor(() => expect(result.current.data).toStrictEqual(reconciled))
-    expect(result.current.data?.session_id).toBe(8)
-    expect(result.current.data?.pending_thread_id).toBeNull()
-    expect(result.current.isPending).toBe(false)
-    expect(result.current.isError).toBe(false)
-    expect(result.current.error).toBeNull()
-  })
-
-  it('expires reconciled reuse before a later independent refetch', async () => {
-    const initial = bootstrapState(6, 7)
-    const reconciled = bootstrapState(8, null)
-    const later = bootstrapState(10, 9)
-    mockedBootstrap.mockResolvedValueOnce(initial).mockResolvedValueOnce(later)
-
-    const { result } = renderHook(() => useRollBootstrap(), { wrapper })
-    await waitFor(() => expect(result.current.data).toBe(initial))
-
-    vi.useFakeTimers()
-    try {
-      act(() => {
-        publishRollBootstrap(reconciled)
-      })
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(0)
-      })
-
-      let refreshed: RollBootstrapResponse | undefined
-      await act(async () => {
-        refreshed = await result.current.refetch()
-      })
-
-      // React Query structurally shares data, so compare by content rather than
-      // reference. Flush the refetch's observer update before asserting it.
-      expect(refreshed).toStrictEqual(later)
-      expect(mockedBootstrap).toHaveBeenCalledTimes(2)
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(0)
-      })
-      expect(result.current.data).toStrictEqual(later)
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  it('clears a pending reconciliation expiry when the hook unmounts', async () => {
-    const initial = bootstrapState(6, 7)
-    mockedBootstrap.mockResolvedValue(initial)
-
-    const { result, unmount } = renderHook(() => useRollBootstrap(), { wrapper })
-    await waitFor(() => expect(result.current.data).toBe(initial))
-
-    act(() => {
-      publishRollBootstrap(bootstrapState(8, null))
-    })
-    expect(() => unmount()).not.toThrow()
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.roll.dieState(), exact: true })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.roll.eligibleIssueIdsAll() })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.roll.issueCardsAll() })
+    expect(invalidate).toHaveBeenCalledTimes(3)
   })
 })
