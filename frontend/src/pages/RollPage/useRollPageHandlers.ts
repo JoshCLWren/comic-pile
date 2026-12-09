@@ -1,9 +1,8 @@
 import { useCallback } from 'react'
 import type { QueryClient } from '@tanstack/react-query'
 import { threadsApi } from '../../services/api-threads'
-import type { RollBootstrapResponse } from '../../types/rollPool'
 import { removeRollSnooze } from '../../services/api-roll'
-import { invalidateAfterUndo } from '../../query/cacheEffects'
+import { invalidateAfterUndo, invalidateRollResources } from '../../query/cacheEffects'
 import { applyUndoneRollRating } from '../../query/rollUndoEffects'
 import type { RollPageState, RollPageStateSetters } from './useRollPageState'
 import type { ThreadMetadata } from './types'
@@ -21,9 +20,9 @@ interface RatingHandlerSource {
 
 interface UseRollPageHandlersParams {
   state: RollPageState & RollPageStateSetters
-  bootstrap: RollBootstrapResponse | null | undefined
+  /** Latest durable reading-session id for undo snapshots, when known. */
+  undoSessionId: number | null
   rating: RatingHandlerSource
-  refetchBootstrap: () => Promise<RollBootstrapResponse | undefined>
   refetchUndoSnapshots: () => Promise<{
     data?: { snapshots: Array<{ id: number; description?: string | null }> }
   }>
@@ -39,9 +38,8 @@ interface UseRollPageHandlersParams {
  */
 export function useRollPageHandlers({
   state,
-  bootstrap,
+  undoSessionId,
   rating,
-  refetchBootstrap,
   refetchUndoSnapshots,
   undo,
   queryClient,
@@ -51,7 +49,7 @@ export function useRollPageHandlers({
     if (!state.selectedThread) return
     try {
       const response = await threadsApi.setCurrentIssue(state.selectedThread.id, issueNumber)
-      await refetchBootstrap()
+      await invalidateRollResources(queryClient)
       const threadMetadata: ThreadMetadata = {
         id: response.thread_id,
         title: response.title,
@@ -71,11 +69,11 @@ export function useRollPageHandlers({
       console.error('Set current issue failed:', error)
       throw error
     }
-  }, [state, rating, refetchBootstrap])
+  }, [state, rating, queryClient])
 
   const handleUndoRating = useCallback(async () => {
     const rated = rating.lastRated
-    const sessionId = bootstrap?.session_id
+    const sessionId = undoSessionId
     if (!rated || sessionId == null) return
 
     try {
@@ -106,7 +104,7 @@ export function useRollPageHandlers({
       console.error('Undo failed:', error)
       showToast('Failed to undo rating. Please try again.', 'error')
     }
-  }, [rating, bootstrap, refetchUndoSnapshots, undo, queryClient, showToast])
+  }, [rating, undoSessionId, refetchUndoSnapshots, undo, queryClient, showToast])
 
   return { handleSetCurrentIssue, handleUndoRating }
 }

@@ -1,55 +1,56 @@
 import { useCallback, useMemo } from 'react'
-import type { RollBootstrapResponse } from '../../types/rollPool'
 import { queryClient } from '../../query/queryClient'
+import { queryKeys } from '../../query/queryKeys'
+import { readRollSnoozes } from '../../services/api-roll'
+import { useRollPendingSelection } from '../../state/rollPendingSelection'
 
 /**
- * Sessionless Roll state the Queue reads: the pending roll and the snoozed
- * series, both derived from the Roll bootstrap (event-derived state).
+ * Sessionless Roll state the Queue reads: the pending roll from the
+ * browser-owned pending selection (#6494) and the snoozed series from the
+ * browser snooze cookie. No server aggregate read is involved.
  */
 export interface QueueRollState {
   pending_thread_id: number | null
-  /** Complete set of snoozed series ids (not the 20-row display summary). */
+  /** Complete set of snoozed series ids (browser cookie). */
   snoozed_thread_ids: number[]
 }
 
 interface UseRollPendingSyncParams {
-  rollBootstrap: RollBootstrapResponse | null | undefined
   refetchQueue: () => Promise<void>
 }
 
 interface UseRollPendingSyncResult {
-  rollState: QueueRollState | undefined
+  rollState: QueueRollState
   onUpdated: () => Promise<void>
   onRefetchRollState: () => Promise<void>
 }
 
 export function useRollPendingSync({
-  rollBootstrap,
   refetchQueue,
 }: UseRollPendingSyncParams): UseRollPendingSyncResult {
-  // Bootstrap is authoritative, including when pending_thread_id is null.
-  const rollState = useMemo<QueueRollState | undefined>(() => {
-    if (rollBootstrap == null) return undefined
-    // `snoozed_threads` is capped at 20 display rows; the id list is complete.
-    // The summary ids are merged for payloads that predate the id list.
-    const snoozedIds = new Set<number>(rollBootstrap.snoozed_thread_ids ?? [])
-    for (const thread of rollBootstrap.snoozed_threads ?? []) snoozedIds.add(thread.id)
-    return {
-      pending_thread_id: rollBootstrap.pending_thread_id,
-      snoozed_thread_ids: Array.from(snoozedIds),
-    }
-  }, [rollBootstrap])
+  const selection = useRollPendingSelection()
+
+  const rollState = useMemo<QueueRollState>(() => ({
+    pending_thread_id: selection?.threadId ?? null,
+    snoozed_thread_ids: readRollSnoozes(),
+  }), [selection])
+
+  const refreshRollResources = useCallback(async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.roll.dieState(), exact: true }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() }),
+    ])
+  }, [])
 
   const onUpdated = useCallback(async () => {
     await refetchQueue()
-    if (rollBootstrap) {
-      await queryClient.refetchQueries({ queryKey: ['roll', 'bootstrap'] })
-    }
-  }, [refetchQueue, rollBootstrap])
+    await refreshRollResources()
+  }, [refetchQueue, refreshRollResources])
 
   const onRefetchRollState = useCallback(async () => {
-    await queryClient.refetchQueries({ queryKey: ['roll', 'bootstrap'] })
-  }, [])
+    await refreshRollResources()
+  }, [refreshRollResources])
 
   return { rollState, onUpdated, onRefetchRollState }
 }

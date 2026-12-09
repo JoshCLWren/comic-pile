@@ -5,13 +5,14 @@ import {
   COLLECT_ALL_DEFAULT_MAX_PAGES,
   collectAllPages,
 } from '../../pagination/collectAllPages'
-import type { RollBootstrapResponse } from '../../types/rollPool'
+import type { RollPoolThread } from '../../types/rollPool'
 import type { ThreadListItem } from '../../types'
 import type { RollPageState, RollPageStateSetters } from './useRollPageState'
 
 interface UseRollModalsParams {
   state: RollPageState & RollPageStateSetters
-  bootstrap?: RollBootstrapResponse | null
+  /** Browser-cookie snoozed series summaries, as an override-picker fallback. */
+  snoozedThreads?: RollPoolThread[]
   setRestoreAction: (action: () => void) => void
   clearRestoreAction: () => void
 }
@@ -24,7 +25,7 @@ interface UseRollModalsParams {
  */
 export function useRollModals({
   state,
-  bootstrap,
+  snoozedThreads = [],
   setRestoreAction,
   clearRestoreAction,
 }: UseRollModalsParams) {
@@ -151,9 +152,10 @@ export function useRollModals({
     // surface as a die face, not an automatic Roll override and not a second
     // dialog. No persistent state changes on this path before an explicit
     // action is chosen. The picker also displays owner-scoped snoozed entries
-    // from bootstrap; resolve those even when the paginated list read failed.
+    // from the browser snooze cookie; resolve those even when the paginated
+    // list read failed.
     const selected = overrideThreads?.find((thread) => String(thread.id) === overrideThreadId)
-      ?? bootstrap?.snoozed_threads?.find((thread) => String(thread.id) === overrideThreadId)
+      ?? snoozedThreads.find((thread) => String(thread.id) === overrideThreadId)
     if (!selected) {
       setOverrideErrorMessage('Choose an owned series first.')
       return

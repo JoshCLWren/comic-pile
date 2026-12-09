@@ -1,11 +1,15 @@
 import { queryClient } from '../../query/queryClient'
-import { applyRecoveredRollOffer } from '../../query/cacheEffects'
+import { applyRecoveredRollOffer, invalidateRollResources } from '../../query/cacheEffects'
+import { protectedRollMutationApi } from '../../services/protectedRollMutationApi'
+import {
+  clearRollPendingSelection,
+  useOptionalAuthUserId,
+} from '../../state/rollPendingSelection'
 import {
   isAmbiguousNetworkFailure,
   reconcileAmbiguousRollOffer,
 } from '../../hooks/rollMutationReconciliation'
 import { getApiErrorDetail } from '../../utils/apiError'
-import type { RollBootstrapResponse } from '../../types/rollPool'
 import type { RollResponse } from '../../types'
 import type { RollUnsnoozeResponse } from '../../services/apiTypes'
 import type { ThreadMetadata } from './types'
@@ -27,7 +31,6 @@ interface UseRollSnoozeParams {
     result?: number | null,
     threadMetadata?: ThreadMetadata | null,
   ) => Promise<void>
-  refetchBootstrap: () => Promise<RollBootstrapResponse | undefined>
   /**
    * Reports that the committed snooze could not refresh authoritative Roll
    * state. The page owns a visible recovery surface (a toast with a
@@ -50,9 +53,9 @@ export function useRollSnooze({
   rerollMutation,
   unsnoozeMutation,
   enterRatingView,
-  refetchBootstrap,
   onRefreshFailed,
 }: UseRollSnoozeParams) {
+  const userId = useOptionalAuthUserId()
   const {
     setIsRolling,
     setIsRatingView,
@@ -89,7 +92,7 @@ export function useRollSnooze({
         // leave the just-snoozed thread open in the rating view.
         await enterRatingView(response.thread_id, response.result, response)
       } else {
-        await refetchBootstrap()
+        await invalidateRollResources(queryClient)
         setIsRolling(false)
         setIsRatingView(false)
         setRolledResult(null)
@@ -105,30 +108,22 @@ export function useRollSnooze({
         try {
           const recovered = await reconcileAmbiguousRollOffer(
             expectedPendingThreadId,
-            {
-              get: async () => {
-                const latest = await refetchBootstrap()
-                if (!latest) throw new Error('Roll state could not be reconciled')
-                return latest
-              },
-            },
+            protectedRollMutationApi,
             () => applyRecoveredRollOffer(queryClient),
           )
           if (recovered.committed) {
-            const pendingId = recovered.bootstrap.pending_thread_id
-            if (pendingId != null && enterRatingView) {
-              await enterRatingView(
-                pendingId,
-                recovered.bootstrap.last_rolled_result,
-                recovered.bootstrap.active_thread,
-              )
-            } else {
-              setIsRolling(false)
-              setIsRatingView(false)
-              setRolledResult(null)
-              setSelectedThreadId(null)
-              setActiveRatingThread(null)
-            }
+            // The scoped snapshot proved the snooze committed; the passed
+            // series is no longer the pending selection. The replacement
+            // offer's selection is seeded by the offer client on replay;
+            // this fallback only closes the stale rating view over the
+            // refreshed scoped pool.
+            clearRollPendingSelection(userId, { threadId: expectedPendingThreadId })
+            await invalidateRollResources(queryClient)
+            setIsRolling(false)
+            setIsRatingView(false)
+            setRolledResult(null)
+            setSelectedThreadId(null)
+            setActiveRatingThread(null)
             setErrorMessage('')
             return
           }

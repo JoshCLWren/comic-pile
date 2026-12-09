@@ -8,7 +8,8 @@ import {
   SNOOZE_REQUIRES_PENDING_SERIES_REASON,
 } from '../../components/snoozeAvailability'
 import { getApiErrorDetail, getApiErrorStatus } from '../../utils/apiError'
-import type { RollBootstrapResponse, RollPoolThread } from '../../types/rollPool'
+import type { RollPoolThread } from '../../types/rollPool'
+import type { RollPendingSelection } from '../../state/rollPendingSelection'
 import type { RollResponse } from '../../types'
 import type { RollUnsnoozeResponse } from '../../services/apiTypes'
 import type { SnoozeMutationOutcome } from '../../hooks/useSnooze'
@@ -41,11 +42,13 @@ interface RollMutations {
 
 interface UseRollActionsParams {
   state: RollPageState & RollPageStateSetters
-  bootstrap?: RollBootstrapResponse | null
+  /** Browser-owned pending selection; null when no offer is pending. */
+  pendingSelection?: RollPendingSelection | null
+  /** Browser-cookie temporary snooze thread ids. */
+  snoozedThreadIds?: readonly number[]
   rollPool: RollPoolThread[]
   navigate: NavigateFunction
   mutations: RollMutations
-  refetchBootstrap: () => Promise<RollBootstrapResponse | undefined>
   enterRatingView: (
     threadId: number | null,
     result?: number | null,
@@ -79,19 +82,20 @@ interface UseRollActionsParams {
  * rejection used to surface through the action catch.
  */
 function bootstrapRefreshSettledErrored(): boolean {
-  const state = queryClient.getQueryState(queryKeys.roll.bootstrap())
-  return (state?.error ?? null) != null
+  const dieState = queryClient.getQueryState(queryKeys.roll.dieState())
+  const eligible = queryClient.getQueryState(queryKeys.roll.eligibleIssueIdsAll())
+  return (dieState?.error ?? null) != null || (eligible?.error ?? null) != null
 }
 
 const POOL_REFRESH_FAILED_REASON = 'the Roll pool did not refresh. Refresh the page to see the new order.'
 
 export function useRollActions({
   state,
-  bootstrap,
+  pendingSelection,
+  snoozedThreadIds = [],
   rollPool,
   navigate,
   mutations,
-  refetchBootstrap,
   enterRatingView,
   onSnoozeRefreshFailed,
   getFaceArt = () => null,
@@ -143,7 +147,7 @@ export function useRollActions({
   async function handleAction(action: string, inspectedIssueId?: number) {
     setIsActionSheetOpen(false)
     const isSnoozed =
-      bootstrap?.snoozed_threads?.some((t) => t.id === selectedThread!.id) ?? false
+      snoozedThreadIds.includes(selectedThread!.id)
 
     try {
       switch (action) {
@@ -198,7 +202,7 @@ export function useRollActions({
           if (!canSnoozeSeries({
             threadId: selectedThread!.id,
             isSnoozed,
-            pendingThreadId: bootstrap?.pending_thread_id,
+            pendingThreadId: pendingSelection?.threadId ?? null,
           })) {
             setErrorMessage(SNOOZE_REQUIRES_PENDING_SERIES_REASON)
             break
@@ -245,17 +249,31 @@ export function useRollActions({
   }
 
   async function recoverPendingRollConflict() {
-    const latest = await refetchBootstrap()
-    const pendingId = Number(latest?.pending_thread_id ?? bootstrap?.pending_thread_id ?? 0)
+    // The browser-owned selection is the pending offer; no refetch is needed
+    // to recover it after a conflicting roll (#6493).
+    const pendingId = Number(pendingSelection?.threadId ?? 0)
     if (!pendingId) return false
     const pendingMetadata =
-      latest?.active_thread && latest.active_thread.id === pendingId
-        ? latest.active_thread
-        : latest?.roll_pool?.find((thread) => thread.id === pendingId)
+      rollPool.find((thread) => thread.id === pendingId)
+      ?? (pendingSelection?.title
+        ? {
+            id: pendingId,
+            title: pendingSelection.title,
+            issue_id: pendingSelection.issueId,
+            issue_number: pendingSelection.issueNumber,
+            next_issue_id: pendingSelection.nextIssueId,
+            next_issue_number: pendingSelection.nextIssueNumber,
+            issues_remaining: pendingSelection.issuesRemaining ?? 0,
+            queue_position: pendingSelection.queuePosition ?? 0,
+            total_issues: pendingSelection.totalIssues ?? null,
+            reading_progress: pendingSelection.readingProgress ?? null,
+            last_rolled_result: pendingSelection.result,
+          }
+        : undefined)
     enterRatingView(
       pendingId,
-      latest?.last_rolled_result ?? bootstrap?.last_rolled_result ?? null,
-      pendingMetadata,
+      pendingSelection?.result ?? null,
+      pendingMetadata ?? null,
     )
     return true
   }
@@ -351,17 +369,30 @@ export function useRollActions({
     if (isRolling || rollGuardRef.current) return
     rollGuardRef.current = true
     navigator.vibrate?.(15)
-    if (bootstrap?.pending_thread_id && !suppressPendingAutoOpenRef.current) {
-      const pendingId = Number(bootstrap.pending_thread_id)
+    if (pendingSelection?.threadId && !suppressPendingAutoOpenRef.current) {
+      const pendingId = Number(pendingSelection.threadId)
       const pendingMetadata =
-        bootstrap?.active_thread && bootstrap.active_thread.id === pendingId
-          ? bootstrap.active_thread
-          : rollPool.find((thread) => thread.id === pendingId)
-      enterRatingView(pendingId, bootstrap?.last_rolled_result ?? null, pendingMetadata)
+        rollPool.find((thread) => thread.id === pendingId)
+        ?? (pendingSelection.title
+          ? {
+              id: pendingId,
+              title: pendingSelection.title,
+              issue_id: pendingSelection.issueId,
+              issue_number: pendingSelection.issueNumber,
+              next_issue_id: pendingSelection.nextIssueId,
+              next_issue_number: pendingSelection.nextIssueNumber,
+              issues_remaining: pendingSelection.issuesRemaining ?? 0,
+              queue_position: pendingSelection.queuePosition ?? 0,
+              total_issues: pendingSelection.totalIssues ?? null,
+              reading_progress: pendingSelection.readingProgress ?? null,
+              last_rolled_result: pendingSelection.result,
+            }
+          : undefined)
+      enterRatingView(pendingId, pendingSelection.result ?? null, pendingMetadata ?? null)
       return
     }
 
-    if (suppressPendingAutoOpenRef.current && bootstrap?.pending_thread_id) {
+    if (suppressPendingAutoOpenRef.current && pendingSelection?.threadId) {
       suppressPendingAutoOpenRef.current = false
     }
 
