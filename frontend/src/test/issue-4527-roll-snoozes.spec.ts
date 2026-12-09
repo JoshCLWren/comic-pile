@@ -16,9 +16,12 @@ for (const count of [1, 25]) {
     // Seed the browser-owned pending selection for series 1 (#6493): the
     // Roll page restores it on load instead of a server pending pointer.
     await page.addInitScript(() => {
-      const key = 'comicpile:roll-pending-selection:1'
-      if (!localStorage.getItem(key)) {
-        localStorage.setItem(key, JSON.stringify({
+      // Seed once per browser context: later navigations must observe the
+      // selection the offer/cancel flow itself wrote or cleared.
+      const marker = 'comicpile:4527-seeded'
+      if (!localStorage.getItem(marker)) {
+        localStorage.setItem(marker, '1')
+        localStorage.setItem('comicpile:roll-pending-selection:1', JSON.stringify({
           threadId: 1, issueId: 10, title: 'Daily Comic 1', issueNumber: '1',
           nextIssueId: 10, nextIssueNumber: '1', result: 1,
           issuesRemaining: 2, queuePosition: 1, totalIssues: 2, readingProgress: null,
