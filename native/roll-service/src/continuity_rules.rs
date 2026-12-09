@@ -603,17 +603,6 @@ pub async fn update(
             return Err(conflict("continuity_cycle"));
         }
     }
-    let old_request = ContinuityRuleRequest {
-        source_type: old.source_type,
-        source_id: old.source_id,
-        target_type: old.target_type,
-        target_id: old.target_id,
-        satisfaction_type: old.satisfaction_type,
-        checkpoint_issue_id: old.checkpoint_issue_id,
-        convergence_targets: old.convergence_targets,
-        selected_member_issue_ids: old.selected_member_issue_ids,
-        note: old.note,
-    };
     let targets = if request.convergence_targets.is_empty() {
         None
     } else {
@@ -634,8 +623,8 @@ pub async fn update(
     .await
     .map_err(db::query_error)?;
     insert_members(&tx, rule_id, &request.selected_member_issue_ids).await?;
-    retire_edges(&tx, user.id(), &old_pairs, rule_id).await?;
-    compile_edges(&tx, &edge_pairs(&request), rule_id).await?;
+    // Rule writes no longer retire or compile canonical dependency edges; the
+    // Reading List engine is the sole execution model (#3677).
     refresh_blocked_threads(&tx, user.id()).await?;
     let response = load_rule(&tx, user.id(), rule_id)
         .await?
