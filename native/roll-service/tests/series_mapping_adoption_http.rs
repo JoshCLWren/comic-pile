@@ -284,6 +284,24 @@ async fn five_issues_keep_four_volume_provenances_in_one_thread() {
     let (status, committed) = commit(&ctx, &token, "mixed-five-partial", approved).await;
     assert_eq!(status, StatusCode::OK, "{committed}");
     assert_eq!(committed["confirmed_issue_ids"].as_array().unwrap().len(), 2);
+    // The test roster carries covers but no volume object; production roster
+    // rows do. Seed the same volume provenance the live provider supplies.
+    {
+        let conn = ctx.state.pool.get().await.unwrap();
+        for (issue_id, number) in [(ctx.issue_ids[0], "1"), (ctx.issue_ids[1], "2")] {
+            conn.execute(
+                "UPDATE external_identities e SET metadata_json = \
+                    jsonb_set(e.metadata_json::jsonb, '{volume}', $2::text::jsonb)::json \
+                 WHERE e.id = (SELECT external_identity_id \
+                               FROM issue_external_identity_mappings \
+                               WHERE issue_id = $1 AND status = 'confirmed')",
+                &[&issue_id, &json!({"id": volume, "name": "X-Men: Legacy", "issue": number}).to_string()],
+            )
+            .await
+            .unwrap();
+        }
+        drop(conn);
+    }
 
     // The half issue, annual and one-shot each get their own provider volume
     // through the existing exact-issue controls. Their provenance is stored on
@@ -433,12 +451,15 @@ async fn five_issues_keep_four_volume_provenances_in_one_thread() {
     .unwrap();
     let after = structural(&conn, ctx.thread_id).await;
     assert_eq!(before, after, "remapping one issue never reorders or renames the thread");
+    drop(conn);
+    let conn = ctx.state.pool.get().await.unwrap();
     let threads: i64 = conn
         .query_one("SELECT count(*) FROM threads WHERE user_id = $1", &[&ctx.user_id])
         .await
         .unwrap()
         .get(0);
     assert_eq!(threads, 1, "no second thread is created");
+    drop(conn);
     for (issue_id, expected) in [
         (ctx.issue_ids[0], format!("{volume}-issue-1")),
         (ctx.issue_ids[1], format!("{volume}-issue-2")),
