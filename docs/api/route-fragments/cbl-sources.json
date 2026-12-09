@@ -3,7 +3,8 @@
   "owned_path_patterns": [
     "^/api/v2/cblSources$",
     "^/api/v2/cblSources/[^/]+$",
-    "^/api/v2/cblOccurrences$"
+    "^/api/v2/cblOccurrences$",
+    "^/api/v2/cblSources:compare$"
   ],
   "defaults": {
     "runtime": "native-rust",
@@ -49,6 +50,19 @@
       "runtime": "native-rust",
       "status": "target",
       "owning_issue": 5712,
+      "consumers": [
+        "frontend/src/services/api-cbl-sources.ts"
+      ]
+    },
+    {
+      "bucket": "operations",
+      "method": "POST",
+      "path": "/api/v2/cblSources:compare",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/cblSources:compare$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 6499,
       "consumers": [
         "frontend/src/services/api-cbl-sources.ts"
       ]
