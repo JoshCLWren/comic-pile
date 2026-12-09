@@ -1,12 +1,10 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-//! Regression for #6315 (Part of #6126): CBL adoption commit must rebuild
-//! normalized reading_plan_issues membership from nodes_json.
+//! #3677: CBL adoption commit writes canonical Reading List membership only.
 //!
-//! Before the fix, do_cbl_adoption_commit updated the plan's nodes_json and
-//! inserted/linked custom_cbl_entries, but never called
-//! reading_plan_sync::rebuild_plan_issues_from_nodes_json. This left the
-//! plan with populated nodes_json and list entries but empty reading_plan_issues,
-//! causing nodes/list/membership inconsistency.
+//! do_cbl_adoption_commit now inserts/links custom_cbl_entries on the
+//! canonical list and must not write continuity Plan nodes_json or
+//! reading_plan_issues. Legacy Plan membership is no longer an adoption
+//! target.
 
 use axum::{
     body::{to_bytes, Body},
@@ -236,10 +234,7 @@ async fn cbl_adoption_commit_writes_canonical_list_only() {
 
     // reading_plan_issues must NOT be populated by adoption (#3677).
     let plan_issues_count: i64 = conn
-        .query_one(
-            "SELECT count(*) FROM reading_plan_issues",
-            &[],
-        )
+        .query_one("SELECT count(*) FROM reading_plan_issues", &[])
         .await
         .expect("reading_plan_issues count query")
         .get(0);
@@ -331,7 +326,10 @@ async fn targeted_cbl_adoption_commit_writes_canonical_list_only() {
     assert_eq!(status, StatusCode::OK, "{status} {body}");
     // The echoed identity is the canonical Reading List, not the plan id.
     let list_id = body["id"].as_i64().expect("list id") as i32;
-    assert_ne!(list_id, 612620, "targeted commit returns list id, not plan id");
+    assert_ne!(
+        list_id, 612620,
+        "targeted commit returns list id, not plan id"
+    );
     assert_eq!(body["created_positions"], json!([0]), "{body}");
 
     // The pre-existing plan's nodes_json is unchanged: adoption does not
