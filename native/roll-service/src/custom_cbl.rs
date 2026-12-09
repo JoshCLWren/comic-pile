@@ -2697,6 +2697,28 @@ pub fn delete_overlap_decision_documentation() {}
 #[allow(dead_code)]
 pub fn apply_custom_cbl_documentation() {}
 
+/// Documentation-only operation for Reading List CBL source candidates.
+#[utoipa::path(
+    get,
+    path = "/api/v2/reading-lists/{list_id}/cblCandidates",
+    tag = "reading-lists",
+    params(
+        ("list_id" = i32, Path, description = "Owned Reading List identifier"),
+        ("page_size" = Option<String>, Query, description = "Page size (1-100, default 50)"),
+        ("page_token" = Option<String>, Query, description = "Opaque continuation cursor")
+    ),
+    responses(
+        (status = 200, description = "Ranked CBL source candidates for the Reading List", body = ReadingListCblCandidatesResponse),
+        (status = 400, description = "Invalid pagination parameter"),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Reading List not found"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn get_reading_list_cbl_candidates_documentation() {}
+
 /// Same-path native contract document for the custom CBL endpoints.
 #[derive(utoipa::OpenApi)]
 #[openapi(
@@ -2712,6 +2734,7 @@ pub fn apply_custom_cbl_documentation() {}
         save_overlap_decision_documentation,
         delete_overlap_decision_documentation,
         apply_custom_cbl_documentation,
+        get_reading_list_cbl_candidates_documentation,
     ),
     components(schemas(
         CustomCBLEntryIntent,
@@ -2727,6 +2750,10 @@ pub fn apply_custom_cbl_documentation() {}
         OverlapVolumeCandidate,
         OverlapDecisionSetResponse,
         OverlapDecisionWrite,
+        ReadingListCblCandidatesQuery,
+        ReadingListCblCandidatesResponse,
+        crate::issue_identity::CblReadingListInputEntry,
+        crate::issue_identity::CblSourceComparisonMatch,
         crate::reading_list::ReadingListReader,
         crate::reading_list::ReadingListReaderEntry,
         crate::reading_list::ReadingListDependency,
