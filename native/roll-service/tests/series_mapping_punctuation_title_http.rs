@@ -5,7 +5,6 @@
 //! schema with a synthetic volume roster; hard-fails without
 //! `RUST_ROLL_TEST_DATABASE_URL`.
 
-#[path = "series_mapping_support.rs"]
 mod series_mapping_support;
 
 use axum::http::StatusCode;

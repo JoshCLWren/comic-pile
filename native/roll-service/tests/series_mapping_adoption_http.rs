@@ -11,7 +11,6 @@
 //! against the canonical disposable PostgreSQL schema with a synthetic volume
 //! roster, and hard-fail without `RUST_ROLL_TEST_DATABASE_URL`.
 
-#[path = "series_mapping_support.rs"]
 mod series_mapping_support;
 
 use axum::http::StatusCode;
