@@ -228,9 +228,7 @@ test('#4657 an ordering cycle is caught before commit and repaired only on expli
 
   // Back on the originating surface: no blocked row, and Roll agrees.
   await expect(page.getByTestId('queue-thread-blocked-detail')).toHaveCount(0)
-  await installSyntheticRollPool(page, [
-    { threadId: thread.id, threadTitle: seriesTitle, issueId, issueNumber: '3' },
-  ])
+  await installSyntheticRollPool(page, state)
   await assertRollOffersFace(page, seriesTitle)
 
   // Phone width keeps the repair target and its explanatory copy reachable.
@@ -391,13 +389,6 @@ test('#4657 an authored-order numbering conflict is resolved only by a reviewed 
   const settledRows = page.getByTestId('reading-list-reader-entry')
   await expect(settledRows.nth(0)).toContainText('#105')
   await expect(settledRows.nth(1)).toContainText('#109')
-  await installSyntheticRollPool(page, [
-    {
-      threadId: thread.id,
-      threadTitle: `${SYNTHETIC_SERIES} ${suffix}`,
-      issueId: earlier.id,
-      issueNumber: '105',
-    },
-  ])
+  await installSyntheticRollPool(page, state)
   await assertRollOffersFace(page, `${SYNTHETIC_SERIES} ${suffix}`)
 })
