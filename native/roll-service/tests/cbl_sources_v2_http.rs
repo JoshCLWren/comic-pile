@@ -371,7 +371,14 @@ async fn query_validation_rejects_bad_filter_order_and_replayed_token() {
         &format!("/api/v2/cblSources?page_size=1&filter=q:JLI&page_token={cursor}"),
     )
     .await;
-    #[tokio::test]
+    assert_eq!(
+        status,
+        StatusCode::BAD_REQUEST,
+        "a token is bound to its filter: {replay}"
+    );
+}
+
+#[tokio::test]
 async fn adoption_preview_returns_preview_shape_for_active_source() {
     let (state, token, _guard) = setup().await;
     let (status, body) = get(
@@ -425,7 +432,13 @@ async fn plan_adoption_returns_preview_shape_for_active_source() {
 #[tokio::test]
 async fn plan_adoption_requires_authentication() {
     let (state, _token, _guard) = setup().await;
-    let (status, body) = post_json(&state, "invalid", "/api/v2/cblSources/1:planAdoption", json!({}))).await;
+    let (status, body) = post_json(
+        &state,
+        "invalid",
+        "/api/v2/cblSources/1:planAdoption",
+        json!({}),
+    )
+    .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
 }
 
@@ -476,7 +489,13 @@ async fn preview_reading_graph_returns_200_for_valid_source() {
 #[tokio::test]
 async fn preview_reading_graph_requires_authentication() {
     let (state, _token, _guard) = setup().await;
-    let (status, _body) = post_json(&state, "invalid", "/api/v2/cblSources/1:previewReadingGraph", json!({})).await;
+    let (status, _body) = post_json(
+        &state,
+        "invalid",
+        "/api/v2/cblSources/1:previewReadingGraph",
+        json!({}),
+    )
+    .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
 
