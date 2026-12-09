@@ -20,8 +20,7 @@ use tracing::instrument;
 
 use crate::cbl_sources_v2::loaders::{load_cbl_comicvine_occurrences, load_cbl_source_detail};
 use crate::{
-    auth::AuthenticatedUser, db::checkout, thread_issues::natural_issue_order,
-    ApiError, AppState,
+    auth::AuthenticatedUser, db::checkout, thread_issues::natural_issue_order, ApiError, AppState,
 };
 
 // Public projection constants mirror `app.services.cbl_source_public` and the
@@ -2900,8 +2899,6 @@ async fn do_cbl_adoption_commit(
             CommitErr::Unexpected(format!("update plan: {e}"))
         }
     })?;
-
-
 
     // #4022: the canonical Reading List is keyed by reader + stable source
     // identity. `custom_cbl_source_links` owns that identity, so neither a

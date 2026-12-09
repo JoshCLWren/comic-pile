@@ -388,7 +388,10 @@ async fn targeted_cbl_adoption_commit_writes_only_canonical_list_6509() {
         .await
         .expect("canonical list id lookup")
         .get(0);
-    assert!(canonical_list_id > 0, "canonical reading list must be created");
+    assert!(
+        canonical_list_id > 0,
+        "canonical reading list must be created"
+    );
 
     let list_entries: Vec<i32> = conn
         .query(
