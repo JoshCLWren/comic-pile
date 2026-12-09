@@ -1629,14 +1629,14 @@ ALTER TABLE ONLY public.global_comicvine_mapping_conflicts
 --
 
 ALTER TABLE ONLY public.global_comicvine_mapping_conflicts
-    ADD CONSTRAINT global_comicvine_conflict_issue_fkey FOREIGN KEY (winning_issue_mapping_id) REFERENCES public.global_comicvine_issue_mappings(id) ON DELETE CASCADE;
+    ADD CONSTRAINT global_comicvine_conflict_issue_fkey FOREIGN KEY (winning_issue_mapping_id) REFERENCES public.global_comicvine_issue_mappings(id) ON DELETE SET NULL;
 
 --
 -- Name: global_comicvine_mapping_conflicts global_comicvine_conflict_series_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.global_comicvine_mapping_conflicts
-    ADD CONSTRAINT global_comicvine_conflict_series_fkey FOREIGN KEY (winning_series_mapping_id) REFERENCES public.global_comicvine_series_mappings(id) ON DELETE CASCADE;
+    ADD CONSTRAINT global_comicvine_conflict_series_fkey FOREIGN KEY (winning_series_mapping_id) REFERENCES public.global_comicvine_series_mappings(id) ON DELETE SET NULL;
 
 --
 -- Name: global_comicvine_series_mappings global_comicvine_series_ext_identity_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -2089,6 +2089,30 @@ CREATE FUNCTION public.assign_event_owner() RETURNS trigger
             RETURN NEW;
         END;
         $$;
+
+--
+-- Name: enforce_global_comicvine_identity_key(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.enforce_global_comicvine_identity_key() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+    v_derived text;
+BEGIN
+    SELECT 'identity:' || ei.provider || ':' || ei.entity_type || ':' || ei.external_id
+      INTO v_derived
+      FROM public.external_identities ei
+     WHERE ei.id = NEW.external_identity_id;
+    IF v_derived IS NULL OR NEW.identity_key IS DISTINCT FROM v_derived THEN
+        RAISE EXCEPTION
+            'identity_key % is not the V13 derivation of external_identities id % (expected %)',
+            NEW.identity_key, NEW.external_identity_id, COALESCE(v_derived, '<missing row>')
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$$;
 
 --
 -- Name: idx_issue_duplicate_reconciliations_user; Type: INDEX; Schema: public; Owner: -
@@ -4471,7 +4495,7 @@ CREATE TABLE public.global_comicvine_mapping_conflicts (
     resolved_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT ck_global_comicvine_conflict_kind CHECK (((mapping_kind)::text = ANY (ARRAY[('series'::character varying)::text, ('issue'::character varying)::text]))),
-    CONSTRAINT ck_global_comicvine_conflict_winner CHECK (((((mapping_kind)::text = 'series'::text) AND (winning_series_mapping_id IS NOT NULL) AND (winning_issue_mapping_id IS NULL)) OR (((mapping_kind)::text = 'issue'::text) AND (winning_issue_mapping_id IS NOT NULL) AND (winning_series_mapping_id IS NULL))))
+    CONSTRAINT ck_global_comicvine_conflict_winner CHECK (((((mapping_kind)::text = 'series'::text) AND (winning_issue_mapping_id IS NULL)) OR (((mapping_kind)::text = 'issue'::text) AND (winning_series_mapping_id IS NULL))))
 );
 
 --
@@ -5024,6 +5048,18 @@ CREATE TABLE public.users (
 --
 
 CREATE TRIGGER trg_assign_event_owner BEFORE INSERT OR UPDATE OF user_id, session_id, thread_id, issue_id, selected_thread_id, source_roll_event_id ON public.events FOR EACH ROW EXECUTE FUNCTION public.assign_event_owner();
+
+--
+-- Name: global_comicvine_issue_mappings trg_global_comicvine_issue_identity_key; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_global_comicvine_issue_identity_key BEFORE INSERT OR UPDATE ON public.global_comicvine_issue_mappings FOR EACH ROW EXECUTE FUNCTION public.enforce_global_comicvine_identity_key();
+
+--
+-- Name: global_comicvine_series_mappings trg_global_comicvine_series_identity_key; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_global_comicvine_series_identity_key BEFORE INSERT OR UPDATE ON public.global_comicvine_series_mappings FOR EACH ROW EXECUTE FUNCTION public.enforce_global_comicvine_identity_key();
 
 --
 -- Name: global_cbl_definition_reconciliation_v; Type: VIEW; Schema: public; Owner: -
