@@ -187,3 +187,60 @@ async fn import_issue_with_multiple_title_matches_conflicts_without_creating_a_t
         "ambiguous title matches must not add a duplicate"
     );
 }
+
+/// A same-titled thread already confirmed to a different ComicVine volume is a
+/// different series, so the import creates its own thread rather than joining
+/// the wrong series.
+#[tokio::test]
+async fn import_issue_does_not_join_a_same_titled_thread_mapped_to_another_volume() {
+    let (state, token, csrf, user_id, _guard) = setup_user("cvv2-titleothervol").await;
+    set_key(false);
+    let conn = state.pool.get().await.unwrap();
+    let other_series = thread(&conn, user_id, "Gambit (1999)").await;
+    let identity: i32 = conn
+        .query_one(
+            "INSERT INTO external_identities \
+                (provider, entity_type, external_id, metadata_json, created_at, updated_at) \
+             VALUES ('comicvine', 'series', '1111', '{}'::json, NOW(), NOW()) RETURNING id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "INSERT INTO thread_external_series_mappings \
+            (thread_id, external_identity_id, status, evidence_source, confidence, \
+             created_at, updated_at) \
+         VALUES ($1, $2, 'confirmed', 'comicvine_series_import', 1.0, NOW(), NOW())",
+        &[&other_series, &identity],
+    )
+    .await
+    .unwrap();
+
+    let (status, body) = send(
+        &state,
+        call(
+            "POST",
+            "/api/v2/comicvine/issues:import",
+            &token,
+            &csrf,
+            Some(import_body("Gambit (1999)", 66893, "1", Some("4050-2222"))),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body:?}");
+    let created = body["thread_id"].as_i64().unwrap() as i32;
+    assert_ne!(
+        created, other_series,
+        "a different confirmed volume must not be joined by title"
+    );
+    let threads: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM threads WHERE user_id = $1",
+            &[&user_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(threads, 2);
+}
