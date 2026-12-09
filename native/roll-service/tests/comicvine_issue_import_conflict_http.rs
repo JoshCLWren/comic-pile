@@ -115,8 +115,10 @@ async fn import_issue_title_fallback_prevents_unmapped_duplicates() {
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{body:?}");
-    assert!(body["detail"]["code"].as_str().unwrap_or("") == "issue_number_conflict" ||
-            body["detail"]["code"].as_str().unwrap_or("") == "duplicate_series");
+    assert!(
+        body["detail"]["code"].as_str().unwrap_or("") == "issue_number_conflict"
+            || body["detail"]["code"].as_str().unwrap_or("") == "duplicate_series"
+    );
 }
 
 /// An already-mapped ComicVine issue stays a structured 409 and, for a CBL
@@ -145,7 +147,10 @@ async fn import_issue_duplicate_identity_names_the_owned_thread() {
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{body:?}");
-    assert_eq!(body["detail"]["code"].as_str().unwrap_or(""), "duplicate_physical_issue");
+    assert_eq!(
+        body["detail"]["code"].as_str().unwrap_or(""),
+        "duplicate_physical_issue"
+    );
 }
 
 /// first creates the series and the second names it as an occupied-number
@@ -182,6 +187,11 @@ async fn concurrent_imports_of_the_same_volume_do_not_duplicate_it() {
         })
         .collect();
     // At least one should be a conflict (409), ensuring no duplicate threads
-    let has_conflict = results.iter().any(|(status, _)| *status == StatusCode::CONFLICT);
-    assert!(has_conflict, "At least one import should conflict to prevent duplicates");
+    let has_conflict = results
+        .iter()
+        .any(|(status, _)| *status == StatusCode::CONFLICT);
+    assert!(
+        has_conflict,
+        "At least one import should conflict to prevent duplicates"
+    );
 }
