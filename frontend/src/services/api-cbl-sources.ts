@@ -407,14 +407,14 @@ export function createCblSourcesApi(client: HttpClient) {
     /** Rank shared sources by distinct coverage and relative order. */
     compare: (comicvineIssueIds: string[], limit = 50) =>
       client.post<CBLSourceComparisonResponse>(
-        '/api/v2/cblSources:compare',
+        '/v2/cblSources:compare',
         { comicvine_issue_ids: comicvineIssueIds },
         { params: { limit } },
       ),
     /** Compare one owned Reading List's confirmed identities to shared sources. */
     readingListCandidates: (listId: number, limit = 50) =>
       client.get<CBLReadingListCandidatesResponse>(
-        `/api/v2/readingLists/${listId}/cblCandidates`,
+        `/v2/readingLists/${listId}/cblCandidates`,
         { params: { limit } },
       ),
     preview: (listId: number) =>
