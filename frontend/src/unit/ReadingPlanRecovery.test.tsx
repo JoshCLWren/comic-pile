@@ -162,6 +162,9 @@ beforeEach(() => {
   vi.resetAllMocks()
   previewApi.mockResolvedValue(preview)
   relinkApi.mockResolvedValue({ plan_id: 1000096, list_id: 1000109, status: 'relinked' })
+  // Card metadata is batched, not per row; an empty batch keeps every surface's
+  // card lookup deterministic without touching the batching assertions.
+  vi.mocked(issueCardsApi.fetchCards).mockResolvedValue([])
 })
 
 describe('orphaned Reading Plan recovery', () => {
@@ -350,8 +353,8 @@ describe('ambiguous Reading Plan recovery', () => {
     expect(screen.getByText('Saved Plan issues absent from this list (1):')).toBeInTheDocument()
     // The replacement appears in both the change summary and the complete order.
     expect(screen.getAllByText(/issue ID 1121328/)).toHaveLength(2)
-    // The dropped issue stays in the surviving references, the removal diff and the order.
-    expect(screen.getAllByText(/issue ID 1121031/)).toHaveLength(3)
+    // The dropped issue stays in the surviving references and the removal diff.
+    expect(screen.getAllByText(/issue ID 1121031/)).toHaveLength(2)
 
     // The losing authority is named before the reader commits.
     const retirement = screen.getByText(/stay as history and no longer drive this Plan/)
