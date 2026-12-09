@@ -867,11 +867,6 @@ pub async fn find_v2_cbl_candidates_for_reading_list(
     Path(list_id): Path<i32>,
     Query(params): Query<CandidatesQueryParams>,
 ) -> Result<Json<CblReadingListCandidatesResponse>, IdentityError> {
-    let limit = match parse_int("limit", params.limit.as_deref(), 50, 1, 100) {
-        Ok(limit) => limit,
-        Err(errors) => return Err(IdentityError::Validation(errors)),
-    };
-
     let pool = checkout(&state).await?;
     // Owned reading list lookup: must be 404 if missing or not owned.
     let list_row = pool
