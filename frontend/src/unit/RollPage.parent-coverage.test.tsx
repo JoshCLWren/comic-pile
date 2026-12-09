@@ -35,25 +35,6 @@ const spies = vi.hoisted(() => ({
   rate: vi.fn().mockResolvedValue({}),
 }))
 
-interface HoistedMockValue {
-  value: unknown
-}
-
-interface SessionData {
-  current_die: number
-  snoozed_threads: Array<{ id: number; title: string }>
-  manual_die?: number
-  last_rolled_result?: number | null
-}
-
-interface BootstrapData extends RollFixture {
-  current_die: number
-  snoozed_threads: Array<{ id: number; title: string }>
-  roll_pool: Array<{ id: number; title: string }>
-  snoozed_count: number
-  pool_reason?: 'ready' | 'no_series' | 'all_blocked' | 'all_completed' | 'all_out_of_pool'
-}
-
 const sessionHook = vi.hoisted((): HoistedMockValue => ({ value: null }))
 const bootstrapHook = vi.hoisted((): HoistedMockValue => ({ value: null }))
 const eligibleHook = vi.hoisted((): HoistedMockValue => ({ value: null }))
@@ -62,15 +43,6 @@ const relatedApi = vi.hoisted(() => ({ readingOrders: vi.fn(), connectedThreads:
 const sessionData: SessionData = { current_die: 6, snoozed_threads: [] }
 const bootstrapData: BootstrapData = { current_die: 6, snoozed_threads: [], roll_pool: [{ id: 1, title: 'Saga' }], manual_die: null, last_rolled_result: null, pending_thread_id: null, active_thread: null, snoozed_count: 0 }
 const threadData: Array<{ id: number; title: string; status: string; is_blocked?: boolean }> = [{ id: 1, title: 'Saga', status: 'active' }]
-interface StaleTestThread {
-  id: number
-  title: string
-  status: string
-  is_blocked?: boolean
-  last_activity_at?: string
-  created_at?: string
-}
-
 let staleData: StaleTestThread[] = []
 let threadsValue: typeof threadData | undefined = threadData
 
