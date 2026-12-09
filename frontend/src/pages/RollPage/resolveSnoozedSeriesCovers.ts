@@ -53,14 +53,23 @@ export async function resolveSnoozedSeriesCovers(
     }
   }
 
+  // Check planner data first (from threads list query)
   const plannerData = queryClient.getQueryData<ThreadListItem[]>(queryKeys.thread.list())
   if (plannerData) {
     const state = queryClient.getQueryState(queryKeys.thread.list())
-    // Use dataUpdatedAt if available (from normal fetch), otherwise assume fresh (from setQueryData)
     const updatedAt = state?.dataUpdatedAt
-    // Only use cached data if not invalidated (undefined state means not fetched, so skip)
+    // Process data if not invalidated OR if we just set it (no state means fresh)
     if (!state || !state.isInvalidated) {
-      applyThreads(plannerData, updatedAt)
+      for (const thread of plannerData) {
+        if (!wantedIds.has(thread.id)) continue
+        byId.set(thread.id, {
+          info: {
+            title: thread.title,
+            coverUrl: thread.series_cover_image_url ?? null,
+          },
+          updatedAt: updatedAt ?? Date.now(),
+        })
+      }
     }
   }
   const queuePages = queryClient.getQueriesData<InfiniteData<ThreadListResponse>>({
