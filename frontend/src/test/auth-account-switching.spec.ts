@@ -4,7 +4,8 @@ import { isObject, isString } from '../utils/runtimeChecks'
 // Exercise the built browser app with deterministic API responses. No real
 // credentials or production writes are needed for this session-boundary
 // regression. #6205 retired the Identity Inbox: the account-isolation probe
-// now watches a canonical personal-data read (preferences) and asserts the
+// now watches a canonical personal-data read (the scoped Roll die-state
+// read, which fires on every authenticated Roll mount) and asserts the
 // retired inbox endpoint is never requested at all.
 test('account switching isolates personal reads and never requests the retired inbox', async ({ page }) => {
   let account = ''
@@ -45,12 +46,12 @@ test('account switching isolates personal reads and never requests the retired i
       retiredInboxRequests += 1
       return respond({ detail: 'Not found' }, 404)
     }
-    if (path.endsWith('/users/me/preferences')) {
+    if (path.endsWith('/roll/die-state')) {
       preferencesRequests += 1
       const authorization = request.headers().authorization
       if (!account || !authorization) unsignedPreferencesRequests += 1
       else if (authorization !== 'Bearer ' + account + '-token') wrongAccountPreferencesRequests += 1
-      return respond({ theme: 'classic', user_id: account === 'first' ? 1 : 2 })
+      return respond({ die: 6, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null })
     }
     if (path.endsWith('/roll/die-state')) return respond({
       die: 6, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null,
@@ -59,9 +60,10 @@ test('account switching isolates personal reads and never requests the retired i
       die: 6, thread_ids: [], issue_ids: [], pool_reason: 'no_series',
     })
     if (path.endsWith('/issues/cards')) return respond({ items: [] })
+    if (path.endsWith('/releases')) return respond({ releases: [], total: 0 })
     if (path.endsWith('/reading-graph')) return respond({ status: 'ok', cycles: [], repairs: [] })
     if (path.endsWith('/reading-mode')) return respond({ bandwidth: null, intent: null, source: 'manual', suggested: false })
-    if (path.endsWith('/threads/')) return respond({ threads: [], next_page_token: null })
+    if (path.endsWith('/threads')) return respond({ threads: [], next_page_token: null, active_count: 0, filtered_count: 0 })
     return respond({})
   })
 
