@@ -476,9 +476,20 @@ async fn mixed_volume_thread_with_all_covers_has_zero_missing_cover_count() {
         .await;
         issue_ids.push(issue_id);
     }
-    // Give the thread a frontier and a progress value the browse read must not
+    // Give the thread a frontier, progress and rating the browse read must not
     // rewrite.
     set_frontier(&ctx, mixed, issue_ids[2]).await;
+    ctx.state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .execute(
+            "UPDATE threads SET last_rating = 4.5 WHERE id = $1",
+            &[&mixed],
+        )
+        .await
+        .unwrap();
     let before = ctx
         .state
         .pool
@@ -486,7 +497,8 @@ async fn mixed_volume_thread_with_all_covers_has_zero_missing_cover_count() {
         .await
         .unwrap()
         .query_one(
-            "SELECT title, queue_position, reading_progress FROM threads WHERE id = $1",
+            "SELECT title, queue_position, reading_progress, last_rating
+             FROM threads WHERE id = $1",
             &[&mixed],
         )
         .await
@@ -539,7 +551,8 @@ async fn mixed_volume_thread_with_all_covers_has_zero_missing_cover_count() {
         .await
         .unwrap()
         .query_one(
-            "SELECT title, queue_position, reading_progress FROM threads WHERE id = $1",
+            "SELECT title, queue_position, reading_progress, last_rating
+             FROM threads WHERE id = $1",
             &[&mixed],
         )
         .await
@@ -549,6 +562,10 @@ async fn mixed_volume_thread_with_all_covers_has_zero_missing_cover_count() {
     assert_eq!(
         after.get::<_, Option<String>>(2),
         before.get::<_, Option<String>>(2)
+    );
+    assert_eq!(
+        after.get::<_, Option<f64>>(3),
+        before.get::<_, Option<f64>>(3)
     );
     let after_issues = ctx
         .state

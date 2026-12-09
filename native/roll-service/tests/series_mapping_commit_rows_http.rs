@@ -631,6 +631,12 @@ async fn partial_commit_persists_every_identity_and_every_available_cover() {
         .iter()
         .find(|thread| thread["title"] == VOLUME_NAME)
         .expect("committed series remains in the missing-cover filter for its one artless issue");
+    assert!(
+        thread["series_cover_image_url"]
+            .as_str()
+            .is_some_and(|cover| cover.starts_with("https://cv.example/6346-")),
+        "the committed cover is visible through the Queue row: {queue}"
+    );
     assert_eq!(thread["maintenance"]["unmapped_issue_count"], 0, "{queue}");
     assert_eq!(
         thread["maintenance"]["mapped_missing_cover_count"], 1,
