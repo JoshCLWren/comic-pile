@@ -310,3 +310,39 @@ describe('DOM-projected die cover art', () => {
     expect(artImages(container)).toHaveLength(0)
   })
 })
+
+/**
+ * Purposeful die-state lighting (#6454 audit): a face's brightness is a graded
+ * response to how directly it faces the reader. It is the physical lighting of
+ * the solid, not decorative glow, so it must stay bounded and face-dependent.
+ */
+describe('die face lighting follows the presented pose', () => {
+  function brightnessOf(image: HTMLImageElement | undefined): number {
+    if (!image) return Number.NaN
+    return Number.parseFloat(image.style.filter.replace(/[^0-9.]/g, ''))
+  }
+
+  it('lights the settled winner to full brightness', () => {
+    const { container } = render(<Dice3D sides={6} value={1} lockMotion faceArt={fullArt(6)} />)
+    stepFrames(3)
+
+    const winner = visibleImages(container).find((image) => image.dataset.dieFace === '1')
+    expect(winner).toBeDefined()
+    expect(brightnessOf(winner)).toBeCloseTo(1, 2)
+  })
+
+  it('dims faces as they turn away from the reader', () => {
+    const { container } = render(<Dice3D sides={6} value={1} isRolling faceArt={fullArt(6)} />)
+    for (let frame = 0; frame < 12; frame += 1) stepFrames(1)
+
+    const visible = visibleImages(container)
+    expect(visible.length).toBeGreaterThan(0)
+    const values = visible.map(brightnessOf)
+    for (const value of values) {
+      expect(value).toBeGreaterThanOrEqual(0.55)
+      expect(value).toBeLessThanOrEqual(1)
+    }
+    // A graded response: turned-away faces are dimmer than the presented one.
+    expect(Math.max(...values) - Math.min(...values)).toBeGreaterThan(0)
+  })
+})
