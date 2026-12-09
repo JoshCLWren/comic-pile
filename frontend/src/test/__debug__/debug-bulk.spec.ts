@@ -1,15 +1,14 @@
 import { expect } from '@playwright/test'
 import { test } from '../fixtures'
-import { waitForRollPageReady } from '../helpers'
+import { waitForRollPageReady, createThread, authHeaders } from '../helpers'
 
 test('debug bulk receipt', async ({ authenticatedPage: page }) => {
   const suffix = `${Date.now()}`
   const title = `Debug Series ${suffix}`
-  const response = await page.request.post('/api/v2/threads', {
-    data: { title, issues_remaining: 3 },
-  })
-  const thread = await response.json()
-  await page.request.post(`/api/v2/threads/${thread.id}/issues`, { data: { issue_range: '1-3' } })
+  const thread = await createThread(page, { title, issues_remaining: 3, issue_range: '1-3' })
+  const headers = await authHeaders(page)
+  const issuesProbe = await page.request.get(`/api/v2/threads/${thread.id}/issues`, { headers })
+  console.log('ISSUES PROBE:', (await issuesProbe.json()).issues?.map((i: {issue_number: string}) => i.issue_number))
 
   await page.goto('/')
   await waitForRollPageReady(page)
