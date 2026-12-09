@@ -411,6 +411,76 @@ ALTER TABLE ONLY public.global_cbl_migration_snapshots
     ADD CONSTRAINT uq_global_cbl_migration_snapshot_list UNIQUE (custom_cbl_list_id);
 
 --
+-- Name: global_comicvine_issue_mappings global_comicvine_issue_mappings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_comicvine_issue_mappings
+    ADD CONSTRAINT global_comicvine_issue_mappings_pkey PRIMARY KEY (id);
+
+--
+-- Name: global_comicvine_issue_mappings uq_global_comicvine_issue_edition_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_comicvine_issue_mappings
+    ADD CONSTRAINT uq_global_comicvine_issue_edition_key UNIQUE (edition_key);
+
+--
+-- Name: global_comicvine_issue_mappings uq_global_comicvine_issue_external_identity; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_comicvine_issue_mappings
+    ADD CONSTRAINT uq_global_comicvine_issue_external_identity UNIQUE (external_identity_id);
+
+--
+-- Name: global_comicvine_issue_mappings uq_global_comicvine_issue_identity_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_comicvine_issue_mappings
+    ADD CONSTRAINT uq_global_comicvine_issue_identity_key UNIQUE (identity_key);
+
+--
+-- Name: global_comicvine_mapping_conflicts global_comicvine_mapping_conflicts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_comicvine_mapping_conflicts
+    ADD CONSTRAINT global_comicvine_mapping_conflicts_pkey PRIMARY KEY (id);
+
+--
+-- Name: global_comicvine_mapping_conflicts uq_global_comicvine_mapping_conflict; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_comicvine_mapping_conflicts
+    ADD CONSTRAINT uq_global_comicvine_mapping_conflict UNIQUE (mapping_kind, edition_key, competing_identity_key);
+
+--
+-- Name: global_comicvine_series_mappings global_comicvine_series_mappings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_comicvine_series_mappings
+    ADD CONSTRAINT global_comicvine_series_mappings_pkey PRIMARY KEY (id);
+
+--
+-- Name: global_comicvine_series_mappings uq_global_comicvine_series_edition_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_comicvine_series_mappings
+    ADD CONSTRAINT uq_global_comicvine_series_edition_key UNIQUE (edition_key);
+
+--
+-- Name: global_comicvine_series_mappings uq_global_comicvine_series_external_identity; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_comicvine_series_mappings
+    ADD CONSTRAINT uq_global_comicvine_series_external_identity UNIQUE (external_identity_id);
+
+--
+-- Name: global_comicvine_series_mappings uq_global_comicvine_series_identity_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_comicvine_series_mappings
+    ADD CONSTRAINT uq_global_comicvine_series_identity_key UNIQUE (identity_key);
+
+--
 -- Name: issue_duplicate_reconciliations issue_duplicate_reconciliations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -939,6 +1009,24 @@ ALTER TABLE ONLY public.global_cbl_definitions ALTER COLUMN id SET DEFAULT nextv
 --
 
 ALTER TABLE ONLY public.global_cbl_migration_snapshots ALTER COLUMN id SET DEFAULT nextval('public.global_cbl_migration_snapshots_id_seq'::regclass);
+
+--
+-- Name: global_comicvine_issue_mappings id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_comicvine_issue_mappings ALTER COLUMN id SET DEFAULT nextval('public.global_comicvine_issue_mappings_id_seq'::regclass);
+
+--
+-- Name: global_comicvine_mapping_conflicts id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_comicvine_mapping_conflicts ALTER COLUMN id SET DEFAULT nextval('public.global_comicvine_mapping_conflicts_id_seq'::regclass);
+
+--
+-- Name: global_comicvine_series_mappings id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_comicvine_series_mappings ALTER COLUMN id SET DEFAULT nextval('public.global_comicvine_series_mappings_id_seq'::regclass);
 
 --
 -- Name: issue_duplicate_reconciliations id; Type: DEFAULT; Schema: public; Owner: -
@@ -1516,6 +1604,48 @@ ALTER TABLE ONLY public.global_cbl_migration_snapshots
     ADD CONSTRAINT global_cbl_migration_snapshots_custom_cbl_list_id_fkey FOREIGN KEY (custom_cbl_list_id) REFERENCES public.custom_cbl_lists(id) ON DELETE CASCADE;
 
 --
+-- Name: global_comicvine_issue_mappings global_comicvine_issue_ext_identity_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_comicvine_issue_mappings
+    ADD CONSTRAINT global_comicvine_issue_ext_identity_fkey FOREIGN KEY (external_identity_id) REFERENCES public.external_identities(id) ON DELETE RESTRICT;
+
+--
+-- Name: global_comicvine_issue_mappings global_comicvine_issue_series_mapping_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_comicvine_issue_mappings
+    ADD CONSTRAINT global_comicvine_issue_series_mapping_fkey FOREIGN KEY (series_mapping_id) REFERENCES public.global_comicvine_series_mappings(id) ON DELETE SET NULL;
+
+--
+-- Name: global_comicvine_mapping_conflicts global_comicvine_conflict_competing_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_comicvine_mapping_conflicts
+    ADD CONSTRAINT global_comicvine_conflict_competing_fkey FOREIGN KEY (competing_external_identity_id) REFERENCES public.external_identities(id) ON DELETE RESTRICT;
+
+--
+-- Name: global_comicvine_mapping_conflicts global_comicvine_conflict_issue_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_comicvine_mapping_conflicts
+    ADD CONSTRAINT global_comicvine_conflict_issue_fkey FOREIGN KEY (winning_issue_mapping_id) REFERENCES public.global_comicvine_issue_mappings(id) ON DELETE SET NULL;
+
+--
+-- Name: global_comicvine_mapping_conflicts global_comicvine_conflict_series_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_comicvine_mapping_conflicts
+    ADD CONSTRAINT global_comicvine_conflict_series_fkey FOREIGN KEY (winning_series_mapping_id) REFERENCES public.global_comicvine_series_mappings(id) ON DELETE SET NULL;
+
+--
+-- Name: global_comicvine_series_mappings global_comicvine_series_ext_identity_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_comicvine_series_mappings
+    ADD CONSTRAINT global_comicvine_series_ext_identity_fkey FOREIGN KEY (external_identity_id) REFERENCES public.external_identities(id) ON DELETE RESTRICT;
+
+--
 -- Name: issue_duplicate_reconciliations issue_duplicate_reconciliations_canonical_issue_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1591,6 +1721,13 @@ ALTER TABLE ONLY public.issue_read_operations
 
 ALTER TABLE ONLY public.issues
     ADD CONSTRAINT issues_catalog_issue_id_fkey FOREIGN KEY (catalog_issue_id) REFERENCES public.catalog_issues(id) ON DELETE SET NULL;
+
+--
+-- Name: issues issues_global_issue_mapping_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.issues
+    ADD CONSTRAINT issues_global_issue_mapping_fkey FOREIGN KEY (global_issue_mapping_id) REFERENCES public.global_comicvine_issue_mappings(id) ON DELETE SET NULL;
 
 --
 -- Name: issues issues_merged_into_issue_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -1852,6 +1989,13 @@ ALTER TABLE ONLY public.threads
     ADD CONSTRAINT threads_catalog_series_id_fkey FOREIGN KEY (catalog_series_id) REFERENCES public.catalog_series(id) ON DELETE SET NULL;
 
 --
+-- Name: threads threads_global_series_mapping_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.threads
+    ADD CONSTRAINT threads_global_series_mapping_fkey FOREIGN KEY (global_series_mapping_id) REFERENCES public.global_comicvine_series_mappings(id) ON DELETE SET NULL;
+
+--
 -- Name: threads threads_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1945,6 +2089,30 @@ CREATE FUNCTION public.assign_event_owner() RETURNS trigger
             RETURN NEW;
         END;
         $$;
+
+--
+-- Name: enforce_global_comicvine_identity_key(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.enforce_global_comicvine_identity_key() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+    v_derived text;
+BEGIN
+    SELECT 'identity:' || ei.provider || ':' || ei.entity_type || ':' || ei.external_id
+      INTO v_derived
+      FROM public.external_identities ei
+     WHERE ei.id = NEW.external_identity_id;
+    IF v_derived IS NULL OR NEW.identity_key IS DISTINCT FROM v_derived THEN
+        RAISE EXCEPTION
+            'identity_key % is not the V13 derivation of external_identities id % (expected %)',
+            NEW.identity_key, NEW.external_identity_id, COALESCE(v_derived, '<missing row>')
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$$;
 
 --
 -- Name: idx_issue_duplicate_reconciliations_user; Type: INDEX; Schema: public; Owner: -
@@ -2277,6 +2445,30 @@ CREATE INDEX ix_global_cbl_definition_unresolved_definition ON public.global_cbl
 CREATE INDEX ix_global_cbl_migration_snapshots_definition_key ON public.global_cbl_migration_snapshots USING btree (definition_key);
 
 --
+-- Name: ix_global_comicvine_issue_mappings_publisher_volume; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_global_comicvine_issue_mappings_publisher_volume ON public.global_comicvine_issue_mappings USING btree (publisher_key, volume_key);
+
+--
+-- Name: ix_global_comicvine_issue_mappings_series; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_global_comicvine_issue_mappings_series ON public.global_comicvine_issue_mappings USING btree (series_mapping_id);
+
+--
+-- Name: ix_global_comicvine_mapping_conflicts_edition; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_global_comicvine_mapping_conflicts_edition ON public.global_comicvine_mapping_conflicts USING btree (mapping_kind, edition_key);
+
+--
+-- Name: ix_global_comicvine_series_mappings_publisher_volume; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_global_comicvine_series_mappings_publisher_volume ON public.global_comicvine_series_mappings USING btree (publisher_key, volume_key);
+
+--
 -- Name: ix_issue_catalog_issue; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -2335,6 +2527,12 @@ CREATE INDEX ix_issue_thread_id ON public.issues USING btree (thread_id);
 --
 
 CREATE INDEX ix_issue_thread_is_read ON public.issues USING btree (thread_id, status);
+
+--
+-- Name: ix_issues_global_issue_mapping; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_issues_global_issue_mapping ON public.issues USING btree (global_issue_mapping_id);
 
 --
 -- Name: ix_password_reset_tokens_expires_at; Type: INDEX; Schema: public; Owner: -
@@ -2617,6 +2815,12 @@ CREATE INDEX ix_thread_user_status_blocked_position ON public.threads USING btre
 --
 
 CREATE INDEX ix_thread_user_status_position ON public.threads USING btree (user_id, status, queue_position);
+
+--
+-- Name: ix_threads_global_series_mapping; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_threads_global_series_mapping ON public.threads USING btree (global_series_mapping_id);
 
 --
 -- Name: ix_threads_queue_exclusion_group_id; Type: INDEX; Schema: public; Owner: -
@@ -3035,6 +3239,42 @@ CREATE SEQUENCE public.global_cbl_definitions_id_seq
 --
 
 CREATE SEQUENCE public.global_cbl_migration_snapshots_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+--
+-- Name: global_comicvine_issue_mappings_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.global_comicvine_issue_mappings_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+--
+-- Name: global_comicvine_mapping_conflicts_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.global_comicvine_mapping_conflicts_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+--
+-- Name: global_comicvine_series_mappings_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.global_comicvine_series_mappings_id_seq
     AS integer
     START WITH 1
     INCREMENT BY 1
@@ -3542,6 +3782,24 @@ ALTER SEQUENCE public.global_cbl_definitions_id_seq OWNED BY public.global_cbl_d
 --
 
 ALTER SEQUENCE public.global_cbl_migration_snapshots_id_seq OWNED BY public.global_cbl_migration_snapshots.id;
+
+--
+-- Name: global_comicvine_issue_mappings_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.global_comicvine_issue_mappings_id_seq OWNED BY public.global_comicvine_issue_mappings.id;
+
+--
+-- Name: global_comicvine_mapping_conflicts_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.global_comicvine_mapping_conflicts_id_seq OWNED BY public.global_comicvine_mapping_conflicts.id;
+
+--
+-- Name: global_comicvine_series_mappings_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.global_comicvine_series_mappings_id_seq OWNED BY public.global_comicvine_series_mappings.id;
 
 --
 -- Name: issue_duplicate_reconciliations_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
@@ -4198,6 +4456,70 @@ CREATE TABLE public.global_cbl_migration_snapshots (
 );
 
 --
+-- Name: global_comicvine_issue_mappings; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.global_comicvine_issue_mappings (
+    id integer NOT NULL,
+    identity_key text NOT NULL,
+    external_identity_id integer NOT NULL,
+    edition_key text NOT NULL,
+    series_mapping_id integer,
+    publisher_key text NOT NULL,
+    volume_key text NOT NULL,
+    issue_number_key text NOT NULL,
+    status character varying(20) DEFAULT 'candidate'::character varying NOT NULL,
+    provenance_source character varying(100),
+    confidence double precision,
+    evidence_json jsonb DEFAULT '{}'::jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_global_comicvine_issue_confidence CHECK (((confidence IS NULL) OR ((confidence >= (0)::double precision) AND (confidence <= (1)::double precision)))),
+    CONSTRAINT ck_global_comicvine_issue_status CHECK (((status)::text = ANY (ARRAY[('unresolved'::character varying)::text, ('candidate'::character varying)::text, ('confirmed'::character varying)::text, ('rejected'::character varying)::text, ('deferred'::character varying)::text])))
+);
+
+--
+-- Name: global_comicvine_mapping_conflicts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.global_comicvine_mapping_conflicts (
+    id integer NOT NULL,
+    mapping_kind character varying(10) NOT NULL,
+    edition_key text NOT NULL,
+    winning_series_mapping_id integer,
+    winning_issue_mapping_id integer,
+    competing_identity_key text NOT NULL,
+    competing_external_identity_id integer NOT NULL,
+    reason text NOT NULL,
+    evidence_json jsonb DEFAULT '{}'::jsonb NOT NULL,
+    resolved_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_global_comicvine_conflict_kind CHECK (((mapping_kind)::text = ANY (ARRAY[('series'::character varying)::text, ('issue'::character varying)::text]))),
+    CONSTRAINT ck_global_comicvine_conflict_winner CHECK (((((mapping_kind)::text = 'series'::text) AND (winning_issue_mapping_id IS NULL)) OR (((mapping_kind)::text = 'issue'::text) AND (winning_series_mapping_id IS NULL))))
+);
+
+--
+-- Name: global_comicvine_series_mappings; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.global_comicvine_series_mappings (
+    id integer NOT NULL,
+    identity_key text NOT NULL,
+    external_identity_id integer NOT NULL,
+    edition_key text NOT NULL,
+    publisher_key text NOT NULL,
+    volume_key text NOT NULL,
+    status character varying(20) DEFAULT 'candidate'::character varying NOT NULL,
+    provenance_source character varying(100),
+    confidence double precision,
+    evidence_json jsonb DEFAULT '{}'::jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_global_comicvine_series_confidence CHECK (((confidence IS NULL) OR ((confidence >= (0)::double precision) AND (confidence <= (1)::double precision)))),
+    CONSTRAINT ck_global_comicvine_series_status CHECK (((status)::text = ANY (ARRAY[('unresolved'::character varying)::text, ('candidate'::character varying)::text, ('confirmed'::character varying)::text, ('rejected'::character varying)::text, ('deferred'::character varying)::text])))
+);
+
+--
 -- Name: issue_duplicate_reconciliations; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -4293,7 +4615,8 @@ CREATE TABLE public.issues (
     catalog_issue_id bigint,
     merged_into_issue_id integer,
     merged_at timestamp with time zone,
-    issue_number_alias character varying(50)
+    issue_number_alias character varying(50),
+    global_issue_mapping_id integer
 );
 
 --
@@ -4690,7 +5013,8 @@ CREATE TABLE public.threads (
     catalog_series_id bigint,
     queue_order_key bigint,
     queue_position_is_manual boolean DEFAULT false NOT NULL,
-    queue_exclusion_group_id integer
+    queue_exclusion_group_id integer,
+    global_series_mapping_id integer
 );
 
 --
@@ -4724,6 +5048,18 @@ CREATE TABLE public.users (
 --
 
 CREATE TRIGGER trg_assign_event_owner BEFORE INSERT OR UPDATE OF user_id, session_id, thread_id, issue_id, selected_thread_id, source_roll_event_id ON public.events FOR EACH ROW EXECUTE FUNCTION public.assign_event_owner();
+
+--
+-- Name: global_comicvine_issue_mappings trg_global_comicvine_issue_identity_key; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_global_comicvine_issue_identity_key BEFORE INSERT OR UPDATE ON public.global_comicvine_issue_mappings FOR EACH ROW EXECUTE FUNCTION public.enforce_global_comicvine_identity_key();
+
+--
+-- Name: global_comicvine_series_mappings trg_global_comicvine_series_identity_key; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_global_comicvine_series_identity_key BEFORE INSERT OR UPDATE ON public.global_comicvine_series_mappings FOR EACH ROW EXECUTE FUNCTION public.enforce_global_comicvine_identity_key();
 
 --
 -- Name: global_cbl_definition_reconciliation_v; Type: VIEW; Schema: public; Owner: -
