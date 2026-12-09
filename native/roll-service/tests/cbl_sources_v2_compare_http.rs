@@ -176,6 +176,16 @@ async fn compare_ranks_and_validates() {
     assert_eq!(first["list_id"], 1);
     assert_eq!(first["matched_input_count"], 1);
     assert_eq!(first["missing_input_ids"], json!(["4000-999"]));
+    // Provenance is exposed through the public (redacted) repository/path/ref.
+    assert_eq!(first["source_repository"], "JoshCLWren/CBL-ReadingLists");
+    assert_eq!(
+        first["source_path"],
+        "DC/Mister Miracle (1989)/Mister Miracle.cbl"
+    );
+    assert_eq!(
+        first["source_ref"],
+        "JoshCLWren/CBL-ReadingLists:DC/Mister Miracle (1989)/Mister Miracle.cbl"
+    );
     // inactive list must not appear
     let ids: Vec<i64> = body["candidates"]
         .as_array()
