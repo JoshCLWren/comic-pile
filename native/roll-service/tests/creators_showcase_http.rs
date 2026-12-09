@@ -195,9 +195,8 @@ fn scene<'a>(body: &'a Value, key: &str) -> &'a Value {
 }
 
 fn ids(scene: &Value) -> Vec<i64> {
-    scene["issues"]
-        .as_array()
-        .unwrap()
+    let issues = scene["issues"].as_array().unwrap();
+    issues
         .iter()
         .map(|issue| issue["issue_id"].as_i64().unwrap())
         .collect()
@@ -492,20 +491,18 @@ async fn showcase_all_unrated_library_returns_a_mixed_scene_without_rating_field
 }
 
 fn assert_no_rating_fields(value: &Value) {
-    match value {
-        Value::Object(map) => {
-            for key in [
-                "average_rating",
-                "ratings_count",
-                "personal_rating",
-                "creator_key",
-            ] {
-                assert!(!map.contains_key(key), "{key} present in {value:?}");
-            }
-            for nested in map.values() {
-                assert_no_rating_fields(nested);
-            }
+    if let Value::Object(map) = value {
+        for key in [
+            "average_rating",
+            "ratings_count",
+            "personal_rating",
+            "creator_key",
+        ] {
+            assert!(!map.contains_key(key), "{key} present in {value:?}");
         }
+    }
+    match value {
+        Value::Object(map) => map.values().for_each(assert_no_rating_fields),
         Value::Array(items) => items.iter().for_each(assert_no_rating_fields),
         _ => {}
     }
