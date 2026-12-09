@@ -40,7 +40,7 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         )
         .route(
             "/api/v2/readingLists/{list_id}/cblCandidates",
-            get(issue_identity::find_cbl_candidates_for_reading_list),
+            get(reading_list::get_reading_list_cbl_candidates),
         )
 }
 

@@ -253,5 +253,3 @@ docs/typing/mypy-inventory.json
 
 # Derived in memory by scripts/generate_live_route_census.mjs; never committed.
 /docs/api/v1-retirement-allowlist.json
-.factory-greptile-outcomes.json
-FACTORY_ACCEPTANCE_V1

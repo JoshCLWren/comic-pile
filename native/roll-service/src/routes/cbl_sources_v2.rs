@@ -22,7 +22,7 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         )
         .route(
             "/api/v2/cblSources:compare",
-            post(issue_identity::compare_cbl_sources),
+            post(cbl_sources_v2::compare_cbl_sources_v2),
         )
 }
 
