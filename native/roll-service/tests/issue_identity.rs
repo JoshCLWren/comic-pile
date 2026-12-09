@@ -925,21 +925,41 @@ fn one_selected_adoption_payload() -> Value {
     })
 }
 
-fn assert_one_selected_adoption(body: &Value, plan_id: i64) {
-    assert_eq!(body["id"], plan_id, "{body}");
+/// The #3677 wire contract for a commit that approved one position: the
+/// response identifies the canonical Reading List the source is linked to,
+/// carries no legacy Plan document, and reports only the approved positions.
+fn assert_one_selected_adoption(body: &Value, list_id: i64) {
+    assert_eq!(body["id"], list_id, "{body}");
+    assert_eq!(body["custom_cbl_list_id"], list_id, "{body}");
     assert_eq!(body["created_positions"], json!([0]), "{body}");
     assert_eq!(body["reused_positions"], json!([]), "{body}");
     assert_eq!(body["excluded_positions"], json!([1]), "{body}");
     assert_eq!(body["unresolved_positions"], json!([]), "{body}");
-    let nodes = body["nodes"].as_array().unwrap();
     assert_eq!(
-        nodes.len(),
-        1,
-        "only the selected entry belongs in the plan: {body}"
+        body["nodes"].as_array().map(Vec::len),
+        Some(0),
+        "adoption no longer writes a legacy Plan document: {body}"
     );
-    assert_eq!(nodes[0]["node_type"], "issue", "{body}");
-    assert_eq!(nodes[0]["label"], "Mister Miracle #1", "{body}");
-    assert!(nodes[0]["ref_id"].as_i64().unwrap() > 0, "{body}");
+    assert_eq!(
+        body["selections"]["adopted_issue_ids"].as_array().map(Vec::len),
+        Some(1),
+        "only the approved entry is adopted: {body}"
+    );
+}
+
+/// `(issue_id, position)` rows of the canonical Reading List.
+async fn canonical_list_entries(state: &Arc<AppState>, list_id: i32) -> Vec<(i32, i32)> {
+    let conn = state.pool.get().await.unwrap();
+    conn.query(
+        "SELECT issue_id, position FROM custom_cbl_entries WHERE list_id = $1
+         ORDER BY position, id",
+        &[&list_id],
+    )
+    .await
+    .unwrap()
+    .into_iter()
+    .map(|row| (row.get(0), row.get(1)))
+    .collect()
 }
 
 #[tokio::test]
