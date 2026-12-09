@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import RollPage from '../pages/RollPage'
 import { ToastProvider } from '../contexts/ToastProvider'
+import { writeRollSnoozes } from '../services/api-roll'
 
 // SAFETY: Hoisted bootstrap modal state holds nullable manualDie; null represents automatic die mode in the fixture.
 const state = vi.hoisted(() => ({ setDiePending: false, manualDie: null as number | null }))
@@ -92,6 +93,7 @@ vi.mock('../pages/RollPage/components/RatingView', () => ({ RatingView: () => <d
 describe('RollPage bootstrap modal coverage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    writeRollSnoozes([])
     state.setDiePending = false
     state.manualDie = null
     spies.list.mockResolvedValue({
@@ -105,6 +107,13 @@ describe('RollPage bootstrap modal coverage', () => {
 
   it('loads override choices, renders active and snoozed groups, and completes the dice callback', async () => {
     const user = userEvent.setup()
+    // The snoozed group is browser-cookie-scoped: seed the cookie so the
+    // scoped resolution finds Watchmen, exactly as the page's production path does.
+    writeRollSnoozes([2])
+    spies.list.mockResolvedValue({
+      threads: [{ id: 1, title: 'Saga', status: 'active' }, { id: 2, title: 'Watchmen', status: 'active' }],
+      next_page_token: null,
+    })
     render(
       <ToastProvider>
         <RollPage />
@@ -119,8 +128,8 @@ describe('RollPage bootstrap modal coverage', () => {
     await waitFor(() => expect(spies.list).toHaveBeenCalled())
     const picker = screen.getByRole('combobox')
     await user.click(picker)
-    expect(screen.getByRole('option', { name: 'Saga' })).toBeInTheDocument()
-    expect(screen.getByRole('option', { name: 'Watchmen' })).toBeInTheDocument()
+    expect(await screen.findByRole('option', { name: 'Saga' })).toBeInTheDocument()
+    expect(await screen.findByRole('option', { name: 'Watchmen' })).toBeInTheDocument()
 
     await user.click(screen.getByRole('option', { name: 'Saga' }))
     await user.click(screen.getByRole('button', { name: 'Open issue card' }))
