@@ -228,7 +228,6 @@ pub async fn commit(ctx: &Ctx, token: &str, key: &str, ids: Vec<String>) -> (Sta
 
 /// Clear test volume roster.
 pub fn clear_test_volume_roster(volume: &str) {
-    // Delegated to test_support; implementations vary by test file.
     test_support::clear_test_volume_roster(volume)
 }
 

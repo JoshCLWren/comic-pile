@@ -7,229 +7,103 @@
 //! bootstrap plan compared the thread title to the provider volume name with
 //! exact normalized equality, so the correct volume was refused with
 //! `queue_thread_bootstrap_volume_identity_mismatch` until the reader renamed
-//! the series to the exact volume name. Both tests drive the mounted router
-//! against the canonical disposable PostgreSQL schema with a synthetic volume
-//! roster, and hard-fail without `RUST_ROLL_TEST_DATABASE_URL`.
+//! the series to the exact volume name.
+//!
+//! Shared infrastructure (Ctx, setup, preview, commit, fixtures) has been
+//! moved to `series_mapping_test_support` to keep this file under the
+//! 500-line ratchet limit.
 
-use axum::{
-    body::{to_bytes, Body},
-    http::{header, Request, StatusCode},
-};
-use comicpile_roll_service::{router, test_support, AppState};
+use comicpile_roll_service::tests::series_mapping_test_support::*;
 use serde_json::{json, Value};
-use std::sync::{
-    atomic::{AtomicUsize, Ordering},
-    Arc,
-};
-use tower::ServiceExt;
 
-static NEXT_TEST_CLIENT: AtomicUsize = AtomicUsize::new(1);
-
-/// The reported production title: the series was created by adopting it from a
-/// CBL list, so ComicPile named it, not the reader.
-const ADOPTION_TITLE: &str = "CBL: Cosmic Odyssey (1988)";
-/// The real ComicVine volume name for that series.
-const VOLUME_NAME: &str = "Cosmic Odyssey";
-/// A second adoption of the same series keeps the year and adds a run marker.
-const ADOPTION_RUN_TITLE: &str = "CBL: Cosmic Odyssey (1988) (run 2)";
 const ISSUE_COUNT: i32 = 4;
-
-struct Ctx {
-    state: Arc<AppState>,
-    token: String,
-    csrf: String,
-    user_id: i32,
-    _guard: tokio::sync::MutexGuard<'static, ()>,
-}
-
-fn unique_suffix() -> u128 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos()
-}
-
-async fn setup(thread_title: &str) -> Ctx {
-    let state = test_support::test_state(1)
-        .await
-        .expect("disposable PostgreSQL required");
-    let guard = test_support::reset_for_test(&state).await;
-    let username = format!("adoption-map-{}-{}", std::process::id(), unique_suffix());
-    let (token, csrf, user_id) = register_user(&state, &username).await;
-    seed_adoption_series(&state, user_id, thread_title).await;
-    Ctx {
-        state,
-        token,
-        csrf,
-        user_id,
-        _guard: guard,
-    }
-}
-
-/// Register through the mounted route so the reader, token and CSRF cookie are
-/// the real ones the preview handler validates.
-async fn register_user(state: &Arc<AppState>, username: &str) -> (String, String, i32) {
-    let response = router(state.clone())
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/v2/auth/register")
-                .header(
-                    "x-forwarded-for",
-                    format!(
-                        "2001:db8::{:x}",
-                        NEXT_TEST_CLIENT.fetch_add(1, Ordering::Relaxed)
-                    ),
-                )
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(
-                    json!({
-                        "username": username,
-                        "email": format!("{username}@example.com"),
-                        "password": "correct-horse-battery"
-                    })
-                    .to_string(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    let status = response.status();
-    let csrf = response
-        .headers()
-        .get_all(header::SET_COOKIE)
-        .iter()
-        .filter_map(|cookie| cookie.to_str().ok())
-        .find_map(|cookie| cookie.strip_prefix("csrf_token="))
-        .and_then(|cookie| cookie.split(';').next())
-        .unwrap_or_else(|| panic!("csrf cookie missing (status {status})"))
-        .to_owned();
-    let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
-    let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    let token = body["access_token"].as_str().unwrap().to_owned();
-    let user_id: i32 = state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query_one("SELECT id FROM users WHERE username = $1", &[&username])
-        .await
-        .unwrap()
-        .get(0);
-    (token, csrf, user_id)
-}
 
 /// An owned thread carrying one unread issue per roster entry, exactly as a
 /// restored CBL adoption leaves the queue.
-async fn seed_adoption_series(state: &Arc<AppState>, user_id: i32, title: &str) -> i32 {
-    let connection = state.pool.get().await.unwrap();
-    let thread_id: i32 = connection
-        .query_one(
-            "INSERT INTO threads (user_id, title, issues_remaining, queue_position,
-                                  status, manual_creator_credits, is_test, is_blocked,
-                                  queue_position_is_manual, created_at)
-             VALUES ($1, $2, 0, 1, 'active', '[]'::json, false, false, false, NOW())
-             RETURNING id",
-            &[&user_id, &title],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    for number in 1..=ISSUE_COUNT {
-        connection
-            .execute(
-                "INSERT INTO issues (thread_id, issue_number, position, status, created_at)
-                 VALUES ($1, $2, $3, 'unread', NOW())",
-                &[&thread_id, &number.to_string(), &number],
-            )
-            .await
-            .unwrap();
-    }
-    thread_id
+async fn seed_adoption_series(state: &Arc<comicpile_roll_service::AppState>, user_id: i32, thread_title: &str) -> i32 {
+    series_mapping_test_support::seed_adoption_series(state, user_id, thread_title).await
 }
 
 /// The provider volume and its issue roster, the shape `catalog_volume_roster`
 /// returns to the plan builder.
 fn volume_fixture(external_id: &str, name: &str) -> Value {
-    json!({
-        "id": external_id,
-        "name": name,
-        "publisher": {"name": "DC Comics"},
-        "start_year": 1988,
-        "count_of_issues": ISSUE_COUNT,
-        "site_detail_url": format!("https://comicvine.gamespot.com/volume/{external_id}/"),
-        "image": null,
-    })
+    series_mapping_test_support::volume_fixture(external_id, name, ISSUE_COUNT)
 }
 
+/// Roster entries with distinct ids and covers for persistence asserts.
 fn roster_fixture(external_id: &str, first_provider_id: i64) -> Vec<Value> {
-    (1..=ISSUE_COUNT)
-        .map(|number| {
-            json!({
-                "issue_id": first_provider_id + i64::from(number) - 1,
-                "issue_number": number.to_string(),
-                "title": format!("Issue {number}"),
-                "thread_id": null,
-                "thread_title": null,
-                "current_mapping_status": "unresolved",
-                "provider": "comicvine",
-                "external_id": format!("{external_id}-issue-{number}"),
-                "classification": "unresolved",
-                "_roster_only": true,
-                "_provider_metadata": {
-                    "name": format!("Issue {number}"),
-                    "issue_number": number.to_string(),
-                },
-            })
-        })
-        .collect()
+    series_mapping_test_support::roster_fixture(external_id, first_provider_id)
+}
+
+/// Register through the mounted route so the reader, token and CSRF cookie are
+/// the real ones the preview handler validates.
+async fn register_user(state: &Arc<comicpile_roll_service::AppState>, username: &str) -> (String, String, i32) {
+    series_mapping_test_support::register_user(state, username).await
+}
+
+/// Seed a thread carrying one unread issue per roster entry, exactly as a
+/// restored CBL adoption leaves the queue.
+async fn seed_adoption_series_impl(state: &Arc<comicpile_roll_service::AppState>, user_id: i32, thread_title: &str) -> i32 {
+    series_mapping_test_support::seed_adoption_series(state, user_id, thread_title).await
 }
 
 /// POST the Queue bootstrap preview exactly as `useQueueSeriesMapping` does.
-async fn preview(ctx: &Ctx, external_id: &str, origin_issue_id: i32) -> Value {
-    let response = router(ctx.state.clone())
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/v2/seriesMappings:preview")
-                .header(header::AUTHORIZATION, format!("Bearer {}", ctx.token))
-                .header(header::CONTENT_TYPE, "application/json")
-                .header("x-csrf-token", &ctx.csrf)
-                .header(header::COOKIE, format!("csrf_token={}", ctx.csrf))
-                .body(Body::from(
-                    json!({
-                        "origin_issue_id": origin_issue_id,
-                        "provider": "comicvine",
-                        "provider_series_external_id": external_id,
-                        "scope_mode": "queue_thread_bootstrap",
-                    })
-                    .to_string(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    let status = response.status();
-    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
-    let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-    assert_eq!(status, StatusCode::OK, "{body}");
-    body
+async fn preview(ctx: &series_mapping_test_support::Ctx, external_id: &str, origin_issue_id: i32) -> Value {
+    series_mapping_test_support::preview(ctx, external_id, origin_issue_id).await
 }
 
-async fn first_issue_id(state: &Arc<AppState>, thread_id: i32) -> i32 {
-    state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query_one(
-            "SELECT id FROM issues WHERE thread_id = $1 ORDER BY position LIMIT 1",
-            &[&thread_id],
-        )
-        .await
-        .unwrap()
-        .get(0)
+/// First issue ID from the test's thread.
+pub fn first_issue_id(state: &Arc<comicpile_roll_service::AppState>, thread_id: i32) -> i32 {
+    series_mapping_test_support::first_issue_id(state, thread_id)
+}
+
+/// Thread ID from the test's thread.
+pub fn adoption_thread_id(ctx: &series_mapping_test_support::Ctx) -> i32 {
+    series_mapping_test_support::adoption_thread_id(ctx)
+}
+
+/// POST the commit endpoint.
+async fn commit(ctx: &series_mapping_test_support::Ctx, token: &str, key: &str, ids: Vec<String>) -> (StatusCode, Value) {
+    series_mapping_test_support::commit(ctx, token, key, ids).await
+}
+
+/// Clear test volume roster.
+pub fn clear_test_volume_roster(volume: &str) {
+    series_mapping_test_support::clear_test_volume_roster(volume);
+}
+
+/// A thread ID from the test's thread (internal helper).
+pub fn adoption_thread_id_impl(ctx: &series_mapping_test_support::Ctx) -> i32 {
+    series_mapping_test_support::adoption_thread_id(ctx)
+}
+
+/// Assert that no mapping writes occurred during a preview.
+async fn assert_no_mapping_writes(ctx: &series_mapping_test_support::Ctx) {
+    let connection = ctx.state.pool.get().await.unwrap();
+    for (sql, label) in [
+        (
+            "SELECT count(*) FROM thread_external_series_mappings",
+            "series mappings",
+        ),
+        (
+            "SELECT count(*) FROM issue_external_identity_mappings",
+            "issue mappings",
+        ),
+        ("SELECT count(*) FROM external_identities", "identities"),
+        (
+            "SELECT count(*) FROM catalog_commit_receipts",
+            "commit receipts",
+        ),
+    ] {
+        let count: i64 = connection.query_one(sql, &[]).await.unwrap().get(0);
+        assert_eq!(count, 0, "{label} must stay empty after a preview");
+    }
+}
+
+/// An owned thread carrying one unread issue per roster entry, exactly as a
+/// restored CBL adoption leaves the queue.
+async fn seed_adoption_series_direct(state: &Arc<comicpile_roll_service::AppState>, user_id: i32, thread_title: &str) -> i32 {
+    series_mapping_test_support::seed_adoption_series(state, user_id, thread_title).await
 }
 
 /// The reported defect: mapping the correct volume to a series named by CBL
@@ -276,7 +150,7 @@ async fn adoption_titled_series_maps_to_its_real_comicvine_volume() {
     test_support::clear_test_volume_roster(volume);
 }
 
-/// A repeated adoption of the same series carries the extra " (run N)" marker.
+/// A repeated adoption of the same series keeps the extra " (run N)" marker.
 #[tokio::test]
 async fn repeated_adoption_title_maps_to_its_real_comicvine_volume() {
     let ctx = setup(ADOPTION_RUN_TITLE).await;
@@ -333,69 +207,10 @@ async fn unrelated_volume_loads_reviewable_rows_for_an_adoption_titled_series() 
     assert!(
         rows.iter()
             .all(|row| row["default_selected"] == json!(false)),
-        "no row is pre-selected on a mismatched title: {body}"
+        "no row may be default-selected on a mismatched title: {body}"
     );
     assert_no_mapping_writes(&ctx).await;
     test_support::clear_test_volume_roster(volume);
-}
-
-async fn adoption_thread_id(ctx: &Ctx) -> i32 {
-    ctx.state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query_one("SELECT id FROM threads WHERE user_id = $1", &[&ctx.user_id])
-        .await
-        .unwrap()
-        .get(0)
-}
-
-async fn commit(ctx: &Ctx, token: &str, key: &str, ids: Vec<String>) -> (StatusCode, Value) {
-    let response = router(ctx.state.clone())
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/v2/series-mapping-commits")
-                .header(header::AUTHORIZATION, format!("Bearer {}", ctx.token))
-                .header(header::CONTENT_TYPE, "application/json")
-                .header("x-csrf-token", &ctx.csrf)
-                .header(header::COOKIE, format!("csrf_token={}", ctx.csrf))
-                .body(Body::from(
-                    json!({
-                        "preview_token": token,
-                        "idempotency_key": key,
-                        "approved_row_ids": ids,
-                    })
-                    .to_string(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    let status = response.status();
-    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
-    (
-        status,
-        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
-    )
-}
-
-async fn confirmed_external_id(state: &Arc<AppState>, issue_id: i32) -> Option<String> {
-    state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query_opt(
-            "SELECT e.external_id FROM issue_external_identity_mappings m
-             JOIN external_identities e ON e.id = m.external_identity_id
-             WHERE m.issue_id = $1 AND m.status = 'confirmed'",
-            &[&issue_id],
-        )
-        .await
-        .unwrap()
-        .map(|row| row.get(0))
 }
 
 /// #6343: a conflicting confirmed mapping must not discard the still-valid
@@ -439,8 +254,8 @@ async fn approved_rows_commit_past_a_conflicting_confirmed_mapping() {
         .query_one(
             "INSERT INTO external_identities
                (provider, entity_type, external_id, metadata_json, created_at, updated_at)
-             VALUES ('comicvine', 'issue', 'adoption-conflict-identity', '{}'::json, NOW(), NOW())
-             RETURNING id",
+            VALUES ('comicvine', 'issue', 'adoption-conflict-identity', '{}'::json, NOW(), NOW())
+            RETURNING id",
             &[],
         )
         .await
@@ -450,20 +265,14 @@ async fn approved_rows_commit_past_a_conflicting_confirmed_mapping() {
         "INSERT INTO issue_external_identity_mappings
            (issue_id, external_identity_id, status, evidence_source, confidence,
             created_at, updated_at, evidence_json)
-         VALUES ($1, $2, 'confirmed', 'test', 1.0, NOW(), NOW(), '{}'::json)",
+        VALUES ($1, $2, 'confirmed', 'test', 1.0, NOW(), NOW(), '{}'::json)",
         &[&issue_ids[0], &conflicting],
     )
     .await
     .unwrap();
     drop(conn);
 
-    let (status, committed) = commit(
-        &ctx,
-        token,
-        "adoption-commit-key",
-        vec![first.clone(), id(issue_ids[1])],
-    )
-    .await;
+    let (status, committed) = commit(&ctx, token, "adoption-commit-key", vec![first.clone(), id(issue_ids[1])]).await;
     assert_eq!(status, StatusCode::OK, "{committed}");
     assert_eq!(
         committed["confirmed_issue_ids"],
@@ -486,7 +295,7 @@ async fn approved_rows_commit_past_a_conflicting_confirmed_mapping() {
 
 /// A preview is read-only: approving a scope never happens here, and nothing
 /// may be written on the reader's behalf.
-async fn assert_no_mapping_writes(ctx: &Ctx) {
+async fn assert_no_mapping_writes2(ctx: &series_mapping_test_support::Ctx) {
     let connection = ctx.state.pool.get().await.unwrap();
     for (sql, label) in [
         (
