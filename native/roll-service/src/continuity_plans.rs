@@ -1290,85 +1290,32 @@ fn plan_gating_edges(nodes: &[ContinuityPlanNode]) -> Vec<(PlanNodeKey, PlanNode
     edges
 }
 
-/// Compile a plan's stored JSON into rules, canonical edges and membership.
-/// The caller owns the surrounding transaction and must roll it back on error.
-async fn compile_plan_rules(
+/// Validate a plan document's authored gating and rebuild its normalized
+/// membership.
+///
+/// The Reading List engine is the sole execution model (#3677): saving a plan
+/// must not compile, upsert or retire ContinuityRule-derived dependency edges.
+/// What remains is the save contract's own document validation (convergence
+/// gate shape and in-document gating cycles) plus the membership/source
+/// projection the editor reads back. The caller owns the surrounding
+/// transaction and must roll it back on error.
+async fn validate_and_rebuild_plan(
     tx: &Transaction<'_>,
-    user_id: i32,
     plan_id: i32,
     nodes: &[ContinuityPlanNode],
-    ordering_mode: &str,
-    prior_ordering_mode: Option<&str>,
 ) -> Result<(), ApiError> {
-    use std::collections::{HashMap, HashSet};
+    use std::collections::HashMap;
 
-    let marker = plan_rule_marker(plan_id);
-    let incoming_ids: HashSet<i32> = nodes
-        .iter()
-        .filter(|node| node.node_type == "issue")
-        .map(|node| node.ref_id)
-        .collect();
-
-    // Snapshot membership and plan-owned rules before any rebuild.
-    let prior_membership: HashSet<i32> = tx
-        .query(
-            "SELECT DISTINCT issue_id FROM reading_plan_issues WHERE plan_id = $1",
-            &[&plan_id],
-        )
-        .await
-        .map_err(db::query_error)?
-        .iter()
-        .map(|row| row.get::<_, i32>(0))
-        .collect();
-
-    let old_rows = tx
-        .query(
-            "SELECT id, source_type, source_id, target_type, target_id, satisfaction_type,
-             checkpoint_issue_id, convergence_targets
-             FROM continuity_rules WHERE user_id = $1 AND note = $2 ORDER BY id",
-            &[&user_id, &marker],
-        )
-        .await
-        .map_err(db::query_error)?;
-    let old_rules: Vec<StoredRule> = old_rows.iter().map(decode_rule).collect();
-    let old_pairs: HashSet<(i32, i32)> = old_rules
-        .iter()
-        .flat_map(|rule| rule.edge.pairs())
-        .collect();
-    let old_identities: HashSet<&CompiledEdge> = old_rules.iter().map(|rule| &rule.edge).collect();
-
-    let unchanged_strict_save = ordering_mode == "strict_sequential"
-        && incoming_ids == prior_membership
-        && prior_ordering_mode == Some("strict_sequential");
-
-    let mut edges_to_add: Vec<CompiledEdge> = Vec::new();
-
-    // 1. Strict item_read pairs: retain in-plan pairs already owned by the plan.
-    //    Never infer adjacency from thread position (that is a legacy projection).
-    if ordering_mode == "strict_sequential" {
-        for rule in &old_rules {
-            if rule.edge.satisfaction != "item_read" {
-                continue;
-            }
-            if incoming_ids.contains(&rule.edge.source_id)
-                && incoming_ids.contains(&rule.edge.target_id)
-            {
-                edges_to_add.push(rule.edge.clone());
-            }
-        }
-    }
-
-    // 2. Checkpoint rules from explicitly flagged nodes.
-    edges_to_add.extend(checkpoint_edges(nodes));
-
-    // 3. Convergence rules: a node waits for every gate target.
+    // Validate every convergence gate and collect the gated waits. A malformed
+    // gate is a 409, matching the plan editor contract.
     let nodes_by_id: HashMap<&str, &ContinuityPlanNode> =
         nodes.iter().map(|node| (node.id.as_str(), node)).collect();
+    let mut gated_waits: Vec<(PlanNodeKey, PlanNodeKey)> = Vec::new();
     for node in nodes {
         if node.convergence_gate.is_empty() {
             continue;
         }
-        let mut targets: Vec<(String, i32)> = Vec::new();
+        let blocked = (node.node_type.clone(), node.ref_id);
         for gate in &node.convergence_gate {
             let target_id = match gate.get("node_id").and_then(|value| value.as_str()) {
                 Some(value) => value,
@@ -1385,82 +1332,25 @@ async fn compile_plan_rules(
                     "node_id": node.id,
                 }))
             })?;
-            let entry = (target_node.node_type.clone(), target_node.ref_id);
-            if !targets.contains(&entry) {
-                targets.push(entry);
+            let target = (target_node.node_type.clone(), target_node.ref_id);
+            if target != blocked {
+                gated_waits.push((target, blocked.clone()));
             }
         }
-        if targets.is_empty() {
-            continue;
-        }
-        targets.sort();
-        edges_to_add.push(CompiledEdge {
-            source_type: node.node_type.clone(),
-            source_id: node.ref_id,
-            target_type: node.node_type.clone(),
-            target_id: node.ref_id,
-            satisfaction: "converged".into(),
-            extra: Some(EdgeExtra::Converged(targets)),
-        });
     }
 
-    // Rebuild normalized membership in the same transaction.
-    rebuild_plan_membership(tx, plan_id, nodes).await?;
-
-    let desired_identities: HashSet<&CompiledEdge> = edges_to_add.iter().collect();
-    if unchanged_strict_save && desired_identities == old_identities {
-        // No rule churn, but repair a missing canonical edge for a surviving
-        // plan-owned rule so Roll eligibility cannot silently change.
-        for rule in &old_rules {
-            for pair in rule.edge.pairs() {
-                let exists: bool = tx
-                    .query_one(
-                        "SELECT EXISTS(SELECT 1 FROM dependencies
-                          WHERE source_issue_id = $1 AND target_issue_id = $2
-                            AND (note LIKE $3 OR note LIKE $4))",
-                        &[
-                            &pair.0,
-                            &pair.1,
-                            &format!("{RULE_NOTE_PREFIX}%"),
-                            &format!("{RULE_BACKFILL_NOTE_PREFIX}%"),
-                        ],
-                    )
-                    .await
-                    .map_err(db::query_error)?
-                    .get(0);
-                if !exists {
-                    crate::continuity_rules::compile_edges(tx, &[pair], rule.id).await?;
-                }
-            }
-        }
-        return Ok(());
-    }
-
-    // Cycle detection over the plan graph before any rule is persisted.
+    // Cycle detection over the plan's own issue/crossover gating graph before
+    // anything is persisted. This validates the authored document only.
     let plan_keys: Vec<PlanNodeKey> = nodes
         .iter()
         .filter(|node| matches!(node.node_type.as_str(), "issue" | "crossover"))
         .map(|node| (node.node_type.clone(), node.ref_id))
         .collect();
-    let key_set: HashSet<&PlanNodeKey> = plan_keys.iter().collect();
-    let mut graph_edges: Vec<(PlanNodeKey, PlanNodeKey)> = Vec::new();
-    for edge in &edges_to_add {
-        let source = (edge.source_type.clone(), edge.source_id);
-        match &edge.extra {
-            Some(EdgeExtra::Converged(targets)) => {
-                for (kind, id) in targets {
-                    let target = (kind.clone(), *id);
-                    if key_set.contains(&target) && target != source {
-                        graph_edges.push((target, source.clone()));
-                    }
-                }
-            }
-            _ => {
-                let target = (edge.target_type.clone(), edge.target_id);
-                if key_set.contains(&source) && key_set.contains(&target) && source != target {
-                    graph_edges.push((source, target));
-                }
-            }
+    let key_set: std::collections::HashSet<&PlanNodeKey> = plan_keys.iter().collect();
+    let mut graph_edges: Vec<(PlanNodeKey, PlanNodeKey)> = plan_gating_edges(nodes);
+    for (source, target) in gated_waits {
+        if key_set.contains(&source) && key_set.contains(&target) {
+            graph_edges.push((source, target));
         }
     }
     if let Some((node_type, node_id)) = detect_plan_cycles(&plan_keys, &graph_edges) {
@@ -1471,222 +1361,7 @@ async fn compile_plan_rules(
         })));
     }
 
-    tx.execute(
-        "DELETE FROM continuity_rules WHERE user_id = $1 AND note = $2",
-        &[&user_id, &marker],
-    )
-    .await
-    .map_err(db::query_error)?;
-
-    if edges_to_add.is_empty() {
-        // Retire all previously compiled pairs so orphaned edges stop blocking.
-        let pairs: Vec<(i32, i32)> = old_pairs.into_iter().collect();
-        if !pairs.is_empty() {
-            crate::continuity_rules::retire_edges(tx, user_id, &pairs, -1).await?;
-        }
-        return Ok(());
-    }
-
-    let mut created: Vec<(i32, Vec<(i32, i32)>)> = Vec::new();
-    let mut new_pairs: HashSet<(i32, i32)> = HashSet::new();
-    for edge in &edges_to_add {
-        // A colliding rule owned by somebody else is a 409, never overwritten.
-        let existing: Option<i32> = tx
-            .query_opt(
-                "SELECT id FROM continuity_rules
-                 WHERE user_id = $1 AND source_type = $2 AND source_id = $3
-                   AND target_type = $4 AND target_id = $5",
-                &[
-                    &user_id,
-                    &edge.source_type,
-                    &edge.source_id,
-                    &edge.target_type,
-                    &edge.target_id,
-                ],
-            )
-            .await
-            .map_err(db::query_error)?
-            .map(|row| row.get(0));
-        if existing.is_some() {
-            return Err(domain_conflict(serde_json::json!({
-                "code": "plan_rule_conflict",
-                "source_node_id": format!("{}-{}", edge.source_type, edge.source_id),
-                "target_node_id": format!("{}-{}", edge.target_type, edge.target_id),
-            })));
-        }
-        if edge.satisfaction != "converged"
-            && crate::continuity_rules::would_create_cycle(
-                tx,
-                user_id,
-                &edge.source_type,
-                edge.source_id,
-                &edge.target_type,
-                edge.target_id,
-                None,
-            )
-            .await?
-        {
-            return Err(domain_conflict(serde_json::json!({
-                "code": "continuity_cycle",
-                "source_node_id": format!("{}-{}", edge.source_type, edge.source_id),
-                "target_node_id": format!("{}-{}", edge.target_type, edge.target_id),
-            })));
-        }
-
-        let (checkpoint_issue_id, convergence_targets): (Option<i32>, Option<serde_json::Value>) =
-            match &edge.extra {
-                Some(EdgeExtra::Checkpoint(id)) => (Some(*id), None),
-                Some(EdgeExtra::Converged(targets)) => (
-                    None,
-                    Some(serde_json::Value::Array(
-                        targets
-                            .iter()
-                            .map(|(kind, id)| serde_json::json!({"type": kind, "id": id}))
-                            .collect(),
-                    )),
-                ),
-                None => (None, None),
-            };
-        let id: i32 = tx
-            .query_one(
-                "INSERT INTO continuity_rules
-                 (user_id, source_type, source_id, target_type, target_id,
-                  satisfaction_type, checkpoint_issue_id, convergence_targets, note,
-                  created_at, updated_at)
-                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,NOW(),NOW())
-                 RETURNING id",
-                &[
-                    &user_id,
-                    &edge.source_type,
-                    &edge.source_id,
-                    &edge.target_type,
-                    &edge.target_id,
-                    &edge.satisfaction,
-                    &checkpoint_issue_id,
-                    &convergence_targets,
-                    &marker,
-                ],
-            )
-            .await
-            .map_err(db::query_error)?
-            .get(0);
-        let pairs = edge.pairs();
-        new_pairs.extend(pairs.iter().copied());
-        created.push((id, pairs));
-    }
-
-    // Retire edges the new rule set no longer intends, then compile all new
-    // pairs. compile_edges upserts notes so surviving edges reference live IDs.
-    let retired: Vec<(i32, i32)> = old_pairs.difference(&new_pairs).copied().collect();
-    if !retired.is_empty() {
-        crate::continuity_rules::retire_edges(tx, user_id, &retired, -1).await?;
-    }
-    for (rule_id, pairs) in &created {
-        if !pairs.is_empty() {
-            crate::continuity_rules::compile_edges(tx, pairs, *rule_id).await?;
-        }
-    }
-    Ok(())
-}
-
-/// Retire canonical edges compiled by one plan before its rules are deleted.
-/// Mirrors `retire_plan_edges_for_deletion`: a pair survives when another
-/// rule or another plan still links it, otherwise it is deleted so orphaned
-/// Dependency rows cannot keep blocking Roll.
-async fn retire_plan_edges_for_deletion(
-    tx: &Transaction<'_>,
-    user_id: i32,
-    plan_id: i32,
-) -> Result<(), ApiError> {
-    use std::collections::HashSet;
-
-    let marker = plan_rule_marker(plan_id);
-    let plan_rules = tx
-        .query(
-            "SELECT id, source_type, source_id, target_type, target_id, satisfaction_type,
-             checkpoint_issue_id, convergence_targets
-             FROM continuity_rules WHERE user_id = $1 AND note = $2",
-            &[&user_id, &marker],
-        )
-        .await
-        .map_err(db::query_error)?
-        .iter()
-        .map(decode_rule)
-        .collect::<Vec<_>>();
-    let deleted_ids: HashSet<i32> = plan_rules.iter().map(|rule| rule.id).collect();
-    let mut pairs: HashSet<(i32, i32)> = plan_rules
-        .iter()
-        .flat_map(|rule| rule.edge.pairs())
-        .collect();
-
-    // Pairs this plan explicitly links through reading_plan_dependencies.
-    let linked = tx
-        .query(
-            "SELECT d.source_issue_id, d.target_issue_id
-             FROM dependencies d
-             JOIN reading_plan_dependencies rpd ON rpd.dependency_id = d.id
-             WHERE rpd.plan_id = $1",
-            &[&plan_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    for row in &linked {
-        pairs.insert((row.get(0), row.get(1)));
-    }
-    if pairs.is_empty() {
-        return Ok(());
-    }
-
-    // Survivors: other rules owned by this user, and other plans' links.
-    let mut keep: HashSet<(i32, i32)> = HashSet::new();
-    let survivor_rows = tx
-        .query(
-            "SELECT id, source_type, source_id, target_type, target_id, satisfaction_type,
-             checkpoint_issue_id, convergence_targets
-             FROM continuity_rules
-             WHERE user_id = $1 AND satisfaction_type IN ('item_read','checkpoint','converged')",
-            &[&user_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    for row in &survivor_rows {
-        let rule = decode_rule(row);
-        if !deleted_ids.contains(&rule.id) {
-            keep.extend(rule.edge.pairs());
-        }
-    }
-    let other_plan_rows = tx
-        .query(
-            "SELECT d.source_issue_id, d.target_issue_id
-             FROM dependencies d
-             JOIN reading_plan_dependencies rpd ON rpd.dependency_id = d.id
-             WHERE rpd.plan_id <> $1",
-            &[&plan_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    for row in &other_plan_rows {
-        let pair = (row.get::<_, i32>(0), row.get::<_, i32>(1));
-        if pairs.contains(&pair) {
-            keep.insert(pair);
-        }
-    }
-
-    for (source, target) in pairs.difference(&keep) {
-        tx.execute(
-            "DELETE FROM dependencies
-             WHERE source_issue_id = $1 AND target_issue_id = $2
-               AND (note LIKE $3 OR note LIKE $4)",
-            &[
-                source,
-                target,
-                &format!("{RULE_NOTE_PREFIX}%"),
-                &format!("{RULE_BACKFILL_NOTE_PREFIX}%"),
-            ],
-        )
-        .await
-        .map_err(db::query_error)?;
-    }
+    rebuild_plan_membership(tx, plan_id, nodes).await?;
     Ok(())
 }
 
