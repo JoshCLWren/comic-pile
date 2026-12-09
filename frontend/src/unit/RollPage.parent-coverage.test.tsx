@@ -126,7 +126,7 @@ vi.mock('../hooks/useRollResources', () => ({
     const fixture: any = currentRollFixture()
     const hookValue: any = bootstrapHook.value
     return {
-      data: fixture ? { die: fixture.current_die ?? 6, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null } : undefined,
+      data: fixture && !hookValue?.isPending && !hookValue?.isError ? { die: fixture.current_die ?? 6, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null } : undefined,
       isPending: hookValue?.isPending ?? false,
       isError: hookValue?.isError ?? false,
       error: hookValue?.error ?? null,
@@ -141,7 +141,7 @@ vi.mock('../hooks/useRollResources', () => ({
     const hookValue: any = bootstrapHook.value
     const pool: any[] = fixture?.roll_pool ?? []
     return {
-      data: fixture ? {
+      data: fixture && !hookValue?.isPending && !hookValue?.isError ? {
         die: fixture.current_die ?? 6,
         issue_ids: pool.map((thread: any) => thread.issue_id ?? thread.id * 100),
         thread_ids: pool.map((thread: any) => thread.id),
@@ -198,7 +198,10 @@ vi.mock('../hooks/useReaderContext', async (importOriginal) => {
   }
 })
 vi.mock('../services/api-threads', () => ({ threadsApi: { list: vi.fn().mockResolvedValue({ threads: [{ id: 1, title: 'Saga', status: 'active' }], next_page_token: null }) } }))
-vi.mock('../services/api-sessions', () => ({ sessionApi: {} }))
+vi.mock('../services/api-sessions', () => ({
+  READING_SESSION_PAGE_SIZE: 50,
+  sessionApi: { list: vi.fn().mockResolvedValue({ items: [{ session_id: 1, name: 'readingSessions/1' }], next_page_token: null }) },
+}))
 vi.mock('../services/api', () => ({ default: {} }))
 vi.mock('../services/api-dependencies', () => ({ dependenciesApi: { getConnectedThreads: relatedApi.connectedThreads, getBlockingInfo: relatedApi.blockingInfo, getBatchBlockingInfo: relatedApi.batchBlockingInfo } }))
 vi.mock('../services/api-reading-orders', () => ({ readingOrdersApi: { getForThread: relatedApi.readingOrders } }))
@@ -279,6 +282,8 @@ describe('RollPage parent handlers', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    clearAllRollPendingSelections()
+    writeRollSnoozes([])
     sessionHook.value = null
     bootstrapHook.value = null
     dieStateHook.value = null
@@ -379,7 +384,15 @@ describe('RollPage parent handlers', () => {
       { id: 99, title: 'Snoozed Saga' },
     ]
     bootstrapData.snoozed_count = 1
-    vi.mocked(threadsApi.list).mockRejectedValueOnce(new Error('series list offline'))
+    vi.mocked(threadsApi.list)
+      .mockRejectedValueOnce(new Error('series list offline'))
+      .mockResolvedValue({
+        threads: [
+          { id: 1, title: 'Saga', status: 'active' },
+          { id: 99, title: 'Snoozed Saga', status: 'active' },
+        ],
+        next_page_token: null,
+      } as never)
     render(<RollPage />)
     await user.click(screen.getByRole('button', { name: /^Pick manually$/ }))
     const picker = screen.getAllByRole('combobox').at(-1)!

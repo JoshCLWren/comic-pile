@@ -348,7 +348,7 @@ export default function RollPage() {
   const snoozedSummariesQuery = useQuery({
     queryKey: queryKeys.roll.snoozedSeries(browserSnoozedThreadIds),
     queryFn: () => threadsApi.list({ page_size: 200 }),
-    enabled: state.snoozedExpanded && browserSnoozedThreadIds.length > 0,
+    enabled: (state.snoozedExpanded || state.isOverrideOpen) && browserSnoozedThreadIds.length > 0,
     staleTime: 0,
   })
   const snoozedThreadSummaries: RollPoolThread[] = useMemo(() => {
