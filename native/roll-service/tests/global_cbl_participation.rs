@@ -628,7 +628,7 @@ async fn apply_global_cbl_participation_requires_auth() {
     drop(conn);
 
     // Unauthenticated request should fail
-    let (status, _) = send(
+    let (status, _, _) = send(
         &state,
         axum::http::Request::builder()
             .method("POST")
