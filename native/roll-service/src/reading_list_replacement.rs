@@ -918,6 +918,23 @@ pub async fn commit_replacement(
     if request.overlap_decisions.is_some() {
         write_overlap_decisions(&tx, user.id(), list_id, &new_overlaps).await?;
     }
+    // Link the participation list to the shared definition layer (idempotent).
+    // Must run before the final updated_at capture so the snapshot version
+    // matches the committed list row.
+    let list_name: String = list_row.get(0);
+    let rev = request.revision_sha.clone();
+    let hash = request.content_hash.clone();
+    crate::global_cbl::definition_writes::ensure_source_definition_and_adopt_tx(
+        &tx,
+        user.id(),
+        request.source_list_id,
+        list_id,
+        &list_name,
+        &request.issue_ids,
+        &rev,
+        &hash,
+    )
+    .await?;
     tx.execute(
         "UPDATE custom_cbl_lists SET updated_at = NOW() WHERE id = $1 AND user_id = $2",
         &[&list_id, &user.id()],
@@ -994,22 +1011,6 @@ pub async fn commit_replacement(
         snapshot_id,
         ..response
     };
-    // Link the participation list to the shared definition layer (idempotent).
-    let list_name: String = list_row.get(0);
-    let rev = request.revision_sha.clone();
-    let hash = request.content_hash.clone();
-    crate::global_cbl::definition_writes::ensure_source_definition_and_adopt_tx(
-        &tx,
-        user.id(),
-        request.source_list_id,
-        list_id,
-        &list_name,
-        &request.issue_ids,
-        &rev,
-        &hash,
-    )
-    .await?;
-
     tx.execute(
         "UPDATE custom_cbl_replacement_snapshots SET response_json = $1::jsonb WHERE id = $2",
         &[&tokio_postgres::types::Json(&response), &snapshot_id],
