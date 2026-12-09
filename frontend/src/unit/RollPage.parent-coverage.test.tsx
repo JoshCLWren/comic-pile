@@ -234,6 +234,8 @@ describe('RollPage parent handlers', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     localStorage.clear()
+    writeRollSnoozes([])
+    queryClient.removeQueries({ queryKey: queryKeys.thread.list() })
     sessionHook.value = null
     bootstrapHook.value = null
     dieStateHook.value = null
@@ -653,9 +655,7 @@ describe('RollPage parent handlers', () => {
       data: { die: 20, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null },
       isError: false,
     }
-    sessionData.snoozed_threads = [{ id: 9, title: 'Snoozed' }]
-    bootstrapData.snoozed_threads = [{ id: 9, title: 'Snoozed' }]
-    bootstrapData.snoozed_count = 1
+    seedSnoozedChips([{ id: 9, title: 'Snoozed' }])
     render(<RollPage />)
     expect(screen.getByText(/pool at max size/)).toBeInTheDocument()
   })
@@ -667,14 +667,11 @@ describe('RollPage parent handlers', () => {
   })
 
   it('separates snoozed threads from the active pool', () => {
-    sessionData.snoozed_threads = [{ id: 1, title: 'Saga' }]
-    bootstrapData.snoozed_threads = [{ id: 1, title: 'Saga' }]
-    bootstrapData.snoozed_count = 1
+    seedSnoozedChips([{ id: 1, title: 'Saga' }])
     bootstrapData.roll_pool = [{ id: 1, title: 'Saga' }]
     render(<RollPage />)
     expect(screen.getByRole('button', { name: 'toggle snoozed' })).toBeInTheDocument()
     expect(screen.queryByText(/waiting for earlier issues/i)).not.toBeInTheDocument()
-    sessionData.snoozed_threads = []
   })
 
   it('covers low ratings, finish-session ratings, unsnooze, and snooze failure', async () => {
@@ -705,9 +702,7 @@ describe('RollPage parent handlers', () => {
     const user = userEvent.setup()
     sessionData.current_die = 4
     bootstrapData.current_die = 4
-    sessionData.snoozed_threads = [{ id: 1, title: 'Saga' }]
-    bootstrapData.snoozed_threads = [{ id: 1, title: 'Saga' }]
-    bootstrapData.snoozed_count = 1
+    seedSnoozedChips([{ id: 1, title: 'Saga' }])
     render(<RollPage />)
     await user.click(screen.getByRole('button', { name: 'thread' }))
     const action = screen.getAllByRole('button', { name: /unsnooze/i })
