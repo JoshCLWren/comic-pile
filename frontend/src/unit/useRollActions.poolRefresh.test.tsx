@@ -26,7 +26,7 @@ import { useMoveToBack, useMoveToFront, useShuffleQueue } from '../hooks/useQueu
 import { invalidateAfterQueueMovement } from '../query/cacheEffects'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
-import type { RollBootstrapResponse, RollPoolThread } from '../types/rollPool'
+import type { RollPoolThread } from '../types/rollPool'
 
 /**
  * The production invalidation pass, bound to the shared query client.
@@ -36,30 +36,11 @@ import type { RollBootstrapResponse, RollPoolThread } from '../types/rollPool'
  */
 const realInvalidation = (client: typeof queryClient) => invalidateAfterQueueMovement(client)
 
-/** A bootstrap payload the action sheet can render; the pool content is irrelevant here. */
-function bootstrapWith(overrides: Partial<RollBootstrapResponse> = {}): RollBootstrapResponse {
-  // SAFETY: the literal supplies every required bootstrap field; the spread only narrows them
-  return {
-    session_id: 1,
-    user_id: 1,
-    current_die: 6,
-    manual_die: null,
-    pending_thread_id: null,
-    last_rolled_result: null,
-    session_mode: null,
-    active_thread: null,
-    roll_pool: [],
-    snoozed_threads: [],
-    snoozed_count: 0,
-    ...overrides,
-  } as RollBootstrapResponse
-}
-
 function pooledThread(id: number): RollPoolThread {
   return { id, title: `Series ${id}` }
 }
 
-const bootstrapKey = queryKeys.roll.bootstrap()
+const bootstrapKey = queryKeys.roll.dieState()
 
 /**
  * Refetch counter for the observed bootstrap query.
@@ -88,9 +69,9 @@ function useBootstrapObserver(): void {
     queryFn: async () => {
       bootstrapFetches += 1
       if (bootstrapFetches === 1) {
-        return bootstrapWith()
+        return { die: 6, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null }
       }
-      throw new Error('bootstrap unavailable')
+      throw new Error('scoped refresh unavailable')
     },
     retry: false,
     staleTime: 0,
@@ -99,7 +80,6 @@ function useBootstrapObserver(): void {
 
 interface Harness {
   result: { current: { state: ReturnType<typeof useRollPageState>; actions: ReturnType<typeof useRollActions> } }
-  refetchBootstrap: ReturnType<typeof vi.fn>
 }
 
 /**
@@ -110,11 +90,10 @@ interface Harness {
  * Stubbing the mutation would remove the very pass being relied on, so the
  * real hooks are used and only their API transport is replaced.
  */
-function renderActionSheet(bootstrap: RollBootstrapResponse): Harness {
+function renderActionSheet(): Harness {
   const moveToFrontMutate = vi.fn(() => Promise.resolve())
   const moveToBackMutate = vi.fn(() => Promise.resolve())
   const shuffleMutate = vi.fn(() => Promise.resolve())
-  const refetchBootstrap = vi.fn(() => Promise.resolve(bootstrap))
 
   const { result } = renderHook(() => {
     const state = useRollPageState()
@@ -154,8 +133,9 @@ function renderActionSheet(bootstrap: RollBootstrapResponse): Harness {
     })
     const actions = useRollActions({
       state,
-      bootstrap,
-      rollPool: bootstrap.roll_pool,
+      pendingSelection: null,
+      snoozedThreadIds: [],
+      rollPool: [pooledThread(1)],
       // SAFETY: the hook only calls navigate in routing flows this test never triggers
       navigate: vi.fn() as NavigateFunction,
       mutations: {
@@ -170,7 +150,6 @@ function renderActionSheet(bootstrap: RollBootstrapResponse): Harness {
         unsnoozeMutation: { mutate: vi.fn().mockResolvedValue({}), isPending: false },
         shuffleQueueMutation: { mutate: shuffleQueue.mutate, isPending: shuffleQueue.isPending },
       },
-      refetchBootstrap,
       enterRatingView: vi.fn(() => Promise.resolve()),
     })
     return { state, actions }
@@ -181,7 +160,7 @@ function renderActionSheet(bootstrap: RollBootstrapResponse): Harness {
     ),
   })
 
-  return { result, refetchBootstrap }
+  return { result }
 }
 
 /** Await the mount fetch so the query is healthy before the action runs. */
@@ -205,8 +184,7 @@ describe('Roll pool action sheet pool-refresh feedback (#4276)', () => {
   })
 
   it('reports a failed pool refresh after a move-to-front, with no second request', async () => {
-    const bootstrap = bootstrapWith({ roll_pool: [pooledThread(1)] })
-    const { result, refetchBootstrap } = renderActionSheet(bootstrap)
+    const { result } = renderActionSheet()
     await settleMount()
 
     act(() => {
@@ -221,14 +199,11 @@ describe('Roll pool action sheet pool-refresh feedback (#4276)', () => {
     // handler observed the error rather than the healthy mount state.
     expect(bootstrapFetches).toBe(2)
     expect(queryClient.getQueryState(bootstrapKey)?.error).not.toBeNull()
-    // The single-refresh contract: the handler must not issue another request.
-    expect(refetchBootstrap).not.toHaveBeenCalled()
     expect(result.current.state.errorMessage).toContain('did not refresh')
   })
 
   it('reports a failed pool refresh after a move-to-back, with no second request', async () => {
-    const bootstrap = bootstrapWith({ roll_pool: [pooledThread(1)] })
-    const { result, refetchBootstrap } = renderActionSheet(bootstrap)
+    const { result } = renderActionSheet()
     await settleMount()
 
     act(() => {
@@ -241,13 +216,11 @@ describe('Roll pool action sheet pool-refresh feedback (#4276)', () => {
 
     expect(bootstrapFetches).toBe(2)
     expect(queryClient.getQueryState(bootstrapKey)?.error).not.toBeNull()
-    expect(refetchBootstrap).not.toHaveBeenCalled()
     expect(result.current.state.errorMessage).toContain('did not refresh')
   })
 
   it('keeps the shuffle dialog open and reports the failed pool refresh', async () => {
-    const bootstrap = bootstrapWith({ roll_pool: [pooledThread(1)] })
-    const { result, refetchBootstrap } = renderActionSheet(bootstrap)
+    const { result } = renderActionSheet()
     await settleMount()
 
     // The reader has the confirmation open and is committing it.
@@ -262,7 +235,6 @@ describe('Roll pool action sheet pool-refresh feedback (#4276)', () => {
 
     expect(bootstrapFetches).toBe(2)
     expect(queryClient.getQueryState(bootstrapKey)?.error).not.toBeNull()
-    expect(refetchBootstrap).not.toHaveBeenCalled()
     // The dialog must stay open so the reader can retry, with the reason shown
     // inside it (a toast would paint below the modal layer, #4193).
     expect(result.current.state.isShuffleOpen).toBe(true)

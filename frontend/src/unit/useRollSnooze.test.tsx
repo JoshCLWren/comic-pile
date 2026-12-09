@@ -5,8 +5,36 @@ import { useRollPageState } from '../pages/RollPage/useRollPageState'
 import type { SnoozeMutationOutcome } from '../hooks/useSnooze'
 import type { RatingThread } from '../pages/RollPage/types'
 import type { RollResponse } from '../types'
-import type { RollBootstrapResponse } from '../types/rollPool'
-import { cast } from '../utils/cast'
+import { protectedRollMutationApi } from '../services/protectedRollMutationApi'
+import { queryClient } from '../query/queryClient'
+import { queryKeys } from '../query/queryKeys'
+import type { RollScopedSnapshot } from '../services/apiTypes'
+
+vi.mock('../services/protectedRollMutationApi', () => ({
+  protectedRollMutationApi: { rate: vi.fn(), snooze: vi.fn(), scopedSnapshot: vi.fn() },
+}))
+
+const mockedScopedSnapshot = vi.mocked(protectedRollMutationApi.scopedSnapshot)
+
+function scopedSnapshot(lastRollThreadId: number): RollScopedSnapshot {
+  return {
+    dieState: {
+      die: 8,
+      ladder: [2, 4, 6, 8, 10, 12, 20],
+      default_die: 6,
+      last_roll: {
+        thread_id: lastRollThreadId,
+        issue_id: 900,
+        issue_number: '1',
+        result: 1,
+        die: 8,
+        rolled_at: '2026-01-01T00:00:00.000Z',
+      },
+    },
+    eligible: { die: 8, issue_ids: [], thread_ids: [], pool_reason: 'ready' },
+    cards: [],
+  }
+}
 
 function ratingThread(id: number): RatingThread {
   return {
@@ -61,7 +89,6 @@ function renderRollSnooze(
   options: { threadId?: number; onRefreshFailed?: (refreshError: unknown) => void } = {},
 ) {
   const { threadId = 7, onRefreshFailed } = options
-  const refetchBootstrap = vi.fn().mockResolvedValue(undefined)
 
   const { result } = renderHook(() => {
     const state = useRollPageState()
@@ -70,7 +97,6 @@ function renderRollSnooze(
       state,
       snoozeMutation: { mutate },
       unsnoozeMutation: { mutate: vi.fn().mockResolvedValue({}) },
-      refetchBootstrap,
       onRefreshFailed,
     })
 
@@ -83,7 +109,7 @@ function renderRollSnooze(
     result.current.state.setIsRolling(true)
   })
 
-  return { result, refetchBootstrap }
+  return { result }
 }
 
 describe('useRollSnooze', () => {
@@ -94,7 +120,7 @@ describe('useRollSnooze', () => {
 
   it('does not refetch bootstrap after a successful snooze', async () => {
     const mutate = vi.fn().mockResolvedValue(committedOutcome())
-    const { result, refetchBootstrap } = renderRollSnooze(mutate)
+    const { result } = renderRollSnooze(mutate)
 
     await act(async () => {
       await result.current.snooze.handleSnooze()
@@ -102,7 +128,6 @@ describe('useRollSnooze', () => {
 
     expect(mutate).toHaveBeenCalledWith(7)
     // The successful mutation owns the single authoritative refresh.
-    expect(refetchBootstrap).not.toHaveBeenCalled()
     expect(result.current.state.isRolling).toBe(false)
     expect(result.current.state.isRatingView).toBe(false)
     expect(result.current.state.activeRatingThread).toBeNull()
@@ -115,7 +140,7 @@ describe('useRollSnooze', () => {
         resolveMutate = resolve
       }),
     )
-    const { result, refetchBootstrap } = renderRollSnooze(mutate, { threadId: 42 })
+    const { result } = renderRollSnooze(mutate, { threadId: 42 })
 
     let request: Promise<void> = Promise.resolve()
     act(() => {
@@ -133,7 +158,6 @@ describe('useRollSnooze', () => {
 
     expect(result.current.state.isRatingView).toBe(false)
     expect(result.current.state.isRolling).toBe(false)
-    expect(refetchBootstrap).not.toHaveBeenCalled()
   })
 
   it('reports an exhausted authoritative refresh instead of closing silently', async () => {
@@ -168,7 +192,6 @@ describe('useRollSnooze', () => {
       state: useRollPageState(),
       snoozeMutation: { mutate, retryRefresh },
       unsnoozeMutation: { mutate: vi.fn().mockResolvedValue({}) },
-      refetchBootstrap: vi.fn().mockResolvedValue(undefined),
     }))
 
     await act(async () => {
@@ -181,7 +204,6 @@ describe('useRollSnooze', () => {
 
   it('rerolls through the Rust offer and refreshes the next offer', async () => {
     const reroll = vi.fn().mockResolvedValue(nextOffer())
-    const refetchBootstrap = vi.fn().mockResolvedValue(undefined)
     const { result } = renderHook(() => {
       const state = useRollPageState()
       const snooze = useRollSnooze({
@@ -189,7 +211,6 @@ describe('useRollSnooze', () => {
         snoozeMutation: { mutate: vi.fn() },
         unsnoozeMutation: { mutate: vi.fn().mockResolvedValue({}) },
         rerollMutation: { mutate: reroll },
-        refetchBootstrap,
       })
       return { state, snooze }
     })
@@ -206,7 +227,6 @@ describe('useRollSnooze', () => {
 
     expect(reroll).toHaveBeenCalledTimes(1)
     expect(reroll).toHaveBeenCalledWith(7)
-    expect(refetchBootstrap).toHaveBeenCalledTimes(1)
     expect(result.current.state.isRatingView).toBe(false)
     expect(result.current.state.activeRatingThread).toBeNull()
   })
@@ -215,7 +235,6 @@ describe('useRollSnooze', () => {
     const response = nextOffer()
     const reroll = vi.fn().mockResolvedValue(response)
     const enterRatingView = vi.fn().mockResolvedValue(undefined)
-    const refetchBootstrap = vi.fn()
     const { result } = renderHook(() => {
       const state = useRollPageState()
       const snooze = useRollSnooze({
@@ -224,7 +243,6 @@ describe('useRollSnooze', () => {
         unsnoozeMutation: { mutate: vi.fn().mockResolvedValue({}) },
         rerollMutation: { mutate: reroll },
         enterRatingView,
-        refetchBootstrap,
       })
       return { state, snooze }
     })
@@ -245,7 +263,6 @@ describe('useRollSnooze', () => {
       response.result,
       response,
     )
-    expect(refetchBootstrap).not.toHaveBeenCalled()
   })
 
   it('reconciles a committed Roll Again when both responses are lost', async () => {
@@ -253,14 +270,7 @@ describe('useRollSnooze', () => {
       code: 'ECONNABORTED',
     })
     const reroll = vi.fn().mockRejectedValue(timeout)
-    const active_thread = ratingThread(9)
-    // SAFETY: only the pending identity, result and active-thread metadata are read by this recovery fixture.
-    const reconciled = cast<RollBootstrapResponse>({
-      pending_thread_id: 9,
-      last_rolled_result: 1,
-      active_thread,
-    })
-    const refetchBootstrap = vi.fn().mockResolvedValue(reconciled)
+    mockedScopedSnapshot.mockResolvedValue(scopedSnapshot(9))
     const enterRatingView = vi.fn().mockResolvedValue(undefined)
     const { result } = renderHook(() => {
       const state = useRollPageState()
@@ -269,7 +279,6 @@ describe('useRollSnooze', () => {
         snoozeMutation: { mutate: vi.fn() },
         unsnoozeMutation: { mutate: vi.fn() },
         rerollMutation: { mutate: reroll },
-        refetchBootstrap,
         enterRatingView,
       })
       return { state, snooze }
@@ -285,20 +294,22 @@ describe('useRollSnooze', () => {
     })
 
     expect(reroll).toHaveBeenCalledWith(7)
-    expect(refetchBootstrap).toHaveBeenCalledTimes(2)
+    // The scoped snapshot proves the replacement committed ($6496/#6029):
+    // the passed series is snoozed, the stale rating view closes over the
+    // refreshed pool, and no unknown replacement offer is invented.
+    expect(mockedScopedSnapshot).toHaveBeenCalledTimes(2)
     expect(globalThis.document.cookie).toContain('%5B7%5D')
-    expect(enterRatingView).toHaveBeenCalledWith(9, 1, active_thread)
+    expect(enterRatingView).not.toHaveBeenCalled()
+    expect(result.current.state.isRatingView).toBe(false)
     expect(result.current.state.errorMessage).toBe('')
   })
 
   it('unsnoozes through the mutation, which owns the refresh', async () => {
     const unsnooze = vi.fn().mockResolvedValue({})
-    const refetchBootstrap = vi.fn().mockResolvedValue(undefined)
     const { result } = renderHook(() => useRollSnooze({
       state: useRollPageState(),
       snoozeMutation: { mutate: vi.fn() },
       unsnoozeMutation: { mutate: unsnooze },
-      refetchBootstrap,
     }))
 
     await act(async () => {
@@ -306,19 +317,16 @@ describe('useRollSnooze', () => {
     })
 
     expect(unsnooze).toHaveBeenCalledWith(8)
-    expect(refetchBootstrap).not.toHaveBeenCalled()
   })
 
   it('shows a visible error when unsnooze fails and does not refresh', async () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const refetchBootstrap = vi.fn().mockResolvedValue(undefined)
     const { result } = renderHook(() => {
       const state = useRollPageState()
       const snooze = useRollSnooze({
         state,
         snoozeMutation: { mutate: vi.fn() },
         unsnoozeMutation: { mutate: vi.fn().mockRejectedValue(new Error('unsnooze unavailable')) },
-        refetchBootstrap,
       })
       return { state, snooze }
     })
@@ -328,7 +336,6 @@ describe('useRollSnooze', () => {
     })
 
     expect(result.current.state.errorMessage).toContain('unsnooze unavailable')
-    expect(refetchBootstrap).not.toHaveBeenCalled()
     errorSpy.mockRestore()
   })
 })

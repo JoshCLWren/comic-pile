@@ -6,6 +6,12 @@ import { readingOrdersApi } from '../services/api-reading-orders'
 import { dependenciesApi } from '../services/api-dependencies'
 import type { RollPageState, RollPageStateSetters } from '../pages/RollPage/useRollPageState'
 import type { RatingThread, ThreadMetadata } from '../pages/RollPage/types'
+import { queryClient } from '../query/queryClient'
+import { queryKeys } from '../query/queryKeys'
+import {
+  readRollPendingSelection,
+  seedRollPendingSelectionFromOffer,
+} from '../state/rollPendingSelection'
 
 vi.mock('../services/api-reading-orders', () => ({
   readingOrdersApi: { getForThread: vi.fn() },
@@ -96,9 +102,7 @@ function mockState(overrides: Partial<RollPageState & RollPageStateSetters> = {}
   }
 }
 
-const mockRateMutation = { mutate: vi.fn().mockResolvedValue({ rate: undefined, bootstrap: null }), isPending: false }
-const mockDismissPendingMutation = { mutate: vi.fn().mockResolvedValue(undefined), isPending: false }
-const mockRefetchBootstrap = vi.fn().mockResolvedValue(undefined)
+const mockRateMutation = { mutate: vi.fn().mockResolvedValue({ rate: undefined, refreshed: true }), isPending: false }
 
 function renderUseRollRating(
   stateOverrides: Partial<RollPageState & RollPageStateSetters> = {},
@@ -108,10 +112,7 @@ function renderUseRollRating(
   const { result } = renderHook(
     () => useRollRating({
       state,
-      bootstrap: null,
       rateMutation: mockRateMutation,
-      dismissPendingMutation: mockDismissPendingMutation,
-      refetchBootstrap: mockRefetchBootstrap,
       ...paramsOverrides,
     }),
     { wrapper: createWrapper() },
@@ -226,10 +227,12 @@ it('a failed reading-orders request stays local and leaves rating actions usable
   expect(setErrorMessage).not.toHaveBeenCalled()
 
   // Rating and completion actions remain callable after the optional failure.
+  seedRollPendingSelectionFromOffer(null, { thread_id: ACTIVE_THREAD.id, issue_id: ACTIVE_THREAD.issue_id })
   await act(async () => { await result.current.handleSubmitRating(false) })
   await act(async () => { await result.current.handleCancelRating() })
+  // Cancel is a no-network local clear of the browser-owned selection (#6493).
+  expect(readRollPendingSelection(null)).toBeNull()
   expect(mockRateMutation.mutate).toHaveBeenCalled()
-  expect(mockDismissPendingMutation.mutate).toHaveBeenCalled()
   // Those actions only ever clear the channel; the optional failure never wrote to it.
   for (const call of setErrorMessage.mock.calls) {
     expect(call[0]).not.toContain('reading orders')
@@ -285,7 +288,7 @@ it('keeps the cover when a simple migration completes the rating', async () => {
 })
 
 it('migration completion refreshes Roll state and keeps the offered rating target', async () => {
-  mockRefetchBootstrap.mockClear()
+  const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue(undefined)
   mockRateMutation.mutate.mockClear()
   const offered = { ...ACTIVE_THREAD, id: 7, issue_id: 777, issue_number: '7', next_issue_id: 778 }
   const { result, state } = renderUseRollRating({ threadToMigrate: offered })
@@ -305,8 +308,9 @@ it('migration completion refreshes Roll state and keeps the offered rating targe
     await result.current.handleMigrationComplete(migratedThread as never)
   })
 
-  // Roll state is re-read from the server after the v2 migration writes.
-  expect(mockRefetchBootstrap).toHaveBeenCalledTimes(1)
+  // Roll state is re-read through the scoped resources after the migration.
+  expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.roll.dieState(), exact: true })
+  invalidateSpy.mockRestore()
   expect(state.setShowMigrationDialog).toHaveBeenCalledWith(false)
   expect(state.setThreadToMigrate).toHaveBeenCalledWith(null)
   expect(state.setIsRatingView).toHaveBeenCalledWith(true)

@@ -16,7 +16,7 @@ import {
 import { useRollPageState } from '../pages/RollPage/useRollPageState'
 import type { DiceFaceArt } from '../components/diceTypes'
 import type { RollResponse } from '../types'
-import type { RollBootstrapResponse } from '../types/rollPool'
+import type { RollPendingSelection } from '../state/rollPendingSelection'
 import { cast } from '../utils/cast'
 
 const faceArt: DiceFaceArt[] = Array.from({ length: 6 }, (_, index) => ({
@@ -67,24 +67,26 @@ function renderActions(
 ): Harness {
   const result = renderHook(() => {
     const state = useRollPageState()
+    const pendingThreadId = options.pendingThreadId ?? null
+    const pendingSelection: RollPendingSelection | null = pendingThreadId == null
+      ? null
+      : {
+          threadId: pendingThreadId,
+          issueId: null,
+          title: null,
+          issueNumber: null,
+          nextIssueId: null,
+          nextIssueNumber: null,
+          result: null,
+          issuesRemaining: null,
+          queuePosition: null,
+          totalIssues: null,
+          readingProgress: null,
+        }
     const actions = useRollActions({
       state,
-      bootstrap: {
-        session_id: 1,
-        user_id: 1,
-        pending_thread_id: options.pendingThreadId ?? null,
-        last_rolled_result: null,
-        session_mode: {
-          active_bandwidth: 'balanced', predicted_bandwidth: 'balanced', bandwidth_confidence: 0.6,
-          bandwidth_source: 'inferred', bandwidth_version: null, active_intent: 'momentum',
-          predicted_intent: 'momentum', intent_confidence: 0.6, intent_source: 'inferred',
-          intent_version: null, session_mode_correction_guidance: null,
-        },
-        active_thread: null,
-        roll_pool: [],
-        snoozed_threads: [],
-        snoozed_count: 0,
-      },
+      pendingSelection,
+      snoozedThreadIds: [],
       rollPool: [],
       // SAFETY: routing is never invoked by the activation paths exercised here.
       navigate: vi.fn() as NavigateFunction,
@@ -100,7 +102,6 @@ function renderActions(
         shuffleQueueMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },
         unsnoozeMutation: { mutate: vi.fn((_threadId: number) => Promise.resolve({ ...rollResponse(1, 1), restored: true })), isPending: false },
       },
-      refetchBootstrap: vi.fn(() => Promise.resolve(undefined)),
       enterRatingView,
       getFaceArt: () => faceArt,
       getDieSides: () => 6,
@@ -223,7 +224,7 @@ describe('authoritative spin activation (#6046)', () => {
     const pending = renderActions(roll, enterRatingView, { pendingThreadId: 901 })
     act(() => { pending.result.current.actions.handleRoll() })
     expect(roll).not.toHaveBeenCalled()
-    expect(enterRatingView).toHaveBeenCalledWith(901, null, undefined)
+    expect(enterRatingView).toHaveBeenCalledWith(901, null, null)
   })
 
   it('issues one command from keyboard activation and guards the default action', async () => {

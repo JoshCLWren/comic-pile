@@ -12,7 +12,6 @@ import {
   isAuthenticationMutationFailure,
   reconcileAmbiguousRollOffer,
   recoverProtectedRollMutation,
-  refreshRollScopedState,
 } from './rollMutationReconciliation'
 import { clearRollPendingSelection, useOptionalAuthUserId } from '../state/rollPendingSelection'
 
@@ -61,9 +60,10 @@ export function useSnooze(deps: RollMutationDeps = {}) {
     const request = (async (): Promise<RefreshOutcome> => {
       for (let attempt = 1; attempt <= SNOOZE_REFRESH_ATTEMPTS; attempt += 1) {
         try {
-          await refreshRollScopedState(queryClient)
           // The header die and the board pool are scoped reads; a failure
           // here is a failed refresh, never a silently stale "success".
+          // This single pass already covers die-state, eligible ids and
+          // cards, so no second scoped invalidation is issued.
           await invalidateRollResources(queryClient)
           setRefreshError(null)
           return { refreshed: true, error: null }
