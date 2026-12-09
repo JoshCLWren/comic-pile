@@ -857,13 +857,27 @@ pub async fn find_cbl_candidates_for_reading_list(
         Ok(limit) => limit,
         Err(errors) => return Err(IdentityError::Validation(errors)),
     };
-
     let pool = checkout(&state).await?;
+    let response = compute_reading_list_candidates(&pool, auth.id(), list_id, limit).await?;
+    Ok(Json(response))
+}
+
+/// Shared implementation for the v1 and v2 reading-list candidate endpoints.
+///
+/// Loads the caller-owned list, projects each entry's confirmed Comic Vine
+/// identity, and ranks shared sources by distinct coverage and order. Never
+/// crosses ownership boundaries: a missing or foreign list is a 404.
+pub(crate) async fn compute_reading_list_candidates(
+    pool: &deadpool_postgres::Object,
+    user_id: i32,
+    list_id: i32,
+    limit: i64,
+) -> Result<CblReadingListCandidatesResponse, ApiError> {
     // Owned reading list lookup: must be 404 if missing or not owned (same as Python get_custom_cbl_response).
     let list_row = pool
         .run_query_opt(
             "SELECT id, name FROM custom_cbl_lists WHERE id = $1 AND user_id = $2",
-            &[&list_id, &auth.id()],
+            &[&list_id, &user_id],
         )
         .await
         .map_err(|error| {
@@ -919,7 +933,7 @@ pub async fn find_cbl_candidates_for_reading_list(
               AND ei.entity_type = 'issue'
             ORDER BY i.position ASC, i.id ASC, ei.id ASC
             "#,
-                &[&auth.id(), &issue_ids],
+                &[&user_id, &issue_ids],
             )
             .await
             .map_err(|error| {
@@ -977,9 +991,16 @@ pub async fn find_cbl_candidates_for_reading_list(
     }
 
     // Reuse compare logic over distinct confirmed input_ids.
-    let comparison = compute_source_comparison(&pool, &input_ids, limit).await?;
+    let comparison = compute_source_comparison(pool, &input_ids, limit)
+        .await
+        .map_err(|error| match error {
+            IdentityError::Api(api_error) => api_error,
+            IdentityError::Validation(errors) => {
+                ApiError::Unprocessable(serde_json::json!({"detail": errors}).to_string())
+            }
+        })?;
 
-    Ok(Json(CblReadingListCandidatesResponse {
+    Ok(CblReadingListCandidatesResponse {
         list_id,
         list_name,
         input_entry_count: entries.len() as i32,
@@ -990,7 +1011,7 @@ pub async fn find_cbl_candidates_for_reading_list(
         entries,
         candidates_total: comparison.candidates_total,
         candidates: comparison.candidates,
-    }))
+    })
 }
 
 pub(crate) async fn compute_source_comparison(
