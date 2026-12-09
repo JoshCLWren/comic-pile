@@ -2,7 +2,10 @@
 //!
 //! The Python implementation remains in place until production execution is
 //! proven. This module deliberately mirrors its owner checks, graph lock,
-//! cycle validation, canonical dependency compilation, and response shape.
+//! cycle validation, and response shape. Writing a rule no longer compiles or
+//! retires the canonical `dependencies` edges Roll enforces: readers own those
+//! through the canonical dependencies API (#3677, #6508), and a rule write
+//! only refreshes the derived blocked state.
 
 use crate::{
     auth::AuthenticatedUser, db, issue_service::refresh_blocked_threads, ApiError, AppState,
