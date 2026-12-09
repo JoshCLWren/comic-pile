@@ -70,6 +70,7 @@ async function installReplacementRoutes(page: Page, state: TestState) {
       await route.fallback()
       return
     }
+    console.log('BEFORE PUT CHECK', method === 'PUT')
     if (method === 'PUT') {
       console.log('MOCK PUT', id)
       const body = (route.request().postDataJSON() ?? {}) as any
