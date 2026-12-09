@@ -650,14 +650,60 @@ pub struct CblReadingListCandidatesResponse {
     pub input_conflict_count: i32,
     pub input_ids: Vec<String>,
     pub entries: Vec<CblReadingListInputEntry>,
+    /// Bounded page size applied to the ranked candidate set.
+    pub page_size: i32,
+    /// Opaque continuation cursor; absent when the page is complete.
+    pub next_page_token: Option<String>,
     pub candidates_total: i32,
     pub candidates: Vec<CblSourceComparisonMatch>,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct CandidatesQueryParams {
+    /// `limit` is the legacy alias for `page_size`; both bound the first page.
     #[serde(default)]
     pub limit: Option<String>,
+    #[serde(default)]
+    pub page_size: Option<String>,
+    #[serde(default)]
+    pub page_token: Option<String>,
+}
+
+/// Bounded page size for the CBL candidates collection (AIP-132).
+const CANDIDATES_DEFAULT_PAGE_SIZE: i32 = 50;
+const CANDIDATES_MAX_PAGE_SIZE: i32 = 100;
+
+/// Opaque continuation cursor issued with a partial candidate page. Encodes
+/// the offset into the ranked set and the page size it was issued with, so a
+/// token replayed with a different page size is rejected (400).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct CandidatesPageCursor {
+    offset: i64,
+    page_size: i32,
+}
+
+fn encode_candidates_cursor(offset: i64, page_size: i32) -> String {
+    let payload = serde_json::to_string(&CandidatesPageCursor { offset, page_size }).unwrap();
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(payload)
+}
+
+fn decode_candidates_cursor(token: &str) -> Result<CandidatesPageCursor, ApiError> {
+    let bytes = match base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(token) {
+        Ok(bytes) => bytes,
+        Err(_) => return Err(ApiError::BadRequest("Invalid CBL candidates page token".to_string())),
+    };
+    let cursor: CandidatesPageCursor = match serde_json::from_slice(&bytes) {
+        Ok(cursor) => cursor,
+        Err(_) => return Err(ApiError::BadRequest("Invalid CBL candidates page token".to_string())),
+    };
+    if cursor.offset < 0 || cursor.page_size < 1 {
+        return Err(ApiError::BadRequest("Invalid CBL candidates page token".to_string()));
+    }
+    Ok(cursor)
+}
+
+fn bad_candidates_page_size() -> ApiError {
+    ApiError::BadRequest("CBL candidates page_size must be between 1 and 100".to_string())
 }
 
 #[instrument(skip(state, auth))]
@@ -938,8 +984,49 @@ pub async fn find_v2_cbl_candidates_for_reading_list(
         });
     }
 
-    // Reuse compare logic over distinct confirmed input_ids.
-    let comparison = compute_source_comparison(&pool, &input_ids, limit as i64).await?;
+    // Reuse compare logic over distinct confirmed input_ids. The full ranked
+    // set is computed once (set-based SQL, no per-candidate query) and then
+    // bounded in memory for this page.
+    let comparison = compute_source_comparison(&pool, &input_ids, i64::MAX).await?;
+
+    // Resolve page size: `page_size` preferred, legacy `limit` alias accepted.
+    let page_size_raw = params.page_size.as_deref().or(params.limit.as_deref());
+    let page_size = match parse_int("page_size", page_size_raw, CANDIDATES_DEFAULT_PAGE_SIZE, 1, CANDIDATES_MAX_PAGE_SIZE) {
+        Ok(page_size) => page_size,
+        Err(errors) => return Err(IdentityError::Validation(errors)),
+    } as i32;
+
+    // Decode the continuation cursor; reject a token issued for a different
+    // page size so clients can't splice pages across inconsistent page sizes.
+    let offset = match &params.page_token {
+        Some(token) if !token.is_empty() => {
+            let cursor = decode_candidates_cursor(token)?;
+            if cursor.page_size != page_size {
+                return Err(ApiError::BadRequest(format!(
+                    "page token was issued for page_size {} but request asks for {}",
+                    cursor.page_size, page_size
+                ))
+                .into());
+            }
+            cursor.offset
+        }
+        _ => 0,
+    };
+
+    let total = comparison.candidates.len() as i64;
+    let end = (offset + page_size as i64).min(total);
+    let page: Vec<CblSourceComparisonMatch> = comparison
+        .candidates
+        .into_iter()
+        .skip(offset as usize)
+        .take(page_size as usize)
+        .collect();
+    let has_more = end < total;
+    let next_page_token = if has_more {
+        Some(encode_candidates_cursor(offset + page_size as i64, page_size))
+    } else {
+        None
+    };
 
     Ok(Json(CblReadingListCandidatesResponse {
         list_id,
@@ -950,8 +1037,10 @@ pub async fn find_v2_cbl_candidates_for_reading_list(
         input_conflict_count: conflict_count,
         input_ids,
         entries,
+        page_size,
+        next_page_token,
         candidates_total: comparison.candidates_total,
-        candidates: comparison.candidates,
+        candidates: page,
     }))
 }
 
