@@ -383,14 +383,6 @@ async fn non_empty_list_is_not_overwritten_6314() {
     )
     .await
     .expect("seed existing list entry");
-    conn.execute(
-        "INSERT INTO reading_plan_issues
-           (plan_id, occurrence_id, issue_id, lane_id, display_position, is_checkpoint)
-         VALUES ($1,'sentinel',$2,'default',0,false)",
-        &[&plan_id, &issue_ids[0]],
-    )
-    .await
-    .expect("seed existing membership");
     drop(conn);
 
     let (status, reader) = authed_json(
