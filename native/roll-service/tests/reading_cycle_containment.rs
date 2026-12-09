@@ -2091,6 +2091,7 @@ async fn unresolved_ambiguous_plan_blocks_deleting_either_list() {
         assert!(detail.contains("Ambiguous Plan"), "{body}");
         assert!(detail.contains("Relink that plan"), "{body}");
         // "source-decision hint" per acceptance: the 409 must point to source decision via relink guidance
+        assert!(detail.contains("source decision"), "{body}");
         assert!(detail.contains("before deleting the list"), "{body}");
     }
 }
