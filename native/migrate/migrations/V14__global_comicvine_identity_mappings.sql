@@ -17,6 +17,9 @@
 
 CREATE TABLE IF NOT EXISTS public.global_comicvine_series_mappings (
     id integer NOT NULL,
+    -- V13 derivation of the referenced external_identities row
+    -- ('identity:<provider>:<entity_type>:<external_id>'); enforced by
+    -- public.enforce_global_comicvine_identity_key() further down.
     identity_key text NOT NULL,
     external_identity_id integer NOT NULL,
     edition_key text NOT NULL,
@@ -44,6 +47,8 @@ ALTER TABLE ONLY public.global_comicvine_series_mappings
 
 CREATE TABLE IF NOT EXISTS public.global_comicvine_issue_mappings (
     id integer NOT NULL,
+    -- V13 derivation of the referenced external_identities row; enforced by
+    -- public.enforce_global_comicvine_identity_key() further down.
     identity_key text NOT NULL,
     external_identity_id integer NOT NULL,
     edition_key text NOT NULL,
