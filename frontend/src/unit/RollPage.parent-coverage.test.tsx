@@ -81,15 +81,12 @@ vi.mock('../hooks/useSession', () => ({ useSession: () => sessionHook.value ?? (
 vi.mock('../hooks/useRollResources', async () => {
   const { createParentRollResourceMocks } = await import('./rollFixtureMocks')
   const bootstrapHookValue = () => {
-    // SAFETY: the hoisted slot is written only with ParentRollHookValue shapes in this suite.
     return bootstrapHook.value as ParentRollHookValue | null
   }
   const dieStateOverride = () => {
-    // SAFETY: the slot is written only with the scoped die-state return shape in this suite.
     return dieStateHook.value as ParentDieStateOverride | null
   }
   const eligibleOverride = () => {
-    // SAFETY: the slot is written only with the scoped eligible-ids return shape in this suite.
     return eligibleHook.value as ParentEligibleOverride | null
   }
   return createParentRollResourceMocks({
@@ -188,9 +185,6 @@ function enterPendingRollRating() {
     issue_number: '2', next_issue_id: 12, next_issue_number: '3',
     result: 3,
   }
-  // The browser-owned selection is seeded by the successful offer; mirror
-  // that here so the dice tap re-opens the pending rating (#6493). Fields
-  // come from the active-thread fixture this test configured.
   const at: any = bootstrapData.active_thread ?? {}
   seedRollPendingSelectionFromOffer(null, {
     thread_id: 1, title: at.title ?? 'Saga', issue_id: at.issue_id ?? 11,
@@ -318,7 +312,6 @@ describe('RollPage parent handlers', () => {
       { id: 99, title: 'Snoozed Saga' },
     ]
     bootstrapData.snoozed_count = 1
-    // SAFETY: only the list fields the manual picker reads are exercised here.
     vi.mocked(threadsApi.list)
       .mockRejectedValueOnce(new Error('series list offline'))
       .mockResolvedValue({
@@ -579,8 +572,6 @@ describe('RollPage parent handlers', () => {
     await user.click(screen.getByRole('button', { name: 'refresh rating' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'cancel rating' })).toBeInTheDocument())
     spies.refetch.mockResolvedValue({})
-    // Cancel is a local clear of the browser-owned selection (#6493): no
-    // dismiss request and no server refresh.
     await user.click(screen.getByRole('button', { name: 'cancel rating' }))
     expect(spies.dismissPending).not.toHaveBeenCalled()
     await waitFor(() => expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument())
@@ -1231,7 +1222,6 @@ describe('RollPage parent handlers', () => {
     const { unmount } = render(<RollPage />)
     expect(screen.getByText('Session Error')).toBeInTheDocument()
     await userEvent.setup().click(screen.getByRole('button', { name: /retry/i }))
-    // Retry re-reads the scoped Roll resources, never an aggregate (#6497).
     expect(invalidateSpy).toHaveBeenCalledWith(
       expect.objectContaining({ queryKey: queryKeys.roll.dieState(), exact: true }),
     )
@@ -1277,8 +1267,6 @@ describe('RollPage parent handlers', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Roll the dice' }))
     await act(async () => { await vi.advanceTimersByTimeAsync(1300) })
     await act(async () => { await Promise.resolve(); await Promise.resolve() })
-    // The browser-owned selection for thread 3 opens its rating view from
-    // pool metadata even though session metadata names another thread.
     expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument()
     vi.useRealTimers()
   })
