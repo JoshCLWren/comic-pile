@@ -23,18 +23,6 @@ import type {
 import { spies } from '../unit/rollFixtureMocks';
 vi.mock('../contexts/useToast', () => ({ useToast: () => ({ toasts: [], showToast: vi.fn(), removeToast: vi.fn() }) }))
 
-const spies = vi.hoisted(() => ({
-  navigate: vi.fn(),
-  fetchRatingCard: vi.fn<(issueIds: number[]) => { data?: Array<{ issue_id: number; cover_image_url: string }> }>(),
-  refetch: vi.fn().mockResolvedValue({}),
-  invalidateRollBootstrapOnNavigation: vi.fn().mockResolvedValue({}),
-  setDie: vi.fn().mockResolvedValue({}),
-  roll: vi.fn().mockResolvedValue({}), dismissPending: vi.fn().mockResolvedValue({}),
-  snooze: vi.fn().mockResolvedValue({}),
-  unsnooze: vi.fn().mockResolvedValue({}), unsnoozeNative: vi.fn().mockResolvedValue({}), moveFront: vi.fn().mockResolvedValue({}),
-  moveBack: vi.fn().mockResolvedValue({}), shuffle: vi.fn().mockResolvedValue({}),
-  rate: vi.fn().mockResolvedValue({}),
-}))
 
 const sessionHook = vi.hoisted((): HoistedMockValue => ({ value: null }))
 const bootstrapHook = vi.hoisted((): HoistedMockValue => ({ value: null }))
