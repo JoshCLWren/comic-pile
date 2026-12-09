@@ -1476,6 +1476,7 @@ async fn build_queue_bootstrap_plan_db(
         &dedupe_rows_by_issue(&local),
         &roster,
         provider,
+        provider_series_external_id,
         &mut counts,
     );
     attach_verified_roster_metadata(&mut classified, &roster);
@@ -2120,7 +2121,7 @@ mod tests {
                 "provider":"comicvine","thread_id":null,"_roster_only":true}),
         ];
         let mut counts = empty_counts();
-        let plan = classify_queue_bootstrap_rows(&local, &roster, "comicvine", &mut counts);
+        let plan = classify_queue_bootstrap_rows(&local, &roster, "comicvine", "4321", &mut counts);
         assert_eq!(plan[0]["row_id"], "issue:1");
         assert_eq!(plan[0]["classification"], "safe_exact_match");
         assert_eq!(plan[0]["external_id"], "3001");
