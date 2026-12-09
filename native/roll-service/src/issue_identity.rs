@@ -807,7 +807,7 @@ pub async fn find_cbl_candidates_for_reading_list(
     }))
 }
 
-pub async fn compute_source_comparison(
+pub(crate) async fn compute_source_comparison(
     pool: &deadpool_postgres::Object,
     input_ids: &[String],
     limit: i64,
