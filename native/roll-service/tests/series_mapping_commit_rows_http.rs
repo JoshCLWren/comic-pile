@@ -8,9 +8,12 @@
 
 use axum::{
     body::{to_bytes, Body},
-    http::{header, Request, StatusCode},
+    http::{header, HeaderMap, Request, StatusCode},
 };
-use comicpile_roll_service::{router, test_support, AppState};
+use bytes::Bytes;
+use comicpile_roll_service::{
+    outbound::RecordingFakeOutbound, router, test_support, AppState,
+};
 use serde_json::{json, Value};
 use std::sync::{
     atomic::{AtomicUsize, Ordering},
@@ -160,6 +163,24 @@ async fn setup_with_issue_count(pool_size: usize, issue_count: i32) -> Ctx {
         issue_ids,
         _guard: guard,
     }
+}
+
+async fn get(ctx: &Ctx, uri: &str) -> (StatusCode, Value) {
+    let response = router(ctx.state.clone())
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri(uri)
+                .header(header::AUTHORIZATION, format!("Bearer {}", ctx.token))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    let value: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    (status, value)
 }
 
 async fn request(ctx: &Ctx, uri: &str, body: Value) -> (StatusCode, Value) {
@@ -471,6 +492,122 @@ async fn reclassified_approved_row_is_refused_without_blocking_its_sibling() {
             .as_deref(),
         Some("issue-752")
     );
+    test_support::clear_test_volume_roster(&volume_id);
+}
+
+#[tokio::test]
+async fn partial_commit_persists_every_identity_and_every_available_cover() {
+    // #6346: 99 approved rows carry provider artwork and one does not. All 100
+    // identities must persist, the 99 covers must be readable from the Queue,
+    // and the remaining issue must be reported with its own reason instead of
+    // failing or rolling back the commit.
+    let ctx = setup_with_issue_count(1, 100).await;
+    let volume_id = format!("6346-partial-{}", unique_suffix());
+    let provider_ids: Vec<i64> = (1..=100).map(|number| 10_000 + number).collect();
+    let mut roster_rows = roster(&volume_id, &provider_ids);
+    for (index, row) in roster_rows.iter_mut().enumerate() {
+        // The last approved issue has no provider artwork at all.
+        if index < 99 {
+            row["_provider_metadata"]["image"] = json!({
+                "original_url": format!("https://cv.example/6346-{}.jpg", index + 1)
+            });
+        }
+    }
+    test_support::install_test_volume_roster(&volume_id, volume(&volume_id), roster_rows);
+
+    let preview_body = preview(&ctx, &volume_id).await;
+    assert_eq!(preview_body["counts"]["safe_exact_match"], 100, "{preview_body}");
+    let approved: Vec<String> = ctx
+        .issue_ids
+        .iter()
+        .map(|issue_id| row_id(&preview_body, *issue_id))
+        .collect();
+
+    let previous_key = std::env::var("COMICVINE_API_KEY").ok();
+    std::env::set_var("COMICVINE_API_KEY", "TESTKEY123");
+    let fake = ctx
+        .state
+        .outbound
+        .as_any()
+        .downcast_ref::<RecordingFakeOutbound>()
+        .expect("test state installs the recording fake");
+    // The one missing cover gets one bounded exact-issue lookup; the provider
+    // answers with no artwork, which is a row outcome rather than an error.
+    fake.push_ok(
+        StatusCode::OK,
+        HeaderMap::new(),
+        Bytes::from(json!({"status_code": 1, "results": []}).to_string()),
+    );
+    let token = preview_body["preview_token"].as_str().unwrap().to_owned();
+    let (status, body) = commit(&ctx, &token, "partial-cover-key", approved).await;
+    match previous_key {
+        Some(value) => std::env::set_var("COMICVINE_API_KEY", value),
+        None => std::env::remove_var("COMICVINE_API_KEY"),
+    }
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["confirmed_issue_ids"].as_array().unwrap().len(), 100, "{body}");
+    assert!(body["refused_rows"].as_array().unwrap().is_empty(), "{body}");
+    let cover_outcomes = body["cover_outcomes"].as_array().unwrap();
+    assert_eq!(cover_outcomes.len(), 100, "{body}");
+    assert_eq!(
+        cover_outcomes
+            .iter()
+            .filter(|outcome| outcome["status"] == "saved")
+            .count(),
+        99,
+        "{body}"
+    );
+    let unresolved: Vec<&Value> = cover_outcomes
+        .iter()
+        .filter(|outcome| outcome["status"] == "unresolved")
+        .collect();
+    assert_eq!(unresolved.len(), 1, "{body}");
+    assert_eq!(unresolved[0]["reason_code"], "provider_has_no_artwork");
+    assert_eq!(
+        body["hydration_queued_issue_ids"],
+        json!([unresolved[0]["issue_id"].clone()])
+    );
+    // Exactly one batched provider request for the one missing cover.
+    assert_eq!(fake.calls().len(), 1);
+
+    let conn = ctx.state.pool.get().await.unwrap();
+    let mapping_count: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM issue_external_identity_mappings m
+             JOIN issues i ON i.id = m.issue_id
+             WHERE i.thread_id = $1 AND m.status = 'confirmed'",
+            &[&ctx.thread_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(mapping_count, 100);
+    let cover_count: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM issue_external_identity_mappings m
+             JOIN issues i ON i.id = m.issue_id
+             JOIN external_identities e ON e.id = m.external_identity_id
+             WHERE i.thread_id = $1 AND m.status = 'confirmed'
+               AND COALESCE(e.metadata_json::jsonb->>'primary_image', '') <> ''",
+            &[&ctx.thread_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(cover_count, 99);
+    drop(conn);
+
+    let (status, queue) = get(&ctx, "/api/v2/threads?browse=missing_cover").await;
+    assert_eq!(status, StatusCode::OK, "{queue}");
+    let thread = queue["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|thread| thread["title"] == VOLUME_NAME)
+        .expect("committed series remains in the missing-cover filter for its one artless issue");
+    assert_eq!(thread["maintenance"]["unmapped_issue_count"], 0, "{queue}");
+    assert_eq!(thread["maintenance"]["mapped_missing_cover_count"], 1, "{queue}");
+    assert_eq!(thread["maintenance"]["missing_cover_issue_count"], 1, "{queue}");
     test_support::clear_test_volume_roster(&volume_id);
 }
 
