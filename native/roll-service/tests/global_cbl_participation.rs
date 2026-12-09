@@ -369,22 +369,6 @@ async fn adopting_a_missing_definition_is_not_found_and_adoption_requires_auth()
     .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
-    let (state, _guard) = setup().await;
-    let authority = register(&state, "apply-cross-authority").await;
-    let reader_b = register(&state, "apply-cross-reader-b").await;
-    seed_world(&state, authority.id, reader_b.id, authority.id).await;
-    // Reader B adopts the source-backed definition
-    let (status, b_adopted) = authed(
-        &state,
-        "POST",
-        &format!("/api/v2/globalCblDefinitions/{SOURCE_DEF}/adoptions"),
-        &reader_b,
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::CREATED, "{b_adopted}");
-    let b_list_id = b_adopted["custom_cbl_list_id"].as_i64().unwrap() as i32;
-    let b_adoption_id = b_adopted["adoption_id"].as_i64().unwrap();
     let source_path = format!("custom-cbl:{b_list_id}");
     // Create a plan that already has issue 7201 in another lane
     let conn = state.pool.get().await.unwrap();
