@@ -1,0 +1,12 @@
+# This file should be used when building against this OpenSSL build, and should never be installed
+prefix=/home/runner/work/comic-pile/comic-pile/target/debug/build/openssl-sys/9e507d17c23f96e9/out/openssl-build/build/src
+exec_prefix=${prefix}
+libdir=${exec_prefix}
+includedir=${prefix}/include ${prefix}/./include 
+
+Name: OpenSSL-libssl
+Description: Secure Sockets Layer and cryptography libraries
+Version: 3.6.3
+Requires.private: libcrypto
+Libs: -L${libdir} -lssl
+Cflags: -I${prefix}/include  -I${prefix}/./include 
