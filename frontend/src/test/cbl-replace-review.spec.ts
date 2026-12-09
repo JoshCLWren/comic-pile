@@ -9,6 +9,7 @@ interface TestState {
   lists: Map<number, any>
   undo: Map<number, any>
   snapshots: Map<number, number>
+  edited: Set<number>
 }
 
 async function getCsrf(page: Page, token: string | null): Promise<string> {
@@ -85,6 +86,7 @@ async function installReplacementRoutes(page: Page, state: TestState) {
         updated_at: `mock-${Date.now()}`,
       }
       state.lists.set(id, updated)
+      state.edited.add(id)
       await route.fulfill({ json: updated })
       return
     }
@@ -129,6 +131,13 @@ async function installReplacementRoutes(page: Page, state: TestState) {
     const current = state.lists.get(id)
     const expected = body.expected_updated_at
     if (current && expected && current.updated_at !== expected) {
+      await route.fulfill({
+        status: 409,
+        json: { detail: { code: 'reading_list_replacement_stale', message: 'changed after you reviewed it' } },
+      })
+      return
+    }
+    if (state.edited.has(id)) {
       await route.fulfill({
         status: 409,
         json: { detail: { code: 'reading_list_replacement_stale', message: 'changed after you reviewed it' } },
@@ -313,7 +322,7 @@ test.describe('CBL replacement review', () => {
       { category: 'console', message: '409' },
     )
     const page = authenticatedPage
-    const state: TestState = { lists: new Map(), undo: new Map(), snapshots: new Map() }
+    const state: TestState = { lists: new Map(), undo: new Map(), snapshots: new Map(), edited: new Set() }
     await installReplacementRoutes(page, state)
     const suffix = Date.now()
     const firstTitle = `Replace First ${suffix}`
@@ -377,7 +386,7 @@ test.describe('CBL replacement review', () => {
   test('replaces one of two identically named Reading Lists without changing the other', async ({ authenticatedPage, allowExpectedBrowserFailures }) => {
     allowExpectedBrowserFailures.allow({ category: 'console', message: '404' }, { category: 'console', message: '409' })
     const page = authenticatedPage
-    const state: TestState = { lists: new Map(), undo: new Map(), snapshots: new Map() }
+    const state: TestState = { lists: new Map(), undo: new Map(), snapshots: new Map(), edited: new Set() }
     await installReplacementRoutes(page, state)
     const suffix = Date.now()
     const firstTitle = `Same Name First ${suffix}`
@@ -434,7 +443,7 @@ test.describe('CBL replacement review', () => {
   test('cancel and stale confirmation leave the owned list untouched', async ({ authenticatedPage, allowExpectedBrowserFailures }) => {
     allowExpectedBrowserFailures.allow({ category: 'console', message: '404' }, { category: 'console', message: '409' })
     const page = authenticatedPage
-    const state: TestState = { lists: new Map(), undo: new Map(), snapshots: new Map() }
+    const state: TestState = { lists: new Map(), undo: new Map(), snapshots: new Map(), edited: new Set() }
     await installReplacementRoutes(page, state)
     const suffix = Date.now()
     const firstTitle = `Stale First ${suffix}`
@@ -495,7 +504,7 @@ test.describe('CBL replacement review', () => {
   test('Undo restores list membership without erasing a saved rating', async ({ authenticatedPage, allowExpectedBrowserFailures }) => {
     allowExpectedBrowserFailures.allow({ category: 'console', message: '404' }, { category: 'console', message: '409' })
     const page = authenticatedPage
-    const state: TestState = { lists: new Map(), undo: new Map(), snapshots: new Map() }
+    const state: TestState = { lists: new Map(), undo: new Map(), snapshots: new Map(), edited: new Set() }
     await installReplacementRoutes(page, state)
     const suffix = Date.now()
     const ratedTitle = `Rated Keep ${suffix}`
@@ -543,7 +552,7 @@ test.describe('CBL replacement review', () => {
   test('replacement graph impact agrees with Roll blocking after the list is applied', async ({ authenticatedPage, allowExpectedBrowserFailures }) => {
     allowExpectedBrowserFailures.allow({ category: 'console', message: '404' }, { category: 'console', message: '409' })
     const page = authenticatedPage
-    const state: TestState = { lists: new Map(), undo: new Map(), snapshots: new Map() }
+    const state: TestState = { lists: new Map(), undo: new Map(), snapshots: new Map(), edited: new Set() }
     await installReplacementRoutes(page, state)
     const suffix = Date.now()
     const firstTitle = `Overlap First ${suffix}`
