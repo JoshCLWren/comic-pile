@@ -334,10 +334,13 @@ test('real session and undo fragments retain native-only supported operations', 
     const op = liveOperation(sessions, method, route);
     assert.equal(op.dest, '/api/native_api.rs', route);
     assert.equal(op.bucket, 'operations', route);
-    const expectedConsumer = method === 'POST'
-      ? 'frontend/src/services/rollBootstrapApi.ts'
-      : 'frontend/src/services/api-sessions.ts';
-    assert.ok(op.consumers.includes(expectedConsumer), route);
+    if (method === 'POST') {
+      // The browser-owned pending selection (#6493, #4350) retired the only
+      // Roll bootstrap caller, so canonical Create has no frontend consumer.
+      assert.deepEqual(op.consumers, [], route);
+    } else {
+      assert.ok(op.consumers.includes('frontend/src/services/api-sessions.ts'), route);
+    }
   }
 
   assert.equal(undo.operations.length, undoExpected.length);
