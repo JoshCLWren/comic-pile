@@ -120,7 +120,7 @@ BEGIN
         tsm.status,
         tsm.confidence,
         tsm.evidence_source,
-        tsm.evidence_json,
+        '{}'::json AS evidence_json,
         public.comicvine_series_edition_key(
             ei.metadata_json ->> 'publisher',
             t.title,
@@ -170,7 +170,7 @@ BEGIN
         CASE WHEN w.status = 'confirmed' THEN 'confirmed' ELSE 'candidate' END,
         w.evidence_source,
         w.confidence,
-        w.evidence_json,
+        w.evidence_json::jsonb,
         now(), now()
     FROM tmp_cv_series_winners w
     JOIN public.external_identities ei ON ei.id = w.external_identity_id
@@ -208,7 +208,7 @@ BEGIN
             WHEN e.status = 'confirmed' THEN 'conflicting_confirmation'
             ELSE 'competing_evidence'
         END,
-        e.evidence_json,
+        '{}'::jsonb,
         NULL,
         now()
     FROM tmp_cv_series_evidence e
@@ -303,7 +303,7 @@ BEGIN
         CASE WHEN w.status = 'confirmed' THEN 'confirmed' ELSE 'candidate' END,
         w.evidence_source,
         w.confidence,
-        w.evidence_json,
+        w.evidence_json::jsonb,
         now(), now()
     FROM tmp_cv_issue_winners w
     JOIN public.external_identities ei ON ei.id = w.external_identity_id
@@ -343,7 +343,7 @@ BEGIN
             WHEN e.status = 'confirmed' THEN 'conflicting_confirmation'
             ELSE 'competing_evidence'
         END,
-        e.evidence_json,
+        e.evidence_json::jsonb,
         NULL,
         now()
     FROM tmp_cv_issue_evidence e
