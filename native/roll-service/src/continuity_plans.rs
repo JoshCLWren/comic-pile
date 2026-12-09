@@ -1877,12 +1877,10 @@ pub async fn delete_continuity_plan(
     .map_err(db::query_error)?
     .ok_or_else(|| not_found(format!("Continuity plan {plan_id} not found")))?;
 
-    // Retire canonical edges compiled by this plan before its rules vanish.
-    // After the Roll cutover those Dependency rows are the only authority, so
-    // orphaned edges would otherwise keep blocking issues forever.
-    retire_plan_edges_for_deletion(&tx, user.id(), plan_id).await?;
-
-    // Get marker for deleting plan rules
+    // Deleting a plan must not retire canonical dependency edges: the Reading
+    // List engine owns eligibility, and generated edges left by earlier
+    // compilers are inert storage handled by the storage-retirement pass.
+    // The plan's own legacy rule rows are still cleaned up below.
     let marker = plan_rule_marker(plan_id);
 
     // Tag assignments point at polymorphic ids with no foreign key.
