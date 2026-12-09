@@ -4251,7 +4251,6 @@ async fn adoption_commit_revised_selection_keeps_manual_history_issue_4022() {
         revised,
     )
     .await;
-    eprintln!("DEBUG second = {}", serde_json::to_string_pretty(&second).unwrap());
     assert!(
         status2 == StatusCode::CREATED || status2 == StatusCode::OK,
         "{second}"
