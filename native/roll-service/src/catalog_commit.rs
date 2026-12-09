@@ -317,7 +317,7 @@ pub async fn commit_series_mapping_handler(
 
     let payload = verify_preview_token(&state.preview_token_secret, &req.preview_token, user.id())?;
 
-    let mut conn = db::checkout(&state).await?;
+    let conn = db::checkout(&state).await?;
 
     // Idempotency resolved before revalidation
     if let Some(replay) = replay_receipt(&conn, user.id(), &normalized_key, &fingerprint).await? {
