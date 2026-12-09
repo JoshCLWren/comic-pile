@@ -16,11 +16,11 @@ use axum::{
     Json,
 };
 use hmac::{digest::KeyInit, Hmac, Mac};
-use metadata::fill_missing_metadata;
 use issue_label::{
     equivalent_label_counts, issue_label_unidentifiable, issue_labels_match,
     matching_label_indices, normalized_issue_label,
 };
+use metadata::fill_missing_metadata;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};

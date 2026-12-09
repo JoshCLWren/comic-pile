@@ -486,4 +486,3 @@ async fn approved_rows_commit_past_a_conflicting_confirmed_mapping() {
     );
     test_support::clear_test_volume_roster(volume);
 }
-
