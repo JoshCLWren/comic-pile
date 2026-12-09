@@ -249,10 +249,11 @@ async fn cbl_adoption_commit_writes_canonical_list_only() {
     );
 }
 
-/// #6315: Targeted CBL adoption commit into an existing plan must also
-/// rebuild reading_plan_issues membership.
+/// #3677: Targeted CBL adoption commit writes canonical Reading List
+/// membership only; it must not rewrite the targeted Plan's nodes_json or
+/// populate reading_plan_issues.
 #[tokio::test]
-async fn targeted_cbl_adoption_commit_rebuilds_reading_plan_issues_membership_6126() {
+async fn targeted_cbl_adoption_commit_writes_canonical_list_only() {
     let (state, _db) = database().await;
     let (token, csrf) = register_and_login(&state, "cp-6126-targeted-membership").await;
     let user_id = user_id_for(&state, "cp-6126-targeted-membership").await;
@@ -328,34 +329,65 @@ async fn targeted_cbl_adoption_commit_rebuilds_reading_plan_issues_membership_61
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{status} {body}");
-    assert_eq!(body["id"], 612620, "targeted commit must update same plan");
+    // The echoed identity is the canonical Reading List, not the plan id.
+    let list_id = body["id"].as_i64().expect("list id") as i32;
+    assert_ne!(list_id, 612620, "targeted commit returns list id, not plan id");
     assert_eq!(body["created_positions"], json!([0]), "{body}");
 
-    // Verify reading_plan_issues now has both the original and the new issue.
+    // The pre-existing plan's nodes_json is unchanged: adoption does not
+    // rewrite legacy Plan documents (#3677).
     let conn = db::checkout(&state).await.expect("verify db");
-    let plan_issues: Vec<(i32, i32, String)> = conn
-        .query(
-            "SELECT plan_id, issue_id, occurrence_id FROM reading_plan_issues WHERE plan_id = $1 ORDER BY display_position, occurrence_id",
-            &[&612620],
+    let nodes_text: String = conn
+        .query_one(
+            "SELECT nodes_json::text FROM continuity_plans WHERE id = 612620",
+            &[],
         )
         .await
-        .expect("reading_plan_issues query")
-        .into_iter()
-        .map(|row| (row.get(0), row.get(1), row.get(2)))
+        .expect("plan row")
+        .get(0);
+    let nodes: Value = serde_json::from_str(&nodes_text).expect("valid nodes_json");
+    let issue_nodes: Vec<&Value> = nodes
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|n| n["node_type"] == "issue")
         .collect();
     assert_eq!(
-        plan_issues.len(),
-        2,
-        "targeted adoption must rebuild reading_plan_issues with both issues: {plan_issues:?}"
+        issue_nodes.len(),
+        1,
+        "plan nodes_json keeps only the pre-existing issue node: {nodes}"
     );
-    let plan_issue_ids: std::collections::HashSet<i32> =
-        plan_issues.iter().map(|(_, id, _)| *id).collect();
-    assert!(
-        plan_issue_ids.contains(&612621),
-        "original issue must remain in membership"
+
+    // custom_cbl_entries carries the adopted issue on the canonical list.
+    let entries: Vec<(i32, i32)> = conn
+        .query(
+            "SELECT e.issue_id, e.position FROM custom_cbl_entries e
+             WHERE e.list_id = $1
+             ORDER BY e.position, e.id",
+            &[&list_id],
+        )
+        .await
+        .expect("list entries query")
+        .into_iter()
+        .map(|row| (row.get(0), row.get(1)))
+        .collect();
+    assert_eq!(
+        entries.len(),
+        1,
+        "canonical reading list must have 1 entry: {entries:?}"
     );
-    assert!(
-        plan_issue_ids.contains(&plan_issues[1].1),
-        "new adopted issue must be in membership"
+
+    // reading_plan_issues must NOT be populated by targeted adoption (#3677).
+    let plan_issues_count: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM reading_plan_issues WHERE plan_id = 612620",
+            &[],
+        )
+        .await
+        .expect("reading_plan_issues count query")
+        .get(0);
+    assert_eq!(
+        plan_issues_count, 0,
+        "targeted adoption must not write reading_plan_issues: {plan_issues_count}"
     );
 }
