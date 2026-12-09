@@ -67,11 +67,12 @@ const LADDER = [2, 4, 6, 8, 10, 12, 20]
 export function applyRollFixtureToMocks(fixture: RollFixture, mocks: RollScopedMocks): void {
   const die = fixture.current_die ?? 6
   const pool = fixture.roll_pool ?? []
-  // SAFETY: the scoped mocks are `never`-typed vi.mocked() hooks; the literal
-  // payloads below are the exact scoped response shapes each hook returns.
+  // SAFETY: the scoped mocks are `never`-typed vi.mocked() hooks; this literal
+  // is the exact die-state response shape that hook returns.
   mocks.dieState.mockReturnValue({
     data: { die, ladder: LADDER, default_die: 6, last_roll: null },
   } as never)
+  // SAFETY: `never`-typed vi.mocked() hook accepts the eligible-ids response shape.
   mocks.eligible.mockReturnValue({
     data: {
       die,
@@ -80,6 +81,7 @@ export function applyRollFixtureToMocks(fixture: RollFixture, mocks: RollScopedM
       pool_reason: fixture.pool_reason ?? 'ready',
     },
   } as never)
+  // SAFETY: `never`-typed vi.mocked() hook accepts the issue-cards response shape.
   mocks.cards.mockReturnValue({
     data: {
       items: pool.map((thread) => ({
@@ -139,27 +141,24 @@ export function syncRollPendingFromFixture(fixture: RollFixture): void {
   }
 }
 
-/**
- * Drop-in replacement for the retired bootstrap mock: `mockReturnValue`
- * calls translate the fixture through `apply` instead of returning it.
- */
-export function createBootstrapFixtureFake(apply: (fixture: RollFixture) => void): {
-  mockReturnValue: (value: { data: RollFixture; [key: string]: unknown }) => void
+/** Drop-in replacement for the retired bootstrap mock. */
+export interface BootstrapFixtureFake {
+  mockReturnValue: (value: { data: RollFixture }) => void
   mockClear: () => void
-} {
-  return {
-    mockReturnValue: (value) => {
-      apply(value.data)
-    },
-    mockClear: () => undefined,
-  }
+}
+
+/** One scoped resource hook value shape driven by the parent-coverage harness. */
+interface ScopedHookValue {
+  isPending?: boolean
+  isError?: boolean
+  error?: Error | null
 }
 
 interface ParentRollResourceDeps {
   getFixture: () => RollFixture
-  getHookValue: () => unknown
-  getDieOverride: () => unknown
-  getEligibleOverride: () => unknown
+  getHookValue: () => ScopedHookValue | null
+  getDieOverride: () => ScopedHookValue | null
+  getEligibleOverride: () => JsonValue | null
 }
 
 /**
@@ -169,11 +168,10 @@ interface ParentRollResourceDeps {
  * pending/errored hook value suppresses fixture data.
  */
 export function createParentRollResourceMocks(deps: ParentRollResourceDeps) {
-  const hookValue = () => deps.getHookValue() as {
-    isPending?: boolean
-    isError?: boolean
-    error?: unknown
-  } | null
+  // SAFETY: the harness stores every override through the deps getters above,
+  // which already narrow to the ScopedHookValue contract, so this re-read
+  // cannot surface a foreign payload.
+  const hookValue = (): ScopedHookValue | null => deps.getHookValue()
   return {
     useRollDieState: () => {
       syncRollPendingFromFixture(deps.getFixture())
