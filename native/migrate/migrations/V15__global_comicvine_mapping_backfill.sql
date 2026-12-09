@@ -174,16 +174,7 @@ BEGIN
         now(), now()
     FROM tmp_cv_series_winners w
     JOIN public.external_identities ei ON ei.id = w.external_identity_id
-    ON CONFLICT (edition_key) DO UPDATE SET
-        identity_key = EXCLUDED.identity_key,
-        external_identity_id = EXCLUDED.external_identity_id,
-        publisher_key = EXCLUDED.publisher_key,
-        volume_key = EXCLUDED.volume_key,
-        status = EXCLUDED.status,
-        provenance_source = EXCLUDED.provenance_source,
-        confidence = EXCLUDED.confidence,
-        evidence_json = EXCLUDED.evidence_json,
-        updated_at = now();
+    ON CONFLICT (edition_key) DO NOTHING;
 
     INSERT INTO public.global_comicvine_mapping_conflicts (
         mapping_kind, edition_key, winning_series_mapping_id, competing_identity_key,
@@ -208,14 +199,24 @@ BEGIN
             WHEN e.status = 'confirmed' THEN 'conflicting_confirmation'
             ELSE 'competing_evidence'
         END,
-        '{}'::jsonb,
+        jsonb_build_object('personal_mapping_id', e.personal_mapping_id, 'user_id', e.user_id, 'status', e.status, 'thread_id', e.thread_id),
         NULL,
         now()
     FROM tmp_cv_series_evidence e
     JOIN public.global_comicvine_series_mappings gm ON gm.edition_key = e.edition_key
     JOIN public.external_identities ei ON ei.id = e.external_identity_id
     WHERE e.external_identity_id <> gm.external_identity_id
-      AND e.status = 'confirmed'
+      AND (
+            (EXISTS (
+                SELECT 1 FROM tmp_cv_series_evidence u1
+                WHERE u1.edition_key = e.edition_key AND u1.user_id = 1 AND u1.status = 'confirmed'
+            ) AND e.user_id = 1 AND e.status = 'confirmed')
+         OR (NOT EXISTS (
+                SELECT 1 FROM tmp_cv_series_evidence u1
+                WHERE u1.edition_key = e.edition_key AND u1.user_id = 1 AND u1.status = 'confirmed'
+            ) AND e.status = 'confirmed')
+         OR (e.user_id = 1 AND e.status = 'confirmed')
+      )
     ON CONFLICT (mapping_kind, edition_key, competing_identity_key) DO NOTHING;
 
     UPDATE public.threads t
@@ -308,18 +309,7 @@ BEGIN
         now(), now()
     FROM tmp_cv_issue_winners w
     JOIN public.external_identities ei ON ei.id = w.external_identity_id
-    ON CONFLICT (edition_key) DO UPDATE SET
-        identity_key = EXCLUDED.identity_key,
-        external_identity_id = EXCLUDED.external_identity_id,
-        series_mapping_id = COALESCE(EXCLUDED.series_mapping_id, public.global_comicvine_issue_mappings.series_mapping_id),
-        publisher_key = EXCLUDED.publisher_key,
-        volume_key = EXCLUDED.volume_key,
-        issue_number_key = EXCLUDED.issue_number_key,
-        status = EXCLUDED.status,
-        provenance_source = EXCLUDED.provenance_source,
-        confidence = EXCLUDED.confidence,
-        evidence_json = EXCLUDED.evidence_json,
-        updated_at = now();
+    ON CONFLICT (edition_key) DO NOTHING;
 
     INSERT INTO public.global_comicvine_mapping_conflicts (
         mapping_kind, edition_key, winning_issue_mapping_id, competing_identity_key,
@@ -344,14 +334,24 @@ BEGIN
             WHEN e.status = 'confirmed' THEN 'conflicting_confirmation'
             ELSE 'competing_evidence'
         END,
-        e.evidence_json::jsonb,
+        COALESCE(e.evidence_json::jsonb, '{}'::jsonb) || jsonb_build_object('personal_mapping_id', e.personal_mapping_id, 'user_id', e.user_id, 'status', e.status, 'issue_id', e.issue_id),
         NULL,
         now()
     FROM tmp_cv_issue_evidence e
     JOIN public.global_comicvine_issue_mappings gim ON gim.edition_key = e.edition_key
     JOIN public.external_identities ei ON ei.id = e.external_identity_id
     WHERE e.external_identity_id <> gim.external_identity_id
-      AND e.status = 'confirmed'
+      AND (
+            (EXISTS (
+                SELECT 1 FROM tmp_cv_issue_evidence u1
+                WHERE u1.edition_key = e.edition_key AND u1.user_id = 1 AND u1.status = 'confirmed'
+            ) AND e.user_id = 1 AND e.status = 'confirmed')
+         OR (NOT EXISTS (
+                SELECT 1 FROM tmp_cv_issue_evidence u1
+                WHERE u1.edition_key = e.edition_key AND u1.user_id = 1 AND u1.status = 'confirmed'
+            ) AND e.status = 'confirmed')
+         OR (e.user_id = 1 AND e.status = 'confirmed')
+      )
     ON CONFLICT (mapping_kind, edition_key, competing_identity_key) DO NOTHING;
 
     UPDATE public.issues i
