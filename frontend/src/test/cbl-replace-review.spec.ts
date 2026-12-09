@@ -75,15 +75,16 @@ test.describe('CBL replacement review', () => {
     await expect(builder.getByRole('status')).toContainText('Custom CBL saved.')
 
     // Seed the CBL source so the real v2 replacement endpoints can resolve
-    // entries and validate source hash/revision guards.
-    seedCblSourceEntry(9001, 0, firstTitle, '1', firstIssueId)
-    seedCblSourceEntry(9001, 1, removedTitle, '1', removedIssueId)
-    seedCblSourceEntry(9001, 2, manualTitle, '1', manualIssueId)
+    // entries and validate source hash/revision guards. The source contains
+    // only the first entry: the removed entry and the manual extra are saved
+    // entries absent from the source, so the review treats them as manual
+    // additions (kept by default, droppable only with explicit consent).
+    const firstEntryId = seedCblSourceEntry(9001, 0, firstTitle, '1', firstIssueId)
 
     const entries: PreviewEntry[] = [
       {
         cbl_position: 0,
-        cbl_entry_id: 1,
+        cbl_entry_id: firstEntryId,
         series_name: firstTitle,
         issue_number: '1',
         series_group_id: `first-${suffix}`,
@@ -91,18 +92,6 @@ test.describe('CBL replacement review', () => {
         adoption_decision: 'included_existing',
         adopted: true,
         resolved_issue_id: firstIssueId,
-        resolution_status: 'resolved_exact',
-      },
-      {
-        cbl_position: 1,
-        cbl_entry_id: 2,
-        series_name: removedTitle,
-        issue_number: '1',
-        series_group_id: `removed-${suffix}`,
-        adoption_class: 'existing',
-        adoption_decision: 'included_existing',
-        adopted: true,
-        resolved_issue_id: removedIssueId,
         resolution_status: 'resolved_exact',
       },
     ]
@@ -134,14 +123,14 @@ test.describe('CBL replacement review', () => {
           total_positions: entries.length,
           entries,
           summary: {
-            reused_existing_count: 2,
+            reused_existing_count: 1,
             missing_would_create_count: 0,
             excluded_count: 0,
             unresolved_count: 0,
             awaiting_opt_in_count: 0,
-            final_adopted_count: 2,
-            final_adopted_order: [0, 1],
-            reused_existing_positions: [0, 1],
+            final_adopted_count: 1,
+            final_adopted_order: [0],
+            reused_existing_positions: [0],
             missing_would_create_positions: [],
             excluded_positions: [],
             unresolved_positions: [],
@@ -164,7 +153,9 @@ test.describe('CBL replacement review', () => {
     await expect(review.getByTestId(`saved-${firstIssueId}`)).toBeVisible()
     await expect(review.getByTestId('cbl-replace-graph-impact')).toContainText('Waits-on links')
 
-    await review.getByTestId(`toggle-${removedIssueId}`).uncheck()
+    // Dropping the saved (manual) removed entry requires the explicit
+    // manual-removal consent; the manual extra stays checked and is kept.
+    await dropSavedEntryAndConfirm(page, removedIssueId)
     await review.getByRole('button', { name: 'Confirm replacement of this list' }).click()
 
     const ordered = builder.getByRole('list', { name: 'Custom CBL ordered issues' })

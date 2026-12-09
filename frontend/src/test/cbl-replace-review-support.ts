@@ -159,55 +159,6 @@ export function previewBody(sourceListId: number, entries: PreviewBodyEntry[]) {
 }
 
 /**
- * v2 replacement endpoint state (retained for call-site compatibility).
- *
- * `setupReplacementMocks` no longer registers routes: tests seed CBL sources
- * via `seedCblSourceEntry` and hit the real v2 replacement preview/commit/undo
- * endpoints. The state maps below are no longer consulted by any route mock.
- *
- * The real Rust replacement endpoints are covered by dedicated DB-backed HTTP
- * tests in `native/roll-service/tests/reading_list_replacement.rs`.
- */
-export type MockListEntry = {
-  issue_id: number
-  series_name: string
-  issue_number: string
-}
-
-export type ReplacementMockConfig = {
-  /** CBL source ID used in the preview/commit tokens. */
-  sourceListId: number
-  /** Reading List ID being replaced. */
-  listId: number
-  /** Initial entries on the list (before any replacement), with full entry data. */
-  initialEntries: MockListEntry[]
-}
-
-/** Current mocked contents of each Reading List, keyed by list ID. */
-const replacementMockListState = new Map<number, MockListEntry[]>()
-
-/** Entry data keyed by issue_id, so commits can rebuild full entries. */
-const replacementMockEntryData = new Map<number, MockListEntry>()
-
-/**
- * Set up Playwright route mocks for the v2 replacement endpoints plus the
- * `GET /v2/reading-lists/{list_id}` endpoint used to reload the list after
- * a commit or undo.
- *
- * Replacement endpoints are intentionally NOT mocked here: tests seed the CBL
- * source via `seedCblSourceEntry` and hit the real v2 replacement
- * preview/commit/undo endpoints. This function is retained for call-site
- * compatibility but registers no routes.
- */
-export function setupReplacementMocks(page: Page, config: ReplacementMockConfig): void {
-  const { listId, initialEntries } = config
-  replacementMockListState.set(listId, [...initialEntries])
-  for (const entry of initialEntries) {
-    replacementMockEntryData.set(entry.issue_id, entry)
-  }
-}
-
-/**
  * Seed CBL source entries into the test database so the real v2 replacement
  * endpoint can resolve them to owned Issues.
  *
@@ -215,6 +166,14 @@ export function setupReplacementMocks(page: Page, config: ReplacementMockConfig)
  * identity), an issue_external_identity_mapping (linking the identity to the
  * owned Issue), and the cbl_source_entry itself. The external_id is keyed by
  * source + position to stay unique across parallel test workers.
+ *
+ * The replacement endpoints are never mocked: the UI's mocked adoption
+ * preview must carry the real `cbl_source_entries.id` returned here, because
+ * the server keys its per-entry decisions by that ID. Re-seeding the same
+ * (source, position) repoints the row at the new Issue so a retry against a
+ * reused test database still resolves to the current run's library.
+ *
+ * @returns The `cbl_source_entries.id` of the seeded row.
  */
 export function seedCblSourceEntry(
   sourceListId: number,
@@ -222,7 +181,7 @@ export function seedCblSourceEntry(
   seriesName: string,
   issueNumber: string,
   resolvedIssueId: number,
-): void {
+): number {
   const externalId = `cbl-e2e-${sourceListId}-${position}`
   const sourceId = sourceListId * 10
   // cbl_sources.repository is UNIQUE (cbl_sources_repository_key), so a shared
@@ -265,9 +224,29 @@ export function seedCblSourceEntry(
     { stdio: 'pipe' },
   )
 
+  // `-q` is required: psql -c prints the `INSERT 0 1` command tag alongside
+  // the RETURNING value, which would otherwise be captured as part of the id.
+  const entryId = execSync(
+    `PGPASSWORD=postgres psql -h localhost -p 5437 -U postgres -d comic_pile_test -t -A -q -c `
+    + `"INSERT INTO cbl_source_entries (list_id, position, series_name, issue_number, external_issue_identity_id, created_at) VALUES (${sourceListId}, ${position}, '${seriesName.replace(/'/g, "''")}', '${issueNumber.replace(/'/g, "''")}', ${identityId}, NOW()) ON CONFLICT (list_id, position) DO UPDATE SET series_name = EXCLUDED.series_name, issue_number = EXCLUDED.issue_number, external_issue_identity_id = EXCLUDED.external_issue_identity_id RETURNING id"`,
+    { stdio: 'pipe' },
+  ).toString().trim()
+  return Number(entryId)
+}
+
+/**
+ * Rewrite a seeded source list's content hash so the next replacement commit
+ * carrying the old preview token is rejected as a stale source revision.
+ * Callers restore the fixture hash (`fixture-hash-${sourceListId}`) afterwards
+ * when the same source must preview cleanly again.
+ */
+export function setSeededSourceContentHash(sourceListId: number, contentHash: string): void {
+  if (!/^[A-Za-z0-9-]+$/.test(contentHash)) {
+    throw new Error(`Unsafe content hash for seeding: ${contentHash}`)
+  }
   execSync(
     `PGPASSWORD=postgres psql -h localhost -p 5437 -U postgres -d comic_pile_test -t -A -c `
-    + `"INSERT INTO cbl_source_entries (list_id, position, series_name, issue_number, external_issue_identity_id, created_at) VALUES (${sourceListId}, ${position}, '${seriesName.replace(/'/g, "''")}', '${issueNumber.replace(/'/g, "''")}', ${identityId}, NOW()) ON CONFLICT (list_id, position) DO NOTHING"`,
+    + `"UPDATE cbl_source_lists SET content_hash = '${contentHash}' WHERE id = ${sourceListId}"`,
     { stdio: 'pipe' },
   )
 }
