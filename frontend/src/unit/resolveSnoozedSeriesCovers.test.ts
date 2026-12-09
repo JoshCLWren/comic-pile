@@ -64,4 +64,49 @@ describe('resolveSnoozedSeriesCovers', () => {
     })
     expect(api.list).toHaveBeenCalledExactlyOnceWith({ page_size: 200 })
   })
+
+  it('reuses the cached planner threads list without any HTTP request', async () => {
+    const client = new QueryClient()
+    client.setQueryData(queryKeys.thread.list(), [thread(7, 'https://example.test/plan.jpg')])
+    const api = { list: vi.fn() }
+    const result = await resolveSnoozedSeriesCovers([7], client, api)
+    expect(result).toEqual({
+      7: { title: 'Series 7', coverUrl: 'https://example.test/plan.jpg' },
+    })
+    expect(api.list).not.toHaveBeenCalled()
+  })
+
+  it('reuses cached Queue pages without a sequential HTTP waterfall', async () => {
+    const client = new QueryClient()
+    client.setQueryData(queryKeys.queue.list({ sort: 'position', pageSize: 100 }), {
+      pages: [
+        { threads: [thread(1, 'https://example.test/first.jpg')] },
+        { threads: [thread(90, 'https://example.test/later.jpg')] },
+      ],
+      pageParams: [null, 'next'],
+    })
+    const api = { list: vi.fn() }
+    const result = await resolveSnoozedSeriesCovers([90], client, api)
+    expect(result).toEqual({
+      90: { title: 'Series 90', coverUrl: 'https://example.test/later.jpg' },
+    })
+    expect(api.list).not.toHaveBeenCalled()
+  })
+
+  it('issues exactly one bounded first-page lookup only for unresolved ids', async () => {
+    const client = new QueryClient()
+    client.setQueryData(queryKeys.thread.list(), [thread(8, 'https://example.test/cached.jpg')])
+    const api = {
+      list: vi.fn().mockResolvedValue({
+        threads: [thread(9, 'https://example.test/fresh.jpg')],
+        next_page_token: null,
+      }),
+    }
+    const result = await resolveSnoozedSeriesCovers([8, 9], client, api)
+    expect(result).toEqual({
+      8: { title: 'Series 8', coverUrl: 'https://example.test/cached.jpg' },
+      9: { title: 'Series 9', coverUrl: 'https://example.test/fresh.jpg' },
+    })
+    expect(api.list).toHaveBeenCalledExactlyOnceWith({ page_size: 200 })
+  })
 })
