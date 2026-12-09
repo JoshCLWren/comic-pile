@@ -1395,7 +1395,7 @@ pub async fn get_reading_list_cbl_candidates(
             issue_identity::IdentityError::Validation(errors) => {
                 ApiError::StructuredDetail {
                     status: StatusCode::UNPROCESSABLE_ENTITY,
-                    message: "CBL candidates validation failed".to_string(),,
+                    message: "CBL candidates validation failed".to_string(),
                     detail: serde_json::json!({"detail": errors}),
                 }
             }
