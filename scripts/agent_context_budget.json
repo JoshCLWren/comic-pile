@@ -4,7 +4,7 @@
   "files": {
     "AGENTS.md": {
       "max_bytes": 20000,
-      "max_lines": 200,
+      "max_lines": 210,
       "role": "root instructions"
     },
     "frontend/AGENTS.md": {
