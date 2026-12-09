@@ -216,7 +216,7 @@ export default function ContinuityCorrectionDialog({
       ) : null}
 
       <fieldset className="space-y-3" disabled={isSaving}>
-        <legend className="text-sm font-semibold text-[var(--theme-text-muted)]">Crossover membership</legend>
+        <legend className="text-sm font-medium text-[var(--theme-text-muted)]">Crossover membership</legend>
         <div className="flex gap-2">
           {(['none', 'existing', 'new'] as const).map((option) => (
             <button
@@ -236,7 +236,7 @@ export default function ContinuityCorrectionDialog({
 
           {mode === 'existing' ? (
             <label className="block">
-              <span className="text-sm font-semibold text-[var(--theme-text-muted)]">Existing crossover</span>
+              <span className="text-sm font-medium text-[var(--theme-text-muted)]">Existing crossover</span>
               <select
                 value={selectedGroupId ?? ''}
                 onChange={(event) => setSelectedGroupId(event.target.value ? Number(event.target.value) : null)}
@@ -255,7 +255,7 @@ export default function ContinuityCorrectionDialog({
 
           {mode === 'new' ? (
             <label className="block">
-              <span className="text-sm font-semibold text-[var(--theme-text-muted)]">Crossover name</span>
+              <span className="text-sm font-medium text-[var(--theme-text-muted)]">Crossover name</span>
               <input
                 type="text"
                 value={newName}

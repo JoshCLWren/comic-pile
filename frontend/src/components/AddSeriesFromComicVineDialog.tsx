@@ -630,7 +630,7 @@ export default function AddSeriesFromComicVineDialog({
               <div className="space-y-2">
                 <label
                   htmlFor="already-read-count"
-                  className="block text-sm font-semibold text-[var(--theme-text-muted)]"
+                  className="block text-sm font-medium text-[var(--theme-text-muted)]"
                 >
                   Issues already read (optional)
                 </label>
