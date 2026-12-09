@@ -64,6 +64,8 @@ const blockedDependencies = {
 
 function mockBlockedDependencies(): void {
   mockedGetIssueDependencies.mockResolvedValue(blockedDependencies)
+  // SAFETY: the literal is a complete batch-blocking response; the `as never`
+  // only satisfies the mock's mockResolvedValue narrowing.
   mockedGetBatchBlockingInfo.mockResolvedValue({
     threads: {
       9: { is_blocked: false, blocking_reasons: [], blocking_dependencies: [] },
@@ -85,6 +87,7 @@ describe('ReadingOrderGroups', () => {
     clearAllRollPendingSelections()
     mockedUseDependencyGroups.mockReturnValue({ groups: [], isLoading: false, error: null })
     mockedGetIssueDependencies.mockResolvedValue({ issue_id: 55, incoming: [], outgoing: [] })
+    // SAFETY: an empty batch-blocking payload is a complete response for the empty fixture.
     mockedGetBatchBlockingInfo.mockResolvedValue({ threads: {} } as never)
     fetchCardsSpy.mockResolvedValue([
       // SAFETY: only the fields the recovery proof/card trigger read are exercised.
