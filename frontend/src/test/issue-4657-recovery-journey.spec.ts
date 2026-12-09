@@ -345,6 +345,9 @@ test('#4657 a safe sibling mapping preview commits only the reviewed exact match
   await expect(dialog).toContainText('Only exact matches are selected; review-needed rows stay untouched.')
   const rows = dialog.getByTestId('queue-map-series-row')
   await expect(rows).toHaveCount(2)
+  // The preview preserves the authored series order: #3 then #4.
+  await expect(rows.nth(0)).toContainText('#3')
+  await expect(rows.nth(1)).toContainText('#4')
   await expect(rows.filter({ hasText: '#3' })).toHaveAttribute('data-classification', 'safe_exact_match')
   await expect(rows.filter({ hasText: '#4' })).toHaveAttribute('data-classification', 'needs_review_ambiguous')
   await expect(dialog.getByTestId('queue-map-series-approve')).toHaveText('Map 1 issue')
@@ -497,6 +500,13 @@ test('#4657 a duplicate group is resolved by reviewed choice and the row returns
   await page.goto('/queue')
   await waitForQueueReady(page)
   await expect(page.getByTestId('queue-thread-blocked-detail')).toHaveCount(0)
+  // The authored series order survives the reviewed duplicate resolution: the
+  // canonical #3 still precedes #4 in the thread the reader came from.
+  await page.goto(`/thread/${thread.id}?issue=${canonical.id}`)
+  const authoredRows = page.locator('[id^="issue-"]')
+  await expect(authoredRows).toHaveCount(2)
+  await expect(authoredRows.nth(0)).toContainText('#3')
+  await expect(authoredRows.nth(1)).toContainText('#4')
   await installSyntheticRollPool(page, state)
   await assertRollOffersFace(page, seriesTitle)
 
