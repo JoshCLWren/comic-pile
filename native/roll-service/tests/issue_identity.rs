@@ -1925,8 +1925,9 @@ async fn adoption_commit_large_228_entry_commit_and_receipt_replay_is_atomic() {
 
 /// MQA-CBL-003 / #3933: an untargeted "Add this reading order" must never
 /// silently replace (or create an indistinguishable duplicate of) a plan the
-/// reader already owns. The adopted content goes into a distinct, suffixed plan
-/// and the pre-existing curated plan keeps its id and its nodes.
+/// reader already owns. Adoption no longer writes any Plan (#3677), so the
+/// pre-existing curated plan keeps its id, name and nodes by construction and
+/// the adopted content lands on the canonical Reading List instead.
 #[tokio::test]
 async fn adoption_commit_dedupes_existing_plan_name_instead_of_replacing_it() {
     let (state, token, csrf, _guard) = setup().await;
@@ -1966,15 +1967,9 @@ async fn adoption_commit_dedupes_existing_plan_name_instead_of_replacing_it() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{status} {body}");
-    assert_ne!(
-        body["id"].as_i64(),
-        Some(950),
-        "adoption must create a distinct plan, not overwrite the existing one: {body}"
-    );
-    assert_eq!(
-        body["name"], "Mister Miracle 1989 (2)",
-        "a same-named existing plan must be disambiguated: {body}"
-    );
+    let list_id = body["id"].as_i64().expect("list id") as i32;
+    assert_eq!(body["custom_cbl_list_id"], json!(list_id), "{body}");
+    assert_eq!(body["created_positions"], json!([0, 1]), "{body}");
 
     let conn = state.pool.get().await.unwrap();
     let row = conn
@@ -1990,8 +1985,26 @@ async fn adoption_commit_dedupes_existing_plan_name_instead_of_replacing_it() {
         nodes[0]["label"], "Curated original",
         "the existing curated plan content must survive untouched: {nodes}"
     );
+    let plan_count: i64 = conn
+        .query_one(
+            "SELECT COUNT(*)::bigint FROM continuity_plans WHERE user_id = $1",
+            &[&user_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        plan_count, 1,
+        "a same-named curated plan is never replaced or duplicated: {plan_count}"
+    );
+    // The adopted content lands on the canonical Reading List.
+    let entries = canonical_list_entries(&state, list_id).await;
+    assert_eq!(entries.len(), 2, "{entries:?}");
 }
 
+/// The old name-collision UI minted ` (2)`, ` (3)`, ... plan variants. Names
+/// are not identity anymore (#4022): a plan name collision is harmless because
+/// adoption writes no Plan at all, and every existing plan survives verbatim.
 #[tokio::test]
 async fn adoption_commit_uses_next_suffix_when_dedupe_variants_exist() {
     let (state, token, csrf, _guard) = setup().await;
@@ -2029,10 +2042,31 @@ async fn adoption_commit_uses_next_suffix_when_dedupe_variants_exist() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{status} {body}");
+    let list_id = body["id"].as_i64().expect("list id") as i32;
+    assert_eq!(body["custom_cbl_list_id"], json!(list_id), "{body}");
+
+    let conn = state.pool.get().await.unwrap();
+    let names: Vec<String> = conn
+        .query(
+            "SELECT name FROM continuity_plans WHERE user_id = $1 ORDER BY id",
+            &[&user_id],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| row.get(0))
+        .collect();
     assert_eq!(
-        body["name"], "Mister Miracle 1989 (3)",
-        "every taken name variant must be skipped: {body}"
+        names,
+        vec![
+            "Mister Miracle 1989".to_string(),
+            "Mister Miracle 1989 (2)".to_string()
+        ],
+        "no plan variant is minted or renamed by adoption: {names:?}"
     );
+    // The adopted content lands on the canonical Reading List.
+    let entries = canonical_list_entries(&state, list_id).await;
+    assert_eq!(entries.len(), 2, "{entries:?}");
 }
 
 async fn seed_orphaned_adopted_plan(state: &Arc<AppState>, user_id: i32, plan_id: i32) -> Value {
