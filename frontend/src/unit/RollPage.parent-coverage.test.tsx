@@ -44,7 +44,19 @@ interface BootstrapData {
   manual_die?: number | null
   last_rolled_result?: number | null
   pending_thread_id?: number | null
-  active_thread?: unknown
+  active_thread?: {
+    id: number
+    title: string
+    issue_id?: number | null
+    issue_number?: string | null
+    next_issue_id?: number | null
+    next_issue_number?: string | null
+    issues_remaining?: number | null
+    queue_position?: number | null
+    total_issues?: number | null
+    reading_progress?: string | null
+    last_rolled_result?: number | null
+  } | null
   snoozed_count: number
   pool_reason?: 'ready' | 'no_series' | 'all_blocked' | 'all_completed' | 'all_out_of_pool'
 }
