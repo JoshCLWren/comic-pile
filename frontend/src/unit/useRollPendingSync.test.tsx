@@ -10,7 +10,6 @@ function bootstrap(overrides: Partial<RollBootstrapResponse> = {}): RollBootstra
   return {
     session_id: 1,
     user_id: 1,
-    pending_thread_id: 99,
     last_rolled_result: 3,
     // SAFETY: the mode payload is not read by the pending sync
     session_mode: 'manual' as never,
@@ -56,20 +55,20 @@ describe('useRollPendingSync', () => {
 
     const { result } = renderHook(() =>
       useRollPendingSync({
-        rollBootstrap: bootstrap({ pending_thread_id: 99 }),
+        // Bootstrap names no pending thread; the store names 7 — the store wins.
+        rollBootstrap: bootstrap(),
         userId: USER_ID,
         refetchQueue: vi.fn(),
       }),
     )
 
-    // Bootstrap names 99, the store names 7 — the browser-owned store wins.
     expect(result.current.rollState?.pending_thread_id).toBe(7)
   })
 
   it('reports null pending when the browser store is empty', () => {
     const { result } = renderHook(() =>
       useRollPendingSync({
-        rollBootstrap: bootstrap({ pending_thread_id: 99 }),
+        rollBootstrap: bootstrap(),
         userId: USER_ID,
         refetchQueue: vi.fn(),
       }),
