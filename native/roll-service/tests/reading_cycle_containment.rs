@@ -1990,7 +1990,7 @@ async fn legacy_orphan_not_deletable() {
         return;
     };
     let (token, csrf, owner) = register(&state, "del-orphan").await;
-    let auth = (&token, &csrf);
+    let auth = (token.as_str(), csrf.as_str());
     let conn = state.pool.get().await.unwrap();
     let list: i32 = conn.query_one("INSERT INTO custom_cbl_lists (user_id,name,mode,created_at,updated_at) VALUES ($1,'X','loose',NOW(),NOW()) RETURNING id", &[&owner]).await.unwrap().get(0);
     let plan: i32 = conn.query_one("INSERT INTO continuity_plans (user_id,name,ordering_mode,nodes_json,lanes_json,created_at,updated_at) VALUES ($1,'P','strict_sequential','[]'::json,'[]'::json,NOW(),NOW()) RETURNING id", &[&owner]).await.unwrap().get(0);
