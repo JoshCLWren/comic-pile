@@ -267,10 +267,7 @@ async fn five_issues_keep_four_volume_provenances_in_one_thread() {
     // The regular issues are mapped by the reviewable series-mapping route.
     let body = preview(&ctx, volume).await;
     assert_eq!(body["scope"]["status"], "available", "{body}");
-    assert_eq!(
-        body["scope"]["basis"], "queue_thread_bootstrap_volume_identity_mismatch",
-        "{body}"
-    );
+    assert_eq!(body["scope"]["basis"], "queue_thread_bootstrap_exact_match", "{body}");
     let token = body["preview_token"].as_str().expect("token").to_owned();
     let approved = body["rows"]
         .as_array()
@@ -307,7 +304,7 @@ async fn five_issues_keep_four_volume_provenances_in_one_thread() {
         assert_eq!(status, StatusCode::OK, "{response}");
         let conn = ctx.state.pool.get().await.unwrap();
         conn.execute(
-            "UPDATE external_identities SET metadata_json = $2::json \
+            "UPDATE external_identities SET metadata_json = $2::text::json \
              WHERE provider = 'comicvine' AND entity_type = 'issue' AND external_id = $1",
             &[&provider_id, &json!({
                 "volume": {"id": other_volume, "name": format!("Volume {other_volume}")},
@@ -388,8 +385,7 @@ async fn five_issues_keep_four_volume_provenances_in_one_thread() {
         "every issue keeps its own provider id, cover and volume"
     );
 
-    let thread_id = ctx.thread_id;
-    let structural = |conn: &deadpool_postgres::Object| async move {
+    async fn structural(conn: &deadpool_postgres::Object, thread_id: i32) -> Value {
         conn.query_one(
             "SELECT json_build_object( \
                 'title', title, 'position', queue_position, 'status', status, \
@@ -409,8 +405,8 @@ async fn five_issues_keep_four_volume_provenances_in_one_thread() {
         .await
         .unwrap()
         .get::<_, Value>(0)
-    };
-    let before = structural(&conn).await;
+    }
+    let before = structural(&conn, ctx.thread_id).await;
     drop(conn);
 
     // Remapping one issue never touches the other four identities or covers.
@@ -425,7 +421,7 @@ async fn five_issues_keep_four_volume_provenances_in_one_thread() {
     assert_eq!(status, StatusCode::OK, "{replaced}");
     let conn = ctx.state.pool.get().await.unwrap();
     conn.execute(
-        "UPDATE external_identities SET metadata_json = $2::json \
+        "UPDATE external_identities SET metadata_json = $2::text::json \
          WHERE provider = 'comicvine' AND entity_type = 'issue' AND external_id = $1",
         &[
             &"940015",
@@ -435,7 +431,7 @@ async fn five_issues_keep_four_volume_provenances_in_one_thread() {
     )
     .await
     .unwrap();
-    let after = structural(&conn).await;
+    let after = structural(&conn, ctx.thread_id).await;
     assert_eq!(before, after, "remapping one issue never reorders or renames the thread");
     let threads: i64 = conn
         .query_one("SELECT count(*) FROM threads WHERE user_id = $1", &[&ctx.user_id])
