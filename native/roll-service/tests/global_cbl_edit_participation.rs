@@ -451,10 +451,22 @@ async fn concurrent_update_same_definition_one_wins_one_conflicts() {
     // Exactly one should succeed (200), the other should get a conflict error (409)
     // The conflict can be either "reading_list_stale_write" (list-level) or
     // "global_cbl_definition_revision_conflict" (definition-level).
-    let success_count = [status1, status2].iter().filter(|s| **s == StatusCode::OK).count();
-    let conflict_count = [status1, status2].iter().filter(|s| **s == StatusCode::CONFLICT).count();
-    assert_eq!(success_count, 1, "exactly one update succeeds, got: {body1} / {body2}");
-    assert_eq!(conflict_count, 1, "exactly one update gets a conflict error");
+    let success_count = [status1, status2]
+        .iter()
+        .filter(|s| **s == StatusCode::OK)
+        .count();
+    let conflict_count = [status1, status2]
+        .iter()
+        .filter(|s| **s == StatusCode::CONFLICT)
+        .count();
+    assert_eq!(
+        success_count, 1,
+        "exactly one update succeeds, got: {body1} / {body2}"
+    );
+    assert_eq!(
+        conflict_count, 1,
+        "exactly one update gets a conflict error"
+    );
 
     // Verify the definition was only updated once (by the winner)
     let conn = state.pool.get().await.unwrap();
@@ -466,7 +478,10 @@ async fn concurrent_update_same_definition_one_wins_one_conflicts() {
         .await
         .unwrap()
         .get(0);
-    assert_ne!(final_revision, revision, "definition revision must have advanced");
+    assert_ne!(
+        final_revision, revision,
+        "definition revision must have advanced"
+    );
 
     // Verify no partial propagation: the winner's entries should be the only ones
     let entry_count: i64 = conn
@@ -477,7 +492,10 @@ async fn concurrent_update_same_definition_one_wins_one_conflicts() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(entry_count, 1, "definition has exactly one entry from the winner");
+    assert_eq!(
+        entry_count, 1,
+        "definition has exactly one entry from the winner"
+    );
     drop(conn);
 }
 
@@ -644,8 +662,14 @@ async fn concurrent_delete_and_edit_no_partial_propagation() {
 
     // One should succeed, the other should get 404 (list not found)
     // The exact outcome depends on timing, but neither should leave partial state
-    let success_count = [status_delete, status_edit].iter().filter(|s| **s == StatusCode::OK || **s == StatusCode::NO_CONTENT).count();
-    let not_found_count = [status_delete, status_edit].iter().filter(|s| **s == StatusCode::NOT_FOUND).count();
+    let success_count = [status_delete, status_edit]
+        .iter()
+        .filter(|s| **s == StatusCode::OK || **s == StatusCode::NO_CONTENT)
+        .count();
+    let not_found_count = [status_delete, status_edit]
+        .iter()
+        .filter(|s| **s == StatusCode::NOT_FOUND)
+        .count();
     assert!(success_count >= 1, "at least one operation succeeds");
     assert!(not_found_count >= 1, "at least one operation gets 404");
 
