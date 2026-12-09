@@ -320,8 +320,10 @@ export function useQueueThreadActions(
         if (isSnoozed) {
           // Queue unsnooze calls the server endpoint to restore the previous
           // pending roll and revert the die. The endpoint also clears the
-          // browser snooze cookie.
+          // browser snooze cookie. A restored pending roll re-seeds the
+          // browser selection so Queue and Roll stay in sync (#6493/#6494).
           const result = await unsnooze(thread.id)
+          if (result.restored) pendingSelection?.seedFromOffer(result)
           showToast(
             result.restored
               ? `Restored "${thread.title}" as the pending roll.`
@@ -334,6 +336,9 @@ export function useQueueThreadActions(
           // v1 snooze clears session.pending_thread_id without selecting a new
           // offer, which loses a native pending roll (#4589).
           const offer = await reroll(thread.id)
+          // The replacement offer becomes the browser-owned pending selection
+          // so a reload or a cross-tab view restores it (#6493/#6494).
+          pendingSelection?.seedFromOffer(offer)
           showToast(`Snoozed "${thread.title}" and rolled "${offer.title}". Open Roll to read it.`, 'success')
         }
         // Native reroll/unsnooze do not own a session query refresh, so Queue must

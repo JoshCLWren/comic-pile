@@ -83,7 +83,7 @@ export default function QueuePage() {
   // Completed/excluded rows carry maintenance counts and honor the issue filter (#6204).
   const completedSearch = useQueueCompletedSearch(searchQuery, browseFilter)
 
-  const actions = useQueueThreadActions({})
+  const actions = useQueueThreadActions({}, { pendingSelection })
 
   const submitCreate = useCallback(
     (input: ThreadCreatePayload) =>

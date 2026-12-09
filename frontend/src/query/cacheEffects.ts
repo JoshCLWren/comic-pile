@@ -1193,7 +1193,7 @@ export async function invalidateAfterRollDieModeUpdate(
  * (e.g., Roll -> Queue). This avoids an eager HTTP request on navigation
  * while preserving the #3761 pending-roll correctness guarantee: the query
  * will refetch on the next active use (returning to Roll) instead of
- * replaying a stale snapshot with `pending_thread_id: null`.
+ * replaying a stale snapshot that no longer names a pending selection.
  */
 export async function invalidateRollBootstrapOnNavigation(
   client: QueryClient,
