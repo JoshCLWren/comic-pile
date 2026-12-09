@@ -6,6 +6,10 @@ import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
 import type { IssueCard } from '../services/issueCardsApi'
 import type { RateResponsePayload } from '../types'
+import {
+  clearRollPendingSelection,
+  seedRollPendingSelectionFromOffer,
+} from '../state/rollPendingSelection'
 
 const undoSpies = vi.hoisted(() => ({
   undo: vi.fn(),
@@ -131,18 +135,28 @@ vi.mock('../contexts/useBugReportRestore', () => ({
     clearRestoreAction: vi.fn(),
   }),
 }))
-vi.mock('../hooks/useRollBootstrap', () => ({
-  useRollBootstrap: () =>
-    bootstrapHook.value ??
-    ({ data: bootstrapData, refetch: spies.refetch, isPending: false, isError: false, error: null }),
+vi.mock('../hooks/useRollResources', () => ({
+  useRollDieState: () => ({
+    data: { die: 6, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null },
+    isPending: false,
+    isError: false,
+  }),
+  useRollEligibleIssueIds: () => ({
+    data: { die: 6, issue_ids: [10], thread_ids: [1], pool_reason: 'ready' },
+    isPending: false,
+    isError: false,
+  }),
+  useRollIssueCards: () => ({ data: { items: cardHook.items }, isPending: false, isError: false }),
 }))
-vi.mock('../hooks/useRollResources', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../hooks/useRollResources')>()
-  return {
-    ...actual,
-    useRollIssueCards: () => ({ data: { items: cardHook.items }, isPending: false, isError: false }),
-  }
-})
+vi.mock('../services/api-sessions', () => ({
+  sessionApi: {
+    list: vi.fn().mockResolvedValue({
+      items: [{ session_id: 1, name: 'readingSessions/1' }],
+      next_page_token: null,
+    }),
+  },
+  READING_SESSION_PAGE_SIZE: 50,
+}))
 vi.mock('../hooks/useThread', () => ({ useStaleThreads: () => ({ data: [], refetch: spies.refetch }) }))
 vi.mock('../hooks/useRoll', () => ({
   useUnsnooze: () => ({ mutate: vi.fn().mockResolvedValue({}), isPending: false }),
@@ -202,8 +216,30 @@ vi.mock('../components/GlossaryLink', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
-  bootstrapHook.value = null
-  cardHook.items = []
+  // The pending offer is browser-owned: seed the exact selection the
+  // retired bootstrap fixture carried on every render.
+  seedRollPendingSelectionFromOffer(null, {
+    thread_id: bootstrapData.pending_thread_id,
+    title: bootstrapData.active_thread.title,
+    issue_id: bootstrapData.active_thread.issue_id,
+    issue_number: bootstrapData.active_thread.issue_number,
+    next_issue_number: bootstrapData.active_thread.next_issue_number,
+    result: bootstrapData.last_rolled_result,
+    issues_remaining: bootstrapData.active_thread.issues_remaining,
+    queue_position: bootstrapData.active_thread.queue_position,
+    total_issues: bootstrapData.active_thread.total_issues,
+    reading_progress: bootstrapData.active_thread.reading_progress,
+  })
+  cardHook.items = [{
+    issue_id: 10,
+    thread_id: 1,
+    thread_title: 'Saga',
+    issue_number: '4',
+    cover_image_url: null,
+    has_confirmed_identity: true,
+    mapping_state: 'confirmed',
+    status: 'unread',
+  }]
   undoSpies.undo.mockResolvedValue(undefined)
   undoSpies.refetchSnapshots.mockResolvedValue({ data: ratingSnapshots })
   relatedApi.readingOrders.mockResolvedValue({ reading_orders: [] })
@@ -213,15 +249,10 @@ beforeEach(() => {
   spies.refetch.mockResolvedValue({})
   spies.rate.mockImplementation(async () => {
     // Mirrors the real useRate reconciliation: after a successful rate the
-    // pending roll is consumed, so the bootstrap no longer auto-opens a rating.
-    bootstrapHook.value = {
-      data: { ...bootstrapData, pending_thread_id: null },
-      refetch: spies.refetch,
-      isPending: false,
-      isError: false,
-      error: null,
-    }
-    return { rate: rateResponse, bootstrap: null }
+    // pending selection for that exact issue is cleared, so the rating view
+    // does not auto-open again.
+    clearRollPendingSelection(null, { threadId: 1, issueId: 10 })
+    return { rate: rateResponse, refreshed: true }
   })
 })
 

@@ -160,7 +160,7 @@ describe('rating view die projection (#4352 contract-after)', () => {
 })
 
 describe('die-mode mutations invalidate scoped die-state', () => {
-  it('pinning a die invalidates the scoped die-state and bootstrap', async () => {
+  it('pinning a die invalidates the scoped die-state (#6497)', async () => {
     const invalidateQueries = vi
       .spyOn(queryClient, 'invalidateQueries')
       .mockResolvedValue(undefined)
@@ -173,10 +173,6 @@ describe('die-mode mutations invalidate scoped die-state', () => {
     })
 
     expect(setDie).toHaveBeenCalledWith(20)
-    expect(invalidateQueries).toHaveBeenCalledWith({
-      queryKey: queryKeys.roll.bootstrap(),
-      exact: true,
-    })
     // #4352: the header is render-derived from the scoped die-state query, so
     // the mutation must invalidate it or the header keeps showing the old
     // die until the stale window elapses.
@@ -192,7 +188,7 @@ describe('die-mode mutations invalidate scoped die-state', () => {
     // `handleSetDie` in `useRollActions` no longer calls `setCurrentDie`; the
     // only signal the header needs is the die-state query being invalidated
     // and refetched. Asserting the die-state key is in the invalidation set
-    // (and not relying solely on the bootstrap key) proves the header path.
+    // proves the header path without any aggregate read.
     const invalidateQueries = vi
       .spyOn(queryClient, 'invalidateQueries')
       .mockResolvedValue(undefined)
