@@ -6,15 +6,18 @@
 //! `thread_external_series_mappings` row for that volume, the issue joins that
 //! thread instead of creating a second, near-duplicate series: it is seated in
 //! natural issue order, the thread's tracking counters and next unread issue
-//! are re-derived, and the Queue slot stays valid. An occupied issue number
-//! answers a structured 409 instead of a bare constraint failure, and a
-//! newly created thread records the confirmed series mapping so the next issue
-//! of the same volume joins it (mirroring series import).
+//! are re-derived, and the Queue slot stays valid. Series adopted before
+//! mappings existed are recognized by their dialog/CBL title instead of
+//! creating another duplicate; several matching threads answer a structured
+//! conflict that names them. An occupied issue number answers a structured 409
+//! instead of a bare constraint failure, and a newly created or adopted thread
+//! records the confirmed series mapping so the next issue of the same volume
+//! joins it (mirroring series import).
 
 use super::{
-    confirmed_series_threads, de_lax_i32, de_lax_opt_i32, hydrate_confirmed_identity_if_configured,
-    insert_into_reading_order, link_with_source, not_found, owned_reading_order,
-    resolve_anchored_position, unprocessable, validation_failed,
+    de_lax_i32, de_lax_opt_i32, hydrate_confirmed_identity_if_configured, insert_into_reading_order,
+    link_with_source, not_found, owned_reading_order, resolve_anchored_position, unprocessable,
+    validation_failed,
 };
 use crate::{
     auth::AuthenticatedUser,
