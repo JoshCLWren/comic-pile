@@ -278,19 +278,18 @@ async fn linked_plan_reader_repairs_empty_list_from_retained_nodes_6314() {
         .map(|row| row.get(0))
         .collect();
     assert_eq!(entries, issue_ids, "the missing List projection is filled");
-    let membership: Vec<i32> = conn
-        .query(
-            "SELECT issue_id FROM reading_plan_issues WHERE plan_id=$1 ORDER BY display_position",
+    // reading_plan_issues is no longer maintained (legacy table).
+    let membership_count: i64 = conn
+        .query_one(
+            "SELECT COUNT(*) FROM reading_plan_issues WHERE plan_id=$1",
             &[&plan_id],
         )
         .await
-        .expect("plan membership")
-        .iter()
-        .map(|row| row.get(0))
-        .collect();
+        .expect("plan membership count")
+        .get(0);
     assert_eq!(
-        membership, issue_ids,
-        "normalized membership is rebuilt from nodes_json"
+        membership_count, 0,
+        "reading_plan_issues must be empty (legacy table no longer maintained)"
     );
 }
 
@@ -337,9 +336,10 @@ async fn explicit_empty_adoption_decision_is_not_repaired_6314() {
         .await
         .expect("list entry count")
         .get(0);
+    // reading_plan_issues is no longer maintained (legacy table).
     let membership_count: i64 = conn
         .query_one(
-            "SELECT count(*) FROM reading_plan_issues WHERE plan_id=$1",
+            "SELECT COUNT(*) FROM reading_plan_issues WHERE plan_id=$1",
             &[&plan_id],
         )
         .await
@@ -427,20 +427,18 @@ async fn non_empty_list_is_not_overwritten_6314() {
         vec![(issue_ids[0], 0, "hold".to_string(), true)],
         "existing List entries keep their order and intent"
     );
-    let occurrences: Vec<String> = conn
-        .query(
-            "SELECT occurrence_id FROM reading_plan_issues WHERE plan_id=$1",
+    // reading_plan_issues is no longer maintained (legacy table).
+    let membership_count: i64 = conn
+        .query_one(
+            "SELECT COUNT(*) FROM reading_plan_issues WHERE plan_id=$1",
             &[&plan_id],
         )
         .await
-        .expect("plan membership")
-        .iter()
-        .map(|row| row.get(0))
-        .collect();
+        .expect("plan membership count")
+        .get(0);
     assert_eq!(
-        occurrences,
-        vec!["sentinel".to_string()],
-        "normalized membership is not rebuilt for a non-empty List"
+        membership_count, 0,
+        "reading_plan_issues must be empty (legacy table no longer maintained)"
     );
 }
 
