@@ -406,6 +406,10 @@ async fn adopting_a_missing_definition_is_not_found_and_adoption_requires_auth()
     .unwrap();
     drop(conn);
     // Apply B's participation to the plan targeting the custom-cbl lane
+    let lane_choice = serde_json::to_value(
+        serde_json::Map::from_iter([("lane_id".to_string(), json!("custom-cbl"))]),
+    )
+    .unwrap();
     let (status, body) = authed(
         &state,
         "POST",
@@ -413,7 +417,7 @@ async fn adopting_a_missing_definition_is_not_found_and_adoption_requires_auth()
             "/api/v2/globalCblDefinitions/{SOURCE_DEF}/adoptions/{b_adoption_id}/reading-plans/920002/applications"
         ),
         &reader_b,
-        Some(serde_json::json!({ "lane_id": "custom-cbl" })),
+        Some(lane_choice),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
