@@ -698,8 +698,8 @@ export default function RollPage() {
               blockedRecovery={poolReason === 'all_blocked' ? <BlockedPoolRecovery {...blockedPoolRecovery} /> : null}
 
               snoozedThreads={snoozedThreads}
-              snoozedCount={bootstrap?.snoozed_count ?? snoozedThreads.length}
-              snoozedCovers={snoozedCoverQuery.data}
+              snoozedCovers={snoozedCovers}
+              snoozedCount={snoozedThreads.length}
               poolStatus={committedPool.status}
               onRetryPool={retryPoolRefresh}
               browserSnoozedThreadIds={browserSnoozedThreadIds}
