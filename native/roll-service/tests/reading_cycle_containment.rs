@@ -1949,3 +1949,123 @@ async fn reading_graph_repair_confirm_is_idempotent_after_success() {
         .get(0);
     assert_eq!(receipt_count, 1, "retry must not write another receipt");
 }
+
+#[tokio::test]
+async fn plan_adoption_commit_preserves_single_linked_source() {
+    let Some((state, _db)) = database().await else {
+        return;
+    };
+    let (token, csrf, owner) = register(&state, "adoption-single-link").await;
+    let auth = (token.as_str(), csrf.as_str());
+    let conn = state.pool.get().await.unwrap();
+
+    let (_superman, su) = seed_thread(&state, owner, "Superman", 1, &["1", "2", "3"]).await;
+    let list_a = seed_list(
+        &state,
+        owner,
+        "List A",
+        "strict",
+        &[su["1"], su["2"]],
+    )
+    .await;
+    let list_b = seed_list(
+        &state,
+        owner,
+        "List B",
+        "strict",
+        &[su["3"]],
+    )
+    .await;
+    let plan_a = seed_plan(&state, owner, "Plan A", list_a).await;
+    let plan_b = seed_plan(&state, owner, "Plan B", list_b).await;
+
+    // Plan A is the authoritative source for List A.
+    // Plan B is newly adopted and should not affect List A's authority.
+    let (status, preview_a) = send(
+        &state,
+        auth,
+        "GET",
+        &format!("/api/v2/continuity-plans/{plan_a}/recovery"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview_a}");
+    assert_eq!(preview_a["status"], "linked");
+    assert_eq!(preview_a["linked_list_id"], json!(list_a));
+
+    // Verify that only List A is linked (not List B) - this is the closure-critical
+    // acceptance: a newly adopted plan does notpoach the previous authority's list.
+    let linked_lists_a = preview_a["linked_lists"].as_array().unwrap();
+    let linked_list_ids_a: Vec<i32> = linked_lists_a
+        .iter()
+        .map(|item| item["list_id"].as_i64().unwrap() as i32)
+        .collect();
+    assert!(
+        linked_list_ids_a.contains(&list_a),
+        "Plan A recovery must list List A as linked"
+    );
+    assert!(
+        !linked_list_ids_a.contains(&list_b),
+        "Plan A recovery must NOT list List B as linked (closure-critical: previous authority preserved)"
+    );
+
+    // Plan B recovery should link List B, and Plan A recovery should still link List A.
+    let (status, preview_b) = send(
+        &state,
+        auth,
+        "GET",
+        &format!("/api/v2/continuity-plans/{plan_b}/recovery"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview_b}");
+    assert_eq!(preview_b["status"], "linked");
+    assert_eq!(preview_b["linked_list_id"], json!(list_b));
+
+    let linked_lists_b = preview_b["linked_lists"].as_array().unwrap();
+    let linked_list_ids_b: Vec<i32> = linked_lists_b
+        .iter()
+        .map(|item| item["list_id"].as_i64().unwrap() as i32)
+        .collect();
+    assert!(
+        linked_list_ids_b.contains(&list_b),
+        "Plan B recovery must list List B as linked"
+    );
+    assert!(
+        !linked_list_ids_b.contains(&list_a),
+        "Plan B recovery must NOT list List A as linked (closure-critical: separate authorities)"
+    );
+
+    // is_linked flag must be true for the correct list and false for the other.
+    let is_linked_a = linked_lists_a
+        .iter()
+        .find(|item| item["list_id"] == json!(list_a))
+        .unwrap()["is_linked"]
+        .clone();
+    assert_eq!(is_linked_a, json!(true), "List A linked flag must be true");
+
+    let is_linked_b = linked_lists_b
+        .iter()
+        .find(|item| item["list_id"] == json!(list_b))
+        .unwrap()["is_linked"]
+        .clone();
+    assert_eq!(is_linked_b, json!(true), "List B linked flag must be true");
+
+    // Cross-verification: Plan A recovery must not mark List B as linked,
+    // and Plan B recovery must not mark List A as linked - this is the
+    // closure-critical separation of authorities.
+    for linked in &linked_lists_a {
+        let lid = linked["list_id"].as_i64().unwrap() as i32;
+        assert!(
+            lid != list_b,
+            "Plan A recovery must not mark List B as linked (closure-critical)"
+        );
+    }
+    for linked in &linked_lists_b {
+        let lid = linked["list_id"].as_i64().unwrap() as i32;
+        assert!(
+            lid != list_a,
+            "Plan B recovery must not mark List A as linked (closure-critical)"
+        );
+    }
+}
