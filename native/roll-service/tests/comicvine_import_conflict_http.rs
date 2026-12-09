@@ -355,10 +355,13 @@ async fn concurrent_imports_of_the_same_volume_do_not_duplicate_it() {
         }
     };
     assert_eq!(refused["detail"]["code"], "issue_number_conflict");
-    assert_eq!(
-        refused["detail"]["existing_thread_id"],
-        created["thread_id"]
-    );
+    // The early conflict check names `existing_thread_id`; the canonical
+    // handler that wins the lock after it names the same thread as `thread_id`.
+    let created_thread = created["thread_id"].as_i64().unwrap();
+    let named_thread = refused["detail"]["existing_thread_id"]
+        .as_i64()
+        .or_else(|| refused["detail"]["thread_id"].as_i64());
+    assert_eq!(named_thread, Some(created_thread));
     let conn = state.pool.get().await.unwrap();
     let threads: i64 = conn
         .query_one(
