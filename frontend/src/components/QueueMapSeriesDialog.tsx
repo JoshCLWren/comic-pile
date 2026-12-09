@@ -487,7 +487,7 @@ export default function QueueMapSeriesDialog({
             {searchError && (
               <p
                 role="alert"
-                className="rounded-lg bg-[var(--theme-error)]/20 border-[var(--theme-error)]/40 p-3 text-sm text-[var(--theme-text-primary)]"
+                className="rounded-lg bg-[var(--theme-error)]/20 border border-[var(--theme-error)]/40 p-3 text-sm text-[var(--theme-text-primary)]"
               >
                 Failed to search ComicVine. Please try again.
               </p>
@@ -495,7 +495,7 @@ export default function QueueMapSeriesDialog({
             {originQuery.isError && (
               <p
                 role="alert"
-                className="rounded-lg bg-[var(--theme-error)]/20 border-[var(--theme-error)]/40 p-3 text-sm text-[var(--theme-text-primary)]"
+                className="rounded-lg bg-[var(--theme-error)]/20 border border-[var(--theme-error)]/40 p-3 text-sm text-[var(--theme-text-primary)]"
               >
                 This series could not be loaded for mapping. Please try again.
               </p>
@@ -595,7 +595,7 @@ export default function QueueMapSeriesDialog({
               <div className="space-y-3">
                 <p
                   role="alert"
-                  className="rounded-lg bg-[var(--theme-error)]/20 border-[var(--theme-error)]/40 p-3 text-sm text-[var(--theme-text-primary)]"
+                  className="rounded-lg bg-[var(--theme-error)]/20 border border-[var(--theme-error)]/40 p-3 text-sm text-[var(--theme-text-primary)]"
                 >
                   The mapping plan could not be loaded. Nothing was changed.
                 </p>
@@ -692,7 +692,7 @@ export default function QueueMapSeriesDialog({
                 {commitMessage && (
                   <p
                     role="alert"
-                    className="rounded-lg bg-[var(--theme-error)]/20 border-[var(--theme-error)]/40 p-3 text-sm text-[var(--theme-text-primary)]"
+                    className="rounded-lg bg-[var(--theme-error)]/20 border border-[var(--theme-error)]/40 p-3 text-sm text-[var(--theme-text-primary)]"
                   >
                     {commitMessage}
                   </p>
