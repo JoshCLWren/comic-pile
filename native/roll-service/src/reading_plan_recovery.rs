@@ -371,7 +371,7 @@ pub fn preview_documentation() {}
         (status = 400, description = "Confirmation required"),
         (status = 401, description = "Not authenticated"),
         (status = 404, description = "Plan or list not found"),
-        (status = 409, description = "Stale preview or different authoritative list")
+        (status = 409, description = "Stale preview token")
     ),
     security(("HTTPBearer" = []))
 )]
