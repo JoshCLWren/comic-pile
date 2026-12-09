@@ -14,7 +14,6 @@
 
 use crate::issue_identity;
 use crate::{auth::AuthenticatedUser, cbl_catalog, db, ApiError, AppState};
-use axum::http::StatusCode;
 use std::sync::Arc;
 
 mod filter;
@@ -25,6 +24,7 @@ mod tests;
 
 use axum::{
     extract::{Path, Query, State},
+    http::StatusCode,
     Json,
 };
 use filter::{
@@ -447,19 +447,15 @@ pub async fn compare_cbl_sources_v2(
     let limit = match issue_identity::parse_int("limit", params.limit.as_deref(), 50, 1, 100) {
         Ok(limit) => limit,
         Err(errors) => {
-            return Err(ApiError::StructuredDetail {
-                status: StatusCode::UNPROCESSABLE_ENTITY,
-                message: "Validation error".to_string(),
-                detail: serde_json::json!(errors),
-            })
+            return Err(ApiError::Unprocessable(
+                serde_json::json!({"detail": errors}).to_string(),
+            ))
         }
     };
 
     if payload.comicvine_issue_ids.is_empty() {
-        return Err(ApiError::StructuredDetail {
-            status: StatusCode::UNPROCESSABLE_ENTITY,
-            message: "List should have at least 1 item after validation, not 0".to_string(),
-            detail: serde_json::json!([
+        return Err(ApiError::Unprocessable(
+            serde_json::json!({"detail": [
                 {
                     "error_type": "too_short",
                     "loc": ["body", "comicvine_issue_ids"],
@@ -467,8 +463,9 @@ pub async fn compare_cbl_sources_v2(
                     "input": [],
                     "ctx": {"field_type": "List", "min_length": 1, "actual_length": 0}
                 }
-            ]),
-        });
+            ]})
+            .to_string(),
+        ));
     }
     if payload.comicvine_issue_ids.len() > 1000 {
         return Err(ApiError::StructuredDetail {
@@ -488,11 +485,17 @@ pub async fn compare_cbl_sources_v2(
 
     let input_ids = match issue_identity::normalize_comparison_ids(payload.comicvine_issue_ids) {
         Ok(ids) => ids,
-        Err(errors) => return Err(ApiError::StructuredDetail {
-            status: StatusCode::UNPROCESSABLE_ENTITY,
-            message: "Validation error".to_string(),
-            detail: serde_json::json!(errors),
-        }),
+        Err(errors) => {
+            let message = errors
+                .first()
+                .map(|e| e.msg.clone())
+                .unwrap_or_else(|| "Validation error".to_string());
+            return Err(ApiError::StructuredDetail {
+                status: StatusCode::UNPROCESSABLE_ENTITY,
+                message,
+                detail: serde_json::json!(errors),
+            });
+        }
     };
 
     if input_ids.is_empty() {
@@ -510,11 +513,7 @@ pub async fn compare_cbl_sources_v2(
         .map_err(|error| match error {
             issue_identity::IdentityError::Api(api_error) => api_error,
             issue_identity::IdentityError::Validation(errors) => {
-                ApiError::StructuredDetail {
-                    status: StatusCode::UNPROCESSABLE_ENTITY,
-                    message: "Validation error".to_string(),
-                    detail: serde_json::json!(errors),
-                }
+                ApiError::Unprocessable(serde_json::json!({"detail": errors}).to_string())
             }
         })?;
 
