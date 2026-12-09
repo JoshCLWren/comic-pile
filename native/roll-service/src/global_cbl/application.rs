@@ -18,7 +18,6 @@ use axum::{
     http::StatusCode,
     Json,
 };
-use base64::Engine;
 use deadpool_postgres::Transaction;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
