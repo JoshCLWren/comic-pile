@@ -25,6 +25,7 @@ mod tests;
 use axum::{
     extract::{Path, Query, State},
     Json,
+    http::StatusCode,
 };
 use filter::{
     encode_cursor, occurrence_cursor, order_by_sql, page_offset, parse_bounded_int,
@@ -447,7 +448,7 @@ pub async fn compare_cbl_sources_v2(
         Ok(limit) => limit,
         Err(errors) => {
             return Err(ApiError::StructuredDetail {
-                status: StatusCode::from(422),
+                status: StatusCode::UNPROCESSABLE_ENTITY,
                 message: "Failed to parse limit parameter".to_string(),
                 detail: serde_json::json!({"detail": errors}),
             })
@@ -456,7 +457,7 @@ pub async fn compare_cbl_sources_v2(
 
     if payload.comicvine_issue_ids.is_empty() {
         return Err(ApiError::StructuredDetail {
-            status: StatusCode::from(422),
+            status: StatusCode::UNPROCESSABLE_ENTITY,
             message: "comicvine_issue_ids list is empty".to_string(),
             detail: serde_json::json!({"detail": [
                 {
@@ -471,7 +472,7 @@ pub async fn compare_cbl_sources_v2(
     }
     if payload.comicvine_issue_ids.len() > 1000 {
         return Err(ApiError::StructuredDetail {
-            status: StatusCode::from(422),
+            status: StatusCode::UNPROCESSABLE_ENTITY,
             message: "comicvine_issue_ids list exceeds maximum length".to_string(),
             detail: serde_json::json!({"detail": [
                 {
@@ -489,7 +490,7 @@ pub async fn compare_cbl_sources_v2(
         Ok(ids) => ids,
         Err(errors) => {
             return Err(ApiError::StructuredDetail {
-                status: StatusCode::from(422),
+                status: StatusCode::UNPROCESSABLE_ENTITY,
                 message: "Failed to normalize comparison IDs".to_string(),
                 detail: serde_json::json!({"detail": errors}),
             })
@@ -512,7 +513,7 @@ pub async fn compare_cbl_sources_v2(
             issue_identity::IdentityError::Api(api_error) => api_error,
             issue_identity::IdentityError::Validation(errors) => {
                 ApiError::StructuredDetail {
-                    status: StatusCode::from(422),
+                    status: StatusCode::UNPROCESSABLE_ENTITY,
                     message: "Comparison validation failed".to_string(),
                     detail: serde_json::json!({"detail": errors}),
                 }
