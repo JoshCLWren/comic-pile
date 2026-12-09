@@ -182,7 +182,12 @@ export default function QueueMapSeriesDialog({
   const [query, setQuery] = useState(threadTitle)
   const [searchTerm, setSearchTerm] = useState(() => stripParenthesizedYears(threadTitle))
   const [selectedSeries, setSelectedSeries] = useState<ComicVineSeriesResult | null>(null)
-  const [uncheckedRowIds, setUncheckedRowIds] = useState<ReadonlySet<string>>(() => new Set())
+  // Explicit row decisions override each row's `default_selected`. A preview
+  // may ship every row unselected (a volume whose title disagrees with the
+  // thread, #6546), and those rows must stay selectable.
+  const [rowSelection, setRowSelection] = useState<SeriesMappingRowSelection>(
+    () => new Map(),
+  )
   const queryDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const searchQuery = useComicVineSearch({
