@@ -89,7 +89,9 @@ export default function SiblingSeriesMappingOffer({
     providerSeriesExternalId,
   )
   const commit = useCommitSeriesMapping()
-  const [uncheckedRowIds, setUncheckedRowIds] = useState<ReadonlySet<string>>(() => new Set())
+  // Explicit row decisions override each row's `default_selected`, so a preview
+  // that ships a row unselected still lets the reader opt it in (#6563).
+  const [rowSelection, setRowSelection] = useState<SeriesMappingRowSelection>(() => new Map())
 
   const rows = useMemo(() => preview.data?.rows ?? [], [preview.data])
   const ownedRows = useMemo(() => rows.filter(isOwnedSeriesMappingRow), [rows])
@@ -106,11 +108,8 @@ export default function SiblingSeriesMappingOffer({
   const cardsByIssue = useMemo(() => indexIssueCards(cardsQuery.data), [cardsQuery.data])
 
   const selectedRowIds = useMemo(
-    () =>
-      approvableRows
-        .filter((row) => row.default_selected && !uncheckedRowIds.has(row.row_id))
-        .map((row) => row.row_id),
-    [approvableRows, uncheckedRowIds],
+    () => selectedSeriesMappingRowIds(approvableRows, rowSelection),
+    [approvableRows, rowSelection],
   )
 
   // The preview token is unique per preview and already embeds its issue time, so
@@ -139,15 +138,9 @@ export default function SiblingSeriesMappingOffer({
   })()
 
   const toggleRow = (rowId: string, checked: boolean) => {
-    setUncheckedRowIds((previous) => {
-      const next = new Set(previous)
-      if (checked) {
-        next.delete(rowId)
-      } else {
-        next.add(rowId)
-      }
-      return next
-    })
+    // Both directions are recorded, so a row the preview left unselected can
+    // be checked just like a row the reader previously cleared.
+    setRowSelection((previous) => toggleSeriesMappingRowSelection(previous, rowId, checked))
   }
 
   const approveSelected = () => {
