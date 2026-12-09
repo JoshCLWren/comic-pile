@@ -2464,7 +2464,7 @@ pub async fn cbl_targeted_adoption_commit(
     }
 }
 
-enum CommitErr {
+pub(crate) enum CommitErr {
     Stale(String),
     Adoption(String),
     #[allow(dead_code)]
@@ -3361,27 +3361,11 @@ async fn do_cbl_adoption_commit(
     })?;
 
     // Link the participation list to the shared definition layer (idempotent).
-    // This flow does not manage custom_cbl_lists.updated_at itself, so allow the
-    // helper to advance it.
-    crate::global_cbl::definition_writes::ensure_source_definition_and_adopt_tx(
-        &tx,
-        user_id,
-        list_id,
-        canonical_list_id,
-        &list_name,
-        &adopted_issue_ids,
-        &revision_sha,
-        &content_hash,
-        false, // skip_updated_at
+    crate::global_cbl::source_definition_link::link_source_definition_for_adoption(
+        &tx, user_id, list_id, canonical_list_id, &list_name,
+        &adopted_issue_ids, &revision_sha, &content_hash,
     )
-    .await
-    .map_err(|e| {
-        if e.is_database_unavailable() {
-            CommitErr::Db(e)
-        } else {
-            CommitErr::Unexpected(format!("ensure shared definition: {e}"))
-        }
-    })?;
+    .await?;
 
     let prow = tx.run_query_one("SELECT id,user_id,name,ordering_mode,lanes_json::text,nodes_json::text,created_at::text,updated_at::text FROM continuity_plans WHERE id=$1", &[&plan_id]).await.map_err(|e| if crate::db::is_transport_failure(&e) { CommitErr::Db(ApiError::database_unavailable()) } else { CommitErr::Unexpected(format!("reload plan: {e}")) })?;
     let status = if requested_target_plan_id.is_some() {

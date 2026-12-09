@@ -69,6 +69,7 @@ pub mod reading_eligibility;
 pub mod reading_graph;
 pub mod reading_inputs;
 pub mod reading_list;
+pub(crate) mod reading_list_change;
 pub mod reading_list_replacement;
 pub mod reading_list_replacement_snapshot;
 pub mod reading_mode;

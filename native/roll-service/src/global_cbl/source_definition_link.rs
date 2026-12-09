@@ -281,3 +281,37 @@ pub(crate) async fn adopt_existing_list_tx(
     .map_err(db::query_error)?;
     Ok(def_id)
 }
+
+/// Link an existing participation list to its source-backed shared definition
+/// from the source adoption commit path, mapping failures onto that path's
+/// commit error so no partial adoption is reported.
+pub(crate) async fn link_source_definition_for_adoption(
+    tx: &Transaction<'_>,
+    user_id: i32,
+    source_list_id: i32,
+    canonical_list_id: i32,
+    name: &str,
+    adopted_issue_ids: &[i32],
+    revision_sha: &str,
+    content_hash: &str,
+) -> Result<(), crate::issue_identity::CommitErr> {
+    ensure_source_definition_and_adopt_tx(
+        tx,
+        user_id,
+        source_list_id,
+        canonical_list_id,
+        name,
+        adopted_issue_ids,
+        revision_sha,
+        content_hash,
+        false,
+    )
+    .await
+    .map_err(|e| {
+        if e.is_database_unavailable() {
+            crate::issue_identity::CommitErr::Db(e)
+        } else {
+            crate::issue_identity::CommitErr::Unexpected(format!("ensure shared definition: {e}"))
+        }
+    })
+}

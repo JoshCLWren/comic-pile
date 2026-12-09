@@ -1001,7 +1001,7 @@ pub async fn commit_replacement(
     let list_name: String = list_row.get(0);
     let rev = request.revision_sha.clone();
     let hash = request.content_hash.clone();
-    crate::global_cbl::definition_writes::ensure_source_definition_and_adopt_tx(
+    crate::global_cbl::source_definition_link::ensure_source_definition_and_adopt_tx(
         &tx,
         user.id(),
         request.source_list_id,
@@ -1162,7 +1162,7 @@ pub async fn undo_replacement(
         .get("name")
         .and_then(|value| value.as_str())
         .unwrap_or_default();
-    crate::global_cbl::definition_writes::ensure_source_definition_and_adopt_tx(
+    crate::global_cbl::source_definition_link::ensure_source_definition_and_adopt_tx(
         &tx,
         user.id(),
         source_list_id,
