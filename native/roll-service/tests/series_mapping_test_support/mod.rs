@@ -120,6 +120,16 @@ async fn seed_adoption_series(state: &Arc<AppState>, user_id: i32, thread_title:
     thread_id
 }
 
+/// The reported production title: the series was created by adopting it from a
+/// CBL list, so ComicPile named it, not the reader.
+pub const ADOPTION_TITLE: &str = "CBL: Cosmic Odyssey (1988)";
+/// The real ComicVine volume name for that series.
+pub const VOLUME_NAME: &str = "Cosmic Odyssey";
+/// A second adoption of the same series keeps the year and adds a run marker.
+pub const ADOPTION_RUN_TITLE: &str = "CBL: Cosmic Odyssey (1988) (run 2)";
+/// Issue count constant.
+pub const ISSUE_COUNT: i32 = 4;
+
 /// POST the Queue bootstrap preview exactly as `useQueueSeriesMapping` does.
 pub async fn preview(ctx: &Ctx, external_id: &str, origin_issue_id: i32) -> Value {
     let response = router(ctx.state.clone())
@@ -151,18 +161,10 @@ pub async fn preview(ctx: &Ctx, external_id: &str, origin_issue_id: i32) -> Valu
     body
 }
 
-/// A repeated adoption of the same series keeps the year and adds a run marker.
-pub const ADOPTION_RUN_TITLE: &str = "CBL: Cosmic Odyssey (1988) (run 2)";
-
-/// The reported production title: the series was created by adopting it from a
-/// CBL list, so ComicPile named it, not the reader.
-pub const ADOPTION_TITLE: &str = "CBL: Cosmic Odyssey (1988)";
-
-/// The real ComicVine volume name for that series.
-pub const VOLUME_NAME: &str = "Cosmic Odyssey";
-
-/// Issue count constant.
-pub const ISSUE_COUNT: i32 = 4;
+/// A repeated adoption of the same series keeps the extra " (run N)" marker.
+pub const fn adoption_run_title() -> &'static str {
+    ADOPTION_RUN_TITLE
+}
 
 /// First issue ID from the test's thread.
 pub fn first_issue_id(state: &Arc<AppState>, thread_id: i32) -> i32 {
@@ -228,4 +230,42 @@ pub async fn commit(ctx: &Ctx, token: &str, key: &str, ids: Vec<String>) -> (Sta
 pub fn clear_test_volume_roster(volume: &str) {
     // Delegated to test_support; implementations vary by test file.
     test_support::clear_test_volume_roster(volume)
+}
+
+/// Roster entries with distinct ids and covers for persistence asserts.
+pub fn roster_fixture(external_id: &str, first_provider_id: i64) -> Vec<Value> {
+    (1..=ISSUE_COUNT)
+        .map(|number| {
+            json!({
+                "issue_id": first_provider_id + i64::from(number) - 1,
+                "issue_number": number.to_string(),
+                "title": format!("Issue {number}"),
+                "thread_id": null,
+                "thread_title": null,
+                "current_mapping_status": "unresolved",
+                "provider": "comicvine",
+                "external_id": format!("{external_id}-issue-{number}"),
+                "classification": "unresolved",
+                "_roster_only": true,
+                "_provider_metadata": {
+                    "name": format!("Issue {number}"),
+                    "issue_number": number.to_string(),
+                },
+            })
+        })
+        .collect()
+}
+
+/// The provider volume and its issue roster, the shape `catalog_volume_roster`
+/// returns to the plan builder.
+pub fn volume_fixture(external_id: &str, name: &str, issue_count: i32) -> Value {
+    json!({
+        "id": external_id,
+        "name": name,
+        "publisher": {"name": "DC Comics"},
+        "start_year": 1988,
+        "count_of_issues": issue_count,
+        "site_detail_url": format!("https://comicvine.gamespot.com/volume/{external_id}/"),
+        "image": null,
+    })
 }
