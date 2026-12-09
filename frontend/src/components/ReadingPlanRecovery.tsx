@@ -210,9 +210,9 @@ function AmbiguousPlanRecovery({
     >
       <h2 className="text-lg font-bold">Choose this Plan&apos;s reading-order source</h2>
       <p>
-        <strong>{preview.plan_name}</strong> has {preview.linked_lists.length} Reading Lists linked
-        as authority, so no single source can be assumed. Choose the one list whose issues and
-        order this Plan must follow. Nothing changes until you confirm.
+        More than one Reading List claims authority over <strong>{preview.plan_name}</strong>, so
+        no single source can be assumed. Choose the one list whose issues and order this Plan must
+        follow. Nothing changes until you confirm.
       </p>
 
       <div>

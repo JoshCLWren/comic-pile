@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
@@ -60,6 +60,86 @@ const preview: PlanRecoveryPreview = {
       added_steps: [],
       removed_steps: [],
       order_changed: false,
+      is_linked: false,
+    },
+  ],
+}
+
+/**
+ * Two owned lists claim authority over the same Plan, so the preview reports
+ * both as linked and leaves `linked_list_id` null (#6425). A third owned list
+ * is an ordinary candidate the reader may promote instead.
+ */
+const ambiguousPreview: PlanRecoveryPreview = {
+  plan_id: 1000096,
+  plan_name: 'QA Destructive A',
+  plan_updated_at: '2026-11-05 13:39:52+00',
+  status: 'ambiguous',
+  linked_list_id: null,
+  linked_lists: [
+    {
+      list_id: 1000109,
+      name: 'QA Destructive B - Tab2',
+      list_updated_at: '2026-11-05 14:01:12+00',
+    },
+    {
+      list_id: 1000111,
+      name: 'Same membership, different list identity',
+      list_updated_at: '2026-11-06 00:00:00+00',
+    },
+  ],
+  retained_steps: [
+    { issue_id: 1121029, label: 'Superman #1' },
+    { issue_id: 1121031, label: 'Superman #3' },
+    { issue_id: 1121101, label: 'Batman #1' },
+  ],
+  candidates: [
+    {
+      list_id: 1000109,
+      name: 'QA Destructive B - Tab2',
+      mode: 'strict',
+      list_updated_at: '2026-11-05 14:01:12+00',
+      steps: [
+        { issue_id: 1121029, label: 'Superman #1' },
+        { issue_id: 1121328, label: 'Superman #2 (replacement)' },
+        { issue_id: 1121101, label: 'Batman #1' },
+      ],
+      added_steps: [{ issue_id: 1121328, label: 'Superman #2 (replacement)' }],
+      removed_steps: [{ issue_id: 1121031, label: 'Superman #3' }],
+      order_changed: false,
+      is_linked: true,
+    },
+    {
+      list_id: 1000111,
+      name: 'Same membership, different list identity',
+      mode: 'loose',
+      list_updated_at: '2026-11-06 00:00:00+00',
+      steps: [
+        { issue_id: 1121029, label: 'Superman #1' },
+        { issue_id: 1121031, label: 'Superman #3' },
+        { issue_id: 1121101, label: 'Batman #1' },
+      ],
+      added_steps: [],
+      removed_steps: [],
+      order_changed: false,
+      is_linked: true,
+    },
+    {
+      list_id: 1000123,
+      name: 'Unlinked third list',
+      mode: 'strict',
+      list_updated_at: '2026-11-07 09:00:00+00',
+      steps: [
+        { issue_id: 1121029, label: 'Superman #1' },
+        { issue_id: 1121300, label: 'Detective Comics #1' },
+        { issue_id: 1121101, label: 'Batman #1' },
+      ],
+      added_steps: [{ issue_id: 1121300, label: 'Detective Comics #1' }],
+      removed_steps: [
+        { issue_id: 1121029, label: 'Superman #1' },
+        { issue_id: 1121031, label: 'Superman #3' },
+      ],
+      order_changed: true,
       is_linked: false,
     },
   ],
