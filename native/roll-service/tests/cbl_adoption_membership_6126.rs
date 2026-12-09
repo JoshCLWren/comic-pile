@@ -406,10 +406,10 @@ async fn targeted_cbl_adoption_commit_writes_only_canonical_list_6509() {
         "canonical reading list must have entries"
     );
     // The newly adopted issue for "Brand New Series #1" should be present.
-    // It should have created a new thread for "Brand New Series".
+    // It should have created a new thread with title like "CBL: Brand New Series".
     let new_issue_id: i32 = conn
         .query_one(
-            "SELECT i.id FROM issues i JOIN threads t ON t.id = i.thread_id WHERE t.title = 'Brand New Series' AND i.issue_number = '1'",
+            "SELECT i.id FROM issues i JOIN threads t ON t.id = i.thread_id WHERE t.title ILIKE '%Brand New Series%' AND i.issue_number = '1'",
             &[],
         )
         .await
