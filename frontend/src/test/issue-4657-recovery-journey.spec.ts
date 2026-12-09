@@ -162,7 +162,6 @@ test('#4657 a safe sibling mapping preview commits only the reviewed exact match
   const threadId = 9001
   const issueId = 9101
   const reviewIssueId = 9102
-  let confirmedCount = 0
   state.boundaries[threadId] = availableBoundary(threadId)
   state.comicvineIssues = [
     {
@@ -333,7 +332,6 @@ test('#4657 a safe sibling mapping preview commits only the reviewed exact match
   await dialog.getByTestId('queue-map-series-approve').click()
   await expect(dialog).toBeHidden()
   expect(state.seriesMappingCommits).toEqual([{ approvedRowIds: ['row-3'] }])
-  confirmedCount = 1
 
   // Back on the originating surface the indicator reports the mapped series.
   await page.reload()
