@@ -5,17 +5,7 @@ import Modal from './Modal'
 import DependencyFlowchart from './DependencyFlowchart'
 import ReadingOrderTimeline from './ReadingOrderTimeline'
 import DependencyCrossoverControls from './DependencyCrossoverControls'
-import {
-  useThreadDependencies,
-  useBlockedThreadIds,
-  useSearchThreads,
-  useThreadIssuesForDependency,
-  useCreateDependency,
-  useDeleteDependency,
-  useUpdateDependency,
-  useMigrateThread,
-  type DependencyBuilderApiDeps,
-} from '../hooks'
+import { useThreadDependencies, useBlockedThreadIds, useSearchThreads, useThreadIssuesForDependency, useCreateDependency, useDeleteDependency, useUpdateDependency, useMigrateThread, type DependencyBuilderApiDeps } from '../hooks'
 import { dependenciesApi } from '../services/api-dependencies'
 import { issuesApi } from '../services/api-issues'
 import { threadsApi } from '../services/api-threads'
