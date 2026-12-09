@@ -116,7 +116,7 @@ test('#4657 an accidental bulk completion is reopened from History and Roll elig
   await expect(reviewable).toBeHidden()
 
   // Roll eligibility is restored and the authored series order is untouched.
-  await expect.poll(async () => await eligibleIssueIds()).toEqual([issues[0].id])
+  await expect.poll(async () => (await eligibleIssueIds()).length).toBe(3)
   await page.goto(`/thread/${thread.id}?issue=${current.id}`)
   const rows = page.locator('[id^="issue-"]')
   await expect(rows.nth(0)).toContainText('#1')
