@@ -276,7 +276,7 @@ export default function OverflowMenu({
                   {item.label}
                 </span>
                 {item.description ? (
-                  <span className="text-[11px] font-normal leading-snug text-[var(--theme-text-muted)]">
+                  <span className="text-xs font-normal leading-snug text-[var(--theme-text-muted)]">
                     {item.description}
                   </span>
                 ) : null}
