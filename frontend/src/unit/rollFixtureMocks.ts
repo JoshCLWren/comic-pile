@@ -15,6 +15,29 @@ import {
   seedRollPendingSelectionFromOffer,
 } from '../state/rollPendingSelection'
 
+/** Hoisted mock-slot shape reused by the RollPage parent-coverage harness. */
+export interface HoistedMockValue {
+  value: unknown
+}
+
+/** Session metadata shape reused by the RollPage parent-coverage harness. */
+export interface SessionData {
+  current_die: number
+  snoozed_threads: Array<{ id: number; title: string }>
+  manual_die?: number
+  last_rolled_result?: number | null
+}
+
+/** Stale-thread fixture shape reused by the RollPage parent-coverage harness. */
+export interface StaleTestThread {
+  id: number
+  title: string
+  status: string
+  is_blocked?: boolean
+  last_activity_at?: string
+  created_at?: string
+}
+
 export interface RollFixtureThread {
   id: number
   title: string
@@ -44,6 +67,15 @@ export interface RollFixture {
   snoozed_threads?: RollFixtureThread[]
   snoozed_count?: number
   pool_reason?: string
+}
+
+/** Bootstrap-shaped fixture reused by the RollPage parent-coverage harness. */
+export interface BootstrapData extends RollFixture {
+  current_die: number
+  snoozed_threads: Array<{ id: number; title: string }>
+  roll_pool: Array<{ id: number; title: string }>
+  snoozed_count: number
+  pool_reason?: 'ready' | 'no_series' | 'all_blocked' | 'all_completed' | 'all_out_of_pool'
 }
 
 /** Value a former bootstrap mock returns around the fixture: the retired

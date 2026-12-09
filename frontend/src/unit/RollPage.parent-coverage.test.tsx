@@ -11,10 +11,14 @@ import {
   seedRollPendingSelectionFromOffer,
 } from '../state/rollPendingSelection'
 import type {
+  BootstrapData,
+  HoistedMockValue,
   ParentDieStateOverride,
   ParentEligibleOverride,
   ParentRollHookValue,
   RollFixture,
+  SessionData,
+  StaleTestThread,
 } from './rollFixtureMocks'
 vi.mock('../contexts/useToast', () => ({ useToast: () => ({ toasts: [], showToast: vi.fn(), removeToast: vi.fn() }) }))
 
