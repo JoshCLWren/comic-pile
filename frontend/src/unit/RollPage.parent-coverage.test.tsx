@@ -20,6 +20,7 @@ import type {
   SessionData,
   StaleTestThread,
 } from './rollFixtureMocks'
+import { spies } from '../unit/rollFixtureMocks';
 vi.mock('../contexts/useToast', () => ({ useToast: () => ({ toasts: [], showToast: vi.fn(), removeToast: vi.fn() }) }))
 
 const spies = vi.hoisted(() => ({
