@@ -1053,9 +1053,6 @@ pub async fn update_reading_list(
             .into_response());
     }
 
-    tx.commit().await.map_err(db::query_error)?;
-    drop(conn);
-
     // Extract skipped intents for the caller's own participation.
     let skipped_intents: Option<std::collections::BTreeMap<i32, bool>> =
         request.entry_intents.as_ref().map(|intents| {
@@ -1071,7 +1068,9 @@ pub async fn update_reading_list(
                 .collect()
         });
 
-    // Apply the shared definition edit (propagates to all adopters).
+    // Apply the shared definition edit (propagates to all adopters) in the
+    // SAME transaction so that adoption creation (if any) and the definition
+    // edit are atomic. A stale revision or cycle failure rolls back everything.
     let edit = crate::global_cbl::edit::DefinitionEdit {
         expected_revision: definition_revision,
         name: Some(name.clone()),
@@ -1080,19 +1079,15 @@ pub async fn update_reading_list(
         entries: Some(authored_entries),
         caller_skipped_intents: skipped_intents.clone(),
     };
-    crate::global_cbl::edit::edit_definition(&state, user, definition_id, edit).await?;
+    crate::global_cbl::edit::edit_definition_tx(&tx, user, definition_id, edit).await?;
 
-    let mut conn = db::checkout(&state).await?;
-    let tx2 = conn
-        .build_transaction()
-        .isolation_level(tokio_postgres::IsolationLevel::ReadCommitted)
-        .start()
-        .await
-        .map_err(db::query_error)?;
-    let entries = load_entries(&tx2, list_id).await?;
+    // Reload entries and warnings within the same transaction.
+    let entries = load_entries(&tx, list_id).await?;
     let warnings = strict_coverage_warnings(&inputs, &entries, &mode);
-    drop(tx2);
+
+    tx.commit().await.map_err(db::query_error)?;
     drop(conn);
+
     let mut json = serde_json::to_value(ReadingList {
         id: 0,
         // placeholder, replaced below
