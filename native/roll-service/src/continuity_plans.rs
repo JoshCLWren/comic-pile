@@ -1547,21 +1547,13 @@ pub async fn create_continuity_plan(
     let created_at = iso_utc(row.get::<_, DateTime<Utc>>(6));
     let updated_at = iso_utc(row.get::<_, DateTime<Utc>>(7));
 
-    // Compile the plan's strict/checkpoint/convergence intent into rules and
-    // canonical edges, and rebuild normalized membership, in this transaction.
-    // Python also calls `ensure_new_plan_has_authority` here, but that adapter
-    // was gated on an experimental rollout switch that the native service
-    // never exposed; it is intentionally not ported.
-    if let Err(error) = compile_plan_rules(
-        &tx,
-        user.id(),
-        plan_id,
-        &payload.nodes,
-        &payload.ordering_mode,
-        None,
-    )
-    .await
-    {
+    // Validate the authored document and rebuild normalized membership in this
+    // transaction. Saving a plan must not compile continuity rules or write
+    // canonical dependency edges: the Reading List engine is the sole
+    // execution model (#3677). Python also called `ensure_new_plan_has_authority`
+    // here, but that adapter was gated on an experimental rollout switch that
+    // the native service never exposed; it is intentionally not ported.
+    if let Err(error) = validate_and_rebuild_plan(&tx, plan_id, &payload.nodes).await {
         let _ = tx.rollback().await;
         return Err(error);
     }
@@ -1821,16 +1813,7 @@ pub async fn update_continuity_plan(
         .await
         .map_err(db::query_error)?;
 
-    if let Err(error) = compile_plan_rules(
-        &tx,
-        user.id(),
-        plan_id,
-        &payload.nodes,
-        &payload.ordering_mode,
-        Some(&prior_ordering_mode),
-    )
-    .await
-    {
+    if let Err(error) = validate_and_rebuild_plan(&tx, plan_id, &payload.nodes).await {
         let _ = tx.rollback().await;
         return Err(error);
     }
