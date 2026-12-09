@@ -440,7 +440,7 @@ export default function QueueMapSeriesDialog({
           >
             <div className="min-w-0">
               {/* Status readout for the bulk run, so a long batch stays navigable. */}
-              <p className="text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
+              <p className="text-sm font-medium text-[var(--theme-text-primary)]">
                 Series {batchProgress.position} of {batchProgress.total}
               </p>
               <p

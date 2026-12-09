@@ -119,7 +119,7 @@ export default function PositionSlider({
   return (
     <div className="space-y-6">
       {/* Header with direction labels */}
-      <div className="flex justify-between text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">
+      <div className="flex justify-between text-xs text-[var(--theme-text-dim)]">
         <span>Front (Position 1)</span>
         <span>Back (Position {queueTotal})</span>
       </div>
@@ -193,7 +193,7 @@ export default function PositionSlider({
 
       {/* Context threads preview */}
       <div className="space-y-2">
-        <div className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">Preview</div>
+        <h4 className="text-sm font-bold text-[var(--theme-text-primary)]">Preview</h4>
         <div className="surface-panel p-3 space-y-1 max-h-48 overflow-y-auto">
           {contextThreads.map(({ thread, position }) => {
             const isCurrentThread = thread?.id === currentThread.id
