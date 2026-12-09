@@ -41,7 +41,7 @@ export async function resolveSnoozedSeriesCovers(
   const queuePages = queryClient.getQueriesData<InfiniteData<ThreadListResponse>>({
     queryKey: queryKeys.queue.pages(),
   })
-  for (const pageData of queuePages) {
+  for (const [, pageData] of queuePages) {
     for (const page of pageData?.pages ?? []) applyThreads(page.threads)
   }
   if ([...wantedIds].some((id) => !byId.has(id))) {
