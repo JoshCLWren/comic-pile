@@ -609,20 +609,10 @@ async fn adoption_commit_persists_canonical_reading_list_issue_5523() {
         .get(0);
     assert_eq!(source_links, 0, "adoption writes no legacy plan source links");
 
-    let entries: Vec<(i32, i32)> = conn
-        .query(
-            "SELECT issue_id, position FROM custom_cbl_entries WHERE list_id = $1 ORDER BY position, id",
-            &[&list_id],
-        )
-        .await
-        .unwrap()
-        .into_iter()
-        .map(|row| (row.get(0), row.get(1)))
-        .collect();
     assert_eq!(
-        entries.len(),
+        canonical_list_entries(&state, list_id).await.len(),
         1,
-        "exactly the approved entry should be persisted: {entries:?}"
+        "exactly the approved entry should be persisted"
     );
 
     let (reader_status, reader_body) =
@@ -959,12 +949,7 @@ async fn adoption_commit_does_not_create_crossover_event_label_issue_3517() {
     assert_one_selected_adoption(&body, list_id);
 
     // Only the approved entry reaches the canonical Reading List.
-    let entries = canonical_list_entries(&state, list_id as i32).await;
-    assert_eq!(
-        entries.len(),
-        1,
-        "only the selected entry belongs in the canonical list: {entries:?}"
-    );
+    assert_eq!(canonical_list_entries(&state, list_id as i32).await.len(), 1);
 
     assert_eq!(
         crossover_snapshot(&state).await,
@@ -1013,12 +998,7 @@ async fn targeted_adoption_commit_does_not_create_crossover_event_label_issue_35
     assert_one_selected_adoption(&body, list_id);
 
     // Only the approved entry reaches the canonical Reading List.
-    let entries = canonical_list_entries(&state, list_id as i32).await;
-    assert_eq!(
-        entries.len(),
-        1,
-        "only the selected entry belongs in the canonical list: {entries:?}"
-    );
+    assert_eq!(canonical_list_entries(&state, list_id as i32).await.len(), 1);
 
     assert_eq!(
         crossover_snapshot(&state).await,
@@ -1806,11 +1786,7 @@ async fn adoption_commit_large_228_entry_commit_and_receipt_replay_is_atomic() {
         "{status1} {body1}"
     );
     let list_id = body1["id"].as_i64().expect("list id");
-    assert_eq!(
-        body1["nodes"].as_array().map(Vec::len),
-        Some(0),
-        "adoption writes no legacy Plan document: {body1}"
-    );
+    assert_eq!(body1["nodes"], json!([]), "no legacy plan document: {body1}");
     let created1 = body1["created_positions"]
         .as_array()
         .cloned()
@@ -2009,18 +1985,19 @@ async fn adoption_commit_uses_next_suffix_when_dedupe_variants_exist() {
         2,
         "no plan variant is minted or renamed by adoption"
     );
-    let name_a: String = conn
-        .query_one("SELECT name FROM continuity_plans WHERE id = 951", &[])
+    let names: String = conn
+        .query_one(
+            "SELECT string_agg(name, '|' ORDER BY id) FROM continuity_plans
+             WHERE id IN (951, 952)",
+            &[],
+        )
         .await
         .unwrap()
         .get(0);
-    let name_b: String = conn
-        .query_one("SELECT name FROM continuity_plans WHERE id = 952", &[])
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(name_a, "Mister Miracle 1989", "{name_a}");
-    assert_eq!(name_b, "Mister Miracle 1989 (2)", "{name_b}");
+    assert_eq!(
+        names, "Mister Miracle 1989|Mister Miracle 1989 (2)",
+        "no plan variant is minted or renamed by adoption: {names}"
+    );
     // The adopted content lands on the canonical Reading List.
     let entries = canonical_list_entries(&state, list_id).await;
     assert_eq!(entries.len(), 2, "{entries:?}");
