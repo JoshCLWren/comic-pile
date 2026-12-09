@@ -4371,7 +4371,6 @@ async fn adoption_commit_does_not_truncate_large_source_issue_4022() {
 // ---------------------------------------------------------------------------
 
 mod unit {
-    use super::*;
     use comicpile_roll_service::issue_identity::{
         cbl_series_group_id, confirmed_series_fallback_batched, normalize_series_title_for_match,
         normalize_title_number, title_number_fallback_batched, AdoptionIdentityIndex,
