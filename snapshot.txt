@@ -1,40 +1,39 @@
-utc: 2026-12-09T12:28:59Z
-uptime: 476.53s load: 6.93 2.75 1.10
-processes: 184
+utc: 2026-12-09T12:29:17Z
+uptime: 494.81s load: 9.37 3.48 1.37
+processes: 187
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15982        5074         272          51       11031       10908
-Swap:           3071           0        3071
+Mem:           15982        3908         285          39       12428       12073
+Swap:           3071         566        2505
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
-/dev/root       145G   69G   76G  48% /
-/dev/root       145G   69G   76G  48% /
+/dev/root       145G   71G   74G  50% /
+/dev/root       145G   71G   74G  50% /
 --- top rss (KiB, name only)
-3213940 rustc
-1278444 rust-lld
-934760 rust-lld
-401248 rustc
-324044 opencode.exe
-188168 Runner.Worker
-167876 rustc
-140828 rustc
-116044 provjobd4588394
-98340 Runner.Listener
-89616 opencode
-83952 cargo
-82380 dockerd
+1925088 rustc
+1267308 rust-lld
+1021384 rust-lld
+783880 rust-lld
+167332 rustc
+148916 rustc
+137400 rustc
+113876 provjobd4588394
+87260 opencode.exe
+82164 dockerd
 74508 cargo
-56156 php-fpm8.5
+57316 opencode
+45336 php-fpm8.5
+44200 containerd
+43584 ExtHandler
 --- top cpu (name only)
- 100 rustc
- 100 rustc
-34.4 rust-lld
-30.4 rust-lld
-22.2 rustc
- 7.5 rustc
- 3.6 opencode.exe
- 1.3 provjobd4588394
+ 100 rust-lld
+ 100 ps
+87.0 rustc
+25.3 rustc
+18.6 rust-lld
+15.9 rust-lld
+12.9 rust-lld
+ 3.5 rustc
 --- kernel oom/kill
 --- shutdown/session signals
-2026-12-09T12:21:13+00:00 runnervm5g69j python3[1282]: 2026-12-09T12:21:13.488146Z INFO MonitorHandler ExtHandler KernelSoftLockup: Boot ID changed (saved=0c3897e7-ac7a-4107-a055-b76857b82055, current=9302cf45-0ed7-487f-a8b8-8ff754491998). Resetting timestamp watermark due to reboot.
 2026-12-09T12:21:14+00:00 runnervm5g69j hosted-compute-agent[1965]: {"level":"INFO","ts":1796818874.2513692,"logger":"hosted-compute-agent","msg":"Reading metadata to detect shutdown tag..."}
