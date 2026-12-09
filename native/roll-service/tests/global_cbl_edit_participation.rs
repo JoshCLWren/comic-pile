@@ -520,10 +520,12 @@ async fn concurrent_adoption_same_source_one_wins() {
     let r2 = reader2.clone();
     let sl1 = source_list_id;
     let sl2 = source_list_id;
-    let rev1 = revision_sha.to_string();
-    let rev2 = revision_sha.to_string();
+    let _rev1 = revision_sha.to_string();
+    let _rev2 = revision_sha.to_string();
     let hash1 = content_hash.to_string();
     let hash2 = content_hash.to_string();
+    let issue_ids_1 = issue_ids.clone();
+    let issue_ids_2 = issue_ids.clone();
 
     let task1 = tokio::spawn(async move {
         authed(
@@ -534,9 +536,9 @@ async fn concurrent_adoption_same_source_one_wins() {
             Some(json!({
                 "name": "Adopted List 1",
                 "source_list_id": sl1,
-                "revision_sha": rev1,
+                "revision_sha": revision_sha,
                 "content_hash": hash1,
-                "issue_ids": issue_ids,
+                "issue_ids": issue_ids_1,
             })),
         )
         .await
@@ -551,9 +553,9 @@ async fn concurrent_adoption_same_source_one_wins() {
             Some(json!({
                 "name": "Adopted List 2",
                 "source_list_id": sl2,
-                "revision_sha": rev2,
+                "revision_sha": revision_sha,
                 "content_hash": hash2,
-                "issue_ids": issue_ids,
+                "issue_ids": issue_ids_2,
             })),
         )
         .await
@@ -568,8 +570,8 @@ async fn concurrent_adoption_same_source_one_wins() {
     assert_eq!(status1, StatusCode::CREATED, "adopter 1: {body1}");
     assert_eq!(status2, StatusCode::CREATED, "adopter 2: {body2}");
 
-    let list1_id = body1["id"].as_i64().unwrap() as i32;
-    let list2_id = body2["id"].as_i64().unwrap() as i32;
+    let _list1_id = body1["id"].as_i64().unwrap() as i32;
+    let _list2_id = body2["id"].as_i64().unwrap() as i32;
 
     // Verify they share one definition
     let conn = state.pool.get().await.unwrap();
