@@ -1958,10 +1958,14 @@ async fn current_authority_not_deletable() {
     let (token, csrf, owner) = register(&state, "del-current").await;
     let auth = (token.as_str(), csrf.as_str());
     let list = seed_list(&state, owner, "Current", "loose", &[]).await;
-    seed_plan(&state, owner, "Plan", list).await;
+    let plan_id = seed_plan(&state, owner, "Plan", list).await;
     let path = format!("/api/v2/reading-lists/{list}");
-    let (status, _) = send(&state, auth, "DELETE", &path, None).await;
-    assert_eq!(status, StatusCode::CONFLICT);
+    let (status, body) = send(&state, auth, "DELETE", &path, None).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    let detail = body["detail"].as_str().unwrap_or_default();
+    assert!(detail.contains("Plan"), "{body}");
+    assert!(detail.contains(&format!("#{plan_id}")), "{body}");
+    assert!(detail.contains("Relink that plan"), "{body}");
 }
 
 #[tokio::test]
@@ -1982,6 +1986,18 @@ async fn superseded_list_deletable() {
     let path = format!("/api/v2/reading-lists/{list}");
     let (status, _) = send(&state, auth, "DELETE", &path, None).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
+    // Plan's current authority remains intact.
+    let current_authority: i32 = conn
+        .query_one(
+            "SELECT custom_cbl_list_id FROM reading_plan_sources WHERE plan_id=$1 AND custom_cbl_list_id IS NOT NULL",
+            &[&plan],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(current_authority, other);
+    let (status, plan_body) = send(&state, auth, "GET", &format!("/api/v2/continuity-plans/{plan}"), None).await;
+    assert_eq!(status, StatusCode::OK, "{plan_body}");
 }
 
 #[tokio::test]
