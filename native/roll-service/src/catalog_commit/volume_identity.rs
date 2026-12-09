@@ -8,7 +8,6 @@
 //! decorations keeps the gate strict about the name itself while accepting the
 //! correct volume for an adoption-created series.
 
-use serde_json::Value;
 use unicode_casefold::UnicodeCaseFold;
 
 /// One trailing decoration: a parenthesized launch year, a launch-year range, or
@@ -62,28 +61,6 @@ pub(crate) fn normalize_volume_title(value: &str) -> (String, Option<String>) {
 /// distinct.
 pub(crate) fn volume_identity_matches(thread_title: &str, volume_title: &str) -> bool {
     equivalent_title(thread_title, volume_title)
-}
-
-/// The provider volume recorded on a confirmed issue mapping, when available.
-/// Both the Python-shaped `volume.id` and the flat `volume_id` key are read;
-/// absence is never invented as volume evidence.
-fn metadata_volume_id(metadata: Option<&Value>) -> Option<String> {
-    let metadata = metadata?;
-    let value = metadata
-        .get("volume_id")
-        .or_else(|| metadata.get("volume").and_then(|volume| volume.get("id")))?;
-    value
-        .as_str()
-        .map(str::to_owned)
-        .or_else(|| value.as_i64().map(|id| id.to_string()))
-}
-
-/// A confirmed mapping carrying a different provider volume is legitimate
-/// mixed-volume thread membership (#6345), not a competing identity on the
-/// same issue. It stays visible as already mapped outside the selected volume.
-pub(crate) fn confirmed_mapping_outside_volume(row: &Value, series_external_id: &str) -> bool {
-    metadata_volume_id(row.get("_identity_metadata"))
-        .is_some_and(|volume_id| volume_id != series_external_id)
 }
 
 /// Whether two titles name the same volume, tolerant of punctuation and

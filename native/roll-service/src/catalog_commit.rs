@@ -1532,7 +1532,6 @@ fn classify_queue_bootstrap_rows(
     local_rows: &[Value],
     roster: &[Value],
     provider: &str,
-    series_external_id: &str,
     counts: &mut Value,
 ) -> Vec<Value> {
     let roster_labels = roster_labels(roster);
@@ -2084,7 +2083,7 @@ mod tests {
                 "provider":"comicvine","thread_id":null,"_roster_only":true}),
         ];
         let mut counts = empty_counts();
-        let plan = classify_queue_bootstrap_rows(&local, &roster, "comicvine", "4321", &mut counts);
+        let plan = classify_queue_bootstrap_rows(&local, &roster, "comicvine", &mut counts);
         assert_eq!(plan[0]["row_id"], "issue:1");
         assert_eq!(plan[0]["classification"], "safe_exact_match");
         assert_eq!(plan[0]["external_id"], "3001");
