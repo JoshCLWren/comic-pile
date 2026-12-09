@@ -463,10 +463,12 @@ async fn preview_reading_graph_returns_200_for_valid_source() {
     assert_eq!(status, StatusCode::OK, "{preview}");
 
     // Get positions from the preview - these are the resolved issues
-    let positions: Vec<i64> = preview
-        .get("entries")
-        .and_then(|v| v.as_array())
-        .unwrap_or_default()
+    let entries = match preview.get("entries") {
+        Some(v) => v.as_array().unwrap_or(&[]),
+        None => &[],
+    };
+
+    let positions: Vec<i64> = entries
         .iter()
         .filter_map(|entry| entry.get("resolved_issue_id").and_then(|v| v.as_i64()))
         .collect();
