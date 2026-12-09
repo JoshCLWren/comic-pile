@@ -89,6 +89,7 @@ export async function loadRollRecoveryGraph(
   const diagnostics: RollRecoveryDiagnostic[] = []
   const diagnosticKeys = new Set<string>()
   const expanded = new Set<number>()
+  const queued = new Set<number>([pendingIssueId])
   const queue: Array<{ issueId: number; path: number[] }> = [
     { issueId: pendingIssueId, path: [pendingIssueId] },
   ]
@@ -167,10 +168,13 @@ export async function loadRollRecoveryGraph(
         addChain(current.path.slice(1))
         continue
       }
-      if (expanded.has(sourceIssueId)) {
+      if (expanded.has(sourceIssueId) || queued.has(sourceIssueId)) {
+        // The node is already being walked through another path; keep this
+        // path as a bounded prefix instead of queuing the same expansion again.
         addChain(nextPath.slice(1))
         continue
       }
+      queued.add(sourceIssueId)
       queue.push({ issueId: sourceIssueId, path: nextPath })
     }
   }
