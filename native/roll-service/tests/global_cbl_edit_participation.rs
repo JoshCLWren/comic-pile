@@ -356,3 +356,351 @@ async fn non_authority_cannot_overwrite_another_readers_definition() {
         "outsider could not remove the authority's definition"
     );
 }
+
+#[tokio::test]
+async fn concurrent_update_same_definition_one_wins_one_conflicts() {
+    let (state, authority, _guard) = setup().await;
+    let issue_ids = seed_issues(&state, authority.id).await;
+
+    // Create initial list
+    let (status, body) = authed(
+        &state,
+        "POST",
+        "/api/v2/reading-lists",
+        &authority,
+        Some(json!({
+            "name": "Concurrent Edit List",
+            "issue_ids": issue_ids,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let list_id = body["id"].as_i64().unwrap() as i32;
+    let updated_at = body["updated_at"].as_str().unwrap().to_owned();
+
+    // Fetch the definition revision
+    let conn = state.pool.get().await.unwrap();
+    let definition_id: i32 = conn
+        .query_one(
+            "SELECT definition_id FROM global_cbl_definition_adoptions WHERE custom_cbl_list_id = $1 AND user_id = $2",
+            &[&list_id, &authority.id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let revision: String = conn
+        .query_one(
+            "SELECT updated_at::text FROM global_cbl_definitions WHERE id = $1",
+            &[&definition_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    drop(conn);
+
+    // Two concurrent updates with the same expected revision
+    let state1 = state.clone();
+    let state2 = state.clone();
+    let auth1 = authority.clone();
+    let auth2 = authority.clone();
+    let rev1 = revision.clone();
+    let rev2 = revision.clone();
+    let lid1 = list_id;
+    let lid2 = list_id;
+
+    let task1 = tokio::spawn(async move {
+        authed(
+            &state1,
+            "PUT",
+            &format!("/api/v2/reading-lists/{lid1}"),
+            &auth1,
+            Some(json!({
+                "expected_updated_at": rev1,
+                "name": "Updated by Task 1",
+                "issue_ids": vec![issue_ids[0]],
+            })),
+        )
+        .await
+    });
+
+    let task2 = tokio::spawn(async move {
+        authed(
+            &state2,
+            "PUT",
+            &format!("/api/v2/reading-lists/{lid2}"),
+            &auth2,
+            Some(json!({
+                "expected_updated_at": rev2,
+                "name": "Updated by Task 2",
+                "issue_ids": vec![issue_ids[1]],
+            })),
+        )
+        .await
+    });
+
+    let (res1, res2) = tokio::join!(task1, task2);
+    let (status1, body1) = res1.unwrap();
+    let (status2, body2) = res2.unwrap();
+
+    // Exactly one should succeed (200), the other should get 409 CONFLICT
+    let success_count = [status1, status2].iter().filter(|s| **s == StatusCode::OK).count();
+    let conflict_count = [status1, status2].iter().filter(|s| **s == StatusCode::CONFLICT).count();
+    assert_eq!(success_count, 1, "exactly one update succeeds, got: {body1} / {body2}");
+    assert_eq!(conflict_count, 1, "exactly one update gets revision conflict");
+
+    // Verify the definition was only updated once (by the winner)
+    let conn = state.pool.get().await.unwrap();
+    let final_revision: String = conn
+        .query_one(
+            "SELECT updated_at::text FROM global_cbl_definitions WHERE id = $1",
+            &[&definition_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_ne!(final_revision, revision, "definition revision must have advanced");
+
+    // Verify no partial propagation: the winner's entries should be the only ones
+    let entry_count: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM global_cbl_definition_entries WHERE definition_id = $1",
+            &[&definition_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(entry_count, 1, "definition has exactly one entry from the winner");
+    drop(conn);
+}
+
+#[tokio::test]
+async fn concurrent_adoption_same_source_one_wins() {
+    let (state, authority, _guard) = setup().await;
+    let issue_ids = seed_issues(&state, authority.id).await;
+
+    // Create a source CBL list first
+    let conn = state.pool.get().await.unwrap();
+    let source_list_id: i32 = conn
+        .query_one(
+            "INSERT INTO cbl_source_lists (name, description, created_at, updated_at) VALUES ('Source for Concurrent Adopt', 'desc', NOW(), NOW()) RETURNING id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    // Add issues to the source list
+    for (pos, issue_id) in issue_ids.iter().enumerate() {
+        conn.execute(
+            "INSERT INTO cbl_source_list_entries (cbl_source_list_id, issue_id, position, created_at) VALUES ($1, $2, $3, NOW())",
+            &[&source_list_id, issue_id, &(pos as i32)],
+        )
+        .await
+        .unwrap();
+    }
+    let revision_sha = "test-rev-concurrent-adopt";
+    let content_hash = "test-hash-concurrent-adopt";
+    conn.execute(
+        "UPDATE cbl_source_lists SET revision_sha = $1, content_hash = $2, updated_at = NOW() WHERE id = $3",
+        &[&revision_sha, &content_hash, &source_list_id],
+    )
+    .await
+    .unwrap();
+    drop(conn);
+
+    // Two readers concurrently adopt the same source
+    let reader1 = register(&state, "rcbl-adopter1").await;
+    let reader2 = register(&state, "rcbl-adopter2").await;
+
+    let state1 = state.clone();
+    let state2 = state.clone();
+    let r1 = reader1.clone();
+    let r2 = reader2.clone();
+    let sl1 = source_list_id;
+    let sl2 = source_list_id;
+    let rev1 = revision_sha.to_string();
+    let rev2 = revision_sha.to_string();
+    let hash1 = content_hash.to_string();
+    let hash2 = content_hash.to_string();
+
+    let task1 = tokio::spawn(async move {
+        authed(
+            &state1,
+            "POST",
+            "/api/v2/reading-lists",
+            &r1,
+            Some(json!({
+                "name": "Adopted List 1",
+                "source_list_id": sl1,
+                "revision_sha": rev1,
+                "content_hash": hash1,
+                "issue_ids": issue_ids,
+            })),
+        )
+        .await
+    });
+
+    let task2 = tokio::spawn(async move {
+        authed(
+            &state2,
+            "POST",
+            "/api/v2/reading-lists",
+            &r2,
+            Some(json!({
+                "name": "Adopted List 2",
+                "source_list_id": sl2,
+                "revision_sha": rev2,
+                "content_hash": hash2,
+                "issue_ids": issue_ids,
+            })),
+        )
+        .await
+    });
+
+    let (res1, res2) = tokio::join!(task1, task2);
+    let (status1, body1) = res1.unwrap();
+    let (status2, body2) = res2.unwrap();
+
+    // Both should succeed in creating their participation lists (201)
+    // But they should share the SAME definition
+    assert_eq!(status1, StatusCode::CREATED, "adopter 1: {body1}");
+    assert_eq!(status2, StatusCode::CREATED, "adopter 2: {body2}");
+
+    let list1_id = body1["id"].as_i64().unwrap() as i32;
+    let list2_id = body2["id"].as_i64().unwrap() as i32;
+
+    // Verify they share one definition
+    let conn = state.pool.get().await.unwrap();
+    let def_count: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM global_cbl_definitions WHERE source_cbl_source_list_id = $1",
+            &[&source_list_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(def_count, 1, "only one shared definition for the source");
+
+    let adoption_count: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM global_cbl_definition_adoptions WHERE definition_id = (SELECT id FROM global_cbl_definitions WHERE source_cbl_source_list_id = $1)",
+            &[&source_list_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(adoption_count, 2, "both readers adopted the same definition");
+    drop(conn);
+}
+
+#[tokio::test]
+async fn concurrent_delete_and_edit_no_partial_propagation() {
+    let (state, authority, _guard) = setup().await;
+    let issue_ids = seed_issues(&state, authority.id).await;
+
+    // Create initial list
+    let (status, body) = authed(
+        &state,
+        "POST",
+        "/api/v2/reading-lists",
+        &authority,
+        Some(json!({
+            "name": "Delete vs Edit List",
+            "issue_ids": issue_ids,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let list_id = body["id"].as_i64().unwrap() as i32;
+    let updated_at = body["updated_at"].as_str().unwrap().to_owned();
+
+    // Fetch the definition revision
+    let conn = state.pool.get().await.unwrap();
+    let definition_id: i32 = conn
+        .query_one(
+            "SELECT definition_id FROM global_cbl_definition_adoptions WHERE custom_cbl_list_id = $1 AND user_id = $2",
+            &[&list_id, &authority.id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let revision: String = conn
+        .query_one(
+            "SELECT updated_at::text FROM global_cbl_definitions WHERE id = $1",
+            &[&definition_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    drop(conn);
+
+    // Concurrent: one task deletes the list, another tries to edit it
+    let state1 = state.clone();
+    let state2 = state.clone();
+    let auth1 = authority.clone();
+    let auth2 = authority.clone();
+    let lid1 = list_id;
+    let lid2 = list_id;
+    let rev1 = revision.clone();
+    let rev2 = updated_at.clone(); // delete uses list's updated_at, edit uses definition revision
+
+    let task_delete = tokio::spawn(async move {
+        authed(
+            &state1,
+            "DELETE",
+            &format!("/api/v2/reading-lists/{lid1}"),
+            &auth1,
+            None,
+        )
+        .await
+    });
+
+    let task_edit = tokio::spawn(async move {
+        authed(
+            &state2,
+            "PUT",
+            &format!("/api/v2/reading-lists/{lid2}"),
+            &auth2,
+            Some(json!({
+                "expected_updated_at": rev2, // Note: this is the list's updated_at, not definition revision
+                "name": "Edited during delete",
+                "issue_ids": vec![issue_ids[0]],
+            })),
+        )
+        .await
+    });
+
+    let (res_delete, res_edit) = tokio::join!(task_delete, task_edit);
+    let (status_delete, body_delete) = res_delete.unwrap();
+    let (status_edit, body_edit) = res_edit.unwrap();
+
+    // One should succeed, the other should get 404 (list not found)
+    // The exact outcome depends on timing, but neither should leave partial state
+    let success_count = [status_delete, status_edit].iter().filter(|s| **s == StatusCode::OK || **s == StatusCode::NO_CONTENT).count();
+    let not_found_count = [status_delete, status_edit].iter().filter(|s| **s == StatusCode::NOT_FOUND).count();
+    assert!(success_count >= 1, "at least one operation succeeds");
+    assert!(not_found_count >= 1, "at least one operation gets 404");
+
+    // Verify definition state is consistent: either deleted (if no other adoptions) or intact
+    let conn = state.pool.get().await.unwrap();
+    let def_exists: bool = conn
+        .query_one(
+            "SELECT EXISTS(SELECT 1 FROM global_cbl_definitions WHERE id = $1)",
+            &[&definition_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let adoption_exists: bool = conn
+        .query_one(
+            "SELECT EXISTS(SELECT 1 FROM global_cbl_definition_adoptions WHERE definition_id = $1 AND custom_cbl_list_id = $2)",
+            &[&definition_id, &list_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    // If adoption exists, definition should exist. If adoption gone, definition may be gone (if authority).
+    if adoption_exists {
+        assert!(def_exists, "definition must exist if adoption exists");
+    }
+    drop(conn);
+}
