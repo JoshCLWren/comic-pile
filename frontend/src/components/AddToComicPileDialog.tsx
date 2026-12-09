@@ -120,7 +120,7 @@ export default function AddToComicPileDialog({
             />
           )}
           <div className="min-w-0">
-            <p className="text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-dim)]">
+            <p className="text-[var(--theme-text-dim)]">
               ComicVine Issue
             </p>
             <p className="text-sm font-bold text-[var(--theme-text-primary)] truncate">
