@@ -488,13 +488,11 @@ pub async fn compare_cbl_sources_v2(
 
     let input_ids = match issue_identity::normalize_comparison_ids(payload.comicvine_issue_ids) {
         Ok(ids) => ids,
-        Err(errors) => {
-            return Err(ApiError::StructuredDetail {
-                status: StatusCode::UNPROCESSABLE_ENTITY,
-                message: "Validation error".to_string(),
-                detail: serde_json::json!(errors),
-            })
-        }
+        Err(errors) => return Err(ApiError::StructuredDetail {
+            status: StatusCode::UNPROCESSABLE_ENTITY,
+            message: "Validation error".to_string(),
+            detail: serde_json::json!(errors),
+        }),
     };
 
     if input_ids.is_empty() {
