@@ -20,30 +20,43 @@ export interface RollFixtureThread {
   issue_id?: number | null
   issue_number?: string | number | null
   cover_image_url?: string | null
-  [key: string]: unknown
+}
+
+export interface RollFixtureActiveThread extends RollFixtureThread {
+  next_issue_id?: number | null
+  next_issue_number?: string | null
+  issues_remaining?: number | null
+  queue_position?: number | null
+  total_issues?: number | null
+  reading_progress?: string | number | null
+  last_rolled_result?: number | null
 }
 
 export interface RollFixture {
   current_die?: number
+  manual_die?: number | null
   pending_thread_id?: number | null
   last_rolled_result?: number | null
-  active_thread?: {
-    id: number
-    title: string
-    issue_id?: number | null
-    issue_number?: string | null
-    next_issue_id?: number | null
-    next_issue_number?: string | null
-    issues_remaining?: number | null
-    queue_position?: number | null
-    total_issues?: number | null
-    reading_progress?: string | null
-    last_rolled_result?: number | null
-  } | null
+  active_thread?: RollFixtureActiveThread | null
   roll_pool?: RollFixtureThread[]
   snoozed_threads?: RollFixtureThread[]
+  snoozed_count?: number
   pool_reason?: string
-  [key: string]: unknown
+}
+
+/** Value a former bootstrap mock returns around the fixture: the retired
+ * hook's loose surface reduced to the fields these suites actually drive. */
+export interface RollFixtureMockValue {
+  data: RollFixture
+  refetch?: () => void
+  isPending?: boolean
+  isError?: boolean
+  error?: Error | null
+}
+
+export interface RollFixtureMock {
+  mockReturnValue: (value: RollFixtureMockValue) => void
+  mockClear: () => void
 }
 
 interface ScopedMock {
@@ -140,10 +153,7 @@ export function syncRollPendingFromFixture(fixture: RollFixture): void {
  * Drop-in replacement for the retired bootstrap mock: `mockReturnValue`
  * calls translate the fixture through `apply` instead of returning it.
  */
-export function createBootstrapFixtureFake(apply: (fixture: RollFixture) => void): {
-  mockReturnValue: (value: { data: RollFixture; [key: string]: unknown }) => void
-  mockClear: () => void
-} {
+export function createBootstrapFixtureFake(apply: (fixture: RollFixture) => void): RollFixtureMock {
   return {
     mockReturnValue: (value) => {
       apply(value.data)
@@ -152,11 +162,33 @@ export function createBootstrapFixtureFake(apply: (fixture: RollFixture) => void
   }
 }
 
+export interface ParentDieStateOverride {
+  data: { die: number; ladder: number[]; default_die: number; last_roll: null }
+  isError?: boolean
+  isPending?: boolean
+  error?: Error | null
+}
+
+export interface ParentEligibleOverride {
+  data: { die: number; issue_ids: number[]; thread_ids: number[]; pool_reason: string }
+  isError?: boolean
+  isPending?: boolean
+  error?: Error | null
+}
+
+export interface ParentRollHookValue {
+  data?: RollFixture
+  refetch?: () => void
+  isPending?: boolean
+  isError?: boolean
+  error?: Error | null
+}
+
 interface ParentRollResourceDeps {
   getFixture: () => RollFixture
-  getHookValue: () => unknown
-  getDieOverride: () => unknown
-  getEligibleOverride: () => unknown
+  getHookValue: () => ParentRollHookValue | null
+  getDieOverride: () => ParentDieStateOverride | null
+  getEligibleOverride: () => ParentEligibleOverride | null
 }
 
 /**
@@ -166,11 +198,7 @@ interface ParentRollResourceDeps {
  * pending/errored hook value suppresses fixture data.
  */
 export function createParentRollResourceMocks(deps: ParentRollResourceDeps) {
-  const hookValue = () => deps.getHookValue() as {
-    isPending?: boolean
-    isError?: boolean
-    error?: unknown
-  } | null
+  const hookValue = () => deps.getHookValue()
   return {
     useRollDieState: () => {
       syncRollPendingFromFixture(deps.getFixture())
