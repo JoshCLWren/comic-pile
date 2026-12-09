@@ -569,7 +569,7 @@ async fn adoption_commit_creates_plan_with_valid_fingerprint() {
 }
 
 #[tokio::test]
-async fn adoption_commit_persists_canonical_reading_list_and_plan_projection_issue_5523() {
+async fn adoption_commit_persists_canonical_reading_list_issue_5523() {
     let (state, token, csrf, _guard) = setup().await;
     let (status, body) = post_json(
         &state,
@@ -589,22 +589,32 @@ async fn adoption_commit_persists_canonical_reading_list_and_plan_projection_iss
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{status} {body}");
-    let plan_id = body["id"].as_i64().unwrap() as i32;
+    let list_id = body["id"].as_i64().unwrap() as i32;
+    assert_eq!(body["custom_cbl_list_id"], json!(list_id), "{body}");
     assert_eq!(body["created_positions"], json!([0]), "{body}");
     assert_eq!(body["excluded_positions"], json!([1]), "{body}");
 
     let conn = state.pool.get().await.unwrap();
-    let source_row = conn
+    // The source link owns the canonical list identity (#4022): the reader and
+    // the stable source list, never a display name or a legacy Plan.
+    let linked_list_id: i32 = conn
         .query_one(
-            "SELECT custom_cbl_list_id FROM reading_plan_sources
-             WHERE plan_id = $1 AND custom_cbl_list_id IS NOT NULL
-             ORDER BY id DESC LIMIT 1",
-            &[&plan_id],
+            "SELECT custom_cbl_list_id FROM custom_cbl_source_links
+             WHERE cbl_source_list_id = 1",
+            &[],
         )
         .await
-        .unwrap();
-    let list_id: i32 = source_row.get(0);
-    assert!(list_id > 0, "canonical reading list must be created");
+        .unwrap()
+        .get(0);
+    assert_eq!(linked_list_id, list_id, "canonical reading list must be created");
+    assert!(
+        conn.query_one("SELECT COUNT(*)::bigint FROM reading_plan_sources", &[])
+            .await
+            .unwrap()
+            .get::<_, i64>(0)
+            == 0,
+        "adoption must not write legacy plan source links"
+    );
 
     let entries: Vec<(i32, i32)> = conn
         .query(
@@ -622,21 +632,11 @@ async fn adoption_commit_persists_canonical_reading_list_and_plan_projection_iss
         "exactly the approved entry should be persisted: {entries:?}"
     );
 
-    let (reader_status, reader_body) = get(
-        &state,
-        &token,
-        &format!("/api/v2/continuity-plans/{plan_id}/reader"),
-    )
-    .await;
+    let (reader_status, reader_body) =
+        get(&state, &token, &format!("/api/v2/reading-lists/{list_id}/reader")).await;
     assert_eq!(reader_status, StatusCode::OK, "{reader_body}");
-    assert_eq!(reader_body["progress"]["total_issues"], 1, "{reader_body}");
-    assert_eq!(reader_body["progress"]["read_issues"], 0, "{reader_body}");
-    let lanes = reader_body["lanes"].as_array().unwrap();
-    let issue_count: usize = lanes
-        .iter()
-        .map(|lane| lane["issues"].as_array().map(|a| a.len()).unwrap_or(0))
-        .sum();
-    assert_eq!(issue_count, 1, "{reader_body}");
+    assert_eq!(reader_body["list_id"], list_id, "{reader_body}");
+    assert_eq!(reader_body["entries"].as_array().unwrap().len(), 1, "{reader_body}");
 
     // Canonical list is discoverable/reopenable by stable ID.
     let (list_status, list_body) =
@@ -646,17 +646,13 @@ async fn adoption_commit_persists_canonical_reading_list_and_plan_projection_iss
     let list_entries = list_body["entries"].as_array().unwrap();
     assert_eq!(list_entries.len(), 1, "{list_body}");
 
-    // Repeat Add/Update keeps same source-linked list ID and no duplicate unrelated legacy plan.
-    let plans_before: i64 = conn
-        .query_one("SELECT COUNT(*)::bigint FROM continuity_plans WHERE user_id = (SELECT id FROM users WHERE username LIKE 'issue-identity-%' ORDER BY id DESC LIMIT 1)", &[])
-        .await
-        .unwrap()
-        .get(0);
+    // Repeat Add/Update keeps the same source-linked list ID and writes no
+    // legacy Plan at all.
     let (status2, body2) = post_json(
         &state,
         &token,
         &csrf,
-        &format!("/api/v2/reading-lists/1/reading-plans/{plan_id}/adoption-commits"),
+        "/api/v2/reading-lists/1/adoption-commits",
         json!({
             "entry_decisions": {},
             "series_decisions": [],
@@ -669,29 +665,19 @@ async fn adoption_commit_persists_canonical_reading_list_and_plan_projection_iss
         }),
     )
     .await;
-    assert_eq!(status2, StatusCode::OK, "{status2} {body2}");
-    let source_row2 = conn
-        .query_one(
-            "SELECT custom_cbl_list_id FROM reading_plan_sources
-             WHERE plan_id = $1 AND custom_cbl_list_id IS NOT NULL
-             ORDER BY id DESC LIMIT 1",
-            &[&plan_id],
-        )
-        .await
-        .unwrap();
-    let list_id2: i32 = source_row2.get(0);
+    assert_eq!(status2, StatusCode::CREATED, "{status2} {body2}");
     assert_eq!(
-        list_id2, list_id,
+        body2["id"], list_id,
         "repeat add/update must keep same source-linked list ID"
     );
-    let plans_after: i64 = conn
-        .query_one("SELECT COUNT(*)::bigint FROM continuity_plans WHERE user_id = (SELECT id FROM users WHERE username LIKE 'issue-identity-%' ORDER BY id DESC LIMIT 1)", &[])
+    let plan_count: i64 = conn
+        .query_one("SELECT COUNT(*)::bigint FROM continuity_plans", &[])
         .await
         .unwrap()
         .get(0);
     assert_eq!(
-        plans_after, plans_before,
-        "repeat add/update must not create duplicate unrelated legacy plan"
+        plan_count, 0,
+        "repeat add/update must not create any legacy plan"
     );
 }
 
