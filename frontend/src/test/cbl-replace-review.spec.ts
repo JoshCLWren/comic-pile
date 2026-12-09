@@ -293,7 +293,7 @@ function setupReplacementMocks(page: Page, config: ReplacementMockConfig): void 
           description: null,
           mode: 'strict',
           updated_at: '2026-01-02T00:00:00Z',
-          entries: issueIds.map((issueId, index) => ({ issue_id, position: index })),
+          entries: issueIds.map((issueId, index) => ({ issueId, position: index })),
         },
       })
     })
