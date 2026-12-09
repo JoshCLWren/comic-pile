@@ -93,6 +93,15 @@ describe('protected Roll mutation recovery', () => {
     expect(retry).not.toHaveBeenCalled()
   })
 
+  it('does not replay a mutation while the scoped recovery read is unavailable (503)', async () => {
+    const unavailable = { response: { status: 503, data: { detail: 'service unavailable' } } }
+    mockedProtectedApi.scopedSnapshot.mockRejectedValueOnce(unavailable)
+    const retry = vi.fn()
+
+    await expect(recoverProtectedRollMutation(7, retry, vi.fn(), protectedRollMutationApi)).rejects.toBe(unavailable)
+    expect(retry).not.toHaveBeenCalled()
+  })
+
   it('surfaces a definitive recovery failure without replaying', async () => {
     const revoked = { response: { status: 403, data: { detail: 'Revoked token' } } }
     mockedProtectedApi.scopedSnapshot.mockRejectedValueOnce(revoked)

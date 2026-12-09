@@ -56,12 +56,12 @@ function resetBootstrapFetches(): void {
 }
 
 /**
- * Observe the bootstrap query so the invalidation refetches it.
+ * Observe the scoped die-state query so the invalidation refetches it.
  *
  * TanStack Query's `invalidateQueries` defaults to `refetchType: 'active'`, so
  * the query only refetches while something observes it. The harness mounts a
- * real observer for the bootstrap key, exactly as the Roll page's
- * `useRollBootstrap` does while the page is mounted.
+ * real observer for the die-state key, exactly as the Roll page does while the
+ * page is mounted.
  */
 function useBootstrapObserver(): void {
   useQuery({
@@ -97,8 +97,8 @@ function renderActionSheet(): Harness {
 
   const { result } = renderHook(() => {
     const state = useRollPageState()
-    // Observe the bootstrap query so the invalidation refetches it, the way
-    // the Roll page's own `useRollBootstrap` does while the page is mounted.
+    // Observe the scoped die-state query so the invalidation refetches it, the
+    // way the Roll page does while it is mounted.
     useBootstrapObserver()
     // The real queue hooks must run inside the provider so they read the
     // shared client, exactly as the production Roll page composes them. The
