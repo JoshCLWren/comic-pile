@@ -155,24 +155,6 @@ pub async fn import_issue(
     if let Some(order_id) = request.reading_order_id {
         owned_reading_order(&tx, user.id(), order_id).await?;
     }
-    // A confirmed series mapping joins exactly one owned thread. Zero or
-    // several matches keep the original new-thread import: guessing between
-    // sibling threads would put the issue on the wrong series.
-    // The series join is checked first; the duplicate physical-issue check
-    // follows, so that a confirmed-volume join takes priority over a
-    // duplicate-issue rejection for the same comicvine_issue_id.
-    let joined_thread_id = match request.comicvine_volume_id {
-        Some(volume_id) => {
-            let matching = confirmed_series_threads(&tx, user.id(), volume_id).await?;
-            if matching.len() == 1 {
-                Some(matching[0])
-            } else {
-                None
-            }
-        }
-        None => None,
-    };
-
     let duplicate: Option<i32> = tx
         .query_opt(
             "SELECT i.id FROM external_identities e \
@@ -204,6 +186,21 @@ pub async fn import_issue(
             }),
         });
     }
+
+    // A confirmed series mapping joins exactly one owned thread. Zero or
+    // several matches keep the original new-thread import: guessing between
+    // sibling threads would put the issue on the wrong series.
+    let joined_thread_id = match request.comicvine_volume_id {
+        Some(volume_id) => {
+            let matching = confirmed_series_threads(&tx, user.id(), volume_id).await?;
+            if matching.len() == 1 {
+                Some(matching[0])
+            } else {
+                None
+            }
+        }
+        None => None,
+    };
 
     let (thread_id, issue_id, external_identity_id, expected) = if let Some(thread_id) =
         joined_thread_id
