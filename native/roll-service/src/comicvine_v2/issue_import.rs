@@ -195,14 +195,34 @@ pub async fn import_issue(
         });
     }
 
-    // A confirmed series mapping joins exactly one owned thread. Zero or
-    // several matches keep the original new-thread import: guessing between
-    // sibling threads would put the issue on the wrong series.
+    // A confirmed series mapping joins exactly one owned thread. Multiple
+    // matches are ambiguous for a fresh placement, but if any already owns
+    // this issue number we must surface that conflict instead of creating a
+    // duplicate series thread (#6491).
     let joined_thread_id = match request.comicvine_volume_id {
         Some(volume_id) => {
             let matching = confirmed_series_threads(&tx, user.id(), volume_id).await?;
             if matching.len() == 1 {
                 Some(matching[0])
+            } else if matching.len() > 1 {
+                let mut conflict_thread = None;
+                for thread_id in &matching {
+                    let has_issue = tx
+                        .query_opt(
+                            "SELECT 1 FROM issues WHERE thread_id = $1 AND issue_number = $2 LIMIT 1",
+                            &[thread_id, &issue_number],
+                        )
+                        .await
+                        .map_err(db::query_error)?
+                        .is_some();
+                    if has_issue {
+                        conflict_thread = Some(*thread_id);
+                        break;
+                    }
+                }
+                // Only join an ambiguous match when it is the conflicting one;
+                // otherwise keep the original no-join behavior.
+                conflict_thread
             } else {
                 None
             }
