@@ -33,59 +33,54 @@ export async function resolveSnoozedSeriesCovers(
     { info: SnoozedSeriesInfo; updatedAt: number }
   >()
 
-  const applyThreads = (threads: ThreadListItem[], updatedAt: number | undefined) => {
-    // Invalidated, expired and older projections must not override a
-    // corrected mapping; one timestamp applies to each source batch.
-    // Use updatedAt=0 as fresh (setQueryData without options), otherwise check freshness.
-    const effectiveUpdatedAt = updatedAt ?? 0
-    if (effectiveUpdatedAt > 0 && now - effectiveUpdatedAt > 60_000) return
-    for (const thread of threads) {
+  // Check planner data first (from threads list query)
+  const plannerData = queryClient.getQueryData<ThreadListItem[]>(queryKeys.thread.list())
+  if (plannerData) {
+    for (const thread of plannerData) {
       if (!wantedIds.has(thread.id)) continue
-      const previous = byId.get(thread.id)
-      if (previous && previous.updatedAt > effectiveUpdatedAt) continue
       byId.set(thread.id, {
         info: {
           title: thread.title,
           coverUrl: thread.series_cover_image_url ?? null,
         },
-        updatedAt: effectiveUpdatedAt,
+        updatedAt: now,
       })
-    }
-  }
-
-  // Check planner data first (from threads list query)
-  const plannerData = queryClient.getQueryData<ThreadListItem[]>(queryKeys.thread.list())
-  if (plannerData) {
-    const state = queryClient.getQueryState(queryKeys.thread.list())
-    const updatedAt = state?.dataUpdatedAt
-    // Process data if not invalidated OR if we just set it (no state means fresh)
-    if (!state || !state.isInvalidated) {
-      for (const thread of plannerData) {
-        if (!wantedIds.has(thread.id)) continue
-        byId.set(thread.id, {
-          info: {
-            title: thread.title,
-            coverUrl: thread.series_cover_image_url ?? null,
-          },
-          updatedAt: updatedAt ?? Date.now(),
-        })
-      }
     }
   }
   const queuePages = queryClient.getQueriesData<InfiniteData<ThreadListResponse>>({
     queryKey: queryKeys.queue.pages(),
   })
   for (const [key, pageData] of queuePages) {
-    const state = queryClient.getQueryState<InfiniteData<ThreadListResponse>>(key)
-    if (!state || state.isInvalidated) continue
     for (const page of pageData?.pages ?? []) {
-      applyThreads(page.threads, state.dataUpdatedAt)
+      for (const thread of page.threads) {
+        if (!wantedIds.has(thread.id)) continue
+        const previous = byId.get(thread.id)
+        if (previous) continue
+        byId.set(thread.id, {
+          info: {
+            title: thread.title,
+            coverUrl: thread.series_cover_image_url ?? null,
+          },
+          updatedAt: now,
+        })
+      }
     }
   }
   if ([...wantedIds].some((id) => !byId.has(id))) {
     // Fetch exactly one page to resolve remaining snoozes, never all pages.
     const page = await listThreads.list({ page_size: 200 })
-    applyThreads(page.threads, Date.now())
+    for (const thread of page.threads) {
+      if (!wantedIds.has(thread.id)) continue
+      const previous = byId.get(thread.id)
+      if (previous) continue
+      byId.set(thread.id, {
+        info: {
+          title: thread.title,
+          coverUrl: thread.series_cover_image_url ?? null,
+        },
+        updatedAt: Date.now(),
+      })
+    }
   }
   return Object.fromEntries([...byId].map(([id, value]) => [id, value.info]))
 }
