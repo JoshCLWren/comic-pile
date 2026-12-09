@@ -4051,8 +4051,7 @@ async fn reconcile_entries_impl<E: DbExec>(
                 )
                 .await
                 .map_err(|e| tx_db_error(e, ""))?;
-            let extra_thread_ids: Vec<i32> =
-                thread_rows.into_iter().map(|r| r.get(0)).collect();
+            let extra_thread_ids: Vec<i32> = thread_rows.into_iter().map(|r| r.get(0)).collect();
             for tid in &extra_thread_ids {
                 candidate_thread_ids.push(*tid);
             }
