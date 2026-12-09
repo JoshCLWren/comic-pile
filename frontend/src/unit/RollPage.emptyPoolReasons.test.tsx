@@ -12,7 +12,7 @@ import { useRollBootstrap } from '../hooks/useRollBootstrap'
 import { useRollEligibleIssueIds } from '../hooks/useRollResources'
 import { useBugReportRestore } from '../contexts/useBugReportRestore'
 import { ToastProvider } from '../contexts/ToastProvider'
-import { useRoll } from '../hooks/useRoll'
+import { useRoll, useSetDie } from '../hooks/useRoll'
 import { useSnooze } from '../hooks/useSnooze'
 import { useMoveToBack, useMoveToFront, useShuffleQueue } from '../hooks/useQueue'
 import { useRate } from '../hooks'
@@ -123,6 +123,8 @@ beforeEach(() => {
     restoreLastView: vi.fn(),
   }))
   vi.mocked(useRoll).mockReturnValue(cast<ReturnType<typeof useRoll>>({ mutate: vi.fn(), isPending: false }))
+  // SAFETY: Minimal stub for the die mutation; only mutate/isPending are read.
+  vi.mocked(useSetDie).mockReturnValue(cast<ReturnType<typeof useSetDie>>({ mutate: vi.fn(), isPending: false }))
   vi.mocked(useSnooze).mockReturnValue(cast<ReturnType<typeof useSnooze>>({ mutate: vi.fn(), isPending: false }))
   vi.mocked(useMoveToFront).mockReturnValue(cast<ReturnType<typeof useMoveToFront>>({ mutate: vi.fn(), isPending: false }))
   vi.mocked(useMoveToBack).mockReturnValue(cast<ReturnType<typeof useMoveToBack>>({ mutate: vi.fn(), isPending: false }))
