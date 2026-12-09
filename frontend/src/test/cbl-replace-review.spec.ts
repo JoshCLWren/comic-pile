@@ -139,12 +139,14 @@ async function installReplacementRoutes(page: Page, state: TestState) {
       return
     }
     if (state.edited.has(id)) {
+      console.log('COMMIT stale for', id)
       await route.fulfill({
         status: 409,
         json: { detail: { code: 'reading_list_replacement_stale', message: 'changed after you reviewed it' } },
       })
       return
     }
+    console.log('COMMIT success for', id)
     const previous = current ? JSON.parse(JSON.stringify(current)) : null
     if (previous) state.undo.set(id, previous)
     const issueIds: number[] = body.issue_ids ?? []
