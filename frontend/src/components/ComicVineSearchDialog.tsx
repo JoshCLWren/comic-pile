@@ -43,7 +43,7 @@ interface ComicVineSearchDialogProps {
   onSiblingsMapped?: (confirmedIssueIds: number[]) => void
 }
 
-type DialogStep = 'search' | 'select-issue' | 'confirm' | 'siblings'
+type DialogStep = 'search' | 'select-issue' | 'confirm' | 'complete' | 'siblings'
 
 /**
  * Lifecycle of one async surface inside the dialog (#3448).
@@ -420,9 +420,9 @@ export default function ComicVineSearchDialog({
     }
 
     // The exact issue is committed. Refresh the originating view before
-    // closing so the confirmed identity and cover are already current when the
-    // reader lands back on it. A refresh failure must never be reported as a
-    // failed confirmation: the mapping itself succeeded.
+    // showing completion so the confirmed identity and cover are already current
+    // when the reader lands back on it. A refresh failure must never be reported
+    // as a failed confirmation: the mapping itself succeeded.
     try {
       await onConfirmed(targetIssue)
     } catch {
@@ -430,31 +430,21 @@ export default function ComicVineSearchDialog({
     }
     setIsConfirming(false)
 
-    // Issue #6203: exact-issue Map/Change defaults to this one comic only.
-    // The sibling offer is opt-in for an intentional series workflow, so a
-    // singular confirmation never requests a series preview or bulk commit.
+    // Issue #6347/#6203: one comic's mapping is complete on its own. Always show
+    // an explicit completion state; series/batch review is a separate opt-in and
+    // never starts automatically (no preview/commit until requested).
     const volumeId = directIssue?.volume_id ?? selectedSeries?.comicvine_volume_id ?? null
-    if (siblingOfferEnabled && volumeId != null) {
-      setSiblingScope({
-        provider: 'comicvine',
-        providerSeriesExternalId: String(volumeId),
-        seriesLabel: directIssue?.series_name ?? selectedSeries?.name ?? threadTitle,
-      })
-      setStep('siblings')
-      return
-    }
-    onClose()
-  }, [
-    issueId,
-    directIssue,
-    selectedIssue,
-    mode,
-    onConfirmed,
-    onClose,
-    selectedSeries,
-    threadTitle,
-    siblingOfferEnabled,
-  ])
+    setSiblingScope(
+      volumeId != null
+        ? {
+            provider: 'comicvine',
+            providerSeriesExternalId: String(volumeId),
+            seriesLabel: directIssue?.series_name ?? selectedSeries?.name ?? threadTitle,
+          }
+        : null,
+    )
+    setStep('complete')
+  }, [issueId, directIssue, selectedIssue, mode, onConfirmed, selectedSeries, threadTitle])
 
   const handleRetry = useCallback(() => {
     if (step === 'select-issue' && selectedSeries) {
@@ -470,6 +460,11 @@ export default function ComicVineSearchDialog({
     setSiblingScope(null)
     onClose()
   }, [onClose])
+
+  const handleStartSiblingReview = useCallback(() => {
+    if (!siblingScope) return
+    setStep('siblings')
+  }, [siblingScope])
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -494,9 +489,11 @@ export default function ComicVineSearchDialog({
       ? 'Find ComicVine Match'
       : step === 'select-issue'
         ? 'Select Issue'
-        : step === 'siblings'
-          ? 'Map Sibling Issues'
-          : 'Confirm Match'
+        : step === 'complete'
+          ? 'Mapping complete'
+          : step === 'siblings'
+            ? 'Map Sibling Issues'
+            : 'Confirm Match'
 
   return (
     <Modal
@@ -744,6 +741,41 @@ export default function ComicVineSearchDialog({
               {isConfirming ? 'Confirming...' : 'Confirm Identity'}
             </button>
           </>
+        )}
+
+        {step === 'complete' && (
+          <div className="space-y-4" data-testid="comicvine-mapping-complete">
+            <p role="status" className="text-sm text-[var(--theme-text-primary)]">
+              <span className="font-bold text-[var(--theme-text-primary)]">
+                {threadTitle}
+                {targetIssueLabel ? ` ${targetIssueLabel}` : ''}
+              </span>{' '}
+              is mapped to ComicVine.
+            </p>
+            <p className="text-sm text-[var(--theme-text-muted)]">
+              This comic is done. You can close now, or review other issues from the same series separately.
+            </p>
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={handleDismissSiblings}
+                data-testid="comicvine-map-only"
+                className="w-full min-h-11 rounded-xl px-4 text-sm font-bold text-[var(--theme-primary-action-text)] bg-[var(--theme-primary-action)] hover:bg-[var(--theme-primary-action-hover)] transition"
+              >
+                Map this comic only
+              </button>
+              {siblingScope && (
+                <button
+                  type="button"
+                  onClick={handleStartSiblingReview}
+                  data-testid="comicvine-review-siblings"
+                  className="w-full min-h-11 rounded-xl px-4 text-sm font-bold text-[var(--theme-text-primary)] bg-[var(--theme-bg-panel)]/60 border border-[var(--theme-border)]/50 hover:bg-[var(--theme-bg-hover)] transition"
+                >
+                  Review other series issues
+                </button>
+              )}
+            </div>
+          </div>
         )}
 
         {step === 'siblings' && issueId && siblingScope && (
