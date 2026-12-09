@@ -1141,7 +1141,7 @@ describe('ComicVineSearchDialog exact-issue scope (#6203)', () => {
     await waitFor(() => expect(confirmIdentitySpy).toHaveBeenCalledWith(43, 36956))
     expect(onConfirmed).toHaveBeenCalledTimes(1)
     expect(await screen.findByTestId('comicvine-map-only')).toHaveTextContent('Map this comic only')
-    fireEvent.click(screen.getByTestId('comicvine-map-only'))
+    fireEvent.click(await screen.findByTestId('comicvine-map-only'))
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
@@ -1165,7 +1165,7 @@ describe('ComicVineSearchDialog exact-issue scope (#6203)', () => {
 
     await waitFor(() => expect(confirmIdentitySpy).toHaveBeenCalledWith(43, 1154070))
     expect(await screen.findByTestId('comicvine-map-only')).toBeInTheDocument()
-    fireEvent.click(screen.getByTestId('comicvine-map-only'))
+    fireEvent.click(await screen.findByTestId('comicvine-map-only'))
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
