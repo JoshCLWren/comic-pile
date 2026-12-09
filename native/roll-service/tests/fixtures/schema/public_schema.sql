@@ -1629,14 +1629,14 @@ ALTER TABLE ONLY public.global_comicvine_mapping_conflicts
 --
 
 ALTER TABLE ONLY public.global_comicvine_mapping_conflicts
-    ADD CONSTRAINT global_comicvine_conflict_issue_fkey FOREIGN KEY (winning_issue_mapping_id) REFERENCES public.global_comicvine_issue_mappings(id) ON DELETE SET NULL;
+    ADD CONSTRAINT global_comicvine_conflict_issue_fkey FOREIGN KEY (winning_issue_mapping_id) REFERENCES public.global_comicvine_issue_mappings(id) ON DELETE RESTRICT;
 
 --
 -- Name: global_comicvine_mapping_conflicts global_comicvine_conflict_series_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.global_comicvine_mapping_conflicts
-    ADD CONSTRAINT global_comicvine_conflict_series_fkey FOREIGN KEY (winning_series_mapping_id) REFERENCES public.global_comicvine_series_mappings(id) ON DELETE SET NULL;
+    ADD CONSTRAINT global_comicvine_conflict_series_fkey FOREIGN KEY (winning_series_mapping_id) REFERENCES public.global_comicvine_series_mappings(id) ON DELETE RESTRICT;
 
 --
 -- Name: global_comicvine_series_mappings global_comicvine_series_ext_identity_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -4495,7 +4495,7 @@ CREATE TABLE public.global_comicvine_mapping_conflicts (
     resolved_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT ck_global_comicvine_conflict_kind CHECK (((mapping_kind)::text = ANY (ARRAY[('series'::character varying)::text, ('issue'::character varying)::text]))),
-    CONSTRAINT ck_global_comicvine_conflict_winner CHECK (((((mapping_kind)::text = 'series'::text) AND (winning_issue_mapping_id IS NULL)) OR (((mapping_kind)::text = 'issue'::text) AND (winning_series_mapping_id IS NULL))))
+    CONSTRAINT ck_global_comicvine_conflict_winner CHECK ((mapping_kind = 'series' AND winning_series_mapping_id IS NOT NULL AND winning_issue_mapping_id IS NULL) OR (mapping_kind = 'issue' AND winning_issue_mapping_id IS NOT NULL AND winning_series_mapping_id IS NULL))
 );
 
 --
