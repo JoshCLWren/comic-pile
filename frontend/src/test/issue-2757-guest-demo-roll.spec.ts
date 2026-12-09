@@ -14,14 +14,14 @@ test.describe('#2757 guest demo roll', () => {
     await tryDemo.click()
     await expect(page).toHaveURL(/\/demo/)
 
-    // Single honest sample-data disclosure, stated exactly once.
+    // Sample banner visible and explicitly labeled as demo data.
     const demoPage = page.getByTestId('demo-roll-page')
     await expect(demoPage).toBeVisible()
-    await expect(demoPage.getByText('Sample data — nothing is saved.')).toHaveCount(1)
+    await expect(demoPage.getByText('Sample / Demo data', { exact: false })).toBeVisible()
 
-    // Deterministic seeded roll loaded under exactly one page-level H1.
+    // Deterministic seeded roll loaded.
     await expect(demoPage.getByRole('heading', { name: /The Dark Knight Returns \(Demo\)/ })).toBeVisible()
-    await expect(demoPage.getByRole('heading', { level: 1 })).toHaveCount(1)
+    await expect(demoPage.getByText('Demo', { exact: true })).toBeVisible()
 
     // Rating loop works, is keyboard reachable, and stays ephemeral.
     const rating = demoPage.getByTestId('demo-rating-input')

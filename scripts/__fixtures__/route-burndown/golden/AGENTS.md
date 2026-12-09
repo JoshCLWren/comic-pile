@@ -11,7 +11,8 @@ Content before the generated block must be preserved verbatim.
 > after changing `vercel.json`, route fragments, or the inventory.
 > API version is not implementation language.
 
-- Live v2 operations: 2 (1 native-rust + 1 python-fastapi); ingress: `/api/native_api.rs` (via `vercel.json`).
+- Live v2 operations: 2 (1 native-rust + 1 python-fastapi).
+- Native ingress: `/api/native_api.rs` (via `vercel.json`).
 - Python surface: 1 ops (v1 1 + unversioned 0); v1: 0 live / 1 migrated (shadowed); unversioned: 0 live / 0 migrated (shadowed); remaining methods use explicit Python exceptions.
 - Catch-all: `/api(?:/.*)? -> /api/native_api.rs` (Rust JSON 404).
 - Python transitional: `GET /api/v2/unicode -> python-fastapi` via `/api/native_api.rs` (owner #7).

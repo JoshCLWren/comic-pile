@@ -341,10 +341,10 @@ test('#4657 a safe sibling mapping preview commits only the reviewed exact match
   await expect(page.getByTestId('queue-mapping-health-indicator')).toContainText('1 of 2 mapped')
 
   // Roll eligibility reflects the committed mapping, and the unmapped sibling
-  // series is not silently eligible. The pool is derived from synthetic state
-  // so eligibility follows the recovery action rather than the test fixture.
+  // series is not silently eligible. The pool is derived from synthetic recovery
+  // state so eligibility follows the committed mapping action, not a hardcoded face.
   await installSyntheticRollPool(page, () =>
-    confirmedCount > 0
+    state.seriesMappingCommits.length > 0
       ? [{ threadId, threadTitle: SYNTHETIC_SERIES, issueId, issueNumber: '3' }]
       : [],
   )

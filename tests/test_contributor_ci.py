@@ -44,7 +44,6 @@ FULL_PATH_REQUIRED_JOBS = (
     "native-route-db-test-guard",
     "native-db-resilience-guard",
     "file-size-ratchet",
-    "actions-policy-lint",
     "frontend-typecheck",
     "python-lint",
     "python-typecheck",

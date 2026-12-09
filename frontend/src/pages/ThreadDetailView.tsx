@@ -1,11 +1,10 @@
 import { EligibilityExplanation } from '../components/EligibilityExplanation'
-import { ExclamationTriangleIcon, LockClosedIcon, LockOpenIcon } from '@heroicons/react/24/outline'
 import { ReadingGraphProblemCard } from '../components/ReadingGraphProblemCard'
 import { useThreadBlockingInfo } from '../hooks/useDependencies'
 import { useReadingBoundaries } from '../hooks/useReadingBoundaries'
 import { ReadingBoundaryExplanation } from '../components/ReadingBoundaryExplanation'
 import { BoundaryRecoveryLinks } from '../components/RecoveryActionLinks'
-import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import Modal from '../components/Modal'
@@ -25,6 +24,7 @@ import {
 import { getApiErrorDetail } from '../utils/apiError'
 import { evaluateReadingProgress } from '../utils/readingProgress'
 import { parseRequestedIssueId } from '../utils/threadRoutes'
+import type { ChangeEvent, FormEvent } from 'react'
 import { getManualCreatorCreditList } from '../types'
 import type { ManualCreatorCredit, Thread } from '../types'
 import { getCreatorDisplayText } from '../utils/creatorUtils'
@@ -515,7 +515,7 @@ export default function ThreadDetailView() {
     return (
       <div className="space-y-6 md:space-y-8 pb-20">
         <header className="px-2">
-          <h1 className="mb-1 text-2xl font-black tracking-tighter text-[var(--theme-text-primary)] md:text-4xl">
+          <h1 className="text-2xl md:text-4xl font-black tracking-tighter text-glow mb-1 uppercase">
             Thread Details
           </h1>
           <p className="text-base font-semibold text-[var(--theme-text-dim)]">
@@ -597,8 +597,10 @@ export default function ThreadDetailView() {
         </section>
         {showLegacyProgressPanel && (
           <div className="surface-panel p-3 md:p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Reading Progress</h2>
+            <div className="flex justify-between items-center">
+              <span className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
+                Reading Progress
+              </span>
               <span className="text-sm font-black text-[var(--theme-warning)]">
                 Unknown/inconsistent progress
               </span>
@@ -611,13 +613,17 @@ export default function ThreadDetailView() {
 
         {thread.notes && (
           <div className="surface-panel p-3 md:p-4 space-y-2">
-            <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Notes</h2>
+            <span className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
+              Notes
+            </span>
             <p className="text-sm text-[var(--theme-text-primary)] whitespace-pre-wrap">{thread.notes}</p>
           </div>
         )}
 
         <div className="surface-panel p-3 md:p-4 space-y-2">
-          <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Dependencies</h2>
+          <span className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
+            Dependencies
+          </span>
           {connectedError && (
             <p className="text-xs text-[var(--theme-error)]" role="alert">Unable to load dependencies.</p>
           )}
@@ -645,10 +651,7 @@ export default function ThreadDetailView() {
                   <>
                     {circular.length > 0 && (
                       <div className="space-y-1">
-                        <h3 className="flex items-center gap-2 text-base font-bold text-[var(--theme-warning)]">
-                          <ExclamationTriangleIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                          Circular Dependencies
-                        </h3>
+                        <h3 className="text-base font-bold text-[var(--theme-warning)]">⚠️ Circular Dependencies</h3>
                         <p className="text-xs text-[var(--theme-text-muted)]">
                           These recorded prerequisite relationships form a cycle. Current reading
                           eligibility is explained above; recorded associations alone are not
@@ -661,7 +664,7 @@ export default function ThreadDetailView() {
                             className="flex items-center gap-2 p-2 rounded-lg border border-[var(--theme-warning)]/40 bg-[var(--theme-warning)]/10 hover:bg-[var(--theme-warning)]/20 transition-colors"
                             aria-label={`Open ${t.title} (circular dependency)`}
                           >
-                            <ExclamationTriangleIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                            <span aria-hidden="true">⚠️</span>
                             <span className="text-sm text-[var(--theme-warning)] truncate">
                               {t.title}{t.issue_number ? `: #${t.issue_number}` : ''}
                             </span>
@@ -694,7 +697,7 @@ export default function ThreadDetailView() {
                           className="flex items-center gap-2 p-2 rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-hover)] hover:bg-[var(--theme-bg-hover)] transition-colors"
                           aria-label={`Open ${t.title}`}
                         >
-                          <LockClosedIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          <span aria-hidden="true">🔒</span>
                           <span className="text-sm text-[var(--theme-text-primary)] truncate">
                             {t.title}{t.issue_number ? `: #${t.issue_number}` : ''}
                           </span>
@@ -711,7 +714,7 @@ export default function ThreadDetailView() {
                           className="flex items-center gap-2 p-2 rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-hover)] hover:bg-[var(--theme-bg-hover)] transition-colors"
                           aria-label={`Open ${t.title}`}
                         >
-                          <LockOpenIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          <span aria-hidden="true">🔓</span>
                           <span className="text-sm text-[var(--theme-text-primary)] truncate">
                             {t.title}{t.issue_number ? `: #${t.issue_number}` : ''}
                           </span>
@@ -726,7 +729,9 @@ export default function ThreadDetailView() {
         </div>
 
         <div className="surface-panel p-3 md:p-4 space-y-2">
-          <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Crossovers</h2>
+          <span className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
+            Crossovers
+          </span>
           {crossoversPending && <p className="text-xs text-[var(--theme-text-dim)]">Loading crossovers...</p>}
           {!crossoversPending && crossoversError && (
             <p className="text-xs text-[var(--theme-error)]">Unable to load crossover memberships.</p>
@@ -757,23 +762,23 @@ export default function ThreadDetailView() {
 
         {isMigrated && (
           <div className="surface-panel p-3 md:p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-bold text-[var(--theme-text-primary)]">
+            <div className="flex justify-between items-center gap-2">
+              <span className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
                 Issues ({issuesTotal > 0 ? issuesTotal : (thread.total_issues ?? issues.length)})
-              </h2>
-              <div className="flex items-center gap-2">
+              </span>
+              <div className="flex items-center gap-3">
                 <button
                   type="button"
                   onClick={handleToggleBulkSelect}
                   aria-pressed={bulkSelectMode}
-                  className="action-quiet min-h-11 rounded-lg px-3 text-xs font-bold sm:min-h-9"
+                  className="text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)]"
                 >
                   {bulkSelectMode ? 'Done' : 'Select'}
                 </button>
                 <button
                   type="button"
                   onClick={handleToggleIssues}
-                  className="action-quiet min-h-11 rounded-lg px-3 text-xs font-bold sm:min-h-9"
+                  className="text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)]"
                 >
                   {issuesExpanded ? 'Collapse' : 'Expand'}
                 </button>
@@ -814,7 +819,7 @@ export default function ThreadDetailView() {
                       onClick={() => {
                         void issuesQuery.refetch()
                       }}
-                      className="action-quiet min-h-11 rounded-lg px-3 text-xs font-bold sm:min-h-9"
+                      className="text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)]"
                     >
                       Retry
                     </button>
@@ -884,7 +889,7 @@ export default function ThreadDetailView() {
                                 }
                                 aria-label={`Edit tags for issue #${issue.issue_number}`}
                                 title={`Edit tags for issue #${issue.issue_number}`}
-                                className="action-quiet min-h-9 rounded-lg px-3 text-xs font-bold"
+                                className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)] hover:text-[var(--theme-comic-accent)]"
                               >
                                 Tags
                               </button>
@@ -922,7 +927,7 @@ export default function ThreadDetailView() {
                   <button
                     type="button"
                     onClick={handleLoadMore}
-                    className="action-quiet min-h-11 w-full rounded-lg py-2 text-xs font-bold"
+                    className="w-full py-2 rounded-lg border border-[var(--theme-border)] text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)] hover:border-[var(--theme-border)]"
                   >
                     Load more
                   </button>
@@ -938,20 +943,26 @@ export default function ThreadDetailView() {
 
         {!isMigrated && (
           <div className="surface-panel p-3 md:p-4 space-y-2">
-            <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Issues Remaining</h2>
+            <span className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
+              Issues Remaining
+            </span>
             <p className="text-sm text-[var(--theme-text-primary)]">{thread.issues_remaining} issues</p>
           </div>
         )}
 
         {thread.status === 'active' && (
           <div className="surface-panel p-3 md:p-4 space-y-2">
-            <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Queue Position</h2>
+            <span className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
+              Queue Position
+            </span>
             <p className="text-sm text-[var(--theme-text-primary)]">Position #{thread.queue_position}</p>
           </div>
         )}
 
         <div className="surface-panel p-3 md:p-4 space-y-2">
-          <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Status</h2>
+          <span className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
+            Status
+          </span>
           <p className="text-sm font-black uppercase">{thread.status}</p>
         </div>
       </div>

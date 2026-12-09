@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react'
-import { CubeIcon } from '@heroicons/react/24/outline'
 import type { QueueBrowseFilter, ThreadListItem } from '../../types'
 import { BREAKPOINTS, useMatchMedia, useResponsive } from '../../utils/responsive'
 import VirtualizedThreadList, {
@@ -109,7 +108,7 @@ export function QueueList({
           <button
             type="button"
             onClick={onClearBrowseFilter}
-            className="action-quiet min-h-11 rounded-lg px-4 text-sm font-bold"
+            className="action-quiet min-h-11 rounded-lg px-4 text-xs font-black uppercase tracking-widest"
           >
             Show all comics
           </button>
@@ -180,7 +179,9 @@ export function QueueList({
         className="flex flex-col items-center px-4 py-6 text-center"
         data-testid="queue-empty"
       >
-        <CubeIcon className="mx-auto h-10 w-10 text-[var(--theme-text-muted)]" aria-hidden="true" />
+        <div className="text-4xl" aria-hidden="true">
+          🎲
+        </div>
         <div className="mt-4 space-y-1">
           <p className="text-base font-bold text-[var(--theme-text-primary)]">
             Nothing to roll yet

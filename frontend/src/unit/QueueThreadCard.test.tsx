@@ -333,6 +333,7 @@ describe('QueueThreadCard', () => {
       isBlocked: true,
       snoozeDisabled: true,
       snoozeLabel: 'Snooze',
+      snoozeIcon: '😴',
       blockingDependencies: [
         { thread_id: 42, thread_title: 'Prequel Thread', issue_number: '3', label: 'Needs Prequel Thread: #3' },
       ],
@@ -358,6 +359,7 @@ describe('QueueThreadCard', () => {
       isBlocked: true,
       snoozeDisabled: false,
       snoozeLabel: 'Snooze',
+      snoozeIcon: '😴',
       blockingDependencies: [
         { thread_id: 42, thread_title: 'Prequel Thread', issue_number: '3', label: 'Needs Prequel Thread: #3' },
       ],
@@ -374,6 +376,7 @@ describe('QueueThreadCard', () => {
       isBlocked: false,
       snoozeDisabled: false,
       snoozeLabel: 'Snooze',
+      snoozeIcon: '😴',
     })
 
     expect(screen.queryByTestId('queue-thread-blocked-detail')).not.toBeInTheDocument()
@@ -389,7 +392,7 @@ describe('QueueThreadCard', () => {
       crossoverGroupsError: true,
     })
 
-    expect(screen.getByText('Crossovers unavailable')).toHaveClass('text-[var(--theme-error)]')
+    expect(screen.getByText('Crossovers unavailable')).toHaveClass('text-[var(--theme-error)]/80')
   })
 
   it('keeps manual Read & Rate enabled when the thread is blocked', () => {
@@ -921,6 +924,7 @@ describe('QueueThreadCard', () => {
       renderCard(createMockThread(), {
         onCardClick,
         snoozeLabel: 'Snooze',
+        snoozeIcon: '😴',
       })
 
       const actionsContainer = screen.getByRole('group', { name: /Actions for Test Thread/i })
@@ -946,6 +950,7 @@ describe('QueueThreadCard', () => {
         onSnooze,
         onDelete,
         snoozeLabel: 'Snooze',
+        snoozeIcon: '😴',
       })
 
       const editBtn = screen.getByTestId('mock-position-edit')
@@ -1060,6 +1065,7 @@ describe('QueueThreadCard', () => {
       renderCard(createMockThread(), {
         snoozeDisabled: true,
         snoozeLabel: 'Snooze',
+        snoozeIcon: '😴',
       })
 
       const snoozeButton = screen.getByTestId('mock-position-snooze')
@@ -1070,6 +1076,7 @@ describe('QueueThreadCard', () => {
       renderCard(createMockThread(), {
         snoozeDisabled: false,
         snoozeLabel: 'Snooze',
+        snoozeIcon: '😴',
       })
 
       const snoozeButton = screen.getByTestId('mock-position-snooze')

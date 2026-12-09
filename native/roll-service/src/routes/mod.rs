@@ -28,7 +28,6 @@ mod dice_api;
 mod dismiss_pending;
 mod factory_github_oauth;
 mod factory_github_runs;
-mod global_cbl;
 mod health;
 mod issue_duplicate_reconciliation;
 mod issue_handler;
@@ -97,7 +96,6 @@ pub(crate) fn mount_all(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> 
     let router = dismiss_pending::mount(router);
     let router = factory_github_oauth::mount(router);
     let router = factory_github_runs::mount(router);
-    let router = global_cbl::mount(router);
     let router = health::mount(router);
     let router = issue_duplicate_reconciliation::mount(router);
     let router = issue_handler::mount(router);
@@ -170,7 +168,6 @@ where
     let router = dismiss_pending::ingress(router, native_dispatch.clone());
     let router = factory_github_oauth::ingress(router, native_dispatch.clone());
     let router = factory_github_runs::ingress(router, native_dispatch.clone());
-    let router = global_cbl::ingress(router, native_dispatch.clone());
     let router = issue_duplicate_reconciliation::ingress(router, native_dispatch.clone());
     let router = issue_handler::ingress(router, native_dispatch.clone());
     let router = issue_identity::ingress(router, native_dispatch.clone());

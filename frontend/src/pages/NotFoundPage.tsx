@@ -16,6 +16,7 @@ export default function NotFoundPage() {
   return (
     <div data-app-shell-ready>
       <PublicPageFrame
+        eyebrow="Comic Pile · Off the reading path"
         title="Page not found"
         description="The path you requested does not exist. It may have been moved or removed."
         contentClassName="max-w-2xl"
@@ -31,7 +32,7 @@ export default function NotFoundPage() {
       >
         <section className="surface-panel rounded-2xl p-6" aria-label="Back to your stack">
           <CoverStackHero />
-          <p className="mt-4 text-center text-sm text-[var(--theme-text-muted)]">
+          <p className="text-center text-sm text-[var(--theme-text-muted)]">
             Your queue is still where you left it. Head back to the roll and pick up the stack.
           </p>
         </section>

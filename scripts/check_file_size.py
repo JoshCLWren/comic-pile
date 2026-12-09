@@ -28,7 +28,6 @@ EXCLUDED_PREFIXES = (
     "native/contracts/",
     "native/migrate/migrations/",
     "tests/fixtures/",
-    "native/roll-service/tests/fixtures/schema/",
     f"{BASELINE_DIR}/",
 )
 EXCLUDED_PARTS = frozenset(
