@@ -13,7 +13,7 @@ use crate::{
     global_cbl::domain::{self, DefinitionSnapshot},
     ApiError, AppState,
 };
-use serde_json::Value;
+use serde_json::{json, Value};
 use tokio_postgres::Transaction;
 
 /// Outcome of creating a shared definition plus the caller's adoption.
