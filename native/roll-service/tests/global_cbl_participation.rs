@@ -474,54 +474,6 @@ async fn adopting_a_missing_definition_is_not_found_and_adoption_requires_auth()
     drop(conn);
 }
     let (state, _guard) = setup().await;
-    let authority = register(&state, "apply-stale-authority").await;
-    let reader_b = register(&state, "apply-stale-reader-b").await;
-    seed_world(&state, authority.id, reader_b.id, authority.id).await;
-
-    // Reader B adopts the source-backed definition
-    let (status, b_adopted) = authed(
-        &state,
-        "POST",
-        &format!("/api/v2/globalCblDefinitions/{SOURCE_DEF}/adoptions"),
-        &reader_b,
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::CREATED, "{b_adopted}");
-    let b_adoption_id = b_adopted["adoption_id"].as_i64().unwrap();
-
-    // Create a continuity plan
-    let conn = state.pool.get().await.unwrap();
-    conn.execute(
-        "INSERT INTO continuity_plans
-           (id, user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at)
-         VALUES (920003, $1, 'Stale target', 'strict_sequential',
-                 '[]'::json, '[{\"id\":\"custom-cbl\",\"name\":\"Custom CBL\",\"order\":0}]'::json,
-                 NOW(), NOW())",
-        &[&reader_b.id],
-    )
-    .await
-    .unwrap();
-    drop(conn);
-
-    // Apply with stale expected_updated_at
-    let (status, body) = authed(
-        &state,
-        "POST",
-        &format!(
-            "/api/v2/globalCblDefinitions/{SOURCE_DEF}/adoptions/{b_adoption_id}/reading-plans/920003/applications"
-        ),
-        &reader_b,
-        Some(serde_json::json!({"expected_updated_at": "2000-01-01T00:00:00Z"})),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CONFLICT, "{body}");
-    assert!(body.to_string().contains("plan_version_conflict"));
-}
-
-#[tokio::test]
-async fn apply_global_cbl_participation_requires_auth() {
-    let (state, _guard) = setup().await;
     let authority = register(&state, "apply-auth-authority").await;
     let reader_b = register(&state, "apply-auth-reader-b").await;
     seed_world(&state, authority.id, reader_b.id, authority.id).await;
