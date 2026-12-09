@@ -515,13 +515,11 @@ pub async fn compare_cbl_sources_v2(
         .await
         .map_err(|error| match error {
             issue_identity::IdentityError::Api(api_error) => api_error,
-            issue_identity::IdentityError::Validation(errors) => {
-                ApiError::StructuredDetail {
-                    status: StatusCode::UNPROCESSABLE_ENTITY,
-                    message: "Validation error".to_string(),
-                    detail: serde_json::json!(errors),
-                }
-            }
+            issue_identity::IdentityError::Validation(errors) => ApiError::StructuredDetail {
+                status: StatusCode::UNPROCESSABLE_ENTITY,
+                message: "Validation error".to_string(),
+                detail: serde_json::json!(errors),
+            },
         })?;
 
     Ok(Json(comparison))
