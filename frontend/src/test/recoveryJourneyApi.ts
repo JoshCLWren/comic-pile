@@ -355,15 +355,20 @@ function rollPoolResponse(
 /**
  * Bind the Roll resources one eligibility assertion reads.
  *
- * The pool is served from the given faces so the reader is proven to land back
- * on Roll with exactly the comics the recovery action made (or kept) eligible.
+ * The pool is served from the given faces (or a getter derived from recovery
+ * state) so the reader is proven to land back on Roll with exactly the comics
+ * the recovery action made (or kept) eligible.
  */
-export async function installSyntheticRollPool(page: Page, faces: readonly RollFace[]): Promise<void> {
+export async function installSyntheticRollPool(
+  page: Page,
+  faces: readonly RollFace[] | (() => readonly RollFace[]),
+): Promise<void> {
   await page.route('**/api/**', async (route) => {
     const url = new URL(route.request().url())
     const method = route.request().method()
     const body = method === 'POST' ? jsonBody(route) : null
-    const response = rollPoolResponse(faces, url.pathname, method, body)
+    const currentFaces = typeof faces === 'function' ? faces() : faces
+    const response = rollPoolResponse(currentFaces, url.pathname, method, body)
     if (response == null) return route.fallback()
     return route.fulfill({
       status: response.status,
