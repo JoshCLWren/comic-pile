@@ -19,16 +19,25 @@ pub fn cover_url_expression() -> String {
 }
 
 pub(crate) fn confirmed_issue_lateral(issue_alias: &str) -> String {
+    // Existence covers every confirmed provider mapping: with mixed-volume
+    // thread membership (#6345) a mapped issue is never reported as unmapped
+    // merely because its identity is not a ComicVine row. The cover still comes
+    // from the canonical ComicVine metadata projection, and both halves use the
+    // same mapping preference as the issue card.
     format!(
-        "SELECT ei.id AS confirmed_identity_id, {} AS cover_url \
-         FROM issue_external_identity_mappings m \
-         JOIN external_identities ei \
-           ON ei.id = m.external_identity_id \
-          AND ei.entity_type = 'issue' \
-          AND lower(ei.provider) IN ('comicvine', 'comic_vine') \
-         WHERE m.issue_id = {issue_alias}.id AND m.status = 'confirmed' \
-         ORDER BY m.confidence DESC NULLS LAST, m.updated_at DESC, m.id DESC \
-         LIMIT 1",
+        "SELECT EXISTS( \
+             SELECT 1 FROM issue_external_identity_mappings confirmed_m \
+             WHERE confirmed_m.issue_id = {issue_alias}.id \
+               AND confirmed_m.status = 'confirmed') AS has_confirmed_identity, \
+         (SELECT {} \
+          FROM issue_external_identity_mappings m \
+          JOIN external_identities ei \
+            ON ei.id = m.external_identity_id \
+           AND ei.entity_type = 'issue' \
+           AND lower(ei.provider) IN ('comicvine', 'comic_vine') \
+          WHERE m.issue_id = {issue_alias}.id AND m.status = 'confirmed' \
+          ORDER BY m.confidence DESC NULLS LAST, m.updated_at DESC, m.id DESC \
+          LIMIT 1) AS cover_url",
         cover_url_expression()
     )
 }
@@ -138,8 +147,8 @@ issue_cover AS (
 maintenance_issue AS (
     SELECT i.id AS issue_id, i.thread_id, i.position, i.issue_number,
            i.status AS issue_status,
-           (ic.issue_id IS NOT NULL) AS has_confirmed_identity,
-           ic.cover_url,
+           confirmed.has_confirmed_identity,
+           confirmed.cover_url,
            row_number() OVER (
                PARTITION BY i.thread_id
                ORDER BY CASE WHEN {affected_rank_predicate} THEN 0 ELSE 1 END,
@@ -147,7 +156,7 @@ maintenance_issue AS (
            ) AS issue_rank
     FROM page p
     JOIN issues i ON i.thread_id = p.id AND i.merged_into_issue_id IS NULL
-    LEFT JOIN issue_cover ic ON ic.issue_id = i.id
+    LEFT JOIN LATERAL ({confirmed_issue_lateral}) confirmed ON true
 ),
 maintenance AS (
     SELECT mi.thread_id,
@@ -305,6 +314,7 @@ pub fn build_threads_sql(
         .replace("{browse_filter}", &browse.page_filter())
         .replace("{maintenance_predicate}", &browse.predicate("mi"))
         .replace("{affected_rank_predicate}", &browse.source_predicate())
+        .replace("{confirmed_issue_lateral}", &confirmed_issue_lateral("i"))
         .replace("{maintenance_limit}", &MAINTENANCE_ISSUE_LIMIT.to_string())
         .replace("{cover_url_expr}", &cover_url_expression())
         .replace("{activity_timestamp}", &iso_timestamp("p.last_activity_at"))
