@@ -194,11 +194,12 @@ function AmbiguousPlanRecovery({
   // A linked authority whose entries the preview could not read (for example a
   // list deleted between the two preview reads) is named but never selectable:
   // relinking needs its steps and its optimistic token.
-  const unresolvedAuthorities = preview.linked_lists.filter(
+  const unresolvedAuthorities: LinkedList[] = preview.linked_lists.filter(
     (list) => !candidateIds.has(list.list_id),
   )
   const selected = preview.candidates.find((candidate) => candidate.list_id === selectedId) ?? null
-  const retiredAuthorities = selected
+  // Everything still linked that is not the choice loses authority on confirm.
+  const retiredAuthorities: LinkedList[] = selected
     ? preview.linked_lists.filter((list) => list.list_id !== selected.list_id)
     : []
 
