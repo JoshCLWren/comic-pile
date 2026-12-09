@@ -3979,21 +3979,52 @@ mod tests {
         (state, AuthenticatedUser::for_test(4838), guard)
     }
 
+    async fn dependency_rows(
+        conn: &tokio_postgres::Client,
+    ) -> Vec<(i32, i32, i32, Option<String>)> {
+        conn.query(
+            "SELECT id, source_issue_id, target_issue_id, note
+             FROM dependencies ORDER BY id",
+            &[],
+        )
+        .await
+        .expect("dependency rows")
+        .iter()
+        .map(|row| (row.get(0), row.get(1), row.get(2), row.get(3)))
+        .collect()
+    }
+
     #[tokio::test]
-    async fn create_compiles_checkpoint_rule_and_delete_retires_edge() {
+    async fn create_and_edit_do_not_write_dependencies_and_delete_does_not_retire_them() {
         let (state, user, _guard) = plan_db_fixture().await;
-        let mut second = node("n2", "issue", 483802, "l1", 1);
-        second.is_checkpoint = true;
-        second.checkpoint_target_ref_id = Some(483801);
-        let write = payload(
-            "informational",
-            vec![lane("l1", 0)],
-            vec![node("n1", "issue", 483801, "l1", 0), second],
-        );
-        let (status, Json(created)) =
-            create_continuity_plan(State(state.clone()), user, Json(write))
-                .await
-                .expect("create plan");
+        let conn = db::checkout(&state).await.expect("seed connection");
+        // A legacy generated row the old writer would have upserted on create
+        // and retired on delete. The new contract leaves existing dependency
+        // rows untouched; storage cleanup belongs to #3679.
+        conn.execute(
+            "INSERT INTO dependencies (source_issue_id, target_issue_id, note, created_at)
+             VALUES (483802, 483801, 'canonical:rule:424242', NOW())",
+            &[],
+        )
+        .await
+        .expect("seed legacy dependency");
+        let before = dependency_rows(&conn).await;
+        assert_eq!(before.len(), 1);
+        drop(conn);
+
+        let nodes = || {
+            let mut second = node("n2", "issue", 483802, "l1", 1);
+            second.is_checkpoint = true;
+            second.checkpoint_target_ref_id = Some(483801);
+            vec![node("n1", "issue", 483801, "l1", 0), second]
+        };
+        let (status, Json(created)) = create_continuity_plan(
+            State(state.clone()),
+            user,
+            Json(payload("informational", vec![lane("l1", 0)], nodes())),
+        )
+        .await
+        .expect("create plan");
         assert_eq!(status, StatusCode::CREATED);
 
         let conn = db::checkout(&state).await.expect("verify connection");
@@ -4015,17 +4046,48 @@ mod tests {
             .expect("membership count")
             .get(0);
         assert_eq!(membership, 2);
-        let edge: Option<i32> = conn
-            .query_opt(
-                "SELECT id FROM dependencies
-                 WHERE source_issue_id = 483802 AND target_issue_id = 483801
-                   AND note LIKE 'canonical:rule:%'",
-                &[],
+        drop(conn);
+
+        let conn = db::checkout(&state)
+            .await
+            .expect("verify dependencies after create");
+        assert_eq!(
+            dependency_rows(&conn).await,
+            before,
+            "plan create must not insert or upsert a canonical dependency edge"
+        );
+        drop(conn);
+
+        let mut edit = payload("informational", vec![lane("l1", 0)], nodes());
+        edit.name = "Plan edited".to_string();
+        let (status, Json(updated)) = update_continuity_plan(
+            State(state.clone()),
+            user,
+            axum::extract::Path(created.id),
+            Json(edit),
+        )
+        .await
+        .expect("edit plan");
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(updated.name, "Plan edited");
+
+        let conn = db::checkout(&state)
+            .await
+            .expect("verify dependencies after edit");
+        assert_eq!(
+            dependency_rows(&conn).await,
+            before,
+            "plan edit must not insert, upsert or retire a canonical dependency edge"
+        );
+        let rule_count: i64 = conn
+            .query_one(
+                "SELECT count(*) FROM continuity_rules WHERE note = $1 AND user_id = $2",
+                &[&format!("continuity-plan:{}", created.id), &user.id()],
             )
             .await
-            .expect("compiled edge")
-            .map(|row| row.get(0));
-        assert!(edge.is_some(), "checkpoint must compile a canonical edge");
+            .expect("rule count after edit")
+            .get(0);
+        assert_eq!(rule_count, 1);
         drop(conn);
 
         let status =
@@ -4035,17 +4097,11 @@ mod tests {
         assert_eq!(status, StatusCode::NO_CONTENT);
 
         let conn = db::checkout(&state).await.expect("verify connection 2");
-        let edge_after: Option<i32> = conn
-            .query_opt(
-                "SELECT id FROM dependencies
-                 WHERE source_issue_id = 483802 AND target_issue_id = 483801
-                   AND note LIKE 'canonical:rule:%'",
-                &[],
-            )
-            .await
-            .expect("edge after delete")
-            .map(|row| row.get(0));
-        assert!(edge_after.is_none(), "deleting a plan must retire its edge");
+        assert_eq!(
+            dependency_rows(&conn).await,
+            before,
+            "deleting a plan must not retire dependency edges"
+        );
         let rule_after: i64 = conn
             .query_one(
                 "SELECT count(*) FROM continuity_rules WHERE note = $1",
