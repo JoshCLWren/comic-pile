@@ -942,7 +942,7 @@ pub async fn find_v2_cbl_candidates_for_reading_list(
     }
 
     // Reuse compare logic over distinct confirmed input_ids.
-    let comparison = compute_source_comparison(&pool, &input_ids, limit as i64).await?;
+    let comparison = compute_source_comparison(&pool, &input_ids, limit).await?;
 
     Ok(Json(CblReadingListCandidatesResponse {
         list_id,
