@@ -125,7 +125,9 @@ async fn global_comicvine_mapping_backfill_runs_and_is_idempotent() {
           (130, 2, 'Flash', 'Comic', 0, 4, 'active', NOW(), 1),
           (140, 1, 'Detective Comics', 'Comic', 0, 5, 'active', NOW(), 2),
           (141, 2, 'Detective Comics', 'Comic', 0, 5, 'active', NOW(), 2),
-          (150, 1, 'Aquaman', 'Comic', 0, 6, 'active', NOW(), 1);
+          (150, 1, 'Aquaman', 'Comic', 0, 6, 'active', NOW(), 1),
+          (160, 1, 'Green Lantern', 'Comic', 0, 7, 'active', NOW(), 1),
+          (161, 2, 'Green Lantern', 'Comic', 0, 7, 'active', NOW(), 1);
 
         INSERT INTO public.issues (id, thread_id, issue_number, position, status, read_at, created_at)
         VALUES
@@ -140,7 +142,9 @@ async fn global_comicvine_mapping_backfill_runs_and_is_idempotent() {
           (1401, 140, 'Annual 1', 2, 'unread', NULL, NOW()),
           (1402, 141, '1', 1, 'unread', NULL, NOW()),
           (1403, 141, 'Annual 1', 2, 'unread', NULL, NOW()),
-          (1500, 150, '1', 1, 'unread', NULL, NOW());
+          (1500, 150, '1', 1, 'unread', NULL, NOW()),
+          (1600, 160, '1', 1, 'unread', NULL, NOW()),
+          (1601, 161, '1', 1, 'unread', NULL, NOW());
 
         INSERT INTO public.external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
         VALUES
