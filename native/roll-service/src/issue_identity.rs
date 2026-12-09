@@ -997,7 +997,7 @@ pub async fn find_v2_cbl_candidates_for_reading_list(
     // Reuse compare logic over distinct confirmed input_ids.
     let comparison =
         compute_source_comparison(&pool, &input_ids, offset, page_size as i64).await?;
-    let has_more = offset + page_size as i64 < comparison.candidates_total as i64;
+    let has_more = (offset + (page_size as i64)) < (comparison.candidates_total as i64);
     let next_page_token = has_more.then(|| encode_token(offset + comparison.candidates.len() as i64, page_size as i32));
 
     Ok(Json(CblReadingListCandidatesResponse {
