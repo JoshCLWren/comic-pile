@@ -7,15 +7,12 @@
 //! adoption leaves the definition and the other reader unchanged, and
 //! adopting never marks issues read or unread, changes ratings, resets a
 //! queue, or edits another reader's graph.
-
 #[allow(dead_code)]
 mod global_cbl_common;
-
 use axum::http::StatusCode;
 use comicpile_roll_service::{config::Config, test_support, AppState};
 use global_cbl_common::*;
 use std::sync::Arc;
-
 async fn setup() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
     let url = test_support::database_url().await;
     let state = Arc::new(test_support::test_app_state(
@@ -30,7 +27,6 @@ async fn setup() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
     let guard = test_support::reset_for_test(&state).await;
     (state, guard)
 }
-
 #[tokio::test]
 async fn two_readers_adopt_the_same_definitions_with_independent_participations() {
     let (state, _guard) = setup().await;
@@ -38,7 +34,6 @@ async fn two_readers_adopt_the_same_definitions_with_independent_participations(
     let reader_b = register(&state, "part-reader-b").await;
     let reader_c = register(&state, "part-reader-c").await;
     seed_world(&state, authority.id, reader_b.id, reader_c.id).await;
-
     // B adopts the source-backed definition: all three canonical entries
     // map onto B's own issues (one already read before adoption).
     let (status, b_adopted) = authed(
@@ -64,7 +59,6 @@ async fn two_readers_adopt_the_same_definitions_with_independent_participations(
     );
     let b_list_id = b_adopted["custom_cbl_list_id"].as_i64().unwrap() as i32;
     let b_adoption_id = b_adopted["adoption_id"].as_i64().unwrap();
-
     // C adopts the same definition: only the first entry maps (C has no
     // confirmed mapping for the other two), so two durable reader-specific
     // pending references are recorded instead of dropping entries.
@@ -84,7 +78,6 @@ async fn two_readers_adopt_the_same_definitions_with_independent_participations(
     assert_eq!(pending[0]["external_issue_identity_id"], 8102);
     assert_eq!(pending[1]["position"], 2);
     let c_list_id = c_adopted["custom_cbl_list_id"].as_i64().unwrap() as i32;
-
     // One canonical definition, two independent participations.
     let conn = state.pool.get().await.unwrap();
     let defs: i64 = conn
@@ -105,7 +98,6 @@ async fn two_readers_adopt_the_same_definitions_with_independent_participations(
         .unwrap()
         .get(0);
     assert_eq!(adoptions, 2);
-
     // Source provenance carried onto each participation's source link.
     let b_source_links: i64 = conn
         .query_one(
@@ -118,7 +110,6 @@ async fn two_readers_adopt_the_same_definitions_with_independent_participations(
         .unwrap()
         .get(0);
     assert_eq!(b_source_links, 1);
-
     // Re-adopting is idempotent: same participation, no duplicate adoption.
     let (status, b_again) = authed(
         &state,
@@ -135,7 +126,6 @@ async fn two_readers_adopt_the_same_definitions_with_independent_participations(
         i64::from(b_list_id)
     );
     assert_eq!(b_again["adoption_id"].as_i64().unwrap(), b_adoption_id);
-
     // The custom definition also adopts independently: its second entry has
     // no external identity, so B (not the authority) gets a pending
     // reference while the authority resolves it via their own issue.
@@ -170,7 +160,6 @@ async fn two_readers_adopt_the_same_definitions_with_independent_participations(
     .await;
     assert_eq!(status, StatusCode::OK, "{a_detail}");
     assert_eq!(a_detail["my_resolved_entry_count"], 2);
-
     // Adoption mutated no personal state of any reader.
     let b_read_row = conn
         .query_one(
@@ -217,7 +206,6 @@ async fn two_readers_adopt_the_same_definitions_with_independent_participations(
         .collect();
     assert_eq!(a_issue_ids, vec![7101, 7102, 7103]);
 }
-
 #[tokio::test]
 async fn removing_one_adoption_leaves_the_definition_and_other_reader_unchanged() {
     let (state, _guard) = setup().await;
@@ -225,7 +213,6 @@ async fn removing_one_adoption_leaves_the_definition_and_other_reader_unchanged(
     let reader_b = register(&state, "part-remove-b").await;
     let reader_c = register(&state, "part-remove-c").await;
     seed_world(&state, authority.id, reader_b.id, reader_c.id).await;
-
     let (status, b_adopted) = authed(
         &state,
         "POST",
@@ -237,7 +224,6 @@ async fn removing_one_adoption_leaves_the_definition_and_other_reader_unchanged(
     assert_eq!(status, StatusCode::CREATED, "{b_adopted}");
     let b_list_id = b_adopted["custom_cbl_list_id"].as_i64().unwrap() as i32;
     let b_adoption_id = b_adopted["adoption_id"].as_i64().unwrap();
-
     let (status, c_adopted) = authed(
         &state,
         "POST",
@@ -249,7 +235,6 @@ async fn removing_one_adoption_leaves_the_definition_and_other_reader_unchanged(
     assert_eq!(status, StatusCode::CREATED, "{c_adopted}");
     let c_list_id = c_adopted["custom_cbl_list_id"].as_i64().unwrap() as i32;
     let c_adoption_id = c_adopted["adoption_id"].as_i64().unwrap();
-
     let (status, before) = authed(
         &state,
         "GET",
@@ -260,7 +245,6 @@ async fn removing_one_adoption_leaves_the_definition_and_other_reader_unchanged(
     .await;
     assert_eq!(status, StatusCode::OK, "{before}");
     let revision_before = before["revision"].as_str().unwrap().to_owned();
-
     // Another reader cannot remove B's adoption by guessing its id.
     let (status, stolen) = authed(
         &state,
@@ -271,7 +255,6 @@ async fn removing_one_adoption_leaves_the_definition_and_other_reader_unchanged(
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{stolen}");
-
     // B removes only their own adoption.
     let (status, _) = authed(
         &state,
@@ -282,7 +265,6 @@ async fn removing_one_adoption_leaves_the_definition_and_other_reader_unchanged(
     )
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
-
     // B's participation and pending references are gone; a second removal
     // is a clean 404.
     let (status, _) = authed(
@@ -303,7 +285,6 @@ async fn removing_one_adoption_leaves_the_definition_and_other_reader_unchanged(
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
-
     // Definition and C are byte-for-byte where they were.
     let conn = state.pool.get().await.unwrap();
     let b_adoptions: i64 = conn
@@ -327,7 +308,6 @@ async fn removing_one_adoption_leaves_the_definition_and_other_reader_unchanged(
         b_pending, 0,
         "reader-specific pending refs cascade with adoption"
     );
-
     let (status, after) = authed(
         &state,
         "GET",
@@ -349,7 +329,6 @@ async fn removing_one_adoption_leaves_the_definition_and_other_reader_unchanged(
     assert_eq!(after["my_adoption_id"].as_i64().unwrap(), c_adoption_id);
     assert_eq!(after["my_unresolved_reference_count"], 2);
     assert_eq!(after["entries"].as_array().unwrap().len(), 3);
-
     let (status, c_list) = authed(
         &state,
         "GET",
@@ -361,7 +340,6 @@ async fn removing_one_adoption_leaves_the_definition_and_other_reader_unchanged(
     assert_eq!(status, StatusCode::OK, "{c_list}");
     assert_eq!(entry_issue_ids(&c_list), vec![7301]);
 }
-
 #[tokio::test]
 async fn adopting_a_missing_definition_is_not_found_and_adoption_requires_auth() {
     let (state, _guard) = setup().await;
@@ -369,7 +347,6 @@ async fn adopting_a_missing_definition_is_not_found_and_adoption_requires_auth()
     let reader_b = register(&state, "part-missing-b").await;
     let reader_c = register(&state, "part-missing-c").await;
     seed_world(&state, authority.id, reader_b.id, reader_c.id).await;
-
     let (status, body) = authed(
         &state,
         "POST",
@@ -379,7 +356,6 @@ async fn adopting_a_missing_definition_is_not_found_and_adoption_requires_auth()
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
-
     let (status, ..) = send(
         &state,
         axum::http::Request::builder()
@@ -397,7 +373,6 @@ async fn adopting_a_missing_definition_is_not_found_and_adoption_requires_auth()
     let authority = register(&state, "apply-cross-authority").await;
     let reader_b = register(&state, "apply-cross-reader-b").await;
     seed_world(&state, authority.id, reader_b.id, authority.id).await;
-
     // Reader B adopts the source-backed definition
     let (status, b_adopted) = authed(
         &state,
@@ -411,7 +386,6 @@ async fn adopting_a_missing_definition_is_not_found_and_adoption_requires_auth()
     let b_list_id = b_adopted["custom_cbl_list_id"].as_i64().unwrap() as i32;
     let b_adoption_id = b_adopted["adoption_id"].as_i64().unwrap();
     let source_path = format!("custom-cbl:{b_list_id}");
-
     // Create a plan that already has issue 7201 in another lane
     let conn = state.pool.get().await.unwrap();
     conn.execute(
@@ -431,7 +405,6 @@ async fn adopting_a_missing_definition_is_not_found_and_adoption_requires_auth()
     .await
     .unwrap();
     drop(conn);
-
     // Apply B's participation to the plan targeting the custom-cbl lane
     let (status, body) = authed(
         &state,
@@ -446,7 +419,6 @@ async fn adopting_a_missing_definition_is_not_found_and_adoption_requires_auth()
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["added_issue_ids"], serde_json::json!([7202, 7203]));
     assert_eq!(body["skipped_existing_issue_ids"], serde_json::json!([7201]));
-
     // Verify cross-lane issue was not duplicated
     let nodes = body["nodes"].as_array().unwrap();
     let cross_lane: Vec<_> = nodes
@@ -459,7 +431,6 @@ async fn adopting_a_missing_definition_is_not_found_and_adoption_requires_auth()
         .as_array()
         .is_some_and(|paths| paths.iter().any(|p| p.as_str() == Some(source_path.as_str()))),
         "cross-lane node provenance must stay untouched");
-
     // Verify membership keeps exactly one row for the cross-lane issue
     let conn = state.pool.get().await.unwrap();
     let rows = conn
@@ -477,7 +448,6 @@ async fn adopting_a_missing_definition_is_not_found_and_adoption_requires_auth()
     let authority = register(&state, "apply-auth-authority").await;
     let reader_b = register(&state, "apply-auth-reader-b").await;
     seed_world(&state, authority.id, reader_b.id, authority.id).await;
-
     let (status, b_adopted) = authed(
         &state,
         "POST",
@@ -488,7 +458,6 @@ async fn adopting_a_missing_definition_is_not_found_and_adoption_requires_auth()
     .await;
     assert_eq!(status, StatusCode::CREATED, "{b_adopted}");
     let b_adoption_id = b_adopted["adoption_id"].as_i64().unwrap();
-
     // Create a continuity plan
     let conn = state.pool.get().await.unwrap();
     conn.execute(
@@ -502,7 +471,6 @@ async fn adopting_a_missing_definition_is_not_found_and_adoption_requires_auth()
     .await
     .unwrap();
     drop(conn);
-
     // Unauthenticated request should fail
     let (status, _, _) = send(
         &state,
