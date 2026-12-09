@@ -24,7 +24,6 @@ import {
   syntheticIssueCard,
   SYNTHETIC_LIST_NAME,
   SYNTHETIC_SERIES,
-  type RollFace,
 } from './recoveryJourneyFixtures'
 import { installRecoveryJourneyApi, installSyntheticRollPool } from './recoveryJourneyApi'
 
@@ -83,14 +82,18 @@ test('#4657 an arc-local number is corrected to overall numbering with an alias 
   )
   await expect(blockedRow.getByTestId('recovery-map-exact-issue')).toBeVisible()
 
-  // Dedicated keyboard-only pass: the sibling exact-issue control answers to
-  // focus + Enter and arrives on the exact issue before the alias editor runs.
-  await activateRecoveryLinkByKeyboard(
-    page,
-    'recovery-map-exact-issue',
-    new RegExp(`/thread/${thread.id}\\?issue=${issueId}#issue-${issueId}$`),
-  )
+  // Dedicated keyboard-only pass: every recovery link answers to focus + Enter.
+  // The alias control lands on the exact issue before the alias editor runs.
+  const deepLink = new RegExp(`/thread/${thread.id}\\?issue=${issueId}#issue-${issueId}$`)
+  await activateRecoveryLinkByKeyboard(page, 'recovery-fix-number-alias', deepLink)
   const issueRow = page.locator(`#issue-${issueId}`)
+  await expect(issueRow).toBeVisible()
+  await expect(issueRow).toContainText('#3')
+
+  // Its sibling exact-issue control is keyboard reachable on its own too.
+  await page.goto('/queue')
+  await waitForQueueReady(page)
+  await activateRecoveryLinkByKeyboard(page, 'recovery-map-exact-issue', deepLink)
   await expect(issueRow).toBeVisible()
   await expect(issueRow).toContainText('#3')
 
@@ -112,18 +115,20 @@ test('#4657 an arc-local number is corrected to overall numbering with an alias 
 
   // The recovery action settles: the row is available again and the authored
   // series order is untouched.
-  state.boundaries[thread.id] = availableBoundary(thread.id)
+  state.boundaries[thread.id] = availableBoundary(thread.id, {
+    issueId,
+    issueNumber: '3',
+    seriesTitle,
+  })
   await page.goto('/queue')
   await waitForQueueReady(page)
   await expect(page.getByTestId('queue-thread-blocked-detail')).toHaveCount(0)
   await page.goto(`/thread/${thread.id}?issue=${issueId}`)
   await expect(page.locator(`#issue-${issueId}`)).toContainText('#3')
 
-  // Roll eligibility agrees with the originating surface.
-  const faces: RollFace[] = [
-    { threadId: thread.id, threadTitle: seriesTitle, issueId, issueNumber: '3' },
-  ]
-  await installSyntheticRollPool(page, faces)
+  // Roll eligibility is derived from the settled boundary, so the pool proves
+  // the recovery action made this comic eligible.
+  await installSyntheticRollPool(page, state)
   await assertRollOffersFace(page, seriesTitle)
 
   // Phone width: the recovery target stays a 44px touch target beside the
@@ -150,8 +155,26 @@ test('#4657 a safe sibling mapping preview commits only the reviewed exact match
   const threadId = 9001
   const issueId = 9101
   const reviewIssueId = 9102
+  const unmappedThreadId = 9002
+  const unmappedIssueId = 9103
+  const unmappedSeries = 'Synthetic Unmapped Series'
   let confirmedCount = 0
-  state.boundaries[threadId] = availableBoundary(threadId)
+  state.boundaries[threadId] = availableBoundary(threadId, {
+    issueId,
+    issueNumber: '3',
+    seriesTitle: SYNTHETIC_SERIES,
+  })
+  // The unmapped sibling stays blocked in the same recovery state, so its
+  // absence from the Roll pool below is caused by the boundary, not a typo in
+  // a hand-written expectation.
+  state.boundaries[unmappedThreadId] = blockedRecoveryBoundary({
+    threadId: unmappedThreadId,
+    issueId: unmappedIssueId,
+    issueNumber: '1',
+    seriesTitle: unmappedSeries,
+    reason: 'Series identity is not confirmed',
+    summary: `Waiting on ${unmappedSeries} #1: series identity is not confirmed`,
+  })
   state.comicvineIssues = [
     {
       comicvine_issue_id: 88002,
@@ -328,13 +351,12 @@ test('#4657 a safe sibling mapping preview commits only the reviewed exact match
   await waitForQueueReady(page)
   await expect(page.getByTestId('queue-mapping-health-indicator')).toContainText('1 of 2 mapped')
 
-  // Roll eligibility reflects the committed mapping, and the unmapped sibling
-  // series is not silently eligible.
-  await installSyntheticRollPool(page, [
-    { threadId, threadTitle: SYNTHETIC_SERIES, issueId, issueNumber: '3' },
-  ])
+  // Roll eligibility is derived from the settled boundaries: the mapped thread
+  // is eligible because its boundary is available, and the unmapped sibling is
+  // omitted because its boundary is still blocked.
+  await installSyntheticRollPool(page, state)
   await assertRollOffersFace(page, SYNTHETIC_SERIES)
-  await assertRollOmitsFace(page, 'Synthetic Unmapped Series')
+  await assertRollOmitsFace(page, unmappedSeries)
 
   // Phone width keeps the recovery target and the explanatory copy reachable.
   await page.setViewportSize(PHONE)
@@ -448,14 +470,17 @@ test('#4657 a duplicate group is resolved by reviewed choice and the row returns
   expect(state.duplicateApplies).toBe(1)
 
   // Back on the originating surface the duplicate row is settled, and Roll
-  // eligibility agrees with the canonical issue.
-  state.boundaries[thread.id] = availableBoundary(thread.id)
+  // eligibility derived from the settled boundary agrees with the canonical
+  // issue.
+  state.boundaries[thread.id] = availableBoundary(thread.id, {
+    issueId: canonical.id,
+    issueNumber: '3',
+    seriesTitle,
+  })
   await page.goto('/queue')
   await waitForQueueReady(page)
   await expect(page.getByTestId('queue-thread-blocked-detail')).toHaveCount(0)
-  await installSyntheticRollPool(page, [
-    { threadId: thread.id, threadTitle: seriesTitle, issueId: canonical.id, issueNumber: '3' },
-  ])
+  await installSyntheticRollPool(page, state)
   await assertRollOffersFace(page, seriesTitle)
 
   // Phone width keeps the recovery target and the reviewed-choice controls

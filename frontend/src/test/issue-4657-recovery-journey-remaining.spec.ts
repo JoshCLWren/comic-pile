@@ -224,15 +224,18 @@ test('#4657 an ordering cycle is caught before commit and repaired only on expli
   // Only the explicit confirmation applies the repair and restores eligibility.
   await problem.getByRole('button', { name: new RegExp(`Remove the ${SYNTHETIC_LIST_NAME} order rule`) }).click()
   await problem.getByRole('button', { name: 'Apply repair' }).click()
-  state.boundaries[thread.id] = availableBoundary(thread.id)
+  state.boundaries[thread.id] = availableBoundary(thread.id, {
+    issueId,
+    issueNumber: '3',
+    seriesTitle,
+  })
   await expect(problem).toBeHidden()
   expect(state.repairApplies).toBe(1)
 
-  // Back on the originating surface: no blocked row, and Roll agrees.
+  // Back on the originating surface: no blocked row, and Roll agrees because
+  // the settled boundary is what makes the issue eligible.
   await expect(page.getByTestId('queue-thread-blocked-detail')).toHaveCount(0)
-  await installSyntheticRollPool(page, [
-    { threadId: thread.id, threadTitle: seriesTitle, issueId, issueNumber: '3' },
-  ])
+  await installSyntheticRollPool(page, state)
   await assertRollOffersFace(page, seriesTitle)
 
   // Phone width keeps the repair target and its explanatory copy reachable.
