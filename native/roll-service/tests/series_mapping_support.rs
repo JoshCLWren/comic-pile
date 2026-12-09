@@ -387,7 +387,10 @@ pub async fn unread_count(state: &Arc<AppState>, thread_id: i32) -> i64 {
 }
 
 /// The persisted provider identity and cover for one issue, if confirmed.
-pub async fn confirmed_identity(state: &Arc<AppState>, issue_id: i32) -> Option<(String, String)> {
+pub async fn confirmed_identity(
+    state: &Arc<AppState>,
+    issue_id: i32,
+) -> Option<(String, Option<String>)> {
     state
         .pool
         .get()

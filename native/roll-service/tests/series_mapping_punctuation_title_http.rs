@@ -121,8 +121,8 @@ async fn punctuation_variant_title_previews_commits_and_keeps_thread_title() {
             "issue {number} keeps its unique provider id"
         );
         assert_eq!(
-            cover,
-            format!("https://comicvine.example/{volume}/{number}.jpg"),
+            cover.as_deref(),
+            Some(format!("https://comicvine.example/{volume}/{number}.jpg").as_str()),
             "issue {number} keeps its verified cover"
         );
     }
