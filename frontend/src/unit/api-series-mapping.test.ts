@@ -3,6 +3,8 @@ import {
   bulkApprovableSeriesMappingRows,
   createSeriesMappingApi,
   isOwnedSeriesMappingRow,
+  selectedSeriesMappingRowIds,
+  toggleSeriesMappingRowSelection,
   type SeriesMappingPreviewRow,
 } from '../services/api-series-mapping'
 import { createHttpClientStub } from './httpClientStub'
@@ -100,5 +102,74 @@ describe('owned row approval boundary', () => {
     expect(isOwnedSeriesMappingRow(providerOnly)).toBe(false)
     expect(bulkApprovableSeriesMappingRows([providerOnly])).toEqual([])
     expect(bulkApprovableSeriesMappingRows([row(), providerOnly])).toEqual([row()])
+  })
+})
+
+describe('explicit row selection', () => {
+  const row = (overrides: Partial<SeriesMappingPreviewRow> = {}): SeriesMappingPreviewRow => ({
+    row_id: 'issue:42',
+    issue_id: 42,
+    issue_number: '1',
+    title: null,
+    classification: 'safe_exact_match',
+    thread_id: 7,
+    thread_title: 'Series',
+    current_mapping_status: null,
+    proposed_mapping: true,
+    default_selected: true,
+    metadata_refresh_required: false,
+    reason: null,
+    ...overrides,
+  })
+
+  it('approves the rows the preview pre-selected when the reader changed nothing', () => {
+    const rows = [row(), row({ row_id: 'issue:43', issue_id: 43, issue_number: '2' })]
+
+    expect(selectedSeriesMappingRowIds(rows, new Map())).toEqual(['issue:42', 'issue:43'])
+  })
+
+  it('approves a row the preview left unselected once the reader checks it (#6563)', () => {
+    // A mismatched volume ships exact-match rows unselected (#6546). Recording
+    // that check as a selection override is what makes them committable.
+    const rows = [
+      row({ row_id: 'issue:1', issue_id: 1, default_selected: false }),
+      row({ row_id: 'issue:2', issue_id: 2, default_selected: false }),
+    ]
+
+    const selection = toggleSeriesMappingRowSelection(new Map(), 'issue:2', true)
+
+    expect(selectedSeriesMappingRowIds(rows, selection)).toEqual(['issue:2'])
+  })
+
+  it('drops a pre-selected row the reader cleares and restores it on re-check', () => {
+    const rows = [row(), row({ row_id: 'issue:43', issue_id: 43, issue_number: '2' })]
+
+    const cleared = toggleSeriesMappingRowSelection(new Map(), 'issue:42', false)
+    expect(selectedSeriesMappingRowIds(rows, cleared)).toEqual(['issue:43'])
+
+    const restored = toggleSeriesMappingRowSelection(cleared, 'issue:42', true)
+    expect(selectedSeriesMappingRowIds(rows, restored)).toEqual(['issue:42', 'issue:43'])
+  })
+
+  it('keeps the preview order and ignores a decision for a row that no longer exists', () => {
+    const rows = [
+      row({ row_id: 'issue:9', issue_id: 9, issue_number: '9', default_selected: false }),
+      row({ row_id: 'issue:1', issue_id: 1, issue_number: '1', default_selected: false }),
+    ]
+
+    const selection = new Map([
+      ['issue:1', true],
+      ['issue:gone', true],
+    ])
+
+    expect(selectedSeriesMappingRowIds(rows, selection)).toEqual(['issue:1'])
+  })
+
+  it('never mutates the selection it was given', () => {
+    const previous = new Map([['issue:1', false]])
+
+    toggleSeriesMappingRowSelection(previous, 'issue:1', true)
+
+    expect(previous.get('issue:1')).toBe(false)
   })
 })
