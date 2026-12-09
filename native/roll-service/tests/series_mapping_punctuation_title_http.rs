@@ -485,11 +485,10 @@ async fn mismatched_title_never_auto_confirms_or_merges_issues() {
             "4050-6344-mystery-issue-1".to_owned(),
             "4050-6344-mystery-issue-2".to_owned()
         ],
-        "each issue keeps its own provider identity; none are merged; no cross-volume external_id written"
+        "each issue keeps its own provider identity; none are merged"
     );
     // The duplicate volume's issues must stay unconfirmed: no cross-volume
     // external_id mappings should exist for the dup volume's issue numbers.
-    let dup_prefix = format!("{}-issue-", volume_dup);
     let dup_external_ids: Vec<String> = connection
         .query(
             "SELECT e.external_id
@@ -497,8 +496,8 @@ async fn mismatched_title_never_auto_confirms_or_merges_issues() {
              JOIN external_identities e ON e.id = m.external_identity_id
              JOIN issues i ON i.id = m.issue_id
              WHERE i.thread_id = $1 AND m.status = 'confirmed'
-               AND e.external_id LIKE $2",
-            &[&ctx.thread_id, &dup_prefix],
+               AND e.external_id LIKE format!(\"{}-issue-\", volume_dup)",
+            &[&ctx.thread_id],
         )
         .await
         .unwrap()
@@ -511,5 +510,4 @@ async fn mismatched_title_never_auto_confirms_or_merges_issues() {
         dup_external_ids
     );
     test_support::clear_test_volume_roster(volume);
-    test_support::clear_test_volume_roster(volume_dup);
 }
