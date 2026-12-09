@@ -36,10 +36,14 @@ vi.mock('../components/GlossaryLink', () => ({
   default: ({ children }: { children: ReactNode }) => <>{children}</>,
 }))
 
-vi.mock('../services/api-roll', () => ({
-  readRollSnoozes: vi.fn(() => [1, 2]),
-  writeRollSnoozes: vi.fn(),
-}))
+vi.mock('../services/api-roll', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../services/api-roll')>()
+  return {
+    ...actual,
+    readRollSnoozes: vi.fn(() => [1, 2]),
+    writeRollSnoozes: vi.fn(),
+  }
+})
 
 vi.mock('../pages/RollPage/resolveSnoozedSeriesCovers', () => ({
   resolveSnoozedSeriesCovers: vi.fn().mockResolvedValue({
