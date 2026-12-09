@@ -229,7 +229,6 @@ async fn showcase_requires_authentication_and_is_owner_scoped() {
         "second reader leaked: {text}"
     );
     assert!(!text.contains("https://cdn.test/200"), "cover leaked");
-
     let path = "/api/v2/creators/summaries?keys=creator:100";
     let (status, summaries) = send(&state, get(path, Some(&reader_a.token))).await;
     assert_eq!(status, StatusCode::OK, "{summaries:?}");
@@ -484,7 +483,6 @@ async fn showcase_all_unrated_library_returns_a_mixed_scene_without_rating_field
     assert_eq!(mixed["kind"], "mixed_collection");
     assert_eq!(mixed["issues"].as_array().unwrap().len(), 3);
     assert_no_rating_fields(&body);
-
     let empty = add_reader(&state, "showcase-empty").await;
     let (_, empty_body) = send(&state, get("/api/v2/creators/showcase", Some(&empty.token))).await;
     assert!(scenes(&empty_body).is_empty() && empty_body["mixed_scene"].is_null());
