@@ -300,8 +300,8 @@ async fn targeted_cbl_adoption_commit_writes_only_canonical_list_6509() {
           (id, user_id, name, ordering_mode, lanes_json, nodes_json, created_at, updated_at)
         VALUES
           (650920, {user_id}, 'Pre-existing Plan', 'informational',
-           '[{"id":"default","name":"Default","order":0}]'::jsonb,
-           '[{"id":"existing-issue","node_type":"issue","ref_id":650921,"lane_id":"default","position":0,"label":"Existing Series #1"}]'::jsonb,
+           '[{{"id":"default","name":"Default","order":0}}]'::jsonb,
+           '[{{"id":"existing-issue","node_type":"issue","ref_id":650921,"lane_id":"default","position":0,"label":"Existing Series #1"}}]'::jsonb,
            NOW(), NOW());
         INSERT INTO reading_plan_sources (plan_id, raw_source_path, recorded_at)
         VALUES (650920, 'other-source', NOW());
