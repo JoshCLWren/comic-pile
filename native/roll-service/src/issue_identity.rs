@@ -913,7 +913,10 @@ pub async fn find_v2_cbl_candidates_for_reading_list(
         let issue_id: i32 = row.get(1);
         let series_name: String = row.get(2);
         let issue_number: String = row.get(3);
-        let confirmed_ids = identities_by_issue.get(&issue_id).cloned().unwrap_or_default();
+        let confirmed_ids = identities_by_issue
+            .get(&issue_id)
+            .cloned()
+            .unwrap_or_default();
         let (identity_status, comicvine_issue_id) = if confirmed_ids.is_empty() {
             missing_count += 1;
             ("missing".to_string(), None)
