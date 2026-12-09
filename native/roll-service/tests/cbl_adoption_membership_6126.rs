@@ -375,15 +375,25 @@ async fn targeted_cbl_adoption_commit_writes_only_canonical_list_6509() {
         "reading_plan_issues must be empty (legacy table no longer maintained)"
     );
 
-    // Verify canonical Reading List has both the original (if it was linked) and the new issue.
+    // Verify canonical Reading List has the new adopted issue.
+    // The pre-existing plan didn't have a canonical list, so the targeted adoption
+    // creates one and links it. Query custom_cbl_entries via the new source link.
+    let canonical_list_id: i32 = conn
+        .query_one(
+            "SELECT custom_cbl_list_id FROM reading_plan_sources
+             WHERE plan_id = $1 AND cbl_source_list_id = 650902
+             ORDER BY id DESC LIMIT 1",
+            &[&650920],
+        )
+        .await
+        .expect("canonical list id lookup")
+        .get(0);
+    assert!(canonical_list_id > 0, "canonical reading list must be created");
+
     let list_entries: Vec<i32> = conn
         .query(
-            "SELECT e.issue_id FROM custom_cbl_entries e
-             JOIN custom_cbl_lists l ON l.id = e.list_id
-             JOIN reading_plan_sources s ON s.custom_cbl_list_id = l.id
-             WHERE s.plan_id = $1
-             ORDER BY e.position, e.id",
-            &[&650920],
+            "SELECT issue_id FROM custom_cbl_entries WHERE list_id = $1 ORDER BY position, id",
+            &[&canonical_list_id],
         )
         .await
         .expect("list entries query")
@@ -395,10 +405,11 @@ async fn targeted_cbl_adoption_commit_writes_only_canonical_list_6509() {
         !list_entries.is_empty(),
         "canonical reading list must have entries"
     );
-    // The newly adopted issue should be present.
+    // The newly adopted issue for "Brand New Series #1" should be present.
+    // It should have created a new thread for "Brand New Series".
     let new_issue_id: i32 = conn
         .query_one(
-            "SELECT id FROM issues WHERE thread_id = 650920 AND issue_number = '1' ORDER BY id DESC LIMIT 1",
+            "SELECT i.id FROM issues i JOIN threads t ON t.id = i.thread_id WHERE t.title = 'Brand New Series' AND i.issue_number = '1'",
             &[],
         )
         .await
@@ -406,6 +417,6 @@ async fn targeted_cbl_adoption_commit_writes_only_canonical_list_6509() {
         .get(0);
     assert!(
         list_entries.contains(&new_issue_id),
-        "new adopted issue must be in canonical list"
+        "new adopted issue must be in canonical list: entries={list_entries:?}, new_issue={new_issue_id}"
     );
 }
