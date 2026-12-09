@@ -471,10 +471,12 @@ async function setupRealResetHarness(emptyPool: boolean) {
       pool_reason: 'ready' as const,
     })),
     issueCards: vi.fn(async (ids: readonly number[]) => ({
-      items: ids.filter((id) => id === 101).map((id) => ({
-        issue_id: id, thread_id: 1, thread_title: 'Saga', issue_number: '1',
-        status: 'unread', has_confirmed_identity: false, mapping_state: 'unresolved', cover_image_url: null,
-      })),
+      items: ids.flatMap((id) => (id === 101
+        ? [{
+            issue_id: id, thread_id: 1, thread_title: 'Saga', issue_number: '1',
+            status: 'unread', has_confirmed_identity: false, mapping_state: 'unresolved', cover_image_url: null,
+          }]
+        : [])),
     })),
   }
   const realRollHooks = await vi.importActual<typeof import('../hooks/useRoll')>('../hooks/useRoll')
