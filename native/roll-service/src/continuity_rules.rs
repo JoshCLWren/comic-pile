@@ -20,7 +20,6 @@ use tokio_postgres::{Row, Transaction};
 use utoipa::ToSchema;
 
 const CONTINUITY_LOCK_NAMESPACE: i32 = 1_129_274_964;
-const RULE_NOTE_PREFIX: &str = "canonical:rule:";
 
 #[derive(Debug, Clone, Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]

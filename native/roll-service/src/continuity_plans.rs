@@ -691,8 +691,6 @@ impl ContinuityPlanWrite {
 // These helpers keep that contract on the native write path (#4838 P1 #3).
 // ============================================================================
 
-const RULE_NOTE_PREFIX: &str = "canonical:rule:";
-const RULE_BACKFILL_NOTE_PREFIX: &str = "canonical:rule-backfill:";
 
 fn plan_rule_marker(plan_id: i32) -> String {
     format!("continuity-plan:{plan_id}")
@@ -1205,7 +1203,6 @@ async fn editor_nodes_for_plan(
 
 /// A persisted plan-owned rule, decoded by column name.
 struct StoredRule {
-    id: i32,
     edge: CompiledEdge,
 }
 
@@ -1232,7 +1229,6 @@ fn decode_rule(row: &tokio_postgres::Row) -> StoredRule {
         _ => None,
     };
     StoredRule {
-        id: row.get("id"),
         edge: CompiledEdge {
             source_type: row.get("source_type"),
             source_id: row.get("source_id"),
