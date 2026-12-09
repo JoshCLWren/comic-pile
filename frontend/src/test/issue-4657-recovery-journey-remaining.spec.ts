@@ -210,9 +210,7 @@ test('#4657 an ordering cycle is caught before commit and repaired only on expli
   // The cycle is caught before commit: the repair opens a preview that writes
   // nothing, so cancelling it leaves the stored rule exactly as it was.
   await repair.focus()
-  expect(
-    await page.evaluate(() => document.activeElement?.textContent?.includes('order rule') ?? false),
-  ).toBe(true)
+  await expect(document.activeElement).toBe(repair)
   await page.keyboard.press('Enter')
   await expect(problem).toContainText('Nothing is saved yet.')
   await expect(problem).toContainText('This will restore eligibility for the affected series.')
