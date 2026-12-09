@@ -44,7 +44,7 @@ export interface RollFixture {
   roll_pool?: RollFixtureThread[]
   snoozed_threads?: RollFixtureThread[]
   pool_reason?: string
-  [key: string]: JsonValue | undefined
+  [key: string]: JsonValue | RollFixtureThread[] | undefined
 }
 
 interface ScopedMock {
@@ -148,7 +148,7 @@ export function syncRollPendingFromFixture(fixture: RollFixture): void {
  */
 export interface BootstrapFixtureValue {
   data: RollFixture
-  refetch?: JsonValue
+  refetch?: () => Promise<BootstrapFixtureValue>
   isPending?: boolean
   isError?: boolean
   error?: Error | null
@@ -158,6 +158,19 @@ export interface BootstrapFixtureValue {
 export interface BootstrapFixtureFake {
   mockReturnValue: (value: BootstrapFixtureValue) => void
   mockClear: () => void
+}
+
+/**
+ * Drop-in replacement for the retired bootstrap mock: `mockReturnValue`
+ * calls translate the fixture through `apply` instead of returning it.
+ */
+export function createBootstrapFixtureFake(apply: (fixture: RollFixture) => void): BootstrapFixtureFake {
+  return {
+    mockReturnValue: (value) => {
+      apply(value.data)
+    },
+    mockClear: () => undefined,
+  }
 }
 
 /** One scoped resource hook value shape driven by the parent-coverage harness. */

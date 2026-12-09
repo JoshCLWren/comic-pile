@@ -10,6 +10,7 @@ import {
   clearAllRollPendingSelections,
   seedRollPendingSelectionFromOffer,
 } from '../state/rollPendingSelection'
+import type { RollFixture } from './rollFixtureMocks'
 vi.mock('../contexts/useToast', () => ({ useToast: () => ({ toasts: [], showToast: vi.fn(), removeToast: vi.fn() }) }))
 
 const spies = vi.hoisted(() => ({
