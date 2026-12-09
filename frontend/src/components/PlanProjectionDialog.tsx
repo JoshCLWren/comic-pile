@@ -109,7 +109,7 @@ export default function PlanProjectionDialog({
       </p>
 
       <div className="mt-4">
-        <span id="projection-reading-order-label" className="text-xs font-bold uppercase tracking-wider text-[var(--theme-text-muted)]">Reading order</span>
+        <span id="projection-reading-order-label" className="text-sm font-medium text-[var(--theme-text-primary)]">Reading order</span>
         <div
           role="radiogroup"
           aria-labelledby="projection-reading-order-label"
@@ -190,7 +190,7 @@ export default function PlanProjectionDialog({
                 <li key={`${entry.source_node_id ?? entry.thread_id}-${entry.position}`} className="flex items-center gap-2 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-page)] px-3 py-2 text-sm">
                   <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--theme-bg-panel)] text-xs font-black text-[var(--theme-comic-accent)]">{entry.position}</span>
                   <span className="min-w-0 flex-1 truncate text-[var(--theme-text-primary)]">{entry.thread_title ?? `Thread ${entry.thread_id}`}</span>
-                  <span className="shrink-0 text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-dim)]">{SOURCE_LABEL[entry.source] ?? entry.source}</span>
+                  <span className="shrink-0 text-[11px] font-medium text-[var(--theme-text-muted)]">{SOURCE_LABEL[entry.source] ?? entry.source}</span>
                 </li>
               ))}
             </ol>

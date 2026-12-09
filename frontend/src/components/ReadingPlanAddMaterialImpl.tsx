@@ -386,7 +386,7 @@ export default function ReadingPlanAddMaterial({
 
               <section className="space-y-2" aria-labelledby="series-decisions-heading">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h4 id="series-decisions-heading" className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-primary)]">Series choices</h4>
+                  <h4 id="series-decisions-heading" className="text-sm font-bold text-[var(--theme-text-primary)]">Series choices</h4>
                   <div className="flex gap-2">
                     <button type="button" disabled={isCommitting || isPreviewing} onClick={() => chooseAllSeries(true)} className="min-h-9 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)] disabled:opacity-50">Include all series</button>
                     <button type="button" disabled={isCommitting || isPreviewing} onClick={() => chooseAllSeries(false)} className="min-h-9 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-muted)] disabled:opacity-50">Exclude all series</button>
@@ -412,7 +412,7 @@ export default function ReadingPlanAddMaterial({
               <ol className="max-h-[28rem] space-y-1 overflow-y-auto pr-1" aria-label="Reconciled source order">
                 {preview.entries.map((entry) => (
                   <li key={entry.cbl_entry_id} className="flex gap-3 rounded-lg border border-[var(--theme-border)] px-3 py-2 text-sm">
-                    <span className="w-7 shrink-0 text-right font-mono text-xs text-[var(--theme-text-dim)]">{entry.cbl_position}</span>
+                    <span className="w-7 shrink-0 text-right text-xs tabular-nums text-[var(--theme-text-dim)]">{entry.cbl_position}</span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-bold text-[var(--theme-text-primary)]">{entry.series_name} #{entry.issue_number}</span>
                       <span className={`block text-xs ${statusClass(entry)}`}>{statusLabel(entry)}</span>

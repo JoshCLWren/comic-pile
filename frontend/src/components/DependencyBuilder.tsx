@@ -421,10 +421,20 @@ export default function DependencyBuilder({
           <button
             type="button"
             onClick={handleToggleReadingOrder}
-            className="w-full py-3 rounded-lg border border-[var(--theme-border)] text-xs font-bold text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] transition-colors"
+            className="w-full py-3 rounded-lg border border-[var(--theme-border)] text-xs font-bold text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] transition-colors inline-flex items-center justify-center gap-2"
             data-testid="toggle-reading-order"
           >
-            {showReadingOrder ? '▲ Hide Reading Order' : '▼ View Reading Order'}
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              className={`h-4 w-4 transition-transform ${showReadingOrder ? 'rotate-180' : ''}`}
+              aria-hidden="true"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
+            </svg>
+            {showReadingOrder ? 'Hide reading order' : 'View reading order'}
           </button>
 
             {showReadingOrder && (
