@@ -13,6 +13,12 @@ import { createThread, getAuthToken } from './helpers'
  * list membership should be restored and any saved rating should remain unchanged.
  */
 
+const catalogPage = (items: unknown[]) => ({
+  items,
+  total: items.length,
+  catalog_total: items.length,
+})
+
 test.describe('Replacement undo persistence', () => {
   test('preserves undo affordance after leaving and returning to the editor', async ({
     authenticatedPage,
@@ -251,11 +257,3 @@ test.describe('Replacement undo persistence', () => {
   })
 })
 
-// Helper function for catalog page listings
-function catalogPage(items: unknown[]) {
-  return {
-    items,
-    total: items.length,
-    catalog_total: items.length,
-  }
-}
