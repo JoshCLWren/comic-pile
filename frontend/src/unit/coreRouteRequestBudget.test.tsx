@@ -420,7 +420,7 @@ describe('core route request budgets', () => {
 
     render(renderAt('/', <RollPage />, true))
 
-    await waitFor(() => expect(calls.some((call) => call.url === '/v2/roll/die-state')).toBe(true))
+    await waitFor(() => expect(calls.some((call) => call.method === 'POST' && call.url === '/v2/issues/cards')).toBe(true))
     await drainSettledWork()
 
     // Cold Roll load request table (#6495): exactly one die-state GET, one
