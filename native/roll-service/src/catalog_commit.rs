@@ -3,22 +3,14 @@
 //! Preview token verification and plan/state-digest revalidation must remain
 //! compatible with the Python preview implementation until #4842 migrates preview.
 
-pub(crate) mod approval_validation;
-mod approved_row_guard;
-mod issue_label;
 mod volume_identity;
 
-use crate::comicvine_matching::NormalizedIssueLabel;
 use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
 use axum::{
     extract::{Json as AxumJson, State},
     Json,
 };
 use hmac::{digest::KeyInit, Hmac, Mac};
-use issue_label::{
-    equivalent_label_counts, issue_label_unidentifiable, issue_labels_match,
-    matching_label_indices, normalized_issue_label,
-};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -45,7 +37,6 @@ const ERROR_PREVIEW_EXPIRED: &str = "preview_expired";
 const ERROR_CONFIRMED_MAPPING_CONFLICT: &str = "confirmed_mapping_conflict";
 const ERROR_IDEMPOTENCY_CONFLICT: &str = "idempotency_conflict";
 const ERROR_INVALID_APPROVED_ROW: &str = "invalid_approved_row";
-const ERROR_NO_APPLICABLE_ROWS: &str = "no_applicable_rows";
 const USER_SERIES_CONFIRMATION_EVIDENCE_SOURCE: &str = "user_series_confirmation";
 const SCOPE_MODE_CONFIRMED_ORIGIN: &str = "confirmed_origin";
 
@@ -65,16 +56,6 @@ pub struct CommitSeriesMapping {
     pub evidence_source: String,
 }
 
-/// A selected row that could not be applied, with a safe row-level reason.
-#[derive(Serialize, Deserialize, Clone, PartialEq, Debug, utoipa::ToSchema)]
-pub struct RefusedRow {
-    pub row_id: String,
-    pub issue_id: Option<i32>,
-    pub thread_id: Option<i32>,
-    pub reason_code: String,
-    pub correlation_id: String,
-}
-
 #[derive(Serialize, Deserialize, utoipa::ToSchema)]
 pub struct CommitResponse {
     pub idempotency_key: String,
@@ -83,10 +64,6 @@ pub struct CommitResponse {
     pub needs_review_issue_ids: Vec<i32>,
     pub hydration_queued_issue_ids: Vec<i32>,
     pub series_mapping: CommitSeriesMapping,
-    /// Refused approved rows are reported instead of silently remapped. Old
-    /// receipts predate this field and deserialize it as an empty list.
-    #[serde(default)]
-    pub refused_rows: Vec<RefusedRow>,
 }
 
 fn conflict(code: &str) -> ApiError {
@@ -277,7 +254,7 @@ async fn replay_receipt(
     responses(
         (status = 200, description = "Commit result", body = CommitResponse),
         (status = 401, description = "Authentication required"),
-        (status = 409, description = "preview_stale, preview_expired, confirmed_mapping_conflict, no_applicable_rows, or idempotency_conflict"),
+        (status = 409, description = "preview_stale, preview_expired, confirmed_mapping_conflict, or idempotency_conflict"),
         (status = 422, description = "invalid_approved_row"),
     ),
     tag = "catalog",
@@ -295,15 +272,6 @@ pub async fn commit_series_mapping_handler(
         return Err(conflict(ERROR_IDEMPOTENCY_CONFLICT));
     }
     let canonical_rows = canonical_row_ids(&req.approved_row_ids);
-    if req
-        .approved_row_ids
-        .iter()
-        .filter(|id| !id.trim().is_empty())
-        .count()
-        != canonical_rows.len()
-    {
-        return Err(unprocessable(ERROR_INVALID_APPROVED_ROW));
-    }
     let fingerprint = request_fingerprint(&req.preview_token, &canonical_rows);
 
     let payload = verify_preview_token(&state.preview_token_secret, &req.preview_token, user.id())?;
@@ -352,8 +320,7 @@ pub async fn commit_series_mapping_handler(
         .unwrap_or("")
         .to_string();
 
-    // Rebuild plan from current DB state. Legacy tokens keep the whole-plan
-    // digest gate; row-level tokens only keep the signed provider scope.
+    // Rebuild plan and validate digest - delegate to plan builder
     let plan = build_plan_for_commit(
         &state.comicvine_limits,
         &state.outbound,
@@ -367,26 +334,16 @@ pub async fn commit_series_mapping_handler(
     .await?;
 
     let scope_status = plan_scope_status(&plan);
-    let signed = approval_validation::signed_row_identities(&payload);
-    // Row-level tokens are bound to the selected provider volume by their
-    // signature and by the rows resolved from the rebuilt plan. A scope key
-    // can legitimately move when an unapproved or selected row changes, so it
-    // must not invalidate the remaining approvals.
-    let provider_scope_ok = if signed.is_some() {
-        plan.get("provider_series")
-            .and_then(|series| series.get("id"))
-            .and_then(Value::as_str)
-            .map(|id| id == series_external_id)
-            .unwrap_or(true)
-    } else {
-        plan.get("scope_key").and_then(|v| v.as_str()).unwrap_or("") == token_scope_key
-            && plan
-                .get("state_digest")
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                == token_digest
-    };
-    if scope_status != "available" || !provider_scope_ok {
+    let plan_scope_key = plan.get("scope_key").and_then(|v| v.as_str()).unwrap_or("");
+    let plan_digest = plan
+        .get("state_digest")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+
+    if scope_status != "available"
+        || plan_scope_key != token_scope_key
+        || plan_digest != token_digest
+    {
         // concurrent identical commit may have won
         if let Some(replay) =
             replay_receipt(&conn, user.id(), &normalized_key, &fingerprint).await?
@@ -397,42 +354,34 @@ pub async fn commit_series_mapping_handler(
     }
 
     let plan_rows = plan_rows_vec(&plan);
-    let approvable = approval_validation::signed_approvable_rows(&payload);
-    let correlation_id = sha256_hex(&normalized_key);
-    let correlation_id = &correlation_id[..16];
-    let outcome = approval_validation::validate_approved_rows(
-        &conn,
-        user.id(),
-        &canonical_rows,
-        &plan_rows,
-        signed.as_ref(),
-        approvable.as_ref(),
-        &provider,
-        correlation_id,
-    )
-    .await?;
-    approval_validation::log_refused_rows(&outcome.refused);
-    if outcome.applicable.is_empty() {
-        if let Some(replay) =
-            replay_receipt(&conn, user.id(), &normalized_key, &fingerprint).await?
-        {
-            return Ok(Json(replay));
-        }
-        return Err(conflict(ERROR_NO_APPLICABLE_ROWS));
+    let rows_by_id: HashMap<String, Value> = plan_rows
+        .iter()
+        .filter_map(|r| {
+            r.get("row_id")
+                .and_then(|v| v.as_str())
+                .map(|id| (id.to_string(), r.clone()))
+        })
+        .collect();
+
+    let mut approved_rows: Vec<Value> = Vec::new();
+    for row_id in &canonical_rows {
+        let row = resolve_approved_row(row_id, &rows_by_id)?;
+        approved_rows.push(row);
     }
+
+    assert_issues_owned(&conn, user.id(), &approved_rows).await?;
+    assert_no_confirmed_mapping_conflict(&conn, &approved_rows).await?;
 
     let response = persist_commit_or_replay(
         &mut conn,
         user.id(),
-        &outcome.applicable,
+        &approved_rows,
         &provider,
         &series_external_id,
         &normalized_key,
         &fingerprint,
         &plan_rows,
         plan.get("provider_series"),
-        &outcome.refused,
-        correlation_id,
     )
     .await?;
     // A series-mapping commit persists the confirmed roster identities only.
@@ -532,6 +481,69 @@ async fn assert_issues_owned(
     for id in &issue_ids {
         if !owned.contains(id) {
             return Err(unprocessable(ERROR_INVALID_APPROVED_ROW));
+        }
+    }
+    Ok(())
+}
+
+async fn assert_no_confirmed_mapping_conflict(
+    conn: &tokio_postgres::Client,
+    approved_rows: &[Value],
+) -> Result<(), ApiError> {
+    let issue_ids: Vec<i32> = approved_rows
+        .iter()
+        .filter_map(|r| {
+            r.get("issue_id")
+                .and_then(|v| v.as_i64())
+                .and_then(|v| i32::try_from(v).ok())
+        })
+        .collect();
+    if issue_ids.is_empty() {
+        return Ok(());
+    }
+    let rows = conn
+        .query(
+            "SELECT m.issue_id, e.provider, e.external_id
+             FROM issue_external_identity_mappings m
+             JOIN external_identities e ON e.id = m.external_identity_id
+             WHERE m.issue_id = ANY($1) AND m.status = 'confirmed'",
+            &[&issue_ids],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let mut confirmed: HashMap<i32, HashSet<(String, String)>> = HashMap::new();
+    for row in rows {
+        let issue_id: i32 = row.get(0);
+        let provider: String = row.get(1);
+        let external_id: String = row.get(2);
+        confirmed
+            .entry(issue_id)
+            .or_default()
+            .insert((provider, external_id));
+    }
+    for row in approved_rows {
+        let Some(issue_id) = row
+            .get("issue_id")
+            .and_then(|v| v.as_i64())
+            .and_then(|v| i32::try_from(v).ok())
+        else {
+            continue;
+        };
+        let target_provider = row
+            .get("provider")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let target_eid = row
+            .get("external_id")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        if let Some(existing) = confirmed.get(&issue_id) {
+            let target = (target_provider, target_eid);
+            if existing.iter().any(|e| e != &target) {
+                return Err(conflict(ERROR_CONFIRMED_MAPPING_CONFLICT));
+            }
         }
     }
     Ok(())
@@ -1003,8 +1015,24 @@ fn series_info_from_meta(external_id: &str, meta: &Value, external_url: Option<&
 }
 
 // Mirror Python catalog.py's stable preview classification and dedupe rules.
-// Issue-label identity is delegated to the shared matcher via
-// `issue_label`; the old integer-only key dropped `1/2`/`Annual 1` rows.
+fn normalize_issue_number(value: &str) -> String {
+    let stripped = value.trim().strip_suffix('.').unwrap_or(value.trim());
+    if !stripped.is_empty() && stripped.bytes().all(|b| b.is_ascii_digit()) {
+        return stripped.to_string();
+    }
+    let groups: Vec<&str> = stripped.split(',').collect();
+    if groups.len() > 1
+        && (1..=3).contains(&groups[0].len())
+        && groups[0].bytes().all(|b| b.is_ascii_digit())
+        && groups[1..]
+            .iter()
+            .all(|g| g.len() == 3 && g.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return groups.join("");
+    }
+    String::new()
+}
+
 fn is_special_issue(issue_number: &str) -> bool {
     let stripped = issue_number.trim().to_lowercase();
     if stripped.is_empty() {
@@ -1046,6 +1074,10 @@ fn is_special_issue(issue_number: &str) -> bool {
     stripped
         .rsplit_once('.')
         .is_some_and(|(_, tail)| !tail.is_empty() && !tail.bytes().any(|c| c.is_ascii_digit()))
+}
+
+fn is_ambiguous_issue(issue_number: &str) -> bool {
+    normalize_issue_number(issue_number).is_empty()
 }
 
 fn row_precedence_key(row: &Value) -> (u8, u8, u8, String, String) {
@@ -1095,33 +1127,18 @@ fn dedupe_rows_by_issue(issues: &[Value]) -> Vec<Value> {
     rows.into_iter().map(|(_, row)| row).collect()
 }
 
-fn roster_labels(roster: &[Value]) -> Vec<NormalizedIssueLabel> {
-    roster
-        .iter()
-        .map(|entry| {
-            normalized_issue_label(
-                entry
-                    .get("issue_number")
-                    .and_then(Value::as_str)
-                    .unwrap_or(""),
-            )
-        })
-        .collect()
-}
-
-fn matching_roster<'a>(
-    label: &NormalizedIssueLabel,
-    roster: &'a [Value],
-    roster_labels: &[NormalizedIssueLabel],
-) -> Vec<&'a Value> {
-    matching_label_indices(label, roster_labels)
-        .into_iter()
-        .map(|index| &roster[index])
-        .collect()
-}
-
 fn build_sibling_mapping_rows(siblings: &[Value], roster: &[Value], provider: &str) -> Vec<Value> {
-    let roster_labels = roster_labels(roster);
+    let mut by_number: HashMap<String, Vec<&Value>> = HashMap::new();
+    for entry in roster {
+        let number = entry
+            .get("issue_number")
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        let key = normalize_issue_number(number);
+        if !key.is_empty() {
+            by_number.entry(key).or_default().push(entry);
+        }
+    }
     let mut result = Vec::new();
     for issue in siblings {
         let number = issue
@@ -1137,13 +1154,12 @@ fn build_sibling_mapping_rows(siblings: &[Value], roster: &[Value], provider: &s
             result.push(issue.clone());
             continue;
         }
-        let label = normalized_issue_label(number);
-        let matching = matching_roster(&label, roster, &roster_labels);
-        let matching_len = matching.len();
+        let key = normalize_issue_number(number);
+        let matching = by_number.get(&key);
         let mut row = issue.clone();
-        let state = match matching_len {
+        let state = match matching.map_or(0, Vec::len) {
             1 => {
-                if let Some(matched) = matching.first() {
+                if let Some(matched) = matching.and_then(|m| m.first()) {
                     if let Some(obj) = row.as_object_mut() {
                         obj.insert("provider".to_owned(), serde_json::json!(provider));
                         obj.insert(
@@ -1185,45 +1201,25 @@ fn classify_rows(
     counts: &mut Value,
 ) -> Vec<Value> {
     let candidates = dedupe_rows_by_issue(issues);
-    let labels: Vec<NormalizedIssueLabel> = candidates
-        .iter()
-        .map(|row| {
-            normalized_issue_label(
-                row.get("issue_number")
-                    .and_then(Value::as_str)
-                    .unwrap_or(""),
-            )
-        })
-        .collect();
-    let eligible_indices: Vec<usize> = candidates
-        .iter()
-        .enumerate()
-        .filter(|(index, row)| {
-            if row.get("_is_origin").and_then(Value::as_bool) == Some(true) {
-                return false;
+    let mut normalized_counts: HashMap<String, usize> = HashMap::new();
+    for row in &candidates {
+        if row.get("_is_origin").and_then(Value::as_bool) == Some(true) {
+            continue;
+        }
+        let number = row
+            .get("issue_number")
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        if !is_special_issue(number) && !is_ambiguous_issue(number) {
+            let normalized = normalize_issue_number(number);
+            if !normalized.is_empty() {
+                *normalized_counts.entry(normalized).or_default() += 1;
             }
-            let number = row
-                .get("issue_number")
-                .and_then(Value::as_str)
-                .unwrap_or("");
-            !is_special_issue(number) && !issue_label_unidentifiable(&labels[*index])
-        })
-        .map(|(index, _)| index)
-        .collect();
-    let eligible_counts = equivalent_label_counts(
-        &eligible_indices
-            .iter()
-            .map(|&index| labels[index].clone())
-            .collect::<Vec<_>>(),
-    );
-    let mut label_counts: HashMap<usize, usize> = HashMap::new();
-    for (position, index) in eligible_indices.iter().enumerate() {
-        label_counts.insert(*index, eligible_counts[position]);
+        }
     }
-    let origin_label = normalized_issue_label(origin_issue_number);
 
     let mut out = Vec::with_capacity(candidates.len());
-    for (index, mut row) in candidates.into_iter().enumerate() {
+    for mut row in candidates {
         let number = row
             .get("issue_number")
             .and_then(Value::as_str)
@@ -1231,17 +1227,18 @@ fn classify_rows(
         let status = row.get("current_mapping_status").and_then(Value::as_str);
         let conflicting = status == Some("confirmed")
             && row.get("provider").and_then(Value::as_str) != Some(provider);
-        let label = &labels[index];
+        let normalized = normalize_issue_number(number);
+        let origin_normalized = normalize_issue_number(origin_issue_number);
         let classification = if is_special_issue(number) {
             "excluded_special"
         } else if conflicting {
             "needs_review_conflict"
-        } else if issue_label_unidentifiable(label) {
+        } else if is_ambiguous_issue(number) {
             "needs_review_ambiguous"
         } else if status == Some("confirmed") {
             "already_confirmed"
-        } else if issue_labels_match(label, &origin_label) {
-            if label_counts.get(&index) == Some(&1) {
+        } else if !normalized.is_empty() && normalized == origin_normalized {
+            if normalized_counts.get(&normalized) == Some(&1) {
                 "safe_exact_match"
             } else {
                 "needs_review_ambiguous"
@@ -1287,7 +1284,17 @@ fn classify_rows(
 }
 
 fn attach_verified_roster_metadata(rows: &mut [Value], roster: &[Value]) {
-    let roster_labels = roster_labels(roster);
+    let mut by_number: HashMap<String, Vec<&Value>> = HashMap::new();
+    for record in roster {
+        let number = record
+            .get("issue_number")
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        by_number
+            .entry(normalize_issue_number(number))
+            .or_default()
+            .push(record);
+    }
     for row in rows {
         if row.get("thread_id").and_then(Value::as_i64).is_none() {
             continue;
@@ -1301,8 +1308,10 @@ fn attach_verified_roster_metadata(rows: &mut [Value], roster: &[Value]) {
             .get("issue_number")
             .and_then(Value::as_str)
             .unwrap_or("");
-        let label = normalized_issue_label(number);
-        let matches = matching_roster(&label, roster, &roster_labels);
+        let normalized = normalize_issue_number(number);
+        let Some(matches) = by_number.get(&normalized) else {
+            continue;
+        };
         if matches.len() != 1
             || matches[0].get("external_id").and_then(Value::as_str)
                 != row.get("external_id").and_then(Value::as_str)
@@ -1536,38 +1545,30 @@ fn classify_queue_bootstrap_rows(
     provider: &str,
     counts: &mut Value,
 ) -> Vec<Value> {
-    let roster_labels = roster_labels(roster);
-    let local_labels: Vec<NormalizedIssueLabel> = local_rows
-        .iter()
-        .map(|row| {
-            normalized_issue_label(
-                row.get("issue_number")
-                    .and_then(Value::as_str)
-                    .unwrap_or(""),
-            )
-        })
-        .collect();
-    let local_eligible: Vec<usize> = local_rows
-        .iter()
-        .enumerate()
-        .filter(|(index, row)| {
-            let number = row
-                .get("issue_number")
-                .and_then(Value::as_str)
-                .unwrap_or("");
-            !is_special_issue(number) && !issue_label_unidentifiable(&local_labels[*index])
-        })
-        .map(|(index, _)| index)
-        .collect();
-    let local_eligible_counts = equivalent_label_counts(
-        &local_eligible
-            .iter()
-            .map(|&index| local_labels[index].clone())
-            .collect::<Vec<_>>(),
-    );
-    let mut local_number_counts: HashMap<usize, usize> = HashMap::new();
-    for (position, index) in local_eligible.iter().enumerate() {
-        local_number_counts.insert(*index, local_eligible_counts[position]);
+    let mut by_number: HashMap<String, Vec<&Value>> = HashMap::new();
+    for item in roster {
+        let number = item
+            .get("issue_number")
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        let normalized = normalize_issue_number(number);
+        if !normalized.is_empty() {
+            by_number.entry(normalized).or_default().push(item);
+        }
+    }
+    let mut local_number_counts: HashMap<String, usize> = HashMap::new();
+    for item in local_rows {
+        let number = item
+            .get("issue_number")
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        if is_special_issue(number) || is_ambiguous_issue(number) {
+            continue;
+        }
+        let normalized = normalize_issue_number(number);
+        if !normalized.is_empty() {
+            *local_number_counts.entry(normalized).or_default() += 1;
+        }
     }
     let confirmed_external_ids: HashSet<String> = local_rows
         .iter()
@@ -1583,31 +1584,30 @@ fn classify_queue_bootstrap_rows(
         .collect();
     let mut consumed_ids: HashSet<String> = HashSet::new();
     let mut out = Vec::new();
-    for (row_index, info) in local_rows.iter().enumerate() {
+    for info in local_rows {
         let mut row = info.clone();
         let number = row
             .get("issue_number")
             .and_then(Value::as_str)
             .unwrap_or("");
-        let label = &local_labels[row_index];
-        let local_row_count = local_number_counts.get(&row_index).copied().unwrap_or(0);
-        let matching = matching_label_indices(label, &roster_labels);
-        let match_count = matching.len();
-        let match_row = matching.first().map(|&index| &roster[index]);
+        let normalized = normalize_issue_number(number);
+        let matches = by_number.get(&normalized);
+        let match_count = matches.map_or(0, Vec::len);
         let mapping_status = row.get("current_mapping_status").and_then(Value::as_str);
         let mapping_provider = row.get("provider").and_then(Value::as_str);
         let classification = if is_special_issue(number) {
             "excluded_special"
         } else if mapping_status == Some("confirmed") && mapping_provider != Some(provider) {
             "needs_review_conflict"
-        } else if issue_label_unidentifiable(label) {
+        } else if is_ambiguous_issue(number) {
             "needs_review_ambiguous"
         } else if mapping_status == Some("confirmed") {
             if match_count == 0 {
                 "unresolved"
             } else if match_count > 1 {
                 "needs_review_ambiguous"
-            } else if match_row
+            } else if matches
+                .and_then(|v| v.first())
                 .and_then(|r| r.get("external_id"))
                 .and_then(Value::as_str)
                 != row.get("external_id").and_then(Value::as_str)
@@ -1616,7 +1616,11 @@ fn classify_queue_bootstrap_rows(
             } else {
                 "already_confirmed"
             }
-        } else if !issue_label_unidentifiable(label) && local_row_count == 1 && match_count == 1 {
+        } else if !normalized.is_empty()
+            && local_number_counts.get(&normalized) == Some(&1)
+            && match_count == 1
+        {
+            let match_row = matches.and_then(|v| v.first());
             if let Some(match_row) = match_row {
                 if let Some(external_id) = match_row.get("external_id").and_then(Value::as_str) {
                     consumed_ids.insert(external_id.to_owned());
@@ -1643,7 +1647,9 @@ fn classify_queue_bootstrap_rows(
                 }
             }
             "safe_exact_match"
-        } else if !issue_label_unidentifiable(label) && (local_row_count > 1 || match_count > 1) {
+        } else if !normalized.is_empty()
+            && (local_number_counts.get(&normalized).is_some_and(|v| *v > 1) || match_count > 1)
+        {
             "needs_review_ambiguous"
         } else {
             "unresolved"
@@ -1723,8 +1729,6 @@ async fn persist_commit_or_replay(
     request_fingerprint: &str,
     all_rows: &[Value],
     series_metadata: Option<&Value>,
-    refused_rows: &[RefusedRow],
-    correlation_id: &str,
 ) -> Result<CommitResponse, ApiError> {
     match persist_commit_series_mapping_handler(
         conn,
@@ -1736,19 +1740,14 @@ async fn persist_commit_or_replay(
         request_fingerprint,
         all_rows,
         series_metadata,
-        refused_rows,
-        correlation_id,
     )
     .await
     {
         Ok(response) => Ok(response),
-        Err(ApiError::Conflict(code))
-            if code == ERROR_IDEMPOTENCY_CONFLICT || code == ERROR_NO_APPLICABLE_ROWS =>
-        {
-            match replay_receipt(conn, user_id, idempotency_key, request_fingerprint).await? {
-                Some(replay) => Ok(replay),
-                None => Err(conflict(&code)),
-            }
+        Err(ApiError::Conflict(code)) if code == ERROR_IDEMPOTENCY_CONFLICT => {
+            replay_receipt(conn, user_id, idempotency_key, request_fingerprint)
+                .await?
+                .ok_or_else(|| conflict(ERROR_IDEMPOTENCY_CONFLICT))
         }
         Err(err) => Err(err),
     }
@@ -1800,31 +1799,8 @@ async fn persist_commit_series_mapping_handler(
     request_fingerprint: &str,
     all_rows: &[Value],
     series_metadata: Option<&Value>,
-    refused_rows: &[RefusedRow],
-    correlation_id: &str,
 ) -> Result<CommitResponse, ApiError> {
     let tx = conn.transaction().await.map_err(db::query_error)?;
-    // Re-read the approved rows' current issue identity and confirmed mapping
-    // inside the transaction. Rows that changed since preview are refused
-    // individually; the remaining valid approvals still persist.
-    let guard = approved_row_guard::revalidate_approved_rows(
-        &tx,
-        user_id,
-        approved_rows,
-        correlation_id,
-        provider,
-    )
-    .await?;
-    approval_validation::log_refused_rows(&guard.refused);
-    if guard.applicable.is_empty() {
-        // Nothing applies: never return a success receipt for a fully stale
-        // selection. Dropping `tx` without committing rolls every read back.
-        return Err(conflict(ERROR_NO_APPLICABLE_ROWS));
-    }
-    let approved_rows = &guard.applicable;
-    let mut all_refused = refused_rows.to_vec();
-    all_refused.extend(guard.refused);
-    let refused_rows = all_refused.as_slice();
     let mut confirmed_issue_ids: Vec<i32> = Vec::new();
     let mut thread_ids: Vec<i32> = Vec::new();
     let mut providers = vec![provider.to_owned()];
@@ -2033,7 +2009,6 @@ async fn persist_commit_series_mapping_handler(
             status: "confirmed".to_string(),
             evidence_source: USER_SERIES_CONFIRMATION_EVIDENCE_SOURCE.to_string(),
         },
-        refused_rows: refused_rows.to_vec(),
     };
     let response_json = serde_json::to_value(&response)
         .map_err(|_| ApiError::Internal("serialization failed".to_string()))?;
@@ -2190,8 +2165,6 @@ mod tests {
             &approved_rows,
             Some(&serde_json::json!({"name": "Test Series",
                 "publisher":{"id":9,"name":"Publisher"}})),
-            &[],
-            "test-correlation",
         )
         .await
         .expect("persist catalog commit");
@@ -2301,8 +2274,6 @@ mod tests {
             "catalog-commit-test-fingerprint",
             &approved_rows,
             Some(&serde_json::json!({"name": "Test Series"})),
-            &[],
-            "test-correlation",
         )
         .await
         .expect("identical receipt must replay after rollback");
@@ -2323,8 +2294,6 @@ mod tests {
             "different-request-fingerprint",
             &approved_rows,
             None,
-            &[],
-            "test-correlation",
         )
         .await;
         assert!(matches!(
@@ -2369,12 +2338,12 @@ mod tests {
             .await
             .expect("seed concurrent commit");
         let rich = vec![serde_json::json!({
-            "issue_id":100, "issue_number":"1", "thread_id":10, "provider":"comicvine",
+            "issue_id":100, "thread_id":10, "provider":"comicvine",
             "external_id":"issue-100", "classification":"safe_exact_match",
             "row_id":"issue:100", "_provider_metadata":{"name":"Rich Issue","issue_number":"1"}
         })];
         let partial = vec![serde_json::json!({
-            "issue_id":100, "issue_number":"1", "thread_id":10, "provider":"comicvine",
+            "issue_id":100, "thread_id":10, "provider":"comicvine",
             "external_id":"issue-100", "classification":"safe_exact_match",
             "row_id":"issue:100", "_provider_metadata":{"name":"Partial Issue"}
         })];
@@ -2392,8 +2361,6 @@ mod tests {
                 "rich-fp",
                 &rich,
                 Some(&rich_series),
-                &[],
-                "test-correlation",
             ),
             persist_commit_series_mapping_handler(
                 &mut second,
@@ -2405,14 +2372,12 @@ mod tests {
                 "partial-fp",
                 &partial,
                 Some(&partial_series),
-                &[],
-                "test-correlation",
             ),
         );
         rich_result.expect("rich commit");
         partial_result.expect("partial concurrent commit");
         let sparse = vec![serde_json::json!({
-            "issue_id":100, "issue_number":"1", "thread_id":10, "provider":"comicvine",
+            "issue_id":100, "thread_id":10, "provider":"comicvine",
             "external_id":"issue-100", "classification":"safe_exact_match", "row_id":"issue:100"
         })];
         persist_commit_series_mapping_handler(
@@ -2425,8 +2390,6 @@ mod tests {
             "sparse-fp",
             &sparse,
             None,
-            &[],
-            "test-correlation",
         )
         .await
         .expect("sparse follow-up cannot erase metadata");

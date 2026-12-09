@@ -61,7 +61,7 @@ export default function ReadingModeLauncher() {
         type="button"
         onClick={() => setQuizOpen(true)}
         data-testid="open-reading-mode-quiz"
-        className="rounded text-sm text-[var(--theme-comic-accent)] underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
+        className="text-sm text-[var(--theme-comic-accent)] underline-offset-2 hover:underline"
       >
         Find my reading mode
       </button>
@@ -77,7 +77,7 @@ export default function ReadingModeLauncher() {
             type="button"
             onClick={() => setQuizOpen(true)}
             data-testid="reading-mode-suggestion-take"
-            className="rounded-lg bg-[var(--theme-primary-action)] px-3 py-1.5 font-bold text-[var(--theme-primary-action-text)] transition-colors hover:bg-[var(--theme-primary-action-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
+            className="rounded-md bg-[var(--theme-primary-action)] px-2 py-1 font-bold text-[var(--theme-primary-action-text)]"
           >
             Take the quiz
           </button>
@@ -86,7 +86,7 @@ export default function ReadingModeLauncher() {
             onClick={handleDismiss}
             disabled={dismissing}
             data-testid="reading-mode-suggestion-dismiss"
-            className="action-quiet rounded-lg px-3 py-1.5 text-sm font-semibold"
+            className="rounded-md border border-[var(--theme-comic-accent)]/40 px-2 py-1 text-[var(--theme-comic-accent)] hover:border-[var(--theme-comic-accent)]"
           >
             Not now
           </button>

@@ -1,18 +1,15 @@
 import { useState, useCallback, useEffect } from 'react'
 import Modal from './Modal'
 import ImageWithLoading from './ImageWithLoading'
-import { comicVineApi, normalizeComicVineVolumeId } from '../services/api-comicvine'
+import { comicVineApi } from '../services/api-comicvine'
 import { readingOrdersApi, type ReadingOrderSummary } from '../services/api-reading-orders'
 import { useToast } from '../contexts/useToast'
-import { formatImportConflictMessage } from '../utils/apiError'
 
 interface AddToComicPileDialogProps {
   isOpen: boolean
   seriesName: string | null
-  volumeYear?: number | null
   issueNumber: string | null
   comicvineIssueId: string
-  comicvineVolumeId?: string | number | null
   imageUrl: string | null
   anchorBeforeThreadId?: number | null
   anchorAfterThreadId?: number | null
@@ -23,10 +20,8 @@ interface AddToComicPileDialogProps {
 export default function AddToComicPileDialog({
   isOpen,
   seriesName,
-  volumeYear = null,
   issueNumber,
   comicvineIssueId,
-  comicvineVolumeId = null,
   imageUrl,
   anchorBeforeThreadId = null,
   anchorAfterThreadId = null,
@@ -44,10 +39,11 @@ export default function AddToComicPileDialog({
 
   useEffect(() => {
     if (isOpen) {
-      const computedTitle = seriesName?.trim()
-        ? (volumeYear ? `${seriesName.trim()} (${volumeYear})` : seriesName.trim())
-        : ''
-      setTitle(computedTitle)
+      const computedTitle = [seriesName, issueNumber ? `#${issueNumber}` : '']
+        .filter(Boolean)
+        .join(' ')
+        .trim()
+      setTitle(computedTitle || '')
       setSelectedOrderId('')
       setError(null)
 
@@ -60,7 +56,7 @@ export default function AddToComicPileDialog({
         setIsLoadingOrders(false)
       })
     }
-  }, [isOpen, seriesName, volumeYear])
+  }, [isOpen, seriesName, issueNumber])
 
   const handleSubmit = useCallback(async () => {
     if (!title.trim()) {
@@ -72,7 +68,6 @@ export default function AddToComicPileDialog({
       setError('This issue has no usable ComicVine identity to preserve')
       return
     }
-    const normalizedVolumeId = normalizeComicVineVolumeId(comicvineVolumeId)
 
     setError(null)
     setIsSubmitting(true)
@@ -81,7 +76,6 @@ export default function AddToComicPileDialog({
         title: title.trim(),
         comicvine_issue_id: parsedComicvineIssueId,
         issue_number: issueNumber,
-        comicvine_volume_id: normalizedVolumeId,
         reading_order_id: selectedOrderId ? Number(selectedOrderId) : null,
         anchor_before_thread_id: anchorBeforeThreadId,
         anchor_after_thread_id: anchorAfterThreadId,
@@ -91,11 +85,12 @@ export default function AddToComicPileDialog({
       onAdded(result.thread_id)
       onClose()
     } catch (err: unknown) {
-      setError(formatImportConflictMessage(err, { seriesName, issueNumber }))
+      const detail = err instanceof Error ? err.message : 'Failed to add to ComicPile'
+      setError(detail)
     } finally {
       setIsSubmitting(false)
     }
-  }, [title, comicvineIssueId, comicvineVolumeId, issueNumber, selectedOrderId, anchorBeforeThreadId, anchorAfterThreadId, onAdded, onClose, showToast, seriesName])
+  }, [title, comicvineIssueId, issueNumber, selectedOrderId, anchorBeforeThreadId, anchorAfterThreadId, onAdded, onClose, showToast])
 
   return (
     <Modal
