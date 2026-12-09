@@ -177,7 +177,7 @@ async fn compare_ranks_and_validates() {
     assert_eq!(first["matched_input_count"], 1);
     assert_eq!(first["missing_input_ids"], json!(["4000-999"]));
     // Provenance of the top-ranked candidate is carried into the response.
-    assert_eq!(first["source_path"], json!(MIRROR_SOURCE_PATH));
+    assert_eq!(first["source_path"], json!("DC/Mister Miracle (1989)/Mister Miracle.cbl"));
     assert_eq!(first["source_repository"], json!(MIRROR_REPOSITORY));
     assert_eq!(first["revision_sha"], json!("rev-1"));
     // inactive list must not appear
