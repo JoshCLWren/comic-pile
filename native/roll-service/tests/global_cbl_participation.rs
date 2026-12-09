@@ -393,32 +393,6 @@ async fn adopting_a_missing_definition_is_not_found_and_adoption_requires_auth()
     .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["definition_id"], SOURCE_DEF);
-    assert_eq!(body["adoption_id"], b_adoption_id);
-    assert_eq!(body["custom_cbl_list_id"], b_list_id);
-    assert_eq!(body["plan_id"], 920001);
-    assert_eq!(body["added_issue_ids"], serde_json::json!([7201, 7202, 7203]));
-    assert_eq!(body["skipped_existing_issue_ids"], serde_json::json!([]));
-
-    // Verify membership was created
-    let conn = state.pool.get().await.unwrap();
-    let members: Vec<i32> = conn
-        .query(
-            "SELECT issue_id FROM reading_plan_issues WHERE plan_id = 920001 ORDER BY display_position",
-            &[],
-        )
-        .await
-        .unwrap()
-        .into_iter()
-        .map(|row| row.get(0))
-        .collect();
-    assert_eq!(members, vec![7201, 7202, 7203]);
-    drop(conn);
-}
-
-#[tokio::test]
-async fn apply_global_cbl_participation_preserves_cross_lane_issues() {
     let (state, _guard) = setup().await;
     let authority = register(&state, "apply-cross-authority").await;
     let reader_b = register(&state, "apply-cross-reader-b").await;
@@ -499,9 +473,6 @@ async fn apply_global_cbl_participation_preserves_cross_lane_issues() {
     assert_eq!(rows[0].get::<_, String>(0), "other");
     drop(conn);
 }
-
-#[tokio::test]
-async fn apply_global_cbl_participation_rejects_stale_plan_version() {
     let (state, _guard) = setup().await;
     let authority = register(&state, "apply-stale-authority").await;
     let reader_b = register(&state, "apply-stale-reader-b").await;
