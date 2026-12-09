@@ -14,13 +14,13 @@
 //! only list membership/order/gating/overlap choices, so Undo restores exactly
 //! those choices and cannot reverse a later read, rating or collection event.
 
+use crate::reading_list_replacement_projection::{adoption_projection, AdoptionProjection};
 use crate::{
     auth::AuthenticatedUser,
     db,
     issue_identity::{adoption_preview_for, IdentityError},
     ApiError, AppState,
 };
-use crate::reading_list_replacement_projection::{adoption_projection, AdoptionProjection};
 use axum::{
     extract::{Path, State},
     Json,
@@ -500,7 +500,7 @@ fn project_after(
     old: &[EntryRow],
     kept_manual: &[i32],
     requested_intents: &Option<BTreeMap<i32, ReplacementEntryIntent>>,
-    pub(crate) series_names: &HashMap<i32, (String, String)>,
+    series_names: &HashMap<i32, (String, String)>,
 ) -> Vec<EntryRow> {
     let mut ordered = source_ids.to_vec();
     for id in kept_manual {
@@ -550,7 +550,6 @@ fn project_after(
         })
         .collect()
 }
-
 
 /// `POST /api/v2/reading-lists/{list_id}/replacements:preview`
 ///

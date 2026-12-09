@@ -2,7 +2,10 @@
 
 use crate::{issue_identity::adoption_preview_for, ApiError, AppState};
 use serde_json::Value as JsonValue;
-use std::{collections::{HashMap, HashSet}, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 /// One canonical evaluator pass. Reuse of `adoption_preview_for` keeps source
 /// identity, resolution, checkbox selection and collection exclusions in the
@@ -20,7 +23,7 @@ pub(crate) struct AdoptionProjection {
 pub(crate) async fn adoption_projection(
     state: &Arc<AppState>,
     user_id: i32,
-    pub(crate) source_list_id: i32,
+    source_list_id: i32,
     series_decisions: &HashMap<String, bool>,
     entry_decisions: &HashMap<String, bool>,
 ) -> Result<AdoptionProjection, ApiError> {

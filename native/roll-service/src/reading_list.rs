@@ -20,10 +20,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use tokio_postgres::Transaction;
 
+pub use crate::reading_list_change::ReadingListPredecessorChange;
 use crate::reading_list_change::{
     confirmed_changes_match, predecessor_changes, stored_requirements,
 };
-pub use crate::reading_list_change::ReadingListPredecessorChange;
 
 pub(crate) const QUEUE_LOCK_NAMESPACE: i32 = 699001;
 
@@ -695,7 +695,6 @@ pub(crate) async fn ensure_list_unlinked(
     }
     Ok(())
 }
-
 
 /// PUT /api/v2/reading-lists/{list_id}
 ///

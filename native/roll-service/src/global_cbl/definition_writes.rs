@@ -305,4 +305,3 @@ pub(crate) async fn delete_participation(
         Ok(())
     }
 }
-
