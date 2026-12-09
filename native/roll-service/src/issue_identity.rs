@@ -868,7 +868,7 @@ pub async fn find_v2_cbl_candidates_for_reading_list(
     }
 
     let mut identities_by_issue: HashMap<i32, Vec<String>> = HashMap::new();
-    if !issue_ids.is_empty {
+    if !issue_ids.is_empty() {
         let id_rows = pool
             .run_query(
                 r#"
