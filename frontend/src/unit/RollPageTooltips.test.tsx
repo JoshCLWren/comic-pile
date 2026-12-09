@@ -36,22 +36,6 @@ vi.mock('../components/GlossaryLink', () => ({
   default: ({ children }: { children: ReactNode }) => <>{children}</>,
 }))
 
-vi.mock('../services/api-roll', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../services/api-roll')>()
-  return {
-    ...actual,
-    readRollSnoozes: vi.fn(() => [1, 2]),
-    writeRollSnoozes: vi.fn(),
-  }
-})
-
-vi.mock('../pages/RollPage/resolveSnoozedSeriesCovers', () => ({
-  resolveSnoozedSeriesCovers: vi.fn().mockResolvedValue({
-    1: { title: 'Saga', coverUrl: null },
-    2: { title: 'X-Men', coverUrl: null },
-  }),
-}))
-
 vi.mock('../hooks/useThread', () => ({ useStaleThreads: vi.fn() }))
 vi.mock('../hooks/useRollBootstrap', () => ({ useRollBootstrap: vi.fn() }))
 vi.mock('../hooks/useRoll', () => ({
