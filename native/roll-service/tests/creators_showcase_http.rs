@@ -420,9 +420,15 @@ async fn showcase_labels_insufficient_sample_and_keeps_population_averages() {
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(body["coverage"]["ratings_complete"], false, "{body:?}");
     assert_eq!(body["minimum_reliable_sample"], 5);
-    assert_eq!(scene(&body, "creator:502")["reliable_sample"], true);
-    assert_eq!(scene(&body, "creator:501")["reliable_sample"], true);
-    assert_eq!(scene(&body, "creator:500")["reliable_sample"], false);
+    let reliable = |key: &str| scene(&body, key)["reliable_sample"].as_bool().unwrap();
+    assert_eq!(
+        (
+            reliable("creator:502"),
+            reliable("creator:501"),
+            reliable("creator:500")
+        ),
+        (true, true, false)
+    );
     let six = scene(&body, "creator:502");
     assert_eq!(six["issues"].as_array().unwrap().len(), 5);
     assert_eq!(six["ratings_count"], 6, "count is the full population");
