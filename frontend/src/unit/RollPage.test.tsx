@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { clearAllRollPendingSelections, seedRollPendingSelectionFromOffer } from '../state/rollPendingSelection'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, it, vi } from 'vitest'
 import RollPage from '../pages/RollPage'
-import { useRollBootstrap } from '../hooks/useRollBootstrap'
 import {
   useRollDieState,
   useRollEligibleIssueIds,
@@ -42,7 +42,6 @@ vi.mock('../components/GlossaryLink', () => ({
   default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }))
 
-vi.mock('../hooks/useRollBootstrap', () => ({ useRollBootstrap: vi.fn() }))
 vi.mock('../hooks/useRollResources', () => ({
   useRollDieState: vi.fn(),
   useRollEligibleIssueIds: vi.fn(),
@@ -91,7 +90,88 @@ vi.mock('../services/api', async (importOriginal) => {
 })
 
 // SAFETY: vi.mocked returns a typed mock whose mockReturnValue surface matches the hook; cast preserves the mock call API.
-const mockedUseRollBootstrap = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollBootstrap))
+interface RollFixtureThread {
+  id: number
+  title: string
+  issue_id?: number | null
+  issue_number?: string | number | null
+  cover_image_url?: string | null
+  [key: string]: unknown
+}
+
+interface RollFixture {
+  current_die?: number
+  pending_thread_id?: number | null
+  last_rolled_result?: number | null
+  active_thread?: {
+    id: number
+    title: string
+    issue_id?: number | null
+    issue_number?: string | null
+    last_rolled_result?: number | null
+  } | null
+  roll_pool?: RollFixtureThread[]
+  snoozed_threads?: RollFixtureThread[]
+  pool_reason?: string
+  [key: string]: unknown
+}
+
+/**
+ * Drive the scoped Roll resource mocks (die-state, eligible ids, cards) and
+ * the browser-owned pending selection from one former bootstrap fixture.
+ */
+function applyRollFixture(fixture: RollFixture): void {
+  const die = fixture.current_die ?? 6
+  const pool = fixture.roll_pool ?? []
+  mockedUseRollDieState.mockReturnValue({
+    data: { die, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null },
+  })
+  mockedUseRollEligibleIssueIds.mockReturnValue({
+    data: {
+      die,
+      issue_ids: pool.map((thread) => thread.issue_id ?? thread.id),
+      thread_ids: pool.map((thread) => thread.id),
+      pool_reason: fixture.pool_reason ?? 'ready',
+    },
+  })
+  mockedUseRollIssueCards.mockReturnValue({
+    data: {
+      items: pool.map((thread) => ({
+        issue_id: thread.issue_id ?? thread.id,
+        thread_id: thread.id,
+        thread_title: thread.title,
+        issue_number: String(thread.issue_number ?? '1'),
+        status: 'unread',
+        has_confirmed_identity: false,
+        mapping_state: 'unresolved',
+        cover_image_url: thread.cover_image_url ?? null,
+      })),
+    },
+  })
+  writeRollSnoozes((fixture.snoozed_threads ?? []).map((thread) => thread.id))
+  if (fixture.pending_thread_id) {
+    const pendingThread = pool.find((thread) => thread.id === fixture.pending_thread_id)
+    seedRollPendingSelectionFromOffer(null, {
+      thread_id: fixture.pending_thread_id,
+      title: fixture.active_thread?.title ?? pendingThread?.title,
+      issue_id: fixture.active_thread?.issue_id ?? pendingThread?.issue_id ?? null,
+      issue_number: fixture.active_thread?.issue_number ?? pendingThread?.issue_number ?? null,
+      result: fixture.last_rolled_result ?? fixture.active_thread?.last_rolled_result ?? null,
+    })
+  } else {
+    clearAllRollPendingSelections()
+  }
+}
+
+const mockedUseRollBootstrap: {
+  mockReturnValue: (value: { data: RollFixture }) => void
+  mockClear: () => void
+} = {
+  mockReturnValue: (value) => {
+    applyRollFixture(value.data)
+  },
+  mockClear: () => undefined,
+}
 // SAFETY: Same mock-shape widening for the scoped resource hooks; safe because the test only reads their return objects.
 const mockedUseRollEligibleIssueIds = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollEligibleIssueIds))
 const mockedUseRollIssueCards = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollIssueCards))
@@ -215,10 +295,15 @@ it('drives the pool cutoff and 3D die from scoped die-state when present (#4719)
   mockedUseRollDieState.mockReturnValue({
     data: { die: 2, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null },
   })
+  // The scoped eligible read is bounded by the same committed die (d2 now),
+  // so its window is the first two fixture faces.
+  mockedUseRollEligibleIssueIds.mockReturnValue({
+    data: { die: 2, issue_ids: [1, 2], thread_ids: [1, 2], pool_reason: 'ready' },
+  })
 
   renderRollPage()
 
-  // Scoped die 2 bounds the visible pool even though bootstrap reports d20,
+  // Scoped die 2 bounds the visible pool even though the retired fixture reported d20,
   // and both rendered dice use the scoped sides.
   openCandidates()
   expect(screen.getByLabelText(/2 in play, 2 mapped results/i)).toBeInTheDocument()
@@ -423,22 +508,35 @@ it('names the mobile die control for the event-derived die without an Auto mode 
   expect(within(dieModal).queryByRole('button', { name: /^auto$/i })).not.toBeInTheDocument()
 })
 
-it('shows a retry action when bootstrap loading fails', async () => {
+it('shows a retry action when scoped loading fails', async () => {
   const user = userEvent.setup()
-  const refetch = vi.fn()
-  mockedUseRollBootstrap.mockReturnValue({
-    data: null,
-    refetch,
+  const scopedFailure = new Error('scoped unavailable')
+  mockedUseRollDieState.mockReturnValue({
+    data: undefined,
     isPending: false,
     isError: true,
-    error: new Error('bootstrap unavailable'),
+    error: scopedFailure,
+    failureCount: 1,
+    isSuccess: false,
   })
+  mockedUseRollEligibleIssueIds.mockReturnValue({
+    data: undefined,
+    isPending: false,
+    isError: true,
+    error: scopedFailure,
+    failureCount: 1,
+    isSuccess: false,
+  })
+  const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
 
   renderRollPage()
   expect(screen.getByText('Session Error')).toBeInTheDocument()
 
   await user.click(screen.getByRole('button', { name: 'Retry' }))
-  expect(refetch).toHaveBeenCalled()
+  expect(invalidateSpy).toHaveBeenCalledWith(
+    expect.objectContaining({ queryKey: queryKeys.roll.dieState(), exact: true }),
+  )
+  invalidateSpy.mockRestore()
 })
 
 /**
@@ -448,6 +546,9 @@ it('shows a retry action when bootstrap loading fails', async () => {
  * that cookie so the zero-choice CTA is the visible recovery path.
  */
 async function setupRealResetHarness(emptyPool: boolean) {
+  // The real scoped hooks share the singleton cache across this file's
+  // tests; start each reset flow from a clean cache.
+  queryClient.clear()
   let currentDie = 20
   const rollClient = createHttpClientStub()
   rollClient.post.mockImplementation(async (path: string) => {
@@ -470,30 +571,36 @@ async function setupRealResetHarness(emptyPool: boolean) {
     })),
     eligibleIssueIds: vi.fn(async (_snoozed: readonly number[] = []) => ({
       die: currentDie,
-      issue_ids: readRollSnoozes().length === 0 ? [101] : [],
-      thread_ids: readRollSnoozes().length === 0 ? [1] : [],
+      issue_ids: emptyPool && readRollSnoozes().length > 0 ? [] : [101],
+      thread_ids: emptyPool && readRollSnoozes().length > 0 ? [] : [1],
       pool_reason: 'ready' as const,
     })),
-    issueCards: vi.fn(async () => ({ items: [] })),
+    issueCards: vi.fn(async (ids: readonly number[]) => ({
+      items: ids
+        .filter((id) => id === 101)
+        .map((id) => ({
+          issue_id: id,
+          thread_id: 1,
+          thread_title: 'Saga',
+          issue_number: '1',
+          status: 'unread',
+          has_confirmed_identity: false,
+          mapping_state: 'unresolved',
+          cover_image_url: null,
+        })),
+    })),
   }
   const realRollHooks = await vi.importActual<typeof import('../hooks/useRoll')>('../hooks/useRoll')
   const realResources = await vi.importActual<typeof import('../hooks/useRollResources')>(
     '../hooks/useRollResources',
   )
-  vi.mocked(useResetDice).mockImplementation(() => realRollHooks.useResetDice(resetApi))
-  mockedUseRollDieState.mockImplementation(() => realResources.useRollDieState(resourcesApi))
-  mockedUseRollEligibleIssueIds.mockImplementation((snoozed?: readonly number[]) =>
-    realResources.useRollEligibleIssueIds(snoozed, resourcesApi),
-  )
-  mockedUseRollIssueCards.mockImplementation((ids: readonly number[]) =>
-    realResources.useRollIssueCards(ids, resourcesApi),
-  )
-
   const rollMutate = vi.fn()
   const rateMutate = vi.fn()
   const bootstrapRefetch = vi.fn().mockResolvedValue(bootstrap)
   vi.mocked(useRoll).mockReturnValue(cast<ReturnType<typeof useRoll>>({ mutate: rollMutate, isPending: false }))
   vi.mocked(useRate).mockReturnValue(cast<ReturnType<typeof useRate>>({ mutate: rateMutate, isPending: false }))
+  // Seed cookie-derived scoped fixtures first, then wire the real scoped
+  // hooks so the reset flow observes genuine refetches.
   mockedUseRollBootstrap.mockReturnValue({
     data: {
       ...bootstrap,
@@ -507,6 +614,17 @@ async function setupRealResetHarness(emptyPool: boolean) {
     isError: false,
     error: null,
   })
+  // applyRollFixture derives the cookie from its (empty) snoozed summary;
+  // restore this harness's browser-only snooze before wiring real hooks.
+  writeRollSnoozes([1])
+  vi.mocked(useResetDice).mockImplementation(() => realRollHooks.useResetDice(resetApi))
+  mockedUseRollDieState.mockImplementation(() => realResources.useRollDieState(resourcesApi))
+  mockedUseRollEligibleIssueIds.mockImplementation((snoozed?: readonly number[]) =>
+    realResources.useRollEligibleIssueIds(snoozed, resourcesApi),
+  )
+  mockedUseRollIssueCards.mockImplementation((ids: readonly number[]) =>
+    realResources.useRollIssueCards(ids, resourcesApi),
+  )
   queryClient.setQueryData(queryKeys.roll.dieState(), {
     die: 20, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null,
   })
@@ -557,7 +675,7 @@ it('recovers the idle Roll reset action from the die modal with the real reset m
 
   renderRollPage()
   openCandidates()
-  expect(screen.getByRole('button', { name: /Die face \d+: Saga/i })).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: /Die face \d+: Saga/i })).toBeInTheDocument()
   expect(screen.queryByText('Every series is snoozed')).not.toBeInTheDocument()
 
   fireEvent.click(screen.getByRole('button', { name: /^current die d20$/i }))

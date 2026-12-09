@@ -10,9 +10,9 @@
  * fallback when a scoped read fails after a successful write.
  */
 import { fireEvent, render, screen } from '@testing-library/react'
+import { clearAllRollPendingSelections, seedRollPendingSelectionFromOffer } from '../state/rollPendingSelection'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import RollPage from '../pages/RollPage'
-import { useRollBootstrap } from '../hooks/useRollBootstrap'
 import {
   useRollDieState,
   useRollEligibleIssueIds,
@@ -49,7 +49,6 @@ vi.mock('../utils/responsive', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../utils/responsive')>()
   return { ...actual, useResponsive: vi.fn() }
 })
-vi.mock('../hooks/useRollBootstrap', () => ({ useRollBootstrap: vi.fn() }))
 vi.mock('../hooks/useRollResources', () => ({
   useRollDieState: vi.fn(),
   useRollEligibleIssueIds: vi.fn(),
@@ -97,7 +96,88 @@ vi.mock('../services/api', async (importOriginal) => {
 })
 
 // SAFETY: vi.mocked returns a typed mock whose mockReturnValue surface matches the hook; cast preserves the mock call API.
-const mockedUseRollBootstrap = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollBootstrap))
+interface RollFixtureThread {
+  id: number
+  title: string
+  issue_id?: number | null
+  issue_number?: string | number | null
+  cover_image_url?: string | null
+  [key: string]: unknown
+}
+
+interface RollFixture {
+  current_die?: number
+  pending_thread_id?: number | null
+  last_rolled_result?: number | null
+  active_thread?: {
+    id: number
+    title: string
+    issue_id?: number | null
+    issue_number?: string | null
+    last_rolled_result?: number | null
+  } | null
+  roll_pool?: RollFixtureThread[]
+  snoozed_threads?: RollFixtureThread[]
+  pool_reason?: string
+  [key: string]: unknown
+}
+
+/**
+ * Drive the scoped Roll resource mocks (die-state, eligible ids, cards) and
+ * the browser-owned pending selection from one former bootstrap fixture.
+ */
+function applyRollFixture(fixture: RollFixture): void {
+  const die = fixture.current_die ?? 6
+  const pool = fixture.roll_pool ?? []
+  mockedUseRollDieState.mockReturnValue({
+    data: { die, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null },
+  })
+  mockedUseRollEligibleIssueIds.mockReturnValue({
+    data: {
+      die,
+      issue_ids: pool.map((thread) => thread.issue_id ?? thread.id),
+      thread_ids: pool.map((thread) => thread.id),
+      pool_reason: fixture.pool_reason ?? 'ready',
+    },
+  })
+  mockedUseRollIssueCards.mockReturnValue({
+    data: {
+      items: pool.map((thread) => ({
+        issue_id: thread.issue_id ?? thread.id,
+        thread_id: thread.id,
+        thread_title: thread.title,
+        issue_number: String(thread.issue_number ?? '1'),
+        status: 'unread',
+        has_confirmed_identity: false,
+        mapping_state: 'unresolved',
+        cover_image_url: thread.cover_image_url ?? null,
+      })),
+    },
+  })
+  writeRollSnoozes((fixture.snoozed_threads ?? []).map((thread) => thread.id))
+  if (fixture.pending_thread_id) {
+    const pendingThread = pool.find((thread) => thread.id === fixture.pending_thread_id)
+    seedRollPendingSelectionFromOffer(null, {
+      thread_id: fixture.pending_thread_id,
+      title: fixture.active_thread?.title ?? pendingThread?.title,
+      issue_id: fixture.active_thread?.issue_id ?? pendingThread?.issue_id ?? null,
+      issue_number: fixture.active_thread?.issue_number ?? pendingThread?.issue_number ?? null,
+      result: fixture.last_rolled_result ?? fixture.active_thread?.last_rolled_result ?? null,
+    })
+  } else {
+    clearAllRollPendingSelections()
+  }
+}
+
+const mockedUseRollBootstrap: {
+  mockReturnValue: (value: { data: RollFixture }) => void
+  mockClear: () => void
+} = {
+  mockReturnValue: (value) => {
+    applyRollFixture(value.data)
+  },
+  mockClear: () => undefined,
+}
 // SAFETY: Same mock-shape widening for the scoped resource hooks; safe because the test only reads their return objects.
 const mockedUseRollEligibleIssueIds = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollEligibleIssueIds))
 const mockedUseRollIssueCards = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollIssueCards))
@@ -238,13 +318,16 @@ describe.each([
     expect(faces[die - 1]).toBe(`Series ${die + 1}`)
   })
 
-  it('keeps the committed die and pool when the scoped eligible read fails after a write', () => {
-    const pool = serve(8, { data: undefined, isError: true })
+  it('shows the committed die but withholds the pool when the scoped eligible read fails (#6495)', () => {
+    serve(8, { data: undefined, isError: true })
 
     renderRollPage()
 
+    // The scoped die-state still owns the header die, but with no eligible
+    // read and no aggregate fallback the pool is honestly unavailable
+    // instead of mixing a stale window (#6029).
     expect(screen.getByRole('button', { name: /^current die d8$/i })).toBeInTheDocument()
-    expect(screen.getByText('8 in play')).toBeInTheDocument()
-    expect(renderedFaces()).toEqual(pool.map((thread) => thread.title))
+    expect(screen.getByTestId('roll-pool-unavailable')).toBeInTheDocument()
+    expect(screen.queryByLabelText(/^Die face \d+: Series \d+/)).not.toBeInTheDocument()
   })
 })

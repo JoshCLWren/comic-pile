@@ -14,11 +14,11 @@
  * that disagree with the scoped die, proving no code path reads them.
  */
 import { readFileSync } from 'node:fs'
+import { clearAllRollPendingSelections, seedRollPendingSelectionFromOffer } from '../state/rollPendingSelection'
 import { join } from 'node:path'
 import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import RollPage from '../pages/RollPage'
-import { useRollBootstrap } from '../hooks/useRollBootstrap'
 import {
   useRollDieState,
   useRollEligibleIssueIds,
@@ -67,7 +67,6 @@ vi.mock('../pages/RollPage/components/RollHeader', async (importOriginal) => {
   }
 })
 
-vi.mock('../hooks/useRollBootstrap', () => ({ useRollBootstrap: vi.fn() }))
 vi.mock('../hooks/useRollResources', () => ({
   useRollDieState: vi.fn(),
   useRollEligibleIssueIds: vi.fn(),
@@ -115,7 +114,88 @@ vi.mock('../services/api', async (importOriginal) => {
 })
 
 // SAFETY: vi.mocked returns a typed mock whose mockReturnValue surface matches the hook; cast preserves the mock call API.
-const mockedUseRollBootstrap = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollBootstrap))
+interface RollFixtureThread {
+  id: number
+  title: string
+  issue_id?: number | null
+  issue_number?: string | number | null
+  cover_image_url?: string | null
+  [key: string]: unknown
+}
+
+interface RollFixture {
+  current_die?: number
+  pending_thread_id?: number | null
+  last_rolled_result?: number | null
+  active_thread?: {
+    id: number
+    title: string
+    issue_id?: number | null
+    issue_number?: string | null
+    last_rolled_result?: number | null
+  } | null
+  roll_pool?: RollFixtureThread[]
+  snoozed_threads?: RollFixtureThread[]
+  pool_reason?: string
+  [key: string]: unknown
+}
+
+/**
+ * Drive the scoped Roll resource mocks (die-state, eligible ids, cards) and
+ * the browser-owned pending selection from one former bootstrap fixture.
+ */
+function applyRollFixture(fixture: RollFixture): void {
+  const die = fixture.current_die ?? 6
+  const pool = fixture.roll_pool ?? []
+  mockedUseRollDieState.mockReturnValue({
+    data: { die, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null },
+  })
+  mockedUseRollEligibleIssueIds.mockReturnValue({
+    data: {
+      die,
+      issue_ids: pool.map((thread) => thread.issue_id ?? thread.id),
+      thread_ids: pool.map((thread) => thread.id),
+      pool_reason: fixture.pool_reason ?? 'ready',
+    },
+  })
+  mockedUseRollIssueCards.mockReturnValue({
+    data: {
+      items: pool.map((thread) => ({
+        issue_id: thread.issue_id ?? thread.id,
+        thread_id: thread.id,
+        thread_title: thread.title,
+        issue_number: String(thread.issue_number ?? '1'),
+        status: 'unread',
+        has_confirmed_identity: false,
+        mapping_state: 'unresolved',
+        cover_image_url: thread.cover_image_url ?? null,
+      })),
+    },
+  })
+  writeRollSnoozes((fixture.snoozed_threads ?? []).map((thread) => thread.id))
+  if (fixture.pending_thread_id) {
+    const pendingThread = pool.find((thread) => thread.id === fixture.pending_thread_id)
+    seedRollPendingSelectionFromOffer(null, {
+      thread_id: fixture.pending_thread_id,
+      title: fixture.active_thread?.title ?? pendingThread?.title,
+      issue_id: fixture.active_thread?.issue_id ?? pendingThread?.issue_id ?? null,
+      issue_number: fixture.active_thread?.issue_number ?? pendingThread?.issue_number ?? null,
+      result: fixture.last_rolled_result ?? fixture.active_thread?.last_rolled_result ?? null,
+    })
+  } else {
+    clearAllRollPendingSelections()
+  }
+}
+
+const mockedUseRollBootstrap: {
+  mockReturnValue: (value: { data: RollFixture }) => void
+  mockClear: () => void
+} = {
+  mockReturnValue: (value) => {
+    applyRollFixture(value.data)
+  },
+  mockClear: () => undefined,
+}
 // SAFETY: Same mock-shape widening for the scoped resource hooks; safe because the test only reads their return objects.
 const mockedUseRollEligibleIssueIds = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollEligibleIssueIds))
 const mockedUseRollIssueCards = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollIssueCards))
@@ -267,9 +347,9 @@ describe('Roll page state carries no server-die copy (#4768 audit)', () => {
     expect(found).toEqual([])
   })
 
-  it('useRollBootstrapSync stays redirect-only with no die projection (#4768)', () => {
-    const source = readFileSync(join(SOURCE_ROOT, 'pages/RollPage/useRollBootstrapSync.ts'), 'utf-8')
-    const found = FORBIDDEN_IN_BOOTSTRAP_SYNC.filter((pattern) => source.includes(pattern))
+  it('the Roll page carries no bootstrap die projection (#4768, #4350)', () => {
+    const source = readFileSync(join(SOURCE_ROOT, 'pages/RollPage/index.tsx'), 'utf-8')
+    const found = ['useRollBootstrap', 'manual_die', 'current_die'].filter((pattern) => source.includes(pattern))
     expect(found).toEqual([])
   })
 })

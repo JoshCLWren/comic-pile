@@ -76,7 +76,7 @@ import { ReadingGraphProblemCard } from '../../components/ReadingGraphProblemCar
 
 /**
  * Route entry for the Roll page. The component composes the focused retained
- * feature modules (`useRollBootstrapSync`, `useRollPendingSession`,
+ * feature modules (`useRollPendingSession`,
  * `useRollRating`, `useRollSnooze`, `useRollActions`,
  * `useRollModals`, `useRollViewport`) plus the page-level navigation and
  * error boundary concerns.

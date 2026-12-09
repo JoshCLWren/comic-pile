@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react'
+import { clearAllRollPendingSelections, seedRollPendingSelectionFromOffer } from '../state/rollPendingSelection'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom'
@@ -12,7 +13,12 @@ import {
 import { useSnooze } from '../hooks/useSnooze'
 import { useMoveToBack, useMoveToFront, useShuffleQueue } from '../hooks/useQueue'
 import { useRate } from '../hooks'
-import { useRollBootstrap } from '../hooks/useRollBootstrap'
+import {
+  useRollDieState,
+  useRollEligibleIssueIds,
+  useRollIssueCards,
+} from '../hooks/useRollResources'
+import { writeRollSnoozes } from '../services/api-roll'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { BugReportRestoreProvider } from '../contexts/BugReportRestoreContext'
 
@@ -37,7 +43,6 @@ vi.mock('../components/GlossaryLink', () => ({
 }))
 
 vi.mock('../hooks/useThread', () => ({ useStaleThreads: vi.fn() }))
-vi.mock('../hooks/useRollBootstrap', () => ({ useRollBootstrap: vi.fn() }))
 vi.mock('../hooks/useRoll', () => ({
   useUnsnooze: () => ({ mutate: vi.fn().mockResolvedValue({}), isPending: false }),
   useSetDie: vi.fn(),
@@ -46,6 +51,11 @@ vi.mock('../hooks/useRoll', () => ({
   useDismissPending: vi.fn(),
 }))
 vi.mock('../hooks/useSnooze', () => ({ useSnooze: vi.fn() }))
+vi.mock('../hooks/useRollResources', () => ({
+  useRollDieState: vi.fn(),
+  useRollEligibleIssueIds: vi.fn(),
+  useRollIssueCards: vi.fn(),
+}))
 vi.mock('../hooks/useQueue', () => ({
   useMoveToFront: vi.fn(),
   useMoveToBack: vi.fn(),
@@ -61,8 +71,96 @@ vi.mock('../hooks', async (importOriginal) => {
 })
 // SAFETY: vi.mocked() widens to the full hook type; tests only read the mockReturnValue shape and `any` keeps that ergonomic.
 const mockedUseStaleThreads = vi.mocked(useStaleThreads) as any
+// SAFETY: the mocked scoped hooks are only driven through mockReturnValue in applyRollFixture.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const mockedUseRollDieState = vi.mocked(useRollDieState) as any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const mockedUseRollEligibleIssueIds = vi.mocked(useRollEligibleIssueIds) as any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const mockedUseRollIssueCards = vi.mocked(useRollIssueCards) as any
 // SAFETY: vi.mocked() widens to the full hook type; tests only read the mockReturnValue shape and `any` keeps that ergonomic.
-const mockedUseRollBootstrap = vi.mocked(useRollBootstrap) as any
+interface RollFixtureThread {
+  id: number
+  title: string
+  issue_id?: number | null
+  issue_number?: string | number | null
+  cover_image_url?: string | null
+  [key: string]: unknown
+}
+
+interface RollFixture {
+  current_die?: number
+  pending_thread_id?: number | null
+  last_rolled_result?: number | null
+  active_thread?: {
+    id: number
+    title: string
+    issue_id?: number | null
+    issue_number?: string | null
+    last_rolled_result?: number | null
+  } | null
+  roll_pool?: RollFixtureThread[]
+  snoozed_threads?: RollFixtureThread[]
+  pool_reason?: string
+  [key: string]: unknown
+}
+
+/**
+ * Drive the scoped Roll resource mocks (die-state, eligible ids, cards) and
+ * the browser-owned pending selection from one former bootstrap fixture.
+ */
+function applyRollFixture(fixture: RollFixture): void {
+  const die = fixture.current_die ?? 6
+  const pool = fixture.roll_pool ?? []
+  mockedUseRollDieState.mockReturnValue({
+    data: { die, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null },
+  })
+  mockedUseRollEligibleIssueIds.mockReturnValue({
+    data: {
+      die,
+      issue_ids: pool.map((thread) => thread.issue_id ?? thread.id),
+      thread_ids: pool.map((thread) => thread.id),
+      pool_reason: fixture.pool_reason ?? 'ready',
+    },
+  })
+  mockedUseRollIssueCards.mockReturnValue({
+    data: {
+      items: pool.map((thread) => ({
+        issue_id: thread.issue_id ?? thread.id,
+        thread_id: thread.id,
+        thread_title: thread.title,
+        issue_number: String(thread.issue_number ?? '1'),
+        status: 'unread',
+        has_confirmed_identity: false,
+        mapping_state: 'unresolved',
+        cover_image_url: thread.cover_image_url ?? null,
+      })),
+    },
+  })
+  writeRollSnoozes((fixture.snoozed_threads ?? []).map((thread) => thread.id))
+  if (fixture.pending_thread_id) {
+    const pendingThread = pool.find((thread) => thread.id === fixture.pending_thread_id)
+    seedRollPendingSelectionFromOffer(null, {
+      thread_id: fixture.pending_thread_id,
+      title: fixture.active_thread?.title ?? pendingThread?.title,
+      issue_id: fixture.active_thread?.issue_id ?? pendingThread?.issue_id ?? null,
+      issue_number: fixture.active_thread?.issue_number ?? pendingThread?.issue_number ?? null,
+      result: fixture.last_rolled_result ?? fixture.active_thread?.last_rolled_result ?? null,
+    })
+  } else {
+    clearAllRollPendingSelections()
+  }
+}
+
+const mockedUseRollBootstrap: {
+  mockReturnValue: (value: { data: RollFixture }) => void
+  mockClear: () => void
+} = {
+  mockReturnValue: (value) => {
+    applyRollFixture(value.data)
+  },
+  mockClear: () => undefined,
+}
 // SAFETY: vi.mocked() widens to the full hook type; tests only read the mockReturnValue shape and `any` keeps that ergonomic.
 const mockedUseSetDie = vi.mocked(useSetDie) as any
 // SAFETY: vi.mocked() widens to the full hook type; tests only read the mockReturnValue shape and `any` keeps that ergonomic.
