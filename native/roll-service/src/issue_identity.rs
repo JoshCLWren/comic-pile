@@ -666,7 +666,7 @@ pub(crate) async fn compare_cbl_sources_shared(
     }
 
     let pool = checkout(&state).await?;
-    compute_source_comparison(&pool, &input_ids, limit).await
+    compute_source_comparison(&pool, &input_ids, 0, limit).await
 }
 
 #[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
@@ -839,7 +839,7 @@ pub async fn find_cbl_candidates_for_reading_list(
     }
 
     // Reuse compare logic over distinct confirmed input_ids.
-    let comparison = compute_source_comparison(&pool, &input_ids, limit).await?;
+    let comparison = compute_source_comparison(&pool, &input_ids, 0, limit).await?;
 
     Ok(Json(CblReadingListCandidatesResponse {
         list_id,
@@ -852,6 +852,8 @@ pub async fn find_cbl_candidates_for_reading_list(
         entries,
         candidates_total: comparison.candidates_total,
         candidates: comparison.candidates,
+        page_size: limit as i32,
+        next_page_token: None,
     }))
 }
 
@@ -866,10 +868,16 @@ pub async fn find_v2_cbl_candidates_for_reading_list(
     Path(list_id): Path<i32>,
     Query(params): Query<CandidatesQueryParams>,
 ) -> Result<Json<CblReadingListCandidatesResponse>, IdentityError> {
-    let limit = match parse_int("limit", params.limit.as_deref(), 50, 1, 100) {
-        Ok(limit) => limit,
-        Err(errors) => return Err(IdentityError::Validation(errors)),
+    // `page_size` is the v2 parameter; `limit` is accepted as an alias for
+    // backward compatibility with the v1 query shape.
+    let page_size = match params.page_size.as_deref().or(params.limit.as_deref()) {
+        Some(raw) => match parse_int("page_size", Some(raw), 50, 1, 100) {
+            Ok(size) => size,
+            Err(errors) => return Err(IdentityError::Validation(errors)),
+        },
+        None => 50,
     };
+    let offset = decode_token(params.page_token.as_deref(), page_size as i32)?;
 
     let pool = checkout(&state).await?;
     // Owned reading list lookup: must be 404 if missing or not owned.
@@ -987,7 +995,10 @@ pub async fn find_v2_cbl_candidates_for_reading_list(
     }
 
     // Reuse compare logic over distinct confirmed input_ids.
-    let comparison = compute_source_comparison(&pool, &input_ids, limit as i64).await?;
+    let comparison =
+        compute_source_comparison(&pool, &input_ids, offset, page_size as i64).await?;
+    let has_more = offset + page_size as i64 < comparison.candidates_total as i64;
+    let next_page_token = has_more.then(|| encode_token(offset + comparison.candidates.len() as i64, page_size as i32));
 
     Ok(Json(CblReadingListCandidatesResponse {
         list_id,
@@ -1000,6 +1011,8 @@ pub async fn find_v2_cbl_candidates_for_reading_list(
         entries,
         candidates_total: comparison.candidates_total,
         candidates: comparison.candidates,
+        page_size: page_size as i32,
+        next_page_token,
     }))
 }
 
