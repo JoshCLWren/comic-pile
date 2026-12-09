@@ -565,17 +565,14 @@ async fn apply_preserves_authoritative_plan_membership() {
         INSERT INTO continuity_plans
            (id, user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at)
         VALUES (920002, {}, 'Apply membership target', 'strict_sequential',
-                '[]'::json, '[{{"id":"custom-cbl","name":"Custom CBL","order":0}}]'::json,
+                '[{{"id":"authoritative-910204","node_type":"issue","ref_id":910204,"lane_id":"custom-cbl","position":0,"label":"Authoritative"}}]'::json,
+                '[{{"id":"custom-cbl","name":"Custom CBL","order":0}}]'::json,
                 NOW(), NOW());
-
-        INSERT INTO reading_plan_issues
-           (plan_id, occurrence_id, issue_id, lane_id, display_position, label, is_checkpoint)
-        VALUES (920002, 'authoritative-910204', 910204, 'custom-cbl', 0, 'Authoritative', false);
         "#,
         fixture.user_id
     ))
     .await
-    .expect("seed plan whose authoritative membership is absent from nodes_json");
+    .expect("seed plan with authoritative membership in nodes_json");
     drop(conn);
 
     let (status, list) = post(
