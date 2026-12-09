@@ -61,7 +61,7 @@ pub fn comicvine_issue_identity_key(external_id: &str) -> String {
 /// merges two comics by itself; the volume/run and issue number components
 /// still have to agree.
 pub fn publisher_key(publisher: Option<&str>) -> String {
-    publisher.map_or_else(String::new, |value| normalize_title(value))
+    publisher.map_or_else(String::new, normalize_title)
 }
 
 /// Split a trailing ` (YYYY)` run year off a volume name, returning the
