@@ -286,3 +286,168 @@ describe('orphaned Reading Plan recovery', () => {
     await waitFor(() => expect(previewApi.mock.calls.length).toBeGreaterThan(1))
   })
 })
+
+describe('ambiguous Reading Plan recovery', () => {
+  it('renders every linked authority, the surviving references and a selectable decision', async () => {
+    previewApi.mockResolvedValue(ambiguousPreview)
+    renderRecovery()
+    await screen.findByRole('heading', { name: "Choose this Plan's reading-order source" })
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByText(/More than one Reading List claims authority over/)).toBeInTheDocument()
+    expect(screen.getByText('QA Destructive A')).toBeInTheDocument()
+
+    const group = screen.getByRole('group', { name: 'Authoritative Reading List' })
+    expect(within(group).getByRole('radio', { name: /QA Destructive B - Tab2/ })).toBeInTheDocument()
+    expect(
+      within(group).getByRole('radio', { name: /Same membership, different list identity/ }),
+    ).toBeInTheDocument()
+    // The unlinked third list is offered, but never presented as an authority.
+    expect(within(group).getByRole('radio', { name: /Unlinked third list/ })).toBeInTheDocument()
+    expect(screen.getAllByText('Currently linked')).toHaveLength(2)
+    expect(screen.getByText('Other owned Reading Lists (1)')).toBeInTheDocument()
+
+    // The surviving Plan references stay visible without any disclosure.
+    expect(screen.getByRole('heading', { name: 'Surviving Plan references (3)' })).toBeInTheDocument()
+    expect(screen.getByText(/issue ID 1121029/)).toBeInTheDocument()
+    expect(screen.getByText(/issue ID 1121031/)).toBeInTheDocument()
+
+    // No diff, no confirmation and no mutation before a decision is made.
+    expect(screen.queryByTestId('plan-recovery-diff')).not.toBeInTheDocument()
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Relink to / })).not.toBeInTheDocument()
+    expect(relinkApi).not.toHaveBeenCalled()
+  })
+
+  it('names a linked authority whose entries the preview could not read', async () => {
+    previewApi.mockResolvedValue({
+      ...ambiguousPreview,
+      linked_lists: [
+        ...ambiguousPreview.linked_lists,
+        {
+          list_id: 1000199,
+          name: 'Deleted authoritative list',
+          list_updated_at: '2026-11-07 10:00:00+00',
+        },
+      ],
+    })
+    renderRecovery()
+    await screen.findByRole('heading', { name: "Choose this Plan's reading-order source" })
+    expect(
+      screen.getByText(/Deleted authoritative list is linked, but its current entries are unavailable/),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('radio', { name: /Deleted authoritative list/ })).not.toBeInTheDocument()
+    expect(relinkApi).not.toHaveBeenCalled()
+  })
+
+  it('previews the membership and order diff and posts the chosen list with its optimistic tokens', async () => {
+    const user = userEvent.setup()
+    const { onRecovered } = renderRecovery()
+    previewApi.mockResolvedValue(ambiguousPreview)
+    await screen.findByRole('heading', { name: "Choose this Plan's reading-order source" })
+    await user.click(screen.getByRole('radio', { name: /QA Destructive B - Tab2/ }))
+
+    expect(screen.getByText('Newly authoritative issues (1):')).toBeInTheDocument()
+    expect(screen.getByText('Saved Plan issues absent from this list (1):')).toBeInTheDocument()
+    expect(screen.getByText(/issue ID 1121328/)).toBeInTheDocument()
+    expect(screen.getByText(/issue ID 1121031/)).toBeInTheDocument()
+
+    // The losing authority is named before the reader commits.
+    const retirement = screen.getByText(/stay as history and no longer drive this Plan/)
+    expect(retirement.textContent).toContain('Same membership, different list identity')
+
+    const apply = screen.getByRole('button', { name: 'Relink to QA Destructive B - Tab2' })
+    expect(apply).toBeDisabled()
+    await user.click(screen.getByRole('checkbox'))
+    expect(apply).toBeEnabled()
+    await user.click(apply)
+
+    await waitFor(() => expect(relinkApi).toHaveBeenCalledWith(1000096, {
+      list_id: 1000109,
+      expected_plan_updated_at: ambiguousPreview.plan_updated_at,
+      expected_list_updated_at: '2026-11-05 14:01:12+00',
+      confirm: true,
+    }))
+    await waitFor(() => expect(onRecovered).toHaveBeenCalledOnce())
+  })
+
+  it('shows the reorder warning for a choice that reorders surviving issues', async () => {
+    const user = userEvent.setup()
+    previewApi.mockResolvedValue(ambiguousPreview)
+    renderRecovery()
+    await screen.findByRole('heading', { name: "Choose this Plan's reading-order source" })
+    await user.click(screen.getByRole('radio', { name: /Unlinked third list/ }))
+    expect(
+      screen.getByText('This selection changes the relative reading order of existing issues.'),
+    ).toBeInTheDocument()
+    expect(relinkApi).not.toHaveBeenCalled()
+  })
+
+  it('re-requires confirmation when the reader changes the chosen authority', async () => {
+    const user = userEvent.setup()
+    previewApi.mockResolvedValue(ambiguousPreview)
+    renderRecovery()
+    await screen.findByRole('heading', { name: "Choose this Plan's reading-order source" })
+    await user.click(screen.getByRole('radio', { name: /QA Destructive B - Tab2/ }))
+    await user.click(screen.getByRole('checkbox'))
+    expect(screen.getByRole('button', { name: 'Relink to QA Destructive B - Tab2' })).toBeEnabled()
+
+    await user.click(screen.getByRole('radio', { name: /Unlinked third list/ }))
+    expect(screen.getByRole('button', { name: 'Relink to Unlinked third list' })).toBeDisabled()
+    expect(screen.getByRole('checkbox')).not.toBeChecked()
+    expect(relinkApi).not.toHaveBeenCalled()
+  })
+
+  it('fetches card metadata only for the visible ambiguous sections', async () => {
+    const user = userEvent.setup()
+    const fetchCards = vi.mocked(issueCardsApi.fetchCards)
+    fetchCards.mockResolvedValue([])
+    previewApi.mockResolvedValue({
+      ...ambiguousPreview,
+      candidates: [
+        {
+          ...ambiguousPreview.candidates[0],
+          steps: [
+            ...ambiguousPreview.candidates[0].steps,
+            { issue_id: 1121999, label: 'Batman #2 (stable middle)' },
+          ],
+        },
+        ambiguousPreview.candidates[1],
+        ambiguousPreview.candidates[2],
+      ],
+    })
+
+    renderRecovery()
+    await screen.findByRole('heading', { name: "Choose this Plan's reading-order source" })
+    // Only the always-visible surviving references are fetched on first paint.
+    await waitFor(() => expect(fetchCards).toHaveBeenCalledWith([1121029, 1121031, 1121101]))
+
+    await user.click(screen.getByRole('radio', { name: /QA Destructive B - Tab2/ }))
+    await waitFor(() =>
+      expect(fetchCards).toHaveBeenCalledWith([1121029, 1121031, 1121101, 1121328]),
+    )
+    // Neither the unchosen linked list nor the unlinked candidate is batched.
+    expect(fetchCards).not.toHaveBeenCalledWith(expect.arrayContaining([1121300]))
+
+    const fullOrder = screen.getByText('View the complete proposed reading order').closest('details')
+    expect(fullOrder).not.toBeNull()
+    fullOrder!.open = true
+    fullOrder!.dispatchEvent(new Event('toggle', { bubbles: true }))
+    await waitFor(() =>
+      expect(fetchCards).toHaveBeenCalledWith([1121029, 1121031, 1121101, 1121328, 1121999]),
+    )
+  })
+
+  it('shows stale-preview errors and supports reloading before retrying', async () => {
+    const user = userEvent.setup()
+    previewApi.mockResolvedValue(ambiguousPreview)
+    relinkApi.mockRejectedValueOnce(new Error('Plan changed; refresh'))
+    renderRecovery()
+    await screen.findByRole('heading', { name: "Choose this Plan's reading-order source" })
+    await user.click(screen.getByRole('radio', { name: /QA Destructive B - Tab2/ }))
+    await user.click(screen.getByRole('checkbox'))
+    await user.click(screen.getByRole('button', { name: 'Relink to QA Destructive B - Tab2' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Plan changed; refresh')
+    await user.click(screen.getByRole('button', { name: 'Refresh preview' }))
+    await waitFor(() => expect(previewApi.mock.calls.length).toBeGreaterThan(1))
+  })
+})
