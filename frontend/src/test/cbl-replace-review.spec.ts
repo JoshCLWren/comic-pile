@@ -414,16 +414,14 @@ test.describe('CBL replacement review', () => {
     const lists = (await listsResponse.json()) as Array<{
       id: number
       name: string
-      entries: Array<{ issue_id: number; position: number }>
     }>
     const createdList = lists.find((list) => list.name === `Replace Review List ${suffix}`)
     expect(createdList).toBeDefined()
     const listId = createdList!.id
-    const initialIssueIds = createdList!.entries.map((entry) => entry.issue_id)
     setupReplacementMocks(page, {
       sourceListId: 9001,
       listId,
-      initialIssueIds,
+      initialIssueIds: [firstIssueId, removedIssueId, manualIssueId],
     })
 
     const entries: PreviewEntry[] = [
