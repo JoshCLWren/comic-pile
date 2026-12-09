@@ -14,6 +14,7 @@
 
 use crate::issue_identity;
 use crate::{auth::AuthenticatedUser, cbl_catalog, db, ApiError, AppState};
+use axum::http::StatusCode;
 use std::sync::Arc;
 
 mod filter;
