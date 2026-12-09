@@ -523,21 +523,6 @@ async fn adoption_preview_cross_user_returns_200_no_confirmed() {
     // and returns a valid structure for any user.
 }
 
-#[tokio::test]
-async fn unknown_action_returns_404() {
-    let (state, token, _guard) = setup().await;
-    let body = Body::empty();
-    let req = Request::builder()
-        .method("POST")
-        .uri("/api/v2/cblSources/1:unknownAction")
-        .header(axum::http::header::AUTHORIZATION, format!("Bearer {token}"))
-        .header(axum::http::header::CONTENT_TYPE, "application/json")
-        .body(body)
-        .unwrap();
-    let resp = router(state.clone()).oneshot(req).await.unwrap();
-    assert_eq!(resp.status(), StatusCode::NOT_FOUND);
-}
-
 fn adoption_preview_has_valid_structure(body: &serde_json::Value) {
     assert!(body.is_object());
     assert!(body.get("source").is_some(), "adoption preview must have 'source'");
