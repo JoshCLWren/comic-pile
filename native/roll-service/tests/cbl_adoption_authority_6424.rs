@@ -1,7 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-//! Regression for #6424: adopting a CBL source into a Plan that already has an
-//! authoritative Reading List must retire the previous authority (FK cleared,
-//! raw source path retained) so exactly one authority remains.
+//! Regression for #6424: adopting a second CBL source must not disturb the
+//! canonical Reading List the first source is linked to. The legacy Plan that
+//! used to hold a single superseding authority no longer participates in
+//! adoption at all (#3677): each source keeps its own source-linked list.
 
 use axum::{
     body::{to_bytes, Body},
@@ -115,7 +116,7 @@ async fn user_id_for(state: &Arc<AppState>, username: &str) -> i32 {
 }
 
 #[tokio::test]
-async fn adoption_commit_supersedes_previous_authority_issue_6424() {
+async fn adoption_commit_keeps_each_source_on_its_own_canonical_list_issue_6424() {
     let (state, _db) = database().await;
     let (token, csrf) = register_and_login(&state, "cp-6424-authority").await;
     let user_id = user_id_for(&state, "cp-6424-authority").await;
@@ -127,7 +128,7 @@ async fn adoption_commit_supersedes_previous_authority_issue_6424() {
         INSERT INTO cbl_source_lists (id, source_id, source_path, name, declared_issue_count, content_hash, revision_sha, active, created_at, updated_at) VALUES
           (642401, 642401, 'DC/A/ListA.cbl', 'List A', 1, 'h-a', 'rev-6424', TRUE, NOW(), NOW()),
           (642402, 642401, 'DC/B/ListB.cbl', 'List B', 1, 'h-b', 'rev-6424', TRUE, NOW(), NOW());
-        INSERT INTO external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at) VALUES
+        INSERT INTO external_identities (id, provider, entity_type, external_id, created_at, updated_at) VALUES
           (642401, 'comicvine', 'issue', '4000-6424-a', '{{}}'::json, NOW(), NOW()),
           (642402, 'comicvine', 'series', '4050-6424-a', '{{}}'::json, NOW(), NOW()),
           (642403, 'comicvine', 'issue', '4000-6424-b', '{{}}'::json, NOW(), NOW()),
@@ -147,6 +148,10 @@ async fn adoption_commit_supersedes_previous_authority_issue_6424() {
         INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at) VALUES
           (642411, 642401, 'confirmed', 'test', '{{}}'::json, NOW(), NOW()),
           (642421, 642403, 'confirmed', 'test', '{{}}'::json, NOW(), NOW());
+        INSERT INTO continuity_plans
+          (id, user_id, name, ordering_mode, lanes_json, nodes_json, created_at, updated_at)
+        VALUES
+          (642420, {user_id}, 'Reader plan', 'informational', '[]'::jsonb, '[]'::jsonb, NOW(), NOW());
         "#
     ))
     .await
@@ -163,67 +168,95 @@ async fn adoption_commit_supersedes_previous_authority_issue_6424() {
     )
     .await;
     assert_eq!(s, StatusCode::CREATED, "{s} {first_a}");
-    let plan_id = first_a["id"].as_i64().unwrap() as i32;
-    let list_a_id = first_a["custom_cbl_list_id"].as_i64().unwrap() as i32;
+    let list_a_id = first_a["id"].as_i64().unwrap() as i32;
+    assert_eq!(first_a["custom_cbl_list_id"], json!(list_a_id), "{first_a}");
 
     let body_b = json!({"entry_decisions": {}, "series_decisions": [], "series_overrides": [{"cbl_position": 0, "decision": "include"}], "content_hash": "h-b", "revision_sha": "rev-6424"});
     let (s, first_b) = authed_json(
         &state,
         "POST",
-        &format!("/api/v2/reading-lists/642402/reading-plans/{plan_id}/adoption-commits"),
+        "/api/v2/reading-lists/642402/reading-plans/642420/adoption-commits",
         &token,
         &csrf,
         Some(body_b.clone()),
     )
     .await;
     assert_eq!(s, StatusCode::OK, "{s} {first_b}");
-    let list_b_id = first_b["custom_cbl_list_id"].as_i64().unwrap() as i32;
+    let list_b_id = first_b["id"].as_i64().unwrap() as i32;
     assert!(list_b_id > 0 && list_b_id != list_a_id);
-    let retired: Vec<i32> = first_b["retired_source_list_ids"]
-        .as_array()
+    // The old single-authority Plan is gone: no legacy authority is retired,
+    // because every source keeps its own source-linked canonical list.
+    assert_eq!(
+        first_b["retired_source_list_ids"],
+        json!([]),
+        "adoption no longer supersedes a plan authority: {first_b}"
+    );
+
+    // Each source link points at its own canonical list.
+    let links: Vec<(i32, i32)> = conn
+        .query(
+            "SELECT cbl_source_list_id, custom_cbl_list_id FROM custom_cbl_source_links
+             WHERE cbl_source_list_id IN (642401, 642402) ORDER BY cbl_source_list_id",
+            &[],
+        )
+        .await
         .unwrap()
         .iter()
-        .map(|v| v.as_i64().unwrap() as i32)
+        .map(|r| (r.get(0), r.get(1)))
         .collect();
     assert_eq!(
-        retired,
-        vec![list_a_id],
-        "retired IDs must name previous authority: {first_b}"
+        links,
+        vec![(642401, list_a_id), (642402, list_b_id)],
+        "each source keeps its own canonical list: {links:?}"
     );
+    // No legacy plan source rows are written by adoption anymore.
+    let source_rows: i64 = conn
+        .query_one("SELECT COUNT(*)::bigint FROM reading_plan_sources", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(source_rows, 0, "adoption writes no legacy plan sources");
 
-    let sources: Vec<(Option<i32>, String)> = conn.query("SELECT custom_cbl_list_id, raw_source_path FROM reading_plan_sources WHERE plan_id = $1 ORDER BY id", &[&plan_id]).await.unwrap().iter().map(|r| (r.get(0), r.get(1))).collect();
-    let non_null: Vec<&i32> = sources.iter().filter_map(|(id, _)| id.as_ref()).collect();
-    assert_eq!(
-        non_null,
-        vec![&list_b_id],
-        "exactly one authority remains: {sources:?}"
-    );
-    assert!(
-        sources
-            .iter()
-            .any(|(_, p)| p == &format!("custom-cbl:{list_a_id}")),
-        "list A raw path remains as history: {sources:?}"
-    );
-
-    let (rs, reader) = authed_json(
+    // Source A's canonical list still projects its own adopted issue.
+    let (ra, reader_a) = authed_json(
         &state,
         "GET",
-        &format!("/api/v2/continuity-plans/{plan_id}/reader"),
+        &format!("/api/v2/reading-lists/{list_a_id}/reader"),
         &token,
         &csrf,
         None,
     )
     .await;
-    assert_eq!(rs, StatusCode::OK, "{reader}");
+    assert_eq!(ra, StatusCode::OK, "{reader_a}");
+    assert_eq!(reader_a["list_id"], json!(list_a_id), "{reader_a}");
     assert_eq!(
-        reader["reading_list_id"], list_b_id,
-        "reader must resolve to list B: {reader}"
+        reader_a["entries"].as_array().unwrap().len(),
+        1,
+        "{reader_a}"
+    );
+
+    // Source B's canonical list projects its own issue.
+    let (rb, reader_b) = authed_json(
+        &state,
+        "GET",
+        &format!("/api/v2/reading-lists/{list_b_id}/reader"),
+        &token,
+        &csrf,
+        None,
+    )
+    .await;
+    assert_eq!(rb, StatusCode::OK, "{reader_b}");
+    assert_eq!(reader_b["list_id"], json!(list_b_id), "{reader_b}");
+    assert_eq!(
+        reader_b["entries"].as_array().unwrap().len(),
+        1,
+        "{reader_b}"
     );
 
     let (rs2, retry) = authed_json(
         &state,
         "POST",
-        &format!("/api/v2/reading-lists/642402/reading-plans/{plan_id}/adoption-commits"),
+        "/api/v2/reading-lists/642402/reading-plans/642420/adoption-commits",
         &token,
         &csrf,
         Some(body_b.clone()),
@@ -234,33 +267,28 @@ async fn adoption_commit_supersedes_previous_authority_issue_6424() {
         "{rs2} {retry}"
     );
     assert_eq!(
-        retry["retired_source_list_ids"],
-        json!([list_a_id]),
-        "retry replays same retired IDs: {retry}"
+        retry, first_b,
+        "retry must replay the same authoritative result: {retry}"
     );
-    let source_count: i64 = conn
+    let link_count: i64 = conn
         .query_one(
-            "SELECT COUNT(*)::bigint FROM reading_plan_sources WHERE plan_id = $1",
-            &[&plan_id],
+            "SELECT COUNT(*)::bigint FROM custom_cbl_source_links
+             WHERE cbl_source_list_id IN (642401, 642402)",
+            &[],
         )
         .await
         .unwrap()
         .get(0);
-    let non_null_after: i64 = conn.query_one("SELECT COUNT(*)::bigint FROM reading_plan_sources WHERE plan_id = $1 AND custom_cbl_list_id IS NOT NULL", &[&plan_id]).await.unwrap().get(0);
-    assert_eq!(
-        (source_count, non_null_after),
-        (2, 1),
-        "retry must not add/retire rows: {retry}"
-    );
+    assert_eq!(link_count, 2, "retry must not add rows: {retry}");
 
     let (token2, csrf2) = register_and_login(&state, "cp-6424-other").await;
     let (fs, _) = authed_json(
         &state,
         "POST",
-        &format!("/api/v2/reading-lists/642402/reading-plans/{plan_id}/adoption-commits"),
+        "/api/v2/reading-lists/642402/reading-plans/642420/adoption-commits",
         &token2,
         &csrf2,
-        Some(body_b),
+        Some(body_b.clone()),
     )
     .await;
     assert!(
