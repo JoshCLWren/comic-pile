@@ -20,6 +20,15 @@ const _DB_ROUTE_GUARD: &str = "test_support::test_state test_support::reset_for_
 const PREVIEW_URI: &str = "/api/v2/seriesMappings:preview";
 const COMMIT_URI: &str = "/api/v2/series-mapping-commits";
 
+/// Numbered roster entries with distinct provider ids and covers.
+fn adoption_entries(first: i64) -> Vec<(&'static str, i64)> {
+    ["1", "2", "3", "4"]
+        .into_iter()
+        .enumerate()
+        .map(|(index, number)| (number, first + index as i64 + 1))
+        .collect()
+}
+
 /// POST the Queue bootstrap preview exactly as `useQueueSeriesMapping` does.
 async fn preview(ctx: &Ctx, external_id: &str) -> Value {
     let (status, body) = post_json(
