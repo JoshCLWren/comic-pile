@@ -3300,13 +3300,15 @@ async fn series_mapping_v2_safe_preview_commits_reloads_and_replays() {
     fixture.clear();
 }
 
-/// #5922: a series-mapping commit persists the confirmed roster only. Even
-/// with a provider credential configured and a 33-issue roster, no provider
-/// request may be fanned out. Deep metadata is reserved for the exact-issue
-/// open or explicit Retry path, so there is no enqueue/dispatch path to reach
-/// from interactive import either (zero provider calls means zero dispatches).
+/// #5922/#6346: a series-mapping commit persists the confirmed roster and may
+/// fill missing covers only through the shared bounded hydrator. Even with a
+/// provider credential configured and a 33-issue roster, artwork is looked up
+/// in one batched request (at most one request per 100 ids), never one request
+/// per issue. Deep metadata is reserved for the exact-issue open or explicit
+/// Retry path, so the batched cover request asks for ids and images only and
+/// stores no deep metadata.
 #[tokio::test]
-async fn series_mapping_commit_makes_zero_provider_calls_for_a_large_roster() {
+async fn series_mapping_commit_batches_cover_lookup_for_a_large_roster() {
     // The reset guard held by setup() serializes the process-wide API key, and
     // this drop guard restores any pre-existing value even if an assert fails.
     struct ScopedApiKey(Option<String>);
@@ -3365,9 +3367,25 @@ async fn series_mapping_commit_makes_zero_provider_calls_for_a_large_roster() {
     );
 
     let calls = fake.calls();
+    assert_eq!(
+        calls.len(),
+        1,
+        "33 issues must share one batched cover request, not one request per issue: {calls:?}"
+    );
+    let path = &calls[0].path;
     assert!(
-        calls.is_empty(),
-        "committing 33 issues must make zero provider calls: {calls:?}"
+        path.contains("field_list=id,image"),
+        "the batched lookup must stay lightweight: {path}"
+    );
+    let filter = path
+        .split("filter=")
+        .nth(1)
+        .and_then(|rest| rest.split('&').next())
+        .expect("batched lookup carries an id filter");
+    assert_eq!(
+        filter.split('|').count(),
+        33,
+        "every artless roster issue is covered by the one request: {path}"
     );
 
     // Every confirmed identity stores only the lightweight roster metadata.
