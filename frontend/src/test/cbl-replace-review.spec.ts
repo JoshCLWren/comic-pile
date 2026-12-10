@@ -84,6 +84,8 @@ test.describe('CBL replacement review', () => {
     await expect(page.getByTestId('cbl-replace-graph-impact')).toContainText('Waits-on links')
 
     await page.getByTestId(`toggle-${removedIssueId}`).uncheck()
+    console.log('removed manual count:', await page.getByTestId(`manual-${removedIssueId}`).count())
+    console.log('removed saved count:', await page.getByTestId(`saved-${removedIssueId}`).count())
     await page.getByTestId('confirm-replace').click()
     await page.waitForTimeout(1000)
     console.log('ALERTS:', await page.getByRole('alert').allTextContents())
