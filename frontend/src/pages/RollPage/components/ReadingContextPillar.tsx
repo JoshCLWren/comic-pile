@@ -463,7 +463,7 @@ export function ReadingContextPillar({
             <h3
               id="routes-heading"
               className="text-sm font-bold text-[var(--theme-text-primary)]"
-              style={readingContextType('statLabel')}
+              style={readingContextType('sectionHeading')}
             >
               Your Reading Paths
             </h3>
@@ -518,7 +518,7 @@ export function ReadingContextPillar({
             <h3
               id="correction-heading"
               className="text-sm font-bold text-[var(--theme-text-primary)]"
-              style={readingContextType('statLabel')}
+              style={readingContextType('sectionHeading')}
             >
               Continuity Correction
             </h3>

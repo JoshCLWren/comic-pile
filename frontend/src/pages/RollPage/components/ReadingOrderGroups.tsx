@@ -94,7 +94,7 @@ export function ReadingOrderGroups({ threadId, className }: ReadingOrderGroupsPr
           <h3
             id="crossovers-heading"
             className="text-sm font-bold text-[var(--theme-text-primary)]"
-            style={readingContextType('statLabel')}
+            style={readingContextType('sectionHeading')}
           >
             Crossover events
           </h3>
