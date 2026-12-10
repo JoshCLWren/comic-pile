@@ -79,7 +79,7 @@ export function RollHeader({
     <div className="min-w-0">
       {/* Semantic heading stays for every reader; the label is visually quiet
           on phones so the die owns the viewport (#6027/#6045). */}
-      <h1 className="sr-only text-xl font-black uppercase tracking-tighter text-glow md:not-sr-only md:text-2xl">
+      <h1 className="sr-only text-xl font-black tracking-tighter text-glow md:not-sr-only md:text-2xl">
         Roll
       </h1>
       {isRatingView ? (

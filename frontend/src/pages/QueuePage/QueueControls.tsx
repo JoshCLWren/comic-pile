@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react'
+import { XMarkIcon } from '@heroicons/react/24/outline'
 import type { QueueBrowseFilter } from '../../types'
 import type { QueueSortBy } from './useQueueFilters'
 
@@ -230,7 +231,7 @@ function QueueControlsInner({
               onClick={clearSearch}
               className="absolute inset-y-0 right-0 flex w-9 items-center justify-center rounded-r-lg text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
             >
-              <span aria-hidden="true" className="text-base leading-none">×</span>
+              <XMarkIcon className="h-4 w-4" aria-hidden="true" />
             </button>
           )}
         </div>

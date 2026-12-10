@@ -1,4 +1,5 @@
 import type { CSSProperties, KeyboardEvent } from 'react'
+import { CheckIcon } from '@heroicons/react/24/outline'
 import { ComicIssueCover } from '../../../components/ComicIssueCard'
 import { useIssueCover } from '../../../hooks/useIssueCover'
 import type { IssueCard } from '../../../services/issueCardsApi'
@@ -100,7 +101,7 @@ export function RollCover({
       </span>
       {card?.status === 'read' ? (
         <span className="roll-cover-read" aria-hidden="true">
-          ✓
+          <CheckIcon className="h-3.5 w-3.5" />
         </span>
       ) : null}
     </button>
