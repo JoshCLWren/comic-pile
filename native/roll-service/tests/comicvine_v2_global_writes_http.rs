@@ -467,5 +467,17 @@ async fn non_owner_unlink_keeps_another_readers_confirmed_global_mapping() {
         .unwrap();
     assert_eq!(row.get::<_, String>(0), "confirmed");
     assert_eq!(row.get::<_, String>(1), user_a.to_string());
+    let pointer: Option<i32> = conn
+        .query_one(
+            "SELECT global_issue_mapping_id FROM issues WHERE id = $1",
+            &[&issue_b],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        pointer, None,
+        "the personal issue drops its canonical claim"
+    );
     assert_ne!(user_a, user_b);
 }
