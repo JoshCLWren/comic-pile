@@ -7,11 +7,6 @@ import {
   type SourceBrowseParams,
 } from './cblSourcesQuery'
 import type { ContinuityPlan } from './api-continuity-plans'
-import type {
-  CompareCblSourcesV2Request,
-  CompareCblSourcesV2Response,
-  GetReadingListCblCandidatesResponse,
-} from '../generated/nativeV2Client'
 
 export interface CBLSourceListDiscoveryItem {
   id: number
@@ -124,78 +119,61 @@ export interface CBLComicvineOccurrencePage {
 
 export type CBLCoverageOrderStatus = 'same_order' | 'reordered' | 'not_comparable'
 
-type NativeComparisonMatch = CompareCblSourcesV2Response['candidates'][number]
-
-export interface CBLSourceComparisonMatch
-  extends Omit<NativeComparisonMatch, 'declared_issue_count' | 'order_status'> {
+export interface CBLSourceComparisonMatch {
+  list_id: number
+  list_name: string
+  source_path: string
+  source_repository: string
+  source_ref: string
+  revision_sha: string
   declared_issue_count: number | null
+  entries_total: number
+  distinct_source_issues: number
+  matched_input_count: number
+  input_total: number
+  matched_occurrence_count: number
+  duplicate_match_count: number
+  source_only_issue_count: number
+  input_coverage_percentage: number
+  source_coverage_percentage: number
   order_status: CBLCoverageOrderStatus
+  order_pair_count: number
+  order_disagreement_count: number
+  matched_input_ids: string[]
+  missing_input_ids: string[]
+  score: number
 }
 
-export interface CBLSourceComparisonResponse
-  extends Omit<CompareCblSourcesV2Response, 'candidates'> {
+export interface CBLSourceComparisonResponse {
+  comicvine_issue_ids: string[]
+  input_total: number
+  candidates_total: number
   candidates: CBLSourceComparisonMatch[]
 }
 
 export type CBLReadingListIdentityStatus = 'confirmed' | 'missing' | 'conflict'
 
-type NativeReadingListInputEntry = GetReadingListCblCandidatesResponse['entries'][number]
-
-export interface CBLReadingListInputEntry
-  extends Omit<NativeReadingListInputEntry, 'comicvine_issue_id' | 'identity_status'> {
+export interface CBLReadingListInputEntry {
+  position: number
+  issue_id: number
+  series_name: string
+  issue_number: string
   comicvine_issue_id: string | null
+  comicvine_issue_ids: string[]
   identity_status: CBLReadingListIdentityStatus
 }
 
-export interface CBLReadingListCandidatesResponse
-  extends Omit<GetReadingListCblCandidatesResponse, 'entries' | 'candidates' | 'total' | 'page' | 'page_size' | 'total_pages' | 'has_next' | 'has_previous' | 'next_page_token' | 'previous_page_token'> {
-  candidates_total: GetReadingListCblCandidatesResponse['total']
+export interface CBLReadingListCandidatesResponse {
+  list_id: number
+  list_name: string
+  input_entry_count: number
+  input_confirmed_total: number
+  input_missing_count: number
+  input_conflict_count: number
+  input_ids: string[]
   entries: CBLReadingListInputEntry[]
+  candidates_total: number
   candidates: CBLSourceComparisonMatch[]
-}
-
-const coverageOrderStatus = (value: string): CBLCoverageOrderStatus =>
-  value === 'same_order' || value === 'reordered' ? value : 'not_comparable'
-
-const readingListIdentityStatus = (value: string): CBLReadingListIdentityStatus =>
-  value === 'confirmed' || value === 'conflict' ? value : 'missing'
-
-function mapComparisonMatch(match: NativeComparisonMatch): CBLSourceComparisonMatch {
-  return {
-    ...match,
-    declared_issue_count: match.declared_issue_count ?? null,
-    order_status: coverageOrderStatus(match.order_status),
-  }
-}
-
-function mapComparisonResponse(response: CompareCblSourcesV2Response): CBLSourceComparisonResponse {
-  return {
-    comicvine_issue_ids: response.comicvine_issue_ids,
-    input_total: response.input_total,
-    candidates_total: response.candidates_total,
-    candidates: response.candidates.map(mapComparisonMatch),
-  }
-}
-
-function mapCandidatesResponse(
-  response: GetReadingListCblCandidatesResponse,
-): CBLReadingListCandidatesResponse {
-  return {
-    list_id: response.list_id,
-    list_name: response.list_name,
-    input_entry_count: response.input_entry_count,
-    input_confirmed_total: response.input_confirmed_total,
-    input_missing_count: response.input_missing_count,
-    input_conflict_count: response.input_conflict_count,
-    input_ids: response.input_ids,
-    candidates_total: response.total,
-    candidates: response.candidates.map(mapComparisonMatch),
-    entries: response.entries.map((entry) => ({
-      ...entry,
-      comicvine_issue_id: entry.comicvine_issue_id ?? null,
-      identity_status: readingListIdentityStatus(entry.identity_status),
-    })),
-  }
 }
 
 export type CBLAdoptionClass = 'existing' | 'missing_importable' | 'ambiguous_unresolved'
@@ -427,25 +405,18 @@ export function createCblSourcesApi(client: HttpClient) {
         },
       }),
     /** Rank shared sources by distinct coverage and relative order. */
-    compare: async (comicvineIssueIds: string[], limit = 50) => {
-      const response = await client.post<
-        CompareCblSourcesV2Response,
-        CompareCblSourcesV2Request['body']
-      >(
-        '/v2/cblSources:compare',
+    compare: (comicvineIssueIds: string[], limit = 50) =>
+      client.post<CBLSourceComparisonResponse>(
+        '/v1/issue-identity/cbl-sources/compare',
         { comicvine_issue_ids: comicvineIssueIds },
-        { params: { limit: String(limit) } },
-      )
-      return mapComparisonResponse(response)
-    },
+        { params: { limit } },
+      ),
     /** Compare one owned Reading List's confirmed identities to shared sources. */
-    readingListCandidates: async (listId: number, pageSize = 50) => {
-      const response = await client.get<GetReadingListCblCandidatesResponse>(
-        `/v2/reading-lists/${listId}/cblCandidates`,
-        { params: { page_size: String(pageSize) } },
-      )
-      return mapCandidatesResponse(response)
-    },
+    readingListCandidates: (listId: number, limit = 50) =>
+      client.get<CBLReadingListCandidatesResponse>(
+        `/v1/issue-identity/reading-lists/${listId}/cbl-candidates`,
+        { params: { limit } },
+      ),
     preview: (listId: number) =>
       client.get<CBLAdoptionPreview>(`/v1/issue-identity/cbl/${listId}/adoption-preview`),
     plan: (listId: number, choices: CBLAdoptionPlanChoices) =>
