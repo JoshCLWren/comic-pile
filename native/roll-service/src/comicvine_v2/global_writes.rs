@@ -248,7 +248,9 @@ async fn point_issue_at_mapping(
 }
 
 /// Update an existing edition row to a new canonical identity, preserving the
-/// edition while replacing the provider identity and its provenance.
+/// edition while replacing the provider identity and its provenance. The
+/// caller has already proven the target edition has no competing row, so moving
+/// the row to `edition.edition_key` cannot violate the edition unique key.
 async fn replace_mapping_identity(
     tx: &Transaction<'_>,
     row_id: i32,
@@ -261,15 +263,16 @@ async fn replace_mapping_identity(
 ) -> Result<(), ApiError> {
     tx.execute(
         "UPDATE global_comicvine_issue_mappings \
-         SET identity_key = $2, external_identity_id = $3, series_mapping_id = $4, \
-             publisher_key = $5, volume_key = $6, issue_number_key = $7, \
-             status = 'confirmed', provenance_source = $8, confidence = 1.0, \
-             evidence_json = $9::jsonb, updated_at = now() \
+         SET identity_key = $2, external_identity_id = $3, edition_key = $4, \
+             series_mapping_id = $5, publisher_key = $6, volume_key = $7, \
+             issue_number_key = $8, status = 'confirmed', provenance_source = $9, \
+             confidence = 1.0, evidence_json = $10::jsonb, updated_at = now() \
          WHERE id = $1",
         &[
             &row_id,
             &identity_key,
             &external_identity_id,
+            &edition.edition_key,
             &series_mapping_id,
             &edition.publisher_key,
             &edition.volume_key,
