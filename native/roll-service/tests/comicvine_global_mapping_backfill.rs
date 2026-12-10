@@ -18,7 +18,6 @@ async fn setup() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
     let guard = test_support::reset_for_test(&state).await;
     (state, guard)
 }
-
 async fn admin_connection() -> deadpool_postgres::Object {
     let url = test_support::process_admin_url();
     let state = AppState::new(
@@ -38,7 +37,6 @@ async fn global_comicvine_mapping_backfill_runs_and_is_idempotent() {
     let (state, _guard) = setup().await;
     let conn = state.pool.get().await.unwrap();
     let admin = admin_connection().await;
-
     // Schema objects exist.
     for table in [
         "global_comicvine_series_mappings",
@@ -64,7 +62,6 @@ async fn global_comicvine_mapping_backfill_runs_and_is_idempotent() {
         .unwrap()
         .get(0);
     assert!(view_exists, "missing reconciliation view");
-
     // Seed two users with identical comics.
     conn.batch_execute(
         r#"
@@ -92,11 +89,9 @@ async fn global_comicvine_mapping_backfill_runs_and_is_idempotent() {
     )
     .await
     .unwrap();
-
     let migration_sql =
         include_str!("../../migrate/migrations/V15__global_comicvine_mapping_backfill.sql");
     admin.batch_execute(migration_sql).await.unwrap();
-
     // User 1 confirmed external ids retained.
     let series_winner: String = conn
         .query_one(
@@ -107,7 +102,6 @@ async fn global_comicvine_mapping_backfill_runs_and_is_idempotent() {
         .unwrap()
         .get(0);
     assert_eq!(series_winner, "cv-series-1");
-
     let issue_winner: String = conn
         .query_one(
             "SELECT ei.external_id FROM global_comicvine_issue_mappings gim JOIN external_identities ei ON ei.id=gim.external_identity_id WHERE gim.edition_key LIKE 'issue-edition:%'",
@@ -117,7 +111,6 @@ async fn global_comicvine_mapping_backfill_runs_and_is_idempotent() {
         .unwrap()
         .get(0);
     assert_eq!(issue_winner, "cv-issue-1");
-
     // Conflict recorded for other user's differing confirmation.
     let series_conflicts: i64 = conn
         .query_one(
@@ -128,7 +121,6 @@ async fn global_comicvine_mapping_backfill_runs_and_is_idempotent() {
         .unwrap()
         .get(0);
     assert_eq!(series_conflicts, 1);
-
     // Personal references set.
     let thread_ref: Option<i32> = conn
         .query_one(
@@ -139,7 +131,6 @@ async fn global_comicvine_mapping_backfill_runs_and_is_idempotent() {
         .unwrap()
         .get(0);
     assert!(thread_ref.is_some());
-
     // Rerun is no-op (no error, counts stable).
     admin.batch_execute(migration_sql).await.unwrap();
     let series_count: i64 = conn
@@ -154,7 +145,6 @@ async fn global_comicvine_mapping_backfill_dedups_one_identity_across_editions()
     let (state, _guard) = setup().await;
     let conn = state.pool.get().await.unwrap();
     let admin = admin_connection().await;
-
     // One ComicVine identity backing two editions: two users' threads 'Batman'
     // and 'Batman (2011)' both mapped to the same external identity. Each
     // edition is a distinct edition_key, so V15's original per-edition winner
@@ -180,13 +170,11 @@ async fn global_comicvine_mapping_backfill_dedups_one_identity_across_editions()
     )
     .await
     .unwrap();
-
     let v15 = include_str!("../../migrate/migrations/V15__global_comicvine_mapping_backfill.sql");
     let v16 =
         include_str!("../../migrate/migrations/V16__global_comicvine_mapping_backfill_dedupe.sql");
     admin.batch_execute(v15).await.unwrap();
     admin.batch_execute(v16).await.unwrap();
-
     // Exactly one global series mapping per external identity, not one per
     // edition (the uq_global_comicvine_series_external_identity guard).
     let mapping_count: i64 = conn
@@ -198,7 +186,6 @@ async fn global_comicvine_mapping_backfill_dedups_one_identity_across_editions()
         .unwrap()
         .get(0);
     assert_eq!(mapping_count, 1);
-
     // User 1's confirmed 'Batman' edition wins.
     let winning_edition: String = conn
         .query_one(
@@ -209,7 +196,6 @@ async fn global_comicvine_mapping_backfill_dedups_one_identity_across_editions()
         .unwrap()
         .get(0);
     assert_eq!(winning_edition, "series-edition:dc:batman");
-
     // The losing edition's confirmed claim is recorded as a conflict.
     let conflict_count: i64 = conn
         .query_one(
@@ -220,7 +206,6 @@ async fn global_comicvine_mapping_backfill_dedups_one_identity_across_editions()
         .unwrap()
         .get(0);
     assert_eq!(conflict_count, 1);
-
     // Idempotent rerun of the repair migration.
     admin.batch_execute(v16).await.unwrap();
     let mapping_count2: i64 = conn
