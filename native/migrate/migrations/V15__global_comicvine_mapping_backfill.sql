@@ -350,6 +350,11 @@ BEGIN
       ON r.external_identity_id = w.external_identity_id
      AND r.edition_key = w.edition_key
     JOIN public.external_identities ei ON ei.id = w.external_identity_id
+    WHERE NOT EXISTS (
+        SELECT 1 FROM public.global_comicvine_series_mappings gpre
+        WHERE gpre.external_identity_id = w.external_identity_id
+          AND gpre.edition_key <> w.edition_key
+    )
     ON CONFLICT (edition_key) DO NOTHING;
 
     -- Competing confirmed evidence for an edition that already has an
@@ -395,7 +400,8 @@ BEGIN
     ON CONFLICT (mapping_kind, edition_key, competing_identity_key) DO NOTHING;
 
     -- Ambiguous equivalence: a provider identity claimed by more than one
-    -- edition key. The retained edition keeps the mapping (above); every other
+    -- edition key, either inside this backfill or by an existing global
+    -- mapping. The retained/existing edition keeps the mapping; every other
     -- confirmed claim is preserved as an unresolved conflict with both keys.
     INSERT INTO public.global_comicvine_mapping_conflicts (
         mapping_kind, edition_key, winning_series_mapping_id, competing_identity_key,
@@ -414,15 +420,18 @@ BEGIN
             'status', w.status,
             'external_id', ei.external_id,
             'edition_key', w.edition_key,
-            'retained_edition_key', r.edition_key
+            'retained_edition_key', COALESCE(gpre.edition_key, r.edition_key)
         ),
         NULL,
         now()
     FROM tmp_cv_series_winners w
     JOIN public.external_identities ei ON ei.id = w.external_identity_id
     JOIN tmp_cv_series_retained r ON r.external_identity_id = w.external_identity_id
-    WHERE w.edition_key <> r.edition_key
-      AND w.status = 'confirmed'
+    LEFT JOIN public.global_comicvine_series_mappings gpre
+      ON gpre.external_identity_id = w.external_identity_id
+     AND gpre.edition_key <> w.edition_key
+    WHERE w.status = 'confirmed'
+      AND (w.edition_key <> r.edition_key OR gpre.id IS NOT NULL)
     ON CONFLICT (mapping_kind, edition_key, competing_identity_key) DO NOTHING;
 
     UPDATE public.threads t
@@ -537,6 +546,11 @@ BEGIN
       ON r.external_identity_id = w.external_identity_id
      AND r.edition_key = w.edition_key
     JOIN public.external_identities ei ON ei.id = w.external_identity_id
+    WHERE NOT EXISTS (
+        SELECT 1 FROM public.global_comicvine_issue_mappings gpre
+        WHERE gpre.external_identity_id = w.external_identity_id
+          AND gpre.edition_key <> w.edition_key
+    )
     ON CONFLICT (edition_key) DO NOTHING;
 
     INSERT INTO public.global_comicvine_mapping_conflicts (
@@ -602,8 +616,11 @@ BEGIN
     FROM tmp_cv_issue_winners w
     JOIN public.external_identities ei ON ei.id = w.external_identity_id
     JOIN tmp_cv_issue_retained r ON r.external_identity_id = w.external_identity_id
-    WHERE w.edition_key <> r.edition_key
-      AND w.status = 'confirmed'
+    LEFT JOIN public.global_comicvine_issue_mappings gpre
+      ON gpre.external_identity_id = w.external_identity_id
+     AND gpre.edition_key <> w.edition_key
+    WHERE w.status = 'confirmed'
+      AND (w.edition_key <> r.edition_key OR gpre.id IS NOT NULL)
     ON CONFLICT (mapping_kind, edition_key, competing_identity_key) DO NOTHING;
 
     UPDATE public.issues i
