@@ -12,6 +12,10 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         // resource family below is the only live surface.
         .route("/api/v2/creators", get(creators_v2::list_creators))
         .route(
+            "/api/v2/creators/showcase",
+            get(creators_v2::showcase::get_showcase),
+        )
+        .route(
             "/api/v2/creators/summaries",
             get(creators_v2::get_summaries),
         )
@@ -61,6 +65,7 @@ where
         // #5958: the three v1 creator aliases are retired; the v2 creator
         // resource family below is the only live surface.
         .route("/api/v2/creators", get(native_dispatch.clone()))
+        .route("/api/v2/creators/showcase", get(native_dispatch.clone()))
         .route("/api/v2/creators/summaries", get(native_dispatch.clone()))
         .route("/api/v2/creators/compare", get(native_dispatch.clone()))
         .route("/api/v2/creators/discoveries", get(native_dispatch.clone()))

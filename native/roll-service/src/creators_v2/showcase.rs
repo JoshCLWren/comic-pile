@@ -10,26 +10,22 @@
 //! provider metadata.
 
 use crate::{
-    creators_v2::{
-        coverage, creator_headline_ratings, attribution, load_library, resolve_user_id,
-        CreatorLibrary, CreatorSummaryCoverage, HEADLINE_ROLES, MIN_RATED_FOR_RELIABLE,
-    },
     db::{checkout, query_error},
     issue_cover,
     ApiError, AppState,
 };
 use axum::{
-    extract::{State},
+    extract::State,
     http::StatusCode,
     Json,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    collections::{BTreeSet, HashMap, HashSet},
     sync::Arc,
 };
-use utoipa::{IntoParams, ToSchema};
+use utoipa::ToSchema;
 
 /// A creator scene: up to six of one creator's highest-rated issues.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq)]
@@ -51,7 +47,7 @@ pub struct CreatorShowcaseScene {
     #[schema(required)]
     pub average_rating: Option<f64>,
     pub ratings_count: i64,
-    pub coverage: CreatorSummaryCoverage,
+    pub coverage: super::CreatorSummaryCoverage,
     pub issues: Vec<CreatorShowcaseIssue>,
 }
 
@@ -120,7 +116,6 @@ async fn load_covers(
         let cover_url: Option<String> = row.try_get(1).ok().flatten();
         covers.insert(id, cover_url);
     }
-    // Ensure every requested issue has an entry (None when no cover).
     for id in issue_ids {
         covers.entry(*id).or_insert(None);
     }
@@ -129,19 +124,17 @@ async fn load_covers(
 
 /// Build the ranked creator pools from the library, mirroring the summary
 /// endpoint's headline-rated average so averages and counts agree.
-fn build_pools(library: &CreatorLibrary) -> Vec<CreatorPool> {
+fn build_pools(library: &super::CreatorLibrary) -> Vec<CreatorPool> {
     let mut pools: Vec<CreatorPool> = Vec::new();
-    for creator_id in crate::creators_v2::all_creator_ids(library) {
-        let Some(attr) = attribution(library, creator_id) else {
+    for creator_id in super::all_creator_ids(library) {
+        let Some(attr) = super::attribution(library, creator_id) else {
             continue;
         };
-        let ratings = creator_headline_ratings(library, creator_id, &attr.issue_ids);
+        let ratings = super::creator_headline_ratings(library, creator_id, &attr.issue_ids);
         if ratings.is_empty() {
             continue;
         }
-        let average = (!ratings.is_empty()).then(|| {
-            crate::creators_v2::round2(crate::creators_v2::mean(&ratings))
-        });
+        let average = (!ratings.is_empty()).then(|| super::round2(super::mean(&ratings)));
         let mut rated_ids: Vec<i64> = attr
             .issue_ids
             .iter()
@@ -155,7 +148,7 @@ fn build_pools(library: &CreatorLibrary) -> Vec<CreatorPool> {
                         .flatten()
                         .any(|credit| {
                             credit.external_id == creator_id
-                                && HEADLINE_ROLES.contains(&credit.roles.as_str())
+                                && super::HEADLINE_ROLES.contains(&credit.roles.as_str())
                         })
             })
             .collect();
@@ -186,18 +179,9 @@ fn build_pools(library: &CreatorLibrary) -> Vec<CreatorPool> {
     pools
 }
 
-/// All issues attributed to any creator (for the mixed fallback), deduplicated.
-fn all_attributed_issue_ids(library: &CreatorLibrary) -> Vec<i64> {
+/// All issue IDs attributed to any creator (for the mixed fallback), deduplicated.
+fn all_attributed_issue_ids(library: &super::CreatorLibrary) -> Vec<i64> {
     let mut ids: BTreeSet<i64> = BTreeSet::new();
-    for issue_ids in library.credits.values().flat_map(|credits| {
-        credits.iter().filter_map(move |credit| {
-            let _ = credit;
-            None::<i64>
-        })
-    }) {
-        let _ = ids;
-    }
-    // Simpler: iterate all credits, collect issue ids from the credits map keys.
     for issue_id in library.credits.keys() {
         ids.insert(*issue_id);
     }
@@ -210,14 +194,18 @@ pub async fn get_showcase(
     State(state): State<Arc<AppState>>,
     claims: crate::auth::VerifiedAccessClaims,
 ) -> Result<Json<CreatorShowcaseResponse>, ApiError> {
-    let user_id = resolve_user_id(&state, &claims).await?;
-    let library = load_library(&state, user_id, crate::creators_v2::LibraryScope::Full, false)
-        .await?;
+    let user_id = super::resolve_user_id(&state, &claims).await?;
+    let library = super::load_library(
+        &state,
+        user_id,
+        super::LibraryScope::Full,
+        false,
+    )
+    .await?;
     let pools = build_pools(&library);
 
     let mut scenes: Vec<CreatorShowcaseScene> = Vec::new();
     let mut claimed_issues: HashSet<i64> = HashSet::new();
-    let mut claimed_covers: HashSet<String> = HashSet::new();
 
     for pool in pools.iter().take(MAX_SCENES) {
         let mut scene_issues: Vec<CreatorShowcaseIssue> = Vec::new();
@@ -238,7 +226,7 @@ pub async fn get_showcase(
                 thread_id: issue.thread_id,
                 thread_title: issue.thread_title.clone(),
                 effective_rating: rating,
-                cover_url: None, // filled after batch cover lookup
+                cover_url: None,
             });
             claimed_issues.insert(*issue_id);
         }
@@ -250,13 +238,13 @@ pub async fn get_showcase(
             display_name: pool.display_name.clone(),
             average_rating: pool.average_rating,
             ratings_count: pool.ratings_count,
-            coverage: coverage(&library),
+            coverage: super::coverage(&library),
             issues: scene_issues,
         };
         scenes.push(scene);
     }
 
-    // Batch load covers for all selected issues.
+    // Batch load covers for all selected scene issues.
     let selected_ids: Vec<i64> = scenes
         .iter()
         .flat_map(|scene| scene.issues.iter().map(|issue| issue.issue_id))
@@ -268,7 +256,7 @@ pub async fn get_showcase(
         }
     }
 
-    // Dedupe cover URLs across scenes: a cover URL may appear once.
+    // Dedupe cover URLs across scenes: each cover URL appears at most once.
     let mut seen_covers: HashSet<String> = HashSet::new();
     for scene in scenes.iter_mut() {
         scene.issues.retain(|issue| {
@@ -309,7 +297,7 @@ pub async fn get_showcase(
     }
 
     // Bound total distinct issues across scenes + fallback.
-    let mut total = scenes.iter().map(|s| s.issues.len()).sum::<usize>()
+    let mut total: usize = scenes.iter().map(|s| s.issues.len()).sum()
         + fallback_issues.len();
     while total > MAX_DISTINCT_ISSUES && !fallback_issues.is_empty() {
         fallback_issues.pop();

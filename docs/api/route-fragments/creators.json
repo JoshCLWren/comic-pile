@@ -44,6 +44,16 @@
     {
       "bucket": "operations",
       "method": "GET",
+      "path": "/api/v2/creators/showcase",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/creators/showcase$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 6513
+    },
+    {
+      "bucket": "operations",
+      "method": "GET",
       "path": "/api/v2/creators/summaries",
       "dest": "/api/native_api.rs",
       "src": "^/api/v2/creators/summaries$",
