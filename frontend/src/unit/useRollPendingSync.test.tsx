@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import { useRollPendingSync } from '../pages/QueuePage/useRollPendingSync'
-import { writeRollPendingSelection } from '../state/rollPendingSelection'
+import { writeRollPendingSelection, rollPendingSelectionStorageKey } from '../state/rollPendingSelection'
 import type { RollBootstrapResponse } from '../types/rollBootstrap'
 
 const USER_ID = 42
@@ -78,7 +78,7 @@ describe('useRollPendingSync', () => {
     expect(result.current.rollState?.pendingThreadId).toBeNull()
   })
 
-  it('reacts when another tab changes the pending selection', () => {
+  it('follows a pending selection written by another tab', () => {
     const { result } = renderHook(() =>
       useRollPendingSync({
         rollBootstrap: bootstrap(),
@@ -87,7 +87,19 @@ describe('useRollPendingSync', () => {
       }),
     )
 
-    act(() => { writeRollPendingSelection(USER_ID, { threadId: 9, title: 'Descender' }) })
+    act(() => {
+      // Another tab writes storage directly; this tab only sees the storage event.
+      localStorage.setItem(
+        rollPendingSelectionStorageKey(USER_ID),
+        JSON.stringify({
+          userId: String(USER_ID), threadId: 9, issueId: null, title: 'Descender', result: null,
+          issuesRemaining: 1, queuePosition: 2, totalIssues: null, readingProgress: null,
+          issueNumber: null, issueNumberAlias: null, providerIssueNumber: null,
+          nextIssueId: null, nextIssueNumber: null, explanation: null,
+        }),
+      )
+      window.dispatchEvent(new StorageEvent('storage', { key: rollPendingSelectionStorageKey(USER_ID) }))
+    })
 
     expect(result.current.rollState?.pendingThreadId).toBe(9)
   })
