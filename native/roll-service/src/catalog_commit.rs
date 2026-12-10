@@ -762,7 +762,6 @@ async fn build_plan_db(
         )
         .await;
     }
-
     // Try to find series info locally
     let series_row = conn
         .query_opt(
@@ -823,7 +822,6 @@ async fn build_plan_db(
                 "_identity_metadata": identity_meta,
             }));
         }
-
         // Generic sibling previews are legal only after the anchor carries
         // confirmed provider evidence or its thread has a confirmed link to
         // this exact volume. Mere thread membership proves nothing.
@@ -920,7 +918,6 @@ async fn build_plan_db(
         issues_with_mappings = fetched_roster.clone();
         roster_rows = fetched_roster;
     }
-
     // Include origin if it has a confirmed mapping not already in list
     if origin_mapping_status.as_deref() == Some("confirmed")
         && origin_mapping_provider.is_some()
@@ -946,7 +943,6 @@ async fn build_plan_db(
             }));
         }
     }
-
     // Classify
     let mut counts = serde_json::json!({
         "already_confirmed": 0i64, "safe_exact_match": 0i64, "needs_review_ambiguous": 0i64,
