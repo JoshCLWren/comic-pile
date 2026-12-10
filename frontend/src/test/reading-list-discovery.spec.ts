@@ -108,3 +108,119 @@ test('standalone saved Reading Lists can be reopened by stable ID across session
     await isolated.close()
   }
 })
+
+test('two readers adopt one shared definition independently and removal is scoped', async ({ browser, baseURL }) => {
+  const definition = {
+    id: 77,
+    definition_key: 'src:77',
+    name: 'Shared Event Order',
+    description: 'Canonical shared order',
+    mode: 'strict',
+    authority_user_id: 999,
+    is_authority: false,
+    authority_custom_cbl_list_id: null,
+    source_cbl_source_list_id: 10,
+    source_revision_sha: 'rev-1',
+    source_content_hash: 'hash-1',
+    revision: '1',
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+    entry_count: 3,
+    adopter_count: 0,
+    my_adoption_id: null,
+    my_custom_cbl_list_id: null,
+    my_resolved_entry_count: 0,
+    my_unresolved_reference_count: 0,
+  }
+
+  const makeReader = async (name: string, listId: number) => {
+    const context = await browser.newContext({ baseURL })
+    const page = await context.newPage()
+    const state = { adopted: false, adoptionId: listId + 1000 }
+    await page.route(/\/api\/v2\/globalCblDefinitions(?:\?|$)/, (route) => {
+      const url = route.request().url()
+      if (/\/api\/v2\/globalCblDefinitions\/77\/adoptions$/.test(url) && route.request().method() === 'POST') {
+        state.adopted = true
+        return route.fulfill({
+          status: 201,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            definition_id: 77,
+            adoption_id: state.adoptionId,
+            custom_cbl_list_id: listId,
+            already_adopted: false,
+            participation: { id: listId, name: definition.name, mode: definition.mode, updated_at: '2026-01-01T00:00:00Z' },
+            my_unresolved_references: [],
+          }),
+        })
+      }
+      if (/\/api\/v2\/globalCblDefinitions\/77\/adoptions\/\d+$/.test(url) && route.request().method() === 'DELETE') {
+        state.adopted = false
+        return route.fulfill({ status: 204, body: '' })
+      }
+      if (/\/api\/v2\/globalCblDefinitions$/.test(url.split('?')[0]) && route.request().method() === 'GET') {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            definitions: [{
+              ...definition,
+              adopter_count: state.adopted ? 1 : 0,
+              my_adoption_id: state.adopted ? state.adoptionId : null,
+              my_custom_cbl_list_id: state.adopted ? listId : null,
+              my_resolved_entry_count: state.adopted ? 3 : 0,
+              my_unresolved_reference_count: 0,
+            }],
+            next_page_token: null,
+          }),
+        })
+      }
+      return route.fallback()
+    })
+    // Stub catalog endpoints so the page renders without backend.
+    await page.route(/\/api\/v2\/cblSources(?:\/|\?|$)/, (route) => {
+      const url = route.request().url()
+      if (url.includes('/adoption-preview') || url.includes('/reading-graph-preview')) return route.fallback()
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ scope: 'folder', folder: '', query: null, breadcrumbs: [{ name: 'All CBLs', path: '' }], folders: [], items: [], page: 1, page_size: 50, total: 0, catalog_total: 0, total_pages: 1, has_next: false, has_previous: false }),
+      })
+    })
+    await page.route(/\/api\/v2\/reading-lists(?:\?|$)/, (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) }),
+    )
+    return { context, page, state, name }
+  }
+
+  const readerA = await makeReader('A', 501)
+  const readerB = await makeReader('B', 601)
+  try {
+    for (const reader of [readerA, readerB]) {
+      await reader.page.goto('/cbl-sources')
+      await expect(reader.page.getByTestId('shared-cbl-definition-77')).toBeVisible()
+      await expect(reader.page.getByTestId('shared-cbl-definition-77-adoption-state')).toContainText('Not adopted')
+      await reader.page.getByTestId('shared-cbl-definition-77-adopt').click()
+      await expect(reader.page.getByTestId('shared-cbl-definition-77-adoption-state')).toContainText('Adopted')
+      await expect(reader.page.getByTestId('shared-cbl-definition-77-remove')).toBeVisible()
+    }
+
+    // Independent enrollments: each reader has their own participation list link.
+    await expect(readerA.page.getByRole('link', { name: 'Open my list' })).toHaveAttribute('href', '/reading-lists/501')
+    await expect(readerB.page.getByRole('link', { name: 'Open my list' })).toHaveAttribute('href', '/reading-lists/601')
+
+    // Remove A's adoption only; definition remains and B is unchanged.
+    await readerA.page.getByTestId('shared-cbl-definition-77-remove').click()
+    await expect(readerA.page.getByTestId('shared-cbl-definition-77-adoption-state')).toContainText('Not adopted')
+    await expect(readerA.page.getByTestId('shared-cbl-definition-77-adopt')).toBeVisible()
+    await expect(readerA.page.getByTestId('shared-cbl-definitions-message')).toContainText('other readers are unchanged')
+
+    await readerB.page.reload()
+    await expect(readerB.page.getByTestId('shared-cbl-definition-77')).toBeVisible()
+    await expect(readerB.page.getByTestId('shared-cbl-definition-77-adoption-state')).toContainText('Adopted')
+    await expect(readerB.page.getByRole('link', { name: 'Open my list' })).toHaveAttribute('href', '/reading-lists/601')
+  } finally {
+    await readerA.context.close()
+    await readerB.context.close()
+  }
+})
