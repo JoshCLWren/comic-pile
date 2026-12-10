@@ -74,9 +74,7 @@ impl Scratch {
         let (client, connection) = tokio_postgres::connect(&self.url, NoTls)
             .await
             .expect("scratch database connection");
-        tokio::spawn(async move {
-            let _ = connection.await;
-        });
+        tokio::spawn(async move { let _ = connection.await; });
         client
     }
 
