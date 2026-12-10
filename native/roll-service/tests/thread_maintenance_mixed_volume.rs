@@ -116,10 +116,10 @@ async fn mixed_volume_thread_with_all_covers_has_zero_missing_cover_count() {
         connection
             .execute(
                 "UPDATE threads
-                 SET next_unread_issue_id = $2, reading_progress = 'in_progress',
-                     last_rating = 4.5
+                 SET total_issues = $2, next_unread_issue_id = $3,
+                     reading_progress = 'in_progress', last_rating = 4.5
                  WHERE id = $1",
-                &[&ctx.thread_id, &ctx.issue_ids[2]],
+                &[&ctx.thread_id, &(ctx.issue_ids.len() as i32), &ctx.issue_ids[2]],
             )
             .await
             .unwrap();
@@ -235,6 +235,13 @@ async fn mixed_volume_thread_with_all_covers_has_zero_missing_cover_count() {
 async fn non_comicvine_confirmed_mapping_is_mapped_but_still_needs_a_cover() {
     let ctx = support::setup_mapping("otherprovider", "Other Provider Mapped", &["1"]).await;
     confirm_identity(&ctx, ctx.issue_ids[0], "metron", "metron-1", None).await;
+    {
+        let connection = ctx.state.pool.get().await.unwrap();
+        connection
+            .execute("UPDATE threads SET total_issues = 1 WHERE id = $1", &[&ctx.thread_id])
+            .await
+            .unwrap();
+    }
 
     let (status, unmapped) = get_json(&ctx, "/api/v2/threads?browse=unmapped").await;
     assert_eq!(status, StatusCode::OK, "{unmapped}");
@@ -251,5 +258,22 @@ async fn non_comicvine_confirmed_mapping_is_mapped_but_still_needs_a_cover() {
     assert_eq!(
         maintenance["affected_issues"][0]["has_confirmed_identity"].as_bool(),
         Some(true)
+    );
+
+    // The health projection must agree with the maintenance list: a confirmed
+    // non-ComicVine mapping is mapped, not "needs mapping" (#6346).
+    let (status, all) = get_json(&ctx, "/api/v2/threads").await;
+    assert_eq!(status, StatusCode::OK, "{all}");
+    let health = &row(&all, "Other Provider Mapped")["comicvine_mapping"];
+    assert_eq!(health["tracked_issue_count"].as_i64(), Some(1), "{health}");
+    assert_eq!(
+        health["confirmed_issue_count"].as_i64(),
+        Some(1),
+        "health must count every confirmed mapping, not only ComicVine ones: {health}"
+    );
+    assert_eq!(
+        health["needs_mapping_count"].as_i64(),
+        Some(0),
+        "health must agree with maintenance.unmapped_issue_count: {health}"
     );
 }
