@@ -52,6 +52,7 @@ const RUNTIME_FILES = SCAN_ROOTS.flatMap((root) => collectRuntimeFiles(join(SRC,
 
 /** ★ is the rating glyph (product content), not an emoji icon. */
 const EMOJI_PATTERN = /[\p{Extended_Pictographic}\p{Emoji_Presentation}]/u
+const EMOJI_PATTERN_GLOBAL = /[\p{Extended_Pictographic}\p{Emoji_Presentation}]/gu
 const EMOJI_ALLOWLIST = new Set(['★'])
 
 /** Glyphs used as sole button/icon content (pattern 9). */
@@ -83,7 +84,7 @@ const RULES: ReadonlyArray<AuditRule> = [
     label: 'pattern 14: glass blur on static surfaces',
     pattern: /backdrop-blur-/,
     allowlist: [
-      { file: 'components/../contexts/ToastProvider.tsx', reason: 'toast is an overlay above content' },
+      { file: 'contexts/ToastProvider.tsx', reason: 'toast is an overlay above content' },
       { file: 'pages/RollPage/components/ReadingRouteExplanation.tsx', reason: 'modal backdrop overlay' },
     ],
   },
@@ -130,7 +131,7 @@ describe('deslopify audit: every view and shared component (#6366)', () => {
         const match = source.match(rule.pattern)
         if (!match) continue
         if (rule.label.startsWith('pattern 9: emoji')) {
-          const glyphs = [...source.matchAll(EMOJI_PATTERN)].map((m) => m[0])
+          const glyphs = [...source.matchAll(EMOJI_PATTERN_GLOBAL)].map((m) => m[0])
           const offenders = glyphs.filter((g) => !EMOJI_ALLOWLIST.has(g))
           expect(
             offenders,
