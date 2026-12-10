@@ -255,17 +255,14 @@ pub async fn get_thread_issue_dependencies(
     Ok(Json(ThreadIssueDependenciesResponse { thread_id, issues }))
 }
 
-// Browser-hot thread issue listing cut over from Python by #4832.
-// The ownership check, filtered count and bounded page run in one SQL
-// statement regardless of how many issues a reader has. The same-path
-// legacy POST remains Python until its own migration.
+// Browser-hot thread issue listing cut over from Python by #4832: the
+// ownership check, filtered count and bounded page run in one statement.
 
 const THREAD_ISSUES_PAGE_SQL: &str = r#"
 WITH owned AS (
     SELECT id FROM threads WHERE id = $1 AND user_id = $2
 ), matching AS (
-    SELECT i.id, i.thread_id, i.issue_number, i.position,
-           i.status, i.read_at, i.created_at
+    SELECT i.id, i.thread_id, i.issue_number, i.position, i.status, i.read_at, i.created_at
     FROM issues i
     JOIN owned t ON t.id = i.thread_id
     WHERE ($3::text IS NULL OR i.status = $3)
@@ -586,6 +583,10 @@ mod tests {
         assert!(THREAD_ISSUES_PAGE_SQL.contains("count(*) AS total_count"));
         assert!(THREAD_ISSUES_PAGE_SQL.contains("LIMIT $6"));
         assert!(THREAD_ISSUES_PAGE_SQL.contains("ORDER BY m.position, m.id"));
+        // #6564: the bounded page and its total_count must exclude
+        // alias-accepted (merged) issues, the same rule DETAIL_SQL and
+        // recreate_tracking_state already apply.
+        assert!(THREAD_ISSUES_PAGE_SQL.contains("AND i.merged_into_issue_id IS NULL"));
         assert!(!THREAD_ISSUES_PAGE_SQL.contains(';'));
     }
 

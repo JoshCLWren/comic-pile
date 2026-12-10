@@ -59,9 +59,8 @@ async fn two_router_thread_issue_list_loads_authenticated_pages_from_rust() {
                     .expect("seed issue");
             }
             // #6564 regression: a merged/alias-accepted issue row must stay
-            // out of the bounded list and total_count. Position 2 sits on the
-            // tie-break boundary with #102 (same position), so a regression
-            // would change the visible row order, not just the count.
+            // out of the bounded list and total_count. Position 2 collides
+            // with issue 102, so a regression also flips the visible row order.
             connection
                 .execute(
                     "INSERT INTO issues (id, thread_id, issue_number, position, status, \
