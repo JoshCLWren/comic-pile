@@ -27,7 +27,6 @@ import { notifyReadingPlansChanged } from './crossTabDataSync'
  *   requires direct `setQueryData` calls to update the bootstrap cache immediately
  *   when external events occur. This is explicitly documented and justified by the
  *   real-time nature of the reconciliation system.
- * - `globalCblCacheEffects.ts` holds the shared-CBL-definition mutation effects (sibling cache-effect module, same rule).
  */
 
 /** Remove session-owned data and cancel queries before another account can read it.
