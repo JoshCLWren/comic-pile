@@ -37,7 +37,7 @@ async fn seed_migration_snapshot(state: &Arc<AppState>) {
           (custom_cbl_list_id, user_id, definition_key, snapshot_json, created_at)
         VALUES (
           9501, $1, 'source_list:9201:deadbeef',
-          $2::jsonb,
+          $2,
           '2026-01-01 10:00:00+00'
         )
         ON CONFLICT (custom_cbl_list_id) DO NOTHING
@@ -58,8 +58,7 @@ async fn seed_migration_snapshot(state: &Arc<AppState>) {
                     {"position": 1, "issue_id": 7102, "is_checkpoint": true, "checkpoint_target_issue_ids": [7101], "gate": "after_previous"},
                     {"position": 2, "issue_id": 7103, "is_checkpoint": false, "checkpoint_target_issue_ids": [], "gate": "none"}
                 ]
-            })
-            .to_string(),
+            }),
         ],
     )
     .await
@@ -168,7 +167,7 @@ async fn clean_rollout_reports_no_differences_and_other_reader_cannot_see_person
     }
 
     // Unauthenticated is rejected.
-    let (status, _) = send(
+    let (status, _, _) = send(
         &state,
         Request::builder()
             .method("GET")
