@@ -221,7 +221,7 @@ export default function HistoryPage() {
           data-testid="bulk-read-operations"
           aria-label="Reviewable bulk reads"
         >
-          <h2 className="text-sm font-black uppercase tracking-wider text-[var(--theme-text-primary)]">
+          <h2 className="text-base font-bold text-[var(--theme-text-primary)]">
             Reviewable bulk reads
           </h2>
           <ul className="divide-y divide-[var(--theme-border)]">
@@ -233,7 +233,7 @@ export default function HistoryPage() {
                 </span>
                 <button
                   type="button"
-                  className="inline-flex min-h-11 items-center text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-primary)] underline disabled:opacity-50"
+                  className="inline-flex min-h-11 items-center text-xs font-semibold text-[var(--theme-text-primary)] underline disabled:opacity-50"
                   onClick={() => void undoBulkRead(threadId, operation.id)}
                 >
                   Undo

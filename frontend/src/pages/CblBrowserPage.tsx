@@ -1132,7 +1132,7 @@ export default function CblBrowserPage() {
                                   key={entry.cbl_entry_id}
                                   className="flex gap-3 rounded-lg border border-[var(--theme-border)] px-3 py-2 text-sm"
                                 >
-                                  <span className="w-7 shrink-0 text-right font-mono text-xs text-[var(--theme-text-dim)]">
+                                  <span className="w-7 shrink-0 text-right text-xs tabular-nums text-[var(--theme-text-dim)]">
                                     {entry.cbl_position}
                                   </span>
                                   <span className="min-w-0 flex-1">
