@@ -18,8 +18,18 @@ test.describe('series mapping partial success in Queue (#6346)', () => {
     await waitForQueueReady(page)
 
     const missingCovers = page.getByRole('button', { name: 'Missing covers' })
+    // The filtered query replaces the list; scrolling while it reloads would
+    // clamp the offset when the virtualized rows briefly unmount.
+    const filteredQueue = page.waitForResponse(
+      (response) =>
+        response.url().includes('/api/v2/threads') &&
+        response.url().includes('browse=missing_cover') &&
+        response.ok(),
+    )
     await missingCovers.click()
+    await filteredQueue
     await expect(missingCovers).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByTestId('queue-thread-list')).toBeVisible()
 
     // End any in-flight route restore watch before moving programmatically;
     // a real wheel gesture would do the same for the reader.
