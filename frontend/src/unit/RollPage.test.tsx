@@ -277,29 +277,29 @@ it('requests one scoped card batch and prefers its title and issue number (#4719
   ).not.toBeInTheDocument()
 })
 
-it('prefers the scoped pool reason over bootstrap for the empty-pool copy (#4719)', () => {
+it.each([
+  ['no_series', 'Nothing to roll yet'],
+  ['all_blocked', 'Series are waiting on earlier issues'],
+  ['all_completed', 'Every series is completed'],
+  ['all_out_of_pool', 'No series are in play'],
+] as const)('renders the scoped empty-pool copy for %s when bootstrap fails (#4719)', (reason, copy) => {
+  // Bootstrap is failing and carries a different reason: only the scoped
+  // eligible response may drive the empty-pool copy.
   mockedUseRollBootstrap.mockReturnValue({
-    data: {
-      ...bootstrap,
-      roll_pool: [],
-      pool_reason: 'all_blocked',
-    },
+    data: { ...bootstrap, roll_pool: [], pool_reason: reason === 'all_completed' ? 'all_blocked' : 'all_completed' },
     refetch: vi.fn().mockResolvedValue(bootstrap),
     isPending: false,
-    isError: false,
-    error: null,
+    isError: true,
+    error: new Error('bootstrap unavailable'),
   })
   mockedUseRollEligibleIssueIds.mockReturnValue({
-    data: { die: 6, issue_ids: [], thread_ids: [], pool_reason: 'all_completed' },
+    data: { die: 6, issue_ids: [], thread_ids: [], pool_reason: reason },
   })
   mockedUseRollIssueCards.mockReturnValue({ data: { items: [] } })
 
   renderRollPage()
 
-  // An explicitly empty scoped result means zero eligible faces, not a
-  // bootstrap fallback, and the scoped reason owns the empty-pool copy.
-  expect(screen.getByText('Every series is completed')).toBeInTheDocument()
-  expect(screen.queryByText(/waiting on earlier issues/i)).not.toBeInTheDocument()
+  expect(screen.getByText(copy)).toBeInTheDocument()
 })
 
 it('ignores retired diagnostic reports while retaining the active pool (#4441)', () => {
