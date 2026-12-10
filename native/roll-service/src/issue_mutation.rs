@@ -526,6 +526,7 @@ pub async fn create_issues(
         .into_iter()
         .filter(|number| !request.accepted_alias_numbers.contains(number))
         .collect();
+    eprintln!("DEBUG CREATE candidates={candidates:?} accepted={:?} new={new_numbers:?} offers={:?}", request.accepted_alias_numbers, alias_offers);
     if new_numbers.is_empty() {
         if alias_offers.is_empty() {
             return Err(ApiError::BadRequest(
