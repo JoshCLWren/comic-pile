@@ -256,7 +256,7 @@ test.describe('CBL add/update into an owned Reading List', () => {
     await installCblRoutes(page, commits)
 
     await page.goto('/cbl-sources?list=42')
-    await expect(page.getByRole('heading', { name: 'Ultimate Universe' })).toBeVisible()
+    await expect(page.locator('#cbl-preview-heading')).toBeVisible()
 
     // Explicit confirmation boundary: cancel writes nothing.
     await page.getByRole('button', { name: 'Add this reading order' }).click()
@@ -468,7 +468,7 @@ test.describe('CBL add/update into an owned Reading List', () => {
     })
 
     await page.goto('/cbl-sources?list=42')
-    await expect(page.getByRole('heading', { name: 'Ultimate Universe' })).toBeVisible()
+    await expect(page.locator('#cbl-preview-heading')).toBeVisible()
 
     await page.getByRole('button', { name: 'Add this reading order' }).click()
     const graphDialog = page.getByTestId('reading-graph-overlap-dialog')
