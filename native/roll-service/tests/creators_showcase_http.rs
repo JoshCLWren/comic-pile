@@ -347,7 +347,7 @@ async fn showcase_ranks_ties_deterministically_and_excludes_unrated_issues() {
     let ids_502 = rated_creator(&conn, fixture.reader.user_id, 502, "Reliable Sample", 5, 3.0).await;
     let no_cover = ids_502[4];
     conn.execute(
-        "UPDATE external_identities e SET metadata_json = metadata_json - 'image' \
+        "UPDATE external_identities e SET metadata_json = (metadata_json::jsonb - 'image')::json \
          FROM issue_external_identity_mappings m WHERE m.external_identity_id = e.id AND m.issue_id = $1",
         &[&no_cover],
     )
