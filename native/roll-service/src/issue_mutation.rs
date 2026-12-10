@@ -514,9 +514,17 @@ pub async fn create_issues(
             "Review the alias mapping before creating a physical duplicate: {details}"
         )));
     }
+    let offered_numbers: BTreeSet<&str> = alias_offers
+        .iter()
+        .map(|offer| offer.requested_issue_number.as_str())
+        .collect();
     let new_numbers: Vec<String> = candidates
-        .into_iter()
-        .filter(|number| !request.accepted_alias_numbers.contains(number))
+        .iter()
+        .filter(|number| {
+            !(offered_numbers.contains(number.as_str())
+                && request.accepted_alias_numbers.contains(*number))
+        })
+        .cloned()
         .collect();
     if new_numbers.is_empty() {
         if alias_offers.is_empty() {
@@ -525,13 +533,23 @@ pub async fn create_issues(
             ));
         }
         // Every requested number was explicitly accepted as an alias: the
-        // source issue is reused and no physical duplicate is created.
+        // source issue is reused and no physical duplicate is created. Report
+        // the same non-merged total the expanded issue list shows (#6587).
+        let total_count: i32 = tx
+            .query_one(
+                "SELECT count(*)::int FROM issues
+                 WHERE thread_id=$1 AND merged_into_issue_id IS NULL",
+                &[&thread_id],
+            )
+            .await
+            .map_err(db::query_error)?
+            .get(0);
         tx.rollback().await.map_err(db::query_error)?;
         return Ok((
             StatusCode::CREATED,
             Json(IssueListResponse {
                 issues: Vec::new(),
-                total_count: rows.len() as i32,
+                total_count,
                 page_size: 0,
                 next_page_token: None,
                 undo_session_id: None,
@@ -1401,16 +1419,62 @@ pub async fn preview_issue_create(
         .filter(|n| !existing_numbers.contains(n))
         .collect();
     let alias_offers = detect_alias_offers(&tx, user.id(), thread_id, &candidates).await?;
-    let new_numbers: Vec<String> = candidates
-        .into_iter()
-        .filter(|number| !request.accepted_alias_numbers.contains(number))
+    // Only a number the server actually offered can be treated as an accepted
+    // alias. A stray identifier in the request must still be created as a
+    // physical issue instead of being silently swallowed.
+    let offered_numbers: BTreeSet<&str> = alias_offers
+        .iter()
+        .map(|offer| offer.requested_issue_number.as_str())
         .collect();
-    if new_numbers.is_empty() {
-        return Err(ApiError::BadRequest(
-            "All issues in range already exist".to_string(),
-        ));
-    }
+    let accepted_alias_numbers: BTreeSet<&str> = request
+        .accepted_alias_numbers
+        .iter()
+        .map(String::as_str)
+        .collect();
+    let is_accepted_alias =
+        |number: &str| offered_numbers.contains(number) && accepted_alias_numbers.contains(number);
+    let new_numbers: Vec<String> = candidates
+        .iter()
+        .filter(|number| !is_accepted_alias(number))
+        .cloned()
+        .collect();
     let expected_issue_ids: Vec<i32> = existing.iter().map(|(id, _, _)| *id).collect();
+    if new_numbers.is_empty() {
+        // Every requested number is either already present in this series or
+        // an alias the reader explicitly accepted. Accepting an alias is a
+        // source-preserving no-op, so the preview must succeed and show an
+        // empty add set instead of failing with "All issues in range already
+        // exist" (#6587).
+        if candidates.is_empty() || !candidates.iter().any(|number| is_accepted_alias(number)) {
+            return Err(ApiError::BadRequest(
+                "All issues in range already exist".to_string(),
+            ));
+        }
+        let merged: Vec<(i32, String)> = existing
+            .iter()
+            .map(|(id, number, _)| (*id, number.clone()))
+            .collect();
+        let default_outcome = preview_projection(
+            &tx,
+            user,
+            thread_id,
+            &existing,
+            &merged,
+            IssuePlacementStrategy::SafeDefault,
+            None,
+        )
+        .await?;
+        tx.rollback().await.map_err(db::query_error)?;
+        return Ok(Json(IssueEditPreviewResponse {
+            thread_id,
+            thread_title,
+            requested_strategy: request.strategy,
+            default_outcome,
+            numeric_resort_outcome: None,
+            alias_offers,
+            expected_issue_ids,
+        }));
+    }
 
     let default_outcome = preview_outcome(
         &tx,

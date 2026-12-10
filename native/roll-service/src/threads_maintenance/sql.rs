@@ -70,7 +70,8 @@ page AS (
            row_number() OVER (ORDER BY {order})::int AS page_ord,
            CASE WHEN t.total_issues IS NOT NULL
                 THEN (SELECT count(*)::int FROM issues i
-                      WHERE i.thread_id = t.id AND i.status = 'unread')
+                      WHERE i.thread_id = t.id AND i.status = 'unread'
+                        AND i.merged_into_issue_id IS NULL)
                 ELSE t.issues_remaining END AS issues_remaining,
            (SELECT i.issue_number FROM issues i WHERE i.id = t.next_unread_issue_id) AS next_issue_number
     FROM threads t
