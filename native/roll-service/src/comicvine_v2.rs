@@ -1074,8 +1074,10 @@ async fn upsert_global_issue_mapping(
     tx: &Transaction<'_>,
     issue_id: i32,
     identity_id: i32,
-    external_id: &str,
     edition_key: &str,
+    publisher_key: &str,
+    volume_key: &str,
+    issue_number_key: &str,
     evidence_source: &str,
 ) -> Result<i32, ApiError> {
     // First, check if there's an existing global mapping for this edition key.
@@ -1160,7 +1162,7 @@ async fn upsert_global_issue_mapping(
              VALUES ((SELECT identity_key FROM external_identities WHERE id = $1), \
                      $1, $2, $3, $4, $5, 'confirmed', $6, 1.0, '{}'::jsonb, now(), now()) \
              RETURNING id",
-            &[&identity_id, &edition_key, &"", &"", &external_id, &evidence_source],
+            &[&identity_id, &edition_key, &publisher_key, &volume_key, &issue_number_key, &evidence_source],
         )
         .await
         .map_err(db::query_error)?
