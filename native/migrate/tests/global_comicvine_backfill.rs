@@ -457,9 +457,12 @@ async fn global_comicvine_backfill_reports_the_real_db_error_not_db_error() {
 #[tokio::test]
 async fn global_comicvine_backfill_repair_fixes_a_legacy_edition_keyed_state() {
     let db = Scratch::create().await;
-    // V14 schema, colliding identities, and a legacy partial state: two
-    // mapping rows for the same identity (as an edition-keyed V15 would have
-    // left behind), so V16's upsert collapses them.
+    // V14 schema, colliding identities, and a legacy state left by the
+    // pre-fix V15: the colliding identity's winner row exists with a STALE
+    // edition_key (the loser's edition, as the edition-keyed logic would have
+    // emitted before the collision aborted the rest). V16 re-derives winners
+    // per identity and upserts the canonical row (ON CONFLICT
+    // (external_identity_id) DO UPDATE), refreshing the stale row.
     let client = seed_v14_state(&db).await;
     client
         .batch_execute(
@@ -468,10 +471,7 @@ async fn global_comicvine_backfill_repair_fixes_a_legacy_edition_keyed_state() {
               (identity_key, external_identity_id, edition_key, publisher_key, volume_key,
                status, provenance_source, confidence, evidence_json, created_at, updated_at)
             VALUES ('identity:comicvine:series:cv-series-1', 9001,
-                    'series-edition:dc:batman', 'dc', 'batman', 'confirmed', 'comicvine', 1.0,
-                    '{}'::jsonb, now(), now()),
-                   ('identity:comicvine:series:cv-series-1', 9001,
-                    'series-edition:dc:batman 2011', 'dc', 'batman 2011', 'confirmed', 'comicvine', 1.0,
+                    'series-edition:dc:batman 2011', 'dc', 'batman 2011', 'candidate', NULL, NULL,
                     '{}'::jsonb, now(), now());
             "#,
         )
@@ -479,8 +479,8 @@ async fn global_comicvine_backfill_repair_fixes_a_legacy_edition_keyed_state() {
         .unwrap();
 
     // V16 repairs the state: it re-derives winners per identity, upserts the
-    // canonical row (ON CONFLICT (external_identity_id) DO UPDATE) and records
-    // the losing edition's confirmed evidence as a conflict.
+    // canonical row (refreshing edition_key/status), and records the losing
+    // edition's confirmed evidence as a conflict.
     client
         .batch_execute(include_str!(
             "../migrations/V16__global_comicvine_mapping_backfill_dedupe.sql"
@@ -488,9 +488,10 @@ async fn global_comicvine_backfill_repair_fixes_a_legacy_edition_keyed_state() {
         .await
         .unwrap();
 
-    let rows: Vec<(String, String)> = client
+    let rows: Vec<(String, String, String)> = client
         .query(
-            "SELECT ei.external_id, gm.edition_key FROM public.global_comicvine_series_mappings gm \
+            "SELECT ei.external_id, gm.edition_key, gm.status \
+             FROM public.global_comicvine_series_mappings gm \
              JOIN public.external_identities ei ON ei.id = gm.external_identity_id \
              WHERE ei.external_id = 'cv-series-1' ORDER BY gm.edition_key",
             &[],
@@ -498,15 +499,16 @@ async fn global_comicvine_backfill_repair_fixes_a_legacy_edition_keyed_state() {
         .await
         .unwrap()
         .iter()
-        .map(|row| (row.get(0), row.get(1)))
+        .map(|row| (row.get(0), row.get(1), row.get(2)))
         .collect();
     assert_eq!(
         rows,
         vec![(
             "cv-series-1".to_string(),
-            "series-edition:dc:batman".to_string()
+            "series-edition:dc:batman".to_string(),
+            "confirmed".to_string()
         )],
-        "V16 collapses the legacy edition-keyed rows into one canonical winner"
+        "V16 refreshes the stale legacy row to the winner's canonical edition"
     );
 
     let conflict = client
