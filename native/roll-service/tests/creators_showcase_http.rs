@@ -369,6 +369,131 @@ async fn showcase_second_reader_library_never_appears() {
 }
 
 #[tokio::test]
+async fn showcase_dedupes_cover_urls_across_scenes_and_fallback() {
+    let (state, token, csrf, user_id, _guard) = setup_user("showcase-cover-dedupe").await;
+    let conn = state.pool.get().await.unwrap();
+
+    // Scene candidate: creator 100, rated, cover shared.
+    let thread_a = thread(&conn, user_id, "Series A", None).await;
+    let a1 = issue(&conn, thread_a, "1", 1, "read").await;
+    credit_identity_with_cover(
+        &conn,
+        a1,
+        "cv-d1",
+        json!([writer(100, "Writer One")]),
+        "https://img/shared.jpg",
+    )
+    .await;
+    rate(&conn, user_id, thread_a, a1, 5.0).await;
+
+    // Second scene candidate with the SAME cover URL; its scene becomes empty
+    // after cover dedupe and must be dropped.
+    let thread_b = thread(&conn, user_id, "Series B", None).await;
+    let b1 = issue(&conn, thread_b, "1", 1, "read").await;
+    credit_identity_with_cover(
+        &conn,
+        b1,
+        "cv-d2",
+        json!([writer(200, "Writer Two")]),
+        "https://img/shared.jpg",
+    )
+    .await;
+    rate(&conn, user_id, thread_b, b1, 4.0).await;
+
+    // Fallback candidates (unrated): one repeats scene cover, one unique, one
+    // duplicates the unique fallback cover.
+    let thread_c = thread(&conn, user_id, "Series C", None).await;
+    let c1 = issue(&conn, thread_c, "1", 1, "read").await;
+    let c2 = issue(&conn, thread_c, "2", 2, "read").await;
+    let c3 = issue(&conn, thread_c, "3", 3, "read").await;
+    credit_identity_with_cover(
+        &conn,
+        c1,
+        "cv-d3",
+        json!([writer(300, "Writer Three")]),
+        "https://img/shared.jpg",
+    )
+    .await;
+    credit_identity_with_cover(
+        &conn,
+        c2,
+        "cv-d4",
+        json!([writer(300, "Writer Three")]),
+        "https://img/unique.jpg",
+    )
+    .await;
+    credit_identity_with_cover(
+        &conn,
+        c3,
+        "cv-d5",
+        json!([writer(300, "Writer Three")]),
+        "https://img/unique.jpg",
+    )
+    .await;
+
+    let (status, body) = send(&state, get("/api/v2/creators/showcase", &token, &csrf)).await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+
+    let scenes = body["scenes"].as_array().expect("scenes array");
+    let fallback = body["fallback"]["issues"]
+        .as_array()
+        .expect("fallback issues array");
+
+    // No empty scenes survive cover-URL dedupe.
+    for scene in scenes {
+        let issues = scene["issues"].as_array().expect("issues array");
+        assert!(!issues.is_empty(), "scene must not be empty: {scene:?}");
+    }
+
+    // Collect every cover URL across scenes + fallback and assert uniqueness.
+    let mut seen: Vec<String> = Vec::new();
+    for scene in scenes {
+        for issue in scene["issues"].as_array().unwrap() {
+            if let Some(cover) = issue["cover_url"].as_str() {
+                assert!(
+                    !seen.iter().any(|existing| existing == cover),
+                    "duplicate cover URL across scenes+fallback: {cover} in {body:?}"
+                );
+                seen.push(cover.to_owned());
+            }
+        }
+    }
+    for issue in fallback {
+        if let Some(cover) = issue["cover_url"].as_str() {
+            assert!(
+                !seen.iter().any(|existing| existing == cover),
+                "duplicate cover URL across scenes+fallback: {cover} in {body:?}"
+            );
+            seen.push(cover.to_owned());
+        }
+    }
+
+    // The unique fallback cover survives; the shared/duplicate ones do not.
+    assert!(
+        seen.iter().any(|c| c == "https://img/shared.jpg"),
+        "shared cover should appear once: {seen:?}"
+    );
+    assert!(
+        seen.iter().any(|c| c == "https://img/unique.jpg"),
+        "unique fallback cover should appear once: {seen:?}"
+    );
+    assert_eq!(
+        seen.iter()
+            .filter(|c| c.as_str() == "https://img/shared.jpg")
+            .count(),
+        1,
+        "shared cover must appear exactly once: {seen:?}"
+    );
+    assert_eq!(
+        seen.iter()
+            .filter(|c| c.as_str() == "https://img/unique.jpg")
+            .count(),
+        1,
+        "unique cover must appear exactly once: {seen:?}"
+    );
+}
+
+#[tokio::test]
 async fn showcase_all_unrated_library_returns_mixed_fallback() {
     let (state, token, csrf, user_id, _guard) = setup_user("showcase-unrated").await;
     let conn = state.pool.get().await.unwrap();
