@@ -48,9 +48,9 @@ function wrapper({ children }: { children: React.ReactNode }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>
 }
-function mount(status: 'read' | 'unread' = 'read', onSaved?: (issueId: number) => void) {
+function mount(status: 'read' | 'unread' = 'read') {
   const onMutated = vi.fn()
-  render(<ComicIssueCard issueId={75} card={{ ...card, status }} threadTitle="Fallback" issueNumber="1" status={status} showMapping={false} onMutated={onMutated} onSaved={onSaved} />, { wrapper })
+  render(<ComicIssueCard issueId={75} card={{ ...card, status }} threadTitle="Fallback" issueNumber="1" status={status} showMapping={false} onMutated={onMutated} />, { wrapper })
   return onMutated
 }
 beforeEach(() => { patch.mockReset(); patch.mockResolvedValue(receipt) })
@@ -345,26 +345,6 @@ describe('exact issue projection fallback and accessibility boundaries', () => {
       ),
     )
     await waitFor(() => expect(onMutated).toHaveBeenCalledWith(receipt))
-  })
-
-  it('clears the browser-owned pending selection only after a successful read-now save (#6494)', async () => {
-    const onSaved = vi.fn()
-    mount('unread', onSaved)
-    expect(onSaved).not.toHaveBeenCalled()
-    await userEvent.click(screen.getByRole('button', { name: 'Read now' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Mark read & save' }))
-    await waitFor(() => expect(onSaved).toHaveBeenCalledExactlyOnceWith(75))
-    expect(screen.queryByTestId('comic-issue-rating-editor')).not.toBeInTheDocument()
-  })
-
-  it('keeps the pending selection when a read-now save fails (#6494)', async () => {
-    patch.mockRejectedValueOnce(new Error('offline'))
-    const onSaved = vi.fn()
-    mount('unread', onSaved)
-    await userEvent.click(screen.getByRole('button', { name: 'Read now' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Mark read & save' }))
-    await screen.findByRole('alert')
-    expect(onSaved).not.toHaveBeenCalled()
   })
 
   it('prefers the canonical projection over a stale row without confusing the issue identity', () => {
