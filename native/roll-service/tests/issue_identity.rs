@@ -1086,6 +1086,65 @@ async fn adoption_plan_reports_confirmed_series_ambiguity_statuses() {
 }
 
 #[tokio::test]
+async fn adoption_plan_resolves_owned_issue_via_confirmed_series_identity() {
+    let (state, token, csrf, _guard) = setup().await;
+
+    let (status, me) = get(&state, &token, "/api/v2/auth/me").await;
+    assert_eq!(status, StatusCode::OK, "{me}");
+    let user_id = me["id"].as_i64().unwrap() as i32;
+
+    let conn = state.pool.get().await.unwrap();
+    conn.batch_execute(&format!(
+        r#"
+        INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
+        VALUES (21, '{MIRROR_REPOSITORY}-series', 'rev-21', NOW(), NOW(), NOW());
+        INSERT INTO cbl_source_lists
+          (id, source_id, source_path, name, declared_issue_count, content_hash,
+           revision_sha, active, created_at, updated_at)
+        VALUES
+          (21, 21, 'Marvel/Doom/Doom.cbl', 'Doom', 1, 'h-series', 'rev-21', TRUE, NOW(), NOW());
+        INSERT INTO external_identities
+          (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+        VALUES
+          (23, 'comicvine', 'series', '4050-series', '{{}}'::json, NOW(), NOW());
+        INSERT INTO cbl_source_entries
+          (id, list_id, "position", series_name, issue_number, volume_year,
+           publication_year, external_issue_identity_id, external_series_identity_id, created_at)
+        VALUES
+          (21, 21, 0, 'X-Men / Dr. Doom ''98', '1', 1998, 1998, NULL, 23, NOW());
+
+        INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, total_issues, reading_progress, created_at)
+        VALUES
+          (922, {user_id}, 'X-Men / Doom ''98 (1998)', 1, 92, 'active', 1, 'in_progress', NOW());
+        INSERT INTO issues (id, thread_id, issue_number, position, status, created_at)
+        VALUES (9221, 922, '1', 0, 'unread', NOW());
+        INSERT INTO thread_external_series_mappings (thread_id, external_identity_id, status, evidence_source, created_at, updated_at)
+        VALUES (922, 23, 'confirmed', 'test', NOW(), NOW());
+        "#
+    ))
+    .await
+    .unwrap();
+
+    let (status, body) = post_json(
+        &state,
+        &token,
+        &csrf,
+        "/api/v1/issue-identity/cbl/21/adoption-plan",
+        json!({"series_decisions": {}, "entry_decisions": {}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["total_positions"], 1, "{body}");
+    let entry = &body["entries"][0];
+    assert_eq!(
+        entry["resolution_status"], "resolved_via_confirmed_series_fallback",
+        "{body}"
+    );
+    assert_eq!(entry["resolved_issue_id"], 9221, "{body}");
+    assert_eq!(entry["canonical_issue_id"], 9221, "{body}");
+}
+
+#[tokio::test]
 async fn adoption_commit_materializes_missing_importable_issue() {
     let (state, token, csrf, _guard) = setup().await;
 

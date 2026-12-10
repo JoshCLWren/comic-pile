@@ -3778,6 +3778,20 @@ fn resolve_canonical_for_entry_batched(
     Option<String>,
 ) {
     let Some(cvid) = comicvine_issue_id.map(str::trim).filter(|s| !s.is_empty()) else {
+        // No ComicVine issue id at all: the exact issue identity is unknown,
+        // but a confirmed series mapping plus the issue number can still
+        // identify the owned issue safely.
+        if let Some(series_id) = series_external_id.map(str::trim).filter(|s| !s.is_empty()) {
+            let result = confirmed_series_fallback_batched(
+                series_id,
+                issue_number,
+                fallback_index,
+                identity_index,
+            );
+            if result.0.is_some() || result.2 == "ambiguous_confirmed_series_multiple_matches" {
+                return result;
+            }
+        }
         return (
             None,
             None,
