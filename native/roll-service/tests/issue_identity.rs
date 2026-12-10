@@ -4398,22 +4398,6 @@ mod unit {
         }
     }
 
-    fn make_entry(
-        series_name: &str,
-        volume_year: Option<i32>,
-        publication_year: Option<i32>,
-    ) -> serde_json::Map<String, serde_json::Value> {
-        let mut entry = serde_json::Map::new();
-        entry.insert("series_name".to_string(), json!(series_name.to_string()));
-        if let Some(y) = volume_year {
-            entry.insert("volume_year".to_string(), json!(y));
-        }
-        if let Some(y) = publication_year {
-            entry.insert("publication_year".to_string(), json!(y));
-        }
-        entry
-    }
-
     #[test]
     fn normalize_series_title_strips_trailing_four_digit_year() {
         assert_eq!(normalize_series_title_for_match("Nova (2007)"), "nova");
