@@ -1120,12 +1120,7 @@ async fn migrate_to_issues_simple_infers_total_and_marks_earlier_read() {
     );
     let (status, body) = send(
         &state,
-        post(
-            &other_path,
-            &token,
-            &csrf,
-            Some(json!({"issue_number": "0"})),
-        ),
+        post(&other_path, &token, &csrf, Some(json!({"issue_number": "0"}))),
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
