@@ -181,7 +181,10 @@ async fn observed_state(
         .map(|row| (row.get(0), row.get(1), row.get(2)))
         .collect();
     let queue = conn
-        .query_one("SELECT queue_position FROM threads WHERE id = $1", &[&thread_id])
+        .query_one(
+            "SELECT queue_position FROM threads WHERE id = $1",
+            &[&thread_id],
+        )
         .await
         .unwrap()
         .get(0);
@@ -475,32 +478,7 @@ async fn consumer_reads_never_mutate_queue_position_read_state_or_ratings() {
     )
     .await
     .unwrap();
-    let before: Vec<(i32, String, Option<String>)> = conn
-        .query(
-            "SELECT id, status, read_at::text FROM issues WHERE thread_id = $1 ORDER BY id",
-            &[&thread_id],
-        )
-        .await
-        .unwrap()
-        .iter()
-        .map(|row| (row.get(0), row.get(1), row.get(2)))
-        .collect();
-    let queue: i32 = conn
-        .query_one(
-            "SELECT queue_position FROM threads WHERE id = $1",
-            &[&thread_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    let updated: String = conn
-        .query_one(
-            "SELECT updated_at::text FROM custom_cbl_lists WHERE id = $1",
-            &[&list_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
+    let before = observed_state(&conn, thread_id, list_id).await;
     drop(conn);
 
     for path in [
@@ -515,34 +493,7 @@ async fn consumer_reads_never_mutate_queue_position_read_state_or_ratings() {
     }
 
     let conn = state.pool.get().await.unwrap();
-    let after: Vec<(i32, String, Option<String>)> = conn
-        .query(
-            "SELECT id, status, read_at::text FROM issues WHERE thread_id = $1 ORDER BY id",
-            &[&thread_id],
-        )
-        .await
-        .unwrap()
-        .iter()
-        .map(|row| (row.get(0), row.get(1), row.get(2)))
-        .collect();
-    let queue_after: i32 = conn
-        .query_one(
-            "SELECT queue_position FROM threads WHERE id = $1",
-            &[&thread_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    let updated_after: String = conn
-        .query_one(
-            "SELECT updated_at::text FROM custom_cbl_lists WHERE id = $1",
-            &[&list_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
+    let after = observed_state(&conn, thread_id, list_id).await;
     assert_eq!(after, before);
-    assert_eq!(queue_after, queue);
-    assert_eq!(updated_after, updated);
     assert!(!issues.is_empty());
 }
