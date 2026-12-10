@@ -398,11 +398,17 @@ export default function RollPage() {
   // Transform snoozed series info to the format expected by ThreadPool.
   // snoozedThreads provides title for each chip; snoozedCovers provides the thumbnail.
   const snoozedThreads: Array<{ id: number; title: string }> = useMemo(() => {
-    return Object.entries(snoozedCoverQuery.data ?? {}).map(([id, info]) => ({
-      id: Number(id),
-      title: info.title,
-    }))
-  }, [snoozedCoverQuery.data])
+    const data = snoozedCoverQuery.data
+    if (data) {
+      return Object.entries(data).map(([id, info]) => ({
+        id: Number(id),
+        title: info.title,
+      }))
+    }
+    // Keep the manual picker usable while the scoped query loads or if the
+    // threads list is offline; the scoped data wins as soon as it resolves.
+    return bootstrap?.snoozed_threads ?? []
+  }, [snoozedCoverQuery.data, bootstrap])
   const snoozedCovers = useMemo<Record<number, string | null> | undefined>(() => {
     const data = snoozedCoverQuery.data
     if (!data) return undefined
@@ -563,7 +569,7 @@ export default function RollPage() {
         pool={pool}
         isRatingView={rateWorkspaceOpen}
         manualRead={manualReadOpen}
-        setDiePending={dieMutation.isPending}
+        setDiePending={setDieMutation.isPending}
         onSetDie={actions.handleSetDie}
         onOpenOverride={modals.openOverrideModal}
         onOpenDieModal={() => state.setIsDieModalOpen(true)}
