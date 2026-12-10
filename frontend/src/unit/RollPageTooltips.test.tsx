@@ -13,6 +13,7 @@ import { useSnooze } from '../hooks/useSnooze'
 import { useMoveToBack, useMoveToFront, useShuffleQueue } from '../hooks/useQueue'
 import { useRate } from '../hooks'
 import { useRollBootstrap } from '../hooks/useRollBootstrap'
+import { writeRollSnoozes } from '../services/api-roll'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { BugReportRestoreProvider } from '../contexts/BugReportRestoreContext'
 
@@ -38,6 +39,17 @@ vi.mock('../components/GlossaryLink', () => ({
 
 vi.mock('../hooks/useThread', () => ({ useStaleThreads: vi.fn() }))
 vi.mock('../hooks/useRollBootstrap', () => ({ useRollBootstrap: vi.fn() }))
+vi.mock('../services/api-threads', () => ({
+  threadsApi: {
+    list: vi.fn().mockResolvedValue({
+      threads: [
+        { id: 1, title: 'Saga', status: 'active', series_cover_image_url: null },
+        { id: 2, title: 'X-Men', status: 'active', series_cover_image_url: null },
+      ],
+      next_page_token: null,
+    }),
+  },
+}))
 vi.mock('../hooks/useRoll', () => ({
   useUnsnooze: () => ({ mutate: vi.fn().mockResolvedValue({}), isPending: false }),
   useSetDie: vi.fn(),
@@ -81,6 +93,7 @@ const mockedUseShuffleQueue = vi.mocked(useShuffleQueue) as any
 const mockedUseRate = vi.mocked(useRate) as any
 
 beforeEach(() => {
+  writeRollSnoozes([1, 2])
   const mockBootstrapData = {
     current_die: 6,
     last_rolled_result: null,

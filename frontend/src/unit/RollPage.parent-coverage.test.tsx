@@ -299,21 +299,6 @@ describe('RollPage parent handlers', () => {
     expect(screen.queryByRole('button', { name: 'save rating' })).not.toBeInTheDocument()
   })
 
-  it('shows a snoozed manual pick from scoped series data', async () => {
-    const user = userEvent.setup()
-    writeRollSnoozes([99])
-    vi.mocked(threadsApi.list).mockResolvedValueOnce({
-      threads: [{ id: 99, title: 'Snoozed Saga', status: 'active', series_cover_image_url: null }],
-      next_page_token: null,
-    } as never)
-    render(<RollPage />)
-    await waitFor(() => expect(vi.mocked(threadsApi.list)).toHaveBeenCalled())
-    await user.click(screen.getByRole('button', { name: /^Pick manually$/ }))
-    const picker = screen.getAllByRole('combobox').at(-1)!
-    await user.click(picker)
-    await user.click(await screen.findByRole('option', { name: /Snoozed Saga/ }))
-    expect(await screen.findByRole('option', { name: /Snoozed Saga/ })).toBeInTheDocument()
-  })
 
   it('gates the whole-queue shuffle behind a cancelable confirmation (#3261)', async () => {
     const user = userEvent.setup()

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import RollPage from '../pages/RollPage'
 import { ToastProvider } from '../contexts/ToastProvider'
+import { writeRollSnoozes } from '../services/api-roll'
 
 // SAFETY: Hoisted bootstrap modal state holds nullable manualDie; null represents automatic die mode in the fixture.
 const state = vi.hoisted(() => ({ setDiePending: false, manualDie: null as number | null }))
@@ -95,7 +96,10 @@ describe('RollPage bootstrap modal coverage', () => {
     state.setDiePending = false
     state.manualDie = null
     spies.list.mockResolvedValue({
-      threads: [{ id: 1, title: 'Saga', status: 'active' }],
+      threads: [
+        { id: 1, title: 'Saga', status: 'active', series_cover_image_url: null },
+        { id: 2, title: 'Watchmen', status: 'active', series_cover_image_url: null },
+      ],
       next_page_token: null,
     })
     spies.setDie.mockResolvedValue(undefined)
@@ -105,6 +109,7 @@ describe('RollPage bootstrap modal coverage', () => {
 
   it('loads override choices, renders active and snoozed groups, and completes the dice callback', async () => {
     const user = userEvent.setup()
+    writeRollSnoozes([2])
     render(
       <ToastProvider>
         <RollPage />
@@ -114,6 +119,7 @@ describe('RollPage bootstrap modal coverage', () => {
     // The renderer canvas is aria-hidden; the mocked settle callback is a
     // decorative test hook inside it, so address it by text, not by role.
     fireEvent.click(screen.getAllByText('complete dice')[0]!)
+    await waitFor(() => expect(spies.list).toHaveBeenCalled())
     await user.click(screen.getByRole('button', { name: 'Pick manually' }))
 
     await waitFor(() => expect(spies.list).toHaveBeenCalled())
