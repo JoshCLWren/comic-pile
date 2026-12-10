@@ -1965,6 +1965,8 @@ pub async fn import_series(
             "ComicVine series has no name",
         ));
     };
+    let publisher = volume_data.get("publisher").and_then(Value::as_str);
+    let start_year = coerce_provider_int(volume_data.get("start_year"));
     let rows = provider_roster(&state, volume_id, &key, true)
         .await
         .map_err(|failure| {
