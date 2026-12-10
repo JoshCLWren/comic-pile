@@ -237,13 +237,14 @@ async fn owned_list_returns_ranked_candidates_with_pagination() {
         assert!(candidate["missing_input_ids"].is_array());
     }
 
-    // Candidates should be ranked by score (Mister Miracle should rank higher as it matches issues 1,2,3)
+    // Candidates should be ranked by score. JLI ranks higher because it has perfect
+    // source coverage (all 2 issues match input) vs Mister Miracle (2 of 3 issues match).
     let candidate_names: Vec<String> = candidates
         .iter()
         .map(|c| c["list_name"].as_str().unwrap().to_owned())
         .collect();
-    assert_eq!(candidate_names[0], "Mister Miracle 1989"); // Matches 2 confirmed + 1 missing = higher score
-    assert_eq!(candidate_names[1], "JLI"); // Matches only 1 confirmed
+    assert_eq!(candidate_names[0], "JLI");
+    assert_eq!(candidate_names[1], "Mister Miracle 1989");
 }
 
 #[tokio::test]
