@@ -70,6 +70,28 @@ describe('useScrollRestoration', () => {
     root.remove()
   })
 
+  it('captures the #root scroller offset when the app shell owns scrolling', async () => {
+    // Element scroll events do not reach the window, so the save listener must
+    // attach to `#root` too or a reload loses the reader's place (#6346).
+    const root = document.createElement('div')
+    root.id = 'root'
+    document.body.appendChild(root)
+    renderAt('/')
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    root.scrollTop = 480
+    await act(async () => {
+      root.dispatchEvent(new Event('scroll'))
+      await Promise.resolve()
+    })
+
+    const store = JSON.parse(sessionStorage.getItem(SCROLL_KEY) ?? '{}')
+    expect(store['/'].y).toBe(480)
+    root.remove()
+  })
+
   it('starts a new screen at the top when nothing is saved', async () => {
     renderAt('/queue')
     await act(async () => {

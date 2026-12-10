@@ -198,18 +198,26 @@ export function useScrollRestoration(): void {
         saveCurrentScroll()
       }
     }
-    if (typeof window !== 'undefined') {
-      window.addEventListener('scroll', handleScroll, { passive: true })
-      window.addEventListener('pagehide', handleHide)
+    // The page scroller is `#root` in the app shell, and element scroll events
+    // do not bubble to `window`; listen on both so saving works regardless of
+    // which one owns the viewport (issue #6346).
+    const scrollTargets: EventTarget[] = [window]
+    const appScroller = getAppScrollElement()
+    if (appScroller) {
+      scrollTargets.push(appScroller)
     }
+    for (const target of scrollTargets) {
+      target.addEventListener('scroll', handleScroll, { passive: true })
+    }
+    window.addEventListener('pagehide', handleHide)
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', handleVisibility)
     }
     return () => {
-      if (typeof window !== 'undefined') {
-        window.removeEventListener('scroll', handleScroll)
-        window.removeEventListener('pagehide', handleHide)
+      for (const target of scrollTargets) {
+        target.removeEventListener('scroll', handleScroll)
       }
+      window.removeEventListener('pagehide', handleHide)
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', handleVisibility)
       }
