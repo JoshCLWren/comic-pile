@@ -29,7 +29,9 @@ fn unique_suffix() -> u128 {
         .as_nanos()
 }
 
-async fn setup_user(prefix: &str) -> (
+async fn setup_user(
+    prefix: &str,
+) -> (
     Arc<AppState>,
     String,
     String,
@@ -63,7 +65,10 @@ async fn register_user(state: &Arc<AppState>, username: &str) -> (String, String
                 .uri("/api/v2/auth/register")
                 .header(
                     "x-forwarded-for",
-                    format!("2001:db8::{:x}", NEXT_TEST_CLIENT.fetch_add(1, Ordering::Relaxed)),
+                    format!(
+                        "2001:db8::{:x}",
+                        NEXT_TEST_CLIENT.fetch_add(1, Ordering::Relaxed)
+                    ),
                 )
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(
@@ -923,8 +928,16 @@ async fn migrate_to_issues_creates_issues_and_reports_thread() {
     let thread = plain_thread(&conn, user_id, "Legacy", 10, 1).await;
     let path = format!("/api/v1/threads/{thread}:migrateToIssues");
 
-    let (status, body) =
-        send(&state, post(&path, &token, &csrf, Some(json!({"last_issue_read": 3, "total_issues": 5})))).await;
+    let (status, body) = send(
+        &state,
+        post(
+            &path,
+            &token,
+            &csrf,
+            Some(json!({"last_issue_read": 3, "total_issues": 5})),
+        ),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["id"], thread);
     assert_eq!(body["total_issues"], 5);
@@ -953,8 +966,16 @@ async fn migrate_to_issues_creates_issues_and_reports_thread() {
     assert_eq!(read_at_set, 3);
 
     // Already migrated.
-    let (status, body) =
-        send(&state, post(&path, &token, &csrf, Some(json!({"last_issue_read": 1, "total_issues": 2})))).await;
+    let (status, body) = send(
+        &state,
+        post(
+            &path,
+            &token,
+            &csrf,
+            Some(json!({"last_issue_read": 1, "total_issues": 2})),
+        ),
+    )
+    .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(
         body["detail"],
@@ -982,8 +1003,16 @@ async fn migrate_to_issues_creates_issues_and_reports_thread() {
     // Inconsistent range, validation, missing and foreign threads.
     let fresh = plain_thread(&conn, user_id, "Fresh", 4, 3).await;
     let fresh_path = format!("/api/v1/threads/{fresh}:migrateToIssues");
-    let (status, body) =
-        send(&state, post(&fresh_path, &token, &csrf, Some(json!({"last_issue_read": 6, "total_issues": 5})))).await;
+    let (status, body) = send(
+        &state,
+        post(
+            &fresh_path,
+            &token,
+            &csrf,
+            Some(json!({"last_issue_read": 6, "total_issues": 5})),
+        ),
+    )
+    .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(body["detail"], "last_issue_read cannot exceed total_issues");
     for bad in [
@@ -1186,7 +1215,11 @@ async fn set_current_issue_marks_earlier_read_and_pins_session() {
     .unwrap();
     let path = format!("/api/v1/threads/{thread}:setCurrentIssue");
 
-    let (status, body) = send(&state, post(&path, &token, &csrf, Some(json!({"issue_number": " 2 "})))).await;
+    let (status, body) = send(
+        &state,
+        post(&path, &token, &csrf, Some(json!({"issue_number": " 2 "}))),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["thread_id"], thread);
     assert_eq!(body["issue_id"], ids[1]);
@@ -1233,7 +1266,11 @@ async fn set_current_issue_marks_earlier_read_and_pins_session() {
     assert_eq!(thread_row.get::<_, Option<i32>>(0), Some(ids[1]));
     assert_eq!(thread_row.get::<_, i32>(1), 3);
 
-    let (status, body) = send(&state, post(&path, &token, &csrf, Some(json!({"issue_number": "99"})))).await;
+    let (status, body) = send(
+        &state,
+        post(&path, &token, &csrf, Some(json!({"issue_number": "99"}))),
+    )
+    .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(
         body["detail"],
@@ -1261,8 +1298,16 @@ async fn set_current_issue_marks_earlier_read_and_pins_session() {
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(body["detail"], "Thread 987654 not found");
-    let (status, _) =
-        send(&state, post(&path, &other_token, &other_csrf, Some(json!({"issue_number": "3"})))).await;
+    let (status, _) = send(
+        &state,
+        post(
+            &path,
+            &other_token,
+            &other_csrf,
+            Some(json!({"issue_number": "3"})),
+        ),
+    )
+    .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     let still: Option<i32> = conn
         .query_one(
