@@ -744,7 +744,7 @@ async fn targeted_adoption_commit_uses_plan_lane_and_reconciles_exclusions_issue
     assert_eq!(issue_nodes[0]["lane_id"], "custom-lane", "{body}");
     let issue_id = issue_nodes[0]["ref_id"].as_i64().unwrap() as i32;
 
-    // The edit-lane projection shows the step too (not just "No steps in lane").
+    // #6509: adoption no longer writes legacy Plan nodes; the reader below is authoritative.
     let (edit_status, edit_body) = get(&state, &token, "/api/v2/continuity-plans/552310").await;
     assert_eq!(edit_status, StatusCode::OK, "{edit_body}");
     let edit_nodes = edit_body["nodes"].as_array().unwrap();
@@ -752,7 +752,7 @@ async fn targeted_adoption_commit_uses_plan_lane_and_reconciles_exclusions_issue
         .iter()
         .filter(|node| node["node_type"] == "issue" && node["lane_id"] == "custom-lane")
         .collect();
-    assert_eq!(lane_nodes.len(), 1, "{edit_body}");
+    assert_eq!(lane_nodes.len(), 0, "untouched: {edit_body}");
 
     let (reader_status, reader_body) =
         get(&state, &token, "/api/v2/continuity-plans/552310/reader").await;
@@ -1860,10 +1860,8 @@ async fn adoption_commit_large_228_entry_commit_and_receipt_replay_is_atomic() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(
-        persisted_nodes, 228,
-        "replayed large adoption must not duplicate persisted nodes"
-    );
+    // #6509: adoption writes no legacy Plan nodes; the canonical list is authoritative.
+    assert_eq!(persisted_nodes, 0, "#6509: no legacy Plan nodes");
 
     // #5522: the authoritative response must be stored inside the commit
     // transaction, so a lost client response replays the full result instead of

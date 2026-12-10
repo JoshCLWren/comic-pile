@@ -728,7 +728,7 @@ async fn fetch_volume_issues(
     Ok(rows)
 }
 
-async fn extend_adopted_issues_to_following_plans(
+async fn extend_adopted_issues_to_following_lists(
     tx: &tokio_postgres::Transaction<'_>,
     user_id: i32,
     thread_id: i32,
@@ -747,9 +747,12 @@ async fn extend_adopted_issues_to_following_plans(
     let issue_ids = issue_ids.as_slice();
 
     // Extend enabled sibling sources following the same thread+volume for this user.
-    // Linked sources append to authoritative Reading Lists; unlinked legacy sources
-    // retain the Plan-JSON append. All reads and writes below are set-based so a
-    // roster with many released issues does not multiply source/list/graph queries.
+    // #6509 / #3677: released-issue sync writes only canonical Reading List
+    // membership with source provenance, so only source-linked subscriptions
+    // (custom_cbl_list_id) are extended; unlinked legacy Plan sources no longer
+    // append to `continuity_plans.nodes_json` or `reading_plan_issues`. All reads
+    // and writes below are set-based so a roster with many released issues does
+    // not multiply source/list/graph queries.
     let source_rows = tx
         .query(
             "SELECT DISTINCT rps.plan_id, rps.custom_cbl_list_id \
@@ -764,13 +767,9 @@ async fn extend_adopted_issues_to_following_plans(
         .map_err(db::query_error)?;
 
     let mut list_ids = std::collections::BTreeSet::new();
-    let mut plan_ids = std::collections::BTreeSet::new();
     for row in &source_rows {
-        let plan_id: i32 = row.get(0);
         if let Some(list_id) = row.get::<_, Option<i32>>(1) {
             list_ids.insert(list_id);
-        } else {
-            plan_ids.insert(plan_id);
         }
     }
 
@@ -870,107 +869,9 @@ async fn extend_adopted_issues_to_following_plans(
         }
     }
 
-    if !plan_ids.is_empty() {
-        let plan_ids: Vec<i32> = plan_ids.into_iter().collect();
-        let plan_rows = tx
-            .query(
-                "SELECT id, nodes_json FROM continuity_plans \
-                 WHERE id = ANY($1) AND user_id = $2 ORDER BY id FOR UPDATE",
-                &[&plan_ids, &user_id],
-            )
-            .await
-            .map_err(db::query_error)?;
-        let membership_rows = tx
-            .query(
-                "SELECT plan_id, issue_id FROM reading_plan_issues \
-                 WHERE plan_id = ANY($1) AND issue_id = ANY($2)",
-                &[&plan_ids, &issue_ids],
-            )
-            .await
-            .map_err(db::query_error)?;
-        let existing_membership: std::collections::HashSet<(i32, i32)> = membership_rows
-            .iter()
-            .map(|row| (row.get(0), row.get(1)))
-            .collect();
-
-        let mut changed_plans = Vec::new();
-        let mut rebuild_plan_ids = std::collections::BTreeSet::new();
-        for row in &plan_rows {
-            let plan_id: i32 = row.get(0);
-            let nodes_json: Value = row
-                .try_get::<_, Value>(1)
-                .unwrap_or(Value::Array(Vec::new()));
-            let mut nodes = nodes_json.as_array().cloned().unwrap_or_default();
-            let mut issue_nodes = std::collections::HashSet::new();
-            let mut max_position = -1_i64;
-            for node in &nodes {
-                if let Some(position) = node.get("position").and_then(Value::as_i64) {
-                    max_position = max_position.max(position);
-                }
-                if node.get("node_type").and_then(Value::as_str) == Some("issue") {
-                    if let Some(issue_id) = node.get("ref_id").and_then(Value::as_i64) {
-                        issue_nodes.insert(issue_id);
-                    }
-                }
-            }
-
-            let mut next_position = i32::try_from(max_position)
-                .ok()
-                .and_then(|position| position.checked_add(1));
-            let mut changed = false;
-            let mut needs_rebuild = false;
-            for issue_id in issue_ids {
-                if existing_membership.contains(&(plan_id, *issue_id)) {
-                    continue;
-                }
-                needs_rebuild = true;
-                if issue_nodes.contains(&i64::from(*issue_id)) {
-                    continue;
-                }
-                let position = next_position.ok_or_else(|| {
-                    ApiError::Unprocessable(format!(
-                        "Reading Plan {plan_id} has no append position"
-                    ))
-                })?;
-                nodes.push(serde_json::json!({
-                    "id": format!("release-{issue_id}"),
-                    "node_type": "issue",
-                    "ref_id": issue_id,
-                    "lane_id": "unread-tail",
-                    "position": position,
-                    "label": Value::Null,
-                    "is_checkpoint": false
-                }));
-                next_position = position.checked_add(1);
-                changed = true;
-            }
-
-            if changed {
-                changed_plans.push(serde_json::json!({
-                    "id": plan_id,
-                    "nodes_json": Value::Array(nodes),
-                }));
-            }
-            if needs_rebuild {
-                rebuild_plan_ids.insert(plan_id);
-            }
-        }
-
-        if !changed_plans.is_empty() {
-            tx.execute(
-                "UPDATE continuity_plans cp \
-                 SET nodes_json = changed.nodes_json, updated_at = NOW() \
-                 FROM jsonb_to_recordset($1::jsonb) AS changed(id integer, nodes_json jsonb) \
-                 WHERE cp.id = changed.id AND cp.user_id = $2",
-                &[&Value::Array(changed_plans), &user_id],
-            )
-            .await
-            .map_err(db::query_error)?;
-        }
-        let _rebuild_plan_ids: Vec<i32> = rebuild_plan_ids.into_iter().collect();
-        // Legacy Plan membership (reading_plan_issues) is no longer maintained.
-        // Canonical Reading List membership is the sole authority.
-    }
+    // #6509: legacy Plan documents (`continuity_plans.nodes_json`) and
+    // `reading_plan_issues` are intentionally left untouched; only the canonical
+    // Reading List membership appended above is written.
 
     Ok(())
 }
@@ -1390,7 +1291,7 @@ async fn sync_released_issues_for_user_with_rosters(
                 if !adopted_for_extension.is_empty() {
                     // Extend every enabled sibling source in one bounded, set-based
                     // pass so roster size does not multiply source/list/graph queries.
-                    extend_adopted_issues_to_following_plans(
+                    extend_adopted_issues_to_following_lists(
                         &tx,
                         user_id,
                         source.thread_id,
@@ -2079,6 +1980,14 @@ mod tests {
         crate::test_support::reset(&state).await;
         let connection = crate::db::checkout(&state).await.expect("seed connection");
         seed_list_sync_fixture(&connection, false).await;
+        connection
+            .execute(
+                "INSERT INTO events (id, type, rating, thread_id, issue_id, issue_number, user_id) \
+                 VALUES (387499, 'roll', 4.5, $1, $2, '1', $3)",
+                &[&LIST_SYNC_THREAD_ID, &LIST_SYNC_FIRST_ISSUE_ID, &LIST_SYNC_USER_ID],
+            )
+            .await
+            .expect("seed rating history");
         drop(connection);
 
         let report = sync_released_issues_for_user_with_rosters(
@@ -2157,6 +2066,16 @@ mod tests {
             preserved_read,
             "sync must not change existing read progress"
         );
+        let preserved_rating: Option<f64> = connection
+            .query_one("SELECT rating FROM events WHERE id = 387499", &[])
+            .await
+            .expect("rating history row")
+            .get(0);
+        assert_eq!(
+            preserved_rating,
+            Some(4.5),
+            "sync must not change existing rating history"
+        );
         drop(connection);
 
         let mut retry_rosters = list_sync_rosters();
@@ -2200,7 +2119,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn legacy_release_sync_appends_multiple_issues_without_rewriting_existing_nodes() {
+    async fn unlinked_legacy_source_release_sync_leaves_plan_document_untouched() {
         let _guard = DB_LOCK.lock().await;
         let state = test_state().await;
         crate::test_support::reset(&state).await;
@@ -2230,6 +2149,8 @@ mod tests {
         let connection = crate::db::checkout(&state)
             .await
             .expect("verify connection");
+        // #6509: release sync must leave the legacy Plan document untouched —
+        // only the sentinel node seeded above remains, no release nodes appended.
         let nodes_json: Value = connection
             .query_one(
                 "SELECT nodes_json FROM continuity_plans WHERE id = $1",
@@ -2239,35 +2160,13 @@ mod tests {
             .expect("legacy plan JSON")
             .get(0);
         let nodes = nodes_json.as_array().expect("plan nodes");
-        assert_eq!(nodes.len(), 4);
+        assert_eq!(
+            nodes.len(),
+            1,
+            "plan nodes_json must stay untouched: {nodes_json}"
+        );
         assert_eq!(nodes[0]["id"], "legacy-sentinel");
         assert_eq!(nodes[0]["position"], 0);
-        let second_issue_id: i32 = connection
-            .query_one(
-                "SELECT id FROM issues WHERE thread_id = $1 AND issue_number = '2'",
-                &[&LIST_SYNC_THREAD_ID],
-            )
-            .await
-            .expect("second issue")
-            .get(0);
-        let third_issue_id: i32 = connection
-            .query_one(
-                "SELECT id FROM issues WHERE thread_id = $1 AND issue_number = '3'",
-                &[&LIST_SYNC_THREAD_ID],
-            )
-            .await
-            .expect("third issue")
-            .get(0);
-        let expected_refs = [
-            i64::from(LIST_SYNC_THREAD_ID),
-            i64::from(LIST_SYNC_FIRST_ISSUE_ID),
-            i64::from(second_issue_id),
-            i64::from(third_issue_id),
-        ];
-        for (index, node) in nodes.iter().enumerate() {
-            assert_eq!(node["position"], index as i64);
-            assert_eq!(node["ref_id"], expected_refs[index]);
-        }
         // Legacy reading_plan_issues table is no longer maintained.
         // Canonical Reading List membership is the sole authority.
         let membership_count: i64 = connection
@@ -2282,6 +2181,7 @@ mod tests {
             membership_count, 0,
             "reading_plan_issues must not be populated"
         );
+        // The unlinked source has no canonical list, so nothing is appended there.
         let list_entry_count: i64 = connection
             .query_one(
                 "SELECT count(*) FROM custom_cbl_entries WHERE list_id = $1",
@@ -2294,6 +2194,8 @@ mod tests {
             list_entry_count, 1,
             "unlinked source must not append to canonical list"
         );
+        // The released issues themselves are still created in the followed thread
+        // in natural order (asserted via report.created_issues above).
         drop(connection);
 
         let retry = sync_released_issues_for_user_with_rosters(
@@ -2314,7 +2216,10 @@ mod tests {
             .await
             .expect("retry plan JSON")
             .get(0);
-        assert_eq!(retry_nodes, nodes_json);
+        assert_eq!(
+            retry_nodes, nodes_json,
+            "retry must not touch the plan either"
+        );
     }
 
     #[tokio::test]
