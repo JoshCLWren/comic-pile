@@ -376,6 +376,39 @@ async fn showcase_all_unrated_library_returns_mixed_fallback() {
     }
 }
 
+/// Partial coverage: one rated issue lacks creator metadata, so
+/// `ratings_complete` is false in the scene coverage.
+#[tokio::test]
+async fn showcase_reports_partial_coverage() {
+    let (state, token, csrf, user_id, _guard) = setup_user("showcase-partial").await;
+    let conn = state.pool.get().await.unwrap();
+
+    // Creator 100 writes one rated issue with metadata (4.0). A second rated
+    // issue exists in the library but has no creator metadata at all, so
+    // library coverage is partial (ratings_complete = false).
+    let thread_a = thread(&conn, user_id, "Partial Series", None).await;
+    let a1 = issue(&conn, thread_a, "1", 1, "read").await;
+    let a2 = issue(&conn, thread_a, "2", 2, "read").await;
+    credit_identity(&conn, a1, "cv-p1", json!([writer(100, "Partial Writer")])).await;
+    // a2 has no credit_identity call: no creator metadata.
+    rate(&conn, user_id, thread_a, a1, 4.0).await;
+    rate(&conn, user_id, thread_a, a2, 5.0).await;
+
+    let (status, body) = send(&state, get("/api/v2/creators/showcase", &token, &csrf)).await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    let scenes = body["scenes"].as_array().expect("scenes array");
+    assert!(!scenes.is_empty(), "should have a scene: {scenes:?}");
+    let scene = &scenes[0];
+    assert_eq!(scene["canonical_creator_key"], "creator:100");
+    // Library-wide coverage: 2 rated total, 1 with creator metadata.
+    assert_eq!(scene["coverage"]["rated_issues_total"], 2);
+    assert_eq!(scene["coverage"]["rated_issues_with_creator_metadata"], 1);
+    assert_eq!(scene["coverage"]["ratings_complete"], false);
+    // Creator 100's headline average: only a1 has a headline credit + rating.
+    assert_eq!(scene["average_rating"], 4.0);
+    assert_eq!(scene["ratings_count"], 1);
+}
+
 #[tokio::test]
 async fn showcase_insufficient_sample_and_ties() {
     let (state, token, csrf, user_id, _guard) = setup_user("showcase-ties").await;
