@@ -332,7 +332,7 @@ export function ThreadPool({
               className={`h-4 w-4 shrink-0 text-[var(--theme-text-muted)] transition-transform ${snoozedExpanded ? 'rotate-90' : ''}`}
               aria-hidden="true"
             />
-            <span className="text-[10px] font-black text-[var(--theme-text-muted)] uppercase tracking-widest cursor-help border-b border-dashed border-[var(--theme-border)]">
+            <span className="text-xs font-semibold text-[var(--theme-text-muted)] cursor-help border-b border-dashed border-[var(--theme-border)]">
               Snoozed ({snoozedTotal})
             </span>
           </button>
