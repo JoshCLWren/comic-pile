@@ -437,7 +437,7 @@ export default function QueueMapSeriesDialog({
           >
             <div className="min-w-0">
               {/* Status readout for the bulk run, so a long batch stays navigable. */}
-              <p className="text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
+              <p className="text-sm font-medium text-[var(--theme-text-primary)]">
                 Series {batchProgress.position} of {batchProgress.total}
               </p>
               <p
@@ -484,7 +484,7 @@ export default function QueueMapSeriesDialog({
             {searchError && (
               <p
                 role="alert"
-                className="rounded-lg bg-[var(--theme-error)]/20 border-[var(--theme-error)]/40 p-3 text-sm text-[var(--theme-text-primary)]"
+                className="rounded-lg bg-[var(--theme-error)]/20 border border-[var(--theme-error)]/40 p-3 text-sm text-[var(--theme-text-primary)]"
               >
                 Failed to search ComicVine. Please try again.
               </p>
@@ -492,7 +492,7 @@ export default function QueueMapSeriesDialog({
             {originQuery.isError && (
               <p
                 role="alert"
-                className="rounded-lg bg-[var(--theme-error)]/20 border-[var(--theme-error)]/40 p-3 text-sm text-[var(--theme-text-primary)]"
+                className="rounded-lg bg-[var(--theme-error)]/20 border border-[var(--theme-error)]/40 p-3 text-sm text-[var(--theme-text-primary)]"
               >
                 This series could not be loaded for mapping. Please try again.
               </p>
@@ -577,7 +577,7 @@ export default function QueueMapSeriesDialog({
               type="button"
               onClick={handleBackToSearch}
               data-testid="queue-map-series-back"
-              className="text-xs font-bold uppercase tracking-wider text-[var(--theme-text-muted)] underline underline-offset-2 hover:text-[var(--theme-text-primary)] transition-colors"
+              className="text-sm font-bold text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] transition-colors"
             >
               Choose a different volume
             </button>
@@ -592,7 +592,7 @@ export default function QueueMapSeriesDialog({
               <div className="space-y-3">
                 <p
                   role="alert"
-                  className="rounded-lg bg-[var(--theme-error)]/20 border-[var(--theme-error)]/40 p-3 text-sm text-[var(--theme-text-primary)]"
+                  className="rounded-lg bg-[var(--theme-error)]/20 border border-[var(--theme-error)]/40 p-3 text-sm text-[var(--theme-text-primary)]"
                 >
                   The mapping plan could not be loaded. Nothing was changed.
                 </p>
@@ -690,7 +690,7 @@ export default function QueueMapSeriesDialog({
                 {commitMessage && (
                   <p
                     role="alert"
-                    className="rounded-lg bg-[var(--theme-error)]/20 border-[var(--theme-error)]/40 p-3 text-sm text-[var(--theme-text-primary)]"
+                    className="rounded-lg bg-[var(--theme-error)]/20 border border-[var(--theme-error)]/40 p-3 text-sm text-[var(--theme-text-primary)]"
                   >
                     {commitMessage}
                   </p>
@@ -736,7 +736,7 @@ export default function QueueMapSeriesDialog({
                           {row.title ? <span className="text-[var(--theme-text-muted)]"> {row.title}</span> : null}
                         </label>
                         <span
-                          className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-black uppercase tracking-wider ${STATUS_ACCENT_CLASS[row.classification]}`}
+                          className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${STATUS_ACCENT_CLASS[row.classification]}`}
                         >
                           {row.metadata_refresh_required ? 'Missing details' : STATUS_LABEL[row.classification]}
                         </span>
