@@ -1670,6 +1670,7 @@ mod tests {
                      issue_number varchar NOT NULL,
                      position integer NOT NULL,
                      status varchar NOT NULL,
+                     merged_into_issue_id integer,
                      read_at timestamptz,
                      created_at timestamptz NOT NULL DEFAULT now()
                  );
@@ -2138,6 +2139,66 @@ mod tests {
                     assert_eq!(status, StatusCode::OK, "{uri}: {text}");
                     assert_eq!(body["total_count"], 0, "{uri}: {text}");
                 }
+            })
+            .await;
+    }
+
+    #[tokio::test]
+    async fn thread_issue_list_excludes_merged_alias_from_total_count() {
+        // #6564: an accepted alias is merged into its canonical issue and must
+        // not inflate the thread's collapsed header count or appear in the
+        // expanded issue list. Both come from the same paginated read, so
+        // exclude merged rows in one bounded statement.
+        let url = disposable_schema_url().await;
+        let state = test_state(&url);
+        TEST_ROLL_STATE
+            .scope(state, async {
+                let username = format!("thread-issues-merged-{}", std::process::id());
+                let (access, _, user_id) = register_session(&username).await;
+                seed_threads(user_id, &[(21, 1)]).await;
+
+                let connection = TEST_ROLL_STATE
+                    .try_with(Clone::clone)
+                    .expect("test state")
+                    .pool
+                    .get()
+                    .await
+                    .expect("seed issues");
+                for (id, position, status, merged_into) in [
+                    (101_i32, 1_i32, "unread", None),
+                    (102_i32, 2_i32, "read", None),
+                    (103_i32, 3_i32, "unread", Some(101_i32)),
+                ] {
+                    let number = position.to_string();
+                    connection
+                        .execute(
+                            "INSERT INTO issues \
+                             (id, thread_id, issue_number, position, status, merged_into_issue_id) \
+                             VALUES ($1, 21, $2, $3, $4, $5)",
+                            &[&id, &number, &position, &status, &merged_into],
+                        )
+                        .await
+                        .expect("seed issue");
+                }
+                drop(connection);
+
+                let (status, body, _, text) = call_app(
+                    Request::builder()
+                        .method("GET")
+                        .uri("/api/v2/threads/21/issues?page_size=100")
+                        .header(header::AUTHORIZATION, format!("Bearer {access}"))
+                        .body(Body::empty())
+                        .expect("thread issues request"),
+                )
+                .await;
+                assert_eq!(status, StatusCode::OK, "{text}");
+                assert_eq!(
+                    body["total_count"], 2,
+                    "merged alias must not be counted: {text}"
+                );
+                let issues = body["issues"].as_array().expect("issue rows");
+                assert_eq!(issues.len(), 2, "merged alias must not be listed: {text}");
+                assert!(issues.iter().all(|row| row["id"] != 103), "{text}");
             })
             .await;
     }
