@@ -296,8 +296,10 @@ async fn graph_loose_hold_prerequisite_and_cross_user_cases_match_canonical_eval
     let request = json!({"included_positions": [1, 2, 3], "target_list_id": 501});
     let (status, canonical) = post_json(&state, &token, &csrf, V1_GRAPH_URI, request.clone()).await;
     assert_eq!(status, StatusCode::OK, "{canonical}");
+    eprintln!("CANONICAL: {}", serde_json::to_string_pretty(&canonical).unwrap());
     let (status, graph) = post_json(&state, &token, &csrf, GRAPH_URI, request).await;
     assert_eq!(status, StatusCode::OK, "{graph}");
+    eprintln!("GRAPH: {}", serde_json::to_string_pretty(&graph).unwrap());
     assert_eq!(graph, canonical);
     assert_eq!(
         graph["overlaps"],
