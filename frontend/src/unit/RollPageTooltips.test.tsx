@@ -147,10 +147,10 @@ it('renders tooltip for offset indicator when snoozed threads exist', async () =
   )
 
    // Check that the offset indicator is rendered with tooltip
-   expect(screen.getByText('+2')).toBeInTheDocument()
+   const offsetIndicator = await screen.findByText('+2')
+   expect(offsetIndicator).toBeInTheDocument()
 
    // Check that the offset indicator has the cursor-help class (indicating tooltip)
-   const offsetIndicator = screen.getByText('+2')
    expect(offsetIndicator).toHaveClass('cursor-help')
    expect(offsetIndicator).toHaveClass('border-b')
    expect(offsetIndicator).toHaveClass('border-dashed')
@@ -166,14 +166,14 @@ it('renders tooltip for offset indicator when snoozed threads exist', async () =
       </ToastProvider>
     )
 
-    const snoozedIndicator = screen.getByText('+2')
+    const snoozedIndicator = await screen.findByText('+2')
     expect(snoozedIndicator).toBeInTheDocument()
     expect(snoozedIndicator).toHaveClass('cursor-help')
     expect(snoozedIndicator).toHaveClass('border-b')
     expect(snoozedIndicator).toHaveClass('border-dashed')
     expect(snoozedIndicator).toHaveClass('border-[var(--theme-border)]')
 
-    const offsetActiveText = screen.getByText('offset active')
+    const offsetActiveText = await screen.findByText('offset active')
     expect(offsetActiveText).toBeInTheDocument()
     expect(offsetActiveText).toHaveClass('cursor-help')
     expect(offsetActiveText).toHaveClass('border-b')
@@ -201,6 +201,7 @@ it('renders tooltip for die indicator', async () => {
 })
 
 it('does not render snoozed indicators when no snoozed threads', async () => {
+  writeRollSnoozes([])
   mockedUseRollBootstrap.mockReturnValue({
     data: {
       current_die: 6,
