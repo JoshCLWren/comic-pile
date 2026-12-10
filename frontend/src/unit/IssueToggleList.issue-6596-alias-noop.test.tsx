@@ -227,8 +227,9 @@ describe('IssueToggleList #6596 accepted-alias no-op', () => {
 
     fireEvent.click(screen.getByTestId('accept-alias'))
     await waitFor(() => {
-      expect(screen.getByTestId('preview-adds-nothing')).not.toBeInTheDocument()
+      expect(screen.getByTestId('confirm-preview-add')).not.toBeDisabled()
     })
+    expect(screen.queryByTestId('preview-adds-nothing')).not.toBeInTheDocument()
     fireEvent.click(screen.getByTestId('confirm-preview-add'))
     await ref.current!.flush()
 
