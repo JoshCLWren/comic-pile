@@ -398,7 +398,6 @@ async fn global_comicvine_backfill_reports_the_real_db_error_not_db_error() {
             "INSERT INTO public.refinery_schema_history (version, name, applied_on, checksum) \
              VALUES (1, 'baseline', '2026-12-10T00:00:00Z', '0'), \
                     (14, 'global_comicvine_identity_mappings', '2026-12-10T00:00:00Z', '0')",
-            &[],
         )
         .await
         .unwrap();
@@ -497,7 +496,7 @@ async fn global_comicvine_backfill_repair_fixes_a_legacy_edition_keyed_state() {
         "V16 collapses the legacy edition-keyed rows into one canonical winner"
     );
 
-    let conflict: (String, String, String) = client
+    let conflict = client
         .query_one(
             "SELECT mapping_kind::text, edition_key, reason \
              FROM public.global_comicvine_mapping_conflicts \
@@ -508,11 +507,8 @@ async fn global_comicvine_backfill_repair_fixes_a_legacy_edition_keyed_state() {
         .await
         .unwrap();
     assert_eq!(
-        (conflict.get::<_, String>(0), conflict.get::<_, String>(1)),
-        (
-            "series".to_string(),
-            "series-edition:dc:batman".to_string()
-        ),
+        (conflict.get::<_, String>(0).as_str(), conflict.get::<_, String>(1).as_str()),
+        ("series", "series-edition:dc:batman"),
         "the losing edition is recorded against the winner's edition"
     );
     assert!(
