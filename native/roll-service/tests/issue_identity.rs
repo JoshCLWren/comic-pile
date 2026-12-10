@@ -3300,13 +3300,14 @@ async fn series_mapping_v2_safe_preview_commits_reloads_and_replays() {
     fixture.clear();
 }
 
-/// #5922: a series-mapping commit persists the confirmed roster only. Even
-/// with a provider credential configured and a 33-issue roster, no provider
-/// request may be fanned out. Deep metadata is reserved for the exact-issue
-/// open or explicit Retry path, so there is no enqueue/dispatch path to reach
-/// from interactive import either (zero provider calls means zero dispatches).
+/// #5922 (superseded by #6346): a series-mapping commit persists the confirmed
+/// roster only. With a provider credential configured and a 33-issue roster,
+/// the commit may reuse the shared bounded cover hydration path, but must never
+/// fan out one provider request per issue: one batched request per bounded
+/// chunk (33 rows at the 100-id chunk size) is the ceiling, and deep metadata
+/// stays reserved for the exact-issue open or explicit Retry path.
 #[tokio::test]
-async fn series_mapping_commit_makes_zero_provider_calls_for_a_large_roster() {
+async fn series_mapping_commit_makes_bounded_provider_calls_for_a_large_roster() {
     // The reset guard held by setup() serializes the process-wide API key, and
     // this drop guard restores any pre-existing value even if an assert fails.
     struct ScopedApiKey(Option<String>);
@@ -3365,10 +3366,24 @@ async fn series_mapping_commit_makes_zero_provider_calls_for_a_large_roster() {
     );
 
     let calls = fake.calls();
+    // One bounded batched request for all 33 artless rows; never one request
+    // per issue, and never more chunks than the 100-id bound requires.
     assert!(
-        calls.is_empty(),
-        "committing 33 issues must make zero provider calls: {calls:?}"
+        calls.len() <= 1,
+        "committing 33 issues must not fan out per-issue provider calls: {calls:?}"
     );
+    for call in &calls {
+        assert!(
+            call.path.contains("filter=id:"),
+            "the only permitted request is the bounded batched cover lookup: {call:?}"
+        );
+        for number in 1..=33 {
+            assert!(
+                call.path.contains(&format!("6000{number:02}")),
+                "the batched request must cover every artless row: {call:?}"
+            );
+        }
+    }
 
     // Every confirmed identity stores only the lightweight roster metadata.
     let conn = state.pool.get().await.unwrap();
