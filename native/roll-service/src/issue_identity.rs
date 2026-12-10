@@ -4465,6 +4465,30 @@ async fn merge_adoption_nodes_tx(
                 affected_threads.insert(tid);
             }
         }
+        // A confirmed-series fallback resolves the owned issue through its
+        // thread's series mapping, not through an exact issue mapping. Confirm
+        // the entry's ComicVine issue identity on that issue so later positions
+        // or commits carrying the same issue id reuse this physical row instead
+        // of materializing a duplicate (#6419).
+        if entry.get("resolution_status").and_then(|v| v.as_str())
+            == Some("resolved_via_confirmed_series_fallback")
+        {
+            if let Some(cvid) = entry
+                .get("comicvine_issue_id")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+            {
+                confirm_comicvine_issue_mapping_tx(tx, issue_id, cvid)
+                    .await
+                    .map_err(|err| match err {
+                        MaterializeErr::DbUnavailable => {
+                            CommitErr::Db(ApiError::database_unavailable())
+                        }
+                        MaterializeErr::Unexpected(msg) => CommitErr::Unexpected(msg),
+                    })?;
+            }
+        }
         let series_name = entry
             .get("series_name")
             .and_then(|v| v.as_str())

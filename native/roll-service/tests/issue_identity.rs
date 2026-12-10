@@ -1043,11 +1043,13 @@ async fn adoption_plan_reports_title_number_ambiguity_statuses() {
         VALUES
           (20, 'comicvine', 'issue', '4000-amb', '{{}}'::json, NOW(), NOW()),
           (21, 'comicvine', 'series', '4050-amb', '{{}}'::json, NOW(), NOW());
+        -- This fixture covers the title/number ambiguity path. Confirmed-series
+        -- ambiguity is covered by the confirmed-series adoption preview test.
         INSERT INTO cbl_source_entries
           (id, list_id, "position", series_name, issue_number, volume_year,
            publication_year, external_issue_identity_id, external_series_identity_id, created_at)
         VALUES
-          (20, 20, 0, 'Ambiguous Series', '1', 2000, 2000, 20, 21, NOW());
+          (20, 20, 0, 'Ambiguous Series', '1', 2000, 2000, 20, NULL, NOW());
 
         INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, total_issues, reading_progress, created_at)
         VALUES
