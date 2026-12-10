@@ -387,9 +387,13 @@ async fn accepted_alias_add_keeps_thread_issue_list_consistent() {
         ))
         .await
         .unwrap();
-    assert_eq!(accepted.status(), StatusCode::CREATED);
+    let status = accepted.status();
     let bytes = to_bytes(accepted.into_body(), 64 * 1024).await.unwrap();
     let accepted_body: Value = serde_json::from_slice(&bytes).unwrap();
+    if status != StatusCode::CREATED {
+        panic!("DEBUG {status}: {accepted_body:?}");
+    }
+    assert_eq!(status, StatusCode::CREATED);
     assert_eq!(
         accepted_body["issues"]
             .as_array()
