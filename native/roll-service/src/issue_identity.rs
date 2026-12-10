@@ -3776,6 +3776,61 @@ pub fn title_number_fallback_batched(
     )
 }
 
+/// Confirmed-series fallback first, then title/number fallback, against the
+/// preloaded indexes. A unique series match preempts the title fallback. A
+/// multiple series match does not guess: it falls through to the title
+/// fallback, and only stands as the ambiguous result when the title fallback
+/// neither resolves nor reports its own ambiguity (a title fallback
+/// `no_owned_issue_for_comicvine_id` result would otherwise be classified
+/// importable by `calculate_adoption_plan_entries`).
+fn series_then_title_fallback(
+    series_name: &str,
+    issue_number: &str,
+    series_external_id: Option<&str>,
+    fallback_index: &OwnedIssueFallbackIndex,
+    identity_index: &AdoptionIdentityIndex,
+) -> (
+    Option<i32>,
+    Option<i32>,
+    String,
+    bool,
+    Option<String>,
+    Option<String>,
+) {
+    if let Some(series_id) = series_external_id.map(str::trim).filter(|s| !s.is_empty()) {
+        let series_result = confirmed_series_fallback_batched(
+            series_id,
+            issue_number,
+            fallback_index,
+            identity_index,
+        );
+        if series_result.0.is_some() {
+            return series_result;
+        }
+        let title_result = title_number_fallback_batched(
+            series_name,
+            issue_number,
+            series_external_id,
+            fallback_index,
+            identity_index,
+        );
+        if series_result.2 == "ambiguous_confirmed_series_multiple_matches"
+            && title_result.0.is_none()
+            && !title_result.2.starts_with("ambiguous_")
+        {
+            return series_result;
+        }
+        return title_result;
+    }
+    title_number_fallback_batched(
+        series_name,
+        issue_number,
+        series_external_id,
+        fallback_index,
+        identity_index,
+    )
+}
+
 /// Pure canonical resolution against the preloaded indexes. Mirrors the old
 /// per-entry resolver exactly (including duplicate/read-status semantics) but
 /// performs zero database round trips per entry.
@@ -3807,18 +3862,7 @@ fn resolve_canonical_for_entry_batched(
     let Some(&eid) = identity_index.cvid_identity_ids.get(cvid) else {
         // Issue identity is unknown locally; try confirmed-series fallback when
         // the entry carries a ComicVine series id, then fall back to title/number.
-        if let Some(series_id) = series_external_id.map(str::trim).filter(|s| !s.is_empty()) {
-            let result = confirmed_series_fallback_batched(
-                series_id,
-                issue_number,
-                fallback_index,
-                identity_index,
-            );
-            if result.0.is_some() || result.2 == "ambiguous_confirmed_series_multiple_matches" {
-                return result;
-            }
-        }
-        return title_number_fallback_batched(
+        return series_then_title_fallback(
             series_name,
             issue_number,
             series_external_id,
@@ -3834,20 +3878,7 @@ fn resolve_canonical_for_entry_batched(
         // Try confirmed-series fallback first when the entry carries a ComicVine
         // series id. This resolves entries whose series title differs from the
         // owned thread title but share the same confirmed series identity.
-        if let Some(series_id) = series_external_id.map(str::trim).filter(|s| !s.is_empty()) {
-            let result = confirmed_series_fallback_batched(
-                series_id,
-                issue_number,
-                fallback_index,
-                identity_index,
-            );
-            // If uniquely resolved or ambiguous, return it; otherwise fall through
-            // to the title/number fallback.
-            if result.0.is_some() || result.2 == "ambiguous_confirmed_series_multiple_matches" {
-                return result;
-            }
-        }
-        return title_number_fallback_batched(
+        return series_then_title_fallback(
             series_name,
             issue_number,
             series_external_id,
@@ -4463,6 +4494,31 @@ async fn merge_adoption_nodes_tx(
             created_positions.push(pos);
             if let Some(tid) = materialized_thread_id {
                 affected_threads.insert(tid);
+            }
+        } else if entry.get("resolution_status").and_then(|v| v.as_str())
+            == Some("resolved_via_confirmed_series_fallback")
+        {
+            // A confirmed-series resolution becomes durable at commit: record
+            // the ComicVine issue mapping so a sibling entry carrying the same
+            // ComicVine issue id reuses this issue through the
+            // reuse-by-identity path instead of materializing a duplicate.
+            // (Reconcile is pure/preview; without this the series-resolved
+            // entry would skip the materialize-by-number confirmation that
+            // previously deduplicated duplicate-identity entries, #4022.)
+            if let Some(cvid) = entry
+                .get("comicvine_issue_id")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                confirm_comicvine_issue_mapping_tx(tx, issue_id, cvid)
+                    .await
+                    .map_err(|e| match e {
+                        MaterializeErr::DbUnavailable => {
+                            CommitErr::Db(ApiError::database_unavailable())
+                        }
+                        MaterializeErr::Unexpected(msg) => CommitErr::Unexpected(msg),
+                    })?;
             }
         }
         let series_name = entry
