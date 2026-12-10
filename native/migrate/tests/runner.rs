@@ -97,8 +97,8 @@ fn admin_url() -> String {
 fn with_database(url: &str, database: &str) -> String {
     let (base, query) = url.split_once('?').map_or((url, ""), |(b, q)| (b, q));
     let head = base.rsplit_once('/').expect("URL has a database path").0;
-    let suffix = (!query.is_empty()).then(|| format!("?{query}")).unwrap_or_default();
-    format!("{head}/{database}{suffix}")
+    let sep = ["", "?"][usize::from(!query.is_empty())];
+    format!("{head}/{database}{sep}{query}")
 }
 
 struct Scratch {
