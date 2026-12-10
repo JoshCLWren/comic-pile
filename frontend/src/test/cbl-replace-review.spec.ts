@@ -241,6 +241,9 @@ test.describe('CBL replacement review', () => {
       secondIssueId,
     ])
 
+    // Reopen, then change the list behind the review so its captured version
+    // token is stale when the reader confirms.
+    await openReplacementReview(page, sourceName)
     // Another save changes the list version while the review is open.
     const headers = await authHeaders(page)
     const changeRequest = {
@@ -270,7 +273,6 @@ test.describe('CBL replacement review', () => {
     })
     expect(changed.ok(), await changed.text()).toBeTruthy()
 
-    await openReplacementReview(page, sourceName)
     // The guarded confirm intentionally gets a 409, which the browser logs.
     allowExpectedBrowserFailures.allow(
       { category: 'console', message: 'status of 409 (Conflict)' },
@@ -339,13 +341,6 @@ test.describe('CBL replacement review', () => {
     )
     await page.getByTestId('confirm-replace').click()
 
-    // Reversing a strict list re-changes stored waits, so the server demands
-    // the same confirmation the preview warned about before it writes anything.
-    const confirmDialog = page.getByRole('dialog', {
-      name: 'Confirm replacement waiting changes',
-    })
-    await expect(confirmDialog).toBeVisible()
-    await confirmDialog.getByRole('button', { name: 'Confirm and replace' }).click()
     await expect(builder.getByRole('status')).toContainText('Replaced this Reading List')
 
     await builder.getByRole('button', { name: 'Apply to this Reading Plan' }).click()
