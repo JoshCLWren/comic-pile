@@ -25,7 +25,7 @@ function RetryButton({ onRetry }: { onRetry: () => void }) {
 
 function Stat({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
-    <div className="surface-panel rounded-xl border border-[var(--theme-border)] p-4">
+    <div className="surface-panel p-4">
       <p className="text-xs font-semibold text-[var(--theme-text-muted)]">{label}</p>
       <p className="mt-1 text-2xl font-black tracking-tight text-[var(--theme-text-primary)]">{value}</p>
       {note ? <p className="mt-1 text-xs text-[var(--theme-text-dim)]">{note}</p> : null}
@@ -50,7 +50,7 @@ function weeklyTrend(stats: ReaderStats): { from: string; reads: number }[] {
 
 function Calendar({ stats }: { stats: ReaderStats }) {
   return (
-    <section className="surface-panel rounded-xl border border-[var(--theme-border)] p-4 md:p-6 space-y-3">
+    <section className="surface-panel p-4 md:p-6 space-y-3">
       <div>
         <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Reading calendar</h2>
         <p className="text-xs text-[var(--theme-text-muted)]">
@@ -176,7 +176,7 @@ export default function ReaderStatsPage() {
     <div className="space-y-6 md:space-y-8 pb-20">
       <header className="flex flex-wrap items-end justify-between gap-3 px-2">
         <div>
-          <h1 className="text-2xl md:text-4xl font-black tracking-tighter text-glow uppercase leading-none">
+          <h1 className="text-2xl md:text-4xl font-black text-[var(--theme-text-primary)]">
             Reading Stats
           </h1>
           <p className="mt-2 text-base font-semibold text-[var(--theme-text-dim)]">
