@@ -247,6 +247,17 @@ async fn point_issue_at_mapping(
     Ok(())
 }
 
+/// One canonical write payload: the identity, edition and provenance that a
+/// manual confirm/correct persists on the shared mapping row.
+struct MappingTarget<'a> {
+    identity_key: &'a str,
+    external_identity_id: i32,
+    edition: &'a IssueEdition,
+    series_mapping_id: Option<i32>,
+    provenance_source: &'a str,
+    evidence: &'a Value,
+}
+
 /// Update an existing edition row to a new canonical identity, preserving the
 /// edition while replacing the provider identity and its provenance. The
 /// caller has already proven the target edition has no competing row, so moving
@@ -254,12 +265,7 @@ async fn point_issue_at_mapping(
 async fn replace_mapping_identity(
     tx: &Transaction<'_>,
     row_id: i32,
-    identity_key: &str,
-    external_identity_id: i32,
-    edition: &IssueEdition,
-    series_mapping_id: Option<i32>,
-    provenance_source: &str,
-    evidence: &Value,
+    target: &MappingTarget<'_>,
 ) -> Result<(), ApiError> {
     tx.execute(
         "UPDATE global_comicvine_issue_mappings \
@@ -270,15 +276,15 @@ async fn replace_mapping_identity(
          WHERE id = $1",
         &[
             &row_id,
-            &identity_key,
-            &external_identity_id,
-            &edition.edition_key,
-            &series_mapping_id,
-            &edition.publisher_key,
-            &edition.volume_key,
-            &edition.issue_number_key,
-            &provenance_source,
-            &evidence,
+            &target.identity_key,
+            &target.external_identity_id,
+            &target.edition.edition_key,
+            &target.series_mapping_id,
+            &target.edition.publisher_key,
+            &target.edition.volume_key,
+            &target.edition.issue_number_key,
+            &target.provenance_source,
+            &target.evidence,
         ],
     )
     .await
@@ -326,6 +332,14 @@ pub async fn upsert_global_issue_mapping(
     // target the edition's canonical row, not that different edition's row.
     let current = by_edition.or(by_reference);
     let admin = identity::is_admin(tx, user_id).await?;
+    let target = MappingTarget {
+        identity_key: &identity_key,
+        external_identity_id,
+        edition: &edition,
+        series_mapping_id: series_id,
+        provenance_source,
+        evidence: &evidence,
+    };
 
     if let Some(row) = current {
         if row.external_identity_id == external_identity_id {
@@ -341,17 +355,7 @@ pub async fn upsert_global_issue_mapping(
                 .await
                 .map_err(db::query_error)?;
             } else {
-                replace_mapping_identity(
-                    tx,
-                    row.id,
-                    &identity_key,
-                    external_identity_id,
-                    &edition,
-                    series_id,
-                    provenance_source,
-                    &evidence,
-                )
-                .await?;
+                replace_mapping_identity(tx, row.id, &target).await?;
             }
             point_issue_at_mapping(tx, issue_id, row.id).await?;
             return Ok(GlobalIssueWrite::Applied);
@@ -360,7 +364,7 @@ pub async fn upsert_global_issue_mapping(
             return Ok(GlobalIssueWrite::Denied(GlobalIssueConflict {
                 edition_key: row.edition_key,
                 winning_mapping_id: row.id,
-                competing_identity_key: identity_key,
+                competing_identity_key: identity_key.clone(),
                 competing_external_id: external_id.to_owned(),
             }));
         }
@@ -383,17 +387,7 @@ pub async fn upsert_global_issue_mapping(
             point_issue_at_mapping(tx, issue_id, other.id).await?;
             return Ok(GlobalIssueWrite::Applied);
         }
-        replace_mapping_identity(
-            tx,
-            row.id,
-            &identity_key,
-            external_identity_id,
-            &edition,
-            series_id,
-            provenance_source,
-            &evidence,
-        )
-        .await?;
+        replace_mapping_identity(tx, row.id, &target).await?;
         point_issue_at_mapping(tx, issue_id, row.id).await?;
         return Ok(GlobalIssueWrite::Applied);
     }
@@ -409,17 +403,7 @@ pub async fn upsert_global_issue_mapping(
             .await
             .map_err(db::query_error)?;
         } else {
-            replace_mapping_identity(
-                tx,
-                other.id,
-                &identity_key,
-                external_identity_id,
-                &edition,
-                series_id,
-                provenance_source,
-                &evidence,
-            )
-            .await?;
+            replace_mapping_identity(tx, other.id, &target).await?;
         }
         point_issue_at_mapping(tx, issue_id, other.id).await?;
         return Ok(GlobalIssueWrite::Applied);
