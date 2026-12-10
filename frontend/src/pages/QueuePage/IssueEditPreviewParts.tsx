@@ -98,6 +98,19 @@ export function AliasOfferList({
   )
 }
 
+/** Result of a confirmed preview whose only numbers were accepted aliases (#6596). */
+export function AliasSkipNotice({ message }: { message: string }) {
+  return (
+    <p
+      className="text-xs text-[var(--theme-text-muted)]"
+      role="status"
+      data-testid="alias-skip-notice"
+    >
+      {message}
+    </p>
+  )
+}
+
 /** Post-commit Undo affordance for creates and reorders (#4654, #5852). */
 export function PostCreateUndoBar({
   isUndoing,
