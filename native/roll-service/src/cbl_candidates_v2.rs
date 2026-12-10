@@ -7,27 +7,19 @@
 
 use crate::{
     auth::AuthenticatedUser,
-    cbl_catalog::{ValidationErrorItem, ValidationErrorResponse},
-    db, issue_identity, option_inputs,
-    reading_constraints::ValidatedReadingInputs,
-    reading_graph::custom_cbl_cycle_conflict,
+    db, issue_identity,
     ApiError, AppState,
 };
 use axum::{
     extract::{Path, Query, State},
-    http::StatusCode,
-    response::{IntoResponse, Response},
     Json,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use deadpool_postgres::Transaction;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
-use tokio_postgres::types::ToSql;
-
-const QUEUE_LOCK_NAMESPACE: i32 = 699001;
 
 /// Query parameters for the CBL candidates collection (AIP-132 pagination).
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
@@ -83,16 +75,6 @@ struct CblCandidatesPageCursor {
 /// Pagination constants for CBL candidates.
 const CBL_CANDIDATES_DEFAULT_PAGE_SIZE: i64 = 50;
 const CBL_CANDIDATES_MAX_PAGE_SIZE: i64 = 100;
-
-async fn lock_reader(tx: &Transaction<'_>, user_id: i32) -> Result<(), ApiError> {
-    tx.execute(
-        "SELECT pg_advisory_xact_lock($1,$2)",
-        &[&QUEUE_LOCK_NAMESPACE, &user_id],
-    )
-    .await
-    .map_err(db::query_error)?;
-    Ok(())
-}
 
 /// `GET /api/v2/reading-lists/{list_id}/cblCandidates` — AIP-132 bounded,
 /// paginated collection of ranked CBL source candidates for an owned Reading

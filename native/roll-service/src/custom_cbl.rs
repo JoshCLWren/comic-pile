@@ -7,7 +7,7 @@
 use crate::{
     auth::AuthenticatedUser,
     cbl_catalog::{ValidationErrorItem, ValidationErrorResponse},
-    db, issue_identity, option_inputs,
+    db, option_inputs,
     reading_constraints::ValidatedReadingInputs,
     reading_graph::custom_cbl_cycle_conflict,
     ApiError, AppState,
