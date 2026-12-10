@@ -197,7 +197,8 @@ async fn cbl_adoption_commit_writes_only_canonical_list_membership_6509() {
         "{body}"
     );
 
-    // Verify the plan's nodes_json has both issue nodes (legacy Plan nodes are still written for compatibility).
+    // #6509: the legacy Plan document must stay untouched — the plan was created
+    // with an empty nodes_json and adoption must not append issue nodes to it.
     let conn = db::checkout(&state).await.expect("verify db");
     let nodes_text: String = conn
         .query_one(
@@ -208,16 +209,28 @@ async fn cbl_adoption_commit_writes_only_canonical_list_membership_6509() {
         .expect("plan row")
         .get(0);
     let nodes: Value = serde_json::from_str(&nodes_text).expect("valid nodes_json");
-    let issue_nodes: Vec<&Value> = nodes
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|n| n["node_type"] == "issue")
-        .collect();
     assert_eq!(
-        issue_nodes.len(),
-        2,
-        "plan nodes_json must have 2 issue nodes: {nodes}"
+        nodes.as_array().map(Vec::len).unwrap_or(0),
+        0,
+        "continuity_plans.nodes_json must stay untouched by adoption: {nodes}"
+    );
+
+    // Source provenance: the plan is linked to the canonical list via the #4022
+    // source link, keyed by the CBL source list identity (not a display name).
+    let provenance: i64 = conn
+        .query_one(
+            "SELECT COUNT(*) FROM reading_plan_sources s
+             JOIN custom_cbl_lists l ON l.id = s.custom_cbl_list_id
+             WHERE s.plan_id = $1 AND s.cbl_source_list_id = 650901
+               AND s.raw_source_path = 'custom-cbl:' || l.id::text",
+            &[&plan_id],
+        )
+        .await
+        .expect("source provenance query")
+        .get(0);
+    assert_eq!(
+        provenance, 1,
+        "adoption must record the source-linked provenance on the plan"
     );
 
     // Verify custom_cbl_entries has both issues (canonical list is the authority).
@@ -374,6 +387,24 @@ async fn targeted_cbl_adoption_commit_writes_only_canonical_list_6509() {
         plan_issues_count, 0,
         "reading_plan_issues must be empty (legacy table no longer maintained)"
     );
+
+    // #6509: the pre-existing Plan document must stay untouched — targeted
+    // adoption writes only canonical Reading List membership.
+    let nodes_text: String = conn
+        .query_one(
+            "SELECT nodes_json::text FROM continuity_plans WHERE id = $1",
+            &[&650920],
+        )
+        .await
+        .expect("plan row")
+        .get(0);
+    let nodes: Value = serde_json::from_str(&nodes_text).expect("valid nodes_json");
+    assert_eq!(
+        nodes.as_array().map(Vec::len).unwrap_or(0),
+        1,
+        "continuity_plans.nodes_json must keep only the pre-existing node: {nodes}"
+    );
+    assert_eq!(nodes[0]["id"], "existing-issue", "pre-existing node must survive: {nodes}");
 
     // Verify canonical Reading List has the new adopted issue.
     // The pre-existing plan didn't have a canonical list, so the targeted adoption
