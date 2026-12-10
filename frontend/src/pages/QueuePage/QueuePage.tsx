@@ -37,14 +37,7 @@ import { useQueueThreadCards } from './useQueueThreadCards'
 import { useQueueModals as useQueueModalsHook } from './useQueueModals'
 import LibrarySearchPanel from '../../components/LibrarySearchPanel'
 
-/**
- * Route entry for the Queue page. The component composes the focused
- * retained feature modules (`QueueControls`, `QueueList`, `QueueModals`,
- * `CompletedThreadsSection`, `ExcludedThreadsSection`, and the row renderer
- * `useQueueThreadCards`) plus the page-level navigation/error boundary
- * concerns. Data ownership stays in the page so a second cache layer is
- * never introduced.
- */
+/** Route entry for the Queue page. Composes feature modules plus page-level concerns. */
 export default function QueuePage() {
   const { showToast } = useToast()
   const browse = useQueueBrowseState()
@@ -81,17 +74,13 @@ export default function QueuePage() {
 
   const { activeThreads, filteredThreads } = useQueueFilters(threads, sortBy, searchQuery)
   const authoritativeActiveCount = activeCount ?? activeThreads.length
-  // True while the Queue list is still fetching, told apart from a settled zero-match (#3912).
   const queueListLoading = useQueueListLoading()
-
-  // Completed/excluded rows carry maintenance counts and honor the issue filter (#6204).
   const completedSearch = useQueueCompletedSearch(searchQuery, browseFilter)
 
   const actions = useQueueThreadActions({ userId: pendingUserId })
 
   const submitCreate = useCallback(
     (input: ThreadCreatePayload) =>
-      // SAFETY: useCreateThread exposes mutateAsync, so this resolves to the created thread record
       createMutation.mutate(input) as Promise<{ id?: number }>,
     [createMutation],
   )
@@ -110,9 +99,6 @@ export default function QueuePage() {
     userId: pendingUserId,
     refetchQueue: queueLoader.refetch,
   })
-  // A Queue Read Now / Rate on the pending issue clears the browser-owned
-  // selection (and therefore the pending issue on the Roll page too); every
-  // other Queue action leaves it alone (#6493/#6494).
   const handleIssueSaved = useCallback(
     (issueId: number) => { clearRollPendingSelectionForIssue(pendingUserId, issueId) },
     [pendingUserId],
@@ -120,7 +106,6 @@ export default function QueuePage() {
   const modals = useQueueModalsHook({
     threads,
     onCreated: rollNudge.onCreated,
-    // Refetch so a confirmed edit (e.g. a completed series) reconciles the Queue now (#4181).
     onUpdated: rollPendingSync.onUpdated,
     onReactivated: async () => {},
     refetchRollState: rollPendingSync.onRefetchRollState,
@@ -138,7 +123,6 @@ export default function QueuePage() {
     if (modals.editingThread) void invalidateAfterIssueEdit(queryClient, modals.editingThread.id)
   }, [modals.editingThread])
 
-  // Row rendering (blocking, crossovers, snooze state, recovery links) lives in the extracted module.
   const { renderThreadCard, boundaryError, retryBoundaries } = useQueueThreadCards({
     actions,
     activeThreads,
@@ -180,9 +164,7 @@ export default function QueuePage() {
   const mobileAddEnabled = !modals.isAnyModalOpen
   const shuffleDisabled = authoritativeActiveCount < 2
 
-  if (isPending && !threads?.length) {
-    return <LoadingSpinner fullScreen />
-  }
+  if (isPending && !threads?.length) return <LoadingSpinner fullScreen />
   return (
     <PositionMenuProvider>
       <div className="space-y-6 md:space-y-10 pb-[calc(10rem_+_env(safe-area-inset-bottom))] md:pb-10">
