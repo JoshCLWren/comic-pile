@@ -31,7 +31,12 @@ const CV_ISSUE_1: &str = "4000-123";
 const CV_ISSUE_2: &str = "4000-124";
 const CV_ISSUE_3: &str = "4000-125";
 
-async fn setup() -> (Arc<AppState>, String, i32, tokio::sync::MutexGuard<'static, ()>) {
+async fn setup() -> (
+    Arc<AppState>,
+    String,
+    i32,
+    tokio::sync::MutexGuard<'static, ()>,
+) {
     let url = test_support::database_url().await;
     let state = Arc::new(test_support::test_app_state(
         Config::from_lookup(|key| match key {
@@ -201,13 +206,18 @@ async fn owned_list_returns_ranked_candidates_with_pagination() {
     let (state, token, _user_id, _guard) = setup().await;
 
     // First page with page_size=2
-    let (status, body) = get(&state, &token, "/api/v2/reading-lists/100/cblCandidates?page_size=2").await;
+    let (status, body) = get(
+        &state,
+        &token,
+        "/api/v2/reading-lists/100/cblCandidates?page_size=2",
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["list_id"], 100);
     assert_eq!(body["list_name"], "My Mister Miracle Run");
     assert_eq!(body["input_entry_count"], 3);
     assert_eq!(body["input_confirmed_total"], 2); // issues 1 and 2 have confirmed IDs
-    assert_eq!(body["input_missing_count"], 1);  // issue 3 has no confirmed ID
+    assert_eq!(body["input_missing_count"], 1); // issue 3 has no confirmed ID
     assert_eq!(body["input_conflict_count"], 0);
     assert_eq!(body["input_ids"].as_array().unwrap().len(), 2);
     assert_eq!(body["entries"].as_array().unwrap().len(), 3);
@@ -252,7 +262,12 @@ async fn owned_list_with_pagination_returns_multiple_pages() {
     let (state, token, _user_id, _guard) = setup().await;
 
     // Request page_size=1 to force pagination
-    let (status, body) = get(&state, &token, "/api/v2/reading-lists/100/cblCandidates?page_size=1").await;
+    let (status, body) = get(
+        &state,
+        &token,
+        "/api/v2/reading-lists/100/cblCandidates?page_size=1",
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["page"], 1);
     assert_eq!(body["page_size"], 1);
@@ -348,7 +363,12 @@ async fn page_token_binds_to_page_size() {
     let (state, token, _user_id, _guard) = setup().await;
 
     // Get first page with page_size=1
-    let (status, body) = get(&state, &token, "/api/v2/reading-lists/100/cblCandidates?page_size=1").await;
+    let (status, body) = get(
+        &state,
+        &token,
+        "/api/v2/reading-lists/100/cblCandidates?page_size=1",
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let cursor = body["next_page_token"].as_str().unwrap().to_owned();
 
@@ -360,7 +380,9 @@ async fn page_token_binds_to_page_size() {
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{rejected}");
-    assert!(rejected["detail"].to_string().contains("Invalid CBL candidates page token"));
+    assert!(rejected["detail"]
+        .to_string()
+        .contains("Invalid CBL candidates page token"));
 }
 
 #[tokio::test]
@@ -390,7 +412,9 @@ async fn malformed_page_token_returns_400() {
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-    assert!(body["detail"].to_string().contains("Invalid CBL candidates page token"));
+    assert!(body["detail"]
+        .to_string()
+        .contains("Invalid CBL candidates page token"));
 }
 
 #[tokio::test]

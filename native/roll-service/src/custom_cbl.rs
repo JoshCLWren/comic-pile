@@ -1477,7 +1477,11 @@ pub async fn get_reading_list_cbl_candidates(
     // Paginate the ranked candidates.
     let all_candidates = comparison.candidates;
     let total = all_candidates.len() as i64;
-    let total_pages = if total == 0 { 0 } else { (total + page_size - 1) / page_size };
+    let total_pages = if total == 0 {
+        0
+    } else {
+        (total + page_size - 1) / page_size
+    };
     let requested_page = cursor.as_ref().map_or(1, |c| c.p);
     let effective_page = if total > 0 && requested_page > total_pages {
         total_pages
@@ -1552,7 +1556,9 @@ fn parse_cbl_candidates_cursor(
     };
     let cursor: CblCandidatesPageCursor = decode_cbl_candidates_cursor(token)?;
     if cursor.s != page_size || cursor.p < 1 {
-        return Err(ApiError::BadRequest("Invalid CBL candidates page token".to_string()));
+        return Err(ApiError::BadRequest(
+            "Invalid CBL candidates page token".to_string(),
+        ));
     }
     Ok(Some(cursor))
 }
@@ -1568,7 +1574,8 @@ fn decode_cbl_candidates_cursor(token: &str) -> Result<CblCandidatesPageCursor, 
     let bytes = URL_SAFE_NO_PAD
         .decode(token)
         .map_err(|_| ApiError::BadRequest("Invalid CBL candidates page token".to_string()))?;
-    serde_json::from_slice(&bytes).map_err(|_| ApiError::BadRequest("Invalid CBL candidates page token".to_string()))
+    serde_json::from_slice(&bytes)
+        .map_err(|_| ApiError::BadRequest("Invalid CBL candidates page token".to_string()))
 }
 
 /// Calculate the SQL OFFSET for a 1-based page number.
