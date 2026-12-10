@@ -1064,8 +1064,5 @@ async fn structure_preview_excludes_merged_alias_rows_from_before_and_expected_i
     assert_eq!(expected, vec![canonical as i64, last as i64], "{body}");
     assert!(!expected.contains(&(merged as i64)), "{body}");
     // Read-only: the merged row survived untouched.
-    assert_eq!(
-        issue_order(&state, thread_id).await,
-        vec!["21", "1", "45"]
-    );
+    assert_eq!(issue_order(&state, thread_id).await, vec!["21", "1", "45"]);
 }
