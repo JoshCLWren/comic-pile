@@ -119,7 +119,7 @@ export default function PositionSlider({
   return (
     <div className="space-y-6">
       {/* Header with direction labels */}
-      <div className="flex justify-between text-xs font-semibold text-[var(--theme-text-dim)]">
+      <div className="flex justify-between text-xs text-[var(--theme-text-dim)]">
         <span>Front (Position 1)</span>
         <span>Back (Position {queueTotal})</span>
       </div>
@@ -143,19 +143,12 @@ export default function PositionSlider({
             [&::-webkit-slider-thumb]:h-5
             [&::-webkit-slider-thumb]:rounded-full
             [&::-webkit-slider-thumb]:bg-[var(--theme-primary-action)]
-            [&::-webkit-slider-thumb]:shadow-lg
-            [&::-webkit-slider-thumb]:shadow-[var(--theme-comic-accent)]/30
             [&::-webkit-slider-thumb]:cursor-grab
-            [&::-webkit-slider-thumb]:active:cursor-grabbing
-            [&::-webkit-slider-thumb]:transition-transform
-            [&::-webkit-slider-thumb]:hover:scale-110
             [&::-moz-range-thumb]:w-5
             [&::-moz-range-thumb]:h-5
             [&::-moz-range-thumb]:rounded-full
             [&::-moz-range-thumb]:bg-[var(--theme-primary-action)]
             [&::-moz-range-thumb]:border-0
-            [&::-moz-range-thumb]:shadow-lg
-            [&::-moz-range-thumb]:shadow-[var(--theme-comic-accent)]/30
             [&::-moz-range-thumb]:cursor-grab
             [&::-moz-range-thumb]:active:cursor-grabbing"
         />
@@ -193,7 +186,7 @@ export default function PositionSlider({
 
       {/* Context threads preview */}
       <div className="space-y-2">
-        <div className="text-sm font-bold text-[var(--theme-text-primary)]">Preview</div>
+        <h4 className="text-sm font-bold text-[var(--theme-text-primary)]">Preview</h4>
         <div className="surface-panel p-3 space-y-1 max-h-48 overflow-y-auto">
           {contextThreads.map(({ thread, position }) => {
             const isCurrentThread = thread?.id === currentThread.id
@@ -224,12 +217,12 @@ export default function PositionSlider({
                   {thread ? thread.title : `Position ${position}`}
                 </span>
                 {isCurrentThread && (
-                  <span className="text-[9px] font-bold uppercase tracking-wider text-[var(--theme-comic-accent)]">Moving</span>
+                  <span className="text-xs font-bold text-[var(--theme-comic-accent)]">Moving</span>
                 )}
                 {willBeDisplaced && (
                   <span
                     data-testid="position-slider-offset"
-                    className="text-[9px] font-bold uppercase tracking-wider text-[var(--theme-comic-accent)]"
+                    className="text-xs font-bold text-[var(--theme-comic-accent)]"
                   >
                     {formattedOffset}
                   </span>
@@ -246,7 +239,7 @@ export default function PositionSlider({
           type="button"
           onClick={onCancel}
           data-testid="position-slider-cancel"
-          className="flex-1 py-3 bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl text-sm font-semibold text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-hover)] transition-all"
+          className="flex-1 min-h-11 bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl text-sm font-bold text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-hover)] transition-all"
         >
           Cancel
         </button>
@@ -255,7 +248,7 @@ export default function PositionSlider({
           onClick={handleConfirm}
           disabled={clampedValue === currentIndex}
           data-testid="position-slider-confirm"
-          className={`flex-1 py-3 bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl text-sm font-semibold transition-all hover:bg-[var(--theme-bg-hover)] ${
+          className={`flex-1 min-h-11 bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl text-sm font-bold transition-all hover:bg-[var(--theme-bg-hover)] ${
             clampedValue === currentIndex
               ? 'opacity-30 cursor-not-allowed'
               : 'opacity-100 cursor-pointer'

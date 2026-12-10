@@ -504,7 +504,7 @@ export default function ComicVineSearchDialog({
                 type="button"
                 onClick={handleRetry}
                 data-testid="comicvine-retry"
-                className="min-h-11 px-4 rounded-lg text-sm font-bold text-[var(--theme-error)] bg-[var(--theme-error)]/60 border border-[var(--theme-error)]/50 hover:bg-[var(--theme-danger)] transition"
+                className="min-h-11 px-4 rounded-lg text-sm font-bold text-[var(--theme-text-primary)] bg-[var(--theme-bg-panel)] border border-[var(--theme-error)]/50 hover:bg-[var(--theme-bg-hover)] transition"
               >
                 Retry
               </button>
@@ -699,7 +699,7 @@ export default function ComicVineSearchDialog({
               {directIssue ? '← Back to search' : '← Back to issues'}
             </button>
             <div className="p-4 rounded-xl bg-[var(--theme-bg-panel)]/50 border border-[var(--theme-border)]/50 space-y-3" data-testid="comicvine-confirm-card">
-              <p className="text-sm font-bold text-[var(--theme-text-primary)]">Selected match</p>
+              <h4 className="text-sm font-bold text-[var(--theme-text-primary)]">Selected match</h4>
               <div className="flex items-start gap-3">
                 {confirmIssue.image_url && (
                   <ImageWithLoading
