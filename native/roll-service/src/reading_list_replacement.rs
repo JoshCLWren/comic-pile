@@ -877,6 +877,10 @@ pub async fn commit_replacement(
         .collect();
 
     let unique_requested: HashSet<i32> = requested.clone();
+    tracing::debug!(
+        "replacement commit duplicate check: requested_len={} unique_len={}",
+        request.issue_ids.len(), unique_requested.len()
+    );
     if unique_requested.len() != request.issue_ids.len() {
         return Err(structured(
             axum::http::StatusCode::BAD_REQUEST,
@@ -884,6 +888,10 @@ pub async fn commit_replacement(
             "issue_ids must be unique",
         ));
     }
+    tracing::debug!(
+        "replacement commit owned check: user_id={} issue_ids={:?}",
+        user.id(), request.issue_ids
+    );
     let owned_count: i64 = tx
         .query_one(
             "SELECT COUNT(*)::bigint FROM issues i JOIN threads t ON t.id = i.thread_id
@@ -893,6 +901,10 @@ pub async fn commit_replacement(
         .await
         .map_err(db::query_error)?
         .get(0);
+    tracing::debug!(
+        "replacement commit owned check result: owned_count={} expected={}",
+        owned_count, request.issue_ids.len()
+    );
     if owned_count != request.issue_ids.len() as i64 {
         return Err(ApiError::NotFound("Issue not found".to_string()));
     }
