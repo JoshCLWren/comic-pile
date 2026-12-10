@@ -5,7 +5,7 @@
  * Postgres; these helpers are only the small API-level fixtures the specs
  * need to set up a same-name owned list, apply it to a plan, or read it back.
  */
-import type { Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import { authHeaders } from './helpers'
 
 export type ReadingListEntry = { issue_id: number; position: number }
@@ -101,4 +101,21 @@ export async function getThread(page: Page, threadId: number): Promise<{ last_ra
   if (!response.ok()) throw new Error(`Failed to read thread: ${response.status()} ${await response.text()}`)
   // SAFETY: the test reads only last_rating from the thread detail
   return (await response.json()) as { last_rating: number | null }
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+/**
+ * Open the replacement review for one exact seeded source and wait for the
+ * review panel to render (both the v1 adoption preview and the v2 guard
+ * preview must have completed).
+ */
+export async function openReplacementReview(page: Page, sourceName: string): Promise<void> {
+  await page.getByRole('button', { name: 'Replace using CBL' }).click()
+  await page.getByLabel('Search global CBL sources').fill(sourceName)
+  await page.getByRole('button', { name: 'Find CBLs' }).click()
+  await page.getByRole('button', { name: new RegExp(escapeRegExp(sourceName)) }).click()
+  await expect(page.getByTestId('cbl-replace-review')).toBeVisible({ timeout: 15000 })
 }
