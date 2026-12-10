@@ -4,6 +4,9 @@ import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ReadingListReader } from '../components/ReadingListReader'
 import { customCBLApi, type ReadingListReader as ReaderView } from '../services/api-custom-cbl'
+import { issuesApi } from '../services/api-issues'
+import { tagsApi } from '../services/api-tags'
+import { issueCardsApi } from '../services/issueCardsApi'
 
 const mocks = vi.hoisted(() => ({
   globalCblApi: {
@@ -14,6 +17,12 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../services/api-custom-cbl', () => ({ customCBLApi: { getReader: vi.fn() } }))
 vi.mock('../services/api-global-cbl', () => ({ globalCblApi: mocks.globalCblApi }))
+vi.mock('../services/api-issues', () => ({ issuesApi: { markRead: vi.fn(), markUnread: vi.fn() } }))
+vi.mock('../services/api-tags', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../services/api-tags')>()
+  return { ...actual, tagsApi: { threadIssuesEffective: vi.fn().mockResolvedValue({ issues: [] }) } }
+})
+const fetchCards = vi.spyOn(issueCardsApi, 'fetchCards')
 
 const view: ReaderView = {
   list_id: 2, name: 'Julix', mode: 'strict', entries: [
@@ -68,6 +77,12 @@ function mount() {
 beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(customCBLApi.getReader).mockResolvedValue(structuredClone(view))
+  fetchCards.mockImplementation(async (ids) =>
+    ids.map((id) => ({ issue_id: id, thread_id: 1, thread_title: 'The Dead Remembered', issue_number: '2', status: 'unread', rating: null, mapping_state: 'unmapped', has_confirmed_identity: false })),
+  )
+  vi.mocked(issuesApi.markRead).mockResolvedValue()
+  vi.mocked(issuesApi.markUnread).mockResolvedValue()
+  vi.mocked(tagsApi.threadIssuesEffective).mockResolvedValue({ thread_id: 1, issues: [] })
   mocks.globalCblApi.list.mockResolvedValue({ definitions: [summary], next_page_token: null })
   mocks.globalCblApi.get.mockResolvedValue(detail)
 })
