@@ -1094,6 +1094,9 @@ async fn adoption_plan_resolves_owned_issue_via_confirmed_series_identity() {
     let user_id = me["id"].as_i64().unwrap() as i32;
 
     let conn = state.pool.get().await.unwrap();
+    // Thread 923 is confirmed to the same series and holds the same issue
+    // number, but its issue is confirmed to a DIFFERENT ComicVine issue: the
+    // fallback must never claim it, leaving 9221 as the unique match.
     conn.batch_execute(&format!(
         r#"
         INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
