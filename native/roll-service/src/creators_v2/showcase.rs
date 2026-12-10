@@ -245,9 +245,9 @@ pub async fn get_showcase(
     // Dedupe cover URLs across scenes: each cover URL appears at most once.
     let mut seen_covers: HashSet<String> = HashSet::new();
     for scene in scenes.iter_mut() {
-        scene
-            .issues
-            .retain(|issue| !matches!(&issue.cover_url, Some(url) if !seen_covers.insert(url.clone())));
+        scene.issues.retain(
+            |issue| !matches!(&issue.cover_url, Some(url) if !seen_covers.insert(url.clone())),
+        );
     }
 
     // Fallback: unranked mixed-collection scene from remaining attributed issues.
