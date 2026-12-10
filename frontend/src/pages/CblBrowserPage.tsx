@@ -942,7 +942,7 @@ export default function CblBrowserPage() {
           {selectedSource && selectedSourceTitle && (
         <section
           className="space-y-4 rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-4"
-          aria-labelledby="cbl-preview-heading"
+          aria-label="CBL source preview"
         >
           <CblSourceHeading
             title={selectedSourceTitle}
@@ -950,6 +950,7 @@ export default function CblBrowserPage() {
             ownedListId={ownedLink?.listId ?? null}
             ownedListName={ownedListQuery.data?.name ?? null}
             choicesRestored={restoredLinkRef.current !== null}
+            hideHeading
           />
 
           {isPreviewing && !preview && (
