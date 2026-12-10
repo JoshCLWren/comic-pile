@@ -75,20 +75,20 @@ impl std::error::Error for MigrateError {}
 /// name, detail, hint) only exists behind `as_db_error()`, which the refinery
 /// wrap discards (#6570). Walk the source chain so the message the operator
 /// sees is the database's, not `db error`.
-fn describe_db_error(error: &dyn std::error::Error) -> String {
+fn describe_db_error(error: &(dyn std::error::Error + 'static)) -> String {
     fn db_error_description(db: &tokio_postgres::Error) -> String {
         match db.as_db_error() {
             Some(db) => format!(
                 "{}: {} (SQLSTATE {})",
                 db.message(),
-                db.details().unwrap_or("-"),
-                db.code().map(|code| code.code()).unwrap_or("-")
+                db.detail().unwrap_or("-"),
+                db.code().code()
             ),
             None => format!("database error: {db}"),
         }
     }
 
-    fn walk(error: &dyn std::error::Error) -> Option<String> {
+    fn walk(error: &(dyn std::error::Error + 'static)) -> Option<String> {
         if let Some(db) = error.downcast_ref::<tokio_postgres::Error>() {
             return Some(db_error_description(db));
         }
