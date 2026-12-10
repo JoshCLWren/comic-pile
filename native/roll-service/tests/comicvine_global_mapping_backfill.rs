@@ -370,7 +370,10 @@ async fn global_comicvine_mapping_backfill_conflicting_user_1_reverse_insertion_
     .unwrap();
 
     let v15 = include_str!("../../migrate/migrations/V15__global_comicvine_mapping_backfill.sql");
+    let v16 =
+        include_str!("../../migrate/migrations/V16__global_comicvine_mapping_backfill_dedupe.sql");
     admin.batch_execute(v15).await.unwrap();
+    admin.batch_execute(v16).await.unwrap();
 
     // User 1's confirmed 'Batman' edition wins regardless of insertion order.
     let winning_edition: String = conn
@@ -383,7 +386,8 @@ async fn global_comicvine_mapping_backfill_conflicting_user_1_reverse_insertion_
         .get(0);
     assert_eq!(winning_edition, "series-edition:dc:batman");
 
-    // The losing edition's confirmed claim is recorded as a conflict.
+    // The losing edition's confirmed claim is recorded as a conflict (V16
+    // records same-identity, different-edition conflicts).
     let conflict_count: i64 = conn
         .query_one("SELECT count(*) FROM global_comicvine_mapping_conflicts WHERE mapping_kind='series'", &[])
         .await
@@ -391,8 +395,8 @@ async fn global_comicvine_mapping_backfill_conflicting_user_1_reverse_insertion_
         .get(0);
     assert_eq!(conflict_count, 1);
 
-    // Idempotent rerun.
-    admin.batch_execute(v15).await.unwrap();
+    // Idempotent rerun of the repair migration.
+    admin.batch_execute(v16).await.unwrap();
     let mapping_count2: i64 = conn
         .query_one("SELECT count(*) FROM global_comicvine_series_mappings", &[])
         .await
