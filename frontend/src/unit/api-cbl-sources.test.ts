@@ -393,3 +393,343 @@ describe('cblSourcesApi.commitSource', () => {
     expect(payload).not.toHaveProperty('idempotency_key')
   })
 })
+
+describe('cblSourcesApi.compare (v2 endpoint)', () => {
+  beforeEach(() => {
+    client.post.mockReset()
+  })
+
+  it('calls the v2 compare endpoint and maps response to UI types', async () => {
+    const nativeResponse = {
+      comicvine_issue_ids: ['4000-1', '4000-2'],
+      input_total: 2,
+      candidates_total: 1,
+      candidates: [
+        {
+          list_id: 7,
+          list_name: 'JLI',
+          source_path: 'DC/JLI/JLI.cbl',
+          source_repository: 'JoshCLWren/CBL-ReadingLists',
+          source_ref: 'JoshCLWren/CBL-ReadingLists:DC/JLI/JLI.cbl',
+          revision_sha: 'rev-1',
+          declared_issue_count: 10,
+          entries_total: 10,
+          distinct_source_issues: 8,
+          matched_input_count: 2,
+          input_total: 2,
+          matched_occurrence_count: 2,
+          duplicate_match_count: 0,
+          source_only_issue_count: 6,
+          input_coverage_percentage: 100,
+          source_coverage_percentage: 25,
+          order_status: 'same_order',
+          order_pair_count: 1,
+          order_disagreement_count: 0,
+          matched_input_ids: ['4000-1', '4000-2'],
+          missing_input_ids: [],
+          score: 95,
+        },
+      ],
+    }
+    client.post.mockResolvedValue(nativeResponse)
+
+    const result = await cblSourcesApi.compare(['4000-1', '4000-2'], 50)
+
+    expect(client.post).toHaveBeenCalledWith(
+      '/v2/cblSources:compare',
+      { comicvine_issue_ids: ['4000-1', '4000-2'] },
+      { params: { limit: '50' } },
+    )
+    expect(result).toEqual({
+      comicvine_issue_ids: ['4000-1', '4000-2'],
+      input_total: 2,
+      candidates_total: 1,
+      candidates: [
+        {
+          list_id: 7,
+          list_name: 'JLI',
+          source_path: 'DC/JLI/JLI.cbl',
+          source_repository: 'JoshCLWren/CBL-ReadingLists',
+          source_ref: 'JoshCLWren/CBL-ReadingLists:DC/JLI/JLI.cbl',
+          revision_sha: 'rev-1',
+          declared_issue_count: 10,
+          order_status: 'same_order',
+        },
+      ],
+    })
+  })
+
+  it('maps order_status to not_comparable for unknown values', async () => {
+    const nativeResponse = {
+      comicvine_issue_ids: ['4000-1'],
+      input_total: 1,
+      candidates_total: 1,
+      candidates: [
+        {
+          list_id: 8,
+          list_name: 'Test',
+          source_path: 'test.cbl',
+          source_repository: 'test/repo',
+          source_ref: 'test/repo:test.cbl',
+          revision_sha: 'rev-2',
+          declared_issue_count: 5,
+          entries_total: 5,
+          distinct_source_issues: 5,
+          matched_input_count: 1,
+          input_total: 1,
+          matched_occurrence_count: 1,
+          duplicate_match_count: 0,
+          source_only_issue_count: 4,
+          input_coverage_percentage: 100,
+          source_coverage_percentage: 20,
+          order_status: 'unknown',
+          order_pair_count: 0,
+          order_disagreement_count: 0,
+          matched_input_ids: ['4000-1'],
+          missing_input_ids: [],
+          score: 50,
+        },
+      ],
+    }
+    client.post.mockResolvedValue(nativeResponse)
+
+    const result = await cblSourcesApi.compare(['4000-1'])
+
+    expect(result.candidates[0].order_status).toBe('not_comparable')
+  })
+
+  it('maps null declared_issue_count to null', async () => {
+    const nativeResponse = {
+      comicvine_issue_ids: ['4000-1'],
+      input_total: 1,
+      candidates_total: 1,
+      candidates: [
+        {
+          list_id: 9,
+          list_name: 'Null Test',
+          source_path: 'null.cbl',
+          source_repository: 'test/repo',
+          source_ref: 'test/repo:null.cbl',
+          revision_sha: 'rev-3',
+          declared_issue_count: null,
+          entries_total: 5,
+          distinct_source_issues: 5,
+          matched_input_count: 1,
+          input_total: 1,
+          matched_occurrence_count: 1,
+          duplicate_match_count: 0,
+          source_only_issue_count: 4,
+          input_coverage_percentage: 100,
+          source_coverage_percentage: 20,
+          order_status: 'reordered',
+          order_pair_count: 1,
+          order_disagreement_count: 1,
+          matched_input_ids: ['4000-1'],
+          missing_input_ids: [],
+          score: 50,
+        },
+      ],
+    }
+    client.post.mockResolvedValue(nativeResponse)
+
+    const result = await cblSourcesApi.compare(['4000-1'])
+
+    expect(result.candidates[0].declared_issue_count).toBeNull()
+    expect(result.candidates[0].order_status).toBe('reordered')
+  })
+})
+
+describe('cblSourcesApi.readingListCandidates (v2 endpoint)', () => {
+  beforeEach(() => {
+    client.get.mockReset()
+  })
+
+  it('calls the v2 candidates endpoint and maps response to UI types', async () => {
+    const nativeResponse = {
+      list_id: 900,
+      list_name: 'My Reading List',
+      input_entry_count: 2,
+      input_confirmed_total: 2,
+      input_missing_count: 0,
+      input_conflict_count: 0,
+      input_ids: ['4000-1', '4000-2'],
+      total: 1,
+      page: 1,
+      page_size: 50,
+      total_pages: 1,
+      has_next: false,
+      has_previous: false,
+      next_page_token: null,
+      previous_page_token: null,
+      candidates: [
+        {
+          list_id: 7,
+          list_name: 'JLI',
+          source_path: 'DC/JLI/JLI.cbl',
+          source_repository: 'JoshCLWren/CBL-ReadingLists',
+          source_ref: 'JoshCLWren/CBL-ReadingLists:DC/JLI/JLI.cbl',
+          revision_sha: 'rev-1',
+          declared_issue_count: 10,
+          entries_total: 10,
+          distinct_source_issues: 8,
+          matched_input_count: 2,
+          input_total: 2,
+          matched_occurrence_count: 2,
+          duplicate_match_count: 0,
+          source_only_issue_count: 6,
+          input_coverage_percentage: 100,
+          source_coverage_percentage: 25,
+          order_status: 'same_order',
+          order_pair_count: 1,
+          order_disagreement_count: 0,
+          matched_input_ids: ['4000-1', '4000-2'],
+          missing_input_ids: [],
+          score: 95,
+        },
+      ],
+      entries: [
+        {
+          position: 1,
+          issue_id: 11,
+          series_name: 'Justice League International',
+          issue_number: '1',
+          comicvine_issue_id: '4000-1',
+          comicvine_issue_ids: ['4000-1'],
+          identity_status: 'confirmed',
+        },
+        {
+          position: 2,
+          issue_id: 12,
+          series_name: 'Justice League International',
+          issue_number: '2',
+          comicvine_issue_id: '4000-2',
+          comicvine_issue_ids: ['4000-2'],
+          identity_status: 'confirmed',
+        },
+      ],
+    }
+    client.get.mockResolvedValue(nativeResponse)
+
+    const result = await cblSourcesApi.readingListCandidates(900, 50)
+
+    expect(client.get).toHaveBeenCalledWith(
+      '/v2/reading-lists/900/cblCandidates',
+      { params: { page_size: '50' } },
+    )
+    expect(result).toEqual({
+      list_id: 900,
+      list_name: 'My Reading List',
+      input_entry_count: 2,
+      input_confirmed_total: 2,
+      input_missing_count: 0,
+      input_conflict_count: 0,
+      input_ids: ['4000-1', '4000-2'],
+      candidates_total: 1,
+      candidates: [
+        {
+          list_id: 7,
+          list_name: 'JLI',
+          source_path: 'DC/JLI/JLI.cbl',
+          source_repository: 'JoshCLWren/CBL-ReadingLists',
+          source_ref: 'JoshCLWren/CBL-ReadingLists:DC/JLI/JLI.cbl',
+          revision_sha: 'rev-1',
+          declared_issue_count: 10,
+          order_status: 'same_order',
+        },
+      ],
+      entries: [
+        {
+          position: 1,
+          issue_id: 11,
+          series_name: 'Justice League International',
+          issue_number: '1',
+          comicvine_issue_id: '4000-1',
+          identity_status: 'confirmed',
+        },
+        {
+          position: 2,
+          issue_id: 12,
+          series_name: 'Justice League International',
+          issue_number: '2',
+          comicvine_issue_id: '4000-2',
+          identity_status: 'confirmed',
+        },
+      ],
+    })
+  })
+
+  it('maps identity_status to missing for unknown values', async () => {
+    const nativeResponse = {
+      list_id: 901,
+      list_name: 'Test List',
+      input_entry_count: 1,
+      input_confirmed_total: 0,
+      input_missing_count: 1,
+      input_conflict_count: 0,
+      input_ids: ['4000-3'],
+      total: 0,
+      page: 1,
+      page_size: 50,
+      total_pages: 1,
+      has_next: false,
+      has_previous: false,
+      next_page_token: null,
+      previous_page_token: null,
+      candidates: [],
+      entries: [
+        {
+          position: 1,
+          issue_id: 13,
+          series_name: 'Unknown Series',
+          issue_number: '1',
+          comicvine_issue_id: '4000-3',
+          comicvine_issue_ids: ['4000-3'],
+          identity_status: 'unknown',
+        },
+      ],
+    }
+    client.get.mockResolvedValue(nativeResponse)
+
+    const result = await cblSourcesApi.readingListCandidates(901)
+
+    expect(result.entries[0].identity_status).toBe('missing')
+  })
+
+  it('maps null comicvine_issue_id to null', async () => {
+    const nativeResponse = {
+      list_id: 902,
+      list_name: 'Null Test List',
+      input_entry_count: 1,
+      input_confirmed_total: 0,
+      input_missing_count: 1,
+      input_conflict_count: 0,
+      input_ids: ['4000-4'],
+      total: 0,
+      page: 1,
+      page_size: 50,
+      total_pages: 1,
+      has_next: false,
+      has_previous: false,
+      next_page_token: null,
+      previous_page_token: null,
+      candidates: [],
+      entries: [
+        {
+          position: 1,
+          issue_id: 14,
+          series_name: 'Null Series',
+          issue_number: '1',
+          comicvine_issue_id: null,
+          comicvine_issue_ids: [],
+          identity_status: 'missing',
+        },
+      ],
+    }
+    client.get.mockResolvedValue(nativeResponse)
+
+    const result = await cblSourcesApi.readingListCandidates(902)
+
+    expect(result.entries[0].comicvine_issue_id).toBeNull()
+    expect(result.entries[0].identity_status).toBe('missing')
+  })
+})
