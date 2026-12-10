@@ -139,15 +139,22 @@ describe('deslopify all views (#6366)', () => {
   })
 })
 
-/** Read one Night Shift token from the single palette source. */
-function palette(): Record<string, string> {
+/** Read the Night Shift token set from the single palette source. */
+function palette(): Map<string, string> {
   const css = readFileSync(resolve(SRC_DIRECTORY, 'styles.css'), 'utf8')
   const root = css.slice(css.indexOf(':root {'), css.indexOf('}', css.indexOf(':root {')))
-  const tokens: Record<string, string> = {}
+  const tokens = new Map<string, string>()
   for (const match of root.matchAll(/(--theme-[\w-]+):\s*(#[0-9a-fA-F]{6})/g)) {
-    tokens[match[1]] = match[2]
+    tokens.set(match[1], match[2])
   }
   return tokens
+}
+
+/** Resolve a required token, failing the test with its name instead of undefined. */
+function token(tokens: Map<string, string>, name: string): string {
+  const value = tokens.get(name)
+  if (value === undefined) throw new Error(`${name} must stay a resolved hex token`)
+  return value
 }
 
 function channels(hex: string): [number, number, number] {
@@ -181,21 +188,21 @@ function mix(foreground: string, background: string, amount: number): string {
 describe('Night Shift contrast for #6366', () => {
   it('keeps dim body copy at WCAG AA on page, navigation and panel surfaces', () => {
     const tokens = palette()
-    const dim = tokens['--theme-text-dim']
-    expect(dim, '--theme-text-dim must stay a resolved hex token').toBeDefined()
+    const dim = token(tokens, '--theme-text-dim')
     for (const surface of ['--theme-bg-page', '--theme-bg-nav', '--theme-bg-panel']) {
+      const background = token(tokens, surface)
       expect(
-        contrast(dim, tokens[surface]),
-        `${dim} on ${tokens[surface]} (${surface})`,
+        contrast(dim, background),
+        `${dim} on ${background} (${surface})`,
       ).toBeGreaterThanOrEqual(4.5)
     }
   })
 
   it('keeps the DependencyFlowchart lock readable on the blocked node fill', () => {
     const tokens = palette()
-    const blockedFill = mix(tokens['--theme-danger'], tokens['--theme-bg-page'], 0.3)
+    const blockedFill = mix(token(tokens, '--theme-danger'), token(tokens, '--theme-bg-page'), 0.3)
     expect(
-      contrast(tokens['--theme-warning'], blockedFill),
+      contrast(token(tokens, '--theme-warning'), blockedFill),
       'lock glyph on the 30% danger blocked-node fill',
     ).toBeGreaterThanOrEqual(4.5)
 
