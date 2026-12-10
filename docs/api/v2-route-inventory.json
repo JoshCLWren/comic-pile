@@ -783,24 +783,6 @@
     {
       "runtime": "native-rust",
       "status": "target",
-      "owning_issue": 6513,
-      "consumers": [
-        "frontend/src/services/api-creators.ts",
-        "frontend/src/services/creatorComparisonApi.ts",
-        "frontend/src/services/creatorDiscoveryApi.ts",
-        "frontend/src/services/creatorMetricDrilldownApi.ts",
-        "frontend/src/services/creatorTeamChemistryApi.ts",
-        "frontend/src/services/creatorsApi.ts"
-      ],
-      "method": "GET",
-      "path": "/api/v2/creators/showcase",
-      "ingress_destination": "/api/native_api.rs",
-      "burndown_status": "native Rust",
-      "verified_against": "vercel.json"
-    },
-    {
-      "runtime": "native-rust",
-      "status": "target",
       "owning_issue": 4836,
       "consumers": [
         "frontend/src/services/api-creators.ts",

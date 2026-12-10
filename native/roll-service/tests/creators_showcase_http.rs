@@ -179,6 +179,34 @@ async fn credit_identity(conn: &Conn, issue_id: i32, external_id: &str, credits:
     .unwrap();
 }
 
+async fn credit_identity_with_cover(
+    conn: &Conn,
+    issue_id: i32,
+    external_id: &str,
+    credits: Value,
+    cover_url: &str,
+) {
+    let identity: i32 = conn
+        .query_one(
+            "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, \
+             created_at, updated_at) VALUES ('comicvine', 'issue', $1, $2, NOW(), NOW()) RETURNING id",
+            &[
+                &external_id,
+                &json!({"creator_credits": credits, "cover_image_url": cover_url}),
+            ],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, \
+         created_at, updated_at, evidence_json) VALUES ($1, $2, 'confirmed', NOW(), NOW(), '{}'::json)",
+        &[&issue_id, &identity],
+    )
+    .await
+    .unwrap();
+}
+
 async fn rate(conn: &Conn, user_id: i32, thread_id: i32, issue_id: i32, rating: f64) {
     conn.execute(
         "INSERT INTO events (type, timestamp, thread_id, issue_id, rating, user_id) \
