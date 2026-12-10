@@ -128,7 +128,7 @@ export default function RollPage() {
   const scopedEligibleIssueIds = eligibleRead.data
   // All-blocked empty state (#6156): name the first readable comic and its
   // blocker from one bounded Queue page and boundary batch, only while blocked.
-  const poolReason = scopedEligibleIssueIds?.pool_reason ?? bootstrap?.pool_reason
+  const poolReason = scopedEligibleIssueIds?.pool_reason
   const blockedPoolRecovery = useBlockedPoolRecovery(poolReason === 'all_blocked')
 
   // Issue-card surface migration (#4719): enrich the visible eligible batch
@@ -152,7 +152,11 @@ export default function RollPage() {
 
   // The committed rate response seeds this cache, so the idle strip renders
   // the saved rating and updated stats without a second GET (#2720).
-  const lastRead = useRollLastRead(bootstrap?.last_read ?? null)
+  // Pool reason and last_read come from scoped resources, not bootstrap.
+  // Reader-context is queried internally by useRollLastRead for the strip's
+  // canonical series stats; the strip shows the most recent rate's
+  // roll_reconciliation.last_read, never bootstrap's snapshot.
+  const lastRead = useRollLastRead(null)
   const lastReadKey = lastRead
     ? `${lastRead.lastRead.issue_id ?? 'none'}:${lastRead.lastRead.read_at ?? ''}`
     : null
@@ -380,17 +384,38 @@ export default function RollPage() {
     resetSettleSignal()
   })
 
-  const snoozedThreads = bootstrap?.snoozed_threads ?? []
-  // Snoozed bootstrap summaries have no owned issue id. Reuse cached
-  // series projections, then at most one bounded Queue page; never scan an
-  // arbitrary number of pages just to paint a shelf thumbnail.
+  // Snoozed series chips: browser cookie ids plus threads API for titles and covers.
+  // The browser-owned snooze cookie holds thread ids; the threads API provides
+  // titles and cover URLs from the queued series projection.
+  const snoozedThreadIds = readRollSnoozes()
   const snoozedCoverQuery = useQuery({
-    queryKey: queryKeys.roll.snoozedSeriesCovers(snoozedThreads.map((thread) => thread.id)),
-    queryFn: () => resolveSnoozedSeriesCovers(snoozedThreads, queryClient),
-    enabled: state.snoozedExpanded && snoozedThreads.length > 0 && !state.isRatingView,
+    queryKey: queryKeys.roll.snoozedSeriesCovers(snoozedThreadIds),
+    queryFn: () => resolveSnoozedSeriesCovers(snoozedThreadIds, queryClient),
+    enabled: snoozedThreadIds.length > 0 && !state.isRatingView,
     // Reopening after mapping corrections must never retain a stale cover.
     staleTime: 0,
   })
+  // Transform snoozed series info to the format expected by ThreadPool.
+  // snoozedThreads provides title for each chip; snoozedCovers provides the thumbnail.
+  const snoozedThreads: Array<{ id: number; title: string }> = useMemo(() => {
+    const data = snoozedCoverQuery.data
+    if (data) {
+      return Object.entries(data).map(([id, info]) => ({
+        id: Number(id),
+        title: info.title,
+      }))
+    }
+    // Keep the manual picker usable while the scoped query loads or if the
+    // threads list is offline; the scoped data wins as soon as it resolves.
+    return bootstrap?.snoozed_threads ?? []
+  }, [snoozedCoverQuery.data, bootstrap])
+  const snoozedCovers = useMemo<Record<number, string | null> | undefined>(() => {
+    const data = snoozedCoverQuery.data
+    if (!data) return undefined
+    return Object.fromEntries(
+      Object.entries(data).map(([id, info]) => [Number(id), info.coverUrl]),
+    )
+  }, [snoozedCoverQuery.data])
   // Derived die drives the pool cutoff and 3D model; scoped-only with a d6
   // default (see `resolveRollSelectedDie` above).
   const effectiveDie = selectedDie
@@ -539,6 +564,7 @@ export default function RollPage() {
       <RollHeader
         currentDie={selectedDie}
         dieSize={dieSize}
+        // Pass bootstrap snoozed_threads for the counter, but API-fetched data for chips
         snoozedThreads={snoozedThreads}
         pool={pool}
         isRatingView={rateWorkspaceOpen}
@@ -679,8 +705,8 @@ export default function RollPage() {
               blockedRecovery={poolReason === 'all_blocked' ? <BlockedPoolRecovery {...blockedPoolRecovery} /> : null}
 
               snoozedThreads={snoozedThreads}
+              snoozedCovers={snoozedCovers}
               snoozedCount={bootstrap?.snoozed_count ?? snoozedThreads.length}
-              snoozedCovers={snoozedCoverQuery.data}
               poolStatus={committedPool.status}
               onRetryPool={retryPoolRefresh}
               browserSnoozedThreadIds={browserSnoozedThreadIds}
