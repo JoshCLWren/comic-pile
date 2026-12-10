@@ -93,7 +93,7 @@ export function DrilldownIssueList({ issues }: DrilldownIssueListProps) {
                   className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium"
                   style={{
                     backgroundColor: 'var(--theme-warning)',
-                    color: 'var(--theme-text-primary)',
+                    color: 'var(--theme-primary-action-text)',
                   }}
                 >
                   {issue.exclusion_reason}
