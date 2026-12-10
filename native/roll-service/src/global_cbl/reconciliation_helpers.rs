@@ -1,8 +1,8 @@
 //! Reconciliation helper functions (#6293).
 
+use crate::global_cbl::api::GlobalCblUnresolvedReference;
 use crate::global_cbl::domain::{DefinitionDetailRecord, UnresolvedReferenceRecord};
 use crate::global_cbl::reconciliation_types::*;
-use crate::global_cbl::api::GlobalCblUnresolvedReference;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use tokio_postgres::Row;
@@ -21,7 +21,9 @@ pub(crate) fn identity_key(
     }
 }
 
-pub(crate) fn sequence_from_definition(detail: &DefinitionDetailRecord) -> Vec<IdentitySequenceEntry> {
+pub(crate) fn sequence_from_definition(
+    detail: &DefinitionDetailRecord,
+) -> Vec<IdentitySequenceEntry> {
     detail
         .entries
         .iter()
