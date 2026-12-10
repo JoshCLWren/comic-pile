@@ -2091,6 +2091,71 @@ CREATE FUNCTION public.assign_event_owner() RETURNS trigger
         $$;
 
 --
+-- Name: comicvine_issue_edition_key(text, text, integer, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.comicvine_issue_edition_key(publisher text, volume_name text, start_year integer, issue_number text) RETURNS text
+    LANGUAGE plpgsql IMMUTABLE
+    AS $$
+DECLARE
+    v text;
+    n text;
+BEGIN
+    v := public.comicvine_volume_run_key(volume_name, start_year);
+    n := public.normalize_comicvine_issue_label(issue_number);
+    IF v = '' OR n = '' THEN RETURN NULL; END IF;
+    RETURN 'issue-edition:' || public.normalize_comicvine_title(COALESCE(publisher, '')) || ':' || v || ':' || n;
+END;
+$$;
+
+--
+-- Name: comicvine_series_edition_key(text, text, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.comicvine_series_edition_key(publisher text, volume_name text, start_year integer) RETURNS text
+    LANGUAGE plpgsql IMMUTABLE
+    AS $$
+DECLARE
+    v text;
+BEGIN
+    v := public.comicvine_volume_run_key(volume_name, start_year);
+    IF v = '' THEN RETURN NULL; END IF;
+    RETURN 'series-edition:' || public.normalize_comicvine_title(COALESCE(publisher, '')) || ':' || v;
+END;
+$$;
+
+--
+-- Name: comicvine_volume_run_key(text, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.comicvine_volume_run_key(volume_name text, start_year integer) RETURNS text
+    LANGUAGE plpgsql IMMUTABLE
+    AS $_$
+DECLARE
+    base text;
+    embedded integer := NULL;
+    m text[];
+BEGIN
+    IF volume_name IS NULL THEN RETURN ''; END IF;
+    base := regexp_replace(volume_name, '\s+', ' ', 'g');
+    m := regexp_match(base, ' \(([0-9]{4})\)$');
+    IF m IS NOT NULL THEN
+        embedded := m[1]::integer;
+        base := regexp_replace(base, ' \([0-9]{4}\)$', '');
+    END IF;
+    base := public.normalize_comicvine_title(base);
+    IF base = '' THEN RETURN ''; END IF;
+    IF start_year IS NOT NULL THEN
+        RETURN base || '::y' || start_year;
+    ELSIF embedded IS NOT NULL THEN
+        RETURN base || '::y' || embedded;
+    ELSE
+        RETURN base;
+    END IF;
+END;
+$_$;
+
+--
 -- Name: enforce_global_comicvine_identity_key(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2111,6 +2176,209 @@ BEGIN
             USING ERRCODE = '23514';
     END IF;
     RETURN NEW;
+END;
+$$;
+
+--
+-- Name: normalize_comicvine_issue_label(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.normalize_comicvine_issue_label(value text) RETURNS text
+    LANGUAGE plpgsql IMMUTABLE
+    AS $_$
+DECLARE
+    simple text;
+    n int;
+    d int;
+    a int;
+    b int;
+    r int;
+    gcdv int;
+    pos int;
+    base_part text;
+    suffix_part text;
+    cleaned text;
+    base_norm text;
+    rest text;
+BEGIN
+    IF value IS NULL THEN RETURN ''; END IF;
+    simple := lower(trim(value));
+    simple := regexp_replace(simple, '^#+', '');
+    simple := regexp_replace(simple, '\s+', ' ', 'g');
+    simple := trim(simple);
+    IF simple = '' THEN RETURN ''; END IF;
+
+    -- unicode fractions
+    simple := replace(simple, chr(189), '1/2');
+    simple := replace(simple, chr(188), '1/4');
+    simple := replace(simple, chr(190), '3/4');
+
+    -- fraction
+    IF simple ~ '^[0-9]+\s*/\s*[0-9]+$' THEN
+        n := NULLIF(regexp_replace(split_part(simple, '/', 1), '\s', '', 'g'), '')::int;
+        d := NULLIF(regexp_replace(split_part(simple, '/', 2), '\s', '', 'g'), '')::int;
+        IF n IS NOT NULL AND d IS NOT NULL AND d <> 0 THEN
+            a := n; b := d;
+            WHILE b <> 0 LOOP r := a % b; a := b; b := r; END LOOP;
+            gcdv := a;
+            IF gcdv = 0 THEN gcdv := 1; END IF;
+            RETURN (n / gcdv)::text || '/' || (d / gcdv)::text;
+        END IF;
+    END IF;
+
+    -- point-one
+    pos := strpos(simple, '.');
+    IF pos > 0 THEN
+        base_part := substr(simple, 1, pos - 1);
+        suffix_part := substr(simple, pos + 1);
+        IF base_part ~ '^[0-9,]+$' AND suffix_part <> '' THEN
+            cleaned := regexp_replace(lower(suffix_part), '[^a-z0-9]', '', 'g');
+            IF cleaned <> '' AND cleaned !~ '^[0-9]+$' THEN
+                base_norm := public.normalize_comicvine_number(base_part);
+                IF base_norm IS NOT NULL THEN
+                    RETURN base_norm || '.' || upper(cleaned);
+                END IF;
+            END IF;
+        END IF;
+    END IF;
+
+    -- numeric
+    base_norm := public.normalize_comicvine_number(simple);
+    IF base_norm IS NOT NULL THEN
+        RETURN base_norm;
+    END IF;
+
+    -- annual prefix
+    IF simple LIKE 'annual%' THEN
+        rest := trim(substr(simple, 7));
+        rest := regexp_replace(rest, '^[#\-:\s]+', '');
+        rest := trim(rest);
+        IF rest = '' THEN RETURN 'annual'; END IF;
+        base_norm := public.normalize_comicvine_number(rest);
+        IF base_norm IS NOT NULL THEN RETURN 'annual ' || base_norm; END IF;
+        cleaned := regexp_replace(rest, '[^a-z0-9]', '', 'g');
+        IF cleaned = '' THEN RETURN 'annual'; END IF;
+        RETURN 'annual ' || upper(cleaned);
+    END IF;
+
+    -- special prefix
+    IF simple LIKE 'special%' THEN
+        rest := trim(substr(simple, 8));
+        rest := regexp_replace(rest, '^[#\-:\s]+', '');
+        rest := trim(rest);
+        IF rest = '' THEN RETURN 'special'; END IF;
+        base_norm := public.normalize_comicvine_number(rest);
+        IF base_norm IS NOT NULL THEN RETURN 'special ' || base_norm; END IF;
+        cleaned := regexp_replace(rest, '[^a-z0-9]', '', 'g');
+        IF cleaned = '' THEN RETURN 'special'; END IF;
+        RETURN 'special ' || upper(cleaned);
+    END IF;
+
+    RETURN simple;
+END;
+$_$;
+
+--
+-- Name: normalize_comicvine_number(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.normalize_comicvine_number(value text) RETURNS text
+    LANGUAGE plpgsql IMMUTABLE
+    AS $_$
+DECLARE
+    s text;
+    groups text[];
+    i int;
+    valid boolean := true;
+    a text;
+    b text;
+BEGIN
+    IF value IS NULL THEN RETURN NULL; END IF;
+    s := lower(trim(value));
+    s := regexp_replace(s, '\s+', '', 'g');
+    IF s = '' THEN RETURN NULL; END IF;
+    IF position(',' in s) > 0 THEN
+        groups := string_to_array(s, ',');
+        IF array_length(groups, 1) IS NULL OR array_length(groups, 1) < 2 THEN
+            RETURN NULL;
+        END IF;
+        IF length(groups[1]) < 1 OR length(groups[1]) > 3 THEN valid := false; END IF;
+        FOR i IN 1..length(groups[1]) LOOP
+            IF substr(groups[1], i, 1) !~ '[0-9]' THEN valid := false; END IF;
+        END LOOP;
+        FOR i IN 2..array_length(groups, 1) LOOP
+            IF length(groups[i]) <> 3 THEN valid := false; END IF;
+            FOR j IN 1..3 LOOP
+                IF substr(groups[i], j, 1) !~ '[0-9]' THEN valid := false; END IF;
+            END LOOP;
+        END LOOP;
+        IF NOT valid THEN RETURN NULL; END IF;
+        s := array_to_string(groups, '');
+    END IF;
+    IF s ~ '^[0-9]+$' THEN
+        s := ltrim(s, '0');
+        IF s = '' THEN s := '0'; END IF;
+        RETURN s;
+    END IF;
+    IF s ~ '^[0-9]+\.[0-9]+$' THEN
+        a := split_part(s, '.', 1);
+        b := split_part(s, '.', 2);
+        a := ltrim(a, '0');
+        IF a = '' THEN a := '0'; END IF;
+        b := rtrim(b, '0');
+        IF b = '' THEN RETURN a; END IF;
+        RETURN a || '.' || b;
+    END IF;
+    RETURN NULL;
+END;
+$_$;
+
+--
+-- Name: normalize_comicvine_title(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.normalize_comicvine_title(value text) RETURNS text
+    LANGUAGE plpgsql IMMUTABLE
+    AS $$
+DECLARE
+    lowered text;
+    tokens text[];
+    out_tokens text[] := '{}';
+    i int;
+    j int;
+    run text := '';
+    run_len int := 0;
+BEGIN
+    IF value IS NULL THEN RETURN ''; END IF;
+    lowered := lower(regexp_replace(value, '&', ' and ', 'g'));
+    lowered := regexp_replace(lowered, '[^[:alnum:]]+', ' ', 'g');
+    lowered := regexp_replace(lowered, '\s+', ' ', 'g');
+    lowered := trim(lowered);
+    IF lowered = '' THEN RETURN ''; END IF;
+    tokens := regexp_split_to_array(lowered, ' ');
+    i := 1;
+    WHILE i <= coalesce(array_length(tokens, 1), 0) LOOP
+        IF length(tokens[i]) = 1 THEN
+            j := i;
+            run := '';
+            run_len := 0;
+            WHILE j <= coalesce(array_length(tokens, 1), 0) AND length(tokens[j]) = 1 LOOP
+                run := run || tokens[j];
+                run_len := run_len + 1;
+                j := j + 1;
+            END LOOP;
+            IF run_len >= 2 THEN
+                out_tokens := array_append(out_tokens, run);
+            ELSE
+                out_tokens := array_append(out_tokens, tokens[i]);
+            END IF;
+            i := j;
+        ELSE
+            out_tokens := array_append(out_tokens, tokens[i]);
+            i := i + 1;
+        END IF;
+    END LOOP;
+    RETURN array_to_string(out_tokens, ' ');
 END;
 $$;
 
@@ -5088,3 +5356,131 @@ CREATE VIEW public.global_cbl_definition_reconciliation_v AS
      LEFT JOIN public.global_cbl_definition_adoptions a ON ((a.custom_cbl_list_id = l.id)))
      LEFT JOIN public.global_cbl_definitions d ON ((d.id = a.definition_id)))
      LEFT JOIN public.global_cbl_migration_snapshots s ON ((s.custom_cbl_list_id = l.id)));
+
+--
+-- Name: global_comicvine_mapping_reconciliation_report_v; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.global_comicvine_mapping_reconciliation_report_v AS
+ SELECT mapping_kind,
+    edition_key,
+    global_mapping_id,
+    winning_external_id,
+    user_1_confirmed_external_ids,
+    retained_user_1_confirmed,
+    personal_mapping_count,
+    distinct_user_count,
+    confirmed_count,
+    conflict_count
+   FROM public.global_comicvine_mapping_reconciliation_v;
+
+--
+-- Name: global_comicvine_mapping_reconciliation_v; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.global_comicvine_mapping_reconciliation_v AS
+ WITH series_evidence AS (
+         SELECT tsm.thread_id AS target_id,
+            t.user_id,
+            ei.external_id,
+            tsm.status,
+            public.comicvine_series_edition_key((ei.metadata_json ->> 'publisher'::text), (t.title)::text, (NULLIF((ei.metadata_json ->> 'start_year'::text), ''::text))::integer) AS edition_key
+           FROM ((public.thread_external_series_mappings tsm
+             JOIN public.threads t ON ((t.id = tsm.thread_id)))
+             JOIN public.external_identities ei ON ((ei.id = tsm.external_identity_id)))
+          WHERE (((ei.provider)::text = 'comicvine'::text) AND ((ei.entity_type)::text = 'series'::text))
+        ), series_agg AS (
+         SELECT series_evidence.edition_key,
+            (count(*))::integer AS personal_mapping_count,
+            (count(DISTINCT series_evidence.user_id))::integer AS distinct_user_count,
+            (count(*) FILTER (WHERE ((series_evidence.status)::text = 'confirmed'::text)))::integer AS confirmed_count,
+            array_agg(DISTINCT series_evidence.external_id) FILTER (WHERE ((series_evidence.user_id = 1) AND ((series_evidence.status)::text = 'confirmed'::text))) AS user_1_confirmed_external_ids
+           FROM series_evidence
+          WHERE (series_evidence.edition_key IS NOT NULL)
+          GROUP BY series_evidence.edition_key
+        ), issue_evidence AS (
+         SELECT i.id AS target_id,
+            t.user_id,
+            ei.external_id,
+            iem.status,
+            public.comicvine_issue_edition_key((ei.metadata_json ->> 'publisher'::text), (t.title)::text, (NULLIF((ei.metadata_json ->> 'start_year'::text), ''::text))::integer, (i.issue_number)::text) AS edition_key
+           FROM (((public.issue_external_identity_mappings iem
+             JOIN public.issues i ON ((i.id = iem.issue_id)))
+             JOIN public.threads t ON ((t.id = i.thread_id)))
+             JOIN public.external_identities ei ON ((ei.id = iem.external_identity_id)))
+          WHERE (((ei.provider)::text = 'comicvine'::text) AND ((ei.entity_type)::text = 'issue'::text))
+        ), issue_agg AS (
+         SELECT issue_evidence.edition_key,
+            (count(*))::integer AS personal_mapping_count,
+            (count(DISTINCT issue_evidence.user_id))::integer AS distinct_user_count,
+            (count(*) FILTER (WHERE ((issue_evidence.status)::text = 'confirmed'::text)))::integer AS confirmed_count,
+            array_agg(DISTINCT issue_evidence.external_id) FILTER (WHERE ((issue_evidence.user_id = 1) AND ((issue_evidence.status)::text = 'confirmed'::text))) AS user_1_confirmed_external_ids
+           FROM issue_evidence
+          WHERE (issue_evidence.edition_key IS NOT NULL)
+          GROUP BY issue_evidence.edition_key
+        )
+ SELECT 'series'::text AS mapping_kind,
+    gm.edition_key,
+    gm.id AS global_mapping_id,
+    ei.external_id AS winning_external_id,
+    COALESCE(sa.user_1_confirmed_external_ids, ('{}'::text[])::character varying[]) AS user_1_confirmed_external_ids,
+    ((ei.external_id)::text = ANY ((COALESCE(sa.user_1_confirmed_external_ids, ('{}'::text[])::character varying[]))::text[])) AS retained_user_1_confirmed,
+    COALESCE(sa.personal_mapping_count, 0) AS personal_mapping_count,
+    COALESCE(sa.distinct_user_count, 0) AS distinct_user_count,
+    COALESCE(sa.confirmed_count, 0) AS confirmed_count,
+    ( SELECT (count(*))::integer AS count
+           FROM public.global_comicvine_mapping_conflicts c
+          WHERE (((c.mapping_kind)::text = 'series'::text) AND (c.edition_key = gm.edition_key))) AS conflict_count
+   FROM ((public.global_comicvine_series_mappings gm
+     JOIN public.external_identities ei ON ((ei.id = gm.external_identity_id)))
+     LEFT JOIN series_agg sa ON ((sa.edition_key = gm.edition_key)))
+UNION ALL
+ SELECT 'issue'::text AS mapping_kind,
+    gim.edition_key,
+    gim.id AS global_mapping_id,
+    ei.external_id AS winning_external_id,
+    COALESCE(ia.user_1_confirmed_external_ids, ('{}'::text[])::character varying[]) AS user_1_confirmed_external_ids,
+    ((ei.external_id)::text = ANY ((COALESCE(ia.user_1_confirmed_external_ids, ('{}'::text[])::character varying[]))::text[])) AS retained_user_1_confirmed,
+    COALESCE(ia.personal_mapping_count, 0) AS personal_mapping_count,
+    COALESCE(ia.distinct_user_count, 0) AS distinct_user_count,
+    COALESCE(ia.confirmed_count, 0) AS confirmed_count,
+    ( SELECT (count(*))::integer AS count
+           FROM public.global_comicvine_mapping_conflicts c
+          WHERE (((c.mapping_kind)::text = 'issue'::text) AND (c.edition_key = gim.edition_key))) AS conflict_count
+   FROM ((public.global_comicvine_issue_mappings gim
+     JOIN public.external_identities ei ON ((ei.id = gim.external_identity_id)))
+     LEFT JOIN issue_agg ia ON ((ia.edition_key = gim.edition_key)));
+
+--
+-- Name: global_comicvine_mappings_reconciliation_v; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.global_comicvine_mappings_reconciliation_v AS
+ SELECT mapping_kind,
+    edition_key,
+    global_mapping_id,
+    winning_external_id,
+    user_1_confirmed_external_ids,
+    retained_user_1_confirmed,
+    personal_mapping_count,
+    distinct_user_count,
+    confirmed_count,
+    conflict_count
+   FROM public.global_comicvine_mapping_reconciliation_v;
+
+--
+-- Name: global_comicvine_reconciliation_v; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.global_comicvine_reconciliation_v AS
+ SELECT mapping_kind,
+    edition_key,
+    global_mapping_id,
+    winning_external_id,
+    user_1_confirmed_external_ids,
+    retained_user_1_confirmed,
+    personal_mapping_count,
+    distinct_user_count,
+    confirmed_count,
+    conflict_count
+   FROM public.global_comicvine_mapping_reconciliation_v;

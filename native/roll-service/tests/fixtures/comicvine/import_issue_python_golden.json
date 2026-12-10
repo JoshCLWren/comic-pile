@@ -48,6 +48,8 @@
           "code": "duplicate_physical_issue",
           "comicvine_issue_id": 555,
           "existing_issue_id": "<existing_issue_id>",
+          "thread_id": "<thread_id>",
+          "thread_title": "Annual Special",
           "message": "ComicVine issue 555 already exists as issue <existing_issue_id>"
         }
       },

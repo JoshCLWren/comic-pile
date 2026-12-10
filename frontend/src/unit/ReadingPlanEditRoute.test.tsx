@@ -188,6 +188,23 @@ describe('ReadingPlanEditRoute', () => {
     } as ReturnType<typeof useReadingPlanRecoveryPreview>)
     renderEditRoute('29', '?authoring=1')
     expect(screen.getByText(/Could not determine this Plan/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open recovery decision' })).toHaveAttribute('href', '/continuity-plans/29')
+    expect(screen.queryByText('Legacy Plan editor')).not.toBeInTheDocument()
+  })
+
+  it('links an ambiguous plan to its source decision without unlocking the editor', () => {
+    // SAFETY: The route reads only isError, isPending, data, and error here.
+    vi.mocked(useReadingPlanReader).mockReturnValue(cast<ReturnType<typeof useReadingPlanReader>>({
+      isError: true,
+      isPending: false,
+      data: undefined,
+      error: Object.assign(new Error('Request failed with status code 409'), {
+        isAxiosError: true,
+        response: { status: 409, data: { detail: 'Ambiguous Reading List association.' } },
+      }),
+    }))
+    renderEditRoute()
+    expect(screen.getByRole('link', { name: 'Open recovery decision' })).toHaveAttribute('href', '/continuity-plans/29')
     expect(screen.queryByText('Legacy Plan editor')).not.toBeInTheDocument()
   })
 

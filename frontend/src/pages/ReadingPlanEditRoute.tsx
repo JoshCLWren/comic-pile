@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { useReadingPlanReader, useReadingPlanRecoveryPreview } from '../hooks/useReadingPlans'
+import { getApiErrorDetail, getApiErrorStatus } from '../utils/apiError'
 import { resolvedOwnedReadingListId } from '../services/api-continuity-plans'
 
 /**
@@ -43,13 +44,17 @@ export default function ReadingPlanEditRoute({ legacyEditor }: { legacyEditor: R
     if (authoring && recovery.isPending) {
       return <p role="status">Checking Reading Plan recovery state…</p>
     }
-    if (authoring && recovery.data?.status === 'orphaned') {
+    // For ambiguous-authority 409 errors, link to the Plan detail where the
+    // source decision is the primary action. Never unlock the legacy editor.
+    const ambiguous = recovery.data?.status === 'ambiguous'
+      || (getApiErrorStatus(reader.error) === 409 && /Ambiguous Reading List association/.test(getApiErrorDetail(reader.error)))
+    if (authoring && recovery.data?.status === 'orphaned' && !ambiguous) {
       return <>{legacyEditor}</>
     }
     return (
       <div role="alert">
         Could not determine this Plan's reading-order authority. No legacy edits were made.{' '}
-        <Link to={'/continuity-plans/' + planId}>Return to Reading Plan</Link>
+        <Link to={'/continuity-plans/' + planId}>{ambiguous ? 'Open recovery decision' : 'Return to Reading Plan'}</Link>
       </div>
     )
   }

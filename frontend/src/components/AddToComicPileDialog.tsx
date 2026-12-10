@@ -1,10 +1,12 @@
 import { useState, useCallback, useEffect } from 'react'
+import { Link } from 'react-router-dom'
 import Modal from './Modal'
 import ImageWithLoading from './ImageWithLoading'
 import { comicVineApi, normalizeComicVineVolumeId } from '../services/api-comicvine'
 import { readingOrdersApi, type ReadingOrderSummary } from '../services/api-reading-orders'
 import { useToast } from '../contexts/useToast'
-import { formatImportConflictMessage } from '../utils/apiError'
+import { formatImportConflictMessage, getImportConflictTarget } from '../utils/apiError'
+import { threadIssueRoutePath } from '../utils/threadRoutes'
 
 interface AddToComicPileDialogProps {
   isOpen: boolean
@@ -40,6 +42,11 @@ export default function AddToComicPileDialog({
   const [selectedOrderId, setSelectedOrderId] = useState<string>('')
   const [isLoadingOrders, setIsLoadingOrders] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [conflictTarget, setConflictTarget] = useState<{
+    threadId: number
+    threadTitle: string
+    issueId: number | null
+  } | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   useEffect(() => {
@@ -50,6 +57,7 @@ export default function AddToComicPileDialog({
       setTitle(computedTitle)
       setSelectedOrderId('')
       setError(null)
+      setConflictTarget(null)
 
       setIsLoadingOrders(true)
       readingOrdersApi.list().then((response) => {
@@ -91,6 +99,7 @@ export default function AddToComicPileDialog({
       onAdded(result.thread_id)
       onClose()
     } catch (err: unknown) {
+      setConflictTarget(getImportConflictTarget(err))
       setError(formatImportConflictMessage(err, { seriesName, issueNumber }))
     } finally {
       setIsSubmitting(false)
@@ -106,8 +115,18 @@ export default function AddToComicPileDialog({
     >
       <div className="space-y-4">
         {error && (
-          <div className="p-3 rounded-lg bg-[var(--theme-error)]/30 border border-[var(--theme-error)]/40 text-sm text-[var(--theme-error)]" role="alert">
-            {error}
+          <div className="space-y-2 p-3 rounded-lg bg-[var(--theme-error)]/30 border border-[var(--theme-error)]/40 text-sm text-[var(--theme-error)]" role="alert">
+            <p>{error}</p>
+            {conflictTarget && (
+              <Link
+                to={threadIssueRoutePath(conflictTarget.threadId, conflictTarget.issueId)}
+                onClick={onClose}
+                aria-label={`Open ${conflictTarget.threadTitle}`}
+                className="inline-flex min-h-11 items-center font-bold text-[var(--theme-comic-accent)] underline hover:text-[var(--theme-text-primary)]"
+              >
+                Open “{conflictTarget.threadTitle}”
+              </Link>
+            )}
           </div>
         )}
 
@@ -120,19 +139,19 @@ export default function AddToComicPileDialog({
             />
           )}
           <div className="min-w-0">
-            <p className="text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-dim)]">
-              ComicVine Issue
+            <p className="text-xs text-[var(--theme-text-dim)]">
+              ComicVine issue
             </p>
             <p className="text-sm font-bold text-[var(--theme-text-primary)] truncate">
               {seriesName ?? 'Unknown Series'}{issueNumber ? ` #${issueNumber}` : ''}
             </p>
-            <p className="text-[10px] text-[var(--theme-text-dim)]">ID: {comicvineIssueId}</p>
+            <p className="text-xs text-[var(--theme-text-dim)]">ID: {comicvineIssueId}</p>
           </div>
         </div>
 
         {(anchorBeforeThreadId != null || anchorAfterThreadId != null) && (
           <p
-            className="text-[10px] text-[var(--theme-text-muted)]"
+            className="text-xs text-[var(--theme-text-muted)]"
             data-testid="placement-anchor-hint"
           >
             Will be placed between its story-arc neighbors in the selected order.
@@ -140,7 +159,7 @@ export default function AddToComicPileDialog({
         )}
 
         <div>
-          <label htmlFor="add-thread-title" className="block text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-dim)] mb-1.5">
+          <label htmlFor="add-thread-title" className="block text-sm font-medium text-[var(--theme-text-primary)] mb-1.5">
             Thread Title
           </label>
           <input
@@ -154,7 +173,7 @@ export default function AddToComicPileDialog({
         </div>
 
         <div>
-          <label htmlFor="reading-order-select" className="block text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-dim)] mb-1.5">
+          <label htmlFor="reading-order-select" className="block text-sm font-medium text-[var(--theme-text-primary)] mb-1.5">
             Add to Reading Order (optional)
           </label>
           <select

@@ -604,7 +604,7 @@ export default function AddSeriesFromComicVineDialog({
               ← Back to search
             </button>
             <div className="p-4 rounded-xl bg-[var(--theme-bg-panel)]/50 border border-[var(--theme-border)]/50 space-y-3" data-testid="add-series-confirm-card">
-              <p className="text-xs font-black uppercase tracking-wider text-[var(--theme-text-muted)]">Selected series</p>
+              <h4 className="text-sm font-bold text-[var(--theme-text-primary)]">Selected series</h4>
               <div className="flex items-start gap-3">
                 {selectedSeries.image_url && (
                   <ImageWithLoading
@@ -630,7 +630,7 @@ export default function AddSeriesFromComicVineDialog({
               <div className="space-y-2">
                 <label
                   htmlFor="already-read-count"
-                  className="text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-dim)]"
+                  className="block text-sm font-medium text-[var(--theme-text-primary)] mb-1.5"
                 >
                   Issues already read (optional)
                 </label>
@@ -647,7 +647,7 @@ export default function AddSeriesFromComicVineDialog({
                   aria-describedby={
                     alreadyReadIsValid ? 'already-read-hint' : 'already-read-error'
                   }
-                  className="w-full rounded-xl px-3 py-2 text-sm form-control"
+                  className="w-full min-h-11 rounded-xl px-4 text-sm text-[var(--theme-text-primary)] bg-[var(--theme-bg-panel)] border border-[var(--theme-border)] focus:border-[var(--theme-comic-accent)] focus:ring-1 focus:ring-[var(--theme-focus-ring)] outline-none transition"
                 />
                 {alreadyReadIsValid ? (
                   <p id="already-read-hint" className="text-xs text-[var(--theme-text-muted)]">

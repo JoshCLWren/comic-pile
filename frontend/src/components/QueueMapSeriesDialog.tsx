@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Modal from './Modal'
+import SeriesMappingVolumeMismatchNotice from './SeriesMappingVolumeMismatchNotice'
 import { useComicVineSearch } from '../hooks/useComicVineSearch'
 import type { ComicVineSeriesResult } from '../services/api-comicvine'
 import {
@@ -10,7 +11,10 @@ import {
 import {
   bulkApprovableSeriesMappingRows,
   isOwnedSeriesMappingRow,
+  selectedSeriesMappingRowIds,
   seriesMappingScopeMessage,
+  toggleSeriesMappingRowSelection,
+  type SeriesMappingRowSelection,
 } from '../services/api-series-mapping'
 import type {
   SeriesMappingClassification,
@@ -178,7 +182,10 @@ export default function QueueMapSeriesDialog({
   const [query, setQuery] = useState(threadTitle)
   const [searchTerm, setSearchTerm] = useState(() => stripParenthesizedYears(threadTitle))
   const [selectedSeries, setSelectedSeries] = useState<ComicVineSeriesResult | null>(null)
-  const [uncheckedRowIds, setUncheckedRowIds] = useState<ReadonlySet<string>>(() => new Set())
+  // Explicit row decisions override each row's `default_selected`, so a preview that ships rows unselected (#6546) stays selectable.
+  const [rowSelection, setRowSelection] = useState<SeriesMappingRowSelection>(
+    () => new Map(),
+  )
   const queryDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const searchQuery = useComicVineSearch({
@@ -213,7 +220,7 @@ export default function QueueMapSeriesDialog({
       setQuery(initial)
       setSearchTerm(initial)
       setSelectedSeries(null)
-      setUncheckedRowIds(new Set())
+      setRowSelection(new Map())
       commit.reset()
     }
     // Reset only on open transitions; the search query is stable.
@@ -278,7 +285,7 @@ export default function QueueMapSeriesDialog({
 
   const handleSelectSeries = useCallback((series: ComicVineSeriesResult) => {
     setSelectedSeries(series)
-    setUncheckedRowIds(new Set())
+    setRowSelection(new Map())
     commit.reset()
     setStep('preview')
   }, [commit])
@@ -295,11 +302,8 @@ export default function QueueMapSeriesDialog({
   const providerInventoryCount = rows.length - ownedRows.length
 
   const selectedRowIds = useMemo(
-    () =>
-      approvableRows
-        .filter((row) => row.default_selected && !uncheckedRowIds.has(row.row_id))
-        .map((row) => row.row_id),
-    [approvableRows, uncheckedRowIds],
+    () => selectedSeriesMappingRowIds(approvableRows, rowSelection),
+    [approvableRows, rowSelection],
   )
   const includesMetadataRefresh = approvableRows.some(
     (row) => row.metadata_refresh_required && selectedRowIds.includes(row.row_id),
@@ -381,15 +385,9 @@ export default function QueueMapSeriesDialog({
         : 'Skip / needs review'
 
   const toggleRow = (rowId: string, checked: boolean) => {
-    setUncheckedRowIds((previous) => {
-      const next = new Set(previous)
-      if (checked) {
-        next.delete(rowId)
-      } else {
-        next.add(rowId)
-      }
-      return next
-    })
+    // Both directions are recorded, so a row the preview left unselected can
+    // be checked just like a row the reader previously cleared.
+    setRowSelection((previous) => toggleSeriesMappingRowSelection(previous, rowId, checked))
   }
 
   const approveSelected = () => {
@@ -405,11 +403,10 @@ export default function QueueMapSeriesDialog({
           onMapped(result.confirmed_issue_ids)
         },
         onError: (error) => {
-          // A stale or expired preview cannot be re-committed, so re-read the plan
-          // instead of leaving the reader with a dead approval.
+          // A stale or expired preview cannot be re-committed, so re-read the plan;
+          // explicit row decisions survive the re-read of the same volume.
           if (STALE_PREVIEW_DETAILS.has(getApiErrorDetail(error))) {
             commit.reset()
-            setUncheckedRowIds(new Set())
             void preview.refetch()
           }
         },
@@ -440,7 +437,7 @@ export default function QueueMapSeriesDialog({
           >
             <div className="min-w-0">
               {/* Status readout for the bulk run, so a long batch stays navigable. */}
-              <p className="text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
+              <p className="text-sm font-medium text-[var(--theme-text-primary)]">
                 Series {batchProgress.position} of {batchProgress.total}
               </p>
               <p
@@ -487,7 +484,7 @@ export default function QueueMapSeriesDialog({
             {searchError && (
               <p
                 role="alert"
-                className="rounded-lg bg-[var(--theme-error)]/20 border-[var(--theme-error)]/40 p-3 text-sm text-[var(--theme-text-primary)]"
+                className="rounded-lg bg-[var(--theme-error)]/20 border border-[var(--theme-error)]/40 p-3 text-sm text-[var(--theme-text-primary)]"
               >
                 Failed to search ComicVine. Please try again.
               </p>
@@ -495,7 +492,7 @@ export default function QueueMapSeriesDialog({
             {originQuery.isError && (
               <p
                 role="alert"
-                className="rounded-lg bg-[var(--theme-error)]/20 border-[var(--theme-error)]/40 p-3 text-sm text-[var(--theme-text-primary)]"
+                className="rounded-lg bg-[var(--theme-error)]/20 border border-[var(--theme-error)]/40 p-3 text-sm text-[var(--theme-text-primary)]"
               >
                 This series could not be loaded for mapping. Please try again.
               </p>
@@ -580,7 +577,7 @@ export default function QueueMapSeriesDialog({
               type="button"
               onClick={handleBackToSearch}
               data-testid="queue-map-series-back"
-              className="text-xs font-bold uppercase tracking-wider text-[var(--theme-text-muted)] underline underline-offset-2 hover:text-[var(--theme-text-primary)] transition-colors"
+              className="text-sm font-bold text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] transition-colors"
             >
               Choose a different volume
             </button>
@@ -595,7 +592,7 @@ export default function QueueMapSeriesDialog({
               <div className="space-y-3">
                 <p
                   role="alert"
-                  className="rounded-lg bg-[var(--theme-error)]/20 border-[var(--theme-error)]/40 p-3 text-sm text-[var(--theme-text-primary)]"
+                  className="rounded-lg bg-[var(--theme-error)]/20 border border-[var(--theme-error)]/40 p-3 text-sm text-[var(--theme-text-primary)]"
                 >
                   The mapping plan could not be loaded. Nothing was changed.
                 </p>
@@ -674,6 +671,7 @@ export default function QueueMapSeriesDialog({
 
             {preview.data && preview.data.scope.status !== 'unavailable' && (
               <div className="space-y-3">
+                <SeriesMappingVolumeMismatchNotice basis={preview.data.scope.basis} />
                 {commit.isSuccess && (
                   <p
                     role="status"
@@ -692,7 +690,7 @@ export default function QueueMapSeriesDialog({
                 {commitMessage && (
                   <p
                     role="alert"
-                    className="rounded-lg bg-[var(--theme-error)]/20 border-[var(--theme-error)]/40 p-3 text-sm text-[var(--theme-text-primary)]"
+                    className="rounded-lg bg-[var(--theme-error)]/20 border border-[var(--theme-error)]/40 p-3 text-sm text-[var(--theme-text-primary)]"
                   >
                     {commitMessage}
                   </p>
@@ -738,7 +736,7 @@ export default function QueueMapSeriesDialog({
                           {row.title ? <span className="text-[var(--theme-text-muted)]"> {row.title}</span> : null}
                         </label>
                         <span
-                          className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-black uppercase tracking-wider ${STATUS_ACCENT_CLASS[row.classification]}`}
+                          className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${STATUS_ACCENT_CLASS[row.classification]}`}
                         >
                           {row.metadata_refresh_required ? 'Missing details' : STATUS_LABEL[row.classification]}
                         </span>

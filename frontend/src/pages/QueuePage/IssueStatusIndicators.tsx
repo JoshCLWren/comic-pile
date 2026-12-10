@@ -1,0 +1,48 @@
+import { BookOpenIcon, CheckCircleIcon, LinkIcon } from '@heroicons/react/24/outline'
+import type { Issue, IssueDependenciesResponse } from '../../types'
+import { getDependencyTooltip } from '../../utils/dependencyHelpers'
+import Tooltip from '../../components/Tooltip'
+
+/** Read/unread state as an icon plus text, never color or emoji alone. */
+export function IssueReadState({ issue }: { issue: Issue }) {
+  const isRead = issue.status === 'read'
+  const Icon = isRead ? CheckCircleIcon : BookOpenIcon
+
+  return (
+    <span className="inline-flex items-center gap-1 text-[10px] text-[var(--theme-text-muted)]">
+      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+      {isRead ? 'Read' : 'Unread'}
+    </span>
+  )
+}
+
+/** Dependency indicator that opens the issue's dependency details. */
+export function IssueDependencyIndicator({
+  issue,
+  dependencies,
+  onViewDependencies,
+}: {
+  issue: Issue
+  dependencies?: IssueDependenciesResponse
+  onViewDependencies: () => void
+}) {
+  const tooltipContent = getDependencyTooltip(dependencies)
+  if (!tooltipContent) return null
+
+  return (
+    <Tooltip content={tooltipContent}>
+      <button
+        type="button"
+        onClick={(event) => {
+          event.stopPropagation()
+          onViewDependencies()
+        }}
+        className="min-h-[36px] min-w-[28px] md:min-h-[44px] md:min-w-[44px] px-1 text-[var(--theme-continuity-accent)] hover:text-[var(--theme-text-primary)] cursor-help"
+        title="Has dependencies (click for details)"
+        aria-label={`View dependencies for issue #${issue.issue_number}`}
+      >
+        <LinkIcon className="h-3.5 w-3.5" aria-hidden="true" />
+      </button>
+    </Tooltip>
+  )
+}
