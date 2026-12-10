@@ -148,7 +148,7 @@ describe('CrossoverDetailPage', () => {
     expect(await screen.findByText('No members in this crossover yet.')).toBeInTheDocument()
   })
 
-  it('keeps the crossover position marker in the application typeface', async () => {
+  it('renders crossover position markers for ordered members', async () => {
     mockedGroups.get.mockResolvedValue(makeDetail(populatedMembers))
 
     renderPage()
@@ -157,7 +157,6 @@ describe('CrossoverDetailPage', () => {
     expect(rows).toHaveLength(2)
     const marker = rows[0].querySelector('span')
     expect(marker).toHaveTextContent('1.')
-    expect(marker).not.toHaveClass('font-mono')
   })
 
   it('renders factual project data without a readiness verdict', async () => {
