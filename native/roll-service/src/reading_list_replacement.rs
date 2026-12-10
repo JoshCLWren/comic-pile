@@ -746,15 +746,11 @@ pub async fn commit_replacement(
         &request.entry_decisions,
     )
     .await?;
-    // A default (no decision) projection pins the source's default adoption,
+    // A default (no-decision) projection pins the source's default adoption,
     // so a saved entry the reader unchecked is not mistaken for a manual extra
-    // when commit_replacement decides what removal needs confirmation.
+    // when deciding what removal needs confirmation.
     let default_projection = adoption_projection(
-        &state,
-        user.id(),
-        request.source_list_id,
-        &HashMap::new(),
-        &HashMap::new(),
+        &state, user.id(), request.source_list_id, &HashMap::new(), &HashMap::new(),
     )
     .await?;
     let source_ids = projection.adopted_ids.clone();
