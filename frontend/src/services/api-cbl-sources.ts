@@ -154,13 +154,11 @@ export interface CBLReadingListCandidatesResponse
   candidates: CBLSourceComparisonMatch[]
 }
 
-function coverageOrderStatus(value: string): CBLCoverageOrderStatus {
-  return value === 'same_order' || value === 'reordered' ? value : 'not_comparable'
-}
+const coverageOrderStatus = (value: string): CBLCoverageOrderStatus =>
+  value === 'same_order' || value === 'reordered' ? value : 'not_comparable'
 
-function readingListIdentityStatus(value: string): CBLReadingListIdentityStatus {
-  return value === 'confirmed' || value === 'conflict' ? value : 'missing'
-}
+const readingListIdentityStatus = (value: string): CBLReadingListIdentityStatus =>
+  value === 'confirmed' || value === 'conflict' ? value : 'missing'
 
 function mapComparisonMatch(match: NativeComparisonMatch): CBLSourceComparisonMatch {
   return {
