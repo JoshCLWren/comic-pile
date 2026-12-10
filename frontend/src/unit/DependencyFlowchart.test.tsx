@@ -131,6 +131,26 @@ describe('DependencyFlowchart', () => {
     fireEvent.mouseMove(view.getByTestId('flowchart-svg'), { clientX: 8, clientY: 9 })
   })
 
+  it('renders the blocked-node lock as a visible inline SVG icon, not a text glyph (#6366)', () => {
+    // SAFETY: test fixtures use partial thread shapes
+    const view = render(<DependencyFlowchart threads={[makeThread(1), makeThread(2)] as never} dependencies={[]} blockedIds={new Set([2])} />)
+    const blockedNode = view.getByTestId('flowchart-node-2')
+    const lockGroup = blockedNode.querySelector('g[aria-hidden="true"]')
+    expect(lockGroup, 'blocked thread node must render the lock marker').not.toBeNull()
+    // currentColor resolves to the group's color attribute so the lock is
+    // visible on the dark Night Shift node fill (contrast guarded in
+    // nightShiftContrast.test.ts).
+    expect(lockGroup?.getAttribute('color')).toBe('var(--theme-warning)')
+    const lockSvg = lockGroup?.querySelector('svg')
+    expect(lockSvg).not.toBeNull()
+    expect(lockSvg?.getAttribute('stroke')).toBe('currentColor')
+    expect(lockSvg?.getAttribute('fill')).toBe('none')
+    // No emoji/text glyph remains in the node.
+    expect(blockedNode.textContent).not.toMatch(/[\p{Extended_Pictographic}\p{Emoji_Presentation}]/u)
+    // Unblocked nodes render no lock.
+    expect(view.getByTestId('flowchart-node-1').querySelector('svg')).toBeNull()
+  })
+
   it('renders a non-blocking thread edge without a blocking marker', () => {
     // SAFETY: test fixtures use partial thread and dependency shapes
     const view = render(<DependencyFlowchart
