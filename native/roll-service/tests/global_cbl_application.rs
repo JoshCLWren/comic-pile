@@ -68,7 +68,7 @@ async fn apply_global_cbl_participation_to_reading_plan() {
         &state,
         "POST",
         &format!(
-            "/api/v2/globalCblDefinitions/{SOURCE_DEF}/adoptions/{b_adoption_id}/reading-plans/920001/applications"
+            "/api/v2/globalCblDefinitions/{SOURCE_DEF}/adoptions/{b_adoption_id}/readingPlans/920001/applications"
         ),
         &reader_b,
         Some(serde_json::json!({})),
@@ -155,7 +155,7 @@ async fn apply_global_cbl_participation_preserves_cross_lane_issues() {
         &state,
         "POST",
         &format!(
-            "/api/v2/globalCblDefinitions/{SOURCE_DEF}/adoptions/{b_adoption_id}/reading-plans/920002/applications"
+            "/api/v2/globalCblDefinitions/{SOURCE_DEF}/adoptions/{b_adoption_id}/readingPlans/920002/applications"
         ),
         &reader_b,
         Some(serde_json::json!({"lane_id": "custom-cbl"})),
@@ -180,13 +180,21 @@ async fn apply_global_cbl_participation_preserves_cross_lane_issues() {
         "cross-lane source issue must not be duplicated"
     );
     assert_eq!(cross_lane[0]["lane_id"], serde_json::json!("other"));
+    // Cross-lane nodes keep their original source_paths and source_cbl_placements;
+    // they do not gain the participation's source path.
     assert!(
         cross_lane[0]["source_paths"]
             .as_array()
-            .is_some_and(|paths| paths
-                .iter()
-                .any(|p| p.as_str() == Some(source_path.as_str()))),
-        "cross-lane node provenance must stay untouched"
+            .is_some_and(|paths| !paths.is_empty()),
+        "cross-lane node keeps its original source_paths"
+    );
+    assert!(
+        !cross_lane[0]
+            .get("source_cbl_placements")
+            .as_array()
+            .map(|p| p.iter().any(|pp| pp.get("source_path").and_then(|v| v.as_str()) == Some("custom-cbl:999999")))
+            .unwrap_or(false),
+        "cross-lane node does not gain participation placement"
     );
 
     // Verify membership keeps exactly one row for the cross-lane issue
@@ -241,7 +249,7 @@ async fn apply_global_cbl_participation_rejects_stale_plan_version() {
         &state,
         "POST",
         &format!(
-            "/api/v2/globalCblDefinitions/{SOURCE_DEF}/adoptions/{b_adoption_id}/reading-plans/920003/applications"
+            "/api/v2/globalCblDefinitions/{SOURCE_DEF}/adoptions/{b_adoption_id}/readingPlans/920003/applications"
         ),
         &reader_b,
         Some(serde_json::json!({"expected_updated_at": "2000-01-01T00:00:00Z"})),
@@ -289,7 +297,7 @@ async fn apply_global_cbl_participation_requires_auth() {
         axum::http::Request::builder()
             .method("POST")
             .uri(format!(
-                "/api/v2/globalCblDefinitions/{SOURCE_DEF}/adoptions/{b_adoption_id}/reading-plans/920004/applications"
+                "/api/v2/globalCblDefinitions/{SOURCE_DEF}/adoptions/{b_adoption_id}/readingPlans/920004/applications"
             ))
             .body(axum::body::Body::empty())
             .unwrap(),

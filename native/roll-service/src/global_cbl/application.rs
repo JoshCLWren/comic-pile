@@ -48,7 +48,7 @@ pub struct GlobalCblParticipationApplyResponse {
     pub nodes: Vec<serde_json::Value>,
 }
 
-/// `POST /api/v2/globalCblDefinitions/{definition_id}/adoptions/{adoption_id}/reading-plans/{plan_id}/applications`
+/// `POST /api/v2/globalCblDefinitions/{definition_id}/adoptions/{adoption_id}/readingPlans/{plan_id}/applications`
 pub async fn apply_global_cbl_participation(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
