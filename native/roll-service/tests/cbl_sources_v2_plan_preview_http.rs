@@ -15,10 +15,10 @@ use std::sync::{
 use tower::ServiceExt;
 
 static NEXT_CLIENT: AtomicUsize = AtomicUsize::new(1);
-const PLAN_URI: &str = PLAN_URI;
-const GRAPH_URI: &str = GRAPH_URI;
-const V1_PLAN_URI: &str = V1_PLAN_URI;
-const V1_GRAPH_URI: &str = V1_GRAPH_URI;
+const PLAN_URI: &str = "/api/v2/cblSources/40:planAdoption";
+const GRAPH_URI: &str = "/api/v2/cblSources/40:previewReadingGraph";
+const V1_PLAN_URI: &str = "/api/v1/issue-identity/cbl/40/adoption-plan";
+const V1_GRAPH_URI: &str = "/api/v1/issue-identity/cbl/40/reading-graph-preview";
 
 async fn setup() -> (
     Arc<AppState>,
