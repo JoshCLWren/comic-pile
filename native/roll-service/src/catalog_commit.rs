@@ -1271,8 +1271,12 @@ fn classify_rows(
             (
                 "needs_review_ambiguous",
                 Some(format!(
-                    "Issue label {:?} cannot be compared safely; review it manually.",
-                    number
+                    "Issue number '{}' cannot be compared safely; review it manually.",
+                    if number.is_empty() {
+                        "(unnumbered)"
+                    } else {
+                        number
+                    }
                 )),
             )
         } else if status == Some("confirmed") {
