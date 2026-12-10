@@ -106,4 +106,19 @@ describe('useRollPendingSync', () => {
 
     expect(refetchQueue).toHaveBeenCalledTimes(1)
   })
+
+  it('clears the store only for the exact pending issue on onIssueSaved (#6494)', () => {
+    writeRollPendingSelection(USER_ID, { threadId: 7, issueId: 66, title: 'Saga' })
+    const { result } = renderHook(() =>
+      useRollPendingSync({ rollBootstrap: bootstrap(), userId: USER_ID, refetchQueue: vi.fn() }),
+    )
+
+    expect(result.current.userId).toBe(USER_ID)
+    // An unrelated issue save keeps the selection.
+    result.current.onIssueSaved(999)
+    expect(result.current.rollState?.pendingThreadId).toBe(7)
+    // Saving the exact pending issue clears it.
+    result.current.onIssueSaved(66)
+    expect(result.current.rollState?.pendingThreadId).toBeNull()
+  })
 })
