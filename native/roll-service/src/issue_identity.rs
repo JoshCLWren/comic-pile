@@ -4232,16 +4232,11 @@ fn sort_dedup<T: Ord + Clone>(values: &mut Vec<T>) {
 /// number) must not leave a sibling source-only or claim a different owned
 /// issue for it: converge every position that shares a resolved ComicVine id
 /// onto that resolution before adoption planning.
-fn converge_shared_comicvine_issue_resolutions(
-    entries: &mut [serde_json::Map<String, JsonValue>],
-) {
+fn converge_shared_comicvine_issue_resolutions(entries: &mut [serde_json::Map<String, JsonValue>]) {
     use std::collections::HashMap;
     let mut resolved: HashMap<String, serde_json::Map<String, JsonValue>> = HashMap::new();
     for entry in entries.iter() {
-        let Some(cvid) = entry
-            .get("comicvine_issue_id")
-            .and_then(JsonValue::as_str)
-        else {
+        let Some(cvid) = entry.get("comicvine_issue_id").and_then(JsonValue::as_str) else {
             continue;
         };
         let status = entry
