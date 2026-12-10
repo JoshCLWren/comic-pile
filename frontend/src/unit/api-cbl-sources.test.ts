@@ -454,6 +454,20 @@ describe('cblSourcesApi.compare (v2 endpoint)', () => {
           revision_sha: 'rev-1',
           declared_issue_count: 10,
           order_status: 'same_order',
+          distinct_source_issues: 8,
+          duplicate_match_count: 0,
+          entries_total: 10,
+          input_coverage_percentage: 100,
+          input_total: 2,
+          matched_input_count: 2,
+          matched_input_ids: ['4000-1', '4000-2'],
+          matched_occurrence_count: 2,
+          missing_input_ids: [],
+          order_disagreement_count: 0,
+          order_pair_count: 1,
+          score: 95,
+          source_coverage_percentage: 25,
+          source_only_issue_count: 6,
         },
       ],
     })
@@ -496,6 +510,8 @@ describe('cblSourcesApi.compare (v2 endpoint)', () => {
     const result = await cblSourcesApi.compare(['4000-1'])
 
     expect(result.candidates[0].order_status).toBe('not_comparable')
+    expect(result.candidates[0].declared_issue_count).toBe(5)
+    expect(result.candidates[0].distinct_source_issues).toBe(5)
   })
 
   it('maps null declared_issue_count to null', async () => {
@@ -536,6 +552,7 @@ describe('cblSourcesApi.compare (v2 endpoint)', () => {
 
     expect(result.candidates[0].declared_issue_count).toBeNull()
     expect(result.candidates[0].order_status).toBe('reordered')
+    expect(result.candidates[0].distinct_source_issues).toBe(5)
   })
 })
 
@@ -635,6 +652,20 @@ describe('cblSourcesApi.readingListCandidates (v2 endpoint)', () => {
           revision_sha: 'rev-1',
           declared_issue_count: 10,
           order_status: 'same_order',
+          distinct_source_issues: 8,
+          duplicate_match_count: 0,
+          entries_total: 10,
+          input_coverage_percentage: 100,
+          input_total: 2,
+          matched_input_count: 2,
+          matched_input_ids: ['4000-1', '4000-2'],
+          matched_occurrence_count: 2,
+          missing_input_ids: [],
+          order_disagreement_count: 0,
+          order_pair_count: 1,
+          score: 95,
+          source_coverage_percentage: 25,
+          source_only_issue_count: 6,
         },
       ],
       entries: [
