@@ -325,16 +325,17 @@ async fn same_comic_alias_is_detected_from_existing_issue_volume_evidence() {
 }
 
 #[tokio::test]
-async fn accepted_alias_add_keeps_merged_issue_out_of_thread_issue_list() {
-    // #6564: accepting an alias while adding issues must not leave the source
-    // (alias-accepted/merged) issue behind. It stays in the thread row count
-    // while the expanded list excludes it, producing a header that disagrees
-    // with the list. The merged row must stay out of the bounded list read
-    // and its total_count, matching the thread's tracked count.
+async fn accepted_alias_add_keeps_thread_issue_list_consistent() {
+    // #6564: accepting an alias while adding issues reuses the source issue
+    // and creates no physical duplicate. The accepted alias must stay out of
+    // the bounded list read and total_count, so the expanded list and header
+    // count never disagree; the source issue stays visible exactly once.
     let (state, token, csrf, user_id, _guard) = setup_user("issue-6564-alias-accept").await;
     let thread_id = seed_thread(&state, user_id, "X-Men Unlimited").await;
     seed_issue(&state, thread_id, "21", 1).await;
     seed_issue(&state, thread_id, "45", 2).await;
+    // Identity-mapped source issue in another series (#1): requesting "1"
+    // offers it as an alias, and accepting reuses it without duplicating.
     seed_mapped_issue(&state, thread_id, user_id, "1", "3001", 3).await;
 
     let accepted = router(state.clone())
@@ -348,22 +349,24 @@ async fn accepted_alias_add_keeps_merged_issue_out_of_thread_issue_list() {
         .await
         .unwrap();
     assert_eq!(accepted.status(), StatusCode::CREATED);
-    drop(accepted);
-    let merged_at = state
+    let bytes = to_bytes(accepted.into_body(), 64 * 1024).await.unwrap();
+    let accepted_body: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(accepted_body["issues"].as_array().expect("no new issues").len(), 0, "{accepted_body}");
+
+    // No physical duplicate: the accepted number is still the one reused row.
+    let reused = state
         .pool
         .get()
         .await
         .unwrap()
         .query_one(
-            "SELECT merged_at FROM issues WHERE issue_number = '1' AND thread_id = $1",
+            "SELECT count(*), to_char(min(merged_at), 'YYYY') FROM issues \
+             WHERE thread_id = $1 AND issue_number = '1'",
             &[&thread_id],
         )
         .await
         .unwrap();
-    assert!(
-        merged_at.get::<_, Option<time::OffsetDateTime>>(0).is_some(),
-        "the accepted alias must be merged into the source issue"
-    );
+    assert_eq!(reused.get::<_, i64>(0), 1, "the source issue is reused, not duplicated");
 
     let listed = router(state.clone())
         .oneshot(authed(
@@ -378,22 +381,14 @@ async fn accepted_alias_add_keeps_merged_issue_out_of_thread_issue_list() {
     assert_eq!(listed.status(), StatusCode::OK);
     let bytes = to_bytes(listed.into_body(), 64 * 1024).await.unwrap();
     let listed_body: Value = serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(listed_body["total_count"], 2, "{listed_body}");
-    assert_eq!(
-        listed_body["issues"]
-            .as_array()
-            .expect("thread issues")
-            .len(),
-        2,
-        "{listed_body}"
-    );
+    assert_eq!(listed_body["total_count"], 3, "{listed_body}");
     let numbers: Vec<&str> = listed_body["issues"]
         .as_array()
         .expect("thread issues")
         .iter()
         .map(|issue| issue["issue_number"].as_str().expect("issue number"))
         .collect();
-    assert_eq!(numbers, vec!["21", "45"], "{listed_body}");
+    assert_eq!(numbers, vec!["1", "21", "45"], "{listed_body}");
 }
 
 #[tokio::test]
