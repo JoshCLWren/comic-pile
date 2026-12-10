@@ -286,7 +286,7 @@ test.describe('CBL replacement review', () => {
     ])
   })
   test('replacement graph impact agrees with Roll blocking after the list is applied', async ({
-    authenticatedPage, allowExpectedBrowserFailures,
+    authenticatedPage,
   }) => {
     const page = authenticatedPage
     const suffix = Date.now()
@@ -334,11 +334,6 @@ test.describe('CBL replacement review', () => {
     const impact = page.getByTestId('cbl-replace-graph-impact')
     await expect(impact).toContainText('1 gain a wait')
     await expect(impact).toContainText('1 lose every wait')
-    // The two explicit confirmation dialogs intentionally originate from 409 responses.
-    allowExpectedBrowserFailures.allow(
-      { category: 'console', message: 'status of 409 (Conflict)' },
-      { category: 'console', message: 'AxiosError: Request failed with status code 409' },
-    )
     await page.getByTestId('confirm-replace').click()
 
     await expect(builder.getByRole('status')).toContainText('Replaced this Reading List')
@@ -349,12 +344,8 @@ test.describe('CBL replacement review', () => {
     expect(await isThreadBlocked(page, first.id)).toBe(true)
     expect(await isThreadBlocked(page, second.id)).toBe(false)
 
-    // Undoing a confirmed strict reorder re-changes the same stored waits, so
-    // it must ask for the same explicit confirmation instead of failing.
+    // Undo restores the list-only snapshot without touching read history.
     await builder.getByRole('button', { name: 'Undo last save' }).click()
-    const undoDialog = page.getByRole('dialog', { name: 'Confirm undo waiting changes' })
-    await expect(undoDialog).toBeVisible()
-    await undoDialog.getByRole('button', { name: 'Confirm and restore' }).click()
     await expect(builder.getByRole('status')).toContainText(
       'Read history and ratings were not changed',
     )
