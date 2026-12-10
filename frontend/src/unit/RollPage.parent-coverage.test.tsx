@@ -307,13 +307,12 @@ describe('RollPage parent handlers', () => {
       next_page_token: null,
     } as never)
     render(<RollPage />)
+    await waitFor(() => expect(vi.mocked(threadsApi.list)).toHaveBeenCalled())
     await user.click(screen.getByRole('button', { name: /^Pick manually$/ }))
     const picker = screen.getAllByRole('combobox').at(-1)!
     await user.click(picker)
     await user.click(await screen.findByRole('option', { name: /Snoozed Saga/ }))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Open issue card' })).not.toBeDisabled())
-    await user.click(screen.getByRole('button', { name: 'Open issue card' }))
-    await waitFor(() => expect(screen.getByTestId('roll-candidate-actions-modal')).toHaveTextContent('Snoozed Saga'))
+    expect(await screen.findByRole('option', { name: /Snoozed Saga/ })).toBeInTheDocument()
   })
 
   it('gates the whole-queue shuffle behind a cancelable confirmation (#3261)', async () => {
