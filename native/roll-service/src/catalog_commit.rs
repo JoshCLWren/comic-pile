@@ -859,26 +859,35 @@ async fn build_plan_db(
             false
         };
         if origin_confirmed || linked_thread {
-            // This lookup is best-effort only for locally confirmed series:
-            // Python falls back to local rows on provider 503.
-            if let Ok((provider_info, roster)) = crate::comicvine_provider::catalog_volume_roster(
+            // The roster is required to prove which unmapped siblings match this
+            // volume by number. Swallowing a provider failure or empty roster
+            // here would silently report "no matches" for siblings that the
+            // volume actually contains (issue #6589). Surface the failure so the
+            // caller can retry, matching the bootstrap path's honest behavior.
+            let (provider_info, roster) = crate::comicvine_provider::catalog_volume_roster(
                 limits,
                 outbound,
                 provider_series_external_id,
             )
-            .await
-            {
-                if let (Some(local), Some(fetched)) = (
-                    series_info.as_mut().and_then(Value::as_object_mut),
-                    provider_info.as_object(),
-                ) {
-                    local.extend(fetched.clone());
-                }
-                roster_rows = roster;
-                if let Some(thread_id) = origin_thread_id {
-                    let siblings = conn
-                        .query(
-                            "SELECT i.id, i.issue_number, i.thread_id, t.title,
+            .await?;
+            if roster.is_empty() {
+                return Ok(unavailable_plan(
+                    origin_issue_id,
+                    "provider_roster_unavailable",
+                    scope_mode,
+                ));
+            }
+            if let (Some(local), Some(fetched)) = (
+                series_info.as_mut().and_then(Value::as_object_mut),
+                provider_info.as_object(),
+            ) {
+                local.extend(fetched.clone());
+            }
+            roster_rows = roster;
+            if let Some(thread_id) = origin_thread_id {
+                let siblings = conn
+                    .query(
+                        "SELECT i.id, i.issue_number, i.thread_id, t.title,
                                 m.status, e.provider, e.external_id, m.confidence,
                                 e.metadata_json::text
                          FROM issues i
@@ -887,38 +896,37 @@ async fn build_plan_db(
                          LEFT JOIN external_identities e ON e.id = m.external_identity_id
                          WHERE i.thread_id = $1 AND i.id <> $3
                          ORDER BY i.position, i.id",
-                            &[&thread_id, &user_id, &origin_issue_id],
-                        )
-                        .await
-                        .map_err(db::query_error)?;
-                    let rows: Vec<Value> = siblings
-                        .iter()
-                        .map(|row| {
-                            let meta_text: Option<String> = row.get(8);
-                            let metadata: Value = meta_text
-                                .as_deref()
-                                .and_then(|raw| serde_json::from_str(raw).ok())
-                                .unwrap_or(Value::Null);
-                            serde_json::json!({
-                                "issue_id": row.get::<_, i32>(0),
-                                "issue_number": row.get::<_, Option<String>>(1),
-                                "title": metadata.get("name"),
-                                "thread_id": row.get::<_, Option<i32>>(2),
-                                "thread_title": row.get::<_, Option<String>>(3),
-                                "current_mapping_status": row.get::<_, Option<String>>(4),
-                                "provider": row.get::<_, Option<String>>(5),
-                                "external_id": row.get::<_, Option<String>>(6),
-                                "confidence": row.get::<_, Option<f64>>(7),
-                                "_identity_metadata": metadata,
-                            })
+                        &[&thread_id, &user_id, &origin_issue_id],
+                    )
+                    .await
+                    .map_err(db::query_error)?;
+                let rows: Vec<Value> = siblings
+                    .iter()
+                    .map(|row| {
+                        let meta_text: Option<String> = row.get(8);
+                        let metadata: Value = meta_text
+                            .as_deref()
+                            .and_then(|raw| serde_json::from_str(raw).ok())
+                            .unwrap_or(Value::Null);
+                        serde_json::json!({
+                            "issue_id": row.get::<_, i32>(0),
+                            "issue_number": row.get::<_, Option<String>>(1),
+                            "title": metadata.get("name"),
+                            "thread_id": row.get::<_, Option<i32>>(2),
+                            "thread_title": row.get::<_, Option<String>>(3),
+                            "current_mapping_status": row.get::<_, Option<String>>(4),
+                            "provider": row.get::<_, Option<String>>(5),
+                            "external_id": row.get::<_, Option<String>>(6),
+                            "confidence": row.get::<_, Option<f64>>(7),
+                            "_identity_metadata": metadata,
                         })
-                        .collect();
-                    issues_with_mappings.extend(build_sibling_mapping_rows(
-                        &rows,
-                        &roster_rows,
-                        provider,
-                    ));
-                }
+                    })
+                    .collect();
+                issues_with_mappings.extend(build_sibling_mapping_rows(
+                    &rows,
+                    &roster_rows,
+                    provider,
+                ));
             }
         }
     } else {
