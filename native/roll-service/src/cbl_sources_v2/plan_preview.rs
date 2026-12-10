@@ -5,12 +5,12 @@
 //! receives `{source_id}` and preserves the external `:{action}` URI contract.
 
 use super::*;
+use crate::preview_validation::{parse_path_int, validation_failed};
 use axum::{
     body::Bytes,
     extract::rejection::PathRejection,
     response::{IntoResponse, Response},
 };
-use crate::preview_validation::{parse_path_int, validation_failed};
 
 /// Documentation-only adoption-plan custom method.
 #[utoipa::path(
@@ -95,10 +95,8 @@ async fn plan_adoption(
     let list_id = match i32::try_from(list_id) {
         Ok(value) => value,
         Err(_) => {
-            return ApiError::NotFound(format!(
-                "CBL source list {list_id} not found or not active"
-            ))
-            .into_response()
+            return ApiError::NotFound(format!("CBL source list {list_id} not found or not active"))
+                .into_response()
         }
     };
     let request = match serde_json::from_slice::<issue_identity::CblAdoptionPlanRequest>(&body) {
