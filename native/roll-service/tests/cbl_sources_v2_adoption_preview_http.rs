@@ -317,7 +317,12 @@ async fn adoption_preview_v2_cross_user_probes_are_404_and_stay_owner_scoped() {
 
     // Missing and inactive shared lists are the same 404 for any reader.
     for id in ["999999", "4"] {
-        let (status, body) = get(&state, &other, &format!("/api/v2/cblSources/{id}/adoptionPreview")).await;
+        let (status, body) = get(
+            &state,
+            &other,
+            &format!("/api/v2/cblSources/{id}/adoptionPreview"),
+        )
+        .await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{id}: {body}");
     }
 
@@ -332,7 +337,10 @@ async fn adoption_preview_v2_cross_user_probes_are_404_and_stay_owner_scoped() {
         .iter()
         .filter(|e| e["resolved_issue_id"].is_number())
         .collect();
-    assert!(!mine_resolved.is_empty(), "owner's preview must resolve: {mine}");
+    assert!(
+        !mine_resolved.is_empty(),
+        "owner's preview must resolve: {mine}"
+    );
 
     let (status, theirs) = get(&state, &other, "/api/v2/cblSources/40/adoptionPreview").await;
     assert_eq!(status, StatusCode::OK, "{theirs}");
