@@ -1,4 +1,4 @@
-use crate::{db, ApiError};
+use crate::{comicvine_global_identity, db, ApiError};
 use tokio_postgres::Transaction;
 
 // ---------------------------------------------------------------------------
@@ -105,7 +105,7 @@ pub(crate) async fn write_global_issue_on_confirm(
 ) -> Result<(), ApiError> {
     let (thread_title, issue_number) = global_issue_context(tx, user_id, issue_id).await?;
     let (publisher, start_year) = identity_metadata(tx, external_identity_id).await?;
-    let Some(edition_key) = crate::crate::comicvine_global_identity::issue_edition_key(
+    let Some(edition_key) = comicvine_global_identity::issue_edition_key(
         publisher.as_deref(),
         &thread_title,
         start_year,
@@ -218,7 +218,7 @@ pub(crate) async fn write_global_issue_on_replace(
 ) -> Result<(), ApiError> {
     let (thread_title, issue_number) = global_issue_context(tx, user_id, issue_id).await?;
     let (publisher, start_year) = identity_metadata(tx, new_external_identity_id).await?;
-    let Some(edition_key) = crate::crate::comicvine_global_identity::issue_edition_key(
+    let Some(edition_key) = comicvine_global_identity::issue_edition_key(
         publisher.as_deref(),
         &thread_title,
         start_year,
@@ -343,7 +343,7 @@ pub(crate) async fn write_global_issue_on_remove(
 
     let (thread_title, issue_number) = global_issue_context(tx, user_id, issue_id).await?;
     let (publisher, start_year) = identity_metadata(tx, identity_id).await?;
-    let Some(edition_key) = crate::crate::comicvine_global_identity::issue_edition_key(
+    let Some(edition_key) = comicvine_global_identity::issue_edition_key(
         publisher.as_deref(),
         &thread_title,
         start_year,
