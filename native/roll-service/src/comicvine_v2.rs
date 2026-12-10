@@ -1445,17 +1445,9 @@ async fn write_global_issue_on_remove(
     tx: &Transaction<'_>,
     user_id: i32,
     issue_id: i32,
+    identity_id: Option<i32>,
 ) -> Result<(), ApiError> {
-    // Find the currently confirmed personal mapping's identity to derive edition.
-    let row = tx
-        .query_opt(
-            "SELECT ei.id, ei.metadata_json FROM issue_external_identity_mappings m              JOIN external_identities ei ON ei.id = m.external_identity_id              WHERE m.issue_id = $1 AND m.status = 'confirmed' AND ei.provider = 'comicvine'              LIMIT 1",
-            &[&issue_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    let Some(row) = row else { return Ok(()); };
-    let identity_id: i32 = row.get(0);
+    let Some(identity_id) = identity_id else { return Ok(()); };
 
     let (thread_title, issue_number) = global_issue_context(tx, user_id, issue_id).await?;
     let (publisher, start_year) = identity_metadata(tx, identity_id).await?;
