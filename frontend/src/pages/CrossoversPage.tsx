@@ -330,7 +330,7 @@ export default function CrossoversPage({ api = {} }: CrossoversPageProps) {
       />
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-2">
-          <h1 id="crossovers-heading" className="text-2xl font-bold text-[var(--theme-text-primary)]">Crossover events
+          <h1 id="crossovers-heading" className="text-2xl font-bold text-[var(--theme-text-primary)]">Crossover events</h1>
           <p className="max-w-2xl text-sm text-[var(--theme-text-muted)]">
             Labels for connected comics so you can recognize a story across series. Membership is not a
             reading order — progress, next unread issues, and blockers live on a{' '}
