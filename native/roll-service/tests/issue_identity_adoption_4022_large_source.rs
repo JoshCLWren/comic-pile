@@ -8,7 +8,6 @@
 //! source ratchet while keeping the same disposable-PostgreSQL scaffolding.
 
 use axum::http::StatusCode;
-use serde_json::json;
 
 #[path = "issue_identity_adoption_support/support.rs"]
 mod support;
