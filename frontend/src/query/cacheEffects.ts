@@ -1203,10 +1203,9 @@ export async function invalidateAfterRollDieModeUpdate(
 /**
  * Mark the roll bootstrap query stale when navigating away from Roll
  * (e.g., Roll -> Queue). This avoids an eager HTTP request on navigation
- * while preserving the #3761 correctness guarantee: the query will refetch
- * on the next active use (returning to Roll) instead of replaying a stale
- * snapshot. The browser-owned Roll pending selection (#6493) lives in
- * local storage and is unaffected by this invalidation.
+ * while preserving the #3761 guarantee: the query refetches on the next
+ * active use (returning to Roll) instead of replaying a stale snapshot.
+ * The browser-owned pending selection (#6493) lives in local storage.
  */
 export async function invalidateRollBootstrapOnNavigation(
   client: QueryClient,

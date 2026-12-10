@@ -304,9 +304,7 @@ export default function QueuePage() {
           onCloseMigration={modals.closeMigrationDialog}
           onOpenMigrationDialog={modals.openMigrationDialog}
           onOpenDependencies={modals.editingThread ? () => modals.openDependenciesModal(modals.editingThread!) : undefined}
-          onIssueChanged={() => {
-            if (modals.editingThread) void invalidateAfterIssueEdit(queryClient, modals.editingThread.id)
-          }}
+          onIssueChanged={() => { if (modals.editingThread) void invalidateAfterIssueEdit(queryClient, modals.editingThread.id) }}
           onIssuesLoaded={modals.markIssuesLoaded}
           isPendingCreate={modals.isPendingCreate}
           isPendingEdit={modals.isPendingEdit}
