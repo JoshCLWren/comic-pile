@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { BrowserRouter } from 'react-router-dom'
@@ -29,7 +29,9 @@ import { rollApi } from '../services/api-roll'
 import type { ThreadListItem } from '../types'
 import { SNOOZE_REQUIRES_PENDING_SERIES_REASON } from '../components/snoozeAvailability'
 import { useBugReportRestore } from '../contexts/useBugReportRestore'
-import { writeRollPendingSelection } from '../state/rollPendingSelection'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { issueCardsApi } from '../services/issueCardsApi'
+import { readRollPendingSelection, writeRollPendingSelection } from '../state/rollPendingSelection'
 
 vi.mock('../hooks/useCompletedThreads', () => ({
   useCompletedThreads: vi.fn(() => ({
@@ -91,11 +93,30 @@ vi.mock('../services/api-dependencies', () => ({
 vi.mock('../services/api-issues', () => ({
   issuesApi: {
     create: vi.fn().mockResolvedValue({ issues: [] }),
+    list: vi.fn().mockResolvedValue({ issues: [], total_count: 0, page_size: 1, next_page_token: null }),
     markRead: vi.fn().mockResolvedValue(undefined),
     bulkMarkRead: vi.fn().mockResolvedValue(undefined),
     bulkMarkUnread: vi.fn().mockResolvedValue(undefined),
     migrateThread: vi.fn().mockResolvedValue({}),
   },
+}))
+
+// Heavy provider-intelligence surfaces stay out of these tests; the assertions
+// target the shared direct-issue card, which is the onSaved seam.
+vi.mock('../pages/RollPage/components/ComicIdentity', () => ({
+  ComicIdentity: () => <div data-testid="direct-read-identity" />,
+}))
+vi.mock('../components/Tags/TagSection', () => ({
+  TagSection: () => <div data-testid="direct-read-tags" />,
+}))
+vi.mock('../hooks/useComicVineIssueIntelligence', () => ({
+  useComicVineIssueIntelligence: () => ({
+    metadata: null,
+    isLoading: false,
+    isError: false,
+    error: null,
+    refetch: vi.fn(),
+  }),
 }))
 
 vi.mock('../services/api-roll', async (importOriginal) => ({
