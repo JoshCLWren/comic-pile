@@ -1271,28 +1271,18 @@ fn classify_rows(
                 "excluded_special",
                 Some(format!(
                     "Issue {} is a special/annual issue and is not auto-mapped.",
-                    if number.is_empty() {
-                        "(unnumbered)".to_string()
-                    } else {
-                        number.to_string()
-                    }
+                    if number.is_empty() { "(unnumbered)" } else { number }
                 )),
             )
         } else if conflicting {
             (
                 "needs_review_conflict",
-                Some(format!(
-                    "Issue {} already has a different confirmed mapping; keeping it unchanged.",
-                    number
-                )),
+                Some(format!("Issue {} already has a different confirmed mapping; keeping it unchanged.", number)),
             )
         } else if issue_label_unidentifiable(label) {
             (
                 "needs_review_ambiguous",
-                Some(format!(
-                    "Issue label {:?} cannot be compared safely; review it manually.",
-                    number
-                )),
+                Some(format!("Issue label {:?} cannot be compared safely; review it manually.", number)),
             )
         } else if status == Some("confirmed") {
             ("already_confirmed", None)
@@ -1302,10 +1292,7 @@ fn classify_rows(
             } else {
                 (
                     "needs_review_ambiguous",
-                    Some(format!(
-                        "Issue {} matches more than one candidate; choose the correct mapping manually.",
-                        number
-                    )),
+                    Some(format!("Issue {} matches more than one candidate; choose the correct mapping manually.", number)),
                 )
             }
         } else {
@@ -1313,17 +1300,11 @@ fn classify_rows(
                 Some("unique") => ("safe_exact_match", None),
                 Some("duplicate") => (
                     "needs_review_ambiguous",
-                    Some(format!(
-                        "Issue {} matches multiple provider issues in this volume; choose one manually.",
-                        number
-                    )),
+                    Some(format!("Issue {} matches multiple provider issues in this volume; choose one manually.", number)),
                 ),
                 _ => (
                     "unresolved",
-                    Some(format!(
-                        "No safe provider match for issue {} in this volume. Try a different volume/name, paste a ComicVine URL, or map this issue manually.",
-                        number
-                    )),
+                    Some(format!("No safe provider match for issue {} in this volume. Try a different volume/name, paste a ComicVine URL, or map this issue manually.", number)),
                 ),
             }
         };
