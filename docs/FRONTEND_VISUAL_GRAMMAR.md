@@ -21,6 +21,7 @@ The approved [Night Shift prototype](../docs/design/comicpile-night-shift.html) 
 | Page | `--theme-bg-page` | Primary application canvas |
 | Navigation | `--theme-bg-nav` | Shared desktop sidebar and mobile navigation surfaces |
 | Panel | `--theme-bg-panel` | Cards, grouped controls, inset surfaces |
+| Subtle panel | `--theme-bg-subtle` | Secondary panel surfaces, shared definition panels |
 | Hover surface | `--theme-bg-hover` | Interactive hover fill for secondary buttons, list rows, and compact controls |
 | Border | `--theme-border` | Ordinary panel/control separation |
 | Primary text | `--theme-text-primary` | Main readable text |
@@ -49,6 +50,7 @@ The original owner-approved prototype in `docs/design/comicpile-night-shift.html
 | Page background | `#14171D` |
 | Navigation / sidebar surface | `#1B1F27` |
 | Panel / surface | `#222832` |
+| Subtle panel | `#1A1E25` |
 | Hover surface | `#2B3340` |
 | Border | `#363E4C` |
 | Primary text | `#EEF1F4` |

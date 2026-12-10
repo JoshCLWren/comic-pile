@@ -206,6 +206,7 @@ const creatorHandlers = {
   'GET /api/v2/creators/compare': () => ({ data: comparisonFixture() }),
   'GET /api/v2/creators/creator%3A7': () => ({ data: creatorDetailFixture() }),
   'GET /api/v2/cblSources': () => ({ data: cblBrowseFixture() }),
+  'GET /api/v2/globalCblDefinitions': () => ({ data: { definitions: [], next_page_token: null } }),
 } satisfies Record<string, LedgerHandler>
 
 function teamChemistryRequests() {
