@@ -103,12 +103,14 @@ fn merge_cover_patch(row: &mut Value, patch: &Value) {
 
 /// Fill missing covers for approved rows through the shared bounded ComicVine
 /// issue-list path. One request per chunk, never one per issue. Provider
-/// failure or absent art leaves the confirmed identity intact and records a
-/// row reason.
+/// failure, absent art or an expired `budget` leaves the confirmed identity
+/// intact and records a row reason, so a slow provider can never delay the
+/// durable commit past the request deadline (#6346).
 pub(crate) async fn hydrate_approved_covers(
     limits: &ComicVineLimits,
     outbound: &Arc<dyn OutboundHttp>,
     rows: &mut [Value],
+    budget: Duration,
 ) {
     let mut targets: Vec<(String, usize)> = Vec::new();
     let mut seen: BTreeSet<String> = BTreeSet::new();
@@ -148,10 +150,35 @@ pub(crate) async fn hydrate_approved_covers(
         .into_iter()
         .flatten()
         .collect();
-    let patches: HashMap<String, Value> = fetch_cover_patches(limits, outbound, &requested)
-        .await
-        .into_iter()
-        .collect();
+    // The whole batch runs under one deadline. Each provider exchange is
+    // already capped by the provider timeout, but up to 20 chunks would
+    // otherwise add up well past the request deadline before the durable
+    // write; the budget keeps the commit inside it (#6346).
+    let patches: HashMap<String, Value> = match tokio::time::timeout(
+        budget,
+        fetch_cover_patches(limits, outbound, &requested),
+    )
+    .await
+    {
+        Ok(patches) => patches.into_iter().collect(),
+        Err(_) => {
+            // The budget expired: merge no patch, but every in-bounds row is
+            // still marked attempted so the exact-issue retry path can finish
+            // the cover later, and each row reports its own timeout reason
+            // instead of a generic failure.
+            for (external_id, index) in &targets {
+                if bounded.contains(external_id) {
+                    if let Some(map) = rows[*index].as_object_mut() {
+                        map.insert("_cover_attempted".to_owned(), Value::Bool(true));
+                    }
+                    mark_reason(&mut rows[*index], COVER_REASON_HYDRATION_TIMEOUT);
+                } else {
+                    mark_reason(&mut rows[*index], COVER_REASON_HYDRATION_LIMIT);
+                }
+            }
+            return;
+        }
+    };
 
     for (external_id, index) in targets {
         let within_bound = bounded.contains(&external_id);
