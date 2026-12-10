@@ -422,6 +422,16 @@ async fn accepted_alias_add_keeps_thread_issue_list_consistent() {
                  JOIN external_identities ei
                    ON ei.id=tesm.external_identity_id AND ei.entity_type='series'
                  WHERE t.id=$1 AND t.user_id=$2
+                 UNION
+                 SELECT ei.provider,
+                        COALESCE(ei.metadata_json->>'volume_id', ei.metadata_json->'volume'->>'id', '')
+                 FROM issues i
+                 JOIN threads t ON t.id=i.thread_id AND t.user_id=$2
+                 JOIN issue_external_identity_mappings m
+                   ON m.issue_id=i.id AND m.status='confirmed'
+                 JOIN external_identities ei
+                   ON ei.id=m.external_identity_id AND ei.entity_type='issue'
+                 WHERE i.thread_id=$1
              ) volumes",
             &[&thread_id, &user_id],
         )
@@ -458,7 +468,7 @@ async fn accepted_alias_add_keeps_thread_issue_list_consistent() {
              JOIN threads t ON t.id=i.thread_id
              WHERE t.user_id=$1 AND i.thread_id<>$2 AND i.issue_number = ANY($3::text[])
              ORDER BY t.title, i.id",
-            &[&user_id, &thread_id, &["1".to_string()][..]],
+            &[&user_id, &thread_id, &&["1".to_string()][..]],
         )
         .await
         .unwrap()
