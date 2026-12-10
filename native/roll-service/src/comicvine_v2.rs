@@ -1406,52 +1406,7 @@ pub async fn replace_identity(
         .map_err(db::query_error)?
         .map(|r| r.get(0));
 
-    // Authority check: overwriting a trusted confirmed global mapping requires
-    // global mapping authority (admin) or an existing personal confirmed mapping.
-    {
-        let (thread_title, issue_number) = global_issue_context(&tx, user.id(), issue_id).await?;
-        let (publisher, start_year) = identity_metadata(
-            &tx,
-            issue_identity_id(&tx, request.comicvine_issue_id)
-                .await
-                .unwrap_or(0),
-        )
-        .await
-        .unwrap_or((None, None));
-        // Derive edition key from the *current* issue identity (thread title).
-        // Use publisher/start_year from any existing identity metadata if available;
-        // fall back to the old confirmed identity's metadata for the edition key.
-        let meta = if let Some(old_id) = old_confirmed_identity_id {
-            identity_metadata(&tx, old_id).await.unwrap_or((None, None))
-        } else {
-            (publisher, start_year)
-        };
-        if let Some(edition_key) = crate::comicvine_global_identity::issue_edition_key(
-            meta.0.as_deref(),
-            &thread_title,
-            meta.1,
-            &issue_number,
-        ) {
-            let existing_status: Option<String> = tx
-                .query_opt(
-                    "SELECT status FROM global_comicvine_issue_mappings WHERE edition_key = $1",
-                    &[&edition_key],
-                )
-                .await
-                .map_err(db::query_error)?
-                .map(|r| r.get(0));
-            if existing_status.as_deref() == Some("confirmed") {
-                let is_admin = user_is_admin_tx(&tx, user.id()).await?;
-                let has_personal = has_personal_confirmed_mapping(&tx, issue_id).await?;
-                if !is_admin && !has_personal {
-                    return Err(ApiError::Forbidden(
-                        "Only global mapping administrators may overwrite a trusted global mapping"
-                            .to_owned(),
-                    ));
-                }
-            }
-        }
-    }
+    ensure_overwrite_authority(&tx, user.id(), issue_id, old_confirmed_identity_id).await?;
 
     // Python `reason or "replaced by user"`.
     let reason = request
@@ -1519,53 +1474,7 @@ pub async fn remove_identity(
         .map_err(db::query_error)?
         .map(|r| r.get(0));
 
-    // Authority check before mutating: removing a trusted confirmed global
-    // mapping requires global mapping authority.
-    {
-        let (thread_title, issue_number) = global_issue_context(&tx, user.id(), issue_id)
-            .await
-            .unwrap_or_default();
-        if !thread_title.is_empty() {
-            // derive edition key using the currently confirmed identity's metadata
-            let old_id: Option<i32> = tx
-                .query_opt(
-                    "SELECT m.external_identity_id FROM issue_external_identity_mappings m                      JOIN external_identities e ON e.id = m.external_identity_id                      WHERE m.issue_id = $1 AND m.status = 'confirmed' AND e.provider = 'comicvine'                      LIMIT 1",
-                    &[&issue_id],
-                )
-                .await
-                .map_err(db::query_error)?
-                .map(|r| r.get(0));
-            if let Some(old_id) = old_id {
-                let (publisher, start_year) =
-                    identity_metadata(&tx, old_id).await.unwrap_or((None, None));
-                if let Some(edition_key) = crate::comicvine_global_identity::issue_edition_key(
-                    publisher.as_deref(),
-                    &thread_title,
-                    start_year,
-                    &issue_number,
-                ) {
-                    let existing_status: Option<String> = tx
-                        .query_opt(
-                            "SELECT status FROM global_comicvine_issue_mappings WHERE edition_key = $1",
-                            &[&edition_key],
-                        )
-                        .await
-                        .map_err(db::query_error)?
-                        .map(|r| r.get(0));
-                    if existing_status.as_deref() == Some("confirmed") {
-                        let is_admin = user_is_admin_tx(&tx, user.id()).await?;
-                        let has_personal = has_personal_confirmed_mapping(&tx, issue_id).await?;
-                        if !is_admin && !has_personal {
-                            return Err(ApiError::Forbidden(
-                                "Only global mapping administrators may overwrite a trusted global mapping"
-                                    .to_owned(),
-                            ));
-                        }
-                    }
-                }
-            }
-        }
-    }
+    ensure_overwrite_authority(&tx, user.id(), issue_id, old_confirmed_identity_id).await?;
 
     let updated = tx
         .execute(
