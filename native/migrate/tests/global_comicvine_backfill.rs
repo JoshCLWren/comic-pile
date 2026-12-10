@@ -321,40 +321,40 @@ async fn global_comicvine_backfill_colliding_identity_applies_and_is_idempotent(
 #[tokio::test]
 async fn global_comicvine_backfill_reports_the_real_db_error_not_db_error() {
     let db = Scratch::create().await;
-    // Pre-fix production shape: V14 schema, colliding identities seeded, and a
-    // legacy global row whose edition_key collides with the corrected V15's
-    // winner for a DIFFERENT identity. V15's `ON CONFLICT (external_identity_id)`
-    // does not cover the edition_key constraint, so the corrected V15 fails on
-    // `uq_global_comicvine_series_edition_key` through the runner's real error
+    // First run: apply everything on an empty database so the runner records
+    // the real embedded checksums for every migration.
+    {
+        let mut client = db.client().await;
+        run(&mut client).await.unwrap();
+    }
+    // Rewind to the pre-V15 state: drop V15/V16 history and the global rows,
+    // seed the colliding identities, and pre-insert a legacy row whose
+    // edition_key collides with the corrected V15's winner for a DIFFERENT
+    // identity. V15's `ON CONFLICT (external_identity_id)` does not cover the
+    // edition_key constraint, so the corrected V15 fails on
+    // uq_global_comicvine_series_edition_key through the runner's real error
     // path -- the operator must see the database's own message, not refinery's
     // opaque `db error`.
-    let client = seed_v14_state(&db).await;
-    // The baseline SQL dump does not carry refinery's bookkeeping table; the
-    // real runner creates it. Record V1 and V14 as applied so V15 is pending.
+    let client = db.client().await;
     client
-        .batch_execute(
-            "CREATE TABLE public.refinery_schema_history ( \
-                 version integer NOT NULL, \
-                 name character varying(255) NOT NULL, \
-                 applied_on character varying(255) NOT NULL, \
-                 checksum character varying(255) NOT NULL, \
-                 PRIMARY KEY (version))",
-        )
+        .batch_execute("DELETE FROM public.refinery_schema_history WHERE version > 14")
         .await
         .unwrap();
     client
         .batch_execute(
-            "INSERT INTO public.refinery_schema_history (version, name, applied_on, checksum) \
-             VALUES (1, 'baseline', '2026-12-10T00:00:00Z', '0'), \
-                    (14, 'global_comicvine_identity_mappings', '2026-12-10T00:00:00Z', '0')",
+            "DELETE FROM public.global_comicvine_series_mappings; \
+             DELETE FROM public.global_comicvine_issue_mappings; \
+             DELETE FROM public.global_comicvine_mapping_conflicts; \
+             UPDATE public.threads SET global_series_mapping_id = NULL; \
+             UPDATE public.issues SET global_issue_mapping_id = NULL",
         )
         .await
         .unwrap();
+    seed_colliding_identities(&client).await;
     // A legacy row for identity 9002 (Detective Comics) carrying the edition_key
     // of identity 9001's winner ('Batman'). The corrected V15 derives the same
     // edition_key for 9001's winner, so its INSERT collides on
-    // uq_global_comicvine_series_edition_key -- a constraint the
-    // ON CONFLICT (external_identity_id) target does not cover.
+    // uq_global_comicvine_series_edition_key.
     client
         .batch_execute(
             "INSERT INTO public.global_comicvine_series_mappings \
