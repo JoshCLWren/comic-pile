@@ -1531,10 +1531,15 @@ pub async fn preview_issue_structure(
         .map_err(db::query_error)?;
     let thread_title: String = thread_row.get(0);
 
+    // Same visibility rule as every other issue-edit surface (#6564): a
+    // merged (alias-accepted) row is invisible to the reader, so the
+    // structure preview's before/after and freshness contract show only
+    // visible rows.
     let rows = tx
         .query(
             "SELECT id, issue_number, position FROM issues
-             WHERE thread_id=$1 ORDER BY position, id",
+             WHERE thread_id=$1 AND merged_into_issue_id IS NULL
+             ORDER BY position, id",
             &[&thread_id],
         )
         .await

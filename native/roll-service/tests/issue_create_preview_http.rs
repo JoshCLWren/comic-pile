@@ -1003,3 +1003,69 @@ async fn annual_special_and_fractional_issues_preview_then_commit_as_distinct_ro
         "existing relative order must be preserved"
     );
 }
+
+#[tokio::test]
+async fn structure_preview_excludes_merged_alias_rows_from_before_and_expected_ids() {
+    // #6564: a merged (alias-accepted) row is invisible to every reader
+    // surface, so the structure preview's before/after and the echoed
+    // expected_issue_ids must show the same visible set the reader sees —
+    // not the invisible counted row.
+    let (state, token, csrf, user_id, _guard) = setup_user("bprd-6564-structprev").await;
+    let thread_id = seed_thread(&state, user_id, "Merged alias preview").await;
+    let canonical = seed_issue(&state, thread_id, "21", 1).await;
+    let merged = seed_issue(&state, thread_id, "1", 2).await;
+    let last = seed_issue(&state, thread_id, "45", 3).await;
+    state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .execute(
+            "UPDATE issues SET merged_into_issue_id = $1, merged_at = NOW() WHERE id = $2",
+            &[&canonical, &merged],
+        )
+        .await
+        .unwrap();
+
+    let preview = router(state.clone())
+        .oneshot(authed(
+            "POST",
+            &format!("/api/v2/threads/{thread_id}/issues/structure-preview"),
+            &token,
+            &csrf,
+            json!({"operation": "reorder", "issue_ids": [last, canonical]}),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(preview.status(), StatusCode::OK);
+    let bytes = to_bytes(preview.into_body(), 256 * 1024).await.unwrap();
+    let body: Value = serde_json::from_slice(&bytes).unwrap();
+    let outcome = &body["default_outcome"];
+    let before: Vec<&str> = outcome["before"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["issue_number"].as_str().unwrap())
+        .collect();
+    let after: Vec<&str> = outcome["after"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["issue_number"].as_str().unwrap())
+        .collect();
+    assert_eq!(before, vec!["21", "45"], "{body}");
+    assert_eq!(after, vec!["45", "21"]);
+    let expected: Vec<i64> = body["expected_issue_ids"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|value| value.as_i64().unwrap())
+        .collect();
+    assert_eq!(expected, vec![canonical as i64, last as i64], "{body}");
+    assert!(!expected.contains(&(merged as i64)), "{body}");
+    // Read-only: the merged row survived untouched.
+    assert_eq!(
+        issue_order(&state, thread_id).await,
+        vec!["21", "1", "45"]
+    );
+}
