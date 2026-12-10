@@ -269,6 +269,44 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    #[tokio::test]
+    async fn hydration_budget_timeout_marks_rows_without_dropping_identities() {
+        // A provider that never answers must not delay the durable commit:
+        // when the budget expires every in-bounds row keeps its identity,
+        // is queued for the exact-issue retry path and reports its own
+        // timeout reason instead of a generic failure (#6346).
+        let previous = std::env::var("COMICVINE_API_KEY").ok();
+        std::env::set_var("COMICVINE_API_KEY", "TESTKEY123");
+        let fake = Arc::new(crate::outbound::RecordingFakeOutbound::new());
+        fake.push_hang();
+        let outbound: Arc<dyn OutboundHttp> = fake.clone();
+        let mut rows = vec![
+            json!({"row_id": "issue:1", "issue_id": 1, "external_id": "42"}),
+            json!({"row_id": "issue:2", "issue_id": 2, "external_id": "43"}),
+        ];
+        hydrate_approved_covers(
+            &ComicVineLimits::default(),
+            &outbound,
+            &mut rows,
+            Duration::ZERO,
+        )
+        .await;
+        match previous {
+            Some(value) => std::env::set_var("COMICVINE_API_KEY", value),
+            None => std::env::remove_var("COMICVINE_API_KEY"),
+        }
+        for row in &rows {
+            assert_eq!(row["_cover_reason"], json!(COVER_REASON_HYDRATION_TIMEOUT));
+            assert_eq!(row["_cover_attempted"], json!(true));
+            assert!(
+                row.get("_provider_metadata").is_none(),
+                "no patch may be merged after the budget expired: {row}"
+            );
+        }
+        assert_eq!(hydration_queued_issue_ids(&rows), vec![1, 2]);
+        assert_eq!(fake.calls().len(), 1, "one batched request, never per issue");
+    }
+
     #[test]
     fn cover_outcomes_distinguish_saved_unchanged_and_unresolved() {
         let row = json!({"row_id": "issue:1", "issue_id": 1, "thread_id": 7});
