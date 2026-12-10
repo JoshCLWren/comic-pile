@@ -16,7 +16,6 @@ use crate::{
 };
 use axum::{
     extract::State,
-    http::StatusCode,
     Json,
 };
 use serde::{Deserialize, Serialize};
@@ -299,12 +298,8 @@ pub async fn get_showcase(
     }
 
     // Bound total distinct issues across scenes + fallback.
-    let mut total: usize = scenes
-        .iter()
-        .map(|s| s.issues.len())
-        .sum::<usize>()
-        + fallback_issues.len();
-        + fallback_issues.len();
+    let scene_total: usize = scenes.iter().map(|s| s.issues.len()).sum::<usize>();
+    let mut total = scene_total + fallback_issues.len();
     while total > MAX_DISTINCT_ISSUES && !fallback_issues.is_empty() {
         fallback_issues.pop();
         total -= 1;
