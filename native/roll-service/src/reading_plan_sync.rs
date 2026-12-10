@@ -2131,6 +2131,8 @@ mod tests {
         let connection = crate::db::checkout(&state)
             .await
             .expect("verify connection");
+        // #6509: release sync must leave the legacy Plan document untouched —
+        // only the sentinel node seeded above remains, no release nodes appended.
         let nodes_json: Value = connection
             .query_one(
                 "SELECT nodes_json FROM continuity_plans WHERE id = $1",
@@ -2140,35 +2142,9 @@ mod tests {
             .expect("legacy plan JSON")
             .get(0);
         let nodes = nodes_json.as_array().expect("plan nodes");
-        assert_eq!(nodes.len(), 4);
+        assert_eq!(nodes.len(), 1, "plan nodes_json must stay untouched: {nodes_json}");
         assert_eq!(nodes[0]["id"], "legacy-sentinel");
         assert_eq!(nodes[0]["position"], 0);
-        let second_issue_id: i32 = connection
-            .query_one(
-                "SELECT id FROM issues WHERE thread_id = $1 AND issue_number = '2'",
-                &[&LIST_SYNC_THREAD_ID],
-            )
-            .await
-            .expect("second issue")
-            .get(0);
-        let third_issue_id: i32 = connection
-            .query_one(
-                "SELECT id FROM issues WHERE thread_id = $1 AND issue_number = '3'",
-                &[&LIST_SYNC_THREAD_ID],
-            )
-            .await
-            .expect("third issue")
-            .get(0);
-        let expected_refs = [
-            i64::from(LIST_SYNC_THREAD_ID),
-            i64::from(LIST_SYNC_FIRST_ISSUE_ID),
-            i64::from(second_issue_id),
-            i64::from(third_issue_id),
-        ];
-        for (index, node) in nodes.iter().enumerate() {
-            assert_eq!(node["position"], index as i64);
-            assert_eq!(node["ref_id"], expected_refs[index]);
-        }
         // Legacy reading_plan_issues table is no longer maintained.
         // Canonical Reading List membership is the sole authority.
         let membership_count: i64 = connection
@@ -2183,6 +2159,7 @@ mod tests {
             membership_count, 0,
             "reading_plan_issues must not be populated"
         );
+        // The unlinked source has no canonical list, so nothing is appended there.
         let list_entry_count: i64 = connection
             .query_one(
                 "SELECT count(*) FROM custom_cbl_entries WHERE list_id = $1",
@@ -2195,6 +2172,8 @@ mod tests {
             list_entry_count, 1,
             "unlinked source must not append to canonical list"
         );
+        // The released issues themselves are still created in the followed thread
+        // in natural order (asserted via report.created_issues above).
         drop(connection);
 
         let retry = sync_released_issues_for_user_with_rosters(
@@ -2215,7 +2194,7 @@ mod tests {
             .await
             .expect("retry plan JSON")
             .get(0);
-        assert_eq!(retry_nodes, nodes_json);
+        assert_eq!(retry_nodes, nodes_json, "retry must not touch the plan either");
     }
 
     #[tokio::test]
