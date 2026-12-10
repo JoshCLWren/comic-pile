@@ -99,7 +99,15 @@ Verdicts per cell: **–** not found, **F** fixed in this pass, **G** enforced b
 
 Every other module under `frontend/src/pages` and `frontend/src/components` is
 still swept by `deslopifyAllViews.test.ts` for patterns 3, 6, 9, 14, 17, 20 and
-21. Modules with no rendered output (hooks, `types.ts`, `*.api.ts`,
+21. The remaining visual page modules live in `QueuePage/`, `RollPage/components/`,
+`continuity-planner/`, `creators/`, `history/` and `thread-detail/`; the same
+judgment rules (P2, P4, P5, P10, P11, P15, P16, P21 above) apply to them, and
+every sweep hit in those directories is fixed above. Two `border-l-2` hits
+remain and are legitimate status cues, not decorative stripes: the current issue
+row in `ReadingContextPillar` and each exclusion reason in `ExclusionExplanation`.
+The only CSS gradient is the rating slider's two-token progress fill
+(`styles.css`), which encodes the selected value rather than decorating a hero.
+Modules with no rendered output (hooks, `types.ts`, `*.api.ts`,
 `actionClasses.ts`, layout/geometry helpers, `use*.ts`) have no visual surface;
 their behavior tests already own them.
 
