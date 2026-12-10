@@ -331,6 +331,13 @@ export const queryKeys = {
     releaseSources: (planId: number) =>
       ['readingPlans', 'release-sources', planId] as const,
   },
+  globalCblDefinitions: {
+    all: ['globalCblDefinitions'] as const,
+    lists: () => ['globalCblDefinitions', 'list'] as const,
+    list: (pageToken?: string | null) => ['globalCblDefinitions', 'list', pageToken ?? null] as const,
+    details: () => ['globalCblDefinitions', 'detail'] as const,
+    detail: (definitionId: number) => ['globalCblDefinitions', 'detail', definitionId] as const,
+  },
   cblSources: {
     all: ['cblSources'] as const,
     search: (query: string) => ['cblSources', 'search', normalizedSearch(query)] as const,

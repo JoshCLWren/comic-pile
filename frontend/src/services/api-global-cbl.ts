@@ -1,5 +1,4 @@
 import { defaultHttpClient, type HttpClient } from './httpClient'
-import type { ReadingList } from './api-custom-cbl'
 
 export interface GlobalCblDefinitionSummary {
   id: number
@@ -66,7 +65,7 @@ export interface GlobalCblAdoption {
   adoption_id: number
   custom_cbl_list_id: number
   already_adopted: boolean
-  participation: ReadingList
+  participation: { id: number; name: string; mode: string; updated_at: string }
   my_unresolved_references: GlobalCblUnresolvedReference[]
 }
 
