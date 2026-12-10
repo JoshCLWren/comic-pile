@@ -2,7 +2,8 @@
 --
 -- Captures a rollout baseline per adoption (reader + definition) so reconciliation can
 -- compare personal state by issue identity without exposing another reader's state.
--- Snapshots are immutable once written.
+-- Snapshot contents are immutable once written; rows leave only through owner-lifecycle
+-- cascades (adoption, participation list, definition, or reader removal).
 
 CREATE TABLE IF NOT EXISTS public.global_cbl_personal_state_snapshots (
     id integer NOT NULL,
@@ -53,7 +54,7 @@ CREATE INDEX IF NOT EXISTS ix_global_cbl_personal_state_snapshots_definition
 CREATE INDEX IF NOT EXISTS ix_global_cbl_personal_state_snapshots_user
     ON public.global_cbl_personal_state_snapshots (user_id);
 
-CREATE OR REPLACE FUNCTION public.prevent_global_cbl_personal_state_snapshot_mutation()
+CREATE OR REPLACE FUNCTION public.prevent_global_cbl_personal_state_snapshot_update()
 RETURNS trigger
 LANGUAGE plpgsql
 AS $$
@@ -68,8 +69,8 @@ BEGIN
         SELECT 1 FROM pg_trigger WHERE tgname = 'tr_global_cbl_personal_state_snapshots_immutable'
     ) THEN
         CREATE TRIGGER tr_global_cbl_personal_state_snapshots_immutable
-        BEFORE UPDATE OR DELETE ON public.global_cbl_personal_state_snapshots
-        FOR EACH ROW EXECUTE FUNCTION public.prevent_global_cbl_personal_state_snapshot_mutation();
+        BEFORE UPDATE ON public.global_cbl_personal_state_snapshots
+        FOR EACH ROW EXECUTE FUNCTION public.prevent_global_cbl_personal_state_snapshot_update();
     END IF;
 END $$;
 

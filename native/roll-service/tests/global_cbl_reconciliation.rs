@@ -302,3 +302,64 @@ async fn altered_sequence_and_personal_state_are_detected_and_attributed() {
     assert_eq!(c_report["personal_state"]["has_snapshot"], false);
     assert!(c_report["personal_state"]["snapshot_id"].is_null());
 }
+
+#[tokio::test]
+async fn removing_an_adoption_with_a_rollout_snapshot_cascades_cleanly() {
+    let (state, _guard) = setup().await;
+    let authority = register(&state, "recon3-authority").await;
+    let reader_b = register(&state, "recon3-reader-b").await;
+    let reader_c = register(&state, "recon3-reader-c").await;
+    seed_world(&state, authority.id, reader_b.id, reader_c.id).await;
+
+    let (status, adopted) = authed(
+        &state,
+        "POST",
+        &format!("/api/v2/globalCblDefinitions/{SOURCE_DEF}/adoptions"),
+        &reader_b,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{adopted}");
+    let adoption_id = adopted["adoption_id"].as_i64().unwrap() as i32;
+    let b_list_id = adopted["custom_cbl_list_id"].as_i64().unwrap() as i32;
+
+    let conn = state.pool.get().await.unwrap();
+    conn.execute(
+        r#"
+        INSERT INTO global_cbl_personal_state_snapshots
+          (definition_id, adoption_id, user_id, custom_cbl_list_id, definition_key, definition_identity_sequence, personal_state_json, captured_at)
+        VALUES ($1,$2,$3,$4,$5,'[]','[]','2026-01-01 10:00:00+00')
+        "#,
+        &[
+            &SOURCE_DEF,
+            &adoption_id,
+            &reader_b.id,
+            &b_list_id,
+            &"source_list:9201:deadbeef".to_string(),
+        ],
+    )
+    .await
+    .unwrap();
+
+    // Immutability guards snapshot contents; it must not block the owner's
+    // adoption-removal lifecycle, which cascades through the participation list.
+    let (status, _) = authed(
+        &state,
+        "DELETE",
+        &format!("/api/v2/globalCblDefinitions/{SOURCE_DEF}/adoptions/{adoption_id}"),
+        &reader_b,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let remaining: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM global_cbl_personal_state_snapshots WHERE adoption_id = $1",
+            &[&adoption_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(remaining, 0, "snapshot cascades with the removed adoption");
+}
