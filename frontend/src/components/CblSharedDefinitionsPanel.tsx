@@ -71,8 +71,12 @@ export function CblSharedDefinitionsPanel() {
   })
 
   const removeMutation = useMutation({
-    mutationFn: (definition: GlobalCblDefinitionSummary) =>
-      globalCblApi.removeAdoption(definition.id, definition.my_adoption_id as number),
+    mutationFn: (definition: GlobalCblDefinitionSummary) => {
+      if (definition.my_adoption_id == null) {
+        return Promise.reject(new Error('No adoption to remove for this shared definition.'))
+      }
+      return globalCblApi.removeAdoption(definition.id, definition.my_adoption_id)
+    },
     onMutate: (definition) => {
       setBusyId(definition.id)
       setMessage(null)

@@ -43,7 +43,7 @@ function SharedDefinitionEditor({ listId }: { listId: number }) {
         expected_revision: definition.revision,
         name: name ?? definition.name,
         description: description !== null ? description : definition.description ?? null,
-        mode: mode ?? (definition.mode as 'strict' | 'loose'),
+        mode: mode ?? definition.mode,
       })
     },
     onSuccess: async (result) => {
@@ -62,7 +62,7 @@ function SharedDefinitionEditor({ listId }: { listId: number }) {
   if (!match) return null
   const currentName = name ?? definition?.name ?? ''
   const currentDescription = description ?? definition?.description ?? ''
-  const currentMode = mode ?? ((definition?.mode as 'strict' | 'loose' | undefined) ?? 'strict')
+  const currentMode = mode ?? definition?.mode ?? 'strict'
   const isAuthority = !!definition && 'is_authority' in definition && definition.is_authority
 
   return (

@@ -92,13 +92,12 @@ export interface GlobalCblDefinitionWrite {
 
 export function createGlobalCblApi(client: HttpClient) {
   return {
-    list: (params?: { page_size?: number; page_token?: string | null }) =>
-      client.get<GlobalCblDefinitionList>('/v2/globalCblDefinitions', {
-        params: {
-          ...(params?.page_size ? { page_size: params.page_size } : {}),
-          ...(params?.page_token ? { page_token: params.page_token } : {}),
-        },
-      }),
+    list: (params?: { page_size?: number; page_token?: string | null }) => {
+      const query: { page_size?: number; page_token?: string } = {}
+      if (params?.page_size) query.page_size = params.page_size
+      if (params?.page_token) query.page_token = params.page_token
+      return client.get<GlobalCblDefinitionList>('/v2/globalCblDefinitions', { params: query })
+    },
     get: (definitionId: number) =>
       client.get<GlobalCblDefinitionDetail>(`/v2/globalCblDefinitions/${definitionId}`),
     adopt: (definitionId: number) =>
