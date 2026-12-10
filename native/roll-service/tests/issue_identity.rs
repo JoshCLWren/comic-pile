@@ -4202,6 +4202,37 @@ async fn adoption_commit_revised_selection_keeps_manual_history_issue_4022() {
     let (_, me) = get(&state, &token, "/api/v2/auth/me").await;
     let real_user = me["id"].as_i64().unwrap() as i32;
     let conn = state.pool.get().await.unwrap();
+    for row in conn
+        .query(
+            "SELECT i.id, i.thread_id, i.issue_number, i.status FROM issues i ORDER BY i.id",
+            &[],
+        )
+        .await
+        .unwrap()
+    {
+        eprintln!(
+            "DEBUG AFTER FIRST ISSUE id={} thread={} num={} status={}",
+            row.get::<_, i32>(0),
+            row.get::<_, i32>(1),
+            row.get::<_, String>(2),
+            row.get::<_, String>(3)
+        );
+    }
+    for row in conn
+        .query(
+            "SELECT m.issue_id, ei.external_id, m.status FROM issue_external_identity_mappings m JOIN external_identities ei ON ei.id=m.external_identity_id ORDER BY m.issue_id",
+            &[],
+        )
+        .await
+        .unwrap()
+    {
+        eprintln!(
+            "DEBUG AFTER FIRST MAP issue={} ext={} status={}",
+            row.get::<_, i32>(0),
+            row.get::<_, String>(1),
+            row.get::<_, String>(2)
+        );
+    }
 
     // A manually added issue and the adopted issue's read history must survive
     // a revised source selection on the same source-linked list.
