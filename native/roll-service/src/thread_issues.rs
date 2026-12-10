@@ -1420,7 +1420,8 @@ pub(crate) async fn migrate_to_issues_simple(
     .await
     .map_err(db::query_error)?;
     tx.execute(
-        "UPDATE threads SET total_issues = (SELECT count(*) FROM issues WHERE thread_id = $1), \
+        "UPDATE threads SET total_issues = (SELECT count(*) FROM issues \
+         WHERE thread_id = $1 AND merged_into_issue_id IS NULL), \
          next_unread_issue_id = $2, reading_progress = 'in_progress' WHERE id = $1",
         &[&thread_id, &current_id],
     )

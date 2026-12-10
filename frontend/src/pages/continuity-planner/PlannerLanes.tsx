@@ -1,3 +1,4 @@
+import { ArrowDownIcon, ArrowUpIcon } from '@heroicons/react/24/outline'
 import { laneNodeCount } from './plannerModel'
 import type { ContinuityPlannerEditor } from './useContinuityPlannerEditor'
 import { useIssueCards, indexIssueCards } from '../../hooks/useIssueCards'
@@ -113,7 +114,7 @@ export default function PlannerLanes({ editor, planId, threads }: PlannerLanesPr
                     aria-label={`Move lane ${lane.name} earlier`}
                     className="min-h-9 min-w-9 rounded-lg border border-[var(--theme-border)] text-[var(--theme-text-muted)] disabled:opacity-30"
                   >
-                    ↑
+                    <ArrowUpIcon className="h-4 w-4" aria-hidden="true" />
                   </button>
                   <button
                     type="button"
@@ -122,7 +123,7 @@ export default function PlannerLanes({ editor, planId, threads }: PlannerLanesPr
                     aria-label={`Move lane ${lane.name} later`}
                     className="min-h-9 min-w-9 rounded-lg border border-[var(--theme-border)] text-[var(--theme-text-muted)] disabled:opacity-30"
                   >
-                    ↓
+                    <ArrowDownIcon className="h-4 w-4" aria-hidden="true" />
                   </button>
                   <button
                     type="button"
@@ -330,7 +331,7 @@ export default function PlannerLanes({ editor, planId, threads }: PlannerLanesPr
                             aria-label={`Move ${node.label} earlier`}
                             className="min-h-11 min-w-11 rounded-lg border border-[var(--theme-border)] text-[var(--theme-text-muted)] disabled:opacity-30"
                           >
-                            ↑
+                            <ArrowUpIcon className="h-4 w-4" aria-hidden="true" />
                           </button>
                           <button
                             type="button"
@@ -339,7 +340,7 @@ export default function PlannerLanes({ editor, planId, threads }: PlannerLanesPr
                             aria-label={`Move ${node.label} later`}
                             className="min-h-11 min-w-11 rounded-lg border border-[var(--theme-border)] text-[var(--theme-text-muted)] disabled:opacity-30"
                           >
-                            ↓
+                            <ArrowDownIcon className="h-4 w-4" aria-hidden="true" />
                           </button>
                           <button
                             type="button"

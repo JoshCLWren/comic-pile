@@ -22,6 +22,7 @@ import type {
 } from '../services/api-series-mapping'
 import { getApiErrorDetail, isIndeterminateApiOutcome } from '../utils/apiError'
 import { formatIssueCount } from '../utils/formatIssueCount'
+import QueueMapSeriesOutcome from './QueueMapSeriesOutcome'
 
 /**
  * Why a series could not be mapped in this pass, or why its outcome is
@@ -673,18 +674,11 @@ export default function QueueMapSeriesDialog({
               <div className="space-y-3">
                 <SeriesMappingVolumeMismatchNotice basis={preview.data.scope.basis} />
                 {commit.isSuccess && (
-                  <p
-                    role="status"
-                    className="rounded-lg border border-[var(--theme-primary-action)]/40 bg-[var(--theme-bg-panel)]/40 p-3 text-sm text-[var(--theme-text-primary)]"
-                  >
-                    {commit.data.confirmed_issue_ids.length}{' '}
-                    {commit.data.confirmed_issue_ids.length === 1 ? 'issue' : 'issues'} {includesMetadataRefresh ? 'updated from' : 'mapped to'}{' '}
-                    {selectedSeries.name}.
-                    {commit.data.needs_review_issue_ids.length > 0 &&
-                      ` ${commit.data.needs_review_issue_ids.length} still need${
-                        commit.data.needs_review_issue_ids.length === 1 ? 's' : ''
-                      } review.`}
-                  </p>
+                  <QueueMapSeriesOutcome
+                    result={commit.data}
+                    seriesName={selectedSeries.name}
+                    includesMetadataRefresh={includesMetadataRefresh}
+                  />
                 )}
 
                 {commitMessage && (

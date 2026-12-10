@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { XMarkIcon } from '@heroicons/react/24/outline'
 import { Link, useLocation } from 'react-router-dom'
 import type {
   EffectiveTag,
@@ -133,7 +134,7 @@ function DirectChip({ tag, canEdit, onRemove, extraSources, onSourceNavigate }: 
               aria-label={`Remove tag ${tag.name}`}
               className="shrink-0 rounded-full px-1 text-[11px] text-[var(--theme-text-muted)] transition-colors hover:text-[var(--theme-danger)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
             >
-              ×
+              <XMarkIcon className="h-4 w-4" aria-hidden="true" />
             </button>
           )}
         </span>

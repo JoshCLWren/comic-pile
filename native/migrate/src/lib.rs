@@ -14,9 +14,7 @@
 //!   executing. Any other revision, or any unmanaged schema, is refused.
 //!
 //! Adoption uses refinery's own fake-target facility (`Target::FakeVersion`)
-//! guarded by `alembic_version`, so the recorded checksums/names come from the
-//! embedded migrations refinery will later verify. A session advisory lock
-//! serializes concurrent runners.
+//! guarded by `alembic_version`. A session advisory lock serializes runners.
 
 use refinery::Target;
 use std::fmt;
@@ -26,6 +24,9 @@ mod embedded {
     use refinery::embed_migrations;
     embed_migrations!("migrations");
 }
+
+mod error;
+use error::describe_refinery_error;
 
 /// Alembic revision whose schema `V1__baseline.sql` reproduces.
 ///
@@ -78,7 +79,7 @@ impl From<tokio_postgres::Error> for MigrateError {
 
 impl From<refinery::Error> for MigrateError {
     fn from(error: refinery::Error) -> Self {
-        MigrateError(format!("migration error: {error}"))
+        MigrateError(describe_refinery_error(&error))
     }
 }
 

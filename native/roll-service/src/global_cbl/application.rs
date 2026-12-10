@@ -9,7 +9,7 @@ use crate::{
         attach_source_provenance, editor_nodes_for_plan, load_entries, lock_reader, node_lane,
         node_position, CustomCBLApplyResponse,
     },
-    db, reading_plan_sync, ApiError, AppState,
+    db, ApiError, AppState,
 };
 use axum::{
     extract::{Path, State},
@@ -440,8 +440,26 @@ async fn apply_cbl_participation_shared(
     .await
     .map_err(db::query_error)?;
 
-    // Rebuild membership overlay from nodes_json
-    reading_plan_sync::rebuild_plan_issues_from_nodes_json(tx, plan_id).await?;
+    // Rebuild membership overlay from the persisted nodes. `reading_plan_issues`
+    // is the membership authority, so write it with the same builder every other
+    // plan mutation uses; a node repeated for the same issue (legacy data) keeps
+    // its first occurrence, matching the former overlay rebuild.
+    let mut seen_issues = std::collections::HashSet::new();
+    let typed: Vec<crate::continuity_plans::ContinuityPlanNode> = final_nodes
+        .iter()
+        .filter(|node| {
+            node.get("node_type").and_then(|value| value.as_str()) != Some("issue")
+                || node
+                    .get("ref_id")
+                    .and_then(serde_json::Value::as_i64)
+                    .is_none_or(|issue| seen_issues.insert(issue))
+        })
+        .map(|node| {
+            serde_json::from_value(node.clone())
+                .map_err(|error| ApiError::Internal(format!("plan node is invalid: {error}")))
+        })
+        .collect::<Result<_, _>>()?;
+    crate::continuity_plans::rebuild_plan_membership(tx, plan_id, &typed).await?;
 
     Ok(CustomCBLApplyResponse {
         id: list_id,

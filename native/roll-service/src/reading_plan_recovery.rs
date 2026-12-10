@@ -116,9 +116,15 @@ pub async fn preview(
         .ok_or_else(|| ApiError::NotFound("Reading Plan not found".to_string()))?;
     let source_rows = conn
         .query(
-            "SELECT DISTINCT l.id, l.name, l.updated_at::text FROM reading_plan_sources s
+            // #6292: authored name comes from the shared definition; the
+            // owned list is only the caller's participation projection.
+            "SELECT DISTINCT l.id, COALESCE(d.name,l.name) AS name, l.updated_at::text
+         FROM reading_plan_sources s
          JOIN custom_cbl_lists l ON l.id=s.custom_cbl_list_id AND l.user_id=$2
-         WHERE s.plan_id=$1 ORDER BY l.name, l.id",
+         LEFT JOIN global_cbl_definition_adoptions a
+                ON a.custom_cbl_list_id=l.id AND a.user_id=l.user_id
+         LEFT JOIN global_cbl_definitions d ON d.id=a.definition_id
+         WHERE s.plan_id=$1 ORDER BY COALESCE(d.name,l.name), l.id",
             &[&plan_id, &user.id()],
         )
         .await
@@ -151,7 +157,12 @@ pub async fn preview(
 
     let lists = conn
         .query(
-            "SELECT l.id, l.name, l.mode, l.updated_at::text,
+            // #6292: authored name/mode come from the single shared
+            // definition; the owned custom_cbl_lists row is only the caller's
+            // participation projection. One-to-one adoption join, no per-row
+            // definition queries. Unadopted legacy lists keep local values.
+            "SELECT l.id, COALESCE(d.name,l.name) AS name,
+                COALESCE(d.mode,l.mode) AS mode, l.updated_at::text,
                 COALESCE(jsonb_agg(jsonb_build_object(
                     'issue_id',e.issue_id,'label',t.title || ' #' || i.issue_number)
                     ORDER BY e.position,e.id)
@@ -160,8 +171,12 @@ pub async fn preview(
          LEFT JOIN custom_cbl_entries e ON e.list_id=l.id
          LEFT JOIN issues i ON i.id=e.issue_id
          LEFT JOIN threads t ON t.id=i.thread_id AND t.user_id=l.user_id
+         LEFT JOIN global_cbl_definition_adoptions a
+                ON a.custom_cbl_list_id=l.id AND a.user_id=l.user_id
+         LEFT JOIN global_cbl_definitions d ON d.id=a.definition_id
          WHERE l.user_id=$1
-         GROUP BY l.id ORDER BY lower(l.name),l.id",
+         GROUP BY l.id, d.name, d.mode
+         ORDER BY lower(COALESCE(d.name,l.name)),l.id",
             &[&user.id()],
         )
         .await
@@ -353,148 +368,4 @@ pub fn preview_documentation() {}
 pub fn relink_documentation() {}
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use axum::http::StatusCode;
-    #[test]
-    fn preview_reports_changed_membership_without_replacing_identity() {
-        let original = vec![
-            RecoveryStep {
-                issue_id: 101,
-                label: "Superman #1".into(),
-            },
-            RecoveryStep {
-                issue_id: 103,
-                label: "Superman #3".into(),
-            },
-            RecoveryStep {
-                issue_id: 201,
-                label: "Batman #1".into(),
-            },
-        ];
-        let candidate = vec![
-            original[0].clone(),
-            RecoveryStep {
-                issue_id: 302,
-                label: "Superman #2 (replacement)".into(),
-            },
-            original[2].clone(),
-            original[1].clone(),
-        ];
-        let (added, removed, reordered) = candidate_diff(&original, &candidate);
-        assert_eq!(added[0].issue_id, 302);
-        assert!(removed.is_empty());
-        assert!(reordered);
-    }
-
-    /// Exercise the mounted Rust write handler against the canonical Alembic
-    /// schema. A replay must not duplicate source provenance or alter the Plan.
-    #[tokio::test]
-    async fn relink_writes_owned_source_once_and_rejects_other_owner() {
-        let Some(state) = crate::test_support::test_state(2).await else {
-            return;
-        };
-        let _db_guard = crate::test_support::reset_for_test(&state).await;
-        let conn = state
-            .pool
-            .get()
-            .await
-            .expect("disposable Postgres connection");
-        conn.batch_execute(
-            "INSERT INTO users (id, username)
-             VALUES (1,'plan-recovery-owner'),(2,'plan-recovery-other');
-             INSERT INTO continuity_plans
-               (id,user_id,name,ordering_mode,nodes_json,lanes_json,created_at,updated_at)
-             VALUES (101,1,'Orphaned Plan A','strict_sequential',
-                     '[]'::json,'[]'::json,NOW(),NOW());
-             INSERT INTO custom_cbl_lists
-               (id,user_id,name,mode,created_at,updated_at)
-             VALUES (201,1,'Chosen authoritative Reading List','strict',NOW(),NOW());",
-        )
-        .await
-        .expect("canonical Plan A and candidate list fixtures");
-        let plan_updated_at: String = conn
-            .query_one(
-                "SELECT updated_at::text FROM continuity_plans WHERE id=101",
-                &[],
-            )
-            .await
-            .unwrap()
-            .get(0);
-        let list_updated_at: String = conn
-            .query_one(
-                "SELECT updated_at::text FROM custom_cbl_lists WHERE id=201",
-                &[],
-            )
-            .await
-            .unwrap()
-            .get(0);
-
-        let request = || PlanRelinkRequest {
-            list_id: 201,
-            expected_plan_updated_at: plan_updated_at.clone(),
-            expected_list_updated_at: list_updated_at.clone(),
-            confirm: true,
-        };
-        let (first, second) = (
-            relink(
-                State(state.clone()),
-                AuthenticatedUser::for_test(1),
-                Path(101),
-                Json(request()),
-            )
-            .await
-            .expect("owned first relink")
-            .0,
-            relink(
-                State(state.clone()),
-                AuthenticatedUser::for_test(1),
-                Path(101),
-                Json(request()),
-            )
-            .await
-            .expect("idempotent relink replay")
-            .0,
-        );
-        assert_eq!(first.status, "relinked");
-        assert_eq!(second.status, "already_linked");
-        assert_eq!(first.list_id, 201);
-        assert_eq!(second.list_id, 201);
-
-        let count: i64 = conn
-            .query_one(
-                "SELECT count(*) FROM reading_plan_sources
-                 WHERE plan_id=101 AND custom_cbl_list_id=201",
-                &[],
-            )
-            .await
-            .unwrap()
-            .get(0);
-        assert_eq!(
-            count, 1,
-            "idempotent replay must never duplicate provenance"
-        );
-
-        let foreign = relink(
-            State(state.clone()),
-            AuthenticatedUser::for_test(2),
-            Path(101),
-            Json(request()),
-        )
-        .await
-        .expect_err("another owner cannot relink Plan A");
-        assert_eq!(foreign.status(), StatusCode::NOT_FOUND);
-        let count_after: i64 = conn
-            .query_one(
-                "SELECT count(*) FROM reading_plan_sources WHERE plan_id=101",
-                &[],
-            )
-            .await
-            .unwrap()
-            .get(0);
-        assert_eq!(
-            count_after, 1,
-            "foreign attempt must leave provenance intact"
-        );
-    }
-}
+mod tests;

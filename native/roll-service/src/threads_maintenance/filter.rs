@@ -47,8 +47,8 @@ impl QueueBrowseFilter {
     pub(crate) fn source_predicate(self) -> String {
         match self {
             Self::All => "FALSE".to_string(),
-            Self::Unmapped => "ic.issue_id IS NULL".to_string(),
-            Self::MissingCover => "ic.cover_url IS NULL".to_string(),
+            Self::Unmapped => "NOT confirmed.has_confirmed_identity".to_string(),
+            Self::MissingCover => "confirmed.cover_url IS NULL".to_string(),
         }
     }
 
@@ -58,7 +58,7 @@ impl QueueBrowseFilter {
         }
         let predicate = match self {
             Self::All => unreachable!(),
-            Self::Unmapped => "confirmed.confirmed_identity_id IS NULL",
+            Self::Unmapped => "NOT confirmed.has_confirmed_identity",
             Self::MissingCover => "confirmed.cover_url IS NULL",
         };
         format!(

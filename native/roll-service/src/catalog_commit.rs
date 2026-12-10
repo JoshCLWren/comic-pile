@@ -5,7 +5,9 @@
 
 pub(crate) mod approval_validation;
 mod approved_row_guard;
+mod cover_persist;
 mod issue_label;
+mod metadata_merge;
 mod mismatch_evidence;
 mod volume_identity;
 
@@ -15,18 +17,22 @@ use axum::{
     extract::{Json as AxumJson, State},
     Json,
 };
+use cover_persist::{
+    hydrate_approved_covers, hydration_queued_issue_ids, record_cover_outcome, CoverOutcome,
+};
 use hmac::{digest::KeyInit, Hmac, Mac};
 use issue_label::{
     equivalent_label_counts, issue_label_unidentifiable, issue_labels_match,
     matching_label_indices, normalized_issue_label,
 };
+use metadata_merge::fill_missing_metadata;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use mismatch_evidence::{bootstrap_basis, with_explicit_selection};
@@ -89,6 +95,11 @@ pub struct CommitResponse {
     /// receipts predate this field and deserialize it as an empty list.
     #[serde(default)]
     pub refused_rows: Vec<RefusedRow>,
+    /// Per-applied-row cover result. A confirmed identity whose provider has no
+    /// artwork is `unresolved` with its own reason, not a failed commit. Old
+    /// receipts predate this field and deserialize it as an empty list.
+    #[serde(default)]
+    pub cover_outcomes: Vec<CoverOutcome>,
 }
 
 fn conflict(code: &str) -> ApiError {
@@ -292,6 +303,7 @@ pub async fn commit_series_mapping_handler(
     user: AuthenticatedUser,
     AxumJson(req): AxumJson<CommitRequest>,
 ) -> Result<Json<CommitResponse>, ApiError> {
+    let started = Instant::now();
     let normalized_key = req.idempotency_key.trim().to_string();
     if normalized_key.is_empty() {
         return Err(conflict(ERROR_IDEMPOTENCY_CONFLICT));
@@ -310,7 +322,7 @@ pub async fn commit_series_mapping_handler(
 
     let payload = verify_preview_token(&state.preview_token_secret, &req.preview_token, user.id())?;
 
-    let mut conn = db::checkout(&state).await?;
+    let conn = db::checkout(&state).await?;
 
     // Idempotency resolved before revalidation
     if let Some(replay) = replay_receipt(&conn, user.id(), &normalized_key, &fingerprint).await? {
@@ -423,10 +435,29 @@ pub async fn commit_series_mapping_handler(
         return Err(conflict(ERROR_NO_APPLICABLE_ROWS));
     }
 
+    // Fill whatever art the provider can return for approved rows that have
+    // none, in bounded chunks, before the durable write. A missing cover never
+    // removes a row from the commit. The hydration runs under the shared
+    // inline budget so a slow or absent provider can never push the durable
+    // write past the request deadline (#6346): the budget caps the wait at
+    // 3s and the rows fall back to the exact-issue retry path. Release the
+    // pooled connection while the provider request runs so a small pool is
+    // not starved by network latency.
+    let mut applicable = outcome.applicable;
+    drop(conn);
+    hydrate_approved_covers(
+        &state.comicvine_limits,
+        &state.outbound,
+        &mut applicable,
+        inline_hydration_budget(started.elapsed()),
+    )
+    .await;
+    let mut conn = db::checkout(&state).await?;
+
     let response = persist_commit_or_replay(
         &mut conn,
         user.id(),
-        &outcome.applicable,
+        &applicable,
         &provider,
         &series_external_id,
         &normalized_key,
@@ -438,10 +469,11 @@ pub async fn commit_series_mapping_handler(
     )
     .await?;
     // A series-mapping commit persists the confirmed roster identities only.
-    // It must never fan out one provider request per imported issue: deep
-    // metadata is fetched later by the exact-issue open or explicit Retry
-    // path (#5922). The commit is durable and the connection is dropped as
-    // soon as persistence finishes.
+    // Its single provider pass above is the bounded cover-only batch (never
+    // one request per imported issue, never deep metadata): deep metadata is
+    // still fetched later by the exact-issue open or explicit Retry path
+    // (#5922). The commit is durable and the connection is dropped as soon as
+    // persistence finishes.
     drop(conn);
 
     Ok(Json(response))
@@ -1746,41 +1778,6 @@ async fn persist_commit_or_replay(
     }
 }
 
-fn fill_missing_metadata(existing: Option<&Value>, incoming: Option<&Value>) -> Value {
-    let Some(incoming) = incoming.and_then(Value::as_object) else {
-        return existing.cloned().unwrap_or_else(|| serde_json::json!({}));
-    };
-    let mut merged = incoming.clone();
-    if let Some(previous) = existing.and_then(Value::as_object) {
-        for (key, value) in previous {
-            if !value.is_null() && value != "" {
-                merged.insert(key.clone(), value.clone());
-            }
-        }
-        for key in ["volume", "publisher", "image"] {
-            if let (Some(Value::Object(old)), Some(Value::Object(new))) =
-                (previous.get(key), incoming.get(key))
-            {
-                if old.get("id").is_some_and(|id| !id.is_null())
-                    && new.get("id").is_some_and(|id| !id.is_null())
-                    && old.get("id") != new.get("id")
-                {
-                    merged.insert(key.to_owned(), Value::Object(new.clone()));
-                } else {
-                    let mut reference = new.clone();
-                    for (field, value) in old {
-                        if !value.is_null() && value != "" {
-                            reference.insert(field.clone(), value.clone());
-                        }
-                    }
-                    merged.insert(key.to_owned(), Value::Object(reference));
-                }
-            }
-        }
-    }
-    Value::Object(merged)
-}
-
 #[allow(clippy::too_many_arguments)]
 async fn persist_commit_series_mapping_handler(
     conn: &mut deadpool_postgres::Object,
@@ -1818,6 +1815,7 @@ async fn persist_commit_series_mapping_handler(
     all_refused.extend(guard.refused);
     let refused_rows = all_refused.as_slice();
     let mut confirmed_issue_ids: Vec<i32> = Vec::new();
+    let mut cover_outcomes: Vec<CoverOutcome> = Vec::new();
     let mut thread_ids: Vec<i32> = Vec::new();
     let mut providers = vec![provider.to_owned()];
     let mut external_ids = vec![series_external_id.to_owned()];
@@ -1888,6 +1886,7 @@ async fn persist_commit_series_mapping_handler(
             .await
             .map_err(db::query_error)?;
         let identity_id: i32 = identity.get(0);
+        let mut enriched: Option<Value> = None;
         if !metadata_known
             && row
                 .get("_provider_metadata")
@@ -1897,15 +1896,16 @@ async fn persist_commit_series_mapping_handler(
             // A concurrent insert can win after the batched read. ON CONFLICT
             // locks that row; enrich its latest metadata while the lock is held.
             let persisted: Value = identity.get(1);
-            let enriched = fill_missing_metadata(Some(&persisted), row.get("_provider_metadata"));
-            if enriched != persisted {
+            let merged = fill_missing_metadata(Some(&persisted), row.get("_provider_metadata"));
+            if merged != persisted {
                 tx.execute(
                     "UPDATE external_identities SET metadata_json = $2, updated_at = NOW()
                      WHERE id = $1",
-                    &[&identity_id, &enriched],
+                    &[&identity_id, &merged],
                 )
                 .await
                 .map_err(db::query_error)?;
+                enriched = Some(merged);
             }
         }
         // link issue mapping
@@ -1919,6 +1919,16 @@ async fn persist_commit_series_mapping_handler(
         )
         .await
         .map_err(db::query_error)?;
+        // Derive the cover outcome from the metadata actually persisted, so a
+        // provider that returned nothing is reported as unresolved rather
+        // than as a successful hydration.
+        record_cover_outcome(
+            &mut cover_outcomes,
+            row,
+            previous,
+            identity.get(1),
+            enriched,
+        );
         confirmed_issue_ids.push(issue_id);
         if let Some(tid) = row
             .get("thread_id")
@@ -2018,7 +2028,7 @@ async fn persist_commit_series_mapping_handler(
         confirmed_issue_ids: confirmed_issue_ids.clone(),
         already_confirmed_issue_ids: already_confirmed,
         needs_review_issue_ids: needs_review,
-        hydration_queued_issue_ids: confirmed_issue_ids,
+        hydration_queued_issue_ids: hydration_queued_issue_ids(approved_rows),
         series_mapping: CommitSeriesMapping {
             provider: provider.to_string(),
             external_id: series_external_id.to_string(),
@@ -2026,6 +2036,7 @@ async fn persist_commit_series_mapping_handler(
             evidence_source: USER_SERIES_CONFIRMATION_EVIDENCE_SOURCE.to_string(),
         },
         refused_rows: refused_rows.to_vec(),
+        cover_outcomes,
     };
     let response_json = serde_json::to_value(&response)
         .map_err(|_| ApiError::Internal("serialization failed".to_string()))?;
@@ -2481,19 +2492,6 @@ mod tests {
             signature_at_issue, signature_at_verify,
             "a signed preview must survive the token's JSON round trip"
         );
-    }
-
-    #[test]
-    fn metadata_merge_preserves_populated_and_fills_nested_references() {
-        let old = serde_json::json!({"name":"Trusted","volume":{"id":10,"name":""},
-            "credits":["deep"]});
-        let new = serde_json::json!({"name":"New","issue_number":"1",
-            "volume":{"id":10,"name":"Volume"}, "credits":["shallow"]});
-        let merged = fill_missing_metadata(Some(&old), Some(&new));
-        assert_eq!(merged["name"], "Trusted");
-        assert_eq!(merged["issue_number"], "1");
-        assert_eq!(merged["volume"]["name"], "Volume");
-        assert_eq!(merged["credits"], serde_json::json!(["deep"]));
     }
 
     #[test]

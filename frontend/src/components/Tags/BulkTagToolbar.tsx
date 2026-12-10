@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { XMarkIcon } from '@heroicons/react/24/outline'
 import { useDebounce } from '../../hooks/useDebounce'
 import { useBulkAssignTag, useBulkUnassignTag, useTags } from '../../hooks/useTags'
 import { TAG_COLOR_HEX, type Tag } from '../../services/api-tags'
@@ -99,7 +100,7 @@ export function BulkTagToolbar({ selectedIds, onClearSelection, onDone }: BulkTa
               aria-label="Clear picked tag"
               className="shrink-0 rounded-full px-1 text-[var(--theme-text-muted)] hover:text-[var(--theme-danger)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
             >
-              ×
+              <XMarkIcon className="h-4 w-4" aria-hidden="true" />
             </button>
           </span>
         )}

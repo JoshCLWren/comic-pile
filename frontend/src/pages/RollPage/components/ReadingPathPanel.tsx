@@ -8,7 +8,7 @@ import { readingContextType } from '../readingContextTypography'
 import CompactIssueCardTrigger from '../../../components/CompactIssueCardTrigger'
 import { useIssueCards, indexIssueCards } from '../../../hooks/useIssueCards'
 import type { IssueCard } from '../../../services/issueCardsApi'
-import { MapPinIcon } from '@heroicons/react/24/outline'
+import { ArrowDownIcon, CheckIcon, MapPinIcon } from '@heroicons/react/24/outline'
 
 interface ReadingPathPanelProps {
   context: ReaderContextResponse
@@ -141,18 +141,22 @@ export function ReadingPathPanel({
                 <li key={step.issueId} className="min-w-0 space-y-1">
                   {stepIndex > 0 && (
                     <div className="pl-1 text-[var(--theme-text-muted)]" aria-hidden="true">
-                      ↓
+                      <ArrowDownIcon className="h-3 w-3" />
                     </div>
                   )}
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span
                       aria-hidden="true"
-                      className="flex-shrink-0 font-black"
+                      className="flex flex-shrink-0 items-center"
                       style={{
                         color: step.status === 'read' ? 'var(--theme-success)' : 'var(--theme-comic-accent)',
                       }}
                     >
-                      {step.status === 'read' ? '✓' : '○'}
+                      {step.status === 'read' ? (
+                        <CheckIcon className="h-3.5 w-3.5" />
+                      ) : (
+                        <span className="block h-2.5 w-2.5 rounded-full border-2 border-current" />
+                      )}
                     </span>
                     {Number.isInteger(step.issueId) && step.issueId > 0 && step.issueId !== context.issue_id && cardsByIssue.has(step.issueId) ? (
                       <CompactIssueCardTrigger

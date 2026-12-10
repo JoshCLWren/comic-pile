@@ -37,6 +37,7 @@ use std::sync::{
     atomic::{AtomicU64, Ordering},
     Arc,
 };
+use tokio_postgres::Transaction;
 use unicode_casefold::UnicodeCaseFold;
 
 use self::thread_list_pages::{decode_stale_cursor, list_completed_page, list_stale_page};
@@ -50,6 +51,68 @@ pub static PAGE_STATEMENTS_ISSUED: AtomicU64 = AtomicU64::new(0);
 
 const DEFAULT_PAGE_SIZE: i64 = 50;
 const MAX_PAGE_SIZE: i64 = 200;
+
+/// Re-derive stored tracking counters from visible (non-merged) issue rows.
+///
+/// Duplicate reconciliation suppresses an issue by setting
+/// `merged_into_issue_id` instead of deleting it. The expanded issue list hides
+/// those rows, so leaving them in `threads.total_issues` makes the collapsed
+/// header disagree with the list. Refresh every affected thread in the same
+/// transaction as the merge or undo (#6587). Manual threads (`total_issues IS
+/// NULL`) keep their stored counters.
+pub(crate) async fn refresh_issue_thread_tracking(
+    tx: &Transaction<'_>,
+    issue_ids: &[i32],
+) -> Result<(), ApiError> {
+    let thread_ids: Vec<i32> = tx
+        .query(
+            "SELECT DISTINCT thread_id FROM issues WHERE id = ANY($1::int[])",
+            &[&issue_ids],
+        )
+        .await
+        .map_err(db::query_error)?
+        .iter()
+        .map(|row| row.get(0))
+        .collect();
+    if thread_ids.is_empty() {
+        return Ok(());
+    }
+    tx.execute(
+        "UPDATE threads t SET
+             total_issues = CASE WHEN t.total_issues IS NULL THEN NULL ELSE d.total END,
+             issues_remaining = CASE WHEN t.total_issues IS NULL
+                                     THEN t.issues_remaining ELSE d.unread END,
+             next_unread_issue_id = CASE WHEN t.total_issues IS NULL
+                                         THEN t.next_unread_issue_id ELSE d.next_id END,
+             reading_progress = CASE
+                 WHEN t.total_issues IS NULL THEN t.reading_progress
+                 WHEN d.unread = 0 THEN 'completed'
+                 WHEN d.unread = d.total THEN 'not_started'
+                 ELSE 'in_progress' END
+         FROM (
+             SELECT t2.id AS thread_id,
+                    count(i.id)::int AS total,
+                    (count(i.id) FILTER (WHERE i.status = 'unread'))::int AS unread,
+                    (
+                        SELECT i2.id FROM issues i2
+                        WHERE i2.thread_id = t2.id
+                          AND i2.status = 'unread'
+                          AND i2.merged_into_issue_id IS NULL
+                        ORDER BY i2.position, i2.id LIMIT 1
+                    ) AS next_id
+             FROM threads t2
+             LEFT JOIN issues i
+               ON i.thread_id = t2.id AND i.merged_into_issue_id IS NULL
+             WHERE t2.id = ANY($1::int[])
+             GROUP BY t2.id
+         ) d
+         WHERE t.id = d.thread_id",
+        &[&thread_ids],
+    )
+    .await
+    .map_err(db::query_error)?;
+    Ok(())
+}
 
 /// One tag visible to the reader.
 #[derive(Debug, Clone, Deserialize, Serialize, utoipa::ToSchema)]
@@ -537,17 +600,43 @@ pub async fn get_thread_detail(
                    AND COALESCE(trunc(extract(epoch FROM u.password_changed_at))::bigint, 0) <= $3
                    AND NOT EXISTS (SELECT 1 FROM revoked_tokens r WHERE r.jti = $2)
          )
-         SELECT t.id, t.title, t.issues_remaining, t.queue_position,
+         SELECT t.id, t.title,
+                CASE WHEN t.total_issues IS NULL
+                     THEN t.issues_remaining ELSE visible.unread END,
+                t.queue_position,
                 t.status, t.last_rating,
                 to_char(t.last_activity_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'),
                 t.notes, t.is_test, t.is_blocked,
                 to_char(t.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'),
-                t.total_issues, t.reading_progress,
-                t.next_unread_issue_id, t.manual_creator_credits::text,
-                (SELECT i.issue_number FROM issues i WHERE i.id = t.next_unread_issue_id),
+                CASE WHEN t.total_issues IS NULL
+                     THEN t.total_issues ELSE visible.total END,
+                CASE WHEN t.total_issues IS NULL
+                     THEN t.reading_progress
+                     WHEN visible.unread = 0 THEN 'completed'
+                     WHEN visible.unread = visible.total THEN 'not_started'
+                     ELSE 'in_progress' END,
+                CASE WHEN t.total_issues IS NULL
+                     THEN t.next_unread_issue_id ELSE visible.next_id END,
+                t.manual_creator_credits::text,
+                CASE WHEN t.total_issues IS NULL
+                     THEN (SELECT i.issue_number FROM issues i WHERE i.id = t.next_unread_issue_id)
+                     ELSE (SELECT i.issue_number FROM issues i WHERE i.id = visible.next_id) END,
                 {position} AS computed_position
          FROM threads t
          JOIN auth ON auth.user_id = t.user_id
+         LEFT JOIN LATERAL (
+             SELECT count(*)::int AS total,
+                    (count(*) FILTER (WHERE i.status = 'unread'))::int AS unread,
+                    (
+                        SELECT i2.id FROM issues i2
+                        WHERE i2.thread_id = t.id
+                          AND i2.status = 'unread'
+                          AND i2.merged_into_issue_id IS NULL
+                        ORDER BY i2.position, i2.id LIMIT 1
+                    ) AS next_id
+             FROM issues i
+             WHERE i.thread_id = t.id AND i.merged_into_issue_id IS NULL
+         ) visible ON TRUE
          WHERE t.id = $4",
     );
     let connection = db::checkout(&state).await?;

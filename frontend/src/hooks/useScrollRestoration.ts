@@ -6,6 +6,7 @@ import {
   restoreRouteScrollPosition,
   waitForLayoutSettled,
 } from '../scroll/scrollCoordinator'
+import { readAppScrollOffset } from '../scroll/appScrollElement'
 
 const SESSION_STORAGE_KEY = 'comic-pile:scroll-positions'
 const MAX_SAVED_ANCHORS = 8
@@ -112,7 +113,7 @@ function resolveAnchorTarget(snapshot: ScrollSnapshot): number | null {
     )
     if (element == null) continue
     const rect = element.getBoundingClientRect()
-    return Math.max(0, window.scrollY + rect.top - anchor.top)
+    return Math.max(0, readAppScrollOffset() + rect.top - anchor.top)
   }
   return null
 }
@@ -167,7 +168,7 @@ export function useScrollRestoration(): void {
       return
     }
     const store = readStore()
-    store[pathname] = { y: window.scrollY, anchors: captureAnchors() }
+    store[pathname] = { y: readAppScrollOffset(), anchors: captureAnchors() }
     writeStore(store)
   }, [pathname])
 
@@ -263,7 +264,7 @@ export function useScrollRestoration(): void {
           !userMoved &&
           !cancelled &&
           typeof window !== 'undefined' &&
-          window.scrollY !== resolveTarget(),
+          readAppScrollOffset() !== resolveTarget(),
         reapply: applyRestore,
       }).then(() => {
         endRestore()
