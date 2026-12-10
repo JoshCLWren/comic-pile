@@ -1,7 +1,10 @@
 import { vi } from 'vitest'
-import { renderHook } from '@testing-library/react'
+import { act, renderHook } from '@testing-library/react'
 import { useRollPendingSync } from '../pages/QueuePage/useRollPendingSync'
-import { writeRollPendingSelection } from '../state/rollPendingSelection'
+import {
+  readRollPendingSelection,
+  writeRollPendingSelection,
+} from '../state/rollPendingSelection'
 import type { RollBootstrapResponse } from '../types/rollBootstrap'
 
 const USER_ID = 42
@@ -93,6 +96,30 @@ describe('useRollPendingSync', () => {
     )
 
     expect(result.current.rollState?.snoozed_thread_ids).toEqual(allIds)
+  })
+
+  it('derives the partition key from the Bootstrap user when no explicit key is passed', () => {
+    writeRollPendingSelection(1, { threadId: 7, title: 'Saga' })
+
+    const { result } = renderHook(() =>
+      useRollPendingSync({ rollBootstrap: bootstrap(), refetchQueue: vi.fn() }),
+    )
+
+    expect(result.current.userId).toBe(1)
+    expect(result.current.rollState?.pendingThreadId).toBe(7)
+  })
+
+  it('clears the browser-owned selection only for the saved issue', () => {
+    writeRollPendingSelection(USER_ID, { threadId: 7, issueId: 9, title: 'Saga' })
+
+    const { result } = renderHook(() =>
+      useRollPendingSync({ rollBootstrap: bootstrap(), userId: USER_ID, refetchQueue: vi.fn() }),
+    )
+
+    act(() => result.current.clearPendingForIssue(10))
+    expect(readRollPendingSelection(USER_ID)).not.toBeNull()
+    act(() => result.current.clearPendingForIssue(9))
+    expect(readRollPendingSelection(USER_ID)).toBeNull()
   })
 
   it('refetches the queue on update without any session call', async () => {
