@@ -170,6 +170,41 @@ async fn post(
     .await
 }
 
+async fn assert_legacy_membership_empty(conn: &deadpool_postgres::Client, plan_id: i32) {
+    let count: i64 = conn
+        .query_one(
+            "SELECT COUNT(*) FROM reading_plan_issues WHERE plan_id = $1",
+            &[&plan_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        count, 0,
+        "reading_plan_issues must be empty (legacy table no longer maintained)"
+    );
+}
+
+/// Issue nodes persisted in a plan's `nodes_json`, used to assert the merged
+/// plan document without duplicating the extraction at every call site.
+async fn plan_issue_nodes(conn: &deadpool_postgres::Client, plan_id: i32) -> Vec<Value> {
+    let nodes_json: Value = conn
+        .query_one(
+            "SELECT nodes_json FROM continuity_plans WHERE id = $1",
+            &[&plan_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    nodes_json
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|node| node["node_type"] == "issue")
+        .collect()
+}
+
 fn two_hundred_char_q() -> String {
     "a".repeat(200)
 }
