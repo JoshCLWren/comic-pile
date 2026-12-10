@@ -269,6 +269,8 @@ async fn accepted_alias_only_preview_and_create_are_source_preserving_noops() {
     assert_eq!(issue_order(&state, thread_id).await, vec!["1"]);
 }
 
+#[tokio::test]
+async fn mapped_issue_in_unrelated_series_does_not_block_create() {
     // #6242: adding X-Men Classic #50 must not alias Alpha Flight #50 merely
     // because that number is mapped in another owned series. Without a shared
     // volume identity there is no same-comic offer, so the create is free to

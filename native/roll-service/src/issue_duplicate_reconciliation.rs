@@ -939,10 +939,7 @@ pub async fn preview_reconciliation(
 /// excluded from the expanded list, so leaving them in the stored counters
 /// makes the collapsed header disagree with the list and exposes an invisible
 /// issue.
-async fn refresh_thread_tracking(
-    tx: &Transaction<'_>,
-    thread_ids: &[i32],
-) -> Result<(), ApiError> {
+async fn refresh_thread_tracking(tx: &Transaction<'_>, thread_ids: &[i32]) -> Result<(), ApiError> {
     if thread_ids.is_empty() {
         return Ok(());
     }
@@ -995,7 +992,8 @@ async fn refresh_thread_tracking(
         (status = 409, description = "Conflict"),
     ),
     security(("HTTPBearer" = []))
-)]pub async fn apply_reconciliation(
+)]
+pub async fn apply_reconciliation(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
     Json(req): Json<ReconcileApplyRequest>,
