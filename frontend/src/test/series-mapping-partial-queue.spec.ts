@@ -73,8 +73,28 @@ test.describe('series mapping partial success in Queue (#6346)', () => {
       return store['/queue'].anchors[0].id as string
     })
 
+    console.log(
+      'DEBUG pre-reload ' +
+        JSON.stringify(
+          await page.evaluate(() => ({
+            store: sessionStorage.getItem('comic-pile:scroll-positions'),
+            scrollTop: document.getElementById('root')?.scrollTop,
+          })),
+        ),
+    )
     await page.reload({ waitUntil: 'domcontentloaded' })
     await waitForQueueReady(page)
+    console.log(
+      'DEBUG post-reload ' +
+        JSON.stringify(
+          await page.evaluate(() => ({
+            store: sessionStorage.getItem('comic-pile:scroll-positions'),
+            scrollTop: document.getElementById('root')?.scrollTop,
+            scrollHeight: document.getElementById('root')?.scrollHeight,
+            clientHeight: document.getElementById('root')?.clientHeight,
+          })),
+        ),
+    )
 
     // The filter is part of the reader's browse state and reloads with them.
     await expect(page.getByRole('button', { name: 'Missing covers' })).toHaveAttribute(
