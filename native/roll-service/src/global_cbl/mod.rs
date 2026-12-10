@@ -31,3 +31,4 @@ pub mod domain;
 pub mod edit;
 pub mod participation;
 pub mod reconciliation;
+pub(crate) mod reconciliation_personal;
