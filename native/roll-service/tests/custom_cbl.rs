@@ -525,38 +525,12 @@ async fn apply_rebuilds_membership_without_compiling_rules() {
     assert_eq!(body["added_issue_ids"], json!([910201, 910203]));
 
     let conn = fixture.state.pool.get().await.unwrap();
-    // reading_plan_issues is no longer maintained (legacy table).
-    let members: i64 = conn
-        .query_one(
-            "SELECT COUNT(*) FROM reading_plan_issues WHERE plan_id=920001",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(
-        members, 0,
-        "reading_plan_issues must be empty (legacy table no longer maintained)"
-    );
-    // Verify plan's nodes_json has the merged issues.
-    let nodes_json: Value = conn
-        .query_one(
-            "SELECT nodes_json FROM continuity_plans WHERE id = 920001",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    let issue_nodes: Vec<&Value> = nodes_json
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|n| n["node_type"] == "issue")
-        .collect();
+    assert_legacy_membership_empty(&conn, 920001).await;
+    let issue_nodes = plan_issue_nodes(&conn, 920001).await;
     assert_eq!(
         issue_nodes.len(),
         2,
-        "plan nodes_json must have 2 issue nodes: {nodes_json}"
+        "plan nodes_json must have 2 issue nodes: {issue_nodes:?}"
     );
 
     let rules: i64 = conn
