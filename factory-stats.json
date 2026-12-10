@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-10T00:51:53.619120+00:00",
+  "generated_at": "2026-12-10T00:53:32+00:00",
   "models": [
     {
       "health": {
@@ -18311,7 +18311,7 @@
   },
   "counts_generated_at": "2026-12-10T00:51:53.619120+00:00",
   "model_exclusions": {
-    "generated_at": "2026-12-10T00:51:54Z",
+    "generated_at": "2026-12-10T00:53:33Z",
     "sources": {
       "@credit_pool": [
         "z-ai"
@@ -18338,11 +18338,7 @@
         "bigcode/starcoder2-15b"
       ],
       "requesty-free": [
-        "nvidia/nemotron-3-ultra-550b-a55b",
         "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"
-      ],
-      "routeway-free": [
-        "gemma-4-26b-a4b-it-meromero:free"
       ],
       "tokenharbor-free": [
         "mimo-v2.6-flash:free",
@@ -18350,15 +18346,13 @@
         "mimo-v2.5:free"
       ],
       "z-ai": [
-        "glm-4.5",
         "glm-4.7",
         "glm-5-turbo",
         "glm-5.1",
         "glm-5.3",
         "glm-5.3-flash",
         "glm-5.3-flashx",
-        "glm-5.3-flashx-legal",
-        "glm-5.4"
+        "glm-5.3-flashx-legal"
       ]
     }
   },
@@ -18368,8 +18362,8 @@
       "reads": false,
       "writes": false
     },
-    "checked_at": "2026-12-10T00:51:54.694635+00:00",
-    "days_elapsed": 9.036,
+    "checked_at": "2026-12-10T00:53:33.797620+00:00",
+    "days_elapsed": 9.037,
     "days_in_month": 31.0,
     "days_left": 21.96,
     "in_use": true,
@@ -18390,8 +18384,8 @@
         "database": 116220281,
         "organization": 116220281,
         "owner_target": 50000000,
-        "projected_database": 398719424,
-        "projected_organization": 398719424,
+        "projected_database": 398675303,
+        "projected_organization": 398675303,
         "projected_share": 0.7974,
         "share_used": 0.2324
       },
@@ -18400,9 +18394,9 @@
         "database": 483448,
         "organization": 483448,
         "owner_target": 1000000,
-        "projected_database": 1658575,
-        "projected_organization": 1658575,
-        "projected_share": 0.1659,
+        "projected_database": 1658392,
+        "projected_organization": 1658392,
+        "projected_share": 0.1658,
         "share_used": 0.0483
       },
       "storage_bytes": {
@@ -18481,7 +18475,7 @@
     ]
   },
   "schema": {
-    "checked_at": "2026-12-10T00:51:58+00:00",
+    "checked_at": "2026-12-10T00:53:37+00:00",
     "code_version": 9,
     "last_upgrade": {
       "at": "2026-12-09T03:59:43+00:00",
@@ -18686,7 +18680,7 @@
     "stored_version": 9
   },
   "crashes": {
-    "generated_at": "2026-12-10T00:51:58Z",
+    "generated_at": "2026-12-10T00:53:37Z",
     "groups": [
       {
         "count": 1,
@@ -18790,13 +18784,22 @@
   },
   "ready": {
     "cycles": [],
-    "generated_at": "2026-12-10T00:50:39+00:00",
+    "generated_at": "2026-12-10T00:52:27+00:00",
     "items": [
+      {
+        "action": "review-findings",
+        "lane": 2,
+        "priority": 0,
+        "rank": 1,
+        "stage": "factory:changes-requested",
+        "target": "pr:6568",
+        "title": "Review Series Mapping checkboxes do not toggle; batch mapping cannot be committed"
+      },
       {
         "action": "review-findings",
         "lane": 3,
         "priority": 3,
-        "rank": 1,
+        "rank": 2,
         "stage": "factory:changes-requested",
         "target": "pr:6536",
         "title": "Add browser acceptance coverage for transactional CBL replacement"
@@ -18805,7 +18808,7 @@
         "action": "review-findings",
         "lane": 3,
         "priority": 0,
-        "rank": 2,
+        "rank": 3,
         "stage": "factory:changes-requested",
         "target": "pr:6377",
         "title": "UI deslopify: crossovers, search, history, stats views"
@@ -18814,7 +18817,7 @@
         "action": "review",
         "lane": 3,
         "priority": 0,
-        "rank": 3,
+        "rank": 4,
         "stage": "factory:review",
         "target": "pr:6488",
         "title": "UI deslopify: creator, rating, reading-graph and library analytics"
@@ -18823,7 +18826,7 @@
         "action": "review",
         "lane": 3,
         "priority": 0,
-        "rank": 4,
+        "rank": 5,
         "stage": "factory:review",
         "target": "pr:6551",
         "title": "Add a bounded read-only creator showcase projection: GET /api/v2/creators/showcase"
@@ -18832,7 +18835,7 @@
         "action": "review",
         "lane": 3,
         "priority": 0,
-        "rank": 5,
+        "rank": 6,
         "stage": "factory:review",
         "target": "pr:6553",
         "title": "Plan detail and edit routes point at the source decision"
@@ -18841,7 +18844,7 @@
         "action": "review-findings",
         "lane": 3,
         "priority": 0,
-        "rank": 6,
+        "rank": 7,
         "stage": "factory:changes-requested",
         "target": "pr:6565",
         "title": "Route Reading List definition writes and source replacement through shared definitions"
@@ -18849,48 +18852,9 @@
     ]
   },
   "gh_usage": {
-    "generated_at": "2026-12-10T00:51:59Z",
+    "generated_at": "2026-12-10T00:53:39Z",
     "jobs": {
       "dispatch": [
-        {
-          "at": 1796862043,
-          "buckets": {
-            "reader": 70,
-            "workflow": 32
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 4802,
-            "reset": 1796865319
-          },
-          "cache_hits": 2,
-          "github": 102,
-          "label": "dispatch roster",
-          "paginated": 20,
-          "top": [
-            [
-              "api GET repos/R/pulls/N",
-              19
-            ],
-            [
-              "api POST graphql",
-              16
-            ],
-            [
-              "api GET repos/R/issues/N",
-              14
-            ],
-            [
-              "api GET repos/R/issues",
-              12
-            ],
-            [
-              "api GET repos/R/issues/N/comments paginate",
-              10
-            ]
-          ],
-          "writes": 18
-        },
         {
           "at": 1796862199,
           "buckets": {
@@ -19319,48 +19283,48 @@
             ]
           ],
           "writes": 20
-        }
-      ],
-      "merge": [
+        },
         {
-          "at": 1796861707,
+          "at": 1796863948,
           "buckets": {
-            "reader": 18,
-            "workflow": 6
+            "reader": 54,
+            "workflow": 27
           },
           "budget": {
             "limit": 5000,
-            "remaining": 2385,
-            "reset": 1796861718
+            "remaining": 3630,
+            "reset": 1796865319
           },
           "cache_hits": 0,
-          "github": 24,
-          "label": "merge drain",
-          "paginated": 15,
+          "github": 81,
+          "label": "dispatch roster",
+          "paginated": 19,
           "top": [
+            [
+              "api GET repos/R/pulls/N",
+              18
+            ],
+            [
+              "api POST graphql",
+              16
+            ],
+            [
+              "api GET repos/R/issues",
+              11
+            ],
             [
               "api GET repos/R/issues/N/comments paginate",
               10
             ],
             [
-              "api GET repos/R/pulls paginate",
-              3
-            ],
-            [
-              "api GET repos/R/issues",
-              2
-            ],
-            [
-              "api GET repos/R/pulls",
-              1
-            ],
-            [
-              "api GET repos/R/actions/runs",
-              1
+              "api GET rate_limit",
+              4
             ]
           ],
-          "writes": 0
-        },
+          "writes": 16
+        }
+      ],
+      "merge": [
         {
           "at": 1796861910,
           "buckets": {
@@ -19760,6 +19724,45 @@
           "budget": {
             "limit": 5000,
             "remaining": 3753,
+            "reset": 1796865319
+          },
+          "cache_hits": 0,
+          "github": 24,
+          "label": "merge drain",
+          "paginated": 15,
+          "top": [
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              10
+            ],
+            [
+              "api GET repos/R/pulls paginate",
+              3
+            ],
+            [
+              "api GET repos/R/issues",
+              2
+            ],
+            [
+              "api GET repos/R/pulls",
+              1
+            ],
+            [
+              "api GET repos/R/actions/runs",
+              1
+            ]
+          ],
+          "writes": 0
+        },
+        {
+          "at": 1796863988,
+          "buckets": {
+            "reader": 18,
+            "workflow": 6
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 3600,
             "reset": 1796865319
           },
           "cache_hits": 0,
