@@ -1235,28 +1235,19 @@ mod tests {
 
     #[test]
     fn project_after_keeps_manual_extras_in_order() {
-        let old = vec![
+        fn row(id: i32, pos: i32, series: &str) -> EntryRow {
             EntryRow {
-                issue_id: 1,
-                position: 0,
-                series_name: "A".into(),
+                issue_id: id,
+                position: pos,
+                series_name: series.into(),
                 issue_number: "1".into(),
                 is_checkpoint: false,
                 checkpoint_target_issue_ids: vec![],
                 gate: "none".into(),
                 skipped: false,
-            },
-            EntryRow {
-                issue_id: 2,
-                position: 1,
-                series_name: "B".into(),
-                issue_number: "1".into(),
-                is_checkpoint: false,
-                checkpoint_target_issue_ids: vec![],
-                gate: "none".into(),
-                skipped: false,
-            },
-        ];
+            }
+        }
+        let old = vec![row(1, 0, "A"), row(2, 1, "B")];
         let projected = project_after(&[3], &old, &[2], &None, &HashMap::new());
         assert_eq!((projected[0].issue_id, projected[1].issue_id), (3, 2));
         assert_eq!(projected[1].series_name, "B");
