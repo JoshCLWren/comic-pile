@@ -3302,10 +3302,10 @@ async fn series_mapping_v2_safe_preview_commits_reloads_and_replays() {
 
 /// #5922 (superseded by #6346): a series-mapping commit persists the confirmed
 /// roster only. With a provider credential configured and a 33-issue roster,
-/// the commit may reuse the shared bounded cover hydration path, but must never
+/// the commit may reuse the shared bounded cover hydration path but must never
 /// fan out one provider request per issue: one batched request per bounded
-/// chunk (33 rows at the 100-id chunk size) is the ceiling, and deep metadata
-/// stays reserved for the exact-issue open or explicit Retry path.
+/// chunk is the ceiling, and deep metadata stays reserved for the exact-issue
+/// open or explicit Retry path.
 #[tokio::test]
 async fn series_mapping_commit_makes_bounded_provider_calls_for_a_large_roster() {
     // The reset guard held by setup() serializes the process-wide API key, and
@@ -3366,21 +3366,17 @@ async fn series_mapping_commit_makes_bounded_provider_calls_for_a_large_roster()
     );
 
     let calls = fake.calls();
-    // One bounded batched request for all 33 artless rows; never one request
-    // per issue, and never more chunks than the 100-id bound requires.
     assert!(
         calls.len() <= 1,
         "committing 33 issues must not fan out per-issue provider calls: {calls:?}"
     );
     for call in &calls {
-        assert!(
-            call.path.contains("filter=id:"),
-            "the only permitted request is the bounded batched cover lookup: {call:?}"
-        );
+        // The only permitted request is the bounded batched cover lookup.
+        assert!(call.path.contains("filter=id:"), "unexpected request: {call:?}");
         for number in 1..=33 {
             assert!(
                 call.path.contains(&format!("6000{number:02}")),
-                "the batched request must cover every artless row: {call:?}"
+                "the batch must cover every artless row: {call:?}"
             );
         }
     }
