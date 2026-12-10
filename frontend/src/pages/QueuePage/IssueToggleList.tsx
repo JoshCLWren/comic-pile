@@ -689,7 +689,11 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
     if (!outcome?.can_commit) return
     const response = previewState.response
     // An alias-only add creates nothing (#6596): queue no create.
-    const skipNotice = acceptedAliasSkipNotice(response, acceptedAliasNumbers, outcome.added_issue_numbers)
+    const skipNotice = acceptedAliasSkipNotice(
+      response,
+      acceptedAliasNumbers,
+      outcome.added_issue_numbers,
+    )
     if (skipNotice) {
       setAliasSkipNotice(skipNotice)
       setAddRange('')
@@ -704,7 +708,6 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
       expectedIssueIds: response.expected_issue_ids,
       acceptedAliasNumbers,
     })
-    setAliasSkipNotice(null)
     setAddRange('')
     setPreviewState(null)
     setAcceptedAliasNumbers([])
