@@ -60,7 +60,6 @@ export default function QueueMapSeriesMappingRow({
     row.classification !== 'already_confirmed'
   return (
     <li
-      key={row.row_id}
       data-testid="queue-map-series-row"
       data-classification={row.classification}
       className="rounded-xl bg-[var(--theme-bg-panel)]/50 border border-[var(--theme-border)]/50 p-3"
