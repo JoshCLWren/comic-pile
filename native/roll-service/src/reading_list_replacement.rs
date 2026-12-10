@@ -801,6 +801,10 @@ pub async fn commit_replacement(
             return Ok(Json(response));
         }
     }
+    tracing::debug!(
+        "replacement commit version check: expected_updated_at={} current_updated_at={} match={}",
+        request.expected_updated_at, current_updated_at, current_updated_at == request.expected_updated_at
+    );
     if current_updated_at != request.expected_updated_at {
         return Err(structured(
             axum::http::StatusCode::CONFLICT,
