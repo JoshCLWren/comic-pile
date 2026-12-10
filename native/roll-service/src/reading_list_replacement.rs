@@ -739,8 +739,11 @@ pub async fn commit_replacement(
     // source hash/revision and list version are re-checked inside it, so a
     // concurrent source refresh cannot leak into a committed replacement.
     let projection = adoption_projection(
-        &state, user.id(), request.source_list_id,
-        &request.series_decisions, &request.entry_decisions,
+        &state,
+        user.id(),
+        request.source_list_id,
+        &request.series_decisions,
+        &request.entry_decisions,
     )
     .await?;
     let source_ids = projection.adopted_ids.clone();
@@ -748,9 +751,16 @@ pub async fn commit_replacement(
     // A no-decision projection pins the source's default adoption, so a
     // saved entry the reader unchecked is not a manual extra on commit.
     let default_source_set: HashSet<i32> = adoption_projection(
-        &state, user.id(), request.source_list_id, &HashMap::new(), &HashMap::new(),
+        &state,
+        user.id(),
+        request.source_list_id,
+        &HashMap::new(),
+        &HashMap::new(),
     )
-    .await?.adopted_ids.into_iter().collect();
+    .await?
+    .adopted_ids
+    .into_iter()
+    .collect();
     let mut conn = db::checkout(&state).await?;
     let tx = conn
         .build_transaction()
