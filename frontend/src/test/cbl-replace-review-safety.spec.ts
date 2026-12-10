@@ -46,6 +46,7 @@ test.describe('CBL replacement review safety', () => {
       entries: [{ seriesName: firstTitle, issueNumber: '1' }],
     })
 
+    await page.goto(`/reading-lists/${listId}`, { waitUntil: 'domcontentloaded' })
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
@@ -101,6 +102,7 @@ test.describe('CBL replacement review safety', () => {
       entries: [{ seriesName: firstTitle, issueNumber: '1' }],
     })
 
+    await page.goto(`/reading-lists/${listId}`, { waitUntil: 'domcontentloaded' })
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
