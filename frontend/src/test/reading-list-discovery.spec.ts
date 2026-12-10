@@ -136,6 +136,14 @@ test('two readers adopt one shared definition independently and removal is scope
   const makeReader = async (name: string, listId: number) => {
     const context = await browser.newContext({ baseURL })
     const page = await context.newPage()
+    // /cbl-sources is behind ProtectedRoute, so each synthetic reader needs a
+    // real registered account (registerUser leaves the context authenticated).
+    const unique = `${Date.now()}_${Math.floor(Math.random() * 100000)}`
+    await registerUser(page, {
+      username: `shared_${name.toLowerCase()}_${unique}`,
+      email: `shared_${name.toLowerCase()}_${unique}@example.com`,
+      password: 'SharedDefinition123!',
+    })
     const state = { adopted: false, adoptionId: listId + 1000 }
     await page.route(/\/api\/v2\/globalCblDefinitions(?:\?|$)/, (route) => {
       const url = route.request().url()
