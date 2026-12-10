@@ -223,7 +223,10 @@ fn build_mixed_scene(
         if used_issues.contains(&issue.id) || !covers.contains_key(&issue.id) {
             continue;
         }
-        if used_covers.contains(covers.get(&issue.id).unwrap()) {
+        if covers
+            .get(&issue.id)
+            .is_some_and(|cover_url| used_covers.contains(cover_url))
+        {
             continue;
         }
         groups.entry(issue.thread_id).or_default().push(issue.id);
@@ -239,7 +242,9 @@ fn build_mixed_scene(
             let Some(&issue_id) = ids.get(index) else {
                 continue;
             };
-            let cover_url = covers.get(&issue_id).unwrap();
+            let Some(cover_url) = covers.get(&issue_id) else {
+                continue;
+            };
             if seen_covers.contains(cover_url) {
                 continue;
             }
