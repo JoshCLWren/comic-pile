@@ -53,10 +53,6 @@ export function ReadingListReader({
     ]),
     { enabled: query.isSuccess },
   )
-  if (query.isPending) return <p>Loading Reading List…</p>
-  if (query.isError) return <div role="alert"><p>Unable to load this Reading List.</p><button type="button" onClick={() => void query.refetch()}>Retry list</button></div>
-  const view = query.data
-  const cardsByIssue = indexIssueCards(issueCards.data)
   const defsQuery = useQuery({
     queryKey: queryKeys.globalCblDefinitions.list(null),
     queryFn: () => globalCblApi.list({ page_size: 50 }),
@@ -69,6 +65,10 @@ export function ReadingListReader({
     enabled: matchedDef != null,
   })
   const sharedDef = defDetailQuery.data
+  if (query.isPending) return <p>Loading Reading List…</p>
+  if (query.isError) return <div role="alert"><p>Unable to load this Reading List.</p><button type="button" onClick={() => void query.refetch()}>Retry list</button></div>
+  const view = query.data
+  const cardsByIssue = indexIssueCards(issueCards.data)
   const available = entries.filter(
     (entry) => entry.availability === 'available' && entry.status !== 'read' && !entry.skipped,
   )
