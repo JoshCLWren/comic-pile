@@ -3084,6 +3084,102 @@ async fn import_issue_creates_thread_identity_and_reading_order_slot() {
     assert_eq!(body["detail"], format!("Reading order {order} not found"));
 }
 
+/// #6491: when the incoming issue already lives in an owned thread, the
+/// import answers a structured 409 naming that thread instead of silently
+/// creating a duplicate series thread. Covers both legs with no unique
+/// confirmed series mapping: a same-titled (`CBL:`-prefixed) thread that
+/// already owns the issue number unmapped, and two confirmed matches for
+/// one volume where only one already owns the number.
+#[tokio::test]
+async fn import_issue_conflict_names_existing_thread_instead_of_duplicating() {
+    let (state, token, csrf, user_id, _guard) = setup_user("cvv2-imp6491").await;
+    set_key(false);
+    let conn = state.pool.get().await.unwrap();
+    let gambit = thread(&conn, user_id, "CBL: Gambit (1999)").await;
+    let gambit_issue = issue(&conn, gambit, "5", 1).await;
+    let identity: i32 = conn
+        .query_one(
+            "INSERT INTO external_identities (provider, entity_type, external_id, \
+             metadata_json, created_at, updated_at) \
+             VALUES ('comicvine', 'series', '6491002', '{}'::jsonb, NOW(), NOW()) RETURNING id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let first = thread(&conn, user_id, "Astonishing X-Men (1999)").await;
+    let second = thread(&conn, user_id, "Astonishing X-Men (1999)").await;
+    let second_issue = issue(&conn, second, "1", 1).await;
+    for thread_id in [first, second] {
+        conn.execute(
+            "INSERT INTO thread_external_series_mappings (thread_id, external_identity_id, \
+             status, confidence, created_at, updated_at) \
+             VALUES ($1, $2, 'confirmed', 1.0, NOW(), NOW())",
+            &[&thread_id, &identity],
+        )
+        .await
+        .unwrap();
+    }
+    let threads_before: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM threads WHERE user_id = $1",
+            &[&user_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+
+    let (status, body) = send(
+        &state,
+        call(
+            "POST",
+            "/api/v2/comicvine/issues:import",
+            &token,
+            &csrf,
+            Some(json!({
+                "title": "Gambit (1999)", "comicvine_issue_id": 66893,
+                "issue_number": "5", "comicvine_volume_id": 6491001
+            })),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body:?}");
+    assert_eq!(body["detail"]["code"], "issue_number_conflict");
+    assert_eq!(body["detail"]["thread_id"], gambit);
+    assert_eq!(body["detail"]["thread_title"], "CBL: Gambit (1999)");
+    assert_eq!(body["detail"]["existing_issue_id"], gambit_issue);
+
+    let (status, body) = send(
+        &state,
+        call(
+            "POST",
+            "/api/v2/comicvine/issues:import",
+            &token,
+            &csrf,
+            Some(json!({
+                "title": "Astonishing X-Men (1999)", "comicvine_issue_id": 105554,
+                "issue_number": "1", "comicvine_volume_id": 6491002
+            })),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body:?}");
+    assert_eq!(body["detail"]["code"], "issue_number_conflict");
+    assert_eq!(body["detail"]["thread_id"], second);
+    assert_eq!(body["detail"]["thread_title"], "Astonishing X-Men (1999)");
+    assert_eq!(body["detail"]["existing_issue_id"], second_issue);
+
+    let threads_after: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM threads WHERE user_id = $1",
+            &[&user_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(threads_after, threads_before, "no duplicate thread created");
+}
+
 /// Python `request.issue_number or "1"` (#4636390879): a missing, null or
 /// empty issue number is stored as `"1"`; Python stores `title.strip()`.
 #[tokio::test]

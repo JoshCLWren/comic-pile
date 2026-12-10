@@ -205,24 +205,21 @@ pub async fn import_issue(
             if matching.len() == 1 {
                 Some(matching[0])
             } else if matching.len() > 1 {
-                let mut conflict_thread = None;
-                for thread_id in &matching {
-                    let has_issue = tx
-                        .query_opt(
-                            "SELECT 1 FROM issues WHERE thread_id = $1 AND issue_number = $2 LIMIT 1",
-                            &[thread_id, &issue_number],
-                        )
-                        .await
-                        .map_err(db::query_error)?
-                        .is_some();
-                    if has_issue {
-                        conflict_thread = Some(*thread_id);
-                        break;
-                    }
-                }
-                // Only join an ambiguous match when it is the conflicting one;
-                // otherwise keep the original no-join behavior.
-                conflict_thread
+                // One set-based lookup (no SQL per matched row): the first
+                // matching thread, in mapping order, that already owns this
+                // issue number. Joining it below surfaces the structured
+                // issue_number_conflict naming that thread instead of
+                // silently creating a duplicate series thread (#6491); with
+                // no such thread, keep the original no-join behavior.
+                tx.query_opt(
+                    "SELECT i.thread_id FROM issues i \
+                     WHERE i.thread_id = ANY($1) AND i.issue_number = $2 \
+                     ORDER BY array_position($1, i.thread_id), i.id LIMIT 1",
+                    &[&matching, &issue_number],
+                )
+                .await
+                .map_err(db::query_error)?
+                .map(|row| row.get::<_, i32>(0))
             } else {
                 None
             }

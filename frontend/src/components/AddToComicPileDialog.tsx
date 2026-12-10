@@ -71,6 +71,9 @@ export default function AddToComicPileDialog({
   }, [isOpen, seriesName, volumeYear])
 
   const handleSubmit = useCallback(async () => {
+    // A retry must not keep the previous attempt's "Open existing thread"
+    // link under a new error (or lack of one).
+    setConflictTarget(null)
     if (!title.trim()) {
       setError('Title is required')
       return
@@ -122,7 +125,7 @@ export default function AddToComicPileDialog({
                 to={threadIssueRoutePath(conflictTarget.threadId, conflictTarget.issueId)}
                 onClick={onClose}
                 aria-label={`Open ${conflictTarget.threadTitle}`}
-                className="inline-flex min-h-11 items-center font-bold text-[var(--theme-comic-accent)] underline hover:text-[var(--theme-text-primary)]"
+                className="inline-flex min-h-11 items-center rounded font-bold text-[var(--theme-comic-accent)] underline hover:text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
               >
                 Open “{conflictTarget.threadTitle}”
               </Link>
