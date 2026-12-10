@@ -498,6 +498,16 @@ describe('ReadingPlanDetailPage', () => {
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
   })
 
+  it('keeps the error and Try again presentation for an orphaned plan', async () => {
+    mockGetReader.mockRejectedValue(Object.assign(new Error('Request failed with status code 409'), {
+      isAxiosError: true,
+      response: { status: 409, data: { detail: 'Reading Plan has no linked authoritative Reading List. Open recovery to relink.' } },
+    }))
+    renderPage()
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument()
+    expect(screen.getByTestId('plan-recovery')).toBeInTheDocument()
+  })
+
   it('prefers an explicit issue label when present', async () => {
     const labeled = { ...availableIssue, label: 'Opening chapter' }
     mockGetReader.mockResolvedValue({
