@@ -169,6 +169,7 @@ const CUSTOM_LISTS = GET('/api/v2/reading-lists')
 const CUSTOM_LIST_SEVEN = GET('/api/v2/reading-lists/7')
 const CUSTOM_LIST_SEVEN_READER = GET('/api/v2/reading-lists/7/reader')
 const CUSTOM_LIST_SEVEN_REPLACEMENT_UNDO = GET('/api/v2/reading-lists/7/replacement-snapshots/latest')
+const GLOBAL_CBL_DEFINITIONS = GET('/api/v2/globalCblDefinitions', { page_size: 50 })
 
 beforeEach(() => {
   requests.length = 0

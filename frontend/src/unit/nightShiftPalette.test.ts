@@ -98,6 +98,7 @@ describe('Night Shift single-palette contract (#5980)', () => {
       '--theme-bg-page': '#14171d',
       '--theme-bg-nav': '#1b1f27',
       '--theme-bg-panel': '#222832',
+      '--theme-bg-subtle': '#1a1e25',
       '--theme-bg-hover': '#2b3340',
       '--theme-text-primary': '#eef1f4',
       '--theme-text-muted': '#b2bdcb',
