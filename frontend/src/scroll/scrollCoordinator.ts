@@ -186,10 +186,14 @@ export function waitForLayoutSettled(options: LayoutSettleOptions = {}): Promise
         stable = 0
         lastHeight = height
       }
-      if (needsReapply?.() === true) {
+      // An unreachable target (content still loading, so the viewport clamps
+      // the write) keeps the watch armed even while the height probe is
+      // momentarily stable; the frame bound still ends it.
+      const needsMore = needsReapply?.() === true
+      if (needsMore) {
         reapply?.()
       }
-      if (stable >= stableFrames || frames >= maxFrames) {
+      if ((stable >= stableFrames && !needsMore) || frames >= maxFrames) {
         resolve()
         return
       }

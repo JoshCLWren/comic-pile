@@ -141,6 +141,24 @@ describe('scrollCoordinator (issue #2582)', () => {
     expect(reapplied).toEqual([240])
   })
 
+  it('keeps re-applying while the target is unreachable even after height stabilizes', async () => {
+    // Deferred Queue data can arrive after the height probe has been stable for
+    // a few frames. An unreachable target must keep the watch armed instead of
+    // being abandoned at the first stable window (#6346).
+    let remaining = 4
+    const reapply = vi.fn(() => {
+      remaining -= 1
+    })
+
+    await waitForLayoutSettled({
+      readHeight: () => 800,
+      needsReapply: () => remaining > 0,
+      reapply,
+    })
+
+    expect(reapply).toHaveBeenCalledTimes(4)
+  })
+
   it('stops settling immediately once cancelled', async () => {
     let frames = 0
     await waitForLayoutSettled({
