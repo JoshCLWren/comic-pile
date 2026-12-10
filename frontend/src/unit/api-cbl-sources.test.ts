@@ -4,6 +4,8 @@ import { createCblSourcesApi } from '../services/api-cbl-sources'
 import type {
   CBLAdoptionPreview,
   CBLAdoptionPreviewEntry,
+  CBLReadingListCandidatesResponse,
+  CBLSourceComparisonResponse,
 } from '../services/api-cbl-sources'
 import { createHttpClientStub } from './httpClientStub'
 
