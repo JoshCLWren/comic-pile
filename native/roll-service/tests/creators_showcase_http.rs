@@ -26,6 +26,7 @@ struct Reader {
 struct Fixture {
     state: Arc<AppState>,
     reader: Reader,
+    other: Reader,
 }
 
 async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Value) {
@@ -102,7 +103,7 @@ async fn setup() -> Fixture {
     let _guard = test_support::reset_for_test(&state).await;
     let reader = register_reader_on(&state, "showcase-owner").await;
     let other = register_reader_on(&state, "showcase-other").await;
-    Fixture { state, reader }
+    Fixture { state, reader, other }
 }
 
 async fn thread(conn: &Conn, user_id: i32, title: &str) -> i32 {
