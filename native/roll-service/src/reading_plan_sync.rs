@@ -2101,7 +2101,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn legacy_release_sync_appends_multiple_issues_without_rewriting_existing_nodes() {
+    async fn unlinked_legacy_source_release_sync_leaves_plan_document_untouched() {
         let _guard = DB_LOCK.lock().await;
         let state = test_state().await;
         crate::test_support::reset(&state).await;
