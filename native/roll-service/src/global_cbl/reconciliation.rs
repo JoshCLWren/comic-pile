@@ -244,8 +244,14 @@ async fn load_migrated_sequence(
     };
 
     // Enrich migrated entries with canonical identity by resolving current confirmed mapping for issue_id.
-    let mut parsed: Vec<(i32, Option<i32>, bool, Vec<i32>, String)> =
-        Vec::with_capacity(items.len());
+    struct MigratedEntry {
+        position: i32,
+        issue_id: Option<i32>,
+        is_checkpoint: bool,
+        checkpoint_target_issue_ids: Vec<i32>,
+        gate: String,
+    }
+    let mut parsed: Vec<MigratedEntry> = Vec::with_capacity(items.len());
     let mut issue_ids: Vec<i32> = Vec::new();
     for item in items {
         let position = item.get("position").and_then(Value::as_i64).unwrap_or(0) as i32;
@@ -276,17 +282,22 @@ async fn load_migrated_sequence(
                 issue_ids.push(id);
             }
         }
-        parsed.push((
+        parsed.push(MigratedEntry {
             position,
             issue_id,
             is_checkpoint,
             checkpoint_target_issue_ids,
             gate,
-        ));
+        });
     }
     let map_rows = conn
         .query(
-            "SELECT DISTINCT ON (m.issue_id) m.issue_id, m.external_identity_id              FROM issue_external_identity_mappings m              JOIN external_identities ei ON ei.id = m.external_identity_id              WHERE m.issue_id = ANY($1) AND m.status = 'confirmed'                AND ei.provider = 'comicvine' AND ei.entity_type = 'issue'              ORDER BY m.issue_id, m.id",
+            "SELECT DISTINCT ON (m.issue_id) m.issue_id, m.external_identity_id \
+             FROM issue_external_identity_mappings m \
+             JOIN external_identities ei ON ei.id = m.external_identity_id \
+             WHERE m.issue_id = ANY($1) AND m.status = 'confirmed' \
+               AND ei.provider = 'comicvine' AND ei.entity_type = 'issue' \
+             ORDER BY m.issue_id, m.id",
             &[&issue_ids],
         )
         .await
@@ -296,16 +307,16 @@ async fn load_migrated_sequence(
         by_issue.insert(row.get(0), row.get(1));
     }
     let mut out = Vec::with_capacity(parsed.len());
-    for (position, issue_id, is_checkpoint, checkpoint_target_issue_ids, gate) in parsed {
-        let external_issue_identity_id = issue_id.and_then(|id| by_issue.get(&id).copied());
+    for entry in parsed {
+        let external_issue_identity_id = entry.issue_id.and_then(|id| by_issue.get(&id).copied());
         out.push(IdentitySequenceEntry {
-            position,
-            identity_key: identity_key(external_issue_identity_id, issue_id, position),
+            position: entry.position,
+            identity_key: identity_key(external_issue_identity_id, entry.issue_id, entry.position),
             external_issue_identity_id,
-            issue_id,
-            is_checkpoint,
-            checkpoint_target_issue_ids,
-            gate,
+            issue_id: entry.issue_id,
+            is_checkpoint: entry.is_checkpoint,
+            checkpoint_target_issue_ids: entry.checkpoint_target_issue_ids,
+            gate: entry.gate,
         });
     }
     Ok(out)
