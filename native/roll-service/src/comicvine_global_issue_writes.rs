@@ -60,7 +60,10 @@ pub(crate) async fn has_personal_confirmed_mapping(
     Ok(count > 0)
 }
 
-pub(crate) async fn issue_identity_id(tx: &Transaction<'_>, comicvine_issue_id: i32) -> Result<i32, ApiError> {
+pub(crate) async fn issue_identity_id(
+    tx: &Transaction<'_>,
+    comicvine_issue_id: i32,
+) -> Result<i32, ApiError> {
     let external_id = comicvine_issue_id.to_string();
     let row = tx
         .query_one(
@@ -378,8 +381,9 @@ pub(crate) async fn ensure_overwrite_authority(
     issue_id: i32,
     old_identity_id: Option<i32>,
 ) -> Result<(), ApiError> {
-    let (thread_title, issue_number) =
-        global_issue_context(tx, user_id, issue_id).await.unwrap_or_default();
+    let (thread_title, issue_number) = global_issue_context(tx, user_id, issue_id)
+        .await
+        .unwrap_or_default();
     if thread_title.is_empty() {
         return Ok(());
     }
