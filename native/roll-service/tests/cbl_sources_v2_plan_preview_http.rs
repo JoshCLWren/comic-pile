@@ -253,7 +253,9 @@ async fn graph_strict_overlap_matches_canonical_evaluator_and_mutates_nothing() 
     assert_eq!(status, StatusCode::OK, "{first}");
     assert_eq!(first, canonical);
     assert_eq!(first["rollable_issue_ids"], json!([9411]), "{first}");
-    assert_eq!(first["waiting_issue_ids"], json!([9401]), "{first}");
+    // Alpha #1 waits on Beta #1, and Alpha #2 is unread but behind Alpha #1 in
+    // its thread, so the canonical graph reports both as waiting.
+    assert_eq!(first["waiting_issue_ids"], json!([9401, 9402]), "{first}");
     let alpha = first["issues"]
         .as_array()
         .unwrap()
@@ -271,7 +273,8 @@ async fn graph_strict_overlap_matches_canonical_evaluator_and_mutates_nothing() 
         json!({"included_positions": [1, 2], "overlap_choices": [{"overlap_id": overlap_id, "choice": "continue_series"}]})).await;
     assert_eq!(status, StatusCode::OK, "{answered}");
     assert_eq!(answered["rollable_issue_ids"], json!([9401, 9411]));
-    assert_eq!(answered["waiting_issue_ids"], json!([]));
+    // Alpha #2 still waits behind Alpha #1 inside the same thread.
+    assert_eq!(answered["waiting_issue_ids"], json!([9402]));
     assert_eq!(before, row_counts(&state).await);
 }
 
