@@ -162,7 +162,6 @@ pub fn remove_global_cbl_adoption_docs() {}
         (status = 200, description = "Participation applied to plan", body = GlobalCblParticipationApplyResponse),
         (status = 400, description = "Invalid authored fields or entries"),
         (status = 401, description = "Not authenticated"),
-        (status = 403, description = "Caller is not the definition authority"),
         (status = 404, description = "Definition, adoption, or plan not found"),
         (status = 409, description = "Stale expected_updated_at or participation would cycle the reader's graph"),
         (status = 422, description = "Validation failed (empty CBL, unknown lane, duplicate plan issue)"),
