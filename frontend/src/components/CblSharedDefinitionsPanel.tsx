@@ -149,7 +149,7 @@ export function CblSharedDefinitionsPanel() {
               <li
                 key={definition.id}
                 data-testid={`shared-cbl-definition-${definition.id}`}
-                className="rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-subtle)] p-3"
+                className="rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-page)] p-3"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 flex-1 space-y-1">
