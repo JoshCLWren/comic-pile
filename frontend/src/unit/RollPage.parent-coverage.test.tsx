@@ -27,21 +27,16 @@ interface HoistedMockValue {
 }
 
 interface SessionData {
-  current_die: number
-  snoozed_threads: Array<{ id: number; title: string }>
-  manual_die?: number
-  last_rolled_result?: number | null
+  current_die: number; snoozed_threads: Array<{ id: number; title: string }>
+  manual_die?: number; last_rolled_result?: number | null
 }
 
 interface BootstrapData {
   current_die: number
   snoozed_threads: Array<{ id: number; title: string }>
   roll_pool: Array<{ id: number; title: string }>
-  manual_die?: number | null
-  last_rolled_result?: number | null
-  pending_thread_id?: number | null
-  active_thread?: PendingSeedThread | null
-  snoozed_count: number
+  manual_die?: number | null; last_rolled_result?: number | null; pending_thread_id?: number | null
+  active_thread?: PendingSeedThread | null; snoozed_count: number
   pool_reason?: 'ready' | 'no_series' | 'all_blocked' | 'all_completed' | 'all_out_of_pool'
 }
 
@@ -160,13 +155,9 @@ type PendingSeedThread = { id: number; title: string; issues_remaining?: number 
 /** Seed the browser-owned pending selection as a successful offer would (#6493); no signed-in id exists in this harness, so the pre-auth partition is used. */
 function seedPendingSelection(thread: PendingSeedThread) {
   writeRollPendingSelection(null, {
-    threadId: thread.id, issueId: thread.issue_id ?? null, title: thread.title,
-    result: thread.last_rolled_result ?? thread.result ?? bootstrapData.last_rolled_result ?? null,
-    issuesRemaining: thread.issues_remaining ?? 0, queuePosition: thread.queue_position ?? 0,
-    totalIssues: thread.total_issues ?? null, readingProgress: thread.reading_progress ?? null,
-    issueNumber: thread.issue_number ?? null, issueNumberAlias: thread.issue_number_alias ?? null,
-    providerIssueNumber: thread.provider_issue_number ?? null, nextIssueId: thread.next_issue_id ?? null,
-    nextIssueNumber: thread.next_issue_number ?? null,
+    threadId: thread.id, issueId: thread.issue_id ?? null, title: thread.title, result: thread.last_rolled_result ?? thread.result ?? bootstrapData.last_rolled_result ?? null,
+    issuesRemaining: thread.issues_remaining ?? 0, queuePosition: thread.queue_position ?? 0, totalIssues: thread.total_issues ?? null, readingProgress: thread.reading_progress ?? null,
+    issueNumber: thread.issue_number ?? null, issueNumberAlias: thread.issue_number_alias ?? null, providerIssueNumber: thread.provider_issue_number ?? null, nextIssueId: thread.next_issue_id ?? null, nextIssueNumber: thread.next_issue_number ?? null,
   })
 }
 
@@ -182,12 +173,7 @@ function seedPendingFromBootstrapData() {
 /** A rating workspace is reachable from a real pending random Roll offer (#5525); seeding the browser selection hydrates it directly (#6493). */
 function enterPendingRollRating() {
   bootstrapData.pending_thread_id = 1
-  bootstrapData.active_thread ??= {
-    id: 1, title: 'Saga', issues_remaining: 2,
-    queue_position: 1, total_issues: 10, issue_id: 11,
-    issue_number: '2', next_issue_id: 12, next_issue_number: '3',
-    result: 3,
-  }
+  bootstrapData.active_thread ??= { id: 1, title: 'Saga', issues_remaining: 2, queue_position: 1, total_issues: 10, issue_id: 11, issue_number: '2', next_issue_id: 12, next_issue_number: '3', result: 3 }
   seedPendingSelection(bootstrapData.active_thread)
 }
 
@@ -320,11 +306,10 @@ describe('RollPage parent handlers', () => {
 
   it('renders every scoped empty-pool reason when bootstrap fails', () => {
     for (const reason of ['no_series', 'all_blocked', 'all_completed', 'all_out_of_pool'] as const) {
-      bootstrapHook.value = { data: { ...bootstrapData, roll_pool: [], pool_reason: 'ready' }, refetch: spies.refetch, isPending: false, isError: true, error: new Error('bootstrap unavailable') }
-      eligibleHook.value = { data: { die: 6, issue_ids: [], thread_ids: [], pool_reason: reason } }
-      const { unmount } = render(<RollPage />)
+      bootstrapHook.value = { data: { ...bootstrapData, roll_pool: [], pool_reason: 'ready' }, refetch: spies.refetch, isPending: false, isError: true, error: new Error('bootstrap unavailable') }; eligibleHook.value = { data: { die: 6, issue_ids: [], thread_ids: [], pool_reason: reason } }
+      render(<RollPage />)
       expect(screen.getByTestId('threadpool-empty-reason')).toHaveTextContent(reason)
-      unmount()
+      cleanup()
     }
   })
 
