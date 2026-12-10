@@ -3331,11 +3331,7 @@ async fn series_mapping_commit_makes_bounded_provider_calls_for_a_large_roster()
         .to_string();
 
     let fake = state.recording_fake().expect("recording provider");
-    let calls_before = fake.calls().len();
-    assert_eq!(
-        calls_before, 0,
-        "the fixture-backed preview must not call the provider"
-    );
+    assert_eq!(fake.calls().len(), 0, "preview must not call the provider");
 
     let (status, committed) = post_json(
         &state,
@@ -3358,7 +3354,7 @@ async fn series_mapping_commit_makes_bounded_provider_calls_for_a_large_roster()
         "committing 33 issues must not fan out per-issue provider calls: {calls:?}"
     );
     for call in &calls {
-        assert!(call.path.contains("filter=id:"), "unexpected request: {call:?}");
+        assert!(call.path.contains("filter=id:"), "not a batch: {call:?}");
         for number in 1..=33 {
             assert!(
                 call.path.contains(&format!("6000{number:02}")),
