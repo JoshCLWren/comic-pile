@@ -530,25 +530,13 @@ async fn apply_rebuilds_membership_without_compiling_rules() {
         members, 0,
         "reading_plan_issues must be empty (legacy table no longer maintained)"
     );
-    // Verify plan's nodes_json has the merged issues.
-    let nodes_json: Value = conn
-        .query_one(
-            "SELECT nodes_json FROM continuity_plans WHERE id = 920001",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    let issue_nodes: Vec<&Value> = nodes_json
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|n| n["node_type"] == "issue")
-        .collect();
-    assert_eq!(
-        issue_nodes.len(),
-        2,
-        "plan nodes_json must have 2 issue nodes: {nodes_json}"
+    // The apply (plan-editor) path still persists the merged Plan document.
+    let issue_nodes = plan_issue_nodes(&conn, 920001).await;
+    let ref_ids = plan_ref_ids(&issue_nodes);
+    assert_eq!(issue_nodes.len(), 2, "plan nodes_json must have 2 issue nodes");
+    assert!(
+        ref_ids.contains(&910201) && ref_ids.contains(&910203),
+        "merged issues must be in plan nodes: {ref_ids:?}"
     );
 
     let rules: i64 = conn
@@ -650,36 +638,19 @@ async fn apply_preserves_authoritative_plan_membership() {
         members, 0,
         "reading_plan_issues must be empty (legacy table no longer maintained)"
     );
-    // Verify plan's nodes_json has the merged issues (authoritative member preserved).
-    let nodes_json: Value = conn
-        .query_one(
-            "SELECT nodes_json FROM continuity_plans WHERE id = 920002",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    let issue_nodes: Vec<&Value> = nodes_json
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|n| n["node_type"] == "issue")
-        .collect();
+    // Verify the persisted Plan document keeps the authoritative member plus the
+    // newly applied issues.
+    let issue_nodes = plan_issue_nodes(&conn, 920002).await;
+    let ref_ids = plan_ref_ids(&issue_nodes);
     assert_eq!(
         issue_nodes.len(),
         3,
-        "plan nodes_json must have 3 issue nodes (authoritative + new): {nodes_json}"
+        "plan nodes_json must have 3 issue nodes (authoritative + new)"
     );
-    let ref_ids: std::collections::HashSet<i64> = issue_nodes
-        .iter()
-        .filter_map(|n| n["ref_id"].as_i64())
-        .collect();
     assert!(
-        ref_ids.contains(&910204),
-        "authoritative member must be preserved"
+        ref_ids.contains(&910204) && ref_ids.contains(&910201) && ref_ids.contains(&910203),
+        "authoritative member must be preserved and new issues added: {ref_ids:?}"
     );
-    assert!(ref_ids.contains(&910201), "new issue must be added");
-    assert!(ref_ids.contains(&910203), "new issue must be added");
     drop(conn);
 }
 
@@ -787,58 +758,26 @@ async fn apply_does_not_duplicate_cross_lane_source_issues() {
         rows, 0,
         "reading_plan_issues must be empty (legacy table no longer maintained)"
     );
-    // Verify plan's nodes_json has the correct issues (cross-lane not duplicated).
-    let nodes_json: Value = conn
-        .query_one(
-            "SELECT nodes_json FROM continuity_plans WHERE id = 920003",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    let issue_nodes: Vec<&Value> = nodes_json
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|n| n["node_type"] == "issue")
-        .collect::<Vec<_>>();
-    assert_eq!(
-        issue_nodes.len(),
-        2,
-        "plan nodes_json must have 2 issue nodes: {nodes_json}"
-    );
-    let ref_ids: std::collections::HashSet<i64> = issue_nodes
-        .iter()
-        .filter_map(|n| n["ref_id"].as_i64())
-        .collect();
+    // Verify the persisted Plan document: cross-lane issue stays in its lane
+    // (not duplicated) and the new issue lands in the target lane.
+    let issue_nodes = plan_issue_nodes(&conn, 920003).await;
+    let ref_ids = plan_ref_ids(&issue_nodes);
+    assert_eq!(issue_nodes.len(), 2, "plan nodes_json must have 2 issue nodes");
     assert!(
-        ref_ids.contains(&910201),
-        "cross-lane issue must be in plan nodes"
+        ref_ids.contains(&910201) && ref_ids.contains(&910203),
+        "cross-lane and new issue must be in plan nodes: {ref_ids:?}"
     );
-    assert!(ref_ids.contains(&910203), "new issue must be in plan nodes");
-    // Verify cross-lane issue is in the "other" lane, not duplicated in "custom-cbl" lane.
     let cross_lane: Vec<&Value> = issue_nodes
         .iter()
-        .copied()
         .filter(|n| n["ref_id"] == json!(910201))
-        .collect::<Vec<_>>();
-    assert_eq!(
-        cross_lane.len(),
-        1,
-        "cross-lane issue must not be duplicated: {body}"
-    );
+        .collect();
+    assert_eq!(cross_lane.len(), 1, "cross-lane issue must not be duplicated: {body}");
     assert_eq!(cross_lane[0]["lane_id"], json!("other"));
-    // Verify new issue is in the target lane.
     let target_lane: Vec<&Value> = issue_nodes
         .iter()
-        .copied()
         .filter(|n| n["ref_id"] == json!(910203))
-        .collect::<Vec<_>>();
-    assert_eq!(
-        target_lane.len(),
-        1,
-        "new issue must be in target lane: {body}"
-    );
+        .collect();
+    assert_eq!(target_lane.len(), 1, "new issue must be in target lane: {body}");
     assert_eq!(target_lane[0]["lane_id"], json!("custom-cbl"));
     drop(conn);
 }
