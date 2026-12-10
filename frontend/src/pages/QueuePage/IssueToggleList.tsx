@@ -9,6 +9,7 @@ import {
   useImperativeHandle,
 } from 'react'
 import type { DragEvent } from 'react'
+import { ArrowDownIcon, ArrowUpIcon, XMarkIcon } from '@heroicons/react/24/outline'
 import type { Issue, IssueDependenciesResponse, IssueListResponse } from '../../types'
 import { issuesApi } from '../../services/api-issues'
 import type { IssueCreateOptions, IssueEditPreviewResponse, IssueListParams } from '../../services/api-issues'
@@ -1007,7 +1008,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                   data-move-control={`up-${issue.id}`}
                   title={`Move issue #${issue.issue_number} up`}
                 >
-                  ↑
+                  <ArrowUpIcon className="h-4 w-4" aria-hidden="true" />
                 </button>
                 <button
                   type="button"
@@ -1022,7 +1023,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                   data-move-control={`down-${issue.id}`}
                   title={`Move issue #${issue.issue_number} down`}
                 >
-                  ↓
+                  <ArrowDownIcon className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
             )
