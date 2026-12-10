@@ -29,11 +29,30 @@ struct Fixture {
     other: Reader,
 }
 
-async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Value) {
+async fn send_full(
+    state: &Arc<AppState>,
+    request: Request<Body>,
+) -> (StatusCode, Option<String>, Value) {
     let response = router(state.clone()).oneshot(request).await.unwrap();
     let status = response.status();
+    let csrf = response
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .find_map(|cookie| cookie.strip_prefix("csrf_token="))
+        .map(|cookie| cookie.split(';').next().unwrap_or("").to_string());
     let bytes = to_bytes(response.into_body(), 1 << 20).await.unwrap();
-    (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+    (
+        status,
+        csrf,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Value) {
+    let (status, _, body) = send_full(state, request).await;
+    (status, body)
 }
 
 fn get(path: &str, token: &str, csrf: &str) -> Request<Body> {
@@ -61,7 +80,7 @@ async fn register_reader_on(state: &Arc<AppState>, prefix: &str) -> Reader {
         .unwrap()
         .as_nanos();
     let username = format!("{prefix}-{}-{suffix}", std::process::id());
-    let (status, body) = send(
+    let (status, csrf, body) = send_full(
         state,
         Request::builder()
             .method("POST")
@@ -79,7 +98,7 @@ async fn register_reader_on(state: &Arc<AppState>, prefix: &str) -> Reader {
     .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     let token = body["access_token"].as_str().unwrap().to_owned();
-    let csrf = body["csrf_token"].as_str().unwrap().to_owned();
+    let csrf = csrf.expect("csrf cookie from register response");
     let conn = state.pool.get().await.unwrap();
     let user_id: i32 = conn
         .query_one("SELECT id FROM users WHERE username = $1", &[&username])
@@ -153,7 +172,7 @@ async fn credit(
         .get(0);
     conn.execute(
         "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, \
-         created_at, evidence_json) VALUES ($1, $2, 'confirmed', NOW(), '{}'::json)",
+         created_at, updated_at, evidence_json) VALUES ($1, $2, 'confirmed', NOW(), NOW(), '{}'::json)",
         &[&issue_id, &identity],
     )
     .await
