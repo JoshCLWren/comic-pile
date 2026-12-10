@@ -29,9 +29,7 @@ fn unique_suffix() -> u128 {
         .as_nanos()
 }
 
-async fn setup_user(
-    prefix: &str,
-) -> (
+async fn setup_user(prefix: &str) -> (
     Arc<AppState>,
     String,
     String,
@@ -65,10 +63,7 @@ async fn register_user(state: &Arc<AppState>, username: &str) -> (String, String
                 .uri("/api/v2/auth/register")
                 .header(
                     "x-forwarded-for",
-                    format!(
-                        "2001:db8::{:x}",
-                        NEXT_TEST_CLIENT.fetch_add(1, Ordering::Relaxed)
-                    ),
+                    format!("2001:db8::{:x}", NEXT_TEST_CLIENT.fetch_add(1, Ordering::Relaxed)),
                 )
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(
@@ -266,8 +261,7 @@ async fn every_operation_requires_authentication() {
         );
     }
 
-    // Not mounted on the public Rust router; the retained handler still
-    // requires authentication.
+    // Not mounted on the public Rust router; the handler still requires auth.
     let (status, _) = send_router(
         creators_test_router(&state),
         Request::builder()
@@ -307,8 +301,7 @@ async fn create_issues_places_naturally_appends_and_anchors() {
     assert!(body["next_page_token"].is_null());
     assert_eq!(body["issues"][0]["issue_number"], "33");
     assert_eq!(body["issues"][0]["status"], "unread");
-    // The v2 create item carries identity/state fields; v1 read_at/created_at
-    // are not part of this resource.
+    // The v2 create item carries identity/state fields; v1 read/created fields are not part of this resource.
     assert!(body["issues"][0]["id"].as_i64().unwrap() > 0);
     assert_eq!(body["issues"][0]["thread_id"], thread);
 
@@ -431,8 +424,8 @@ async fn create_issues_places_naturally_appends_and_anchors() {
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(body["detail"], "Issue 99999999 not found");
 
-    // The queue stays dense; the completed-then-reactivated flow is covered
-    // by the `other` thread keeping a valid position.
+    // The queue stays dense; the completed-then-reactivated flow is covered by
+    // the `other` thread keeping a valid position.
     let positions_after: Vec<i32> = conn
         .query(
             "SELECT queue_position FROM threads WHERE user_id = $1 AND status = 'active' ORDER BY queue_position",
@@ -454,8 +447,7 @@ async fn create_issues_validation_isolation_and_not_found() {
         register_extra_user(&state, "tiss-create-other").await;
     let conn = state.pool.get().await.unwrap();
     let thread = plain_thread(&conn, user_id, "Mine", 0, 1).await;
-    // Typed serde extraction: malformed bodies get axum's plain-text 422;
-    // an empty range is a 400 and an unknown anchor a 404. Nothing is written.
+    // Typed serde extraction: malformed bodies get axum's plain-text 422; an empty range is a 400, unknown anchor a 404.
     for (body, expected_status, expected_detail) in [
         (json!({}), StatusCode::UNPROCESSABLE_ENTITY, None),
         (
@@ -544,8 +536,7 @@ async fn reorder_rewrites_positions_and_validates() {
     let thread = plain_thread(&conn, user_id, "Reorder", 3, 1).await;
     let ids = seed_issues(&conn, thread, &["1", "2", "3"], "unread").await;
     frontier(&conn, thread, ids[0]).await;
-    // v2 issue-order refreshes counts/frontier but leaves reading progress to
-    // the reading-session resource; the seeded value survives the reorder.
+    // v2 issue-order refreshes counts/frontier but leaves reading progress to the reading-session resource.
     conn.execute(
         "UPDATE threads SET reading_progress = 'not_started' WHERE id = $1",
         &[&thread],
@@ -599,8 +590,7 @@ async fn reorder_rewrites_positions_and_validates() {
             "issue_ids must contain every issue in the thread exactly once"
         );
     }
-    // Typed serde extraction: a wrong id set is a handler 400; malformed
-    // bodies get axum's plain-text 422.
+    // Typed serde extraction: a wrong id set is a handler 400; malformed bodies get axum's plain-text 422.
     for (bad, expected_status, expected_detail) in [
         (
             json!({"issue_ids": []}),
@@ -791,8 +781,7 @@ async fn v2_thread_issue_list_is_owner_scoped_and_paginated() {
 
 #[tokio::test]
 async fn merged_alias_issue_is_excluded_from_thread_issue_list_and_count() {
-    // #6564: a merged (alias-accepted) row is invisible to the reader, so the
-    // bounded page and total_count agree and the header never disagrees.
+    // #6564: a merged (alias-accepted) row is invisible to the reader, so the page and total_count agree.
     let (state, token, csrf, user_id, _guard) = setup_user("tiss-merged-alias").await;
     let conn = state.pool.get().await.unwrap();
     let thread = plain_thread(&conn, user_id, "Merged Alias", 0, 1).await;
@@ -1384,8 +1373,7 @@ async fn set_current_issue_exercises_manual_pick_and_rollback() {
     );
 
     // Rejected selection: a reader prerequisite in another series holds issue
-    // 4, so the corrected frontier is refused and rolls back. (Legacy session
-    // skips carry no authority since #6029.)
+    // 4, so the corrected frontier is refused and rolls back.
     let holder = plain_thread(&conn, user_id, "Holder", 1, 2).await;
     let holder_issues = seed_issues(&conn, holder, &["1"], "unread").await;
     conn.execute(
@@ -1426,8 +1414,7 @@ async fn set_current_issue_exercises_manual_pick_and_rollback() {
         .get(0);
     assert_eq!(event_count, 1);
 
-    // Legacy tail: a session snooze list is inert; the accepted pick neither
-    // reads nor rewrites it and records no unsnooze (#6029).
+    // Legacy tail: a session snooze list is inert; the accepted pick neither reads nor rewrites it (#6029).
     conn.execute(
         "UPDATE sessions SET snoozed_thread_ids = $1 \
          WHERE user_id = $2 AND ended_at IS NULL",
@@ -1624,9 +1611,8 @@ async fn reorder_and_set_current_issue_on_same_thread_do_not_deadlock() {
             .await
         })
     };
-    // The issue-update writer (markRead via issue_service::persist) takes the
-    // queue lock before the single-key dice lock; setCurrentIssue must use the
-    // same order or the two can deadlock.
+    // The issue-update writer (markRead via issue_service::persist) takes the queue lock before the single-key dice
+    // lock; setCurrentIssue must use the same order or the two can deadlock.
     let mark_read = {
         let state = state.clone();
         let token = token.clone();
