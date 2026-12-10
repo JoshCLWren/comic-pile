@@ -442,4 +442,3 @@ async fn adoption_commit_revised_selection_keeps_manual_history_issue_4022() {
         .get(0);
     assert_eq!(adopted_read, 1, "adopted issue read history must survive");
 }
-
