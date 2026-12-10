@@ -26,6 +26,20 @@ test.describe('series mapping partial success in Queue (#6346)', () => {
     await page.evaluate(() => window.dispatchEvent(new Event('wheel')))
     // Move away from the top so a lost restore is unambiguous.
     await scrollAppTo(page, 900)
+    const samples = await page.evaluate(() => {
+      const root = document.getElementById('root')
+      const out: number[] = []
+      return new Promise<number[]>((resolve) => {
+        let frames = 0
+        const tick = () => {
+          out.push(root?.scrollTop ?? -1)
+          if (++frames < 12) requestAnimationFrame(tick)
+          else resolve(out)
+        }
+        requestAnimationFrame(tick)
+      })
+    })
+    console.log('DEBUG samples ' + JSON.stringify(samples))
     await expect
       .poll(() =>
         page.evaluate(() => document.getElementById('root')?.scrollTop ?? 0),
