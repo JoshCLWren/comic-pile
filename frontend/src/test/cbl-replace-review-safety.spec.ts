@@ -16,6 +16,7 @@ import {
 test.describe('CBL replacement review', () => {
   test('stale source rejection leaves the owned list untouched', async ({
     authenticatedPage,
+    allowExpectedBrowserFailures,
   }) => {
     const page = authenticatedPage
     const suffix = Date.now()
@@ -118,6 +119,7 @@ test.describe('CBL replacement review', () => {
 
   test('retry after a dropped commit response replays safely without double-writing', async ({
     authenticatedPage,
+    allowExpectedBrowserFailures,
   }) => {
     const page = authenticatedPage
     const suffix = Date.now()
