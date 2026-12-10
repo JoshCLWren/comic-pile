@@ -361,7 +361,7 @@ async fn load_showcase_covers(
                AND lower(e.provider) IN ('comicvine', 'comic_vine')
              WHERE t.user_id = $1 AND i.merged_into_issue_id IS NULL
                    AND i.id::bigint = ANY($2::bigint[])
-             ORDER BY i.id, m.confidence DESC NULLS LAST, m.id DESC)
+             ORDER BY i.id, m.confidence DESC NULLS LAST, m.updated_at DESC, m.id DESC)
          SELECT issue_id, cover_url FROM resolved WHERE cover_url IS NOT NULL"
     );
     let connection = checkout(state).await?;
