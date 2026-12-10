@@ -4,6 +4,66 @@
 import { expect } from './fixtures'
 import type { Page } from '@playwright/test'
 import { getAuthToken } from './helpers'
+import { Client } from 'pg'
+
+/**
+ * Test database URL. The `cbl_source_lists` / `cbl_sources` catalog is
+ * ownership-free and shared, so the real replacement preview and commit
+ * endpoints can only resolve a source once these rows exist in the test
+ * database. Migrations create the tables empty, so each spec that drives the
+ * real v2 replacement flow seeds the catalog rows it references.
+ */
+function testDatabaseUrl(): string {
+  return (
+    process.env.TEST_DATABASE_URL ??
+    process.env.RUST_ROLL_TEST_DATABASE_URL ??
+    'postgresql://comicpile:comicpile_password@localhost:5435/comicpile'
+  )
+}
+
+/**
+ * Seed one global CBL source list row so the real v2 replacement preview and
+ * commit endpoints can resolve `source_list_id` and run their source guards.
+ * Idempotent: safe to call in every test that references the same source id.
+ */
+export async function seedCblCatalog({
+  sourceListId,
+  sourcePath,
+  contentHash,
+  revisionSha,
+  name,
+}: {
+  sourceListId: number
+  sourcePath: string
+  contentHash: string
+  revisionSha: string
+  name: string
+}): Promise<void> {
+  const client = new Client({ connectionString: testDatabaseUrl() })
+  await client.connect()
+  try {
+    await client.query(
+      `INSERT INTO public.cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
+       VALUES ($1, 'shared/cbls', $2, NOW(), NOW(), NOW())
+       ON CONFLICT (id) DO UPDATE SET revision_sha = EXCLUDED.revision_sha`,
+      [sourceListId, revisionSha],
+    )
+    await client.query(
+      `INSERT INTO public.cbl_source_lists
+        (id, source_id, source_path, name, declared_issue_count, content_hash, revision_sha, active, created_at, updated_at)
+       VALUES ($1, $1, $2, $3, 1, $4, $5, TRUE, NOW(), NOW())
+       ON CONFLICT (id) DO UPDATE SET
+         source_path = EXCLUDED.source_path,
+         name = EXCLUDED.name,
+         content_hash = EXCLUDED.content_hash,
+         revision_sha = EXCLUDED.revision_sha,
+         active = TRUE`,
+      [sourceListId, sourcePath, name, contentHash, revisionSha],
+    )
+  } finally {
+    await client.end()
+  }
+}
 
 export const catalogPage = (items: unknown[]) => ({ items, total: items.length, catalog_total: items.length })
 
