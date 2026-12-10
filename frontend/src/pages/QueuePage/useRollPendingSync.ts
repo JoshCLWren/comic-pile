@@ -1,8 +1,12 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useContext, useMemo } from 'react'
 import type { RollBootstrapResponse } from '../../types/rollBootstrap'
 import { queryClient } from '../../query/queryClient'
-import { useRollPendingSelection } from '../../state/rollPendingSelection'
-import type { RollPendingUserId } from '../../state/rollPendingSelection'
+import { AuthContext } from '../../contexts/AuthContext'
+import {
+  clearRollPendingSelectionForIssue,
+  useRollPendingSelection,
+  type RollPendingUserId,
+} from '../../state/rollPendingSelection'
 
 /**
  * Sessionless Roll state the Queue reads: the pending roll and the snoozed
