@@ -16,15 +16,15 @@ use tower::ServiceExt;
 
 static NEXT_CLIENT: AtomicUsize = AtomicUsize::new(1);
 
-struct Fixture {
-    state: Arc<AppState>,
-    token: String,
-    csrf: String,
-    user_id: i32,
-    _guard: tokio::sync::MutexGuard<'static, ()>,
+pub struct Fixture {
+    pub state: Arc<AppState>,
+    pub token: String,
+    pub csrf: String,
+    pub user_id: i32,
+    pub _guard: tokio::sync::MutexGuard<'static, ()>,
 }
 
-async fn setup() -> Fixture {
+pub async fn setup() -> Fixture {
     let url = comicpile_roll_service::test_support::database_url().await;
     let state = Arc::new(test_support::test_app_state(
         Config::from_lookup(|key| match key {
@@ -122,7 +122,7 @@ async fn setup() -> Fixture {
     }
 }
 
-async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Value) {
+pub async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Value) {
     let response = router(state.clone()).oneshot(request).await.unwrap();
     let status = response.status();
     let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
@@ -132,7 +132,7 @@ async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Val
     )
 }
 
-async fn get(state: &Arc<AppState>, token: &str, uri: &str) -> (StatusCode, Value) {
+pub async fn get(state: &Arc<AppState>, token: &str, uri: &str) -> (StatusCode, Value) {
     send(
         state,
         Request::builder()
@@ -145,7 +145,7 @@ async fn get(state: &Arc<AppState>, token: &str, uri: &str) -> (StatusCode, Valu
     .await
 }
 
-async fn post(
+pub async fn post(
     state: &Arc<AppState>,
     token: &str,
     csrf: &str,
@@ -167,15 +167,15 @@ async fn post(
     .await
 }
 
-fn two_hundred_char_q() -> String {
+pub fn two_hundred_char_q() -> String {
     "a".repeat(200)
 }
 
-fn two_hundred_and_one_char_q() -> String {
+pub fn two_hundred_and_one_char_q() -> String {
     "a".repeat(201)
 }
 
-async fn put(
+pub async fn put(
     state: &Arc<AppState>,
     token: &str,
     csrf: &str,
@@ -199,7 +199,7 @@ async fn put(
 
 /// Issue nodes of the persisted Plan document (the apply/plan-editor write path
 /// still owns `nodes_json`; only adoption and release sync stopped writing it).
-async fn plan_issue_nodes(conn: &deadpool_postgres::Client, plan_id: i32) -> Vec<Value> {
+pub async fn plan_issue_nodes(conn: &deadpool_postgres::Client, plan_id: i32) -> Vec<Value> {
     let nodes_json: Value = conn
         .query_one(
             "SELECT nodes_json FROM continuity_plans WHERE id = $1",
@@ -217,7 +217,7 @@ async fn plan_issue_nodes(conn: &deadpool_postgres::Client, plan_id: i32) -> Vec
         .collect()
 }
 
-fn plan_ref_ids(issue_nodes: &[Value]) -> std::collections::HashSet<i64> {
+pub fn plan_ref_ids(issue_nodes: &[Value]) -> std::collections::HashSet<i64> {
     issue_nodes
         .iter()
         .filter_map(|n| n["ref_id"].as_i64())
