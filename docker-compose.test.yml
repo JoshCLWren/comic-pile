@@ -63,6 +63,7 @@ services:
       RUST_ROLL_ENV: development
       RUST_ROLL_BIND: 127.0.0.1:8010
       TEST_ENVIRONMENT: "true"
+      RUST_ROLL_LOG: "debug,comicpile_roll_service::reading_list_replacement=debug"
     network_mode: "service:app-test"
     depends_on:
       migrate-test:
