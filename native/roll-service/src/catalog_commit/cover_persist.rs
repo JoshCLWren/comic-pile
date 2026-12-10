@@ -20,6 +20,7 @@ use serde_json::Value;
 use std::{
     collections::{BTreeSet, HashMap},
     sync::Arc,
+    time::Duration,
 };
 
 /// The provider has no key configured, so no cover request was attempted.
@@ -28,6 +29,8 @@ pub(crate) const COVER_REASON_PROVIDER_NOT_CONFIGURED: &str = "provider_not_conf
 pub(crate) const COVER_REASON_PROVIDER_NO_ARTWORK: &str = "provider_has_no_artwork";
 /// Hydration hit its bounded selection limit before this row was considered.
 pub(crate) const COVER_REASON_HYDRATION_LIMIT: &str = "cover_hydration_limit";
+/// Hydration's time budget expired before the provider answered this row.
+pub(crate) const COVER_REASON_HYDRATION_TIMEOUT: &str = "hydration_timeout";
 
 /// One applied approved row's cover result.
 ///

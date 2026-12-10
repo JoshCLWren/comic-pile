@@ -437,11 +437,21 @@ pub async fn commit_series_mapping_handler(
 
     // Fill whatever art the provider can return for approved rows that have
     // none, in bounded chunks, before the durable write. A missing cover never
-    // removes a row from the commit. Release the pooled connection while the
-    // provider request runs so a small pool is not starved by network latency.
+    // removes a row from the commit. The hydration runs under the shared
+    // inline budget so a slow or absent provider can never push the durable
+    // write past the request deadline (#6346): the budget caps the wait at
+    // 3s and the rows fall back to the exact-issue retry path. Release the
+    // pooled connection while the provider request runs so a small pool is
+    // not starved by network latency.
     let mut applicable = outcome.applicable;
     drop(conn);
-    hydrate_approved_covers(&state.comicvine_limits, &state.outbound, &mut applicable).await;
+    hydrate_approved_covers(
+        &state.comicvine_limits,
+        &state.outbound,
+        &mut applicable,
+        inline_hydration_budget(started.elapsed()),
+    )
+    .await;
     let mut conn = db::checkout(&state).await?;
 
     let response = persist_commit_or_replay(
@@ -459,10 +469,11 @@ pub async fn commit_series_mapping_handler(
     )
     .await?;
     // A series-mapping commit persists the confirmed roster identities only.
-    // It must never fan out one provider request per imported issue: deep
-    // metadata is fetched later by the exact-issue open or explicit Retry
-    // path (#5922). The commit is durable and the connection is dropped as
-    // soon as persistence finishes.
+    // Its single provider pass above is the bounded cover-only batch (never
+    // one request per imported issue, never deep metadata): deep metadata is
+    // still fetched later by the exact-issue open or explicit Retry path
+    // (#5922). The commit is durable and the connection is dropped as soon as
+    // persistence finishes.
     drop(conn);
 
     Ok(Json(response))
