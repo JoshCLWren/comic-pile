@@ -220,6 +220,8 @@ test.describe('CBL replacement review', () => {
     )
     await page.getByRole('button', { name: 'Save custom CBL' }).click()
     await expect(builder.getByRole('status')).toContainText('Custom CBL saved.')
+    const listId = Number(await page.getByLabel('Custom CBL', { exact: true }).inputValue())
+    expect(listId).toBeGreaterThan(0)
 
     const entries: PreviewEntry[] = [
       {
@@ -319,6 +321,9 @@ test.describe('CBL replacement review', () => {
     await builder.getByRole('button', { name: 'Undo last save' }).click()
     await expect(ordered).toContainText(removedTitle)
     await expect(builder.getByRole('status')).toContainText('Read history and ratings were not changed')
+    // Undo returns to the exact owned Reading List editor, not another list.
+    await expect(page.getByLabel('Custom CBL', { exact: true })).toHaveValue(String(listId))
+    await expect(builder.getByRole('heading', { name: 'Custom CBLs' })).toBeVisible()
   })
 
   test('replaces one of two identically named Reading Lists without changing the other', async ({
@@ -588,9 +593,8 @@ test.describe('CBL replacement review', () => {
     const sessionsBefore = await page.request.get('/api/v2/readingSessions?limit=100', { headers })
     expect(sessionsBefore.ok(), await sessionsBefore.text()).toBeTruthy()
     // SAFETY: the test compares only the durable session count before/after Undo
-    const sessionsBeforeCount = ((await sessionsBefore.json()) as { items?: unknown[]; sessions?: unknown[] }).items?.length
-      ?? ((await sessionsBefore.json().catch(() => ({ sessions: [] }))) as { sessions?: unknown[] }).sessions?.length
-      ?? 0
+    const sessionsBeforeBody = (await sessionsBefore.json()) as { items?: unknown[]; sessions?: unknown[] }
+    const sessionsBeforeCount = sessionsBeforeBody.items?.length ?? sessionsBeforeBody.sessions?.length ?? 0
 
     await createReadingPlan(page, `Rated Plan ${suffix}`)
     const listId = await createReadingList(
@@ -654,11 +658,19 @@ test.describe('CBL replacement review', () => {
     await expect(
       builder.getByRole('list', { name: 'Custom CBL ordered issues' }),
     ).toContainText(manualTitle)
+    // Undo returns the editor to the exact owned Reading List, not another same-named list.
+    await expect(page.getByLabel('Custom CBL', { exact: true })).toHaveValue(String(listId))
 
     const threadAfterUndo = await page.request.get(`/api/v2/threads/${rated.id}`, { headers })
     expect(threadAfterUndo.ok(), await threadAfterUndo.text()).toBeTruthy()
     // SAFETY: the test reads only last_rating from the thread detail
     expect(((await threadAfterUndo.json()) as { last_rating: number | null }).last_rating).toBe(4.5)
+    const sessionsAfter = await page.request.get('/api/v2/readingSessions?limit=100', { headers })
+    expect(sessionsAfter.ok(), await sessionsAfter.text()).toBeTruthy()
+    // SAFETY: the test compares only the durable session count before/after Undo
+    const sessionsAfterBody = (await sessionsAfter.json()) as { items?: unknown[]; sessions?: unknown[] }
+    const sessionsAfterCount = sessionsAfterBody.items?.length ?? sessionsAfterBody.sessions?.length ?? 0
+    expect(sessionsAfterCount).toBe(sessionsBeforeCount)
   })
 
   test('replacement graph impact agrees with Roll blocking after the list is applied', async ({
