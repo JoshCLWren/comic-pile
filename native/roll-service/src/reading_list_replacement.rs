@@ -750,12 +750,17 @@ pub async fn commit_replacement(
     let series_names = projection.series_names.clone();
     // A no-decision projection pins the source's default adoption, so an
     // unchecked saved entry is not a manual extra on commit.
-    let default_source_set: HashSet<i32> =
-        adoption_projection(&state, user.id(), request.source_list_id, &HashMap::new(), &HashMap::new())
-            .await?
-            .adopted_ids
-            .into_iter()
-            .collect();
+    let default_source_set: HashSet<i32> = adoption_projection(
+        &state,
+        user.id(),
+        request.source_list_id,
+        &HashMap::new(),
+        &HashMap::new(),
+    )
+    .await?
+    .adopted_ids
+    .into_iter()
+    .collect();
     let mut conn = db::checkout(&state).await?;
     let tx = conn
         .build_transaction()
