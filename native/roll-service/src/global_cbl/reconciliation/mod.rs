@@ -8,9 +8,14 @@ pub mod diff;
 pub mod loaders;
 pub mod types;
 
+// Re-export public types at the top so they're available throughout the module
+pub use types::{
+    DefinitionConflict, DefinitionReconciliationReport, IdentitySequenceEntry,
+    PersonalStateDelta, PersonalStateEntry, PersonalStateReport,
+};
+
 use crate::{db, ApiError, AppState};
 use crate::global_cbl::domain;
-use crate::global_cbl::reconciliation::types::DefinitionReconciliationReport;
 use std::sync::Arc;
 
 /// Load the full reconciliation report for a definition and authenticated user.
@@ -95,7 +100,6 @@ pub(crate) async fn load_reconciliation_report(
 
 // Re-export public types
 pub use types::{
-    DefinitionConflict, IdentitySequenceEntry,
+    DefinitionConflict, DefinitionReconciliationReport, IdentitySequenceEntry,
     PersonalStateDelta, PersonalStateEntry, PersonalStateReport,
 };
-pub use types::DefinitionReconciliationReport;
