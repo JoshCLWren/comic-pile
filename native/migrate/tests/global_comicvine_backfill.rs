@@ -59,9 +59,9 @@ struct Scratch {
 impl Scratch {
     async fn create() -> Scratch {
         let name = format!(
-            "migrate_test_{}_{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::SeqCst)
+            "migrate_test_{pid}_{seq}",
+            pid = std::process::id(),
+            seq = NEXT.fetch_add(1, Ordering::SeqCst)
         );
         let admin = connect(&admin_url()).await.unwrap();
         admin
