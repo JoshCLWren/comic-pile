@@ -477,10 +477,11 @@ async fn global_comicvine_mapping_backfill_personal_rows_byte_identical() {
     .await
     .unwrap();
 
-    // Capture personal columns before migration.
-    let before: Vec<(i32, Option<String>, Option<i32>, Option<String>)> = conn
+    // Capture personal columns before migration (the backfill must not touch
+    // status, position, issue_number, read_at, queue_position, etc.).
+    let before: Vec<(i32, String, i32, String)> = conn
         .query(
-            "SELECT id, status, position, read_at FROM public.issues WHERE thread_id=100 ORDER BY id",
+            "SELECT id, status, position, issue_number FROM public.issues WHERE thread_id=100 ORDER BY id",
             &[],
         )
         .await
@@ -489,9 +490,9 @@ async fn global_comicvine_mapping_backfill_personal_rows_byte_identical() {
         .map(|row| {
             (
                 row.get::<_, i32>(0),
-                row.get::<_, Option<String>>(1),
-                row.get::<_, Option<i32>>(2),
-                row.get::<_, Option<String>>(3),
+                row.get::<_, String>(1),
+                row.get::<_, i32>(2),
+                row.get::<_, String>(3),
             )
         })
         .collect();
@@ -509,9 +510,9 @@ async fn global_comicvine_mapping_backfill_personal_rows_byte_identical() {
     admin.batch_execute(migration_sql).await.unwrap();
 
     // Capture personal columns after migration.
-    let after: Vec<(i32, Option<String>, Option<i32>, Option<String>)> = conn
+    let after: Vec<(i32, String, i32, String)> = conn
         .query(
-            "SELECT id, status, position, read_at FROM public.issues WHERE thread_id=100 ORDER BY id",
+            "SELECT id, status, position, issue_number FROM public.issues WHERE thread_id=100 ORDER BY id",
             &[],
         )
         .await
@@ -520,9 +521,9 @@ async fn global_comicvine_mapping_backfill_personal_rows_byte_identical() {
         .map(|row| {
             (
                 row.get::<_, i32>(0),
-                row.get::<_, Option<String>>(1),
-                row.get::<_, Option<i32>>(2),
-                row.get::<_, Option<String>>(3),
+                row.get::<_, String>(1),
+                row.get::<_, i32>(2),
+                row.get::<_, String>(3),
             )
         })
         .collect();
