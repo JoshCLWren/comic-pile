@@ -10,7 +10,6 @@ function bootstrap(overrides: Partial<RollBootstrapResponse> = {}): RollBootstra
   return {
     session_id: 1,
     user_id: 1,
-    pending_thread_id: null,
     last_rolled_result: 3,
     // SAFETY: the mode payload is not read by the pending sync
     session_mode: 'manual' as never,
@@ -19,7 +18,7 @@ function bootstrap(overrides: Partial<RollBootstrapResponse> = {}): RollBootstra
     snoozed_threads: [],
     snoozed_count: 0,
     ...overrides,
-  }
+  } as RollBootstrapResponse
 }
 
 beforeEach(() => {
