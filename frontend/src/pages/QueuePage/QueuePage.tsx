@@ -81,7 +81,7 @@ export default function QueuePage() {
   // Completed/excluded rows carry maintenance counts and honor the issue filter (#6204).
   const completedSearch = useQueueCompletedSearch(searchQuery, browseFilter)
 
-  const { pendingUserId, pendingSelection, rollPendingSync } = useQueuePendingSelection(
+  const { pendingUserId, rollPendingSync, pendingThreadId, onIssueSaved } = useQueuePendingSelection(
     rollBootstrap,
     queueLoader.refetch,
   )
@@ -131,10 +131,8 @@ export default function QueuePage() {
     activeThreads,
     modals,
     rollState: rollPendingSync.rollState,
-    pendingThreadId: pendingSelection.selection?.threadId ?? null,
-    // Rating the pending issue from Queue clears the browser-owned selection
-    // so it disappears from Roll as well (#6493/#6494).
-    onIssueSaved: (issueId) => pendingSelection.clearForIssue(issueId),
+    pendingThreadId,
+    onIssueSaved,
     sortBy,
   })
 

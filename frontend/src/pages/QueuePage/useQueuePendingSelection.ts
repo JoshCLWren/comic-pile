@@ -23,5 +23,9 @@ export function useQueuePendingSelection(
     userId: pendingUserId,
     refetchQueue,
   })
-  return { pendingUserId, pendingSelection, rollPendingSync }
+  // Rating the pending issue from Queue clears the browser-owned selection so
+  // it disappears from Roll as well (#6493/#6494).
+  const pendingThreadId = pendingSelection.selection?.threadId ?? null
+  const onIssueSaved = (issueId: number) => pendingSelection.clearForIssue(issueId)
+  return { pendingUserId, rollPendingSync, pendingThreadId, onIssueSaved }
 }
