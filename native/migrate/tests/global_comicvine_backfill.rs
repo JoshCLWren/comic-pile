@@ -26,7 +26,11 @@ fn admin_url() -> String {
         .rsplit_once('@')
         .map_or(authority, |(_, hostport)| hostport)
         .split(',')
-        .map(|host| host.rsplit_once(':').map_or(host, |(host, _)| host).to_string())
+        .map(|host| {
+            host.rsplit_once(':')
+                .map_or(host, |(host, _)| host)
+                .to_string()
+        })
         .collect();
     let local =
         |host: &str| host.starts_with('/') || matches!(host, "localhost" | "127.0.0.1" | "::1");
@@ -41,7 +45,11 @@ fn admin_url() -> String {
 fn with_database(url: &str, database: &str) -> String {
     let (main, query) = url.split_once('?').unwrap_or((url, ""));
     let (head, _) = main.rsplit_once('/').expect("URL has a database path");
-    if query.is_empty() { format!("{head}/{database}") } else { format!("{head}/{database}?{query}") }
+    if query.is_empty() {
+        format!("{head}/{database}")
+    } else {
+        format!("{head}/{database}?{query}")
+    }
 }
 
 struct Scratch {
@@ -71,7 +79,9 @@ impl Scratch {
         let (client, connection) = tokio_postgres::connect(&self.url, NoTls)
             .await
             .expect("scratch database connection");
-        tokio::spawn(async move { let _ = connection.await; });
+        tokio::spawn(async move {
+            let _ = connection.await;
+        });
         client
     }
 
@@ -316,10 +326,9 @@ async fn global_comicvine_backfill_reports_the_real_db_error_not_db_error() {
     // seed the colliding identities, and pre-insert a legacy row whose
     // edition_key collides with the corrected V15's winner for a DIFFERENT
     // identity. V15's `ON CONFLICT (external_identity_id)` does not cover the
-    // edition_key constraint, so the corrected V15 fails on
-    // uq_global_comicvine_series_edition_key through the runner's real error
-    // path -- the operator must see the database's own message, not refinery's
-    // opaque `db error`.
+    // edition_key constraint, so V15 fails on uq_global_comicvine_series_edition_key
+    // through the runner's real error path -- the operator must see the
+    // database's own message, not refinery's opaque `db error`.
     let client = db.client().await;
     client
         .batch_execute("DELETE FROM public.refinery_schema_history WHERE version > 14")
@@ -351,7 +360,6 @@ async fn global_comicvine_backfill_reports_the_real_db_error_not_db_error() {
         )
         .await
         .unwrap();
-
     let error = run(&mut db.client().await).await.unwrap_err();
     let message = error.0;
     assert!(
