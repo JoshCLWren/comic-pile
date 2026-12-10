@@ -279,12 +279,8 @@ describe('ComicVineSearchDialog issue #1695 fixes', () => {
 
   it('shows an actionable no-match message only after a search returns empty', async () => {
     searchSeriesSpy.mockResolvedValue({ query: 'Nonexistent', results: [], total_available: 0 })
-
     render(<ComicVineSearchDialog {...defaultProps({ threadTitle: '' })} />)
-
-    const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
-    fireEvent.change(input, { target: { value: 'Nonexistent' } })
-
+    fireEvent.change(screen.getByPlaceholderText('Search series title or paste a ComicVine URL'), { target: { value: 'Nonexistent' } })
     await waitFor(() => {
       expect(screen.getByTestId('comicvine-no-results')).toBeInTheDocument()
       expect(screen.getByText(/No ComicVine volume matched "Nonexistent"/)).toBeInTheDocument()
