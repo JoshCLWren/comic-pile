@@ -67,8 +67,7 @@ export default function QueuePage() {
   const reactivateMutation = useReactivateThread()
   const moveToPositionMutation = useMoveToPosition()
   const shuffleQueueMutation = useShuffleQueue()
-  // Completed and excluded series have their own bounded, cursor-owned reads.
-  // The active Queue endpoint cannot return finished rows (#5171).
+  // Completed/excluded series have their own bounded, cursor-owned reads; the active Queue endpoint cannot return finished rows (#5171).
   const completed = useCompletedThreads()
   const { threads: excludedThreads } = useExcludedThreads(true)
   const { handleRestore, handleRestoreGroup, restoreError, isRestoring } = useQueueRestore()
@@ -81,10 +80,8 @@ export default function QueuePage() {
   // Completed/excluded rows carry maintenance counts and honor the issue filter (#6204).
   const completedSearch = useQueueCompletedSearch(searchQuery, browseFilter)
 
-  const { pendingUserId, rollPendingSync, pendingThreadId, onIssueSaved } = useQueuePendingSelection(
-    rollBootstrap,
-    queueLoader.refetch,
-  )
+  const { pendingUserId, rollPendingSync, pendingThreadId, onIssueSaved } =
+    useQueuePendingSelection(rollBootstrap, queueLoader.refetch)
 
   const actions = useQueueThreadActions({ userId: pendingUserId })
 
