@@ -266,8 +266,8 @@ async fn every_operation_requires_authentication() {
         );
     }
 
-    // Creators endpoint is not mounted on the public Rust router (vercel routes to
-    // Python), but the retained handler must still require authentication.
+    // Not mounted on the public Rust router; the retained handler still
+    // requires authentication.
     let (status, _) = send_router(
         creators_test_router(&state),
         Request::builder()
@@ -454,10 +454,8 @@ async fn create_issues_validation_isolation_and_not_found() {
         register_extra_user(&state, "tiss-create-other").await;
     let conn = state.pool.get().await.unwrap();
     let thread = plain_thread(&conn, user_id, "Mine", 0, 1).await;
-    // v2 validates with typed serde extraction plus handler checks: malformed
-    // bodies get axum's 422 rejection (a plain-text body, so no JSON `detail`),
-    // an empty range is a 400 and an unknown anchor is a 404. Every case must
-    // be rejected without writing an issue (asserted at the end of this test).
+    // Typed serde extraction: malformed bodies get axum's plain-text 422;
+    // an empty range is a 400 and an unknown anchor a 404. Nothing is written.
     for (body, expected_status, expected_detail) in [
         (json!({}), StatusCode::UNPROCESSABLE_ENTITY, None),
         (
@@ -601,8 +599,8 @@ async fn reorder_rewrites_positions_and_validates() {
             "issue_ids must contain every issue in the thread exactly once"
         );
     }
-    // v2 uses typed serde extraction: a well-formed but wrong id set is a
-    // handler-level 400; malformed bodies get axum's plain-text 422 rejection.
+    // Typed serde extraction: a wrong id set is a handler 400; malformed
+    // bodies get axum's plain-text 422.
     for (bad, expected_status, expected_detail) in [
         (
             json!({"issue_ids": []}),
@@ -1030,8 +1028,7 @@ async fn migrate_to_issues_creates_issues_and_reports_thread() {
         json!({"last_issue_read": 1, "total_issues": 0}),
         json!({"last_issue_read": 1}),
         json!({}),
-        // Bounded before generate_series: an uncapped total would insert
-        // billions of rows.
+        // Bounded before generate_series: an uncapped total would insert billions of rows.
         json!({"last_issue_read": 1, "total_issues": 10001}),
         json!({"last_issue_read": 0, "total_issues": 2147483647}),
     ] {
@@ -1357,8 +1354,7 @@ async fn set_current_issue_exercises_manual_pick_and_rollback() {
     .unwrap();
     let path = format!("/api/v1/threads/{thread}:setCurrentIssue");
 
-    // Successful correction: the enabled branch accepts the corrected
-    // frontier and records the manual selection event.
+    // Successful correction records the manual selection event.
     let (status, body) = send(
         &state,
         post(&path, &token, &csrf, Some(json!({"issue_number": "2"}))),
