@@ -7,7 +7,7 @@ use crate::{
     auth::AuthenticatedUser,
     custom_cbl::{
         attach_source_provenance, editor_nodes_for_plan, load_entries, lock_reader, node_lane,
-        node_position, CustomCBLApplyResponse,
+        node_position, validate_merged_node_ownership, CustomCBLApplyResponse,
     },
     db, reading_plan_sync, ApiError, AppState,
 };
@@ -62,6 +62,12 @@ pub async fn apply_global_cbl_participation(
         .start()
         .await
         .map_err(db::query_error)?;
+
+    // Take the per-reader advisory lock before any row locks, matching the
+    // canonical writer lock order (edit_definition locks definition, then
+    // per-reader advisory, then adoption rows; locking the adoption first
+    // here could deadlock against a concurrent shared edit).
+    lock_reader(&tx, user.id()).await?;
 
     // Verify the adoption belongs to the caller and get the participation list_id
     let adoption_row = tx
@@ -428,6 +434,13 @@ async fn apply_cbl_participation_shared(
             .cmp(&order_b)
             .then_with(|| node_position(a).cmp(&node_position(b)))
     });
+
+    // Validate every merged node reference and run the reader-graph cycle
+    // preflight before commit, mirroring apply_custom_cbl: carried-over
+    // thread/crossover nodes from the stored document must be owned, and a
+    // cycle-forming graph state must fail instead of persisting the plan.
+    validate_merged_node_ownership(tx, &user, &owned_issues, &final_nodes).await?;
+    crate::reading_list::graph_preflight(tx, user).await?;
 
     // Persist plan
     let final_nodes_json = json!(final_nodes);
