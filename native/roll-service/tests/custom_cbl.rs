@@ -742,31 +742,20 @@ async fn apply_does_not_duplicate_cross_lane_source_issues() {
         2,
         "plan nodes_json must have 2 issue nodes: {issue_nodes:?}"
     );
-    let ref_ids: std::collections::HashSet<i64> = issue_nodes
-        .iter()
-        .filter_map(|n| n["ref_id"].as_i64())
-        .collect();
+    let ref_ids = ref_id_set(&issue_nodes);
     assert!(
         ref_ids.contains(&910201),
         "cross-lane issue must be in plan nodes"
     );
     assert!(ref_ids.contains(&910203), "new issue must be in plan nodes");
-    // Verify cross-lane issue is in the "other" lane, not duplicated in "custom-cbl" lane.
-    let cross_lane: Vec<&Value> = issue_nodes
-        .iter()
-        .filter(|n| n["ref_id"] == json!(910201))
-        .collect();
+    let cross_lane = nodes_with_ref(&issue_nodes, 910201);
     assert_eq!(
         cross_lane.len(),
         1,
         "cross-lane issue must not be duplicated: {body}"
     );
     assert_eq!(cross_lane[0]["lane_id"], json!("other"));
-    // Verify new issue is in the target lane.
-    let target_lane: Vec<&Value> = issue_nodes
-        .iter()
-        .filter(|n| n["ref_id"] == json!(910203))
-        .collect();
+    let target_lane = nodes_with_ref(&issue_nodes, 910203);
     assert_eq!(
         target_lane.len(),
         1,
