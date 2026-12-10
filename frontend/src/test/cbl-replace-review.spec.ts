@@ -82,6 +82,7 @@ test.describe('CBL replacement review', () => {
     await expect(page.getByTestId('cbl-replace-graph-impact')).toContainText('Waits-on links')
 
     await page.getByTestId(`toggle-${removedIssueId}`).uncheck()
+    await page.getByTestId('confirm-manual-removal').check()
     await page.getByTestId('confirm-replace').click()
     await expect(page.getByRole('status').filter({ hasText: 'Replaced this Reading List' })).toBeVisible()
 
