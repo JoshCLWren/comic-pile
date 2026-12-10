@@ -126,14 +126,35 @@ export type CBLCoverageOrderStatus = 'same_order' | 'reordered' | 'not_comparabl
 
 type NativeComparisonMatch = CompareCblSourcesV2Response['candidates'][number]
 
-export interface CBLSourceComparisonMatch
-  extends Omit<NativeComparisonMatch, 'declared_issue_count' | 'order_status'> {
+export interface CBLSourceComparisonMatch {
+  list_id: number
+  list_name: string
+  source_path: string
+  source_repository: string
+  source_ref: string
+  revision_sha: string
   declared_issue_count: number | null
   order_status: CBLCoverageOrderStatus
+  distinct_source_issues: number
+  duplicate_match_count: number
+  entries_total: number
+  input_coverage_percentage: number
+  input_total: number
+  matched_input_count: number
+  matched_input_ids: string[]
+  matched_occurrence_count: number
+  missing_input_ids: string[]
+  order_disagreement_count: number
+  order_pair_count: number
+  score: number
+  source_coverage_percentage: number
+  source_only_issue_count: number
 }
 
-export interface CBLSourceComparisonResponse
-  extends Omit<CompareCblSourcesV2Response, 'candidates'> {
+export interface CBLSourceComparisonResponse {
+  comicvine_issue_ids: string[]
+  input_total: number
+  candidates_total: number
   candidates: CBLSourceComparisonMatch[]
 }
 
@@ -141,17 +162,26 @@ export type CBLReadingListIdentityStatus = 'confirmed' | 'missing' | 'conflict'
 
 type NativeReadingListInputEntry = GetReadingListCblCandidatesResponse['entries'][number]
 
-export interface CBLReadingListInputEntry
-  extends Omit<NativeReadingListInputEntry, 'comicvine_issue_id' | 'identity_status'> {
+export interface CBLReadingListInputEntry {
+  position: number
+  issue_id: number
+  series_name: string
+  issue_number: string
   comicvine_issue_id: string | null
   identity_status: CBLReadingListIdentityStatus
 }
 
-export interface CBLReadingListCandidatesResponse
-  extends Omit<GetReadingListCblCandidatesResponse, 'entries' | 'candidates' | 'total' | 'page' | 'page_size' | 'total_pages' | 'has_next' | 'has_previous' | 'next_page_token' | 'previous_page_token'> {
-  candidates_total: GetReadingListCblCandidatesResponse['total']
-  entries: CBLReadingListInputEntry[]
+export interface CBLReadingListCandidatesResponse {
+  list_id: number
+  list_name: string
+  input_entry_count: number
+  input_confirmed_total: number
+  input_missing_count: number
+  input_conflict_count: number
+  input_ids: string[]
+  candidates_total: number
   candidates: CBLSourceComparisonMatch[]
+  entries: CBLReadingListInputEntry[]
 }
 
 function coverageOrderStatus(value: string): CBLCoverageOrderStatus {
