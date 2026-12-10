@@ -871,6 +871,7 @@ export default function CblBrowserPage() {
       listVersion: ownedListQuery.data?.list_version ?? ownedLink?.listVersion ?? null,
     })
   }
+
   return (
     <section className="space-y-5" aria-labelledby="cbl-browser-heading">
       <header>
@@ -881,7 +882,9 @@ export default function CblBrowserPage() {
           Browse trusted reading-order sources. Selecting a source is the data entry — preview
           what it would do, then add or update a Reading List you own in one step.
         </p>
-      </header><CblSharedDefinitionsPanel /><form onSubmit={search} className="flex flex-col gap-2 sm:flex-row">
+      </header>
+      <CblSharedDefinitionsPanel />
+      <form onSubmit={search} className="flex flex-col gap-2 sm:flex-row">
         <label className="sr-only" htmlFor="cbl-browser-search">
           Search source lists
         </label>
