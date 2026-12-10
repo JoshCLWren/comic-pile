@@ -1117,10 +1117,8 @@ async fn link_confirmed(
     tx: &Transaction<'_>,
     issue_id: i32,
     comicvine_issue_id: i32,
-) -> Result<String, ApiError> {
-    let (_identity_id, external_id) =
-        link_with_source(tx, issue_id, comicvine_issue_id, "user_confirmed").await?;
-    Ok(external_id)
+) -> Result<(i32, String), ApiError> {
+    link_with_source(tx, issue_id, comicvine_issue_id, "user_confirmed").await
 }
 
 // ---------------------------------------------------------------------------
@@ -1314,7 +1312,31 @@ pub async fn confirm_identity(
     let tx = connection.transaction().await.map_err(db::query_error)?;
     crate::queue::lock_queue(&tx, user.id()).await?;
     lock_owned_issue(&tx, user.id(), issue_id).await?;
-    let expected = link_confirmed(&tx, issue_id, request.comicvine_issue_id).await?;
+    let (identity_id, expected) = link_confirmed(&tx, issue_id, request.comicvine_issue_id).await?;
+    let global = crate::comicvine_global_identity::upsert_global_issue_mapping(
+        &tx,
+        user.id(),
+        issue_id,
+        identity_id,
+        &expected,
+        "user_confirmed",
+        None,
+    )
+    .await?;
+    if let crate::comicvine_global_identity::GlobalIssueWrite::Denied(conflict) = global {
+        tx.rollback().await.map_err(db::query_error)?;
+        let conflict_tx = connection.transaction().await.map_err(db::query_error)?;
+        crate::comicvine_global_identity::record_global_issue_conflict(
+            &conflict_tx,
+            user.id(),
+            &conflict,
+        )
+        .await?;
+        conflict_tx.commit().await.map_err(db::query_error)?;
+        return Err(ApiError::Forbidden(
+            "ComicVine mapping for this edition is controlled by another reader".to_owned(),
+        ));
+    }
     let mut response = identity_state(&tx, user.id(), issue_id).await?;
     tx.commit().await.map_err(db::query_error)?;
     // Release the pooled connection before inline hydration checks one out;
@@ -1387,6 +1409,17 @@ pub async fn replace_identity(
         .reason
         .filter(|reason| !reason.is_empty())
         .unwrap_or_else(|| "replaced by user".to_owned());
+    let previous_external_id: Option<String> = tx
+        .query_opt(
+            "SELECT e.external_id FROM issue_external_identity_mappings m \
+             JOIN external_identities e ON e.id = m.external_identity_id \
+             WHERE m.issue_id = $1 AND m.status = 'confirmed' AND e.provider = 'comicvine' \
+             LIMIT 1",
+            &[&issue_id],
+        )
+        .await
+        .map_err(db::query_error)?
+        .map(|row| row.get(0));
     tx.execute(
         "UPDATE issue_external_identity_mappings m \
          SET status = 'rejected', rejection_reason = $2, updated_at = now() \
@@ -1397,7 +1430,27 @@ pub async fn replace_identity(
     )
     .await
     .map_err(db::query_error)?;
-    let expected = link_confirmed(&tx, issue_id, request.comicvine_issue_id).await?;
+    let (identity_id, expected) = link_confirmed(&tx, issue_id, request.comicvine_issue_id).await?;
+    let extra = serde_json::json!({
+        "reason": reason,
+        "previous_external_id": previous_external_id,
+    });
+    let global = crate::comicvine_global_identity::upsert_global_issue_mapping(
+        &tx,
+        user.id(),
+        issue_id,
+        identity_id,
+        &expected,
+        "user_replaced",
+        Some(&extra),
+    )
+    .await?;
+    if let crate::comicvine_global_identity::GlobalIssueWrite::Denied(_) = global {
+        tx.rollback().await.map_err(db::query_error)?;
+        return Err(ApiError::Forbidden(
+            "ComicVine mapping for this edition is controlled by another reader".to_owned(),
+        ));
+    }
     let mut response = identity_state(&tx, user.id(), issue_id).await?;
     tx.commit().await.map_err(db::query_error)?;
     drop(connection);
@@ -1425,6 +1478,18 @@ pub async fn remove_identity(
     let tx = connection.transaction().await.map_err(db::query_error)?;
     crate::queue::lock_queue(&tx, user.id()).await?;
     lock_owned_issue(&tx, user.id(), issue_id).await?;
+    let previous: Option<(i32, String)> = tx
+        .query_opt(
+            "SELECT m.external_identity_id, e.external_id \
+             FROM issue_external_identity_mappings m \
+             JOIN external_identities e ON e.id = m.external_identity_id \
+             WHERE m.issue_id = $1 AND m.status = 'confirmed' AND e.provider = 'comicvine' \
+             LIMIT 1",
+            &[&issue_id],
+        )
+        .await
+        .map_err(db::query_error)?
+        .map(|row| (row.get(0), row.get(1)));
     let updated = tx
         .execute(
             "UPDATE issue_external_identity_mappings m \
@@ -1441,6 +1506,22 @@ pub async fn remove_identity(
         return Err(bad_request(format!(
             "No confirmed ComicVine identity mapping found for issue {issue_id}"
         )));
+    }
+    if let Some((identity_id, external_id)) = previous {
+        let global = crate::comicvine_global_identity::unlink_global_issue_mapping(
+            &tx,
+            user.id(),
+            issue_id,
+            identity_id,
+            &external_id,
+        )
+        .await?;
+        if let crate::comicvine_global_identity::GlobalIssueWrite::Denied(_) = global {
+            tx.rollback().await.map_err(db::query_error)?;
+            return Err(ApiError::Forbidden(
+                "ComicVine mapping for this edition is controlled by another reader".to_owned(),
+            ));
+        }
     }
     let response = identity_state(&tx, user.id(), issue_id).await?;
     tx.commit().await.map_err(db::query_error)?;
