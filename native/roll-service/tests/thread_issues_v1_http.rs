@@ -290,7 +290,7 @@ async fn create_issues_places_naturally_appends_and_anchors() {
     let other = plain_thread(&conn, user_id, "Other", 0, 1).await;
     let thread = plain_thread(&conn, user_id, "Series", 0, 2).await;
 
-    // Unmigrated empty thread: natural order, becomes tracked and active.
+    // Unmigrated empty thread: natural order, tracked and active.
     let (status, body) = send(
         &state,
         post(
@@ -307,8 +307,8 @@ async fn create_issues_places_naturally_appends_and_anchors() {
     assert!(body["next_page_token"].is_null());
     assert_eq!(body["issues"][0]["issue_number"], "33");
     assert_eq!(body["issues"][0]["status"], "unread");
-    // The v2 issue-create item carries identity/state fields; the v1
-    // read_at/created_at wire fields are not part of this resource.
+    // The v2 create item carries identity/state fields; v1 read_at/created_at
+    // are not part of this resource.
     assert!(body["issues"][0]["id"].as_i64().unwrap() > 0);
     assert_eq!(body["issues"][0]["thread_id"], thread);
 
@@ -431,8 +431,8 @@ async fn create_issues_places_naturally_appends_and_anchors() {
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(body["detail"], "Issue 99999999 not found");
 
-    // The queue stays dense: the completed-then-reactivated flow is covered by
-    // the `other` thread keeping a valid position.
+    // The queue stays dense; the completed-then-reactivated flow is covered
+    // by the `other` thread keeping a valid position.
     let positions_after: Vec<i32> = conn
         .query(
             "SELECT queue_position FROM threads WHERE user_id = $1 AND status = 'active' ORDER BY queue_position",
@@ -545,7 +545,7 @@ async fn reorder_rewrites_positions_and_validates() {
     let ids = seed_issues(&conn, thread, &["1", "2", "3"], "unread").await;
     frontier(&conn, thread, ids[0]).await;
     // v2 issue-order refreshes counts/frontier but leaves reading progress to
-    // the reading-session resource; the seeded value must survive the reorder.
+    // the reading-session resource; the seeded value survives the reorder.
     conn.execute(
         "UPDATE threads SET reading_progress = 'not_started' WHERE id = $1",
         &[&thread],
@@ -1214,7 +1214,7 @@ async fn set_current_issue_marks_earlier_read_and_pins_session() {
     )
     .await
     .unwrap();
-    // Issue #4 was read earlier; correcting back to #2 must re-open it only if it is the target.
+    // Issue #4 was read earlier; correcting back to #2 re-opens it only if it is the target.
     conn.execute(
         "UPDATE issues SET status = 'read', read_at = NOW() WHERE id = $1",
         &[&ids[1]],
@@ -1384,10 +1384,8 @@ async fn set_current_issue_exercises_manual_pick_and_rollback() {
     );
 
     // Rejected selection: a reader prerequisite in another series holds issue
-    // 4, so the enabled branch refuses the corrected frontier and the
-    // transaction rolls back every issue and pending-session change the
-    // request had already staged. (Legacy session skips carry no authority
-    // since #6029, so they are no longer the rejection fixture.)
+    // 4, so the corrected frontier is refused and rolls back. (Legacy session
+    // skips carry no authority since #6029.)
     let holder = plain_thread(&conn, user_id, "Holder", 1, 2).await;
     let holder_issues = seed_issues(&conn, holder, &["1"], "unread").await;
     conn.execute(
@@ -1428,9 +1426,8 @@ async fn set_current_issue_exercises_manual_pick_and_rollback() {
         .get(0);
     assert_eq!(event_count, 1);
 
-    // Legacy tail: a session snooze list is inert. The accepted pick neither
-    // reads nor rewrites it and records no unsnooze; the browser drops its own
-    // cookie entry (#6029).
+    // Legacy tail: a session snooze list is inert; the accepted pick neither
+    // reads nor rewrites it and records no unsnooze (#6029).
     conn.execute(
         "UPDATE sessions SET snoozed_thread_ids = $1 \
          WHERE user_id = $2 AND ended_at IS NULL",
@@ -1629,7 +1626,7 @@ async fn reorder_and_set_current_issue_on_same_thread_do_not_deadlock() {
     };
     // The issue-update writer (markRead via issue_service::persist) takes the
     // queue lock before the single-key dice lock; setCurrentIssue must use the
-    // same order or the two can deadlock (queue held by one, dice by the other).
+    // same order or the two can deadlock.
     let mark_read = {
         let state = state.clone();
         let token = token.clone();
