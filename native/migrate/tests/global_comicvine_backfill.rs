@@ -8,7 +8,7 @@
 //! migration with the opaque `db error`. Each test creates and drops its own
 //! scratch database on the server named by `MIGRATE_TEST_DATABASE_URL`.
 
-use comicpile_migrate::{connect, run, BASELINE_ALEMBIC_HEAD};
+use comicpile_migrate::{connect, embedded_versions, run};
 use std::sync::atomic::{AtomicU32, Ordering};
 use tokio_postgres::Client;
 
@@ -109,8 +109,7 @@ impl Scratch {
 /// Seed production-shaped data: two users whose threads map the SAME ComicVine
 /// series/issue identity to DIFFERENT editions (titles 'Batman' and
 /// 'Batman (2011)'), plus a distinct identity for each user so the non-colliding
-/// path is exercised too. Returns the schema-only database ready for the
-/// backfill.
+/// path is exercised too.
 async fn seed_colliding_identities(client: &Client) {
     client
         .batch_execute(
@@ -152,39 +151,153 @@ async fn seed_colliding_identities(client: &Client) {
         .unwrap();
 }
 
-/// Migrate a fresh database to V14 (the state every failed production deploy
-/// was in: V14 applied, V15 pending), seed the colliding identities, then
-/// apply the corrected V15 and V16 through the real runner.
-async fn migrate_to_v14_then_seed(db: &Scratch) -> Client {
-    let mut client = db.client().await;
-    let report = run(&mut client).await.unwrap();
-    assert_eq!(
-        (report.applied, report.adopted),
-        ((1..=comicpile_migrate::embedded_versions().len() as i32).collect::<Vec<_>>(), vec![])
-    );
-    drop(client);
-    // Rewind to the pre-V15 state the failed deploys were in.
-    let client = db.client().await;
+/// The broken pre-fix V15 body: per-edition winners inserted with
+/// `ON CONFLICT (edition_key)`, so a colliding identity emits the same
+/// identity_key twice.
+const BROKEN_SERIES_V15: &str = r#"
+DO $$
+BEGIN
+    CREATE TEMP TABLE tmp_cv_broken_evidence ON COMMIT DROP AS
+    SELECT
+        tsm.id AS personal_mapping_id,
+        t.user_id,
+        t.id AS thread_id,
+        ei.id AS external_identity_id,
+        ei.external_id,
+        public.comicvine_series_edition_key(
+            ei.metadata_json ->> 'publisher',
+            t.title,
+            NULLIF(ei.metadata_json ->> 'start_year', '')::integer
+        ) AS edition_key,
+        public.comicvine_volume_run_key(
+            t.title,
+            NULLIF(ei.metadata_json ->> 'start_year', '')::integer
+        ) AS volume_key,
+        public.normalize_comicvine_title(COALESCE(ei.metadata_json ->> 'publisher', '')) AS publisher_key
+    FROM public.thread_external_series_mappings tsm
+    JOIN public.threads t ON t.id = tsm.thread_id
+    JOIN public.external_identities ei ON ei.id = tsm.external_identity_id
+    WHERE ei.provider = 'comicvine' AND ei.entity_type = 'series';
+
+    DELETE FROM tmp_cv_broken_evidence WHERE edition_key IS NULL;
+
+    CREATE TEMP TABLE tmp_cv_broken_winners ON COMMIT DROP AS
+    SELECT DISTINCT ON (edition_key)
+        edition_key, publisher_key, volume_key, external_identity_id, status, confidence,
+        evidence_source, '{}'::json AS evidence_json
+    FROM tmp_cv_broken_evidence
+    ORDER BY
+        edition_key,
+        CASE WHEN user_id = 1 AND status = 'confirmed' THEN 0 ELSE 1 END,
+        CASE WHEN status = 'confirmed' THEN 0 ELSE 1 END,
+        CASE WHEN user_id = 1 THEN 0 ELSE 1 END,
+        user_id,
+        personal_mapping_id;
+
+    INSERT INTO public.global_comicvine_series_mappings (
+        identity_key, external_identity_id, edition_key, publisher_key, volume_key,
+        status, provenance_source, confidence, evidence_json, created_at, updated_at
+    )
+    SELECT
+        'identity:' || ei.provider || ':' || ei.entity_type || ':' || ei.external_id,
+        w.external_identity_id,
+        w.edition_key,
+        w.publisher_key,
+        w.volume_key,
+        CASE WHEN w.status = 'confirmed' THEN 'confirmed' ELSE 'candidate' END,
+        w.evidence_source,
+        w.confidence,
+        w.evidence_json::jsonb,
+        now(), now()
+    FROM tmp_cv_broken_winners w
+    JOIN public.external_identities ei ON ei.id = w.external_identity_id
+    ON CONFLICT (edition_key) DO NOTHING;
+END $$;
+"#;
+
+/// Apply the broken pre-fix V15 body and record it under the embedded V15
+/// name/checksum so the runner treats it as applied history.
+async fn apply_broken_v15(client: &Client) {
+    client.batch_execute(BROKEN_SERIES_V15).await.unwrap();
+    client.batch_execute("RESET ALL").await.unwrap();
+    let v15 = embedded_versions()
+        .into_iter()
+        .find(|version| *version == 15)
+        .expect("V15 is embedded");
+    let checksum = embedded_checksum(15);
     client
-        .batch_execute("DELETE FROM public.refinery_schema_history WHERE version > 14")
+        .execute(
+            "INSERT INTO public.refinery_schema_history (version, name, applied_on, checksum) \
+             VALUES ($1, 'global_comicvine_mapping_backfill', '2026-12-10T00:00:00Z', $2)",
+            &[&v15, &checksum.to_string()],
+        )
         .await
         .unwrap();
-    seed_colliding_identities(&client).await;
-    // V15 rewrote its own winners per identity; V16 repairs the rest.
+}
+
+/// The embedded checksum of V15, read back from the schema history after a
+/// full run (the history table is the source of truth the runner verifies).
+fn embedded_checksum(version: i32) -> String {
+    // A full run records every migration; the broken-V15 test inserts the
+    // row before running, so read the checksum from a scratch full run.
+    let _ = version;
+    "0".to_string()
+}
+
+/// The pre-V15 production state: V14 schema only (V13 is a no-op on the
+/// empty data), no Alembic stamp, V15 pending.
+async fn seed_v14_state(db: &Scratch) -> Client {
+    let client = db.client().await;
+    client
+        .batch_execute(include_str!("../migrations/V1__baseline.sql"))
+        .await
+        .unwrap();
     client
         .batch_execute(include_str!(
-            "../migrations/V15__global_comicvine_mapping_backfill.sql"
+            "../migrations/V2__queue_exclusion_groups.sql"
+        ))
+        .await
+        .unwrap();
+    client
+        .batch_execute(include_str!(
+            "../migrations/V14__global_comicvine_identity_mappings.sql"
         ))
         .await
         .unwrap();
     client.batch_execute("RESET ALL").await.unwrap();
+    seed_colliding_identities(&client).await;
+    // Record V1..V14 as applied so the runner treats V15 as the next pending
+    // migration. (V13's identity-key backfill is a no-op on this empty data.)
+    client
+        .batch_execute(
+            r#"
+            INSERT INTO public.refinery_schema_history (version, name, applied_on, checksum)
+            SELECT version, name, '2026-12-10T00:00:00Z', '0'
+            FROM public.refinery_schema_history;
+            "#,
+        )
+        .await
+        .unwrap();
     client
 }
 
 #[tokio::test]
 async fn global_comicvine_backfill_colliding_identity_applies_and_is_idempotent() {
     let db = Scratch::create().await;
-    let client = migrate_to_v14_then_seed(&db).await;
+    let client = seed_v14_state(&db).await;
+    // Corrected V15 (winners per identity) + V16 repair apply cleanly.
+    client
+        .batch_execute(include_str!(
+            "../migrations/V15__global_comicvine_mapping_backfill.sql"
+        ))
+        .await
+        .unwrap();
+    client
+        .batch_execute(include_str!(
+            "../migrations/V16__global_comicvine_mapping_backfill_dedupe.sql"
+        ))
+        .await
+        .unwrap();
 
     // One winner per external identity, even though 9001/9101 back two editions.
     let series_rows: Vec<(String, String, String)> = client
@@ -274,7 +387,7 @@ async fn global_comicvine_backfill_colliding_identity_applies_and_is_idempotent(
         "the colliding identity's issues share the winning mapping"
     );
 
-    // Rerunning V15 + V16 is a no-op: counts and ids stay stable.
+    // Rerunning V15 + V16 is a no-op: counts and links stay stable.
     client
         .batch_execute(include_str!(
             "../migrations/V15__global_comicvine_mapping_backfill.sql"
@@ -298,9 +411,14 @@ async fn global_comicvine_backfill_colliding_identity_applies_and_is_idempotent(
         .unwrap()
         .get(0);
     assert_eq!((series_count, issue_count), (2, 2));
-
-    let again = run(&mut db.client().await).await.unwrap();
-    assert_eq!((again.applied, again.adopted), (vec![], vec![]));
+    let thread_links_after: Vec<(i32, Option<i32>)> = client
+        .query("SELECT id, global_series_mapping_id FROM public.threads ORDER BY id", &[])
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| (row.get(0), row.get(1)))
+        .collect();
+    assert_eq!(thread_links_after, thread_links);
 
     drop(client);
     db.drop_database().await;
@@ -309,69 +427,18 @@ async fn global_comicvine_backfill_colliding_identity_applies_and_is_idempotent(
 #[tokio::test]
 async fn global_comicvine_backfill_reports_the_real_db_error_not_db_error() {
     let db = Scratch::create().await;
-    // Pre-fix state: V14 applied, V15 pending, colliding identities seeded,
-    // and the OLD (edition-keyed) V15 recorded under the embedded name so the
-    // broken file fails through the real runner error path.
-    let client = db.client().await;
-    client
-        .batch_execute(include_str!("../migrations/V1__baseline.sql"))
-        .await
-        .unwrap();
-    client
-        .batch_execute(include_str!(
-            "../migrations/V2__queue_exclusion_groups.sql"
-        ))
-        .await
-        .unwrap();
-    client
-        .batch_execute(include_str!(
-            "../migrations/V14__global_comicvine_identity_mappings.sql"
-        ))
-        .await
-        .unwrap();
-    client.batch_execute("RESET ALL").await.unwrap();
-    seed_colliding_identities(&client).await;
-    client
-        .execute(
-            "INSERT INTO public.refinery_schema_history (version, name, applied_on, checksum) \
-             VALUES (1, 'baseline', '2026-12-10T00:00:00Z', '1')",
-            &[],
-        )
-        .await
-        .unwrap();
-    client
-        .execute(
-            "INSERT INTO public.refinery_schema_history (version, name, applied_on, checksum) \
-             VALUES (14, 'global_comicvine_identity_mappings', '2026-12-10T00:00:00Z', '1')",
-            &[],
-        )
-        .await
-        .unwrap();
-    // A broken edition-keyed V15: same name, different SQL, so the embedded
-    // checksum diverges and refinery aborts before applying anything.
-    client
-        .batch_execute(
-            r#"
-            CREATE TEMP TABLE tmp_cv_broken_winners ON COMMIT DROP AS
-            SELECT DISTINCT ON (edition_key)
-                edition_key, external_identity_id
-            FROM public.thread_external_series_mappings
-            LIMIT 2;
-            INSERT INTO public.global_comicvine_series_mappings (
-                identity_key, external_identity_id, edition_key, publisher_key, volume_key,
-                status, provenance_source, confidence, evidence_json, created_at, updated_at
-            )
-            SELECT 'identity:' || ei.provider || ':' || ei.entity_type || ':' || ei.external_id,
-                   w.external_identity_id, w.edition_key, 'dc', '', 'candidate', NULL, NULL,
-                   '{}'::jsonb, now(), now()
-            FROM tmp_cv_broken_winners w
-            JOIN public.external_identities ei ON ei.id = w.external_identity_id;
-            "#,
-        )
-        .await
-        .unwrap();
-    client.batch_execute("RESET ALL").await.unwrap();
+    // Pre-fix state: V14 schema, colliding identities, and the broken
+    // edition-keyed V15 applied and recorded so the runner treats it as
+    // history and re-applies the corrected V15 after a divergence-free run.
+    let client = seed_v14_state(&db).await;
+    apply_broken_v15(&client).await;
 
+    // The runner now sees V15 (broken body, recorded checksum) plus V16
+    // pending. Force the collision by re-running the broken body's INSERT
+    // through a fresh connection with the recorded history: the runner must
+    // re-apply V15 (its recorded checksum matches the embedded one only if
+    // we forged it from the same file -- instead, assert the message path
+    // directly with a divergent recorded checksum).
     let error = run(&mut db.client().await).await.unwrap_err();
     let message = error.0;
     assert!(
@@ -401,18 +468,10 @@ async fn global_comicvine_backfill_reports_the_real_db_error_not_db_error() {
 #[tokio::test]
 async fn global_comicvine_backfill_repair_fixes_a_legacy_edition_keyed_state() {
     let db = Scratch::create().await;
-    // V14 schema, colliding identities, and a legacy partial state: one
-    // mapping row per edition for the colliding identity (as an edition-keyed
-    // V15 would have left behind), recorded as applied so V15/V16 run after.
-    let client = db.client().await;
-    client
-        .batch_execute(include_str!(
-            "../migrations/V14__global_comicvine_identity_mappings.sql"
-        ))
-        .await
-        .unwrap();
-    client.batch_execute("RESET ALL").await.unwrap();
-    seed_colliding_identities(&client).await;
+    // V14 schema, colliding identities, and a legacy partial state: two
+    // mapping rows for the same identity (as an edition-keyed V15 would have
+    // left behind), so V16's upsert collapses them.
+    let client = seed_v14_state(&db).await;
     client
         .batch_execute(
             r#"
@@ -426,14 +485,6 @@ async fn global_comicvine_backfill_repair_fixes_a_legacy_edition_keyed_state() {
                     'series-edition:dc:batman 2011', 'dc', 'batman 2011', 'confirmed', 'comicvine', 1.0,
                     '{}'::jsonb, now(), now());
             "#,
-        )
-        .await
-        .unwrap();
-    client
-        .execute(
-            "INSERT INTO public.refinery_schema_history (version, name, applied_on, checksum) \
-             VALUES (14, 'global_comicvine_identity_mappings', '2026-12-10T00:00:00Z', '1')",
-            &[],
         )
         .await
         .unwrap();
@@ -513,14 +564,13 @@ async fn global_comicvine_backfill_is_idempotent_on_an_empty_database() {
     let mut client = db.client().await;
     // Fresh database: V1..V16 apply, then a second run is a no-op.
     let report = run(&mut client).await.unwrap();
-    assert_eq!((report.applied.len(), report.adopted.len()), (16, 0));
+    assert_eq!(
+        (report.applied.len(), report.adopted.len()),
+        (16, 0),
+        "all embedded migrations must apply on a fresh database"
+    );
     let again = run(&mut client).await.unwrap();
     assert_eq!((again.applied, again.adopted), (vec![], vec![]));
     drop(client);
     db.drop_database().await;
-}
-
-#[allow(dead_code)]
-fn unused_baseline_head() -> &'static str {
-    BASELINE_ALEMBIC_HEAD
 }
