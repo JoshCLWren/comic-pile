@@ -3283,17 +3283,6 @@
         "ingress_destination": "/api/native_api.rs",
         "burndown_status": "native Rust",
         "verified_against": "vercel.json"
-      },
-      {
-        "runtime": "native-rust",
-        "status": "target",
-        "owning_issue": 6500,
-        "consumers": [],
-        "method": "GET",
-        "path": "/api/v2/reading-lists/{list_id}/cblCandidates",
-        "ingress_destination": "/api/native_api.rs",
-        "burndown_status": "native Rust",
-        "verified_against": "vercel.json"
       }
     ],
     "unversioned_operations": []
