@@ -54,8 +54,13 @@ fn admin_url() -> String {
 }
 
 fn with_database(url: &str, database: &str) -> String {
-    let (head, _) = url.rsplit_once('/').expect("URL has a database path");
-    format!("{head}/{database}")
+    let (main, query) = url.split_once('?').unwrap_or((url, ""));
+    let (head, _) = main.rsplit_once('/').expect("URL has a database path");
+    if query.is_empty() {
+        format!("{head}/{database}")
+    } else {
+        format!("{head}/{database}?{query}")
+    }
 }
 
 struct Scratch {
