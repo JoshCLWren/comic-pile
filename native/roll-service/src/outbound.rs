@@ -260,8 +260,7 @@ impl RecordingFakeOutbound {
 
     /// Queue a canned failure for the next call.
     pub fn push_error(&self, error: OutboundError) {
-        lock(&self.canned)
-            .push_back(CannedResponse::Ready(Err(error)));
+        lock(&self.canned).push_back(CannedResponse::Ready(Err(error)));
     }
 
     /// Queue an answer that never arrives, for slow-provider deadline tests.

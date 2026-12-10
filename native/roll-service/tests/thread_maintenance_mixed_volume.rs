@@ -119,7 +119,11 @@ async fn mixed_volume_thread_with_all_covers_has_zero_missing_cover_count() {
                  SET total_issues = $2, next_unread_issue_id = $3,
                      reading_progress = 'in_progress', last_rating = 4.5
                  WHERE id = $1",
-                &[&ctx.thread_id, &(ctx.issue_ids.len() as i32), &ctx.issue_ids[2]],
+                &[
+                    &ctx.thread_id,
+                    &(ctx.issue_ids.len() as i32),
+                    &ctx.issue_ids[2],
+                ],
             )
             .await
             .unwrap();
@@ -238,7 +242,10 @@ async fn non_comicvine_confirmed_mapping_is_mapped_but_still_needs_a_cover() {
     {
         let connection = ctx.state.pool.get().await.unwrap();
         connection
-            .execute("UPDATE threads SET total_issues = 1 WHERE id = $1", &[&ctx.thread_id])
+            .execute(
+                "UPDATE threads SET total_issues = 1 WHERE id = $1",
+                &[&ctx.thread_id],
+            )
             .await
             .unwrap();
     }

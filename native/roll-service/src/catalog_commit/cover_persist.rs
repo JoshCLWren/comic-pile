@@ -154,31 +154,28 @@ pub(crate) async fn hydrate_approved_covers(
     // already capped by the provider timeout, but up to 20 chunks would
     // otherwise add up well past the request deadline before the durable
     // write; the budget keeps the commit inside it (#6346).
-    let patches: HashMap<String, Value> = match tokio::time::timeout(
-        budget,
-        fetch_cover_patches(limits, outbound, &requested),
-    )
-    .await
-    {
-        Ok(patches) => patches.into_iter().collect(),
-        Err(_) => {
-            // The budget expired: merge no patch, but every in-bounds row is
-            // still marked attempted so the exact-issue retry path can finish
-            // the cover later, and each row reports its own timeout reason
-            // instead of a generic failure.
-            for (external_id, index) in &targets {
-                if bounded.contains(external_id) {
-                    if let Some(map) = rows[*index].as_object_mut() {
-                        map.insert("_cover_attempted".to_owned(), Value::Bool(true));
+    let patches: HashMap<String, Value> =
+        match tokio::time::timeout(budget, fetch_cover_patches(limits, outbound, &requested)).await
+        {
+            Ok(patches) => patches.into_iter().collect(),
+            Err(_) => {
+                // The budget expired: merge no patch, but every in-bounds row is
+                // still marked attempted so the exact-issue retry path can finish
+                // the cover later, and each row reports its own timeout reason
+                // instead of a generic failure.
+                for (external_id, index) in &targets {
+                    if bounded.contains(external_id) {
+                        if let Some(map) = rows[*index].as_object_mut() {
+                            map.insert("_cover_attempted".to_owned(), Value::Bool(true));
+                        }
+                        mark_reason(&mut rows[*index], COVER_REASON_HYDRATION_TIMEOUT);
+                    } else {
+                        mark_reason(&mut rows[*index], COVER_REASON_HYDRATION_LIMIT);
                     }
-                    mark_reason(&mut rows[*index], COVER_REASON_HYDRATION_TIMEOUT);
-                } else {
-                    mark_reason(&mut rows[*index], COVER_REASON_HYDRATION_LIMIT);
                 }
+                return;
             }
-            return;
-        }
-    };
+        };
 
     for (external_id, index) in targets {
         let within_bound = bounded.contains(&external_id);
@@ -304,7 +301,11 @@ mod tests {
             );
         }
         assert_eq!(hydration_queued_issue_ids(&rows), vec![1, 2]);
-        assert_eq!(fake.calls().len(), 1, "one batched request, never per issue");
+        assert_eq!(
+            fake.calls().len(),
+            1,
+            "one batched request, never per issue"
+        );
     }
 
     #[test]
