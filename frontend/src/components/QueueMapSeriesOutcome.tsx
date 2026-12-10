@@ -5,13 +5,26 @@ import type { SeriesMappingCommitResponse } from '../services/api-series-mapping
  * commit always names what happened to each group instead of collapsing a
  * mixed result into a generic failure or "nothing changed".
  */
-const COVER_REASON_LABEL: Record<string, string> = {
+type CoverReasonCode =
+  | 'provider_not_configured'
+  | 'provider_has_no_artwork'
+  | 'cover_hydration_limit'
+
+const COVER_REASON_LABEL: Record<CoverReasonCode, string> = {
   provider_not_configured: 'ComicVine is not configured here',
   provider_has_no_artwork: 'ComicVine has no usable cover',
   cover_hydration_limit: 'the bounded cover lookup stopped before this issue',
 }
 
-const REFUSED_REASON_LABEL: Record<string, string> = {
+type RefusedReasonCode =
+  | 'row_not_approvable'
+  | 'row_identity_changed'
+  | 'confirmed_mapping_conflict'
+  | 'duplicate_identity'
+  | 'provider_mismatch'
+  | 'row_not_applicable'
+
+const REFUSED_REASON_LABEL: Record<RefusedReasonCode, string> = {
   row_not_approvable: 'the row is no longer safe to approve',
   row_identity_changed: 'the provider identity changed after preview',
   confirmed_mapping_conflict: 'the issue already has a different confirmed mapping',
