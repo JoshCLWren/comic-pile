@@ -92,7 +92,7 @@ export function YourContextPillar({
 
       {isLastIssue ? (
         <div className="rounded-xl border border-[var(--theme-comic-accent)]/20 bg-[var(--theme-comic-accent)]/10 p-3 text-center">
-          <p className="text-[10px] font-black uppercase tracking-[0.15em] text-[var(--theme-comic-accent)]">
+          <p className="text-xs font-semibold text-[var(--theme-comic-accent)]">
             This is the last issue in the series
           </p>
         </div>

@@ -139,9 +139,10 @@ their behavior tests already own them.
   and the rating-slider thumb. `.surface-modal` keeps its dialog elevation
   shadow. `text-glow` is a retired, neutralised alias (`text-shadow: none`).
 - **F16 DependencyFlowchart lock.** The blocked-node lock is inline SVG tinted
-  `currentColor` from `--theme-warning`. On the 30% `--theme-danger` blocked
-  fill over `#14171d` it measures 6.5:1, so the lock survives Night Shift; the
-  new test pins both the contrast and the inline-SVG contract.
+  `currentColor` from `--theme-warning` (`#f2d08a`). On the 30% `--theme-danger`
+  (`#f19999`) blocked fill over the page (`#14171d`) it measures 6.6:1, so the
+  lock survives Night Shift; the new test pins both the contrast and the
+  inline-SVG contract.
 - **F17 Reduced motion.** Every skeleton and spinner in pages/components now
   pairs `animate-spin`/`animate-pulse` with `motion-reduce:animate-none`, and
   the guard fails a future animation that drops it.
@@ -180,7 +181,7 @@ environment could run the app. No screenshot or proof image was invented.
   ReadingOrderGroups, CreatorDetailMetrics, ContinuityCorrectionDialog,
   AddToComicPileDialog, AddSeriesFromComicVineDialog, ComicVineSearchDialog,
   QueueMapSeriesDialog, PositionSlider, CblBrowserPage.
-- #16 `--theme-text-dim` contrast: 5.9:1 worst case (panel), locked by
+- #16 `--theme-text-dim` contrast: 7.2:1 worst case (panel), locked by
   `nightShiftPalette.test.ts` and `deslopifyAllViews.test.ts`.
 - #8/#11/#12/#13/#19 on Landing/DemoRoll: read in full; concrete copy, one
   primary action per section, a real interactive demo, no invented proof.
