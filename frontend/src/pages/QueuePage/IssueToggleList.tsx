@@ -124,6 +124,11 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
   /** Numbers the reader explicitly accepted as aliases, not duplicates (#4654). */
   const [acceptedAliasNumbers, setAcceptedAliasNumbers] = useState<string[]>([])
   /**
+   * Explanation shown after a preview whose only requested numbers were
+   * accepted aliases: nothing is created, so no issue is pending (#6596).
+   */
+  const [aliasSkipNotice, setAliasSkipNotice] = useState<string | null>(null)
+  /**
    * Undo points from committed creates and reorders (#4654, #5852). The array
    * mirrors the ref so parents reading hasUndoPoint() synchronously after
    * flush() see the same truth as the rendered Undo affordance.
@@ -643,6 +648,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
     }
     setAddError(null)
     setPreviewError(null)
+    setAliasSkipNotice(null)
     if (deferred) {
       setIsPreviewing(true)
       try {
@@ -683,13 +689,38 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
       ? previewState.response.numeric_resort_outcome
       : previewState.response.default_outcome
     if (!outcome?.can_commit) return
+    const response = previewState.response
+    const acceptedOffers = (response.alias_offers ?? []).filter(
+      (offer) => acceptedAliasNumbers.includes(offer.requested_issue_number),
+    )
+    // Accepting an alias is a source-preserving no-op: the number keeps its
+    // identity mapping in the series that already holds it and no issue is
+    // created here (#6596). Queuing the create anyway showed a "+1 (pending)"
+    // chip for an issue that Save could never produce, leaving the accepted
+    // alias invisible and unremovable. Record what actually happened instead.
+    if (acceptedOffers.length > 0 && outcome.added_issue_numbers.length === 0) {
+      const detail = acceptedOffers
+        .map(
+          (offer) =>
+            `#${offer.requested_issue_number} stays in ${offer.series_title} #${offer.existing_issue_number}`,
+        )
+        .join('; ')
+      setAliasSkipNotice(
+        `Nothing was added to this series. ${detail}. The accepted alias skips the number instead of creating a hidden issue, so there is nothing to save or remove here.`,
+      )
+      setAddRange('')
+      setPreviewState(null)
+      setAcceptedAliasNumbers([])
+      return
+    }
     enqueueIssueMutation({
       type: 'create',
       issueRange: previewState.range,
       strategy: previewState.selectedStrategy,
-      expectedIssueIds: previewState.response.expected_issue_ids,
+      expectedIssueIds: response.expected_issue_ids,
       acceptedAliasNumbers,
     })
+    setAliasSkipNotice(null)
     setAddRange('')
     setPreviewState(null)
     setAcceptedAliasNumbers([])
@@ -1239,6 +1270,15 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
             </span>
           ))}
         </div>
+      )}
+      {aliasSkipNotice && (
+        <p
+          className="text-xs text-[var(--theme-text-muted)]"
+          role="status"
+          data-testid="alias-skip-notice"
+        >
+          {aliasSkipNotice}
+        </p>
       )}
       {actionError && (
         <p className="text-xs text-[var(--theme-danger)]" data-testid="issue-action-error">{actionError}</p>
