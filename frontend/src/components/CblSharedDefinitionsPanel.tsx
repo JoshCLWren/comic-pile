@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { queryKeys } from '../query/queryKeys'
-import { invalidateAfterGlobalCblDefinitionMutation } from '../query/cacheEffects'
+import { invalidateAfterGlobalCblDefinitionMutation } from '../query/globalCblEffects'
 import {
   globalCblApi,
   type GlobalCblDefinitionSummary,
@@ -71,8 +71,11 @@ export function CblSharedDefinitionsPanel() {
   })
 
   const removeMutation = useMutation({
-    mutationFn: (definition: GlobalCblDefinitionSummary) =>
-      globalCblApi.removeAdoption(definition.id, definition.my_adoption_id as number),
+    mutationFn: (definition: GlobalCblDefinitionSummary) => {
+      // Removing an adoption is only possible from the adopted state, which guarantees an id.
+      if (definition.my_adoption_id == null) throw new Error('No adoption to remove')
+      return globalCblApi.removeAdoption(definition.id, definition.my_adoption_id)
+    },
     onMutate: (definition) => {
       setBusyId(definition.id)
       setMessage(null)
