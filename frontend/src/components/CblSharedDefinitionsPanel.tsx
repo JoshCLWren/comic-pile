@@ -48,7 +48,7 @@ export function CblSharedDefinitionsPanel() {
   })
 
   const adoptMutation = useMutation({
-    mutationFn: (definitionId: number) => globalCblApi.adopt(definitionId),
+    mutationFn: (definitionId: number) => { console.log('MUTATE FN', definitionId); return globalCblApi.adopt(definitionId) },
     onMutate: (definitionId) => {
       setBusyId(definitionId)
       setMessage(null)
@@ -186,7 +186,7 @@ export function CblSharedDefinitionsPanel() {
                       <button
                         type="button"
                         disabled={busy}
-                        onClick={() => adoptMutation.mutate(definition.id)}
+                        onClick={() => { console.log('ADOPT CLICK', definition.id); adoptMutation.mutate(definition.id) }}
                         className="min-h-11 rounded-lg border border-[var(--theme-primary-action)] px-3 py-2 text-sm font-bold text-[var(--theme-primary-action)] disabled:opacity-50"
                         data-testid={`shared-cbl-definition-${definition.id}-adopt`}
                       >
