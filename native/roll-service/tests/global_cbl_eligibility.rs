@@ -230,8 +230,18 @@ async fn adopters_share_authored_order_but_keep_private_eligibility() {
 
     assert_eq!(participation_rows(&state, reader_c.id).await, c_rows_before);
     assert_eq!(eligible_issue_ids(&state, &reader_c).await, c_before);
+    // A list-local skip is metadata only (docs/READING_LIST_RUNTIME.md): it
+    // stays on B's participation and never hides the issue from Roll.
+    let b_rows = participation_rows(&state, reader_b.id).await;
+    assert!(
+        b_rows.iter().any(|row| row.1 == 7202 && row.3),
+        "B skip was not stored: {b_rows:?}"
+    );
     let b_after = eligible_issue_ids(&state, &reader_b).await;
-    assert!(!b_after.contains(&7202), "B skip ignored: {b_after:?}");
+    assert!(
+        b_after.contains(&7202),
+        "list-local skip removed the Roll pool: {b_after:?}"
+    );
     assert!(b_after.contains(&7203), "B: {b_after:?}");
 }
 
