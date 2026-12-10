@@ -728,7 +728,7 @@ async fn fetch_volume_issues(
     Ok(rows)
 }
 
-async fn extend_adopted_issues_to_following_plans(
+async fn extend_adopted_issues_to_following_lists(
     tx: &tokio_postgres::Transaction<'_>,
     user_id: i32,
     thread_id: i32,
@@ -747,9 +747,12 @@ async fn extend_adopted_issues_to_following_plans(
     let issue_ids = issue_ids.as_slice();
 
     // Extend enabled sibling sources following the same thread+volume for this user.
-    // Linked sources append to authoritative Reading Lists; unlinked legacy sources
-    // retain the Plan-JSON append. All reads and writes below are set-based so a
-    // roster with many released issues does not multiply source/list/graph queries.
+    // #6509 / #3677: released-issue sync writes only canonical Reading List
+    // membership with source provenance, so only source-linked subscriptions
+    // (custom_cbl_list_id) are extended; unlinked legacy Plan sources no longer
+    // append to `continuity_plans.nodes_json` or `reading_plan_issues`. All reads
+    // and writes below are set-based so a roster with many released issues does
+    // not multiply source/list/graph queries.
     let source_rows = tx
         .query(
             "SELECT DISTINCT rps.plan_id, rps.custom_cbl_list_id \
@@ -764,13 +767,9 @@ async fn extend_adopted_issues_to_following_plans(
         .map_err(db::query_error)?;
 
     let mut list_ids = std::collections::BTreeSet::new();
-    let mut plan_ids = std::collections::BTreeSet::new();
     for row in &source_rows {
-        let plan_id: i32 = row.get(0);
         if let Some(list_id) = row.get::<_, Option<i32>>(1) {
             list_ids.insert(list_id);
-        } else {
-            plan_ids.insert(plan_id);
         }
     }
 
