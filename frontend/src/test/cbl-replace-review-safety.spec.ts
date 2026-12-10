@@ -3,6 +3,7 @@ import { createThread } from './helpers'
 import {
   catalogPage,
   createReadingList,
+  createReadingPlan,
   getFirstIssueId,
   getReadingList,
   previewBody,
@@ -33,6 +34,7 @@ test.describe('CBL replacement review', () => {
     const firstIssueId = await getFirstIssueId(page, first.id)
     const secondIssueId = await getFirstIssueId(page, second.id)
 
+    await createReadingPlan(page, `Source Stale Plan ${suffix}`)
     const listId = await createReadingList(
       page,
       `Source Stale List ${suffix}`,
@@ -134,6 +136,7 @@ test.describe('CBL replacement review', () => {
     const firstIssueId = await getFirstIssueId(page, first.id)
     const secondIssueId = await getFirstIssueId(page, second.id)
 
+    await createReadingPlan(page, `Retry Plan ${suffix}`)
     const listId = await createReadingList(
       page,
       `Retry List ${suffix}`,
