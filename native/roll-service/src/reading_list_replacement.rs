@@ -859,6 +859,10 @@ pub async fn commit_replacement(
         .copied()
         .filter(|id| !requested.contains(id))
         .collect();
+    tracing::debug!(
+        "replacement commit manual check: dropped={:?} confirm_manual_removals={}",
+        dropped, request.confirm_manual_removals
+    );
     if !dropped.is_empty() && !request.confirm_manual_removals {
         return Err(structured(
             axum::http::StatusCode::CONFLICT,
