@@ -221,22 +221,26 @@ export function selectedSeriesMappingRowIds(
   return approved
 }
 
+/** Default actionable next steps for non-match/partial mapping results. */
+export const SERIES_MAPPING_NEXT_STEPS =
+  'Search by a different name, paste a ComicVine volume or issue URL, or map the issue manually.'
+
 /** Explain why no approval can be offered without confusing an outage with a mismatch. */
 export function seriesMappingScopeMessage(basis: string | null): string {
   switch (basis) {
     case 'provider_roster_unavailable':
       return 'ComicVine did not return the issue list for this volume. Try again to check it. Nothing was changed.'
     case 'queue_thread_bootstrap_no_exact_match':
-      return 'No issue numbers in this series match this ComicVine volume safely. Choose a different volume or check the individual issues. Nothing was changed.'
+      return `No issue numbers in this series match this ComicVine volume safely. ${SERIES_MAPPING_NEXT_STEPS}`
     case 'queue_thread_bootstrap_volume_identity_mismatch':
-      return 'This ComicVine volume does not match this series. Choose a different volume. Nothing was changed.'
+      return `This ComicVine volume does not match this series. ${SERIES_MAPPING_NEXT_STEPS}`
     case 'thread_has_no_issues':
       return 'This series has no tracked issues to map. Nothing was changed.'
     case 'origin_issue_not_found':
     case 'origin_issue_without_thread':
       return 'The issue used to check this series is no longer available. Close this dialog and reopen Map series. Nothing was changed.'
     default:
-      return 'ComicPile could not establish a safe mapping scope for this series, so there is no plan to approve. Nothing was changed.'
+      return `ComicPile could not establish a safe mapping scope for this series, so there is no plan to approve. ${SERIES_MAPPING_NEXT_STEPS}`
   }
 }
 

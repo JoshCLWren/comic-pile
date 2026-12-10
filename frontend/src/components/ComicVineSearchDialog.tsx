@@ -677,11 +677,16 @@ export default function ComicVineSearchDialog({
                 ))}
               </div>
             ) : issuesPhase === 'ready' ? (
-              <p className="text-sm text-[var(--theme-text-muted)] text-center py-4">
-                {issueNumber
-                  ? `No match for ${targetIssueLabel} in this series.`
-                  : 'No issues found in this series.'}
-              </p>
+              <div className="text-center py-4 space-y-2" data-testid="comicvine-no-issue-match">
+                <p className="text-sm text-[var(--theme-text-muted)]">
+                  {issueNumber
+                    ? `No match for ${targetIssueLabel} in this series.`
+                    : 'No issues found in this series.'}
+                </p>
+                <p className="text-xs text-[var(--theme-text-dim)]">
+                  Next steps: try a different volume, search by a different name, paste a ComicVine issue URL, or map this issue manually.
+                </p>
+              </div>
             ) : null}
           </>
         )}

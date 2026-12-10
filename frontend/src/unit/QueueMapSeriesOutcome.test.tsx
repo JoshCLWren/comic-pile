@@ -57,8 +57,8 @@ describe('QueueMapSeriesOutcome', () => {
 
     const outcome = screen.getByTestId('queue-map-series-outcome')
     expect(outcome).toHaveTextContent('2 issues mapped to Saga')
-    expect(outcome).toHaveTextContent('1 already linked and left unchanged')
-    expect(outcome).toHaveTextContent('1 still needs review')
+    expect(outcome).toHaveTextContent('1 unchanged (already linked)')
+    expect(outcome).toHaveTextContent('1 unresolved/needs review')
     expect(outcome).toHaveTextContent('1 saved without a cover (ComicVine has no usable cover)')
     expect(outcome).toHaveTextContent(
       '1 not applied (the provider identity changed after preview)',
@@ -86,7 +86,7 @@ describe('QueueMapSeriesOutcome', () => {
 
     const outcome = screen.getByTestId('queue-map-series-outcome')
     expect(outcome).toHaveTextContent('1 issue mapped to Saga')
-    expect(outcome).toHaveTextContent('1 already linked and left unchanged')
+    expect(outcome).toHaveTextContent('1 unchanged (already linked)')
     expect(outcome).not.toHaveTextContent('2 issues mapped')
   })
 
