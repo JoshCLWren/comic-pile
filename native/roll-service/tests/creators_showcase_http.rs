@@ -238,6 +238,82 @@ async fn seed_rated_creator(
     ids
 }
 
+fn unauthed(path: &str) -> Request<Body> {
+    Request::builder()
+        .method("GET")
+        .uri(path)
+        .body(Body::empty())
+        .unwrap()
+}
+
+/// Seed `creator_id` with `count` rated writer issues, ratings descending
+/// from `top_rating`, each with a distinct stored cover.
+async fn seed_rated_creator(
+    conn: &Conn,
+    user_id: i32,
+    creator_id: i64,
+    name: &str,
+    count: usize,
+    top_rating: f64,
+) -> Vec<i32> {
+    let thread_id = thread(conn, user_id, &format!("Series {creator_id}")).await;
+    let mut ids = Vec::new();
+    for index in 0..count {
+        let number = (index + 1).to_string();
+        let issue_id = issue(conn, thread_id, &number, index as i32 + 1, "read").await;
+        credit_identity(
+            conn,
+            issue_id,
+            &format!("cv-{creator_id}-{index}"),
+            json!([writer(creator_id, name)]),
+            Some(&format!("https://cdn.test/{creator_id}-{index}.jpg")),
+        )
+        .await;
+        rate(
+            conn,
+            user_id,
+            thread_id,
+            issue_id,
+            top_rating - index as f64 * 0.1,
+        )
+        .await;
+        ids.push(issue_id);
+    }
+    ids
+}
+
+/// Seed several creators with `count` rated issues each; the covers of
+/// creators 300/301 (index 0) and creator 302 (indices 0/1) are shared.
+async fn seed_showcase_batch(conn: &Conn, user_id: i32, creator_ids: &[i64], count: usize) {
+    for creator_id in creator_ids {
+        let thread_id = thread(conn, user_id, &format!("Series {creator_id}")).await;
+        for index in 0..count {
+            let issue_id = issue(
+                conn,
+                thread_id,
+                &(index + 1).to_string(),
+                index as i32 + 1,
+                "read",
+            )
+            .await;
+            let cover = match (creator_id, index) {
+                (300, 0) | (301, 0) => "https://cdn.test/shared.jpg".to_string(),
+                (302, 0) | (302, 1) => "https://cdn.test/dup302.jpg".to_string(),
+                _ => format!("https://cdn.test/{creator_id}-{index}.jpg"),
+            };
+            credit_identity(
+                conn,
+                issue_id,
+                &format!("cv-{creator_id}-{index}"),
+                json!([writer(*creator_id, &format!("Creator {creator_id}"))]),
+                Some(&cover),
+            )
+            .await;
+            rate(conn, user_id, thread_id, issue_id, 5.0 - index as f64 * 0.1).await;
+        }
+    }
+}
+
 #[tokio::test]
 async fn showcase_requires_authentication_and_is_owner_scoped() {
     let (state, token, csrf, user_id, _guard) = setup_user("sc-auth").await;
@@ -247,15 +323,7 @@ async fn showcase_requires_authentication_and_is_owner_scoped() {
     let _ids_100 = seed_rated_creator(&conn, user_id, 100, "Writer One", 5, 5.0).await;
     let _ids_200 = seed_rated_creator(&conn, other_user_id, 200, "Writer Two", 5, 5.0).await;
 
-    let (status, body) = send(
-        &state,
-        Request::builder()
-            .method("GET")
-            .uri("/api/v2/creators/showcase")
-            .body(Body::empty())
-            .unwrap(),
-    )
-    .await;
+    let (status, body) = send(&state, unauthed("/api/v2/creators/showcase")).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED, "{body:?}");
 
     let (status, body) = send(&state, get("/api/v2/creators/showcase", &token, &csrf)).await;
@@ -304,41 +372,7 @@ async fn showcase_requires_authentication_and_is_owner_scoped() {
 async fn showcase_is_bounded_and_deduplicated() {
     let (state, token, csrf, user_id, _guard) = setup_user("sc-bounded").await;
     let conn = state.pool.get().await.unwrap();
-    for offset in 0..6 {
-        let creator_id = 300 + offset as i64;
-        let thread_id = thread(&conn, user_id, &format!("Series {creator_id}")).await;
-        for index in 0..8 {
-            let issue_id = issue(
-                &conn,
-                thread_id,
-                &(index + 1).to_string(),
-                index as i32 + 1,
-                "read",
-            )
-            .await;
-            let cover = match (creator_id, index) {
-                (300, 0) | (301, 0) => "https://cdn.test/shared.jpg".to_string(),
-                (302, 0) | (302, 1) => "https://cdn.test/dup302.jpg".to_string(),
-                _ => format!("https://cdn.test/{creator_id}-{index}.jpg"),
-            };
-            credit_identity(
-                &conn,
-                issue_id,
-                &format!("cv-{creator_id}-{index}"),
-                json!([writer(creator_id, &format!("Creator {creator_id}"))]),
-                Some(&cover),
-            )
-            .await;
-            rate(
-                &conn,
-                user_id,
-                thread_id,
-                issue_id,
-                5.0 - index as f64 * 0.1,
-            )
-            .await;
-        }
-    }
+    seed_showcase_batch(&conn, user_id, &[300, 301, 302, 303, 304, 305], 8).await;
     let (status, body) = send(&state, get("/api/v2/creators/showcase", &token, &csrf)).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(body["max_creator_scenes"].as_i64().unwrap(), 4);
@@ -434,15 +468,8 @@ async fn showcase_ranks_ties_deterministically_and_excludes_unrated_issues() {
         "{body:?}"
     );
 
-    let find_scene = |body: &Value, key: &str| -> &Value {
-        body["scenes"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|scene| scene["creator_key"] == key)
-            .unwrap_or_else(|| panic!("missing {key}: {body:?}"))
-    };
-    let zed = find_scene(&body, "creator:400");
+    let scenes = body["scenes"].as_array().unwrap();
+    let zed = &scenes[1];
     let zed_ids: Vec<i64> = zed["issues"]
         .as_array()
         .unwrap()
@@ -461,32 +488,24 @@ async fn showcase_ranks_ties_deterministically_and_excludes_unrated_issues() {
         .iter()
         .all(|issue| issue["personal_rating"].as_f64().is_some()));
 
-    let amy = find_scene(&body, "creator:401");
-    let mut sorted = amy["issues"]
+    let amy = &scenes[0];
+    let amy_ids: Vec<i64> = amy["issues"]
         .as_array()
         .unwrap()
         .iter()
         .map(|issue| issue["issue_id"].as_i64().unwrap())
-        .collect::<Vec<i64>>();
+        .collect();
+    let mut sorted = amy_ids.clone();
     sorted.sort_unstable();
-    assert_eq!(
-        sorted,
-        amy["issues"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|issue| issue["issue_id"].as_i64().unwrap())
-            .collect::<Vec<i64>>(),
-        "tie order must be deterministic"
-    );
+    assert_eq!(amy_ids, sorted, "tie order must be deterministic");
 
-    let small = find_scene(&body, "creator:500");
+    let small = &scenes[3];
     assert_eq!(small["reliable_sample"], false);
     assert_eq!(small["ratings_count"].as_i64().unwrap(), 2);
     assert_eq!(small["average_rating"].as_f64().unwrap(), 4.95);
     assert_eq!(small["issues"].as_array().unwrap().len(), 2);
 
-    let reliable = find_scene(&body, "creator:502");
+    let reliable = &scenes[2];
     assert_eq!(reliable["reliable_sample"], true);
     assert_eq!(reliable["ratings_count"].as_i64().unwrap(), 5);
     assert_eq!(reliable["average_rating"].as_f64().unwrap(), 2.8);
@@ -516,8 +535,8 @@ async fn showcase_ranks_ties_deterministically_and_excludes_unrated_issues() {
 async fn showcase_all_unrated_library_returns_a_mixed_scene_without_rating_fields() {
     let (state, token, csrf, user_id, _guard) = setup_user("sc-unrated").await;
     let conn = state.pool.get().await.unwrap();
+    let thread_id = thread(&conn, user_id, "Unrated One").await;
     for index in 0..3 {
-        let thread_id = thread(&conn, user_id, &format!("Unrated {index}")).await;
         let issue_id = issue(
             &conn,
             thread_id,
