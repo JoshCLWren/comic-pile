@@ -203,7 +203,9 @@ async fn assert_conflict_precedence(user_1_id_first: bool) {
     // User 1's confirmation wins regardless of insertion order, for the series
     // and for the issue, and the losing confirmation is kept as a conflict.
     assert_eq!(
-        series_winner(&conn, "DC", "Batman", Some(2016)).await.as_deref(),
+        series_winner(&conn, "DC", "Batman", Some(2016))
+            .await
+            .as_deref(),
         Some("cv-series-1")
     );
     assert_eq!(
@@ -214,27 +216,43 @@ async fn assert_conflict_precedence(user_1_id_first: bool) {
     );
     assert_eq!(
         series_conflicts(&conn, "DC", "Batman", Some(2016)).await,
-        vec![("cv-series-2".to_string(), "conflicting_confirmation".to_string())]
+        vec![(
+            "cv-series-2".to_string(),
+            "conflicting_confirmation".to_string()
+        )]
     );
     assert_eq!(
         issue_conflicts(&conn, "DC", "Batman", Some(2016), "1").await,
-        vec![("cv-issue-2".to_string(), "conflicting_confirmation".to_string())]
+        vec![(
+            "cv-issue-2".to_string(),
+            "conflicting_confirmation".to_string()
+        )]
     );
 
     // Agreeing confirmations collapse onto one mapping without a conflict.
     assert_eq!(
-        series_winner(&conn, "DC", "Superman", Some(2016)).await.as_deref(),
+        series_winner(&conn, "DC", "Superman", Some(2016))
+            .await
+            .as_deref(),
         Some("cv-series-3")
     );
     assert!(series_conflicts(&conn, "DC", "Superman", Some(2016))
         .await
         .is_empty());
     assert_eq!(
-        query_int(&conn, "SELECT count(*) FROM public.global_comicvine_series_mappings").await,
+        query_int(
+            &conn,
+            "SELECT count(*) FROM public.global_comicvine_series_mappings"
+        )
+        .await,
         2
     );
     assert_eq!(
-        query_int(&conn, "SELECT count(*) FROM public.global_comicvine_issue_mappings").await,
+        query_int(
+            &conn,
+            "SELECT count(*) FROM public.global_comicvine_issue_mappings"
+        )
+        .await,
         2
     );
 
@@ -242,13 +260,25 @@ async fn assert_conflict_precedence(user_1_id_first: bool) {
     let batman_series = series_mapping_id(&conn, "DC", "Batman", Some(2016))
         .await
         .expect("batman series mapping");
-    assert_eq!(thread_series_reference(&conn, 100).await, Some(batman_series));
-    assert_eq!(thread_series_reference(&conn, 101).await, Some(batman_series));
+    assert_eq!(
+        thread_series_reference(&conn, 100).await,
+        Some(batman_series)
+    );
+    assert_eq!(
+        thread_series_reference(&conn, 101).await,
+        Some(batman_series)
+    );
     let batman_issue = issue_mapping_id(&conn, "DC", "Batman", Some(2016), "1")
         .await
         .expect("batman issue mapping");
-    assert_eq!(issue_mapping_reference(&conn, 1000).await, Some(batman_issue));
-    assert_eq!(issue_mapping_reference(&conn, 1001).await, Some(batman_issue));
+    assert_eq!(
+        issue_mapping_reference(&conn, 1000).await,
+        Some(batman_issue)
+    );
+    assert_eq!(
+        issue_mapping_reference(&conn, 1001).await,
+        Some(batman_issue)
+    );
 
     assert_eq!(unaccounted_user_1_ids(&conn).await, 0);
 }
@@ -355,7 +385,9 @@ async fn agreeing_confirmations_are_kept_once_without_conflicts() {
     run_backfill(&admin).await;
 
     assert_eq!(
-        series_winner(&conn, "DC", "Batman", Some(2016)).await.as_deref(),
+        series_winner(&conn, "DC", "Batman", Some(2016))
+            .await
+            .as_deref(),
         Some("cv-series-1")
     );
     assert_eq!(
@@ -371,7 +403,11 @@ async fn agreeing_confirmations_are_kept_once_without_conflicts() {
         .await
         .is_empty());
     assert_eq!(
-        query_int(&conn, "SELECT count(*) FROM public.global_comicvine_series_mappings").await,
+        query_int(
+            &conn,
+            "SELECT count(*) FROM public.global_comicvine_series_mappings"
+        )
+        .await,
         1
     );
     assert_eq!(unaccounted_user_1_ids(&conn).await, 0);
@@ -482,12 +518,16 @@ async fn nonconfirmed_user_1_evidence_never_displaces_a_confirmed_mapping() {
 
     // A confirmed mapping from the other user outranks user 1's candidate.
     assert_eq!(
-        series_winner(&conn, "DC", "Batman", Some(2016)).await.as_deref(),
+        series_winner(&conn, "DC", "Batman", Some(2016))
+            .await
+            .as_deref(),
         Some("cv-series-confirmed")
     );
     // A confirmed user 1 mapping still outranks the other user's candidate.
     assert_eq!(
-        series_winner(&conn, "DC", "Superman", Some(2016)).await.as_deref(),
+        series_winner(&conn, "DC", "Superman", Some(2016))
+            .await
+            .as_deref(),
         Some("cv-owner-confirmed")
     );
     let status: String = query_text(
@@ -539,7 +579,9 @@ async fn backfill_handles_no_user_1_mapping() {
     run_backfill(&admin).await;
 
     assert_eq!(
-        series_winner(&conn, "DC", "Batman", Some(2016)).await.as_deref(),
+        series_winner(&conn, "DC", "Batman", Some(2016))
+            .await
+            .as_deref(),
         Some("cv-other-only")
     );
     let mapping_id = series_mapping_id(&conn, "DC", "Batman", Some(2016))
@@ -731,7 +773,11 @@ async fn annuals_and_volume_runs_stay_distinct() {
 
     // Three volume runs (2016, 1940, no year) stay three distinct series.
     assert_eq!(
-        query_int(&conn, "SELECT count(*) FROM public.global_comicvine_series_mappings").await,
+        query_int(
+            &conn,
+            "SELECT count(*) FROM public.global_comicvine_series_mappings"
+        )
+        .await,
         3
     );
     assert_eq!(
@@ -756,11 +802,19 @@ async fn annuals_and_volume_runs_stay_distinct() {
         Some("cv-batman-annual-1")
     );
     assert_eq!(
-        query_int(&conn, "SELECT count(*) FROM public.global_comicvine_issue_mappings").await,
+        query_int(
+            &conn,
+            "SELECT count(*) FROM public.global_comicvine_issue_mappings"
+        )
+        .await,
         4
     );
     assert_eq!(
-        query_int(&conn, "SELECT count(*) FROM public.global_comicvine_mapping_conflicts").await,
+        query_int(
+            &conn,
+            "SELECT count(*) FROM public.global_comicvine_mapping_conflicts"
+        )
+        .await,
         0
     );
     assert_eq!(unaccounted_user_1_ids(&conn).await, 0);
@@ -881,7 +935,10 @@ async fn assert_conflicting_user_1_evidence() {
         .await
         .map(|row| (row.get(0), row.get(1)))
         .expect("pre-backfill reconciliation row");
-    assert_eq!(pre_ids, vec!["cv-owner-a".to_string(), "cv-owner-b".to_string()]);
+    assert_eq!(
+        pre_ids,
+        vec!["cv-owner-a".to_string(), "cv-owner-b".to_string()]
+    );
     assert!(!pre_present);
     // Pre-backfill the series and issue editions are both unaccounted.
     assert_eq!(unaccounted_user_1_ids(&conn).await, 2);
@@ -891,7 +948,9 @@ async fn assert_conflicting_user_1_evidence() {
     // The lower personal mapping id is retained, the other is an explicit
     // conflict with evidence, and both reader threads point at the survivor.
     assert_eq!(
-        series_winner(&conn, "DC", "Batman", Some(2016)).await.as_deref(),
+        series_winner(&conn, "DC", "Batman", Some(2016))
+            .await
+            .as_deref(),
         Some("cv-owner-a")
     );
     assert_eq!(
@@ -993,7 +1052,9 @@ async fn existing_effective_mapping_is_preserved() {
     run_backfill(&admin).await;
 
     assert_eq!(
-        series_winner(&conn, "DC", "Batman", Some(2016)).await.as_deref(),
+        series_winner(&conn, "DC", "Batman", Some(2016))
+            .await
+            .as_deref(),
         Some("cv-existing")
     );
     assert_eq!(
@@ -1072,7 +1133,11 @@ async fn ambiguous_equivalence_is_recorded_instead_of_aborting() {
     // One mapping per provider identity (schema constraint), user 1's edition
     // retained; the other edition is an explicit unresolved conflict.
     assert_eq!(
-        query_int(&conn, "SELECT count(*) FROM public.global_comicvine_series_mappings").await,
+        query_int(
+            &conn,
+            "SELECT count(*) FROM public.global_comicvine_series_mappings"
+        )
+        .await,
         1
     );
     let retained = series_mapping_id(&conn, "DC", "Batman", Some(2016))
@@ -1119,7 +1184,12 @@ async fn rerunning_the_backfill_is_a_noop() {
     let references_before = personal_reference_snapshot(&conn).await;
     let reconciliation_before = reconciliation_snapshot(&conn).await;
     assert!(
-        query_int(&conn, "SELECT count(*) FROM public.global_comicvine_mapping_conflicts").await > 0,
+        query_int(
+            &conn,
+            "SELECT count(*) FROM public.global_comicvine_mapping_conflicts"
+        )
+        .await
+            > 0,
         "fixture must record at least one conflict"
     );
 
@@ -1127,10 +1197,7 @@ async fn rerunning_the_backfill_is_a_noop() {
 
     assert_eq!(global_snapshot(&conn).await, global_before);
     assert_eq!(personal_reference_snapshot(&conn).await, references_before);
-    assert_eq!(
-        reconciliation_snapshot(&conn).await,
-        reconciliation_before
-    );
+    assert_eq!(reconciliation_snapshot(&conn).await, reconciliation_before);
 }
 
 #[tokio::test]
@@ -1162,8 +1229,24 @@ async fn sql_edition_keys_match_rust_derivations() {
     let _admin = admin_connection().await;
 
     for label in [
-        "1", "01", "1.0", "Annual 1", "annual #1", "Special", "Special 2", "1.MU", "1/2", "½",
-        "1A", "1a", "1,000", "0", "10", "2", "", "  ",
+        "1",
+        "01",
+        "1.0",
+        "Annual 1",
+        "annual #1",
+        "Special",
+        "Special 2",
+        "1.MU",
+        "1/2",
+        "½",
+        "1A",
+        "1a",
+        "1,000",
+        "0",
+        "10",
+        "2",
+        "",
+        "  ",
     ] {
         let sql: Option<String> = conn
             .query_one(
@@ -1193,7 +1276,10 @@ async fn sql_edition_keys_match_rust_derivations() {
             .unwrap()
             .get(0);
         let rust = gi::series_edition_key(Some(publisher), title, year);
-        assert_eq!(sql, rust, "series edition key drifted for {title:?}/{year:?}");
+        assert_eq!(
+            sql, rust,
+            "series edition key drifted for {title:?}/{year:?}"
+        );
     }
     // "Batman (2016)" without a metadata year and "Batman" with a 2016 run are
     // the same canonical volume; a different run is not.

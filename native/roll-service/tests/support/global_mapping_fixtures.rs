@@ -497,7 +497,11 @@ pub async fn personal_reference_snapshot(conn: &Object) -> Vec<(String, String)>
             "SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text), '[]'::jsonb)::text \
              FROM public.{table} AS t"
         );
-        let rows: String = conn.query_one(&sql, &[]).await.expect("reference snapshot").get(0);
+        let rows: String = conn
+            .query_one(&sql, &[])
+            .await
+            .expect("reference snapshot")
+            .get(0);
         snapshot.push((table.to_string(), rows));
     }
     snapshot
