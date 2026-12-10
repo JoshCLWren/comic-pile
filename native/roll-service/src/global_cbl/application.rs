@@ -211,6 +211,7 @@ async fn apply_cbl_participation_shared(
 
     // Read membership-authoritative editor nodes
     let mut nodes = editor_nodes_for_plan(tx, plan_id, &nodes_json).await?;
+    eprintln!("DEBUG nodes_len={} existing?", nodes.len());
 
     // Load all owned issue IDs for validation
     let owned_issues: BTreeSet<i32> = {
@@ -223,6 +224,7 @@ async fn apply_cbl_participation_shared(
             .map_err(db::query_error)?;
         rows.iter().map(|r| r.get(0)).collect()
     };
+    eprintln!("DEBUG owned_issues={:?}", owned_issues);
 
     // Merge CBL into lane
     let source_path = format!("custom-cbl:{}", list_id);
