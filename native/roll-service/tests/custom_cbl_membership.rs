@@ -1,7 +1,5 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-//! Native HTTP regressions for applying a Custom CBL source to a continuity
-//! plan: membership overlay behavior (cross-lane dedupe, authoritative
-//! preserved membership, canonical list authority).
+//! Native HTTP regressions for Custom CBL apply membership semantics.
 
 use axum::{
     body::{to_bytes, Body},
@@ -115,6 +113,13 @@ async fn scalar_i64(
     conn.query_one(sql, params).await.unwrap().get(0)
 }
 
+fn issue_nodes(nodes: &Value) -> Vec<&Value> {
+    nodes
+        .as_array()
+        .map(|a| a.iter().filter(|n| n["node_type"] == "issue").collect())
+        .unwrap_or_default()
+}
+
 async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Value) {
     let response = router(state.clone()).oneshot(request).await.unwrap();
     let status = response.status();
@@ -196,7 +201,6 @@ async fn apply_rebuilds_membership_without_compiling_rules() {
     assert_eq!(body["added_issue_ids"], json!([910201, 910203]));
 
     let conn = fixture.state.pool.get().await.unwrap();
-    // reading_plan_issues is no longer maintained (legacy table).
     let members = scalar_i64(
         &conn,
         "SELECT COUNT(*) FROM reading_plan_issues WHERE plan_id=920001",
@@ -207,7 +211,6 @@ async fn apply_rebuilds_membership_without_compiling_rules() {
         members, 0,
         "reading_plan_issues must be empty (legacy table no longer maintained)"
     );
-    // Verify plan's nodes_json has the merged issues.
     let nodes_json: Value = conn
         .query_one(
             "SELECT nodes_json FROM continuity_plans WHERE id = 920001",
@@ -216,12 +219,7 @@ async fn apply_rebuilds_membership_without_compiling_rules() {
         .await
         .unwrap()
         .get(0);
-    let issue_nodes: Vec<&Value> = nodes_json
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|n| n["node_type"] == "issue")
-        .collect();
+    let issue_nodes = issue_nodes(&nodes_json);
     assert_eq!(
         issue_nodes.len(),
         2,
@@ -310,7 +308,6 @@ async fn apply_preserves_authoritative_plan_membership() {
     );
 
     let conn = fixture.state.pool.get().await.unwrap();
-    // reading_plan_issues is no longer maintained (legacy table).
     let members = scalar_i64(
         &conn,
         "SELECT COUNT(*) FROM reading_plan_issues WHERE plan_id=920002",
@@ -321,7 +318,6 @@ async fn apply_preserves_authoritative_plan_membership() {
         members, 0,
         "reading_plan_issues must be empty (legacy table no longer maintained)"
     );
-    // Verify plan's nodes_json has the merged issues (authoritative member preserved).
     let nodes_json: Value = conn
         .query_one(
             "SELECT nodes_json FROM continuity_plans WHERE id = 920002",
@@ -330,12 +326,7 @@ async fn apply_preserves_authoritative_plan_membership() {
         .await
         .unwrap()
         .get(0);
-    let issue_nodes: Vec<&Value> = nodes_json
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|n| n["node_type"] == "issue")
-        .collect();
+    let issue_nodes = issue_nodes(&nodes_json);
     assert_eq!(
         issue_nodes.len(),
         3,
@@ -445,7 +436,6 @@ async fn apply_does_not_duplicate_cross_lane_source_issues() {
     );
 
     let conn = fixture.state.pool.get().await.unwrap();
-    // reading_plan_issues is no longer maintained (legacy table).
     let rows = scalar_i64(
         &conn,
         "SELECT COUNT(*) FROM reading_plan_issues WHERE plan_id=920003",
@@ -456,7 +446,6 @@ async fn apply_does_not_duplicate_cross_lane_source_issues() {
         rows, 0,
         "reading_plan_issues must be empty (legacy table no longer maintained)"
     );
-    // Verify plan's nodes_json has the correct issues (cross-lane not duplicated).
     let nodes_json: Value = conn
         .query_one(
             "SELECT nodes_json FROM continuity_plans WHERE id = 920003",
@@ -465,12 +454,7 @@ async fn apply_does_not_duplicate_cross_lane_source_issues() {
         .await
         .unwrap()
         .get(0);
-    let issue_nodes: Vec<&Value> = nodes_json
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|n| n["node_type"] == "issue")
-        .collect::<Vec<_>>();
+    let issue_nodes = issue_nodes(&nodes_json);
     assert_eq!(
         issue_nodes.len(),
         2,
