@@ -23,6 +23,9 @@
         crate::issue_identity::CblSourceComparisonMatch,
         crate::issue_identity::CblSourceComparisonResponse,
         crate::issue_identity::CblAdoptionPreviewResponse,
+        crate::issue_identity::CblAdoptionPlanRequest,
+        crate::issue_identity_cbl_reading_graph_preview::ReadingGraphPreview,
+        crate::issue_identity_cbl_reading_graph_preview::ReadingGraphPreviewRequest,
     ))
 )]
 pub struct CblSourcesApi;

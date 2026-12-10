@@ -39,7 +39,7 @@ where
         .route("/api/v2/cblSources", get(native_dispatch.clone()))
         .route(
             "/api/v2/cblSources/{source_id}",
-            get(native_dispatch.clone()),
+            get(native_dispatch.clone()).post(native_dispatch.clone()),
         )
         .route(
             "/api/v2/cblSources/{source_id}/adoptionPreview",
