@@ -49,6 +49,9 @@ test.describe('series mapping partial success in Queue (#6346)', () => {
       const store = JSON.parse(
         sessionStorage.getItem('comic-pile:scroll-positions') ?? '{}',
       )
+      // SAFETY: the anchor poll above proves the stored '/queue' entry exists
+      // with at least one row anchor before this read, and the restoration
+      // contract writes row-anchor ids as strings.
       return store['/queue'].anchors[0].id as string
     })
 
