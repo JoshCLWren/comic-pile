@@ -3348,27 +3348,18 @@ async fn series_mapping_commit_uses_one_batched_cover_request_for_a_large_roster
     assert_eq!(status, StatusCode::OK, "{committed}");
     assert_eq!(
         committed["confirmed_issue_ids"].as_array().map(Vec::len),
-        Some(33),
-        "{committed}"
+        Some(33)
     );
 
     // The commit's only provider pass is the bounded cover-only batch; 33 ids
     // fit one chunk and must ride a single `filter=id` request.
     let calls = fake.calls();
-    assert!(
-        calls.len() <= 1,
-        "at most one batched cover request: {calls:?}"
-    );
+    assert!(calls.len() <= 1, "at most one batched cover request");
     if let Some(call) = calls.first() {
-        assert!(
-            call.path.contains("filter=id:"),
-            "batched id filter: {}",
-            call.path
-        );
+        assert!(call.path.contains("filter=id:"), "batched id filter");
         assert!(
             call.path.contains("field_list=id,image"),
-            "cover-only commit batch: {}",
-            call.path
+            "cover-only batch"
         );
         for number in 1..=33_i32 {
             let id = (600_000 + number).to_string();
