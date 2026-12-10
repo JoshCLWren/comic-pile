@@ -209,11 +209,6 @@ export default function QueueMapSeriesDialog({
     isOpen && step === 'preview' && selectedSeries !== null,
   )
   const commit = useQueueSeriesMappingCommit()
-
-  
-
-  
-
   useEffect(() => {
     if (isOpen) {
       const initial = stripParenthesizedYears(threadTitle)
@@ -702,9 +697,7 @@ export default function QueueMapSeriesDialog({
                   </>
                 )}
                 {!commit.isSuccess && approvableRows.length > 0 &&
-                  (preview.data.counts.unresolved > 0 ||
-                    preview.data.counts.needs_review_ambiguous > 0 ||
-                    preview.data.counts.needs_review_conflict > 0) && (
+                  (preview.data.counts.unresolved > 0 || preview.data.counts.needs_review_ambiguous > 0 || preview.data.counts.needs_review_conflict > 0) && (
                   <p className="text-xs text-[var(--theme-text-dim)]" data-testid="queue-map-series-partial-next-steps">
                     Partial match: {preview.data.counts.unresolved} unresolved, {preview.data.counts.needs_review_ambiguous} ambiguous, {preview.data.counts.needs_review_conflict} conflict. Next steps: map selected exact matches now, then search a different name, paste a ComicVine URL, or map remaining issues manually.
                   </p>
@@ -745,13 +738,8 @@ export default function QueueMapSeriesDialog({
                         >
                           {row.metadata_refresh_required ? 'Missing details' : STATUS_LABEL[row.classification]}
                         </span>
-                        {!commit.isSuccess &&
-                          row.reason &&
-                          row.classification !== 'safe_exact_match' &&
-                          row.classification !== 'already_confirmed' && (
-                          <p className="mt-2 pl-8 text-xs text-[var(--theme-text-muted)]" data-testid="queue-map-series-row-reason">
-                            {row.reason}
-                          </p>
+                        {!commit.isSuccess && row.reason && row.classification !== 'safe_exact_match' && row.classification !== 'already_confirmed' && (
+                          <p className="mt-2 pl-8 text-xs text-[var(--theme-text-muted)]" data-testid="queue-map-series-row-reason">{row.reason}</p>
                         )}
                       </li>
                     )
@@ -768,7 +756,6 @@ export default function QueueMapSeriesDialog({
                     not in your library.
                   </p>
                 )}
-
                 <div className="flex flex-col gap-2 sm:flex-row">
                   <button
                     type="button"
