@@ -321,12 +321,10 @@ pub async fn commit_series_mapping_handler(
     let fingerprint = request_fingerprint(&req.preview_token, &canonical_rows);
     let payload = verify_preview_token(&state.preview_token_secret, &req.preview_token, user.id())?;
     let conn = db::checkout(&state).await?;
-
     // Idempotency resolved before revalidation
     if let Some(replay) = replay_receipt(&conn, user.id(), &normalized_key, &fingerprint).await? {
         return Ok(Json(replay));
     }
-
     let provider = payload
         .get("provider")
         .and_then(|v| v.as_str())
@@ -352,7 +350,6 @@ pub async fn commit_series_mapping_handler(
     if provider.is_empty() || series_external_id.is_empty() {
         return Err(conflict(ERROR_PREVIEW_STALE));
     }
-
     let token_scope_key = payload
         .get("scope_key")
         .and_then(|v| v.as_str())
@@ -363,7 +360,6 @@ pub async fn commit_series_mapping_handler(
         .and_then(|v| v.as_str())
         .unwrap_or("")
         .to_string();
-
     // Rebuild plan from current DB state. Legacy tokens keep the whole-plan
     // digest gate; row-level tokens only keep the signed provider scope.
     let plan = build_plan_for_commit(
@@ -469,7 +465,6 @@ pub async fn commit_series_mapping_handler(
     // (#5922). The commit is durable and the connection is dropped as soon as
     // persistence finishes.
     drop(conn);
-
     Ok(Json(response))
 }
 
