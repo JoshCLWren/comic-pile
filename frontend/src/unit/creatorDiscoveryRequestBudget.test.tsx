@@ -522,10 +522,7 @@ describe('comparison and CBL discovery request budgets', () => {
     expect(await screen.findByRole('heading', { name: 'CBL Sources' })).toBeInTheDocument()
     await waitFor(() => expect(ledger.requests).toHaveLength(2))
     const urls = ledger.requests.map((request) => request.url).sort()
-    expect(urls).toEqual([
-      'GET /api/v2/cblSources?filter=folder%3A&order_by=name&page_size=50',
-      'GET /api/v2/globalCblDefinitions?page_size=50',
-    ])
+    expect(urls).toEqual(['GET /api/v2/cblSources?filter=folder%3A&order_by=name&page_size=50', 'GET /api/v2/globalCblDefinitions?page_size=50'])
   })
 
   it('records the actual axios crossover rows before and after expansion', async () => {
