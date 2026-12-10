@@ -315,8 +315,9 @@ async fn adoption_preview_v2_cross_user_probes_are_404_and_stay_owner_scoped() {
     seed_overlap_scenario(&state, owner_id).await;
     let (other, _other_csrf) = register(&state, "cbl-adoption-other").await;
 
-    // Missing and inactive shared lists are the same 404 for any reader.
-    for id in ["999999", "4"] {
+    // Missing and inactive shared lists, and another reader's private list id,
+    // are the same 404 for any reader probing the shared catalog route.
+    for id in ["999999", "4", "101"] {
         let (status, body) = get(
             &state,
             &other,
