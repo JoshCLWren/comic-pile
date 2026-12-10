@@ -26,11 +26,7 @@ fn admin_url() -> String {
         .rsplit_once('@')
         .map_or(authority, |(_, hostport)| hostport)
         .split(',')
-        .map(|host| {
-            host.rsplit_once(':')
-                .map_or(host, |(host, _)| host)
-                .to_string()
-        })
+        .map(|host| host.rsplit_once(':').map_or(host, |(host, _)| host).to_string())
         .collect();
     let local =
         |host: &str| host.starts_with('/') || matches!(host, "localhost" | "127.0.0.1" | "::1");
