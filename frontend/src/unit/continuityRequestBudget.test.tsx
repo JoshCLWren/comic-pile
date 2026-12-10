@@ -129,6 +129,7 @@ function responseFor(method: string, path: string, _query: CanonicalQuery) {
     return { target_type: 'ContinuityPlan', target_id: 7, direct_tags: [], effective_tags: [] }
   }
   if (path === '/api/v2/tags') return { tags: [] }
+  if (path === '/api/v2/globalCblDefinitions') return { definitions: [], next_page_token: null }
   return []
 }
 
@@ -199,9 +200,11 @@ function expectExact(expected: string[]) {
     expect(index, `missing required request ${url}\nrecorded: ${urls().join('\n')}`).toBeGreaterThanOrEqual(0)
     remaining.splice(index, 1)
   }
-  // Shared tag catalog reads are bounded separately; nothing else may appear.
-  expect(remaining.filter((url) => url !== TAGS_CATALOG), `unexpected requests\nrecorded: ${urls().join('\n')}`).toEqual([])
+  // Shared tag catalog reads and global CBL definition discovery are bounded separately;
+  // nothing else may appear.
+  expect(remaining.filter((url) => url !== TAGS_CATALOG && url !== GLOBAL_CBL_DEFINITIONS), `unexpected requests\nrecorded: ${urls().join('\n')}`).toEqual([])
   expect(count(TAGS_CATALOG), `premature tag catalog reads\nrecorded: ${urls().join('\n')}`).toBeLessThanOrEqual(1)
+  expect(count(GLOBAL_CBL_DEFINITIONS), `premature global CBL definition reads\nrecorded: ${urls().join('\n')}`).toBeLessThanOrEqual(1)
 }
 
 function renderRoute(entry: string, { strict = false } = {}) {
