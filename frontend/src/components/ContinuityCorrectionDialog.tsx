@@ -173,7 +173,7 @@ export default function ContinuityCorrectionDialog({
       overlayClassName="bg-[var(--theme-bg-page)]/70 surface-glass"
     >
       <section aria-labelledby="continuity-current-heading" className="rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-hover)] p-3">
-        <h3 id="continuity-current-heading" className="text-[10px] font-black uppercase tracking-[0.18em] text-[var(--theme-text-dim)]">
+        <h3 id="continuity-current-heading" className="text-sm font-bold text-[var(--theme-text-primary)]">
           Current Comic
         </h3>
         <p className="mt-1 text-sm text-[var(--theme-text-primary)]">
@@ -184,7 +184,7 @@ export default function ContinuityCorrectionDialog({
 
       {connectedThreads.length > 0 ? (
         <section aria-labelledby="continuity-connections-heading" className="rounded-2xl border border-[var(--theme-continuity-accent)]/30 bg-[var(--theme-continuity-accent)]/15 p-3">
-          <h3 id="continuity-connections-heading" className="text-[10px] font-black uppercase tracking-[0.18em] text-[var(--theme-continuity-accent)]">
+          <h3 id="continuity-connections-heading" className="text-sm font-bold text-[var(--theme-continuity-accent)]">
             Verified connections
           </h3>
           {isResolvingConnected ? (
@@ -216,14 +216,14 @@ export default function ContinuityCorrectionDialog({
       ) : null}
 
       <fieldset className="space-y-3" disabled={isSaving}>
-        <legend className="text-[10px] font-black uppercase tracking-[0.18em] text-[var(--theme-text-dim)]">Crossover membership</legend>
+        <legend className="text-sm font-medium text-[var(--theme-text-primary)]">Crossover membership</legend>
         <div className="flex gap-2">
           {(['none', 'existing', 'new'] as const).map((option) => (
             <button
               key={option}
               type="button"
               onClick={() => setMode(option)}
-              className={`flex-1 rounded-lg border py-2 text-[10px] font-black uppercase tracking-wider transition-colors ${
+              className={`flex-1 rounded-lg border py-2 text-xs font-semibold transition-colors ${
                 mode === option
                   ? 'border-[var(--theme-comic-accent)] bg-[var(--theme-comic-accent)]/20 text-[var(--theme-comic-accent)]'
                   : 'border-[var(--theme-border)] bg-[var(--theme-bg-hover)] text-[var(--theme-text-muted)]'
@@ -236,7 +236,7 @@ export default function ContinuityCorrectionDialog({
 
           {mode === 'existing' ? (
             <label className="block">
-              <span className="text-[10px] font-black uppercase tracking-[0.18em] text-[var(--theme-text-dim)]">Existing crossover</span>
+              <span className="text-sm font-medium text-[var(--theme-text-primary)]">Existing crossover</span>
               <select
                 value={selectedGroupId ?? ''}
                 onChange={(event) => setSelectedGroupId(event.target.value ? Number(event.target.value) : null)}
@@ -255,7 +255,7 @@ export default function ContinuityCorrectionDialog({
 
           {mode === 'new' ? (
             <label className="block">
-              <span className="text-[10px] font-black uppercase tracking-[0.18em] text-[var(--theme-text-dim)]">Crossover name</span>
+              <span className="text-sm font-medium text-[var(--theme-text-primary)]">Crossover name</span>
               <input
                 type="text"
                 value={newName}
