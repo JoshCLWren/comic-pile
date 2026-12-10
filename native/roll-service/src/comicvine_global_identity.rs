@@ -151,3 +151,32 @@ pub fn issue_edition_key(
         number
     ))
 }
+
+/// Compose a series edition key from canonical components already stored on a
+/// global series mapping (`publisher_key`, `volume_key`). Manual writers use
+/// this when a thread references a canonical series but the provider metadata
+/// is not hydrated yet, so the derived key still matches the V15/V16 backfill.
+pub fn series_edition_key_from_parts(publisher_key: &str, volume_key: &str) -> Option<String> {
+    if volume_key.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "{SERIES_EDITION_PREFIX}{publisher_key}:{volume_key}"
+    ))
+}
+
+/// Compose an issue edition key from canonical components already stored on a
+/// global series mapping plus an issue label.
+pub fn issue_edition_key_from_parts(
+    publisher_key: &str,
+    volume_key: &str,
+    issue_number: &str,
+) -> Option<String> {
+    let number = issue_number_key(issue_number);
+    if volume_key.is_empty() || number.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "{ISSUE_EDITION_PREFIX}{publisher_key}:{volume_key}:{number}"
+    ))
+}

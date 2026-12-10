@@ -6,8 +6,8 @@
 //! ordinary user, and concurrent writes are serialized per edition/identity.
 
 use crate::comicvine_global_identity::{
-    comicvine_issue_identity_key, issue_edition_key, issue_number_key, publisher_key,
-    series_edition_key, volume_run_key,
+    comicvine_issue_identity_key, issue_edition_key_from_parts, publisher_key,
+    series_edition_key_from_parts, volume_run_key,
 };
 use crate::{auth::identity, db, ApiError};
 use serde_json::{json, Value};
@@ -66,10 +66,12 @@ fn existing_issue_mapping(row: &tokio_postgres::Row) -> ExistingIssueMapping {
 const EXISTING_ISSUE_COLUMNS: &str =
     "id, edition_key, external_identity_id, status, evidence_json->>'user_id'";
 
-/// Derive the canonical edition of a local issue from its own title/number and
-/// the provider identity's stored publisher/start year. This mirrors the
-/// V15/V16 backfill exactly, so a manual write updates the row the migration
-/// already created instead of starting a parallel mapping.
+/// Derive the canonical edition of a local issue. When the thread references a
+/// confirmed global series mapping, its stored publisher/volume keys are the
+/// canonical components the V15/V16 backfill used; otherwise fall back to the
+/// issue identity's provider metadata and then the thread title, so a manual
+/// write updates the row the migration already created instead of starting a
+/// parallel mapping.
 async fn issue_edition(
     tx: &Transaction<'_>,
     issue_id: i32,
@@ -79,10 +81,13 @@ async fn issue_edition(
         .query_one(
             "SELECT i.issue_number, t.title, \
                     ei.metadata_json ->> 'publisher', \
-                    NULLIF(ei.metadata_json ->> 'start_year', '')::int \
+                    NULLIF(ei.metadata_json ->> 'start_year', '')::int, \
+                    gsm.publisher_key, gsm.volume_key \
              FROM issues i \
              JOIN threads t ON t.id = i.thread_id \
              JOIN external_identities ei ON ei.id = $2 \
+             LEFT JOIN global_comicvine_series_mappings gsm \
+                    ON gsm.id = t.global_series_mapping_id AND gsm.status = 'confirmed' \
              WHERE i.id = $1",
             &[&issue_id, &external_identity_id],
         )
@@ -92,20 +97,28 @@ async fn issue_edition(
     let volume_name: String = row.get(1);
     let publisher: Option<String> = row.get(2);
     let start_year: Option<i32> = row.get(3);
-    let Some(edition_key) = issue_edition_key(
-        publisher.as_deref(),
-        &volume_name,
-        start_year,
+    let stored_publisher: Option<String> = row.get(4);
+    let stored_volume: Option<String> = row.get(5);
+    let (publisher_component, volume_component) = match (stored_publisher, stored_volume) {
+        (Some(publisher), Some(volume)) if !volume.is_empty() => (publisher, volume),
+        _ => (
+            publisher_key(publisher.as_deref()),
+            volume_run_key(&volume_name, start_year),
+        ),
+    };
+    let Some(edition_key) = issue_edition_key_from_parts(
+        &publisher_component,
+        &volume_component,
         &issue_number,
     ) else {
         return Ok(None);
     };
     Ok(Some(IssueEdition {
         edition_key,
-        series_edition_key: series_edition_key(publisher.as_deref(), &volume_name, start_year),
-        publisher_key: publisher_key(publisher.as_deref()),
-        volume_key: volume_run_key(&volume_name, start_year),
-        issue_number_key: issue_number_key(&issue_number),
+        series_edition_key: series_edition_key_from_parts(&publisher_component, &volume_component),
+        publisher_key: publisher_component,
+        volume_key: volume_component,
+        issue_number_key: crate::comicvine_global_identity::issue_number_key(&issue_number),
     }))
 }
 
