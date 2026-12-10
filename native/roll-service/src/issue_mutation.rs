@@ -543,10 +543,11 @@ pub async fn create_issues(
     // Capture the exact pre-edit issue state once for the undo delta. Existing
     // positions are restored as well as the created IDs being removed, so a
     // numeric resort or an anchor insertion is reversible too (#4654).
+    // Exclude merged alias issues from the undo snapshot.
     let preimage_rows = tx
         .query(
             "SELECT id, issue_number, status, read_at::text, position, catalog_issue_id
-             FROM issues WHERE thread_id=$1",
+             FROM issues WHERE thread_id=$1 AND merged_into_issue_id IS NULL",
             &[&thread_id],
         )
         .await

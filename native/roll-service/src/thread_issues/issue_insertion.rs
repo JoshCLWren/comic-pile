@@ -112,7 +112,7 @@ pub(super) async fn apply_tracking_state(
 ) -> Result<TrackingState, ApiError> {
     let rows = tx
         .query(
-            "SELECT id, status FROM issues WHERE thread_id = $1 ORDER BY position",
+            "SELECT id, status FROM issues WHERE thread_id = $1 AND merged_into_issue_id IS NULL ORDER BY position",
             &[&thread_id],
         )
         .await
