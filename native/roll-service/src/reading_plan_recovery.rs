@@ -151,7 +151,12 @@ pub async fn preview(
 
     let lists = conn
         .query(
-            "SELECT l.id, l.name, l.mode, l.updated_at::text,
+            // #6292: authored name/mode come from the single shared
+            // definition; the owned custom_cbl_lists row is only the caller's
+            // participation projection. One-to-one adoption join, no per-row
+            // definition queries. Unadopted legacy lists keep local values.
+            "SELECT l.id, COALESCE(d.name,l.name) AS name,
+                COALESCE(d.mode,l.mode) AS mode, l.updated_at::text,
                 COALESCE(jsonb_agg(jsonb_build_object(
                     'issue_id',e.issue_id,'label',t.title || ' #' || i.issue_number)
                     ORDER BY e.position,e.id)
@@ -160,8 +165,12 @@ pub async fn preview(
          LEFT JOIN custom_cbl_entries e ON e.list_id=l.id
          LEFT JOIN issues i ON i.id=e.issue_id
          LEFT JOIN threads t ON t.id=i.thread_id AND t.user_id=l.user_id
+         LEFT JOIN global_cbl_definition_adoptions a
+                ON a.custom_cbl_list_id=l.id AND a.user_id=l.user_id
+         LEFT JOIN global_cbl_definitions d ON d.id=a.definition_id
          WHERE l.user_id=$1
-         GROUP BY l.id ORDER BY lower(l.name),l.id",
+         GROUP BY l.id, d.name, d.mode
+         ORDER BY lower(COALESCE(d.name,l.name)),l.id",
             &[&user.id()],
         )
         .await

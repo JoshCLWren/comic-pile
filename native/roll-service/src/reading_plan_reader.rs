@@ -232,9 +232,12 @@ pub async fn read(
         .query(
             "SELECT s.id,s.raw_source_path,s.repository,s.source_path,s.revision_sha,
                 s.content_hash,s.adopted_at::text,s.recorded_at::text,
-                s.custom_cbl_list_id,l.name
+                s.custom_cbl_list_id,COALESCE(d.name, l.name) AS name
          FROM reading_plan_sources s
          LEFT JOIN custom_cbl_lists l ON l.id=s.custom_cbl_list_id AND l.user_id=$2
+         LEFT JOIN global_cbl_definition_adoptions a
+                ON a.custom_cbl_list_id = l.id AND a.user_id = l.user_id
+         LEFT JOIN global_cbl_definitions d ON d.id = a.definition_id
          WHERE s.plan_id=$1 ORDER BY s.id",
             &[&plan_id, &user.id()],
         )

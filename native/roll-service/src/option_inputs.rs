@@ -138,8 +138,20 @@ owned_issues AS MATERIALIZED (
     FROM issues i JOIN owned_threads t ON t.id = i.thread_id
     WHERE i.merged_into_issue_id IS NULL
 ),
+-- #6292: authored list fields come from the single shared definition; the
+-- reader's own custom_cbl_lists row is only their participation projection.
+-- The adoption join is one-to-one (unique on custom_cbl_list_id), so this
+-- adds no rows and no per-row queries. A legacy list that was never adopted
+-- keeps its local values through COALESCE, preserving the existing baseline.
 owned_lists AS (
-    SELECT id, mode, name FROM custom_cbl_lists WHERE user_id = (SELECT user_id FROM me)
+    SELECT l.id,
+           COALESCE(d.mode, l.mode) AS mode,
+           COALESCE(d.name, l.name) AS name
+    FROM custom_cbl_lists l
+    LEFT JOIN global_cbl_definition_adoptions a
+           ON a.custom_cbl_list_id = l.id AND a.user_id = (SELECT user_id FROM me)
+    LEFT JOIN global_cbl_definitions d ON d.id = a.definition_id
+    WHERE l.user_id = (SELECT user_id FROM me)
 ),
 owned_entries AS (
     SELECT e.id, e.list_id, e.issue_id, e.gate, e.skipped, e.position
