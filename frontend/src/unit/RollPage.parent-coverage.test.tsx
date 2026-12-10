@@ -104,19 +104,7 @@ vi.mock('../hooks/useReaderContext', async (importOriginal) => {
     useReaderContext: () => ({ context: null, isLoading: false, error: null, refetch: vi.fn() }),
   }
 })
-vi.mock('../services/api-threads', () => ({
-  threadsApi: {
-    list: vi.fn().mockResolvedValue({
-      threads: Array.from({ length: 200 }, (_, index) => ({
-        id: index + 1,
-        title: `Series ${index + 1}`,
-        status: 'active',
-        series_cover_image_url: null,
-      })),
-      next_page_token: null,
-    }),
-  },
-}))
+vi.mock('../services/api-threads', () => ({ threadsApi: { list: vi.fn().mockResolvedValue({ threads: [{ id: 1, title: 'Saga', status: 'active', series_cover_image_url: null }], next_page_token: null }) } }))
 vi.mock('../services/api-sessions', () => ({ sessionApi: {} }))
 vi.mock('../services/api', () => ({ default: {} }))
 vi.mock('../services/api-dependencies', () => ({ dependenciesApi: { getConnectedThreads: relatedApi.connectedThreads, getBlockingInfo: relatedApi.blockingInfo, getBatchBlockingInfo: relatedApi.batchBlockingInfo } }))
@@ -324,7 +312,7 @@ describe('RollPage parent handlers', () => {
     await user.click(picker)
     await user.click(await screen.findByRole('option', { name: /Snoozed Saga/ }))
     await user.click(screen.getByRole('button', { name: 'Open issue card' }))
-    expect(screen.getByTestId('roll-candidate-actions-modal')).toHaveTextContent('Snoozed Saga')
+    await waitFor(() => expect(screen.getByTestId('roll-candidate-actions-modal')).toHaveTextContent('Snoozed Saga'))
   })
 
   it('gates the whole-queue shuffle behind a cancelable confirmation (#3261)', async () => {
@@ -627,8 +615,17 @@ describe('RollPage parent handlers', () => {
     bootstrapData.snoozed_threads = sessionData.snoozed_threads
     bootstrapData.snoozed_count = 6
     writeRollSnoozes(Array.from({ length: 6 }, (_, index) => index + 9))
+    vi.mocked(threadsApi.list).mockResolvedValueOnce({
+      threads: Array.from({ length: 6 }, (_, index) => ({
+        id: index + 9,
+        title: `Snoozed ${index}`,
+        status: 'active',
+        series_cover_image_url: null,
+      })),
+      next_page_token: null,
+    } as never)
     render(<RollPage />)
-    expect(screen.getByText('offset active')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText('offset active')).toBeInTheDocument())
     await userEvent.setup().click(screen.getByRole('button', { name: /^current die d6$/i }))
     expect(screen.getByRole('heading', { name: 'Select Die' })).toBeInTheDocument()
     await userEvent.setup().click(screen.getByRole('button', { name: 'close modal' }))
@@ -649,6 +646,10 @@ describe('RollPage parent handlers', () => {
     bootstrapData.snoozed_threads = [{ id: 9, title: 'Snoozed' }]
     bootstrapData.snoozed_count = 1
     writeRollSnoozes([9])
+    vi.mocked(threadsApi.list).mockResolvedValueOnce({
+      threads: [{ id: 9, title: 'Snoozed', status: 'active', series_cover_image_url: null }],
+      next_page_token: null,
+    } as never)
     render(<RollPage />)
     expect(screen.getByText(/pool at max size/)).toBeInTheDocument()
   })
@@ -718,6 +719,7 @@ describe('RollPage parent handlers', () => {
     sessionData.snoozed_threads = []
     bootstrapData.snoozed_threads = []
     bootstrapData.snoozed_count = 0
+    writeRollSnoozes([])
     // The first pending offer belongs to the previous unmounted component.
     // The second render starts with an idle Roll die, as a fresh server state.
     bootstrapData.pending_thread_id = null
