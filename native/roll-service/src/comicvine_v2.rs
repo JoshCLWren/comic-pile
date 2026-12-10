@@ -1171,7 +1171,10 @@ async fn user_is_admin_tx(tx: &Transaction<'_>, user_id: i32) -> Result<bool, Ap
     Ok(row.map(|r| r.get::<_, bool>(0)).unwrap_or(false))
 }
 
-async fn has_personal_confirmed_mapping(tx: &Transaction<'_>, issue_id: i32) -> Result<bool, ApiError> {
+async fn has_personal_confirmed_mapping(
+    tx: &Transaction<'_>,
+    issue_id: i32,
+) -> Result<bool, ApiError> {
     let count: i64 = tx
         .query_one(
             "SELECT count(*) FROM issue_external_identity_mappings              WHERE issue_id = $1 AND status = 'confirmed'",
@@ -1201,8 +1204,11 @@ async fn lookup_series_mapping_id(
     thread_title: &str,
     start_year: Option<i32>,
 ) -> Result<Option<i32>, ApiError> {
-    let series_key = crate::comicvine_global_identity::series_edition_key(publisher, thread_title, start_year);
-    let Some(key) = series_key else { return Ok(None); };
+    let series_key =
+        crate::comicvine_global_identity::series_edition_key(publisher, thread_title, start_year);
+    let Some(key) = series_key else {
+        return Ok(None);
+    };
     let row = tx
         .query_opt(
             "SELECT id FROM global_comicvine_series_mappings WHERE edition_key = $1",
@@ -1225,9 +1231,12 @@ async fn write_global_issue_on_confirm(
 ) -> Result<(), ApiError> {
     let (thread_title, issue_number) = global_issue_context(tx, user_id, issue_id).await?;
     let (publisher, start_year) = identity_metadata(tx, external_identity_id).await?;
-    let Some(edition_key) =
-        crate::comicvine_global_identity::issue_edition_key(publisher.as_deref(), &thread_title, start_year, &issue_number)
-    else {
+    let Some(edition_key) = crate::comicvine_global_identity::issue_edition_key(
+        publisher.as_deref(),
+        &thread_title,
+        start_year,
+        &issue_number,
+    ) else {
         return Ok(());
     };
     // Serialize concurrent writers for this edition.
@@ -1247,12 +1256,14 @@ async fn write_global_issue_on_confirm(
         .map_err(db::query_error)?
         .map(|r| (r.get(0), r.get(1), r.get(2)));
 
-    let identity_key =
-        crate::comicvine_global_identity::comicvine_issue_identity_key(&comicvine_issue_id.to_string());
+    let identity_key = crate::comicvine_global_identity::comicvine_issue_identity_key(
+        &comicvine_issue_id.to_string(),
+    );
     let publisher_key = crate::comicvine_global_identity::publisher_key(publisher.as_deref());
     let volume_key = crate::comicvine_global_identity::volume_run_key(&thread_title, start_year);
     let issue_number_key = crate::comicvine_global_identity::issue_number_key(&issue_number);
-    let series_mapping_id = lookup_series_mapping_id(tx, publisher.as_deref(), &thread_title, start_year).await?;
+    let series_mapping_id =
+        lookup_series_mapping_id(tx, publisher.as_deref(), &thread_title, start_year).await?;
 
     if let Some((existing_id, existing_ext, existing_status)) = existing {
         if existing_ext != external_identity_id {
@@ -1333,9 +1344,12 @@ async fn write_global_issue_on_replace(
 ) -> Result<(), ApiError> {
     let (thread_title, issue_number) = global_issue_context(tx, user_id, issue_id).await?;
     let (publisher, start_year) = identity_metadata(tx, new_external_identity_id).await?;
-    let Some(edition_key) =
-        crate::comicvine_global_identity::issue_edition_key(publisher.as_deref(), &thread_title, start_year, &issue_number)
-    else {
+    let Some(edition_key) = crate::comicvine_global_identity::issue_edition_key(
+        publisher.as_deref(),
+        &thread_title,
+        start_year,
+        &issue_number,
+    ) else {
         return Ok(());
     };
     tx.execute(
@@ -1354,12 +1368,14 @@ async fn write_global_issue_on_replace(
         .map_err(db::query_error)?
         .map(|r| (r.get(0), r.get(1)));
 
-    let identity_key =
-        crate::comicvine_global_identity::comicvine_issue_identity_key(&comicvine_issue_id.to_string());
+    let identity_key = crate::comicvine_global_identity::comicvine_issue_identity_key(
+        &comicvine_issue_id.to_string(),
+    );
     let publisher_key = crate::comicvine_global_identity::publisher_key(publisher.as_deref());
     let volume_key = crate::comicvine_global_identity::volume_run_key(&thread_title, start_year);
     let issue_number_key = crate::comicvine_global_identity::issue_number_key(&issue_number);
-    let series_mapping_id = lookup_series_mapping_id(tx, publisher.as_deref(), &thread_title, start_year).await?;
+    let series_mapping_id =
+        lookup_series_mapping_id(tx, publisher.as_deref(), &thread_title, start_year).await?;
 
     if let Some((existing_id, existing_ext)) = existing {
         if existing_ext != new_external_identity_id {
@@ -1447,13 +1463,18 @@ async fn write_global_issue_on_remove(
     issue_id: i32,
     identity_id: Option<i32>,
 ) -> Result<(), ApiError> {
-    let Some(identity_id) = identity_id else { return Ok(()); };
+    let Some(identity_id) = identity_id else {
+        return Ok(());
+    };
 
     let (thread_title, issue_number) = global_issue_context(tx, user_id, issue_id).await?;
     let (publisher, start_year) = identity_metadata(tx, identity_id).await?;
-    let Some(edition_key) =
-        crate::comicvine_global_identity::issue_edition_key(publisher.as_deref(), &thread_title, start_year, &issue_number)
-    else {
+    let Some(edition_key) = crate::comicvine_global_identity::issue_edition_key(
+        publisher.as_deref(),
+        &thread_title,
+        start_year,
+        &issue_number,
+    ) else {
         return Ok(());
     };
     tx.execute(
@@ -1666,7 +1687,14 @@ pub async fn confirm_identity(
     lock_owned_issue(&tx, user.id(), issue_id).await?;
     let expected = link_confirmed(&tx, issue_id, request.comicvine_issue_id).await?;
     let identity_id = issue_identity_id(&tx, request.comicvine_issue_id).await?;
-    write_global_issue_on_confirm(&tx, user.id(), issue_id, identity_id, request.comicvine_issue_id).await?;
+    write_global_issue_on_confirm(
+        &tx,
+        user.id(),
+        issue_id,
+        identity_id,
+        request.comicvine_issue_id,
+    )
+    .await?;
     let mut response = identity_state(&tx, user.id(), issue_id).await?;
     tx.commit().await.map_err(db::query_error)?;
     // Release the pooled connection before inline hydration checks one out;
@@ -1750,9 +1778,14 @@ pub async fn replace_identity(
     // global mapping authority (admin) or an existing personal confirmed mapping.
     {
         let (thread_title, issue_number) = global_issue_context(&tx, user.id(), issue_id).await?;
-        let (publisher, start_year) =
-            identity_metadata(&tx, issue_identity_id(&tx, request.comicvine_issue_id).await.unwrap_or(0)).await
-                .unwrap_or((None, None));
+        let (publisher, start_year) = identity_metadata(
+            &tx,
+            issue_identity_id(&tx, request.comicvine_issue_id)
+                .await
+                .unwrap_or(0),
+        )
+        .await
+        .unwrap_or((None, None));
         // Derive edition key from the *current* issue identity (thread title).
         // Use publisher/start_year from any existing identity metadata if available;
         // fall back to the old confirmed identity's metadata for the edition key.
@@ -1857,10 +1890,11 @@ pub async fn remove_identity(
     // Authority check before mutating: removing a trusted confirmed global
     // mapping requires global mapping authority.
     {
-        let (thread_title, issue_number) = match global_issue_context(&tx, user.id(), issue_id).await {
-            Ok(v) => v,
-            Err(_) => (String::new(), String::new()),
-        };
+        let (thread_title, issue_number) =
+            match global_issue_context(&tx, user.id(), issue_id).await {
+                Ok(v) => v,
+                Err(_) => (String::new(), String::new()),
+            };
         if !thread_title.is_empty() {
             // derive edition key using the currently confirmed identity's metadata
             let old_id: Option<i32> = tx
@@ -1872,7 +1906,8 @@ pub async fn remove_identity(
                 .map_err(db::query_error)?
                 .map(|r| r.get(0));
             if let Some(old_id) = old_id {
-                let (publisher, start_year) = identity_metadata(&tx, old_id).await.unwrap_or((None, None));
+                let (publisher, start_year) =
+                    identity_metadata(&tx, old_id).await.unwrap_or((None, None));
                 if let Some(edition_key) = crate::comicvine_global_identity::issue_edition_key(
                     publisher.as_deref(),
                     &thread_title,
