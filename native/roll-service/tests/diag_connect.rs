@@ -1,14 +1,25 @@
-//! Temporary diagnostic: minimal tokio-postgres connect.
+//! Temporary diagnostic: granular connect steps.
 use tokio_postgres::{Config, NoTls, Row};
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn diag_connect() {
     let url = std::env::var("RUST_ROLL_TEST_DATABASE_URL").expect("url");
     println!("url={url}");
 
-    // Path A: parse + connect with NoTls.
     let config: Config = url.parse().expect("parse");
-    println!("parsed: host={:?} db={:?}", config.get_hosts(), config.get_dbname());
+
+    // Step 1: raw TCP connect.
+    let stream = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        tokio::net::TcpStream::connect("127.0.0.1:5432"),
+    )
+    .await
+    .expect("tcp timeout")
+    .expect("tcp connect");
+    println!("step1 tcp ok");
+    drop(stream);
+
+    // Step 2: full connect with NoTls.
     let (client, mut conn) = tokio::time::timeout(
         std::time::Duration::from_secs(10),
         config.connect(NoTls),
@@ -16,24 +27,10 @@ async fn diag_connect() {
     .await
     .expect("connect timeout")
     .expect("direct connect");
+    println!("step2 connect ok");
     let row: Row = client.query_one("SELECT 1", &[]).await.expect("query");
-    println!("A ok: {:?}", row.get::<_, i32>(0));
+    println!("step3 query ok: {:?}", row.get::<_, i32>(0));
     drop(client);
     let _ = conn.await;
-
-    // Path B: same URL but explicit sslmode=disable appended.
-    let url2 = format!("{url}&sslmode=disable");
-    let config2: Config = url2.parse().expect("parse2");
-    let (client2, mut conn2) = tokio::time::timeout(
-        std::time::Duration::from_secs(10),
-        config2.connect(NoTls),
-    )
-    .await
-    .expect("connect2 timeout")
-    .expect("direct connect2");
-    let row2: Row = client2.query_one("SELECT 1", &[]).await.expect("query2");
-    println!("B ok: {:?}", row2.get::<_, i32>(0));
-    drop(client2);
-    let _ = conn2.await;
     println!("done");
 }
