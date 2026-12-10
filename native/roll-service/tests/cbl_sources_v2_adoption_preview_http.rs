@@ -315,8 +315,10 @@ async fn adoption_preview_v2_cross_user_probes_are_404_and_stay_owner_scoped() {
     seed_overlap_scenario(&state, owner_id).await;
     let (other, _other_csrf) = register(&state, "cbl-adoption-other").await;
 
-    // Missing and inactive shared lists are the same 404 for any reader.
-    for id in ["999999", "4"] {
+    // Missing, inactive and reader-private list ids are the same 404: the
+    // shared catalog route never reveals a custom_cbl_lists row, not even to
+    // the reader who owns it (id 101 was seeded for the first registered user).
+    for id in ["999999", "4", "101"] {
         let (status, body) = get(
             &state,
             &other,
@@ -325,6 +327,11 @@ async fn adoption_preview_v2_cross_user_probes_are_404_and_stay_owner_scoped() {
         .await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{id}: {body}");
     }
+
+    // The owner's own private list is equally absent from the shared catalog
+    // collection: this route serves cbl_source_lists only.
+    let (status, body) = get(&state, &token, "/api/v2/cblSources/101/adoptionPreview").await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "owner private list: {body}");
 
     // The shared catalog is visible to the other reader, but their preview
     // never resolves the owner's issues.
