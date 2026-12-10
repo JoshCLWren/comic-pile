@@ -486,6 +486,52 @@ describe('ReadingPlanDetailPage', () => {
     expect(mockGetReader).not.toHaveBeenCalled()
   })
 
+  it('surfaces the recovery decision as the primary action for an ambiguous authority 409', async () => {
+    const { AxiosError, AxiosHeaders } = await import('axios')
+    const error = new AxiosError(
+      'Request failed with status code 409',
+      'ERR_BAD_REQUEST',
+      undefined,
+      undefined,
+      {
+        status: 409,
+        statusText: 'Conflict',
+        headers: {},
+        config: { headers: new AxiosHeaders() },
+        data: { detail: 'Ambiguous Reading List association. No Plan membership was changed.' },
+      },
+    )
+    mockGetReader.mockRejectedValue(error)
+
+    renderPage()
+
+    expect(await screen.findByText('Resolve ambiguous Reading List association')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+  })
+
+  it('keeps generic error handling with secondary recovery for non-ambiguous failures', async () => {
+    const { AxiosError, AxiosHeaders } = await import('axios')
+    const error = new AxiosError(
+      'Request failed with status code 409',
+      'ERR_BAD_REQUEST',
+      undefined,
+      undefined,
+      {
+        status: 409,
+        statusText: 'Conflict',
+        headers: {},
+        config: { headers: new AxiosHeaders() },
+        data: { detail: 'Reading Plan has no linked authoritative Reading List. Open recovery to relink.' },
+      },
+    )
+    mockGetReader.mockRejectedValue(error)
+
+    renderPage()
+
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument()
+    expect(screen.getByText('Resolve ambiguous Reading List association')).toBeInTheDocument()
+  })
+
   it('prefers an explicit issue label when present', async () => {
     const labeled = { ...availableIssue, label: 'Opening chapter' }
     mockGetReader.mockResolvedValue({

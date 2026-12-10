@@ -18,13 +18,9 @@ export default function ReadingPlanEditRoute({ legacyEditor }: { legacyEditor: R
   const parsedId = Number(id)
   const planId = id && Number.isSafeInteger(parsedId) && parsedId > 0 ? parsedId : null
   const reader = useReadingPlanReader(planId)
-  // An authoring link is only a fallback when the plan is actually orphaned.
-  // Confirm with the recovery preview so a relinked, ambiguous, or temporarily
-  // failing reader never unlocks the stale editor (and its authority-erasing
-  // save path).
-  const recovery = useReadingPlanRecoveryPreview(
-    authoring && reader.isError ? planId : null,
-  )
+  // Confirm recovery state so authoring only unlocks orphaned plans, and
+  // ambiguous plans link to the decision rather than a generic return action.
+  const recovery = useReadingPlanRecoveryPreview(reader.isError ? planId : null)
 
   if (planId === null) {
     return <p role="alert">Invalid Reading Plan ID.</p>
@@ -35,11 +31,7 @@ export default function ReadingPlanEditRoute({ legacyEditor }: { legacyEditor: R
   }
 
   if (reader.isError || !reader.data) {
-    // The recovery screen explicitly offers authoring as an alternative to
-    // relinking an orphaned plan. That link opts into the legacy editor, which
-    // loads the owned Plan directly and can save a fresh authored order. A
-    // linked Reading List plan still resolves below and is sent to its List.
-    if (authoring && recovery.isPending) {
+    if (recovery.isPending) {
       return <p role="status">Checking Reading Plan recovery state…</p>
     }
     if (authoring && recovery.data?.status === 'orphaned') {

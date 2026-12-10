@@ -110,8 +110,13 @@ describe('ReadingPlanEditRoute', () => {
       isPending: false,
       data: undefined,
     } as ReturnType<typeof useReadingPlanReader>)
+    vi.mocked(useReadingPlanRecoveryPreview).mockReturnValue({
+      isPending: false,
+      data: { status: 'orphaned' },
+    } as ReturnType<typeof useReadingPlanRecoveryPreview>)
     renderEditRoute()
     expect(screen.getByText(/Could not determine this Plan/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Return to Reading Plan' })).toHaveAttribute('href', '/continuity-plans/29')
     expect(screen.queryByText('Legacy Plan editor')).not.toBeInTheDocument()
   })
 
@@ -167,6 +172,7 @@ describe('ReadingPlanEditRoute', () => {
     } as ReturnType<typeof useReadingPlanRecoveryPreview>)
     renderEditRoute('29', '?authoring=1')
     expect(screen.getByText(/Could not determine this Plan/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open recovery decision' })).toHaveAttribute('href', '/continuity-plans/29')
     expect(screen.queryByText('Legacy Plan editor')).not.toBeInTheDocument()
   })
 
