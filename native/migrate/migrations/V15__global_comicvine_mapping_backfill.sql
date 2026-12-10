@@ -280,13 +280,21 @@ BEGIN
     JOIN public.external_identities ei ON ei.id = tsm.external_identity_id
     WHERE ei.provider = 'comicvine' AND ei.entity_type = 'series';
 
+    -- Evidence without an identifiable edition (empty volume) cannot be
+    -- indexed by the canonical layer; it is reported by the reconciliation
+    -- view instead of being silently collapsed onto another comic.
     DELETE FROM tmp_cv_series_evidence WHERE edition_key IS NULL;
 
+    -- Canonical winner per edition key. User 1 confirmation wins first, then
+    -- any confirmed mapping, then user 1, then the oldest personal mapping, so
+    -- insertion order never changes the outcome.
     CREATE TEMP TABLE tmp_cv_series_winners ON COMMIT DROP AS
     SELECT DISTINCT ON (edition_key)
         edition_key,
         publisher_key,
         volume_key,
+        personal_mapping_id,
+        user_id,
         external_identity_id,
         status,
         confidence,
@@ -300,6 +308,27 @@ BEGIN
         CASE WHEN user_id = 1 THEN 0 ELSE 1 END,
         user_id,
         personal_mapping_id;
+
+    -- One global mapping per ComicVine identity. Two personal edition keys can
+    -- normalize onto the same provider identity (ambiguous equivalence); the
+    -- same precedence picks the retained edition and the other one becomes an
+    -- explicit conflict instead of aborting on the identity_key unique index.
+    CREATE TEMP TABLE tmp_cv_series_retained ON COMMIT DROP AS
+    SELECT DISTINCT ON (external_identity_id)
+        edition_key,
+        external_identity_id,
+        personal_mapping_id,
+        user_id,
+        status
+    FROM tmp_cv_series_winners
+    ORDER BY
+        external_identity_id,
+        CASE WHEN user_id = 1 AND status = 'confirmed' THEN 0 ELSE 1 END,
+        CASE WHEN status = 'confirmed' THEN 0 ELSE 1 END,
+        CASE WHEN user_id = 1 THEN 0 ELSE 1 END,
+        user_id,
+        personal_mapping_id,
+        edition_key;
 
     INSERT INTO public.global_comicvine_series_mappings (
         identity_key, external_identity_id, edition_key, publisher_key, volume_key,
@@ -317,9 +346,15 @@ BEGIN
         w.evidence_json::jsonb,
         now(), now()
     FROM tmp_cv_series_winners w
+    JOIN tmp_cv_series_retained r
+      ON r.external_identity_id = w.external_identity_id
+     AND r.edition_key = w.edition_key
     JOIN public.external_identities ei ON ei.id = w.external_identity_id
     ON CONFLICT (edition_key) DO NOTHING;
 
+    -- Competing confirmed evidence for an edition that already has an
+    -- effective mapping. The existing mapping is preserved; the losing claim is
+    -- kept with its identity and evidence.
     INSERT INTO public.global_comicvine_mapping_conflicts (
         mapping_kind, edition_key, winning_series_mapping_id, competing_identity_key,
         competing_external_identity_id, reason, evidence_json, resolved_at, created_at
@@ -357,6 +392,37 @@ BEGIN
     JOIN public.external_identities ei ON ei.id = e.external_identity_id
     WHERE e.external_identity_id <> gm.external_identity_id
       AND e.status = 'confirmed'
+    ON CONFLICT (mapping_kind, edition_key, competing_identity_key) DO NOTHING;
+
+    -- Ambiguous equivalence: a provider identity claimed by more than one
+    -- edition key. The retained edition keeps the mapping (above); every other
+    -- confirmed claim is preserved as an unresolved conflict with both keys.
+    INSERT INTO public.global_comicvine_mapping_conflicts (
+        mapping_kind, edition_key, winning_series_mapping_id, competing_identity_key,
+        competing_external_identity_id, reason, evidence_json, resolved_at, created_at
+    )
+    SELECT DISTINCT ON (w.edition_key, w.external_identity_id)
+        'series',
+        w.edition_key,
+        NULL,
+        'identity:' || ei.provider || ':' || ei.entity_type || ':' || ei.external_id,
+        w.external_identity_id,
+        'ambiguous_equivalence',
+        jsonb_build_object(
+            'user_id', w.user_id,
+            'personal_mapping_id', w.personal_mapping_id,
+            'status', w.status,
+            'external_id', ei.external_id,
+            'edition_key', w.edition_key,
+            'retained_edition_key', r.edition_key
+        ),
+        NULL,
+        now()
+    FROM tmp_cv_series_winners w
+    JOIN public.external_identities ei ON ei.id = w.external_identity_id
+    JOIN tmp_cv_series_retained r ON r.external_identity_id = w.external_identity_id
+    WHERE w.edition_key <> r.edition_key
+      AND w.status = 'confirmed'
     ON CONFLICT (mapping_kind, edition_key, competing_identity_key) DO NOTHING;
 
     UPDATE public.threads t
@@ -415,6 +481,8 @@ BEGIN
         publisher_key,
         volume_key,
         issue_number,
+        personal_mapping_id,
+        user_id,
         external_identity_id,
         status,
         confidence,
@@ -428,6 +496,23 @@ BEGIN
         CASE WHEN user_id = 1 THEN 0 ELSE 1 END,
         user_id,
         personal_mapping_id;
+
+    CREATE TEMP TABLE tmp_cv_issue_retained ON COMMIT DROP AS
+    SELECT DISTINCT ON (external_identity_id)
+        edition_key,
+        external_identity_id,
+        personal_mapping_id,
+        user_id,
+        status
+    FROM tmp_cv_issue_winners
+    ORDER BY
+        external_identity_id,
+        CASE WHEN user_id = 1 AND status = 'confirmed' THEN 0 ELSE 1 END,
+        CASE WHEN status = 'confirmed' THEN 0 ELSE 1 END,
+        CASE WHEN user_id = 1 THEN 0 ELSE 1 END,
+        user_id,
+        personal_mapping_id,
+        edition_key;
 
     INSERT INTO public.global_comicvine_issue_mappings (
         identity_key, external_identity_id, edition_key, series_mapping_id,
@@ -448,6 +533,9 @@ BEGIN
         w.evidence_json::jsonb,
         now(), now()
     FROM tmp_cv_issue_winners w
+    JOIN tmp_cv_issue_retained r
+      ON r.external_identity_id = w.external_identity_id
+     AND r.edition_key = w.edition_key
     JOIN public.external_identities ei ON ei.id = w.external_identity_id
     ON CONFLICT (edition_key) DO NOTHING;
 
@@ -490,6 +578,34 @@ BEGIN
       AND e.status = 'confirmed'
     ON CONFLICT (mapping_kind, edition_key, competing_identity_key) DO NOTHING;
 
+    INSERT INTO public.global_comicvine_mapping_conflicts (
+        mapping_kind, edition_key, winning_issue_mapping_id, competing_identity_key,
+        competing_external_identity_id, reason, evidence_json, resolved_at, created_at
+    )
+    SELECT DISTINCT ON (w.edition_key, w.external_identity_id)
+        'issue',
+        w.edition_key,
+        NULL,
+        'identity:' || ei.provider || ':' || ei.entity_type || ':' || ei.external_id,
+        w.external_identity_id,
+        'ambiguous_equivalence',
+        COALESCE(w.evidence_json::jsonb, '{}'::jsonb) || jsonb_build_object(
+            'user_id', w.user_id,
+            'personal_mapping_id', w.personal_mapping_id,
+            'status', w.status,
+            'external_id', ei.external_id,
+            'edition_key', w.edition_key,
+            'retained_edition_key', r.edition_key
+        ),
+        NULL,
+        now()
+    FROM tmp_cv_issue_winners w
+    JOIN public.external_identities ei ON ei.id = w.external_identity_id
+    JOIN tmp_cv_issue_retained r ON r.external_identity_id = w.external_identity_id
+    WHERE w.edition_key <> r.edition_key
+      AND w.status = 'confirmed'
+    ON CONFLICT (mapping_kind, edition_key, competing_identity_key) DO NOTHING;
+
     UPDATE public.issues i
     SET global_issue_mapping_id = gim.id
     FROM tmp_cv_issue_evidence e
@@ -497,13 +613,18 @@ BEGIN
     WHERE e.issue_id = i.id;
 END $$;
 
--- Reconciliation view(s).
+-- Pre/post reconciliation. The view is keyed by the union of personal evidence,
+-- existing global mappings and recorded conflicts, so the same query is a
+-- meaningful "pre" report (global_mapping_present = false, no conflicts) before
+-- the backfill and a "post" report afterwards. It exposes the exact user 1
+-- confirmed ComicVine id sets, coverage counts, and the unresolved conflict
+-- list, and flags whether every user 1 confirmed id is retained by the winning
+-- mapping or listed as an explicit unresolved conflict.
 CREATE OR REPLACE VIEW public.global_comicvine_mapping_reconciliation_v AS
 WITH series_evidence AS (
     SELECT
-        tsm.thread_id AS target_id,
         t.user_id,
-        ei.external_id,
+        ei.external_id::text AS external_id,
         tsm.status,
         public.comicvine_series_edition_key(
             ei.metadata_json ->> 'publisher', t.title,
@@ -519,15 +640,15 @@ WITH series_evidence AS (
         count(*)::integer AS personal_mapping_count,
         count(DISTINCT user_id)::integer AS distinct_user_count,
         count(*) FILTER (WHERE status = 'confirmed')::integer AS confirmed_count,
-        array_agg(DISTINCT external_id) FILTER (WHERE user_id = 1 AND status = 'confirmed') AS user_1_confirmed_external_ids
+        array_agg(DISTINCT external_id ORDER BY external_id)
+            FILTER (WHERE user_id = 1 AND status = 'confirmed') AS user_1_confirmed_external_ids
     FROM series_evidence
     WHERE edition_key IS NOT NULL
     GROUP BY edition_key
 ), issue_evidence AS (
     SELECT
-        i.id AS target_id,
         t.user_id,
-        ei.external_id,
+        ei.external_id::text AS external_id,
         iem.status,
         public.comicvine_issue_edition_key(
             ei.metadata_json ->> 'publisher', t.title,
@@ -545,42 +666,102 @@ WITH series_evidence AS (
         count(*)::integer AS personal_mapping_count,
         count(DISTINCT user_id)::integer AS distinct_user_count,
         count(*) FILTER (WHERE status = 'confirmed')::integer AS confirmed_count,
-        array_agg(DISTINCT external_id) FILTER (WHERE user_id = 1 AND status = 'confirmed') AS user_1_confirmed_external_ids
+        array_agg(DISTINCT external_id ORDER BY external_id)
+            FILTER (WHERE user_id = 1 AND status = 'confirmed') AS user_1_confirmed_external_ids
     FROM issue_evidence
     WHERE edition_key IS NOT NULL
     GROUP BY edition_key
+), conflict_agg AS (
+    SELECT
+        c.mapping_kind,
+        c.edition_key,
+        count(*)::integer AS conflict_count,
+        count(*) FILTER (WHERE c.resolved_at IS NULL)::integer AS unresolved_conflict_count,
+        array_agg(DISTINCT cei.external_id::text ORDER BY cei.external_id::text)
+            FILTER (WHERE c.resolved_at IS NULL) AS unresolved_conflict_external_ids,
+        jsonb_agg(
+            jsonb_build_object(
+                'competing_identity_key', c.competing_identity_key,
+                'reason', c.reason,
+                'evidence', c.evidence_json
+            )
+            ORDER BY c.competing_identity_key
+        ) FILTER (WHERE c.resolved_at IS NULL) AS unresolved_conflicts
+    FROM public.global_comicvine_mapping_conflicts c
+    JOIN public.external_identities cei ON cei.id = c.competing_external_identity_id
+    GROUP BY c.mapping_kind, c.edition_key
+), series_keys AS (
+    SELECT edition_key FROM series_agg
+    UNION
+    SELECT edition_key FROM public.global_comicvine_series_mappings
+    UNION
+    SELECT edition_key FROM conflict_agg WHERE mapping_kind = 'series'
+), issue_keys AS (
+    SELECT edition_key FROM issue_agg
+    UNION
+    SELECT edition_key FROM public.global_comicvine_issue_mappings
+    UNION
+    SELECT edition_key FROM conflict_agg WHERE mapping_kind = 'issue'
 )
 SELECT
     'series'::text AS mapping_kind,
-    gm.edition_key,
+    k.edition_key,
     gm.id AS global_mapping_id,
-    ei.external_id AS winning_external_id,
-    COALESCE(sa.user_1_confirmed_external_ids, '{}'::text[]) AS user_1_confirmed_external_ids,
-    (ei.external_id = ANY(COALESCE(sa.user_1_confirmed_external_ids, '{}'::text[]))) AS retained_user_1_confirmed,
-    COALESCE(sa.personal_mapping_count, 0) AS personal_mapping_count,
-    COALESCE(sa.distinct_user_count, 0) AS distinct_user_count,
-    COALESCE(sa.confirmed_count, 0) AS confirmed_count,
-    (SELECT count(*)::integer FROM public.global_comicvine_mapping_conflicts c
-       WHERE c.mapping_kind = 'series' AND c.edition_key = gm.edition_key) AS conflict_count
-FROM public.global_comicvine_series_mappings gm
-JOIN public.external_identities ei ON ei.id = gm.external_identity_id
-LEFT JOIN series_agg sa ON sa.edition_key = gm.edition_key
+    ei.external_id::text AS winning_external_id,
+    COALESCE(a.user_1_confirmed_external_ids, '{}'::text[]) AS user_1_confirmed_external_ids,
+    (ei.external_id IS NOT NULL
+        AND ei.external_id::text = ANY(COALESCE(a.user_1_confirmed_external_ids, '{}'::text[])))
+        AS retained_user_1_confirmed,
+    COALESCE(array_length(a.user_1_confirmed_external_ids, 1), 0)::integer AS user_1_confirmed_count,
+    COALESCE(a.personal_mapping_count, 0) AS personal_mapping_count,
+    COALESCE(a.distinct_user_count, 0) AS distinct_user_count,
+    COALESCE(a.confirmed_count, 0) AS confirmed_count,
+    (gm.id IS NOT NULL) AS global_mapping_present,
+    COALESCE(c.conflict_count, 0) AS conflict_count,
+    COALESCE(c.unresolved_conflict_count, 0) AS unresolved_conflict_count,
+    COALESCE(c.unresolved_conflict_external_ids, '{}'::text[]) AS unresolved_conflict_external_ids,
+    COALESCE(c.unresolved_conflicts, '[]'::jsonb) AS unresolved_conflicts,
+    NOT EXISTS (
+        SELECT 1
+        FROM unnest(COALESCE(a.user_1_confirmed_external_ids, '{}'::text[])) AS u(external_id)
+        WHERE u.external_id IS DISTINCT FROM ei.external_id::text
+          AND NOT (u.external_id = ANY(COALESCE(c.unresolved_conflict_external_ids, '{}'::text[])))
+    ) AS all_user_1_confirmed_accounted_for
+FROM series_keys k
+LEFT JOIN series_agg a ON a.edition_key = k.edition_key
+LEFT JOIN public.global_comicvine_series_mappings gm ON gm.edition_key = k.edition_key
+LEFT JOIN public.external_identities ei ON ei.id = gm.external_identity_id
+LEFT JOIN conflict_agg c ON c.mapping_kind = 'series' AND c.edition_key = k.edition_key
 UNION ALL
 SELECT
     'issue'::text AS mapping_kind,
-    gim.edition_key,
+    k.edition_key,
     gim.id AS global_mapping_id,
-    ei.external_id AS winning_external_id,
-    COALESCE(ia.user_1_confirmed_external_ids, '{}'::text[]) AS user_1_confirmed_external_ids,
-    (ei.external_id = ANY(COALESCE(ia.user_1_confirmed_external_ids, '{}'::text[]))) AS retained_user_1_confirmed,
-    COALESCE(ia.personal_mapping_count, 0) AS personal_mapping_count,
-    COALESCE(ia.distinct_user_count, 0) AS distinct_user_count,
-    COALESCE(ia.confirmed_count, 0) AS confirmed_count,
-    (SELECT count(*)::integer FROM public.global_comicvine_mapping_conflicts c
-       WHERE c.mapping_kind = 'issue' AND c.edition_key = gim.edition_key) AS conflict_count
-FROM public.global_comicvine_issue_mappings gim
-JOIN public.external_identities ei ON ei.id = gim.external_identity_id
-LEFT JOIN issue_agg ia ON ia.edition_key = gim.edition_key;
+    ei.external_id::text AS winning_external_id,
+    COALESCE(a.user_1_confirmed_external_ids, '{}'::text[]) AS user_1_confirmed_external_ids,
+    (ei.external_id IS NOT NULL
+        AND ei.external_id::text = ANY(COALESCE(a.user_1_confirmed_external_ids, '{}'::text[])))
+        AS retained_user_1_confirmed,
+    COALESCE(array_length(a.user_1_confirmed_external_ids, 1), 0)::integer AS user_1_confirmed_count,
+    COALESCE(a.personal_mapping_count, 0) AS personal_mapping_count,
+    COALESCE(a.distinct_user_count, 0) AS distinct_user_count,
+    COALESCE(a.confirmed_count, 0) AS confirmed_count,
+    (gim.id IS NOT NULL) AS global_mapping_present,
+    COALESCE(c.conflict_count, 0) AS conflict_count,
+    COALESCE(c.unresolved_conflict_count, 0) AS unresolved_conflict_count,
+    COALESCE(c.unresolved_conflict_external_ids, '{}'::text[]) AS unresolved_conflict_external_ids,
+    COALESCE(c.unresolved_conflicts, '[]'::jsonb) AS unresolved_conflicts,
+    NOT EXISTS (
+        SELECT 1
+        FROM unnest(COALESCE(a.user_1_confirmed_external_ids, '{}'::text[])) AS u(external_id)
+        WHERE u.external_id IS DISTINCT FROM ei.external_id::text
+          AND NOT (u.external_id = ANY(COALESCE(c.unresolved_conflict_external_ids, '{}'::text[])))
+    ) AS all_user_1_confirmed_accounted_for
+FROM issue_keys k
+LEFT JOIN issue_agg a ON a.edition_key = k.edition_key
+LEFT JOIN public.global_comicvine_issue_mappings gim ON gim.edition_key = k.edition_key
+LEFT JOIN public.external_identities ei ON ei.id = gim.external_identity_id
+LEFT JOIN conflict_agg c ON c.mapping_kind = 'issue' AND c.edition_key = k.edition_key;
 
 CREATE OR REPLACE VIEW public.global_comicvine_mappings_reconciliation_v AS
     SELECT * FROM public.global_comicvine_mapping_reconciliation_v;
