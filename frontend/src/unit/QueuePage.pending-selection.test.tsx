@@ -25,7 +25,11 @@ import { useSnooze } from '../hooks/useSnooze'
 import { issuesApi } from '../services/api-issues'
 import { useBugReportRestore } from '../contexts/useBugReportRestore'
 import { issueCardsApi } from '../services/issueCardsApi'
-import { readRollPendingSelection, writeRollPendingSelection } from '../state/rollPendingSelection'
+import {
+  readRollPendingSelection,
+  rollPendingSelectionStorageKey,
+  writeRollPendingSelection,
+} from '../state/rollPendingSelection'
 
 vi.mock('../hooks/useCompletedThreads', () => ({
   useCompletedThreads: vi.fn(() => ({
@@ -194,6 +198,41 @@ beforeEach(() => {
   })
   mockedUseBugReportRestore.mockReturnValue({
     setRestoreAction: vi.fn(), clearRestoreAction: vi.fn(), restoreLastView: vi.fn(),
+  })
+})
+
+function renderQueuePage() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <BrowserRouter>
+        <ToastProvider>
+          <QueuePage />
+        </ToastProvider>
+      </BrowserRouter>
+    </QueryClientProvider>,
+  )
+}
+
+it('shows the pending series another tab rolled and follows that tab live', async () => {
+  // Same-tab case: the Roll page already seeded the store before Queue mounted.
+  writeRollPendingSelection(null, { threadId: 1, title: 'Saga' })
+  const user = userEvent.setup()
+  renderQueuePage()
+
+  await user.click(screen.getAllByRole('button', { name: /series actions/i })[0])
+  expect(screen.getByRole('menuitem', { name: /^snooze$/i })).toBeEnabled()
+
+  // Second tab: a different tab owns the selection. Its write reaches this tab
+  // as a `storage` event, and the Queue row must follow it live.
+  const key = rollPendingSelectionStorageKey(null)
+  localStorage.setItem(key, JSON.stringify({ threadId: 2, title: 'Descender', issuesRemaining: 3, queuePosition: 2 }))
+  window.dispatchEvent(new StorageEvent('storage', { key }))
+
+  await waitFor(() => {
+    expect(screen.getByRole('menuitem', { name: /^snooze$/i })).toBeDisabled()
   })
 })
 
