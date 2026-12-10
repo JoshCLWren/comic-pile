@@ -934,6 +934,54 @@ pub async fn preview_reconciliation(
     }))
 }
 
+/// Re-derive thread counters from visible (non-merged) issue rows after a
+/// reconciliation suppresses or restores duplicates (#6587). Merged rows are
+/// excluded from the expanded list, so leaving them in the stored counters
+/// makes the collapsed header disagree with the list and exposes an invisible
+/// issue.
+async fn refresh_thread_tracking(
+    tx: &Transaction<'_>,
+    thread_ids: &[i32],
+) -> Result<(), ApiError> {
+    if thread_ids.is_empty() {
+        return Ok(());
+    }
+    tx.execute(
+        "UPDATE threads t SET
+             total_issues = CASE WHEN t.total_issues IS NULL THEN NULL ELSE d.total END,
+             issues_remaining = CASE WHEN t.total_issues IS NULL
+                                     THEN t.issues_remaining ELSE d.unread END,
+             next_unread_issue_id = CASE WHEN t.total_issues IS NULL
+                                         THEN t.next_unread_issue_id ELSE d.next_id END,
+             reading_progress = CASE
+                 WHEN t.total_issues IS NULL THEN t.reading_progress
+                 WHEN d.unread = 0 THEN 'completed'
+                 WHEN d.unread = d.total THEN 'not_started'
+                 ELSE 'in_progress' END
+         FROM (
+             SELECT i.thread_id,
+                    count(*)::int AS total,
+                    (count(*) FILTER (WHERE i.status <> 'read'))::int AS unread,
+                    (
+                        SELECT i2.id FROM issues i2
+                        WHERE i2.thread_id = i.thread_id
+                          AND i2.status <> 'read'
+                          AND i2.merged_into_issue_id IS NULL
+                        ORDER BY i2.position, i2.id LIMIT 1
+                    ) AS next_id
+             FROM issues i
+             WHERE i.thread_id = ANY($1::int[])
+               AND i.merged_into_issue_id IS NULL
+             GROUP BY i.thread_id
+         ) d
+         WHERE t.id = d.thread_id",
+        &[&thread_ids],
+    )
+    .await
+    .map_err(db_err)?;
+    Ok(())
+}
+
 #[utoipa::path(
     post,
     path = "/api/v2/issue-duplicate-reconciliation/apply",
@@ -947,8 +995,7 @@ pub async fn preview_reconciliation(
         (status = 409, description = "Conflict"),
     ),
     security(("HTTPBearer" = []))
-)]
-pub async fn apply_reconciliation(
+)]pub async fn apply_reconciliation(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
     Json(req): Json<ReconcileApplyRequest>,
@@ -1051,6 +1098,16 @@ pub async fn apply_reconciliation(
             return Err(not_found(&format!("Issue {iid} not found")));
         }
     }
+    let affected_thread_ids: Vec<i32> = tx
+        .query(
+            "SELECT DISTINCT thread_id FROM issues WHERE id = ANY($1::int[])",
+            &[&all_ids],
+        )
+        .await
+        .map_err(db_err)?
+        .iter()
+        .map(|row| row.get(0))
+        .collect();
 
     // Re-run detection for the submitted pair set. Row ownership is already
     // proven above, so a non-detected pair is a conflict rather than a 404.
@@ -1383,6 +1440,8 @@ pub async fn apply_reconciliation(
         .map_err(db_err)?;
     let recon_id: i64 = rec_row.get(0);
 
+    refresh_thread_tracking(&tx, &affected_thread_ids).await?;
+
     tx.commit().await.map_err(db_err)?;
 
     Ok(Json(ReconcileApplyResponse {
@@ -1472,6 +1531,19 @@ pub async fn undo_reconciliation(
     let details: serde_json::Value = row.get(4);
     let undo_snapshot: serde_json::Value = row.get(5);
     let mut warnings: Vec<String> = Vec::new();
+
+    let mut affected_ids = duplicate_issue_ids.clone();
+    affected_ids.push(canonical_issue_id);
+    let affected_thread_ids: Vec<i32> = tx
+        .query(
+            "SELECT DISTINCT thread_id FROM issues WHERE id = ANY($1::int[])",
+            &[&affected_ids],
+        )
+        .await
+        .map_err(db_err)?
+        .iter()
+        .map(|row| row.get(0))
+        .collect();
 
     // Reverse event moves
     if let Some(origins) = details
@@ -1641,6 +1713,8 @@ pub async fn undo_reconciliation(
     )
     .await
     .map_err(db_err)?;
+
+    refresh_thread_tracking(&tx, &affected_thread_ids).await?;
 
     tx.commit().await.map_err(db_err)?;
     Ok(Json(ReconcileUndoResponse {

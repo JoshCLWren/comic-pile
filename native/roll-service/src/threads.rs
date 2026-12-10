@@ -537,17 +537,43 @@ pub async fn get_thread_detail(
                    AND COALESCE(trunc(extract(epoch FROM u.password_changed_at))::bigint, 0) <= $3
                    AND NOT EXISTS (SELECT 1 FROM revoked_tokens r WHERE r.jti = $2)
          )
-         SELECT t.id, t.title, t.issues_remaining, t.queue_position,
+         SELECT t.id, t.title,
+                CASE WHEN t.total_issues IS NULL
+                     THEN t.issues_remaining ELSE visible.unread END,
+                t.queue_position,
                 t.status, t.last_rating,
                 to_char(t.last_activity_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'),
                 t.notes, t.is_test, t.is_blocked,
                 to_char(t.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'),
-                t.total_issues, t.reading_progress,
-                t.next_unread_issue_id, t.manual_creator_credits::text,
-                (SELECT i.issue_number FROM issues i WHERE i.id = t.next_unread_issue_id),
+                CASE WHEN t.total_issues IS NULL
+                     THEN t.total_issues ELSE visible.total END,
+                CASE WHEN t.total_issues IS NULL
+                     THEN t.reading_progress
+                     WHEN visible.unread = 0 THEN 'completed'
+                     WHEN visible.unread = visible.total THEN 'not_started'
+                     ELSE 'in_progress' END,
+                CASE WHEN t.total_issues IS NULL
+                     THEN t.next_unread_issue_id ELSE visible.next_id END,
+                t.manual_creator_credits::text,
+                CASE WHEN t.total_issues IS NULL
+                     THEN (SELECT i.issue_number FROM issues i WHERE i.id = t.next_unread_issue_id)
+                     ELSE (SELECT i.issue_number FROM issues i WHERE i.id = visible.next_id) END,
                 {position} AS computed_position
          FROM threads t
          JOIN auth ON auth.user_id = t.user_id
+         LEFT JOIN LATERAL (
+             SELECT count(*)::int AS total,
+                    (count(*) FILTER (WHERE i.status <> 'read'))::int AS unread,
+                    (
+                        SELECT i2.id FROM issues i2
+                        WHERE i2.thread_id = t.id
+                          AND i2.status <> 'read'
+                          AND i2.merged_into_issue_id IS NULL
+                        ORDER BY i2.position, i2.id LIMIT 1
+                    ) AS next_id
+             FROM issues i
+             WHERE i.thread_id = t.id AND i.merged_into_issue_id IS NULL
+         ) visible ON TRUE
          WHERE t.id = $4",
     );
     let connection = db::checkout(&state).await?;

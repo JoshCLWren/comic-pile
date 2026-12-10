@@ -336,7 +336,8 @@ async fn insert_history_event(
 async fn count_unread(tx: &Transaction<'_>, thread_id: i32) -> Result<i32, ApiError> {
     Ok(tx
         .query_one(
-            "SELECT count(*)::int FROM issues WHERE thread_id = $1 AND status = 'unread'",
+            "SELECT count(*)::int FROM issues WHERE thread_id = $1 AND status = 'unread'
+             AND merged_into_issue_id IS NULL",
             &[&thread_id],
         )
         .await
