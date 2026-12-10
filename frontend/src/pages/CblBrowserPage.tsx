@@ -879,8 +879,7 @@ export default function CblBrowserPage() {
           CBL Sources
         </h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--theme-text-muted)]">
-          Browse trusted reading-order sources. Selecting a source is the data entry — preview
-          what it would do, then add or update a Reading List you own in one step.
+          Browse trusted reading-order sources. Selecting a source is the data entry — preview what it would do, then add or update a Reading List you own in one step.
         </p>
       </header>
       <CblSharedDefinitionsPanel />
