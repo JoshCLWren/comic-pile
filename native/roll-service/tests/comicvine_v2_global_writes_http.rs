@@ -59,6 +59,9 @@ fn replace(
 #[tokio::test]
 async fn confirm_replace_and_remove_write_the_global_mapping_with_provenance() {
     let (state, token, csrf, user_id, _guard) = setup_user("cvv2-global-confirm").await;
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter("comicpile_roll_service=error")
+        .try_init();
     set_key(false);
     let issue_id = seed_issue(&state, user_id).await;
     let conn = state.pool.get().await.unwrap();
