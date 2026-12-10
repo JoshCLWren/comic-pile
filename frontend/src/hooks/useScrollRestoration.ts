@@ -246,10 +246,12 @@ export function useScrollRestoration(): void {
     let cancelled = false
     let userMoved = false
     const markUserMoved = () => {
+      console.log('DEBUG markUserMoved')
       userMoved = true
     }
 
     const applyRestore = () => {
+      console.log('DEBUG applyRestore target', resolveTarget(), 'current', readAppScrollOffset())
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
         return
       }

@@ -14,6 +14,7 @@ test.describe('series mapping partial success in Queue (#6346)', () => {
   test('keeps the missing-covers filter and scroll anchor across a reload', async ({
     authenticatedWithLargeQueuePage: page,
   }) => {
+    page.on('console', (msg) => console.log('BROWSER ' + msg.text()))
     await page.goto('/queue', { waitUntil: 'domcontentloaded' })
     await waitForQueueReady(page)
 
