@@ -956,20 +956,21 @@ async fn refresh_thread_tracking(tx: &Transaction<'_>, thread_ids: &[i32]) -> Re
                  WHEN d.unread = d.total THEN 'not_started'
                  ELSE 'in_progress' END
          FROM (
-             SELECT i.thread_id,
-                    count(*)::int AS total,
-                    (count(*) FILTER (WHERE i.status <> 'read'))::int AS unread,
+             SELECT t2.id AS thread_id,
+                    count(i.id)::int AS total,
+                    (count(i.id) FILTER (WHERE i.status <> 'read'))::int AS unread,
                     (
                         SELECT i2.id FROM issues i2
-                        WHERE i2.thread_id = i.thread_id
+                        WHERE i2.thread_id = t2.id
                           AND i2.status <> 'read'
                           AND i2.merged_into_issue_id IS NULL
                         ORDER BY i2.position, i2.id LIMIT 1
                     ) AS next_id
-             FROM issues i
-             WHERE i.thread_id = ANY($1::int[])
-               AND i.merged_into_issue_id IS NULL
-             GROUP BY i.thread_id
+             FROM threads t2
+             LEFT JOIN issues i
+               ON i.thread_id = t2.id AND i.merged_into_issue_id IS NULL
+             WHERE t2.id = ANY($1::int[])
+             GROUP BY t2.id
          ) d
          WHERE t.id = d.thread_id",
         &[&thread_ids],
