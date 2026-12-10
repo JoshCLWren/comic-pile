@@ -58,9 +58,10 @@ async fn two_router_thread_issue_list_loads_authenticated_pages_from_rust() {
                     .await
                     .expect("seed issue");
             }
-            // #6564 regression: an alias-accepted (merged) issue must stay out
-            // of the list and total_count. Position 2.5 sits between #102 and
-            // #103, so it also proves pagination is not perturbed by it.
+            // #6564 regression: a merged/alias-accepted issue row must stay
+            // out of the bounded list and total_count. Position 2 sits on the
+            // tie-break boundary with #102 (same position), so a regression
+            // would change the visible row order, not just the count.
             connection
                 .execute(
                     "INSERT INTO issues (id, thread_id, issue_number, position, status, \

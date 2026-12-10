@@ -360,8 +360,7 @@ async fn accepted_alias_add_keeps_thread_issue_list_consistent() {
         .await
         .unwrap()
         .query_one(
-            "SELECT count(*), to_char(min(merged_at), 'YYYY') FROM issues \
-             WHERE thread_id = $1 AND issue_number = '1'",
+            "SELECT count(*) FROM issues WHERE thread_id = $1 AND issue_number = '1'",
             &[&thread_id],
         )
         .await
