@@ -30,12 +30,21 @@ test.describe('series mapping partial success in Queue (#6346)', () => {
       'DEBUG metrics',
       await page.evaluate(() => {
         const root = document.getElementById('root')
-        return {
-          scrollTop: root?.scrollTop,
-          scrollHeight: root?.scrollHeight,
-          clientHeight: root?.clientHeight,
-          windowY: window.scrollY,
-        }
+        if (!root) return null
+        root.scrollTop = 900
+        const immediate = root.scrollTop
+        return new Promise((resolve) =>
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() =>
+              resolve({
+                immediate,
+                later: root.scrollTop,
+                scrollHeight: root.scrollHeight,
+                clientHeight: root.clientHeight,
+              }),
+            ),
+          ),
+        )
       }),
     )
     await expect
