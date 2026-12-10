@@ -4258,6 +4258,37 @@ async fn adoption_commit_revised_selection_keeps_manual_history_issue_4022() {
     assert_eq!(second["custom_cbl_list_id"], list_id, "{second}");
     assert_eq!(second["list_version"], 2, "{second}");
 
+    for row in conn
+        .query(
+            "SELECT i.id, i.thread_id, i.issue_number, i.status FROM issues i ORDER BY i.id",
+            &[],
+        )
+        .await
+        .unwrap()
+    {
+        eprintln!(
+            "DEBUG ISSUE id={} thread={} num={} status={}",
+            row.get::<_, i32>(0),
+            row.get::<_, i32>(1),
+            row.get::<_, String>(2),
+            row.get::<_, String>(3)
+        );
+    }
+    for row in conn
+        .query(
+            "SELECT m.issue_id, ei.external_id, m.status FROM issue_external_identity_mappings m JOIN external_identities ei ON ei.id=m.external_identity_id ORDER BY m.issue_id",
+            &[],
+        )
+        .await
+        .unwrap()
+    {
+        eprintln!(
+            "DEBUG MAP issue={} ext={} status={}",
+            row.get::<_, i32>(0),
+            row.get::<_, String>(1),
+            row.get::<_, String>(2)
+        );
+    }
     let entries: Vec<(i32, i32)> = conn
         .query(
             "SELECT issue_id, position FROM custom_cbl_entries WHERE list_id = $1 ORDER BY position",
