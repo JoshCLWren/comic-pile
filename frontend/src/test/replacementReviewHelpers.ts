@@ -94,7 +94,7 @@ export async function isThreadBlocked(page: Page, threadId: number): Promise<boo
   return payload.is_blocked
 }
 
-/** Read any issue's details through the real v2 API. */
+/** Read one thread's detail (last_rating) through the real v2 API. */
 export async function getThread(page: Page, threadId: number): Promise<{ last_rating: number | null }> {
   const headers = await authHeaders(page)
   const response = await page.request.get(`/api/v2/threads/${threadId}`, { headers })
