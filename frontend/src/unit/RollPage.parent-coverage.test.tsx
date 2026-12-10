@@ -299,7 +299,6 @@ describe('RollPage parent handlers', () => {
     expect(screen.queryByRole('button', { name: 'save rating' })).not.toBeInTheDocument()
   })
 
-
   it('gates the whole-queue shuffle behind a cancelable confirmation (#3261)', async () => {
     const user = userEvent.setup()
     render(<RollPage />)
