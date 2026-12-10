@@ -300,7 +300,13 @@ export default function CustomCBLBuilder({
   })
   const replaceMutation = useReplacementCommit(
     async ({ saved, undo, sourceLabel }) => {
-      await applyUpdatedCustomCBL(queryClient, saved)
+      try {
+        await applyUpdatedCustomCBL(queryClient, saved)
+      } catch {
+        // The server commit already succeeded and we reloaded the saved list.
+        // Cache refresh failures must not hide the committed outcome.
+        client.setQueryData(queryKeys.customCBLs.detail(saved.id), saved)
+      }
       setDraftBaseline(saved)
       setName(saved.name)
       setDescription(saved.description ?? '')
