@@ -16,10 +16,6 @@ import {
   toggleSeriesMappingRowSelection,
   type SeriesMappingRowSelection,
 } from '../services/api-series-mapping'
-import type {
-  SeriesMappingClassification,
-  SeriesMappingPreviewRow,
-} from '../services/api-series-mapping'
 import { getApiErrorDetail, isIndeterminateApiOutcome } from '../utils/apiError'
 import { formatIssueCount } from '../utils/formatIssueCount'
 import QueueMapSeriesMappingNotice from './QueueMapSeriesMappingNotice'
