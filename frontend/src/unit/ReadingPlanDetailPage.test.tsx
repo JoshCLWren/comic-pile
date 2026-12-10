@@ -40,6 +40,8 @@ vi.mock('../components/ReadingPlanAddMaterial', () => ({
   default: () => <div data-testid="add-from-cbl">Add from CBL</div>,
 }))
 
+vi.mock('../components/ReadingPlanRecovery', () => ({ ReadingPlanRecovery: () => <div data-testid="plan-recovery" /> }))
+
 vi.mock('../components/Tags/TagSection', () => ({
   TagSection: () => <div data-testid="reading-plan-tags">Tags</div>,
 }))
@@ -484,6 +486,16 @@ describe('ReadingPlanDetailPage', () => {
     renderPage('not-a-number')
     expect(screen.getByRole('alert')).toHaveTextContent('Invalid reading plan ID.')
     expect(mockGetReader).not.toHaveBeenCalled()
+  })
+
+  it('surfaces the source decision instead of Try again for an ambiguous authority', async () => {
+    mockGetReader.mockRejectedValue(Object.assign(new Error('Request failed with status code 409'), {
+      isAxiosError: true,
+      response: { status: 409, data: { detail: 'Ambiguous Reading List association. No Plan membership was changed.' } },
+    }))
+    renderPage()
+    expect(await screen.findByTestId('plan-recovery')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
   })
 
   it('prefers an explicit issue label when present', async () => {

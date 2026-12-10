@@ -167,6 +167,7 @@ describe('ReadingPlanEditRoute', () => {
     } as ReturnType<typeof useReadingPlanRecoveryPreview>)
     renderEditRoute('29', '?authoring=1')
     expect(screen.getByText(/Could not determine this Plan/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open recovery decision' })).toHaveAttribute('href', '/continuity-plans/29')
     expect(screen.queryByText('Legacy Plan editor')).not.toBeInTheDocument()
   })
 
