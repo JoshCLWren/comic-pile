@@ -136,7 +136,16 @@ test('two readers adopt one shared definition independently and removal is scope
   const makeReader = async (name: string, listId: number) => {
     const context = await browser.newContext({ baseURL })
     const page = await context.newPage()
+    await page.addInitScript((token: string) => {
+      localStorage.setItem('auth_token', token)
+      // SAFETY: the API client reads this explicit test token slot on Window.
+      const tokenHost = window as Window & { __COMIC_PILE_ACCESS_TOKEN?: string }
+      tokenHost.__COMIC_PILE_ACCESS_TOKEN = token
+    }, 'qa-token')
     const state = { adopted: false, adoptionId: listId + 1000 }
+    await page.route('**/api/v2/auth/me', (route) =>
+      route.fulfill({ json: { id: listId, username: name, email: `${name}@example.com`, is_admin: false } }),
+    )
     await page.route(/\/api\/v2\/globalCblDefinitions(?:\?|$)/, (route) => {
       const url = route.request().url()
       if (/\/api\/v2\/globalCblDefinitions\/77\/adoptions$/.test(url) && route.request().method() === 'POST') {
