@@ -708,6 +708,7 @@ pub(crate) fn tx_error(error: tokio_postgres::Error) -> ApiError {
 }
 
 pub(crate) fn query_error(error: tokio_postgres::Error) -> ApiError {
+    eprintln!("DEBUG QUERY_ERROR: {error}");
     query_error_for("database.statement", error)
 }
 
