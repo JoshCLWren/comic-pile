@@ -326,10 +326,11 @@ async fn same_comic_alias_is_detected_from_existing_issue_volume_evidence() {
 
 #[tokio::test]
 async fn accepted_alias_add_keeps_thread_issue_list_consistent() {
-    // #6564: a merged (alias-accepted) issue row must stay out of the bounded
-    // list read and total_count, so the expanded list and header count never
-    // disagree. The accepted-alias add then reuses the offered source issue
-    // and creates no physical duplicate.
+    // #6564: an alias-accepted (merged) issue row is invisible to the thread
+    // issue list, so the collapsed header count and the expanded list never
+    // disagree. The accepted-alias add must then reuse the offered source
+    // issue without the invisible row blocking its own number: a merged row
+    // is no more "existing" to the writer than it is to the reader.
     let (state, token, csrf, user_id, _guard) = setup_user("issue-6564-alias-accept").await;
     let thread_id = seed_thread(&state, user_id, "X-Men Unlimited").await;
     seed_series_volume(&state, thread_id, "3001").await;
@@ -373,156 +374,13 @@ async fn accepted_alias_add_keeps_thread_issue_list_consistent() {
         .collect();
     assert_eq!(numbers, vec!["21", "45"], "{listed_body}");
 
-    // Accepting an alias offer from the other series (#1 in volume 3001)
-    // reuses that source issue instead of creating a physical duplicate.
+    // The alias source: another owned series with a confirmed identity
+    // mapping for #1 in the same volume 3001.
     let other = seed_thread(&state, user_id, "X-Men Unlimited (alias source)").await;
     seed_mapped_issue(&state, other, user_id, "1", "3001", 1).await;
-    let dbg = state.pool.get().await.unwrap();
-    let v1: Vec<(String, Option<String>, i32)> = dbg
-        .query(
-            "SELECT ei.provider, ei.external_id, i.thread_id \
-             FROM issues i JOIN issue_external_identity_mappings m ON m.issue_id=i.id \
-             JOIN external_identities ei ON ei.id=m.external_identity_id",
-            &[],
-        )
-        .await
-        .unwrap()
-        .iter()
-        .map(|r| (r.get(0), r.get(1), r.get(2)))
-        .collect();
-    let v2: Vec<(String, String)> = dbg
-        .query(
-            "SELECT ei.provider, ei.external_id \
-             FROM thread_external_series_mappings tesm JOIN external_identities ei ON ei.id=tesm.external_identity_id",
-            &[],
-        )
-        .await
-        .unwrap()
-        .iter()
-        .map(|r| (r.get(0), r.get(1)))
-        .collect();
-    let v3: Vec<(i32, i32, Option<i32>)> = dbg
-        .query(
-            "SELECT id, thread_id, merged_into_issue_id FROM issues",
-            &[],
-        )
-        .await
-        .unwrap()
-        .iter()
-        .map(|r| (r.get(0), r.get(1), r.get(2)))
-        .collect();
-    let v4: Value = dbg
-        .query_one(
-            "SELECT COALESCE(jsonb_agg(jsonb_build_array(provider, external_id)), '[]'::jsonb)
-             FROM (
-                 SELECT ei.provider, ei.external_id
-                 FROM threads t
-                 JOIN thread_external_series_mappings tesm
-                   ON tesm.thread_id=t.id AND tesm.status='confirmed'
-                 JOIN external_identities ei
-                   ON ei.id=tesm.external_identity_id AND ei.entity_type='series'
-                 WHERE t.id=$1 AND t.user_id=$2
-                 UNION
-                 SELECT ei.provider,
-                        COALESCE(ei.metadata_json->>'volume_id', ei.metadata_json->'volume'->>'id', '')
-                 FROM issues i
-                 JOIN threads t ON t.id=i.thread_id AND t.user_id=$2
-                 JOIN issue_external_identity_mappings m
-                   ON m.issue_id=i.id AND m.status='confirmed'
-                 JOIN external_identities ei
-                   ON ei.id=m.external_identity_id AND ei.entity_type='issue'
-                 WHERE i.thread_id=$1
-             ) volumes",
-            &[&thread_id, &user_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    let v5: Vec<(i32, String, String, bool, bool, Value, Value)> = dbg
-        .query(
-            "SELECT i.id, i.issue_number, t.title,
-                    i.catalog_issue_id IS NOT NULL AS catalog_evidence,
-                    EXISTS (
-                        SELECT 1 FROM issue_external_identity_mappings m
-                        WHERE m.issue_id=i.id AND m.status='confirmed'
-                    ) AS mapping_evidence,
-                    COALESCE((
-                        SELECT jsonb_agg(jsonb_build_array(
-                            ei.provider,
-                            COALESCE(ei.metadata_json->>'volume_id', ei.metadata_json->'volume'->>'id', '')
-                        ))
-                        FROM issue_external_identity_mappings m
-                        JOIN external_identities ei
-                          ON ei.id=m.external_identity_id AND ei.entity_type='issue'
-                        WHERE m.issue_id=i.id AND m.status='confirmed'
-                    ), '[]'::jsonb) AS mapping_volumes,
-                    COALESCE((
-                        SELECT jsonb_agg(jsonb_build_array(ei.provider, ei.external_id))
-                        FROM catalog_issues ci
-                        JOIN catalog_series cs ON cs.id=ci.catalog_series_id
-                        JOIN external_identities ei
-                          ON ei.id=cs.canonical_external_identity_id AND ei.entity_type='series'
-                        WHERE ci.id=i.catalog_issue_id
-                    ), '[]'::jsonb) AS catalog_volumes
-             FROM issues i
-             JOIN threads t ON t.id=i.thread_id
-             WHERE t.user_id=$1 AND i.thread_id<>$2 AND i.issue_number = ANY($3::text[])
-             ORDER BY t.title, i.id",
-            &[&user_id, &thread_id, &&["1".to_string()][..]],
-        )
-        .await
-        .unwrap()
-        .iter()
-        .map(|r| (r.get(0), r.get(1), r.get(2), r.get(3), r.get(4), r.get(5), r.get(6)))
-        .collect();
-    let probe = router(state.clone())
-        .oneshot(authed(
-            "POST",
-            &format!("/api/v2/threads/{thread_id}/issues"),
-            &token,
-            &csrf,
-            json!({"issue_range": "234-235"}),
-        ))
-        .await
-        .unwrap();
-    let pstat = probe.status();
-    let pbody2 = to_bytes(probe.into_body(), 64 * 1024).await.unwrap();
-    let pbody2: Value = serde_json::from_slice(&pbody2).unwrap();
-    let probe2 = router(state.clone())
-        .oneshot(authed(
-            "POST",
-            &format!("/api/v2/threads/{thread_id}/issues"),
-            &token,
-            &csrf,
-            json!({"issue_range": "1"}),
-        ))
-        .await
-        .unwrap();
-    let s2 = probe2.status();
-    let b2 = to_bytes(probe2.into_body(), 64 * 1024).await.unwrap();
-    let b2: Value = serde_json::from_slice(&b2).unwrap();
-    panic!("DEBUG PROBE2 {s2}: {b2}");
-    let v6: Vec<(i32, String)> = dbg
-        .query(
-            "SELECT id, issue_number FROM issues WHERE thread_id = $1 ORDER BY position, id",
-            &[&thread_id],
-        )
-        .await
-        .unwrap()
-        .iter()
-        .map(|r| (r.get(0), r.get(1)))
-        .collect();
-    let v7: Vec<(i32, String)> = dbg
-        .query(
-            "SELECT id, issue_number FROM issues WHERE issue_number = '1'",
-            &[],
-        )
-        .await
-        .unwrap()
-        .iter()
-        .map(|r| (r.get(0), r.get(1)))
-        .collect();
-    panic!("DEBUG VOLUMES: issues={v1:?} series={v2:?} issue_rows={v3:?} target={v4} candidates={v5:?} existing={v6:?} all_ones={v7:?} thread={thread_id} other={other}");
+
+    // The preview offers #1 as an alias and reports only the two visible
+    // issues in its expected_issue_ids freshness contract.
     let preview = router(state.clone())
         .oneshot(authed(
             "POST",
@@ -533,27 +391,42 @@ async fn accepted_alias_add_keeps_thread_issue_list_consistent() {
         ))
         .await
         .unwrap();
-    let pstatus = preview.status();
-    let pbytes = to_bytes(preview.into_body(), 256 * 1024).await.unwrap();
-    let pbody: Value = serde_json::from_slice(&pbytes).unwrap();
-    panic!("DEBUG PREVIEW {pstatus}: {pbody}");
+    assert_eq!(preview.status(), StatusCode::OK);
+    let bytes = to_bytes(preview.into_body(), 256 * 1024).await.unwrap();
+    let preview_body: Value = serde_json::from_slice(&bytes).unwrap();
+    let offers = preview_body["alias_offers"]
+        .as_array()
+        .expect("alias offers");
+    assert_eq!(offers.len(), 1, "{preview_body}");
+    assert_eq!(offers[0]["requested_issue_number"], "1");
+    let expected_ids: Vec<i32> = preview_body["expected_issue_ids"]
+        .as_array()
+        .expect("expected issue ids")
+        .iter()
+        .map(|value| value.as_i64().unwrap() as i32)
+        .collect();
+    assert_eq!(expected_ids.len(), 2, "{preview_body}");
+    assert!(!expected_ids.contains(&merged_id), "{preview_body}");
+
+    // Accepting the alias reuses the source issue instead of creating a
+    // physical duplicate: no row is created, and the list stays at two.
     let accepted = router(state.clone())
         .oneshot(authed(
             "POST",
             &format!("/api/v2/threads/{thread_id}/issues"),
             &token,
             &csrf,
-            json!({"issue_range": "1", "accepted_alias_numbers": ["1"]}),
+            json!({
+                "issue_range": "1",
+                "expected_issue_ids": expected_ids,
+                "accepted_alias_numbers": ["1"],
+            }),
         ))
         .await
         .unwrap();
-    let status = accepted.status();
+    assert_eq!(accepted.status(), StatusCode::CREATED);
     let bytes = to_bytes(accepted.into_body(), 64 * 1024).await.unwrap();
     let accepted_body: Value = serde_json::from_slice(&bytes).unwrap();
-    if status != StatusCode::CREATED {
-        panic!("DEBUG {status}: {accepted_body:?}");
-    }
-    assert_eq!(status, StatusCode::CREATED);
     assert_eq!(
         accepted_body["issues"]
             .as_array()
