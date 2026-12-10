@@ -156,7 +156,7 @@ pub async fn thread_series_reference(conn: &Object, thread_id: i32) -> Option<i3
     )
     .await
     .unwrap()
-    .map(|row| row.get(0))
+    .and_then(|row| row.get::<_, Option<i32>>(0))
 }
 
 pub async fn issue_mapping_reference(conn: &Object, issue_id: i32) -> Option<i32> {
@@ -166,7 +166,7 @@ pub async fn issue_mapping_reference(conn: &Object, issue_id: i32) -> Option<i32
     )
     .await
     .unwrap()
-    .map(|row| row.get(0))
+    .and_then(|row| row.get::<_, Option<i32>>(0))
 }
 
 pub async fn unaccounted_user_1_ids(conn: &Object) -> i64 {
