@@ -247,3 +247,144 @@ async fn partial_commit_persists_every_identity_and_every_available_cover() {
 
     support::clear_roster(&volume_id);
 }
+
+/// A provider that never answers must not become a lost commit (#6346): the
+/// inline hydration budget caps the pre-write cover wait, so every approved
+/// identity still persists and the artless rows report their own timeout
+/// reason for the exact-issue retry path. 250 artless rows force three
+/// 100-id cover chunks; without the budget they would outlast the request
+/// deadline and the timeout middleware would cancel the handler before any
+/// identity is written. Hard-fails without `RUST_ROLL_TEST_DATABASE_URL`.
+#[tokio::test]
+async fn slow_provider_never_loses_the_commit() {
+    const COUNT: i32 = 250;
+    let numbers: Vec<String> = (1..=COUNT).map(|number| number.to_string()).collect();
+    let number_refs: Vec<&str> = numbers.iter().map(String::as_str).collect();
+    let ctx = support::setup_mapping("slowprovider", VOLUME_NAME, &number_refs).await;
+    {
+        let connection = ctx.state.pool.get().await.unwrap();
+        connection
+            .execute(
+                "UPDATE threads SET total_issues = $2, next_unread_issue_id = $3 WHERE id = $1",
+                &[&ctx.thread_id, &COUNT, &ctx.issue_ids[0]],
+            )
+            .await
+            .unwrap();
+    }
+
+    let volume_id = format!("6346-slow-{}", support::unique_suffix());
+    let roster: Vec<Value> = (0..COUNT as usize)
+        .map(|index| {
+            let number = (index + 1).to_string();
+            let provider_id = 30_000 + index + 1;
+            json!({
+                "issue_id": provider_id,
+                "issue_number": number,
+                "title": format!("Issue {number}"),
+                "thread_id": null,
+                "thread_title": null,
+                "current_mapping_status": "unresolved",
+                "provider": "comicvine",
+                "external_id": provider_id.to_string(),
+                "classification": "unresolved",
+                "_roster_only": true,
+                // No artwork anywhere: every row is a hydration target.
+                "_provider_metadata": {
+                    "name": format!("Issue {number}"),
+                    "issue_number": number,
+                    "volume": {"id": volume_id},
+                },
+            })
+        })
+        .collect();
+    comicpile_roll_service::test_support::install_test_volume_roster(
+        &volume_id,
+        support::volume_fixture(&volume_id, VOLUME_NAME, 1988, COUNT),
+        roster,
+    );
+
+    let (status, preview) = support::post_json(
+        &ctx.state,
+        &ctx.token,
+        &ctx.csrf,
+        "/api/v2/seriesMappings:preview",
+        json!({
+            "origin_issue_id": ctx.issue_ids[0],
+            "provider": "comicvine",
+            "provider_series_external_id": volume_id,
+            "scope_mode": "queue_thread_bootstrap",
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(preview["counts"]["safe_exact_match"], COUNT, "{preview}");
+    let approved = support::default_selected_row_ids(&preview);
+    assert_eq!(approved.len(), COUNT as usize, "{preview}");
+
+    let previous_key = std::env::var("COMICVINE_API_KEY").ok();
+    std::env::set_var("COMICVINE_API_KEY", "TESTKEY123");
+    let fake = ctx
+        .state
+        .outbound
+        .as_any()
+        .downcast_ref::<RecordingFakeOutbound>()
+        .expect("test state installs the recording fake");
+    // Three chunks, three exchanges that never answer.
+    fake.push_hang();
+    fake.push_hang();
+    fake.push_hang();
+    let (status, body) = support::post_json(
+        &ctx.state,
+        &ctx.token,
+        &ctx.csrf,
+        "/api/v2/series-mapping-commits",
+        json!({
+            "preview_token": preview["preview_token"],
+            "idempotency_key": "slow-provider-key",
+            "approved_row_ids": approved,
+        }),
+    )
+    .await;
+    match previous_key {
+        Some(value) => std::env::set_var("COMICVINE_API_KEY", value),
+        None => std::env::remove_var("COMICVINE_API_KEY"),
+    }
+    // The commit is durable even though the provider hung: the request
+    // deadline was never reached, so the handler answered instead of being
+    // cancelled mid-hydration.
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        support::confirmed_ids(&body).len(),
+        COUNT as usize,
+        "every approved identity must persist despite the hanging provider: {body}"
+    );
+    let cover_outcomes = body["cover_outcomes"].as_array().unwrap();
+    assert_eq!(cover_outcomes.len(), COUNT as usize, "{body}");
+    assert!(
+        cover_outcomes
+            .iter()
+            .all(|outcome| outcome["status"] == "unresolved"
+                && outcome["reason_code"] == "hydration_timeout"),
+        "each artless row reports its own timeout reason: {body}"
+    );
+    assert_eq!(
+        body["hydration_queued_issue_ids"].as_array().unwrap().len(),
+        COUNT as usize,
+        "the timed-out rows queue for the bounded exact-issue retry path: {body}"
+    );
+
+    let connection = ctx.state.pool.get().await.unwrap();
+    let mapping_count: i64 = connection
+        .query_one(
+            "SELECT count(*) FROM issue_external_identity_mappings m
+              JOIN issues i ON i.id = m.issue_id
+              WHERE i.thread_id = $1 AND m.status = 'confirmed'",
+            &[&ctx.thread_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(mapping_count, i64::from(COUNT));
+
+    support::clear_roster(&volume_id);
+}
