@@ -393,6 +393,19 @@ async fn global_comicvine_backfill_reports_the_real_db_error_not_db_error() {
     // INSERT inserts the colliding identity twice, and the operator must see
     // the database's own message -- not refinery's opaque `db error`.
     let client = seed_v14_state(&db).await;
+    // The baseline SQL dump does not carry refinery's bookkeeping table; the
+    // real runner creates it. Record V1 and V14 as applied so V15 is pending.
+    client
+        .batch_execute(
+            "CREATE TABLE public.refinery_schema_history ( \
+                 version integer NOT NULL, \
+                 name character varying(255) NOT NULL, \
+                 applied_on character varying(255) NOT NULL, \
+                 checksum character varying(255) NOT NULL, \
+                 PRIMARY KEY (version))",
+        )
+        .await
+        .unwrap();
     client
         .batch_execute(
             "INSERT INTO public.refinery_schema_history (version, name, applied_on, checksum) \
