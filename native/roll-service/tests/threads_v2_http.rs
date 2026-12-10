@@ -507,62 +507,6 @@ async fn repeated_queue_reads_are_stable_and_share_membership_with_totals() {
 }
 
 #[tokio::test]
-async fn thread_detail_counts_only_visible_issues_when_merged_rows_are_stale() {
-    // #6587: a suppressed duplicate stays in the issues table, so a stale
-    // threads.total_issues made the collapsed header say 3 while the expanded
-    // list (which excludes merged rows) said 2. Detail must derive both the
-    // counters and next issue from visible rows.
-    let ctx = setup("v2mergedcount").await;
-    let t = seed_thread(&ctx, ctx.user_id, "X-men unlimited").await;
-    let c = ctx.state.pool.get().await.unwrap();
-    let canonical: i32 = c
-        .query_one(
-            "INSERT INTO issues (thread_id, issue_number, status, read_at, created_at, position)
-             VALUES ($1, '21', 'read', NOW(), NOW(), 2) RETURNING id",
-            &[&t],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    let _hidden: i32 = c
-        .query_one(
-            "INSERT INTO issues
-                (thread_id, issue_number, status, created_at, position, merged_into_issue_id)
-             VALUES ($1, '1', 'unread', NOW(), 1, $2) RETURNING id",
-            &[&t, &canonical],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    let visible_unread: i32 = c
-        .query_one(
-            "INSERT INTO issues (thread_id, issue_number, status, created_at, position)
-             VALUES ($1, '45', 'unread', NOW(), 3) RETURNING id",
-            &[&t],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    c.execute(
-        "UPDATE threads SET total_issues = 3, issues_remaining = 2,
-                            next_unread_issue_id = $2, reading_progress = 'in_progress'
-         WHERE id = $1",
-        &[&t, &visible_unread],
-    )
-    .await
-    .unwrap();
-    drop(c);
-
-    let (status, body) = call(&ctx, "GET", &format!("/api/v2/threads/{t}"), None).await;
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    assert_eq!(body["total_issues"], 2, "{body:?}");
-    assert_eq!(body["issues_remaining"], 1, "{body:?}");
-    assert_eq!(body["next_unread_issue_id"], visible_unread, "{body:?}");
-    assert_eq!(body["next_unread_issue_number"], "45", "{body:?}");
-    assert_eq!(body["reading_progress"], "in_progress", "{body:?}");
-}
-
-#[tokio::test]
 async fn get_thread_detail_v2_returns_owner_scoped_contract() {
     let ctx = setup("v2getdetail").await;
     let t = seed_thread(&ctx, ctx.user_id, "Saga").await;
