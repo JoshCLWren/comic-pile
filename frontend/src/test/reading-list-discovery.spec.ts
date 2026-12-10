@@ -136,10 +136,6 @@ test('two readers adopt one shared definition independently and removal is scope
   const makeReader = async (name: string, listId: number) => {
     const context = await browser.newContext({ baseURL })
     const page = await context.newPage()
-    page.on('request', (r) => console.log('REQ', r.method(), r.url()))
-    page.on('console', (m) => console.log('CONSOLE', m.type(), m.text()))
-    page.on('pageerror', (e) => console.log('PAGEERROR', e.message))
-    page.on('response', (r) => console.log('RES', r.status(), r.url()))
     await page.addInitScript((token: string) => {
       localStorage.setItem('auth_token', token)
       // SAFETY: the API client reads this explicit test token slot on Window.
