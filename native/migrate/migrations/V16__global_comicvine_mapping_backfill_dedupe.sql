@@ -16,8 +16,8 @@
 -- The repair selects winners per external identity -- the identity is the unit
 -- a global mapping can represent -- under V15's precedence (user 1 confirmed,
 -- then confirmed, then user 1, then user id, then personal mapping id). Every
--- confirmed claim of a losing identity is recorded as a conflict for the winner
--- mapping of the identity's primary edition, preserving V15's evidence rules
+-- confirmed claim of a losing edition of a winning identity is recorded as a
+-- conflict for that identity's winner mapping, preserving V15's evidence rules
 -- (reason precedence, DISTINCT ON, ON CONFLICT DO NOTHING). The reconciliation
 -- views are recreated with the same text V15 emitted, so no schema drift is
 -- left behind. Idempotent: every statement uses ON CONFLICT / upsert semantics.
@@ -253,15 +253,14 @@ BEGIN
         CASE
             WHEN EXISTS (
                 SELECT 1 FROM tmp_cv_repair_issue_evidence x
-                WHERE x.external_identity_id = w.external_identity_id AND x.user_id = 1
-                  AND x.status = 'confirmed' AND x.external_identity_id = e.external_identity_id
+                WHERE x.external_identity_id = e.external_identity_id AND x.user_id = 1
+                  AND x.status = 'confirmed' AND x.edition_key = w.edition_key
             ) AND EXISTS (
                 SELECT 1 FROM tmp_cv_repair_issue_evidence y
-                WHERE y.external_identity_id = w.external_identity_id AND y.user_id = 1
-                  AND y.status = 'confirmed' AND y.external_identity_id <> e.external_identity_id
+                WHERE y.external_identity_id = e.external_identity_id AND y.user_id = 1
+                  AND y.status = 'confirmed' AND y.edition_key <> w.edition_key
             ) THEN 'conflicting_user_1_confirmation'
-            WHEN e.status = 'confirmed' THEN 'conflicting_confirmation'
-            ELSE 'competing_evidence'
+            ELSE 'conflicting_confirmation'
         END,
         COALESCE(e.evidence_json::jsonb, '{}'::jsonb) || jsonb_build_object(
             'user_id', e.user_id,
@@ -276,7 +275,7 @@ BEGIN
     JOIN tmp_cv_repair_issue_winners w ON w.external_identity_id = e.external_identity_id
     JOIN public.global_comicvine_issue_mappings gim ON gim.external_identity_id = w.external_identity_id
     JOIN public.external_identities ei ON ei.id = e.external_identity_id
-    WHERE e.external_identity_id <> w.external_identity_id
+    WHERE e.edition_key <> w.edition_key
       AND e.status = 'confirmed'
     ON CONFLICT (mapping_kind, edition_key, competing_identity_key) DO NOTHING;
 

@@ -15,9 +15,6 @@
 -- The winner's primary edition is the highest-precedence edition of its
 -- identity under the rules below; V16 records the losing editions' confirmed
 -- evidence as conflicts against the winning mapping.
---
--- Idempotent: every statement uses ON CONFLICT / upsert semantics, so
--- re-running the file is a no-op once reconciled.
 
 -- Helper functions mirroring comicvine_global_identity.rs edition-key rules.
 CREATE OR REPLACE FUNCTION public.normalize_comicvine_title(value text) RETURNS text
