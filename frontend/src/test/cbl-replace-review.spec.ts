@@ -2,7 +2,7 @@ import { test, expect } from './fixtures'
 import type { ReadingListPredecessorChange } from '../services/api-custom-cbl'
 import { createThread } from './helpers'
 import { dropSavedEntryAndConfirm, offerThreadAsPending } from './pendingOffer'
-import { catalogPage, authHeaders, getFirstIssueId, createReadingPlan, createReadingList, getReadingList, applyReadingList, isThreadBlocked, previewBody } from './cblReplaceReviewSupport'
+import { catalogPage, authHeaders, getFirstIssueId, createReadingPlan, createReadingList, getReadingList, applyReadingList, isThreadBlocked, previewBody, seedCblCatalog } from './cblReplaceReviewSupport'
 import type { PreviewEntry } from './cblReplaceReviewSupport'
 
 /**
@@ -127,6 +127,13 @@ test.describe('CBL replacement review', () => {
         },
       }),
     )
+    await seedCblCatalog({
+      sourceListId: 9001,
+      sourcePath: `review-${suffix}.cbl`,
+      contentHash: 'review-hash',
+      revisionSha: 'review-revision',
+      name: 'Replace Review Source',
+    })
 
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
     await page.getByLabel('Search global CBL sources').fill('Replace Review')
@@ -236,6 +243,13 @@ test.describe('CBL replacement review', () => {
         ]),
       }),
     )
+    await seedCblCatalog({
+      sourceListId: 9101,
+      sourcePath: `same-name-${suffix}.cbl`,
+      contentHash: 'same-name-hash',
+      revisionSha: 'same-name-revision',
+      name: 'Same Name Source',
+    })
 
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
@@ -336,6 +350,13 @@ test.describe('CBL replacement review', () => {
         ]),
       }),
     )
+    await seedCblCatalog({
+      sourceListId: 9201,
+      sourcePath: `stale-${suffix}.cbl`,
+      contentHash: 'stale-hash',
+      revisionSha: 'stale-revision',
+      name: 'Stale Source',
+    })
 
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
@@ -424,11 +445,16 @@ test.describe('CBL replacement review', () => {
     expect(threadAfterRating.ok(), await threadAfterRating.text()).toBeTruthy()
     // SAFETY: the test reads only last_rating from the thread detail
     expect(((await threadAfterRating.json()) as { last_rating: number | null }).last_rating).toBe(4.5)
-    const sessionsBefore = await page.request.get('/api/v2/readingSessions?limit=100', { headers })
-    expect(sessionsBefore.ok(), await sessionsBefore.text()).toBeTruthy()
-    // SAFETY: the test compares only the durable session count before/after Undo
-    const sessionsBeforeBody = (await sessionsBefore.json()) as { items?: unknown[]; sessions?: unknown[] }
-    const sessionsBeforeCount = sessionsBeforeBody.items?.length ?? sessionsBeforeBody.sessions?.length ?? 0
+    const sessionsBeforeResponse = await page.request.get('/api/v2/readingSessions?page_size=100', { headers })
+    expect(sessionsBeforeResponse.ok(), await sessionsBeforeResponse.text()).toBeTruthy()
+    // SAFETY: ListReadingSessionsResponse is { reading_sessions, next_page_token };
+    // `page_size` (default 50, max 100) is the supported pagination param, not `limit`.
+    const sessionsBeforeBody = (await sessionsBeforeResponse.json()) as { reading_sessions?: unknown[] }
+    const sessionsBeforeArray = sessionsBeforeBody.reading_sessions ?? []
+    expect(Array.isArray(sessionsBeforeArray)).toBeTruthy()
+    // Non-vacuous: record the actual session ids so Undo cannot be mistaken for a
+    // no-op when there are no sessions at all.
+    const sessionsBeforeIds = sessionsBeforeArray.map((s) => (s as { session_id?: number }).session_id).filter((id): id is number => id != null)
 
     await createReadingPlan(page, `Rated Plan ${suffix}`)
     const listId = await createReadingList(
@@ -472,6 +498,13 @@ test.describe('CBL replacement review', () => {
         ]),
       }),
     )
+    await seedCblCatalog({
+      sourceListId: 9301,
+      sourcePath: `rated-${suffix}.cbl`,
+      contentHash: 'rated-hash',
+      revisionSha: 'rated-revision',
+      name: 'Rated Source',
+    })
 
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
@@ -499,12 +532,14 @@ test.describe('CBL replacement review', () => {
     expect(threadAfterUndo.ok(), await threadAfterUndo.text()).toBeTruthy()
     // SAFETY: the test reads only last_rating from the thread detail
     expect(((await threadAfterUndo.json()) as { last_rating: number | null }).last_rating).toBe(4.5)
-    const sessionsAfter = await page.request.get('/api/v2/readingSessions?limit=100', { headers })
-    expect(sessionsAfter.ok(), await sessionsAfter.text()).toBeTruthy()
-    // SAFETY: the test compares only the durable session count before/after Undo
-    const sessionsAfterBody = (await sessionsAfter.json()) as { items?: unknown[]; sessions?: unknown[] }
-    const sessionsAfterCount = sessionsAfterBody.items?.length ?? sessionsAfterBody.sessions?.length ?? 0
-    expect(sessionsAfterCount).toBe(sessionsBeforeCount)
+    const sessionsAfterResponse = await page.request.get('/api/v2/readingSessions?page_size=100', { headers })
+    expect(sessionsAfterResponse.ok(), await sessionsAfterResponse.text()).toBeTruthy()
+    const sessionsAfterBody = (await sessionsAfterResponse.json()) as { reading_sessions?: unknown[] }
+    const sessionsAfterArray = sessionsAfterBody.reading_sessions ?? []
+    expect(Array.isArray(sessionsAfterArray)).toBeTruthy()
+    const sessionsAfterIds = sessionsAfterArray.map((s) => (s as { session_id?: number }).session_id).filter((id): id is number => id != null)
+    // Undo must not roll back read history: the durable session set is unchanged.
+    expect(sessionsAfterIds).toEqual(sessionsBeforeIds)
   })
 
   test('replacement graph impact agrees with Roll blocking after the list is applied', async ({
@@ -583,6 +618,13 @@ test.describe('CBL replacement review', () => {
         ]),
       }),
     )
+    await seedCblCatalog({
+      sourceListId: 9401,
+      sourcePath: `overlap-${suffix}.cbl`,
+      contentHash: 'overlap-hash',
+      revisionSha: 'overlap-revision',
+      name: 'Overlap Source',
+    })
 
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()

@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures'
 import type { ReplacementCommitPayload } from '../services/api-custom-cbl'
 import { createThread } from './helpers'
-import { catalogPage, getFirstIssueId, createReadingList, getReadingList, previewBody } from './cblReplaceReviewSupport'
+import { catalogPage, getFirstIssueId, createReadingList, getReadingList, previewBody, seedCblCatalog } from './cblReplaceReviewSupport'
 
 /**
  * #6093: stale-source rejection and dropped-response retry for the
@@ -68,6 +68,13 @@ test.describe('CBL replacement review safety', () => {
         ]),
       }),
     )
+    await seedCblCatalog({
+      sourceListId: 9251,
+      sourcePath: `source-stale-${suffix}.cbl`,
+      contentHash: 'source-stale-hash',
+      revisionSha: 'source-stale-revision',
+      name: 'Source Stale CBL',
+    })
 
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
@@ -93,7 +100,14 @@ test.describe('CBL replacement review safety', () => {
         body.revision_sha = 'tampered-revision-sha'
         const response = await route.fetch({
           postData: JSON.stringify(body),
-          headers: { ...request.headers(), 'content-type': 'application/json' },
+          headers: {
+            ...Object.fromEntries(
+              Object.entries(request.headers()).filter(
+                ([key]) => key.toLowerCase() !== 'content-length',
+              ),
+            ),
+            'content-type': 'application/json',
+          },
         })
         await route.fulfill({ response })
         return
@@ -169,6 +183,13 @@ test.describe('CBL replacement review safety', () => {
         ]),
       }),
     )
+    await seedCblCatalog({
+      sourceListId: 9261,
+      sourcePath: `retry-${suffix}.cbl`,
+      contentHash: 'retry-hash',
+      revisionSha: 'retry-revision',
+      name: 'Retry Source',
+    })
 
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
