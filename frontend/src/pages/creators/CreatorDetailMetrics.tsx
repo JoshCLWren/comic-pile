@@ -20,7 +20,7 @@ function SeriesInsightCard({ label, insight }: { label: string; insight: Creator
         to={`/thread/${insight.thread_id}`}
         className="block min-w-0 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
       >
-        <span className="text-[10px] font-black uppercase tracking-[0.18em]" style={{ color: 'var(--theme-text-dim)' }}>
+        <span className="text-[11px] font-semibold" style={{ color: 'var(--theme-text-dim)' }}>
           {label}
         </span>
         <span className="mt-0.5 block min-w-0 truncate text-sm font-semibold" style={{ color: 'var(--theme-text-primary)' }}>

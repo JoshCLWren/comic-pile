@@ -462,7 +462,7 @@ export function ReadingContextPillar({
           <div className="flex items-center justify-between gap-2">
             <h3
               id="routes-heading"
-              className="font-bold uppercase tracking-wider text-[var(--theme-text-muted)]"
+              className="text-sm font-bold text-[var(--theme-text-primary)]"
               style={readingContextType('statLabel')}
             >
               Your Reading Paths
@@ -517,7 +517,7 @@ export function ReadingContextPillar({
           <div className="mb-3 flex items-center justify-between gap-2">
             <h3
               id="correction-heading"
-              className="font-bold uppercase tracking-wider text-[var(--theme-text-muted)]"
+              className="text-sm font-bold text-[var(--theme-text-primary)]"
               style={readingContextType('statLabel')}
             >
               Continuity Correction

@@ -122,7 +122,7 @@ export function ReadingPathPanel({
       {prerequisiteLanes.length > 0 && (
         <div className="mt-3 space-y-3" aria-label="Before this issue">
           <div
-            className="font-bold uppercase tracking-wider text-[var(--theme-text-muted)]"
+            className="text-xs font-bold text-[var(--theme-text-muted)]"
             style={readingContextType('statLabel')}
           >
             Before this issue
@@ -214,7 +214,7 @@ export function ReadingPathPanel({
       {fromCurrent.length > 0 && (
         <div className="mt-3 space-y-2" aria-label="After you read this">
           <div
-            className="font-bold uppercase tracking-wider text-[var(--theme-text-muted)]"
+            className="text-xs font-bold text-[var(--theme-text-muted)]"
             style={readingContextType('statLabel')}
           >
             After you read this
@@ -228,7 +228,7 @@ export function ReadingPathPanel({
       {later.length > 0 && (
         <div className="mt-3 space-y-2 opacity-75" aria-label="Later continuity">
           <div
-            className="font-bold uppercase tracking-wider text-[var(--theme-text-muted)]"
+            className="text-xs font-bold text-[var(--theme-text-muted)]"
             style={readingContextType('statLabel')}
           >
             Later continuity

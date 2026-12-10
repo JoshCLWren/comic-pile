@@ -119,7 +119,7 @@ export default function PositionSlider({
   return (
     <div className="space-y-6">
       {/* Header with direction labels */}
-      <div className="flex justify-between text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">
+      <div className="flex justify-between text-xs font-semibold text-[var(--theme-text-dim)]">
         <span>Front (Position 1)</span>
         <span>Back (Position {queueTotal})</span>
       </div>
@@ -193,7 +193,7 @@ export default function PositionSlider({
 
       {/* Context threads preview */}
       <div className="space-y-2">
-        <div className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">Preview</div>
+        <div className="text-sm font-bold text-[var(--theme-text-primary)]">Preview</div>
         <div className="surface-panel p-3 space-y-1 max-h-48 overflow-y-auto">
           {contextThreads.map(({ thread, position }) => {
             const isCurrentThread = thread?.id === currentThread.id
@@ -246,7 +246,7 @@ export default function PositionSlider({
           type="button"
           onClick={onCancel}
           data-testid="position-slider-cancel"
-          className="flex-1 py-3 bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl text-xs font-black uppercase tracking-widest text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-hover)] transition-all"
+          className="flex-1 py-3 bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl text-sm font-semibold text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-hover)] transition-all"
         >
           Cancel
         </button>
@@ -255,7 +255,7 @@ export default function PositionSlider({
           onClick={handleConfirm}
           disabled={clampedValue === currentIndex}
           data-testid="position-slider-confirm"
-          className={`flex-1 py-3 bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl text-xs font-black uppercase tracking-widest transition-all hover:bg-[var(--theme-bg-hover)] ${
+          className={`flex-1 py-3 bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl text-sm font-semibold transition-all hover:bg-[var(--theme-bg-hover)] ${
             clampedValue === currentIndex
               ? 'opacity-30 cursor-not-allowed'
               : 'opacity-100 cursor-pointer'
