@@ -118,7 +118,7 @@ describe('CreatorDiscoverySection', () => {
       '/creators/creator%3A100',
     )
     expect(screen.getByText('3 rated issues')).toBeInTheDocument()
-    expect(screen.getByText('5.0★')).toBeInTheDocument()
+    expect(screen.getByText('5.0')).toBeInTheDocument()
     expect(screen.getByText('average rating 5 ≥ 4')).toBeInTheDocument()
     expect(screen.getByText('rating standard deviation 0 ≤ 0.5')).toBeInTheDocument()
   })
@@ -173,7 +173,7 @@ describe('CreatorDiscoverySection', () => {
     renderSection(trend)
 
     const trendSummary = screen.getByLabelText(/Warmed to Warming Writer/)
-    expect(trendSummary).toHaveTextContent('+3★')
+    expect(trendSummary).toHaveTextContent('+3')
     expect(trendSummary).toHaveTextContent('(2.0 → 5.0)')
   })
 

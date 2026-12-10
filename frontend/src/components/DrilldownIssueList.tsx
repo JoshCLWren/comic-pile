@@ -67,10 +67,10 @@ export function DrilldownIssueList({ issues }: DrilldownIssueListProps) {
                   className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium"
                   style={{
                     backgroundColor: 'var(--theme-personal-accent)',
-                    color: 'white',
+                    color: 'var(--theme-primary-action-text)',
                   }}
                 >
-                  {issue.effective_rating}★
+                  {issue.effective_rating} / 5
                 </span>
               )}
               
