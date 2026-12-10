@@ -44,7 +44,7 @@ fn admin_url() -> String {
 fn with_database(url: &str, database: &str) -> String {
     let (base, query) = url.split_once('?').map_or((url, ""), |(b, q)| (b, q));
     let head = base.rsplit_once('/').expect("URL has a database path").0;
-    let suffix = if query.is_empty() { String::new() } else { format!("?{query}") };
+    let suffix = (!query.is_empty()).then(|| format!("?{query}")).unwrap_or_default();
     format!("{head}/{database}{suffix}")
 }
 
