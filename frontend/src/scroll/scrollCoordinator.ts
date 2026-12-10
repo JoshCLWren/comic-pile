@@ -31,10 +31,17 @@ type SemanticScrollAction = () => void
 let activeRestores = 0
 const pendingSemantic: SemanticScrollAction[] = []
 
-/** Stable document height probe used by the settling contract. */
+/** Stable height probe used by the settling contract. */
 function readDocumentHeight(): number {
   if (typeof document === 'undefined') {
     return 0
+  }
+  // The app shell scrolls `#root`, so the document height stays at the
+  // viewport while deferred Queue rows grow the real scroller. Probe the
+  // element the reader scrolls, matching `readAppScrollOffset` (#6346).
+  const appScroller = getAppScrollElement()
+  if (appScroller) {
+    return appScroller.scrollHeight
   }
   return document.documentElement?.scrollHeight ?? document.body?.scrollHeight ?? 0
 }
