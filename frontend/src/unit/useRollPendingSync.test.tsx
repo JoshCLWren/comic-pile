@@ -27,7 +27,7 @@ beforeEach(() => {
 })
 
 describe('useRollPendingSync', () => {
-  it('has no Roll state until the bootstrap resolves', () => {
+  it('derives pending thread from the store even when bootstrap is null/undefined', () => {
     const { result: absent } = renderHook(() =>
       useRollPendingSync({ rollBootstrap: null, userId: USER_ID, refetchQueue: vi.fn() }),
     )
@@ -35,8 +35,11 @@ describe('useRollPendingSync', () => {
       useRollPendingSync({ rollBootstrap: undefined, userId: USER_ID, refetchQueue: vi.fn() }),
     )
 
-    expect(absent.current.rollState).toBeUndefined()
-    expect(undef.current.rollState).toBeUndefined()
+    // When bootstrap is null/undefined (loading or failed), a minimal rollState is
+    // derived from the browser-owned pending store so pending-aware UI (snooze gating,
+    // pending card) survives a bootstrap outage.
+    expect(absent.current.rollState).toEqual({ pendingThreadId: null, snoozed_thread_ids: [] })
+    expect(undef.current.rollState).toEqual({ pendingThreadId: null, snoozed_thread_ids: [] })
   })
 
   it('derives the complete snoozed id list from the Roll bootstrap', () => {

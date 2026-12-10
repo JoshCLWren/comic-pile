@@ -57,7 +57,16 @@ export function useRollPendingSync({
   const pendingSelection = useRollPendingSelection(pendingUserId)
 
   const rollState = useMemo<QueueRollState | undefined>(() => {
-    if (rollBootstrap == null) return undefined
+    // Derive pendingThreadId from the browser-owned store even when bootstrap is
+    // null/undefined (loading or failed). The snoozed id list still requires the
+    // bootstrap payload; we return an empty array as a safe fallback. This keeps
+    // pending-aware UI (snooze gating, pending card) alive during a bootstrap outage.
+    if (rollBootstrap == null) {
+      return {
+        pendingThreadId: pendingSelection?.threadId ?? null,
+        snoozed_thread_ids: [],
+      }
+    }
     // `snoozed_threads` is capped at 20 display rows; the id list is complete.
     // The summary ids are merged for payloads that predate the id list.
     const snoozedIds = new Set<number>(rollBootstrap.snoozed_thread_ids ?? [])
