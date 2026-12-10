@@ -20,7 +20,6 @@ use axum::{
     Json,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
     sync::Arc,
@@ -148,7 +147,10 @@ fn build_pools(library: &super::CreatorLibrary) -> Vec<CreatorPool> {
                         .flatten()
                         .any(|credit| {
                             credit.external_id == creator_id
-                                && super::HEADLINE_ROLES.contains(&credit.roles.as_str())
+                                && credit
+                                    .roles
+                                    .iter()
+                                    .any(|role| super::HEADLINE_ROLES.contains(&role.as_str()))
                         })
             })
             .collect();
@@ -297,7 +299,11 @@ pub async fn get_showcase(
     }
 
     // Bound total distinct issues across scenes + fallback.
-    let mut total: usize = scenes.iter().map(|s| s.issues.len()).sum()
+    let mut total: usize = scenes
+        .iter()
+        .map(|s| s.issues.len())
+        .sum::<usize>()
+        + fallback_issues.len();
         + fallback_issues.len();
     while total > MAX_DISTINCT_ISSUES && !fallback_issues.is_empty() {
         fallback_issues.pop();
