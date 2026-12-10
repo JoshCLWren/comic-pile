@@ -26,6 +26,18 @@ test.describe('series mapping partial success in Queue (#6346)', () => {
     await page.evaluate(() => window.dispatchEvent(new Event('wheel')))
     // Move away from the top so a lost restore is unambiguous.
     await scrollAppTo(page, 900)
+    console.log(
+      'DEBUG metrics',
+      await page.evaluate(() => {
+        const root = document.getElementById('root')
+        return {
+          scrollTop: root?.scrollTop,
+          scrollHeight: root?.scrollHeight,
+          clientHeight: root?.clientHeight,
+          windowY: window.scrollY,
+        }
+      }),
+    )
     await expect
       .poll(() =>
         page.evaluate(() => document.getElementById('root')?.scrollTop ?? 0),
