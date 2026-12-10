@@ -1309,6 +1309,18 @@ async fn preview_projection(
     tx.execute("SET CONSTRAINTS uq_issue_thread_position DEFERRED", &[])
         .await
         .map_err(db::query_error)?;
+    // The projection simulates the edit on the real rows and rolls the
+    // savepoint back. A merged row is invisible to the reader, so its number
+    // must not collide with a simulated insert of the same number; park those
+    // numbers for the duration of the savepoint and let the rollback restore
+    // them (#6564).
+    tx.execute(
+        "UPDATE issues SET issue_number = issue_number || '#merged'
+         WHERE thread_id = $1 AND merged_into_issue_id IS NOT NULL",
+        &[&thread_id],
+    )
+    .await
+    .map_err(db::query_error)?;
 
     let positions: Vec<(i32, i32)> = merged
         .iter()
