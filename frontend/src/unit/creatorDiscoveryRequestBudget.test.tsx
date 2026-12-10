@@ -509,7 +509,7 @@ describe('comparison and CBL discovery request budgets', () => {
     )
   })
 
-  it('browses the CBL root once on cold open without detail, preview, or graph reads', async () => {
+  it('browses the CBL root once on cold open with shared definition discovery read', async () => {
     installDomainLedger(creatorHandlers, 'cold CBL source browser')
     render(
       <MemoryRouter initialEntries={['/cbl-sources']}>
