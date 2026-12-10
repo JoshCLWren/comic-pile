@@ -10,13 +10,13 @@
 
 #[path = "global_mapping_backfill/ambiguity.rs"]
 mod ambiguity;
-#[path = "global_mapping_backfill/fixtures.rs"]
+#[path = "support/global_mapping_fixtures.rs"]
 mod fixtures;
-#[path = "global_mapping_backfill/helpers.rs"]
+#[path = "support/global_mapping_helpers.rs"]
 mod helpers;
 #[path = "global_mapping_backfill/idempotency.rs"]
 mod idempotency;
 #[path = "global_mapping_backfill/precedence.rs"]
 mod precedence;
-#[path = "global_mapping_backfill/snapshots.rs"]
+#[path = "support/global_mapping_snapshots.rs"]
 mod snapshots;
