@@ -691,12 +691,30 @@ export default function QueueMapSeriesDialog({
                 )}
 
                 {approvableRows.length === 0 && !commit.isSuccess && (
-                  <p className="rounded-lg bg-[var(--theme-bg-panel)]/40 border border-[var(--theme-border)]/50 p-3 text-sm text-[var(--theme-text-muted)]">
-                    {preview.data.counts.already_confirmed > 0
-                      ? `${preview.data.counts.already_confirmed} ${preview.data.counts.already_confirmed === 1 ? 'issue already links' : 'issues already link'} to this volume. Remaining rows need individual review or a different volume.`
-                      : 'No exact matches for your issues in this volume. Ambiguous and special rows are never mapped automatically.'}
-                  </p>
+                  <div className="rounded-lg bg-[var(--theme-bg-panel)]/40 border border-[var(--theme-border)]/50 p-3 text-sm text-[var(--theme-text-muted)] space-y-2">
+                    <p>
+                      {preview.data.counts.already_confirmed > 0
+                        ? `${preview.data.counts.already_confirmed} ${preview.data.counts.already_confirmed === 1 ? 'issue already links' : 'issues already link'} to this volume. ${preview.data.counts.needs_review_ambiguous + preview.data.counts.needs_review_conflict + preview.data.counts.unresolved} ${preview.data.counts.needs_review_ambiguous + preview.data.counts.needs_review_conflict + preview.data.counts.unresolved === 1 ? 'row needs' : 'rows need'} review.`
+                        : `No safe exact matches for your issues in this volume (${preview.data.counts.unresolved} unresolved, ${preview.data.counts.needs_review_ambiguous} ambiguous, ${preview.data.counts.needs_review_conflict} conflict).`}
+                    </p>
+                    <p className="text-xs text-[var(--theme-text-dim)]" data-testid="queue-map-series-next-steps">
+                      Next steps: choose a different volume, search by a different name, paste a ComicVine volume/issue URL, or map the issue manually.
+                    </p>
+                  </div>
                 )}
+
+                {!commit.isSuccess &&
+                  approvableRows.length > 0 &&
+                  (preview.data.counts.unresolved > 0 ||
+                    preview.data.counts.needs_review_ambiguous > 0 ||
+                    preview.data.counts.needs_review_conflict > 0) && (
+                    <p
+                      className="text-xs text-[var(--theme-text-dim)]"
+                      data-testid="queue-map-series-partial-next-steps"
+                    >
+                      Partial match: {preview.data.counts.unresolved} unresolved, {preview.data.counts.needs_review_ambiguous} ambiguous, {preview.data.counts.needs_review_conflict} conflict. Next steps: map selected exact matches now, then search a different name, paste a ComicVine URL, or map remaining issues manually.
+                    </p>
+                  )}
 
                 <ul className="space-y-2 max-h-72 overflow-y-auto overscroll-contain">
                   {ownedRows.map((row) => {

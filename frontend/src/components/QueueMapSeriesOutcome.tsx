@@ -89,6 +89,8 @@ export default function QueueMapSeriesOutcome({
     REFUSED_REASON_LABEL,
     'the row could not be applied',
   )
+  const conflictCount = refused.filter((row) => row.reason_code === 'confirmed_mapping_conflict').length
+  const otherRefusedCount = refused.length - conflictCount
   return (
     <p
       role="status"
@@ -97,12 +99,13 @@ export default function QueueMapSeriesOutcome({
     >
       {saved} {saved === 1 ? 'issue' : 'issues'}{' '}
       {includesMetadataRefresh ? 'updated from' : 'mapped to'} {seriesName}.
-      {review > 0 && ` ${review} still need${review === 1 ? 's' : ''} review.`}
-      {unchanged > 0 && ` ${unchanged} already linked and left unchanged.`}
+      {unchanged > 0 && ` ${unchanged} unchanged (already linked).`}
+      {review > 0 && ` ${review} unresolved/needs review.`}
+      {conflictCount > 0 && ` ${conflictCount} conflict${conflictCount === 1 ? '' : 's'} (kept unchanged).`}
+      {otherRefusedCount > 0 &&
+        ` ${otherRefusedCount} not applied (${refusedReasons.filter((r) => r !== REFUSED_REASON_LABEL.confirmed_mapping_conflict).join('; ') || refusedReasons.join('; ')}).`}
       {withoutCover.length > 0 &&
         ` ${withoutCover.length} saved without a cover (${coverReasons.join('; ')}).`}
-      {refused.length > 0 &&
-        ` ${refused.length} not applied (${refusedReasons.join('; ')}).`}
     </p>
   )
 }
