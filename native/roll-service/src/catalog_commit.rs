@@ -32,7 +32,7 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use mismatch_evidence::{bootstrap_basis, with_explicit_selection};
@@ -303,6 +303,7 @@ pub async fn commit_series_mapping_handler(
     user: AuthenticatedUser,
     AxumJson(req): AxumJson<CommitRequest>,
 ) -> Result<Json<CommitResponse>, ApiError> {
+    let started = Instant::now();
     let normalized_key = req.idempotency_key.trim().to_string();
     if normalized_key.is_empty() {
         return Err(conflict(ERROR_IDEMPOTENCY_CONFLICT));
