@@ -1006,6 +1006,7 @@ pub async fn apply_reconciliation(
             return Err(not_found(&format!("Issue {iid} not found")));
         }
     }
+
     // Re-run detection for the submitted pair set. Row ownership is already
     // proven above, so a non-detected pair is a conflict rather than a 404.
     require_detected_pairs(
