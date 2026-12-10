@@ -488,6 +488,20 @@ async fn accepted_alias_add_keeps_thread_issue_list_consistent() {
     let pstat = probe.status();
     let pbody2 = to_bytes(probe.into_body(), 64 * 1024).await.unwrap();
     let pbody2: Value = serde_json::from_slice(&pbody2).unwrap();
+    let probe2 = router(state.clone())
+        .oneshot(authed(
+            "POST",
+            &format!("/api/v2/threads/{thread_id}/issues"),
+            &token,
+            &csrf,
+            json!({"issue_range": "1"}),
+        ))
+        .await
+        .unwrap();
+    let s2 = probe2.status();
+    let b2 = to_bytes(probe2.into_body(), 64 * 1024).await.unwrap();
+    let b2: Value = serde_json::from_slice(&b2).unwrap();
+    panic!("DEBUG PROBE2 {s2}: {b2}");
     let v6: Vec<(i32, String)> = dbg
         .query(
             "SELECT id, issue_number FROM issues WHERE thread_id = $1 ORDER BY position, id",
@@ -509,20 +523,6 @@ async fn accepted_alias_add_keeps_thread_issue_list_consistent() {
         .map(|r| (r.get(0), r.get(1)))
         .collect();
     panic!("DEBUG VOLUMES: issues={v1:?} series={v2:?} issue_rows={v3:?} target={v4} candidates={v5:?} existing={v6:?} all_ones={v7:?} thread={thread_id} other={other}");
-    let probe2 = router(state.clone())
-        .oneshot(authed(
-            "POST",
-            &format!("/api/v2/threads/{thread_id}/issues"),
-            &token,
-            &csrf,
-            json!({"issue_range": "1"}),
-        ))
-        .await
-        .unwrap();
-    let s2 = probe2.status();
-    let b2 = to_bytes(probe2.into_body(), 64 * 1024).await.unwrap();
-    let b2: Value = serde_json::from_slice(&b2).unwrap();
-    panic!("DEBUG PROBE2 {s2}: {b2}");
     let preview = router(state.clone())
         .oneshot(authed(
             "POST",

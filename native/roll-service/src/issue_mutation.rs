@@ -490,7 +490,9 @@ pub async fn create_issues(
         .into_iter()
         .filter(|number| !existing_numbers.contains(number))
         .collect();
+    eprintln!("DEBUG CREATE candidates={candidates:?} requested={requested:?} existing_numbers={existing_numbers:?} accepted={:?}", request.accepted_alias_numbers);
     let alias_offers = detect_alias_offers(&tx, user.id(), thread_id, &candidates).await?;
+    eprintln!("DEBUG CREATE alias_offers={:?}", alias_offers);
     let unaccepted: Vec<&IssueEditAliasOffer> = alias_offers
         .iter()
         .filter(|offer| {
