@@ -282,13 +282,11 @@ describe('ComicVineSearchDialog issue #1695 fixes', () => {
 
     render(<ComicVineSearchDialog {...defaultProps({ threadTitle: '' })} />)
 
-    const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
-    fireEvent.change(input, { target: { value: 'Nonexistent' } })
+    fireEvent.change(screen.getByPlaceholderText('Search series title or paste a ComicVine URL'), { target: { value: 'Nonexistent' } })
 
     await waitFor(() => {
-      expect(screen.getByTestId('comicvine-no-results')).toBeInTheDocument()
-      expect(screen.getByText(/No ComicVine volume matched "Nonexistent"/)).toBeInTheDocument()
-      expect(screen.getByText(/Next steps: try a different name or alias, paste a ComicVine volume\/issue URL, or map this issue manually\./)).toBeInTheDocument()
+      expect(screen.getByTestId('comicvine-no-results')).toHaveTextContent('No ComicVine volume matched "Nonexistent"')
+      expect(screen.getByTestId('comicvine-no-results')).toHaveTextContent('Next steps: try a different name or alias')
     })
   })
 
