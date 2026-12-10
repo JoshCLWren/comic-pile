@@ -1,35 +1,34 @@
 //! Temporary diagnostic: reproduce ensure_schema's checkout with full error output.
-use comicpile_roll_service::{config::Config, test_support, AppState};
+use comicpile_roll_service::{config::Config, test_support};
 use std::sync::Arc;
+use tokio_postgres::Row;
 
 #[tokio::test]
 async fn diag_checkout() {
     let base = std::env::var("RUST_ROLL_TEST_DATABASE_URL").expect("url");
     println!("base={base}");
 
-    // 1. Provision + database_url (the restricted URL the tests use).
-    let restricted = test_support::database_url().await;
-    println!("restricted_url={restricted}");
+    // 1. Admin URL for this process's clone (provisions the clone).
+    let url = test_support::process_admin_url();
+    println!("admin_url={url}");
 
-    // 2. Direct tokio-postgres connect with the restricted URL (no pool).
-    let config: tokio_postgres::Config = restricted.parse().expect("parse");
+    // 2. Direct tokio-postgres connect with the admin URL (no pool).
+    let config: tokio_postgres::Config = url.parse().expect("parse");
     let tls = native_tls::TlsConnector::new().expect("tls");
     let connector = postgres_native_tls::MakeTlsConnector::new(tls);
     let (client, mut connection) = tokio::spawn(async move { config.connect(connector).await })
         .await
         .expect("spawn")
         .expect("direct connect");
-    let row: (i64,) = client
+    let row: Row = client
         .query_one("SELECT 1", &[])
         .await
         .expect("direct query");
-    println!("direct query ok: {:?}", row);
+    println!("direct query ok: {:?}", row.get::<_, i32>(0));
     drop(client);
     let _ = connection.await;
 
     // 3. AppState checkout via the same construction the harness uses.
-    let url = test_support::process_admin_url();
-    println!("admin_url={url}");
     let state = Arc::new(test_support::test_app_state(
         Config::from_lookup(|key| match key {
             "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
