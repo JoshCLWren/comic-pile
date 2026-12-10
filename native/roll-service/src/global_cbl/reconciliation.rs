@@ -10,6 +10,13 @@ use std::sync::Arc;
 use tokio_postgres::Row;
 
 use super::domain::{self, DefinitionDetailRecord, UnresolvedReferenceRecord};
+use super::reconciliation_personal::{
+    diff_personal_state, load_live_personal_state, load_personal_snapshot,
+    parse_personal_state_json,
+};
+pub use super::reconciliation_personal::{
+    PersonalStateDelta, PersonalStateEntry, PersonalStateReport,
+};
 
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct IdentitySequenceEntry {
@@ -31,14 +38,6 @@ pub struct DefinitionConflict {
     pub reason: String,
     pub created_at: String,
 }
-
-use super::reconciliation_personal::{
-    diff_personal_state, load_live_personal_state, load_personal_snapshot,
-    parse_personal_state_json,
-};
-pub use super::reconciliation_personal::{
-    PersonalStateDelta, PersonalStateEntry, PersonalStateReport,
-};
 
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct DefinitionReconciliationReport {
