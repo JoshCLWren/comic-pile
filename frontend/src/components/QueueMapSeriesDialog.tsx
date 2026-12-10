@@ -22,6 +22,8 @@ import type {
 } from '../services/api-series-mapping'
 import { getApiErrorDetail, isIndeterminateApiOutcome } from '../utils/apiError'
 import { formatIssueCount } from '../utils/formatIssueCount'
+import QueueMapSeriesMappingNotice from './QueueMapSeriesMappingNotice'
+import QueueMapSeriesMappingRow from './QueueMapSeriesMappingRow'
 import QueueMapSeriesOutcome from './QueueMapSeriesOutcome'
 
 /**
@@ -116,24 +118,6 @@ function seriesMetaText(series: ComicVineSeriesResult): string {
   return parts.join(' · ')
 }
 
-const STATUS_LABEL: Record<SeriesMappingClassification, string> = {
-  already_confirmed: 'Linked',
-  safe_exact_match: 'Exact match',
-  needs_review_ambiguous: 'Needs review',
-  needs_review_conflict: 'Conflict',
-  unresolved: 'No match',
-  excluded_special: 'Special',
-}
-
-const STATUS_ACCENT_CLASS: Record<SeriesMappingClassification, string> = {
-  already_confirmed: 'border-[var(--theme-border)] text-[var(--theme-text-muted)]',
-  safe_exact_match: 'border-[var(--theme-comic-accent)]/40 text-[var(--theme-comic-accent)]',
-  needs_review_ambiguous: 'border-[var(--theme-warning)]/40 text-[var(--theme-warning)]',
-  needs_review_conflict: 'border-[var(--theme-danger)]/40 text-[var(--theme-danger)]',
-  unresolved: 'border-[var(--theme-border)] text-[var(--theme-text-dim)]',
-  excluded_special: 'border-[var(--theme-border)] text-[var(--theme-text-dim)]',
-}
-
 /**
  * Commit refusals that mean the preview the reader approved is no longer current.
  *
@@ -141,10 +125,6 @@ const STATUS_ACCENT_CLASS: Record<SeriesMappingClassification, string> = {
  * retrying a request the server will refuse again.
  */
 const STALE_PREVIEW_DETAILS = new Set(['preview_expired', 'preview_stale'])
-
-function issueNumberLabel(row: SeriesMappingPreviewRow): string {
-  return row.issue_number ? `#${row.issue_number}` : 'Unnumbered'
-}
 
 /**
  * Thread-level ComicVine repair entry point for Queue rows (issue #2773).
