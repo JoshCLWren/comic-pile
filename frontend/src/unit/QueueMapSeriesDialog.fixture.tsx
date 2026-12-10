@@ -21,6 +21,8 @@ const { invalidateQueueSpy, clearIntelligenceManySpy } = vi.hoisted(() => ({
   clearIntelligenceManySpy: vi.fn(),
 }))
 
+export { invalidateQueueSpy, clearIntelligenceManySpy }
+
 vi.mock('../services/api-comicvine', () => ({
   comicVineApi: { searchSeries: searchSeriesSpy },
 }))

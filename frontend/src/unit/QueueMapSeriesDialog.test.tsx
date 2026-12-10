@@ -1,13 +1,19 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
+import type { ComicVineSeriesSearchResponse } from '../services/api-comicvine'
+import type {
+  SeriesMappingCommitResponse,
+  SeriesMappingPreviewRow,
+} from '../services/api-series-mapping'
 import {
   COMMIT_SUCCESS,
   VOLUME,
   VOLUME_2,
+  clearIntelligenceManySpy,
   createWrapper,
-  issueListResponse,
+  invalidateQueueSpy,
   mockedCommit,
   mockedListIssues,
   mockedPreview,
