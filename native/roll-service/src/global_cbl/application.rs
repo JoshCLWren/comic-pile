@@ -137,6 +137,7 @@ async fn apply_cbl_participation_shared(
 
     // Load CBL entries
     let entries = load_entries(tx, list_id).await?;
+    eprintln!("DEBUG apply list_id={} entries={:?}", list_id, entries.len());
     if entries.is_empty() {
         return Err(ApiError::structured(
             StatusCode::UNPROCESSABLE_ENTITY,
