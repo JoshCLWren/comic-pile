@@ -226,6 +226,15 @@ async fn adopters_share_authored_order_but_keep_private_eligibility() {
     )
     .await
     .unwrap();
+    conn.execute(
+        "INSERT INTO custom_cbl_overlap_decisions \
+           (id, user_id, list_id, continuing_external_identity_id, \
+            waiting_external_identity_id, created_at, updated_at) \
+         VALUES (9800, $1, $2, 8100, 8109, NOW(), NOW())",
+        &[&reader_b.id, &b_list],
+    )
+    .await
+    .unwrap();
     drop(conn);
 
     assert_eq!(participation_rows(&state, reader_c.id).await, c_rows_before);
@@ -243,6 +252,49 @@ async fn adopters_share_authored_order_but_keep_private_eligibility() {
         vec![7202],
         "B keeps its frontier after a list-local skip: {b_after:?}"
     );
+
+    // B's overlap decision, queue move, rating and read history stay private.
+    let conn = state.pool.get().await.unwrap();
+    let overlaps: Vec<i64> = conn
+        .query(
+            "SELECT count(*) FROM custom_cbl_overlap_decisions WHERE user_id = ANY($1::int[]) \
+             GROUP BY user_id ORDER BY user_id",
+            &[&vec![reader_b.id, reader_c.id]],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| row.get(0))
+        .collect();
+    assert_eq!(overlaps, vec![1], "only B has an overlap decision");
+    let c_queue: i32 = conn
+        .query_one(
+            "SELECT queue_position FROM threads WHERE user_id = $1",
+            &[&reader_c.id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(c_queue, 33);
+    let c_rating: Option<f64> = conn
+        .query_one(
+            "SELECT last_rating FROM threads WHERE user_id = $1",
+            &[&reader_c.id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(c_rating, None);
+    let c_read: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM issues i JOIN threads t ON t.id = i.thread_id \
+             WHERE t.user_id = $1 AND i.status = 'read'",
+            &[&reader_c.id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(c_read, 0);
 }
 
 #[tokio::test]
