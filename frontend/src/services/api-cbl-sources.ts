@@ -202,6 +202,20 @@ function mapComparisonMatch(match: NativeComparisonMatch): CBLSourceComparisonMa
     revision_sha: match.revision_sha,
     declared_issue_count: match.declared_issue_count ?? null,
     order_status: coverageOrderStatus(match.order_status),
+    distinct_source_issues: match.distinct_source_issues,
+    duplicate_match_count: match.duplicate_match_count,
+    entries_total: match.entries_total,
+    input_coverage_percentage: match.input_coverage_percentage,
+    input_total: match.input_total,
+    matched_input_count: match.matched_input_count,
+    matched_input_ids: match.matched_input_ids,
+    matched_occurrence_count: match.matched_occurrence_count,
+    missing_input_ids: match.missing_input_ids,
+    order_disagreement_count: match.order_disagreement_count,
+    order_pair_count: match.order_pair_count,
+    score: match.score,
+    source_coverage_percentage: match.source_coverage_percentage,
+    source_only_issue_count: match.source_only_issue_count,
   }
 }
 
