@@ -9,7 +9,7 @@ mod creators_showcase_support;
 
 use axum::http::StatusCode;
 use creators_showcase_support::*;
-use serde_json::{json, Value};
+use serde_json::json;
 
 #[tokio::test]
 async fn showcase_requires_authentication_and_is_owner_scoped() {
