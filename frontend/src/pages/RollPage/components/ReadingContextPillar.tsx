@@ -517,8 +517,8 @@ export function ReadingContextPillar({
           <div className="mb-3 flex items-center justify-between gap-2">
             <h3
               id="correction-heading"
-              className="font-bold uppercase tracking-wider text-[var(--theme-text-muted)]"
-              style={readingContextType('statLabel')}
+              className="font-bold text-[var(--theme-text-primary)]"
+              style={readingContextType('sectionHeading')}
             >
               Continuity Correction
             </h3>
