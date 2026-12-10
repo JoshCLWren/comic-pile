@@ -150,3 +150,84 @@ async fn global_comicvine_mapping_backfill_runs_and_is_idempotent() {
         .get(0);
     assert_eq!(series_count, 1);
 }
+
+#[tokio::test]
+async fn global_comicvine_mapping_backfill_dedups_one_identity_across_editions() {
+    let (state, _guard) = setup().await;
+    let conn = state.pool.get().await.unwrap();
+    let admin = admin_connection().await;
+
+    // One ComicVine identity backing two editions: two users' threads 'Batman'
+    // and 'Batman (2011)' both mapped to the same external identity. Each
+    // edition is a distinct edition_key, so V15's original per-edition winner
+    // selection would insert two rows for the same external_identity_id and
+    // violate uq_global_comicvine_series_external_identity. V15 (corrected in
+    // place for #6570) selects one winner per external identity; V16 is the
+    // idempotent repair that preserves that and records the losing edition's
+    // confirmed claim as a conflict.
+    conn.batch_execute(
+        r#"
+        INSERT INTO public.users (id, username, email, password_hash, created_at)
+        VALUES (1, 'owner', 'owner@example.com', 'hash', NOW()),
+               (2, 'other', 'other@example.com', 'hash', NOW());
+        INSERT INTO public.threads (id, user_id, title, format, issues_remaining, queue_position, status, created_at, total_issues)
+        VALUES (100, 1, 'Batman', 'Comic', 0, 1, 'active', NOW(), 1),
+               (101, 2, 'Batman (2011)', 'Comic', 0, 1, 'active', NOW(), 1);
+        INSERT INTO public.external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+        VALUES (9001, 'comicvine', 'series', 'cv-vol-1', '{"publisher":"DC","start_year":""}'::json, NOW(), NOW());
+        INSERT INTO public.thread_external_series_mappings (id, thread_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at)
+        VALUES (1, 100, 9001, 'confirmed', 'comicvine', 1.0, NOW(), NOW()),
+               (2, 101, 9001, 'confirmed', 'comicvine', 1.0, NOW(), NOW());
+        "#,
+    )
+    .await
+    .unwrap();
+
+    let v15 = include_str!("../../migrate/migrations/V15__global_comicvine_mapping_backfill.sql");
+    let v16 = include_str!("../../migrate/migrations/V16__global_comicvine_mapping_backfill_dedupe.sql");
+    admin.batch_execute(v15).await.unwrap();
+    admin.batch_execute(v16).await.unwrap();
+
+    // Exactly one global series mapping per external identity, not one per
+    // edition (the uq_global_comicvine_series_external_identity guard).
+    let mapping_count: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM global_comicvine_series_mappings gm JOIN external_identities ei ON ei.id=gm.external_identity_id WHERE ei.external_id='cv-vol-1'",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(mapping_count, 1);
+
+    // User 1's confirmed 'Batman' edition wins.
+    let winning_edition: String = conn
+        .query_one(
+            "SELECT gm.edition_key FROM global_comicvine_series_mappings gm JOIN external_identities ei ON ei.id=gm.external_identity_id WHERE ei.external_id='cv-vol-1'",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(winning_edition, "series-edition:dc:batman");
+
+    // The losing edition's confirmed claim is recorded as a conflict.
+    let conflict_count: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM global_comicvine_mapping_conflicts WHERE mapping_kind='series'",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(conflict_count, 1);
+
+    // Idempotent rerun of the repair migration.
+    admin.batch_execute(v16).await.unwrap();
+    let mapping_count2: i64 = conn
+        .query_one("SELECT count(*) FROM global_comicvine_series_mappings", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(mapping_count2, 1);
+}
