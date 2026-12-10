@@ -310,16 +310,19 @@ test.describe('CBL replacement review', () => {
     await expect(review.getByTestId(`saved-${firstIssueId}`)).toBeVisible()
     await expect(review.getByTestId('cbl-replace-graph-impact')).toContainText('Waits-on links')
 
+    // Explicit opt-out: drop the saved manual extra before confirming.
+    await review.getByTestId(`toggle-${manualIssueId}`).uncheck()
     await review.getByTestId(`toggle-${removedIssueId}`).uncheck()
     await review.getByRole('button', { name: 'Confirm replacement of this list' }).click()
 
     const ordered = builder.getByRole('list', { name: 'Custom CBL ordered issues' })
     await expect(ordered).toContainText(firstTitle)
-    await expect(ordered).toContainText(manualTitle)
+    await expect(ordered).not.toContainText(manualTitle)
     await expect(ordered).not.toContainText(removedTitle)
 
     await builder.getByRole('button', { name: 'Undo last save' }).click()
     await expect(ordered).toContainText(removedTitle)
+    await expect(ordered).toContainText(manualTitle)
     await expect(builder.getByRole('status')).toContainText('Read history and ratings were not changed')
     // Undo returns to the exact owned Reading List editor, not another list.
     await expect(page.getByLabel('Custom CBL', { exact: true })).toHaveValue(String(listId))
