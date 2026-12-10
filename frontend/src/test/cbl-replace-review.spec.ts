@@ -23,6 +23,15 @@ import {
 const replacementSourceName = (suffix: number, label: string): string =>
   `${label} Source ${suffix}`
 
+type CapturedCommit = { body: string | null; snapshotId: number | null }
+
+type PreviewCapture = {
+  contentHash: string | null
+  revisionSha: string | null
+  expectedUpdatedAt: string | null
+  sourceListId: number | null
+}
+
 test.describe('CBL replacement review', () => {
   test('replaces one owned Reading List and undoes the replacement only', async ({
     authenticatedPage,
@@ -330,7 +339,7 @@ test.describe('CBL replacement review', () => {
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await expect(builder.getByRole('button', { name: 'Replace using CBL' })).toBeVisible()
 
-    const captured: { body: string | null; snapshotId: number | null } = { body: null, snapshotId: null }
+    const captured: CapturedCommit = { body: null, snapshotId: null }
     page.on('request', (request) => {
       if (request.method() !== 'POST') return
       const url = new URL(request.url())
@@ -344,9 +353,7 @@ test.describe('CBL replacement review', () => {
       if (!new URL(response.url()).pathname.endsWith('/replacements')) return
       if (response.status() !== 200) return
       void response.json().then((payload: { snapshot_id?: number }) => {
-        // SAFETY: the response body is the real v2 replacement commit response
-        const snapshotId = payload.snapshot_id
-        if (typeof snapshotId === 'number') captured.snapshotId = snapshotId
+        captured.snapshotId = payload.snapshot_id ?? null
       })
     })
 
@@ -354,10 +361,8 @@ test.describe('CBL replacement review', () => {
     await page.getByTestId('confirm-replace').click()
     await expect(page.getByRole('status').filter({ hasText: 'Replaced this Reading List' })).toBeVisible()
     await expect.poll(() => captured.snapshotId).toBeGreaterThan(0)
-    expect(captured.body).toBeTruthy()
-
-    // SAFETY: the captured body is exactly the request the reviewed UI sent
-    const replayBody = captured.body as string
+    const replayBody = captured.body
+    if (replayBody === null) throw new Error('replacement commit capture failed')
     const resent = await page.request.post(`/api/v2/reading-lists/${firstListId}/replacements`, {
       headers: await authHeaders(page),
       data: replayBody,
@@ -392,7 +397,7 @@ test.describe('CBL replacement review', () => {
     const secondBuilder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await expect(secondBuilder.getByRole('button', { name: 'Replace using CBL' })).toBeVisible()
 
-    const previewCaptured: { contentHash: string | null; revisionSha: string | null; expectedUpdatedAt: string | null; sourceListId: number | null } = {
+    const previewCaptured: PreviewCapture = {
       contentHash: null,
       revisionSha: null,
       expectedUpdatedAt: null,
@@ -404,25 +409,41 @@ test.describe('CBL replacement review', () => {
       if (!url.pathname.endsWith('/replacements:preview')) return
       if (response.status() !== 200) return
       void response.json().then((payload: { content_hash?: string; revision_sha?: string; expected_updated_at?: string; source_list_id?: number }) => {
-        // SAFETY: the response body is the real v2 replacement preview
-        if (typeof payload.content_hash === 'string' && typeof payload.revision_sha === 'string' && typeof payload.expected_updated_at === 'string' && typeof payload.source_list_id === 'number') {
-          previewCaptured.contentHash = payload.content_hash
-          previewCaptured.revisionSha = payload.revision_sha
-          previewCaptured.expectedUpdatedAt = payload.expected_updated_at
-          previewCaptured.sourceListId = payload.source_list_id
-        }
+        const contentHash = payload.content_hash
+        const revisionSha = payload.revision_sha
+        const expectedUpdatedAt = payload.expected_updated_at
+        const sourceListId = payload.source_list_id
+        if (
+          contentHash === undefined || revisionSha === undefined
+          || expectedUpdatedAt === undefined || sourceListId === undefined
+        ) return
+        previewCaptured.contentHash = contentHash
+        previewCaptured.revisionSha = revisionSha
+        previewCaptured.expectedUpdatedAt = expectedUpdatedAt
+        previewCaptured.sourceListId = sourceListId
       })
     })
 
     await openReplacementReview(page, replacementSourceName(suffix, 'Race B'))
     await expect.poll(() => previewCaptured.contentHash).toBeTruthy()
 
+    const contentHash = previewCaptured.contentHash
+    const revisionSha = previewCaptured.revisionSha
+    const expectedUpdatedAt = previewCaptured.expectedUpdatedAt
+    const sourceListId = previewCaptured.sourceListId
+    if (
+      contentHash === null || revisionSha === null
+      || expectedUpdatedAt === null || sourceListId === null
+    ) {
+      throw new Error('replacement preview capture failed')
+    }
+
     const headers = await authHeaders(page)
     const body = {
-      source_list_id: previewCaptured.sourceListId as number,
-      content_hash: previewCaptured.contentHash as string,
-      revision_sha: previewCaptured.revisionSha as string,
-      expected_updated_at: previewCaptured.expectedUpdatedAt as string,
+      source_list_id: sourceListId,
+      content_hash: contentHash,
+      revision_sha: revisionSha,
+      expected_updated_at: expectedUpdatedAt,
       issue_ids: [secondIssueId],
       entry_intents: {},
       confirm_manual_removals: false,

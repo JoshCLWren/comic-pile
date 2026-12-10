@@ -170,9 +170,14 @@ export function seedCblSourceList(input: CblSourceSeedInput): SeededCblSourceLis
  * @param sourceListId - Source list id returned by seedCblSourceList.
  * @returns The new revision token pair.
  */
+export interface RefreshedRevision {
+  contentHash: string
+  revisionSha: string
+}
+
 export function refreshSourceRevision(
   sourceListId: number,
-): { contentHash: string; revisionSha: string } {
+): RefreshedRevision {
   const hex = randomBytes(8).toString('hex')
   const contentHash = `seed-refresh-${hex}`.slice(0, 64)
   const revisionSha = `seed-refresh-revision-${hex}`.slice(0, 64)
