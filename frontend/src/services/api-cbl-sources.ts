@@ -148,16 +148,7 @@ export interface CBLReadingListInputEntry
 }
 
 export interface CBLReadingListCandidatesResponse
-  extends Pick<
-    GetReadingListCblCandidatesResponse,
-    | 'list_id'
-    | 'list_name'
-    | 'input_entry_count'
-    | 'input_confirmed_total'
-    | 'input_missing_count'
-    | 'input_conflict_count'
-    | 'input_ids'
-  > {
+  extends Omit<GetReadingListCblCandidatesResponse, 'entries' | 'candidates' | 'total' | 'page' | 'page_size' | 'total_pages' | 'has_next' | 'has_previous' | 'next_page_token' | 'previous_page_token'> {
   candidates_total: GetReadingListCblCandidatesResponse['total']
   entries: CBLReadingListInputEntry[]
   candidates: CBLSourceComparisonMatch[]
