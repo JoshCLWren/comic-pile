@@ -411,6 +411,21 @@ ALTER TABLE ONLY public.global_cbl_migration_snapshots
     ADD CONSTRAINT uq_global_cbl_migration_snapshot_list UNIQUE (custom_cbl_list_id);
 
 --
+-- Name: global_cbl_personal_state_snapshots global_cbl_personal_state_snapshots_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_personal_state_snapshots
+    ADD CONSTRAINT global_cbl_personal_state_snapshots_pkey PRIMARY KEY (id);
+
+--
+-- Name: global_cbl_personal_state_snapshots uq_global_cbl_personal_state_snapshot_adoption; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_personal_state_snapshots
+    ADD CONSTRAINT uq_global_cbl_personal_state_snapshot_adoption UNIQUE (adoption_id);
+
+
+--
 -- Name: global_comicvine_issue_mappings global_comicvine_issue_mappings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -4724,6 +4739,22 @@ CREATE TABLE public.global_cbl_migration_snapshots (
 );
 
 --
+-- Name: global_cbl_personal_state_snapshots; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.global_cbl_personal_state_snapshots (
+    id integer NOT NULL,
+    definition_id integer NOT NULL,
+    adoption_id integer NOT NULL,
+    user_id integer NOT NULL,
+    custom_cbl_list_id integer NOT NULL,
+    definition_key text NOT NULL,
+    captured_at timestamp with time zone DEFAULT now() NOT NULL,
+    definition_identity_sequence jsonb DEFAULT '[]'::jsonb NOT NULL,
+    personal_state_json jsonb DEFAULT '[]'::jsonb NOT NULL
+);
+
+--
 -- Name: global_comicvine_issue_mappings; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -5484,3 +5515,17 @@ CREATE VIEW public.global_comicvine_reconciliation_v AS
     confirmed_count,
     conflict_count
    FROM public.global_comicvine_mapping_reconciliation_v;
+
+-- #6293: immutable personal-state snapshots
+CREATE OR REPLACE FUNCTION public.prevent_global_cbl_personal_state_snapshot_mutation()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    RAISE EXCEPTION 'global_cbl_personal_state_snapshots are immutable';
+END;
+$$;
+
+CREATE TRIGGER tr_global_cbl_personal_state_snapshots_immutable
+BEFORE UPDATE OR DELETE ON public.global_cbl_personal_state_snapshots
+FOR EACH ROW EXECUTE FUNCTION public.prevent_global_cbl_personal_state_snapshot_mutation();
