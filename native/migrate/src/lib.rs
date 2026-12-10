@@ -76,30 +76,26 @@ impl std::error::Error for MigrateError {}
 /// wrap discards (#6570). Walk the source chain so the message the operator
 /// sees is the database's, not `db error`.
 fn describe_db_error(error: &dyn std::error::Error) -> String {
+    fn db_error_description(db: &tokio_postgres::Error) -> String {
+        match db.as_db_error() {
+            Some(db) => format!(
+                "{}: {} (SQLSTATE {})",
+                db.message(),
+                db.details().unwrap_or("-"),
+                db.code().map(|code| code.code()).unwrap_or("-")
+            ),
+            None => format!("database error: {db}"),
+        }
+    }
+
     fn walk(error: &dyn std::error::Error) -> Option<String> {
         if let Some(db) = error.downcast_ref::<tokio_postgres::Error>() {
-            return match db.as_db_error() {
-                Some(db) => Some(format!(
-                    "{}: {} (SQLSTATE {})",
-                    db.message(),
-                    db.details().unwrap_or("-"),
-                    db.code().map(|code| code.code()).unwrap_or("-")
-                )),
-                None => Some(format!("database error: {db}")),
-            };
+            return Some(db_error_description(db));
         }
         let mut source = error.source();
         while let Some(current) = source {
             if let Some(db) = current.downcast_ref::<tokio_postgres::Error>() {
-                return match db.as_db_error() {
-                    Some(db) => Some(format!(
-                        "{}: {} (SQLSTATE {})",
-                        db.message(),
-                        db.details().unwrap_or("-"),
-                        db.code().map(|code| code.code()).unwrap_or("-")
-                    )),
-                    None => Some(format!("database error: {db}")),
-                };
+                return Some(db_error_description(db));
             }
             source = current.source();
         }
