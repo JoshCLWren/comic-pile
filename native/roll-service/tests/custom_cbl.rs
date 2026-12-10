@@ -7,9 +7,14 @@
 
 mod custom_cbl_common;
 
-use axum::http::StatusCode;
+use axum::{
+    body::Body,
+    http::{header, Request, StatusCode},
+};
+use comicpile_roll_service::AppState;
 use custom_cbl_common::*;
 use serde_json::{json, Value};
+use std::sync::Arc;
 
 #[tokio::test]
 async fn valid_bounded_search_returns_only_owned_issues() {
