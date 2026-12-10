@@ -1426,7 +1426,7 @@ mod tests {
             .await
             .expect("seed sibling preview state");
 
-        let Json(response) = preview_series_mapping_handler(
+        let axum::Json(response) = preview_series_mapping_handler(
             State(state.clone()),
             crate::auth::AuthenticatedUser::for_test(96589),
             Bytes::from_static(
@@ -1602,7 +1602,7 @@ mod tests {
             .await
             .expect("seed sibling preview state without series identity");
 
-        let Json(response) = preview_series_mapping_handler(
+        let axum::Json(response) = preview_series_mapping_handler(
             State(state.clone()),
             crate::auth::AuthenticatedUser::for_test(96591),
             Bytes::from_static(
