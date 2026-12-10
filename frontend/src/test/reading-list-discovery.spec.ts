@@ -137,6 +137,15 @@ test('two readers adopt one shared definition independently and removal is scope
     const context = await browser.newContext({ baseURL })
     const page = await context.newPage()
     const state = { adopted: false, adoptionId: listId + 1000 }
+    // The real client attaches a CSRF token to mutating requests; stub the check so the
+    // adopt POST is allowed to reach the stubbed definition endpoints.
+    await page.route(/\/api\/v2\/auth\/csrf$/, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ csrf_token: 'test-csrf' }),
+      }),
+    )
     await page.route(/\/api\/v2\/globalCblDefinitions(?:\?|$)/, (route) => {
       const url = route.request().url()
       if (/\/api\/v2\/globalCblDefinitions\/77\/adoptions$/.test(url) && route.request().method() === 'POST') {
