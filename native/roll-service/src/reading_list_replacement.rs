@@ -848,11 +848,19 @@ pub async fn commit_replacement(
     let old = load_entries(&tx, list_id).await?;
     let overlaps = load_overlap_decisions(&tx, user.id(), list_id).await?;
     let source_set: HashSet<i32> = source_ids.iter().copied().collect();
+    tracing::debug!(
+        "replacement commit source_set: {:?} source_ids: {:?}",
+        source_set, source_ids
+    );
     let manual_issue_ids: Vec<i32> = old
         .iter()
         .filter(|entry| !source_set.contains(&entry.issue_id))
         .map(|entry| entry.issue_id)
         .collect();
+    tracing::debug!(
+        "replacement commit manual_issue_ids: {:?} old entries: {:?}",
+        manual_issue_ids, old.iter().map(|e| e.issue_id).collect::<Vec<_>>()
+    );
     let requested: HashSet<i32> = request.issue_ids.iter().copied().collect();
     let dropped: Vec<i32> = manual_issue_ids
         .iter()
