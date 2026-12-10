@@ -2770,7 +2770,6 @@ mod tests {
             .expect("reload series link")
             .get(0);
         assert!(series_link);
-
         // Retry with the same key and rows: replay returns the same logical result.
         let replay = commit(
             &state,
@@ -2799,7 +2798,6 @@ mod tests {
             changed,
             Err(ApiError::Conflict(code)) if code == ERROR_IDEMPOTENCY_CONFLICT
         ));
-
         crate::test_support::clear_test_volume_roster("4321");
     }
 
