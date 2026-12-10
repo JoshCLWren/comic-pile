@@ -38,7 +38,7 @@ pub struct PersonalStateReport {
     pub deltas: Vec<PersonalStateDelta>,
 }
 
-fn parse_personal_state_json(value: Value) -> Vec<PersonalStateEntry> {
+pub(super) fn parse_personal_state_json(value: Value) -> Vec<PersonalStateEntry> {
     let Some(items) = value.as_array() else {
         return Vec::new();
     };
