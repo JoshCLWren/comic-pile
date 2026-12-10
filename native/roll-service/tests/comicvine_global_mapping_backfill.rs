@@ -97,7 +97,6 @@ async fn global_comicvine_mapping_backfill_runs_and_is_idempotent() {
     let migration_sql =
         include_str!("../../migrate/migrations/V15__global_comicvine_mapping_backfill.sql");
     admin.batch_execute(migration_sql).await.unwrap();
-
     // User 1 confirmed external ids retained.
     let series_winner: String = conn
         .query_one(
@@ -150,7 +149,6 @@ async fn global_comicvine_mapping_backfill_runs_and_is_idempotent() {
         .get(0);
     assert_eq!(series_count, 1);
 }
-
 #[tokio::test]
 async fn global_comicvine_mapping_backfill_dedups_one_identity_across_editions() {
     let (state, _guard) = setup().await;
@@ -182,7 +180,6 @@ async fn global_comicvine_mapping_backfill_dedups_one_identity_across_editions()
     )
     .await
     .unwrap();
-
     let v15 = include_str!("../../migrate/migrations/V15__global_comicvine_mapping_backfill.sql");
     let v16 =
         include_str!("../../migrate/migrations/V16__global_comicvine_mapping_backfill_dedupe.sql");
@@ -200,7 +197,6 @@ async fn global_comicvine_mapping_backfill_dedups_one_identity_across_editions()
         .unwrap()
         .get(0);
     assert_eq!(mapping_count, 1);
-
     // User 1's confirmed 'Batman' edition wins.
     let winning_edition: String = conn
         .query_one(
@@ -211,7 +207,6 @@ async fn global_comicvine_mapping_backfill_dedups_one_identity_across_editions()
         .unwrap()
         .get(0);
     assert_eq!(winning_edition, "series-edition:dc:batman");
-
     // The losing edition's confirmed claim is recorded as a conflict.
     let conflict_count: i64 = conn
         .query_one(
@@ -222,7 +217,6 @@ async fn global_comicvine_mapping_backfill_dedups_one_identity_across_editions()
         .unwrap()
         .get(0);
     assert_eq!(conflict_count, 1);
-
     // Idempotent rerun of the repair migration.
     admin.batch_execute(v16).await.unwrap();
     let mapping_count2: i64 = conn
@@ -231,8 +225,6 @@ async fn global_comicvine_mapping_backfill_dedups_one_identity_across_editions()
         .unwrap()
         .get(0);
     assert_eq!(mapping_count2, 1);
-}
-
 #[tokio::test]
 async fn global_comicvine_mapping_backfill_nonconfirmed_user_1_never_displaces_confirmed() {
     let (state, _guard) = setup().await;
