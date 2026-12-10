@@ -28,6 +28,13 @@ interface CblSourceDetailPanelProps {
   backHref?: string
   /** Label for the explicit return path; defaults to the router-state label. */
   backLabel?: string
+  /**
+   * When true, the source-title heading is demoted to a visually identical
+   * paragraph. The deep-linked page renders the friendly title as the adoption
+   * preview's heading, so this keeps exactly one source-title heading instead
+   * of two stacked identical h2s.
+   */
+  hideHeading?: boolean
 }
 
 /** Return path and label for the surface that opened this source detail. */
@@ -75,6 +82,7 @@ export function CblSourceDetailPanel({
   listId,
   backHref,
   backLabel,
+  hideHeading = false,
 }: CblSourceDetailPanelProps) {
   const location = useLocation()
   const routerBack = backDestination(isObject(location.state) ? location.state : null)
@@ -184,7 +192,11 @@ export function CblSourceDetailPanel({
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="space-y-1">
-          <h2 className="text-base font-black text-[var(--theme-text-primary)]">{title}</h2>
+          {hideHeading ? (
+            <p className="text-base font-black text-[var(--theme-text-primary)]">{title}</p>
+          ) : (
+            <h2 className="text-base font-black text-[var(--theme-text-primary)]">{title}</h2>
+          )}
           <p className="text-xs text-[var(--theme-text-muted)]">
             {displayCblRepository(detail?.source_repository ?? '') ?? 'Shared CBL source'} ·{' '}
             {detail?.entries_total ?? 0} positions
