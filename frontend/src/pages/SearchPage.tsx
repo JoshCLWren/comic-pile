@@ -38,7 +38,7 @@ function ResultState({
   if (isPending) return <p className="text-sm text-[var(--theme-text-muted)]">Searching…</p>
   if (isError) {
     return (
-      <div className="rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-3 text-sm">
+      <div className="surface-panel p-3 text-sm">
         <p className="text-[var(--theme-text-muted)]">Could not load this category.</p>
         <button
           type="button"
