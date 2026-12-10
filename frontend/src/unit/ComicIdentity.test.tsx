@@ -570,7 +570,7 @@ describe('ComicIdentity', () => {
     const addButton = screen.getByRole('button', { name: /Add Batman #126 to ComicPile/i })
     fireEvent.click(addButton)
     expect(await screen.findByTestId('add-to-comicpile-dialog')).toBeInTheDocument()
-    expect(screen.getByText('ComicVine Issue')).toBeInTheDocument()
+    expect(screen.getByText('ComicVine issue')).toBeInTheDocument()
     expect(screen.getByDisplayValue('Batman')).toBeInTheDocument()
     expect(screen.queryByDisplayValue('Batman #126')).not.toBeInTheDocument()
   })
