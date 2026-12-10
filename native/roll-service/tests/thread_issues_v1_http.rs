@@ -927,12 +927,7 @@ async fn migrate_to_issues_creates_issues_and_reports_thread() {
 
     let (status, body) = send(
         &state,
-        post(
-            &path,
-            &token,
-            &csrf,
-            Some(json!({"last_issue_read": 3, "total_issues": 5})),
-        ),
+        post(&path, &token, &csrf, Some(json!({"last_issue_read": 3, "total_issues": 5}))),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -965,12 +960,7 @@ async fn migrate_to_issues_creates_issues_and_reports_thread() {
     // Already migrated.
     let (status, body) = send(
         &state,
-        post(
-            &path,
-            &token,
-            &csrf,
-            Some(json!({"last_issue_read": 1, "total_issues": 2})),
-        ),
+        post(&path, &token, &csrf, Some(json!({"last_issue_read": 1, "total_issues": 2}))),
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
@@ -1002,12 +992,7 @@ async fn migrate_to_issues_creates_issues_and_reports_thread() {
     let fresh_path = format!("/api/v1/threads/{fresh}:migrateToIssues");
     let (status, body) = send(
         &state,
-        post(
-            &fresh_path,
-            &token,
-            &csrf,
-            Some(json!({"last_issue_read": 6, "total_issues": 5})),
-        ),
+        post(&fresh_path, &token, &csrf, Some(json!({"last_issue_read": 6, "total_issues": 5}))),
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
@@ -1039,12 +1024,7 @@ async fn migrate_to_issues_creates_issues_and_reports_thread() {
     assert_eq!(body["detail"], "Thread 987654 not found");
     let (status, _) = send(
         &state,
-        post(
-            &fresh_path,
-            &other_token,
-            &other_csrf,
-            Some(json!({"last_issue_read": 1, "total_issues": 2})),
-        ),
+        post(&fresh_path, &other_token, &other_csrf, Some(json!({"last_issue_read": 1, "total_issues": 2}))),
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
