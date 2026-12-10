@@ -1,5 +1,5 @@
 import { vi } from 'vitest'
-import { renderHook } from '@testing-library/react'
+import { act, renderHook } from '@testing-library/react'
 import { useRollPendingSync } from '../pages/QueuePage/useRollPendingSync'
 import { writeRollPendingSelection } from '../state/rollPendingSelection'
 import type { RollBootstrapResponse } from '../types/rollBootstrap'
@@ -76,6 +76,20 @@ describe('useRollPendingSync', () => {
     )
 
     expect(result.current.rollState?.pendingThreadId).toBeNull()
+  })
+
+  it('reacts when another tab changes the pending selection', () => {
+    const { result } = renderHook(() =>
+      useRollPendingSync({
+        rollBootstrap: bootstrap(),
+        userId: USER_ID,
+        refetchQueue: vi.fn(),
+      }),
+    )
+
+    act(() => { writeRollPendingSelection(USER_ID, { threadId: 9, title: 'Descender' }) })
+
+    expect(result.current.rollState?.pendingThreadId).toBe(9)
   })
 
   it('uses the complete snoozed id list rather than the 20-row display summary', () => {
