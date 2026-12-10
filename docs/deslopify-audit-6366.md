@@ -44,8 +44,8 @@ Verdicts per cell: **–** not found, **F** fixed in this pass, **G** enforced b
 | `frontend/src/pages/HelpPage.tsx` | – | P2 | – | – | – | – | – | – | G | – | P11 | – | – | – | P15 | P16 | – | – | – | G | – |
 | `frontend/src/pages/WhatsNewPage.tsx` | – | P2 | – | P4 | – | – | – | – | G | – | – | – | – | – | P15 | P16 | – | – | – | G | – |
 | `frontend/src/pages/MorePage.tsx` | – | P2 | – | – | – | – | – | – | G | – | P11 | – | – | – | P15 | P16 | – | – | – | G | – |
-| `frontend/src/pages/SearchPage.tsx` | – | P2 | – | F | – | F | – | – | G | – | – | – | – | – | P15 | P16 | – | – | – | G | – |
-| `frontend/src/pages/CrossoversPage.tsx` | – | P2 | – | – | – | F | – | – | G | – | – | – | – | – | P15 | P16 | – | – | – | G | – |
+| `frontend/src/pages/SearchPage.tsx` | – | P2 | – | F | – | – | – | – | G | – | – | – | – | – | P15 | P16 | – | – | – | G | – |
+| `frontend/src/pages/CrossoversPage.tsx` | – | P2 | – | – | – | – | – | – | G | – | – | – | – | – | P15 | P16 | – | – | – | G | – |
 | `frontend/src/pages/CrossoverDetailPage.tsx` | – | P2 | – | F | – | F | – | – | G | – | P11 | – | – | – | P15 | P16 | – | – | – | G | – |
 | `frontend/src/pages/HistoryPage.tsx` | – | P2 | – | F | – | – | – | – | G | – | P11 | – | – | – | P15 | P16 | F17 | – | – | G | – |
 | `frontend/src/pages/ReaderStatsPage.tsx` | – | P2 | – | – | – | – | – | – | G | – | P11 | – | – | – | P15 | P16 | – | – | – | G | – |
