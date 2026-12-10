@@ -424,7 +424,6 @@ ALTER TABLE ONLY public.global_cbl_personal_state_snapshots
 ALTER TABLE ONLY public.global_cbl_personal_state_snapshots
     ADD CONSTRAINT uq_global_cbl_personal_state_snapshot_adoption UNIQUE (adoption_id);
 
-
 --
 -- Name: global_comicvine_issue_mappings global_comicvine_issue_mappings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
@@ -1026,6 +1025,12 @@ ALTER TABLE ONLY public.global_cbl_definitions ALTER COLUMN id SET DEFAULT nextv
 ALTER TABLE ONLY public.global_cbl_migration_snapshots ALTER COLUMN id SET DEFAULT nextval('public.global_cbl_migration_snapshots_id_seq'::regclass);
 
 --
+-- Name: global_cbl_personal_state_snapshots id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_personal_state_snapshots ALTER COLUMN id SET DEFAULT nextval('public.global_cbl_personal_state_snapshots_id_seq'::regclass);
+
+--
 -- Name: global_comicvine_issue_mappings id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -1617,6 +1622,34 @@ ALTER TABLE ONLY public.global_cbl_definitions
 
 ALTER TABLE ONLY public.global_cbl_migration_snapshots
     ADD CONSTRAINT global_cbl_migration_snapshots_custom_cbl_list_id_fkey FOREIGN KEY (custom_cbl_list_id) REFERENCES public.custom_cbl_lists(id) ON DELETE CASCADE;
+
+--
+-- Name: global_cbl_personal_state_snapshots global_cbl_personal_state_snapshots_adoption_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_personal_state_snapshots
+    ADD CONSTRAINT global_cbl_personal_state_snapshots_adoption_id_fkey FOREIGN KEY (adoption_id) REFERENCES public.global_cbl_definition_adoptions(id) ON DELETE CASCADE;
+
+--
+-- Name: global_cbl_personal_state_snapshots global_cbl_personal_state_snapshots_custom_cbl_list_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_personal_state_snapshots
+    ADD CONSTRAINT global_cbl_personal_state_snapshots_custom_cbl_list_id_fkey FOREIGN KEY (custom_cbl_list_id) REFERENCES public.custom_cbl_lists(id) ON DELETE CASCADE;
+
+--
+-- Name: global_cbl_personal_state_snapshots global_cbl_personal_state_snapshots_definition_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_personal_state_snapshots
+    ADD CONSTRAINT global_cbl_personal_state_snapshots_definition_id_fkey FOREIGN KEY (definition_id) REFERENCES public.global_cbl_definitions(id) ON DELETE CASCADE;
+
+--
+-- Name: global_cbl_personal_state_snapshots global_cbl_personal_state_snapshots_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_personal_state_snapshots
+    ADD CONSTRAINT global_cbl_personal_state_snapshots_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
 
 --
 -- Name: global_comicvine_issue_mappings global_comicvine_issue_ext_identity_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -2398,6 +2431,18 @@ END;
 $$;
 
 --
+-- Name: prevent_global_cbl_personal_state_snapshot_mutation(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.prevent_global_cbl_personal_state_snapshot_mutation() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    RAISE EXCEPTION 'global_cbl_personal_state_snapshots are immutable';
+END;
+$$;
+
+--
 -- Name: idx_issue_duplicate_reconciliations_user; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -2726,6 +2771,18 @@ CREATE INDEX ix_global_cbl_definition_unresolved_definition ON public.global_cbl
 --
 
 CREATE INDEX ix_global_cbl_migration_snapshots_definition_key ON public.global_cbl_migration_snapshots USING btree (definition_key);
+
+--
+-- Name: ix_global_cbl_personal_state_snapshots_definition; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_global_cbl_personal_state_snapshots_definition ON public.global_cbl_personal_state_snapshots USING btree (definition_id);
+
+--
+-- Name: ix_global_cbl_personal_state_snapshots_user; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_global_cbl_personal_state_snapshots_user ON public.global_cbl_personal_state_snapshots USING btree (user_id);
 
 --
 -- Name: ix_global_comicvine_issue_mappings_publisher_volume; Type: INDEX; Schema: public; Owner: -
@@ -3530,6 +3587,18 @@ CREATE SEQUENCE public.global_cbl_migration_snapshots_id_seq
     CACHE 1;
 
 --
+-- Name: global_cbl_personal_state_snapshots_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.global_cbl_personal_state_snapshots_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+--
 -- Name: global_comicvine_issue_mappings_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
 
@@ -4065,6 +4134,12 @@ ALTER SEQUENCE public.global_cbl_definitions_id_seq OWNED BY public.global_cbl_d
 --
 
 ALTER SEQUENCE public.global_cbl_migration_snapshots_id_seq OWNED BY public.global_cbl_migration_snapshots.id;
+
+--
+-- Name: global_cbl_personal_state_snapshots_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.global_cbl_personal_state_snapshots_id_seq OWNED BY public.global_cbl_personal_state_snapshots.id;
 
 --
 -- Name: global_comicvine_issue_mappings_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
@@ -5349,6 +5424,12 @@ CREATE TABLE public.users (
 CREATE TRIGGER trg_assign_event_owner BEFORE INSERT OR UPDATE OF user_id, session_id, thread_id, issue_id, selected_thread_id, source_roll_event_id ON public.events FOR EACH ROW EXECUTE FUNCTION public.assign_event_owner();
 
 --
+-- Name: global_cbl_personal_state_snapshots tr_global_cbl_personal_state_snapshots_immutable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tr_global_cbl_personal_state_snapshots_immutable BEFORE DELETE OR UPDATE ON public.global_cbl_personal_state_snapshots FOR EACH ROW EXECUTE FUNCTION public.prevent_global_cbl_personal_state_snapshot_mutation();
+
+--
 -- Name: global_comicvine_issue_mappings trg_global_comicvine_issue_identity_key; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -5515,17 +5596,3 @@ CREATE VIEW public.global_comicvine_reconciliation_v AS
     confirmed_count,
     conflict_count
    FROM public.global_comicvine_mapping_reconciliation_v;
-
--- #6293: immutable personal-state snapshots
-CREATE OR REPLACE FUNCTION public.prevent_global_cbl_personal_state_snapshot_mutation()
-RETURNS trigger
-LANGUAGE plpgsql
-AS $$
-BEGIN
-    RAISE EXCEPTION 'global_cbl_personal_state_snapshots are immutable';
-END;
-$$;
-
-CREATE TRIGGER tr_global_cbl_personal_state_snapshots_immutable
-BEFORE UPDATE OR DELETE ON public.global_cbl_personal_state_snapshots
-FOR EACH ROW EXECUTE FUNCTION public.prevent_global_cbl_personal_state_snapshot_mutation();
