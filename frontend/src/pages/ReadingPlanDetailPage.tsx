@@ -4,6 +4,7 @@ import CompactIssueCardTrigger from '../components/CompactIssueCardTrigger'
 import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'
 import type { IssueCard } from '../services/issueCardsApi'
 import { ReadingPlanRecovery } from '../components/ReadingPlanRecovery'
+import { getApiErrorDetail, getApiErrorStatus } from '../utils/apiError'
 import ContainerQueueActions from '../components/ContainerQueueActions'
 import { useMemo, useState } from 'react'
 import { threadIssueRoutePath } from '../utils/threadRoutes'
@@ -261,17 +262,16 @@ export default function ReadingPlanDetailPage() {
   }
 
   if (readerQuery.isError || !readerQuery.data) {
+    const errorMessage = getApiErrorDetail(readerQuery.error) || 'Unable to load this Reading Plan.'
+    if (getApiErrorStatus(readerQuery.error) === 409 && /Ambiguous Reading List association/.test(errorMessage)) return <ReadingPlanRecovery planId={planId} onRecovered={() => void readerQuery.refetch()} />
     return (
       <div role="alert" className="rounded-2xl border border-[var(--theme-danger)] bg-[var(--theme-bg-panel)] p-4 text-[var(--theme-danger)]">
-        <p>{readerQuery.error?.message || 'Unable to load this Reading Plan.'}</p>
-        <button
-          type="button"
-          onClick={() => void readerQuery.refetch()}
-          className="mt-3 min-h-11 rounded-xl bg-[var(--theme-primary-action)] px-4 text-sm font-black text-[var(--theme-primary-action-text)]"
-        >
+        <p>{errorMessage}</p>
+        <button type="button" onClick={() => void readerQuery.refetch()}
+          className="mt-3 min-h-11 rounded-xl bg-[var(--theme-primary-action)] px-4 text-sm font-black text-[var(--theme-primary-action-text)]">
           Try again
         </button>
-        <ReadingPlanRecovery planId={planId} onRecovered={() => void readerQuery.refetch()} />
+        {getApiErrorStatus(readerQuery.error) === 409 && <ReadingPlanRecovery planId={planId} onRecovered={() => void readerQuery.refetch()} />}
       </div>
     )
   }
