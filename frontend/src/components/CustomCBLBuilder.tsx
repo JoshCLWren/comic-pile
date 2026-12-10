@@ -1003,7 +1003,7 @@ export default function CustomCBLBuilder({
                 onSeriesSkipChange={setSeriesSkipped}
               />
 
-              <ol className="space-y-2" aria-label="Custom CBL ordered issues">
+              <ol className="space-y-2 min-h-[1px]" aria-label="Custom CBL ordered issues">
                 {visibleEntries.map(({ entry, index }) => (
                   <ReadingListEntryCard
                     key={entry.issue_id}
