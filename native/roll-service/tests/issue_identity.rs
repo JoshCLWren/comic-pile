@@ -1086,6 +1086,106 @@ async fn adoption_plan_reports_title_number_ambiguity_statuses() {
 }
 
 #[tokio::test]
+async fn adoption_plan_confirmed_series_fallback_statuses() {
+    // #6419: when the entry title differs from every owned thread title, a
+    // unique issue-number match inside exactly one thread confirmed to the
+    // entry's ComicVine series resolves as existing; multiple such matches
+    // stay ambiguous instead of becoming importable/missing.
+    let (state, token, csrf, _guard) = setup().await;
+
+    let (status, me) = get(&state, &token, "/api/v2/auth/me").await;
+    assert_eq!(status, StatusCode::OK, "{me}");
+    let user_id = me["id"].as_i64().unwrap() as i32;
+
+    let conn = state.pool.get().await.unwrap();
+    conn.batch_execute(&format!(
+        r#"
+        INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
+        VALUES (40, '{MIRROR_REPOSITORY}-ser', 'rev-ser', NOW(), NOW(), NOW());
+
+        INSERT INTO cbl_source_lists
+          (id, source_id, source_path, name, declared_issue_count, content_hash,
+           revision_sha, active, created_at, updated_at)
+        VALUES
+          (40, 40, 'DC/SeriesFallback/Unique.cbl', 'Unique', 1, 'h-ser-unique', 'rev-ser', TRUE, NOW(), NOW()),
+          (41, 40, 'DC/SeriesFallback/Ambiguous.cbl', 'Ambiguous', 1, 'h-ser-amb', 'rev-ser', TRUE, NOW(), NOW());
+
+        INSERT INTO external_identities
+          (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+        VALUES
+          (40, 'comicvine', 'issue', '4000-ser', '{{}}'::json, NOW(), NOW()),
+          (41, 'comicvine', 'series', '4050-ser', '{{}}'::json, NOW(), NOW()),
+          (42, 'comicvine', 'issue', '4000-ser-amb', '{{}}'::json, NOW(), NOW()),
+          (43, 'comicvine', 'series', '4050-ser-amb', '{{}}'::json, NOW(), NOW());
+
+        INSERT INTO cbl_source_entries
+          (id, list_id, "position", series_name, issue_number, volume_year,
+           publication_year, external_issue_identity_id, external_series_identity_id, created_at)
+        VALUES
+          (40, 40, 0, 'Renamed Series', '1', 2000, 2000, 40, 41, NOW()),
+          (41, 41, 0, 'Renamed Ambiguous', '1', 2000, 2000, 42, 43, NOW());
+
+        INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, total_issues, reading_progress, created_at)
+        VALUES
+          (940, {user_id}, 'Original Title', 1, 90, 'active', 1, 'in_progress', NOW()),
+          (941, {user_id}, 'First Title', 1, 91, 'active', 1, 'in_progress', NOW()),
+          (942, {user_id}, 'Second Title', 1, 92, 'active', 1, 'in_progress', NOW());
+
+        INSERT INTO issues (id, thread_id, issue_number, position, status, created_at)
+        VALUES
+          (9401, 940, '1', 0, 'unread', NOW()),
+          (9411, 941, '1', 0, 'unread', NOW()),
+          (9421, 942, '1', 0, 'unread', NOW());
+
+        INSERT INTO thread_external_series_mappings (thread_id, external_identity_id, status, evidence_source, created_at, updated_at)
+        VALUES
+          (940, 41, 'confirmed', 'test', NOW(), NOW()),
+          (941, 43, 'confirmed', 'test', NOW(), NOW()),
+          (942, 43, 'confirmed', 'test', NOW(), NOW());
+        "#
+    ))
+    .await
+    .unwrap();
+    drop(conn);
+
+    let (status, body) = post_json(
+        &state,
+        &token,
+        &csrf,
+        "/api/v1/issue-identity/cbl/40/adoption-plan",
+        json!({"series_decisions": {}, "entry_decisions": {}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let entry = &body["entries"][0];
+    assert_eq!(
+        entry["resolution_status"], "resolved_via_confirmed_series_fallback",
+        "{body}"
+    );
+    assert_eq!(entry["adoption_decision"], "included_existing", "{body}");
+    assert_eq!(entry["resolved_issue_id"], 9401, "{body}");
+    assert_eq!(entry["canonical_issue_id"], 9401, "{body}");
+
+    let (status, body) = post_json(
+        &state,
+        &token,
+        &csrf,
+        "/api/v1/issue-identity/cbl/41/adoption-plan",
+        json!({"series_decisions": {}, "entry_decisions": {}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let entry = &body["entries"][0];
+    assert_eq!(
+        entry["resolution_status"], "ambiguous_confirmed_series_multiple_matches",
+        "{body}"
+    );
+    assert_eq!(entry["adoption_class"], "ambiguous_unresolved", "{body}");
+    assert_eq!(entry["adoption_decision"], "unresolved", "{body}");
+    assert!(entry["resolved_issue_id"].is_null(), "{body}");
+}
+
+#[tokio::test]
 async fn adoption_commit_materializes_missing_importable_issue() {
     let (state, token, csrf, _guard) = setup().await;
 
