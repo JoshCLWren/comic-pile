@@ -9,6 +9,7 @@ import {
   getReadingList,
   previewBody,
 } from './cbl-replace-review-helpers'
+import { EXPECTED_FRESH_LIST_SNAPSHOT_404, seedCblReplacementSource } from './cbl-fixture-db'
 
 /**
  * #6093: retry/staleness safety scenarios for the transactional CBL replacement
@@ -19,7 +20,13 @@ import {
 test.describe('CBL replacement commit safety', () => {
   test('stale source rejection leaves the owned list untouched', async ({
     authenticatedPage,
+    allowExpectedBrowserFailures,
   }) => {
+    allowExpectedBrowserFailures.allow(
+      ...EXPECTED_FRESH_LIST_SNAPSHOT_404,
+      // The server answers the tampered commit with a 409 by design.
+      { category: 'console', message: '409' },
+    )
     const page = authenticatedPage
     const suffix = Date.now()
     const firstTitle = `Source Stale First ${suffix}`
@@ -43,12 +50,19 @@ test.describe('CBL replacement commit safety', () => {
       'stale source target',
       [firstIssueId, secondIssueId],
     )
+    seedCblReplacementSource({
+      listId: 9651,
+      name: 'Source Stale CBL',
+      contentHash: 'source-stale-hash',
+      revisionSha: 'source-stale-revision',
+      entries: [{ seriesName: firstTitle, issueNumber: '1' }],
+    })
 
     await page.route('**/api/v2/cblSources*', (route) =>
       route.fulfill({
         json: catalogPage([
           {
-            id: 9251,
+            id: 9651,
             name: 'Source Stale CBL',
             source_path: `source-stale-${suffix}.cbl`,
             source_repository: 'shared/cbls',
@@ -59,9 +73,9 @@ test.describe('CBL replacement commit safety', () => {
         ]),
       }),
     )
-    await page.route('**/api/v1/issue-identity/cbl/9251/adoption-preview', (route) =>
+    await page.route('**/api/v1/issue-identity/cbl/9651/adoption-preview', (route) =>
       route.fulfill({
-        json: previewBody(9251, [
+        json: previewBody(9651, [
           {
             cbl_position: 0,
             cbl_entry_id: 1,
@@ -121,7 +135,14 @@ test.describe('CBL replacement commit safety', () => {
 
   test('retry after a dropped commit response replays safely without double-writing', async ({
     authenticatedPage,
+    allowExpectedBrowserFailures,
   }) => {
+    allowExpectedBrowserFailures.allow(
+      ...EXPECTED_FRESH_LIST_SNAPSHOT_404,
+      // The first commit response is dropped on purpose to simulate a lost network response.
+      { category: 'requestfailed', message: '/replacements' },
+      { category: 'console', message: '/replacements' },
+    )
     const page = authenticatedPage
     const suffix = Date.now()
     const firstTitle = `Retry First ${suffix}`
@@ -145,12 +166,19 @@ test.describe('CBL replacement commit safety', () => {
       'retry safety target',
       [firstIssueId, secondIssueId],
     )
+    seedCblReplacementSource({
+      listId: 9661,
+      name: 'Retry Source',
+      contentHash: 'retry-hash',
+      revisionSha: 'retry-revision',
+      entries: [{ seriesName: firstTitle, issueNumber: '1' }],
+    })
 
     await page.route('**/api/v2/cblSources*', (route) =>
       route.fulfill({
         json: catalogPage([
           {
-            id: 9261,
+            id: 9661,
             name: 'Retry Source',
             source_path: `retry-${suffix}.cbl`,
             source_repository: 'shared/cbls',
@@ -161,9 +189,9 @@ test.describe('CBL replacement commit safety', () => {
         ]),
       }),
     )
-    await page.route('**/api/v1/issue-identity/cbl/9261/adoption-preview', (route) =>
+    await page.route('**/api/v1/issue-identity/cbl/9661/adoption-preview', (route) =>
       route.fulfill({
-        json: previewBody(9261, [
+        json: previewBody(9661, [
           {
             cbl_position: 0,
             cbl_entry_id: 1,
