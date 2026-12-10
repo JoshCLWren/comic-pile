@@ -938,9 +938,67 @@ async fn build_plan_db(
             provider_series_external_id,
         )
         .await?;
+        if fetched_roster.is_empty() {
+            return Ok(unavailable_plan(
+                origin_issue_id,
+                "provider_roster_unavailable",
+                scope_mode,
+            ));
+        }
         series_info = Some(provider_series);
         issues_with_mappings = fetched_roster.clone();
-        roster_rows = fetched_roster;
+        roster_rows = fetched_roster.clone();
+        // Even when the series identity is not stored locally yet, a confirmed
+        // origin licenses sibling scope for its thread. Load the thread's other
+        // issues so unmapped siblings can be matched against the roster (#6589).
+        let origin_confirmed = origin_mapping_status.as_deref() == Some("confirmed")
+            && origin_mapping_provider.as_deref() == Some(provider);
+        if origin_confirmed {
+            if let Some(thread_id) = origin_thread_id {
+                let siblings = conn
+                    .query(
+                        "SELECT i.id, i.issue_number, i.thread_id, t.title,
+                                m.status, e.provider, e.external_id, m.confidence,
+                                e.metadata_json::text
+                         FROM issues i
+                         JOIN threads t ON t.id = i.thread_id AND t.user_id = $2
+                         LEFT JOIN issue_external_identity_mappings m ON m.issue_id = i.id
+                         LEFT JOIN external_identities e ON e.id = m.external_identity_id
+                         WHERE i.thread_id = $1 AND i.id <> $3
+                         ORDER BY i.position, i.id",
+                        &[&thread_id, &user_id, &origin_issue_id],
+                    )
+                    .await
+                    .map_err(db::query_error)?;
+                let rows: Vec<Value> = siblings
+                    .iter()
+                    .map(|row| {
+                        let meta_text: Option<String> = row.get(8);
+                        let metadata: Value = meta_text
+                            .as_deref()
+                            .and_then(|raw| serde_json::from_str(raw).ok())
+                            .unwrap_or(Value::Null);
+                        serde_json::json!({
+                            "issue_id": row.get::<_, i32>(0),
+                            "issue_number": row.get::<_, Option<String>>(1),
+                            "title": metadata.get("name"),
+                            "thread_id": row.get::<_, Option<i32>>(2),
+                            "thread_title": row.get::<_, Option<String>>(3),
+                            "current_mapping_status": row.get::<_, Option<String>>(4),
+                            "provider": row.get::<_, Option<String>>(5),
+                            "external_id": row.get::<_, Option<String>>(6),
+                            "confidence": row.get::<_, Option<f64>>(7),
+                            "_identity_metadata": metadata,
+                        })
+                    })
+                    .collect();
+                issues_with_mappings.extend(build_sibling_mapping_rows(
+                    &rows,
+                    &roster_rows,
+                    provider,
+                ));
+            }
+        }
     }
 
     // Include origin if it has a confirmed mapping not already in list
