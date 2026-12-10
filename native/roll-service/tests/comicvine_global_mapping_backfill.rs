@@ -33,7 +33,6 @@ async fn admin_connection() -> deadpool_postgres::Object {
     .unwrap();
     state.pool.get().await.unwrap()
 }
-
 #[tokio::test]
 async fn global_comicvine_mapping_backfill_runs_and_is_idempotent() {
     let (state, _guard) = setup().await;
@@ -150,7 +149,6 @@ async fn global_comicvine_mapping_backfill_runs_and_is_idempotent() {
         .get(0);
     assert_eq!(series_count, 1);
 }
-
 #[tokio::test]
 async fn global_comicvine_mapping_backfill_dedups_one_identity_across_editions() {
     let (state, _guard) = setup().await;
@@ -232,7 +230,6 @@ async fn global_comicvine_mapping_backfill_dedups_one_identity_across_editions()
         .get(0);
     assert_eq!(mapping_count2, 1);
 }
-
 #[tokio::test]
 async fn global_comicvine_mapping_backfill_nonconfirmed_user_1_never_displaces_confirmed() {
     let (state, _guard) = setup().await;
@@ -268,13 +265,15 @@ async fn global_comicvine_mapping_backfill_nonconfirmed_user_1_never_displaces_c
         .get(0);
     assert_eq!(winner, "cv-vol-1");
     let conflict_count: i64 = conn
-        .query_one("SELECT count(*) FROM global_comicvine_mapping_conflicts WHERE mapping_kind='series'", &[])
+        .query_one(
+            "SELECT count(*) FROM global_comicvine_mapping_conflicts WHERE mapping_kind='series'",
+            &[],
+        )
         .await
         .unwrap()
         .get(0);
     assert_eq!(conflict_count, 0);
 }
-
 #[tokio::test]
 async fn global_comicvine_mapping_backfill_no_user_1_mapping_nonconflicting_other_user_kept() {
     let (state, _guard) = setup().await;
@@ -314,13 +313,15 @@ async fn global_comicvine_mapping_backfill_no_user_1_mapping_nonconflicting_othe
         .get(0);
     assert_eq!(mapping_count, 1);
     let conflict_count: i64 = conn
-        .query_one("SELECT count(*) FROM global_comicvine_mapping_conflicts WHERE mapping_kind='series'", &[])
+        .query_one(
+            "SELECT count(*) FROM global_comicvine_mapping_conflicts WHERE mapping_kind='series'",
+            &[],
+        )
         .await
         .unwrap()
         .get(0);
     assert_eq!(conflict_count, 0);
 }
-
 #[tokio::test]
 async fn global_comicvine_mapping_backfill_conflicting_user_1_reverse_insertion_order() {
     let (state, _guard) = setup().await;
@@ -358,7 +359,10 @@ async fn global_comicvine_mapping_backfill_conflicting_user_1_reverse_insertion_
         .get(0);
     assert_eq!(winning_edition, "series-edition:dc:batman");
     let conflict_count: i64 = conn
-        .query_one("SELECT count(*) FROM global_comicvine_mapping_conflicts WHERE mapping_kind='series'", &[])
+        .query_one(
+            "SELECT count(*) FROM global_comicvine_mapping_conflicts WHERE mapping_kind='series'",
+            &[],
+        )
         .await
         .unwrap()
         .get(0);
@@ -371,7 +375,6 @@ async fn global_comicvine_mapping_backfill_conflicting_user_1_reverse_insertion_
         .get(0);
     assert_eq!(mapping_count2, 1);
 }
-
 #[tokio::test]
 async fn global_comicvine_mapping_backfill_ambiguous_edition_filtered_out() {
     let (state, _guard) = setup().await;
@@ -401,7 +404,6 @@ async fn global_comicvine_mapping_backfill_ambiguous_edition_filtered_out() {
         .get(0);
     assert_eq!(mapping_count, 0);
 }
-
 #[tokio::test]
 async fn global_comicvine_mapping_backfill_personal_rows_byte_identical() {
     let (state, _guard) = setup().await;
@@ -493,13 +495,19 @@ async fn global_comicvine_mapping_backfill_personal_rows_byte_identical() {
     };
     assert_eq!(before, after, "personal columns changed after backfill");
     let issue_mapping: Option<i32> = conn
-        .query_one("SELECT global_issue_mapping_id FROM public.issues WHERE id=1000", &[])
+        .query_one(
+            "SELECT global_issue_mapping_id FROM public.issues WHERE id=1000",
+            &[],
+        )
         .await
         .unwrap()
         .get(0);
     assert!(issue_mapping.is_some());
     let thread_mapping: Option<i32> = conn
-        .query_one("SELECT global_series_mapping_id FROM public.threads WHERE id=100", &[])
+        .query_one(
+            "SELECT global_series_mapping_id FROM public.threads WHERE id=100",
+            &[],
+        )
         .await
         .unwrap()
         .get(0);
