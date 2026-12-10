@@ -258,7 +258,6 @@ async fn global_comicvine_mapping_backfill_nonconfirmed_user_1_never_displaces_c
     let migration_sql =
         include_str!("../../migrate/migrations/V15__global_comicvine_mapping_backfill.sql");
     admin.batch_execute(migration_sql).await.unwrap();
-
     let winner: String = conn
         .query_one(
             "SELECT ei.external_id FROM global_comicvine_series_mappings gm JOIN external_identities ei ON ei.id=gm.external_identity_id WHERE gm.edition_key LIKE 'series-edition:%'",
@@ -299,7 +298,6 @@ async fn global_comicvine_mapping_backfill_no_user_1_mapping_nonconflicting_othe
     let migration_sql =
         include_str!("../../migrate/migrations/V15__global_comicvine_mapping_backfill.sql");
     admin.batch_execute(migration_sql).await.unwrap();
-
     let winner: String = conn
         .query_one(
             "SELECT ei.external_id FROM global_comicvine_series_mappings gm JOIN external_identities ei ON ei.id=gm.external_identity_id WHERE gm.edition_key LIKE 'series-edition:%'",
@@ -350,7 +348,6 @@ async fn global_comicvine_mapping_backfill_conflicting_user_1_reverse_insertion_
         include_str!("../../migrate/migrations/V16__global_comicvine_mapping_backfill_dedupe.sql");
     admin.batch_execute(v15).await.unwrap();
     admin.batch_execute(v16).await.unwrap();
-
     let winning_edition: String = conn
         .query_one(
             "SELECT gm.edition_key FROM global_comicvine_series_mappings gm JOIN external_identities ei ON ei.id=gm.external_identity_id WHERE ei.external_id='cv-vol-1'",
@@ -397,7 +394,6 @@ async fn global_comicvine_mapping_backfill_ambiguous_edition_filtered_out() {
     let migration_sql =
         include_str!("../../migrate/migrations/V15__global_comicvine_mapping_backfill.sql");
     admin.batch_execute(migration_sql).await.unwrap();
-
     let mapping_count: i64 = conn
         .query_one("SELECT count(*) FROM global_comicvine_series_mappings", &[])
         .await
