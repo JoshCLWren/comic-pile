@@ -25,6 +25,9 @@ interface UseQueueThreadCardsParams {
   modals: QueueModals
   /** Sessionless Roll state, used to resolve per-row snooze state. */
   rollState?: QueueRollState | null
+  /** Clears the browser-owned pending selection when the reader rates the
+   * exact pending issue from Queue (#6493/#6494). */
+  onIssueSaved?: (issueId: number) => void
   /** Whether position-based actions (move to front/back, reposition) apply. */
   positionActionsAvailable?: boolean
   /** Current sort mode to determine drag handle visibility. */
@@ -50,6 +53,7 @@ export function useQueueThreadCards({
   activeThreads,
   modals,
   rollState,
+  onIssueSaved,
   positionActionsAvailable = true,
   sortBy = 'position',
 }: UseQueueThreadCardsParams) {
@@ -98,7 +102,7 @@ export function useQueueThreadCards({
       const snoozeDisabled = !canSnoozeSeries({
         threadId: thread.id,
         isSnoozed,
-        pendingThreadId: rollState?.pending_thread_id,
+        pendingThreadId: rollState?.pendingThreadId ?? null,
       })
 
       const recoveryLinks = boundaryRecoveryLinks(canonicalBoundary, blockedCardsByIssue)
@@ -135,10 +139,11 @@ export function useQueueThreadCards({
           positionActionsAvailable={positionActionsAvailable}
           sortBy={sortBy}
           recoveryLinks={recoveryLinks}
+          onIssueSaved={onIssueSaved}
         />
       )
     },
-    [actions, activeThreads, boundaryData, boundaryPending, blockedCardsByIssue, crossovers, modals, navigate, rollState, snoozedThreadIds, positionActionsAvailable, sortBy],
+    [actions, activeThreads, boundaryData, boundaryPending, blockedCardsByIssue, crossovers, modals, navigate, rollState, onIssueSaved, snoozedThreadIds, positionActionsAvailable, sortBy],
   )
 
   // One shared failure notice belongs above the list; repeating an error and
