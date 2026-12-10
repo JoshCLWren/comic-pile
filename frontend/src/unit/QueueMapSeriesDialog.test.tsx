@@ -447,6 +447,30 @@ describe('QueueMapSeriesDialog', () => {
     expect(reviewRow!).toHaveTextContent('Needs review')
   })
 
+  it('shows the per-row reason for unresolved and ambiguous rows', async () => {
+    const user = userEvent.setup()
+    mockedPreview.mockResolvedValueOnce(
+      previewResponse([
+        previewRow({
+          row_id: 'issue:3',
+          issue_number: '3',
+          classification: 'unresolved',
+          proposed_mapping: false,
+          default_selected: false,
+          reason:
+            'No safe provider match for issue 3 in this volume. Try a different volume/name, paste a ComicVine URL, or map this issue manually.',
+        }),
+      ]),
+    )
+    renderDialog()
+
+    await user.click(await screen.findByTestId('queue-map-series-result'))
+
+    expect(await screen.findByTestId('queue-map-series-row-reason')).toHaveTextContent(
+      'No safe provider match for issue 3 in this volume.',
+    )
+  })
+
   it('reports an unavailable scope as a normal outcome with a way out', async () => {
     const user = userEvent.setup()
     mockedPreview.mockResolvedValueOnce(
