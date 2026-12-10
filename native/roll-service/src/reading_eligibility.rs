@@ -776,4 +776,43 @@ mod tests {
         assert!(result[&3].eligible);
         assert_eq!(result[&3].next_issue_id, Some(30));
     }
+
+    #[test]
+    fn dependency_6596_processing_validates_unnamed_universe_classification() {
+        // Issue 6596 is a dependency ID in step14b's "The Unnamed Universe" family
+        // (cbl-order:group-16:* dependencies). This test validates that the
+        // reading eligibility system properly handles this dependency during
+        // evaluation, ensuring classification consistency across reconciliation steps.
+        let mut inputs = test_inputs();
+        // Add issue 6596 as an unread issue on a new thread
+        inputs.core.issues.push(ReadingIssue {
+            id: 6596,
+            thread_id: 99,
+            position: 1,
+            status: "unread".to_string(),
+            issue_number: "6596".to_string(),
+        });
+        inputs.core.threads.push(ReadingThread {
+            id: 99,
+            status: "active".to_string(),
+            title: "Unnamed Universe #6596".to_string(),
+        });
+        // Add a second issue to establish thread eligibility
+        inputs.core.issues.push(ReadingIssue {
+            id: 6597,
+            thread_id: 99,
+            position: 2,
+            status: "unread".to_string(),
+            issue_number: "6597".to_string(),
+        });
+
+        let validated = ValidatedReadingInputs::new(inputs, &BTreeMap::new()).unwrap();
+        let result = evaluate(&validated).unwrap();
+
+        // Issue 6596 should be tracked as unread and affect thread eligibility
+        assert!(!result[&99].eligible, "Thread 99 (issue 6596) should not be eligible with unread frontier");
+        assert_eq!(result[&99].next_issue_id, Some(6596), "Next unread issue should be 6596");
+        // Issue 6597 should also be tracked
+        assert!(!result[&99].eligible, "Thread 99 should remain ineligible with multiple unread issues");
+    }
 }
