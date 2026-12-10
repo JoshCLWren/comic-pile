@@ -207,12 +207,36 @@ WHERE current_link.identity_key IS NOT DISTINCT FROM ('identity:comicvine:issue:
    OR current_link.external_identity_id = target.id;
 
 DO $$
+DECLARE
+    matched integer;
+    expected integer;
+    first_unmatched integer;
 BEGIN
-    IF EXISTS (
-        SELECT FROM cv_reviewed r JOIN issues i ON i.id = r.issue_id
-        JOIN threads t ON t.id = i.thread_id AND t.id = r.thread_id AND t.user_id = 1
-        WHERE NOT EXISTS (SELECT FROM cv_targets v WHERE v.issue_id = i.id)
-    ) THEN RAISE EXCEPTION 'Reviewed ComicVine source or target changed; reconcile before applying'; END IF;
+    -- A blank or unrelated installation is not this reviewed collection.
+    -- Recognize it by stable owner issue and historical provider evidence,
+    -- not by the original thread: that is one of the values that may drift.
+    IF NOT EXISTS (
+        SELECT FROM cv_reviewed r
+        JOIN issues i ON i.id = r.issue_id
+        JOIN threads t ON t.id = i.thread_id AND t.user_id = 1
+        JOIN issue_external_identity_mappings claim ON claim.issue_id = i.id
+        JOIN external_identities e ON e.id = claim.external_identity_id
+        WHERE e.provider = 'comicvine' AND e.entity_type = 'issue'
+          AND e.external_id = r.prior_claim::text
+    ) THEN
+        RETURN;
+    END IF;
+
+    SELECT count(*) INTO matched FROM cv_targets;
+    SELECT count(*) INTO expected FROM cv_reviewed;
+    IF matched <> expected THEN
+        SELECT min(r.issue_id) INTO first_unmatched
+        FROM cv_reviewed r
+        WHERE NOT EXISTS (SELECT FROM cv_targets v WHERE v.issue_id = r.issue_id);
+        RAISE EXCEPTION 'Reviewed ComicVine recovery matched % of % issues; first unmatched issue %',
+            matched, expected, first_unmatched
+            USING HINT = 'Reconcile the reviewed manifest against the current collection before retrying.';
+    END IF;
 END $$;
 
 INSERT INTO global_comicvine_series_mappings
@@ -266,9 +290,11 @@ FROM (VALUES (3532,7499,7499,1999),(1019076,11205,11205,2003),(1019088,22539,225
 JOIN threads t ON t.id=r.thread_id AND t.user_id=1
 JOIN global_comicvine_series_mappings s ON s.identity_key='identity:comicvine:series:' || r.volume
 WHERE EXISTS (SELECT FROM cv_targets v WHERE v.thread_id=t.id AND v.volume=r.volume)
-   OR (t.id=3532 AND t.title IN ('The Authority','The Authority (1999)') AND EXISTS (
-       SELECT FROM thread_external_series_mappings m WHERE m.thread_id=t.id
-       AND m.external_identity_id=s.external_identity_id AND m.status='confirmed'));
+   OR (t.id=3532 AND t.title IN ('The Authority','The Authority (1999)')
+       AND EXISTS (SELECT FROM cv_targets)
+       AND EXISTS (
+           SELECT FROM thread_external_series_mappings m WHERE m.thread_id=t.id
+           AND m.external_identity_id=s.external_identity_id AND m.status='confirmed'));
 
 UPDATE thread_external_series_mappings m SET status='rejected', updated_at=now()
 FROM cv_runs r JOIN external_identities e ON e.provider='comicvine' AND e.entity_type='series'

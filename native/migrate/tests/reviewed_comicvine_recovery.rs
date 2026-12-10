@@ -23,16 +23,54 @@ async fn authority_issues_keep_their_personal_ids_and_link_to_three_runs() {
     }
     // Reproduce the observed V16 links, including the wrong original-run parent.
     client.batch_execute("UPDATE issues SET global_issue_mapping_id = (SELECT id FROM global_comicvine_issue_mappings WHERE external_identity_id=201)").await.unwrap();
+    client.batch_execute(CANONICAL).await.unwrap();
+    let (manifest, _) = REVIEWED.split_once("-- A deployment").unwrap();
+    let fixtures = include_str!("fixtures/reviewed_comicvine_manifest.sql");
+    client
+        .batch_execute(&format!("{manifest}\n{fixtures}"))
+        .await
+        .unwrap();
+
+    for change in [
+        "INSERT INTO threads(id,user_id,title,format,issues_remaining,queue_position,status,total_issues)
+         VALUES(1900000,1,'Moved issue fixture','Comic',1,1900000,'active',1);
+         UPDATE issues SET thread_id=1900000 WHERE id=1119159",
+        "DELETE FROM issues WHERE id=1119159",
+    ] {
+        client.batch_execute("BEGIN").await.unwrap();
+        client.batch_execute(change).await.unwrap();
+        let err = client.batch_execute(REVIEWED).await.unwrap_err();
+        let error = err.as_db_error().unwrap();
+        assert!(error.message().contains("matched 177 of 178 issues"));
+        assert!(error.message().contains("1119159"));
+        client.batch_execute("ROLLBACK").await.unwrap();
+    }
+
     let mut previous = None;
     for _ in 0..2 {
-        for migration in [CANONICAL, REVIEWED] {
-            client.batch_execute(migration).await.unwrap();
-        }
+        client.batch_execute(CANONICAL).await.unwrap();
+        client.batch_execute("BEGIN").await.unwrap();
+        client.batch_execute(REVIEWED).await.unwrap();
+        let matched: i64 = client
+            .query_one(
+                "SELECT count(*) FROM cv_reviewed r JOIN issues i ON i.id=r.issue_id
+                 JOIN global_comicvine_issue_mappings m ON m.id=i.global_issue_mapping_id
+                 JOIN global_comicvine_series_mappings p ON p.id=m.series_mapping_id
+                 WHERE m.identity_key='identity:comicvine:issue:'||r.target
+                 AND p.identity_key='identity:comicvine:series:'||r.volume",
+                &[],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(matched, 178);
+        client.batch_execute("COMMIT").await.unwrap();
         let rows = client
             .query(
                 "SELECT i.id,i.status,g.identity_key,s.identity_key,g.updated_at::text
              FROM issues i JOIN global_comicvine_issue_mappings g ON g.id=i.global_issue_mapping_id
-             JOIN global_comicvine_series_mappings s ON s.id=g.series_mapping_id ORDER BY i.id",
+             JOIN global_comicvine_series_mappings s ON s.id=g.series_mapping_id
+             WHERE i.id IN (1000,1119159,1119244) ORDER BY i.id",
                 &[],
             )
             .await
