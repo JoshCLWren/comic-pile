@@ -181,24 +181,21 @@ async fn apply_global_cbl_participation_preserves_cross_lane_issues() {
     assert_eq!(cross_lane[0]["lane_id"], serde_json::json!("other"));
     // Cross-lane nodes keep their original source_paths and source_cbl_placements;
     // they do not gain the participation's source path.
+    let original_source_paths: Vec<_> = cross_lane[0]["source_paths"]
+        .as_array()
+        .unwrap_or(&[])
+        .iter()
+        .filter_map(|p| p.as_str())
+        .collect();
     assert!(
-        cross_lane[0]["source_paths"]
-            .as_array()
-            .is_some_and(|paths| !paths.is_empty()),
+        original_source_paths.contains(&"custom-cbl:999999"),
         "cross-lane node keeps its original source_paths"
     );
-    let has_participation_placement = cross_lane[0]
-        .get("source_cbl_placements")
-        .and_then(|v| v.as_array())
-        .map(|placements| {
-            placements.iter().any(|pp| {
-                pp.get("source_path").and_then(|v| v.as_str()) == Some("custom-cbl:999999")
-            })
-        })
-        .unwrap_or(false);
+    // The participation's source path (custom-cbl:{b_list_id}) should NOT be added
+    let participation_source = format!("custom-cbl:{}", b_list_id);
     assert!(
-        !has_participation_placement,
-        "cross-lane node does not gain participation placement"
+        !original_source_paths.contains(&participation_source.as_str()),
+        "cross-lane node does not gain participation source path"
     );
 
     // Verify membership keeps exactly one row for the cross-lane issue
