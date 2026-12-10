@@ -310,3 +310,113 @@ async fn showcase_is_bounded_and_deduplicated() {
         assert!(cover_urls.insert(item["cover_url"].as_str().unwrap().to_string()), "mixed duplicates a cover url");
     }
 }
+
+#[tokio::test]
+async fn showcase_ranks_ties_deterministically_and_excludes_unrated_issues() {
+    let fixture = setup().await;
+    let conn = fixture.state.pool.get().await.unwrap();
+    let _ = rated_creator(&conn, fixture.reader.user_id, 400, "Zed Writer", 5, 4.0).await;
+    let thread_id = thread(&conn, fixture.reader.user_id, "Zed Extras").await;
+    let unrated = issue(&conn, thread_id, 1, 1, "read").await;
+    credit(&conn, unrated, "cv-unrated", 400, "writer", "Zed Writer", Some("https://cdn.test/unrated.jpg")).await;
+    let cover_only = issue(&conn, thread_id, 2, 2, "read").await;
+    credit(&conn, cover_only, "cv-coveronly", 400, "cover", "Zed Writer", Some("https://cdn.test/cover-only.jpg")).await;
+    rate(&conn, fixture.reader.user_id, thread_id, cover_only, 5.0).await;
+    let _ = rated_creator(&conn, fixture.reader.user_id, 401, "Amy Artist", 5, 4.0).await;
+    let _ = rated_creator(&conn, fixture.reader.user_id, 500, "Small Sample", 2, 5.0).await;
+    let ids_502 = rated_creator(&conn, fixture.reader.user_id, 502, "Reliable Sample", 5, 3.0).await;
+    let no_cover = ids_502[4];
+    conn.execute(
+        "UPDATE external_identities e SET metadata_json = metadata_json - 'image' \
+         FROM issue_external_identity_mappings m WHERE m.external_identity_id = e.id AND m.issue_id = $1",
+        &[&no_cover],
+    )
+    .await
+    .unwrap();
+    let (status, body) = send(
+        &fixture.state,
+        get("/api/v2/creators/showcase", &fixture.reader.token, &fixture.reader.csrf),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    let keys: Vec<&str> = scenes(&body)
+        .iter()
+        .map(|scene| scene["creator_key"].as_str().unwrap())
+        .collect();
+    assert_eq!(keys, vec!["creator:401", "creator:400", "creator:502", "creator:500"], "{body:?}");
+    let zed = scene(&body, "creator:400");
+    let zed_ids = ids(zed);
+    assert_eq!(zed_ids.len(), 5, "{zed:?}");
+    assert!(!zed_ids.contains(&(unrated as i64)), "unrated issue shown");
+    assert!(!zed_ids.contains(&(cover_only as i64)), "non-headline issue shown");
+    assert!(zed["issues"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|issue| issue["personal_rating"].as_f64().is_some()));
+    let amy = scene(&body, "creator:401");
+    let mut sorted = ids(amy);
+    sorted.sort_unstable();
+    assert_eq!(ids(amy), sorted, "tie order must be deterministic");
+    let small = scene(&body, "creator:500");
+    assert_eq!(small["reliable_sample"], false);
+    assert_eq!(small["ratings_count"], 2);
+    assert_eq!(small["average_rating"], 4.5);
+    assert_eq!(ids(small).len(), 2);
+    let reliable = scene(&body, "creator:502");
+    assert_eq!(reliable["reliable_sample"], true);
+    assert_eq!(reliable["ratings_count"], 5);
+    assert_eq!(reliable["average_rating"], 2.8);
+    assert_eq!(ids(reliable).len(), 4, "one cover was lost");
+    let (status, summaries) = send(
+        &fixture.state,
+        get("/api/v2/creators/summaries?keys=creator:400", &fixture.reader.token, &fixture.reader.csrf),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{summaries:?}");
+    assert_eq!(summaries["summaries"]["creator:400"]["average_rating"], zed["average_rating"]);
+    assert_eq!(summaries["summaries"]["creator:400"]["ratings_count"], zed["ratings_count"]);
+}
+
+#[tokio::test]
+async fn showcase_all_unrated_library_returns_a_mixed_scene_without_rating_fields() {
+    let fixture = setup().await;
+    let conn = fixture.state.pool.get().await.unwrap();
+    let thread_a = thread(&conn, fixture.reader.user_id, "Unrated One").await;
+    let thread_b = thread(&conn, fixture.reader.user_id, "Unrated Two").await;
+    for (index, thread_id) in [thread_a, thread_b, thread_a].into_iter().enumerate() {
+        let issue_id = issue(&conn, thread_id, index as i32 + 1, index as i32 + 1, "unread").await;
+        credit(
+            &conn,
+            issue_id,
+            &format!("cv-unrated-{index}"),
+            600,
+            "writer",
+            "Unrated Writer",
+            Some(&format!("https://cdn.test/unrated-{index}.jpg")),
+        )
+        .await;
+    }
+    let (status, body) = send(
+        &fixture.state,
+        get("/api/v2/creators/showcase", &fixture.reader.token, &fixture.reader.csrf),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert!(scenes(&body).is_empty(), "{body:?}");
+    let mixed = &body["mixed_scene"];
+    assert!(!mixed.is_null(), "{body:?}");
+    assert_eq!(mixed["kind"], "mixed_collection");
+    assert_eq!(mixed["issues"].as_array().unwrap().len(), 3);
+    assert!(mixed["average_rating"].is_null());
+    assert!(mixed["ratings_count"].is_null());
+    assert!(mixed["creator_key"].is_null());
+    for item in mixed["issues"].as_array().unwrap() {
+        assert!(item["personal_rating"].is_null());
+    }
+    let text = body.to_string();
+    assert!(!text.contains("average_rating"), "{text}");
+    assert!(!text.contains("ratings_count"), "{text}");
+    assert!(!text.contains("personal_rating"), "{text}");
+    assert!(!text.contains("creator_key"), "{text}");
+}
