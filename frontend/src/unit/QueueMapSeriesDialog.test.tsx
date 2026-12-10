@@ -918,7 +918,9 @@ describe('QueueMapSeriesDialog', () => {
 
     await user.click(await screen.findByTestId('queue-map-series-result'))
 
-    expect(await screen.findByText(/No exact matches for your issues in this volume/)).toBeInTheDocument()
+    expect(await screen.findByText(/No safe exact matches for your issues in this volume/)).toBeInTheDocument()
+    expect(screen.getByTestId('queue-map-series-next-steps')).toHaveTextContent('Next steps:')
+    expect(screen.getByTestId('queue-map-series-next-steps')).toHaveTextContent('paste a ComicVine volume/issue URL')
     expect(screen.getByTestId('queue-map-series-approve')).toBeDisabled()
   })
 
