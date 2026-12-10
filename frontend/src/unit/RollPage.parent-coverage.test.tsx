@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import RollPage from '../pages/RollPage'
 import { threadsApi } from '../services/api-threads'
+import { writeRollSnoozes } from '../services/api-roll'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
 import {
@@ -103,7 +104,19 @@ vi.mock('../hooks/useReaderContext', async (importOriginal) => {
     useReaderContext: () => ({ context: null, isLoading: false, error: null, refetch: vi.fn() }),
   }
 })
-vi.mock('../services/api-threads', () => ({ threadsApi: { list: vi.fn().mockResolvedValue({ threads: [{ id: 1, title: 'Saga', status: 'active' }], next_page_token: null }) } }))
+vi.mock('../services/api-threads', () => ({
+  threadsApi: {
+    list: vi.fn().mockResolvedValue({
+      threads: Array.from({ length: 200 }, (_, index) => ({
+        id: index + 1,
+        title: `Series ${index + 1}`,
+        status: 'active',
+        series_cover_image_url: null,
+      })),
+      next_page_token: null,
+    }),
+  },
+}))
 vi.mock('../services/api-sessions', () => ({ sessionApi: {} }))
 vi.mock('../services/api', () => ({ default: {} }))
 vi.mock('../services/api-dependencies', () => ({ dependenciesApi: { getConnectedThreads: relatedApi.connectedThreads, getBlockingInfo: relatedApi.blockingInfo, getBatchBlockingInfo: relatedApi.batchBlockingInfo } }))
@@ -298,13 +311,13 @@ describe('RollPage parent handlers', () => {
     expect(screen.queryByRole('button', { name: 'save rating' })).not.toBeInTheDocument()
   })
 
-  it('allows a visible snoozed manual pick when the whole-series list fails', async () => {
+  it('shows a snoozed manual pick from scoped series data', async () => {
     const user = userEvent.setup()
-    bootstrapData.snoozed_threads = [
-      { id: 99, title: 'Snoozed Saga' },
-    ]
-    bootstrapData.snoozed_count = 1
-    vi.mocked(threadsApi.list).mockRejectedValueOnce(new Error('series list offline'))
+    writeRollSnoozes([99])
+    vi.mocked(threadsApi.list).mockResolvedValueOnce({
+      threads: [{ id: 99, title: 'Snoozed Saga', status: 'active', series_cover_image_url: null }],
+      next_page_token: null,
+    } as never)
     render(<RollPage />)
     await user.click(screen.getByRole('button', { name: /^Pick manually$/ }))
     const picker = screen.getAllByRole('combobox').at(-1)!
@@ -613,6 +626,7 @@ describe('RollPage parent handlers', () => {
     sessionData.snoozed_threads = Array.from({ length: 6 }, (_, index) => ({ id: index + 9, title: `Snoozed ${index}` }))
     bootstrapData.snoozed_threads = sessionData.snoozed_threads
     bootstrapData.snoozed_count = 6
+    writeRollSnoozes(Array.from({ length: 6 }, (_, index) => index + 9))
     render(<RollPage />)
     expect(screen.getByText('offset active')).toBeInTheDocument()
     await userEvent.setup().click(screen.getByRole('button', { name: /^current die d6$/i }))
@@ -634,6 +648,7 @@ describe('RollPage parent handlers', () => {
     sessionData.snoozed_threads = [{ id: 9, title: 'Snoozed' }]
     bootstrapData.snoozed_threads = [{ id: 9, title: 'Snoozed' }]
     bootstrapData.snoozed_count = 1
+    writeRollSnoozes([9])
     render(<RollPage />)
     expect(screen.getByText(/pool at max size/)).toBeInTheDocument()
   })
@@ -686,6 +701,7 @@ describe('RollPage parent handlers', () => {
     sessionData.snoozed_threads = [{ id: 1, title: 'Saga' }]
     bootstrapData.snoozed_threads = [{ id: 1, title: 'Saga' }]
     bootstrapData.snoozed_count = 1
+    writeRollSnoozes([1])
     render(<RollPage />)
     await user.click(screen.getByRole('button', { name: 'thread' }))
     const action = screen.getAllByRole('button', { name: /unsnooze/i })
