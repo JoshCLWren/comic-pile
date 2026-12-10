@@ -104,6 +104,27 @@ describe('scrollCoordinator (issue #2582)', () => {
     setTimeoutSpy.mockRestore()
   })
 
+  it('settles against the #root scroller height when the app shell owns scrolling', async () => {
+    // `#root` is the real page scroller, so the document height stays at the
+    // viewport while deferred Queue rows grow the element. Probing the document
+    // would declare the layout settled before those rows mount (#6346).
+    const root = document.createElement('div')
+    root.id = 'root'
+    document.body.appendChild(root)
+    const heights = [720, 1200, 1200, 1200, 1200]
+    Object.defineProperty(root, 'scrollHeight', {
+      configurable: true,
+      get: () => heights.shift() ?? 1200,
+    })
+    const probes = vi.fn(() => false)
+
+    await waitForLayoutSettled({ needsReapply: probes })
+
+    root.remove()
+    // 720 → 1200 resets stability, then three stable frames resolve the loop.
+    expect(probes).toHaveBeenCalledTimes(5)
+  })
+
   it('re-applies the target while deferred layout is still shifting', async () => {
     const heights = [800, 1600, 1600, 1600, 1600]
     const reapplied: number[] = []
