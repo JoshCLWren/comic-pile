@@ -3,13 +3,10 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import RollPage from '../pages/RollPage'
 import { threadsApi } from '../services/api-threads'
+import { writeRollSnoozes } from '../services/api-roll'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
-import {
-  clearRollPendingSelection,
-  readRollPendingSelection,
-  writeRollPendingSelection,
-} from '../state/rollPendingSelection'
+import { clearRollPendingSelection, readRollPendingSelection, writeRollPendingSelection } from '../state/rollPendingSelection'
 vi.mock('../contexts/useToast', () => ({ useToast: () => ({ toasts: [], showToast: vi.fn(), removeToast: vi.fn() }) }))
 
 const spies = vi.hoisted(() => ({
@@ -132,9 +129,11 @@ interface ThreadPoolMockProps {
   onShuffle: () => void
   onUnsnooze: () => void
   onToggleSnoozed: () => void
+  emptyPoolReason?: string
+  snoozedCount?: number
   presentation?: { dieSlot?: React.ReactNode }
 }
-vi.mock('../pages/RollPage/components/ThreadPool', () => ({ ThreadPool: (props: ThreadPoolMockProps) => <div>{props.presentation?.dieSlot}<button onClick={() => props.onThreadClick({ id: 1, title: 'Saga' })}>thread</button><button onClick={props.onShuffle}>shuffle pool</button><button onClick={props.onUnsnooze}>unsnooze</button><button onClick={props.onToggleSnoozed}>toggle snoozed</button></div> }))
+vi.mock('../pages/RollPage/components/ThreadPool', () => ({ ThreadPool: (props: ThreadPoolMockProps) => <div>{props.presentation?.dieSlot}<span data-testid="threadpool-empty-reason">{props.emptyPoolReason ?? 'none'}</span><span data-testid="threadpool-snoozed-count">{props.snoozedCount ?? 'none'}</span><button onClick={() => props.onThreadClick({ id: 1, title: 'Saga' })}>thread</button><button onClick={props.onShuffle}>shuffle pool</button><button onClick={props.onUnsnooze}>unsnooze</button><button onClick={props.onToggleSnoozed}>toggle snoozed</button></div> }))
 interface RatingViewMockData {
   activeRatingThread: { title?: string; issue_number?: string | null } | null
   errorMessage: string
@@ -207,6 +206,8 @@ describe('RollPage parent handlers', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     localStorage.clear()
+    writeRollSnoozes([])
+    vi.mocked(threadsApi.list).mockResolvedValue({ threads: [{ id: 1, title: 'Saga', status: 'active' }, { id: 9, title: 'Snoozed', status: 'active' }], next_page_token: null })
     sessionHook.value = null
     bootstrapHook.value = null
     dieStateHook.value = null
