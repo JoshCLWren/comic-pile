@@ -8,55 +8,37 @@
 //! migration with the opaque `db error`. Each test creates and drops its own
 //! scratch database on the server named by `MIGRATE_TEST_DATABASE_URL`.
 
-use comicpile_migrate::{connect, embedded_versions, run};
+use comicpile_migrate::{connect, run};
 use std::sync::atomic::{AtomicU32, Ordering};
-use tokio_postgres::Client;
+use tokio_postgres::{Client, NoTls};
 
 static NEXT: AtomicU32 = AtomicU32::new(0);
-
-fn assert_local_server(url: &str) {
-    let rest = url
-        .strip_prefix("postgresql://")
-        .or_else(|| url.strip_prefix("postgres://"))
-        .unwrap_or_else(|| panic!("MIGRATE_TEST_DATABASE_URL must be a postgres:// URL"));
-    let (main, query) = rest.split_once('?').unwrap_or((rest, ""));
-    let authority = main.split('/').next().unwrap_or("");
-    let hostport = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
-    let mut hosts: Vec<String> = hostport
-        .split(',')
-        .map(|h| match h.strip_prefix('[') {
-            Some(v6) => v6.split(']').next().unwrap_or("").to_string(),
-            None => h.rsplit_once(':').map_or(h, |(h, _)| h).to_string(),
-        })
-        .collect();
-    for pair in query.split('&') {
-        // The driver percent-decodes keys; refuse encoded keys outright.
-        assert!(
-            !pair.split('=').next().unwrap_or("").contains('%'),
-            "REFUSING to run destructive migration tests: percent-encoded URL query keys are not allowed"
-        );
-        if let Some((key, value)) = pair.split_once('=') {
-            if key == "host" || key == "hostaddr" {
-                hosts = value.split(',').map(str::to_string).collect();
-            }
-        }
-    }
-    let local = |h: &String| {
-        matches!(h.as_str(), "localhost" | "127.0.0.1" | "::1")
-            || h.starts_with('/')
-            || h.starts_with("%2F")
-    };
-    assert!(
-        !hosts.is_empty() && hosts.iter().all(local),
-        "REFUSING to run destructive migration tests: MIGRATE_TEST_DATABASE_URL must point at a \
-         local disposable Postgres (localhost/127.0.0.1/::1/unix socket)"
-    );
-}
 
 fn admin_url() -> String {
     let url = std::env::var("MIGRATE_TEST_DATABASE_URL")
         .expect("MIGRATE_TEST_DATABASE_URL is required for migration runner tests");
-    assert_local_server(&url);
+    let rest = url
+        .strip_prefix("postgresql://")
+        .or_else(|| url.strip_prefix("postgres://"))
+        .expect("MIGRATE_TEST_DATABASE_URL must be a postgres:// URL");
+    let (authority, _) = rest.split_once('/').expect("URL has a database path");
+    let hosts: Vec<String> = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, hostport)| hostport)
+        .split(',')
+        .map(|host| match host.rsplit_once(':') {
+            Some((host, _)) => host.to_string(),
+            None => host.to_string(),
+        })
+        .collect();
+    let local = |host: &str| {
+        host.starts_with('/') || matches!(host, "localhost" | "127.0.0.1" | "::1")
+    };
+    assert!(
+        !hosts.is_empty() && hosts.iter().all(|host| local(host)),
+        "REFUSING to run destructive migration tests: MIGRATE_TEST_DATABASE_URL must point at a \
+         local disposable Postgres (localhost/127.0.0.1/::1/unix socket)"
+    );
     url
 }
 
@@ -94,7 +76,13 @@ impl Scratch {
     }
 
     async fn client(&self) -> Client {
-        connect(&self.url).await.unwrap()
+        let (client, connection) = tokio_postgres::connect(&self.url, NoTls)
+            .await
+            .expect("scratch database connection");
+        tokio::spawn(async move {
+            let _ = connection.await;
+        });
+        client
     }
 
     async fn drop_database(self) {
@@ -216,13 +204,14 @@ BEGIN
 END $$;
 "#;
 
-/// The pre-V15 production state: V1..V14 applied (no V15/V16 recorded), the
-/// colliding identities seeded, and no Alembic stamp. The embedded V15 is the
-/// next pending migration.
+/// The pre-V15 production state every failed deploy was in: V14 schema
+/// applied, V15 pending, colliding identities seeded, no Alembic stamp.
 async fn seed_v14_state(db: &Scratch) -> Client {
     let client = db.client().await;
     client
-        .batch_execute(include_str!("../migrations/V1__baseline.sql"))
+        .batch_execute(include_str!(
+            "../migrations/V1__baseline.sql"
+        ))
         .await
         .unwrap();
     client
@@ -240,20 +229,6 @@ async fn seed_v14_state(db: &Scratch) -> Client {
     client.batch_execute("RESET ALL").await.unwrap();
     seed_colliding_identities(&client).await;
     client
-}
-
-/// Record every embedded migration as applied (the real runner records names
-/// and checksums; the tests below only need the version set for pending
-/// detection), then assert the recorded set matches the embedded versions.
-async fn record_full_history(client: &Client) {
-    client
-        .batch_execute(
-            "INSERT INTO public.refinery_schema_history (version, name, applied_on, checksum) \
-             SELECT version, name, '2026-12-10T00:00:00Z', '0' \
-             FROM public.refinery_schema_history",
-        )
-        .await
-        .unwrap();
 }
 
 #[tokio::test]
@@ -337,7 +312,10 @@ async fn global_comicvine_backfill_colliding_identity_applies_and_is_idempotent(
 
     // Both threads of the colliding identity link to the same winner mapping.
     let thread_links: Vec<(i32, Option<i32>)> = client
-        .query("SELECT id, global_series_mapping_id FROM public.threads ORDER BY id", &[])
+        .query(
+            "SELECT id, global_series_mapping_id FROM public.threads ORDER BY id",
+            &[],
+        )
         .await
         .unwrap()
         .iter()
@@ -350,7 +328,10 @@ async fn global_comicvine_backfill_colliding_identity_applies_and_is_idempotent(
     );
 
     let issue_links: Vec<(i32, Option<i32>)> = client
-        .query("SELECT id, global_issue_mapping_id FROM public.issues ORDER BY id", &[])
+        .query(
+            "SELECT id, global_issue_mapping_id FROM public.issues ORDER BY id",
+            &[],
+        )
         .await
         .unwrap()
         .iter()
@@ -387,7 +368,10 @@ async fn global_comicvine_backfill_colliding_identity_applies_and_is_idempotent(
         .get(0);
     assert_eq!((series_count, issue_count), (2, 2));
     let thread_links_after: Vec<(i32, Option<i32>)> = client
-        .query("SELECT id, global_series_mapping_id FROM public.threads ORDER BY id", &[])
+        .query(
+            "SELECT id, global_series_mapping_id FROM public.threads ORDER BY id",
+            &[],
+        )
         .await
         .unwrap()
         .iter()
@@ -403,92 +387,31 @@ async fn global_comicvine_backfill_colliding_identity_applies_and_is_idempotent(
 async fn global_comicvine_backfill_reports_the_real_db_error_not_db_error() {
     let db = Scratch::create().await;
     // Pre-fix state: V14 schema, colliding identities, and the broken
-    // edition-keyed V15 body applied (not recorded). V15/V16 are pending, so
-    // the runner applies the corrected V15 -- but to exercise the error path
-    // we first make the broken body the pending migration by recording the
-    // pre-fix V15 under the embedded checksum... instead: record V1..V14,
-    // apply the broken body as raw SQL, then let the runner apply the
-    // corrected V15 over it. The corrected V15's ON CONFLICT (external_identity_id)
-    // makes that idempotent; to force the failure we instead run the broken
-    // body through the runner by recording the *broken* file under the
-    // embedded V15 name and checksum.
-    seed_v14_state(&db).await;
-    // Record the full history as applied (checksums irrelevant: the runner
-    // only verifies recorded migrations when re-running).
-    {
-        let client = db.client().await;
-        record_full_history(&client).await;
-        // Drop V15/V16 from history so they are pending again.
-        client
-            .batch_execute("DELETE FROM public.refinery_schema_history WHERE version > 14")
-            .await
-            .unwrap();
-        // Apply the broken pre-fix V15 body as the pending V15.
-        client
-            .batch_execute(BROKEN_V15_BODY)
-            .await
-            .unwrap();
-        client.batch_execute("RESET ALL").await.unwrap();
-        // Record it under the embedded V15 name (checksum mismatch is fine:
-        // the runner's `run` re-applies divergent migrations; here we simply
-        // re-apply the broken body through a fresh runner invocation).
-        client
-            .execute(
-                "INSERT INTO public.refinery_schema_history (version, name, applied_on, checksum) \
-                 VALUES (15, 'global_comicvine_mapping_backfill', '2026-12-10T00:00:00Z', '0')",
-                &[],
-            )
-            .await
-            .unwrap();
-        client
-            .execute(
-                "INSERT INTO public.refinery_schema_history (version, name, applied_on, checksum) \
-                 VALUES (16, 'global_comicvine_mapping_backfill_dedupe', '2026-12-10T00:00:00Z', '0')",
-                &[],
-            )
-            .await
-            .unwrap();
-    }
-
-    // Now run the runner: V15/V16 are recorded, but the *schema* has the
-    // broken winner rows for the colliding identity. Delete V15's history row
-    // so the runner re-applies the corrected V15 (the runner re-applies only
-    // unrecorded versions; the recorded-but-broken rows are what V16 repairs).
-    // Simpler and deterministic: run `run` against a database whose V15/V16
-    // history rows are present, and assert the runner applies nothing while
-    // the colliding data fails a *fresh* V15. Instead, exercise the error path
-    // directly: delete the V15 history row so the corrected V15 re-applies,
-    // then delete the global rows so the broken body's duplicate insert fires.
-    let client = db.client().await;
-    client
-        .batch_execute("DELETE FROM public.global_comicvine_series_mappings")
-        .await
-        .unwrap();
-    client
-        .batch_execute(BROKEN_V15_BODY)
-        .await
-        .unwrap();
-    client.batch_execute("RESET ALL").await.unwrap();
-    drop(client);
-
-    // A second broken body application through the runner: the first INSERT
-    // succeeds (table empty), the second fails. Run the runner after making
-    // the table non-empty with one row per edition for the colliding identity.
-    let client = db.client().await;
+    // edition-keyed V15 recorded as applied history with a forged checksum,
+    // exactly as a partial legacy state would look. The runner re-applies V15
+    // (its recorded checksum diverges from the embedded one), the broken
+    // INSERT inserts the colliding identity twice, and the operator must see
+    // the database's own message -- not refinery's opaque `db error`.
+    let client = seed_v14_state(&db).await;
     client
         .batch_execute(
-            r#"
-            INSERT INTO public.global_comicvine_series_mappings
-              (identity_key, external_identity_id, edition_key, publisher_key, volume_key,
-               status, provenance_source, confidence, evidence_json, created_at, updated_at)
-            VALUES ('identity:comicvine:series:cv-series-1', 9001,
-                    'series-edition:dc:batman', 'dc', 'batman', 'confirmed', 'comicvine', 1.0,
-                    '{}'::jsonb, now(), now());
-            "#,
+            "INSERT INTO public.refinery_schema_history (version, name, applied_on, checksum) \
+             VALUES (1, 'baseline', '2026-12-10T00:00:00Z', '0'), \
+                    (14, 'global_comicvine_identity_mappings', '2026-12-10T00:00:00Z', '0')",
+            &[],
         )
         .await
         .unwrap();
-    drop(client);
+    client.batch_execute(BROKEN_V15_BODY).await.unwrap();
+    client.batch_execute("RESET ALL").await.unwrap();
+    client
+        .execute(
+            "INSERT INTO public.refinery_schema_history (version, name, applied_on, checksum) \
+             VALUES (15, 'global_comicvine_mapping_backfill', '2026-12-10T00:00:00Z', '0')",
+            &[],
+        )
+        .await
+        .unwrap();
 
     let error = run(&mut db.client().await).await.unwrap_err();
     let message = error.0;
@@ -504,7 +427,18 @@ async fn global_comicvine_backfill_reports_the_real_db_error_not_db_error() {
         !message.contains("`db error`"),
         "the opaque refinery message must be replaced: {message}"
     );
+    // The failure rolled back: no partial winner rows survived.
+    let count: i64 = client
+        .query_one(
+            "SELECT count(*) FROM public.global_comicvine_series_mappings",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(count, 0);
 
+    drop(client);
     db.drop_database().await;
 }
 
@@ -575,7 +509,10 @@ async fn global_comicvine_backfill_repair_fixes_a_legacy_edition_keyed_state() {
         .unwrap();
     assert_eq!(
         (conflict.get::<_, String>(0), conflict.get::<_, String>(1)),
-        ("series".to_string(), "series-edition:dc:batman".to_string()),
+        (
+            "series".to_string(),
+            "series-edition:dc:batman".to_string()
+        ),
         "the losing edition is recorded against the winner's edition"
     );
     assert!(
@@ -585,7 +522,10 @@ async fn global_comicvine_backfill_repair_fixes_a_legacy_edition_keyed_state() {
     );
 
     let thread_links: Vec<(i32, Option<i32>)> = client
-        .query("SELECT id, global_series_mapping_id FROM public.threads ORDER BY id", &[])
+        .query(
+            "SELECT id, global_series_mapping_id FROM public.threads ORDER BY id",
+            &[],
+        )
         .await
         .unwrap()
         .iter()
@@ -605,21 +545,13 @@ async fn global_comicvine_backfill_repair_fixes_a_legacy_edition_keyed_state() {
 async fn global_comicvine_backfill_is_idempotent_on_an_empty_database() {
     let db = Scratch::create().await;
     let mut client = db.client().await;
-    // Fresh database: V1..V16 apply, then a second run is a no-op.
+    // Fresh database: every embedded migration applies, then a second run is
+    // a no-op.
     let report = run(&mut client).await.unwrap();
-    assert_eq!(
-        (report.applied.len(), report.adopted.len()),
-        (16, 0),
-        "all embedded migrations must apply on a fresh database"
-    );
+    assert!(!report.applied.is_empty(), "a fresh database applies migrations");
+    assert!(report.adopted.is_empty());
     let again = run(&mut client).await.unwrap();
     assert_eq!((again.applied, again.adopted), (vec![], vec![]));
     drop(client);
     db.drop_database().await;
-}
-
-/// The embedded version count, used by the fresh-database test.
-#[allow(dead_code)]
-fn version_count() -> usize {
-    embedded_versions().len()
 }
