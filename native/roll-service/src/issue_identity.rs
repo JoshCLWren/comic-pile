@@ -626,7 +626,9 @@ pub(crate) async fn compare_cbl_sources_shared(
     }
 
     let pool = checkout(&state).await?;
-    compute_source_comparison(&pool, &input_ids, limit).await
+    compute_source_comparison(&pool, &input_ids, limit)
+        .await
+        .map_err(IdentityError::Api)
 }
 
 #[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
@@ -791,7 +793,9 @@ pub async fn find_cbl_candidates_for_reading_list(
     }
 
     // Reuse compare logic over distinct confirmed input_ids.
-    let comparison = compute_source_comparison(&pool, &input_ids, limit).await?;
+    let comparison = compute_source_comparison(&pool, &input_ids, limit)
+        .await
+        .map_err(IdentityError::Api)?;
 
     Ok(Json(CblReadingListCandidatesResponse {
         list_id,
@@ -807,11 +811,11 @@ pub async fn find_cbl_candidates_for_reading_list(
     }))
 }
 
-async fn compute_source_comparison(
+pub(crate) async fn compute_source_comparison(
     pool: &deadpool_postgres::Object,
     input_ids: &[String],
     limit: i64,
-) -> Result<CblSourceComparisonResponse, IdentityError> {
+) -> Result<CblSourceComparisonResponse, ApiError> {
     // Same algorithm as compare_cbl_sources but operates on provided pool/ids.
     if input_ids.is_empty() {
         return Ok(CblSourceComparisonResponse {
