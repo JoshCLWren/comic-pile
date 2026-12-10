@@ -134,9 +134,19 @@
     {
       "bucket": "operations",
       "method": "GET",
+      "path": "/api/v2/creators/showcase",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/creators/showcase$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 6513
+    },
+    {
+      "bucket": "operations",
+      "method": "GET",
       "path": "/api/v2/creators/{creator_key}",
       "dest": "/api/native_api.rs",
-      "src": "^/api/v2/creators/(?!compare$|discoveries$|summaries$|team\\-chemistry$)[^/]+$",
+      "src": "^/api/v2/creators/(?!compare$|discoveries$|showcase$|summaries$|team\\-chemistry$)[^/]+$",
       "runtime": "native-rust",
       "status": "target",
       "owning_issue": 4836
