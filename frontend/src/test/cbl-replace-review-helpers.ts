@@ -4,7 +4,7 @@ import { getAuthToken } from './helpers'
 
 export const catalogPage = (items: unknown[]) => ({ items, total: items.length, catalog_total: items.length })
 
-export async export function getCsrf(page: Page, token: string | null): Promise<string> {
+export async function getCsrf(page: Page, token: string | null): Promise<string> {
   const response = await page.request.get('/api/v2/auth/csrf', {
     headers: token ? { Authorization: `Bearer ${token}` } : undefined,
   })
@@ -15,7 +15,7 @@ export async export function getCsrf(page: Page, token: string | null): Promise<
   return data.csrf_token!
 }
 
-export async export function authHeaders(page: Page) {
+export async function authHeaders(page: Page) {
   const token = await getAuthToken(page)
   expect(token).toBeTruthy()
   const csrf = await getCsrf(page, token)
@@ -26,7 +26,7 @@ export async export function authHeaders(page: Page) {
   }
 }
 
-export async export function getFirstIssueId(page: Page, threadId: number): Promise<number> {
+export async function getFirstIssueId(page: Page, threadId: number): Promise<number> {
   const headers = await authHeaders(page)
   const response = await page.request.get(`/api/v2/threads/${threadId}/issues`, { headers })
   expect(response.ok(), await response.text()).toBeTruthy()
@@ -36,7 +36,7 @@ export async export function getFirstIssueId(page: Page, threadId: number): Prom
   return data.issues[0].id
 }
 
-export async export function createReadingPlan(page: Page, name: string): Promise<number> {
+export async function createReadingPlan(page: Page, name: string): Promise<number> {
   await page.goto('/continuity-plans', { waitUntil: 'domcontentloaded' })
   await page.getByRole('button', { name: 'New Reading Plan' }).click()
   await expect(page.getByRole('heading', { name: 'New Reading Plan' })).toBeVisible()
@@ -56,7 +56,7 @@ export type ReadingListResponse = {
   entries: Array<{ issue_id: number; position: number }>
 }
 
-export async export function createReadingList(
+export async function createReadingList(
   page: Page,
   name: string,
   description: string,
@@ -83,7 +83,7 @@ export async export function createReadingList(
   return created.id
 }
 
-export async export function getReadingList(page: Page, listId: number): Promise<ReadingListResponse> {
+export async function getReadingList(page: Page, listId: number): Promise<ReadingListResponse> {
   const headers = await authHeaders(page)
   const response = await page.request.get(`/api/v2/reading-lists/${listId}`, { headers })
   expect(response.ok(), await response.text()).toBeTruthy()
@@ -91,7 +91,7 @@ export async export function getReadingList(page: Page, listId: number): Promise
   return (await response.json()) as ReadingListResponse
 }
 
-export async export function applyReadingList(
+export async function applyReadingList(
   page: Page,
   listId: number,
   planId: number,
@@ -104,7 +104,7 @@ export async export function applyReadingList(
   expect(response.ok(), await response.text()).toBeTruthy()
 }
 
-export async export function isThreadBlocked(page: Page, threadId: number): Promise<boolean> {
+export async function isThreadBlocked(page: Page, threadId: number): Promise<boolean> {
   const headers = await authHeaders(page)
   const response = await page.request.get(
     `/api/v2/threads/${threadId}/eligibility`,
