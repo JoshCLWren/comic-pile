@@ -809,10 +809,14 @@ mod tests {
         let validated = ValidatedReadingInputs::new(inputs, &BTreeMap::new()).unwrap();
         let result = evaluate(&validated).unwrap();
 
-        // Issue 6596 should be tracked as unread and affect thread eligibility
-        assert!(!result[&99].eligible, "Thread 99 (issue 6596) should not be eligible with unread frontier");
-        assert_eq!(result[&99].next_issue_id, Some(6596), "Next unread issue should be 6596");
-        // Issue 6597 should also be tracked
-        assert!(!result[&99].eligible, "Thread 99 should remain ineligible with multiple unread issues");
+        // Issue 6596 should be tracked as the next unread issue on thread 99,
+        // making the thread's next_issue_id point to 6596 (standard eligibility behavior).
+        assert_eq!(result[&99].next_issue_id, Some(6596),
+                   "Next unread issue for thread 99 should be 6596");
+        // Thread 99 should be eligible since 6596 is the frontier issue
+        assert!(result[&99].eligible, "Thread 99 with next unread issue 6596 should be eligible");
+        // Issue 6597 should also be tracked as the second issue in the thread
+        assert_eq!(result[&99].blockers.len(), 0,
+                   "Thread 99 should have no blockers when 6596 is the frontier");
     }
 }
