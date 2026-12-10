@@ -88,17 +88,26 @@ test.describe('CBL replacement review', () => {
     await expect(review.getByTestId(`saved-${firstIssueId}`)).toBeVisible()
     await expect(review.getByTestId('cbl-replace-graph-impact')).toContainText('Waits-on links')
 
-    await review.getByTestId(`toggle-${removedIssueId}`).uncheck()
-    await review.getByRole('button', { name: 'Confirm replacement of this list' }).click()
+    await page.getByTestId('confirm-replace').click()
 
     const ordered = builder.getByRole('list', { name: 'Custom CBL ordered issues' })
     await expect(ordered).toContainText(firstTitle)
     await expect(ordered).toContainText(manualTitle)
-    await expect(ordered).not.toContainText(removedTitle)
+    // The source order is authoritative; the saved manual extra is retained.
+    expect((await getReadingList(page, listId)).entries.map((entry) => entry.issue_id)).toEqual([
+      removedIssueId,
+      firstIssueId,
+      manualIssueId,
+    ])
 
     await builder.getByRole('button', { name: 'Undo last save' }).click()
     await expect(ordered).toContainText(removedTitle)
     await expect(builder.getByRole('status')).toContainText('Read history and ratings were not changed')
+    expect((await getReadingList(page, listId)).entries.map((entry) => entry.issue_id)).toEqual([
+      firstIssueId,
+      removedIssueId,
+      manualIssueId,
+    ])
     // Undo returns to the exact owned Reading List editor, not another list.
     await expect(page.getByLabel('Custom CBL', { exact: true })).toHaveValue(String(listId))
     await expect(builder.getByRole('heading', { name: 'Custom CBLs' })).toBeVisible()

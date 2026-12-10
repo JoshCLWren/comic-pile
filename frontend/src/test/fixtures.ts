@@ -286,8 +286,16 @@ function isExpectedBrowserNoise(message: string): boolean {
     || message.includes('downloadable font: download failed')
   );
 
+  // The latest-replacement-snapshot read is a documented nullable probe: 404
+  // means "no reversible snapshot for this list", which the client maps to null.
+  const isExpectedReplacementSnapshotProbe = (
+    message.includes('/replacement-snapshots/latest')
+    && message.includes('404')
+  );
+
   return (
-    (message.includes('GPU stall due to ReadPixels') && message.includes('GL Driver Message'))
+    isExpectedReplacementSnapshotProbe
+    || (message.includes('GPU stall due to ReadPixels') && message.includes('GL Driver Message'))
     || message.includes("Couldn't load preload assets")
     || (message.includes('Network Error') && message.includes('/assets/'))
     || message.includes('Failed to fetch user: Error @')
