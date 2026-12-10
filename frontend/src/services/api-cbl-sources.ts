@@ -164,7 +164,12 @@ function readingListIdentityStatus(value: string): CBLReadingListIdentityStatus 
 
 function mapComparisonMatch(match: NativeComparisonMatch): CBLSourceComparisonMatch {
   return {
-    ...match,
+    list_id: match.list_id,
+    list_name: match.list_name,
+    source_path: match.source_path,
+    source_repository: match.source_repository,
+    source_ref: match.source_ref,
+    revision_sha: match.revision_sha,
     declared_issue_count: match.declared_issue_count ?? null,
     order_status: coverageOrderStatus(match.order_status),
   }
@@ -193,7 +198,10 @@ function mapCandidatesResponse(
     candidates_total: response.total,
     candidates: response.candidates.map(mapComparisonMatch),
     entries: response.entries.map((entry) => ({
-      ...entry,
+      position: entry.position,
+      issue_id: entry.issue_id,
+      series_name: entry.series_name,
+      issue_number: entry.issue_number,
       comicvine_issue_id: entry.comicvine_issue_id ?? null,
       identity_status: readingListIdentityStatus(entry.identity_status),
     })),
