@@ -909,6 +909,7 @@ export default function CblBrowserPage() {
         <div className="space-y-4">
           <CblSourceDetailPanel
             listId={deepLinkedListId}
+            hideHeading={selectedSource != null && selectedSourceTitle != null}
             {...(isObject(location.state) && isString(location.state.from)
               ? {}
               : {
@@ -942,7 +943,7 @@ export default function CblBrowserPage() {
           {selectedSource && selectedSourceTitle && (
         <section
           className="space-y-4 rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-4"
-          aria-label="CBL source preview"
+          aria-labelledby="cbl-preview-heading"
         >
           <CblSourceHeading
             title={selectedSourceTitle}
@@ -950,7 +951,6 @@ export default function CblBrowserPage() {
             ownedListId={ownedLink?.listId ?? null}
             ownedListName={ownedListQuery.data?.name ?? null}
             choicesRestored={restoredLinkRef.current !== null}
-            hideHeading
           />
 
           {isPreviewing && !preview && (
