@@ -11,7 +11,7 @@
 -- column. V15 never applies anywhere: its transaction rolls back on failure,
 -- and every environment that has V15 pending still fails on the same
 -- production rows, so the corrected backfill can live here as a new append-only
--- migration.
+-- migration (V15 itself is corrected in place for fresh runs).
 --
 -- The repair selects winners per external identity -- the identity is the unit
 -- a global mapping can represent -- under V15's precedence (user 1 confirmed,
@@ -289,8 +289,8 @@ BEGIN
 END $$;
 
 -- Reconciliation view(s): same text V15 emitted, recreated here so a database
--- that never applied V15 still gets the view (and so the schema fixture keeps
--- one owner for the object).
+-- repaired through this path still gets the view (and so a partial V15 state
+-- cannot leave drift behind).
 CREATE OR REPLACE VIEW public.global_comicvine_mapping_reconciliation_v AS
 WITH series_evidence AS (
     SELECT
