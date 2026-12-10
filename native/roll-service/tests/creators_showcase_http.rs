@@ -238,7 +238,7 @@ async fn showcase_all_unrated_library_returns_a_mixed_scene_without_rating_field
             &conn,
             thread_id,
             &(index + 1).to_string(),
-            index as i32 + 1,
+            index + 1,
             "unread",
         )
         .await;
