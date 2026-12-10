@@ -4459,6 +4459,33 @@ async fn merge_adoption_nodes_tx(
                 Err(MaterializeErr::Unexpected(msg)) => return Err(CommitErr::Unexpected(msg)),
             }
         };
+        // The confirmed-series fallback resolves an owned issue without touching
+        // its identity mapping. Confirm the entry's ComicVine issue id against the
+        // resolved issue here, exactly like the materialization reuse path, so a
+        // later position sharing that identity reuses the same issue instead of
+        // materializing a duplicate (#6419).
+        if resolved.is_some()
+            && entry
+                .get("resolution_status")
+                .and_then(|v| v.as_str())
+                == Some("resolved_via_confirmed_series_fallback")
+        {
+            if let Some(cvid) = entry
+                .get("comicvine_issue_id")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                confirm_comicvine_issue_mapping_tx(tx, issue_id, cvid)
+                    .await
+                    .map_err(|e| match e {
+                        MaterializeErr::DbUnavailable => {
+                            CommitErr::Db(ApiError::database_unavailable())
+                        }
+                        MaterializeErr::Unexpected(msg) => CommitErr::Unexpected(msg),
+                    })?;
+            }
+        }
         if created_now {
             created_positions.push(pos);
             if let Some(tid) = materialized_thread_id {
