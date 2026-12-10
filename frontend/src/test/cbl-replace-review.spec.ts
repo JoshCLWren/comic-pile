@@ -1,19 +1,19 @@
 import { test, expect } from './fixtures'
 import type { ReadingListPredecessorChange } from '../services/api-custom-cbl'
-import { createThread } from './helpers'
+import { authHeaders, createThread, getFirstIssueId } from './helpers'
 import { dropSavedEntryAndConfirm } from './pendingOffer'
+import { seedCblSourceList } from './cblSourceSeed'
 import {
   applyReadingList,
-  authHeaders,
-  catalogPage,
   createReadingList,
   createReadingPlan,
-  getFirstIssueId,
   getReadingList,
   isThreadBlocked,
-  previewBody,
-  type PreviewEntry,
+  openReplacementReview,
 } from './cblReplaceReviewHelpers'
+
+const replacementSourceName = (suffix: number, label: string): string =>
+  `${label} Source ${suffix}`
 
 /**
  * #4027: the replace review is reachable from the Reading List editor, shows
@@ -67,81 +67,16 @@ test.describe('CBL replacement review', () => {
     const listId = Number(await page.getByLabel('Custom CBL', { exact: true }).inputValue())
     expect(listId).toBeGreaterThan(0)
 
-    const entries: PreviewEntry[] = [
-      {
-        cbl_position: 0,
-        cbl_entry_id: 1,
-        series_name: firstTitle,
-        issue_number: '1',
-        series_group_id: `first-${suffix}`,
-        adoption_class: 'existing',
-        adoption_decision: 'included_existing',
-        adopted: true,
-        resolved_issue_id: firstIssueId,
-        resolution_status: 'resolved_exact',
-      },
-      {
-        cbl_position: 1,
-        cbl_entry_id: 2,
-        series_name: removedTitle,
-        issue_number: '1',
-        series_group_id: `removed-${suffix}`,
-        adoption_class: 'existing',
-        adoption_decision: 'included_existing',
-        adopted: true,
-        resolved_issue_id: removedIssueId,
-        resolution_status: 'resolved_exact',
-      },
-    ]
-    await page.route('**/api/v2/cblSources*', (route) =>
-      route.fulfill({
-        json: catalogPage([
-          {
-            id: 9001,
-            name: 'Replace Review Source',
-            source_path: `review-${suffix}.cbl`,
-            source_repository: 'shared/cbls',
-            declared_issue_count: 2,
-            content_hash: 'review-hash',
-            revision_sha: 'review-revision',
-          },
-        ]),
-      }),
-    )
-    await page.route('**/api/v1/issue-identity/cbl/9001/adoption-preview', (route) =>
-      route.fulfill({
-        json: {
-          source: {
-            source_list_id: 9001,
-            source_repository: 'shared/cbls',
-            source_path: `review-${suffix}.cbl`,
-            content_hash: 'review-hash',
-            revision_sha: 'review-revision',
-          },
-          total_positions: entries.length,
-          entries,
-          summary: {
-            reused_existing_count: 2,
-            missing_would_create_count: 0,
-            excluded_count: 0,
-            unresolved_count: 0,
-            awaiting_opt_in_count: 0,
-            final_adopted_count: 2,
-            final_adopted_order: [0, 1],
-            reused_existing_positions: [0, 1],
-            missing_would_create_positions: [],
-            excluded_positions: [],
-            unresolved_positions: [],
-            awaiting_opt_in_positions: [],
-          },
-        },
-      }),
-    )
+    const sourceName = replacementSourceName(suffix, 'Replace Review')
+    seedCblSourceList({
+      name: sourceName,
+      entries: [
+        { seriesName: firstTitle, issueNumber: '1' },
+        { seriesName: removedTitle, issueNumber: '1' },
+      ],
+    })
 
-    await builder.getByRole('button', { name: 'Replace using CBL' }).click()
-    await page.getByLabel('Search global CBL sources').fill('Replace Review')
-    await page.getByRole('button', { name: 'Find CBLs' }).click()
-    await page.getByRole('button', { name: /Replace Review Source/ }).click()
+    await openReplacementReview(page, sourceName)
 
     const review = page.getByTestId('cbl-replace-review')
     await expect(review).toBeVisible()
