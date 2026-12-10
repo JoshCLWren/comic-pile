@@ -702,8 +702,7 @@ export default function QueueMapSeriesDialog({
                     Next steps: choose a different volume, search by a different name, paste a ComicVine volume/issue URL, or map the issue manually.
                   </p>
                 )}
-                {!commit.isSuccess &&
-                  approvableRows.length > 0 &&
+                {!commit.isSuccess && approvableRows.length > 0 &&
                   (preview.data.counts.unresolved > 0 ||
                     preview.data.counts.needs_review_ambiguous > 0 ||
                     preview.data.counts.needs_review_conflict > 0) && (
@@ -711,7 +710,6 @@ export default function QueueMapSeriesDialog({
                     Partial match: {preview.data.counts.unresolved} unresolved, {preview.data.counts.needs_review_ambiguous} ambiguous, {preview.data.counts.needs_review_conflict} conflict. Next steps: map selected exact matches now, then search a different name, paste a ComicVine URL, or map remaining issues manually.
                   </p>
                 )}
-
                 <ul className="space-y-2 max-h-72 overflow-y-auto overscroll-contain">
                   {ownedRows.map((row) => {
                     const isApprovable = approvableRows.some(
