@@ -1269,7 +1269,7 @@ pub struct CblAdoptionPreviewResponse {
     pub summary: CblAdoptionSummaryResponse,
 }
 
-pub fn cbl_series_group_id(entry: &serde_json::Map<String, JsonValue>) -> String {
+fn cbl_series_group_id(entry: &serde_json::Map<String, JsonValue>) -> String {
     let external_series_id = entry
         .get("series_external_id")
         .or(entry.get("comicvine_series_id"));
@@ -1289,24 +1289,13 @@ pub fn cbl_series_group_id(entry: &serde_json::Map<String, JsonValue>) -> String
             return format!("provider-series:{}:{}", provider, id_str);
         }
     }
-    let raw_name = entry
+    let name = entry
         .get("series_name")
         .and_then(|v| v.as_str())
-        .unwrap_or("");
-    // Extract trailing year from the raw name before normalization, so that
-    // "Nova (2007)" and "Nova (2013)" produce distinct group IDs even when
-    // volume_year/publication_year are not explicitly set.
-    let (name_for_hash, extracted_year) = match strip_trailing_volume_year(raw_name) {
-        Some(stripped) => (
-            normalize_series_title_for_match(stripped),
-            raw_name[stripped.len()..]
-                .trim()
-                .trim_start_matches('(')
-                .trim_end_matches(')')
-                .to_string(),
-        ),
-        None => (normalize_series_title_for_match(raw_name), String::new()),
-    };
+        .unwrap_or("")
+        .trim()
+        .to_lowercase();
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
     let year = entry
         .get("volume_year")
         .and_then(|v| if v.is_null() { None } else { Some(v.clone()) })
@@ -1320,22 +1309,16 @@ pub fn cbl_series_group_id(entry: &serde_json::Map<String, JsonValue>) -> String
     let year_str = match year {
         Some(JsonValue::Number(n)) => n.to_string(),
         Some(JsonValue::String(s)) => s,
-        _ => {
-            if !extracted_year.is_empty() && extracted_year.chars().all(|c| c.is_ascii_digit()) {
-                extracted_year
-            } else {
-                "unknown".to_string()
-            }
-        }
+        _ => "unknown".to_string(),
     };
     use std::collections::hash_map::DefaultHasher;
     use std::hash::Hash;
     let mut hasher = DefaultHasher::new();
-    format!("{}|{}", name_for_hash, year_str).hash(&mut hasher);
+    format!("{}|{}", name, year_str).hash(&mut hasher);
     // Python uses hashlib.sha256(...).hexdigest()[:16]; for wire compatibility of grouping keys we should match.
     // Compute sha256-like via a simple approach is hard without dep; but grouping key must match Python's cbl_series_group_id.
     // We'll compute using sha2 via ring? not available. Instead, implement with a minimal sha256.
-    let digest = sha256_hex(format!("{}|{}", name_for_hash, year_str).as_bytes());
+    let digest = sha256_hex(format!("{}|{}", name, year_str).as_bytes());
     format!("source-series:{}", &digest[..16])
 }
 
