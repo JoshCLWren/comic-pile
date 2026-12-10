@@ -1,8 +1,7 @@
 # AGENTS.md
 
-Guidelines for AI agents. Mechanical rules live in executable checks; run them
-instead of reading about them. Keep this file to dispatch rules and judgment
-calls that no check can make.
+Guidelines for AI agents: mechanical rules live in executable checks, so keep this
+file to dispatch rules and judgment calls that no check can make.
 
 ## Operating rules
 
@@ -28,9 +27,8 @@ calls that no check can make.
 | Rust review rules | `.greptile/config.json` |
 | Local factory session | Load the `local-factory-session` skill before the first commit, then `local-factory-next-task` / `github-issue-kanban` |
 
-Factory code, tests and skills live in Rotisserie. This repository keeps only
-`.rotisserie/config.toml`, installed workflows and `.github/` state; never add
-factory scripts here. Local sessions get them from Rotisserie's overlay.
+Factory code, tests and skills live in Rotisserie; never add factory scripts here.
+This repository keeps only `.rotisserie/config.toml`, installed workflows and `.github/` state.
 
 ## Verify before push
 
@@ -67,9 +65,8 @@ Route outputs (`vercel.json`, `docs/api/v2-route-inventory.json`,
 `docs/api/route-fragments/vercel-rewrites.json`, and the generated block below)
 are bot-owned and regenerated post-merge. Do not hand-edit them.
 
-`docs/changelog.md` and `docs/changelog.d/` are frozen provenance. Release notes
-publish after merge from the release ledger; a publication delay never blocks an
-implementation PR.
+`docs/changelog.md` and `docs/changelog.d/` are frozen provenance; release notes publish
+after merge from the release ledger, and a publication delay never blocks an implementation PR.
 
 ## API version is not implementation language
 
