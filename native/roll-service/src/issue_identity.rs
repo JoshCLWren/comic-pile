@@ -1089,7 +1089,7 @@ pub struct CblAdoptionPreviewResponse {
     pub summary: CblAdoptionSummaryResponse,
 }
 
-fn cbl_series_group_id(entry: &serde_json::Map<String, JsonValue>) -> String {
+pub fn cbl_series_group_id(entry: &serde_json::Map<String, JsonValue>) -> String {
     let external_series_id = entry
         .get("series_external_id")
         .or(entry.get("comicvine_series_id"));
@@ -1109,13 +1109,24 @@ fn cbl_series_group_id(entry: &serde_json::Map<String, JsonValue>) -> String {
             return format!("provider-series:{}:{}", provider, id_str);
         }
     }
-    let name = entry
+    let raw_name = entry
         .get("series_name")
         .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .trim()
-        .to_lowercase();
-    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+        .unwrap_or("");
+    // Extract trailing year from the raw name before normalization, so that
+    // "Nova (2007)" and "Nova (2013)" produce distinct group IDs even when
+    // volume_year/publication_year are not explicitly set.
+    let (name_for_hash, extracted_year) = match strip_trailing_volume_year(raw_name) {
+        Some(stripped) => (
+            normalize_series_title_for_match(stripped),
+            raw_name[stripped.len()..]
+                .trim()
+                .trim_start_matches('(')
+                .trim_end_matches(')')
+                .to_string(),
+        ),
+        None => (normalize_series_title_for_match(raw_name), String::new()),
+    };
     let year = entry
         .get("volume_year")
         .and_then(|v| if v.is_null() { None } else { Some(v.clone()) })
@@ -1129,16 +1140,22 @@ fn cbl_series_group_id(entry: &serde_json::Map<String, JsonValue>) -> String {
     let year_str = match year {
         Some(JsonValue::Number(n)) => n.to_string(),
         Some(JsonValue::String(s)) => s,
-        _ => "unknown".to_string(),
+        _ => {
+            if !extracted_year.is_empty() && extracted_year.chars().all(|c| c.is_ascii_digit()) {
+                extracted_year
+            } else {
+                "unknown".to_string()
+            }
+        }
     };
     use std::collections::hash_map::DefaultHasher;
     use std::hash::Hash;
     let mut hasher = DefaultHasher::new();
-    format!("{}|{}", name, year_str).hash(&mut hasher);
+    format!("{}|{}", name_for_hash, year_str).hash(&mut hasher);
     // Python uses hashlib.sha256(...).hexdigest()[:16]; for wire compatibility of grouping keys we should match.
     // Compute sha256-like via a simple approach is hard without dep; but grouping key must match Python's cbl_series_group_id.
     // We'll compute using sha2 via ring? not available. Instead, implement with a minimal sha256.
-    let digest = sha256_hex(format!("{}|{}", name, year_str).as_bytes());
+    let digest = sha256_hex(format!("{}|{}", name_for_hash, year_str).as_bytes());
     format!("source-series:{}", &digest[..16])
 }
 
@@ -2114,7 +2131,7 @@ fn calculate_adoption_plan_entries(
     planned
 }
 
-fn normalize_title_number(value: &str) -> String {
+pub fn normalize_title_number(value: &str) -> String {
     value
         .split_whitespace()
         .collect::<Vec<_>>()
@@ -2141,7 +2158,7 @@ fn strip_trailing_volume_year(value: &str) -> Option<&str> {
 /// so a CBL entry that omits the year still matches an owned thread titled
 /// with it, and vice versa. Titles without a trailing year suffix normalize
 /// exactly like [`normalize_title_number`].
-fn normalize_series_title_for_match(value: &str) -> String {
+pub fn normalize_series_title_for_match(value: &str) -> String {
     let collapsed = value.split_whitespace().collect::<Vec<_>>().join(" ");
     match strip_trailing_volume_year(&collapsed) {
         Some(stripped) => stripped.to_lowercase(),
@@ -3295,10 +3312,10 @@ pub(crate) async fn reconcile_entries_for_adoption_positions<E: DbExec>(
 
 /// One owned issue confirmed against a ComicVine issue identity.
 #[derive(Clone)]
-struct ConfirmedOwnedIssue {
-    id: i32,
-    status: Option<String>,
-    read_at: Option<String>,
+pub struct ConfirmedOwnedIssue {
+    pub id: i32,
+    pub status: Option<String>,
+    pub read_at: Option<String>,
 }
 
 /// Owner-scoped identity lookups for a whole source list, loaded in a fixed
@@ -3312,15 +3329,16 @@ struct ConfirmedOwnedIssue {
 /// the whole list, so preview and commit share a statement count that does not
 /// grow with the number of positions.
 #[derive(Default)]
-struct AdoptionIdentityIndex {
+pub struct AdoptionIdentityIndex {
     /// ComicVine issue external id -> `external_identities.id`.
-    cvid_identity_ids: std::collections::HashMap<String, i32>,
+    pub cvid_identity_ids: std::collections::HashMap<String, i32>,
     /// Identity id -> this reader's confirmed issues (ordered by id).
-    confirmed_owned_by_identity: std::collections::HashMap<i32, Vec<ConfirmedOwnedIssue>>,
+    pub confirmed_owned_by_identity: std::collections::HashMap<i32, Vec<ConfirmedOwnedIssue>>,
     /// Issue id -> confirmed ComicVine external ids (title/number guard).
-    confirmed_cvids_by_issue: std::collections::HashMap<i32, std::collections::HashSet<String>>,
+    pub confirmed_cvids_by_issue: std::collections::HashMap<i32, std::collections::HashSet<String>>,
     /// Thread id -> confirmed ComicVine series external ids (series guard).
-    confirmed_series_by_thread: std::collections::HashMap<i32, std::collections::HashSet<String>>,
+    pub confirmed_series_by_thread:
+        std::collections::HashMap<i32, std::collections::HashSet<String>>,
 }
 
 async fn load_adoption_identity_index<E: DbExec>(
@@ -3436,8 +3454,104 @@ fn no_owned_issue_resolution() -> (
     )
 }
 
+/// Pure (no SQL) confirmed-series fallback: when the entry carries a ComicVine
+/// series id and the exact issue identity is unknown or unconfirmed, look for
+/// owned issues with the entry's issue number inside threads whose confirmed
+/// series mapping matches that series id. Resolve only a unique match, keep the
+/// existing confirmed-issue guard so a thread holding a different confirmed
+/// ComicVine issue at the same number is not claimed, and report multiple
+/// matches as ambiguous.
+pub fn confirmed_series_fallback_batched(
+    series_external_id: &str,
+    issue_number: &str,
+    fallback_index: &OwnedIssueFallbackIndex,
+    identity_index: &AdoptionIdentityIndex,
+) -> (
+    Option<i32>,
+    Option<i32>,
+    String,
+    bool,
+    Option<String>,
+    Option<String>,
+) {
+    let want_issue = normalize_title_number(issue_number);
+    if want_issue.is_empty() {
+        return no_owned_issue_resolution();
+    }
+
+    // Find all thread_ids confirmed to this ComicVine series.
+    let matching_thread_ids: Vec<i32> = identity_index
+        .confirmed_series_by_thread
+        .iter()
+        .filter_map(|(tid, series_ids)| {
+            if series_ids.contains(series_external_id) {
+                Some(*tid)
+            } else {
+                None
+            }
+        })
+        .collect();
+
+    if matching_thread_ids.is_empty() {
+        return no_owned_issue_resolution();
+    }
+
+    // Collect owned issues in those threads with the matching issue number.
+    let mut matches: Vec<(i32, Option<String>, Option<String>, i32)> = fallback_index
+        .rows
+        .iter()
+        .filter(|row| matching_thread_ids.contains(&row.thread_id) && row.issue_norm == want_issue)
+        .map(|row| {
+            (
+                row.id,
+                row.status.clone(),
+                row.read_at.clone(),
+                row.thread_id,
+            )
+        })
+        .collect();
+
+    // An issue already confirmed against a DIFFERENT ComicVine issue must not be
+    // claimed by this series fallback. The confirmed-issue guard in
+    // `title_number_fallback_batched` only filters issues with ANY confirmed
+    // ComicVine identity; here we must be stricter: exclude issues confirmed to
+    // a different issue id at the same number.
+    matches.retain(|m| {
+        identity_index
+            .confirmed_cvids_by_issue
+            .get(&m.0)
+            .map(|ids| ids.is_empty())
+            .unwrap_or(true)
+    });
+
+    if matches.is_empty() {
+        return no_owned_issue_resolution();
+    }
+
+    if matches.len() == 1 {
+        let m = &matches[0];
+        return (
+            Some(m.0),
+            Some(m.0),
+            "resolved_via_confirmed_series_fallback".to_string(),
+            false,
+            m.1.clone(),
+            m.2.clone(),
+        );
+    }
+
+    (
+        None,
+        None,
+        "ambiguous_confirmed_series_multiple_matches".to_string(),
+        false,
+        None,
+        None,
+    )
+}
+
 /// Pure (no SQL) title/number fallback using the preloaded guard indexes.
-fn title_number_fallback_batched(
+pub fn title_number_fallback_batched(
     series_name: &str,
     issue_number: &str,
     series_external_id: Option<&str>,
@@ -3558,13 +3672,25 @@ fn resolve_canonical_for_entry_batched(
         );
     };
     let Some(&eid) = identity_index.cvid_identity_ids.get(cvid) else {
-        return (
-            None,
-            None,
-            "comicvine_identity_not_known".to_string(),
-            false,
-            None,
-            None,
+        // Issue identity is unknown locally; try confirmed-series fallback when
+        // the entry carries a ComicVine series id, then fall back to title/number.
+        if let Some(series_id) = series_external_id.map(str::trim).filter(|s| !s.is_empty()) {
+            let result = confirmed_series_fallback_batched(
+                series_id,
+                issue_number,
+                fallback_index,
+                identity_index,
+            );
+            if result.0.is_some() || result.2 == "ambiguous_confirmed_series_multiple_matches" {
+                return result;
+            }
+        }
+        return title_number_fallback_batched(
+            series_name,
+            issue_number,
+            series_external_id,
+            fallback_index,
+            identity_index,
         );
     };
     let Some(issues) = identity_index
@@ -3572,6 +3698,22 @@ fn resolve_canonical_for_entry_batched(
         .get(&eid)
         .filter(|issues| !issues.is_empty())
     else {
+        // Try confirmed-series fallback first when the entry carries a ComicVine
+        // series id. This resolves entries whose series title differs from the
+        // owned thread title but share the same confirmed series identity.
+        if let Some(series_id) = series_external_id.map(str::trim).filter(|s| !s.is_empty()) {
+            let result = confirmed_series_fallback_batched(
+                series_id,
+                issue_number,
+                fallback_index,
+                identity_index,
+            );
+            // If uniquely resolved or ambiguous, return it; otherwise fall through
+            // to the title/number fallback.
+            if result.0.is_some() || result.2 == "ambiguous_confirmed_series_multiple_matches" {
+                return result;
+            }
+        }
         return title_number_fallback_batched(
             series_name,
             issue_number,
@@ -3690,6 +3832,7 @@ async fn reconcile_entries_impl<E: DbExec>(
     let mut cvids: Vec<String> = Vec::new();
     let mut candidate_issue_ids: Vec<i32> = Vec::new();
     let mut candidate_thread_ids: Vec<i32> = Vec::new();
+    let mut series_ids: Vec<String> = Vec::new();
     for row in &rows {
         let comicvine_issue_id: Option<String> = row.get(4);
         if let Some(cvid) = comicvine_issue_id
@@ -3698,6 +3841,21 @@ async fn reconcile_entries_impl<E: DbExec>(
             .filter(|s| !s.is_empty())
         {
             cvids.push(cvid.to_string());
+        }
+        let series_provider: Option<String> = row.get(7);
+        let series_external_id: Option<String> = row.get(8);
+        if series_provider
+            .as_deref()
+            .map(|p| p.eq_ignore_ascii_case("comicvine"))
+            .unwrap_or(false)
+        {
+            if let Some(sid) = series_external_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                series_ids.push(sid.to_string());
+            }
         }
         let series_name: String = row.get(2);
         let issue_number: String = row.get(3);
@@ -3728,8 +3886,59 @@ async fn reconcile_entries_impl<E: DbExec>(
         }
     }
     sort_dedup(&mut cvids);
+    sort_dedup(&mut series_ids);
     sort_dedup(&mut candidate_issue_ids);
     sort_dedup(&mut candidate_thread_ids);
+
+    // Expand the candidate set with threads (and their issues) that are confirmed
+    // to any of the entries' ComicVine series ids. This is required for the
+    // confirmed-series fallback to resolve entries whose owned thread title
+    // differs from the CBL series name.
+    if !series_ids.is_empty() {
+        let id_rows = tx
+            .run_query(
+                "SELECT id FROM external_identities WHERE provider='comicvine' AND entity_type='series' AND external_id = ANY($1)",
+                &[&series_ids],
+            )
+            .await
+            .map_err(|e| tx_db_error(e, ""))?;
+        let series_identity_ids: Vec<i32> = id_rows.into_iter().map(|r| r.get(0)).collect();
+        if !series_identity_ids.is_empty() {
+            let thread_rows = tx
+                .run_query(
+                    r#"
+            SELECT tesm.thread_id
+            FROM thread_external_series_mappings tesm
+            JOIN threads t ON t.id = tesm.thread_id
+            WHERE tesm.external_identity_id = ANY($1)
+              AND tesm.status = 'confirmed'
+              AND t.user_id = $2
+            "#,
+                    &[&series_identity_ids, &user_id],
+                )
+                .await
+                .map_err(|e| tx_db_error(e, ""))?;
+            let extra_thread_ids: Vec<i32> = thread_rows.into_iter().map(|r| r.get(0)).collect();
+            for tid in &extra_thread_ids {
+                candidate_thread_ids.push(*tid);
+            }
+            sort_dedup(&mut candidate_thread_ids);
+            if !extra_thread_ids.is_empty() {
+                let issue_rows = tx
+                    .run_query(
+                        "SELECT id FROM issues WHERE thread_id = ANY($1)",
+                        &[&extra_thread_ids],
+                    )
+                    .await
+                    .map_err(|e| tx_db_error(e, ""))?;
+                for r in issue_rows {
+                    candidate_issue_ids.push(r.get(0));
+                }
+                sort_dedup(&mut candidate_issue_ids);
+            }
+        }
+    }
+
     let identity_index = load_adoption_identity_index(
         tx,
         user_id,
@@ -3885,20 +4094,20 @@ fn sort_dedup<T: Ord + Clone>(values: &mut Vec<T>) {
 }
 
 #[derive(Clone)]
-struct OwnedIssueFallbackRow {
-    id: i32,
-    status: Option<String>,
-    read_at: Option<String>,
-    thread_id: i32,
-    series_norm: String,
-    issue_norm: String,
+pub struct OwnedIssueFallbackRow {
+    pub id: i32,
+    pub status: Option<String>,
+    pub read_at: Option<String>,
+    pub thread_id: i32,
+    pub series_norm: String,
+    pub issue_norm: String,
 }
 
 /// Preloaded owned-issue index for title/number fallback matching.
 /// Loading this once per reconciliation avoids repeating a whole-library scan
 /// for every unresolved entry (no SQL in row loops).
-struct OwnedIssueFallbackIndex {
-    rows: Vec<OwnedIssueFallbackRow>,
+pub struct OwnedIssueFallbackIndex {
+    pub rows: Vec<OwnedIssueFallbackRow>,
 }
 
 async fn load_owned_issue_fallback_index<E: DbExec>(
@@ -4121,6 +4330,30 @@ async fn merge_adoption_nodes_tx(
             created_positions.push(pos);
             if let Some(tid) = materialized_thread_id {
                 affected_threads.insert(tid);
+            }
+        }
+        // A confirmed-series fallback resolves the owned issue through its
+        // thread's series mapping, not through an exact issue mapping. Confirm
+        // the entry's ComicVine issue identity on that issue so later positions
+        // or commits carrying the same issue id reuse this physical row instead
+        // of materializing a duplicate (#6419).
+        if entry.get("resolution_status").and_then(|v| v.as_str())
+            == Some("resolved_via_confirmed_series_fallback")
+        {
+            if let Some(cvid) = entry
+                .get("comicvine_issue_id")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+            {
+                confirm_comicvine_issue_mapping_tx(tx, issue_id, cvid)
+                    .await
+                    .map_err(|err| match err {
+                        MaterializeErr::DbUnavailable => {
+                            CommitErr::Db(ApiError::database_unavailable())
+                        }
+                        MaterializeErr::Unexpected(msg) => CommitErr::Unexpected(msg),
+                    })?;
             }
         }
         let series_name = entry
@@ -5444,95 +5677,5 @@ mod guard_db_tests {
             .rollback()
             .await
             .expect("rollback post-rollback transaction");
-    }
-}
-
-#[cfg(test)]
-mod title_year_match_tests {
-    use super::*;
-
-    fn empty_identity_index() -> AdoptionIdentityIndex {
-        AdoptionIdentityIndex::default()
-    }
-
-    fn row(
-        id: i32,
-        thread_id: i32,
-        thread_title: &str,
-        issue_number: &str,
-    ) -> OwnedIssueFallbackRow {
-        OwnedIssueFallbackRow {
-            id,
-            status: Some("unread".to_string()),
-            read_at: None,
-            thread_id,
-            series_norm: normalize_series_title_for_match(thread_title),
-            issue_norm: normalize_title_number(issue_number),
-        }
-    }
-
-    #[test]
-    fn normalize_series_title_strips_trailing_four_digit_year() {
-        assert_eq!(normalize_series_title_for_match("Nova (2007)"), "nova");
-        assert_eq!(
-            normalize_series_title_for_match("  Nova   (2007)  "),
-            "nova"
-        );
-        // No year suffix: unchanged (aside from whitespace/lowercasing).
-        assert_eq!(normalize_series_title_for_match("Nova"), "nova");
-        // Parentheses that are not a four-digit year stay part of the title.
-        assert_eq!(
-            normalize_series_title_for_match("Batman (Rebirth)"),
-            "batman (rebirth)"
-        );
-        assert_eq!(
-            normalize_series_title_for_match("X-Men (2099 A.D.)"),
-            "x-men (2099 a.d.)"
-        );
-        assert_eq!(
-            normalize_series_title_for_match("Spider-Man (Vol. 2)"),
-            "spider-man (vol. 2)"
-        );
-    }
-
-    #[test]
-    fn title_number_fallback_matches_yearless_cbl_entry_to_yeared_thread() {
-        let index = OwnedIssueFallbackIndex {
-            rows: vec![row(101, 10, "Nova (2007)", "1")],
-        };
-        let (resolved, canonical, reason, dup, _status, _read_at) =
-            title_number_fallback_batched("Nova", "1", None, &index, &empty_identity_index());
-        assert_eq!(resolved, Some(101));
-        assert_eq!(canonical, Some(101));
-        assert_eq!(reason, "resolved_via_title_number_fallback");
-        assert!(!dup);
-    }
-
-    #[test]
-    fn title_number_fallback_keeps_same_name_different_volumes_ambiguous() {
-        let index = OwnedIssueFallbackIndex {
-            rows: vec![
-                row(101, 10, "Nova (2007)", "1"),
-                row(202, 20, "Nova (2013)", "1"),
-            ],
-        };
-        let (resolved, canonical, reason, dup, _status, _read_at) =
-            title_number_fallback_batched("Nova", "1", None, &index, &empty_identity_index());
-        assert_eq!(resolved, None);
-        assert_eq!(canonical, None);
-        assert_eq!(reason, "ambiguous_title_number_multiple_matches");
-        assert!(!dup);
-    }
-
-    #[test]
-    fn title_number_fallback_still_matches_exact_titles_without_year() {
-        let index = OwnedIssueFallbackIndex {
-            rows: vec![row(303, 30, "Saga", "1")],
-        };
-        let (resolved, canonical, reason, _dup, _status, _read_at) =
-            title_number_fallback_batched("Saga", "1", None, &index, &empty_identity_index());
-        assert_eq!(resolved, Some(303));
-        assert_eq!(canonical, Some(303));
-        assert_eq!(reason, "resolved_via_title_number_fallback");
     }
 }
