@@ -225,16 +225,12 @@ async fn strict_list_roll_queue_graph_and_dependencies_match_a_shared_participat
         "strict: {eligible:?}"
     );
 
-    // Graph edges are derived from the same authored shape for both lists.
+    // The graph reads the same authored entries: without a cycle it is clean.
     let (status, graph) = get(&state, &owner, "/api/v2/reading-graph").await;
     assert_eq!(status, StatusCode::OK, "{graph}");
-    let graph_text = graph.to_string();
+    assert_eq!(graph["status"], json!("ok"), "{graph}");
     assert!(
-        graph_text.contains(&legacy_issues[0].to_string()),
-        "{graph}"
-    );
-    assert!(
-        graph_text.contains(&shared_issues[0].to_string()),
+        graph["affected_lists"].as_array().unwrap().is_empty(),
         "{graph}"
     );
 
