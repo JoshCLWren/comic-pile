@@ -24,6 +24,7 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/creators/team-chemistry",
             get(creators_v2::get_team_chemistry),
         )
+        .route("/api/v2/creators/showcase", get(creators_v2::get_showcase))
         .route(
             "/api/v2/creators/{creator_key}",
             get(creators_v2::get_detail),
@@ -68,6 +69,7 @@ where
             "/api/v2/creators/team-chemistry",
             get(native_dispatch.clone()),
         )
+        .route("/api/v2/creators/showcase", get(native_dispatch.clone()))
         .route(
             "/api/v2/creators/{creator_key}",
             get(native_dispatch.clone()),
