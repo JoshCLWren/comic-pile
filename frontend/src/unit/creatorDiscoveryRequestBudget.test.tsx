@@ -518,13 +518,10 @@ describe('comparison and CBL discovery request budgets', () => {
         </Routes>
       </MemoryRouter>,
     )
-
-    expect(await screen.findByRole('heading', { name: 'CBL Sources' })).toBeInTheDocument()
+    await screen.findByRole('heading', { name: 'CBL Sources' })
     await waitFor(() => expect(ledger.requests).toHaveLength(2))
-    const urls = ledger.requests.map((request) => request.url).sort()
-    expect(urls).toEqual([
-      'GET /api/v2/cblSources?filter=folder%3A&order_by=name&page_size=50',
-      'GET /api/v2/globalCblDefinitions?page_size=50',
+    expect(ledger.requests.map((request) => request.url).sort()).toEqual([
+      'GET /api/v2/cblSources?filter=folder%3A&order_by=name&page_size=50', 'GET /api/v2/globalCblDefinitions?page_size=50',
     ])
   })
 
