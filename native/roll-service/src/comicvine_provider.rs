@@ -729,21 +729,36 @@ pub(crate) async fn catalog_volume_roster(
     })?;
     let volume = limits
         .call(outbound, &format!("volume/4050-{volume_id}"), "", &api_key)
-        .await
-        .map_err(log_and_unavailable)?;
-    let volume_info = volume
-        .get("results")
-        .filter(|v| v.is_object())
-        .ok_or_else(unavailable)?;
-    let series_info = json!({
-        "id": volume_info.get("id").map(ToString::to_string).map(|v| v.trim_matches('"').to_string()),
-        "name": volume_info.get("name"),
-        "publisher": volume_info.get("publisher").and_then(|p| p.get("name")),
-        "start_year": volume_info.get("start_year"),
-        "count_of_issues": volume_info.get("count_of_issues"),
-        "site_detail_url": volume_info.get("site_detail_url"),
-        "image": volume_info.get("image"),
-    });
+        .await;
+    let series_info = match volume {
+        Ok(payload) => {
+            let volume_info = payload
+                .get("results")
+                .filter(|v| v.is_object())
+                .ok_or_else(unavailable)?;
+            json!({
+                "id": volume_info.get("id").map(ToString::to_string).map(|v| v.trim_matches('"').to_string()),
+                "name": volume_info.get("name"),
+                "publisher": volume_info.get("publisher").and_then(|p| p.get("name")),
+                "start_year": volume_info.get("start_year"),
+                "count_of_issues": volume_info.get("count_of_issues"),
+                "site_detail_url": volume_info.get("site_detail_url"),
+                "image": volume_info.get("image"),
+            })
+        }
+        Err(failure) => {
+            log_provider_failure("catalog_volume_roster_volume", failure);
+            json!({
+                "id": external_id,
+                "name": Value::Null,
+                "publisher": Value::Null,
+                "start_year": Value::Null,
+                "count_of_issues": Value::Null,
+                "site_detail_url": Value::Null,
+                "image": Value::Null,
+            })
+        }
+    };
 
     let mut roster = Vec::new();
     let mut offset = 0_usize;
