@@ -749,9 +749,8 @@ async fn apply_does_not_duplicate_cross_lane_source_issues() {
     // Verify cross-lane issue is in the "other" lane, not duplicated in "custom-cbl" lane.
     let cross_lane: Vec<&Value> = issue_nodes
         .iter()
-        .copied()
         .filter(|n| n["ref_id"] == json!(910201))
-        .collect::<Vec<_>>();
+        .collect();
     assert_eq!(
         cross_lane.len(),
         1,
@@ -761,9 +760,8 @@ async fn apply_does_not_duplicate_cross_lane_source_issues() {
     // Verify new issue is in the target lane.
     let target_lane: Vec<&Value> = issue_nodes
         .iter()
-        .copied()
         .filter(|n| n["ref_id"] == json!(910203))
-        .collect::<Vec<_>>();
+        .collect();
     assert_eq!(
         target_lane.len(),
         1,
