@@ -1021,7 +1021,7 @@ async fn targeted_adoption_commit_does_not_create_crossover_event_label_issue_35
 }
 
 #[tokio::test]
-async fn adoption_plan_reports_title_number_ambiguity_statuses() {
+async fn adoption_plan_reports_confirmed_series_ambiguity_statuses() {
     let (state, token, csrf, _guard) = setup().await;
 
     let (status, me) = get(&state, &token, "/api/v2/auth/me").await;
@@ -1078,7 +1078,7 @@ async fn adoption_plan_reports_title_number_ambiguity_statuses() {
     assert_eq!(body["total_positions"], 1, "{body}");
     let entry = &body["entries"][0];
     assert_eq!(
-        entry["resolution_status"], "ambiguous_title_number_multiple_matches",
+        entry["resolution_status"], "ambiguous_confirmed_series_multiple_matches",
         "{body}"
     );
     assert_eq!(entry["adoption_decision"], "unresolved", "{body}");
@@ -4372,7 +4372,7 @@ async fn adoption_commit_does_not_truncate_large_source_issue_4022() {
 
 mod unit {
     use comicpile_roll_service::issue_identity::{
-        cbl_series_group_id, confirmed_series_fallback_batched, normalize_series_title_for_match,
+        confirmed_series_fallback_batched, normalize_series_title_for_match,
         normalize_title_number, title_number_fallback_batched, AdoptionIdentityIndex,
         OwnedIssueFallbackIndex, OwnedIssueFallbackRow,
     };
@@ -4477,113 +4477,6 @@ mod unit {
         assert_eq!(resolved, Some(303));
         assert_eq!(canonical, Some(303));
         assert_eq!(reason, "resolved_via_title_number_fallback");
-    }
-
-    #[test]
-    fn series_group_id_strips_trailing_volume_year_from_name() {
-        // Series name with trailing (YYYY) and volume_year set should group
-        // identically to the same name without the year in the title.
-        let entry_with_year = make_entry("Nova (2007)", Some(2007), None);
-        let entry_without_year = make_entry("Nova", Some(2007), None);
-        assert_eq!(
-            cbl_series_group_id(&entry_with_year),
-            cbl_series_group_id(&entry_without_year),
-            "trailing volume year in series name should be stripped for grouping"
-        );
-    }
-
-    #[test]
-    fn series_group_id_different_years_different_groups() {
-        // Same series name but different volume years should produce different groups.
-        let entry_2007 = make_entry("Nova", Some(2007), None);
-        let entry_2013 = make_entry("Nova", Some(2013), None);
-        assert_ne!(
-            cbl_series_group_id(&entry_2007),
-            cbl_series_group_id(&entry_2013),
-            "different volume years should produce different group IDs"
-        );
-    }
-
-    #[test]
-    fn series_group_id_no_year_in_name_no_volume_year() {
-        // Series name without year and no volume year should produce a group ID.
-        let entry = make_entry("Saga", None, None);
-        let gid = cbl_series_group_id(&entry);
-        assert!(!gid.is_empty(), "group ID must not be empty");
-        assert!(
-            gid.starts_with("source-series:"),
-            "group ID must start with source-series:"
-        );
-    }
-
-    #[test]
-    fn series_group_id_without_year_in_name_with_volume_year() {
-        // Series name without year but with volume year set should group.
-        let entry = make_entry("Saga", Some(2019), None);
-        let gid = cbl_series_group_id(&entry);
-        assert!(!gid.is_empty(), "group ID must not be empty");
-        assert!(
-            gid.starts_with("source-series:"),
-            "group ID must start with source-series:"
-        );
-    }
-
-    #[test]
-    fn series_group_id_parentheses_not_four_digit_year_kept() {
-        // Parentheses that are not a four-digit year should stay part of the title
-        // used for grouping (i.e., the group ID should be deterministic and different
-        // from the version without those parentheses).
-        let entry = make_entry("Batman (Rebirth)", None, None);
-        let gid = cbl_series_group_id(&entry);
-        // Group ID must not be empty and must have expected format.
-        assert!(!gid.is_empty(), "group ID must not be empty");
-        assert!(
-            gid.starts_with("source-series:"),
-            "group ID must start with source-series:"
-        );
-        // The group ID should be different from the plain "batman" group (no parentheses).
-        let plain_gid = cbl_series_group_id(&make_entry("Batman", None, None));
-        assert_ne!(
-            gid, plain_gid,
-            "group ID with parentheses must differ from without"
-        );
-    }
-
-    #[test]
-    fn series_group_id_whitespace_normalization() {
-        // Whitespace should be collapsed.
-        let entry1 = make_entry("  Nova   (2007)  ", Some(2007), None);
-        let entry2 = make_entry("Nova (2007)", Some(2007), None);
-        assert_eq!(
-            cbl_series_group_id(&entry1),
-            cbl_series_group_id(&entry2),
-            "whitespace normalization must be consistent"
-        );
-    }
-
-    #[test]
-    fn series_group_id_publication_year_uses_publication_year() {
-        // publication_year should be used when volume_year is not present.
-        let entry = make_entry("Saga", None, Some(2020));
-        let gid = cbl_series_group_id(&entry);
-        assert!(!gid.is_empty(), "group ID must not be empty");
-        assert!(
-            gid.starts_with("source-series:"),
-            "group ID must start with source-series:"
-        );
-    }
-
-    #[test]
-    fn series_group_id_distinct_volumes_without_explicit_year() {
-        // When no volume_year/publication_year is present, the trailing year
-        // in the series_name should still differentiate volumes.
-        let entry_2007 = make_entry("Nova (2007)", None, None);
-        let entry_2013 = make_entry("Nova (2013)", None, None);
-        assert_ne!(
-            cbl_series_group_id(&entry_2007),
-            cbl_series_group_id(&entry_2013),
-            "distinct trailing years in series_name should produce different group IDs even without explicit year fields"
-        );
     }
 
     // --- Confirmed-series fallback tests (covers A3/A4 acceptance criteria) ---

@@ -4442,6 +4442,29 @@ async fn merge_adoption_nodes_tx(
                 Err(MaterializeErr::Unexpected(msg)) => return Err(CommitErr::Unexpected(msg)),
             }
         };
+        if resolved.is_some() {
+            // A source entry resolved to an existing issue carries its
+            // ComicVine issue identity with it. Confirming that mapping here
+            // (as the materialize path already does when it reuses an issue by
+            // number) keeps later entries that share the same ComicVine issue
+            // id converging on the same physical issue instead of creating a
+            // duplicate for a different source issue number.
+            if let Some(cvid) = entry
+                .get("comicvine_issue_id")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                confirm_comicvine_issue_mapping_tx(tx, issue_id, cvid)
+                    .await
+                    .map_err(|err| match err {
+                        MaterializeErr::DbUnavailable => {
+                            CommitErr::Db(ApiError::database_unavailable())
+                        }
+                        MaterializeErr::Unexpected(msg) => CommitErr::Unexpected(msg),
+                    })?;
+            }
+        }
         if created_now {
             created_positions.push(pos);
             if let Some(tid) = materialized_thread_id {
