@@ -14,6 +14,27 @@ function isPoolReason(value: unknown): value is RollPoolReason {
 }
 
 /**
+ * Read the server pending pointer from a retained Roll Bootstrap payload.
+ *
+ * Ambiguous-mutation recovery is the only reader: every UI consumer reads the
+ * browser-owned pending selection instead (#6493/#6494), and #6497 replaces the
+ * reconciliation path that still compares this server value. Keeping the field
+ * access in the adapter that #6498 deletes leaves the retired pointer out of
+ * hooks and pages.
+ *
+ * @param bootstrap - Retained Roll Bootstrap payload, if any.
+ * @returns Normalized pending thread id, or null when absent or malformed.
+ */
+export function bootstrapPendingThreadId(
+  bootstrap: Pick<RollBootstrapResponse, 'pending_thread_id'> | null | undefined,
+): number | null {
+  const value = bootstrap?.pending_thread_id
+  if (value === null || value === undefined) return null
+  const normalized = Number(value)
+  return Number.isFinite(normalized) ? normalized : null
+}
+
+/**
  * Preserve the established Roll view state while using v2's canonical
  * issue-level candidate projection. Visible die-face tags come directly
  * from native Rust; retired exclusion reports are not required.
