@@ -15,6 +15,21 @@ async fn tmp_can_connect_admin() {
 }
 
 #[tokio::test]
+async fn tmp_can_connect_admin_with_tls() {
+    let url = test_support::required_test_admin_url();
+    let tls = native_tls::TlsConnector::new().unwrap();
+    match tokio_postgres::connect(&url, tokio_postgres_native_tls::MakeTlsConnector::new(tls)).await {
+        Ok((client, connection)) => {
+            tokio::spawn(async move { let _ = connection.await; });
+            let row = client.query_one("SELECT current_user, current_database()", &[]).await.unwrap();
+            println!("TLS_OK user={} db={}", row.get::<_, String>(0), row.get::<_, String>(1));
+            drop(client);
+        }
+        Err(e) => println!("TLS_FAIL {e}"),
+    }
+}
+
+#[tokio::test]
 async fn tmp_can_connect_via_state() {
     let url = test_support::database_url().await;
     println!("RESTRICTED_URL={url}");
