@@ -82,11 +82,11 @@ async fn load_covers(
     let connection = checkout(state).await?;
     let cover = issue_cover::cover_sql("x.metadata_json");
     let sql = format!(
-        "SELECT i.id::bigint, {cover}
+        "SELECT i.id::bigint, mapping.cover_url
          FROM issues i
          JOIN threads t ON t.id = i.thread_id
          LEFT JOIN LATERAL (
-             SELECT x.metadata_json
+             SELECT {cover} AS cover_url
              FROM issue_external_identity_mappings m
              JOIN external_identities x ON x.id = m.external_identity_id
              WHERE m.issue_id = i.id
