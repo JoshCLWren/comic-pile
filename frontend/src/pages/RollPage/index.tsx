@@ -390,7 +390,10 @@ export default function RollPage() {
   const snoozedCoverQuery = useQuery({
     queryKey: queryKeys.roll.snoozedSeriesCovers(browserSnoozedThreadIds),
     queryFn: () => resolveSnoozedSeriesCovers(browserSnoozedThreadIds, queryClient),
-    enabled: state.snoozedExpanded && browserSnoozedThreadIds.length > 0 && !state.isRatingView,
+    enabled:
+      (state.snoozedExpanded || state.isOverrideOpen || state.isActionSheetOpen) &&
+      browserSnoozedThreadIds.length > 0 &&
+      !state.isRatingView,
     // Reopening after mapping corrections must never retain a stale cover.
     staleTime: 0,
   })
