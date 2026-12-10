@@ -1852,8 +1852,7 @@ async fn adoption_commit_large_228_entry_commit_and_receipt_replay_is_atomic() {
     );
 
     let conn = state.pool.get().await.unwrap();
-    // #6509: adoption must not write the legacy Plan document; the source-linked
-    // canonical Reading List is the sole authority (entries asserted in #6509 tests).
+    // #6509: adoption writes no legacy Plan nodes; the canonical list is authoritative.
     let persisted_nodes: i64 = conn
         .query_one(
             "SELECT jsonb_array_length(nodes_json::jsonb)::bigint FROM continuity_plans WHERE id = $1",
@@ -1862,10 +1861,7 @@ async fn adoption_commit_large_228_entry_commit_and_receipt_replay_is_atomic() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(
-        persisted_nodes, 0,
-        "adoption must not write legacy Plan nodes: first={body1} second={body2}"
-    );
+    assert_eq!(persisted_nodes, 0, "#6509: no legacy Plan nodes: {body1} {body2}");
 
     // #5522: the authoritative response must be stored inside the commit
     // transaction, so a lost client response replays the full result instead of
