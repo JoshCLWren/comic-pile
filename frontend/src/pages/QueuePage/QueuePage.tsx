@@ -1,4 +1,4 @@
-import { useCallback, useContext } from 'react'
+import { useCallback } from 'react'
 import { useRollNudge } from './useRollNudge'
 import { useQueueCompletedSearch } from './useQueueCompletedSearch'
 import LoadingSpinner from '../../components/LoadingSpinner'
@@ -8,8 +8,6 @@ import { useCreateThread, useReactivateThread, useUpdateThread } from '../../hoo
 import { useExcludedThreads, useMoveToPosition, useQueueThreads, useShuffleQueue } from '../../hooks/useQueue'
 import { useCompletedThreads } from '../../hooks/useCompletedThreads'
 import { useRollBootstrap } from '../../hooks/useRollBootstrap'
-import { AuthContext } from '../../contexts/AuthContext'
-import { clearRollPendingSelectionForIssue } from '../../state/rollPendingSelection'
 import { useRollPendingSync } from './useRollPendingSync'
 import { useToast } from '../../contexts/useToast'
 import { invalidateAfterIssueEdit, invalidateAfterQueueMutation } from '../../query/cacheEffects'
@@ -64,10 +62,6 @@ export default function QueuePage() {
   // Series that show the per-row `Map series` repair action are the bulk scope.
   const bulkMapping = useQueueBulkMapping(queueLoader)
   const { data: rollBootstrap } = useRollBootstrap()
-  // Browser-owned pending selection (#6493/#6494): partitioned by the signed-in
-  // user's id (auth identity first, Bootstrap's user id while auth settles).
-  const auth = useContext(AuthContext)
-  const pendingUserId = auth?.user?.id ?? rollBootstrap?.user_id ?? null
   const createMutation = useCreateThread()
   const updateMutation = useUpdateThread()
   const reactivateMutation = useReactivateThread()
@@ -87,7 +81,7 @@ export default function QueuePage() {
   // Completed/excluded rows carry maintenance counts and honor the issue filter (#6204).
   const completedSearch = useQueueCompletedSearch(searchQuery, browseFilter)
 
-  const actions = useQueueThreadActions({ userId: pendingUserId })
+  const actions = useQueueThreadActions({})
 
   const submitCreate = useCallback(
     (input: ThreadCreatePayload) =>
@@ -105,18 +99,8 @@ export default function QueuePage() {
   )
 
   const rollNudge = useRollNudge()
-  const rollPendingSync = useRollPendingSync({
-    rollBootstrap,
-    userId: pendingUserId,
-    refetchQueue: queueLoader.refetch,
-  })
-  // A Queue Read Now / Rate on the pending issue clears the browser-owned
-  // selection (and therefore the pending issue on the Roll page too); every
-  // other Queue action leaves it alone (#6493/#6494).
-  const handleIssueSaved = useCallback(
-    (issueId: number) => { clearRollPendingSelectionForIssue(pendingUserId, issueId) },
-    [pendingUserId],
-  )
+  const rollPendingSync = useRollPendingSync({ rollBootstrap, refetchQueue: queueLoader.refetch })
+  const actions = useQueueThreadActions({ userId: rollPendingSync.pendingUserId })
   const modals = useQueueModalsHook({
     threads,
     onCreated: rollNudge.onCreated,
@@ -144,7 +128,7 @@ export default function QueuePage() {
     activeThreads,
     modals,
     rollState: rollPendingSync.rollState,
-    onIssueSaved: handleIssueSaved,
+    onIssueSaved: rollPendingSync.onIssueSaved,
     sortBy,
   })
 
