@@ -15,8 +15,10 @@ mod compare;
 mod filter;
 pub(crate) mod loaders;
 pub mod openapi;
+mod plan_preview;
 pub use adoption_preview::*;
 pub use compare::*;
+pub use plan_preview::*;
 #[cfg(test)]
 mod tests;
 

@@ -14,7 +14,7 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         .route("/api/v2/cblSources", get(cbl_sources_v2::list_cbl_sources))
         .route(
             "/api/v2/cblSources/{source_id}",
-            get(cbl_sources_v2::get_cbl_source),
+            get(cbl_sources_v2::get_cbl_source).post(cbl_sources_v2::post_cbl_source_action),
         )
         .route(
             "/api/v2/cblSources/{source_id}/adoptionPreview",
