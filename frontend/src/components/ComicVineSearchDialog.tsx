@@ -690,7 +690,6 @@ export default function ComicVineSearchDialog({
             ) : null}
           </>
         )}
-
         {step === 'confirm' && confirmIssue && (
           <>
             <button
