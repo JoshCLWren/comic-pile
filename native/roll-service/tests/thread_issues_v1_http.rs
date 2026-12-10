@@ -492,6 +492,30 @@ async fn create_issues_validation_isolation_and_not_found() {
             None => assert!(payload.is_null(), "unexpected JSON body {payload}"),
         }
     }
+    let (status, _) = send(
+        &state,
+        post(
+            "/api/v2/threads/not-an-int/issues",
+            &token,
+            &csrf,
+            Some(json!({"issue_range": "1"})),
+        ),
+    )
+    .await;
+    // v2 uses a typed Path<i32>; axum rejects a non-numeric id with 400.
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, body) = send(
+        &state,
+        post(
+            "/api/v2/threads/987654/issues",
+            &token,
+            &csrf,
+            Some(json!({"issue_range": "1"})),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body["detail"], "Thread not found");
     // Cross-user: same 404 as a missing thread, and nothing is written.
     let (status, body) = send(
         &state,
@@ -762,7 +786,7 @@ async fn v2_thread_issue_list_is_owner_scoped_and_paginated() {
 
 #[tokio::test]
 async fn merged_alias_issue_is_excluded_from_thread_issue_list_and_count() {
-    // #6564: a merged (alias-accepted) row is invisible to the reader, so the page and total_count agree.
+    // #6564: a merged (alias-accepted) row is invisible to the reader, so the list and total_count agree.
     let (state, token, csrf, user_id, _guard) = setup_user("tiss-merged-alias").await;
     let conn = state.pool.get().await.unwrap();
     let thread = plain_thread(&conn, user_id, "Merged Alias", 0, 1).await;
@@ -775,7 +799,6 @@ async fn merged_alias_issue_is_excluded_from_thread_issue_list_and_count() {
     )
     .await
     .unwrap();
-
     let (status, body) = send(
         &state,
         get(&format!("/api/v2/threads/{thread}/issues"), &token, &csrf),
@@ -1259,12 +1282,28 @@ async fn set_current_issue_marks_earlier_read_and_pins_session() {
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
         assert_eq!(body["detail"], "Validation failed");
     }
-    let (status, body) =
-        send(&state, post("/api/v1/threads/987654:setCurrentIssue", &token, &csrf, Some(json!({"issue_number": "1"})))).await;
+    let (status, body) = send(
+        &state,
+        post(
+            "/api/v1/threads/987654:setCurrentIssue",
+            &token,
+            &csrf,
+            Some(json!({"issue_number": "1"})),
+        ),
+    )
+    .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(body["detail"], "Thread 987654 not found");
-    let (status, _) =
-        send(&state, post(&path, &other_token, &other_csrf, Some(json!({"issue_number": "3"})))).await;
+    let (status, _) = send(
+        &state,
+        post(
+            &path,
+            &other_token,
+            &other_csrf,
+            Some(json!({"issue_number": "3"})),
+        ),
+    )
+    .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     let still: Option<i32> = conn
         .query_one(
