@@ -238,11 +238,11 @@ async fn adopters_share_authored_order_but_keep_private_eligibility() {
         "B skip was not stored: {b_rows:?}"
     );
     let b_after = eligible_issue_ids(&state, &reader_b).await;
-    assert!(
-        b_after.contains(&7202),
-        "list-local skip removed the Roll pool: {b_after:?}"
+    assert_eq!(
+        b_after,
+        vec![7202],
+        "B keeps its frontier after a list-local skip: {b_after:?}"
     );
-    assert!(b_after.contains(&7203), "B: {b_after:?}");
 }
 
 #[tokio::test]
