@@ -148,7 +148,7 @@ routine label corrections.
 > after changing `vercel.json`, route fragments, or the inventory.
 > API version is not implementation language.
 
-- Live v2 operations: 202 (202 native-rust + 0 python-fastapi); ingress: `/api/native_api.rs` (via `vercel.json`).
+- Live v2 operations: 201 (201 native-rust + 0 python-fastapi); ingress: `/api/native_api.rs` (via `vercel.json`).
 - Python surface: 9 ops (v1 9 + unversioned 0); v1: 0 live / 0 migrated (shadowed); unversioned: 0 live / 0 migrated (shadowed); remaining methods use explicit Python exceptions.
 - Catch-all: `/api(?:/.*)? -> /api/native_api.rs` (Rust JSON 404).
 - Full-surface inventory (v2, v1, unversioned, catch-all) and per-operation callers: see `docs/api/v2-route-inventory.json` `full_surface` (authoritative).
@@ -197,5 +197,4 @@ Deployed runtime by cutover owner (`METHOD path -> runtime`):
 - #6104 (1, native-rust): `GET /api/v2/images/proxy`
 - #6288 (5, native-rust): `GET /api/v2/globalCblDefinitions`; `GET /api/v2/globalCblDefinitions/{definition_id}`; `PATCH /api/v2/globalCblDefinitions/{definition_id}`; `POST /api/v2/globalCblDefinitions/{definition_id}/adoptions`; `DELETE /api/v2/globalCblDefinitions/{definition_id}/adoptions/{adoption_id}`
 - #6499 (1, native-rust): `POST /api/v2/cblSources:compare`
-- #6500 (1, native-rust): `GET /api/v2/reading-lists/{list_id}/cblCandidates`
 <!-- route-burndown:end -->
