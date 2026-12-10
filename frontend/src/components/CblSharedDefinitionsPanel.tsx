@@ -7,7 +7,7 @@ import {
   globalCblApi,
   type GlobalCblDefinitionSummary,
 } from '../services/api-global-cbl'
-import { getApiErrorMessage, getApiErrorStatus } from '../utils/apiError'
+import { getApiErrorStatus } from '../utils/apiError'
 
 function adoptionLabel(definition: GlobalCblDefinitionSummary): string {
   if (definition.my_adoption_id == null) return 'Not adopted'
@@ -26,14 +26,14 @@ function adoptionTone(definition: GlobalCblDefinitionSummary): string {
 function removeErrorMessage(error: unknown): string {
   const status = getApiErrorStatus(error)
   if (status === 404) return 'That adoption was not found. It may already be removed.'
-  return getApiErrorMessage(error, 'Unable to remove your adoption.')
+  return error instanceof Error && error.message ? error.message : 'Unable to remove your adoption.'
 }
 
 function adoptErrorMessage(error: unknown): string {
   const status = getApiErrorStatus(error)
   if (status === 409) return 'This definition cannot be adopted because it would create a cycle in your reading graph.'
   if (status === 404) return 'This shared definition is no longer available.'
-  return getApiErrorMessage(error, 'Unable to adopt this shared definition.')
+  return error instanceof Error && error.message ? error.message : 'Unable to adopt this shared definition.'
 }
 
 /** Discover shared CBL definitions and manage the current reader's own adoption. */

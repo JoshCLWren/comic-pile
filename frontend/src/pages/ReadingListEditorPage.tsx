@@ -8,14 +8,14 @@ import { globalCblApi } from '../services/api-global-cbl'
 import { queryKeys } from '../query/queryKeys'
 import { invalidateAfterGlobalCblDefinitionMutation } from '../query/cacheEffects'
 import { ReadingListIndexGallery } from '../components/readingLists/ReadingListIndexGallery'
-import { getApiErrorMessage, getApiErrorStatus } from '../utils/apiError'
+import { getApiErrorStatus } from '../utils/apiError'
 
 /** Route an owned rule's editor target into the existing Reading List authoring UI. */
 function sharedEditErrorMessage(error: unknown): string {
   const status = getApiErrorStatus(error)
   if (status === 403) return 'You do not have permission to edit this shared definition.'
   if (status === 409) return 'This shared definition changed since you loaded it. Reload to review the latest revision before saving.'
-  return getApiErrorMessage(error, 'Unable to save shared definition.')
+  return error instanceof Error && error.message ? error.message : 'Unable to save shared definition.'
 }
 
 function SharedDefinitionEditor({ listId }: { listId: number }) {
