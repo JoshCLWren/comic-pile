@@ -897,8 +897,7 @@ export default function CblBrowserPage() {
           className="min-h-11 flex-1 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-[var(--theme-text-primary)] disabled:opacity-50"
         />
         <button
-          type="submit"
-          disabled={isCommitting}
+          type="submit" disabled={isCommitting}
           className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50"
         >
           Search
