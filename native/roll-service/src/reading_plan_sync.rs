@@ -1980,6 +1980,14 @@ mod tests {
         crate::test_support::reset(&state).await;
         let connection = crate::db::checkout(&state).await.expect("seed connection");
         seed_list_sync_fixture(&connection, false).await;
+        connection
+            .execute(
+                "INSERT INTO events (id, type, rating, thread_id, issue_id, issue_number, user_id) \
+                 VALUES (387499, 'roll', 4.5, $1, $2, '1', $3)",
+                &[&LIST_SYNC_THREAD_ID, &LIST_SYNC_FIRST_ISSUE_ID, &LIST_SYNC_USER_ID],
+            )
+            .await
+            .expect("seed rating history");
         drop(connection);
 
         let report = sync_released_issues_for_user_with_rosters(
