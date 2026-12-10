@@ -121,8 +121,9 @@ describe('scrollCoordinator (issue #2582)', () => {
     await waitForLayoutSettled({ needsReapply: probes })
 
     root.remove()
-    // 720 → 1200 resets stability, then three stable frames resolve the loop.
-    expect(probes).toHaveBeenCalledTimes(5)
+    // The pre-read sees 720, the first frame sees 1200 (resetting stability),
+    // then three stable frames resolve the loop.
+    expect(probes).toHaveBeenCalledTimes(4)
   })
 
   it('re-applies the target while deferred layout is still shifting', async () => {
