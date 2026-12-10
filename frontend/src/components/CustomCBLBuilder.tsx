@@ -373,7 +373,8 @@ export default function CustomCBLBuilder({
       setUndoConfirmation(null)
       setReplaceError(null)
       setMessage('Restored the previous list membership and order. Read history and ratings were not changed.')
-      onListSelected?.(listId)
+      // No onListSelected call needed: we are already on the correct list page.
+      // Calling it would trigger an unnecessary navigation that can clear the message.
     },
     onError: (error) => {
       const detail = decodeCustomCBLError(error)
