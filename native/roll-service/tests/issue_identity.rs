@@ -1106,7 +1106,8 @@ async fn adoption_plan_resolves_owned_issue_via_confirmed_series_identity() {
         INSERT INTO external_identities
           (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
         VALUES
-          (23, 'comicvine', 'series', '4050-series', '{{}}'::json, NOW(), NOW());
+          (23, 'comicvine', 'series', '4050-series', '{{}}'::json, NOW(), NOW()),
+          (24, 'comicvine', 'issue', '4000-other', '{{}}'::json, NOW(), NOW());
         INSERT INTO cbl_source_entries
           (id, list_id, "position", series_name, issue_number, volume_year,
            publication_year, external_issue_identity_id, external_series_identity_id, created_at)
@@ -1115,11 +1116,18 @@ async fn adoption_plan_resolves_owned_issue_via_confirmed_series_identity() {
 
         INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, total_issues, reading_progress, created_at)
         VALUES
-          (922, {user_id}, 'X-Men / Doom ''98 (1998)', 1, 92, 'active', 1, 'in_progress', NOW());
+          (922, {user_id}, 'X-Men / Doom ''98 (1998)', 1, 92, 'active', 1, 'in_progress', NOW()),
+          (923, {user_id}, 'Another Doom ''98', 1, 93, 'active', 1, 'in_progress', NOW());
         INSERT INTO issues (id, thread_id, issue_number, position, status, created_at)
-        VALUES (9221, 922, '1', 0, 'unread', NOW());
+        VALUES
+          (9221, 922, '1', 0, 'unread', NOW()),
+          (9231, 923, '1', 0, 'unread', NOW());
         INSERT INTO thread_external_series_mappings (thread_id, external_identity_id, status, evidence_source, created_at, updated_at)
-        VALUES (922, 23, 'confirmed', 'test', NOW(), NOW());
+        VALUES
+          (922, 23, 'confirmed', 'test', NOW(), NOW()),
+          (923, 23, 'confirmed', 'test', NOW(), NOW());
+        INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at)
+        VALUES (9231, 24, 'confirmed', 'test', '{{}}'::json, NOW(), NOW());
         "#
     ))
     .await
