@@ -302,8 +302,7 @@ async fn apply_tracking_state(
              FROM (
                  SELECT count(*)::int AS total,
                         (count(*) FILTER (WHERE status = 'unread'))::int AS unread,
-                        (SELECT id FROM issues WHERE thread_id = $1 AND status = 'unread'
-                         AND merged_into_issue_id IS NULL
+                        (SELECT id FROM issues WHERE thread_id = $1 AND status = 'unread' AND merged_into_issue_id IS NULL
                          ORDER BY position, id LIMIT 1) AS next_id
                  FROM issues WHERE thread_id = $1 AND merged_into_issue_id IS NULL
              ) s
@@ -337,8 +336,7 @@ async fn insert_history_event(
 async fn count_unread(tx: &Transaction<'_>, thread_id: i32) -> Result<i32, ApiError> {
     Ok(tx
         .query_one(
-            "SELECT count(*)::int FROM issues WHERE thread_id = $1 AND status = 'unread'
-             AND merged_into_issue_id IS NULL",
+            "SELECT count(*)::int FROM issues WHERE thread_id = $1 AND status = 'unread' AND merged_into_issue_id IS NULL",
             &[&thread_id],
         )
         .await
@@ -370,8 +368,7 @@ async fn mark_issue_read(
 
     let next_unread: Option<i32> = tx
         .query_opt(
-            "SELECT id FROM issues WHERE thread_id = $1 AND status = 'unread'
-             AND merged_into_issue_id IS NULL
+            "SELECT id FROM issues WHERE thread_id = $1 AND status = 'unread' AND merged_into_issue_id IS NULL
              ORDER BY position, id LIMIT 1",
             &[&issue.thread_id],
         )
@@ -642,13 +639,11 @@ async fn bulk_mark(
                             (count(*) FILTER (WHERE i.status = 'unread'))::int AS unread,
                             (
                                 SELECT i2.id FROM issues i2
-                                WHERE i2.thread_id = i.thread_id AND i2.status = 'unread'
-                                  AND i2.merged_into_issue_id IS NULL
+                                WHERE i2.thread_id = i.thread_id AND i2.status = 'unread' AND i2.merged_into_issue_id IS NULL
                                 ORDER BY i2.position, i2.id LIMIT 1
                             ) AS next_id
                      FROM issues i
-                     WHERE i.thread_id = ANY($1::int[])
-                       AND i.merged_into_issue_id IS NULL
+                     WHERE i.thread_id = ANY($1::int[]) AND i.merged_into_issue_id IS NULL
                      GROUP BY i.thread_id
                  ) s
                  WHERE t.id = s.thread_id
@@ -1184,13 +1179,11 @@ pub async fn undo_issue_read_operation(
                             (count(*) FILTER (WHERE i.status = 'unread'))::int AS unread,
                             (
                                 SELECT i2.id FROM issues i2
-                                WHERE i2.thread_id = i.thread_id AND i2.status = 'unread'
-                                  AND i2.merged_into_issue_id IS NULL
+                                WHERE i2.thread_id = i.thread_id AND i2.status = 'unread' AND i2.merged_into_issue_id IS NULL
                                 ORDER BY i2.position, i2.id LIMIT 1
                             ) AS next_id
                      FROM issues i
-                     WHERE i.thread_id = ANY($1::int[])
-                       AND i.merged_into_issue_id IS NULL
+                     WHERE i.thread_id = ANY($1::int[]) AND i.merged_into_issue_id IS NULL
                      GROUP BY i.thread_id
                  ) s
                  WHERE t.id = s.thread_id
