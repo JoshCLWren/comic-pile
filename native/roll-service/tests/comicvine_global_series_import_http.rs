@@ -152,26 +152,28 @@ async fn import_series_joins_canonical_global_series_thread() {
 
 /// When the reader has a personal confirmed series mapping, it takes
 /// precedence over the global mapping even when the global mapping points at a
-/// different thread.
+/// different thread. Both mappings can share the same provider identity row.
 #[tokio::test]
 async fn import_series_personal_mapping_beats_global_mapping() {
     let (state, token, csrf, user_id, _guard) = setup_user("cvv2-global-personal").await;
     set_key(true);
     let conn = state.pool.get().await.unwrap();
 
-    // Reader's own thread with a personal confirmed series mapping.
-    let personal_thread = thread(&conn, user_id, "My Batman").await;
+    // Shared provider identity for volume 4242.
     let identity: i32 = conn
         .query_one(
             "INSERT INTO external_identities \
                 (provider, entity_type, external_id, metadata_json, created_at, updated_at) \
-             VALUES ('comicvine', 'series', '9999', '{}'::json, NOW(), NOW()) \
+             VALUES ('comicvine', 'series', '4242', '{}'::json, NOW(), NOW()) \
              RETURNING id",
             &[],
         )
         .await
         .unwrap()
         .get(0);
+
+    // Reader's own thread with a personal confirmed series mapping.
+    let personal_thread = thread(&conn, user_id, "My Batman").await;
     conn.execute(
         "INSERT INTO thread_external_series_mappings \
             (thread_id, external_identity_id, status, evidence_source, confidence, \
@@ -185,7 +187,24 @@ async fn import_series_personal_mapping_beats_global_mapping() {
     // Separate canonical global mapping pointing at a different thread.
     let other_thread = thread(&conn, user_id, "Canonical Batman").await;
     issue(&conn, other_thread, "1", 1).await;
-    let mapping_id = insert_global_series_mapping(&conn).await;
+    let mapping_id: i32 = conn
+        .query_one(
+            "INSERT INTO global_comicvine_series_mappings \
+                (identity_key, external_identity_id, edition_key, publisher_key, volume_key, \
+                 status, provenance_source, confidence, evidence_json, created_at, updated_at) \
+             VALUES ($1, $2, $3, $4, $5, 'confirmed', 'backfill', 1.0, '{}'::jsonb, NOW(), NOW()) \
+             RETURNING id",
+            &[
+                &"identity:comicvine:series:4242".to_string(),
+                &identity,
+                &"series-edition:dc:batman::y1940".to_string(),
+                &"dc".to_string(),
+                &"batman::y1940".to_string(),
+            ],
+        )
+        .await
+        .unwrap()
+        .get(0);
     conn.execute(
         "UPDATE threads SET global_series_mapping_id = $1 WHERE id = $2",
         &[&mapping_id, &other_thread],
