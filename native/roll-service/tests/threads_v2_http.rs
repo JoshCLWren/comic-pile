@@ -524,7 +524,7 @@ async fn thread_detail_counts_only_visible_issues_when_merged_rows_are_stale() {
         .await
         .unwrap()
         .get(0);
-    let hidden: i32 = c
+    let _hidden: i32 = c
         .query_one(
             "INSERT INTO issues
                 (thread_id, issue_number, status, created_at, position, merged_into_issue_id)
@@ -547,7 +547,7 @@ async fn thread_detail_counts_only_visible_issues_when_merged_rows_are_stale() {
         "UPDATE threads SET total_issues = 3, issues_remaining = 2,
                             next_unread_issue_id = $2, reading_progress = 'in_progress'
          WHERE id = $1",
-        &[&t, &hidden],
+        &[&t, &visible_unread],
     )
     .await
     .unwrap();
