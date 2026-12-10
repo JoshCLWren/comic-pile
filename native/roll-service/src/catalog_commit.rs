@@ -1271,18 +1271,28 @@ fn classify_rows(
                 "excluded_special",
                 Some(format!(
                     "Issue {} is a special/annual issue and is not auto-mapped.",
-                    if number.is_empty() { "(unnumbered)" } else { number }
+                    if number.is_empty() {
+                        "(unnumbered)"
+                    } else {
+                        number
+                    }
                 )),
             )
         } else if conflicting {
             (
                 "needs_review_conflict",
-                Some(format!("Issue {} already has a different confirmed mapping; keeping it unchanged.", number)),
+                Some(format!(
+                    "Issue {} already has a different confirmed mapping; keeping it unchanged.",
+                    number
+                )),
             )
         } else if issue_label_unidentifiable(label) {
             (
                 "needs_review_ambiguous",
-                Some(format!("Issue label {:?} cannot be compared safely; review it manually.", number)),
+                Some(format!(
+                    "Issue label {:?} cannot be compared safely; review it manually.",
+                    number
+                )),
             )
         } else if status == Some("confirmed") {
             ("already_confirmed", None)
