@@ -21,7 +21,7 @@ vi.mock('../services/api-global-cbl', () => ({
 }))
 vi.mock('../query/globalCblEffects', () => ({
   invalidateAfterGlobalCblDefinitionMutation: (...args: unknown[]) =>
-    invalidateAfterGlobalCblDefinitionMutation(...(args as [])),
+    invalidateAfterGlobalCblDefinitionMutation(...args),
 }))
 
 const summary = {
