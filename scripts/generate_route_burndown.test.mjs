@@ -235,13 +235,13 @@ test('real creator source retains all eleven native v2 browser routes', () => {
 
 test('real custom CBL source retains native reading-list route ownership', () => {
   const fragment = liveFragment('custom-cbl');
-  assert.equal(fragment.operations.length, 15);
+  assert.equal(fragment.operations.length, 16);
   assert.deepEqual(new Set(fragment.operations.map(op => op.bucket)), new Set(['operations']));
   assert.ok(!fragment.operations.some(op => op.method === 'OPTIONS'));
   for (const op of fragment.operations) {
     assert.equal(op.dest, '/api/native_api.rs', op.path);
     assert.equal(op.runtime, 'native-rust', op.path);
-    assert.ok([4684, 4844, 5435].includes(op.owning_issue), op.path + ' owning_issue=' + op.owning_issue);
+    assert.ok([4684, 4844, 5435, 6500].includes(op.owning_issue), op.path + ' owning_issue=' + op.owning_issue);
   }
   for (const [method, route, owningIssue] of [
     ['GET', '/api/v2/reading-lists', 4684],
@@ -268,6 +268,9 @@ test('real custom CBL source retains native reading-list route ownership', () =>
     const op = liveOperation(fragment, method, route);
     assert.equal(op.owning_issue, 4844, route);
   }
+  const cbl = liveOperation(fragment, 'GET', '/api/v2/reading-lists/{list_id}/cblCandidates');
+  assert.equal(cbl.owning_issue, 6500);
+  assert.equal(cbl.status, 'target');
 });
 
 test('retired taste fragment stays deleted and bug-report fragment cannot regress to Python ingress', () => {
