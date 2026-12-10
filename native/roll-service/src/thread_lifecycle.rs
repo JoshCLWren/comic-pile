@@ -383,7 +383,8 @@ async fn load_views(
          SELECT t.id, t.title,
                 CASE WHEN t.total_issues IS NOT NULL
                      THEN (SELECT count(*)::int FROM issues i
-                           WHERE i.thread_id = t.id AND i.status = 'unread')
+                           WHERE i.thread_id = t.id AND i.status = 'unread'
+                             AND i.merged_into_issue_id IS NULL)
                      ELSE t.issues_remaining END,
                 COALESCE(r.pos, 0), t.status, t.last_rating,
                 {last_activity}, t.notes, t.is_test, t.is_blocked,
