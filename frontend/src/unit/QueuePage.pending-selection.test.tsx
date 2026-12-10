@@ -19,14 +19,11 @@ import {
   useShuffleQueue,
 } from '../hooks/useQueue'
 import { useRollBootstrap } from '../hooks/useRollBootstrap'
-import { useCompletedThreads } from '../hooks/useCompletedThreads'
-import { useQueueBlockingInfo } from '../hooks/useQueueBlockingInfo'
 import { useReadingBoundaries } from '../hooks/useReadingBoundaries'
 import { useSnooze } from '../hooks/useSnooze'
 import { useBugReportRestore } from '../contexts/useBugReportRestore'
 import { issuesApi } from '../services/api-issues'
 import { issueCardsApi } from '../services/issueCardsApi'
-import { rollApi } from '../services/api-roll'
 import { readRollPendingSelection, writeRollPendingSelection } from '../state/rollPendingSelection'
 
 vi.mock('../hooks/useCompletedThreads', () => ({
