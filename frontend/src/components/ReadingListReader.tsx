@@ -14,6 +14,7 @@ import { AuthoredOrderExplanation } from './AuthoredOrderExplanation'
 import { threadIssueRoutePath } from '../utils/threadRoutes'
 import { ReadingListCoverStrip } from './readingLists/ReadingListCoverStrip'
 import { ReadingListHero } from './readingLists/ReadingListHero'
+import { SharedDefinitionAuthoredOrder } from './SharedDefinitionAuthoredOrder'
 
 const AVAILABILITY = {
   read: 'Read', available: 'Available now', blocked: 'Waiting', later: 'After earlier unread issues in this series',
@@ -95,6 +96,7 @@ export function ReadingListReader({
         <p className="text-sm text-[var(--theme-text-muted)]">
           Checkpoints: {sharedDef.entries.filter((e) => e.is_checkpoint).length} · Gated entries: {sharedDef.entries.filter((e) => e.gate !== 'none').length}
         </p>
+        <SharedDefinitionAuthoredOrder definition={sharedDef} />
         {sharedDef.my_unresolved_references.length > 0 && (
           <div>
             <p className="text-sm font-semibold text-[var(--theme-warning)]">Your unresolved entries</p>

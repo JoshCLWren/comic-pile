@@ -9,6 +9,7 @@ import { queryKeys } from '../query/queryKeys'
 import { invalidateAfterGlobalCblDefinitionMutation } from '../query/globalCblEffects'
 import { ReadingListIndexGallery } from '../components/readingLists/ReadingListIndexGallery'
 import { getApiErrorStatus } from '../utils/apiError'
+import { SharedDefinitionAuthoredOrder } from '../components/SharedDefinitionAuthoredOrder'
 
 /** Route an owned rule's editor target into the existing Reading List authoring UI. */
 function sharedEditErrorMessage(error: unknown): string {
@@ -113,6 +114,7 @@ function SharedDefinitionEditor({ listId }: { listId: number }) {
           </label>
         </div>
       </div>
+      {detailQuery.data && <SharedDefinitionAuthoredOrder definition={detailQuery.data} />}
       <p className="text-xs text-[var(--theme-text-muted)]">
         Revision: <span data-testid="shared-definition-revision">{definition?.revision ?? '—'}</span>
       </p>
