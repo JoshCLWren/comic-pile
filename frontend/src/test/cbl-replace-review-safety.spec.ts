@@ -1,5 +1,4 @@
 import { test, expect } from './fixtures'
-import type { Page } from '@playwright/test'
 import type { ReplacementCommitPayload } from '../services/api-custom-cbl'
 
 import { createThread } from './helpers'
