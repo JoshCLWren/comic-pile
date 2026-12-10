@@ -14,6 +14,10 @@ use std::sync::Arc;
 use tokio_postgres::Transaction;
 use utoipa::ToSchema;
 
+mod token;
+
+use token::compute_preview_token;
+
 const MAX_CANDIDATE_GROUPS: usize = 50;
 const MAX_GROUP_ISSUES: usize = 20;
 
@@ -590,55 +594,6 @@ fn suggest_canonical_and_duplicates(
     (canonical, dups)
 }
 
-fn compute_preview_token(
-    user_id: i32,
-    canonical_issue_id: i32,
-    duplicate_issue_ids: &[i32],
-    canonical: &DuplicateIssueEvidence,
-    duplicates: &[DuplicateIssueEvidence],
-    decisions: &HashMap<String, String>,
-) -> String {
-    use sha2::{Digest, Sha256};
-    let mut hasher = Sha256::new();
-    hasher.update(user_id.to_le_bytes());
-    hasher.update(canonical_issue_id.to_le_bytes());
-    for id in duplicate_issue_ids {
-        hasher.update(id.to_le_bytes());
-    }
-    // capture state: statuses, read_ats, event counts, mapping ids
-    hasher.update(canonical.status.as_bytes());
-    if let Some(ra) = &canonical.read_at {
-        hasher.update(ra.as_bytes());
-    }
-    hasher.update((canonical.rating_events.len() as i32).to_le_bytes());
-    hasher.update((canonical.read_events.len() as i32).to_le_bytes());
-    if let Some(cv) = &canonical.comicvine_issue_id {
-        hasher.update(cv.as_bytes());
-    }
-    for d in duplicates {
-        hasher.update(d.status.as_bytes());
-        if let Some(ra) = &d.read_at {
-            hasher.update(ra.as_bytes());
-        }
-        hasher.update((d.rating_events.len() as i32).to_le_bytes());
-        hasher.update((d.read_events.len() as i32).to_le_bytes());
-        if let Some(cv) = &d.comicvine_issue_id {
-            hasher.update(cv.as_bytes());
-        }
-        hasher.update((d.list_memberships.len() as i32).to_le_bytes());
-    }
-    // Decisions are part of the reviewed contract: changing link vs keep-distinct
-    // invalidates the token so an apply cannot silently reuse a stale preview.
-    let mut decision_keys: Vec<(&String, &String)> = decisions.iter().collect();
-    decision_keys.sort_by(|a, b| a.0.cmp(b.0));
-    for (key, value) in decision_keys {
-        hasher.update(key.as_bytes());
-        hasher.update(value.as_bytes());
-    }
-    let digest = hasher.finalize();
-    digest.iter().map(|b| format!("{b:02x}")).collect()
-}
-
 /// Whether an explicitly reviewed duplicate must remain distinct instead of
 /// being merged into the canonical issue.
 fn is_kept_distinct(dup: &DuplicateIssueEvidence, decisions: &HashMap<String, String>) -> bool {
@@ -934,52 +889,6 @@ pub async fn preview_reconciliation(
     }))
 }
 
-/// Re-derive thread counters from visible (non-merged) issue rows after a
-/// reconciliation suppresses or restores duplicates (#6587). Merged rows are
-/// excluded from the expanded list, so leaving them in the stored counters
-/// makes the collapsed header disagree with the list and exposes an invisible
-/// issue.
-async fn refresh_thread_tracking(tx: &Transaction<'_>, thread_ids: &[i32]) -> Result<(), ApiError> {
-    if thread_ids.is_empty() {
-        return Ok(());
-    }
-    tx.execute(
-        "UPDATE threads t SET
-             total_issues = CASE WHEN t.total_issues IS NULL THEN NULL ELSE d.total END,
-             issues_remaining = CASE WHEN t.total_issues IS NULL
-                                     THEN t.issues_remaining ELSE d.unread END,
-             next_unread_issue_id = CASE WHEN t.total_issues IS NULL
-                                         THEN t.next_unread_issue_id ELSE d.next_id END,
-             reading_progress = CASE
-                 WHEN t.total_issues IS NULL THEN t.reading_progress
-                 WHEN d.unread = 0 THEN 'completed'
-                 WHEN d.unread = d.total THEN 'not_started'
-                 ELSE 'in_progress' END
-         FROM (
-             SELECT t2.id AS thread_id,
-                    count(i.id)::int AS total,
-                    (count(i.id) FILTER (WHERE i.status <> 'read'))::int AS unread,
-                    (
-                        SELECT i2.id FROM issues i2
-                        WHERE i2.thread_id = t2.id
-                          AND i2.status <> 'read'
-                          AND i2.merged_into_issue_id IS NULL
-                        ORDER BY i2.position, i2.id LIMIT 1
-                    ) AS next_id
-             FROM threads t2
-             LEFT JOIN issues i
-               ON i.thread_id = t2.id AND i.merged_into_issue_id IS NULL
-             WHERE t2.id = ANY($1::int[])
-             GROUP BY t2.id
-         ) d
-         WHERE t.id = d.thread_id",
-        &[&thread_ids],
-    )
-    .await
-    .map_err(db_err)?;
-    Ok(())
-}
-
 #[utoipa::path(
     post,
     path = "/api/v2/issue-duplicate-reconciliation/apply",
@@ -1097,17 +1006,6 @@ pub async fn apply_reconciliation(
             return Err(not_found(&format!("Issue {iid} not found")));
         }
     }
-    let affected_thread_ids: Vec<i32> = tx
-        .query(
-            "SELECT DISTINCT thread_id FROM issues WHERE id = ANY($1::int[])",
-            &[&all_ids],
-        )
-        .await
-        .map_err(db_err)?
-        .iter()
-        .map(|row| row.get(0))
-        .collect();
-
     // Re-run detection for the submitted pair set. Row ownership is already
     // proven above, so a non-detected pair is a conflict rather than a 404.
     require_detected_pairs(
@@ -1439,7 +1337,7 @@ pub async fn apply_reconciliation(
         .map_err(db_err)?;
     let recon_id: i64 = rec_row.get(0);
 
-    refresh_thread_tracking(&tx, &affected_thread_ids).await?;
+    crate::threads::refresh_issue_thread_tracking(&tx, &all_ids).await?;
 
     tx.commit().await.map_err(db_err)?;
 
@@ -1533,16 +1431,6 @@ pub async fn undo_reconciliation(
 
     let mut affected_ids = duplicate_issue_ids.clone();
     affected_ids.push(canonical_issue_id);
-    let affected_thread_ids: Vec<i32> = tx
-        .query(
-            "SELECT DISTINCT thread_id FROM issues WHERE id = ANY($1::int[])",
-            &[&affected_ids],
-        )
-        .await
-        .map_err(db_err)?
-        .iter()
-        .map(|row| row.get(0))
-        .collect();
 
     // Reverse event moves
     if let Some(origins) = details
@@ -1713,7 +1601,7 @@ pub async fn undo_reconciliation(
     .await
     .map_err(db_err)?;
 
-    refresh_thread_tracking(&tx, &affected_thread_ids).await?;
+    crate::threads::refresh_issue_thread_tracking(&tx, &affected_ids).await?;
 
     tx.commit().await.map_err(db_err)?;
     Ok(Json(ReconcileUndoResponse {

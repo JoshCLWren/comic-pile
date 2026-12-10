@@ -33,6 +33,7 @@ use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
+use tokio_postgres::Transaction;
 use std::sync::{
     atomic::{AtomicU64, Ordering},
     Arc,
@@ -50,6 +51,68 @@ pub static PAGE_STATEMENTS_ISSUED: AtomicU64 = AtomicU64::new(0);
 
 const DEFAULT_PAGE_SIZE: i64 = 50;
 const MAX_PAGE_SIZE: i64 = 200;
+
+/// Re-derive stored tracking counters from visible (non-merged) issue rows.
+///
+/// Duplicate reconciliation suppresses an issue by setting
+/// `merged_into_issue_id` instead of deleting it. The expanded issue list hides
+/// those rows, so leaving them in `threads.total_issues` makes the collapsed
+/// header disagree with the list. Refresh every affected thread in the same
+/// transaction as the merge or undo (#6587). Manual threads (`total_issues IS
+/// NULL`) keep their stored counters.
+pub(crate) async fn refresh_issue_thread_tracking(
+    tx: &Transaction<'_>,
+    issue_ids: &[i32],
+) -> Result<(), ApiError> {
+    let thread_ids: Vec<i32> = tx
+        .query(
+            "SELECT DISTINCT thread_id FROM issues WHERE id = ANY($1::int[])",
+            &[&issue_ids],
+        )
+        .await
+        .map_err(db::query_error)?
+        .iter()
+        .map(|row| row.get(0))
+        .collect();
+    if thread_ids.is_empty() {
+        return Ok(());
+    }
+    tx.execute(
+        "UPDATE threads t SET
+             total_issues = CASE WHEN t.total_issues IS NULL THEN NULL ELSE d.total END,
+             issues_remaining = CASE WHEN t.total_issues IS NULL
+                                     THEN t.issues_remaining ELSE d.unread END,
+             next_unread_issue_id = CASE WHEN t.total_issues IS NULL
+                                         THEN t.next_unread_issue_id ELSE d.next_id END,
+             reading_progress = CASE
+                 WHEN t.total_issues IS NULL THEN t.reading_progress
+                 WHEN d.unread = 0 THEN 'completed'
+                 WHEN d.unread = d.total THEN 'not_started'
+                 ELSE 'in_progress' END
+         FROM (
+             SELECT t2.id AS thread_id,
+                    count(i.id)::int AS total,
+                    (count(i.id) FILTER (WHERE i.status <> 'read'))::int AS unread,
+                    (
+                        SELECT i2.id FROM issues i2
+                        WHERE i2.thread_id = t2.id
+                          AND i2.status <> 'read'
+                          AND i2.merged_into_issue_id IS NULL
+                        ORDER BY i2.position, i2.id LIMIT 1
+                    ) AS next_id
+             FROM threads t2
+             LEFT JOIN issues i
+               ON i.thread_id = t2.id AND i.merged_into_issue_id IS NULL
+             WHERE t2.id = ANY($1::int[])
+             GROUP BY t2.id
+         ) d
+         WHERE t.id = d.thread_id",
+        &[&thread_ids],
+    )
+    .await
+    .map_err(db::query_error)?;
+    Ok(())
+}
 
 /// One tag visible to the reader.
 #[derive(Debug, Clone, Deserialize, Serialize, utoipa::ToSchema)]
