@@ -6,7 +6,7 @@ import CustomCBLBuilder from '../components/CustomCBLBuilder'
 import { customCBLApi } from '../services/api-custom-cbl'
 import { globalCblApi } from '../services/api-global-cbl'
 import { queryKeys } from '../query/queryKeys'
-import { invalidateAfterGlobalCblDefinitionMutation } from '../query/cacheEffects'
+import { invalidateAfterGlobalCblDefinitionMutation } from '../query/globalCblCacheEffects'
 import { ReadingListIndexGallery } from '../components/readingLists/ReadingListIndexGallery'
 import { getApiErrorStatus } from '../utils/apiError'
 

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { queryKeys } from '../query/queryKeys'
-import { invalidateAfterGlobalCblDefinitionMutation } from '../query/cacheEffects'
+import { invalidateAfterGlobalCblDefinitionMutation } from '../query/globalCblCacheEffects'
 import {
   globalCblApi,
   type GlobalCblDefinitionSummary,
