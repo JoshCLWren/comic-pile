@@ -311,6 +311,7 @@ describe('RollPage parent handlers', () => {
     const picker = screen.getAllByRole('combobox').at(-1)!
     await user.click(picker)
     await user.click(await screen.findByRole('option', { name: /Snoozed Saga/ }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Open issue card' })).not.toBeDisabled())
     await user.click(screen.getByRole('button', { name: 'Open issue card' }))
     await waitFor(() => expect(screen.getByTestId('roll-candidate-actions-modal')).toHaveTextContent('Snoozed Saga'))
   })
@@ -634,7 +635,7 @@ describe('RollPage parent handlers', () => {
     sessionData.snoozed_threads = []
   })
 
-  it('shows the maximum-die snooze guidance', () => {
+  it('shows the maximum-die snooze guidance', async () => {
     sessionData.current_die = 20
     bootstrapData.current_die = 20
     dieStateHook.value = {
@@ -651,7 +652,7 @@ describe('RollPage parent handlers', () => {
       next_page_token: null,
     } as never)
     render(<RollPage />)
-    expect(screen.getByText(/pool at max size/)).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText(/pool at max size/)).toBeInTheDocument())
   })
 
   it('falls back to the standard die display for an unsupported session die', () => {
