@@ -691,30 +691,26 @@ export default function QueueMapSeriesDialog({
                 )}
 
                 {approvableRows.length === 0 && !commit.isSuccess && (
-                  <div className="rounded-lg bg-[var(--theme-bg-panel)]/40 border border-[var(--theme-border)]/50 p-3 text-sm text-[var(--theme-text-muted)] space-y-2">
-                    <p>
-                      {preview.data.counts.already_confirmed > 0
-                        ? `${preview.data.counts.already_confirmed} ${preview.data.counts.already_confirmed === 1 ? 'issue already links' : 'issues already link'} to this volume. ${preview.data.counts.needs_review_ambiguous + preview.data.counts.needs_review_conflict + preview.data.counts.unresolved} ${preview.data.counts.needs_review_ambiguous + preview.data.counts.needs_review_conflict + preview.data.counts.unresolved === 1 ? 'row needs' : 'rows need'} review.`
-                        : `No safe exact matches for your issues in this volume (${preview.data.counts.unresolved} unresolved, ${preview.data.counts.needs_review_ambiguous} ambiguous, ${preview.data.counts.needs_review_conflict} conflict).`}
-                    </p>
-                    <p className="text-xs text-[var(--theme-text-dim)]" data-testid="queue-map-series-next-steps">
-                      Next steps: choose a different volume, search by a different name, paste a ComicVine volume/issue URL, or map the issue manually.
-                    </p>
-                  </div>
+                  <p className="rounded-lg bg-[var(--theme-bg-panel)]/40 border border-[var(--theme-border)]/50 p-3 text-sm text-[var(--theme-text-muted)]">
+                    {preview.data.counts.already_confirmed > 0
+                      ? `${preview.data.counts.already_confirmed} ${preview.data.counts.already_confirmed === 1 ? 'issue already links' : 'issues already link'} to this volume. ${preview.data.counts.needs_review_ambiguous + preview.data.counts.needs_review_conflict + preview.data.counts.unresolved} ${preview.data.counts.needs_review_ambiguous + preview.data.counts.needs_review_conflict + preview.data.counts.unresolved === 1 ? 'row needs' : 'rows need'} review.`
+                      : `No safe exact matches for your issues in this volume (${preview.data.counts.unresolved} unresolved, ${preview.data.counts.needs_review_ambiguous} ambiguous, ${preview.data.counts.needs_review_conflict} conflict).`}
+                  </p>
                 )}
-
+                {approvableRows.length === 0 && !commit.isSuccess && (
+                  <p className="text-xs text-[var(--theme-text-dim)]" data-testid="queue-map-series-next-steps">
+                    Next steps: choose a different volume, search by a different name, paste a ComicVine volume/issue URL, or map the issue manually.
+                  </p>
+                )}
                 {!commit.isSuccess &&
                   approvableRows.length > 0 &&
                   (preview.data.counts.unresolved > 0 ||
                     preview.data.counts.needs_review_ambiguous > 0 ||
                     preview.data.counts.needs_review_conflict > 0) && (
-                    <p
-                      className="text-xs text-[var(--theme-text-dim)]"
-                      data-testid="queue-map-series-partial-next-steps"
-                    >
-                      Partial match: {preview.data.counts.unresolved} unresolved, {preview.data.counts.needs_review_ambiguous} ambiguous, {preview.data.counts.needs_review_conflict} conflict. Next steps: map selected exact matches now, then search a different name, paste a ComicVine URL, or map remaining issues manually.
-                    </p>
-                  )}
+                  <p className="text-xs text-[var(--theme-text-dim)]" data-testid="queue-map-series-partial-next-steps">
+                    Partial match: {preview.data.counts.unresolved} unresolved, {preview.data.counts.needs_review_ambiguous} ambiguous, {preview.data.counts.needs_review_conflict} conflict. Next steps: map selected exact matches now, then search a different name, paste a ComicVine URL, or map remaining issues manually.
+                  </p>
+                )}
 
                 <ul className="space-y-2 max-h-72 overflow-y-auto overscroll-contain">
                   {ownedRows.map((row) => {
@@ -722,44 +718,40 @@ export default function QueueMapSeriesDialog({
                       (candidate) => candidate.row_id === row.row_id,
                     )
                     const checkboxId = `queue-map-series-${row.row_id}`
-                    const showReason =
-                      !commit.isSuccess &&
-                      row.reason &&
-                      row.classification !== 'safe_exact_match' &&
-                      row.classification !== 'already_confirmed'
                     return (
                       <li
                         key={row.row_id}
                         data-testid="queue-map-series-row"
                         data-classification={row.classification}
-                        className="rounded-xl bg-[var(--theme-bg-panel)]/50 border border-[var(--theme-border)]/50 p-3"
+                        className="flex items-center gap-3 rounded-xl bg-[var(--theme-bg-panel)]/50 border border-[var(--theme-border)]/50 p-3"
                       >
-                        <div className="flex items-center gap-3">
-                          {isApprovable && !commit.isSuccess ? (
-                            <input
-                              id={checkboxId}
-                              type="checkbox"
-                              className="h-5 w-5 shrink-0 accent-[var(--theme-warning)]"
-                              checked={selectedRowIds.includes(row.row_id)}
-                              onChange={(event) => toggleRow(row.row_id, event.target.checked)}
-                            />
-                          ) : (
-                            <span aria-hidden="true" className="h-5 w-5 shrink-0" />
-                          )}
-                          <label
-                            htmlFor={isApprovable && !commit.isSuccess ? checkboxId : undefined}
-                            className="min-w-0 flex-1 text-sm text-[var(--theme-text-primary)]"
-                          >
-                            <span className="font-bold">{issueNumberLabel(row)}</span>
-                            {row.title ? <span className="text-[var(--theme-text-muted)]"> {row.title}</span> : null}
-                          </label>
-                          <span
-                            className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${STATUS_ACCENT_CLASS[row.classification]}`}
-                          >
-                            {row.metadata_refresh_required ? 'Missing details' : STATUS_LABEL[row.classification]}
-                          </span>
-                        </div>
-                        {showReason && (
+                        {isApprovable && !commit.isSuccess ? (
+                          <input
+                            id={checkboxId}
+                            type="checkbox"
+                            className="h-5 w-5 shrink-0 accent-[var(--theme-warning)]"
+                            checked={selectedRowIds.includes(row.row_id)}
+                            onChange={(event) => toggleRow(row.row_id, event.target.checked)}
+                          />
+                        ) : (
+                          <span aria-hidden="true" className="h-5 w-5 shrink-0" />
+                        )}
+                        <label
+                          htmlFor={isApprovable && !commit.isSuccess ? checkboxId : undefined}
+                          className="min-w-0 flex-1 text-sm text-[var(--theme-text-primary)]"
+                        >
+                          <span className="font-bold">{issueNumberLabel(row)}</span>
+                          {row.title ? <span className="text-[var(--theme-text-muted)]"> {row.title}</span> : null}
+                        </label>
+                        <span
+                          className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${STATUS_ACCENT_CLASS[row.classification]}`}
+                        >
+                          {row.metadata_refresh_required ? 'Missing details' : STATUS_LABEL[row.classification]}
+                        </span>
+                        {!commit.isSuccess &&
+                          row.reason &&
+                          row.classification !== 'safe_exact_match' &&
+                          row.classification !== 'already_confirmed' && (
                           <p className="mt-2 pl-8 text-xs text-[var(--theme-text-muted)]" data-testid="queue-map-series-row-reason">
                             {row.reason}
                           </p>
