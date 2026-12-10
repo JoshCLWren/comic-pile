@@ -48,7 +48,7 @@ export function CblSharedDefinitionsPanel() {
   })
 
   const adoptMutation = useMutation({
-    mutationFn: (definitionId: number) => { console.log('MUTATE FN', definitionId); return globalCblApi.adopt(definitionId) },
+    mutationFn: async (definitionId: number) => { console.log('MUTATE FN', definitionId); try { const r = await globalCblApi.adopt(definitionId); console.log('ADOPT RESULT', r); return r } catch (e) { console.log('ADOPT ERROR', (e as any)?.config?.url, (e as any)?.config?.baseURL, (e as any)?.response?.status); throw e } },
     onMutate: (definitionId) => {
       setBusyId(definitionId)
       setMessage(null)
