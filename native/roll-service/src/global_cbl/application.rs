@@ -443,6 +443,8 @@ async fn apply_cbl_participation_shared(
     .await
     .map_err(db::query_error)?;
 
+    eprintln!("DEBUG added_issue_ids={:?} skipped={:?}", added_issue_ids, skipped_existing_issue_ids);
+
     // Legacy reading_plan_issues membership is no longer maintained; the
     // canonical Reading List is the sole authority.
 
