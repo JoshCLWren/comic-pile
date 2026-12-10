@@ -866,7 +866,7 @@ pub async fn reorder_issues(
     lock_thread(&tx, thread_id, user.id()).await?;
     let rows = tx
         .query(
-            "SELECT id FROM issues WHERE thread_id=$1 ORDER BY position, id",
+            "SELECT id FROM issues WHERE thread_id=$1 AND merged_into_issue_id IS NULL ORDER BY position, id",
             &[&thread_id],
         )
         .await

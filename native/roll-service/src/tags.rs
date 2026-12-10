@@ -1657,7 +1657,7 @@ pub async fn thread_issues_effective(
     // issues in thread
     let issue_rows = conn
         .query(
-            "SELECT id, issue_number FROM issues WHERE thread_id=$1 ORDER BY position, id",
+            "SELECT id, issue_number FROM issues WHERE thread_id=$1 AND merged_into_issue_id IS NULL ORDER BY position, id",
             &[&thread_id],
         )
         .await

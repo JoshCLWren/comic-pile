@@ -4319,7 +4319,7 @@ async fn insert_issue_natural_order_tx(
 ) -> Result<i32, MaterializeErr> {
     let rows = tx
         .query(
-            "SELECT id, issue_number, position FROM issues WHERE thread_id = $1 ORDER BY position, id FOR UPDATE",
+            "SELECT id, issue_number, position FROM issues WHERE thread_id = $1 AND merged_into_issue_id IS NULL ORDER BY position, id FOR UPDATE",
             &[&thread_id],
         )
         .await
