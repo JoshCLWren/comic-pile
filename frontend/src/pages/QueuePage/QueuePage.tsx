@@ -87,7 +87,7 @@ export default function QueuePage() {
   // Completed/excluded rows carry maintenance counts and honor the issue filter (#6204).
   const completedSearch = useQueueCompletedSearch(searchQuery, browseFilter)
 
-  const actions = useQueueThreadActions({})
+  const actions = useQueueThreadActions({ userId: pendingUserId })
 
   const submitCreate = useCallback(
     (input: ThreadCreatePayload) =>
@@ -105,7 +105,18 @@ export default function QueuePage() {
   )
 
   const rollNudge = useRollNudge()
-  const rollPendingSync = useRollPendingSync({ rollBootstrap, refetchQueue: queueLoader.refetch })
+  const rollPendingSync = useRollPendingSync({
+    rollBootstrap,
+    userId: pendingUserId,
+    refetchQueue: queueLoader.refetch,
+  })
+  // A Queue Read Now / Rate on the pending issue clears the browser-owned
+  // selection (and therefore the pending issue on the Roll page too); every
+  // other Queue action leaves it alone (#6493/#6494).
+  const handleIssueSaved = useCallback(
+    (issueId: number) => { clearRollPendingSelectionForIssue(pendingUserId, issueId) },
+    [pendingUserId],
+  )
   const modals = useQueueModalsHook({
     threads,
     onCreated: rollNudge.onCreated,
@@ -133,6 +144,7 @@ export default function QueuePage() {
     activeThreads,
     modals,
     rollState: rollPendingSync.rollState,
+    onIssueSaved: handleIssueSaved,
     sortBy,
   })
 

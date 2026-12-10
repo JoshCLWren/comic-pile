@@ -352,8 +352,8 @@ export function useQueueThreadActions(
         } else {
           // The canonical Rust offer atomically records the pending reroll
           // snooze, advances the die, and selects the replacement. The legacy
-          // v1 snooze clears session.pending_thread_id without selecting a new
-          // offer, which loses a native pending roll (#4589).
+          // v1 snooze cleared the session's pending offer without selecting a
+          // new one, which lost a native pending roll (#4589).
           const offer = await reroll(thread.id)
           seedReplacement(offer)
           showToast(`Snoozed "${thread.title}" and rolled "${offer.title}". Open Roll to read it.`, 'success')
