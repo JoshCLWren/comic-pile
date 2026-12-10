@@ -13,9 +13,7 @@
 #[allow(dead_code)]
 mod comicvine_v2_support;
 
-use axum::{
-    http::{HeaderMap, StatusCode},
-};
+use axum::http::{HeaderMap, StatusCode};
 use bytes::Bytes;
 use comicpile_roll_service::AppState;
 use comicvine_v2_support::*;
