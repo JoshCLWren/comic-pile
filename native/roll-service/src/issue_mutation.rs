@@ -453,7 +453,7 @@ pub async fn create_issues(
     if let Some(expected) = request.expected_issue_ids.as_ref() {
         let current_rows = tx
             .query(
-                "SELECT id FROM issues WHERE thread_id=$1 ORDER BY id",
+                "SELECT id FROM issues WHERE thread_id=$1 AND merged_into_issue_id IS NULL ORDER BY id",
                 &[&thread_id],
             )
             .await
@@ -473,7 +473,7 @@ pub async fn create_issues(
     let rows = tx
         .query(
             "SELECT id, issue_number, position FROM issues
-             WHERE thread_id=$1 ORDER BY position, id",
+             WHERE thread_id=$1 AND merged_into_issue_id IS NULL ORDER BY position, id",
             &[&thread_id],
         )
         .await
@@ -990,7 +990,7 @@ async fn load_preview_metadata(
                     t.title
              FROM issues i
              JOIN threads t ON t.id = i.thread_id
-             WHERE i.thread_id = $1",
+             WHERE i.thread_id = $1 AND i.merged_into_issue_id IS NULL",
             &[&thread_id],
         )
         .await
@@ -1387,7 +1387,7 @@ pub async fn preview_issue_create(
     let rows = tx
         .query(
             "SELECT id, issue_number, position FROM issues
-             WHERE thread_id=$1 ORDER BY position, id",
+             WHERE thread_id=$1 AND merged_into_issue_id IS NULL ORDER BY position, id",
             &[&thread_id],
         )
         .await
@@ -1511,7 +1511,7 @@ pub async fn preview_issue_structure(
     let rows = tx
         .query(
             "SELECT id, issue_number, position FROM issues
-             WHERE thread_id=$1 ORDER BY position, id",
+             WHERE thread_id=$1 AND merged_into_issue_id IS NULL ORDER BY position, id",
             &[&thread_id],
         )
         .await
