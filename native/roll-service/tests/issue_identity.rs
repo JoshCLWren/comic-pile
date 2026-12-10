@@ -3302,14 +3302,12 @@ async fn series_mapping_v2_safe_preview_commits_reloads_and_replays() {
 
 /// #5922, reconciled with the #6346 cover contract: a series-mapping commit
 /// persists the confirmed roster and may run only the bounded cover-only
-/// provider batch — at most one `filter=id:...` request per 100 approved
-/// rows, never one request per issue. Deep metadata stays reserved for the
-/// exact-issue open or explicit Retry path, so the commit never fetches or
-/// stores it (no deep fields, no dispatch reachable from interactive import).
+/// provider batch (`filter=id`, `field_list=id,image`), never one request per
+/// issue and never a deep-metadata fetch.
 #[tokio::test]
 async fn series_mapping_commit_uses_one_batched_cover_request_for_a_large_roster() {
-    // The reset guard held by setup() serializes the process-wide API key, and
-    // this drop guard restores any pre-existing value even if an assert fails.
+    // setup() serializes the process-wide API key; restore any prior value even
+    // when an assertion panics.
     struct ScopedApiKey(Option<String>);
     impl Drop for ScopedApiKey {
         fn drop(&mut self) {
@@ -3338,17 +3336,11 @@ async fn series_mapping_commit_uses_one_batched_cover_request_for_a_large_roster
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{preview}");
-    let preview_token = preview["preview_token"]
-        .as_str()
-        .expect("available scope mints a preview token")
-        .to_string();
+    let preview_token = preview["preview_token"].as_str().expect("preview").to_string();
 
     let fake = state.recording_fake().expect("recording provider");
     let calls_before = fake.calls().len();
-    assert_eq!(
-        calls_before, 0,
-        "the fixture-backed preview must not call the provider"
-    );
+    assert_eq!(calls_before, 0, "preview must not call the provider");
 
     let (status, committed) = post_json(
         &state,
