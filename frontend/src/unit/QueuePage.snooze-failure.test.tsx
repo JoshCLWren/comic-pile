@@ -15,6 +15,7 @@ import {
   useUpdateThread,
 } from '../hooks/useThread'
 import QueuePage from '../pages/QueuePage'
+import { writeRollPendingSelection } from '../state/rollPendingSelection'
 import { rollApi } from '../services/api-roll'
 
 vi.mock('../hooks/useCompletedThreads', () => ({
@@ -88,6 +89,7 @@ const mockedUseRollBootstrap = vi.mocked(useRollBootstrap) as any
 const mockedUseSnooze = vi.mocked(useSnooze) as any
 
 beforeEach(() => {
+  localStorage.clear()
   // SAFETY: mockReturnValue accepts partial hook returns; cast to any for test flexibility
   vi.mocked(useCreateThread).mockReturnValue({ mutate: vi.fn(), isPending: false } as any)
   // SAFETY: mockReturnValue accepts partial hook returns; cast to any for test flexibility
@@ -143,12 +145,10 @@ it('does not refresh session or threads when native reroll snooze fails', async 
     isLoading: false,
     refetch: refetchThreads,
   })
+  // The pending selection is browser-owned: seed the store so thread 1 is the pending series.
+  writeRollPendingSelection(null, { threadId: 1, title: 'Saga' })
   mockedUseRollBootstrap.mockReturnValue({
-    data: { pending_thread_id: 1, snoozed_threads: [] },
-    refetch: refetchSession,
-  })
-  mockedUseRollBootstrap.mockReturnValue({
-    data: { pending_thread_id: 1, snoozed_threads: [] },
+    data: { snoozed_threads: [] },
     refetch: refetchSession,
   })
 
