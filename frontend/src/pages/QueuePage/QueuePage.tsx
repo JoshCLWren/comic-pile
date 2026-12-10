@@ -95,7 +95,7 @@ export default function QueuePage() {
     refetchQueue: queueLoader.refetch,
   })
 
-  const actions = useQueueThreadActions({}, { pendingSelection })
+  const actions = useQueueThreadActions({ userId: pendingUserId })
 
   const submitCreate = useCallback(
     (input: ThreadCreatePayload) =>
