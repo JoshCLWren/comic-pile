@@ -1806,40 +1806,6 @@ async fn confirmed_series_threads(
     Ok(threads)
 }
 
-/// Look up a confirmed global ComicVine series mapping by edition key and
-/// return the current user's thread that references it, if exactly one. The
-/// backfill (#6517) sets `threads.global_series_mapping_id` to the winning
-/// global mapping for every personal series mapping, so this is how a reader
-/// finds the canonical home of an edition they never personally mapped.
-async fn global_series_thread(
-    tx: &Transaction<'_>,
-    user_id: i32,
-    edition_key: &str,
-) -> Result<Option<i32>, ApiError> {
-    let mapping_id: Option<i32> = tx
-        .query_opt(
-            "SELECT id FROM global_comicvine_series_mappings \
-             WHERE edition_key = $1 AND status = 'confirmed' LIMIT 1",
-            &[&edition_key],
-        )
-        .await
-        .map_err(db::query_error)?
-        .map(|row| row.get(0));
-    let Some(mapping_id) = mapping_id else {
-        return Ok(None);
-    };
-    let thread_id: Option<i32> = tx
-        .query_opt(
-            "SELECT id FROM threads \
-             WHERE global_series_mapping_id = $1 AND user_id = $2 LIMIT 1",
-            &[&mapping_id, &user_id],
-        )
-        .await
-        .map_err(db::query_error)?
-        .map(|row| row.get(0));
-    Ok(thread_id)
-}
-
 // ---------------------------------------------------------------------------
 // Series import and status (chunk E).
 // ---------------------------------------------------------------------------
@@ -2071,8 +2037,6 @@ pub async fn import_series(
             "ComicVine series has no name",
         ));
     };
-    let publisher = volume_data.get("publisher").and_then(Value::as_str);
-    let start_year = coerce_provider_int(volume_data.get("start_year"));
     let rows = provider_roster(&state, volume_id, &key, true)
         .await
         .map_err(|failure| {
@@ -2112,27 +2076,10 @@ pub async fn import_series(
     }
     let user_id = user.id();
     let external_volume_id = volume_id.to_string();
-    let mut reused_thread_id = confirmed_series_threads(&tx, user_id, volume_id)
+    let reused_thread_id = confirmed_series_threads(&tx, user_id, volume_id)
         .await?
         .first()
         .copied();
-    // Fall back to the global canonical series mapping when the user has no
-    // personal confirmed series mapping for this volume. The backfill (#6517)
-    // assigns every personal series mapping to its winning global edition, so
-    // a thread whose global_series_mapping_id points at a confirmed global
-    // mapping is the canonical home for this edition — even if the reader
-    // never created a personal mapping for it.
-    if reused_thread_id.is_none() {
-        if let Some(key) = crate::comicvine_global_identity::series_edition_key(
-            publisher,
-            &series_name,
-            start_year,
-        )
-        .as_deref()
-        {
-            reused_thread_id = global_series_thread(&tx, user_id, key).await?;
-        }
-    }
     let thread_created = reused_thread_id.is_none();
 
     // (status, total_issues, next_unread_issue_id) of a reused thread, used for
