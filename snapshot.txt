@@ -1,20 +1,20 @@
-utc: 2026-12-10T05:09:15Z
-uptime: 381.73s load: 0.11 0.44 0.28
+utc: 2026-12-10T05:09:32Z
+uptime: 398.27s load: 0.09 0.42 0.27
 processes: 177
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15983        1212       11345          51        3808       14770
+Mem:           15983        1207       11350          51        3808       14775
 Swap:           3071           0        3071
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/root       145G   60G   85G  42% /
 /dev/root       145G   60G   85G  42% /
 --- top rss (KiB, name only)
-317452 opencode.exe
+316996 opencode.exe
 157992 Runner.Worker
-116884 provjobd7498706
-103856 Runner.Listener
-88036 opencode
+116976 provjobd7498706
+105968 Runner.Listener
+88032 opencode
 82904 dockerd
 55780 php-fpm8.5
 45420 containerd
@@ -23,12 +23,12 @@ Filesystem      Size  Used Avail Use% Mounted on
 29900 networkd-dispat
 21424 php-fpm8.5
 21424 php-fpm8.5
-17820 systemd-journal
+17836 systemd-journal
 17024 systemd
 --- top cpu (name only)
- 2.1 Runner.Worker
- 1.8 opencode.exe
- 1.4 hv_kvp_daemon
+ 2.0 Runner.Worker
+ 1.7 opencode.exe
+ 1.6 hv_kvp_daemon
  1.0 provjobd7498706
  0.8 systemd
  0.3 Runner.Listener
@@ -36,5 +36,4 @@ Filesystem      Size  Used Avail Use% Mounted on
  0.2 pr/ttyS0
 --- kernel oom/kill
 --- shutdown/session signals
-2026-12-10T05:03:04+00:00 runnervm5g69j python3[1426]: 2026-12-10T05:03:04.970017Z INFO MonitorHandler ExtHandler KernelSoftLockup: Boot ID changed (saved=0c3897e7-ac7a-4107-a055-b76857b82055, current=fafbd9a6-94d9-4da8-b509-17845c8fb6bf). Resetting timestamp watermark due to reboot.
 2026-12-10T05:03:06+00:00 runnervm5g69j hosted-compute-agent[2151]: {"level":"INFO","ts":1796878986.228662,"logger":"hosted-compute-agent","msg":"Reading metadata to detect shutdown tag..."}
