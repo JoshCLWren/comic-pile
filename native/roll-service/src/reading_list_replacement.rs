@@ -828,8 +828,15 @@ pub async fn commit_replacement(
                 request.source_list_id
             ))
         })?;
-    if source_row.get::<_, String>(0) != request.content_hash
-        || source_row.get::<_, String>(1) != request.revision_sha
+    let db_content_hash: String = source_row.get(0);
+    let db_revision_sha: String = source_row.get(1);
+    tracing::debug!(
+        "replacement commit source check: db_content_hash={} req_content_hash={} db_revision_sha={} req_revision_sha={} content_match={} revision_match={}",
+        db_content_hash, request.content_hash, db_revision_sha, request.revision_sha,
+        db_content_hash == request.content_hash, db_revision_sha == request.revision_sha
+    );
+    if db_content_hash != request.content_hash
+        || db_revision_sha != request.revision_sha
     {
         return Err(structured(
             axum::http::StatusCode::CONFLICT,
