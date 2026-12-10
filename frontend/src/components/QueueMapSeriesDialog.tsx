@@ -704,36 +704,48 @@ export default function QueueMapSeriesDialog({
                       (candidate) => candidate.row_id === row.row_id,
                     )
                     const checkboxId = `queue-map-series-${row.row_id}`
+                    const showReason =
+                      !commit.isSuccess &&
+                      row.reason &&
+                      row.classification !== 'safe_exact_match' &&
+                      row.classification !== 'already_confirmed'
                     return (
                       <li
                         key={row.row_id}
                         data-testid="queue-map-series-row"
                         data-classification={row.classification}
-                        className="flex items-center gap-3 rounded-xl bg-[var(--theme-bg-panel)]/50 border border-[var(--theme-border)]/50 p-3"
+                        className="rounded-xl bg-[var(--theme-bg-panel)]/50 border border-[var(--theme-border)]/50 p-3"
                       >
-                        {isApprovable && !commit.isSuccess ? (
-                          <input
-                            id={checkboxId}
-                            type="checkbox"
-                            className="h-5 w-5 shrink-0 accent-[var(--theme-warning)]"
-                            checked={selectedRowIds.includes(row.row_id)}
-                            onChange={(event) => toggleRow(row.row_id, event.target.checked)}
-                          />
-                        ) : (
-                          <span aria-hidden="true" className="h-5 w-5 shrink-0" />
+                        <div className="flex items-center gap-3">
+                          {isApprovable && !commit.isSuccess ? (
+                            <input
+                              id={checkboxId}
+                              type="checkbox"
+                              className="h-5 w-5 shrink-0 accent-[var(--theme-warning)]"
+                              checked={selectedRowIds.includes(row.row_id)}
+                              onChange={(event) => toggleRow(row.row_id, event.target.checked)}
+                            />
+                          ) : (
+                            <span aria-hidden="true" className="h-5 w-5 shrink-0" />
+                          )}
+                          <label
+                            htmlFor={isApprovable && !commit.isSuccess ? checkboxId : undefined}
+                            className="min-w-0 flex-1 text-sm text-[var(--theme-text-primary)]"
+                          >
+                            <span className="font-bold">{issueNumberLabel(row)}</span>
+                            {row.title ? <span className="text-[var(--theme-text-muted)]"> {row.title}</span> : null}
+                          </label>
+                          <span
+                            className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${STATUS_ACCENT_CLASS[row.classification]}`}
+                          >
+                            {row.metadata_refresh_required ? 'Missing details' : STATUS_LABEL[row.classification]}
+                          </span>
+                        </div>
+                        {showReason && (
+                          <p className="mt-2 pl-8 text-xs text-[var(--theme-text-muted)]" data-testid="queue-map-series-row-reason">
+                            {row.reason}
+                          </p>
                         )}
-                        <label
-                          htmlFor={isApprovable && !commit.isSuccess ? checkboxId : undefined}
-                          className="min-w-0 flex-1 text-sm text-[var(--theme-text-primary)]"
-                        >
-                          <span className="font-bold">{issueNumberLabel(row)}</span>
-                          {row.title ? <span className="text-[var(--theme-text-muted)]"> {row.title}</span> : null}
-                        </label>
-                        <span
-                          className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${STATUS_ACCENT_CLASS[row.classification]}`}
-                        >
-                          {row.metadata_refresh_required ? 'Missing details' : STATUS_LABEL[row.classification]}
-                        </span>
                       </li>
                     )
                   })}

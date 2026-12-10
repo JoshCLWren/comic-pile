@@ -1266,25 +1266,61 @@ fn classify_rows(
         let conflicting = status == Some("confirmed")
             && row.get("provider").and_then(Value::as_str) != Some(provider);
         let label = &labels[index];
-        let classification = if is_special_issue(number) {
-            "excluded_special"
+        let (classification, reason): (&str, Option<String>) = if is_special_issue(number) {
+            (
+                "excluded_special",
+                Some(format!(
+                    "Issue {} is a special/annual issue and is not auto-mapped.",
+                    if number.is_empty() { "(unnumbered)".to_string() } else { number.to_string() }
+                )),
+            )
         } else if conflicting {
-            "needs_review_conflict"
+            (
+                "needs_review_conflict",
+                Some(format!(
+                    "Issue {} already has a different confirmed mapping; keeping it unchanged.",
+                    number
+                )),
+            )
         } else if issue_label_unidentifiable(label) {
-            "needs_review_ambiguous"
+            (
+                "needs_review_ambiguous",
+                Some(format!(
+                    "Issue label {:?} cannot be compared safely; review it manually.",
+                    number
+                )),
+            )
         } else if status == Some("confirmed") {
-            "already_confirmed"
+            ("already_confirmed", None)
         } else if issue_labels_match(label, &origin_label) {
             if label_counts.get(&index) == Some(&1) {
-                "safe_exact_match"
+                ("safe_exact_match", None)
             } else {
-                "needs_review_ambiguous"
+                (
+                    "needs_review_ambiguous",
+                    Some(format!(
+                        "Issue {} matches more than one candidate; choose the correct mapping manually.",
+                        number
+                    )),
+                )
             }
         } else {
             match row.get("_sibling_roster").and_then(Value::as_str) {
-                Some("unique") => "safe_exact_match",
-                Some("duplicate") => "needs_review_ambiguous",
-                _ => "unresolved",
+                Some("unique") => ("safe_exact_match", None),
+                Some("duplicate") => (
+                    "needs_review_ambiguous",
+                    Some(format!(
+                        "Issue {} matches multiple provider issues in this volume; choose one manually.",
+                        number
+                    )),
+                ),
+                _ => (
+                    "unresolved",
+                    Some(format!(
+                        "No safe provider match for issue {} in this volume. Try a different volume/name, paste a ComicVine URL, or map this issue manually.",
+                        number
+                    )),
+                ),
             }
         };
         let id = row
@@ -1314,6 +1350,9 @@ fn classify_rows(
                 "default_selected".to_owned(),
                 serde_json::json!(classification == "safe_exact_match"),
             );
+            if let Some(reason) = reason {
+                map.insert("reason".to_owned(), serde_json::json!(reason));
+            }
         }
         out.push(row);
     }
