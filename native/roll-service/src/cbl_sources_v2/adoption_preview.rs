@@ -3,8 +3,6 @@
 //! Reuses `issue_identity_adoption_preview` handler logic: canonical Option E
 //! evaluator, no compiled legacy graph, repeatable and mutates nothing.
 
-use super::*;
-
 /// Documentation-only read-only adoption preview singleton on the canonical
 /// `cblSources` collection (#6503).
 #[utoipa::path(
