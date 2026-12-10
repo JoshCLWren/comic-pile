@@ -226,15 +226,19 @@ beforeEach(() => {
   })
 })
 
-  it('renders queue items and opens create modal', async () => {
-  const user = userEvent.setup()
-  render(
+function renderQueuePage() {
+  return render(
     <BrowserRouter>
       <ToastProvider>
         <QueuePage />
       </ToastProvider>
-    </BrowserRouter>
+    </BrowserRouter>,
   )
+}
+
+  it('renders queue items and opens create modal', async () => {
+  const user = userEvent.setup()
+  renderQueuePage()
 
   expect(screen.getAllByText('Saga')[0]).toBeInTheDocument()
   expect(screen.getByText('Descender')).toBeInTheDocument()
@@ -254,13 +258,7 @@ beforeEach(() => {
   }
   mockedUseBugReportRestore.mockReturnValue(restoreState)
 
-  render(
-    <BrowserRouter>
-      <ToastProvider>
-        <QueuePage />
-      </ToastProvider>
-    </BrowserRouter>
-  )
+  renderQueuePage()
 
   await user.click(screen.getAllByRole('button', { name: /add series/i })[0])
 
@@ -288,13 +286,7 @@ beforeEach(() => {
   mockedUseShuffleQueue.mockReturnValue(mockShuffle)
 
   const user = userEvent.setup()
-  render(
-    <BrowserRouter>
-      <ToastProvider>
-        <QueuePage />
-      </ToastProvider>
-    </BrowserRouter>
-  )
+  renderQueuePage()
 
   await user.click(screen.getByRole('button', { name: /shuffle/i }))
 
@@ -333,13 +325,7 @@ describe('Visible action Snooze/Unsnooze', () => {
 
   it('shows visible actions for thread cards', async () => {
     const user = userEvent.setup()
-    render(
-      <BrowserRouter>
-        <ToastProvider>
-          <QueuePage />
-        </ToastProvider>
-      </BrowserRouter>
-    )
+    renderQueuePage()
 
     const readButtons = screen.getAllByLabelText('Read & Rate')
     expect(readButtons.length).toBeGreaterThan(0)
@@ -361,13 +347,7 @@ describe('Visible action Snooze/Unsnooze', () => {
     })
 
     const user = userEvent.setup()
-    render(
-      <BrowserRouter>
-        <ToastProvider>
-          <QueuePage />
-        </ToastProvider>
-      </BrowserRouter>
-    )
+    renderQueuePage()
 
     const snoozeButtons = screen.getAllByRole('button', { name: /series actions/i })
     await user.click(snoozeButtons[0])
@@ -386,13 +366,7 @@ describe('Visible action Snooze/Unsnooze', () => {
     })
 
     const user = userEvent.setup()
-    render(
-      <BrowserRouter>
-        <ToastProvider>
-          <QueuePage />
-        </ToastProvider>
-      </BrowserRouter>
-    )
+    renderQueuePage()
 
     // Row 1 is not the pending thread, so its Snooze entry is unavailable.
     await user.click(screen.getAllByRole('button', { name: /series actions/i })[0])
@@ -463,13 +437,7 @@ describe('Visible action Snooze/Unsnooze', () => {
     })
 
     const user = userEvent.setup()
-    render(
-      <BrowserRouter>
-        <ToastProvider>
-          <QueuePage />
-        </ToastProvider>
-      </BrowserRouter>
-    )
+    renderQueuePage()
 
     const unsnoozeButtons = screen.getAllByRole('button', { name: /series actions/i })
     await user.click(unsnoozeButtons[0])
@@ -499,13 +467,7 @@ describe('Visible action Snooze/Unsnooze', () => {
     })
 
     const user = userEvent.setup()
-    render(
-      <BrowserRouter>
-        <ToastProvider>
-          <QueuePage />
-        </ToastProvider>
-      </BrowserRouter>
-    )
+    renderQueuePage()
 
     const snoozeButtons = screen.getAllByRole('button', { name: /series actions/i })
     await user.click(snoozeButtons[0])
@@ -537,13 +499,7 @@ describe('Visible action Snooze/Unsnooze', () => {
     })
 
     const user = userEvent.setup()
-    render(
-      <BrowserRouter>
-        <ToastProvider>
-          <QueuePage />
-        </ToastProvider>
-      </BrowserRouter>
-    )
+    renderQueuePage()
 
     const unsnoozeButtons = screen.getAllByRole('button', { name: /series actions/i })
     await user.click(unsnoozeButtons[0])
@@ -558,13 +514,7 @@ describe('Visible action Snooze/Unsnooze', () => {
 
 describe('Keyboard Accessibility', () => {
   it('thread card is present and focusable', () => {
-    render(
-      <BrowserRouter>
-        <ToastProvider>
-          <QueuePage />
-        </ToastProvider>
-      </BrowserRouter>
-    )
+    renderQueuePage()
 
     const threadItems = screen.getAllByTestId('queue-thread-item')
     expect(threadItems.length).toBeGreaterThan(0)
@@ -1256,13 +1206,7 @@ describe('Roll nudge after first thread creation', () => {
     const mockCreate = vi.fn().mockResolvedValue({ id: 1 })
     mockedUseCreateThread.mockReturnValue({ mutate: mockCreate, isPending: false })
     
-    render(
-      <BrowserRouter>
-        <ToastProvider>
-          <QueuePage />
-        </ToastProvider>
-      </BrowserRouter>
-    )
+    renderQueuePage()
 
     // Open create modal
     await user.click(screen.getAllByRole('button', { name: /add series/i })[0])
@@ -1286,13 +1230,7 @@ describe('Roll nudge after first thread creation', () => {
     const mockCreate = vi.fn().mockResolvedValue({ id: 1 })
     mockedUseCreateThread.mockReturnValue({ mutate: mockCreate, isPending: false })
     
-    render(
-      <BrowserRouter>
-        <ToastProvider>
-          <QueuePage />
-        </ToastProvider>
-      </BrowserRouter>
-    )
+    renderQueuePage()
 
     // Open create modal
     await user.click(screen.getAllByRole('button', { name: /add series/i })[0])
@@ -1314,13 +1252,7 @@ describe('Roll nudge after first thread creation', () => {
     const mockCreate = vi.fn().mockResolvedValue({ id: 1 })
     mockedUseCreateThread.mockReturnValue({ mutate: mockCreate, isPending: false })
     
-    render(
-      <BrowserRouter>
-        <ToastProvider>
-          <QueuePage />
-        </ToastProvider>
-      </BrowserRouter>
-    )
+    renderQueuePage()
 
     // Open create modal and submit
     await user.click(screen.getAllByRole('button', { name: /add series/i })[0])
@@ -1343,13 +1275,7 @@ describe('Roll nudge after first thread creation', () => {
     const mockCreate = vi.fn().mockResolvedValue({ id: 1 })
     mockedUseCreateThread.mockReturnValue({ mutate: mockCreate, isPending: false })
     
-    render(
-      <BrowserRouter>
-        <ToastProvider>
-          <QueuePage />
-        </ToastProvider>
-      </BrowserRouter>
-    )
+    renderQueuePage()
 
     // Open create modal and submit
     await user.click(screen.getAllByRole('button', { name: /add series/i })[0])

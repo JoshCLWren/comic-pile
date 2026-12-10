@@ -36,12 +36,9 @@ import { useQueueModals as useQueueModalsHook } from './useQueueModals'
 import LibrarySearchPanel from '../../components/LibrarySearchPanel'
 
 /**
- * Route entry for the Queue page. The component composes the focused
- * retained feature modules (`QueueControls`, `QueueList`, `QueueModals`,
- * `CompletedThreadsSection`, `ExcludedThreadsSection`, and the row renderer
- * `useQueueThreadCards`) plus the page-level navigation/error boundary
- * concerns. Data ownership stays in the page so a second cache layer is
- * never introduced.
+ * Route entry for the Queue page: composes the focused feature modules plus
+ * navigation and error-boundary concerns. Data ownership stays here so a
+ * second cache layer is never introduced.
  */
 export default function QueuePage() {
   const { showToast } = useToast()
