@@ -351,7 +351,14 @@ async fn accepted_alias_add_keeps_thread_issue_list_consistent() {
     assert_eq!(accepted.status(), StatusCode::CREATED);
     let bytes = to_bytes(accepted.into_body(), 64 * 1024).await.unwrap();
     let accepted_body: Value = serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(accepted_body["issues"].as_array().expect("no new issues").len(), 0, "{accepted_body}");
+    assert_eq!(
+        accepted_body["issues"]
+            .as_array()
+            .expect("no new issues")
+            .len(),
+        0,
+        "{accepted_body}"
+    );
 
     // No physical duplicate: the accepted number is still the one reused row.
     let reused = state
@@ -365,7 +372,11 @@ async fn accepted_alias_add_keeps_thread_issue_list_consistent() {
         )
         .await
         .unwrap();
-    assert_eq!(reused.get::<_, i64>(0), 1, "the source issue is reused, not duplicated");
+    assert_eq!(
+        reused.get::<_, i64>(0),
+        1,
+        "the source issue is reused, not duplicated"
+    );
 
     let listed = router(state.clone())
         .oneshot(authed(

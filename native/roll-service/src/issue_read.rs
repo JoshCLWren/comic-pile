@@ -257,7 +257,6 @@ pub async fn get_thread_issue_dependencies(
 
 // Browser-hot thread issue listing cut over from Python by #4832: the
 // ownership check, filtered count and bounded page run in one statement.
-
 const THREAD_ISSUES_PAGE_SQL: &str = r#"
 WITH owned AS (
     SELECT id FROM threads WHERE id = $1 AND user_id = $2
@@ -583,9 +582,8 @@ mod tests {
         assert!(THREAD_ISSUES_PAGE_SQL.contains("count(*) AS total_count"));
         assert!(THREAD_ISSUES_PAGE_SQL.contains("LIMIT $6"));
         assert!(THREAD_ISSUES_PAGE_SQL.contains("ORDER BY m.position, m.id"));
-        // #6564: the bounded page and its total_count must exclude
-        // alias-accepted (merged) issues, the same rule DETAIL_SQL and
-        // recreate_tracking_state already apply.
+        // #6564: the bounded page and its total_count must exclude merged
+        // (alias-accepted) issues, the rule DETAIL_SQL already applies.
         assert!(THREAD_ISSUES_PAGE_SQL.contains("AND i.merged_into_issue_id IS NULL"));
         assert!(!THREAD_ISSUES_PAGE_SQL.contains(';'));
     }
