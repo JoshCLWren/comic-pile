@@ -3795,7 +3795,6 @@ fn resolve_canonical_for_entry_batched(
     Option<String>,
 ) {
     let Some(cvid) = comicvine_issue_id.map(str::trim).filter(|s| !s.is_empty()) else {
-        eprintln!("DBG resolve cvid=NONE series={:?} num={}", series_external_id, issue_number);
         return (
             None,
             None,
@@ -3805,9 +3804,7 @@ fn resolve_canonical_for_entry_batched(
             None,
         );
     };
-    eprintln!("DBG resolve cvid={} series={:?} num={} known={}", cvid, series_external_id, issue_number, identity_index.cvid_identity_ids.contains_key(cvid));
     let Some(&eid) = identity_index.cvid_identity_ids.get(cvid) else {
-        eprintln!("DBG cvid={} identity UNKNOWN; fallback", cvid);
         // Issue identity is unknown locally; try confirmed-series fallback when
         // the entry carries a ComicVine series id, then fall back to title/number.
         if let Some(series_id) = series_external_id.map(str::trim).filter(|s| !s.is_empty()) {
@@ -3817,27 +3814,23 @@ fn resolve_canonical_for_entry_batched(
                 fallback_index,
                 identity_index,
             );
-            eprintln!("DBG cvid={} series fallback -> {:?} {:?}", cvid, result.0, result.2);
             if result.0.is_some() || result.2 == "ambiguous_confirmed_series_multiple_matches" {
                 return result;
             }
         }
-        let result = title_number_fallback_batched(
+        return title_number_fallback_batched(
             series_name,
             issue_number,
             series_external_id,
             fallback_index,
             identity_index,
         );
-        eprintln!("DBG cvid={} title fallback -> {:?} {:?}", cvid, result.0, result.2);
-        return result;
     };
     let Some(issues) = identity_index
         .confirmed_owned_by_identity
         .get(&eid)
         .filter(|issues| !issues.is_empty())
     else {
-        eprintln!("DBG cvid={} eid={} UNCONFIRMED; series/fallback", cvid, eid);
         // Try confirmed-series fallback first when the entry carries a ComicVine
         // series id. This resolves entries whose series title differs from the
         // owned thread title but share the same confirmed series identity.
@@ -3848,24 +3841,20 @@ fn resolve_canonical_for_entry_batched(
                 fallback_index,
                 identity_index,
             );
-            eprintln!("DBG cvid={} series fallback -> {:?} {:?}", cvid, result.0, result.2);
             // If uniquely resolved or ambiguous, return it; otherwise fall through
             // to the title/number fallback.
             if result.0.is_some() || result.2 == "ambiguous_confirmed_series_multiple_matches" {
                 return result;
             }
         }
-        let result = title_number_fallback_batched(
+        return title_number_fallback_batched(
             series_name,
             issue_number,
             series_external_id,
             fallback_index,
             identity_index,
         );
-        eprintln!("DBG cvid={} title fallback -> {:?} {:?}", cvid, result.0, result.2);
-        return result;
     };
-    eprintln!("DBG cvid={} eid={} confirmed issues={:?}", cvid, eid, issues.iter().map(|i| i.id).collect::<Vec<_>>());
     if issues.len() == 1 {
         let issue = &issues[0];
         return (
