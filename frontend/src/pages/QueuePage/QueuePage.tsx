@@ -156,11 +156,7 @@ export default function QueuePage() {
 
   const handleLoadMore = useCallback(() => void loadMore().catch(() => undefined), [loadMore])
 
-  const { sentinelRef } = useInfiniteScroll({
-    onLoadMore: handleLoadMore,
-    hasMore: !!nextPageToken,
-    isLoading: isPending,
-  })
+  const { sentinelRef } = useInfiniteScroll({ onLoadMore: handleLoadMore, hasMore: !!nextPageToken, isLoading: isPending })
 
   const mobileAddEnabled = !modals.isAnyModalOpen
   const shuffleDisabled = authoritativeActiveCount < 2
