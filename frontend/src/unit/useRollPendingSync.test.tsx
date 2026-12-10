@@ -63,7 +63,7 @@ describe('useRollPendingSync', () => {
       }),
     )
 
-    expect(result.current.rollState?.pending_thread_id).toBe(7)
+    expect(result.current.rollState?.pendingThreadId).toBe(7)
   })
 
   it('reports null pending when the browser store is empty', () => {
@@ -75,7 +75,7 @@ describe('useRollPendingSync', () => {
       }),
     )
 
-    expect(result.current.rollState?.pending_thread_id).toBeNull()
+    expect(result.current.rollState?.pendingThreadId).toBeNull()
   })
 
   it('uses the complete snoozed id list rather than the 20-row display summary', () => {

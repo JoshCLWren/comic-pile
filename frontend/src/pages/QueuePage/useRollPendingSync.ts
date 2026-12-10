@@ -12,7 +12,8 @@ import { queryClient } from '../../query/queryClient'
  * bootstrap.
  */
 export interface QueueRollState {
-  pending_thread_id: number | null
+  /** The browser-owned pending thread id, or null when nothing is pending. */
+  pendingThreadId: number | null
   /** Complete set of snoozed series ids (not the 20-row display summary). */
   snoozed_thread_ids: number[]
 }
@@ -47,7 +48,7 @@ export function useRollPendingSync({
     const snoozedIds = new Set<number>(rollBootstrap.snoozed_thread_ids ?? [])
     for (const thread of rollBootstrap.snoozed_threads ?? []) snoozedIds.add(thread.id)
     return {
-      pending_thread_id: pendingSelection?.threadId ?? null,
+      pendingThreadId: pendingSelection?.threadId ?? null,
       snoozed_thread_ids: Array.from(snoozedIds),
     }
   }, [rollBootstrap, pendingSelection])
