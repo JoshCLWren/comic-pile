@@ -136,8 +136,23 @@ test('two readers adopt one shared definition independently and removal is scope
   const makeReader = async (name: string, listId: number) => {
     const context = await browser.newContext({ baseURL })
     const page = await context.newPage()
+    // Authenticate the reader: the app only renders protected routes for a
+    // known-authenticated session.
+    await page.addInitScript(() => {
+      window.localStorage.setItem('auth_token', 'test-access-token')
+    })
+    await page.route(/\/api\/v2\/auth\/me(?:\?|$)/, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ id: listId, username: `reader-${listId}`, email: `reader-${listId}@example.test`, preferences: {} }),
+      }),
+    )
+    await page.route(/\/api\/v2\/auth\/csrf(?:\?|$)/, (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ csrf_token: 'test-csrf' }) }),
+    )
     const state = { adopted: false, adoptionId: listId + 1000 }
-    await page.route(/\/api\/v2\/globalCblDefinitions(?:\?|$)/, (route) => {
+    await page.route(/\/api\/v2\/globalCblDefinitions(?=[/?#]|$)/, (route) => {
       const url = route.request().url()
       if (/\/api\/v2\/globalCblDefinitions\/77\/adoptions$/.test(url) && route.request().method() === 'POST') {
         state.adopted = true
