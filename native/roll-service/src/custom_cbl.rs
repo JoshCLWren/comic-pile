@@ -171,61 +171,6 @@ pub struct OverlapDecisionWrite {
     pub expected_updated_at: Option<String>,
 }
 
-/// Query parameters for the CBL candidates collection (AIP-132 pagination).
-#[derive(Debug, Deserialize, utoipa::ToSchema)]
-pub struct ReadingListCblCandidatesQuery {
-    /// Page size (1-100, default 50).
-    #[serde(default)]
-    pub page_size: Option<String>,
-    /// Opaque continuation cursor.
-    #[serde(default)]
-    pub page_token: Option<String>,
-}
-
-/// One page of ranked CBL source candidates for a Reading List.
-#[derive(Debug, Serialize, utoipa::ToSchema)]
-pub struct ReadingListCblCandidatesResponse {
-    pub list_id: i32,
-    pub list_name: String,
-    pub input_entry_count: i32,
-    pub input_confirmed_total: i32,
-    pub input_missing_count: i32,
-    pub input_conflict_count: i32,
-    pub input_ids: Vec<String>,
-    pub entries: Vec<issue_identity::CblReadingListInputEntry>,
-    /// Ranked CBL source candidates (paginated).
-    pub candidates: Vec<issue_identity::CblSourceComparisonMatch>,
-    /// Current page number (1-based).
-    pub page: i64,
-    /// Effective page size.
-    pub page_size: i64,
-    /// Total matching candidates across all pages.
-    pub total: i64,
-    /// Total pages for the current filter.
-    pub total_pages: i64,
-    /// Whether a next page exists.
-    pub has_next: bool,
-    /// Whether a previous page exists.
-    pub has_previous: bool,
-    /// Opaque cursor for the next page.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub next_page_token: Option<String>,
-    /// Opaque cursor for the previous page.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub previous_page_token: Option<String>,
-}
-
-/// Opaque cursor for CBL candidates pagination.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-struct CblCandidatesPageCursor {
-    p: i64,
-    s: i64,
-}
-
-/// Pagination constants for CBL candidates.
-const CBL_CANDIDATES_DEFAULT_PAGE_SIZE: i64 = 50;
-const CBL_CANDIDATES_MAX_PAGE_SIZE: i64 = 100;
-
 async fn lock_reader(tx: &Transaction<'_>, user_id: i32) -> Result<(), ApiError> {
     tx.execute(
         "SELECT pg_advisory_xact_lock($1,$2)",
