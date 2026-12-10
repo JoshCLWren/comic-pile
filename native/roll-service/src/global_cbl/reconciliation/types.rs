@@ -1,5 +1,6 @@
 //! Type definitions for the reconciliation report.
 
+use crate::global_cbl::api::GlobalCblUnresolvedReference;
 use serde_json::Value;
 
 /// One ordered canonical comic reference inside a shared definition.

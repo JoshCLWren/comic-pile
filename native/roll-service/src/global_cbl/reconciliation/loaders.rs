@@ -1,6 +1,7 @@
 //! Database loaders for reconciliation data.
 
 use crate::{db, ApiError, AppState};
+use crate::global_cbl::api::GlobalCblUnresolvedReference;
 use crate::global_cbl::domain::{self, DefinitionDetailRecord, UnresolvedReferenceRecord};
 use crate::global_cbl::reconciliation::types::{
     DefinitionConflict, IdentitySequenceEntry, SnapshotRow,
@@ -48,8 +49,8 @@ pub(crate) fn sequence_from_definition(detail: &DefinitionDetailRecord) -> Vec<I
 }
 
 /// Convert unresolved reference record to API DTO.
-pub(crate) fn unresolved_dto(record: &UnresolvedReferenceRecord) -> super::api::GlobalCblUnresolvedReference {
-    super::api::GlobalCblUnresolvedReference {
+pub(crate) fn unresolved_dto(record: &UnresolvedReferenceRecord) -> GlobalCblUnresolvedReference {
+    GlobalCblUnresolvedReference {
         id: record.id,
         definition_id: record.definition_id,
         custom_cbl_list_id: record.custom_cbl_list_id,

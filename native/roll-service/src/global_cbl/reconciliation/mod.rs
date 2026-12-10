@@ -10,7 +10,6 @@ pub mod types;
 
 use crate::{db, ApiError, AppState};
 use crate::global_cbl::domain;
-use crate::global_cbl::reconciliation::types::DefinitionReconciliationReport;
 use std::sync::Arc;
 
 /// Load the full reconciliation report for a definition and authenticated user.
