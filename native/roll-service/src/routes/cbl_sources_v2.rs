@@ -1,10 +1,12 @@
-//! Route registration for the canonical `cbl_sources_v2` family (#5712, #6503).
+//! Route registration for the canonical `cbl_sources_v2` family (#5712, #6503, #6504).
 //!
 //! One AIP-122 List collection serves discovery and folder browse, one standard
 //! Get serves read-only detail, one occurrence List serves exact Comic Vine
 //! issue lookup, and the read-only adoption preview singleton reports what a
-//! shared CBL source would adopt for the current reader. The inner router
-//! (`mount`) and the Vercel ingress allowlist (`ingress`) live together so
+//! shared CBL source would adopt for the current reader. Two AIP-136 custom
+//! methods calculate an adoption plan and prospective reading graph without
+//! writing. The inner router (`mount`) and Vercel ingress allowlist (`ingress`)
+//! live together so
 //! adding a route touches only this file.
 
 use crate::*;

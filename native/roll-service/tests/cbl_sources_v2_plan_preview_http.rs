@@ -275,7 +275,7 @@ async fn graph_loose_hold_prerequisite_and_cross_user_cases_match_canonical_eval
 }
 
 #[tokio::test]
-async fn refreshed_calculos_replace_stale_fingerprints_and_old_commit_conflicts() {
+async fn refreshed_calculations_replace_stale_fingerprints_and_old_commit_conflicts() {
     let (state, token, csrf, _owner, _guard) = setup().await;
     let before = row_counts(&state).await;
     let (status, stale) = post_json(&state, &token, &csrf, "/api/v2/cblSources/40:planAdoption", json!({})).await;
