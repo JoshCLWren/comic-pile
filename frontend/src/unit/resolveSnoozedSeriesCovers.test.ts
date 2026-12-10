@@ -1,6 +1,5 @@
 import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
-import { queryKeys } from '../query/queryKeys'
 import { resolveSnoozedSeriesCovers } from '../pages/RollPage/resolveSnoozedSeriesCovers'
 import type { ThreadListItem } from '../types'
 
