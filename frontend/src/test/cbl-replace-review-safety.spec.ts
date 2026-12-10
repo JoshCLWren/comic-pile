@@ -11,6 +11,8 @@ import {
   getReadingList,
   previewBody,
 } from './cblReplaceReviewHelpers'
+
+test.describe('CBL replacement review safety', () => {
   test('stale source rejection leaves the owned list untouched', async ({
     authenticatedPage,
   }) => {
