@@ -1,8 +1,7 @@
 # AGENTS.md
 
 Guidelines for AI agents. Mechanical rules live in executable checks; run them
-instead of reading about them. Keep this file to dispatch rules and judgment
-calls that no check can make.
+instead of reading them. Keep only dispatch and judgment calls no check can make.
 
 ## Operating rules
 
@@ -13,8 +12,7 @@ calls that no check can make.
 - **PR feedback is done only when pushed.** Edit → verify → commit → push.
 - **Do not create GitHub issues, sub-issues, or split work into new tickets**
   without an explicit interactive owner instruction. Record out-of-scope
-  discoveries in the existing issue/PR handoff. A failing `main` check is not a
-  new issue.
+  discoveries in the issue/PR handoff; a failing `main` check is not a new issue.
 - **Do not use CI as a local debugger.** Reproduce and fix locally first.
 - Open PRs ready for review; draft only when the user asks.
 
@@ -123,13 +121,11 @@ cd frontend && pnpm exec playwright test <spec> --project=chromium
 ```
 
 Build the frontend before Playwright (`pnpm --dir frontend run build`). Chromium
-is the required target; Firefox/WebKit are optional diagnostics. The regression
-lane is governed by the `e2e-chromium-regression` skill and
-`docs/e2e-behavior-inventory.yaml`.
+is required; Firefox/WebKit are optional diagnostics. The regression lane is
+governed by the `e2e-chromium-regression` skill and `docs/e2e-behavior-inventory.yaml`.
 
 DB-backed Rust HTTP tests need `RUST_ROLL_TEST_DATABASE_URL`; never point it at
-production or a shared database. Migrations are append-only files under
-`native/migrate/migrations/`.
+production or a shared database. Migrations are append-only under `native/migrate/migrations/`.
 
 ## Git and factory
 
