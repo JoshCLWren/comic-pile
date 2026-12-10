@@ -663,7 +663,11 @@ pub async fn preview_replacement(
     drop(conn);
 
     let projection = adoption_projection(
-        &state, user.id(), request.source_list_id, &request.series_decisions, &request.entry_decisions,
+        &state,
+        user.id(),
+        request.source_list_id,
+        &request.series_decisions,
+        &request.entry_decisions,
     )
     .await?;
     let source_ids = &projection.adopted_ids;
@@ -735,7 +739,11 @@ pub async fn commit_replacement(
     // source hash/revision and list version are re-checked inside it, so a
     // concurrent source refresh cannot leak into a committed replacement.
     let projection = adoption_projection(
-        &state, user.id(), request.source_list_id, &request.series_decisions, &request.entry_decisions,
+        &state,
+        user.id(),
+        request.source_list_id,
+        &request.series_decisions,
+        &request.entry_decisions,
     )
     .await?;
     // A no-decision projection pins the source's default adoption so a saved
@@ -748,7 +756,6 @@ pub async fn commit_replacement(
     .adopted_ids
     .into_iter()
     .collect();
-    let source_ids = projection.adopted_ids.clone();
     let series_names = projection.series_names.clone();
     let mut conn = db::checkout(&state).await?;
     let tx = conn
