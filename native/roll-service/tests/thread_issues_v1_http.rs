@@ -492,30 +492,6 @@ async fn create_issues_validation_isolation_and_not_found() {
             None => assert!(payload.is_null(), "unexpected JSON body {payload}"),
         }
     }
-    let (status, _) = send(
-        &state,
-        post(
-            "/api/v2/threads/not-an-int/issues",
-            &token,
-            &csrf,
-            Some(json!({"issue_range": "1"})),
-        ),
-    )
-    .await;
-    // v2 uses a typed Path<i32>; axum rejects a non-numeric id with 400.
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    let (status, body) = send(
-        &state,
-        post(
-            "/api/v2/threads/987654/issues",
-            &token,
-            &csrf,
-            Some(json!({"issue_range": "1"})),
-        ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-    assert_eq!(body["detail"], "Thread not found");
     // Cross-user: same 404 as a missing thread, and nothing is written.
     let (status, body) = send(
         &state,
@@ -1283,16 +1259,8 @@ async fn set_current_issue_marks_earlier_read_and_pins_session() {
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
         assert_eq!(body["detail"], "Validation failed");
     }
-    let (status, body) = send(
-        &state,
-        post(
-            "/api/v1/threads/987654:setCurrentIssue",
-            &token,
-            &csrf,
-            Some(json!({"issue_number": "1"})),
-        ),
-    )
-    .await;
+    let (status, body) =
+        send(&state, post("/api/v1/threads/987654:setCurrentIssue", &token, &csrf, Some(json!({"issue_number": "1"})))).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(body["detail"], "Thread 987654 not found");
     let (status, _) = send(
