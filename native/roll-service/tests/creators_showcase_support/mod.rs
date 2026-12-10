@@ -236,7 +236,14 @@ pub async fn seed_rated_creator(
             Some(&format!("https://cdn.test/{creator_id}-{index}.jpg")),
         )
         .await;
-        rate(conn, user_id, thread_id, issue_id, top_rating - index as f64 * 0.1).await;
+        rate(
+            conn,
+            user_id,
+            thread_id,
+            issue_id,
+            top_rating - index as f64 * 0.1,
+        )
+        .await;
         ids.push(issue_id);
     }
     ids
