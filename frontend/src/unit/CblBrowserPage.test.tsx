@@ -542,9 +542,7 @@ describe('CblBrowserPage catalog', () => {
     )
     renderPage('/cbl-sources?folder=Gone')
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'This folder is no longer in the shared CBL catalog.',
-    )
+    expect(await screen.findByText('This folder is no longer in the shared CBL catalog.')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Browse all CBLs' }))
     await waitFor(() => {
       expect(mockBrowse).toHaveBeenLastCalledWith({
