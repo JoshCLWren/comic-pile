@@ -162,7 +162,7 @@ it('offers a retry affordance when the next-page fetch fails', async () => {
     loadMore,
   })
   mockedUseRollBootstrap.mockReturnValue({
-    data: { pending_thread_id: 1, snoozed_threads: [] },
+    data: { snoozed_threads: [] },
     refetch: vi.fn(),
   })
 
@@ -197,7 +197,7 @@ it('does not offer a retry affordance when there is no further page', async () =
     loadMore: vi.fn().mockResolvedValue(undefined),
   })
   mockedUseRollBootstrap.mockReturnValue({
-    data: { pending_thread_id: 1, snoozed_threads: [] },
+    data: { snoozed_threads: [] },
     refetch: vi.fn(),
   })
 
