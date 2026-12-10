@@ -913,8 +913,7 @@ export default function CblBrowserPage() {
               ? {}
               : {
                   backHref: browseHref(folder, submittedQuery, page),
-                  // `CblSourceDetailPanel` already prefixes "Back to", so the
-                  // label is the destination only — at the root too.
+                  // `CblSourceDetailPanel` already prefixes "Back to", so the label is the destination only — at the root too.
                   backLabel: 'results',
                 })}
           />
