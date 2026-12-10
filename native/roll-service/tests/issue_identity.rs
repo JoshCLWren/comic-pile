@@ -4376,7 +4376,6 @@ mod unit {
         normalize_title_number, title_number_fallback_batched, AdoptionIdentityIndex,
         OwnedIssueFallbackIndex, OwnedIssueFallbackRow,
     };
-    use serde_json::json;
 
     fn empty_identity_index() -> AdoptionIdentityIndex {
         AdoptionIdentityIndex::default()
