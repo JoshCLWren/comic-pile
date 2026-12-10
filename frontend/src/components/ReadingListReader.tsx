@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ReadingGraphProblemCard } from './ReadingGraphProblemCard'
 import { Link } from 'react-router-dom'
 import { customCBLApi } from '../services/api-custom-cbl'
+import { globalCblApi } from '../services/api-global-cbl'
 import { queryKeys } from '../query/queryKeys'
 import { EligibilityExplanation } from './EligibilityExplanation'
 import { ReaderIssueActions } from './ReaderIssueActions'
@@ -56,6 +57,18 @@ export function ReadingListReader({
   if (query.isError) return <div role="alert"><p>Unable to load this Reading List.</p><button type="button" onClick={() => void query.refetch()}>Retry list</button></div>
   const view = query.data
   const cardsByIssue = indexIssueCards(issueCards.data)
+  const defsQuery = useQuery({
+    queryKey: queryKeys.globalCblDefinitions.list(null),
+    queryFn: () => globalCblApi.list({ page_size: 50 }),
+    enabled: query.isSuccess,
+  })
+  const matchedDef = (defsQuery.data?.definitions ?? []).find((d) => d.my_custom_cbl_list_id === listId) ?? null
+  const defDetailQuery = useQuery({
+    queryKey: queryKeys.globalCblDefinitions.detail(matchedDef?.id ?? -1),
+    queryFn: () => globalCblApi.get(matchedDef!.id),
+    enabled: matchedDef != null,
+  })
+  const sharedDef = defDetailQuery.data
   const available = entries.filter(
     (entry) => entry.availability === 'available' && entry.status !== 'read' && !entry.skipped,
   )
@@ -73,6 +86,32 @@ export function ReadingListReader({
   return <section aria-label={`Read ${view.name}`} className="space-y-3">
     <ReadingGraphProblemCard />
     <ReadingListHero view={view} cardsByIssue={cardsByIssue} />
+    {sharedDef && (
+      <section className="surface-panel rounded-xl p-3 space-y-2" aria-label="Shared definition details" data-testid="reading-list-shared-definition">
+        <p className="text-xs font-bold uppercase tracking-[0.18em] text-[var(--theme-text-muted)]">Shared definition</p>
+        <p className="text-sm text-[var(--theme-text-primary)]">
+          Mode: <span className="font-semibold">{sharedDef.mode}</span> · Authored entries: {sharedDef.entry_count}
+        </p>
+        <p className="text-sm text-[var(--theme-text-muted)]">
+          Checkpoints: {sharedDef.entries.filter((e) => e.is_checkpoint).length} · Gated entries: {sharedDef.entries.filter((e) => e.gate !== 'none').length}
+        </p>
+        {sharedDef.my_unresolved_references.length > 0 && (
+          <div>
+            <p className="text-sm font-semibold text-[var(--theme-warning)]">Your unresolved entries</p>
+            <ul className="mt-1 list-disc pl-5 text-sm text-[var(--theme-text-muted)]">
+              {sharedDef.my_unresolved_references.map((ref) => (
+                <li key={ref.id}>
+                  #{ref.position} {ref.series_name ?? 'Unknown series'} {ref.issue_number ?? ''} (unmapped for you)
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {sharedDef.my_unresolved_references.length === 0 && (
+          <p className="text-sm text-[var(--theme-text-muted)]">All authored entries are mapped for your collection.</p>
+        )}
+      </section>
+    )}
     {issueCards.isError && (
       <div role="alert" className="rounded-xl border border-[var(--theme-danger)] bg-[var(--theme-bg-panel)] p-3 text-[var(--theme-danger)]">
         <p>Unable to load issue cards.</p>
