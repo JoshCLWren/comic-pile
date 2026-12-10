@@ -179,7 +179,6 @@ function IssueRow({ issue, sourceNames, card, blockerCards }: {
     </li>
   )
 }
-
 export default function ReadingPlanDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
@@ -260,13 +259,7 @@ export default function ReadingPlanDetailPage() {
 
   if (readerQuery.isError || !readerQuery.data) {
     const errorMessage = readerQuery.error?.message || 'Unable to load this Reading Plan.'
-    // For ambiguous-authority 409 errors, surface the recovery decision as the
-    // primary action instead of leaving Try again as the only control. Orphaned
-    // and other failures keep their existing Try again + recovery behavior.
-    const isAmbiguousAuthority = errorMessage.includes('Ambiguous Reading List')
-    if (isAmbiguousAuthority) {
-      return <ReadingPlanRecovery planId={planId} onRecovered={() => void readerQuery.refetch()} />
-    }
+    if (errorMessage.includes('Ambiguous Reading List')) return <ReadingPlanRecovery planId={planId} onRecovered={() => void readerQuery.refetch()} />
     return (
       <div role="alert" className="rounded-2xl border border-[var(--theme-danger)] bg-[var(--theme-bg-panel)] p-4 text-[var(--theme-danger)]">
         <p>{errorMessage}</p>
@@ -281,7 +274,6 @@ export default function ReadingPlanDetailPage() {
       </div>
     )
   }
-
   const view = readerQuery.data
   const sourceNames = Object.fromEntries(view.sources.map((source) => [
     source.raw_source_path,
