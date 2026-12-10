@@ -3327,16 +3327,11 @@ async fn series_mapping_commit_uses_one_batched_cover_request_for_a_large_roster
     let user_id = me_id(&state, &token).await;
     fixture.seed(&state, user_id).await;
 
-    let (status, preview) = post_json(
-        &state,
-        &token,
-        &csrf,
-        PREVIEW_URI,
-        fixture.preview_request(),
-    )
-    .await;
+    let request = fixture.preview_request();
+    let (status, preview) = post_json(&state, &token, &csrf, PREVIEW_URI, request).await;
     assert_eq!(status, StatusCode::OK, "{preview}");
-    let preview_token = preview["preview_token"].as_str().expect("preview").to_string();
+    let preview_token = preview["preview_token"].as_str();
+    let preview_token = preview_token.expect("preview").to_string();
 
     let fake = state.recording_fake().expect("recording provider");
     let calls_before = fake.calls().len();
@@ -3357,33 +3352,27 @@ async fn series_mapping_commit_uses_one_batched_cover_request_for_a_large_roster
         "{committed}"
     );
 
-    // #5922 contract: the commit's only provider pass is the bounded
-    // cover-only batch. 33 ids fit one 100-id chunk, so there is at most one
-    // request, it must carry every approved id in a single filter=id list,
-    // and it must ask only for id+image (never deep metadata).
+    // The commit's only provider pass is the bounded cover-only batch; 33 ids
+    // fit one chunk and must ride a single `filter=id` request.
     let calls = fake.calls();
     assert!(
         calls.len() <= 1,
-        "committing 33 issues must use at most one batched cover request, never one per issue: {calls:?}"
+        "at most one batched cover request: {calls:?}"
     );
     if let Some(call) = calls.first() {
         assert!(
             call.path.contains("filter=id:"),
-            "the single commit request must be the batched id filter: {}",
+            "batched id filter: {}",
             call.path
         );
         assert!(
             call.path.contains("field_list=id,image"),
-            "the commit batch is cover-only, never deep metadata: {}",
+            "cover-only commit batch: {}",
             call.path
         );
         for number in 1..=33_i32 {
             let id = (600_000 + number).to_string();
-            assert!(
-                call.path.contains(&id),
-                "the batch must cover every approved id (missing {id}): {}",
-                call.path
-            );
+            assert!(call.path.contains(&id), "batch missing {id}: {}", call.path);
         }
     }
 
