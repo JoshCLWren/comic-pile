@@ -444,11 +444,11 @@ export const test = base.extend<TestFixtures>({
 
      const { accessToken } = await registerWithRetry(request, testUser);
 
-     // Keep clearing and installing the token in one script: Playwright does
-     // not guarantee the execution order of separately registered init scripts.
+     // Install the token on every full-document navigation. Do not clear
+     // localStorage here: app-owned keys (e.g. the CBL-owned-list pointer) must
+     // survive a full navigation exactly as they would in a real browser.
      await page.addInitScript((token: string) => {
        if (window.location.protocol !== 'http:' && window.location.protocol !== 'https:') return;
-       localStorage.clear();
        localStorage.setItem('auth_token', token);
        // SAFETY: the api client reads this global token slot, which the test sets and clears directly
        (window as Window & { __COMIC_PILE_ACCESS_TOKEN?: string }).__COMIC_PILE_ACCESS_TOKEN = token;
