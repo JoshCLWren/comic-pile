@@ -2066,6 +2066,16 @@ mod tests {
             preserved_read,
             "sync must not change existing read progress"
         );
+        let preserved_rating: Option<f64> = connection
+            .query_one("SELECT rating FROM events WHERE id = 387499", &[])
+            .await
+            .expect("rating history row")
+            .get(0);
+        assert_eq!(
+            preserved_rating,
+            Some(4.5),
+            "sync must not change existing rating history"
+        );
         drop(connection);
 
         let mut retry_rosters = list_sync_rosters();
