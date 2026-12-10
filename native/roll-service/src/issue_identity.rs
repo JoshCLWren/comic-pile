@@ -3627,11 +3627,11 @@ pub fn confirmed_series_fallback_batched(
         })
         .collect();
 
-    // An issue already confirmed against a DIFFERENT ComicVine issue must not be
-    // claimed by this series fallback. The confirmed-issue guard in
-    // `title_number_fallback_batched` only filters issues with ANY confirmed
-    // ComicVine identity; here we must be stricter: exclude issues confirmed to
-    // a different issue id at the same number.
+    // An issue already confirmed against a ComicVine identity is the exact
+    // identity path's business; keeping it out of this fallback avoids
+    // duplicates. In practice any confirmed identity here is a DIFFERENT
+    // ComicVine issue: a mapping to the entry's own issue id would have been
+    // resolved (or reported ambiguous) by the exact identity path above.
     matches.retain(|m| {
         identity_index
             .confirmed_cvids_by_issue
