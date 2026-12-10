@@ -139,44 +139,48 @@ describe('history slice deslopify regression (#6371)', () => {
   })
 
   it('keeps the crossover position marker in the application typeface', async () => {
-    const thread = {
-      id: 22,
-      title: 'Nova: Origin',
-      issues_remaining: 1,
-      total_issues: 6,
-      next_unread_issue_id: null,
-      next_unread_issue_number: null,
-      queue_position: 1,
-      status: 'active',
-      is_blocked: false,
-      blocking_reasons: [],
-      last_activity_at: null,
-      last_rating: null,
-      notes: null,
-      is_test: false,
-      created_at: '2026-08-01T00:00:00Z',
-    } as Thread
-    vi.mocked(dependencyGroupsApi.get).mockResolvedValue({
+    function makeThread(id: number, title: string): Thread {
+      return {
+        id,
+        title,
+        issues_remaining: 1,
+        total_issues: 6,
+        next_unread_issue_id: null,
+        next_unread_issue_number: null,
+        queue_position: 1,
+        status: 'active',
+        is_blocked: false,
+        blocking_reasons: [],
+        last_activity_at: null,
+        last_rating: null,
+        notes: null,
+        is_test: false,
+        created_at: '2026-08-01T00:00:00Z',
+      }
+    }
+    const thread = makeThread(22, 'Nova: Origin')
+    // SAFETY: a thread membership carries no issue; the page renders the marker numbered from the membership's sequence_order.
+    const member: DependencyGroupDetailMember = {
+      membership: {
+        id: 1,
+        thread_id: thread.id,
+        issue_id: null,
+        series_title: thread.title,
+        issue_number: null,
+        sequence_order: 1,
+      },
+      thread,
+      issue: null,
+      other_crossovers: [],
+    }
+    const detail: DependencyGroupDetail = {
       id: 7,
       name: 'Annihilation',
       created_at: '2026-08-01T00:00:00Z',
-      memberships: [
-        {
-          membership: {
-            id: 1,
-            thread_id: thread.id,
-            issue_id: null,
-            series_title: thread.title,
-            issue_number: null,
-            sequence_order: 1,
-          },
-          thread,
-          issue: null,
-          other_crossovers: [],
-        },
-      ] as DependencyGroupDetailMember[],
+      memberships: [member],
       linked_plans: [],
-    } as unknown as DependencyGroupDetail)
+    }
+    vi.mocked(dependencyGroupsApi.get).mockResolvedValue(detail)
     vi.spyOn(issueCardsApi, 'fetchCards').mockResolvedValue([])
 
     render(
@@ -191,6 +195,7 @@ describe('history slice deslopify regression (#6371)', () => {
 
     const rows = await screen.findAllByTestId('crossover-member-row')
     const marker = rows[0].querySelector('.w-8')
+    // SAFETY: the position marker span is the first of the row's children, and the row rendered by this assertion is the member-1 row.
     expect(marker).not.toBeNull()
     expect(marker!.className).not.toMatch(/font-mono/)
   })
