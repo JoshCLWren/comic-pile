@@ -377,7 +377,6 @@ pub async fn commit_series_mapping_handler(
         &scope_mode,
     )
     .await?;
-
     let scope_status = plan_scope_status(&plan);
     let signed = approval_validation::signed_row_identities(&payload);
     // Row-level tokens are bound to the selected provider volume by their
@@ -407,7 +406,6 @@ pub async fn commit_series_mapping_handler(
         }
         return Err(conflict(ERROR_PREVIEW_STALE));
     }
-
     let plan_rows = plan_rows_vec(&plan);
     let approvable = approval_validation::signed_approvable_rows(&payload);
     let correlation_id = sha256_hex(&normalized_key);
@@ -432,7 +430,6 @@ pub async fn commit_series_mapping_handler(
         }
         return Err(conflict(ERROR_NO_APPLICABLE_ROWS));
     }
-
     // Fill whatever art the provider can return for approved rows that have
     // none, in bounded chunks, before the durable write. A missing cover never
     // removes a row from the commit. The hydration runs under the shared
@@ -451,7 +448,6 @@ pub async fn commit_series_mapping_handler(
     )
     .await;
     let mut conn = db::checkout(&state).await?;
-
     let response = persist_commit_or_replay(
         &mut conn,
         user.id(),
