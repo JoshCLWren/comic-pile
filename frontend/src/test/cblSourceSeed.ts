@@ -56,7 +56,7 @@ function escapeSqlString(value: string): string {
 function queryOne(sql: string): string {
   const output = execFileSync(
     'psql',
-    [databaseUrl(), '-v', 'ON_ERROR_STOP=1', '-t', '-A', '-c', sql],
+    [databaseUrl(), '-q', '-v', 'ON_ERROR_STOP=1', '-t', '-A', '-c', sql],
     { encoding: 'utf-8', maxBuffer: 8 * 1024 * 1024 },
   )
   return output.trim()
@@ -68,11 +68,11 @@ function queryRows(sql: string): string[] {
   return output.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
 }
 
-function insertSource(revisionSha: string): number {
+function insertSource(hex: string, revisionSha: string): number {
   const rows = queryRows(
     `INSERT INTO cbl_sources (repository, revision_sha, synced_at, created_at, updated_at)
-     VALUES ('psql-seed', '${escapeSqlString(revisionSha)}', NOW(), NOW(), NOW())
-     RETURNING id;`,
+     VALUES ('psql-seed-${hex}', '${escapeSqlString(revisionSha)}', NOW(), NOW(), NOW())
+     RETURNING id`,
   )
   const first = rows[0]
   const id = Number(first)
@@ -143,7 +143,7 @@ export function seedCblSourceList(input: CblSourceSeedInput): SeededCblSourceLis
   const contentHash = `seed-hash-${hex}`.slice(0, 64)
   const revisionSha = `seed-revision-${hex}`.slice(0, 64)
   const sourcePath = input.sourcePath ?? `${input.name.replace(/\s+/g, ' ')}.cbl`
-  const sourceId = insertSource(revisionSha)
+  const sourceId = insertSource(hex, revisionSha)
   const entries = input.entries.map((entry, index) => ({
     externalId: `seed-${hex}-${index}`,
     entry,
