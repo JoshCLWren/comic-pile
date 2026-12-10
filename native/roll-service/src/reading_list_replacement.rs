@@ -743,14 +743,14 @@ pub async fn commit_replacement(
         &request.series_decisions, &request.entry_decisions,
     )
     .await?;
+    let source_ids = projection.adopted_ids.clone();
+    let series_names = projection.series_names.clone();
     // A no-decision projection pins the source's default adoption, so a
     // saved entry the reader unchecked is not a manual extra on commit.
     let default_source_set: HashSet<i32> = adoption_projection(
         &state, user.id(), request.source_list_id, &HashMap::new(), &HashMap::new(),
     )
     .await?.adopted_ids.into_iter().collect();
-    let source_ids = projection.adopted_ids.clone();
-    let series_names = projection.series_names.clone();
     let mut conn = db::checkout(&state).await?;
     let tx = conn
         .build_transaction()
@@ -1253,13 +1253,7 @@ mod tests {
             },
         ];
         let projected = project_after(&[3], &old, &[2], &None, &HashMap::new());
-        assert_eq!(
-            projected
-                .iter()
-                .map(|entry| entry.issue_id)
-                .collect::<Vec<_>>(),
-            vec![3, 2]
-        );
+        assert_eq!(projected.iter().map(|entry| entry.issue_id).collect::<Vec<_>>(), vec![3, 2]);
         assert_eq!(projected[1].series_name, "B");
         assert_eq!(projected[1].position, 1);
     }
