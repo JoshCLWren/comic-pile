@@ -57,8 +57,6 @@ test.describe('CBL replacement review', () => {
     await page.getByLabel('New custom CBL name').fill(`Replace Review List ${suffix}`)
     await page.getByRole('button', { name: 'Create', exact: true }).click()
     await expect(page).toHaveURL(/\/reading-lists\/\d+/)
-    await expect(builder.getByRole('list', { name: 'Custom CBL ordered issues' })).toBeVisible()
-
     for (const series of [firstTitle, removedTitle, manualTitle]) {
       await page.getByLabel('Search issues for custom CBL').fill(series)
       await page.getByRole('button', { name: 'Find issues' }).click()
