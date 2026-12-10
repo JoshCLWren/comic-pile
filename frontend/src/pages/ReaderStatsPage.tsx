@@ -116,7 +116,7 @@ function Calendar({ stats }: { stats: ReaderStats }) {
 function StatBreakdowns({ stats }: { stats: ReaderStats }) {
   return (
     <div className="grid gap-4 lg:grid-cols-2">
-      <section className="surface-panel rounded-xl border border-[var(--theme-border)] p-4 md:p-6">
+      <section className="surface-panel p-4 md:p-6">
         <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Most-read series</h2>
         {stats.top_series.length === 0 ? (
           <p className="mt-2 text-sm text-[var(--theme-text-muted)]">No series read in this period.</p>
@@ -149,7 +149,7 @@ function StatBreakdowns({ stats }: { stats: ReaderStats }) {
           </table>
         )}
       </section>
-      <section className="surface-panel rounded-xl border border-[var(--theme-border)] p-4 md:p-6 space-y-2">
+      <section className="surface-panel p-4 md:p-6 space-y-2">
         <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Ratings overview</h2>
         <p className="text-sm text-[var(--theme-text-muted)]">
           Rated issues: <span className="font-bold text-[var(--theme-text-primary)]">{stats.rated_issues}</span>
@@ -215,7 +215,7 @@ export default function ReaderStatsPage() {
       ) : null}
 
       {isError ? (
-        <div className="surface-panel rounded-xl border border-[var(--theme-border)] p-4 space-y-2">
+        <div className="surface-panel p-4 space-y-2">
           <p role="alert" className="text-sm font-bold text-[var(--theme-error)]">
             Failed to load reading stats
           </p>
