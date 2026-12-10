@@ -513,16 +513,13 @@ describe('comparison and CBL discovery request budgets', () => {
     installDomainLedger(creatorHandlers, 'cold CBL source browser')
     render(
       <MemoryRouter initialEntries={['/cbl-sources']}>
-        <Routes>
-          <Route path="/cbl-sources" element={<CblBrowserPage />} />
-        </Routes>
+        <CblBrowserPage />
       </MemoryRouter>,
     )
 
     expect(await screen.findByRole('heading', { name: 'CBL Sources' })).toBeInTheDocument()
     await waitFor(() => expect(ledger.requests).toHaveLength(2))
-    const urls = ledger.requests.map((request) => request.url).sort()
-    expect(urls).toEqual([
+    expect(ledger.requests.map((request) => request.url).sort()).toEqual([
       'GET /api/v2/cblSources?filter=folder%3A&order_by=name&page_size=50',
       'GET /api/v2/globalCblDefinitions?page_size=50',
     ])
