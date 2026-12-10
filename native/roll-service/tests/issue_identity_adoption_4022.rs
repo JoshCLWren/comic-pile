@@ -7,20 +7,13 @@
 //! Split out of `issue_identity.rs` so each binary stays under the 500-line
 //! source ratchet while keeping the same disposable-PostgreSQL scaffolding.
 
-use axum::{
-    body::{to_bytes, Body},
-    http::{header, Request, StatusCode},
-};
-use comicpile_roll_service::AppState;
-use serde_json::{json, Value};
-use std::sync::Arc;
-use tower::ServiceExt;
+use axum::http::StatusCode;
+use serde_json::json;
 
 #[path = "issue_identity_adoption_support/support.rs"]
 mod support;
 
 use support::{adoption_body, get, post_json, second_reader, setup};
-
 
 #[tokio::test]
 async fn adoption_commit_source_link_is_the_canonical_identity_issue_4022() {
