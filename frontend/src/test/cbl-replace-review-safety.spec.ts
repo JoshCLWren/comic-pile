@@ -78,9 +78,11 @@ test.describe('CBL replacement commit safety', () => {
       }),
     )
 
+    // Open the owned-list editor; it mounts the builder bound to this exact list.
+    await page.goto(`/reading-lists/${listId}`, { waitUntil: 'domcontentloaded' })
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
+    await expect(builder.getByRole('button', { name: 'Create or edit custom CBL' })).toBeVisible()
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
-    await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
 
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
     await page.getByLabel('Search global CBL sources').fill('Source Stale')
@@ -178,9 +180,11 @@ test.describe('CBL replacement commit safety', () => {
       }),
     )
 
+    // Open the owned-list editor; it mounts the builder bound to this exact list.
+    await page.goto(`/reading-lists/${listId}`, { waitUntil: 'domcontentloaded' })
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
+    await expect(builder.getByRole('button', { name: 'Create or edit custom CBL' })).toBeVisible()
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
-    await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
 
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
     await page.getByLabel('Search global CBL sources').fill('Retry')
