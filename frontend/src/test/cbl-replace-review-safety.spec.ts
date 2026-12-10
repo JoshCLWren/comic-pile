@@ -162,10 +162,7 @@ test.describe('CBL replacement review safety', () => {
       data: { status: 'read', rating: 4.5, idempotency_key: `test-cbl-${ratedIssueId}-${Date.now()}`, source: 'direct' },
     })
     expect(rating.ok(), await rating.text()).toBeTruthy()
-    const threadAfterRating = await page.request.get(`/api/v2/threads/${rated.id}`, { headers })
-    expect(threadAfterRating.ok(), await threadAfterRating.text()).toBeTruthy()
-    // SAFETY: the test reads only last_rating from the thread detail
-    expect(((await threadAfterRating.json()) as { last_rating: number | null }).last_rating).toBe(4.5)
+    expect((await getThread(page, rated.id)).last_rating).toBe(4.5)
     const sessionsBefore = await page.request.get('/api/v2/readingSessions?limit=100', { headers })
     expect(sessionsBefore.ok(), await sessionsBefore.text()).toBeTruthy()
     // SAFETY: the test compares only the durable session count before/after Undo
@@ -206,10 +203,7 @@ test.describe('CBL replacement review safety', () => {
     // Undo returns the editor to the exact owned Reading List, not another same-named list.
     await expect(page.getByLabel('Custom CBL', { exact: true })).toHaveValue(String(listId))
 
-    const threadAfterUndo = await page.request.get(`/api/v2/threads/${rated.id}`, { headers })
-    expect(threadAfterUndo.ok(), await threadAfterUndo.text()).toBeTruthy()
-    // SAFETY: the test reads only last_rating from the thread detail
-    expect(((await threadAfterUndo.json()) as { last_rating: number | null }).last_rating).toBe(4.5)
+    expect((await getThread(page, rated.id)).last_rating).toBe(4.5)
     const sessionsAfter = await page.request.get('/api/v2/readingSessions?limit=100', { headers })
     expect(sessionsAfter.ok(), await sessionsAfter.text()).toBeTruthy()
     // SAFETY: the test compares only the durable session count before/after Undo
