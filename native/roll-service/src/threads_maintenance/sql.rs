@@ -104,8 +104,14 @@ health AS (
                (count(*) FILTER (WHERE thread_state.metadata_missing_count > 0))::int
                    AS metadata_missing_count
         FROM (
+            -- confirmed_count uses the same any-provider confirmed-mapping
+            -- definition as the maintenance projection's has_confirmed_identity
+            -- (#6345/#6346), so the health indicator and the maintenance list
+            -- can never disagree about whether an issue is mapped. Only the
+            -- ComicVine identity feeds metadata_missing_count, because the
+            -- roster fields it checks are ComicVine-shaped.
             SELECT i.id, i.thread_id,
-                   count(ei.id) AS confirmed_count,
+                   count(m.issue_id) AS confirmed_count,
                    count(ei.id) FILTER (
                        WHERE COALESCE(ei.metadata_json->>'issue_number', '') = ''
                           OR COALESCE(ei.metadata_json->'volume'->>'name',
