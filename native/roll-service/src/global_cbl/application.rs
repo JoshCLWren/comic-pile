@@ -137,7 +137,6 @@ async fn apply_cbl_participation_shared(
 
     // Load CBL entries
     let entries = load_entries(tx, list_id).await?;
-    eprintln!("DEBUG apply list_id={} entries={} issue_ids={:?}", list_id, entries.len(), entries.iter().map(|e| e.issue_id).collect::<Vec<_>>());
     if entries.is_empty() {
         return Err(ApiError::structured(
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -211,7 +210,6 @@ async fn apply_cbl_participation_shared(
 
     // Read membership-authoritative editor nodes
     let mut nodes = editor_nodes_for_plan(tx, plan_id, &nodes_json).await?;
-    eprintln!("DEBUG nodes_len={} existing?", nodes.len());
 
     // Load all owned issue IDs for validation
     let owned_issues: BTreeSet<i32> = {
@@ -224,7 +222,6 @@ async fn apply_cbl_participation_shared(
             .map_err(db::query_error)?;
         rows.iter().map(|r| r.get(0)).collect()
     };
-    eprintln!("DEBUG owned_issues={:?}", owned_issues);
 
     // Merge CBL into lane
     let source_path = format!("custom-cbl:{}", list_id);
@@ -442,8 +439,6 @@ async fn apply_cbl_participation_shared(
     )
     .await
     .map_err(db::query_error)?;
-
-    eprintln!("DEBUG added_issue_ids={:?} skipped={:?}", added_issue_ids, skipped_existing_issue_ids);
 
     // Legacy reading_plan_issues membership is no longer maintained; the
     // canonical Reading List is the sole authority.

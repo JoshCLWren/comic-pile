@@ -85,19 +85,25 @@ async fn apply_global_cbl_participation_to_reading_plan() {
     );
     assert_eq!(body["skipped_existing_issue_ids"], serde_json::json!([]));
 
-    // Verify membership was created
+    // Legacy reading_plan_issues is no longer maintained; verify the plan's
+    // nodes_json carries the applied issues instead.
     let conn = state.pool.get().await.unwrap();
-    let members: Vec<i32> = conn
-        .query(
-            "SELECT issue_id FROM reading_plan_issues WHERE plan_id = 920001 ORDER BY display_position",
+    let nodes_text: String = conn
+        .query_one(
+            "SELECT nodes_json::text FROM continuity_plans WHERE id = 920001",
             &[],
         )
         .await
         .unwrap()
-        .into_iter()
-        .map(|row| row.get(0))
+        .get(0);
+    let nodes: serde_json::Value = serde_json::from_str(&nodes_text).unwrap();
+    let issue_ids: Vec<i32> = nodes
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|n| n.get("ref_id").and_then(|v| v.as_i64()).map(|x| x as i32))
         .collect();
-    assert_eq!(members, vec![7201, 7202, 7203]);
+    assert_eq!(issue_ids, vec![7201, 7202, 7203]);
     drop(conn);
 }
 
