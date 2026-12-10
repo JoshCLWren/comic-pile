@@ -700,7 +700,7 @@ export default function RollPage() {
 
               snoozedThreads={snoozedThreads}
               snoozedCovers={snoozedCovers}
-              snoozedCount={bootstrap?.snoozed_count ?? snoozedThreads.length}
+              snoozedCount={snoozedThreads.length}
               poolStatus={committedPool.status}
               onRetryPool={retryPoolRefresh}
               browserSnoozedThreadIds={browserSnoozedThreadIds}
