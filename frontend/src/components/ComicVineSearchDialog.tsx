@@ -593,9 +593,14 @@ export default function ComicVineSearchDialog({
               </p>
             )}
             {query.trim() && seriesResults.length === 0 && searchPhase === 'ready' && (
-              <p className="text-sm text-[var(--theme-text-primary)] text-center py-4">
-                No series found. Try a different search term.
-              </p>
+              <div className="text-center py-4 space-y-2" data-testid="comicvine-no-results">
+                <p className="text-sm text-[var(--theme-text-primary)]">
+                  No ComicVine volume matched "{query.trim()}".
+                </p>
+                <p className="text-xs text-[var(--theme-text-dim)]">
+                  Next steps: try a different name or alias, paste a ComicVine volume/issue URL, or map this issue manually.
+                </p>
+              </div>
             )}
           </>
         )}

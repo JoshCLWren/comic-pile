@@ -277,7 +277,7 @@ describe('ComicVineSearchDialog issue #1695 fixes', () => {
     expect(screen.getByText('Type a series name to search ComicVine')).toBeInTheDocument()
   })
 
-  it('shows "No series found" only after a search returns empty', async () => {
+  it('shows an actionable no-match message only after a search returns empty', async () => {
     searchSeriesSpy.mockResolvedValue({ query: 'Nonexistent', results: [], total_available: 0 })
 
     render(<ComicVineSearchDialog {...defaultProps({ threadTitle: '' })} />)
@@ -286,8 +286,10 @@ describe('ComicVineSearchDialog issue #1695 fixes', () => {
     fireEvent.change(input, { target: { value: 'Nonexistent' } })
 
     await waitFor(() =>
-      expect(screen.getByText('No series found. Try a different search term.')).toBeInTheDocument(),
+      expect(screen.getByTestId('comicvine-no-results')).toBeInTheDocument(),
     )
+    expect(screen.getByText(/No ComicVine volume matched "Nonexistent"/)).toBeInTheDocument()
+    expect(screen.getByText(/Next steps: try a different name or alias, paste a ComicVine volume\/issue URL, or map this issue manually\./)).toBeInTheDocument()
   })
 
   it('shows error message when search fails', async () => {
