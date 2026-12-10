@@ -674,16 +674,8 @@ pub(crate) fn query_error_for(operation: &'static str, error: tokio_postgres::Er
     let transport = is_transport_failure(&error);
     match failure_status(sqlstate, transport) {
         StatusCode::SERVICE_UNAVAILABLE => {
-            // Transport failures have no SQLSTATE; the cause is an OS/TLS
-            // condition, never reader data.
-            tracing::warn!(
-                operation,
-                sqlstate = sqlstate.unwrap_or("none"),
-                transport,
-                closed = error.is_closed(),
-                "database connection unavailable"
-            );
-            ApiError::database_unavailable()
+            tracing::warn!(operation, sqlstate = sqlstate.unwrap_or("none"), transport, closed = error.is_closed(), error = %error, "database connection unavailable");
+            ApiError::Internal(format!("db-unavail:{error}"))
         }
         _ => {
             tracing::error!(
