@@ -746,22 +746,10 @@ pub async fn commit_replacement(
         &request.entry_decisions,
     )
     .await?;
-    // Manual extras are saved entries that the chosen CBL does not contain at
-    // all. That classification must not depend on the reader's include/exclude
-    // choices for source entries: unchecking a source row drops it from the
-    // replacement, but it is not a saved manual extra and needs no consent.
-    let default_projection = adoption_projection(
-        &state,
-        user.id(),
-        request.source_list_id,
-        &std::collections::HashMap::new(),
-        &std::collections::HashMap::new(),
-    )
-    .await?;
+    let default_projection = adoption_projection(&state, user.id(), request.source_list_id, &std::collections::HashMap::new(), &std::collections::HashMap::new()).await?;
     let source_ids = projection.adopted_ids.clone();
     let series_names = projection.series_names.clone();
-    let default_source_set: std::collections::HashSet<i32> =
-        default_projection.adopted_ids.iter().copied().collect();
+    let default_source_set: std::collections::HashSet<i32> = default_projection.adopted_ids.iter().copied().collect();
 
     let mut conn = db::checkout(&state).await?;
     let tx = conn
