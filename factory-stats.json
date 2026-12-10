@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-10T17:55:16+00:00",
+  "generated_at": "2026-12-10T17:57:12+00:00",
   "models": [
     {
       "health": {
@@ -19109,7 +19109,7 @@
   },
   "counts_generated_at": "2026-12-10T17:39:48.149631+00:00",
   "model_exclusions": {
-    "generated_at": "2026-12-10T17:55:17Z",
+    "generated_at": "2026-12-10T17:57:13Z",
     "sources": {
       "@credit_pool": [
         "z-ai"
@@ -19128,9 +19128,7 @@
         "nvidia/llama-3.3-nemotron-super-49b-v1.5",
         "nvidia/nemotron-3-nano-30b-a3b",
         "stepfun-ai/step-3.7-flash",
-        "z-ai/glm-5.3",
-        "bigcode/starcoder2-15b",
-        "nvidia/nemotron-3-ultra-550b-a55b"
+        "z-ai/glm-5.3"
       ],
       "openrouter-free": [
         "nvidia/nemotron-3-ultra-550b-a55b:free"
@@ -19162,8 +19160,8 @@
       "reads": false,
       "writes": false
     },
-    "checked_at": "2026-12-10T17:55:17.505427+00:00",
-    "days_elapsed": 9.747,
+    "checked_at": "2026-12-10T17:57:13.483424+00:00",
+    "days_elapsed": 9.748,
     "days_in_month": 31.0,
     "days_left": 21.25,
     "in_use": true,
@@ -19184,9 +19182,9 @@
         "database": 125307378,
         "organization": 125307378,
         "owner_target": 50000000,
-        "projected_database": 398535828,
-        "projected_organization": 398535828,
-        "projected_share": 0.7971,
+        "projected_database": 398494944,
+        "projected_organization": 398494944,
+        "projected_share": 0.797,
         "share_used": 0.2506
       },
       "rows_written": {
@@ -19194,18 +19192,18 @@
         "database": 540438,
         "organization": 540438,
         "owner_target": 1000000,
-        "projected_database": 1718845,
-        "projected_organization": 1718845,
+        "projected_database": 1718668,
+        "projected_organization": 1718668,
         "projected_share": 0.1719,
         "share_used": 0.054
       },
       "storage_bytes": {
         "allowance": 5000000000,
-        "database": 76324864,
-        "organization": 76324864,
+        "database": 76320768,
+        "organization": 76320768,
         "owner_target": 250000000,
-        "projected_database": 76324864,
-        "projected_organization": 76324864,
+        "projected_database": 76320768,
+        "projected_organization": 76320768,
         "projected_share": 0.0153,
         "share_used": 0.0153
       }
@@ -19275,7 +19273,7 @@
     ]
   },
   "schema": {
-    "checked_at": "2026-12-10T17:55:20+00:00",
+    "checked_at": "2026-12-10T17:57:16+00:00",
     "code_version": 9,
     "last_upgrade": {
       "at": "2026-12-09T03:59:43+00:00",
@@ -19480,7 +19478,7 @@
     "stored_version": 9
   },
   "crashes": {
-    "generated_at": "2026-12-10T17:55:21Z",
+    "generated_at": "2026-12-10T17:57:16Z",
     "groups": [
       {
         "count": 14,
@@ -19607,7 +19605,7 @@
   },
   "ready": {
     "cycles": [],
-    "generated_at": "2026-12-10T17:53:59+00:00",
+    "generated_at": "2026-12-10T17:56:00+00:00",
     "items": [
       {
         "action": "review-findings",
@@ -19615,17 +19613,17 @@
         "priority": 0,
         "rank": 1,
         "stage": "factory:changes-requested",
-        "target": "pr:6584",
-        "title": "Add identity-level reconciliation and personal-state delta reporting for shared CBLs"
+        "target": "pr:6582",
+        "title": "Migrate Reading List browser and editor UI to shared definitions"
       },
       {
-        "action": "merge-conflict",
+        "action": "review-findings",
         "lane": 3,
         "priority": 0,
         "rank": 2,
         "stage": "factory:changes-requested",
-        "target": "pr:6585",
-        "title": "Add a bounded read-only creator showcase projection: GET /api/v2/creators/showcase"
+        "target": "pr:6584",
+        "title": "Add identity-level reconciliation and personal-state delta reporting for shared CBLs"
       },
       {
         "action": "review",
@@ -19639,48 +19637,9 @@
     ]
   },
   "gh_usage": {
-    "generated_at": "2026-12-10T17:55:22Z",
+    "generated_at": "2026-12-10T17:57:17Z",
     "jobs": {
       "dispatch": [
-        {
-          "at": 1796923444,
-          "buckets": {
-            "reader": 14,
-            "workflow": 5
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 4719,
-            "reset": 1796926597
-          },
-          "cache_hits": 0,
-          "github": 19,
-          "label": "dispatch pr:6590",
-          "paginated": 5,
-          "top": [
-            [
-              "api GET repos/R/issues/N",
-              4
-            ],
-            [
-              "api GET repos/R/issues",
-              2
-            ],
-            [
-              "api GET repos/R/actions/workflows/free-model-factory-entry.yml/runs paginate",
-              2
-            ],
-            [
-              "api GET repos/R/actions/runs/N/jobs paginate",
-              2
-            ],
-            [
-              "api GET repos/R/pulls",
-              1
-            ]
-          ],
-          "writes": 0
-        },
         {
           "at": 1796923591,
           "buckets": {
@@ -20109,48 +20068,48 @@
             ]
           ],
           "writes": 12
-        }
-      ],
-      "merge": [
+        },
         {
-          "at": 1796922748,
+          "at": 1796925361,
           "buckets": {
-            "reader": 19,
-            "workflow": 6
+            "reader": 68,
+            "workflow": 30
           },
           "budget": {
             "limit": 5000,
-            "remaining": 3005,
-            "reset": 1796922988
+            "remaining": 3540,
+            "reset": 1796926597
           },
           "cache_hits": 0,
-          "github": 25,
-          "label": "merge drain",
-          "paginated": 14,
+          "github": 98,
+          "label": "dispatch roster",
+          "paginated": 15,
           "top": [
             [
-              "api GET repos/R/issues/N/comments paginate",
-              10
+              "api GET repos/R/pulls/N",
+              15
             ],
             [
               "api GET repos/R/issues",
-              2
+              14
             ],
             [
-              "api GET repos/R/pulls paginate",
-              2
+              "api GET repos/R/issues/N",
+              14
             ],
             [
-              "api GET repos/R/actions/workflows/ci.yml/runs",
-              2
+              "api POST graphql",
+              12
             ],
             [
-              "api GET repos/R/pulls",
-              1
+              "api GET rate_limit",
+              6
             ]
           ],
-          "writes": 0
-        },
+          "writes": 14
+        }
+      ],
+      "merge": [
         {
           "at": 1796922894,
           "buckets": {
@@ -20550,6 +20509,45 @@
           "budget": {
             "limit": 5000,
             "remaining": 3641,
+            "reset": 1796926597
+          },
+          "cache_hits": 0,
+          "github": 24,
+          "label": "merge drain",
+          "paginated": 15,
+          "top": [
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              10
+            ],
+            [
+              "api GET repos/R/pulls paginate",
+              3
+            ],
+            [
+              "api GET repos/R/issues",
+              2
+            ],
+            [
+              "api GET repos/R/pulls",
+              1
+            ],
+            [
+              "api GET repos/R/actions/runs",
+              1
+            ]
+          ],
+          "writes": 0
+        },
+        {
+          "at": 1796925393,
+          "buckets": {
+            "reader": 18,
+            "workflow": 6
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 3509,
             "reset": 1796926597
           },
           "cache_hits": 0,
