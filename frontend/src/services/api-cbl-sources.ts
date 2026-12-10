@@ -440,18 +440,25 @@ export function createCblSourcesApi(client: HttpClient) {
         },
       }),
     /** Rank shared sources by distinct coverage and relative order. */
-    compare: (comicvineIssueIds: string[], limit = 50) =>
-      client.post<CBLSourceComparisonResponse>(
-        '/v1/issue-identity/cbl-sources/compare',
+    compare: async (comicvineIssueIds: string[], limit = 50) => {
+      const response = await client.post<
+        CompareCblSourcesV2Response,
+        CompareCblSourcesV2Request['body']
+      >(
+        '/v2/cblSources:compare',
         { comicvine_issue_ids: comicvineIssueIds },
-        { params: { limit } },
-      ),
+        { params: { limit: String(limit) } },
+      )
+      return mapComparisonResponse(response)
+    },
     /** Compare one owned Reading List's confirmed identities to shared sources. */
-    readingListCandidates: (listId: number, limit = 50) =>
-      client.get<CBLReadingListCandidatesResponse>(
-        `/v1/issue-identity/reading-lists/${listId}/cbl-candidates`,
-        { params: { limit } },
-      ),
+    readingListCandidates: async (listId: number, pageSize = 50) => {
+      const response = await client.get<GetReadingListCblCandidatesResponse>(
+        `/v2/reading-lists/${listId}/cblCandidates`,
+        { params: { page_size: String(pageSize) } },
+      )
+      return mapCandidatesResponse(response)
+    },
     preview: (listId: number) =>
       client.get<CBLAdoptionPreview>(`/v1/issue-identity/cbl/${listId}/adoption-preview`),
     plan: (listId: number, choices: CBLAdoptionPlanChoices) =>
