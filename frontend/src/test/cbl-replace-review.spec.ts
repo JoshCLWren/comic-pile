@@ -301,7 +301,10 @@ test.describe('CBL replacement review', () => {
     await expect(review).toBeVisible()
     await expect(review.getByTestId(`before-${firstIssueId}`)).toContainText(`${firstIssueId}`)
     await expect(review.getByTestId(`after-${removedIssueId}`)).toContainText(`${removedIssueId}`)
+    // Manual extras are preserved by default: the saved manual entry stays
+    // checked unless the reader explicitly opts out of keeping it.
     await expect(review.getByTestId(`manual-${manualIssueId}`)).toBeVisible()
+    await expect(review.getByTestId(`toggle-${manualIssueId}`)).toBeChecked()
     await expect(review.getByTestId(`saved-${firstIssueId}`)).toBeVisible()
     await expect(review.getByTestId('cbl-replace-graph-impact')).toContainText('Waits-on links')
 
@@ -582,6 +585,12 @@ test.describe('CBL replacement review', () => {
     expect(threadAfterRating.ok(), await threadAfterRating.text()).toBeTruthy()
     // SAFETY: the test reads only last_rating from the thread detail
     expect(((await threadAfterRating.json()) as { last_rating: number | null }).last_rating).toBe(4.5)
+    const sessionsBefore = await page.request.get('/api/v2/readingSessions?limit=100', { headers })
+    expect(sessionsBefore.ok(), await sessionsBefore.text()).toBeTruthy()
+    // SAFETY: the test compares only the durable session count before/after Undo
+    const sessionsBeforeCount = ((await sessionsBefore.json()) as { items?: unknown[]; sessions?: unknown[] }).items?.length
+      ?? ((await sessionsBefore.json().catch(() => ({ sessions: [] }))) as { sessions?: unknown[] }).sessions?.length
+      ?? 0
 
     await createReadingPlan(page, `Rated Plan ${suffix}`)
     const listId = await createReadingList(
