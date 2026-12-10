@@ -97,9 +97,3 @@ pub(crate) async fn load_reconciliation_report(
         },
     })
 }
-
-// Re-export public types
-pub use types::{
-    DefinitionConflict, DefinitionReconciliationReport, IdentitySequenceEntry,
-    PersonalStateDelta, PersonalStateEntry, PersonalStateReport,
-};
