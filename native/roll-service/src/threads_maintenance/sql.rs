@@ -198,10 +198,18 @@ SELECT json_build_object(
                        WHERE t.status = 'active' AND t.queue_position >= 1
                          AND ($4 = '' OR t.title ILIKE '%' || $4 || '%')
                          {browse_filter}),
+    -- #6292: the authored list name lives on the single shared definition;
+    -- the owned custom_cbl_lists row is only the caller's participation
+    -- projection. The adoption join is one-to-one and stays set-based, with
+    -- a local-name fallback for legacy lists that were never adopted.
     'list_names', COALESCE((
-        SELECT json_agg(json_build_object('id', l.id, 'name', l.name) ORDER BY l.id)
+        SELECT json_agg(json_build_object(
+                   'id', l.id, 'name', COALESCE(d.name, l.name)) ORDER BY l.id)
         FROM custom_cbl_lists l
         JOIN me ON l.user_id = me.user_id
+        LEFT JOIN global_cbl_definition_adoptions a
+               ON a.custom_cbl_list_id = l.id AND a.user_id = l.user_id
+        LEFT JOIN global_cbl_definitions d ON d.id = a.definition_id
     ), '[]'::json),
     'rows', COALESCE((
         SELECT json_agg(json_build_object(
