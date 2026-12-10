@@ -124,6 +124,7 @@ vi.mock('../contexts/useToast', () => ({
 }))
 
 
+// SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
 const mockedUseQueueThreads = vi.mocked(useQueueThreads) as any
 const mockedUseCompletedThreads = vi.mocked(useCompletedThreads)
 // SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
