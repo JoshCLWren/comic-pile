@@ -171,9 +171,15 @@ const mockedUseSnooze = vi.mocked(useSnooze) as any
 const mockedDependenciesApi = vi.mocked(dependenciesApi) as any
 // SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
 const mockedIssuesApi = vi.mocked(issuesApi) as any
+// SAFETY: vi.spyOn returns a typed mock of the issue-card writer; the QueuePage
+// test suite stubs it so the direct read/rate save never reaches the network.
+const patchIssue = vi.spyOn(issueCardsApi, 'patchIssue')
+const fetchCards = vi.spyOn(issueCardsApi, 'fetchCards')
 
 beforeEach(() => {
   localStorage.clear()
+  patchIssue.mockReset()
+  fetchCards.mockReset()
   // Completed rows come from the independent Rust collection, never the active Queue response.
   // SAFETY: The test-only hook mock supplies a bounded completed-series fixture with required display and paging fields.
   mockedUseCompletedThreads.mockReturnValue({
@@ -396,6 +402,56 @@ describe('Visible action Snooze/Unsnooze', () => {
 
     await user.click(snoozeItem)
     expect(mockSnoozeMutation.mutate).not.toHaveBeenCalled()
+  })
+
+  it('clears the browser-owned pending selection when the pending issue is rated from Queue', async () => {
+    // The Roll page seeded this selection; Queue must read the same store,
+    // open the same pending issue, and clear it on a successful save (#6493/#6494).
+    writeRollPendingSelection(null, { threadId: 1, issueId: 66, title: 'Saga' })
+    mockedUseRollBootstrap.mockReturnValue({
+      data: { snoozed_threads: [] },
+      refetch: vi.fn(),
+    })
+    mockedIssuesApi.list.mockResolvedValue({
+      issues: [{ id: 66, thread_id: 1, issue_number: '1', status: 'unread' }],
+      total_count: 1,
+      page_size: 1,
+      next_page_token: null,
+    })
+    fetchCards.mockResolvedValue([])
+    patchIssue.mockResolvedValue({
+      issue: {
+        issue_id: 66, thread_id: 1, thread_title: 'Saga', issue_number: '1',
+        status: 'read', rating: 3.5, mapping_state: 'unmapped', has_confirmed_identity: false,
+      },
+      thread: { thread_id: 1, issues_remaining: 4, status: 'active' },
+      read_event_created: true, rating_event_created: true, replayed: false,
+    })
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    })
+    const user = userEvent.setup()
+    render(
+      <QueryClientProvider client={queryClient}>
+        <BrowserRouter>
+          <ToastProvider>
+            <QueuePage />
+          </ToastProvider>
+        </BrowserRouter>
+      </QueryClientProvider>,
+    )
+
+    // The pending issue must be the exact issue Queue resolves for the row.
+    await user.click(screen.getAllByLabelText('Read & Rate')[0])
+    const card = await screen.findByTestId('comic-issue-card')
+    await user.click(within(card).getByRole('button', { name: /read now/i }))
+    await user.click(await screen.findByRole('button', { name: /mark read & save/i }))
+
+    await waitFor(() => {
+      expect(readRollPendingSelection(null)).toBeNull()
+    })
+    expect(patchIssue).toHaveBeenCalledWith(66, expect.objectContaining({ status: 'read', rating: 3.5 }))
   })
 
   it('removes thread from snooze cookie when Unsnooze action is clicked', async () => {
