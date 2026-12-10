@@ -185,6 +185,17 @@ async fn assert_legacy_membership_empty(conn: &deadpool_postgres::Client, plan_i
     );
 }
 
+fn ref_id_set(nodes: &[Value]) -> std::collections::HashSet<i64> {
+    nodes.iter().filter_map(|n| n["ref_id"].as_i64()).collect()
+}
+
+fn nodes_with_ref<'a>(nodes: &'a [Value], ref_id: i64) -> Vec<&'a Value> {
+    nodes
+        .iter()
+        .filter(|n| n["ref_id"] == json!(ref_id))
+        .collect()
+}
+
 /// Issue nodes persisted in a plan's `nodes_json`, used to assert the merged
 /// plan document without duplicating the extraction at every call site.
 async fn plan_issue_nodes(conn: &deadpool_postgres::Client, plan_id: i32) -> Vec<Value> {
