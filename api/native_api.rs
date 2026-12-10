@@ -1670,6 +1670,7 @@ mod tests {
                      issue_number varchar NOT NULL,
                      position integer NOT NULL,
                      status varchar NOT NULL,
+                     merged_into_issue_id integer,
                      read_at timestamptz,
                      created_at timestamptz NOT NULL DEFAULT now()
                  );

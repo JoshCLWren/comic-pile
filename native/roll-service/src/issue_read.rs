@@ -268,8 +268,7 @@ WITH owned AS (
            i.status, i.read_at, i.created_at
     FROM issues i
     JOIN owned t ON t.id = i.thread_id
-    WHERE ($3::text IS NULL OR i.status = $3)
-      AND i.merged_into_issue_id IS NULL
+    WHERE ($3::text IS NULL OR i.status = $3) AND i.merged_into_issue_id IS NULL
 ), totals AS (
     SELECT count(*) AS total_count FROM matching
 ), paged AS (
@@ -581,11 +580,11 @@ mod tests {
     #[test]
     fn thread_issue_list_is_one_bounded_owner_scoped_statement() {
         assert!(THREAD_ISSUES_PAGE_SQL.contains("JOIN owned t ON t.id = i.thread_id"));
-        assert!(THREAD_ISSUES_PAGE_SQL.contains("t.id = i.thread_id"));
         assert!(THREAD_ISSUES_PAGE_SQL.contains("user_id = $2"));
         assert!(THREAD_ISSUES_PAGE_SQL.contains("count(*) AS total_count"));
         assert!(THREAD_ISSUES_PAGE_SQL.contains("LIMIT $6"));
         assert!(THREAD_ISSUES_PAGE_SQL.contains("ORDER BY m.position, m.id"));
+        assert!(THREAD_ISSUES_PAGE_SQL.contains("i.merged_into_issue_id IS NULL"));
         assert!(!THREAD_ISSUES_PAGE_SQL.contains(';'));
     }
 
