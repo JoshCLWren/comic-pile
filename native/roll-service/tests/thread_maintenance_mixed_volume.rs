@@ -171,6 +171,16 @@ async fn mixed_volume_thread_with_all_covers_has_zero_missing_cover_count() {
         mixed["maintenance"]["unmapped_issue_count"].as_i64(),
         Some(0)
     );
+    // The health projection counts every persisted confirmed mapping, exactly
+    // like the maintenance summary above it.
+    let health = &mixed["comicvine_mapping"];
+    assert_eq!(health["tracked_issue_count"].as_i64(), Some(5), "{health}");
+    assert_eq!(
+        health["confirmed_issue_count"].as_i64(),
+        Some(5),
+        "{health}"
+    );
+    assert_eq!(health["needs_mapping_count"].as_i64(), Some(0), "{health}");
     // Each issue keeps its own provider volume cover; the series cover is the
     // next-unread issue's, not a single thread-level volume.
     assert_eq!(
