@@ -341,6 +341,15 @@ async fn removing_an_adoption_with_a_rollout_snapshot_cascades_cleanly() {
     .await
     .unwrap();
 
+    // Contents stay immutable even though lifecycle removal is allowed.
+    let update = conn
+        .execute(
+            "UPDATE global_cbl_personal_state_snapshots SET personal_state_json = '[]' WHERE adoption_id = $1",
+            &[&adoption_id],
+        )
+        .await;
+    assert!(update.is_err(), "snapshot contents must stay immutable");
+
     // Immutability guards snapshot contents; it must not block the owner's
     // adoption-removal lifecycle, which cascades through the participation list.
     let (status, _) = authed(

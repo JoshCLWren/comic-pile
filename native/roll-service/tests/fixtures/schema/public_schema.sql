@@ -2431,10 +2431,10 @@ END;
 $$;
 
 --
--- Name: prevent_global_cbl_personal_state_snapshot_mutation(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: prevent_global_cbl_personal_state_snapshot_update(); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.prevent_global_cbl_personal_state_snapshot_mutation() RETURNS trigger
+CREATE FUNCTION public.prevent_global_cbl_personal_state_snapshot_update() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
 BEGIN
@@ -5427,7 +5427,7 @@ CREATE TRIGGER trg_assign_event_owner BEFORE INSERT OR UPDATE OF user_id, sessio
 -- Name: global_cbl_personal_state_snapshots tr_global_cbl_personal_state_snapshots_immutable; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER tr_global_cbl_personal_state_snapshots_immutable BEFORE DELETE OR UPDATE ON public.global_cbl_personal_state_snapshots FOR EACH ROW EXECUTE FUNCTION public.prevent_global_cbl_personal_state_snapshot_mutation();
+CREATE TRIGGER tr_global_cbl_personal_state_snapshots_immutable BEFORE UPDATE ON public.global_cbl_personal_state_snapshots FOR EACH ROW EXECUTE FUNCTION public.prevent_global_cbl_personal_state_snapshot_update();
 
 --
 -- Name: global_comicvine_issue_mappings trg_global_comicvine_issue_identity_key; Type: TRIGGER; Schema: public; Owner: -
