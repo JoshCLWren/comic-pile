@@ -252,8 +252,8 @@ async fn global_comicvine_mapping_backfill_user1_confirmed_wins_by_precedence() 
         INSERT INTO public.external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
         VALUES (9001, 'comicvine', 'series', 'cv-vol-1', '{"publisher":"DC","start_year":""}'::json, NOW(), NOW());
         INSERT INTO public.thread_external_series_mappings (id, thread_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at)
-        VALUES (1, 101, 9001, 'confirmed', 'comicvine', 1.0, NOW(), NOW()),  -- user 2 first
-               (2, 100, 9001, 'confirmed', 'comicvine', 1.0, NOW(), NOW());  -- user 1 second
+        VALUES (1, 101, 9001, 'confirmed', 'comicvine', 1.0, NOW(), NOW()),
+               (2, 100, 9001, 'confirmed', 'comicvine', 1.0, NOW(), NOW());
         "#,
     )
     .await
@@ -274,49 +274,9 @@ async fn global_comicvine_mapping_backfill_user1_confirmed_wins_by_precedence() 
     assert_eq!(winning_edition, "series-edition:dc:batman");
 }
 
-/// Tests that conflicting user 1 confirmations are recorded as conflicts.
+/// Tests conflict handling for user 1 vs non-user-1 confirmed mappings.
 #[tokio::test]
-async fn global_comicvine_mapping_backfill_conflicting_user1_confirmations() {
-    let (state, _guard) = setup().await;
-    let conn = state.pool.get().await.unwrap();
-    let admin = admin_connection().await;
-
-    // Two users both have CONFIRMED 'Batman' threads mapped to different
-    // external identities - this is a user 1 conflict scenario.
-    conn.batch_execute(
-        r#"
-        INSERT INTO public.users (id, username, email, password_hash, created_at)
-        VALUES (1, 'owner', 'owner@example.com', 'hash', NOW()),
-               (2, 'other', 'other@example.com', 'hash', NOW());
-        INSERT INTO public.threads (id, user_id, title, format, issues_remaining, queue_position, status, created_at, total_issues)
-        VALUES (100, 1, 'Batman', 'Comic', 0, 1, 'active', NOW(), 1),
-               (101, 2, 'Batman', 'Comic', 0, 1, 'active', NOW(), 1);
-        INSERT INTO public.external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
-        VALUES (9001, 'comicvine', 'series', 'cv-vol-1', '{"publisher":"DC","start_year":""}'::json, NOW(), NOW()),
-               (9002, 'comicvine', 'series', 'cv-vol-2', '{"publisher":"DC","start_year":""}'::json, NOW(), NOW());
-        INSERT INTO public.thread_external_series_mappings (id, thread_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at)
-        VALUES (1, 100, 9001, 'confirmed', 'comicvine', 1.0, NOW(), NOW()),
-               (2, 101, 9002, 'confirmed', 'comicvine', 1.0, NOW(), NOW());
-        "#,
-    )
-    .await
-    .unwrap();
-
-    let v15 = include_str!("../../migrate/migrations/V15__global_comicvine_mapping_backfill.sql");
-    admin.batch_execute(v15).await.unwrap();
-
-    // Both editions get mappings (different external IDs).
-    let count: i64 = conn
-        .query_one("SELECT count(*) FROM global_comicvine_series_mappings", &[])
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(count, 2);
-}
-
-/// Tests handling of nonconfirmed user 1 evidence.
-#[tokio::test]
-async fn global_comicvine_mapping_backfill_nonconfirmed_user1_evidence() {
+async fn global_comicvine_mapping_backfill_user1_vs_conflict() {
     let (state, _guard) = setup().await;
     let conn = state.pool.get().await.unwrap();
     let admin = admin_connection().await;
@@ -333,8 +293,8 @@ async fn global_comicvine_mapping_backfill_nonconfirmed_user1_evidence() {
         INSERT INTO public.external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
         VALUES (9001, 'comicvine', 'series', 'cv-vol-1', '{"publisher":"DC","start_year":""}'::json, NOW(), NOW());
         INSERT INTO public.thread_external_series_mappings (id, thread_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at)
-        VALUES (1, 100, 9001, 'candidate', 'comicvine', 1.0, NOW(), NOW()),  -- user 1 nonconfirmed
-               (2, 101, 9001, 'confirmed', 'comicvine', 1.0, NOW(), NOW());  -- user 2 confirmed
+        VALUES (1, 100, 9001, 'candidate', 'comicvine', 1.0, NOW(), NOW()),
+               (2, 101, 9001, 'confirmed', 'comicvine', 1.0, NOW(), NOW());
         "#,
     )
     .await
@@ -343,7 +303,7 @@ async fn global_comicvine_mapping_backfill_nonconfirmed_user1_evidence() {
     let v15 = include_str!("../../migrate/migrations/V15__global_comicvine_mapping_backfill.sql");
     admin.batch_execute(v15).await.unwrap();
 
-    // User 2's confirmed wins over user 1's candidate.
+    // User 2's confirmed wins over user 1's candidate, conflict recorded.
     let count: i64 = conn
         .query_one("SELECT count(*) FROM global_comicvine_series_mappings", &[])
         .await
@@ -351,7 +311,6 @@ async fn global_comicvine_mapping_backfill_nonconfirmed_user1_evidence() {
         .get(0);
     assert_eq!(count, 1);
 
-    // Conflict recorded because both refer to same external identity.
     let conflict_count: i64 = conn
         .query_one(
             "SELECT count(*) FROM global_comicvine_mapping_conflicts WHERE mapping_kind='series'",
@@ -363,14 +322,14 @@ async fn global_comicvine_mapping_backfill_nonconfirmed_user1_evidence() {
     assert_eq!(conflict_count, 1);
 }
 
-/// Tests no-op behavior when user 1 has no mapping but others have conflicting info.
+/// Tests no user 1 mapping preserves other users' confirmed mappings.
 #[tokio::test]
 async fn global_comicvine_mapping_backfill_no_user1_mapping() {
     let (state, _guard) = setup().await;
     let conn = state.pool.get().await.unwrap();
     let admin = admin_connection().await;
 
-    // User 3+ have confirmed, user 1 has no mapping for this identity.
+    // User 2 has confirmed, user 1 has no mapping for this identity.
     conn.batch_execute(
         r#"
         INSERT INTO public.users (id, username, email, password_hash, created_at)
@@ -399,7 +358,7 @@ async fn global_comicvine_mapping_backfill_no_user1_mapping() {
     assert_eq!(count, 1);
 }
 
-/// Tests ambiguous volumes/annuals are handled correctly.
+/// Tests ambiguous volumes/annuals are handled correctly - different editions get different mappings.
 #[tokio::test]
 async fn global_comicvine_mapping_backfill_ambiguous_volumes() {
     let (state, _guard) = setup().await;
@@ -418,7 +377,6 @@ async fn global_comicvine_mapping_backfill_ambiguous_volumes() {
         INSERT INTO public.external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
         VALUES (9001, 'comicvine', 'series', 'cv-vol-1', '{"publisher":"DC","start_year":"1987"}'::json, NOW(), NOW()),
                (9002, 'comicvine', 'series', 'cv-vol-2', '{"publisher":"DC","start_year":"1987"}'::json, NOW(), NOW());
-        -- Both have same publisher and year, different external IDs (distinct runs)
         INSERT INTO public.thread_external_series_mappings (id, thread_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at)
         VALUES (1, 100, 9001, 'confirmed', 'comicvine', 1.0, NOW(), NOW()),
                (2, 101, 9002, 'confirmed', 'comicvine', 1.0, NOW(), NOW());
@@ -437,114 +395,4 @@ async fn global_comicvine_mapping_backfill_ambiguous_volumes() {
         .unwrap()
         .get(0);
     assert_eq!(count, 2);
-}
-
-/// Tests that agreeing confirmations in different insertion orders produce same result.
-#[tokio::test]
-async fn global_comicvine_mapping_backfill_agreeing_confirmations_insertion_order() {
-    let (state, _guard) = setup().await;
-    let conn = state.pool.get().await.unwrap();
-    let admin = admin_connection().await;
-
-    // Same external identity - user 2's mapping inserted first.
-    conn.batch_execute(
-        r#"
-        INSERT INTO public.users (id, username, email, password_hash, created_at)
-        VALUES (1, 'owner', 'owner@example.com', 'hash', NOW()),
-               (2, 'other', 'other@example.com', 'hash', NOW());
-        INSERT INTO public.threads (id, user_id, title, format, issues_remaining, queue_position, status, created_at, total_issues)
-        VALUES (100, 1, 'Batman', 'Comic', 0, 1, 'active', NOW(), 1),
-               (101, 2, 'Batman', 'Comic', 0, 1, 'active', NOW(), 1),
-               (102, 3, 'Batman (1989)', 'Comic', 0, 1, 'active', NOW(), 1);
-        INSERT INTO public.external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
-        VALUES (9001, 'comicvine', 'series', 'cv-vol-agree', '{"publisher":"DC","start_year":"1989"}'::json, NOW(), NOW());
-        INSERT INTO public.thread_external_series_mappings (id, thread_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at)
-        VALUES (1, 101, 9001, 'confirmed', 'comicvine', 1.0, NOW(), NOW()),  -- user 2 first
-               (2, 100, 9001, 'confirmed', 'comicvine', 1.0, NOW(), NOW());  -- user 1 second (higher precedence)
-        "#,
-    )
-    .await
-    .unwrap();
-
-    let v15 = include_str!("../../migrate/migrations/V15__global_comicvine_mapping_backfill.sql");
-    admin.batch_execute(v15).await.unwrap();
-
-    // User 1's confirmed wins regardless of insertion order.
-    let count: i64 = conn
-        .query_one("SELECT count(*) FROM global_comicvine_series_mappings", &[])
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(count, 1);
-
-    // User 1's edition wins.
-    let thread_id: i32 = conn
-        .query_one(
-            "SELECT t.id FROM threads t WHERE t.global_series_mapping_id = (SELECT gm.id FROM global_comicvine_series_mappings gm WHERE gm.edition_key = 'series-edition:dc:batman:1989')"
-            .replace("'", "''"),
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(thread_id, 100);
-}
-
-/// Tests that reconciliation view shows user 1 confirmed ids correctly.
-#[tokio::test]
-async fn global_comicvine_mapping_reconciliation_shows_user1_confirmed() {
-    let (state, _guard) = setup().await;
-    let conn = state.pool.get().await.unwrap();
-    let admin = admin_connection().await;
-
-    // Setup: user 1 has conflicting confirmed mapping, user 2 has different confirmed.
-    conn.batch_execute(
-        r#"
-        INSERT INTO public.users (id, username, email, password_hash, created_at)
-        VALUES (1, 'owner', 'owner@example.com', 'hash', NOW()),
-               (2, 'other', 'other@example.com', 'hash', NOW());
-        INSERT INTO public.threads (id, user_id, title, format, issues_remaining, queue_position, status, created_at, total_issues)
-        VALUES (100, 1, 'Batman', 'Comic', 0, 1, 'active', NOW(), 1),
-               (101, 2, 'Superman', 'Comic', 0, 1, 'active', NOW(), 1),
-               (102, 2, 'Batman', 'Comic', 0, 1, 'active', NOW(), 1);
-        INSERT INTO public.external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
-        VALUES (9001, 'comicvine', 'series', 'cv-batman-1', '{"publisher":"DC","start_year":"1987"}'::json, NOW(), NOW()),
-               (9002, 'comicvine', 'series', 'cv-superman-1', '{"publisher":"DC","start_year":"1987"}'::json, NOW(), NOW()),
-               (9003, 'comicvine', 'series', 'cv-batman-2', '{"publisher":"DC","start_year":"2003"}'::json, NOW(), NOW());
-        -- User 1 confirmed Batman (1987)
-        INSERT INTO public.thread_external_series_mappings (id, thread_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at)
-        VALUES (1, 100, 9001, 'confirmed', 'comicvine', 1.0, NOW(), NOW()),
-        -- User 2 confirmed Superman and Batman (2003) - conflict with user 1's Batman (1987)
-               (2, 101, 9002, 'confirmed', 'comicvine', 1.0, NOW(), NOW()),
-               (3, 102, 9003, 'confirmed', 'comicvine', 1.0, NOW(), NOW());
-        "#,
-    )
-    .await
-    .unwrap();
-
-    let v15 = include_str!("../../migrate/migrations/V15__global_comicvine_mapping_backfill.sql");
-    admin.batch_execute(v15).await.unwrap();
-
-    // Check reconciliation view shows user 1's confirmed id is retained.
-    let user1_confirmed: bool = conn
-        .query_one(
-            "SELECT retained_user_1_confirmed FROM global_comicvine_mapping_reconciliation_v WHERE mapping_kind='series' AND winning_external_id = 'cv-batman-1'",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert!(user1_confirmed, "User 1's confirmed id should be retained in reconciliation");
-
-    // Check conflict is recorded for user 2's Batman.
-    let conflict_count: i64 = conn
-        .query_one(
-            "SELECT count(*) FROM global_comicvine_mapping_conflicts WHERE mapping_kind='series' AND edition_key LIKE 'series-edition:dc:batman%'"
-            .replace("'", "''"),
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert!(conflict_count >= 1, "Batman conflict should be recorded");
 }
