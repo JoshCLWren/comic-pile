@@ -436,7 +436,7 @@ async fn global_comicvine_mapping_backfill_personal_rows_byte_identical() {
     )
     .await
     .unwrap();
-    let snap = |conn: &deadpool_postgres::Object| async move {
+    let before = {
         let issues: Vec<(i32, String, i32, String)> = conn
             .query(
                 "SELECT id, status, position, issue_number FROM public.issues WHERE thread_id=100 ORDER BY id",
@@ -464,11 +464,37 @@ async fn global_comicvine_mapping_backfill_personal_rows_byte_identical() {
             .map(|row| (row.get(0), row.get(1), row.get(2)));
         (issues, thread)
     };
-    let before = snap(&conn).await;
     let migration_sql =
         include_str!("../../migrate/migrations/V15__global_comicvine_mapping_backfill.sql");
     admin.batch_execute(migration_sql).await.unwrap();
-    let after = snap(&conn).await;
+    let after = {
+        let issues: Vec<(i32, String, i32, String)> = conn
+            .query(
+                "SELECT id, status, position, issue_number FROM public.issues WHERE thread_id=100 ORDER BY id",
+                &[],
+            )
+            .await
+            .unwrap()
+            .iter()
+            .map(|row| {
+                (
+                    row.get::<_, i32>(0),
+                    row.get::<_, String>(1),
+                    row.get::<_, i32>(2),
+                    row.get::<_, String>(3),
+                )
+            })
+            .collect();
+        let thread: Option<(String, i32, String)> = conn
+            .query_one(
+                "SELECT status, queue_position, title FROM public.threads WHERE id=100",
+                &[],
+            )
+            .await
+            .ok()
+            .map(|row| (row.get(0), row.get(1), row.get(2)));
+        (issues, thread)
+    };
     assert_eq!(before, after, "personal columns changed after backfill");
     let issue_mapping: Option<i32> = conn
         .query_one("SELECT global_issue_mapping_id FROM public.issues WHERE id=1000", &[])
