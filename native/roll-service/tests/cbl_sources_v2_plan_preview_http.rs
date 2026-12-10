@@ -221,45 +221,17 @@ async fn plan_adoption_matches_canonical_plan_and_is_repeatable_read_only() {
     let (status, preview) = get(&state, &token, "/api/v2/cblSources/40/adoptionPreview").await;
     assert_eq!(status, StatusCode::OK, "{preview}");
     let empty = json!({"series_decisions": {}, "entry_decisions": {}});
-    let (status, first) = post_json(
-        &state,
-        &token,
-        &csrf,
-        PLAN_URI,
-        empty.clone(),
-    )
-    .await;
+    let (status, first) = post_json(&state, &token, &csrf, PLAN_URI, empty.clone()).await;
     assert_eq!(status, StatusCode::OK, "{first}");
     assert_eq!(first, preview);
-    let (status, second) = post_json(
-        &state,
-        &token,
-        &csrf,
-        PLAN_URI,
-        empty,
-    )
-    .await;
+    let (status, second) = post_json(&state, &token, &csrf, PLAN_URI, empty).await;
     assert_eq!(status, StatusCode::OK, "{second}");
     assert_eq!(first, second, "identical plans must be repeatable");
 
     let choices = json!({"series_decisions": {}, "entry_decisions": {"40": false}});
-    let (status, canonical) = post_json(
-        &state,
-        &token,
-        &csrf,
-        V1_PLAN_URI,
-        choices.clone(),
-    )
-    .await;
+    let (status, canonical) = post_json(&state, &token, &csrf, V1_PLAN_URI, choices.clone()).await;
     assert_eq!(status, StatusCode::OK, "{canonical}");
-    let (status, planned) = post_json(
-        &state,
-        &token,
-        &csrf,
-        PLAN_URI,
-        choices,
-    )
-    .await;
+    let (status, planned) = post_json(&state, &token, &csrf, PLAN_URI, choices).await;
     assert_eq!(status, StatusCode::OK, "{planned}");
     assert_eq!(
         planned, canonical,
@@ -275,23 +247,9 @@ async fn graph_strict_overlap_matches_canonical_evaluator_and_mutates_nothing() 
     let (state, token, csrf, _owner, _guard) = setup().await;
     let before = row_counts(&state).await;
     let request = json!({"included_positions": [1, 2]});
-    let (status, canonical) = post_json(
-        &state,
-        &token,
-        &csrf,
-        V1_GRAPH_URI,
-        request.clone(),
-    )
-    .await;
+    let (status, canonical) = post_json(&state, &token, &csrf, V1_GRAPH_URI, request.clone()).await;
     assert_eq!(status, StatusCode::OK, "{canonical}");
-    let (status, first) = post_json(
-        &state,
-        &token,
-        &csrf,
-        GRAPH_URI,
-        request.clone(),
-    )
-    .await;
+    let (status, first) = post_json(&state, &token, &csrf, GRAPH_URI, request.clone()).await;
     assert_eq!(status, StatusCode::OK, "{first}");
     assert_eq!(first, canonical);
     assert_eq!(first["rollable_issue_ids"], json!([9411]), "{first}");
@@ -304,14 +262,7 @@ async fn graph_strict_overlap_matches_canonical_evaluator_and_mutates_nothing() 
         .unwrap();
     assert_eq!(alpha["blockers"][0]["kind"], "strict_order");
     assert_eq!(first["overlaps"].as_array().unwrap().len(), 1, "{first}");
-    let (status, second) = post_json(
-        &state,
-        &token,
-        &csrf,
-        GRAPH_URI,
-        request,
-    )
-    .await;
+    let (status, second) = post_json(&state, &token, &csrf, GRAPH_URI, request).await;
     assert_eq!(status, StatusCode::OK, "{second}");
     assert_eq!(first, second);
 
@@ -343,23 +294,9 @@ async fn graph_loose_hold_prerequisite_and_cross_user_cases_match_canonical_eval
     drop(conn);
     let before = row_counts(&state).await;
     let request = json!({"included_positions": [1, 2, 3], "target_list_id": 501});
-    let (status, canonical) = post_json(
-        &state,
-        &token,
-        &csrf,
-        V1_GRAPH_URI,
-        request.clone(),
-    )
-    .await;
+    let (status, canonical) = post_json(&state, &token, &csrf, V1_GRAPH_URI, request.clone()).await;
     assert_eq!(status, StatusCode::OK, "{canonical}");
-    let (status, graph) = post_json(
-        &state,
-        &token,
-        &csrf,
-        GRAPH_URI,
-        request,
-    )
-    .await;
+    let (status, graph) = post_json(&state, &token, &csrf, GRAPH_URI, request).await;
     assert_eq!(status, StatusCode::OK, "{graph}");
     assert_eq!(graph, canonical);
     assert_eq!(
@@ -413,14 +350,7 @@ async fn graph_loose_hold_prerequisite_and_cross_user_cases_match_canonical_eval
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
     assert_eq!(body["detail"]["code"], "unresolved_source_position");
-    let (status, foreign_plan) = post_json(
-        &state,
-        &other,
-        &other_csrf,
-        PLAN_URI,
-        json!({}),
-    )
-    .await;
+    let (status, foreign_plan) = post_json(&state, &other, &other_csrf, PLAN_URI, json!({})).await;
     assert_eq!(status, StatusCode::OK, "{foreign_plan}");
     assert!(foreign_plan["entries"]
         .as_array()
@@ -434,26 +364,12 @@ async fn graph_loose_hold_prerequisite_and_cross_user_cases_match_canonical_eval
 async fn refreshed_calculations_replace_stale_fingerprints_and_old_commit_conflicts() {
     let (state, token, csrf, _owner, _guard) = setup().await;
     let before = row_counts(&state).await;
-    let (status, stale) = post_json(
-        &state,
-        &token,
-        &csrf,
-        PLAN_URI,
-        json!({}),
-    )
-    .await;
+    let (status, stale) = post_json(&state, &token, &csrf, PLAN_URI, json!({})).await;
     assert_eq!(status, StatusCode::OK, "{stale}");
     let conn = state.pool.get().await.unwrap();
     conn.execute("UPDATE cbl_source_lists SET content_hash = 'h-ov-2', revision_sha = 'rev-41' WHERE id = 40", &[]).await.unwrap();
     drop(conn);
-    let (status, plan) = post_json(
-        &state,
-        &token,
-        &csrf,
-        PLAN_URI,
-        json!({}),
-    )
-    .await;
+    let (status, plan) = post_json(&state, &token, &csrf, PLAN_URI, json!({})).await;
     assert_eq!(status, StatusCode::OK, "{plan}");
     assert_eq!(plan["source"]["content_hash"], "h-ov-2");
     assert_eq!(plan["source"]["revision_sha"], "rev-41");
@@ -479,14 +395,7 @@ async fn refreshed_calculations_replace_stale_fingerprints_and_old_commit_confli
 #[tokio::test]
 async fn custom_methods_preserve_auth_validation_and_route_errors() {
     let (state, token, csrf, _owner, _guard) = setup().await;
-    let (status, body) = post_raw(
-        &state,
-        None,
-        &csrf,
-        PLAN_URI,
-        "{}",
-    )
-    .await;
+    let (status, body) = post_raw(&state, None, &csrf, PLAN_URI, "{}").await;
     assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
     for (uri, raw) in [
         ("/api/v2/cblSources/abc:planAdoption", "{}"),
