@@ -9,6 +9,7 @@ mod cover_persist;
 mod issue_label;
 mod metadata_merge;
 mod mismatch_evidence;
+mod row_classification;
 mod volume_identity;
 
 use crate::comicvine_matching::NormalizedIssueLabel;
@@ -36,6 +37,7 @@ use std::{
 };
 
 use mismatch_evidence::{bootstrap_basis, with_explicit_selection};
+use row_classification::classify_rows;
 use volume_identity::volume_identity_matches;
 
 type HmacSha256 = Hmac<Sha256>;
