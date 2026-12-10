@@ -66,6 +66,30 @@ describe('QueueMapSeriesOutcome', () => {
     expect(outcome).not.toHaveTextContent('Nothing was changed')
   })
 
+  it('does not count an already-confirmed row as both saved and unchanged', () => {
+    render(
+      <QueueMapSeriesOutcome
+        result={commitResult({
+          // Issue 3 is applied by this commit but was already confirmed, so it
+          // belongs to the unchanged group only.
+          confirmed_issue_ids: [2, 3],
+          already_confirmed_issue_ids: [3],
+          cover_outcomes: [
+            { row_id: 'issue:2', issue_id: 2, thread_id: 7, status: 'saved' },
+            { row_id: 'issue:3', issue_id: 3, thread_id: 7, status: 'unchanged' },
+          ],
+        })}
+        seriesName="Saga"
+        includesMetadataRefresh={false}
+      />,
+    )
+
+    const outcome = screen.getByTestId('queue-map-series-outcome')
+    expect(outcome).toHaveTextContent('1 issue mapped to Saga')
+    expect(outcome).toHaveTextContent('1 already linked and left unchanged')
+    expect(outcome).not.toHaveTextContent('2 issues mapped')
+  })
+
   it('falls back to a safe reason for an unknown row code', () => {
     render(
       <QueueMapSeriesOutcome

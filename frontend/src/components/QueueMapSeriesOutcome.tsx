@@ -9,11 +9,13 @@ type CoverReasonCode =
   | 'provider_not_configured'
   | 'provider_has_no_artwork'
   | 'cover_hydration_limit'
+  | 'hydration_timeout'
 
 const COVER_REASON_LABEL: Record<CoverReasonCode, string> = {
   provider_not_configured: 'ComicVine is not configured here',
   provider_has_no_artwork: 'ComicVine has no usable cover',
   cover_hydration_limit: 'the bounded cover lookup stopped before this issue',
+  hydration_timeout: 'the cover lookup timed out before it finished',
 }
 
 type RefusedReasonCode =
@@ -65,7 +67,12 @@ export default function QueueMapSeriesOutcome({
   seriesName,
   includesMetadataRefresh,
 }: QueueMapSeriesOutcomeProps) {
-  const saved = result.confirmed_issue_ids.length
+  // `confirmed_issue_ids` contains every applied row, including rows the
+  // preview classified `already_confirmed`; those are reported separately as
+  // unchanged, so `saved` must exclude them or one row is counted twice.
+  const saved = result.confirmed_issue_ids.filter(
+    (id) => !result.already_confirmed_issue_ids.includes(id),
+  ).length
   const unchanged = result.already_confirmed_issue_ids.length
   const review = result.needs_review_issue_ids.length
   const refused = result.refused_rows ?? []
