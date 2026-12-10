@@ -1,12 +1,12 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-//! Regression for #6315 (Part of #6126): CBL adoption commit must rebuild
-//! normalized reading_plan_issues membership from nodes_json.
+//! Regression for #6509 (Part of #3677): CBL adoption commit must write only
+//! canonical Reading List membership with provenance and leave legacy Plan
+//! nodes and reading_plan_issues untouched.
 //!
-//! Before the fix, do_cbl_adoption_commit updated the plan's nodes_json and
-//! inserted/linked custom_cbl_entries, but never called
-//! reading_plan_sync::rebuild_plan_issues_from_nodes_json. This left the
-//! plan with populated nodes_json and list entries but empty reading_plan_issues,
-//! causing nodes/list/membership inconsistency.
+//! Per #3677 and the owner directive of 2026-11-27, CBL adoption must no
+//! longer write or execute legacy Plans: adoption and released-issue sync
+//! write only canonical Reading List membership with source provenance. The
+//! legacy `reading_plan_issues` table is no longer maintained.
 
 use axum::{
     body::{to_bytes, Body},
@@ -113,16 +113,14 @@ async fn user_id_for(state: &Arc<AppState>, username: &str) -> i32 {
     row.get(0)
 }
 
-/// #6315: CBL adoption commit must populate reading_plan_issues membership
-/// for the adopted plan after updating nodes_json and custom_cbl_entries.
-/// The membership rebuild runs inside the same transaction as the nodes_json
-/// update and list entry writes, so a failed commit cannot persist
-/// nodes/entries without matching membership.
+/// #6509: CBL adoption commit writes only canonical Reading List membership
+/// with provenance and leaves legacy Plan nodes and reading_plan_issues untouched.
+/// The canonical Reading List (custom_cbl_entries) is the sole authority.
 #[tokio::test]
-async fn cbl_adoption_commit_rebuilds_reading_plan_issues_membership_6126() {
+async fn cbl_adoption_commit_writes_only_canonical_list_membership_6509() {
     let (state, _db) = database().await;
-    let (token, csrf) = register_and_login(&state, "cp-6126-membership").await;
-    let user_id = user_id_for(&state, "cp-6126-membership").await;
+    let (token, csrf) = register_and_login(&state, "cp-6509-membership").await;
+    let user_id = user_id_for(&state, "cp-6509-membership").await;
 
     let conn = db::checkout(&state).await.expect("seed db");
 
@@ -131,27 +129,27 @@ async fn cbl_adoption_commit_rebuilds_reading_plan_issues_membership_6126() {
     conn.batch_execute(
         r#"
         INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
-        VALUES (612601, '/mnt/bigdata/CBL-ReadingLists', 'rev-6126', NOW(), NOW(), NOW());
+        VALUES (650901, '/mnt/bigdata/CBL-ReadingLists', 'rev-6509', NOW(), NOW(), NOW());
 
         INSERT INTO cbl_source_lists
           (id, source_id, source_path, name, declared_issue_count, content_hash,
            revision_sha, active, created_at, updated_at)
         VALUES
-          (612601, 612601, 'DC/Test/Test.cbl', 'Test CBL List', 2, 'h-6126', 'rev-6126', TRUE, NOW(), NOW());
+          (650901, 650901, 'DC/Test/Test.cbl', 'Test CBL List', 2, 'h-6509', 'rev-6509', TRUE, NOW(), NOW());
 
         INSERT INTO external_identities
           (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
         VALUES
-          (612601, 'comicvine', 'issue', '4000-6126-1', '{}'::json, NOW(), NOW()),
-          (612602, 'comicvine', 'series', '4050-6126', '{}'::json, NOW(), NOW()),
-          (612603, 'comicvine', 'issue', '4000-6126-2', '{}'::json, NOW(), NOW());
+          (650901, 'comicvine', 'issue', '4000-6509-1', '{}'::json, NOW(), NOW()),
+          (650902, 'comicvine', 'series', '4050-6509', '{}'::json, NOW(), NOW()),
+          (650903, 'comicvine', 'issue', '4000-6509-2', '{}'::json, NOW(), NOW());
 
         INSERT INTO cbl_source_entries
           (id, list_id, "position", series_name, issue_number, volume_year,
            publication_year, external_issue_identity_id, external_series_identity_id, created_at)
         VALUES
-          (612601, 612601, 0, 'Test Series', '1', 2020, 2020, 612601, 612602, NOW()),
-          (612602, 612601, 1, 'New Series', '1', 2024, 2024, 612603, NULL, NOW());
+          (650901, 650901, 0, 'Test Series', '1', 2020, 2020, 650901, 650902, NOW()),
+          (650902, 650901, 1, 'New Series', '1', 2024, 2024, 650903, NULL, NOW());
         "#,
     )
     .await
@@ -161,13 +159,13 @@ async fn cbl_adoption_commit_rebuilds_reading_plan_issues_membership_6126() {
     conn.batch_execute(&format!(
         r#"
         INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, total_issues, reading_progress, created_at)
-        VALUES (612610, {user_id}, 'Test Series', 1, 1, 'active', 1, 'not_started', NOW());
+        VALUES (650910, {user_id}, 'Test Series', 1, 1, 'active', 1, 'not_started', NOW());
         INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
-        VALUES (612611, 612610, '1', 'unread', NOW(), 1);
+        VALUES (650911, 650910, '1', 'unread', NOW(), 1);
         INSERT INTO thread_external_series_mappings (thread_id, external_identity_id, status, evidence_source, created_at, updated_at)
-        VALUES (612610, 612602, 'confirmed', 'test', NOW(), NOW());
+        VALUES (650910, 650902, 'confirmed', 'test', NOW(), NOW());
         INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at)
-        VALUES (612611, 612601, 'confirmed', 'test', '{{}}'::json, NOW(), NOW());
+        VALUES (650911, 650901, 'confirmed', 'test', '{{}}'::json, NOW(), NOW());
         "#
     ))
     .await
@@ -178,15 +176,15 @@ async fn cbl_adoption_commit_rebuilds_reading_plan_issues_membership_6126() {
     let (status, body) = authed_json(
         &state,
         "POST",
-        "/api/v2/reading-lists/612601/adoption-commits",
+        "/api/v2/reading-lists/650901/adoption-commits",
         &token,
         &csrf,
         Some(json!({
             "entry_decisions": {},
             "series_decisions": [],
             "series_overrides": [],
-            "content_hash": "h-6126",
-            "revision_sha": "rev-6126"
+            "content_hash": "h-6509",
+            "revision_sha": "rev-6509"
         })),
     )
     .await;
@@ -199,7 +197,7 @@ async fn cbl_adoption_commit_rebuilds_reading_plan_issues_membership_6126() {
         "{body}"
     );
 
-    // Verify the plan's nodes_json has both issue nodes.
+    // Verify the plan's nodes_json has both issue nodes (legacy Plan nodes are still written for compatibility).
     let conn = db::checkout(&state).await.expect("verify db");
     let nodes_text: String = conn
         .query_one(
@@ -222,7 +220,7 @@ async fn cbl_adoption_commit_rebuilds_reading_plan_issues_membership_6126() {
         "plan nodes_json must have 2 issue nodes: {nodes}"
     );
 
-    // Verify custom_cbl_entries has both issues.
+    // Verify custom_cbl_entries has both issues (canonical list is the authority).
     let entries: Vec<(i32, i32)> = conn
         .query(
             "SELECT e.issue_id, e.position FROM custom_cbl_entries e
@@ -243,34 +241,21 @@ async fn cbl_adoption_commit_rebuilds_reading_plan_issues_membership_6126() {
         "canonical reading list must have 2 entries: {entries:?}"
     );
 
-    // CRITICAL ASSERTION: reading_plan_issues must be populated with the same
-    // two issues. This is the membership rebuild that #6315 adds.
-    let plan_issues: Vec<(i32, i32, String)> = conn
-        .query(
-            "SELECT plan_id, issue_id, occurrence_id FROM reading_plan_issues WHERE plan_id = $1 ORDER BY display_position, occurrence_id",
+    // reading_plan_issues must NOT be populated (legacy table no longer maintained).
+    let plan_issues_count: i64 = conn
+        .query_one(
+            "SELECT COUNT(*) FROM reading_plan_issues WHERE plan_id = $1",
             &[&plan_id],
         )
         .await
-        .expect("reading_plan_issues query")
-        .into_iter()
-        .map(|row| (row.get(0), row.get(1), row.get(2)))
-        .collect();
+        .expect("reading_plan_issues count query")
+        .get(0);
     assert_eq!(
-        plan_issues.len(),
-        2,
-        "reading_plan_issues must be populated with 2 rows after adoption commit: {plan_issues:?}"
-    );
-    // Verify the issue_ids match the adopted issues (order may differ but set must match).
-    let plan_issue_ids: std::collections::HashSet<i32> =
-        plan_issues.iter().map(|(_, id, _)| *id).collect();
-    let entry_issue_ids: std::collections::HashSet<i32> =
-        entries.iter().map(|(id, _)| *id).collect();
-    assert_eq!(
-        plan_issue_ids, entry_issue_ids,
-        "reading_plan_issues issue_ids must match custom_cbl_entries issue_ids: plan={plan_issue_ids:?} entries={entry_issue_ids:?}"
+        plan_issues_count, 0,
+        "reading_plan_issues must be empty (legacy table no longer maintained)"
     );
 
-    // Also verify the reader projection shows both issues (end-to-end).
+    // Also verify the reader projection shows both issues (end-to-end via canonical list).
     let (reader_status, reader_body) = authed_json(
         &state,
         "GET",
@@ -293,13 +278,13 @@ async fn cbl_adoption_commit_rebuilds_reading_plan_issues_membership_6126() {
     );
 }
 
-/// #6315: Targeted CBL adoption commit into an existing plan must also
-/// rebuild reading_plan_issues membership.
+/// #6509: Targeted CBL adoption commit into an existing plan writes only
+/// canonical Reading List membership and leaves reading_plan_issues untouched.
 #[tokio::test]
-async fn targeted_cbl_adoption_commit_rebuilds_reading_plan_issues_membership_6126() {
+async fn targeted_cbl_adoption_commit_writes_only_canonical_list_6509() {
     let (state, _db) = database().await;
-    let (token, csrf) = register_and_login(&state, "cp-6126-targeted-membership").await;
-    let user_id = user_id_for(&state, "cp-6126-targeted-membership").await;
+    let (token, csrf) = register_and_login(&state, "cp-6509-targeted-membership").await;
+    let user_id = user_id_for(&state, "cp-6509-targeted-membership").await;
 
     let conn = db::checkout(&state).await.expect("seed db");
 
@@ -308,18 +293,18 @@ async fn targeted_cbl_adoption_commit_rebuilds_reading_plan_issues_membership_61
     conn.batch_execute(&format!(
         r#"
         INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, total_issues, reading_progress, created_at)
-        VALUES (612620, {user_id}, 'Existing Series', 1, 1, 'active', 1, 'not_started', NOW());
+        VALUES (650920, {user_id}, 'Existing Series', 1, 1, 'active', 1, 'not_started', NOW());
         INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
-        VALUES (612621, 612620, '1', 'unread', NOW(), 1);
+        VALUES (650921, 650920, '1', 'unread', NOW(), 1);
         INSERT INTO continuity_plans
           (id, user_id, name, ordering_mode, lanes_json, nodes_json, created_at, updated_at)
         VALUES
-          (612620, {user_id}, 'Pre-existing Plan', 'informational',
+          (650920, {user_id}, 'Pre-existing Plan', 'informational',
            '[{{"id":"default","name":"Default","order":0}}]'::jsonb,
-           '[{{"id":"existing-issue","node_type":"issue","ref_id":612621,"lane_id":"default","position":0,"label":"Existing Series #1"}}]'::jsonb,
+           '[{{"id":"existing-issue","node_type":"issue","ref_id":650921,"lane_id":"default","position":0,"label":"Existing Series #1"}}]'::jsonb,
            NOW(), NOW());
         INSERT INTO reading_plan_sources (plan_id, raw_source_path, recorded_at)
-        VALUES (612620, 'other-source', NOW());
+        VALUES (650920, 'other-source', NOW());
         "#
     ))
     .await
@@ -331,24 +316,24 @@ async fn targeted_cbl_adoption_commit_rebuilds_reading_plan_issues_membership_61
     conn.batch_execute(
         r#"
         INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
-        VALUES (612602, '/mnt/bigdata/CBL-ReadingLists', 'rev-6126b', NOW(), NOW(), NOW());
+        VALUES (650902, '/mnt/bigdata/CBL-ReadingLists', 'rev-6509b', NOW(), NOW(), NOW());
 
         INSERT INTO cbl_source_lists
           (id, source_id, source_path, name, declared_issue_count, content_hash,
            revision_sha, active, created_at, updated_at)
         VALUES
-          (612602, 612602, 'DC/Test2/Test2.cbl', 'Test CBL List 2', 1, 'h-6126b', 'rev-6126b', TRUE, NOW(), NOW());
+          (650902, 650902, 'DC/Test2/Test2.cbl', 'Test CBL List 2', 1, 'h-6509b', 'rev-6509b', TRUE, NOW(), NOW());
 
         INSERT INTO external_identities
           (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
         VALUES
-          (612604, 'comicvine', 'issue', '4000-6126-3', '{}'::json, NOW(), NOW());
+          (650904, 'comicvine', 'issue', '4000-6509-3', '{}'::json, NOW(), NOW());
 
         INSERT INTO cbl_source_entries
           (id, list_id, "position", series_name, issue_number, volume_year,
            publication_year, external_issue_identity_id, created_at)
         VALUES
-          (612603, 612602, 0, 'Brand New Series', '1', 2024, 2024, 612604, NOW());
+          (650903, 650902, 0, 'Brand New Series', '1', 2024, 2024, 650904, NOW());
         "#,
     )
     .await
@@ -359,47 +344,82 @@ async fn targeted_cbl_adoption_commit_rebuilds_reading_plan_issues_membership_61
     let (status, body) = authed_json(
         &state,
         "POST",
-        "/api/v2/reading-lists/612602/reading-plans/612620/adoption-commits",
+        "/api/v2/reading-lists/650902/reading-plans/650920/adoption-commits",
         &token,
         &csrf,
         Some(json!({
             "entry_decisions": {},
             "series_decisions": [],
             "series_overrides": [],
-            "content_hash": "h-6126b",
-            "revision_sha": "rev-6126b"
+            "content_hash": "h-6509b",
+            "revision_sha": "rev-6509b"
         })),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{status} {body}");
-    assert_eq!(body["id"], 612620, "targeted commit must update same plan");
+    assert_eq!(body["id"], 650920, "targeted commit must update same plan");
     assert_eq!(body["created_positions"], json!([0]), "{body}");
 
-    // Verify reading_plan_issues now has both the original and the new issue.
+    // Verify reading_plan_issues is still empty (legacy table no longer maintained).
     let conn = db::checkout(&state).await.expect("verify db");
-    let plan_issues: Vec<(i32, i32, String)> = conn
-        .query(
-            "SELECT plan_id, issue_id, occurrence_id FROM reading_plan_issues WHERE plan_id = $1 ORDER BY display_position, occurrence_id",
-            &[&612620],
+    let plan_issues_count: i64 = conn
+        .query_one(
+            "SELECT COUNT(*) FROM reading_plan_issues WHERE plan_id = $1",
+            &[&650920],
         )
         .await
-        .expect("reading_plan_issues query")
-        .into_iter()
-        .map(|row| (row.get(0), row.get(1), row.get(2)))
-        .collect();
+        .expect("reading_plan_issues count query")
+        .get(0);
     assert_eq!(
-        plan_issues.len(),
-        2,
-        "targeted adoption must rebuild reading_plan_issues with both issues: {plan_issues:?}"
+        plan_issues_count, 0,
+        "reading_plan_issues must be empty (legacy table no longer maintained)"
     );
-    let plan_issue_ids: std::collections::HashSet<i32> =
-        plan_issues.iter().map(|(_, id, _)| *id).collect();
+
+    // Verify canonical Reading List has the new adopted issue.
+    // The pre-existing plan didn't have a canonical list, so the targeted adoption
+    // creates one and links it. Query custom_cbl_entries via the new source link.
+    let canonical_list_id: i32 = conn
+        .query_one(
+            "SELECT custom_cbl_list_id FROM reading_plan_sources
+             WHERE plan_id = $1 AND cbl_source_list_id = 650902
+             ORDER BY id DESC LIMIT 1",
+            &[&650920],
+        )
+        .await
+        .expect("canonical list id lookup")
+        .get(0);
     assert!(
-        plan_issue_ids.contains(&612621),
-        "original issue must remain in membership"
+        canonical_list_id > 0,
+        "canonical reading list must be created"
     );
+
+    let list_entries: Vec<i32> = conn
+        .query(
+            "SELECT issue_id FROM custom_cbl_entries WHERE list_id = $1 ORDER BY position, id",
+            &[&canonical_list_id],
+        )
+        .await
+        .expect("list entries query")
+        .into_iter()
+        .map(|row| row.get(0))
+        .collect();
+    // The new adopted issue should be in the canonical list.
     assert!(
-        plan_issue_ids.contains(&plan_issues[1].1),
-        "new adopted issue must be in membership"
+        !list_entries.is_empty(),
+        "canonical reading list must have entries"
+    );
+    // The newly adopted issue for "Brand New Series #1" should be present.
+    // It should have created a new thread with title like "CBL: Brand New Series".
+    let new_issue_id: i32 = conn
+        .query_one(
+            "SELECT i.id FROM issues i JOIN threads t ON t.id = i.thread_id WHERE t.title ILIKE '%Brand New Series%' AND i.issue_number = '1'",
+            &[],
+        )
+        .await
+        .expect("new issue lookup")
+        .get(0);
+    assert!(
+        list_entries.contains(&new_issue_id),
+        "new adopted issue must be in canonical list: entries={list_entries:?}, new_issue={new_issue_id}"
     );
 }
