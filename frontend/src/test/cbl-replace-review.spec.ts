@@ -1,6 +1,5 @@
 import { test, expect } from './fixtures'
 import type { ReadingListPredecessorChange } from '../services/api-custom-cbl'
-import type { Page } from '@playwright/test'
 import { authHeaders, createThread, getFirstIssueId } from './helpers'
 import { dropSavedEntryAndConfirm, offerThreadAsPending } from './pendingOffer'
 import {
