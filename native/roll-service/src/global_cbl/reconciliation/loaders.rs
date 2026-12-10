@@ -27,7 +27,7 @@ fn identity_key(
 }
 
 /// Convert definition detail entries to identity sequence entries.
-fn sequence_from_definition(detail: &DefinitionDetailRecord) -> Vec<IdentitySequenceEntry> {
+pub(crate) fn sequence_from_definition(detail: &DefinitionDetailRecord) -> Vec<IdentitySequenceEntry> {
     detail
         .entries
         .iter()
@@ -48,7 +48,7 @@ fn sequence_from_definition(detail: &DefinitionDetailRecord) -> Vec<IdentitySequ
 }
 
 /// Convert unresolved reference record to API DTO.
-fn unresolved_dto(record: &UnresolvedReferenceRecord) -> super::api::GlobalCblUnresolvedReference {
+pub(crate) fn unresolved_dto(record: &UnresolvedReferenceRecord) -> super::api::GlobalCblUnresolvedReference {
     super::api::GlobalCblUnresolvedReference {
         id: record.id,
         definition_id: record.definition_id,
