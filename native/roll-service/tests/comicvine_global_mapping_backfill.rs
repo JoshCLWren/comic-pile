@@ -184,7 +184,8 @@ async fn global_comicvine_mapping_backfill_dedups_one_identity_across_editions()
     .unwrap();
 
     let v15 = include_str!("../../migrate/migrations/V15__global_comicvine_mapping_backfill.sql");
-    let v16 = include_str!("../../migrate/migrations/V16__global_comicvine_mapping_backfill_dedupe.sql");
+    let v16 =
+        include_str!("../../migrate/migrations/V16__global_comicvine_mapping_backfill_dedupe.sql");
     admin.batch_execute(v15).await.unwrap();
     admin.batch_execute(v16).await.unwrap();
 
