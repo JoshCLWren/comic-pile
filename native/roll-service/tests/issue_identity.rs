@@ -1078,7 +1078,7 @@ async fn adoption_plan_reports_title_number_ambiguity_statuses() {
     assert_eq!(body["total_positions"], 1, "{body}");
     let entry = &body["entries"][0];
     assert_eq!(
-        entry["resolution_status"], "ambiguous_title_number_multiple_matches",
+        entry["resolution_status"], "ambiguous_confirmed_series_multiple_matches",
         "{body}"
     );
     assert_eq!(entry["adoption_decision"], "unresolved", "{body}");
@@ -4198,65 +4198,10 @@ async fn adoption_commit_revised_selection_keeps_manual_history_issue_4022() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{first}");
-    eprintln!("DEBUG FIRST RESPONSE {first}");
     let list_id = first["custom_cbl_list_id"].as_i64().unwrap() as i32;
     let (_, me) = get(&state, &token, "/api/v2/auth/me").await;
     let real_user = me["id"].as_i64().unwrap() as i32;
     let conn = state.pool.get().await.unwrap();
-    for row in conn
-        .query(
-            "SELECT i.id, i.thread_id, i.issue_number, i.status FROM issues i ORDER BY i.id",
-            &[],
-        )
-        .await
-        .unwrap()
-    {
-        eprintln!(
-            "DEBUG AFTER FIRST ISSUE id={} thread={} num={} status={}",
-            row.get::<_, i32>(0),
-            row.get::<_, i32>(1),
-            row.get::<_, String>(2),
-            row.get::<_, String>(3)
-        );
-    }
-    for row in conn
-        .query(
-            "SELECT m.issue_id, ei.external_id, m.status FROM issue_external_identity_mappings m JOIN external_identities ei ON ei.id=m.external_identity_id ORDER BY m.issue_id",
-            &[],
-        )
-        .await
-        .unwrap()
-    {
-        eprintln!(
-            "DEBUG AFTER FIRST MAP issue={} ext={} status={}",
-            row.get::<_, i32>(0),
-            row.get::<_, String>(1),
-            row.get::<_, String>(2)
-        );
-    }
-    for row in conn
-        .query("SELECT id, title FROM threads ORDER BY id", &[])
-        .await
-        .unwrap()
-    {
-        eprintln!(
-            "DEBUG AFTER FIRST THREAD id={} title={}",
-            row.get::<_, i32>(0),
-            row.get::<_, String>(1)
-        );
-    }
-    for row in conn
-        .query("SELECT thread_id, external_identity_id, status FROM thread_external_series_mappings ORDER BY thread_id", &[])
-        .await
-        .unwrap()
-    {
-        eprintln!(
-            "DEBUG AFTER FIRST SERIESMAP thread={} identity={} status={}",
-            row.get::<_, i32>(0),
-            row.get::<_, i32>(1),
-            row.get::<_, String>(2)
-        );
-    }
 
     // A manually added issue and the adopted issue's read history must survive
     // a revised source selection on the same source-linked list.
@@ -4313,37 +4258,6 @@ async fn adoption_commit_revised_selection_keeps_manual_history_issue_4022() {
     assert_eq!(second["custom_cbl_list_id"], list_id, "{second}");
     assert_eq!(second["list_version"], 2, "{second}");
 
-    for row in conn
-        .query(
-            "SELECT i.id, i.thread_id, i.issue_number, i.status FROM issues i ORDER BY i.id",
-            &[],
-        )
-        .await
-        .unwrap()
-    {
-        eprintln!(
-            "DEBUG ISSUE id={} thread={} num={} status={}",
-            row.get::<_, i32>(0),
-            row.get::<_, i32>(1),
-            row.get::<_, String>(2),
-            row.get::<_, String>(3)
-        );
-    }
-    for row in conn
-        .query(
-            "SELECT m.issue_id, ei.external_id, m.status FROM issue_external_identity_mappings m JOIN external_identities ei ON ei.id=m.external_identity_id ORDER BY m.issue_id",
-            &[],
-        )
-        .await
-        .unwrap()
-    {
-        eprintln!(
-            "DEBUG MAP issue={} ext={} status={}",
-            row.get::<_, i32>(0),
-            row.get::<_, String>(1),
-            row.get::<_, String>(2)
-        );
-    }
     let entries: Vec<(i32, i32)> = conn
         .query(
             "SELECT issue_id, position FROM custom_cbl_entries WHERE list_id = $1 ORDER BY position",
