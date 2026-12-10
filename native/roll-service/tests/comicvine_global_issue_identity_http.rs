@@ -208,7 +208,8 @@ async fn replace_identity_updates_global_mapping() {
 
     // Confirm the old identity
     let old_cv_id = 1001i32;
-    let (status, body) = send(
+    provider_ok(&state, issue_metadata(old_cv_id, "DC", "Batman", 1940, "1"));
+    let (status, _body) = send(
         &state,
         call(
             "POST",
@@ -219,8 +220,20 @@ async fn replace_identity_updates_global_mapping() {
         ),
     )
     .await;
-    assert_eq!(status, StatusCode.OK, "{body:?}");
-    let old_mapping_id = body["global_issue_mapping_id"].as_i64().unwrap() as i32;
+    assert_eq!(status, StatusCode.OK, "first confirm should succeed: {status}");
+
+    // Get the global mapping id after first confirmation
+    let old_global_mapping_id: Option<i32> = conn
+        .query_one(
+            "SELECT global_issue_mapping_id FROM issues WHERE id = $1",
+            &[&issue_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let Some(old_global_mapping_id) = old_global_mapping_id else {
+        panic!("issue should have a global mapping after confirmation");
+    };
 
     // Replace with a new identity
     let new_cv_id = 2002i32;
@@ -236,7 +249,7 @@ async fn replace_identity_updates_global_mapping() {
         ),
     )
     .await;
-    assert_eq!(status, StatusCode.OK, "replace should succeed");
+    assert_eq!(status, StatusCode.OK, "replace should succeed: {status}");
 
     // Verify the global mapping was updated to the new identity
     let new_mapping_id: Option<i32> = conn
@@ -249,7 +262,7 @@ async fn replace_identity_updates_global_mapping() {
         .get(0);
     assert!(new_mapping_id.is_some(), "issue should have a global mapping");
     let new_mapping_id = new_mapping_id.unwrap();
-    assert_ne!(new_mapping_id, old_mapping_id, "global mapping should be updated to new identity");
+    assert_ne!(new_mapping_id, old_global_mapping_id, "global mapping should be updated to new identity");
 }
 
 /// Remove identity should also update the global mapping status to unresolved.
@@ -265,7 +278,8 @@ async fn remove_identity_updates_global_mapping_status() {
 
     // Confirm the identity
     let cv_issue_id = 1001i32;
-    let (status, body) = send(
+    provider_ok(&state, issue_metadata(cv_issue_id, "DC", "Batman", 1940, "1"));
+    let (status, _body) = send(
         &state,
         call(
             "POST",
@@ -276,8 +290,20 @@ async fn remove_identity_updates_global_mapping_status() {
         ),
     )
     .await;
-    assert_eq!(status, StatusCode.OK, "{body:?}");
-    let global_mapping_id = body["global_issue_mapping_id"].as_i64().unwrap() as i32;
+    assert_eq!(status, StatusCode.OK, "confirm should succeed: {status}");
+
+    // Get the global mapping id after confirmation
+    let global_mapping_id: Option<i32> = conn
+        .query_one(
+            "SELECT global_issue_mapping_id FROM issues WHERE id = $1",
+            &[&issue_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let Some(global_mapping_id) = global_mapping_id else {
+        panic!("issue should have a global mapping after confirmation");
+    };
 
     // Remove the identity
     let (status, _body) = send(
