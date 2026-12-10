@@ -76,8 +76,8 @@ pub struct DefinitionReconciliationReport {
     pub identity_sequence_changed: bool,
     pub conflicts: Vec<DefinitionConflict>,
     pub adoption_count: i32,
-    pub unresolved_definition_entries: Vec<super::api::GlobalCblUnresolvedReference>,
-    pub unresolved_adopter_entries: Vec<super::api::GlobalCblUnresolvedReference>,
+    pub unresolved_definition_entries: Vec<GlobalCblUnresolvedReference>,
+    pub unresolved_adopter_entries: Vec<GlobalCblUnresolvedReference>,
     pub personal_state: PersonalStateReport,
 }
 
