@@ -172,7 +172,7 @@ async fn ordinary_reader_cannot_overwrite_another_readers_trusted_global_mapping
     let (status, body) = send(&state, confirm(issue_b, &token_b, &csrf_b, 2222)).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body:?}");
 
-    let (winner, evidence_user): (String, String) = conn
+    let row = conn
         .query_one(
             "SELECT e.external_id, g.evidence_json->>'user_id' \
              FROM global_comicvine_issue_mappings g \
@@ -182,8 +182,8 @@ async fn ordinary_reader_cannot_overwrite_another_readers_trusted_global_mapping
         )
         .await
         .unwrap();
-    assert_eq!(winner, "1111");
-    assert_eq!(evidence_user, user_a.to_string());
+    assert_eq!(row.get::<_, String>(0), "1111");
+    assert_eq!(row.get::<_, String>(1), user_a.to_string());
 
     let personal_b: i64 = conn
         .query_one(
@@ -195,7 +195,7 @@ async fn ordinary_reader_cannot_overwrite_another_readers_trusted_global_mapping
         .get(0);
     assert_eq!(personal_b, 0, "the refused confirm writes no personal override");
 
-    let (competing, reason): (String, String) = conn
+    let row = conn
         .query_one(
             "SELECT c.competing_identity_key, c.reason \
              FROM global_comicvine_mapping_conflicts c \
@@ -204,8 +204,11 @@ async fn ordinary_reader_cannot_overwrite_another_readers_trusted_global_mapping
         )
         .await
         .unwrap();
-    assert_eq!(competing, "identity:comicvine:issue:2222");
-    assert_eq!(reason, "conflicting_confirmation");
+    assert_eq!(
+        row.get::<_, String>(0),
+        "identity:comicvine:issue:2222"
+    );
+    assert_eq!(row.get::<_, String>(1), "conflicting_confirmation");
 
     // Confirming the same canonical identity is allowed: it never overwrites
     // the trusted row, it joins it.
