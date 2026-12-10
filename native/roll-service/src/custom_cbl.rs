@@ -170,7 +170,7 @@ pub struct OverlapDecisionWrite {
     pub expected_updated_at: Option<String>,
 }
 
-async fn lock_reader(tx: &Transaction<'_>, user_id: i32) -> Result<(), ApiError> {
+pub(crate) async fn lock_reader(tx: &Transaction<'_>, user_id: i32) -> Result<(), ApiError> {
     tx.execute(
         "SELECT pg_advisory_xact_lock($1,$2)",
         &[&QUEUE_LOCK_NAMESPACE, &user_id],
@@ -219,7 +219,7 @@ async fn owned_issue_ids(
     Ok(rows.iter().map(|row| row.get(0)).collect())
 }
 
-async fn load_entries(
+pub(crate) async fn load_entries(
     tx: &Transaction<'_>,
     list_id: i32,
 ) -> Result<Vec<CustomCBLEntryResponse>, ApiError> {
@@ -1302,7 +1302,7 @@ pub async fn export_custom_cbl(
 /// Mirrors Python `validate_node_ownership`: issue refs resolve through the
 /// owning Thread, and thread/crossover refs are checked in bulk so validation
 /// never issues a query per node.
-async fn validate_merged_node_ownership(
+pub(crate) async fn validate_merged_node_ownership(
     tx: &Transaction<'_>,
     user: &AuthenticatedUser,
     owned_issues: &BTreeSet<i32>,
@@ -1379,7 +1379,7 @@ async fn validate_merged_node_ownership(
 /// matching occurrence ids. Legacy plans with no membership rows fall back to
 /// the persisted document. Applying on top of raw `nodes_json` would rebuild
 /// the overlay from a stale superset and silently drop authoritative members.
-async fn editor_nodes_for_plan(
+pub(crate) async fn editor_nodes_for_plan(
     tx: &Transaction<'_>,
     plan_id: i32,
     nodes_json: &serde_json::Value,
@@ -1494,21 +1494,6 @@ async fn editor_nodes_for_plan(
         nodes.push(serde_json::Value::Object(node));
     }
     nodes.extend(extra_non_issue);
-    fn node_position(node: &serde_json::Value) -> i64 {
-        node.get("position")
-            .and_then(|value| value.as_i64())
-            .unwrap_or(0)
-    }
-    fn node_lane(node: &serde_json::Value) -> &str {
-        node.get("lane_id")
-            .and_then(|value| value.as_str())
-            .unwrap_or("")
-    }
-    fn node_id(node: &serde_json::Value) -> &str {
-        node.get("id")
-            .and_then(|value| value.as_str())
-            .unwrap_or("")
-    }
     nodes.sort_by(|left, right| {
         node_position(left)
             .cmp(&node_position(right))
@@ -1518,11 +1503,23 @@ async fn editor_nodes_for_plan(
     Ok(nodes)
 }
 
+pub(crate) fn node_position(node: &serde_json::Value) -> i64 {
+    node.get("position")
+        .and_then(|value| value.as_i64())
+        .unwrap_or(0)
+}
+
+pub(crate) fn node_id(node: &serde_json::Value) -> &str {
+    node.get("id")
+        .and_then(|value| value.as_str())
+        .unwrap_or("")
+}
+
 /// Re-attach current custom-CBL provenance to a reused or newly created plan
 /// node, mirroring Python `_with_source_provenance`: existing source paths keep
 /// their order with this source appended once, placements for this source are
 /// replaced by the fresh one, and the explanation defaults when unset.
-fn attach_source_provenance(
+pub(crate) fn attach_source_provenance(
     node: &mut serde_json::Value,
     source_path: &str,
     source_position: i32,
@@ -1560,7 +1557,7 @@ fn attach_source_provenance(
     }
 }
 
-fn node_lane(node: &serde_json::Value) -> &str {
+pub(crate) fn node_lane(node: &serde_json::Value) -> &str {
     node.get("lane_id").and_then(|v| v.as_str()).unwrap_or("")
 }
 
