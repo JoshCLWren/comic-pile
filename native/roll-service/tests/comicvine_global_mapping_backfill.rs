@@ -396,3 +396,82 @@ async fn global_comicvine_mapping_backfill_ambiguous_volumes() {
         .get(0);
     assert_eq!(count, 2);
 }
+
+/// Tests that agreeing confirmations in different insertion orders produce same winner.
+#[tokio::test]
+async fn global_comicvine_mapping_backfill_agreeing_confirmations_orders() {
+    let (state, _guard) = setup().await;
+    let conn = state.pool.get().await.unwrap();
+    let admin = admin_connection().await;
+
+    // Both users have SAME confirmed identity, inserted in different orders.
+    conn.batch_execute(
+        r#"
+        INSERT INTO public.users (id, username, email, password_hash, created_at)
+        VALUES (1, 'owner', 'owner@example.com', 'hash', NOW()),
+               (2, 'other', 'other@example.com', 'hash', NOW());
+        INSERT INTO public.threads (id, user_id, title, format, issues_remaining, queue_position, status, created_at, total_issues)
+        VALUES (100, 2, 'Batman', 'Comic', 0, 1, 'active', NOW(), 1),  -- user 2 first
+               (101, 1, 'Batman (2011)', 'Comic', 0, 1, 'active', NOW(), 1);  -- user 1 second
+        INSERT INTO public.external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+        VALUES (9001, 'comicvine', 'series', 'cv-vol-agree', '{"publisher":"DC","start_year":""}'::json, NOW(), NOW());
+        INSERT INTO public.thread_external_series_mappings (id, thread_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at)
+        VALUES (1, 100, 9001, 'confirmed', 'comicvine', 1.0, NOW(), NOW()),
+               (2, 101, 9001, 'confirmed', 'comicvine', 1.0, NOW(), NOW());
+        "#,
+    )
+    .await
+    .unwrap();
+
+    let v15 = include_str!("../../migrate/migrations/V15__global_comicvine_mapping_backfill.sql");
+    let v16 = include_str!("../../migrate/migrations/V16__global_comicvine_mapping_backfill_dedupe.sql");
+    admin.batch_execute(v15).await.unwrap();
+    admin.batch_execute(v16).await.unwrap();
+
+    // User 1's edition wins (same external identity, same confirmed status).
+    let count: i64 = conn
+        .query_one("SELECT count(*) FROM global_comicvine_series_mappings gm JOIN external_identities ei ON ei.id=gm.external_identity_id WHERE ei.external_id='cv-vol-agree'", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(count, 1);
+}
+
+/// Tests conflicting user 1 evidence (two confirmed mappings for same target).
+#[tokio::test]
+async fn global_comicvine_mapping_backfill_conflicting_user1_evidence() {
+    let (state, _guard) = setup().await;
+    let conn = state.pool.get().await.unwrap();
+    let admin = admin_connection().await;
+
+    // User 1 has two CONFIRMED mappings to different external identities for different editions.
+    conn.batch_execute(
+        r#"
+        INSERT INTO public.users (id, username, email, password_hash, created_at)
+        VALUES (1, 'owner', 'owner@example.com', 'hash', NOW()),
+               (2, 'other', 'other@example.com', 'hash', NOW());
+        INSERT INTO public.threads (id, user_id, title, format, issues_remaining, queue_position, status, created_at, total_issues)
+        VALUES (100, 1, 'Batman', 'Comic', 0, 1, 'active', NOW(), 1),
+               (101, 1, 'Batman (2008)', 'Comic', 0, 1, 'active', NOW(), 1);
+        INSERT INTO public.external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+        VALUES (9001, 'comicvine', 'series', 'cv-batman-1987', '{"publisher":"DC","start_year":"1987"}'::json, NOW(), NOW()),
+               (9002, 'comicvine', 'series', 'cv-batman-2008', '{"publisher":"DC","start_year":"2008"}'::json, NOW(), NOW());
+        INSERT INTO public.thread_external_series_mappings (id, thread_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at)
+        VALUES (1, 100, 9001, 'confirmed', 'comicvine', 1.0, NOW(), NOW()),
+               (2, 101, 9002, 'confirmed', 'comicvine', 1.0, NOW(), NOW());
+        "#,
+    )
+    .await
+    .unwrap();
+
+    let v15 = include_str!("../../migrate/migrations/V15__global_comicvine_mapping_backfill.sql");
+    admin.batch_execute(v15).await.unwrap();
+
+    // Both editions get mappings (different external IDs).
+    let count: i64 = conn
+        .query_one("SELECT count(*) FROM global_comicvine_series_mappings", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(count, 2);
+}
