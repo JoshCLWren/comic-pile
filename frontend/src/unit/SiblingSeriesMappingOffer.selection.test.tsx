@@ -136,36 +136,36 @@ beforeEach(() => {
 })
 
 describe('SiblingSeriesMappingOffer explicit selection', () => {
-it('checks an exact-match row the preview did not pre-select and approves only it', () => {
-  // A preview may ship an exact match unselected. The reader must still be
-  // able to opt it in instead of facing a permanently disabled approval
-  // (#6563).
-  mockPreview(
-    previewResponse([
-      ORIGIN_ROW,
-      previewRow({
-        row_id: 'issue:3',
-        issue_id: 3,
-        issue_number: '3',
-        default_selected: false,
-      }),
-    ]),
-  )
-  const mutate = vi.fn()
-  mockCommit({ mutate })
+  it('checks an exact-match row the preview did not pre-select and approves only it', () => {
+    // A preview may ship an exact match unselected. The reader must still be
+    // able to opt it in instead of facing a permanently disabled approval
+    // (#6563).
+    mockPreview(
+      previewResponse([
+        ORIGIN_ROW,
+        previewRow({
+          row_id: 'issue:3',
+          issue_id: 3,
+          issue_number: '3',
+          default_selected: false,
+        }),
+      ]),
+    )
+    const mutate = vi.fn()
+    mockCommit({ mutate })
 
-  renderOffer()
+    renderOffer()
 
-  const checkbox = screen.getByRole('checkbox', { name: /#3/ })
-  expect(checkbox).not.toBeChecked()
-  expect(screen.getByTestId('sibling-mapping-approve')).toBeDisabled()
+    const checkbox = screen.getByRole('checkbox', { name: /#3/ })
+    expect(checkbox).not.toBeChecked()
+    expect(screen.getByTestId('sibling-mapping-approve')).toBeDisabled()
 
-  fireEvent.click(checkbox)
+    fireEvent.click(checkbox)
 
-  expect(checkbox).toBeChecked()
-  expect(screen.getByTestId('sibling-mapping-approve')).toHaveTextContent('Map 1 issue')
-  fireEvent.click(screen.getByTestId('sibling-mapping-approve'))
+    expect(checkbox).toBeChecked()
+    expect(screen.getByTestId('sibling-mapping-approve')).toHaveTextContent('Map 1 issue')
+    fireEvent.click(screen.getByTestId('sibling-mapping-approve'))
 
-  expect(mutate.mock.calls[0][0].approved_row_ids).toEqual(['issue:3'])
-})
+    expect(mutate.mock.calls[0][0].approved_row_ids).toEqual(['issue:3'])
+  })
 })
