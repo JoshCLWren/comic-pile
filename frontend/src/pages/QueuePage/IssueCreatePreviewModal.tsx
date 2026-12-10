@@ -1,6 +1,7 @@
 import Modal from '../../components/Modal'
 import type { IssueEditPreviewResponse } from '../../services/api-issues'
 import { AliasOfferList, PreviewIssueRow } from './IssueEditPreviewParts'
+import { acceptedAliasOffers } from './issueUtils'
 
 export type IssueCreatePreviewState = {
   range: string
@@ -42,9 +43,9 @@ export function IssueCreatePreviewModal({
   // control must not promise an add that cannot appear in this series.
   const addsNothing = selectedOutcome?.can_commit === true
     && (selectedOutcome?.added_issue_numbers?.length ?? 0) === 0
-  const skippedNumbers = (response.alias_offers ?? [])
-    .filter((offer) => acceptedAliasNumbers.includes(offer.requested_issue_number))
-    .map((offer) => `#${offer.requested_issue_number}`)
+  const skippedNumbers = acceptedAliasOffers(response, acceptedAliasNumbers).map(
+    (offer) => `#${offer.requested_issue_number}`,
+  )
 
   return (
     <Modal
