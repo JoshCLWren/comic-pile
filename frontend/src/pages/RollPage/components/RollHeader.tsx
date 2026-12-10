@@ -13,7 +13,9 @@ import type { DieStateResponse } from '../../../generated/nativeV2Client'
 interface RollHeaderProps {
   currentDie: number
   dieSize: number
-  snoozedCount: number
+  snoozedThreads: Array<{ id: number; title: string }>
+  /** Browser snooze total; defaults to the resolved chip count. */
+  snoozedCount?: number
   pool: RollBootstrapThread[]
   isRatingView: boolean
   manualRead?: boolean
@@ -54,6 +56,7 @@ interface RollHeaderProps {
 export function RollHeader({
   currentDie,
   dieSize,
+  snoozedThreads,
   snoozedCount,
   pool,
   isRatingView,
@@ -71,6 +74,7 @@ export function RollHeader({
   const effectiveLadder =
     dieState?.ladder && dieState.ladder.length > 0 ? dieState.ladder : DICE_LADDER
   const maxLadderDie = effectiveLadder[effectiveLadder.length - 1]
+  const snoozedTotal = snoozedCount ?? snoozedThreads.length
 
   // The page title, its supporting copy, and the die-context notices share one
   // block so the die view keeps its existing header copy and the rating view can
@@ -91,18 +95,18 @@ export function RollHeader({
         </span>
       ) : (
         <>
-          {snoozedCount > 0 && effectiveDie >= maxLadderDie && (
+          {snoozedTotal > 0 && effectiveDie >= maxLadderDie && (
             <div className="mt-1 flex items-center gap-2">
               <span className="text-xs text-[var(--theme-text-muted)]">
                 pool at max size (d{dieSize}) - snoozing won&apos;t increase it further
               </span>
             </div>
           )}
-          {snoozedCount > 0 && pool.length + snoozedCount > dieSize && (
+          {snoozedTotal > 0 && pool.length + snoozedTotal > dieSize && (
             <div className="mt-1 flex items-center gap-2">
               <Tooltip content="Snoozed offset">
                 <span className="modifier-badge cursor-help border-b border-dashed border-[var(--theme-border)] text-[10px] font-black text-[var(--theme-comic-accent)]">
-                  +{snoozedCount}
+                  +{snoozedTotal}
                 </span>
               </Tooltip>
               <Tooltip content="Snoozed offset active">

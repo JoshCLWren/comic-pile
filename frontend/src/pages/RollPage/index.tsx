@@ -557,6 +557,7 @@ export default function RollPage() {
       <RollHeader
         currentDie={selectedDie}
         dieSize={dieSize}
+        snoozedThreads={snoozedThreads}
         snoozedCount={snoozedCount}
         pool={pool}
         isRatingView={rateWorkspaceOpen}
