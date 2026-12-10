@@ -129,14 +129,22 @@ async fn apply_global_cbl_participation_preserves_cross_lane_issues() {
         INSERT INTO continuity_plans
            (id, user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at)
         VALUES (920002, $1, 'Cross-lane target', 'strict_sequential',
-                '[{"id":"occ-7201","node_type":"issue","ref_id":7201,"lane_id":"other","position":0,"label":"Saga #1","is_checkpoint":false,"checkpoint_target_ref_id":null,"checkpoint_target_ref_ids":[],"convergence_gate":[],"source_paths":["custom-cbl:999999","reading-list:55"],"source_cbl_placements":[{"source_path":"custom-cbl:999999","position":0}],"source_explanation":"Added from custom CBL"}]}'::json,
-                '[{"id":"custom-cbl","name":"Custom CBL","order":0},{"id":"other","name":"Other","order":1}]'::json,
-                NOW(), NOW());
+                '[]'::json, '[
+                  {"id":"occ-7201","node_type":"issue","ref_id":7201,"lane_id":"other","position":0,"label":"Saga #1","is_checkpoint":false,"checkpoint_target_ref_id":null,"checkpoint_target_ref_ids":[],"convergence_gate":[],"source_paths":["custom-cbl:999999","reading-list:55"],"source_cbl_placements":[{"source_path":"custom-cbl:999999","position":0}],"source_explanation":"Added from custom CBL"}
+                ]'::json,
+                NOW(), NOW())
+        "#,
+        &[&reader_b.id],
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        r#"
         INSERT INTO reading_plan_issues
            (plan_id, occurrence_id, issue_id, lane_id, display_position, label, is_checkpoint)
         VALUES (920002, 'occ-7201', 7201, 'other', 0, 'Saga #1', false);
         "#,
-        &[&reader_b.id],
+        &[],
     )
     .await
     .unwrap();
