@@ -3,7 +3,7 @@
 //! backfill collision fix. One external identity can back several editions
 //! (two threads titled 'Batman' and 'Batman (2011)' mapped to the same
 //! ComicVine volume); the pre-fix V15 selected winners per edition and
-//! inserted the same identity twice into the global tables, violating
+//! inserted the same identity twice, violating the global tables'
 //! `UNIQUE (identity_key)` / `UNIQUE (external_identity_id)` and aborting the
 //! migration with the opaque `db error`. Each test creates and drops its own
 //! scratch database on the server named by `MIGRATE_TEST_DATABASE_URL`.
@@ -26,10 +26,7 @@ fn admin_url() -> String {
         .rsplit_once('@')
         .map_or(authority, |(_, hostport)| hostport)
         .split(',')
-        .map(|host| match host.rsplit_once(':') {
-            Some((host, _)) => host.to_string(),
-            None => host.to_string(),
-        })
+        .map(|host| host.rsplit_once(':').map_or(host, |(host, _)| host).to_string())
         .collect();
     let local =
         |host: &str| host.starts_with('/') || matches!(host, "localhost" | "127.0.0.1" | "::1");
@@ -89,8 +86,8 @@ impl Scratch {
 
 /// Seed production-shaped data: two users whose threads map the SAME ComicVine
 /// series/issue identity to DIFFERENT editions (titles 'Batman' and
-/// 'Batman (2011)'), plus a distinct identity for each user so the non-colliding
-/// path is exercised too.
+/// 'Batman (2011)'), plus a distinct identity so the non-colliding path is
+/// exercised too.
 async fn seed_colliding_identities(client: &Client) {
     client
         .batch_execute(
@@ -136,20 +133,13 @@ async fn seed_colliding_identities(client: &Client) {
 /// applied, V15 pending, colliding identities seeded, no Alembic stamp.
 async fn seed_v14_state(db: &Scratch) -> Client {
     let client = db.client().await;
-    client
-        .batch_execute(include_str!("../migrations/V1__baseline.sql"))
-        .await
-        .unwrap();
-    client
-        .batch_execute(include_str!("../migrations/V2__queue_exclusion_groups.sql"))
-        .await
-        .unwrap();
-    client
-        .batch_execute(include_str!(
-            "../migrations/V14__global_comicvine_identity_mappings.sql"
-        ))
-        .await
-        .unwrap();
+    for sql in [
+        include_str!("../migrations/V1__baseline.sql"),
+        include_str!("../migrations/V2__queue_exclusion_groups.sql"),
+        include_str!("../migrations/V14__global_comicvine_identity_mappings.sql"),
+    ] {
+        client.batch_execute(sql).await.unwrap();
+    }
     client.batch_execute("RESET ALL").await.unwrap();
     seed_colliding_identities(&client).await;
     client
