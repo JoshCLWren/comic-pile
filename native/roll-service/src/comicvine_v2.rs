@@ -1890,11 +1890,9 @@ pub async fn remove_identity(
     // Authority check before mutating: removing a trusted confirmed global
     // mapping requires global mapping authority.
     {
-        let (thread_title, issue_number) =
-            match global_issue_context(&tx, user.id(), issue_id).await {
-                Ok(v) => v,
-                Err(_) => (String::new(), String::new()),
-            };
+        let (thread_title, issue_number) = global_issue_context(&tx, user.id(), issue_id)
+            .await
+            .unwrap_or_default();
         if !thread_title.is_empty() {
             // derive edition key using the currently confirmed identity's metadata
             let old_id: Option<i32> = tx
