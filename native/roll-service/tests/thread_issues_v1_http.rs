@@ -1263,16 +1263,8 @@ async fn set_current_issue_marks_earlier_read_and_pins_session() {
         send(&state, post("/api/v1/threads/987654:setCurrentIssue", &token, &csrf, Some(json!({"issue_number": "1"})))).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(body["detail"], "Thread 987654 not found");
-    let (status, _) = send(
-        &state,
-        post(
-            &path,
-            &other_token,
-            &other_csrf,
-            Some(json!({"issue_number": "3"})),
-        ),
-    )
-    .await;
+    let (status, _) =
+        send(&state, post(&path, &other_token, &other_csrf, Some(json!({"issue_number": "3"})))).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     let still: Option<i32> = conn
         .query_one(
