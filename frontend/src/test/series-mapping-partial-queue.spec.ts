@@ -22,6 +22,20 @@ test.describe('series mapping partial success in Queue (#6346)', () => {
     await missingCovers.click()
     await expect(missingCovers).toHaveAttribute('aria-pressed', 'true')
 
+    await page.evaluate(() => {
+      const root = document.getElementById('root')!
+      const desc = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop')!
+      Object.defineProperty(root, 'scrollTop', {
+        configurable: true,
+        get() {
+          return desc.get!.call(this)
+        },
+        set(value) {
+          console.log('SET scrollTop ' + value + ' STACK ' + new Error().stack)
+          desc.set!.call(this, value)
+        },
+      })
+    })
     // End any in-flight route restore watch before moving programmatically;
     // a real wheel gesture would do the same for the reader.
     await page.evaluate(() => window.dispatchEvent(new Event('wheel')))
