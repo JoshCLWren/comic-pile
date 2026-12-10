@@ -927,7 +927,12 @@ async fn migrate_to_issues_creates_issues_and_reports_thread() {
 
     let (status, body) = send(
         &state,
-        post(&path, &token, &csrf, Some(json!({"last_issue_read": 3, "total_issues": 5}))),
+        post(
+            &path,
+            &token,
+            &csrf,
+            Some(json!({"last_issue_read": 3, "total_issues": 5})),
+        ),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -960,7 +965,12 @@ async fn migrate_to_issues_creates_issues_and_reports_thread() {
     // Already migrated.
     let (status, body) = send(
         &state,
-        post(&path, &token, &csrf, Some(json!({"last_issue_read": 1, "total_issues": 2}))),
+        post(
+            &path,
+            &token,
+            &csrf,
+            Some(json!({"last_issue_read": 1, "total_issues": 2})),
+        ),
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
@@ -992,7 +1002,12 @@ async fn migrate_to_issues_creates_issues_and_reports_thread() {
     let fresh_path = format!("/api/v1/threads/{fresh}:migrateToIssues");
     let (status, body) = send(
         &state,
-        post(&fresh_path, &token, &csrf, Some(json!({"last_issue_read": 6, "total_issues": 5}))),
+        post(
+            &fresh_path,
+            &token,
+            &csrf,
+            Some(json!({"last_issue_read": 6, "total_issues": 5})),
+        ),
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
@@ -1024,7 +1039,12 @@ async fn migrate_to_issues_creates_issues_and_reports_thread() {
     assert_eq!(body["detail"], "Thread 987654 not found");
     let (status, _) = send(
         &state,
-        post(&fresh_path, &other_token, &other_csrf, Some(json!({"last_issue_read": 1, "total_issues": 2}))),
+        post(
+            &fresh_path,
+            &other_token,
+            &other_csrf,
+            Some(json!({"last_issue_read": 1, "total_issues": 2})),
+        ),
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
@@ -1559,11 +1579,12 @@ async fn reorder_and_set_current_issue_on_same_thread_do_not_deadlock() {
         let csrf = csrf.clone();
         let reversed: Vec<i32> = ids.iter().rev().copied().collect();
         tokio::spawn(async move {
+            let path = format!("/api/v2/threads/{thread}/issue-order");
             send(
                 &state,
                 authed(
                     "PUT",
-                    &format!("/api/v2/threads/{thread}/issue-order"),
+                    &path,
                     &token,
                     &csrf,
                     Some(json!({"issue_ids": reversed})),
@@ -1579,36 +1600,23 @@ async fn reorder_and_set_current_issue_on_same_thread_do_not_deadlock() {
         let token = token.clone();
         let csrf = csrf.clone();
         tokio::spawn(async move {
+            let path = format!("/api/v1/threads/{thread}:setCurrentIssue");
             send(
                 &state,
-                post(
-                    &format!("/api/v1/threads/{thread}:setCurrentIssue"),
-                    &token,
-                    &csrf,
-                    Some(json!({"issue_number": "2"})),
-                ),
+                post(&path, &token, &csrf, Some(json!({"issue_number": "2"}))),
             )
             .await
         })
     };
-    // The issue-update writer (markRead via issue_service::persist) takes the queue lock before the single-key dice
-    // lock; setCurrentIssue must use the same order or the two can deadlock.
+    // The issue-update writer takes the queue lock before the single-key dice lock; setCurrentIssue must match the order.
     let mark_read = {
         let state = state.clone();
         let token = token.clone();
         let csrf = csrf.clone();
         let issue_id = ids[3];
         tokio::spawn(async move {
-            send(
-                &state,
-                post(
-                    &format!("/api/v2/issues/{issue_id}/read-markers"),
-                    &token,
-                    &csrf,
-                    None,
-                ),
-            )
-            .await
+            let path = format!("/api/v2/issues/{issue_id}/read-markers");
+            send(&state, post(&path, &token, &csrf, None)).await
         })
     };
     wait_for_queue_lock_waiters(&conn, user_id, 3).await;
