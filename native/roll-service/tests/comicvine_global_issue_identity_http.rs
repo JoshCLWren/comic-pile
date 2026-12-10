@@ -113,9 +113,20 @@ async fn confirm_identity_reaffirms_existing_global_mapping() {
     .await
     .unwrap();
 
-    // Confirm the same identity via API
+    // Verify the issue has the correct global mapping reference before confirm
+    let pre_confirm_global: Option<i32> = conn
+        .query_one(
+            "SELECT global_issue_mapping_id FROM issues WHERE id = $1",
+            &[&issue_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(pre_confirm_global, Some(global_mapping_id), "issue should reference the global mapping before confirm");
+
+    // Confirm the same identity via API (fetching metadata from provider)
     provider_ok(&state, issue_metadata(cv_issue_id, "DC", "Batman", 1940, "1"));
-    let (status, body) = send(
+    let (status, _body) = send(
         &state,
         call(
             "POST",
@@ -126,9 +137,9 @@ async fn confirm_identity_reaffirms_existing_global_mapping() {
         ),
     )
     .await;
-    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(status, StatusCode::OK, "confirm should succeed: {status}");
 
-    // Verify the global mapping was updated
+    // Verify the global mapping was updated (reaffirmed)
     let mapping_status: String = conn
         .query_one(
             "SELECT status FROM global_comicvine_issue_mappings WHERE id = $1",
@@ -137,7 +148,7 @@ async fn confirm_identity_reaffirms_existing_global_mapping() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(mapping_status, "confirmed");
+    assert_eq!(mapping_status, "confirmed", "global mapping should remain confirmed");
 }
 
 /// A user tries to confirm a different identity for an issue that already has
