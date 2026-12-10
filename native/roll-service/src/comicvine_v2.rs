@@ -1505,7 +1505,7 @@ pub async fn remove_identity(
         )));
     }
     if let Some((identity_id, external_id)) = previous {
-        let global = global_writes::unlink_global_issue_mapping(
+        global_writes::unlink_global_issue_mapping(
             &tx,
             user.id(),
             issue_id,
@@ -1513,12 +1513,6 @@ pub async fn remove_identity(
             &external_id,
         )
         .await?;
-        if let global_writes::GlobalIssueWrite::Denied(_) = global {
-            tx.rollback().await.map_err(db::query_error)?;
-            return Err(ApiError::Forbidden(
-                "ComicVine mapping for this edition is controlled by another reader".to_owned(),
-            ));
-        }
     }
     let response = identity_state(&tx, user.id(), issue_id).await?;
     tx.commit().await.map_err(db::query_error)?;

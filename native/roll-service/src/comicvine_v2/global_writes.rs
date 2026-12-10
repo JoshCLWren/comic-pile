@@ -316,10 +316,15 @@ pub async fn upsert_global_issue_mapping(
         .map_err(db::query_error)?
         .get(0);
     let by_identity = load_issue_mapping_by_identity(tx, external_identity_id).await?;
-    let current = match local_reference {
+    let by_reference = match local_reference {
         Some(id) => load_issue_mapping_by_id(tx, id).await?,
-        None => load_issue_mapping_by_edition(tx, &edition.edition_key).await?,
+        None => None,
     };
+    let by_edition = load_issue_mapping_by_edition(tx, &edition.edition_key).await?;
+    // Prefer this issue's own edition row: a local reference can point at a
+    // row another issue created for the same identity, and a correction must
+    // target the edition's canonical row, not that different edition's row.
+    let current = by_edition.or(by_reference);
     let admin = identity::is_admin(tx, user_id).await?;
 
     if let Some(row) = current {
@@ -361,17 +366,20 @@ pub async fn upsert_global_issue_mapping(
         }
         if let Some(other) = by_identity.as_ref().filter(|other| other.id != row.id) {
             // The target identity is already canonical at another edition.
-            // Retire this edition's stale row and point the reader at the
-            // identity's existing canonical home instead of duplicating it.
-            tx.execute(
-                "UPDATE global_comicvine_issue_mappings \
-                 SET status = 'unresolved', provenance_source = $2, confidence = NULL, \
-                     evidence_json = $3::jsonb, updated_at = now() \
-                 WHERE id = $1",
-                &[&row.id, &provenance_source, &evidence],
-            )
-            .await
-            .map_err(db::query_error)?;
+            // Retire this edition's stale row (only when the row really is this
+            // edition's row) and point the reader at the identity's existing
+            // canonical home instead of duplicating it.
+            if row.edition_key == edition.edition_key {
+                tx.execute(
+                    "UPDATE global_comicvine_issue_mappings \
+                     SET status = 'unresolved', provenance_source = $2, confidence = NULL, \
+                         evidence_json = $3::jsonb, updated_at = now() \
+                     WHERE id = $1",
+                    &[&row.id, &provenance_source, &evidence],
+                )
+                .await
+                .map_err(db::query_error)?;
+            }
             point_issue_at_mapping(tx, issue_id, other.id).await?;
             return Ok(GlobalIssueWrite::Applied);
         }
@@ -447,7 +455,8 @@ pub async fn upsert_global_issue_mapping(
 /// Remove/unlink one issue's canonical global mapping. The row becomes
 /// `unresolved` with provenance so a later reader can re-confirm it; the
 /// identity and its provider metadata stay intact. Another reader's trusted
-/// confirmed row is never unlinked by an ordinary user.
+/// confirmed row is never unlinked by an ordinary user: their personal
+/// unlink still succeeds, but the shared mapping is left alone.
 pub async fn unlink_global_issue_mapping(
     tx: &Transaction<'_>,
     user_id: i32,
@@ -467,21 +476,17 @@ pub async fn unlink_global_issue_mapping(
         .await
         .map_err(db::query_error)?
         .get(0);
-    let current = match local_reference {
+    let by_reference = match local_reference {
         Some(id) => load_issue_mapping_by_id(tx, id).await?,
-        None => load_issue_mapping_by_edition(tx, &edition.edition_key).await?,
+        None => None,
     };
-    let Some(row) = current else {
+    let by_edition = load_issue_mapping_by_edition(tx, &edition.edition_key).await?;
+    let Some(row) = by_edition.or(by_reference) else {
         return Ok(GlobalIssueWrite::Skipped);
     };
     let admin = identity::is_admin(tx, user_id).await?;
     if !may_write_mapping(&row, user_id, admin) {
-        return Ok(GlobalIssueWrite::Denied(GlobalIssueConflict {
-            edition_key: row.edition_key,
-            winning_mapping_id: row.id,
-            competing_identity_key: comicvine_issue_identity_key(external_id),
-            competing_external_id: external_id.to_owned(),
-        }));
+        return Ok(GlobalIssueWrite::Skipped);
     }
     let evidence = mapping_evidence("user_unlinked", user_id, None);
     tx.execute(
