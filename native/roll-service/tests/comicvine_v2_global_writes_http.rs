@@ -30,7 +30,12 @@ async fn seed_issue(state: &Arc<AppState>, user_id: i32) -> i32 {
     issue(&conn, thread_id, "1", 1).await
 }
 
-fn confirm(issue_id: i32, token: &str, csrf: &str, comicvine_id: i32) -> axum::http::Request<axum::body::Body> {
+fn confirm(
+    issue_id: i32,
+    token: &str,
+    csrf: &str,
+    comicvine_id: i32,
+) -> axum::http::Request<axum::body::Body> {
     call(
         "POST",
         &format!("/api/v2/comicvine/issues/{issue_id}/identity:confirm"),
@@ -59,18 +64,11 @@ fn replace(
 #[tokio::test]
 async fn confirm_replace_and_remove_write_the_global_mapping_with_provenance() {
     let (state, token, csrf, user_id, _guard) = setup_user("cvv2-global-confirm").await;
-    let _ = tracing_subscriber::fmt()
-        .with_env_filter("comicpile_roll_service=error")
-        .try_init();
     set_key(false);
     let issue_id = seed_issue(&state, user_id).await;
     let conn = state.pool.get().await.unwrap();
 
-    let (status, body) = send(
-        &state,
-        confirm(issue_id, &token, &csrf, 1111),
-    )
-    .await;
+    let (status, body) = send(&state, confirm(issue_id, &token, &csrf, 1111)).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
 
     let row = conn
@@ -118,7 +116,10 @@ async fn confirm_replace_and_remove_write_the_global_mapping_with_provenance() {
     assert_eq!(row.get::<_, String>(2), "issue-edition::saga:1");
     assert_eq!(row.get::<_, String>(3), "confirmed");
     assert_eq!(row.get::<_, String>(4), "user_replaced");
-    assert_eq!(row.get::<_, Option<String>>(5).as_deref(), Some("wrong volume"));
+    assert_eq!(
+        row.get::<_, Option<String>>(5).as_deref(),
+        Some("wrong volume")
+    );
     assert_eq!(
         row.get::<_, Option<String>>(6).as_deref(),
         Some("1111"),
@@ -196,7 +197,10 @@ async fn ordinary_reader_cannot_overwrite_another_readers_trusted_global_mapping
         .await
         .unwrap()
         .get(0);
-    assert_eq!(personal_b, 0, "the refused confirm writes no personal override");
+    assert_eq!(
+        personal_b, 0,
+        "the refused confirm writes no personal override"
+    );
 
     let row = conn
         .query_one(
@@ -207,10 +211,7 @@ async fn ordinary_reader_cannot_overwrite_another_readers_trusted_global_mapping
         )
         .await
         .unwrap();
-    assert_eq!(
-        row.get::<_, String>(0),
-        "identity:comicvine:issue:2222"
-    );
+    assert_eq!(row.get::<_, String>(0), "identity:comicvine:issue:2222");
     assert_eq!(row.get::<_, String>(1), "conflicting_confirmation");
 
     // Confirming the same canonical identity is allowed: it never overwrites
@@ -261,7 +262,11 @@ async fn concurrent_confirms_leave_one_global_row_and_a_conflict_record() {
         )
         .await
         .unwrap();
-    assert_eq!(rows.len(), 1, "concurrent confirms converge on one global row");
+    assert_eq!(
+        rows.len(),
+        1,
+        "concurrent confirms converge on one global row"
+    );
     assert_eq!(rows[0].get::<_, String>(0), winner_external);
     assert_eq!(rows[0].get::<_, String>(1), "confirmed");
 
@@ -273,7 +278,11 @@ async fn concurrent_confirms_leave_one_global_row_and_a_conflict_record() {
         )
         .await
         .unwrap();
-    assert_eq!(conflicts.len(), 1, "the losing identity is retained as conflict evidence");
+    assert_eq!(
+        conflicts.len(),
+        1,
+        "the losing identity is retained as conflict evidence"
+    );
     assert_eq!(
         conflicts[0].get::<_, String>(0),
         format!("identity:comicvine:issue:{loser_external}")

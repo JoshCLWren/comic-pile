@@ -38,8 +38,7 @@ pub async fn record_global_issue_conflict(
         "source": "competing_confirmation",
         "user_id": user_id,
         "external_id": conflict.competing_external_id,
-    })
-    .to_string();
+    });
     tx.execute(
         "INSERT INTO global_comicvine_mapping_conflicts \
             (mapping_kind, edition_key, winning_issue_mapping_id, \

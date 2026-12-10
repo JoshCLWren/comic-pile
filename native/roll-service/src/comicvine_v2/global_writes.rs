@@ -203,7 +203,7 @@ fn may_write_mapping(row: &ExistingIssueMapping, user_id: i32, admin: bool) -> b
             == Some(user_id)
 }
 
-fn mapping_evidence(source: &str, user_id: i32, extra: Option<&Value>) -> String {
+fn mapping_evidence(source: &str, user_id: i32, extra: Option<&Value>) -> Value {
     let mut evidence = serde_json::Map::new();
     evidence.insert("source".to_owned(), json!(source));
     evidence.insert("user_id".to_owned(), json!(user_id));
@@ -212,7 +212,7 @@ fn mapping_evidence(source: &str, user_id: i32, extra: Option<&Value>) -> String
             evidence.insert(key.clone(), value.clone());
         }
     }
-    Value::Object(evidence).to_string()
+    Value::Object(evidence)
 }
 
 async fn series_mapping_id(
@@ -257,7 +257,7 @@ async fn replace_mapping_identity(
     edition: &IssueEdition,
     series_mapping_id: Option<i32>,
     provenance_source: &str,
-    evidence: &str,
+    evidence: &Value,
 ) -> Result<(), ApiError> {
     tx.execute(
         "UPDATE global_comicvine_issue_mappings \
