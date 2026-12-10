@@ -60,6 +60,7 @@ test.describe('CBL replacement review', () => {
     await expect(builder.getByRole('list', { name: 'Custom CBL ordered issues' })).toContainText(
       manualTitle,
     )
+    await page.getByRole('radio', { name: /Loose/ }).check()
     await page.getByRole('button', { name: 'Save custom CBL' }).click()
     await expect(builder.getByRole('status')).toContainText('Custom CBL saved.')
     const listId = Number(await page.getByLabel('Custom CBL', { exact: true }).inputValue())
@@ -69,8 +70,8 @@ test.describe('CBL replacement review', () => {
     seedCblSourceList({
       name: sourceName,
       entries: [
-        { seriesName: firstTitle, issueNumber: '1' },
         { seriesName: removedTitle, issueNumber: '1' },
+        { seriesName: firstTitle, issueNumber: '1' },
       ],
     })
 
