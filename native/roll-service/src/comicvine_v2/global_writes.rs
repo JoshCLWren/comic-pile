@@ -480,16 +480,27 @@ pub async fn unlink_global_issue_mapping(
         return Ok(GlobalIssueWrite::Skipped);
     };
     let admin = identity::is_admin(tx, user_id).await?;
-    if !may_write_mapping(&row, user_id, admin) {
-        return Ok(GlobalIssueWrite::Skipped);
+    // Only this issue's canonical edition row is unlinked. A cross-edition
+    // reference (the same provider identity backing another edition) is left
+    // alone so one reader's personal unlink never retires another edition's
+    // canonical mapping.
+    if row.edition_key == edition.edition_key && may_write_mapping(&row, user_id, admin) {
+        let evidence = mapping_evidence("user_unlinked", user_id, None);
+        tx.execute(
+            "UPDATE global_comicvine_issue_mappings \
+             SET status = 'unresolved', provenance_source = $2, confidence = NULL, \
+                 evidence_json = $3::jsonb, updated_at = now() \
+             WHERE id = $1",
+            &[&row.id, &"user_unlinked", &evidence],
+        )
+        .await
+        .map_err(db::query_error)?;
     }
-    let evidence = mapping_evidence("user_unlinked", user_id, None);
+    // The personal issue no longer claims a canonical identity, whether or not
+    // the shared row was retired.
     tx.execute(
-        "UPDATE global_comicvine_issue_mappings \
-         SET status = 'unresolved', provenance_source = $2, confidence = NULL, \
-             evidence_json = $3::jsonb, updated_at = now() \
-         WHERE id = $1",
-        &[&row.id, &"user_unlinked", &evidence],
+        "UPDATE issues SET global_issue_mapping_id = NULL WHERE id = $1",
+        &[&issue_id],
     )
     .await
     .map_err(db::query_error)?;
