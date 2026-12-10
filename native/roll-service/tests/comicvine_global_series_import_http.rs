@@ -13,9 +13,39 @@
 #[allow(dead_code)]
 mod comicvine_v2_support;
 
-use axum::http::StatusCode;
+use axum::{
+    http::{HeaderMap, StatusCode},
+};
+use bytes::Bytes;
+use comicpile_roll_service::AppState;
 use comicvine_v2_support::*;
 use serde_json::{json, Value};
+use std::sync::Arc;
+
+fn fake(state: &Arc<AppState>) -> &comicpile_roll_service::outbound::RecordingFakeOutbound {
+    state
+        .outbound
+        .as_any()
+        .downcast_ref::<comicpile_roll_service::outbound::RecordingFakeOutbound>()
+        .expect("test state uses the recording fake outbound client")
+}
+
+/// Queue one canned ComicVine envelope (`status_code: 1`) for the next call.
+fn provider_ok(state: &Arc<AppState>, mut payload: Value) {
+    payload["status_code"] = json!(1);
+    payload["error"] = json!("OK");
+    fake(state).push_ok(
+        http::StatusCode::OK,
+        HeaderMap::new(),
+        Bytes::from(payload.to_string()),
+    );
+}
+
+fn roster_row(id: i64, number: &str, volume: i64) -> Value {
+    json!({"id": id, "issue_number": number, "name": format!("Issue {number}"),
+           "site_detail_url": format!("https://comicvine.gamespot.com/issue/4000-{id}/"),
+           "volume": {"id": volume, "name": "Volume"}})
+}
 
 /// A canned ComicVine volume response whose publisher/name/start_year derive
 /// to edition key `series-edition:dc:batman::y1940`.
@@ -185,9 +215,9 @@ async fn import_series_personal_mapping_beats_global_mapping() {
 /// behavior unchanged).
 #[tokio::test]
 async fn import_series_without_global_mapping_creates_new_thread() {
-    let (state, token, csrf, user_id, _guard) = setup_user("cvv2-global-none").await;
+    let (state, token, csrf, _user_id, _guard) = setup_user("cvv2-global-none").await;
     set_key(true);
-    let conn = state.pool.get().await.unwrap();
+    let _conn = state.pool.get().await.unwrap();
 
     provider_ok(&state, batman_volume());
     provider_ok(&state, batman_roster());
