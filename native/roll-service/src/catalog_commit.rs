@@ -319,9 +319,7 @@ pub async fn commit_series_mapping_handler(
         return Err(unprocessable(ERROR_INVALID_APPROVED_ROW));
     }
     let fingerprint = request_fingerprint(&req.preview_token, &canonical_rows);
-
     let payload = verify_preview_token(&state.preview_token_secret, &req.preview_token, user.id())?;
-
     let conn = db::checkout(&state).await?;
 
     // Idempotency resolved before revalidation
