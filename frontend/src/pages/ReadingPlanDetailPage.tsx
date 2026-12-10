@@ -260,21 +260,12 @@ export default function ReadingPlanDetailPage() {
 
   if (readerQuery.isError || !readerQuery.data) {
     const errorMessage = readerQuery.error?.message || 'Unable to load this Reading Plan.'
-    // For ambiguous-authority 409 errors, surface the recovery decision as primary
-    const isAmbiguousOrOrphaned = errorMessage.includes('Ambiguous Reading List') ||
-      errorMessage.includes('no linked authoritative Reading List')
-    if (isAmbiguousOrOrphaned) {
-      // Recovery component is the primary action for 409 conflicts
-      return <ReadingPlanRecovery planId={planId} onRecovered={() => void readerQuery.refetch()} />
-    }
+    if (/Ambiguous Reading List|authoritative Reading List/.test(errorMessage)) return <ReadingPlanRecovery planId={planId} onRecovered={() => void readerQuery.refetch()} />
     return (
       <div role="alert" className="rounded-2xl border border-[var(--theme-danger)] bg-[var(--theme-bg-panel)] p-4 text-[var(--theme-danger)]">
         <p>{errorMessage}</p>
-        <button
-          type="button"
-          onClick={() => void readerQuery.refetch()}
-          className="mt-3 min-h-11 rounded-xl bg-[var(--theme-primary-action)] px-4 text-sm font-black text-[var(--theme-primary-action-text)]"
-        >
+        <button type="button" onClick={() => void readerQuery.refetch()}
+          className="mt-3 min-h-11 rounded-xl bg-[var(--theme-primary-action)] px-4 text-sm font-black text-[var(--theme-primary-action-text)]">
           Try again
         </button>
         <ReadingPlanRecovery planId={planId} onRecovered={() => void readerQuery.refetch()} />
