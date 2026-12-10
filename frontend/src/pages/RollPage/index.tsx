@@ -384,31 +384,24 @@ export default function RollPage() {
     resetSettleSignal()
   })
 
-  // Snoozed series chips: browser cookie ids plus threads API for titles and covers.
-  // The browser-owned snooze cookie holds thread ids; the threads API provides
-  // titles and cover URLs from the queued series projection.
-  const snoozedThreadIds = readRollSnoozes()
+  // Snoozed series chips: the browser cookie owns the snoozed ids, and the
+  // queued series projection supplies their titles and covers. Resolve only
+  // while the shelf is open so a cold Roll load adds no request.
   const snoozedCoverQuery = useQuery({
-    queryKey: queryKeys.roll.snoozedSeriesCovers(snoozedThreadIds),
-    queryFn: () => resolveSnoozedSeriesCovers(snoozedThreadIds, queryClient),
-    enabled: snoozedThreadIds.length > 0 && !state.isRatingView,
+    queryKey: queryKeys.roll.snoozedSeriesCovers(browserSnoozedThreadIds),
+    queryFn: () => resolveSnoozedSeriesCovers(browserSnoozedThreadIds, queryClient),
+    enabled: state.snoozedExpanded && browserSnoozedThreadIds.length > 0 && !state.isRatingView,
     // Reopening after mapping corrections must never retain a stale cover.
     staleTime: 0,
   })
-  // Transform snoozed series info to the format expected by ThreadPool.
-  // snoozedThreads provides title for each chip; snoozedCovers provides the thumbnail.
-  const snoozedThreads: Array<{ id: number; title: string }> = useMemo(() => {
-    const data = snoozedCoverQuery.data
-    if (data) {
-      return Object.entries(data).map(([id, info]) => ({
-        id: Number(id),
-        title: info.title,
-      }))
-    }
-    // Keep the manual picker usable while the scoped query loads or if the
-    // threads list is offline; the scoped data wins as soon as it resolves.
-    return bootstrap?.snoozed_threads ?? []
-  }, [snoozedCoverQuery.data, bootstrap])
+  // The shelf header counts browser snoozes even before their labels resolve.
+  const snoozedCount = browserSnoozedThreadIds.length
+  const snoozedThreads: Array<{ id: number; title: string }> = useMemo(
+    () => (snoozedCoverQuery.data
+      ? Object.entries(snoozedCoverQuery.data).map(([id, info]) => ({ id: Number(id), title: info.title }))
+      : []),
+    [snoozedCoverQuery.data],
+  )
   const snoozedCovers = useMemo<Record<number, string | null> | undefined>(() => {
     const data = snoozedCoverQuery.data
     if (!data) return undefined
@@ -564,8 +557,7 @@ export default function RollPage() {
       <RollHeader
         currentDie={selectedDie}
         dieSize={dieSize}
-        // Pass bootstrap snoozed_threads for the counter, but API-fetched data for chips
-        snoozedThreads={snoozedThreads}
+        snoozedCount={snoozedCount}
         pool={pool}
         isRatingView={rateWorkspaceOpen}
         manualRead={manualReadOpen}
@@ -696,17 +688,13 @@ export default function RollPage() {
               isRatingView={state.isRatingView}
               selectedThreadId={state.selectedThreadId}
               // Empty-pool explanation migration (#4719): the scoped eligible
-              // resource carries the server-computed reason from the same
-              // canonical eligibility inputs as bootstrap, so it is
-              // authoritative once settled. Bootstrap remains the fallback while the scoped
-              // query is pending or failed. The copy and CTA stay exactly the
-              // same four-way variants `ThreadPool` already renders.
+              // resource owns the server-computed reason; bootstrap is not read.
               emptyPoolReason={poolReason}
               blockedRecovery={poolReason === 'all_blocked' ? <BlockedPoolRecovery {...blockedPoolRecovery} /> : null}
 
               snoozedThreads={snoozedThreads}
               snoozedCovers={snoozedCovers}
-              snoozedCount={bootstrap?.snoozed_count ?? snoozedThreads.length}
+              snoozedCount={snoozedCount}
               poolStatus={committedPool.status}
               onRetryPool={retryPoolRefresh}
               browserSnoozedThreadIds={browserSnoozedThreadIds}
