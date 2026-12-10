@@ -120,7 +120,6 @@ async fn apply_global_cbl_participation_preserves_cross_lane_issues() {
     assert_eq!(status, StatusCode::CREATED, "{b_adopted}");
     let b_list_id = b_adopted["custom_cbl_list_id"].as_i64().unwrap() as i32;
     let b_adoption_id = b_adopted["adoption_id"].as_i64().unwrap();
-    let source_path = format!("custom-cbl:{b_list_id}");
 
     // Create a plan that already has issue 7201 in another lane
     let conn = state.pool.get().await.unwrap();
@@ -188,15 +187,17 @@ async fn apply_global_cbl_participation_preserves_cross_lane_issues() {
             .is_some_and(|paths| !paths.is_empty()),
         "cross-lane node keeps its original source_paths"
     );
+    let has_participation_placement = cross_lane[0]
+        .get("source_cbl_placements")
+        .and_then(|v| v.as_array())
+        .map(|placements| {
+            placements.iter().any(|pp| {
+                pp.get("source_path").and_then(|v| v.as_str()) == Some("custom-cbl:999999")
+            })
+        })
+        .unwrap_or(false);
     assert!(
-        !cross_lane[0]
-            .get("source_cbl_placements")
-            .as_array()
-            .map(|p| p
-                .iter()
-                .any(|pp| pp.get("source_path").and_then(|v| v.as_str())
-                    == Some("custom-cbl:999999")))
-            .unwrap_or(false),
+        !has_participation_placement,
         "cross-lane node does not gain participation placement"
     );
 
