@@ -223,4 +223,3 @@ fn plan_ref_ids(issue_nodes: &[Value]) -> std::collections::HashSet<i64> {
         .filter_map(|n| n["ref_id"].as_i64())
         .collect()
 }
-

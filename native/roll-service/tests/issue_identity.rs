@@ -752,7 +752,11 @@ async fn targeted_adoption_commit_uses_plan_lane_and_reconciles_exclusions_issue
         .iter()
         .filter(|node| node["node_type"] == "issue" && node["lane_id"] == "custom-lane")
         .collect();
-    assert_eq!(lane_nodes.len(), 0, "legacy Plan nodes must stay untouched: {edit_body}");
+    assert_eq!(
+        lane_nodes.len(),
+        0,
+        "legacy Plan nodes must stay untouched: {edit_body}"
+    );
 
     let (reader_status, reader_body) =
         get(&state, &token, "/api/v2/continuity-plans/552310/reader").await;
@@ -1861,7 +1865,10 @@ async fn adoption_commit_large_228_entry_commit_and_receipt_replay_is_atomic() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(persisted_nodes, 0, "#6509: no legacy Plan nodes: {body1} {body2}");
+    assert_eq!(
+        persisted_nodes, 0,
+        "#6509: no legacy Plan nodes: {body1} {body2}"
+    );
 
     // #5522: the authoritative response must be stored inside the commit
     // transaction, so a lost client response replays the full result instead of

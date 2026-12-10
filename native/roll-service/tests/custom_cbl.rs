@@ -317,7 +317,11 @@ async fn apply_rebuilds_membership_without_compiling_rules() {
     // The apply (plan-editor) path still persists the merged Plan document.
     let issue_nodes = plan_issue_nodes(&conn, 920001).await;
     let ref_ids = plan_ref_ids(&issue_nodes);
-    assert_eq!(issue_nodes.len(), 2, "plan nodes_json must have 2 issue nodes");
+    assert_eq!(
+        issue_nodes.len(),
+        2,
+        "plan nodes_json must have 2 issue nodes"
+    );
     assert!(
         ref_ids.contains(&910201) && ref_ids.contains(&910203),
         "merged issues must be in plan nodes: {ref_ids:?}"
@@ -546,7 +550,11 @@ async fn apply_does_not_duplicate_cross_lane_source_issues() {
     // (not duplicated) and the new issue lands in the target lane.
     let issue_nodes = plan_issue_nodes(&conn, 920003).await;
     let ref_ids = plan_ref_ids(&issue_nodes);
-    assert_eq!(issue_nodes.len(), 2, "plan nodes_json must have 2 issue nodes");
+    assert_eq!(
+        issue_nodes.len(),
+        2,
+        "plan nodes_json must have 2 issue nodes"
+    );
     assert!(
         ref_ids.contains(&910201) && ref_ids.contains(&910203),
         "cross-lane and new issue must be in plan nodes: {ref_ids:?}"
@@ -555,13 +563,21 @@ async fn apply_does_not_duplicate_cross_lane_source_issues() {
         .iter()
         .filter(|n| n["ref_id"] == json!(910201))
         .collect();
-    assert_eq!(cross_lane.len(), 1, "cross-lane issue must not be duplicated: {body}");
+    assert_eq!(
+        cross_lane.len(),
+        1,
+        "cross-lane issue must not be duplicated: {body}"
+    );
     assert_eq!(cross_lane[0]["lane_id"], json!("other"));
     let target_lane: Vec<&Value> = issue_nodes
         .iter()
         .filter(|n| n["ref_id"] == json!(910203))
         .collect();
-    assert_eq!(target_lane.len(), 1, "new issue must be in target lane: {body}");
+    assert_eq!(
+        target_lane.len(),
+        1,
+        "new issue must be in target lane: {body}"
+    );
     assert_eq!(target_lane[0]["lane_id"], json!("custom-cbl"));
     drop(conn);
 }

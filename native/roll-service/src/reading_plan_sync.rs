@@ -2160,7 +2160,11 @@ mod tests {
             .expect("legacy plan JSON")
             .get(0);
         let nodes = nodes_json.as_array().expect("plan nodes");
-        assert_eq!(nodes.len(), 1, "plan nodes_json must stay untouched: {nodes_json}");
+        assert_eq!(
+            nodes.len(),
+            1,
+            "plan nodes_json must stay untouched: {nodes_json}"
+        );
         assert_eq!(nodes[0]["id"], "legacy-sentinel");
         assert_eq!(nodes[0]["position"], 0);
         // Legacy reading_plan_issues table is no longer maintained.
@@ -2212,7 +2216,10 @@ mod tests {
             .await
             .expect("retry plan JSON")
             .get(0);
-        assert_eq!(retry_nodes, nodes_json, "retry must not touch the plan either");
+        assert_eq!(
+            retry_nodes, nodes_json,
+            "retry must not touch the plan either"
+        );
     }
 
     #[tokio::test]

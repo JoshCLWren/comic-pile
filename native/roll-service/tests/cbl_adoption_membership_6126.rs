@@ -404,7 +404,10 @@ async fn targeted_cbl_adoption_commit_writes_only_canonical_list_6509() {
         1,
         "continuity_plans.nodes_json must keep only the pre-existing node: {nodes}"
     );
-    assert_eq!(nodes[0]["id"], "existing-issue", "pre-existing node must survive: {nodes}");
+    assert_eq!(
+        nodes[0]["id"], "existing-issue",
+        "pre-existing node must survive: {nodes}"
+    );
 
     // Verify canonical Reading List has the new adopted issue.
     // The pre-existing plan didn't have a canonical list, so the targeted adoption
