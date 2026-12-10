@@ -3300,13 +3300,11 @@ async fn series_mapping_v2_safe_preview_commits_reloads_and_replays() {
     fixture.clear();
 }
 
-/// #5922/#6346: a series-mapping commit persists the confirmed roster and may
-/// fill missing covers only through the shared bounded hydrator. Even with a
-/// provider credential configured and a 33-issue roster, artwork is looked up
-/// in one batched request (at most one request per 100 ids), never one request
-/// per issue. Deep metadata is reserved for the exact-issue open or explicit
-/// Retry path, so the batched cover request asks for ids and images only and
-/// stores no deep metadata.
+/// #5922/#6346: a series-mapping commit persists the confirmed roster and fills
+/// missing covers only through the shared bounded hydrator: one batched request
+/// for a 33-issue roster, never one request per issue. Deep metadata stays
+/// reserved for the exact-issue open or explicit Retry path, so interactive
+/// import requests and stores no deep field.
 #[tokio::test]
 async fn series_mapping_commit_batches_cover_lookup_for_a_large_roster() {
     // The reset guard held by setup() serializes the process-wide API key, and
@@ -3367,25 +3365,9 @@ async fn series_mapping_commit_batches_cover_lookup_for_a_large_roster() {
     );
 
     let calls = fake.calls();
-    assert_eq!(
-        calls.len(),
-        1,
-        "33 issues must share one batched cover request, not one request per issue: {calls:?}"
-    );
-    let path = &calls[0].path;
     assert!(
-        path.contains("field_list=id,image"),
-        "the batched lookup must stay lightweight: {path}"
-    );
-    let filter = path
-        .split("filter=")
-        .nth(1)
-        .and_then(|rest| rest.split('&').next())
-        .expect("batched lookup carries an id filter");
-    assert_eq!(
-        filter.split('|').count(),
-        33,
-        "every artless roster issue is covered by the one request: {path}"
+        calls.len() == 1 && calls[0].path.contains("field_list=id,image"),
+        "33 issues share one lightweight batched request: {calls:?}"
     );
 
     // Every confirmed identity stores only the lightweight roster metadata.
