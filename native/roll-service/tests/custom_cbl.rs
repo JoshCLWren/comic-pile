@@ -637,10 +637,7 @@ async fn apply_preserves_authoritative_plan_membership() {
         3,
         "plan nodes_json must have 3 issue nodes (authoritative + new): {issue_nodes:?}"
     );
-    let ref_ids: std::collections::HashSet<i64> = issue_nodes
-        .iter()
-        .filter_map(|n| n["ref_id"].as_i64())
-        .collect();
+    let ref_ids = ref_id_set(&issue_nodes);
     assert!(
         ref_ids.contains(&910204),
         "authoritative member must be preserved"
@@ -711,10 +708,7 @@ async fn apply_does_not_duplicate_cross_lane_source_issues() {
     assert_eq!(body["skipped_existing_issue_ids"], json!([910201]));
 
     let nodes = body["nodes"].as_array().expect("nodes array");
-    let cross_lane: Vec<&Value> = nodes
-        .iter()
-        .filter(|node| node["ref_id"] == json!(910201))
-        .collect();
+    let cross_lane = nodes_with_ref(nodes, 910201);
     assert_eq!(
         cross_lane.len(),
         1,
