@@ -216,3 +216,97 @@ fn ids(scene: &Value) -> Vec<i64> {
         .map(|issue| issue["issue_id"].as_i64().unwrap())
         .collect()
 }
+
+#[tokio::test]
+async fn showcase_requires_authentication_and_is_owner_scoped() {
+    let fixture = setup().await;
+    let conn = fixture.state.pool.get().await.unwrap();
+    rated_creator(&conn, fixture.reader.user_id, 100, "Writer One", 5, 5.0).await;
+    rated_creator(&conn, fixture.other.user_id, 200, "Writer Two", 5, 5.0).await;
+    let (status, body) = send(&fixture.state, unauthenticated("/api/v2/creators/showcase")).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{body:?}");
+    let (status, body) = send(
+        &fixture.state,
+        get("/api/v2/creators/showcase", &fixture.reader.token, &fixture.reader.csrf),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(scenes(&body).len(), 1, "{body:?}");
+    let first = &scenes(&body)[0];
+    assert_eq!(first["creator_key"], "creator:100");
+    assert_eq!(first["average_rating"], 4.8);
+    assert_eq!(first["ratings_count"], 5);
+    assert_eq!(first["reliable_sample"], true);
+    assert_eq!(first["issues"].as_array().unwrap().len(), 5);
+    let text = body.to_string();
+    assert!(!text.contains("creator:200"), "second reader leaked: {text}");
+    assert!(!text.contains("https://cdn.test/200"), "cover leaked");
+    let (status, summaries) = send(
+        &fixture.state,
+        get("/api/v2/creators/summaries?keys=creator:100", &fixture.reader.token, &fixture.reader.csrf),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{summaries:?}");
+    assert_eq!(summaries["summaries"]["creator:100"]["average_rating"], first["average_rating"]);
+    assert_eq!(summaries["summaries"]["creator:100"]["ratings_count"], first["ratings_count"]);
+    assert_eq!(summaries["coverage"], body["coverage"]);
+}
+
+fn cover_for(creator_id: i64, index: i64) -> String {
+    match (creator_id, index) {
+        (300, 0) | (301, 0) => "https://cdn.test/shared.jpg".to_string(),
+        (302, 0) | (302, 1) => "https://cdn.test/dup302.jpg".to_string(),
+        _ => format!("https://cdn.test/{creator_id}-{index}.jpg"),
+    }
+}
+
+#[tokio::test]
+async fn showcase_is_bounded_and_deduplicated() {
+    let fixture = setup().await;
+    let conn = fixture.state.pool.get().await.unwrap();
+    for offset in 0..6 {
+        let creator_id = 300 + offset as i64;
+        let thread_id = thread(&conn, fixture.reader.user_id, &format!("Series {creator_id}")).await;
+        for index in 0..8 {
+            let issue_id = issue(&conn, thread_id, index as i32 + 1, index as i32 + 1, "read").await;
+            credit(
+                &conn,
+                issue_id,
+                &format!("cv-{creator_id}-{index}"),
+                creator_id,
+                "writer",
+                &format!("Creator {creator_id}"),
+                Some(&cover_for(creator_id, index as i64)),
+            )
+            .await;
+            rate(&conn, fixture.reader.user_id, thread_id, issue_id, 5.0 - index as f64 * 0.1).await;
+        }
+    }
+    let (status, body) = send(
+        &fixture.state,
+        get("/api/v2/creators/showcase", &fixture.reader.token, &fixture.reader.csrf),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["max_creator_scenes"], 4);
+    assert_eq!(body["max_issues_per_scene"], 6);
+    assert_eq!(body["minimum_reliable_sample"], 5);
+    assert_eq!(scenes(&body).len(), 4, "{body:?}");
+    let mut issue_ids = std::collections::HashSet::new();
+    let mut cover_urls = std::collections::HashSet::new();
+    for scene in scenes(&body) {
+        let found = scene["issues"].as_array().unwrap();
+        assert!(!found.is_empty() && found.len() <= 6, "scene over bound: {scene:?}");
+        for item in found {
+            assert!(issue_ids.insert(item["issue_id"].as_i64().unwrap()), "duplicate issue id");
+            assert!(cover_urls.insert(item["cover_url"].as_str().unwrap().to_string()), "duplicate cover url");
+        }
+    }
+    assert!(issue_ids.len() <= 24, "four scenes may hold at most 24 distinct issues");
+    let mixed = &body["mixed_scene"];
+    assert!(!mixed.is_null(), "{body:?}");
+    for item in mixed["issues"].as_array().unwrap() {
+        assert!(issue_ids.insert(item["issue_id"].as_i64().unwrap()), "mixed duplicates an issue id");
+        assert!(cover_urls.insert(item["cover_url"].as_str().unwrap().to_string()), "mixed duplicates a cover url");
+    }
+}
