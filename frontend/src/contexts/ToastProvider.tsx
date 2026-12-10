@@ -5,6 +5,7 @@ import {
   useRef,
 } from "react";
 import type { ReactNode } from "react";
+import { XMarkIcon } from "@heroicons/react/24/outline";
 import { ToastContext } from "./ToastContext";
 
 type ToastType = "info" | "success" | "warning" | "error";
@@ -93,7 +94,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 className="ml-auto text-sm opacity-70 hover:opacity-100 min-h-[44px] min-w-[44px] flex items-center justify-center"
                 aria-label="Close notification"
               >
-                ✕
+                <XMarkIcon className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
           </div>
