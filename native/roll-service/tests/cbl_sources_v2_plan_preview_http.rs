@@ -15,6 +15,10 @@ use std::sync::{
 use tower::ServiceExt;
 
 static NEXT_CLIENT: AtomicUsize = AtomicUsize::new(1);
+const PLAN_URI: &str = PLAN_URI;
+const GRAPH_URI: &str = GRAPH_URI;
+const V1_PLAN_URI: &str = V1_PLAN_URI;
+const V1_GRAPH_URI: &str = V1_GRAPH_URI;
 
 async fn setup() -> (
     Arc<AppState>,
@@ -221,7 +225,7 @@ async fn plan_adoption_matches_canonical_plan_and_is_repeatable_read_only() {
         &state,
         &token,
         &csrf,
-        "/api/v2/cblSources/40:planAdoption",
+        PLAN_URI,
         empty.clone(),
     )
     .await;
@@ -231,7 +235,7 @@ async fn plan_adoption_matches_canonical_plan_and_is_repeatable_read_only() {
         &state,
         &token,
         &csrf,
-        "/api/v2/cblSources/40:planAdoption",
+        PLAN_URI,
         empty,
     )
     .await;
@@ -243,7 +247,7 @@ async fn plan_adoption_matches_canonical_plan_and_is_repeatable_read_only() {
         &state,
         &token,
         &csrf,
-        "/api/v1/issue-identity/cbl/40/adoption-plan",
+        V1_PLAN_URI,
         choices.clone(),
     )
     .await;
@@ -252,7 +256,7 @@ async fn plan_adoption_matches_canonical_plan_and_is_repeatable_read_only() {
         &state,
         &token,
         &csrf,
-        "/api/v2/cblSources/40:planAdoption",
+        PLAN_URI,
         choices,
     )
     .await;
@@ -275,7 +279,7 @@ async fn graph_strict_overlap_matches_canonical_evaluator_and_mutates_nothing() 
         &state,
         &token,
         &csrf,
-        "/api/v1/issue-identity/cbl/40/reading-graph-preview",
+        V1_GRAPH_URI,
         request.clone(),
     )
     .await;
@@ -284,7 +288,7 @@ async fn graph_strict_overlap_matches_canonical_evaluator_and_mutates_nothing() 
         &state,
         &token,
         &csrf,
-        "/api/v2/cblSources/40:previewReadingGraph",
+        GRAPH_URI,
         request.clone(),
     )
     .await;
@@ -304,7 +308,7 @@ async fn graph_strict_overlap_matches_canonical_evaluator_and_mutates_nothing() 
         &state,
         &token,
         &csrf,
-        "/api/v2/cblSources/40:previewReadingGraph",
+        GRAPH_URI,
         request,
     )
     .await;
@@ -312,7 +316,7 @@ async fn graph_strict_overlap_matches_canonical_evaluator_and_mutates_nothing() 
     assert_eq!(first, second);
 
     let overlap_id = first["overlaps"][0]["overlap_id"].clone();
-    let (status, answered) = post_json(&state, &token, &csrf, "/api/v2/cblSources/40:previewReadingGraph",
+    let (status, answered) = post_json(&state, &token, &csrf, GRAPH_URI,
         json!({"included_positions": [1, 2], "overlap_choices": [{"overlap_id": overlap_id, "choice": "continue_series"}]})).await;
     assert_eq!(status, StatusCode::OK, "{answered}");
     assert_eq!(answered["rollable_issue_ids"], json!([9401, 9411]));
@@ -343,7 +347,7 @@ async fn graph_loose_hold_prerequisite_and_cross_user_cases_match_canonical_eval
         &state,
         &token,
         &csrf,
-        "/api/v1/issue-identity/cbl/40/reading-graph-preview",
+        V1_GRAPH_URI,
         request.clone(),
     )
     .await;
@@ -352,7 +356,7 @@ async fn graph_loose_hold_prerequisite_and_cross_user_cases_match_canonical_eval
         &state,
         &token,
         &csrf,
-        "/api/v2/cblSources/40:previewReadingGraph",
+        GRAPH_URI,
         request,
     )
     .await;
@@ -394,7 +398,7 @@ async fn graph_loose_hold_prerequisite_and_cross_user_cases_match_canonical_eval
         &state,
         &token,
         &csrf,
-        "/api/v2/cblSources/40:previewReadingGraph",
+        GRAPH_URI,
         json!({"included_positions": [1, 2], "target_list_id": 500}),
     )
     .await;
@@ -403,7 +407,7 @@ async fn graph_loose_hold_prerequisite_and_cross_user_cases_match_canonical_eval
         &state,
         &other,
         &other_csrf,
-        "/api/v2/cblSources/40:previewReadingGraph",
+        GRAPH_URI,
         json!({"included_positions": [1, 2]}),
     )
     .await;
@@ -413,7 +417,7 @@ async fn graph_loose_hold_prerequisite_and_cross_user_cases_match_canonical_eval
         &state,
         &other,
         &other_csrf,
-        "/api/v2/cblSources/40:planAdoption",
+        PLAN_URI,
         json!({}),
     )
     .await;
@@ -434,7 +438,7 @@ async fn refreshed_calculations_replace_stale_fingerprints_and_old_commit_confli
         &state,
         &token,
         &csrf,
-        "/api/v2/cblSources/40:planAdoption",
+        PLAN_URI,
         json!({}),
     )
     .await;
@@ -446,7 +450,7 @@ async fn refreshed_calculations_replace_stale_fingerprints_and_old_commit_confli
         &state,
         &token,
         &csrf,
-        "/api/v2/cblSources/40:planAdoption",
+        PLAN_URI,
         json!({}),
     )
     .await;
@@ -457,7 +461,7 @@ async fn refreshed_calculations_replace_stale_fingerprints_and_old_commit_confli
         &state,
         &token,
         &csrf,
-        "/api/v2/cblSources/40:previewReadingGraph",
+        GRAPH_URI,
         json!({"included_positions": [1, 2]}),
     )
     .await;
@@ -479,14 +483,14 @@ async fn custom_methods_preserve_auth_validation_and_route_errors() {
         &state,
         None,
         &csrf,
-        "/api/v2/cblSources/40:planAdoption",
+        PLAN_URI,
         "{}",
     )
     .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
     for (uri, raw) in [
         ("/api/v2/cblSources/abc:planAdoption", "{}"),
-        ("/api/v2/cblSources/40:planAdoption", "{not json"),
+        (PLAN_URI, "{not json"),
         ("/api/v2/cblSources/abc:previewReadingGraph", "{}"),
     ] {
         let (status, body) = post_raw(&state, Some(&token), &csrf, uri, raw).await;

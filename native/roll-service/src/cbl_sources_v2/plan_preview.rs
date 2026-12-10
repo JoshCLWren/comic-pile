@@ -5,7 +5,10 @@
 //! receives `{source_id}` and preserves the external `:{action}` URI contract.
 
 use super::*;
-use crate::preview_validation::{parse_path_int, validation_failed};
+use crate::{
+    issue_identity_cbl_reading_graph_preview,
+    preview_validation::{parse_path_int, validation_failed},
+};
 use axum::{
     body::Bytes,
     extract::rejection::PathRejection,

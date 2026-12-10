@@ -1,9 +1,6 @@
 //! Canonical owner-authenticated CBL source catalog resource (#5712).
-//! `GET /api/v2/cblSources` serves discovery and folder browse via `filter`,
-//! `order_by`, `page_size` and `page_token`; `/{source_id}` is the read-only Get
-//! and `/api/v2/cblOccurrences` resolves exact Comic Vine issue occurrences.
-//! There is no `browse`, `by-*` or `issue-identity` action path, same-path v1
-//! port or feature flag. Only shared catalog tables and public external
+//! List supports discovery and folder browse; Get and exact Comic Vine occurrence
+//! lookup are read-only. Only shared catalog tables and public external
 //! identities are read, so no private reader list can leak.
 //!
 //! `page_token` is an opaque cursor replay-checked against the filter, ordering,
