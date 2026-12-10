@@ -288,3 +288,82 @@ async fn concurrent_confirms_leave_one_global_row_and_a_conflict_record() {
         format!("identity:comicvine:issue:{loser_external}")
     );
 }
+
+#[tokio::test]
+async fn admin_may_correct_another_readers_trusted_global_mapping() {
+    let (state, token_a, csrf_a, user_a, _guard) = setup_user("cvv2-global-admin-a").await;
+    set_key(false);
+    let (token_b, csrf_b, user_b) = extra_user(&state, "cvv2-global-admin-b").await;
+    let issue_a = seed_issue(&state, user_a).await;
+    let issue_b = seed_issue(&state, user_b).await;
+    let conn = state.pool.get().await.unwrap();
+
+    let (status, body) = send(&state, confirm(issue_a, &token_a, &csrf_a, 1111)).await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+
+    // An administrator is the explicit authority that may overwrite another
+    // reader's trusted confirmed mapping.
+    conn.execute("UPDATE users SET is_admin = true WHERE id = $1", &[&user_b])
+        .await
+        .unwrap();
+    let (status, body) = send(&state, confirm(issue_b, &token_b, &csrf_b, 2222)).await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    let row = conn
+        .query_one(
+            "SELECT e.external_id, g.provenance_source, g.evidence_json->>'user_id' \
+             FROM global_comicvine_issue_mappings g \
+             JOIN external_identities e ON e.id = g.external_identity_id \
+             WHERE g.edition_key = 'issue-edition::saga:1'",
+            &[],
+        )
+        .await
+        .unwrap();
+    assert_eq!(row.get::<_, String>(0), "2222");
+    assert_eq!(row.get::<_, String>(1), "user_confirmed");
+    assert_eq!(row.get::<_, String>(2), user_b.to_string());
+    assert_ne!(user_a, user_b);
+}
+
+#[tokio::test]
+async fn non_owner_unlink_keeps_another_readers_confirmed_global_mapping() {
+    let (state, token_a, csrf_a, user_a, _guard) = setup_user("cvv2-global-unlink-a").await;
+    set_key(false);
+    let (token_b, csrf_b, user_b) = extra_user(&state, "cvv2-global-unlink-b").await;
+    let issue_a = seed_issue(&state, user_a).await;
+    let issue_b = seed_issue(&state, user_b).await;
+    let conn = state.pool.get().await.unwrap();
+
+    let (status, body) = send(&state, confirm(issue_a, &token_a, &csrf_a, 1111)).await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    // Joining the same canonical identity is allowed.
+    let (status, body) = send(&state, confirm(issue_b, &token_b, &csrf_b, 1111)).await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+
+    // A plain reader may unlink their own personal mapping, but that never
+    // destroys the other reader's shared row.
+    let (status, body) = send(
+        &state,
+        call(
+            "DELETE",
+            &format!("/api/v2/comicvine/issues/{issue_b}/identity"),
+            &token_b,
+            &csrf_b,
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["has_confirmed_identity"], false);
+    let row = conn
+        .query_one(
+            "SELECT g.status, g.evidence_json->>'user_id' \
+             FROM global_comicvine_issue_mappings g \
+             WHERE g.edition_key = 'issue-edition::saga:1'",
+            &[],
+        )
+        .await
+        .unwrap();
+    assert_eq!(row.get::<_, String>(0), "confirmed");
+    assert_eq!(row.get::<_, String>(1), user_a.to_string());
+    assert_ne!(user_a, user_b);
+}
