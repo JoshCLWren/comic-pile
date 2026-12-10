@@ -24,6 +24,8 @@
  * timeout.
  */
 
+import { getAppScrollElement } from './appScrollElement'
+
 type SemanticScrollAction = () => void
 
 let activeRestores = 0
@@ -77,6 +79,14 @@ export function beginRouteRestore(): () => void {
  */
 export function restoreRouteScrollPosition(y: number): void {
   if (typeof window === 'undefined') {
+    return
+  }
+  // The production page scroller is `#root`; `window.scrollY` stays 0 while it
+  // scrolls. Keep this the sole restore owner but write to the element the
+  // reader actually scrolls, falling back to the window in layout-less tests.
+  const appScroller = getAppScrollElement()
+  if (appScroller) {
+    appScroller.scrollTop = y
     return
   }
   window.scrollTo(0, y)

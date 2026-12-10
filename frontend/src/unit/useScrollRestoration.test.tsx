@@ -51,6 +51,25 @@ describe('useScrollRestoration', () => {
     expect(scrollTo).toHaveBeenCalledWith(0, 240)
   })
 
+  it('restores into the #root page scroller when the app shell owns scrolling', async () => {
+    // The production shell scrolls `#root`, not the window. A reload must
+    // restore that element or the Queue returns to the top despite a saved
+    // anchor (#6346).
+    const root = document.createElement('div')
+    root.id = 'root'
+    document.body.appendChild(root)
+    sessionStorage.setItem(SCROLL_KEY, JSON.stringify({ '/': 260 }))
+
+    renderAt('/')
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    expect(root.scrollTop).toBe(260)
+    expect(scrollTo).not.toHaveBeenCalled()
+    root.remove()
+  })
+
   it('starts a new screen at the top when nothing is saved', async () => {
     renderAt('/queue')
     await act(async () => {

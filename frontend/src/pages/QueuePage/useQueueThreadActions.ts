@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useContext, useState } from 'react'
 import type { DragEvent } from 'react'
 import type { ThreadListItem } from '../../types'
 import { focusSeriesActionsTrigger } from '../../components/seriesActionsTrigger'
@@ -13,8 +13,13 @@ import { rollApi } from '../../services/api-roll'
 import { useUnsnooze } from '../../hooks/useRoll'
 import type { RollUnsnoozeResponse } from '../../services/apiTypes'
 
+import { AuthContext } from '../../contexts/AuthContext'
 import { useToast } from '../../contexts/useToast'
 import { invalidateAfterQueueMovement } from '../../query/cacheEffects'
+import {
+  writeRollPendingSelectionFromOffer,
+  type RollPendingUserId,
+} from '../../state/rollPendingSelection'
 import { queryClient } from '../../query/queryClient'
 import { getApiErrorDetail, getApiErrorStatus } from '../../utils/apiError'
 
@@ -26,6 +31,13 @@ interface UseQueueThreadActionsParams {
    * resolves (issue #3147). Omit to use the default restore below.
    */
   restoreSeriesActionsFocus?: (threadId: number) => void
+  /**
+   * Partition key for the browser-owned Roll pending selection (#6493). When
+   * omitted, the hook resolves the signed-in user's id from AuthContext, so a
+   * Queue snooze seeds the announced replacement roll so the Roll page (and a
+   * reload) reopens that pick instead of the snoozed series.
+   */
+  userId?: RollPendingUserId
 }
 
 /**
@@ -57,6 +69,7 @@ export interface UseQueueThreadActionsDeps {
   reroll?: typeof rollApi.reroll
   unsnooze?: (threadId: number) => Promise<RollUnsnoozeResponse>
   toastHook?: typeof useToast
+  userId?: RollPendingUserId
 }
 
 interface QueueThreadActionResult {
@@ -103,7 +116,9 @@ export function useQueueThreadActions(
 ): QueueThreadActionResult {
   const {
     restoreSeriesActionsFocus = restoreSeriesActionsFocusByThreadId,
+    userId: userIdParam,
   } = params
+  const auth = useContext(AuthContext)
   const {
     deleteHook = useDeleteThread,
     excludeHook = useExcludeThread,
@@ -114,7 +129,18 @@ export function useQueueThreadActions(
     reroll = rollApi.reroll,
     unsnooze: unsnoozeOverride,
     toastHook = useToast,
+    userId: userIdDep,
   } = deps
+  const resolvedUserId = userIdParam ?? userIdDep ?? auth?.user?.id ?? null
+  // Browser-owned Roll pending selection (#6493, #6555). The queue snooze
+  // replacement seed writes through it so Roll reopens that pick instead of
+  // the snoozed series; tests inject an explicit partition key and every
+  // other caller gets the AuthContext user's id.
+  const seedReplacement = useCallback(
+    (response: Parameters<typeof writeRollPendingSelectionFromOffer>[1]) =>
+      writeRollPendingSelectionFromOffer(resolvedUserId, response),
+    [resolvedUserId],
+  )
   // Unsnooze is a write: it goes through the shared mutation, which owns the
   // roll cache effects in onSuccess.
   const unsnoozeMutation = useUnsnooze()
@@ -316,6 +342,7 @@ export function useQueueThreadActions(
           // pending roll and revert the die. The endpoint also clears the
           // browser snooze cookie.
           const result = await unsnooze(thread.id)
+          if (result.restored) seedReplacement(result)
           showToast(
             result.restored
               ? `Restored "${thread.title}" as the pending roll.`
@@ -328,6 +355,7 @@ export function useQueueThreadActions(
           // v1 snooze clears session.pending_thread_id without selecting a new
           // offer, which loses a native pending roll (#4589).
           const offer = await reroll(thread.id)
+          seedReplacement(offer)
           showToast(`Snoozed "${thread.title}" and rolled "${offer.title}". Open Roll to read it.`, 'success')
         }
         // Native reroll/unsnooze do not own a session query refresh, so Queue must
@@ -347,7 +375,7 @@ export function useQueueThreadActions(
         )
       }
     },
-    [reroll, unsnooze, restoreSeriesActionsFocus, showToast],
+    [reroll, unsnooze, restoreSeriesActionsFocus, showToast, seedReplacement],
   )
 
   return {

@@ -1633,8 +1633,14 @@ pub async fn list_continuity_plans(
         if !list_ids.is_empty() {
             let name_rows = conn
                 .query(
-                    "SELECT id, name FROM custom_cbl_lists \
-                     WHERE user_id = $1 AND id = ANY($2::int[])",
+                    // #6292: the authored list name lives on the shared
+                    // definition; the owned participation row supplies scope.
+                    "SELECT l.id, COALESCE(d.name, l.name) AS name \
+                     FROM custom_cbl_lists l \
+                     LEFT JOIN global_cbl_definition_adoptions a \
+                            ON a.custom_cbl_list_id = l.id AND a.user_id = l.user_id \
+                     LEFT JOIN global_cbl_definitions d ON d.id = a.definition_id \
+                     WHERE l.user_id = $1 AND l.id = ANY($2::int[])",
                     &[&user.id(), &list_ids],
                 )
                 .await

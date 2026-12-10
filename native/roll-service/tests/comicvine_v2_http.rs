@@ -3049,6 +3049,8 @@ async fn import_issue_creates_thread_identity_and_reading_order_slot() {
     let existing = body["detail"]["existing_issue_id"].as_i64().unwrap();
     assert_eq!(body["detail"]["code"], "duplicate_physical_issue");
     assert_eq!(body["detail"]["comicvine_issue_id"], 555);
+    assert_eq!(body["detail"]["thread_id"], new_thread);
+    assert_eq!(body["detail"]["thread_title"], "Annual Special");
     assert_eq!(
         body["detail"]["message"],
         format!("ComicVine issue 555 already exists as issue {existing}")

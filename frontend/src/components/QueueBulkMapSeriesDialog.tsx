@@ -439,7 +439,7 @@ export default function QueueBulkMapSeriesDialog({
                     data-testid={`queue-bulk-map-series-count-${outcome}`}
                     data-count={count}
                   >
-                    <dt className="text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
+                    <dt className="text-xs text-[var(--theme-text-dim)]">
                       {OUTCOME_LABEL[outcome]}
                     </dt>
                     <dd className="text-xl font-black tabular-nums text-[var(--theme-text-primary)]">
@@ -492,7 +492,7 @@ export default function QueueBulkMapSeriesDialog({
                         )}
                       </span>
                       <span
-                        className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-black uppercase tracking-wider ${OUTCOME_ACCENT[outcome]}`}
+                        className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${OUTCOME_ACCENT[outcome]}`}
                       >
                         {OUTCOME_LABEL[outcome]}
                       </span>

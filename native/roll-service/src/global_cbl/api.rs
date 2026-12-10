@@ -435,3 +435,9 @@ pub async fn remove_global_cbl_adoption(
     adoption::remove_adoption(&state, user, definition_id, adoption_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
+
+// Re-export types from application module
+pub use crate::global_cbl::application::{
+    apply_global_cbl_participation, GlobalCblParticipationApplyRequest,
+    GlobalCblParticipationApplyResponse,
+};

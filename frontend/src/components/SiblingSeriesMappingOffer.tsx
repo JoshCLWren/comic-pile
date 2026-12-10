@@ -3,7 +3,10 @@ import { useCommitSeriesMapping, useSiblingSeriesMappingPreview } from '../hooks
 import {
   bulkApprovableSeriesMappingRows,
   isOwnedSeriesMappingRow,
+  selectedSeriesMappingRowIds,
   seriesMappingScopeMessage,
+  toggleSeriesMappingRowSelection,
+  type SeriesMappingRowSelection,
 } from '../services/api-series-mapping'
 import type {
   SeriesMappingClassification,
@@ -86,7 +89,9 @@ export default function SiblingSeriesMappingOffer({
     providerSeriesExternalId,
   )
   const commit = useCommitSeriesMapping()
-  const [uncheckedRowIds, setUncheckedRowIds] = useState<ReadonlySet<string>>(() => new Set())
+  // Explicit row decisions override each row's `default_selected`, so a preview
+  // that ships a row unselected still lets the reader opt it in (#6563).
+  const [rowSelection, setRowSelection] = useState<SeriesMappingRowSelection>(() => new Map())
 
   const rows = useMemo(() => preview.data?.rows ?? [], [preview.data])
   const ownedRows = useMemo(() => rows.filter(isOwnedSeriesMappingRow), [rows])
@@ -103,11 +108,8 @@ export default function SiblingSeriesMappingOffer({
   const cardsByIssue = useMemo(() => indexIssueCards(cardsQuery.data), [cardsQuery.data])
 
   const selectedRowIds = useMemo(
-    () =>
-      approvableRows
-        .filter((row) => row.default_selected && !uncheckedRowIds.has(row.row_id))
-        .map((row) => row.row_id),
-    [approvableRows, uncheckedRowIds],
+    () => selectedSeriesMappingRowIds(approvableRows, rowSelection),
+    [approvableRows, rowSelection],
   )
 
   // The preview token is unique per preview and already embeds its issue time, so
@@ -136,15 +138,9 @@ export default function SiblingSeriesMappingOffer({
   })()
 
   const toggleRow = (rowId: string, checked: boolean) => {
-    setUncheckedRowIds((previous) => {
-      const next = new Set(previous)
-      if (checked) {
-        next.delete(rowId)
-      } else {
-        next.add(rowId)
-      }
-      return next
-    })
+    // Both directions are recorded, so a row the preview left unselected can
+    // be checked just like a row the reader previously cleared.
+    setRowSelection((previous) => toggleSeriesMappingRowSelection(previous, rowId, checked))
   }
 
   const approveSelected = () => {
@@ -161,10 +157,10 @@ export default function SiblingSeriesMappingOffer({
         },
         onError: (error) => {
           // A stale or expired preview cannot be re-committed, so re-read the plan
-          // instead of leaving the reader with a dead approval.
+          // instead of leaving the reader with a dead approval. The reader's
+          // explicit row decisions survive the re-read of the same volume.
           if (STALE_PREVIEW_DETAILS.has(getApiErrorDetail(error))) {
             commit.reset()
-            setUncheckedRowIds(new Set())
             void preview.refetch()
           }
         },
@@ -302,7 +298,7 @@ export default function SiblingSeriesMappingOffer({
                     {row.title ? <span className="text-[var(--theme-text-primary)]"> {row.title}</span> : null}
                   </label>
                   <span
-                    className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-black uppercase tracking-wider ${STATUS_ACCENT_CLASS[row.classification]}`}
+                    className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${STATUS_ACCENT_CLASS[row.classification]}`}
                   >
                     {row.metadata_refresh_required ? 'Missing details' : STATUS_LABEL[row.classification]}
                   </span>

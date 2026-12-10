@@ -2224,6 +2224,18 @@ pub async fn import_series(
                 None => (sim_place(&mut all, &number), true),
             };
             match all[sim].confirmed_cv.as_deref() {
+                // A confirmed identity already on this local issue may belong
+                // to a different provider volume (annuals, specials and
+                // one-shots are routinely catalogued separately). ComicPile
+                // threads are reader-defined groupings, so that is not a
+                // conflict: leave the existing identity and its cover alone
+                // and report the roster row as already mapped. Only a
+                // competing identity from this same roster is a genuine
+                // duplicate-number conflict, and an identity confirmed on a
+                // different thread was already refused above.
+                Some(other) if other != cv_text && !cv_texts.iter().any(|id| id == other) => {
+                    SimOutcome::Reused(sim)
+                }
                 Some(other) if other != cv_text => SimOutcome::Conflict {
                     issue: Some(sim),
                     issue_id: all[sim].id,

@@ -221,13 +221,22 @@ pub struct RecordedRequest {
     pub body: Bytes,
 }
 
+/// One queued canned answer for the recording fake.
+enum CannedResponse {
+    Ready(Result<OutboundResponse, OutboundError>),
+    /// Never resolves: simulates a provider that accepts the exchange but
+    /// never answers, so only the per-exchange and caller-level deadlines can
+    /// stop the wait.
+    Hang,
+}
+
 /// Test transport: records every call and never opens a socket. Without a
 /// canned response it fails closed with [`OutboundError::Send`], so provider
 /// paths degrade exactly like an unreachable network.
 #[derive(Default)]
 pub struct RecordingFakeOutbound {
     calls: Mutex<Vec<RecordedRequest>>,
-    canned: Mutex<VecDeque<Result<OutboundResponse, OutboundError>>>,
+    canned: Mutex<VecDeque<CannedResponse>>,
 }
 
 impl RecordingFakeOutbound {
@@ -242,16 +251,21 @@ impl RecordingFakeOutbound {
 
     /// Queue a canned successful response for the next call.
     pub fn push_ok(&self, status: http::StatusCode, headers: http::HeaderMap, body: Bytes) {
-        lock(&self.canned).push_back(Ok(OutboundResponse {
+        lock(&self.canned).push_back(CannedResponse::Ready(Ok(OutboundResponse {
             status,
             headers,
             body: Body::from(body),
-        }));
+        })));
     }
 
     /// Queue a canned failure for the next call.
     pub fn push_error(&self, error: OutboundError) {
-        lock(&self.canned).push_back(Err(error));
+        lock(&self.canned).push_back(CannedResponse::Ready(Err(error)));
+    }
+
+    /// Queue an answer that never arrives, for slow-provider deadline tests.
+    pub fn push_hang(&self) {
+        lock(&self.canned).push_back(CannedResponse::Hang);
     }
 
     /// Forget all recorded calls and canned responses.
@@ -273,8 +287,9 @@ impl OutboundHttp for RecordingFakeOutbound {
         let canned = lock(&self.canned).pop_front();
         Box::pin(async move {
             match canned {
-                Some(Ok(response)) => Ok(response),
-                Some(Err(error)) => Err(error),
+                Some(CannedResponse::Ready(Ok(response))) => Ok(response),
+                Some(CannedResponse::Ready(Err(error))) => Err(error),
+                Some(CannedResponse::Hang) => std::future::pending().await,
                 None => Err(OutboundError::Send(
                     "recording fake outbound client never opens a socket".to_string(),
                 )),

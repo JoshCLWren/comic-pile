@@ -96,7 +96,7 @@ export function ReadingGraphProblemCard() {
             the affected series wait until this is fixed.
           </p>
         </div>
-        <span className="rounded-full border border-[var(--theme-warning)]/50 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-[var(--theme-warning)]">
+        <span className="rounded-full border border-[var(--theme-warning)]/50 px-2 py-0.5 text-[11px] font-bold text-[var(--theme-warning)]">
           {problem.status === 'invalid' ? 'Missing reference' : 'Ordering cycle'}
         </span>
       </div>

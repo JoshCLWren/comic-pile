@@ -628,9 +628,9 @@ export default function IssueCorrectionDialog({
                 type="button"
                 onClick={() => void handleUndo()}
                 disabled={isUndoing}
-                className="py-2 px-3 bg-[var(--theme-bg-hover)] hover:bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-lg text-xs font-bold uppercase tracking-wider transition-all disabled:opacity-50"
+                className="min-h-11 px-3 bg-[var(--theme-bg-hover)] hover:bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-lg text-sm font-bold transition-all disabled:opacity-50"
               >
-                {isUndoing ? 'Undoing...' : 'Undo'}
+                {isUndoing ? 'Undoing…' : 'Undo'}
               </button>
             </div>
           </div>
@@ -643,7 +643,7 @@ export default function IssueCorrectionDialog({
               <button
                 type="button"
                 onClick={() => fetchIssues()}
-                className="w-full py-2 bg-[var(--theme-error)]/40 hover:bg-[var(--theme-error)]/60 border border-[var(--theme-error)]/60 rounded text-xs font-bold uppercase tracking-wider transition-all"
+                className="w-full min-h-11 bg-[var(--theme-error)]/40 hover:bg-[var(--theme-error)]/60 border border-[var(--theme-error)]/60 rounded text-sm font-bold transition-all"
               >
                 Retry
               </button>
@@ -659,7 +659,7 @@ export default function IssueCorrectionDialog({
               onClose()
             }}
             disabled={isLoading || isUndoing}
-            className="flex-1 py-3 bg-[var(--theme-bg-hover)] hover:bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl text-sm font-black uppercase tracking-wider transition-all disabled:opacity-50"
+            className="flex-1 min-h-11 bg-[var(--theme-bg-hover)] hover:bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl text-sm font-bold transition-all disabled:opacity-50"
           >
             {preview ? 'Back' : 'Cancel'}
           </button>
@@ -668,15 +668,15 @@ export default function IssueCorrectionDialog({
               type="button"
               onClick={() => void handleSubmit()}
               disabled={isLoading}
-              className="flex-1 py-3 bg-[var(--theme-comic-accent)]/20 hover:bg-[var(--theme-comic-accent)]/30 border border-[var(--theme-comic-accent)]/50 rounded-xl text-sm font-black uppercase tracking-wider transition-all disabled:opacity-50"
+              className="flex-1 min-h-11 bg-[var(--theme-comic-accent)]/20 hover:bg-[var(--theme-comic-accent)]/30 border border-[var(--theme-comic-accent)]/50 rounded-xl text-sm font-bold transition-all disabled:opacity-50"
             >
-              {isLoading ? 'Working...' : preview ? 'Confirm bulk read' : 'Review changes'}
+              {isLoading ? 'Working…' : preview ? 'Confirm bulk read' : 'Review changes'}
             </button>
           ) : (
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 py-3 bg-[var(--theme-comic-accent)]/20 hover:bg-[var(--theme-comic-accent)]/30 border border-[var(--theme-comic-accent)]/50 rounded-xl text-sm font-black uppercase tracking-wider transition-all"
+              className="flex-1 min-h-11 bg-[var(--theme-comic-accent)]/20 hover:bg-[var(--theme-comic-accent)]/30 border border-[var(--theme-comic-accent)]/50 rounded-xl text-sm font-bold transition-all"
             >
               Done
             </button>
