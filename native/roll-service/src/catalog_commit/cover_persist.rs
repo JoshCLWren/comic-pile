@@ -200,12 +200,20 @@ pub(crate) fn cover_outcome(
 }
 
 /// Record the persisted cover result for one applied row.
+///
+/// `returned` is the identity metadata the upsert persisted. `enriched` is the
+/// metadata written when a concurrent insert won the upsert between the
+/// batched read and this row's write, and this row's roster filled that row's
+/// gaps (#6346). The outcome follows the durable value, so a cover this commit
+/// actually wrote is never reported as unresolved.
 pub(crate) fn record_cover_outcome(
     outcomes: &mut Vec<CoverOutcome>,
     row: &Value,
     previous: Option<&Value>,
-    persisted: Value,
+    returned: Value,
+    enriched: Option<Value>,
 ) {
+    let persisted = enriched.unwrap_or(returned);
     outcomes.push(cover_outcome(row, previous, &persisted));
 }
 
@@ -253,6 +261,42 @@ mod tests {
             outcome.reason_code.as_deref(),
             Some(COVER_REASON_PROVIDER_NO_ARTWORK)
         );
+    }
+
+    #[test]
+    fn cover_written_when_a_concurrent_insert_won_is_reported_as_saved() {
+        // #6346: a concurrent insert can win the identity upsert between the
+        // batched read and this row's write. The commit then fills that row's
+        // gaps from this row's roster metadata, so the outcome must follow the
+        // durable value or a cover this commit wrote reads as unresolved.
+        let row = json!({
+            "row_id": "issue:1",
+            "issue_id": 1,
+            "thread_id": 7,
+            "_provider_metadata": {"primary_image": "https://example.test/enriched.jpg"}
+        });
+        let mut outcomes = Vec::new();
+        record_cover_outcome(
+            &mut outcomes,
+            &row,
+            None,
+            json!({"issue_number": "1"}),
+            Some(json!({"issue_number": "1",
+                       "primary_image": "https://example.test/enriched.jpg"})),
+        );
+        assert_eq!(outcomes[0].status, CoverOutcomeStatus::Saved);
+        assert_eq!(outcomes[0].reason_code, None);
+
+        // The same row without the enrichment write stays unresolved.
+        let mut unresolved = Vec::new();
+        record_cover_outcome(
+            &mut unresolved,
+            &row,
+            None,
+            json!({"issue_number": "1"}),
+            None,
+        );
+        assert_eq!(unresolved[0].status, CoverOutcomeStatus::Unresolved);
     }
 
     #[test]

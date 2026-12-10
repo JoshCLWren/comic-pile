@@ -1874,6 +1874,7 @@ async fn persist_commit_series_mapping_handler(
             .await
             .map_err(db::query_error)?;
         let identity_id: i32 = identity.get(0);
+        let mut enriched: Option<Value> = None;
         if !metadata_known
             && row
                 .get("_provider_metadata")
@@ -1883,15 +1884,16 @@ async fn persist_commit_series_mapping_handler(
             // A concurrent insert can win after the batched read. ON CONFLICT
             // locks that row; enrich its latest metadata while the lock is held.
             let persisted: Value = identity.get(1);
-            let enriched = fill_missing_metadata(Some(&persisted), row.get("_provider_metadata"));
-            if enriched != persisted {
+            let merged = fill_missing_metadata(Some(&persisted), row.get("_provider_metadata"));
+            if merged != persisted {
                 tx.execute(
                     "UPDATE external_identities SET metadata_json = $2, updated_at = NOW()
                      WHERE id = $1",
-                    &[&identity_id, &enriched],
+                    &[&identity_id, &merged],
                 )
                 .await
                 .map_err(db::query_error)?;
+                enriched = Some(merged);
             }
         }
         // link issue mapping
@@ -1908,7 +1910,13 @@ async fn persist_commit_series_mapping_handler(
         // Derive the cover outcome from the metadata actually persisted, so a
         // provider that returned nothing is reported as unresolved rather
         // than as a successful hydration.
-        record_cover_outcome(&mut cover_outcomes, row, previous, identity.get(1));
+        record_cover_outcome(
+            &mut cover_outcomes,
+            row,
+            previous,
+            identity.get(1),
+            enriched,
+        );
         confirmed_issue_ids.push(issue_id);
         if let Some(tid) = row
             .get("thread_id")
