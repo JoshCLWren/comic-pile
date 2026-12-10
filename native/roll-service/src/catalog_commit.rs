@@ -1255,7 +1255,6 @@ fn classify_rows(
         label_counts.insert(*index, eligible_counts[position]);
     }
     let origin_label = normalized_issue_label(origin_issue_number);
-
     let mut out = Vec::with_capacity(candidates.len());
     for (index, mut row) in candidates.into_iter().enumerate() {
         let number = row
