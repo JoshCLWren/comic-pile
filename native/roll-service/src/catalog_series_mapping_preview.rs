@@ -1434,7 +1434,8 @@ mod tests {
             ),
         )
         .await;
-        let axum::Json(response) = result.unwrap_or_else(|e| panic!("preview should succeed: {e:?}"));
+        let axum::Json(response) =
+            result.unwrap_or_else(|e| panic!("preview should succeed: {e:?}"));
 
         assert_eq!(response.scope.status, "available");
         let issue_two = response
@@ -1516,7 +1517,10 @@ mod tests {
 
         let err = result.expect_err("roster failure must not look like no matches");
         let response = err.into_response();
-        assert_eq!(response.status(), axum::http::StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            response.status(),
+            axum::http::StatusCode::SERVICE_UNAVAILABLE
+        );
     }
 
     /// Regression for issue #6589: the sibling preview must still find unmapped
