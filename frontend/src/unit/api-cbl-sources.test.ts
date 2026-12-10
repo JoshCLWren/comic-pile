@@ -25,6 +25,173 @@ interface BrowseRequestConfig {
   params: BrowseParams
 }
 
+/** Minimal v2 compare response fixture matching `CompareCblSourcesV2Response`. */
+function compareResponse(
+  overrides: Partial<{
+    comicvine_issue_ids: string[]
+    input_total: number
+    candidates_total: number
+    candidates: Array<Record<string, unknown>>
+  }> = {},
+) {
+  return {
+    comicvine_issue_ids: ['4000-1', '4000-2'],
+    input_total: 2,
+    candidates_total: 2,
+    candidates: [
+      {
+        list_id: 7,
+        list_name: 'Ultimate Reading Order',
+        source_path: 'Marvel/Ultimate.cbl',
+        source_repository: 'JoshCLWren/CBL-ReadingLists',
+        source_ref: 'JoshCLWren/CBL-ReadingLists:Marvel/Ultimate.cbl',
+        revision_sha: 'abcdef1234567890',
+        declared_issue_count: 150,
+        entries_total: 150,
+        distinct_source_issues: 145,
+        matched_input_count: 2,
+        input_total: 2,
+        matched_occurrence_count: 2,
+        duplicate_match_count: 0,
+        source_only_issue_count: 143,
+        input_coverage_percentage: 100,
+        source_coverage_percentage: 1,
+        order_status: 'not_comparable',
+        order_pair_count: 0,
+        order_disagreement_count: 0,
+        matched_input_ids: ['4000-1', '4000-2'],
+        missing_input_ids: [],
+        score: 85,
+      },
+      {
+        list_id: 8,
+        list_name: 'New Marvel Order',
+        source_path: 'Marvel/NewOrder.cbl',
+        source_repository: 'JoshCLWren/CBL-ReadingLists',
+        source_ref: 'JoshCLWren/CBL-ReadingLists:Marvel/NewOrder.cbl',
+        revision_sha: 'fedcba0987654321',
+        declared_issue_count: 200,
+        entries_total: 200,
+        distinct_source_issues: 195,
+        matched_input_count: 1,
+        input_total: 2,
+        matched_occurrence_count: 1,
+        duplicate_match_count: 0,
+        source_only_issue_count: 194,
+        input_coverage_percentage: 50,
+        source_coverage_percentage: 1,
+        order_status: 'same_order',
+        order_pair_count: 1,
+        order_disagreement_count: 0,
+        matched_input_ids: ['4000-1'],
+        missing_input_ids: ['4000-2'],
+        score: 70,
+      },
+    ],
+    ...overrides,
+  }
+}
+
+/** Minimal v2 reading list candidates response fixture matching `GetReadingListCblCandidatesResponse`. */
+function readingListCandidatesResponse(
+  overrides: Partial<{
+    list_id: number
+    list_name: string
+    input_entry_count: number
+    input_confirmed_total: number
+    input_missing_count: number
+    input_conflict_count: number
+    input_ids: string[]
+    total: number
+    page: number
+    page_size: number
+    total_pages: number
+    has_next: boolean
+    has_previous: boolean
+    next_page_token: string | null
+    previous_page_token: string | null
+    candidates: Array<Record<string, unknown>>
+    entries: Array<Record<string, unknown>>
+  }> = {},
+) {
+  return {
+    list_id: 9,
+    list_name: 'My Reading List',
+    input_entry_count: 3,
+    input_confirmed_total: 1,
+    input_missing_count: 1,
+    input_conflict_count: 1,
+    input_ids: ['4000-1'],
+    total: 1,
+    page: 1,
+    page_size: 50,
+    total_pages: 1,
+    has_next: false,
+    has_previous: false,
+    next_page_token: null,
+    previous_page_token: null,
+    candidates: [
+      {
+        list_id: 7,
+        list_name: 'Ultimate Reading Order',
+        source_path: 'Marvel/Ultimate.cbl',
+        source_repository: 'JoshCLWren/CBL-ReadingLists',
+        source_ref: 'JoshCLWren/CBL-ReadingLists:Marvel/Ultimate.cbl',
+        revision_sha: 'abcdef1234567890',
+        declared_issue_count: 150,
+        entries_total: 150,
+        distinct_source_issues: 145,
+        matched_input_count: 1,
+        input_total: 1,
+        matched_occurrence_count: 1,
+        duplicate_match_count: 0,
+        source_only_issue_count: 144,
+        input_coverage_percentage: 100,
+        source_coverage_percentage: 1,
+        order_status: 'not_comparable',
+        order_pair_count: 0,
+        order_disagreement_count: 0,
+        matched_input_ids: ['4000-1'],
+        missing_input_ids: [],
+        score: 85,
+      },
+    ],
+    entries: [
+      {
+        cbl_position: 1,
+        cbl_entry_id: 101,
+        series_name: 'Ultimate Spider-Man',
+        issue_number: '1',
+        volume_year: 2000,
+        publication_year: 2000,
+        comicvine_issue_id: '4000-1',
+        identity_status: 'confirmed',
+      },
+      {
+        cbl_position: 2,
+        cbl_entry_id: 102,
+        series_name: 'Ultimate X-Men',
+        issue_number: '1',
+        volume_year: 2001,
+        publication_year: 2001,
+        comicvine_issue_id: null,
+        identity_status: 'missing',
+      },
+      {
+        cbl_position: 3,
+        cbl_entry_id: 103,
+        series_name: 'Ultimate Fantastic Four',
+        issue_number: '1',
+        volume_year: 2004,
+        publication_year: 2004,
+        comicvine_issue_id: '4000-2',
+        identity_status: 'conflict',
+      },
+    ],
+    ...overrides,
+  }
+}
+
 function entry(overrides: Partial<CBLAdoptionPreviewEntry>): CBLAdoptionPreviewEntry {
   return {
     cbl_position: 1,
@@ -181,6 +348,193 @@ describe('cblSourcesApi canonical v2 catalog reads (#5712)', () => {
     expect(client.get).toHaveBeenCalledWith('/v2/cblOccurrences', {
       params: { filter: 'comicvine_issue_id:4000-123', limit: 25 },
     })
+  })
+})
+
+describe('cblSourcesApi.compare', () => {
+  beforeEach(() => {
+    client.post.mockReset()
+  })
+
+  it('calls the v2 compare endpoint and maps response to UI types', async () => {
+    const v2Response = compareResponse()
+    client.post.mockResolvedValue(v2Response)
+
+    const result = await cblSourcesApi.compare(['4000-1', '4000-2'], 25)
+
+    expect(client.post).toHaveBeenCalledTimes(1)
+    expect(client.post).toHaveBeenCalledWith(
+      '/v2/cblSources:compare',
+      { comicvine_issue_ids: ['4000-1', '4000-2'] },
+      { params: { limit: '25' } },
+    )
+
+    expect(result).toEqual({
+      comicvine_issue_ids: ['4000-1', '4000-2'],
+      input_total: 2,
+      candidates_total: 2,
+      candidates: [
+        {
+          list_id: 7,
+          list_name: 'Ultimate Reading Order',
+          source_path: 'Marvel/Ultimate.cbl',
+          source_repository: 'JoshCLWren/CBL-ReadingLists',
+          source_ref: 'JoshCLWren/CBL-ReadingLists:Marvel/Ultimate.cbl',
+          revision_sha: 'abcdef1234567890',
+          declared_issue_count: 150,
+          entries_total: 150,
+          distinct_source_issues: 145,
+          matched_input_count: 2,
+          input_total: 2,
+          matched_occurrence_count: 2,
+          duplicate_match_count: 0,
+          source_only_issue_count: 143,
+          input_coverage_percentage: 100,
+          source_coverage_percentage: 1,
+          order_status: 'not_comparable',
+          order_pair_count: 0,
+          order_disagreement_count: 0,
+          matched_input_ids: ['4000-1', '4000-2'],
+          missing_input_ids: [],
+          score: 85,
+        },
+        {
+          list_id: 8,
+          list_name: 'New Marvel Order',
+          source_path: 'Marvel/NewOrder.cbl',
+          source_repository: 'JoshCLWren/CBL-ReadingLists',
+          source_ref: 'JoshCLWren/CBL-ReadingLists:Marvel/NewOrder.cbl',
+          revision_sha: 'fedcba0987654321',
+          declared_issue_count: 200,
+          entries_total: 200,
+          distinct_source_issues: 195,
+          matched_input_count: 1,
+          input_total: 2,
+          matched_occurrence_count: 1,
+          duplicate_match_count: 0,
+          source_only_issue_count: 194,
+          input_coverage_percentage: 50,
+          source_coverage_percentage: 1,
+          order_status: 'same_order',
+          order_pair_count: 1,
+          order_disagreement_count: 0,
+          matched_input_ids: ['4000-1'],
+          missing_input_ids: ['4000-2'],
+          score: 70,
+        },
+      ],
+    })
+  })
+
+  it('uses default limit when not provided', async () => {
+    client.post.mockResolvedValue(compareResponse({ candidates: [] }))
+
+    await cblSourcesApi.compare(['4000-1'])
+
+    expect(client.post).toHaveBeenCalledWith(
+      '/v2/cblSources:compare',
+      { comicvine_issue_ids: ['4000-1'] },
+      { params: { limit: '50' } },
+    )
+  })
+})
+
+describe('cblSourcesApi.readingListCandidates', () => {
+  beforeEach(() => {
+    client.get.mockReset()
+  })
+
+  it('calls the v2 reading list candidates endpoint and maps response to UI types', async () => {
+    const v2Response = readingListCandidatesResponse()
+    client.get.mockResolvedValue(v2Response)
+
+    const result = await cblSourcesApi.readingListCandidates(9, 25)
+
+    expect(client.get).toHaveBeenCalledTimes(1)
+    expect(client.get).toHaveBeenCalledWith(
+      '/v2/reading-lists/9/cblCandidates',
+      { params: { page_size: '25' } },
+    )
+
+    expect(result).toEqual({
+      list_id: 9,
+      list_name: 'My Reading List',
+      input_entry_count: 3,
+      input_confirmed_total: 1,
+      input_missing_count: 1,
+      input_conflict_count: 1,
+      input_ids: ['4000-1'],
+      candidates_total: 1,
+      candidates: [
+        {
+          list_id: 7,
+          list_name: 'Ultimate Reading Order',
+          source_path: 'Marvel/Ultimate.cbl',
+          source_repository: 'JoshCLWren/CBL-ReadingLists',
+          source_ref: 'JoshCLWren/CBL-ReadingLists:Marvel/Ultimate.cbl',
+          revision_sha: 'abcdef1234567890',
+          declared_issue_count: 150,
+          entries_total: 150,
+          distinct_source_issues: 145,
+          matched_input_count: 1,
+          input_total: 1,
+          matched_occurrence_count: 1,
+          duplicate_match_count: 0,
+          source_only_issue_count: 144,
+          input_coverage_percentage: 100,
+          source_coverage_percentage: 1,
+          order_status: 'not_comparable',
+          order_pair_count: 0,
+          order_disagreement_count: 0,
+          matched_input_ids: ['4000-1'],
+          missing_input_ids: [],
+          score: 85,
+        },
+      ],
+      entries: [
+        {
+          cbl_position: 1,
+          cbl_entry_id: 101,
+          series_name: 'Ultimate Spider-Man',
+          issue_number: '1',
+          volume_year: 2000,
+          publication_year: 2000,
+          comicvine_issue_id: '4000-1',
+          identity_status: 'confirmed',
+        },
+        {
+          cbl_position: 2,
+          cbl_entry_id: 102,
+          series_name: 'Ultimate X-Men',
+          issue_number: '1',
+          volume_year: 2001,
+          publication_year: 2001,
+          comicvine_issue_id: null,
+          identity_status: 'missing',
+        },
+        {
+          cbl_position: 3,
+          cbl_entry_id: 103,
+          series_name: 'Ultimate Fantastic Four',
+          issue_number: '1',
+          volume_year: 2004,
+          publication_year: 2004,
+          comicvine_issue_id: '4000-2',
+          identity_status: 'conflict',
+        },
+      ],
+    })
+  })
+
+  it('uses default pageSize when not provided', async () => {
+    client.get.mockResolvedValue(readingListCandidatesResponse({ candidates: [], entries: [] }))
+
+    await cblSourcesApi.readingListCandidates(9)
+
+    expect(client.get).toHaveBeenCalledWith(
+      '/v2/reading-lists/9/cblCandidates',
+      { params: { page_size: '50' } },
+    )
   })
 })
 
