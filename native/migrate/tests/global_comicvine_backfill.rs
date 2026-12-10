@@ -43,13 +43,12 @@ fn admin_url() -> String {
 }
 
 fn with_database(url: &str, database: &str) -> String {
-    let (main, query) = url.split_once('?').unwrap_or((url, ""));
-    let (head, _) = main.rsplit_once('/').expect("URL has a database path");
-    if query.is_empty() {
-        format!("{head}/{database}")
-    } else {
-        format!("{head}/{database}?{query}")
-    }
+    let (prefix, suffix) = url
+        .split_once('?')
+        .map(|(before, after)| (before, format!("?{after}")))
+        .unwrap_or((url, String::new()));
+    let (prefix, _) = prefix.rsplit_once('/').expect("URL has a database path");
+    format!("{prefix}/{database}{suffix}")
 }
 
 struct Scratch {
@@ -316,19 +315,16 @@ async fn global_comicvine_backfill_colliding_identity_applies_and_is_idempotent(
 #[tokio::test]
 async fn global_comicvine_backfill_reports_the_real_db_error_not_db_error() {
     let db = Scratch::create().await;
-    // First run: apply everything on an empty database so the runner records
-    // the real embedded checksums for every migration.
-    {
-        let mut client = db.client().await;
-        run(&mut client).await.unwrap();
-    }
-    // Rewind to the pre-V15 state: drop V15/V16 history and the global rows,
-    // seed the colliding identities, and pre-insert a legacy row whose
-    // edition_key collides with the corrected V15's winner for a DIFFERENT
-    // identity. V15's `ON CONFLICT (external_identity_id)` does not cover the
-    // edition_key constraint, so V15 fails on uq_global_comicvine_series_edition_key
-    // through the runner's real error path -- the operator must see the
-    // database's own message, not refinery's opaque `db error`.
+    // First run applies everything on an empty database so the runner records
+    // the real embedded checksums; then rewind to the pre-V15 state: drop
+    // V15/V16 history and the global rows, seed the colliding identities, and
+    // pre-insert a legacy row whose edition_key collides with the corrected
+    // V15's winner for a DIFFERENT identity. V15's `ON CONFLICT
+    // (external_identity_id)` does not cover the edition_key constraint, so
+    // V15 fails on uq_global_comicvine_series_edition_key through the runner's
+    // real error path -- the operator must see the database's own message, not
+    // refinery's opaque `db error`.
+    run(&mut db.client().await).await.unwrap();
     let client = db.client().await;
     client
         .batch_execute("DELETE FROM public.refinery_schema_history WHERE version > 14")
