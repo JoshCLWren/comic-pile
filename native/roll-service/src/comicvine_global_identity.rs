@@ -151,4 +151,3 @@ pub fn issue_edition_key(
         number
     ))
 }
-

@@ -16,7 +16,7 @@ use tokio_postgres::Transaction;
 /// Outcome of a manual write against the global issue mapping table.
 pub enum GlobalIssueWrite {
     /// The canonical row was written and the local issue now references it.
-    Applied(i32),
+    Applied,
     /// The local issue/identity has no identifiable edition; no global row is
     /// safe to write, so only the personal mapping changes.
     Skipped,
@@ -346,7 +346,7 @@ pub async fn upsert_global_issue_mapping(
                 .await?;
             }
             point_issue_at_mapping(tx, issue_id, row.id).await?;
-            return Ok(GlobalIssueWrite::Applied(row.id));
+            return Ok(GlobalIssueWrite::Applied);
         }
         if !may_write_mapping(&row, user_id, admin) {
             return Ok(GlobalIssueWrite::Denied(GlobalIssueConflict {
@@ -370,7 +370,7 @@ pub async fn upsert_global_issue_mapping(
             .await
             .map_err(db::query_error)?;
             point_issue_at_mapping(tx, issue_id, other.id).await?;
-            return Ok(GlobalIssueWrite::Applied(other.id));
+            return Ok(GlobalIssueWrite::Applied);
         }
         replace_mapping_identity(
             tx,
@@ -384,7 +384,7 @@ pub async fn upsert_global_issue_mapping(
         )
         .await?;
         point_issue_at_mapping(tx, issue_id, row.id).await?;
-        return Ok(GlobalIssueWrite::Applied(row.id));
+        return Ok(GlobalIssueWrite::Applied);
     }
 
     if let Some(other) = by_identity {
@@ -411,7 +411,7 @@ pub async fn upsert_global_issue_mapping(
             .await?;
         }
         point_issue_at_mapping(tx, issue_id, other.id).await?;
-        return Ok(GlobalIssueWrite::Applied(other.id));
+        return Ok(GlobalIssueWrite::Applied);
     }
 
     let mapping_id: i32 = tx
@@ -438,7 +438,7 @@ pub async fn upsert_global_issue_mapping(
         .map_err(db::query_error)?
         .get(0);
     point_issue_at_mapping(tx, issue_id, mapping_id).await?;
-    Ok(GlobalIssueWrite::Applied(mapping_id))
+    Ok(GlobalIssueWrite::Applied)
 }
 
 /// Remove/unlink one issue's canonical global mapping. The row becomes
@@ -490,6 +490,5 @@ pub async fn unlink_global_issue_mapping(
     )
     .await
     .map_err(db::query_error)?;
-    Ok(GlobalIssueWrite::Applied(row.id))
+    Ok(GlobalIssueWrite::Applied)
 }
-

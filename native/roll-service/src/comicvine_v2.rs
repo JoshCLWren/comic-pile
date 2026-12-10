@@ -1315,7 +1315,7 @@ pub async fn confirm_identity(
     crate::queue::lock_queue(&tx, user.id()).await?;
     lock_owned_issue(&tx, user.id(), issue_id).await?;
     let (identity_id, expected) = link_confirmed(&tx, issue_id, request.comicvine_issue_id).await?;
-    let global = crate::comicvine_global_identity::upsert_global_issue_mapping(
+    let global = global_writes::upsert_global_issue_mapping(
         &tx,
         user.id(),
         issue_id,
@@ -1325,15 +1325,10 @@ pub async fn confirm_identity(
         None,
     )
     .await?;
-    if let crate::comicvine_global_identity::GlobalIssueWrite::Denied(conflict) = global {
+    if let global_writes::GlobalIssueWrite::Denied(conflict) = global {
         tx.rollback().await.map_err(db::query_error)?;
         let conflict_tx = connection.transaction().await.map_err(db::query_error)?;
-        crate::comicvine_global_identity::record_global_issue_conflict(
-            &conflict_tx,
-            user.id(),
-            &conflict,
-        )
-        .await?;
+        global_conflicts::record_global_issue_conflict(&conflict_tx, user.id(), &conflict).await?;
         conflict_tx.commit().await.map_err(db::query_error)?;
         return Err(ApiError::Forbidden(
             "ComicVine mapping for this edition is controlled by another reader".to_owned(),
@@ -1437,7 +1432,7 @@ pub async fn replace_identity(
         "reason": reason,
         "previous_external_id": previous_external_id,
     });
-    let global = crate::comicvine_global_identity::upsert_global_issue_mapping(
+    let global = global_writes::upsert_global_issue_mapping(
         &tx,
         user.id(),
         issue_id,
@@ -1447,7 +1442,7 @@ pub async fn replace_identity(
         Some(&extra),
     )
     .await?;
-    if let crate::comicvine_global_identity::GlobalIssueWrite::Denied(_) = global {
+    if let global_writes::GlobalIssueWrite::Denied(_) = global {
         tx.rollback().await.map_err(db::query_error)?;
         return Err(ApiError::Forbidden(
             "ComicVine mapping for this edition is controlled by another reader".to_owned(),
@@ -1510,7 +1505,7 @@ pub async fn remove_identity(
         )));
     }
     if let Some((identity_id, external_id)) = previous {
-        let global = crate::comicvine_global_identity::unlink_global_issue_mapping(
+        let global = global_writes::unlink_global_issue_mapping(
             &tx,
             user.id(),
             issue_id,
@@ -1518,7 +1513,7 @@ pub async fn remove_identity(
             &external_id,
         )
         .await?;
-        if let crate::comicvine_global_identity::GlobalIssueWrite::Denied(_) = global {
+        if let global_writes::GlobalIssueWrite::Denied(_) = global {
             tx.rollback().await.map_err(db::query_error)?;
             return Err(ApiError::Forbidden(
                 "ComicVine mapping for this edition is controlled by another reader".to_owned(),
