@@ -377,6 +377,55 @@ async fn accepted_alias_add_keeps_thread_issue_list_consistent() {
     // reuses that source issue instead of creating a physical duplicate.
     let other = seed_thread(&state, user_id, "X-Men Unlimited (alias source)").await;
     seed_mapped_issue(&state, other, user_id, "1", "3001", 1).await;
+    let dbg = state.pool.get().await.unwrap();
+    let v1: Vec<(String, Option<String>, i32)> = dbg
+        .query(
+            "SELECT ei.provider, ei.external_id, i.thread_id \
+             FROM issues i JOIN issue_external_identity_mappings m ON m.issue_id=i.id \
+             JOIN external_identities ei ON ei.id=m.external_identity_id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| (r.get(0), r.get(1), r.get(2)))
+        .collect();
+    let v2: Vec<(String, String, Option<i32>, Option<i32>)> = dbg
+        .query(
+            "SELECT ei.provider, ei.external_id, tesm.thread_id, tesm.status \
+             FROM thread_external_series_mappings tesm JOIN external_identities ei ON ei.id=tesm.external_identity_id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| (r.get(0), r.get(1), r.get(2), r.get(3)))
+        .collect();
+    let v3: Vec<(i32, i32, Option<i32>)> = dbg
+        .query(
+            "SELECT id, thread_id, merged_into_issue_id FROM issues",
+            &[],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| (r.get(0), r.get(1), r.get(2)))
+        .collect();
+    panic!("DEBUG VOLUMES: issues={v1:?} series={v2:?} issue_rows={v3:?} thread={thread_id} other={other}");
+    let preview = router(state.clone())
+        .oneshot(authed(
+            "POST",
+            &format!("/api/v2/threads/{thread_id}/issues/preview"),
+            &token,
+            &csrf,
+            json!({"issue_range": "1"}),
+        ))
+        .await
+        .unwrap();
+    let pstatus = preview.status();
+    let pbytes = to_bytes(preview.into_body(), 256 * 1024).await.unwrap();
+    let pbody: Value = serde_json::from_slice(&pbytes).unwrap();
+    panic!("DEBUG PREVIEW {pstatus}: {pbody}");
     let accepted = router(state.clone())
         .oneshot(authed(
             "POST",
