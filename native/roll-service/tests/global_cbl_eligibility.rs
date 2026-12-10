@@ -33,7 +33,14 @@ async fn setup() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
 }
 
 async fn eligible_issue_ids(state: &Arc<AppState>, reader: &Reader) -> Vec<i32> {
-    let (status, body) = authed(state, "GET", "/api/v2/roll/eligible-issue-ids", reader, None).await;
+    let (status, body) = authed(
+        state,
+        "GET",
+        "/api/v2/roll/eligible-issue-ids",
+        reader,
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     body["issue_ids"]
         .as_array()
@@ -43,7 +50,10 @@ async fn eligible_issue_ids(state: &Arc<AppState>, reader: &Reader) -> Vec<i32> 
         .collect()
 }
 
-async fn participation_rows(state: &Arc<AppState>, reader_id: i32) -> Vec<(i32, i32, String, bool)> {
+async fn participation_rows(
+    state: &Arc<AppState>,
+    reader_id: i32,
+) -> Vec<(i32, i32, String, bool)> {
     let conn = state.pool.get().await.unwrap();
     conn.query(
         "SELECT e.position, e.issue_id, e.gate, e.skipped \
@@ -88,7 +98,10 @@ async fn adopters_share_authored_order_but_keep_private_eligibility() {
     // One canonical definition, two independent participations. B resolves
     // every canonical entry onto its own issues; C resolves only the first and
     // records two durable reader-specific pending references.
-    assert_eq!(entry_issue_ids(&b_adopted["participation"]), vec![7201, 7202, 7203]);
+    assert_eq!(
+        entry_issue_ids(&b_adopted["participation"]),
+        vec![7201, 7202, 7203]
+    );
     assert_eq!(entry_issue_ids(&c_adopted["participation"]), vec![7301]);
     assert_eq!(
         b_adopted["my_unresolved_references"]
@@ -107,7 +120,10 @@ async fn adopters_share_authored_order_but_keep_private_eligibility() {
 
     let conn = state.pool.get().await.unwrap();
     let definitions: i64 = conn
-        .query_one("SELECT count(*) FROM global_cbl_definitions WHERE id = $1", &[&SOURCE_DEF])
+        .query_one(
+            "SELECT count(*) FROM global_cbl_definitions WHERE id = $1",
+            &[&SOURCE_DEF],
+        )
         .await
         .unwrap()
         .get(0);
@@ -125,7 +141,10 @@ async fn adopters_share_authored_order_but_keep_private_eligibility() {
     // Authored mode/order/gates/checkpoints are identical for every adopter
     // up to the entries each reader can resolve onto its own issues.
     let definition_mode: String = conn
-        .query_one("SELECT mode FROM global_cbl_definitions WHERE id = $1", &[&SOURCE_DEF])
+        .query_one(
+            "SELECT mode FROM global_cbl_definitions WHERE id = $1",
+            &[&SOURCE_DEF],
+        )
         .await
         .unwrap()
         .get(0);
@@ -159,10 +178,16 @@ async fn adopters_share_authored_order_but_keep_private_eligibility() {
     let b_before = eligible_issue_ids(&state, &reader_b).await;
     let c_before = eligible_issue_ids(&state, &reader_c).await;
     assert!(b_before.contains(&7202), "B: {b_before:?}");
-    assert!(!b_before.contains(&7201), "read issue offered: {b_before:?}");
+    assert!(
+        !b_before.contains(&7201),
+        "read issue offered: {b_before:?}"
+    );
     assert!(c_before.contains(&7301), "C: {c_before:?}");
     for foreign in [7201, 7202, 7203, 7101, 7102, 7103] {
-        assert!(!c_before.contains(&foreign), "C borrowed {foreign}: {c_before:?}");
+        assert!(
+            !c_before.contains(&foreign),
+            "C borrowed {foreign}: {c_before:?}"
+        );
     }
 
     // Personal writes for B (list-local skip, exclusion, queue position,

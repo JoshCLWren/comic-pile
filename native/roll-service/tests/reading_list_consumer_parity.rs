@@ -186,8 +186,16 @@ fn authored_shape(list: &Value) -> (String, Vec<(i32, String, bool)>) {
 async fn strict_list_roll_queue_graph_and_dependencies_match_a_shared_participation() {
     let (state, _guard) = setup().await;
     let owner = register(&state, "parity-strict-owner").await;
-    let (legacy_thread, legacy_issues, legacy_list, _) =
-        seed_list(&state, owner.id, 11_001, 11_100, None, "strict", "after_previous").await;
+    let (legacy_thread, legacy_issues, legacy_list, _) = seed_list(
+        &state,
+        owner.id,
+        11_001,
+        11_100,
+        None,
+        "strict",
+        "after_previous",
+    )
+    .await;
     let (shared_thread, shared_issues, shared_list, _) = seed_list(
         &state,
         owner.id,
@@ -208,15 +216,27 @@ async fn strict_list_roll_queue_graph_and_dependencies_match_a_shared_participat
     let eligible = eligible_ids(&state, &owner).await;
     assert!(eligible.contains(&legacy_issues[0]), "{eligible:?}");
     assert!(eligible.contains(&shared_issues[0]), "{eligible:?}");
-    assert!(!eligible.contains(&legacy_issues[1]), "strict: {eligible:?}");
-    assert!(!eligible.contains(&shared_issues[1]), "strict: {eligible:?}");
+    assert!(
+        !eligible.contains(&legacy_issues[1]),
+        "strict: {eligible:?}"
+    );
+    assert!(
+        !eligible.contains(&shared_issues[1]),
+        "strict: {eligible:?}"
+    );
 
     // Graph edges are derived from the same authored shape for both lists.
     let (status, graph) = get(&state, &owner, "/api/v2/reading-graph").await;
     assert_eq!(status, StatusCode::OK, "{graph}");
     let graph_text = graph.to_string();
-    assert!(graph_text.contains(&legacy_issues[0].to_string()), "{graph}");
-    assert!(graph_text.contains(&shared_issues[0].to_string()), "{graph}");
+    assert!(
+        graph_text.contains(&legacy_issues[0].to_string()),
+        "{graph}"
+    );
+    assert!(
+        graph_text.contains(&shared_issues[0].to_string()),
+        "{graph}"
+    );
 
     // A reader-authored prerequisite blocks each frontier through the same
     // participation-derived projection.
@@ -258,8 +278,14 @@ async fn strict_list_roll_queue_graph_and_dependencies_match_a_shared_participat
         assert_eq!(body["is_blocked"], json!(true), "{body}");
     }
     let eligible_after = eligible_ids(&state, &owner).await;
-    assert!(!eligible_after.contains(&legacy_issues[0]), "{eligible_after:?}");
-    assert!(!eligible_after.contains(&shared_issues[0]), "{eligible_after:?}");
+    assert!(
+        !eligible_after.contains(&legacy_issues[0]),
+        "{eligible_after:?}"
+    );
+    assert!(
+        !eligible_after.contains(&shared_issues[0]),
+        "{eligible_after:?}"
+    );
 }
 
 #[tokio::test]
@@ -310,16 +336,30 @@ async fn loose_list_skips_exclusions_and_queue_state_match_a_shared_participatio
     .unwrap();
     drop(conn);
     let eligible_after = eligible_ids(&state, &owner).await;
-    assert!(!eligible_after.contains(&legacy_issues[1]), "{eligible_after:?}");
-    assert!(!eligible_after.contains(&shared_issues[1]), "{eligible_after:?}");
+    assert!(
+        !eligible_after.contains(&legacy_issues[1]),
+        "{eligible_after:?}"
+    );
+    assert!(
+        !eligible_after.contains(&shared_issues[1]),
+        "{eligible_after:?}"
+    );
 }
 
 #[tokio::test]
 async fn consumer_reads_never_mutate_queue_position_read_state_or_ratings() {
     let (state, _guard) = setup().await;
     let owner = register(&state, "parity-readonly-owner").await;
-    let (thread_id, issues, list_id, _) =
-        seed_list(&state, owner.id, 13_001, 13_100, Some(13_500), "strict", "none").await;
+    let (thread_id, issues, list_id, _) = seed_list(
+        &state,
+        owner.id,
+        13_001,
+        13_100,
+        Some(13_500),
+        "strict",
+        "none",
+    )
+    .await;
 
     let conn = state.pool.get().await.unwrap();
     let before: Vec<(i32, String, Option<String>)> = conn
@@ -333,12 +373,18 @@ async fn consumer_reads_never_mutate_queue_position_read_state_or_ratings() {
         .map(|row| (row.get(0), row.get(1), row.get(2)))
         .collect();
     let queue: i32 = conn
-        .query_one("SELECT queue_position FROM threads WHERE id = $1", &[&thread_id])
+        .query_one(
+            "SELECT queue_position FROM threads WHERE id = $1",
+            &[&thread_id],
+        )
         .await
         .unwrap()
         .get(0);
     let updated: String = conn
-        .query_one("SELECT updated_at::text FROM custom_cbl_lists WHERE id = $1", &[&list_id])
+        .query_one(
+            "SELECT updated_at::text FROM custom_cbl_lists WHERE id = $1",
+            &[&list_id],
+        )
         .await
         .unwrap()
         .get(0);
@@ -367,12 +413,18 @@ async fn consumer_reads_never_mutate_queue_position_read_state_or_ratings() {
         .map(|row| (row.get(0), row.get(1), row.get(2)))
         .collect();
     let queue_after: i32 = conn
-        .query_one("SELECT queue_position FROM threads WHERE id = $1", &[&thread_id])
+        .query_one(
+            "SELECT queue_position FROM threads WHERE id = $1",
+            &[&thread_id],
+        )
         .await
         .unwrap()
         .get(0);
     let updated_after: String = conn
-        .query_one("SELECT updated_at::text FROM custom_cbl_lists WHERE id = $1", &[&list_id])
+        .query_one(
+            "SELECT updated_at::text FROM custom_cbl_lists WHERE id = $1",
+            &[&list_id],
+        )
         .await
         .unwrap()
         .get(0);
