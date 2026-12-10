@@ -869,107 +869,9 @@ async fn extend_adopted_issues_to_following_lists(
         }
     }
 
-    if !plan_ids.is_empty() {
-        let plan_ids: Vec<i32> = plan_ids.into_iter().collect();
-        let plan_rows = tx
-            .query(
-                "SELECT id, nodes_json FROM continuity_plans \
-                 WHERE id = ANY($1) AND user_id = $2 ORDER BY id FOR UPDATE",
-                &[&plan_ids, &user_id],
-            )
-            .await
-            .map_err(db::query_error)?;
-        let membership_rows = tx
-            .query(
-                "SELECT plan_id, issue_id FROM reading_plan_issues \
-                 WHERE plan_id = ANY($1) AND issue_id = ANY($2)",
-                &[&plan_ids, &issue_ids],
-            )
-            .await
-            .map_err(db::query_error)?;
-        let existing_membership: std::collections::HashSet<(i32, i32)> = membership_rows
-            .iter()
-            .map(|row| (row.get(0), row.get(1)))
-            .collect();
-
-        let mut changed_plans = Vec::new();
-        let mut rebuild_plan_ids = std::collections::BTreeSet::new();
-        for row in &plan_rows {
-            let plan_id: i32 = row.get(0);
-            let nodes_json: Value = row
-                .try_get::<_, Value>(1)
-                .unwrap_or(Value::Array(Vec::new()));
-            let mut nodes = nodes_json.as_array().cloned().unwrap_or_default();
-            let mut issue_nodes = std::collections::HashSet::new();
-            let mut max_position = -1_i64;
-            for node in &nodes {
-                if let Some(position) = node.get("position").and_then(Value::as_i64) {
-                    max_position = max_position.max(position);
-                }
-                if node.get("node_type").and_then(Value::as_str) == Some("issue") {
-                    if let Some(issue_id) = node.get("ref_id").and_then(Value::as_i64) {
-                        issue_nodes.insert(issue_id);
-                    }
-                }
-            }
-
-            let mut next_position = i32::try_from(max_position)
-                .ok()
-                .and_then(|position| position.checked_add(1));
-            let mut changed = false;
-            let mut needs_rebuild = false;
-            for issue_id in issue_ids {
-                if existing_membership.contains(&(plan_id, *issue_id)) {
-                    continue;
-                }
-                needs_rebuild = true;
-                if issue_nodes.contains(&i64::from(*issue_id)) {
-                    continue;
-                }
-                let position = next_position.ok_or_else(|| {
-                    ApiError::Unprocessable(format!(
-                        "Reading Plan {plan_id} has no append position"
-                    ))
-                })?;
-                nodes.push(serde_json::json!({
-                    "id": format!("release-{issue_id}"),
-                    "node_type": "issue",
-                    "ref_id": issue_id,
-                    "lane_id": "unread-tail",
-                    "position": position,
-                    "label": Value::Null,
-                    "is_checkpoint": false
-                }));
-                next_position = position.checked_add(1);
-                changed = true;
-            }
-
-            if changed {
-                changed_plans.push(serde_json::json!({
-                    "id": plan_id,
-                    "nodes_json": Value::Array(nodes),
-                }));
-            }
-            if needs_rebuild {
-                rebuild_plan_ids.insert(plan_id);
-            }
-        }
-
-        if !changed_plans.is_empty() {
-            tx.execute(
-                "UPDATE continuity_plans cp \
-                 SET nodes_json = changed.nodes_json, updated_at = NOW() \
-                 FROM jsonb_to_recordset($1::jsonb) AS changed(id integer, nodes_json jsonb) \
-                 WHERE cp.id = changed.id AND cp.user_id = $2",
-                &[&Value::Array(changed_plans), &user_id],
-            )
-            .await
-            .map_err(db::query_error)?;
-        }
-        let _rebuild_plan_ids: Vec<i32> = rebuild_plan_ids.into_iter().collect();
-        // Legacy Plan membership (reading_plan_issues) is no longer maintained.
-        // Canonical Reading List membership is the sole authority.
-    }
+    // #6509: legacy Plan documents (`continuity_plans.nodes_json`) and
+    // `reading_plan_issues` are intentionally left untouched; only the canonical
+    // Reading List membership appended above is written.
 
     Ok(())
 }
@@ -1389,7 +1291,7 @@ async fn sync_released_issues_for_user_with_rosters(
                 if !adopted_for_extension.is_empty() {
                     // Extend every enabled sibling source in one bounded, set-based
                     // pass so roster size does not multiply source/list/graph queries.
-                    extend_adopted_issues_to_following_plans(
+                    extend_adopted_issues_to_following_lists(
                         &tx,
                         user_id,
                         source.thread_id,
