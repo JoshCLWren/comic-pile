@@ -233,6 +233,15 @@ describe('browser-owned Roll pending selection on Queue (#6493/#6494)', () => {
     writeRollPendingSelection(null, { threadId: 1, issueId: 66, title: 'Saga' })
     const shuffle = { mutate: vi.fn(), isPending: false }
     vi.mocked(useShuffleQueue).mockReturnValue(shuffle as never)
+    // Shuffle needs at least two active series.
+    mockedUseQueueThreads.mockReturnValue({
+      data: [
+        { id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 5, total_issues: null, is_blocked: false, blocking_reasons: [] },
+        { id: 3, title: 'Spawn', status: 'active', queue_position: 2, issues_remaining: 7 },
+      ],
+      isPending: false,
+      refetch: vi.fn(),
+    })
 
     const user = userEvent.setup()
     renderQueue()

@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
-import { renderHook } from '@testing-library/react'
+import { act, renderHook } from '@testing-library/react'
 import { useRollPendingSync } from '../pages/QueuePage/useRollPendingSync'
-import { writeRollPendingSelection } from '../state/rollPendingSelection'
+import { readRollPendingSelection, writeRollPendingSelection } from '../state/rollPendingSelection'
 import type { RollBootstrapResponse } from '../types/rollBootstrap'
 
 const USER_ID = 42
@@ -115,10 +115,11 @@ describe('useRollPendingSync', () => {
 
     expect(result.current.userId).toBe(USER_ID)
     // An unrelated issue save keeps the selection.
-    result.current.onIssueSaved(999)
+    act(() => result.current.onIssueSaved(999))
     expect(result.current.rollState?.pendingThreadId).toBe(7)
     // Saving the exact pending issue clears it.
-    result.current.onIssueSaved(66)
+    act(() => result.current.onIssueSaved(66))
     expect(result.current.rollState?.pendingThreadId).toBeNull()
+    expect(readRollPendingSelection(USER_ID)).toBeNull()
   })
 })
