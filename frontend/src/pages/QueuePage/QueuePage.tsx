@@ -126,7 +126,8 @@ export default function QueuePage() {
     actions,
     activeThreads,
     modals,
-    rollState: rollPendingSync.rollState, onIssueSaved: rollPendingSync.clearPendingForIssue,
+    rollState: rollPendingSync.rollState,
+    onIssueSaved: rollPendingSync.clearPendingForIssue,
     sortBy,
   })
 

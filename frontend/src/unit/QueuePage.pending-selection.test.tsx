@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { BrowserRouter } from 'react-router-dom'
@@ -228,8 +228,10 @@ it('shows the pending series another tab rolled and follows that tab live', asyn
   // Second tab: a different tab owns the selection. Its write reaches this tab
   // as a `storage` event, and the Queue row must follow it live.
   const key = rollPendingSelectionStorageKey(null)
-  localStorage.setItem(key, JSON.stringify({ threadId: 2, title: 'Descender', issuesRemaining: 3, queuePosition: 2 }))
-  window.dispatchEvent(new StorageEvent('storage', { key }))
+  act(() => {
+    localStorage.setItem(key, JSON.stringify({ threadId: 2, title: 'Descender', issuesRemaining: 3, queuePosition: 2 }))
+    window.dispatchEvent(new StorageEvent('storage', { key }))
+  })
 
   await waitFor(() => {
     expect(screen.getByRole('menuitem', { name: /^snooze$/i })).toBeDisabled()
@@ -256,19 +258,8 @@ it('clears the browser-owned pending selection when the pending issue is rated f
     read_event_created: true, rating_event_created: true, replayed: false,
   })
 
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  })
   const user = userEvent.setup()
-  render(
-    <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <ToastProvider>
-          <QueuePage />
-        </ToastProvider>
-      </BrowserRouter>
-    </QueryClientProvider>,
-  )
+  renderQueuePage()
 
   // The pending issue must be the exact issue Queue resolves for the row.
   await user.click(screen.getAllByLabelText('Read & Rate')[0])
