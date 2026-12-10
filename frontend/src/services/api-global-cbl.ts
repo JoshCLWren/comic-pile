@@ -90,10 +90,15 @@ export interface GlobalCblDefinitionWrite {
   entries?: GlobalCblEntryWrite[]
 }
 
+interface GlobalCblListQuery {
+  page_size?: number
+  page_token?: string
+}
+
 export function createGlobalCblApi(client: HttpClient) {
   return {
     list: (params?: { page_size?: number; page_token?: string | null }) => {
-      const query: { page_size?: number; page_token?: string } = {}
+      const query: GlobalCblListQuery = {}
       if (params?.page_size) query.page_size = params.page_size
       if (params?.page_token) query.page_token = params.page_token
       return client.get<GlobalCblDefinitionList>('/v2/globalCblDefinitions', { params: query })
