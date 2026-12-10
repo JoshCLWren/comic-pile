@@ -682,7 +682,7 @@ describe('RollPage parent handlers', () => {
   })
 
   it('covers dice-ladder boundary prediction and selected-thread unsnooze action', async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup(); writeRollSnoozes([1])
     sessionData.current_die = 4
     bootstrapData.current_die = 4
     sessionData.snoozed_threads = [{ id: 1, title: 'Saga' }]
