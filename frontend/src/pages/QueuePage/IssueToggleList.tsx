@@ -21,7 +21,7 @@ import { validateIssueRangeForStaging } from '../../utils/issueParser'
 import { isWindowDefined, isFunction } from '../../utils/runtimeChecks'
 import Modal from '../../components/Modal'
 import DeleteIssueDialog from './DeleteIssueDialog'
-import { PostCreateUndoBar } from './IssueEditPreviewParts'
+import { AliasSkipNotice, PostCreateUndoBar } from './IssueEditPreviewParts'
 import { IssueCreatePreviewModal } from './IssueCreatePreviewModal'
 import { IssuePreviewErrorModal } from './IssuePreviewErrorModal'
 import { IssueStructurePreviewModal } from './IssueStructurePreviewModal'
@@ -123,10 +123,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
   const [previewError, setPreviewError] = useState<string | null>(null)
   /** Numbers the reader explicitly accepted as aliases, not duplicates (#4654). */
   const [acceptedAliasNumbers, setAcceptedAliasNumbers] = useState<string[]>([])
-  /**
-   * Explanation shown after a preview whose only requested numbers were
-   * accepted aliases: nothing is created, so no issue is pending (#6596).
-   */
+  /** Shown when every accepted alias was a no-op, so nothing is pending (#6596). */
   const [aliasSkipNotice, setAliasSkipNotice] = useState<string | null>(null)
   /**
    * Undo points from committed creates and reorders (#4654, #5852). The array
@@ -690,24 +687,14 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
       : previewState.response.default_outcome
     if (!outcome?.can_commit) return
     const response = previewState.response
-    const acceptedOffers = (response.alias_offers ?? []).filter(
-      (offer) => acceptedAliasNumbers.includes(offer.requested_issue_number),
+    // An alias-only add creates nothing (#6596): queue no create.
+    const skipNotice = acceptedAliasSkipNotice(
+      response,
+      acceptedAliasNumbers,
+      outcome.added_issue_numbers,
     )
-    // Accepting an alias is a source-preserving no-op: the number keeps its
-    // identity mapping in the series that already holds it and no issue is
-    // created here (#6596). Queuing the create anyway showed a "+1 (pending)"
-    // chip for an issue that Save could never produce, leaving the accepted
-    // alias invisible and unremovable. Record what actually happened instead.
-    if (acceptedOffers.length > 0 && outcome.added_issue_numbers.length === 0) {
-      const detail = acceptedOffers
-        .map(
-          (offer) =>
-            `#${offer.requested_issue_number} stays in ${offer.series_title} #${offer.existing_issue_number}`,
-        )
-        .join('; ')
-      setAliasSkipNotice(
-        `Nothing was added to this series. ${detail}. The accepted alias skips the number instead of creating a hidden issue, so there is nothing to save or remove here.`,
-      )
+    if (skipNotice) {
+      setAliasSkipNotice(skipNotice)
       setAddRange('')
       setPreviewState(null)
       setAcceptedAliasNumbers([])
@@ -1271,15 +1258,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
           ))}
         </div>
       )}
-      {aliasSkipNotice && (
-        <p
-          className="text-xs text-[var(--theme-text-muted)]"
-          role="status"
-          data-testid="alias-skip-notice"
-        >
-          {aliasSkipNotice}
-        </p>
-      )}
+      {aliasSkipNotice && <AliasSkipNotice message={aliasSkipNotice} />}
       {actionError && (
         <p className="text-xs text-[var(--theme-danger)]" data-testid="issue-action-error">{actionError}</p>
       )}
