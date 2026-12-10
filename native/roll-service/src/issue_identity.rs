@@ -4465,9 +4465,7 @@ async fn merge_adoption_nodes_tx(
         // later position sharing that identity reuses the same issue instead of
         // materializing a duplicate (#6419).
         if resolved.is_some()
-            && entry
-                .get("resolution_status")
-                .and_then(|v| v.as_str())
+            && entry.get("resolution_status").and_then(|v| v.as_str())
                 == Some("resolved_via_confirmed_series_fallback")
         {
             if let Some(cvid) = entry

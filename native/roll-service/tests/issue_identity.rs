@@ -1021,7 +1021,7 @@ async fn targeted_adoption_commit_does_not_create_crossover_event_label_issue_35
 }
 
 #[tokio::test]
-async fn adoption_plan_reports_title_number_ambiguity_statuses() {
+async fn adoption_plan_reports_confirmed_series_ambiguity_before_title_number() {
     let (state, token, csrf, _guard) = setup().await;
 
     let (status, me) = get(&state, &token, "/api/v2/auth/me").await;
@@ -1077,8 +1077,11 @@ async fn adoption_plan_reports_title_number_ambiguity_statuses() {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["total_positions"], 1, "{body}");
     let entry = &body["entries"][0];
+    // Both owned threads are confirmed to the entry's ComicVine series, so the
+    // confirmed-series fallback runs first and reports its own ambiguity instead
+    // of the title/number ambiguity the same fixture would otherwise produce.
     assert_eq!(
-        entry["resolution_status"], "ambiguous_title_number_multiple_matches",
+        entry["resolution_status"], "ambiguous_confirmed_series_multiple_matches",
         "{body}"
     );
     assert_eq!(entry["adoption_decision"], "unresolved", "{body}");
