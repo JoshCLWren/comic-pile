@@ -80,8 +80,6 @@
       "consumers": [
         "frontend/src/services/api-cbl-sources.ts"
       ]
-<<<<<<< HEAD
-=======
     },
     {
       "bucket": "operations",
@@ -108,7 +106,6 @@
       "consumers": [
         "frontend/src/services/api-reading-graph.ts"
       ]
->>>>>>> origin/main
     }
   ]
 }
