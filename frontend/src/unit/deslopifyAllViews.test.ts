@@ -79,6 +79,12 @@ const RULES: ReadonlyArray<AuditRule> = [
   {
     label: 'pattern 1: thick colored left stripe',
     pattern: /border-l-(?:[2-9]\b|\[(?:[2-9]|[1-9][0-9])px\])/,
+    allowlist: [
+      // Marks the current issue in the path list: a real selected state.
+      { file: 'pages/RollPage/components/ReadingContextPillar.tsx', reason: 'current-issue selected-state marker' },
+      // Warning-colored grouping of exclusion reasons: a real caution callout.
+      { file: 'components/ExclusionExplanation.tsx', reason: 'warning exclusion callout' },
+    ],
   },
   {
     label: 'pattern 14: glass blur on static surfaces',

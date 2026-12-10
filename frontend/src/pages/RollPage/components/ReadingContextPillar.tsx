@@ -462,8 +462,8 @@ export function ReadingContextPillar({
           <div className="flex items-center justify-between gap-2">
             <h3
               id="routes-heading"
-              className="font-bold uppercase tracking-wider text-[var(--theme-text-muted)]"
-              style={readingContextType('statLabel')}
+              className="font-bold text-[var(--theme-text-primary)]"
+              style={readingContextType('sectionHeading')}
             >
               Your Reading Paths
             </h3>
