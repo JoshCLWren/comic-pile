@@ -14,6 +14,7 @@ import CblBrowserPage from '../pages/CblBrowserPage'
 import { cblSourcesApi } from '../services/api-cbl-sources'
 import { customCBLApi } from '../services/api-custom-cbl'
 import { readingGraphApi } from '../services/api-reading-graph'
+import { globalCblApi } from '../services/api-global-cbl'
 import type {
   CBLAdoptionPreview,
   CBLAdoptionPreviewEntry,
@@ -88,6 +89,16 @@ vi.mock('../services/api-custom-cbl', () => ({
   },
 }))
 
+vi.mock('../services/api-global-cbl', () => ({
+  globalCblApi: {
+    list: vi.fn(),
+    get: vi.fn(),
+    adopt: vi.fn(),
+    removeAdoption: vi.fn(),
+    edit: vi.fn(),
+  },
+}))
+
 vi.mock('../query/cacheEffects', () => ({
   applyCommittedCblAdoption: vi.fn(),
 }))
@@ -101,6 +112,9 @@ export const mockCommitNew = cast<ReturnType<typeof vi.fn>>(adoptionCommitMock)
 export const mockGraphPreview = cast<ReturnType<typeof vi.fn>>(readingGraphApi.preview)
 export const mockGetOwnedList = cast<ReturnType<typeof vi.fn>>(customCBLApi.get)
 export const mockApplyCommitted = cast<ReturnType<typeof vi.fn>>(applyCommittedCblAdoption)
+
+export const mockGlobalCblList = cast<ReturnType<typeof vi.fn>>(globalCblApi.list)
+export const mockGlobalCblGet = cast<ReturnType<typeof vi.fn>>(globalCblApi.get)
 
 export const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -253,6 +267,8 @@ beforeEach(() => {
   mockGraphPreview.mockResolvedValue(withoutOverlap())
   mockBrowse.mockResolvedValue(browsePage())
   mockGetOwnedList.mockReset()
+  mockGlobalCblList.mockResolvedValue({ definitions: [], next_page_token: null })
+  mockGlobalCblGet.mockReset()
 })
 
 export async function searchFor(user: ReturnType<typeof userEvent.setup>, term = 'ultimate') {
