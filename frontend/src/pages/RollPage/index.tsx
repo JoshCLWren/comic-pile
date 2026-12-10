@@ -563,7 +563,7 @@ export default function RollPage() {
         pool={pool}
         isRatingView={rateWorkspaceOpen}
         manualRead={manualReadOpen}
-        setDiePending={dieMutation.isPending}
+        setDiePending={setDieMutation.isPending}
         onSetDie={actions.handleSetDie}
         onOpenOverride={modals.openOverrideModal}
         onOpenDieModal={() => state.setIsDieModalOpen(true)}
