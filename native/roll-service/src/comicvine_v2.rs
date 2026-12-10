@@ -1066,6 +1066,117 @@ async fn upsert_issue_identity(
     Ok((row.get(0), external_id))
 }
 
+/// Upvote a confirmed global ComicVine issue mapping for the given edition key,
+/// or return an existing one if the identity already matches. This is the
+/// authority for global mapping writes: only the confirmed mapping is returned;
+/// conflicts and unresolved mappings are handled separately.
+async fn upsert_global_issue_mapping(
+    tx: &Transaction<'_>,
+    issue_id: i32,
+    identity_id: i32,
+    external_id: &str,
+    edition_key: &str,
+    evidence_source: &str,
+) -> Result<i32, ApiError> {
+    // First, check if there's an existing global mapping for this edition key.
+    let existing_mapping: Option<i32> = tx
+        .query_opt(
+            "SELECT id FROM global_comicvine_issue_mappings \
+             WHERE edition_key = $1 AND status = 'confirmed' LIMIT 1",
+            &[&edition_key],
+        )
+        .await
+        .map_err(db::query_error)?
+        .map(|row| row.get(0));
+
+    if let Some(mapping_id) = existing_mapping {
+        // Verify the identity_id matches the existing mapping's identity.
+        let existing_identity: Option<i32> = tx
+            .query_opt(
+                "SELECT external_identity_id FROM global_comicvine_issue_mappings WHERE id = $1",
+                &[&mapping_id],
+            )
+            .await
+            .map_err(db::query_error)?
+            .map(|row| row.get(0));
+
+        let Some(existing_identity_id) = existing_identity else {
+            return Err(ApiError::Internal(
+                "Global mapping exists but has no identity".into(),
+            ));
+        };
+
+        if existing_identity_id != identity_id {
+            // There's a conflict: a different identity already owns this edition.
+            // Record the conflict and return error for the caller to handle.
+            tx.execute(
+                "INSERT INTO global_comicvine_mapping_conflicts \
+                    (mapping_kind, edition_key, competing_identity_key, \
+                     competing_external_identity_id, reason, evidence_json, created_at) \
+                 VALUES ('issue', $1, \
+                         (SELECT identity_key FROM external_identities WHERE id = $2), \
+                         $2, $3, '{}'::jsonb, now()) \
+                 ON CONFLICT (mapping_kind, edition_key, competing_identity_key) \
+                 DO NOTHING",
+                &[&edition_key, &identity_id, &format!("conflict: {evidence_source}")],
+            )
+            .await
+            .map_err(db::query_error)?;
+
+            return Err(bad_request(
+                "a different ComicVine identity is already confirmed for this issue edition",
+            ));
+        }
+
+        // Same identity: reaffirm with update.
+        tx.execute(
+            "UPDATE global_comicvine_issue_mappings \
+                SET status = 'confirmed', evidence_source = $2, confidence = 1.0, \
+                    updated_at = now() \
+             WHERE id = $1",
+            &[&mapping_id, &evidence_source],
+        )
+        .await
+        .map_err(db::query_error)?;
+
+        // Update the issue's global mapping reference if not already set.
+        tx.execute(
+            "UPDATE issues SET global_issue_mapping_id = $1 WHERE id = $2",
+            &[&mapping_id, &issue_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+
+        return Ok(mapping_id);
+    }
+
+    // No existing confirmation: create a new global mapping.
+    let mapping_id: i32 = tx
+        .query_one(
+            "INSERT INTO global_comicvine_issue_mappings \
+                (identity_key, external_identity_id, edition_key, publisher_key, \
+                 volume_key, issue_number_key, status, evidence_source, confidence, \
+                 evidence_json, created_at, updated_at) \
+             VALUES ((SELECT identity_key FROM external_identities WHERE id = $1), \
+                     $1, $2, $3, $4, $5, 'confirmed', $6, 1.0, '{}'::jsonb, now(), now()) \
+             RETURNING id",
+            &[&identity_id, &edition_key, &"", &"", &external_id, &evidence_source],
+        )
+        .await
+        .map_err(db::query_error)?
+        .get(0);
+
+    // Set the issue's global mapping reference.
+    tx.execute(
+        "UPDATE issues SET global_issue_mapping_id = $1 WHERE id = $2",
+        &[&mapping_id, &issue_id],
+    )
+    .await
+    .map_err(db::query_error)?;
+
+    Ok(mapping_id)
+}
+
 /// Python `link_issue_external_identity(status="confirmed")` for an issue row
 /// the caller has locked: a different confirmed ComicVine identity on the
 /// same issue is the Python 400; otherwise the mapping is created or
