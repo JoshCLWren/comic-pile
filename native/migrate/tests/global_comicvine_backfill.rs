@@ -363,12 +363,8 @@ async fn global_comicvine_backfill_reports_the_real_db_error_not_db_error() {
         "the runner must surface the constraint name, not `db error`: {message}"
     );
     assert!(
-        message.contains("SQLSTATE 23505"),
-        "the runner must surface the SQLSTATE: {message}"
-    );
-    assert!(
-        !message.contains("`db error`"),
-        "the opaque refinery message must be replaced: {message}"
+        message.contains("SQLSTATE 23505") && !message.contains("`db error`"),
+        "the SQLSTATE must be surfaced and the opaque refinery message replaced: {message}"
     );
     // The failure rolled back: the legacy row survived, but no winner row did.
     let count: i64 = client
