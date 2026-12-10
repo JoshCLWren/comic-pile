@@ -1,40 +1,39 @@
-utc: 2026-12-10T02:53:22Z
-uptime: 425.71s load: 3.07 2.10 0.97
-processes: 199
+utc: 2026-12-10T02:53:39Z
+uptime: 442.65s load: 3.22 2.18 1.02
+processes: 191
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15983        1615        4464          51       10299       14367
+Mem:           15983        2157        3463          51       10758       13825
 Swap:           3071           0        3071
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/root       145G   66G   79G  46% /
 /dev/root       145G   66G   79G  46% /
 --- top rss (KiB, name only)
-339004 opencode.exe
-158652 Runner.Worker
-144776 dockerd
-118216 provjobd3408388
-106620 Runner.Listener
-88380 opencode
-64884 docker-buildx
+338516 opencode.exe
+188080 cargo
+176536 rustc
+173036 rustc
+158648 Runner.Worker
+149156 dockerd
+126420 rustc
+125292 rustc
+119892 provjobd3408388
+106624 Runner.Listener
+88452 opencode
+65288 docker-buildx
 56044 php-fpm8.5
-54684 containerd
-43856 ExtHandler
-37004 Daemon
-29868 docker-compose
-29776 networkd-dispat
-28288 docker
-21376 php-fpm8.5
+54636 containerd
+43860 ExtHandler
 --- top cpu (name only)
- 100 store
-10.7 http
- 4.6 provjobd3408388
- 3.0 containerd
- 2.4 opencode.exe
- 1.8 Runner.Worker
- 1.3 sh
- 1.2 docker-buildx
+ 100 rustc
+93.7 rustc
+90.0 rustc
+88.8 rustc
+23.3 cargo
+ 4.8 provjobd3408388
+ 2.8 containerd
+ 2.3 opencode.exe
 --- kernel oom/kill
 --- shutdown/session signals
-2026-12-10T02:46:29+00:00 runnervm5g69j hosted-compute-agent[1951]: {"level":"INFO","ts":1796870789.5078714,"logger":"hosted-compute-agent","msg":"Reading metadata to detect shutdown tag..."}
 2026-12-10T02:46:29+00:00 runnervm5g69j python3[1275]: 2026-12-10T02:46:29.538099Z INFO MonitorHandler ExtHandler KernelSoftLockup: Boot ID changed (saved=0c3897e7-ac7a-4107-a055-b76857b82055, current=fcd373d7-b87b-4dd8-b93f-99b72c495e66). Resetting timestamp watermark due to reboot.
