@@ -691,16 +691,16 @@ export default function QueueMapSeriesDialog({
                 )}
 
                 {approvableRows.length === 0 && !commit.isSuccess && (
-                  <p className="rounded-lg bg-[var(--theme-bg-panel)]/40 border border-[var(--theme-border)]/50 p-3 text-sm text-[var(--theme-text-muted)]">
-                    {preview.data.counts.already_confirmed > 0
-                      ? `${preview.data.counts.already_confirmed} ${preview.data.counts.already_confirmed === 1 ? 'issue already links' : 'issues already link'} to this volume. ${preview.data.counts.needs_review_ambiguous + preview.data.counts.needs_review_conflict + preview.data.counts.unresolved} ${preview.data.counts.needs_review_ambiguous + preview.data.counts.needs_review_conflict + preview.data.counts.unresolved === 1 ? 'row needs' : 'rows need'} review.`
-                      : `No safe exact matches for your issues in this volume (${preview.data.counts.unresolved} unresolved, ${preview.data.counts.needs_review_ambiguous} ambiguous, ${preview.data.counts.needs_review_conflict} conflict).`}
-                  </p>
-                )}
-                {approvableRows.length === 0 && !commit.isSuccess && (
-                  <p className="text-xs text-[var(--theme-text-dim)]" data-testid="queue-map-series-next-steps">
-                    Next steps: choose a different volume, search by a different name, paste a ComicVine volume/issue URL, or map the issue manually.
-                  </p>
+                  <>
+                    <p className="rounded-lg bg-[var(--theme-bg-panel)]/40 border border-[var(--theme-border)]/50 p-3 text-sm text-[var(--theme-text-muted)]">
+                      {preview.data.counts.already_confirmed > 0
+                        ? `${preview.data.counts.already_confirmed} ${preview.data.counts.already_confirmed === 1 ? 'issue already links' : 'issues already link'} to this volume. ${preview.data.counts.needs_review_ambiguous + preview.data.counts.needs_review_conflict + preview.data.counts.unresolved} ${preview.data.counts.needs_review_ambiguous + preview.data.counts.needs_review_conflict + preview.data.counts.unresolved === 1 ? 'row needs' : 'rows need'} review.`
+                        : `No safe exact matches for your issues in this volume (${preview.data.counts.unresolved} unresolved, ${preview.data.counts.needs_review_ambiguous} ambiguous, ${preview.data.counts.needs_review_conflict} conflict).`}
+                    </p>
+                    <p className="text-xs text-[var(--theme-text-dim)]" data-testid="queue-map-series-next-steps">
+                      Next steps: choose a different volume, search by a different name, paste a ComicVine volume/issue URL, or map the issue manually.
+                    </p>
+                  </>
                 )}
                 {!commit.isSuccess && approvableRows.length > 0 &&
                   (preview.data.counts.unresolved > 0 ||
