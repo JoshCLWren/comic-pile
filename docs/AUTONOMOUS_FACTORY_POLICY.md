@@ -134,6 +134,39 @@ OmniRoute's shared free coding pool cannot absorb a full roster tick. Fixed-mode
 
 > **Known policy/runtime mismatch:** the runtime exposes `FACTORY_OMNIROUTE_FREE_ENTRY_CAP` with a default of three. That setting does not authorize changing the owner policy's hard cap of three; reconcile runtime configuration through the authorized automation process rather than silently redefining policy in documentation.
 
+## Capability-aware WIP
+
+The fleet does not complete every action at the same rate. Over the seven days
+before this policy, implementation succeeded 96% of the time (subq-savant
+25/26), review ranged from 35% (iceman 44/124) to 76% (beam 44/58), and
+ci-repair succeeded once in about twenty attempts fleet-wide. A single lease
+count sized those lanes as if they were equal: red-check PRs held worker
+capacity while proven implementation work waited, and no model reached the
+ten-trial provably-bad breaker because repair attempts spread across many
+models.
+
+Active leases are therefore budgeted per action class, each a registered
+setting delivered to every factory workflow:
+
+| setting | default | counts |
+| --- | --- | --- |
+| `FACTORY_WIP_IMPLEMENT` | 6 | issues under active implementation |
+| `FACTORY_WIP_REVIEW` | 8 | pull requests with a review lease |
+| `FACTORY_WIP_FINDINGS` | 4 | pull requests repairing review findings |
+| `FACTORY_WIP_REPAIR` | 2 | pull requests repairing red checks or merge conflicts |
+
+New issue intake stops when the total lease ceiling (`FACTORY_PR_WIP_LIMIT`,
+12), the implementation budget, or the review budget is full. A saturated
+repair lane never holds back implementation or review: its candidates are not
+offered past their budget, so the models that can repair keep working while
+every other model keeps receiving the work it completes. Operator overrides and
+incidents still bypass a full budget.
+
+A model with three attempts and no success for `ci-repair` or `merge-conflict`
+is proven bad for that action only; it stays eligible for the actions it does
+complete. Exact-head CI, independent review, leases and merge gates are
+unchanged.
+
 A substantive implementation PR changes product behavior, correctness, performance, architecture, deployment behavior, data, or meaningful automated coverage required by its issue. Comments, labels, reviews, PR metadata, help text, and optional test embellishment do not count toward this floor.
 
 ## Lease semantics
