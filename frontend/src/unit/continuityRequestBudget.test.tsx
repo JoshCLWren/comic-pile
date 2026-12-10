@@ -169,6 +169,7 @@ const CUSTOM_LISTS = GET('/api/v2/reading-lists')
 const CUSTOM_LIST_SEVEN = GET('/api/v2/reading-lists/7')
 const CUSTOM_LIST_SEVEN_READER = GET('/api/v2/reading-lists/7/reader')
 const CUSTOM_LIST_SEVEN_REPLACEMENT_UNDO = GET('/api/v2/reading-lists/7/replacement-snapshots/latest')
+const GLOBAL_CBL_DEFINITIONS = GET('/api/v2/globalCblDefinitions', { page_size: 50 })
 
 beforeEach(() => {
   requests.length = 0
@@ -358,6 +359,11 @@ describe('/reading-lists/:id', () => {
     renderRoute('/reading-lists/7')
     await screen.findByRole('heading', { name: 'Edit Reading List' })
     await settle(3)
-    expectExact([CUSTOM_LISTS, CUSTOM_LIST_SEVEN, CUSTOM_LIST_SEVEN_REPLACEMENT_UNDO])
+    expectExact([
+      CUSTOM_LISTS,
+      CUSTOM_LIST_SEVEN,
+      CUSTOM_LIST_SEVEN_REPLACEMENT_UNDO,
+      GLOBAL_CBL_DEFINITIONS,
+    ])
   })
 })
