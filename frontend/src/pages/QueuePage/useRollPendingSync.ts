@@ -1,7 +1,11 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useContext, useMemo } from 'react'
 import type { RollBootstrapResponse } from '../../types/rollBootstrap'
+import { AuthContext } from '../../contexts/AuthContext'
 import { queryClient } from '../../query/queryClient'
-import { useRollPendingSelection } from '../../state/rollPendingSelection'
+import {
+  clearRollPendingSelectionForIssue,
+  useRollPendingSelection,
+} from '../../state/rollPendingSelection'
 import type { RollPendingUserId } from '../../state/rollPendingSelection'
 
 /**
@@ -21,15 +25,23 @@ export interface QueueRollState {
 
 interface UseRollPendingSyncParams {
   rollBootstrap: RollBootstrapResponse | null | undefined
-  /** Partition key for the browser-owned pending store. */
-  userId: RollPendingUserId
+  /**
+   * Optional partition override. Production resolves the signed-in user's id
+   * from AuthContext, falling back to Bootstrap's user id while auth settles
+   * (#6493/#6494); tests inject a deterministic key.
+   */
+  userId?: RollPendingUserId
   refetchQueue: () => Promise<void>
 }
 
 interface UseRollPendingSyncResult {
+  /** Partition key the browser-owned pending store was read with. */
+  pendingUserId: RollPendingUserId
   rollState: QueueRollState | undefined
   onUpdated: () => Promise<void>
   onRefetchRollState: () => Promise<void>
+  /** Clear the pending selection only when the saved issue is that exact issue. */
+  onIssueSaved: (issueId: number) => void
 }
 
 export function useRollPendingSync({
@@ -37,10 +49,12 @@ export function useRollPendingSync({
   userId,
   refetchQueue,
 }: UseRollPendingSyncParams): UseRollPendingSyncResult {
+  const auth = useContext(AuthContext)
+  const pendingUserId = userId ?? auth?.user?.id ?? rollBootstrap?.user_id ?? null
   // Browser-owned pending selection (#6493): the store is the pending source
   // of truth for both Roll and Queue. A null selection means nothing is
   // pending, which is authoritative.
-  const pendingSelection = useRollPendingSelection(userId)
+  const pendingSelection = useRollPendingSelection(pendingUserId)
 
   const rollState = useMemo<QueueRollState | undefined>(() => {
     if (rollBootstrap == null) return undefined
@@ -65,5 +79,12 @@ export function useRollPendingSync({
     await queryClient.refetchQueries({ queryKey: ['roll', 'bootstrap'] })
   }, [])
 
-  return { rollState, onUpdated, onRefetchRollState }
+  // A Queue Read Now / Rate on the pending issue clears the browser-owned
+  // selection (so Roll clears too); every other Queue action leaves it alone.
+  const onIssueSaved = useCallback(
+    (issueId: number) => { clearRollPendingSelectionForIssue(pendingUserId, issueId) },
+    [pendingUserId],
+  )
+
+  return { pendingUserId, rollState, onUpdated, onRefetchRollState, onIssueSaved }
 }
