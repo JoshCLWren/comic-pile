@@ -355,6 +355,33 @@ async fn put(
     .await
 }
 
+/// Issue nodes of the persisted Plan document (the apply/plan-editor write path
+/// still owns `nodes_json`; only adoption and release sync stopped writing it).
+async fn plan_issue_nodes(conn: &deadpool_postgres::Client, plan_id: i32) -> Vec<Value> {
+    let nodes_json: Value = conn
+        .query_one(
+            "SELECT nodes_json FROM continuity_plans WHERE id = $1",
+            &[&plan_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    nodes_json
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|n| n["node_type"] == "issue")
+        .cloned()
+        .collect()
+}
+
+fn plan_ref_ids(issue_nodes: &[Value]) -> std::collections::HashSet<i64> {
+    issue_nodes
+        .iter()
+        .filter_map(|n| n["ref_id"].as_i64())
+        .collect()
+}
+
 #[tokio::test]
 async fn structured_error_details_are_json_objects_not_strings() {
     let fixture = setup().await;
