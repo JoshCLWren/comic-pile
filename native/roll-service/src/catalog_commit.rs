@@ -746,7 +746,6 @@ async fn build_plan_db(
     let origin_mapping_status: Option<String> = origin.try_get(5).ok();
     let origin_mapping_provider: Option<String> = origin.try_get(6).ok();
     let origin_mapping_eid: Option<String> = origin.try_get(7).ok();
-
     if scope_mode == "queue_thread_bootstrap" {
         return build_queue_bootstrap_plan_db(
             limits,
@@ -773,12 +772,10 @@ async fn build_plan_db(
         )
         .await
         .map_err(db::query_error)?;
-
     // Get issues with mappings for this series (local catalog path)
     let mut issues_with_mappings: Vec<Value> = Vec::new();
     let mut series_info: Option<Value>;
     let mut roster_rows: Vec<Value> = Vec::new();
-
     if let Some(sr) = series_row {
         let meta: Value = sr
             .try_get::<_, Option<Value>>(2)
