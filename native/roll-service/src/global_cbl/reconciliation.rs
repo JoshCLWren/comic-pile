@@ -83,7 +83,11 @@ pub struct DefinitionReconciliationReport {
     pub personal_state: PersonalStateReport,
 }
 
-fn identity_key(external_issue_identity_id: Option<i32>, issue_id: Option<i32>, position: i32) -> String {
+fn identity_key(
+    external_issue_identity_id: Option<i32>,
+    issue_id: Option<i32>,
+    position: i32,
+) -> String {
     if let Some(id) = external_issue_identity_id {
         format!("identity:{id}")
     } else if let Some(id) = issue_id {
@@ -99,7 +103,11 @@ fn sequence_from_definition(detail: &DefinitionDetailRecord) -> Vec<IdentitySequ
         .iter()
         .map(|entry| IdentitySequenceEntry {
             position: entry.position,
-            identity_key: identity_key(entry.external_issue_identity_id, entry.issue_id, entry.position),
+            identity_key: identity_key(
+                entry.external_issue_identity_id,
+                entry.issue_id,
+                entry.position,
+            ),
             external_issue_identity_id: entry.external_issue_identity_id,
             issue_id: entry.issue_id,
             is_checkpoint: entry.is_checkpoint,
@@ -137,7 +145,9 @@ fn conflict_from_row(row: &Row) -> DefinitionConflict {
 }
 
 fn parse_personal_state_json(value: Value) -> Vec<PersonalStateEntry> {
-    let Some(items) = value.as_array() else { return Vec::new(); };
+    let Some(items) = value.as_array() else {
+        return Vec::new();
+    };
     items
         .iter()
         .filter_map(|item| {
@@ -148,11 +158,17 @@ fn parse_personal_state_json(value: Value) -> Vec<PersonalStateEntry> {
                     .get("external_issue_identity_id")
                     .and_then(Value::as_i64)
                     .map(|v| v as i32),
-                mapped_issue_id: item.get("mapped_issue_id").and_then(Value::as_i64).map(|v| v as i32),
+                mapped_issue_id: item
+                    .get("mapped_issue_id")
+                    .and_then(Value::as_i64)
+                    .map(|v| v as i32),
                 read_marker: item.get("read_marker").cloned().unwrap_or(Value::Null),
                 rating: item.get("rating").and_then(Value::as_f64),
                 queue: item.get("queue").cloned().unwrap_or(Value::Null),
-                dependencies: item.get("dependencies").cloned().unwrap_or_else(|| Value::Array(vec![])),
+                dependencies: item
+                    .get("dependencies")
+                    .cloned()
+                    .unwrap_or_else(|| Value::Array(vec![])),
                 exclusion: item.get("exclusion").cloned().unwrap_or(Value::Null),
                 effective_eligibility: item
                     .get("effective_eligibility")
@@ -176,7 +192,10 @@ fn personal_entry_eq(a: &PersonalStateEntry, b: &PersonalStateEntry) -> bool {
         && a.effective_eligibility == b.effective_eligibility
 }
 
-async fn load_conflicts(conn: &deadpool_postgres::Object, definition_id: i32) -> Result<Vec<DefinitionConflict>, ApiError> {
+async fn load_conflicts(
+    conn: &deadpool_postgres::Object,
+    definition_id: i32,
+) -> Result<Vec<DefinitionConflict>, ApiError> {
     let rows = conn
         .query(
             "SELECT id, definition_id, losing_custom_cbl_list_id, winning_custom_cbl_list_id, reason, created_at::text \
@@ -214,27 +233,56 @@ async fn load_migrated_sequence(
             .await
             .map_err(db::query_error)?,
     };
-    let Some(row) = row else { return Ok(Vec::new()); };
+    let Some(row) = row else {
+        return Ok(Vec::new());
+    };
     let raw: String = row.get(0);
     let value: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
     let entries = value.get("entries").cloned().unwrap_or(Value::Null);
-    let Some(items) = entries.as_array() else { return Ok(Vec::new()); };
+    let Some(items) = entries.as_array() else {
+        return Ok(Vec::new());
+    };
 
     // Enrich migrated entries with canonical identity by resolving current confirmed mapping for issue_id.
-    let mut parsed: Vec<(i32, Option<i32>, bool, Vec<i32>, String)> = Vec::with_capacity(items.len());
+    let mut parsed: Vec<(i32, Option<i32>, bool, Vec<i32>, String)> =
+        Vec::with_capacity(items.len());
     let mut issue_ids: Vec<i32> = Vec::new();
     for item in items {
         let position = item.get("position").and_then(Value::as_i64).unwrap_or(0) as i32;
-        let issue_id = item.get("issue_id").and_then(Value::as_i64).map(|v| v as i32);
-        let is_checkpoint = item.get("is_checkpoint").and_then(Value::as_bool).unwrap_or(false);
+        let issue_id = item
+            .get("issue_id")
+            .and_then(Value::as_i64)
+            .map(|v| v as i32);
+        let is_checkpoint = item
+            .get("is_checkpoint")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
         let checkpoint_target_issue_ids = item
             .get("checkpoint_target_issue_ids")
             .and_then(Value::as_array)
-            .map(|arr| arr.iter().filter_map(|v| v.as_i64().map(|n| n as i32)).collect())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|v| v.as_i64().map(|n| n as i32))
+                    .collect()
+            })
             .unwrap_or_default();
-        let gate = item.get("gate").and_then(Value::as_str).unwrap_or("none").to_owned();
-        if let Some(id) = issue_id { if !issue_ids.contains(&id) { issue_ids.push(id); } }
-        parsed.push((position, issue_id, is_checkpoint, checkpoint_target_issue_ids, gate));
+        let gate = item
+            .get("gate")
+            .and_then(Value::as_str)
+            .unwrap_or("none")
+            .to_owned();
+        if let Some(id) = issue_id {
+            if !issue_ids.contains(&id) {
+                issue_ids.push(id);
+            }
+        }
+        parsed.push((
+            position,
+            issue_id,
+            is_checkpoint,
+            checkpoint_target_issue_ids,
+            gate,
+        ));
     }
     let map_rows = conn
         .query(
@@ -287,7 +335,8 @@ async fn load_personal_snapshot(
     Ok(row.map(|r| SnapshotRow {
         id: r.get(0),
         captured_at: r.get(1),
-        _definition_identity_sequence: serde_json::from_str(&r.get::<_, String>(2)).unwrap_or(Value::Null),
+        _definition_identity_sequence: serde_json::from_str(&r.get::<_, String>(2))
+            .unwrap_or(Value::Null),
         personal_state_json: serde_json::from_str(&r.get::<_, String>(3)).unwrap_or(Value::Null),
     }))
 }
@@ -378,8 +427,10 @@ async fn load_live_personal_state(
             let dependency_issue_ids: String = row.get(11);
             let has_unmet_dependency: bool = row.get(12);
             let exclusion_id: Option<i32> = row.get(13);
-            let read = mapped_issue_status.as_deref() == Some("read") || mapped_issue_read_at.is_some();
-            let deps_val: Value = serde_json::from_str(&dependency_issue_ids).unwrap_or_else(|_| Value::Array(vec![]));
+            let read =
+                mapped_issue_status.as_deref() == Some("read") || mapped_issue_read_at.is_some();
+            let deps_val: Value = serde_json::from_str(&dependency_issue_ids)
+                .unwrap_or_else(|_| Value::Array(vec![]));
             let effective_eligibility = if mapped_issue_id.is_none() {
                 "no_issue".to_string()
             } else if exclusion_id.is_some() {
@@ -398,7 +449,11 @@ async fn load_live_personal_state(
                 Some("active") => "active".to_string(),
                 Some(other) => other.to_string(),
             };
-            let queue_pos = if thread_status.as_deref() == Some("active") { queue_position } else { None };
+            let queue_pos = if thread_status.as_deref() == Some("active") {
+                queue_position
+            } else {
+                None
+            };
             PersonalStateEntry {
                 identity_key: row.get(3),
                 external_issue_identity_id,
@@ -425,14 +480,25 @@ async fn load_live_personal_state(
         .collect())
 }
 
-fn diff_personal_state(snapshot: &[PersonalStateEntry], live: &[PersonalStateEntry]) -> Vec<PersonalStateDelta> {
+fn diff_personal_state(
+    snapshot: &[PersonalStateEntry],
+    live: &[PersonalStateEntry],
+) -> Vec<PersonalStateDelta> {
     use std::collections::BTreeMap;
     let mut snap_map: BTreeMap<String, PersonalStateEntry> = BTreeMap::new();
-    for e in snapshot { snap_map.insert(e.identity_key.clone(), e.clone()); }
+    for e in snapshot {
+        snap_map.insert(e.identity_key.clone(), e.clone());
+    }
     let mut live_map: BTreeMap<String, PersonalStateEntry> = BTreeMap::new();
-    for e in live { live_map.insert(e.identity_key.clone(), e.clone()); }
+    for e in live {
+        live_map.insert(e.identity_key.clone(), e.clone());
+    }
     let mut keys: Vec<String> = snap_map.keys().cloned().collect();
-    for k in live_map.keys() { if !snap_map.contains_key(k) { keys.push(k.clone()); } }
+    for k in live_map.keys() {
+        if !snap_map.contains_key(k) {
+            keys.push(k.clone());
+        }
+    }
     keys.sort();
     keys.into_iter()
         .map(|key| {
@@ -443,7 +509,12 @@ fn diff_personal_state(snapshot: &[PersonalStateEntry], live: &[PersonalStateEnt
                 (None, None) => false,
                 _ => true,
             };
-            PersonalStateDelta { identity_key: key, changed, snapshot: s, live: l }
+            PersonalStateDelta {
+                identity_key: key,
+                changed,
+                snapshot: s,
+                live: l,
+            }
         })
         .collect()
 }

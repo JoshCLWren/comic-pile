@@ -161,7 +161,10 @@ async fn clean_rollout_reports_no_differences_and_other_reader_cannot_see_person
     // No delta should reference B's user-specific mapped issue IDs as snapshot-owned;
     // all snapshot fields are null for C.
     for delta in c_report["personal_state"]["deltas"].as_array().unwrap() {
-        assert!(delta["snapshot"].is_null(), "reader C must not see reader B snapshot: {delta}");
+        assert!(
+            delta["snapshot"].is_null(),
+            "reader C must not see reader B snapshot: {delta}"
+        );
     }
 
     // Unauthenticated is rejected.
@@ -169,7 +172,9 @@ async fn clean_rollout_reports_no_differences_and_other_reader_cannot_see_person
         &state,
         Request::builder()
             .method("GET")
-            .uri(format!("/api/v2/globalCblDefinitions/{SOURCE_DEF}/reconciliation"))
+            .uri(format!(
+                "/api/v2/globalCblDefinitions/{SOURCE_DEF}/reconciliation"
+            ))
             .body(Body::empty())
             .unwrap(),
     )
@@ -246,12 +251,9 @@ async fn altered_sequence_and_personal_state_are_detected_and_attributed() {
     )
     .await
     .unwrap();
-    conn.execute(
-        "UPDATE threads SET last_rating = 5.0 WHERE id = 6102",
-        &[],
-    )
-    .await
-    .unwrap();
+    conn.execute("UPDATE threads SET last_rating = 5.0 WHERE id = 6102", &[])
+        .await
+        .unwrap();
 
     let (status, report) = authed(
         &state,
@@ -263,11 +265,18 @@ async fn altered_sequence_and_personal_state_are_detected_and_attributed() {
     .await;
     assert_eq!(status, StatusCode::OK, "{report}");
     assert_eq!(report["identity_sequence_changed"], true);
-    let migrated = report["migrated_ordered_identity_sequence"].as_array().unwrap();
+    let migrated = report["migrated_ordered_identity_sequence"]
+        .as_array()
+        .unwrap();
     let live = report["live_ordered_identity_sequence"].as_array().unwrap();
     assert_eq!(migrated[0]["identity_key"], "identity:8101");
     assert_eq!(live[0]["identity_key"], "identity:8103");
-    assert!(report["personal_state"]["difference_count"].as_i64().unwrap() >= 1);
+    assert!(
+        report["personal_state"]["difference_count"]
+            .as_i64()
+            .unwrap()
+            >= 1
+    );
 
     // The delta is attributed to the right identity (8102) and includes reader B's mapped issue.
     let deltas = report["personal_state"]["deltas"].as_array().unwrap();
