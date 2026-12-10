@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Modal from './Modal'
+import QueueMapSeriesPreviewRows from './QueueMapSeriesPreviewRows'
 import { useComicVineSearch } from '../hooks/useComicVineSearch'
 import type { ComicVineSeriesResult } from '../services/api-comicvine'
 import {
@@ -16,10 +17,7 @@ import {
   toggleSeriesMappingRowSelection,
   type SeriesMappingRowSelection,
 } from '../services/api-series-mapping'
-import type {
-  SeriesMappingClassification,
-  SeriesMappingPreviewRow,
-} from '../services/api-series-mapping'
+import type { SeriesMappingPreviewRow } from '../services/api-series-mapping'
 import { getApiErrorDetail, isIndeterminateApiOutcome } from '../utils/apiError'
 import { formatIssueCount } from '../utils/formatIssueCount'
 
@@ -115,24 +113,6 @@ function seriesMetaText(series: ComicVineSeriesResult): string {
   return parts.join(' · ')
 }
 
-const STATUS_LABEL: Record<SeriesMappingClassification, string> = {
-  already_confirmed: 'Linked',
-  safe_exact_match: 'Exact match',
-  needs_review_ambiguous: 'Needs review',
-  needs_review_conflict: 'Conflict',
-  unresolved: 'No match',
-  excluded_special: 'Special',
-}
-
-const STATUS_ACCENT_CLASS: Record<SeriesMappingClassification, string> = {
-  already_confirmed: 'border-[var(--theme-border)] text-[var(--theme-text-muted)]',
-  safe_exact_match: 'border-[var(--theme-comic-accent)]/40 text-[var(--theme-comic-accent)]',
-  needs_review_ambiguous: 'border-[var(--theme-warning)]/40 text-[var(--theme-warning)]',
-  needs_review_conflict: 'border-[var(--theme-danger)]/40 text-[var(--theme-danger)]',
-  unresolved: 'border-[var(--theme-border)] text-[var(--theme-text-dim)]',
-  excluded_special: 'border-[var(--theme-border)] text-[var(--theme-text-dim)]',
-}
-
 /**
  * Commit refusals that mean the preview the reader approved is no longer current.
  *
@@ -140,10 +120,6 @@ const STATUS_ACCENT_CLASS: Record<SeriesMappingClassification, string> = {
  * retrying a request the server will refuse again.
  */
 const STALE_PREVIEW_DETAILS = new Set(['preview_expired', 'preview_stale'])
-
-function issueNumberLabel(row: SeriesMappingPreviewRow): string {
-  return row.issue_number ? `#${row.issue_number}` : 'Unnumbered'
-}
 
 /**
  * Thread-level ComicVine repair entry point for Queue rows (issue #2773).
@@ -721,46 +697,13 @@ export default function QueueMapSeriesDialog({
                   </p>
                 )}
 
-                <ul className="space-y-2 max-h-72 overflow-y-auto overscroll-contain">
-                  {ownedRows.map((row) => {
-                    const isApprovable = approvableRows.some(
-                      (candidate) => candidate.row_id === row.row_id,
-                    )
-                    const checkboxId = `queue-map-series-${row.row_id}`
-                    return (
-                      <li
-                        key={row.row_id}
-                        data-testid="queue-map-series-row"
-                        data-classification={row.classification}
-                        className="flex items-center gap-3 rounded-xl bg-[var(--theme-bg-panel)]/50 border border-[var(--theme-border)]/50 p-3"
-                      >
-                        {isApprovable && !commit.isSuccess ? (
-                          <input
-                            id={checkboxId}
-                            type="checkbox"
-                            className="h-5 w-5 shrink-0 accent-[var(--theme-warning)]"
-                            checked={selectedRowIds.includes(row.row_id)}
-                            onChange={(event) => toggleRow(row.row_id, event.target.checked)}
-                          />
-                        ) : (
-                          <span aria-hidden="true" className="h-5 w-5 shrink-0" />
-                        )}
-                        <label
-                          htmlFor={isApprovable && !commit.isSuccess ? checkboxId : undefined}
-                          className="min-w-0 flex-1 text-sm text-[var(--theme-text-primary)]"
-                        >
-                          <span className="font-bold">{issueNumberLabel(row)}</span>
-                          {row.title ? <span className="text-[var(--theme-text-muted)]"> {row.title}</span> : null}
-                        </label>
-                        <span
-                          className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-black uppercase tracking-wider ${STATUS_ACCENT_CLASS[row.classification]}`}
-                        >
-                          {row.metadata_refresh_required ? 'Missing details' : STATUS_LABEL[row.classification]}
-                        </span>
-                      </li>
-                    )
-                  })}
-                </ul>
+                <QueueMapSeriesPreviewRows
+                  ownedRows={ownedRows}
+                  approvableRows={approvableRows}
+                  selectedRowIds={selectedRowIds}
+                  commitSucceeded={commit.isSuccess}
+                  onToggle={toggleRow}
+                />
 
                 {providerInventoryCount > 0 && (
                   <p
