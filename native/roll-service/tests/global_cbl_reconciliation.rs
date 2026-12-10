@@ -113,7 +113,7 @@ async fn clean_rollout_reports_no_differences_and_other_reader_cannot_see_person
         r#"
         INSERT INTO global_cbl_personal_state_snapshots
           (definition_id, adoption_id, user_id, custom_cbl_list_id, definition_key, definition_identity_sequence, personal_state_json, captured_at)
-        VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,'2026-01-01 10:00:00+00')
+        VALUES ($1,$2,$3,$4,$5,$6,$7,'2026-01-01 10:00:00+00')
         "#,
         &[
             &SOURCE_DEF,
@@ -121,8 +121,8 @@ async fn clean_rollout_reports_no_differences_and_other_reader_cannot_see_person
             &reader_b.id,
             &b_list_id,
             &"source_list:9201:deadbeef".to_string(),
-            &serde_json::to_string(&before["live_ordered_identity_sequence"]).unwrap(),
-            &serde_json::to_string(&Value::Array(live_entries.clone())).unwrap(),
+            &before["live_ordered_identity_sequence"],
+            &Value::Array(live_entries.clone()),
         ],
     )
     .await
@@ -221,15 +221,15 @@ async fn altered_sequence_and_personal_state_are_detected_and_attributed() {
     conn.execute(
         r#"INSERT INTO global_cbl_personal_state_snapshots
            (definition_id, adoption_id, user_id, custom_cbl_list_id, definition_key, definition_identity_sequence, personal_state_json, captured_at)
-           VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,'2026-01-01 10:00:00+00')"#,
+           VALUES ($1,$2,$3,$4,$5,$6,$7,'2026-01-01 10:00:00+00')"#,
         &[
             &SOURCE_DEF,
             &adoption_id,
             &reader_b.id,
             &b_list_id,
             &"source_list:9201:deadbeef".to_string(),
-            &serde_json::to_string(&before["live_ordered_identity_sequence"]).unwrap(),
-            &serde_json::to_string(&Value::Array(live_entries)).unwrap(),
+            &before["live_ordered_identity_sequence"],
+            &Value::Array(live_entries),
         ],
     )
     .await
