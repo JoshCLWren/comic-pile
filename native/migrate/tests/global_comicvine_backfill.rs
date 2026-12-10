@@ -400,23 +400,24 @@ async fn global_comicvine_backfill_reports_the_real_db_error_not_db_error() {
 #[tokio::test]
 async fn global_comicvine_backfill_repair_fixes_a_legacy_edition_keyed_state() {
     let db = Scratch::create().await;
-    // V14 schema, colliding identities, and a legacy state left by the
-    // pre-fix V15: the colliding identity's winner row exists with a STALE
-    // edition_key (the loser's edition, as the edition-keyed logic would have
-    // emitted before the collision aborted the rest). V16 re-derives winners
-    // per identity and upserts the canonical row (ON CONFLICT
+    // V14 schema + colliding identities, then the corrected V15 applies (it
+    // creates the edition-key helper functions and the per-identity winners).
+    // A legacy row then carries a STALE edition_key (as the edition-keyed V15
+    // would have emitted before the collision aborted the rest). V16 re-derives
+    // winners per identity and upserts the canonical row (ON CONFLICT
     // (external_identity_id) DO UPDATE), refreshing the stale row.
     let client = seed_v14_state(&db).await;
     client
+        .batch_execute(include_str!(
+            "../migrations/V15__global_comicvine_mapping_backfill.sql"
+        ))
+        .await
+        .unwrap();
+    client
         .batch_execute(
-            r#"
-            INSERT INTO public.global_comicvine_series_mappings
-              (identity_key, external_identity_id, edition_key, publisher_key, volume_key,
-               status, provenance_source, confidence, evidence_json, created_at, updated_at)
-            VALUES ('identity:comicvine:series:cv-series-1', 9001,
-                    'series-edition:dc:batman 2011', 'dc', 'batman 2011', 'candidate', NULL, NULL,
-                    '{}'::jsonb, now(), now());
-            "#,
+            "UPDATE public.global_comicvine_series_mappings \
+             SET edition_key = 'series-edition:dc:batman 2011', status = 'candidate' \
+             WHERE external_identity_id = 9001",
         )
         .await
         .unwrap();
