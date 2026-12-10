@@ -1,7 +1,8 @@
 import type { ProtectedRollMutationApi, RollBootstrapApi } from '../services/apiTypes'
 import { addRollSnooze } from '../services/api-roll'
 import { protectedRollMutationApi } from '../services/protectedRollMutationApi'
-import { rollBootstrapApi, bootstrapPendingThreadId } from '../services/rollBootstrapApi'
+import { rollBootstrapApi } from '../services/rollBootstrapApi'
+import { bootstrapPendingThreadId } from '../services/rollBootstrapPendingPointer'
 import type { RollBootstrapResponse } from '../types/rollBootstrap'
 import { isWindowDefined, isFunction, isNonNullObject } from '../utils/runtimeChecks'
 import {
