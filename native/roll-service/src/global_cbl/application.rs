@@ -9,7 +9,7 @@ use crate::{
         attach_source_provenance, editor_nodes_for_plan, load_entries, lock_reader, node_lane,
         node_position, CustomCBLApplyResponse,
     },
-    db, reading_plan_sync, ApiError, AppState,
+    db, ApiError, AppState,
 };
 use axum::{
     extract::{Path, State},
@@ -440,8 +440,8 @@ async fn apply_cbl_participation_shared(
     .await
     .map_err(db::query_error)?;
 
-    // Rebuild membership overlay from nodes_json
-    reading_plan_sync::rebuild_plan_issues_from_nodes_json(tx, plan_id).await?;
+    // Legacy reading_plan_issues membership is no longer maintained; the
+    // canonical Reading List is the sole authority.
 
     Ok(CustomCBLApplyResponse {
         id: list_id,
