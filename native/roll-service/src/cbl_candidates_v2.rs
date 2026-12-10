@@ -5,11 +5,7 @@
 //! validation and wire response stay identical to the v1
 //! `find_cbl_candidates_for_reading_list` handler.
 
-use crate::{
-    auth::AuthenticatedUser,
-    db, issue_identity,
-    ApiError, AppState,
-};
+use crate::{auth::AuthenticatedUser, db, issue_identity, ApiError, AppState};
 use axum::{
     extract::{Path, Query, State},
     Json,
