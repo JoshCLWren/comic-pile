@@ -4,6 +4,8 @@ import {
   createSeriesMappingApi,
   isOwnedSeriesMappingRow,
   selectedSeriesMappingRowIds,
+  seriesMappingScopeMessage,
+  SERIES_MAPPING_NEXT_STEPS,
   toggleSeriesMappingRowSelection,
   type SeriesMappingPreviewRow,
 } from '../services/api-series-mapping'
@@ -171,5 +173,21 @@ describe('explicit row selection', () => {
     toggleSeriesMappingRowSelection(previous, 'issue:1', true)
 
     expect(previous.get('issue:1')).toBe(false)
+  })
+})
+
+describe('seriesMappingScopeMessage', () => {
+  it('gives actionable next steps for non-match scope outcomes', () => {
+    const message = seriesMappingScopeMessage('queue_thread_bootstrap_no_exact_match')
+    expect(message).toContain('No issue numbers in this series match this ComicVine volume safely')
+    expect(message).toContain('Search by a different name')
+    expect(message).toContain('paste a ComicVine volume or issue URL')
+    expect(message).toContain('map the issue manually')
+  })
+
+  it('keeps outage guidance distinct from mismatch guidance', () => {
+    const outage = seriesMappingScopeMessage('provider_roster_unavailable')
+    expect(outage).toContain('Try again')
+    expect(outage).not.toContain(SERIES_MAPPING_NEXT_STEPS)
   })
 })

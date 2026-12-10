@@ -1271,7 +1271,11 @@ fn classify_rows(
                 "excluded_special",
                 Some(format!(
                     "Issue {} is a special/annual issue and is not auto-mapped.",
-                    if number.is_empty() { "(unnumbered)".to_string() } else { number.to_string() }
+                    if number.is_empty() {
+                        "(unnumbered)".to_string()
+                    } else {
+                        number.to_string()
+                    }
                 )),
             )
         } else if conflicting {
