@@ -30,7 +30,9 @@ struct Ctx {
     _guard: tokio::sync::MutexGuard<'static, ()>,
 }
 async fn setup() -> Ctx {
-    let state = test_support::test_state(2).await.expect("disposable PostgreSQL required");
+    let state = test_support::test_state(2)
+        .await
+        .expect("disposable PostgreSQL required");
     let guard = test_support::reset_for_test(&state).await;
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
     let username = format!("chew6589_{n}_{}", suffix());
@@ -52,13 +54,20 @@ async fn setup() -> Ctx {
     let token = body["access_token"].as_str().unwrap().to_string();
     let csrf = body["csrf_token"].as_str().unwrap().to_string();
     let user_id = i32::try_from(body["user"]["id"].as_i64().unwrap()).unwrap();
-    Ctx { state, token, csrf, user_id, _guard: guard }
+    Ctx {
+        state,
+        token,
+        csrf,
+        user_id,
+        _guard: guard,
+    }
 }
 async fn send(state: &Arc<AppState>, req: Request<Body>) -> (StatusCode, Value) {
     let resp = router(state.clone()).oneshot(req).await.unwrap();
     let status = resp.status();
     let bytes = to_bytes(resp.into_body(), usize::MAX).await.unwrap();
-    let body = serde_json::from_slice(&bytes).unwrap_or_else(|_| json!({"raw": String::from_utf8_lossy(&bytes).to_string()}));
+    let body = serde_json::from_slice(&bytes)
+        .unwrap_or_else(|_| json!({"raw": String::from_utf8_lossy(&bytes).to_string()}));
     (status, body)
 }
 async fn post_json(ctx: &Ctx, uri: &str, payload: Value) -> (StatusCode, Value) {
@@ -94,7 +103,14 @@ fn chew_roster(volume: &str) -> (Value, Vec<Value>) {
     )
 }
 
-async fn seed_chew(ctx: &Ctx, thread_id: i32, issue1: i32, issue2: i32, volume: &str, insert_series_identity: bool) {
+async fn seed_chew(
+    ctx: &Ctx,
+    thread_id: i32,
+    issue1: i32,
+    issue2: i32,
+    volume: &str,
+    insert_series_identity: bool,
+) {
     let (series_sql, series_select) = if insert_series_identity {
         (
             format!(
@@ -107,7 +123,10 @@ async fn seed_chew(ctx: &Ctx, thread_id: i32, issue1: i32, issue2: i32, volume: 
             "FROM issue_identity;".to_string(),
         )
     } else {
-        ("WITH issue_identity AS (".to_string(), "FROM issue_identity;".to_string())
+        (
+            "WITH issue_identity AS (".to_string(),
+            "FROM issue_identity;".to_string(),
+        )
     };
     let sql = format!(
         r#"
@@ -146,7 +165,12 @@ async fn preview_offers_unmapped_sibling_when_series_identity_exists() {
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["scope"]["status"], "available", "{body}");
-    let row = body["rows"].as_array().unwrap().iter().find(|r| r["issue_id"] == 6589002).expect("issue #2 row");
+    let row = body["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["issue_id"] == 6589002)
+        .expect("issue #2 row");
     assert_eq!(row["classification"], "safe_exact_match", "{row}");
     assert_eq!(row["default_selected"], true, "{row}");
     test_support::clear_test_volume_roster(volume);
@@ -168,7 +192,12 @@ async fn preview_offers_unmapped_sibling_when_series_identity_missing() {
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["scope"]["status"], "available", "{body}");
-    let row = body["rows"].as_array().unwrap().iter().find(|r| r["issue_id"] == 6589202).expect("issue #2 row");
+    let row = body["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["issue_id"] == 6589202)
+        .expect("issue #2 row");
     assert_eq!(row["classification"], "safe_exact_match", "{row}");
     assert_eq!(row["default_selected"], true, "{row}");
     test_support::clear_test_volume_roster(volume);
@@ -193,6 +222,10 @@ async fn preview_surfaces_roster_failure_instead_of_no_matches() {
         None => std::env::remove_var("COMICVINE_API_KEY"),
     }
     // Must not be 200 with "no matches" / empty safe rows; must signal failure.
-    assert_ne!(status, StatusCode::OK, "must not silently report no matches: {body}");
+    assert_ne!(
+        status,
+        StatusCode::OK,
+        "must not silently report no matches: {body}"
+    );
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
 }
