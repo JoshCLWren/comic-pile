@@ -85,6 +85,8 @@ test.describe('CBL replacement review', () => {
 
     await page.getByTestId(`toggle-${removedIssueId}`).uncheck()
     await page.getByTestId('confirm-replace').click()
+    await page.waitForTimeout(1000)
+    console.log('ALERTS:', await page.getByRole('alert').allTextContents())
     await expect(page.getByRole('status').filter({ hasText: 'Replaced this Reading List' })).toBeVisible()
 
     const ordered = builder.getByRole('list', { name: 'Custom CBL ordered issues' })
