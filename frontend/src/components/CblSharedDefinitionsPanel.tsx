@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { queryKeys } from '../query/queryKeys'
-import { invalidateAfterGlobalCblDefinitionMutation } from '../query/cacheEffects'
+import { invalidateAfterGlobalCblDefinitionMutation } from '../query/globalCblCacheEffects'
 import {
   globalCblApi,
   type GlobalCblDefinitionSummary,
@@ -72,6 +72,7 @@ export function CblSharedDefinitionsPanel() {
 
   const removeMutation = useMutation({
     mutationFn: (definition: GlobalCblDefinitionSummary) =>
+      // SAFETY: my_adoption_id is present for definitions the reader has adopted.
       globalCblApi.removeAdoption(definition.id, definition.my_adoption_id as number),
     onMutate: (definition) => {
       setBusyId(definition.id)

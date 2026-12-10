@@ -6,7 +6,7 @@ import CustomCBLBuilder from '../components/CustomCBLBuilder'
 import { customCBLApi } from '../services/api-custom-cbl'
 import { globalCblApi } from '../services/api-global-cbl'
 import { queryKeys } from '../query/queryKeys'
-import { invalidateAfterGlobalCblDefinitionMutation } from '../query/cacheEffects'
+import { invalidateAfterGlobalCblDefinitionMutation } from '../query/globalCblCacheEffects'
 import { ReadingListIndexGallery } from '../components/readingLists/ReadingListIndexGallery'
 import { getApiErrorStatus } from '../utils/apiError'
 
@@ -43,6 +43,7 @@ function SharedDefinitionEditor({ listId }: { listId: number }) {
         expected_revision: definition.revision,
         name: name ?? definition.name,
         description: description !== null ? description : definition.description ?? null,
+        // SAFETY: definition.mode is authored as 'strict'|'loose' in the shared definition contract.
         mode: mode ?? (definition.mode as 'strict' | 'loose'),
       })
     },
@@ -62,6 +63,7 @@ function SharedDefinitionEditor({ listId }: { listId: number }) {
   if (!match) return null
   const currentName = name ?? definition?.name ?? ''
   const currentDescription = description ?? definition?.description ?? ''
+  // SAFETY: definition.mode is authored as 'strict'|'loose' in the shared definition contract.
   const currentMode = mode ?? ((definition?.mode as 'strict' | 'loose' | undefined) ?? 'strict')
   const isAuthority = !!definition && 'is_authority' in definition && definition.is_authority
 
