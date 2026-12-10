@@ -908,12 +908,13 @@ export default function CblBrowserPage() {
       {deepLinkedListId !== null ? (
         <div className="space-y-4">
           <CblSourceDetailPanel
-            listId={deepLinkedListId} hideHeading={selectedSource != null}
+            listId={deepLinkedListId}
             {...(isObject(location.state) && isString(location.state.from)
               ? {}
               : {
                   backHref: browseHref(folder, submittedQuery, page),
-                  // `CblSourceDetailPanel` prefixes "Back to" — label is the destination only.
+                  // `CblSourceDetailPanel` already prefixes "Back to", so the
+                  // label is the destination only — at the root too.
                   backLabel: 'results',
                 })}
           />
