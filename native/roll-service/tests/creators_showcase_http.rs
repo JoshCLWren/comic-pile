@@ -105,7 +105,11 @@ async fn register_reader_on(state: &Arc<AppState>, prefix: &str) -> Reader {
         .await
         .unwrap()
         .get(0);
-    Reader { token, csrf, user_id }
+    Reader {
+        token,
+        csrf,
+        user_id,
+    }
 }
 
 async fn setup() -> Fixture {
@@ -122,7 +126,11 @@ async fn setup() -> Fixture {
     let _guard = test_support::reset_for_test(&state).await;
     let reader = register_reader_on(&state, "showcase-owner").await;
     let other = register_reader_on(&state, "showcase-other").await;
-    Fixture { state, reader, other }
+    Fixture {
+        state,
+        reader,
+        other,
+    }
 }
 
 async fn thread(conn: &Conn, user_id: i32, title: &str) -> i32 {
@@ -211,7 +219,14 @@ async fn rated_creator(
             Some(&format!("https://cdn.test/{creator_id}-{index}.jpg")),
         )
         .await;
-        rate(conn, user_id, thread_id, issue_id, top_rating - index as f64 * 0.1).await;
+        rate(
+            conn,
+            user_id,
+            thread_id,
+            issue_id,
+            top_rating - index as f64 * 0.1,
+        )
+        .await;
         ids.push(issue_id);
     }
     ids
@@ -247,7 +262,11 @@ async fn showcase_requires_authentication_and_is_owner_scoped() {
     assert_eq!(status, StatusCode::UNAUTHORIZED, "{body:?}");
     let (status, body) = send(
         &fixture.state,
-        get("/api/v2/creators/showcase", &fixture.reader.token, &fixture.reader.csrf),
+        get(
+            "/api/v2/creators/showcase",
+            &fixture.reader.token,
+            &fixture.reader.csrf,
+        ),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
@@ -259,16 +278,29 @@ async fn showcase_requires_authentication_and_is_owner_scoped() {
     assert_eq!(first["reliable_sample"], true);
     assert_eq!(first["issues"].as_array().unwrap().len(), 5);
     let text = body.to_string();
-    assert!(!text.contains("creator:200"), "second reader leaked: {text}");
+    assert!(
+        !text.contains("creator:200"),
+        "second reader leaked: {text}"
+    );
     assert!(!text.contains("https://cdn.test/200"), "cover leaked");
     let (status, summaries) = send(
         &fixture.state,
-        get("/api/v2/creators/summaries?keys=creator:100", &fixture.reader.token, &fixture.reader.csrf),
+        get(
+            "/api/v2/creators/summaries?keys=creator:100",
+            &fixture.reader.token,
+            &fixture.reader.csrf,
+        ),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{summaries:?}");
-    assert_eq!(summaries["summaries"]["creator:100"]["average_rating"], first["average_rating"]);
-    assert_eq!(summaries["summaries"]["creator:100"]["ratings_count"], first["ratings_count"]);
+    assert_eq!(
+        summaries["summaries"]["creator:100"]["average_rating"],
+        first["average_rating"]
+    );
+    assert_eq!(
+        summaries["summaries"]["creator:100"]["ratings_count"],
+        first["ratings_count"]
+    );
     assert_eq!(summaries["coverage"], body["coverage"]);
 }
 
@@ -286,9 +318,15 @@ async fn showcase_is_bounded_and_deduplicated() {
     let conn = fixture.state.pool.get().await.unwrap();
     for offset in 0..6 {
         let creator_id = 300 + offset as i64;
-        let thread_id = thread(&conn, fixture.reader.user_id, &format!("Series {creator_id}")).await;
+        let thread_id = thread(
+            &conn,
+            fixture.reader.user_id,
+            &format!("Series {creator_id}"),
+        )
+        .await;
         for index in 0..8 {
-            let issue_id = issue(&conn, thread_id, index as i32 + 1, index as i32 + 1, "read").await;
+            let issue_id =
+                issue(&conn, thread_id, index as i32 + 1, index as i32 + 1, "read").await;
             credit(
                 &conn,
                 issue_id,
@@ -299,12 +337,23 @@ async fn showcase_is_bounded_and_deduplicated() {
                 Some(&cover_for(creator_id, index as i64)),
             )
             .await;
-            rate(&conn, fixture.reader.user_id, thread_id, issue_id, 5.0 - index as f64 * 0.1).await;
+            rate(
+                &conn,
+                fixture.reader.user_id,
+                thread_id,
+                issue_id,
+                5.0 - index as f64 * 0.1,
+            )
+            .await;
         }
     }
     let (status, body) = send(
         &fixture.state,
-        get("/api/v2/creators/showcase", &fixture.reader.token, &fixture.reader.csrf),
+        get(
+            "/api/v2/creators/showcase",
+            &fixture.reader.token,
+            &fixture.reader.csrf,
+        ),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
@@ -316,18 +365,36 @@ async fn showcase_is_bounded_and_deduplicated() {
     let mut cover_urls = std::collections::HashSet::new();
     for scene in scenes(&body) {
         let found = scene["issues"].as_array().unwrap();
-        assert!(!found.is_empty() && found.len() <= 6, "scene over bound: {scene:?}");
+        assert!(
+            !found.is_empty() && found.len() <= 6,
+            "scene over bound: {scene:?}"
+        );
         for item in found {
-            assert!(issue_ids.insert(item["issue_id"].as_i64().unwrap()), "duplicate issue id");
-            assert!(cover_urls.insert(item["cover_url"].as_str().unwrap().to_string()), "duplicate cover url");
+            assert!(
+                issue_ids.insert(item["issue_id"].as_i64().unwrap()),
+                "duplicate issue id"
+            );
+            assert!(
+                cover_urls.insert(item["cover_url"].as_str().unwrap().to_string()),
+                "duplicate cover url"
+            );
         }
     }
-    assert!(issue_ids.len() <= 24, "four scenes may hold at most 24 distinct issues");
+    assert!(
+        issue_ids.len() <= 24,
+        "four scenes may hold at most 24 distinct issues"
+    );
     let mixed = &body["mixed_scene"];
     assert!(!mixed.is_null(), "{body:?}");
     for item in mixed["issues"].as_array().unwrap() {
-        assert!(issue_ids.insert(item["issue_id"].as_i64().unwrap()), "mixed duplicates an issue id");
-        assert!(cover_urls.insert(item["cover_url"].as_str().unwrap().to_string()), "mixed duplicates a cover url");
+        assert!(
+            issue_ids.insert(item["issue_id"].as_i64().unwrap()),
+            "mixed duplicates an issue id"
+        );
+        assert!(
+            cover_urls.insert(item["cover_url"].as_str().unwrap().to_string()),
+            "mixed duplicates a cover url"
+        );
     }
 }
 
@@ -338,13 +405,39 @@ async fn showcase_ranks_ties_deterministically_and_excludes_unrated_issues() {
     let _ = rated_creator(&conn, fixture.reader.user_id, 400, "Zed Writer", 5, 4.0).await;
     let thread_id = thread(&conn, fixture.reader.user_id, "Zed Extras").await;
     let unrated = issue(&conn, thread_id, 1, 1, "read").await;
-    credit(&conn, unrated, "cv-unrated", 400, "writer", "Zed Writer", Some("https://cdn.test/unrated.jpg")).await;
+    credit(
+        &conn,
+        unrated,
+        "cv-unrated",
+        400,
+        "writer",
+        "Zed Writer",
+        Some("https://cdn.test/unrated.jpg"),
+    )
+    .await;
     let cover_only = issue(&conn, thread_id, 2, 2, "read").await;
-    credit(&conn, cover_only, "cv-coveronly", 400, "cover", "Zed Writer", Some("https://cdn.test/cover-only.jpg")).await;
+    credit(
+        &conn,
+        cover_only,
+        "cv-coveronly",
+        400,
+        "cover",
+        "Zed Writer",
+        Some("https://cdn.test/cover-only.jpg"),
+    )
+    .await;
     rate(&conn, fixture.reader.user_id, thread_id, cover_only, 5.0).await;
     let _ = rated_creator(&conn, fixture.reader.user_id, 401, "Amy Artist", 5, 4.0).await;
     let _ = rated_creator(&conn, fixture.reader.user_id, 500, "Small Sample", 2, 5.0).await;
-    let ids_502 = rated_creator(&conn, fixture.reader.user_id, 502, "Reliable Sample", 5, 3.0).await;
+    let ids_502 = rated_creator(
+        &conn,
+        fixture.reader.user_id,
+        502,
+        "Reliable Sample",
+        5,
+        3.0,
+    )
+    .await;
     let no_cover = ids_502[4];
     conn.execute(
         "UPDATE external_identities e SET metadata_json = (metadata_json::jsonb - 'image')::json \
@@ -355,7 +448,11 @@ async fn showcase_ranks_ties_deterministically_and_excludes_unrated_issues() {
     .unwrap();
     let (status, body) = send(
         &fixture.state,
-        get("/api/v2/creators/showcase", &fixture.reader.token, &fixture.reader.csrf),
+        get(
+            "/api/v2/creators/showcase",
+            &fixture.reader.token,
+            &fixture.reader.csrf,
+        ),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
@@ -363,12 +460,19 @@ async fn showcase_ranks_ties_deterministically_and_excludes_unrated_issues() {
         .iter()
         .map(|scene| scene["creator_key"].as_str().unwrap())
         .collect();
-    assert_eq!(keys, vec!["creator:401", "creator:400", "creator:502", "creator:500"], "{body:?}");
+    assert_eq!(
+        keys,
+        vec!["creator:401", "creator:400", "creator:502", "creator:500"],
+        "{body:?}"
+    );
     let zed = scene(&body, "creator:400");
     let zed_ids = ids(zed);
     assert_eq!(zed_ids.len(), 5, "{zed:?}");
     assert!(!zed_ids.contains(&(unrated as i64)), "unrated issue shown");
-    assert!(!zed_ids.contains(&(cover_only as i64)), "non-headline issue shown");
+    assert!(
+        !zed_ids.contains(&(cover_only as i64)),
+        "non-headline issue shown"
+    );
     assert!(zed["issues"]
         .as_array()
         .unwrap()
@@ -381,7 +485,7 @@ async fn showcase_ranks_ties_deterministically_and_excludes_unrated_issues() {
     let small = scene(&body, "creator:500");
     assert_eq!(small["reliable_sample"], false);
     assert_eq!(small["ratings_count"], 2);
-    assert_eq!(small["average_rating"], 4.5);
+    assert_eq!(small["average_rating"], 4.95);
     assert_eq!(ids(small).len(), 2);
     let reliable = scene(&body, "creator:502");
     assert_eq!(reliable["reliable_sample"], true);
@@ -390,12 +494,22 @@ async fn showcase_ranks_ties_deterministically_and_excludes_unrated_issues() {
     assert_eq!(ids(reliable).len(), 4, "one cover was lost");
     let (status, summaries) = send(
         &fixture.state,
-        get("/api/v2/creators/summaries?keys=creator:400", &fixture.reader.token, &fixture.reader.csrf),
+        get(
+            "/api/v2/creators/summaries?keys=creator:400",
+            &fixture.reader.token,
+            &fixture.reader.csrf,
+        ),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{summaries:?}");
-    assert_eq!(summaries["summaries"]["creator:400"]["average_rating"], zed["average_rating"]);
-    assert_eq!(summaries["summaries"]["creator:400"]["ratings_count"], zed["ratings_count"]);
+    assert_eq!(
+        summaries["summaries"]["creator:400"]["average_rating"],
+        zed["average_rating"]
+    );
+    assert_eq!(
+        summaries["summaries"]["creator:400"]["ratings_count"],
+        zed["ratings_count"]
+    );
 }
 
 #[tokio::test]
@@ -405,7 +519,14 @@ async fn showcase_all_unrated_library_returns_a_mixed_scene_without_rating_field
     let thread_a = thread(&conn, fixture.reader.user_id, "Unrated One").await;
     let thread_b = thread(&conn, fixture.reader.user_id, "Unrated Two").await;
     for (index, thread_id) in [thread_a, thread_b, thread_a].into_iter().enumerate() {
-        let issue_id = issue(&conn, thread_id, index as i32 + 1, index as i32 + 1, "unread").await;
+        let issue_id = issue(
+            &conn,
+            thread_id,
+            index as i32 + 1,
+            index as i32 + 1,
+            "unread",
+        )
+        .await;
         credit(
             &conn,
             issue_id,
@@ -419,7 +540,11 @@ async fn showcase_all_unrated_library_returns_a_mixed_scene_without_rating_field
     }
     let (status, body) = send(
         &fixture.state,
-        get("/api/v2/creators/showcase", &fixture.reader.token, &fixture.reader.csrf),
+        get(
+            "/api/v2/creators/showcase",
+            &fixture.reader.token,
+            &fixture.reader.csrf,
+        ),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");

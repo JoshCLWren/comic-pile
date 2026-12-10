@@ -300,12 +300,7 @@ fn build_showcase(
             if used_covers.contains(&cover_url) {
                 continue;
             }
-            let Some(issue) = scene_issue(
-                library,
-                covers,
-                row.issue_id,
-                Some(row.rating),
-            ) else {
+            let Some(issue) = scene_issue(library, covers, row.issue_id, Some(row.rating)) else {
                 continue;
             };
             used_issues.insert(row.issue_id);
