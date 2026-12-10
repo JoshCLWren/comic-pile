@@ -64,27 +64,36 @@ export function AliasOfferList({
     >
       <div className="text-sm font-bold">Alias instead of a duplicate</div>
       <p className="text-xs text-[var(--theme-text-muted)]">
-        These numbers already exist as identity-mapped issues in another series.
-        Accept an alias to reuse the source issue; no physical duplicate will be created.
+        These numbers already exist as identity-mapped issues in another series. Accepting an
+        alias skips that number here: the existing issue keeps its own series and is not added
+        to this one, so no physical duplicate is created and nothing new is pending.
       </p>
-      {offers.map((offer) => (
-        <label
-          key={offer.requested_issue_number}
-          className="flex items-start gap-2 text-xs"
-          data-testid="preview-alias-offer"
-        >
-          <input
-            type="checkbox"
-            checked={accepted.includes(offer.requested_issue_number)}
-            onChange={() => onToggle(offer.requested_issue_number)}
-            data-testid="accept-alias"
-          />
-          <span>
-            #{offer.requested_issue_number} → {offer.series_title} #{offer.existing_issue_number}
-            <span className="block text-[var(--theme-text-muted)]">{offer.evidence}</span>
-          </span>
-        </label>
-      ))}
+      {offers.map((offer) => {
+        const isAccepted = accepted.includes(offer.requested_issue_number)
+        return (
+          <label
+            key={offer.requested_issue_number}
+            className="flex items-start gap-2 text-xs"
+            data-testid="preview-alias-offer"
+          >
+            <input
+              type="checkbox"
+              checked={isAccepted}
+              onChange={() => onToggle(offer.requested_issue_number)}
+              data-testid="accept-alias"
+            />
+            <span>
+              #{offer.requested_issue_number} → {offer.series_title} #{offer.existing_issue_number}
+              <span className="block text-[var(--theme-text-muted)]">{offer.evidence}</span>
+              {isAccepted && (
+                <span className="block font-bold text-[var(--theme-warning)]" data-testid="alias-offer-skipped">
+                  Skipped: not added to this series; it stays in {offer.series_title}.
+                </span>
+              )}
+            </span>
+          </label>
+        )
+      })}
     </div>
   )
 }
