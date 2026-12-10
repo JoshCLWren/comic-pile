@@ -4217,6 +4217,7 @@ async fn reconcile_entries_impl<E: DbExec>(
         );
         out.push(entry);
     }
+    converge_shared_comicvine_issue_resolutions(&mut out);
     annotate_collection_exclusions(tx, user_id, &mut out).await?;
     Ok(out)
 }
@@ -4224,6 +4225,76 @@ async fn reconcile_entries_impl<E: DbExec>(
 fn sort_dedup<T: Ord + Clone>(values: &mut Vec<T>) {
     values.sort_unstable();
     values.dedup();
+}
+
+/// Several CBL positions may carry the same ComicVine issue id. They describe
+/// one physical issue, so the confirmed-series fallback (which matches by issue
+/// number) must not leave a sibling source-only or claim a different owned
+/// issue for it: converge every position that shares a resolved ComicVine id
+/// onto that resolution before adoption planning.
+fn converge_shared_comicvine_issue_resolutions(
+    entries: &mut [serde_json::Map<String, JsonValue>],
+) {
+    use std::collections::HashMap;
+    let mut resolved: HashMap<String, serde_json::Map<String, JsonValue>> = HashMap::new();
+    for entry in entries.iter() {
+        let Some(cvid) = entry
+            .get("comicvine_issue_id")
+            .and_then(JsonValue::as_str)
+        else {
+            continue;
+        };
+        let status = entry
+            .get("resolution_status")
+            .and_then(JsonValue::as_str)
+            .unwrap_or("");
+        if !matches!(
+            status,
+            "resolved_via_comicvine_canonical" | "resolved_via_confirmed_series_fallback"
+        ) || entry
+            .get("resolved_issue_id")
+            .and_then(JsonValue::as_i64)
+            .is_none()
+        {
+            continue;
+        }
+        resolved
+            .entry(cvid.to_string())
+            .or_insert_with(|| entry.clone());
+    }
+    for entry in entries.iter_mut() {
+        let Some(cvid) = entry
+            .get("comicvine_issue_id")
+            .and_then(JsonValue::as_str)
+            .map(str::to_string)
+        else {
+            continue;
+        };
+        let status = entry
+            .get("resolution_status")
+            .and_then(JsonValue::as_str)
+            .unwrap_or("");
+        if !matches!(
+            status,
+            "no_owned_issue_for_comicvine_id" | "comicvine_identity_not_known"
+        ) {
+            continue;
+        }
+        let Some(source) = resolved.get(&cvid) else {
+            continue;
+        };
+        for key in [
+            "resolved_issue_id",
+            "canonical_issue_id",
+            "resolution_status",
+            "read_status",
+            "read_at",
+        ] {
+            if let Some(value) = source.get(key) {
+                entry.insert(key.to_string(), value.clone());
+            }
+        }
+    }
 }
 
 #[derive(Clone)]
