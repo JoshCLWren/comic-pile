@@ -4,9 +4,8 @@
 //! (two threads titled 'Batman' and 'Batman (2011)' mapped to the same
 //! ComicVine volume); the pre-fix V15 selected winners per edition and
 //! inserted the same identity twice, violating the global tables'
-//! `UNIQUE (identity_key)` / `UNIQUE (external_identity_id)` and aborting the
-//! migration with the opaque `db error`. Each test creates and drops its own
-//! scratch database on the server named by `MIGRATE_TEST_DATABASE_URL`.
+//! `UNIQUE (identity_key)` / `UNIQUE (external_identity_id)` and aborting
+//! with the opaque `db error`. Each test drops its scratch database.
 
 use comicpile_migrate::{connect, run};
 use std::sync::atomic::{AtomicU32, Ordering};
