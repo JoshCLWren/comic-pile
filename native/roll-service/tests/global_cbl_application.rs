@@ -192,7 +192,10 @@ async fn apply_global_cbl_participation_preserves_cross_lane_issues() {
         !cross_lane[0]
             .get("source_cbl_placements")
             .as_array()
-            .map(|p| p.iter().any(|pp| pp.get("source_path").and_then(|v| v.as_str()) == Some("custom-cbl:999999")))
+            .map(|p| p
+                .iter()
+                .any(|pp| pp.get("source_path").and_then(|v| v.as_str())
+                    == Some("custom-cbl:999999")))
             .unwrap_or(false),
         "cross-lane node does not gain participation placement"
     );
