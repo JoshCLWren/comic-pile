@@ -172,11 +172,17 @@ presentation.
 
 ## Screenshots
 
-This worker ran headless with no database or dev server, so it could not render
-and capture before/after screenshots of the live views. The evidence for this
-pass is the source diff plus the computed contrast and source-sweep assertions
-listed below; the per-area slice PRs recorded rendered screenshots where their
-environment could run the app. No screenshot or proof image was invented.
+This worker ran headless without the UI-audit stack, so it did not capture a
+before/after screenshot pair itself. The exact-head CI run
+`48490880429` uploaded `rendered-ui-audit-664c42838c11beec894c46eec17f764a754f9b74`
+with 32 rendered scenarios (roll, roll-rating, queue, history, crossover-events,
+continuity-plans, continuity-planner and the manual picker at phone, tablet,
+desktop and wide-desktop viewports). Those are real "after" captures at this
+head. The child slices recorded their per-file audit tables in their issue
+comments, not screenshot pairs. The source diff, the computed contrast checks
+and the source-sweep assertions below are the remaining evidence for this pass.
+No "before" capture exists for this head and no screenshot or proof image was
+invented.
 
 ## Checklist mapping
 
