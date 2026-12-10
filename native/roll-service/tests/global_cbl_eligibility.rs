@@ -128,15 +128,18 @@ async fn adopters_share_authored_order_but_keep_private_eligibility() {
         .unwrap()
         .get(0);
     assert_eq!(definitions, 1);
+    // The fixture seeds the authority's own adoption; the two new readers add
+    // one each, and only one canonical definition exists for all three.
     let adoptions: i64 = conn
         .query_one(
-            "SELECT count(*) FROM global_cbl_definition_adoptions WHERE definition_id = $1",
-            &[&SOURCE_DEF],
+            "SELECT count(*) FROM global_cbl_definition_adoptions \
+             WHERE definition_id = $1 AND user_id = ANY($2::int[])",
+            &[&SOURCE_DEF, &vec![authority.id, reader_b.id, reader_c.id]],
         )
         .await
         .unwrap()
         .get(0);
-    assert_eq!(adoptions, 2);
+    assert_eq!(adoptions, 3);
 
     // Authored mode/order/gates/checkpoints are identical for every adopter
     // up to the entries each reader can resolve onto its own issues.
