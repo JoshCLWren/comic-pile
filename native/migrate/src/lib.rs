@@ -14,9 +14,7 @@
 //!   executing. Any other revision, or any unmanaged schema, is refused.
 //!
 //! Adoption uses refinery's own fake-target facility (`Target::FakeVersion`)
-//! guarded by `alembic_version`, so the recorded checksums/names come from the
-//! embedded migrations refinery will later verify. A session advisory lock
-//! serializes concurrent runners.
+//! guarded by `alembic_version`. A session advisory lock serializes runners.
 
 use refinery::Target;
 use std::fmt;
