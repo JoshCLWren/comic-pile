@@ -197,7 +197,12 @@ async fn apply_rebuilds_membership_without_compiling_rules() {
 
     let conn = fixture.state.pool.get().await.unwrap();
     // reading_plan_issues is no longer maintained (legacy table).
-    let members = scalar_i64(&conn, "SELECT COUNT(*) FROM reading_plan_issues WHERE plan_id=920001", &[]).await;
+    let members = scalar_i64(
+        &conn,
+        "SELECT COUNT(*) FROM reading_plan_issues WHERE plan_id=920001",
+        &[],
+    )
+    .await;
     assert_eq!(
         members, 0,
         "reading_plan_issues must be empty (legacy table no longer maintained)"
@@ -223,14 +228,24 @@ async fn apply_rebuilds_membership_without_compiling_rules() {
         "plan nodes_json must have 2 issue nodes: {nodes_json}"
     );
 
-    let rules = scalar_i64(&conn, "SELECT count(*) FROM continuity_rules
-             WHERE user_id=$1 AND note='continuity-plan:920001'", &[&fixture.user_id]).await;
+    let rules = scalar_i64(
+        &conn,
+        "SELECT count(*) FROM continuity_rules
+             WHERE user_id=$1 AND note='continuity-plan:920001'",
+        &[&fixture.user_id],
+    )
+    .await;
     assert_eq!(
         rules, 0,
         "apply must not compile plan-owned continuity rules"
     );
-    let dependencies = scalar_i64(&conn, "SELECT count(*) FROM dependencies
-             WHERE source_issue_id=910201 AND target_issue_id=910203", &[]).await;
+    let dependencies = scalar_i64(
+        &conn,
+        "SELECT count(*) FROM dependencies
+             WHERE source_issue_id=910201 AND target_issue_id=910203",
+        &[],
+    )
+    .await;
     assert_eq!(
         dependencies, 0,
         "apply must not materialize checkpoint rules as canonical edges"
@@ -296,7 +311,12 @@ async fn apply_preserves_authoritative_plan_membership() {
 
     let conn = fixture.state.pool.get().await.unwrap();
     // reading_plan_issues is no longer maintained (legacy table).
-    let members = scalar_i64(&conn, "SELECT COUNT(*) FROM reading_plan_issues WHERE plan_id=920002", &[]).await;
+    let members = scalar_i64(
+        &conn,
+        "SELECT COUNT(*) FROM reading_plan_issues WHERE plan_id=920002",
+        &[],
+    )
+    .await;
     assert_eq!(
         members, 0,
         "reading_plan_issues must be empty (legacy table no longer maintained)"
@@ -426,7 +446,12 @@ async fn apply_does_not_duplicate_cross_lane_source_issues() {
 
     let conn = fixture.state.pool.get().await.unwrap();
     // reading_plan_issues is no longer maintained (legacy table).
-    let rows = scalar_i64(&conn, "SELECT COUNT(*) FROM reading_plan_issues WHERE plan_id=920003", &[]).await;
+    let rows = scalar_i64(
+        &conn,
+        "SELECT COUNT(*) FROM reading_plan_issues WHERE plan_id=920003",
+        &[],
+    )
+    .await;
     assert_eq!(
         rows, 0,
         "reading_plan_issues must be empty (legacy table no longer maintained)"

@@ -441,7 +441,6 @@ async fn strict_list_reports_partial_coverage_warnings() {
     );
 }
 
-
 #[tokio::test]
 async fn apply_reuse_clears_stale_checkpoint_target_ref_id() {
     let fixture = setup().await;
