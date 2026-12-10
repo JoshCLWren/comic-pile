@@ -12,6 +12,19 @@ import type {
   CompareCblSourcesV2Response,
   GetReadingListCblCandidatesResponse,
 } from '../generated/nativeV2Client'
+import {
+  mapCandidatesResponse,
+  mapComparisonResponse,
+} from './api-cbl-sources-compare'
+
+export type {
+  CBLCoverageOrderStatus,
+  CBLReadingListIdentityStatus,
+  CBLReadingListInputEntry,
+  CBLReadingListCandidatesResponse,
+  CBLSourceComparisonMatch,
+  CBLSourceComparisonResponse,
+} from './api-cbl-sources-compare'
 
 export interface CBLSourceListDiscoveryItem {
   id: number
@@ -121,7 +134,6 @@ export interface CBLComicvineOccurrencePage {
   occurrences_limit: number
   occurrences: CBLComicvineOccurrence[]
 }
-
 
 export type CBLAdoptionClass = 'existing' | 'missing_importable' | 'ambiguous_unresolved'
 export type CBLAdoptionDecision =
