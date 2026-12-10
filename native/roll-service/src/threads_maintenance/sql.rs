@@ -19,16 +19,25 @@ pub fn cover_url_expression() -> String {
 }
 
 pub(crate) fn confirmed_issue_lateral(issue_alias: &str) -> String {
+    // Existence covers every confirmed provider mapping: with mixed-volume
+    // thread membership (#6345) a mapped issue is never reported as unmapped
+    // merely because its identity is not a ComicVine row. The cover still comes
+    // from the canonical ComicVine metadata projection, and both halves use the
+    // same mapping preference as the issue card.
     format!(
-        "SELECT ei.id AS confirmed_identity_id, {} AS cover_url \
-         FROM issue_external_identity_mappings m \
-         JOIN external_identities ei \
-           ON ei.id = m.external_identity_id \
-          AND ei.entity_type = 'issue' \
-          AND lower(ei.provider) IN ('comicvine', 'comic_vine') \
-         WHERE m.issue_id = {issue_alias}.id AND m.status = 'confirmed' \
-         ORDER BY m.confidence DESC NULLS LAST, m.updated_at DESC, m.id DESC \
-         LIMIT 1",
+        "SELECT EXISTS( \
+             SELECT 1 FROM issue_external_identity_mappings confirmed_m \
+             WHERE confirmed_m.issue_id = {issue_alias}.id \
+               AND confirmed_m.status = 'confirmed') AS has_confirmed_identity, \
+         (SELECT {} \
+          FROM issue_external_identity_mappings m \
+          JOIN external_identities ei \
+            ON ei.id = m.external_identity_id \
+           AND ei.entity_type = 'issue' \
+           AND lower(ei.provider) IN ('comicvine', 'comic_vine') \
+          WHERE m.issue_id = {issue_alias}.id AND m.status = 'confirmed' \
+          ORDER BY m.confidence DESC NULLS LAST, m.updated_at DESC, m.id DESC \
+          LIMIT 1) AS cover_url",
         cover_url_expression()
     )
 }
@@ -95,8 +104,14 @@ health AS (
                (count(*) FILTER (WHERE thread_state.metadata_missing_count > 0))::int
                    AS metadata_missing_count
         FROM (
+            -- confirmed_count uses the same any-provider confirmed-mapping
+            -- definition as the maintenance projection's has_confirmed_identity
+            -- (#6345/#6346), so the health indicator and the maintenance list
+            -- can never disagree about whether an issue is mapped. Only the
+            -- ComicVine identity feeds metadata_missing_count, because the
+            -- roster fields it checks are ComicVine-shaped.
             SELECT i.id, i.thread_id,
-                   count(ei.id) AS confirmed_count,
+                   count(m.issue_id) AS confirmed_count,
                    count(ei.id) FILTER (
                        WHERE COALESCE(ei.metadata_json->>'issue_number', '') = ''
                           OR COALESCE(ei.metadata_json->'volume'->>'name',
@@ -138,8 +153,8 @@ issue_cover AS (
 maintenance_issue AS (
     SELECT i.id AS issue_id, i.thread_id, i.position, i.issue_number,
            i.status AS issue_status,
-           (ic.issue_id IS NOT NULL) AS has_confirmed_identity,
-           ic.cover_url,
+           confirmed.has_confirmed_identity,
+           confirmed.cover_url,
            row_number() OVER (
                PARTITION BY i.thread_id
                ORDER BY CASE WHEN {affected_rank_predicate} THEN 0 ELSE 1 END,
@@ -147,7 +162,7 @@ maintenance_issue AS (
            ) AS issue_rank
     FROM page p
     JOIN issues i ON i.thread_id = p.id AND i.merged_into_issue_id IS NULL
-    LEFT JOIN issue_cover ic ON ic.issue_id = i.id
+    LEFT JOIN LATERAL ({confirmed_issue_lateral}) confirmed ON true
 ),
 maintenance AS (
     SELECT mi.thread_id,
@@ -305,6 +320,7 @@ pub fn build_threads_sql(
         .replace("{browse_filter}", &browse.page_filter())
         .replace("{maintenance_predicate}", &browse.predicate("mi"))
         .replace("{affected_rank_predicate}", &browse.source_predicate())
+        .replace("{confirmed_issue_lateral}", &confirmed_issue_lateral("i"))
         .replace("{maintenance_limit}", &MAINTENANCE_ISSUE_LIMIT.to_string())
         .replace("{cover_url_expr}", &cover_url_expression())
         .replace("{activity_timestamp}", &iso_timestamp("p.last_activity_at"))
@@ -336,7 +352,7 @@ mod tests {
             QueueBrowseFilter::MissingCover,
         );
         // The page, filtered count and maintenance summary share the issue-level predicate.
-        assert_eq!(sql.matches("confirmed.cover_url IS NULL").count(), 2);
+        assert_eq!(sql.matches("confirmed.cover_url IS NULL").count(), 3);
         assert!(sql.contains("'affected_issues', m.affected_issues"));
         assert!(sql.contains("mi.cover_url IS NULL"));
         assert!(!sql.contains("{browse_filter}"));
@@ -367,9 +383,8 @@ mod tests {
             QueueBrowseFilter::Unmapped,
         );
         assert_eq!(
-            sql.matches("confirmed.confirmed_identity_id IS NULL")
-                .count(),
-            2
+            sql.matches("NOT confirmed.has_confirmed_identity").count(),
+            3
         );
         assert!(sql.contains("NOT mi.has_confirmed_identity"));
     }
@@ -377,8 +392,14 @@ mod tests {
     #[test]
     fn affected_rows_rank_matching_issues_before_the_projection_limit() {
         for (browse, source_predicate) in [
-            (QueueBrowseFilter::Unmapped, "ic.issue_id IS NULL"),
-            (QueueBrowseFilter::MissingCover, "ic.cover_url IS NULL"),
+            (
+                QueueBrowseFilter::Unmapped,
+                "NOT confirmed.has_confirmed_identity",
+            ),
+            (
+                QueueBrowseFilter::MissingCover,
+                "confirmed.cover_url IS NULL",
+            ),
         ] {
             let sql = build_threads_sql("active", "t.title, t.id", "", "false", browse);
             // The bound applies to matching issues, not to a series' whole

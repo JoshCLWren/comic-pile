@@ -18,9 +18,8 @@ import type { IssueListResponse } from '../services/api-issues'
 const { searchSeriesSpy } = vi.hoisted(() => ({ searchSeriesSpy: vi.fn() }))
 const { listIssuesSpy } = vi.hoisted(() => ({ listIssuesSpy: vi.fn() }))
 const { previewSpy, commitSpy } = vi.hoisted(() => ({ previewSpy: vi.fn(), commitSpy: vi.fn() }))
-const { invalidateQueueSpy, clearIntelligenceManySpy } = vi.hoisted(() => ({
-  invalidateQueueSpy: vi.fn(),
-  clearIntelligenceManySpy: vi.fn(),
+const { invalidateSeriesMappingSpy } = vi.hoisted(() => ({
+  invalidateSeriesMappingSpy: vi.fn(),
 }))
 
 vi.mock('../services/api-comicvine', () => ({
@@ -39,14 +38,9 @@ vi.mock('../services/api-series-mapping', async (importOriginal) => {
   }
 })
 
-vi.mock('../query/cacheEffects', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../query/cacheEffects')>()
-  return {
-    ...actual,
-    invalidateAfterQueueMutation: invalidateQueueSpy,
-    clearComicVineIssueIntelligenceMany: clearIntelligenceManySpy,
-  }
-})
+vi.mock('../query/seriesMappingCacheEffects', () => ({
+  invalidateAfterSeriesMappingCommit: invalidateSeriesMappingSpy,
+}))
 
 vi.mock('../components/Modal', () => ({
   default: ({
@@ -369,8 +363,8 @@ describe('QueueMapSeriesDialog', () => {
     })
     expect(await screen.findByRole('status')).toHaveTextContent('1 issue mapped to Saga')
     expect(onMapped).toHaveBeenCalledWith([2])
-    expect(invalidateQueueSpy).toHaveBeenCalledTimes(1)
-    expect(clearIntelligenceManySpy).toHaveBeenCalledWith(expect.anything(), [2])
+    expect(invalidateSeriesMappingSpy).toHaveBeenCalledTimes(1)
+    expect(invalidateSeriesMappingSpy).toHaveBeenCalledWith(expect.anything(), [2])
   })
 
   it('cancels without committing when the reader dismisses the preview', async () => {
@@ -383,7 +377,7 @@ describe('QueueMapSeriesDialog', () => {
 
     expect(onClose).toHaveBeenCalledTimes(1)
     expect(mockedCommit).not.toHaveBeenCalled()
-    expect(invalidateQueueSpy).not.toHaveBeenCalled()
+    expect(invalidateSeriesMappingSpy).not.toHaveBeenCalled()
   })
 
   it('reports a provider search failure without closing the dialog', async () => {
@@ -753,7 +747,7 @@ describe('QueueMapSeriesDialog', () => {
       'Could not map the series. Nothing was changed.',
     )
     expect(onMapped).not.toHaveBeenCalled()
-    expect(invalidateQueueSpy).not.toHaveBeenCalled()
+    expect(invalidateSeriesMappingSpy).not.toHaveBeenCalled()
   })
 
   it('distinguishes a refused commit from a committed mapping whose follow-up hydration failed', async () => {
@@ -774,7 +768,7 @@ describe('QueueMapSeriesDialog', () => {
     expect(refused.onMapped).not.toHaveBeenCalled()
     refused.unmount()
 
-    clearIntelligenceManySpy.mockRejectedValueOnce(new Error('hydration refresh failed'))
+    invalidateSeriesMappingSpy.mockRejectedValueOnce(new Error('hydration refresh failed'))
     const saved = renderDialog()
     await user.click(await screen.findByTestId('queue-map-series-result'))
     await user.click(await screen.findByTestId('queue-map-series-approve'))
@@ -783,8 +777,7 @@ describe('QueueMapSeriesDialog', () => {
     expect(saved.onMapped).toHaveBeenCalledWith([2])
     expect(screen.queryByText('Could not map the series. Nothing was changed.')).not.toBeInTheDocument()
     // The follow-up refresh was still attempted; only the commit result won.
-    expect(clearIntelligenceManySpy).toHaveBeenCalledWith(expect.anything(), [2])
-    expect(invalidateQueueSpy).toHaveBeenCalledTimes(1)
+    expect(invalidateSeriesMappingSpy).toHaveBeenCalledWith(expect.anything(), [2])
   })
 
   it('retries a lost commit response and accepts the replayed success', async () => {
@@ -843,7 +836,7 @@ describe('QueueMapSeriesDialog', () => {
       expect(request).toEqual(originalRequest)
     }
     expect(onMapped).not.toHaveBeenCalled()
-    expect(invalidateQueueSpy).not.toHaveBeenCalled()
+    expect(invalidateSeriesMappingSpy).not.toHaveBeenCalled()
 
     mockedCommit.mockResolvedValueOnce(COMMIT_SUCCESS)
     await user.click(screen.getByTestId('queue-map-series-approve'))
@@ -868,7 +861,7 @@ describe('QueueMapSeriesDialog', () => {
     // must not be replayed against a preview the server already rejected.
     expect(mockedCommit).toHaveBeenCalledTimes(1)
     expect(onMapped).not.toHaveBeenCalled()
-    expect(invalidateQueueSpy).not.toHaveBeenCalled()
+    expect(invalidateSeriesMappingSpy).not.toHaveBeenCalled()
   })
 
   it('uses plural wording when multiple issues map and some still need review', async () => {
