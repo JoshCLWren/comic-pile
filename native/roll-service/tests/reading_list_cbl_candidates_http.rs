@@ -23,9 +23,11 @@ use tower::ServiceExt;
 static NEXT_CLIENT: AtomicUsize = AtomicUsize::new(1);
 
 const MIRROR_REPOSITORY: &str = "/mnt/bigdata/CBL-ReadingLists";
+#[allow(dead_code)]
 const PUBLIC_REPOSITORY: &str = "JoshCLWren/CBL-ReadingLists";
 const MIRROR_SOURCE_PATH: &str =
     "/mnt/bigdata/CBL-ReadingLists/DC/Mister Miracle (1989)/Mister Miracle.cbl";
+#[allow(dead_code)]
 const PUBLIC_SOURCE_PATH: &str = "DC/Mister Miracle (1989)/Mister Miracle.cbl";
 const CV_ISSUE_1: &str = "4000-123";
 const CV_ISSUE_2: &str = "4000-124";
