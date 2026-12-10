@@ -2153,6 +2153,48 @@ mod tests {
         assert_eq!(derive_scope_key(&rows, 12).as_deref(), Some("exact:12:2"));
     }
 
+    #[test]
+    fn classify_rows_emits_reason_for_unresolved_ambiguous_and_conflict() {
+        let roster = vec![
+            serde_json::json!({"issue_id":1,"issue_number":"1","thread_id":10,
+                "current_mapping_status":"confirmed","provider":"metron","external_id":"m1"}),
+            serde_json::json!({"issue_id":2,"issue_number":"1","thread_id":10}),
+            serde_json::json!({"issue_id":3,"issue_number":"1","thread_id":10}),
+            serde_json::json!({"issue_id":4,"issue_number":"5","thread_id":10}),
+            serde_json::json!({"issue_id":5,"issue_number":"","thread_id":10}),
+        ];
+        let mut counts = empty_counts();
+        let rows = classify_rows(&roster, "comicvine", "1", &mut counts);
+
+        assert_eq!(rows[0]["classification"], "needs_review_conflict");
+        assert_eq!(rows[1]["classification"], "needs_review_ambiguous");
+        assert_eq!(rows[2]["classification"], "needs_review_ambiguous");
+        assert_eq!(rows[3]["classification"], "unresolved");
+        assert_eq!(rows[4]["classification"], "needs_review_ambiguous");
+
+        for row in &rows {
+            let reason = row["reason"].as_str().unwrap_or("");
+            assert!(!reason.is_empty(), "expected reason for row: {row}");
+        }
+        assert!(rows[0]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("different confirmed mapping"));
+        assert!(rows[1]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("more than one candidate"));
+        assert!(rows[3]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("No safe provider match"));
+        assert!(rows[4]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("cannot be compared safely"));
+        assert!(rows[4]["reason"].as_str().unwrap().contains("Issue number"));
+    }
+
     #[tokio::test]
     async fn persist_commit_writes_identity_mappings_and_receipt() {
         let state = crate::test_support::test_state(1)
