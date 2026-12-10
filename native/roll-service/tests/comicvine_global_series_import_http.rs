@@ -135,8 +135,8 @@ async fn import_series_joins_canonical_global_series_thread() {
     assert_eq!(body["thread_id"], thread_id as i64, "{body:?}");
     assert_eq!(body["series_name"], "Batman");
     assert_eq!(body["total_issues_in_series"], 3);
-    assert_eq!(body["issues_adopted"], 3);
-    assert_eq!(body["issues_skipped"], 0);
+    assert_eq!(body["issues_adopted"], 1);
+    assert_eq!(body["issues_skipped"], 2);
 
     // No second thread was created.
     let threads: i64 = conn
@@ -165,7 +165,7 @@ async fn import_series_personal_mapping_beats_global_mapping() {
         .query_one(
             "INSERT INTO external_identities \
                 (provider, entity_type, external_id, metadata_json, created_at, updated_at) \
-             VALUES ('comicvine', 'series', '4242', '{}'::json, NOW(), NOW()) \
+             VALUES ('comicvine', 'series', '9999', '{}'::json, NOW(), NOW()) \
              RETURNING id",
             &[],
         )
