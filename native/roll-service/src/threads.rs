@@ -92,11 +92,11 @@ pub(crate) async fn refresh_issue_thread_tracking(
          FROM (
              SELECT t2.id AS thread_id,
                     count(i.id)::int AS total,
-                    (count(i.id) FILTER (WHERE i.status <> 'read'))::int AS unread,
+                    (count(i.id) FILTER (WHERE i.status = 'unread'))::int AS unread,
                     (
                         SELECT i2.id FROM issues i2
                         WHERE i2.thread_id = t2.id
-                          AND i2.status <> 'read'
+                          AND i2.status = 'unread'
                           AND i2.merged_into_issue_id IS NULL
                         ORDER BY i2.position, i2.id LIMIT 1
                     ) AS next_id
@@ -626,11 +626,11 @@ pub async fn get_thread_detail(
          JOIN auth ON auth.user_id = t.user_id
          LEFT JOIN LATERAL (
              SELECT count(*)::int AS total,
-                    (count(*) FILTER (WHERE i.status <> 'read'))::int AS unread,
+                    (count(*) FILTER (WHERE i.status = 'unread'))::int AS unread,
                     (
                         SELECT i2.id FROM issues i2
                         WHERE i2.thread_id = t.id
-                          AND i2.status <> 'read'
+                          AND i2.status = 'unread'
                           AND i2.merged_into_issue_id IS NULL
                         ORDER BY i2.position, i2.id LIMIT 1
                     ) AS next_id
