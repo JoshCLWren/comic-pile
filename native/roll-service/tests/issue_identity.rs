@@ -3300,13 +3300,14 @@ async fn series_mapping_v2_safe_preview_commits_reloads_and_replays() {
     fixture.clear();
 }
 
-/// #5922: a series-mapping commit persists the confirmed roster only. Even
-/// with a provider credential configured and a 33-issue roster, no provider
-/// request may be fanned out. Deep metadata is reserved for the exact-issue
-/// open or explicit Retry path, so there is no enqueue/dispatch path to reach
-/// from interactive import either (zero provider calls means zero dispatches).
+/// #5922, reconciled with the #6346 cover contract: a series-mapping commit
+/// persists the confirmed roster and may run only the bounded cover-only
+/// provider batch — at most one `filter=id:...` request per 100 approved
+/// rows, never one request per issue. Deep metadata stays reserved for the
+/// exact-issue open or explicit Retry path, so the commit never fetches or
+/// stores it (no deep fields, no dispatch reachable from interactive import).
 #[tokio::test]
-async fn series_mapping_commit_makes_zero_provider_calls_for_a_large_roster() {
+async fn series_mapping_commit_uses_one_batched_cover_request_for_a_large_roster() {
     // The reset guard held by setup() serializes the process-wide API key, and
     // this drop guard restores any pre-existing value even if an assert fails.
     struct ScopedApiKey(Option<String>);
@@ -3364,11 +3365,35 @@ async fn series_mapping_commit_makes_zero_provider_calls_for_a_large_roster() {
         "{committed}"
     );
 
+    // #5922 contract: the commit's only provider pass is the bounded
+    // cover-only batch. 33 ids fit one 100-id chunk, so there is at most one
+    // request, it must carry every approved id in a single filter=id list,
+    // and it must ask only for id+image (never deep metadata).
     let calls = fake.calls();
     assert!(
-        calls.is_empty(),
-        "committing 33 issues must make zero provider calls: {calls:?}"
+        calls.len() <= 1,
+        "committing 33 issues must use at most one batched cover request, never one per issue: {calls:?}"
     );
+    if let Some(call) = calls.first() {
+        assert!(
+            call.path.contains("filter=id:"),
+            "the single commit request must be the batched id filter: {}",
+            call.path
+        );
+        assert!(
+            call.path.contains("field_list=id,image"),
+            "the commit batch is cover-only, never deep metadata: {}",
+            call.path
+        );
+        for number in 1..=33_i32 {
+            let id = (600_000 + number).to_string();
+            assert!(
+                call.path.contains(&id),
+                "the batch must cover every approved id (missing {id}): {}",
+                call.path
+            );
+        }
+    }
 
     // Every confirmed identity stores only the lightweight roster metadata.
     let conn = state.pool.get().await.unwrap();
