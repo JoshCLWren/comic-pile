@@ -202,29 +202,23 @@ pub async fn import_issue(
     let joined_thread_id = match request.comicvine_volume_id {
         Some(volume_id) => {
             let matching = confirmed_series_threads(&tx, user.id(), volume_id).await?;
-            if matching.len() == 1 {
-                Some(matching[0])
-            } else if matching.len() > 1 {
-                let mut conflict_thread = None;
-                for thread_id in &matching {
-                    let has_issue = tx
-                        .query_opt(
-                            "SELECT 1 FROM issues WHERE thread_id = $1 AND issue_number = $2 LIMIT 1",
-                            &[thread_id, &issue_number],
-                        )
-                        .await
-                        .map_err(db::query_error)?
-                        .is_some();
-                    if has_issue {
-                        conflict_thread = Some(*thread_id);
-                        break;
-                    }
-                }
-                // Only join an ambiguous match when it is the conflicting one;
-                // otherwise keep the original no-join behavior.
-                conflict_thread
-            } else {
-                None
+            match matching.len() {
+                1 => Some(matching[0]),
+                // Several owned threads claim this series. A fresh placement is
+                // ambiguous, but an occupied issue number in one of them is a
+                // conflict we must surface instead of creating another
+                // duplicate (#6491). One set-based lookup avoids SQL per row.
+                count if count > 1 => tx
+                    .query_opt(
+                        "SELECT thread_id FROM issues \
+                         WHERE thread_id = ANY($1) AND issue_number = $2 \
+                         ORDER BY thread_id LIMIT 1",
+                        &[&matching, &issue_number],
+                    )
+                    .await
+                    .map_err(db::query_error)?
+                    .map(|row| row.get::<_, i32>(0)),
+                _ => None,
             }
         }
         None => None,
