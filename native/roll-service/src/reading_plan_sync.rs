@@ -880,21 +880,7 @@ async fn extend_adopted_issues_to_following_plans(
             )
             .await
             .map_err(db::query_error)?;
-        let membership_rows = tx
-            .query(
-                "SELECT plan_id, issue_id FROM reading_plan_issues \
-                 WHERE plan_id = ANY($1) AND issue_id = ANY($2)",
-                &[&plan_ids, &issue_ids],
-            )
-            .await
-            .map_err(db::query_error)?;
-        let existing_membership: std::collections::HashSet<(i32, i32)> = membership_rows
-            .iter()
-            .map(|row| (row.get(0), row.get(1)))
-            .collect();
-
         let mut changed_plans = Vec::new();
-        let mut rebuild_plan_ids = std::collections::BTreeSet::new();
         for row in &plan_rows {
             let plan_id: i32 = row.get(0);
             let nodes_json: Value = row
@@ -918,12 +904,7 @@ async fn extend_adopted_issues_to_following_plans(
                 .ok()
                 .and_then(|position| position.checked_add(1));
             let mut changed = false;
-            let mut needs_rebuild = false;
             for issue_id in issue_ids {
-                if existing_membership.contains(&(plan_id, *issue_id)) {
-                    continue;
-                }
-                needs_rebuild = true;
                 if issue_nodes.contains(&i64::from(*issue_id)) {
                     continue;
                 }
@@ -951,9 +932,6 @@ async fn extend_adopted_issues_to_following_plans(
                     "nodes_json": Value::Array(nodes),
                 }));
             }
-            if needs_rebuild {
-                rebuild_plan_ids.insert(plan_id);
-            }
         }
 
         if !changed_plans.is_empty() {
@@ -967,7 +945,6 @@ async fn extend_adopted_issues_to_following_plans(
             .await
             .map_err(db::query_error)?;
         }
-        let _rebuild_plan_ids: Vec<i32> = rebuild_plan_ids.into_iter().collect();
         // Legacy Plan membership (reading_plan_issues) is no longer maintained.
         // Canonical Reading List membership is the sole authority.
     }
