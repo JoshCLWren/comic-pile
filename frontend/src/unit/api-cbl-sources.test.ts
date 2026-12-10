@@ -442,7 +442,6 @@ describe('cblSourcesApi compare (#6501)', () => {
       { params: Record<string, string> },
     ]
     expect(path).toBe('/v2/cblSources:compare')
-    expect(path).not.toContain('cbl-sources/compare')
     expect(body).toEqual({ comicvine_issue_ids: ['4000-1'] })
     expect(config).toEqual({ params: { limit: '25' } })
     expect(result).toEqual({
@@ -523,7 +522,6 @@ describe('cblSourcesApi readingListCandidates (#6501)', () => {
       { params: Record<string, string> },
     ]
     expect(path).toBe('/v2/reading-lists/42/cblCandidates')
-    expect(path).not.toContain('cbl-candidates')
     expect(config).toEqual({ params: { page_size: '25' } })
     expect(result).toMatchObject({
       list_id: 42,
