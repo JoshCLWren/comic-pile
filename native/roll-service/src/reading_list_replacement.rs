@@ -746,7 +746,7 @@ pub async fn commit_replacement(
         &request.entry_decisions,
     )
     .await?;
-    // A no-decision projection pins the source's default adoption, so a saved
+    // A no-decision projection pins the source's default adoption so a saved
     // entry the reader unchecked is not mistaken for a manual extra when
     // deciding what removal needs confirmation.
     let default_source_set: HashSet<i32> = adoption_projection(
