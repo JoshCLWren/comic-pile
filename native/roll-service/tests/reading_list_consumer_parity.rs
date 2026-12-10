@@ -315,29 +315,34 @@ async fn loose_list_skips_exclusions_and_queue_state_match_a_shared_participatio
     .await
     .unwrap();
     drop(conn);
+    // A list-local skip is metadata only: it stays on each participation and
+    // never hides the issue from Roll (docs/READING_LIST_RUNTIME.md).
+    let legacy_shape = authored_shape(&list_detail(&state, &owner, legacy_list).await);
+    let shared_shape = authored_shape(&list_detail(&state, &owner, shared_list).await);
+    assert_eq!(legacy_shape, shared_shape);
+    assert!(legacy_shape.1[0].2, "legacy skip not stored");
+    assert!(shared_shape.1[0].2, "participation skip not stored");
     let eligible = eligible_ids(&state, &owner).await;
-    assert!(!eligible.contains(&legacy_issues[0]), "{eligible:?}");
-    assert!(!eligible.contains(&shared_issues[0]), "{eligible:?}");
-    assert!(eligible.contains(&legacy_issues[1]), "{eligible:?}");
-    assert!(eligible.contains(&shared_issues[1]), "{eligible:?}");
+    assert!(eligible.contains(&legacy_issues[0]), "{eligible:?}");
+    assert!(eligible.contains(&shared_issues[0]), "{eligible:?}");
 
     // An exclusion is reader-owned and applies to both projections equally.
     let conn = state.pool.get().await.unwrap();
     conn.execute(
         "INSERT INTO collection_exclusions (user_id, issue_id, created_at) \
          VALUES ($1, $2, NOW()), ($1, $3, NOW())",
-        &[&owner.id, &legacy_issues[1], &shared_issues[1]],
+        &[&owner.id, &legacy_issues[0], &shared_issues[0]],
     )
     .await
     .unwrap();
     drop(conn);
     let eligible_after = eligible_ids(&state, &owner).await;
     assert!(
-        !eligible_after.contains(&legacy_issues[1]),
+        !eligible_after.contains(&legacy_issues[0]),
         "{eligible_after:?}"
     );
     assert!(
-        !eligible_after.contains(&shared_issues[1]),
+        !eligible_after.contains(&shared_issues[0]),
         "{eligible_after:?}"
     );
 }
@@ -358,6 +363,12 @@ async fn consumer_reads_never_mutate_queue_position_read_state_or_ratings() {
     .await;
 
     let conn = state.pool.get().await.unwrap();
+    conn.execute(
+        "INSERT INTO sessions (user_id, started_at, start_die) VALUES ($1, NOW(), 6)",
+        &[&owner.id],
+    )
+    .await
+    .unwrap();
     let before: Vec<(i32, String, Option<String>)> = conn
         .query(
             "SELECT id, status, read_at::text FROM issues WHERE thread_id = $1 ORDER BY id",
