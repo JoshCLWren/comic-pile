@@ -304,27 +304,27 @@ async fn strict_list_roll_queue_graph_and_dependencies_match_a_shared_participat
             "PATCH",
             &format!("/api/v2/issues/{issue_id}"),
             &owner,
-            Some(json!({
-                "status": "read",
-                "source": "direct",
-                "idempotency_key": format!("parity-read-{issue_id}"),
-            })),
+            Some(json!({"status": "read", "source": "direct",
+                "idempotency_key": format!("parity-read-{issue_id}")})),
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{body}");
     }
     let eligible_read = eligible_ids(&state, &owner).await;
-    assert!(eligible_read.contains(&legacy_issues[1]), "{eligible_read:?}");
-    assert!(eligible_read.contains(&shared_issues[1]), "{eligible_read:?}");
+    assert!(
+        eligible_read.contains(&legacy_issues[1]),
+        "{eligible_read:?}"
+    );
+    assert!(
+        eligible_read.contains(&shared_issues[1]),
+        "{eligible_read:?}"
+    );
 
     // A dependency back to the first entry closes a cycle through each
     // authored sequence, so the graph must report both participations with
     // their shared-definition names.
     let conn = state.pool.get().await.unwrap();
-    for (index, issues) in [legacy_issues.clone(), shared_issues.clone()]
-        .iter()
-        .enumerate()
-    {
+    for (index, issues) in [&legacy_issues, &shared_issues].into_iter().enumerate() {
         conn.execute(
             "INSERT INTO dependencies \
                (created_at, source_issue_id, target_issue_id, origin, classification, provenance) \
@@ -342,19 +342,19 @@ async fn strict_list_roll_queue_graph_and_dependencies_match_a_shared_participat
         .as_array()
         .unwrap()
         .iter()
-        .map(|list| {
+        .map(|l| {
             (
-                list["list_id"].as_i64().unwrap() as i32,
-                list["name"].as_str().unwrap().to_string(),
+                l["list_id"].as_i64().unwrap() as i32,
+                l["name"].as_str().unwrap().to_string(),
             )
         })
         .collect();
     for list_id in [legacy_list, shared_list] {
-        let (_, name) = affected
+        let name = affected
             .iter()
             .find(|(id, _)| *id == list_id)
-            .unwrap_or_else(|| panic!("missing affected list {list_id}: {affected:?}"));
-        assert_eq!(name, &format!("Parity {}", list_id - 100_000));
+            .map(|(_, n)| n);
+        assert_eq!(name, Some(&format!("Parity {}", list_id - 100_000)));
     }
 }
 
