@@ -746,17 +746,18 @@ pub async fn commit_replacement(
         &request.entry_decisions,
     )
     .await?;
-    // A default (no-decision) projection pins the source's default adoption,
-    // so a saved entry the reader unchecked is not mistaken for a manual extra
-    // when deciding what removal needs confirmation.
-    let default_projection = adoption_projection(
+    // A no-decision projection pins the source's default adoption, so a saved
+    // entry the reader unchecked is not mistaken for a manual extra when
+    // deciding what removal needs confirmation.
+    let default_source_set: HashSet<i32> = adoption_projection(
         &state, user.id(), request.source_list_id, &HashMap::new(), &HashMap::new(),
     )
-    .await?;
+    .await?
+    .adopted_ids
+    .into_iter()
+    .collect();
     let source_ids = projection.adopted_ids.clone();
     let series_names = projection.series_names.clone();
-    let default_source_set: HashSet<i32> =
-        default_projection.adopted_ids.iter().copied().collect();
     let mut conn = db::checkout(&state).await?;
     let tx = conn
         .build_transaction()
