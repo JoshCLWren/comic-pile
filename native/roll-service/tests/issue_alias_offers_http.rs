@@ -325,6 +325,78 @@ async fn same_comic_alias_is_detected_from_existing_issue_volume_evidence() {
 }
 
 #[tokio::test]
+async fn accepted_alias_add_keeps_merged_issue_out_of_thread_issue_list() {
+    // #6564: accepting an alias while adding issues must not leave the source
+    // (alias-accepted/merged) issue behind. It stays in the thread row count
+    // while the expanded list excludes it, producing a header that disagrees
+    // with the list. The merged row must stay out of the bounded list read
+    // and its total_count, matching the thread's tracked count.
+    let (state, token, csrf, user_id, _guard) = setup_user("issue-6564-alias-accept").await;
+    let thread_id = seed_thread(&state, user_id, "X-Men Unlimited").await;
+    seed_issue(&state, thread_id, "21", 1).await;
+    seed_issue(&state, thread_id, "45", 2).await;
+    seed_mapped_issue(&state, thread_id, user_id, "1", "3001", 3).await;
+
+    let accepted = router(state.clone())
+        .oneshot(authed(
+            "POST",
+            &format!("/api/v2/threads/{thread_id}/issues"),
+            &token,
+            &csrf,
+            json!({"issue_range": "1", "accepted_alias_numbers": ["1"]}),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(accepted.status(), StatusCode::CREATED);
+    drop(accepted);
+    let merged_at = state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one(
+            "SELECT merged_at FROM issues WHERE issue_number = '1' AND thread_id = $1",
+            &[&thread_id],
+        )
+        .await
+        .unwrap();
+    assert!(
+        merged_at.get::<_, Option<time::OffsetDateTime>>(0).is_some(),
+        "the accepted alias must be merged into the source issue"
+    );
+
+    let listed = router(state.clone())
+        .oneshot(authed(
+            "GET",
+            &format!("/api/v2/threads/{thread_id}/issues"),
+            &token,
+            &csrf,
+            Value::Null,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(listed.status(), StatusCode::OK);
+    let bytes = to_bytes(listed.into_body(), 64 * 1024).await.unwrap();
+    let listed_body: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(listed_body["total_count"], 2, "{listed_body}");
+    assert_eq!(
+        listed_body["issues"]
+            .as_array()
+            .expect("thread issues")
+            .len(),
+        2,
+        "{listed_body}"
+    );
+    let numbers: Vec<&str> = listed_body["issues"]
+        .as_array()
+        .expect("thread issues")
+        .iter()
+        .map(|issue| issue["issue_number"].as_str().expect("issue number"))
+        .collect();
+    assert_eq!(numbers, vec!["21", "45"], "{listed_body}");
+}
+
+#[tokio::test]
 async fn preview_offers_alias_for_same_comic_mapped_issue_and_requires_acceptance() {
     let (state, token, csrf, user_id, _guard) = setup_user("bprd-4654-alias").await;
     let thread_id = seed_thread(&state, user_id, "Editing series").await;

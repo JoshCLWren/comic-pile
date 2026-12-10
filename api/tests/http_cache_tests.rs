@@ -58,6 +58,18 @@ async fn two_router_thread_issue_list_loads_authenticated_pages_from_rust() {
                     .await
                     .expect("seed issue");
             }
+            // #6564 regression: an alias-accepted (merged) issue must stay out
+            // of the list and total_count. Position 2.5 sits between #102 and
+            // #103, so it also proves pagination is not perturbed by it.
+            connection
+                .execute(
+                    "INSERT INTO issues (id, thread_id, issue_number, position, status, \
+                                         merged_into_issue_id, merged_at) \
+                     VALUES (104, 21, '1', 2, 'read', 102, now())",
+                    &[],
+                )
+                .await
+                .expect("seed merged alias issue");
             drop(connection);
 
             let request = |uri: String, token: &str| {
