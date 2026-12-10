@@ -19,6 +19,10 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
                 .patch(global_cbl_api::edit_global_cbl_definition),
         )
         .route(
+            "/api/v2/globalCblDefinitions/{definition_id}/reconciliation",
+            get(global_cbl_api::get_global_cbl_definition_reconciliation),
+        )
+        .route(
             "/api/v2/globalCblDefinitions/{definition_id}/adoptions",
             post(global_cbl_api::adopt_global_cbl_definition),
         )
@@ -42,6 +46,10 @@ where
         .route(
             "/api/v2/globalCblDefinitions/{definition_id}",
             get(native_dispatch.clone()).patch(native_dispatch.clone()),
+        )
+        .route(
+            "/api/v2/globalCblDefinitions/{definition_id}/reconciliation",
+            get(native_dispatch.clone()),
         )
         .route(
             "/api/v2/globalCblDefinitions/{definition_id}/adoptions",
@@ -75,6 +83,7 @@ mod tests {
             ("GET", "/api/v2/globalCblDefinitions"),
             ("GET", "/api/v2/globalCblDefinitions/7"),
             ("PATCH", "/api/v2/globalCblDefinitions/7"),
+            ("GET", "/api/v2/globalCblDefinitions/7/reconciliation"),
             ("POST", "/api/v2/globalCblDefinitions/7/adoptions"),
             ("DELETE", "/api/v2/globalCblDefinitions/7/adoptions/11"),
             (

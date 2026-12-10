@@ -241,7 +241,7 @@ async fn restore_locked_excluded_ids(
                         count(*) FILTER (WHERE i.status = 'unread')::int AS remaining, \
                         (array_agg(i.id ORDER BY i.position, i.id) \
                           FILTER (WHERE i.status = 'unread'))[1] AS next_unread \
-                 FROM issues i JOIN issue_threads it ON it.id = i.thread_id \
+                 FROM issues i JOIN issue_threads it ON it.id = i.thread_id WHERE i.merged_into_issue_id IS NULL \
                  GROUP BY i.thread_id \
              ) \
              UPDATE threads t SET \
@@ -267,7 +267,7 @@ async fn restore_locked_excluded_ids(
                  reading_progress = 'completed', is_blocked = false \
              WHERE t.user_id = $1 AND t.id = ANY($2::int[]) AND t.status = 'excluded' \
                AND t.total_issues IS NOT NULL \
-               AND NOT EXISTS (SELECT 1 FROM issues i WHERE i.thread_id = t.id)",
+               AND NOT EXISTS (SELECT 1 FROM issues i WHERE i.thread_id = t.id AND i.merged_into_issue_id IS NULL)",
             &[&user_id, &excluded_ids],
         )
         .await

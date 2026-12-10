@@ -325,7 +325,7 @@ export default function SessionPage() {
             { label: 'Reading session' },
           ]}
         />
-        <h1 className="text-2xl md:text-4xl font-black tracking-tighter text-glow mb-1 uppercase">Session Details</h1>
+        <h1 className="text-2xl md:text-4xl font-black tracking-tighter text-glow mb-1">Session Details</h1>
         <p className="text-xs text-[var(--theme-text-muted)]">Session #{details.session_id}</p>
       </header>
 

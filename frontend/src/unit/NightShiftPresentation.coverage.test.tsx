@@ -355,7 +355,7 @@ describe('CoverFlight double-finish guard (#5981)', () => {
 describe('RollCover guard branches (#5981)', () => {
   it('activates on Space and renders an unread, null-card, read-badge cover', () => {
     const onOpen = vi.fn()
-    const { rerender } = render(
+    const { container, rerender } = render(
       <RollCover
         thread={{ id: 1, title: 'Alpha' }}
         face={1}
@@ -378,7 +378,8 @@ describe('RollCover guard branches (#5981)', () => {
         onOpen={vi.fn()}
       />,
     )
-    expect(screen.getByText('✓')).toBeInTheDocument()
+    // The read mark is a Heroicon, not a text glyph (#6366 pattern 9).
+    expect(container.querySelector('.roll-cover-read svg')).not.toBeNull()
 
     rerender(
       <RollCover

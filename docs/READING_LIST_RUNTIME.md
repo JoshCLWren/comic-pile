@@ -139,6 +139,16 @@ These implementation gaps do not redefine the expected product contract:
   implementation as unresolved compatibility behavior, not the intended final
   boundary.
 
+## Reconciliation
+
+`GET /api/v2/globalCblDefinitions/{definition_id}/reconciliation` returns a
+read-only reconciliation report for a shared definition (identity sequence,
+source provenance, conflicts/adoptions/unresolved entries) and the authenticated
+caller's personal-state delta by issue identity (read markers, ratings, queue
+membership/position, dependencies, exclusions, effective eligibility). Personal
+state is scoped to the caller; rollout snapshots are immutable. See
+`docs/READING_LIST_RECONCILIATION_REPORT.md` for the operator procedure.
+
 ## Validation
 
 Database-backed Rust tests cover the runtime and fail with setup instructions when

@@ -81,7 +81,7 @@ export default function HistoryPage() {
   const pageHeader = (
     <header className="flex flex-wrap items-end justify-between gap-3 px-2">
       <div>
-        <h1 className="text-2xl md:text-4xl font-black tracking-tighter text-glow uppercase leading-none">History</h1>
+        <h1 className="text-2xl md:text-4xl font-black text-[var(--theme-text-primary)]">History</h1>
         <p className="mt-2 text-base font-semibold text-[var(--theme-text-dim)]">Your reading activity</p>
         <Link
           to="/reader-stats"
@@ -217,11 +217,11 @@ export default function HistoryPage() {
 
       {bulkReadOperations.length > 0 && (
         <section
-          className="surface-panel rounded-lg border border-[var(--theme-border)] p-3 md:p-4 space-y-2"
+          className="surface-panel p-3 md:p-4 space-y-2"
           data-testid="bulk-read-operations"
           aria-label="Reviewable bulk reads"
         >
-          <h2 className="text-sm font-black uppercase tracking-wider text-[var(--theme-text-primary)]">
+          <h2 className="text-base font-bold text-[var(--theme-text-primary)]">
             Reviewable bulk reads
           </h2>
           <ul className="divide-y divide-[var(--theme-border)]">
@@ -233,7 +233,7 @@ export default function HistoryPage() {
                 </span>
                 <button
                   type="button"
-                  className="inline-flex min-h-11 items-center text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-primary)] underline disabled:opacity-50"
+                  className="inline-flex min-h-11 items-center text-sm font-medium text-[var(--theme-text-primary)] underline disabled:opacity-50"
                   onClick={() => void undoBulkRead(threadId, operation.id)}
                 >
                   Undo
@@ -253,7 +253,7 @@ export default function HistoryPage() {
 
       {isLoadingMore && (
         <div className="flex items-center justify-center py-8" role="status" aria-live="polite">
-          <div className="text-sm font-bold text-[var(--theme-text-muted)] animate-pulse">
+          <div className="text-sm font-bold text-[var(--theme-text-muted)]">
             Loading more...
           </div>
         </div>

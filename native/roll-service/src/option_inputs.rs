@@ -109,24 +109,14 @@ fn volume_key(provider: &str, external_id: &str) -> Option<String> {
 }
 
 // Collect independent, owner-scoped datasets without multiplying list entries by
-// issues or prerequisites. This is one PostgreSQL statement, not nine sequential
-// network round trips. Eligibility remains exclusively in the Rust Reading List evaluator.
-//
-// MEMORY CONSIDERATION: This query aggregates all owner-scoped data into a single JSONB response.
-// For users with thousands of threads/issues/lists/entries, this could produce large responses
-// (tens of MB). The risk of memory pressure on both PostgreSQL (JSONB aggregation) and the
-// Rust client (deserialization) is acknowledged. This optimization targets the observed 17-call
-// bootstrap total; remaining session and presentation reads are still separate.
-//
-// TODO: Consider defensive pagination or payload limiting if memory usage becomes problematic
-// in production. Monitor payload sizes and consider adding a LIMIT clause for large datasets.
-//
-// The statement is split into its CTE body and its JSON projection so the
-// same owner-scoped constraints can be assembled with different owner-id
-// sources. Every owned row is filtered by the single `me` CTE, which the
-// caller declares: the pre-authenticated loader binds the verified owner id,
-// while the single-statement resource loader resolves it from the folded
-// authentication CTE. One constraint set, two owner-id sources.
+// issues or prerequisites: one PostgreSQL statement, not nine round trips, with
+// eligibility still exclusively in the Rust Reading List evaluator.
+// MEMORY: the JSONB aggregation can grow with a reader's library; add pagination
+// or a LIMIT if production payload sizes become a problem.
+// The statement is split into its CTE body and JSON projection so the same
+// constraints can use different owner-id sources: every owned row filters by the
+// single `me` CTE the caller declares (verified owner id, or folded authentication
+// for the single-statement resource loader).
 pub(crate) const SNAPSHOT_CTES: &str = r#"owned_threads AS MATERIALIZED (
     SELECT id, status, title, next_unread_issue_id, is_blocked,
            queue_position, catalog_series_id
@@ -138,8 +128,16 @@ owned_issues AS MATERIALIZED (
     FROM issues i JOIN owned_threads t ON t.id = i.thread_id
     WHERE i.merged_into_issue_id IS NULL
 ),
+-- #6292: authored fields come from the shared definition. The owned row is
+-- only this reader's participation projection, and a never-adopted legacy
+-- list keeps its local values through COALESCE.
 owned_lists AS (
-    SELECT id, mode, name FROM custom_cbl_lists WHERE user_id = (SELECT user_id FROM me)
+    SELECT l.id, COALESCE(d.mode, l.mode) AS mode, COALESCE(d.name, l.name) AS name
+    FROM custom_cbl_lists l
+    LEFT JOIN global_cbl_definition_adoptions a
+           ON a.custom_cbl_list_id = l.id AND a.user_id = (SELECT user_id FROM me)
+    LEFT JOIN global_cbl_definitions d ON d.id = a.definition_id
+    WHERE l.user_id = (SELECT user_id FROM me)
 ),
 owned_entries AS (
     SELECT e.id, e.list_id, e.issue_id, e.gate, e.skipped, e.position

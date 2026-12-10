@@ -209,6 +209,67 @@ async fn seed_mapped_issue(
 }
 
 #[tokio::test]
+async fn accepted_alias_only_preview_and_create_are_source_preserving_noops() {
+    // #6587: after the reader accepts an alias, re-previewing and saving the
+    // same range must not fail with "All issues in range already exist". The
+    // accepted alias reuses the source issue and creates no hidden row.
+    let (state, token, csrf, user_id, _guard) = setup_user("issue-6587-alias-noop").await;
+    let thread_id = seed_thread(&state, user_id, "Editing series").await;
+    seed_issue(&state, thread_id, "1", 1).await;
+    seed_series_volume(&state, thread_id, "1001").await;
+    let mapped_thread = seed_thread(&state, user_id, "Mapped series 101").await;
+    seed_mapped_issue(&state, mapped_thread, user_id, "101", "1001", 1).await;
+
+    let preview = router(state.clone())
+        .oneshot(authed(
+            "POST",
+            &format!("/api/v2/threads/{thread_id}/issues/preview"),
+            &token,
+            &csrf,
+            json!({
+                "issue_range": "101",
+                "accepted_alias_numbers": ["101"],
+            }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(preview.status(), StatusCode::OK);
+    let bytes = to_bytes(preview.into_body(), 256 * 1024).await.unwrap();
+    let body: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(body["alias_offers"].as_array().unwrap().len(), 1, "{body}");
+    assert_eq!(
+        body["default_outcome"]["added_issue_numbers"]
+            .as_array()
+            .unwrap()
+            .len(),
+        0,
+        "{body}"
+    );
+    assert_eq!(body["default_outcome"]["can_commit"], true, "{body}");
+    assert_eq!(body["expected_issue_ids"].as_array().unwrap().len(), 1);
+
+    let created = router(state.clone())
+        .oneshot(authed(
+            "POST",
+            &format!("/api/v2/threads/{thread_id}/issues"),
+            &token,
+            &csrf,
+            json!({
+                "issue_range": "101",
+                "accepted_alias_numbers": ["101"],
+            }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(created.status(), StatusCode::CREATED);
+    let bytes = to_bytes(created.into_body(), 64 * 1024).await.unwrap();
+    let created_body: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(created_body["issues"].as_array().unwrap().len(), 0);
+    assert_eq!(created_body["total_count"], 1);
+    assert_eq!(issue_order(&state, thread_id).await, vec!["1"]);
+}
+
+#[tokio::test]
 async fn mapped_issue_in_unrelated_series_does_not_block_create() {
     // #6242: adding X-Men Classic #50 must not alias Alpha Flight #50 merely
     // because that number is mapped in another owned series. Without a shared

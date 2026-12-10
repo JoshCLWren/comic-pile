@@ -93,8 +93,8 @@ export function ReadingOrderGroups({ threadId, className }: ReadingOrderGroupsPr
         <section aria-labelledby="crossovers-heading" className="space-y-2 text-center">
           <h3
             id="crossovers-heading"
-            className="font-bold uppercase tracking-[0.14em] text-[var(--theme-text-muted)]"
-            style={readingContextType('statLabel')}
+            className="font-bold text-[var(--theme-text-primary)]"
+            style={readingContextType('sectionHeading')}
           >
             Crossover events
           </h3>
