@@ -391,9 +391,12 @@ async fn accepted_alias_add_keeps_thread_issue_list_consistent() {
         ))
         .await
         .unwrap();
-    assert_eq!(preview.status(), StatusCode::OK);
+    let pstat = preview.status();
     let bytes = to_bytes(preview.into_body(), 256 * 1024).await.unwrap();
     let preview_body: Value = serde_json::from_slice(&bytes).unwrap();
+    if pstat != StatusCode::OK {
+        panic!("DEBUG PREVIEW {pstat}: {preview_body}");
+    }
     let offers = preview_body["alias_offers"]
         .as_array()
         .expect("alias offers");
