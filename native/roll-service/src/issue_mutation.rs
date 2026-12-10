@@ -450,10 +450,13 @@ pub async fn create_issues(
     // A preview is a versioned contract. If another writer changed the issue
     // set after the reader reviewed it, refuse before any write and ask for a
     // fresh preview instead of silently committing a different edit (#4654).
+    // Merged rows are invisible to the reader (#6564), so the freshness check
+    // compares the same visible set the preview reported.
     if let Some(expected) = request.expected_issue_ids.as_ref() {
         let current_rows = tx
             .query(
-                "SELECT id FROM issues WHERE thread_id=$1 ORDER BY id",
+                "SELECT id FROM issues
+                 WHERE thread_id=$1 AND merged_into_issue_id IS NULL ORDER BY id",
                 &[&thread_id],
             )
             .await
@@ -470,10 +473,15 @@ pub async fn create_issues(
         }
     }
 
+    // The reader sees unmerged rows only. A merged (alias-accepted) row is
+    // invisible here exactly as it is in the bounded issue list (#6564), so
+    // its number must not block a create and its id must not enter the
+    // placement or undo state.
     let rows = tx
         .query(
             "SELECT id, issue_number, position FROM issues
-             WHERE thread_id=$1 ORDER BY position, id",
+             WHERE thread_id=$1 AND merged_into_issue_id IS NULL
+             ORDER BY position, id",
             &[&thread_id],
         )
         .await
@@ -490,9 +498,7 @@ pub async fn create_issues(
         .into_iter()
         .filter(|number| !existing_numbers.contains(number))
         .collect();
-    eprintln!("DEBUG CREATE candidates={candidates:?} existing_numbers={existing_numbers:?} accepted={:?}", request.accepted_alias_numbers);
     let alias_offers = detect_alias_offers(&tx, user.id(), thread_id, &candidates).await?;
-    eprintln!("DEBUG CREATE alias_offers={:?}", alias_offers);
     let unaccepted: Vec<&IssueEditAliasOffer> = alias_offers
         .iter()
         .filter(|offer| {
@@ -1385,10 +1391,14 @@ pub async fn preview_issue_create(
         .map_err(db::query_error)?;
     let thread_title: String = thread_row.get(0);
 
+    // Same visibility rule as the create path (#6564): merged rows are
+    // invisible to the reader, so they neither block a candidate number nor
+    // leak into the preview's expected_issue_ids freshness contract.
     let rows = tx
         .query(
             "SELECT id, issue_number, position FROM issues
-             WHERE thread_id=$1 ORDER BY position, id",
+             WHERE thread_id=$1 AND merged_into_issue_id IS NULL
+             ORDER BY position, id",
             &[&thread_id],
         )
         .await
