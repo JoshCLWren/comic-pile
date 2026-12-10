@@ -131,12 +131,13 @@ fn authed(method: &str, path: &str, token: &str, csrf: &str, body: Option<Value>
         .header(header::AUTHORIZATION, format!("Bearer {token}"))
         .header("x-csrf-token", csrf)
         .header(header::COOKIE, format!("csrf_token={csrf}"));
-    match body {
-        Some(body) => builder
+    if let Some(body) = body {
+        builder
             .header(header::CONTENT_TYPE, "application/json")
             .body(Body::from(body.to_string()))
-            .unwrap(),
-        None => builder.body(Body::empty()).unwrap(),
+            .unwrap()
+    } else {
+        builder.body(Body::empty()).unwrap()
     }
 }
 
@@ -806,13 +807,9 @@ async fn merged_alias_issue_is_excluded_from_thread_issue_list_and_count() {
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["total_count"], 2);
-    let ids: Vec<i32> = body["issues"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|v| v["id"].as_i64().unwrap() as i32)
-        .collect();
-    assert_eq!(ids, vec![canonical, other]);
+    assert_eq!(body["issues"].as_array().unwrap().len(), 2);
+    assert_eq!(body["issues"][0]["id"], canonical);
+    assert_eq!(body["issues"][1]["id"], other);
 }
 
 #[tokio::test]
@@ -1120,7 +1117,12 @@ async fn migrate_to_issues_simple_infers_total_and_marks_earlier_read() {
     );
     let (status, body) = send(
         &state,
-        post(&other_path, &token, &csrf, Some(json!({"issue_number": "0"}))),
+        post(
+            &other_path,
+            &token,
+            &csrf,
+            Some(json!({"issue_number": "0"})),
+        ),
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
