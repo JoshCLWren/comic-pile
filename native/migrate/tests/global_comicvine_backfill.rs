@@ -1,0 +1,500 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+//! #6570: DB-backed regression coverage for the global ComicVine mapping
+//! backfill collision fix. One external identity can back several editions
+//! (two threads titled 'Batman' and 'Batman (2011)' mapped to the same
+//! ComicVine volume); the pre-fix V15 selected winners per edition and
+//! inserted the same identity twice, violating the global tables'
+//! `UNIQUE (identity_key)` / `UNIQUE (external_identity_id)` and aborting
+//! with the opaque `db error`. Each test drops its scratch database.
+
+use comicpile_migrate::{connect, run};
+use std::sync::atomic::{AtomicU32, Ordering};
+use tokio_postgres::{Client, NoTls};
+
+static NEXT: AtomicU32 = AtomicU32::new(0);
+
+fn admin_url() -> String {
+    let url = std::env::var("MIGRATE_TEST_DATABASE_URL")
+        .expect("MIGRATE_TEST_DATABASE_URL is required for migration runner tests");
+    let rest = url
+        .strip_prefix("postgresql://")
+        .or_else(|| url.strip_prefix("postgres://"))
+        .expect("MIGRATE_TEST_DATABASE_URL must be a postgres:// URL");
+    let (authority, _) = rest.split_once('/').expect("URL has a database path");
+    let hosts: Vec<String> = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, hostport)| hostport)
+        .split(',')
+        .map(|host| {
+            host.rsplit_once(':')
+                .map_or(host, |(host, _)| host)
+                .to_string()
+        })
+        .collect();
+    let local =
+        |host: &str| host.starts_with('/') || matches!(host, "localhost" | "127.0.0.1" | "::1");
+    assert!(
+        !hosts.is_empty() && hosts.iter().all(|host| local(host)),
+        "REFUSING to run destructive migration tests: MIGRATE_TEST_DATABASE_URL must point at a \
+         local disposable Postgres (localhost/127.0.0.1/::1/unix socket)"
+    );
+    url
+}
+
+fn with_database(url: &str, database: &str) -> String {
+    let (head, tail) = url.rsplit_once('/').expect("URL has a database path");
+    format!(
+        "{head}/{database}{}",
+        tail.find('?').map_or("", |index| &tail[index..])
+    )
+}
+
+struct Scratch {
+    name: String,
+    url: String,
+}
+
+impl Scratch {
+    async fn create() -> Scratch {
+        let name = format!(
+            "migrate_test_{}_{seq}",
+            std::process::id(),
+            seq = NEXT.fetch_add(1, Ordering::SeqCst)
+        );
+        let admin = connect(&admin_url()).await.unwrap();
+        admin
+            .batch_execute(&format!("CREATE DATABASE {name}"))
+            .await
+            .unwrap();
+        Scratch {
+            url: with_database(&admin_url(), &name),
+            name,
+        }
+    }
+
+    async fn client(&self) -> Client {
+        let (client, connection) = tokio_postgres::connect(&self.url, NoTls)
+            .await
+            .expect("scratch database connection");
+        tokio::spawn(async move {
+            let _ = connection.await;
+        });
+        client
+    }
+
+    async fn drop_database(self) {
+        let admin = connect(&admin_url()).await.unwrap();
+        admin
+            .batch_execute(&format!("DROP DATABASE {} WITH (FORCE)", self.name))
+            .await
+            .unwrap();
+    }
+}
+
+/// Seed production-shaped data: two users whose threads map the SAME ComicVine
+/// series/issue identity to DIFFERENT editions ('Batman' and 'Batman (2011)'),
+/// plus a distinct identity for the non-colliding path.
+async fn seed_colliding_identities(client: &Client) {
+    client
+        .batch_execute(
+            r#"
+            INSERT INTO public.users (id, username, email, password_hash, created_at)
+            VALUES (1, 'owner', 'owner@example.com', 'hash', NOW()),
+                   (2, 'other', 'other@example.com', 'hash', NOW());
+            INSERT INTO public.threads
+              (id, user_id, title, format, issues_remaining, queue_position, status, created_at, total_issues)
+            VALUES (100, 1, 'Batman', 'Comic', 0, 1, 'active', NOW(), 1),
+                   (101, 2, 'Batman (2011)', 'Comic', 0, 1, 'active', NOW(), 1),
+                   (102, 1, 'Detective Comics', 'Comic', 0, 1, 'active', NOW(), 1);
+            INSERT INTO public.issues
+              (id, thread_id, issue_number, status, position, read_at, created_at)
+            VALUES (1000, 100, '1', 'unread', 1, NULL, NOW()),
+                   (1001, 101, '1', 'unread', 1, NULL, NOW()),
+                   (1002, 102, '1', 'unread', 1, NULL, NOW());
+            INSERT INTO public.external_identities
+              (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+            VALUES (9001, 'comicvine', 'series', 'cv-series-1', '{"publisher": "DC"}'::json, NOW(), NOW()),
+                   (9002, 'comicvine', 'series', 'cv-series-2', '{"publisher": "DC"}'::json, NOW(), NOW()),
+                   (9101, 'comicvine', 'issue', 'cv-issue-1', '{"publisher": "DC"}'::json, NOW(), NOW()),
+                   (9102, 'comicvine', 'issue', 'cv-issue-2', '{"publisher": "DC"}'::json, NOW(), NOW());
+            -- One identity (9001/9101) backs two editions of different users;
+            -- 9002/9102 stay unambiguous to exercise the non-colliding path.
+            INSERT INTO public.thread_external_series_mappings
+              (id, thread_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at)
+            VALUES (1, 100, 9001, 'confirmed', 'comicvine', 1.0, NOW(), NOW()),
+                   (2, 101, 9001, 'confirmed', 'comicvine', 1.0, NOW(), NOW()),
+                   (3, 102, 9002, 'confirmed', 'comicvine', 1.0, NOW(), NOW());
+            INSERT INTO public.issue_external_identity_mappings
+              (id, issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at, evidence_json)
+            VALUES (1, 1000, 9101, 'confirmed', 'comicvine', 1.0, NOW(), NOW(), '{}'::json),
+                   (2, 1001, 9101, 'confirmed', 'comicvine', 1.0, NOW(), NOW(), '{}'::json),
+                   (3, 1002, 9102, 'confirmed', 'comicvine', 1.0, NOW(), NOW(), '{"source": "personal"}'::json);
+            "#,
+        )
+        .await
+        .unwrap();
+}
+
+/// The pre-V15 production state every failed deploy was in: V14 schema
+/// applied, V15 pending, colliding identities seeded, no Alembic stamp.
+async fn seed_v14_state(db: &Scratch) -> Client {
+    let client = db.client().await;
+    for sql in [
+        include_str!("../migrations/V1__baseline.sql"),
+        include_str!("../migrations/V2__queue_exclusion_groups.sql"),
+        include_str!("../migrations/V14__global_comicvine_identity_mappings.sql"),
+    ] {
+        client.batch_execute(sql).await.unwrap();
+    }
+    client.batch_execute("RESET ALL").await.unwrap();
+    seed_colliding_identities(&client).await;
+    client
+}
+
+#[tokio::test]
+async fn global_comicvine_backfill_colliding_identity_applies_and_is_idempotent() {
+    let db = Scratch::create().await;
+    let client = seed_v14_state(&db).await;
+    // Corrected V15 (winners per identity) + V16 repair apply cleanly.
+    client
+        .batch_execute(include_str!(
+            "../migrations/V15__global_comicvine_mapping_backfill.sql"
+        ))
+        .await
+        .unwrap();
+    client
+        .batch_execute(include_str!(
+            "../migrations/V16__global_comicvine_mapping_backfill_dedupe.sql"
+        ))
+        .await
+        .unwrap();
+
+    // One winner per external identity, even though 9001/9101 back two editions.
+    let series_rows: Vec<(String, String, String)> = client
+        .query(
+            "SELECT ei.external_id, gm.edition_key, gm.status \
+             FROM public.global_comicvine_series_mappings gm \
+             JOIN public.external_identities ei ON ei.id = gm.external_identity_id \
+             ORDER BY ei.external_id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| (row.get(0), row.get(1), row.get(2)))
+        .collect();
+    assert_eq!(
+        series_rows,
+        vec![
+            (
+                "cv-series-1".to_string(),
+                "series-edition:dc:batman".to_string(),
+                "confirmed".to_string()
+            ),
+            (
+                "cv-series-2".to_string(),
+                "series-edition:dc:detective comics".to_string(),
+                "confirmed".to_string()
+            ),
+        ],
+        "one winner per identity; the colliding identity keeps its highest-precedence edition"
+    );
+
+    let issue_rows: Vec<(String, String, String)> = client
+        .query(
+            "SELECT ei.external_id, gim.edition_key, gim.status \
+             FROM public.global_comicvine_issue_mappings gim \
+             JOIN public.external_identities ei ON ei.id = gim.external_identity_id \
+             ORDER BY ei.external_id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| (row.get(0), row.get(1), row.get(2)))
+        .collect();
+    assert_eq!(
+        issue_rows,
+        vec![
+            (
+                "cv-issue-1".to_string(),
+                "issue-edition:dc:batman:1".to_string(),
+                "confirmed".to_string()
+            ),
+            (
+                "cv-issue-2".to_string(),
+                "issue-edition:dc:detective comics:1".to_string(),
+                "confirmed".to_string()
+            ),
+        ],
+        "one winner per issue identity"
+    );
+
+    // Both threads of the colliding identity link to the same winner mapping.
+    let thread_links: Vec<(i32, Option<i32>)> = client
+        .query(
+            "SELECT id, global_series_mapping_id FROM public.threads ORDER BY id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| (row.get(0), row.get(1)))
+        .collect();
+    assert_eq!(
+        thread_links,
+        vec![(100, Some(1)), (101, Some(1)), (102, Some(2))],
+        "the colliding identity's threads share the winning mapping"
+    );
+
+    let issue_links: Vec<(i32, Option<i32>)> = client
+        .query(
+            "SELECT id, global_issue_mapping_id FROM public.issues ORDER BY id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| (row.get(0), row.get(1)))
+        .collect();
+    assert_eq!(
+        issue_links,
+        vec![(1000, Some(1)), (1001, Some(1)), (1002, Some(2))],
+        "the colliding identity's issues share the winning mapping"
+    );
+
+    // Rerunning V15 + V16 is a no-op: counts and links stay stable.
+    client
+        .batch_execute(include_str!(
+            "../migrations/V15__global_comicvine_mapping_backfill.sql"
+        ))
+        .await
+        .unwrap();
+    client
+        .batch_execute(include_str!(
+            "../migrations/V16__global_comicvine_mapping_backfill_dedupe.sql"
+        ))
+        .await
+        .unwrap();
+    let series_count: i64 = client
+        .query_one(
+            "SELECT count(*) FROM public.global_comicvine_series_mappings",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let issue_count: i64 = client
+        .query_one(
+            "SELECT count(*) FROM public.global_comicvine_issue_mappings",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!((series_count, issue_count), (2, 2));
+    let thread_links_after: Vec<(i32, Option<i32>)> = client
+        .query(
+            "SELECT id, global_series_mapping_id FROM public.threads ORDER BY id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| (row.get(0), row.get(1)))
+        .collect();
+    assert_eq!(thread_links_after, thread_links);
+
+    drop(client);
+    db.drop_database().await;
+}
+
+#[tokio::test]
+async fn global_comicvine_backfill_reports_the_real_db_error_not_db_error() {
+    let db = Scratch::create().await;
+    // First run applies everything on an empty database so the runner records
+    // the real embedded checksums; then rewind to the pre-V15 state: drop
+    // V15/V16 history and the global rows, seed the colliding identities, and
+    // pre-insert a legacy row whose edition_key collides with the corrected
+    // V15's winner for a DIFFERENT identity. V15's `ON CONFLICT
+    // (external_identity_id)` does not cover the edition_key constraint, so
+    // V15 fails on uq_global_comicvine_series_edition_key through the runner's
+    // real error path -- the operator must see the database's own message, not
+    // refinery's opaque `db error`.
+    run(&mut db.client().await).await.unwrap();
+    let client = db.client().await;
+    client
+        .batch_execute("DELETE FROM public.refinery_schema_history WHERE version > 14")
+        .await
+        .unwrap();
+    client
+        .batch_execute(
+            "DELETE FROM public.global_comicvine_series_mappings; \
+             DELETE FROM public.global_comicvine_issue_mappings; \
+             DELETE FROM public.global_comicvine_mapping_conflicts; \
+             UPDATE public.threads SET global_series_mapping_id = NULL; \
+             UPDATE public.issues SET global_issue_mapping_id = NULL",
+        )
+        .await
+        .unwrap();
+    seed_colliding_identities(&client).await;
+    // A legacy row for identity 9002 (Detective Comics) carrying the edition_key
+    // of identity 9001's winner ('Batman'). The corrected V15 derives the same
+    // edition_key for 9001's winner, so its INSERT collides on
+    // uq_global_comicvine_series_edition_key.
+    client
+        .batch_execute(
+            "INSERT INTO public.global_comicvine_series_mappings \
+               (identity_key, external_identity_id, edition_key, publisher_key, volume_key, \
+                status, provenance_source, confidence, evidence_json, created_at, updated_at) \
+             VALUES ('identity:comicvine:series:cv-series-2', 9002, \
+                     'series-edition:dc:batman', 'dc', 'batman', 'confirmed', 'comicvine', 1.0, \
+                     '{}'::jsonb, now(), now())",
+        )
+        .await
+        .unwrap();
+    let error = run(&mut db.client().await).await.unwrap_err();
+    let message = error.0;
+    assert!(
+        message.contains("uq_global_comicvine_series_edition_key"),
+        "the runner must surface the constraint name, not `db error`: {message}"
+    );
+    assert!(
+        message.contains("SQLSTATE 23505") && !message.contains("`db error`"),
+        "the SQLSTATE must be surfaced and the opaque refinery message replaced: {message}"
+    );
+    // The failure rolled back: the legacy row survived, but no winner row did.
+    let count: i64 = client
+        .query_one(
+            "SELECT count(*) FROM public.global_comicvine_series_mappings \
+             WHERE external_identity_id = 9001",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(count, 0);
+
+    drop(client);
+    db.drop_database().await;
+}
+
+#[tokio::test]
+async fn global_comicvine_backfill_repair_fixes_a_legacy_edition_keyed_state() {
+    let db = Scratch::create().await;
+    // V14 schema + colliding identities, then the corrected V15 applies (it
+    // creates the edition-key helper functions and the per-identity winners).
+    // A legacy row then carries a STALE edition_key (as the edition-keyed V15
+    // would have emitted before the collision aborted the rest). V16 re-derives
+    // winners per identity and upserts the canonical row (ON CONFLICT
+    // (external_identity_id) DO UPDATE), refreshing the stale row.
+    let client = seed_v14_state(&db).await;
+    client
+        .batch_execute(include_str!(
+            "../migrations/V15__global_comicvine_mapping_backfill.sql"
+        ))
+        .await
+        .unwrap();
+    client
+        .batch_execute(
+            "UPDATE public.global_comicvine_series_mappings \
+             SET edition_key = 'series-edition:dc:batman 2011', status = 'candidate' \
+             WHERE external_identity_id = 9001",
+        )
+        .await
+        .unwrap();
+
+    // V16 repairs the state: it re-derives winners per identity, upserts the
+    // canonical row (refreshing edition_key/status), and records the losing
+    // edition's confirmed evidence as a conflict.
+    client
+        .batch_execute(include_str!(
+            "../migrations/V16__global_comicvine_mapping_backfill_dedupe.sql"
+        ))
+        .await
+        .unwrap();
+
+    let rows: Vec<(String, String, String)> = client
+        .query(
+            "SELECT ei.external_id, gm.edition_key, gm.status \
+             FROM public.global_comicvine_series_mappings gm \
+             JOIN public.external_identities ei ON ei.id = gm.external_identity_id \
+             WHERE ei.external_id = 'cv-series-1' ORDER BY gm.edition_key",
+            &[],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| (row.get(0), row.get(1), row.get(2)))
+        .collect();
+    assert_eq!(
+        rows,
+        vec![(
+            "cv-series-1".to_string(),
+            "series-edition:dc:batman".to_string(),
+            "confirmed".to_string()
+        )],
+        "V16 refreshes the stale legacy row to the winner's canonical edition"
+    );
+
+    let conflict = client
+        .query_one(
+            "SELECT mapping_kind::text, edition_key, reason \
+             FROM public.global_comicvine_mapping_conflicts \
+             WHERE mapping_kind = 'series' AND competing_identity_key = \
+                   'identity:comicvine:series:cv-series-1'",
+            &[],
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        (
+            conflict.get::<_, String>(0).as_str(),
+            conflict.get::<_, String>(1).as_str()
+        ),
+        ("series", "series-edition:dc:batman"),
+        "the losing edition is recorded against the winner's edition"
+    );
+    assert!(
+        conflict.get::<_, String>(2).starts_with("conflict"),
+        "the conflict carries a conflict reason: {}",
+        conflict.get::<_, String>(2)
+    );
+
+    let thread_links: Vec<(i32, Option<i32>)> = client
+        .query(
+            "SELECT id, global_series_mapping_id FROM public.threads ORDER BY id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| (row.get(0), row.get(1)))
+        .collect();
+    assert_eq!(
+        thread_links,
+        vec![(100, Some(1)), (101, Some(1)), (102, Some(2))],
+        "V16 links every thread of the colliding identity to the canonical winner"
+    );
+
+    drop(client);
+    db.drop_database().await;
+}
+
+#[tokio::test]
+async fn global_comicvine_backfill_is_idempotent_on_an_empty_database() {
+    let db = Scratch::create().await;
+    let mut client = db.client().await;
+    // Fresh database: every embedded migration applies, then a second run is
+    // a no-op.
+    let report = run(&mut client).await.unwrap();
+    assert!(
+        !report.applied.is_empty(),
+        "a fresh database applies migrations"
+    );
+    assert!(report.adopted.is_empty());
+    let again = run(&mut client).await.unwrap();
+    assert_eq!((again.applied, again.adopted), (vec![], vec![]));
+    drop(client);
+    db.drop_database().await;
+}

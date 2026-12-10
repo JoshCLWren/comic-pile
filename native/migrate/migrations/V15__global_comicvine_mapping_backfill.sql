@@ -7,8 +7,14 @@
 -- evidence while the existing effective mapping is preserved. No provider
 -- re-fetch, no blanket remap, no change to personal rows.
 --
--- Idempotent: every statement uses ON CONFLICT / upsert semantics, so
--- re-running the file is a no-op once reconciled.
+-- Winners are selected per external identity, not per edition (#6570): one
+-- external identity can back several editions (two threads titled 'Batman'
+-- and 'Batman (2011)' mapped to the same ComicVine volume), and the global
+-- tables are unique on identity_key / external_identity_id, so an edition-keyed
+-- winner set would insert the same identity twice and abort the migration.
+-- The winner's primary edition is the highest-precedence edition of its
+-- identity under the rules below; V16 records the losing editions' confirmed
+-- evidence as conflicts against the winning mapping.
 
 -- Helper functions mirroring comicvine_global_identity.rs edition-key rules.
 CREATE OR REPLACE FUNCTION public.normalize_comicvine_title(value text) RETURNS text
@@ -283,16 +289,42 @@ BEGIN
     DELETE FROM tmp_cv_series_evidence WHERE edition_key IS NULL;
 
     CREATE TEMP TABLE tmp_cv_series_winners ON COMMIT DROP AS
-    SELECT DISTINCT ON (edition_key)
+    SELECT DISTINCT ON (external_identity_id)
+        external_identity_id,
         edition_key,
         publisher_key,
         volume_key,
+        status,
+        confidence,
+        evidence_source,
+        evidence_json,
+        user_id,
+        personal_mapping_id
+    FROM tmp_cv_series_evidence
+    ORDER BY
         external_identity_id,
+        CASE WHEN user_id = 1 AND status = 'confirmed' THEN 0 ELSE 1 END,
+        CASE WHEN status = 'confirmed' THEN 0 ELSE 1 END,
+        CASE WHEN user_id = 1 THEN 0 ELSE 1 END,
+        user_id,
+        personal_mapping_id;
+
+    -- Two identities can share one edition (two users' 'Batman' threads mapped
+    -- to different ComicVine volumes); global_comicvine_series_mappings is also
+    -- unique on edition_key, so resolve the per-identity winners down to one
+    -- winner per edition under the same precedence. The loser's evidence is
+    -- recorded as a conflict below.
+    CREATE TEMP TABLE tmp_cv_series_final_winners ON COMMIT DROP AS
+    SELECT DISTINCT ON (edition_key)
+        external_identity_id,
+        edition_key,
+        publisher_key,
+        volume_key,
         status,
         confidence,
         evidence_source,
         evidence_json
-    FROM tmp_cv_series_evidence
+    FROM tmp_cv_series_winners
     ORDER BY
         edition_key,
         CASE WHEN user_id = 1 AND status = 'confirmed' THEN 0 ELSE 1 END,
@@ -316,9 +348,9 @@ BEGIN
         w.confidence,
         w.evidence_json::jsonb,
         now(), now()
-    FROM tmp_cv_series_winners w
+    FROM tmp_cv_series_final_winners w
     JOIN public.external_identities ei ON ei.id = w.external_identity_id
-    ON CONFLICT (edition_key) DO NOTHING;
+    ON CONFLICT (external_identity_id) DO NOTHING;
 
     INSERT INTO public.global_comicvine_mapping_conflicts (
         mapping_kind, edition_key, winning_series_mapping_id, competing_identity_key,
@@ -409,18 +441,45 @@ BEGIN
     DELETE FROM tmp_cv_issue_evidence WHERE edition_key IS NULL;
 
     CREATE TEMP TABLE tmp_cv_issue_winners ON COMMIT DROP AS
-    SELECT DISTINCT ON (edition_key)
+    SELECT DISTINCT ON (external_identity_id)
+        external_identity_id,
         edition_key,
         series_edition_key,
         publisher_key,
         volume_key,
         issue_number,
+        status,
+        confidence,
+        evidence_source,
+        evidence_json,
+        user_id,
+        personal_mapping_id
+    FROM tmp_cv_issue_evidence
+    ORDER BY
         external_identity_id,
+        CASE WHEN user_id = 1 AND status = 'confirmed' THEN 0 ELSE 1 END,
+        CASE WHEN status = 'confirmed' THEN 0 ELSE 1 END,
+        CASE WHEN user_id = 1 THEN 0 ELSE 1 END,
+        user_id,
+        personal_mapping_id;
+
+    -- Two identities can share one issue edition (two users' threads with the
+    -- same issue number mapped to different ComicVine issues); resolve the
+    -- per-identity winners down to one winner per edition under the same
+    -- precedence. The loser's evidence is recorded as a conflict below.
+    CREATE TEMP TABLE tmp_cv_issue_final_winners ON COMMIT DROP AS
+    SELECT DISTINCT ON (edition_key)
+        external_identity_id,
+        edition_key,
+        series_edition_key,
+        publisher_key,
+        volume_key,
+        issue_number,
         status,
         confidence,
         evidence_source,
         evidence_json
-    FROM tmp_cv_issue_evidence
+    FROM tmp_cv_issue_winners
     ORDER BY
         edition_key,
         CASE WHEN user_id = 1 AND status = 'confirmed' THEN 0 ELSE 1 END,
@@ -447,9 +506,9 @@ BEGIN
         w.confidence,
         w.evidence_json::jsonb,
         now(), now()
-    FROM tmp_cv_issue_winners w
+    FROM tmp_cv_issue_final_winners w
     JOIN public.external_identities ei ON ei.id = w.external_identity_id
-    ON CONFLICT (edition_key) DO NOTHING;
+    ON CONFLICT (external_identity_id) DO NOTHING;
 
     INSERT INTO public.global_comicvine_mapping_conflicts (
         mapping_kind, edition_key, winning_issue_mapping_id, competing_identity_key,
