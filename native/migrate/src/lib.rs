@@ -27,6 +27,9 @@ mod embedded {
     embed_migrations!("migrations");
 }
 
+mod error;
+use error::describe_refinery_error;
+
 /// Alembic revision whose schema `V1__baseline.sql` reproduces.
 ///
 /// `i5378deferred01` is an idempotent repair that widens two already-wide check
@@ -67,47 +70,6 @@ impl fmt::Display for MigrateError {
 
 impl std::error::Error for MigrateError {}
 
-/// Describe the deepest `tokio-postgres` error reachable from `error`.
-///
-/// Refinery wraps per-migration failures as
-/// `Kind::Connection(msg, Box<dyn Error>)`, and `tokio-postgres`'s Display for
-/// a `Kind::Db` error is the literal `"db error"`: the real message (constraint
-/// name, detail, hint) only exists behind `as_db_error()`, which the refinery
-/// wrap discards (#6570). Walk the source chain so the message the operator
-/// sees is the database's, not `db error`.
-fn describe_db_error(error: &(dyn std::error::Error + 'static)) -> String {
-    fn db_error_description(db: &tokio_postgres::Error) -> String {
-        match db.as_db_error() {
-            Some(db) => format!(
-                "{}: {} (SQLSTATE {})",
-                db.message(),
-                db.detail().unwrap_or("-"),
-                db.code().code()
-            ),
-            None => format!("database error: {db}"),
-        }
-    }
-
-    fn walk(error: &(dyn std::error::Error + 'static)) -> Option<String> {
-        if let Some(db) = error.downcast_ref::<tokio_postgres::Error>() {
-            return Some(db_error_description(db));
-        }
-        let mut source = error.source();
-        while let Some(current) = source {
-            if let Some(db) = current.downcast_ref::<tokio_postgres::Error>() {
-                return Some(db_error_description(db));
-            }
-            source = current.source();
-        }
-        None
-    }
-
-    match walk(error) {
-        Some(description) => description,
-        None => format!("database error: {error}"),
-    }
-}
-
 impl From<tokio_postgres::Error> for MigrateError {
     fn from(error: tokio_postgres::Error) -> Self {
         match error.as_db_error() {
@@ -119,12 +81,7 @@ impl From<tokio_postgres::Error> for MigrateError {
 
 impl From<refinery::Error> for MigrateError {
     fn from(error: refinery::Error) -> Self {
-        match error.kind() {
-            refinery::error::Kind::Connection(msg, cause) => {
-                MigrateError(format!("migration error: {msg}: {}", describe_db_error(cause.as_ref())))
-            }
-            _ => MigrateError(format!("migration error: {error}")),
-        }
+        MigrateError(describe_refinery_error(&error))
     }
 }
 
