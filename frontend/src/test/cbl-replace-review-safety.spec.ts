@@ -1,15 +1,14 @@
 import { test, expect } from './fixtures'
-import type { ReplacementCommitPayload } from '../services/api-custom-cbl'
-import { createThread } from './helpers'
+import { authHeaders, createThread, getFirstIssueId } from './helpers'
 import { dropSavedEntryAndConfirm, offerThreadAsPending } from './pendingOffer'
+import { refreshSourceRevision, seedCblSourceList } from './cblSourceSeed'
 import {
-  authHeaders,
-  catalogPage,
   createReadingList,
   createReadingPlan,
-  getFirstIssueId,
   getReadingList,
-  previewBody,
+  getThread,
+  openReplacementReview,
+  replacementSourceName,
 } from './cblReplaceReviewHelpers'
 
 test.describe('CBL replacement review safety', () => {

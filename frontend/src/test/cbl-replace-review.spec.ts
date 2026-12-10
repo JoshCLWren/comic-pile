@@ -10,10 +10,8 @@ import {
   getReadingList,
   isThreadBlocked,
   openReplacementReview,
+  replacementSourceName,
 } from './cblReplaceReviewHelpers'
-
-const replacementSourceName = (suffix: number, label: string): string =>
-  `${label} Source ${suffix}`
 
 /**
  * #4027: the replace review is reachable from the Reading List editor, shows
@@ -188,6 +186,7 @@ test.describe('CBL replacement review', () => {
 
   test('cancel and stale confirmation leave the owned list untouched', async ({
     authenticatedPage,
+    allowExpectedBrowserFailures,
   }) => {
     const page = authenticatedPage
     const suffix = Date.now()
@@ -262,6 +261,11 @@ test.describe('CBL replacement review', () => {
     expect(changed.ok(), await changed.text()).toBeTruthy()
 
     await openReplacementReview(page, sourceName)
+    // The guarded confirm intentionally gets a 409, which the browser logs.
+    allowExpectedBrowserFailures.allow(
+      { category: 'console', message: 'status of 409 (Conflict)' },
+      { category: 'console', message: 'AxiosError: Request failed with status code 409' },
+    )
     await page.getByTestId('confirm-replace').click()
 
     await expect(builder.getByRole('alert')).toContainText('changed after you reviewed it')

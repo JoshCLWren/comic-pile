@@ -10,6 +10,10 @@ import { authHeaders } from './helpers'
 
 export type ReadingListEntry = { issue_id: number; position: number }
 
+/** Unique display name for one seeded CBL source in a test run. */
+export const replacementSourceName = (suffix: number, label: string): string =>
+  `${label} Source ${suffix}`
+
 export type ReadingListResponse = {
   id: number
   name: string
