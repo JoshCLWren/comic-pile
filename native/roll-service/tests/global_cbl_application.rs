@@ -183,10 +183,8 @@ async fn apply_global_cbl_participation_preserves_cross_lane_issues() {
     // they do not gain the participation's source path.
     let original_source_paths: Vec<_> = cross_lane[0]["source_paths"]
         .as_array()
-        .unwrap_or(&[])
-        .iter()
-        .filter_map(|p| p.as_str())
-        .collect();
+        .map(|arr| arr.iter().filter_map(|p| p.as_str()).collect())
+        .unwrap_or_default();
     assert!(
         original_source_paths.contains(&"custom-cbl:999999"),
         "cross-lane node keeps its original source_paths"
