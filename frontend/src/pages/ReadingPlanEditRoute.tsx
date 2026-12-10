@@ -45,12 +45,11 @@ export default function ReadingPlanEditRoute({ legacyEditor }: { legacyEditor: R
     if (authoring && recovery.data?.status === 'orphaned') {
       return <>{legacyEditor}</>
     }
-    // For ambiguous-authority 409 errors, link to the Plan detail where
-    // recovery decision is the primary action. Never unlock the legacy editor.
+    const ambiguous = recovery.data?.status === 'ambiguous'
     return (
       <div role="alert">
         Could not determine this Plan's reading-order authority. No legacy edits were made.{' '}
-        <Link to={'/continuity-plans/' + planId}>Open recovery</Link>
+        <Link to={'/continuity-plans/' + planId}>{ambiguous ? 'Open recovery decision' : 'Return to Reading Plan'}</Link>
       </div>
     )
   }
