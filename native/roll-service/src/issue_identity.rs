@@ -2887,18 +2887,10 @@ async fn do_cbl_adoption_commit(
         target_lane_id: &target_lane_id,
     };
     let merge = merge_adoption_nodes_tx(&mut tx, &mut nodes_json, &merge_ctx).await?;
-    tx.run_execute(
-        "UPDATE continuity_plans SET nodes_json=$1::jsonb, updated_at=NOW() WHERE id=$2",
-        &[&tokio_postgres::types::Json(&nodes_json), &plan_id],
-    )
-    .await
-    .map_err(|e| {
-        if crate::db::is_transport_failure(&e) {
-            CommitErr::Db(ApiError::database_unavailable())
-        } else {
-            CommitErr::Unexpected(format!("update plan: {e}"))
-        }
-    })?;
+    // #6509: adoption no longer writes the legacy Plan document. The merged
+    // nodes are projected into the compatibility response only; canonical
+    // Reading List membership written below is the sole authority, and
+    // `continuity_plans` / `reading_plan_issues` are left untouched.
 
     // #4022: the canonical Reading List is keyed by reader + stable source
     // identity. `custom_cbl_source_links` owns that identity, so neither a
@@ -3222,8 +3214,9 @@ async fn do_cbl_adoption_commit(
         ordering_mode: prow.get(3),
         lanes: serde_json::from_str::<JsonValue>(&prow.get::<_, String>(4))
             .unwrap_or(serde_json::json!([])),
-        nodes: serde_json::from_str::<JsonValue>(&prow.get::<_, String>(5))
-            .unwrap_or(serde_json::json!([])),
+        // Compatibility projection: the merged nodes are returned but never
+        // persisted (#6509); the stored plan document is unchanged.
+        nodes: nodes_json.clone(),
         created_at: prow.get(6),
         updated_at: prow.get(7),
         reused_positions: merge.0,
