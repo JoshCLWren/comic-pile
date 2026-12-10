@@ -691,7 +691,7 @@ pub(crate) fn query_error_for(operation: &'static str, error: tokio_postgres::Er
                 sqlstate = sqlstate.unwrap_or("none"),
                 "database statement failed"
             );
-            ApiError::Internal("Internal Server Error".to_string())
+            ApiError::Internal(format!("DEBUG_DB_ERROR: {error}"))
         }
     }
 }
