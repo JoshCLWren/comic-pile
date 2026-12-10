@@ -475,10 +475,7 @@ pub(crate) fn inline_hydration_budget(elapsed: Duration) -> Duration {
 }
 
 fn plan_scope_status(plan: &Value) -> &str {
-    plan.get("scope")
-        .and_then(|s| s.get("status"))
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
+    plan.get("scope").and_then(|s| s.get("status")).and_then(|v| v.as_str()).unwrap_or("")
 }
 
 fn plan_rows_vec(plan: &Value) -> Vec<Value> {
