@@ -874,7 +874,6 @@ async fn extend_adopted_issues_to_following_plans(
         }
     }
 
-
     Ok(())
 }
 
@@ -2103,7 +2102,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn legacy_release_sync_appends_multiple_issues_without_rewriting_existing_nodes() {
+    async fn unlinked_release_sync_writes_only_canonical_list_and_leaves_plan_json_untouched() {
         let _guard = DB_LOCK.lock().await;
         let state = test_state().await;
         crate::test_support::reset(&state).await;
@@ -2118,6 +2117,9 @@ mod tests {
             .expect("use legacy unlinked source");
         drop(connection);
 
+        // Phase 1: no canonical list anywhere. Released issues are still created
+        // in the thread, but neither the legacy Plan document nor the legacy
+        // membership table is written (#6509).
         let report = sync_released_issues_for_user_with_rosters(
             &state,
             LIST_SYNC_USER_ID,
@@ -2125,7 +2127,7 @@ mod tests {
             Some(list_sync_rosters()),
         )
         .await
-        .expect("legacy release sync");
+        .expect("unlinked release sync");
         assert_eq!(report.failed_sources, 0);
         assert_eq!(report.created_issues, 2);
         assert_eq!(report.reused_issues, 1);
@@ -2142,37 +2144,12 @@ mod tests {
             .expect("legacy plan JSON")
             .get(0);
         let nodes = nodes_json.as_array().expect("plan nodes");
-        assert_eq!(nodes.len(), 4);
+        assert_eq!(
+            nodes.len(),
+            1,
+            "release sync must not append Plan nodes: {nodes_json}"
+        );
         assert_eq!(nodes[0]["id"], "legacy-sentinel");
-        assert_eq!(nodes[0]["position"], 0);
-        let second_issue_id: i32 = connection
-            .query_one(
-                "SELECT id FROM issues WHERE thread_id = $1 AND issue_number = '2'",
-                &[&LIST_SYNC_THREAD_ID],
-            )
-            .await
-            .expect("second issue")
-            .get(0);
-        let third_issue_id: i32 = connection
-            .query_one(
-                "SELECT id FROM issues WHERE thread_id = $1 AND issue_number = '3'",
-                &[&LIST_SYNC_THREAD_ID],
-            )
-            .await
-            .expect("third issue")
-            .get(0);
-        let expected_refs = [
-            i64::from(LIST_SYNC_THREAD_ID),
-            i64::from(LIST_SYNC_FIRST_ISSUE_ID),
-            i64::from(second_issue_id),
-            i64::from(third_issue_id),
-        ];
-        for (index, node) in nodes.iter().enumerate() {
-            assert_eq!(node["position"], index as i64);
-            assert_eq!(node["ref_id"], expected_refs[index]);
-        }
-        // Legacy reading_plan_issues table is no longer maintained.
-        // Canonical Reading List membership is the sole authority.
         let membership_count: i64 = connection
             .query_one(
                 "SELECT count(*) FROM reading_plan_issues WHERE plan_id = $1",
@@ -2191,14 +2168,107 @@ mod tests {
                 &[&LIST_SYNC_LIST_ID],
             )
             .await
-            .expect("unlinked source does not append to list")
+            .expect("list entries before plan link")
             .get(0);
         assert_eq!(
             list_entry_count, 1,
-            "unlinked source must not append to canonical list"
+            "a source with no canonical list must not append anywhere"
         );
         drop(connection);
 
+        // Phase 2: the plan is linked to the canonical Reading List (the #4022
+        // source-linked adoption). The same subscription now appends released
+        // issues to that list in natural order, still without touching the Plan.
+        let connection = crate::db::checkout(&state).await.expect("link connection");
+        connection
+            .execute(
+                "INSERT INTO reading_plan_sources \
+                   (plan_id, raw_source_path, custom_cbl_list_id, adopted_at, recorded_at) \
+                 VALUES ($1, $2, $3, NOW(), NOW())",
+                &[
+                    &LIST_SYNC_PLAN_ID,
+                    &format!("custom-cbl:{LIST_SYNC_LIST_ID}"),
+                    &LIST_SYNC_LIST_ID,
+                ],
+            )
+            .await
+            .expect("link plan to canonical list");
+        drop(connection);
+
+        let report = sync_released_issues_for_user_with_rosters(
+            &state,
+            LIST_SYNC_USER_ID,
+            list_sync_as_of(),
+            Some(list_sync_rosters()),
+        )
+        .await
+        .expect("plan-linked release sync");
+        assert_eq!(report.failed_sources, 0);
+        assert_eq!(report.created_issues, 0);
+        assert_eq!(report.reused_issues, 3);
+
+        let connection = crate::db::checkout(&state)
+            .await
+            .expect("verify linked connection");
+        let entries = connection
+            .query(
+                "SELECT issue_id, position FROM custom_cbl_entries \
+                 WHERE list_id = $1 ORDER BY position",
+                &[&LIST_SYNC_LIST_ID],
+            )
+            .await
+            .expect("list entries after plan link");
+        assert_eq!(
+            entries.len(),
+            3,
+            "released issues must append to the canonical list"
+        );
+        assert_eq!(entries[0].get::<_, i32>(0), LIST_SYNC_FIRST_ISSUE_ID);
+        assert_eq!(entries[0].get::<_, i32>(1), 7);
+        assert_eq!(entries[1].get::<_, i32>(1), 8, "natural order append");
+        assert_eq!(entries[2].get::<_, i32>(1), 9, "natural order append");
+        let second_issue_id: i32 = connection
+            .query_one(
+                "SELECT id FROM issues WHERE thread_id = $1 AND issue_number = '2'",
+                &[&LIST_SYNC_THREAD_ID],
+            )
+            .await
+            .expect("second issue")
+            .get(0);
+        let third_issue_id: i32 = connection
+            .query_one(
+                "SELECT id FROM issues WHERE thread_id = $1 AND issue_number = '3'",
+                &[&LIST_SYNC_THREAD_ID],
+            )
+            .await
+            .expect("third issue")
+            .get(0);
+        assert_eq!(entries[1].get::<_, i32>(0), second_issue_id);
+        assert_eq!(entries[2].get::<_, i32>(0), third_issue_id);
+        let linked_nodes: Value = connection
+            .query_one(
+                "SELECT nodes_json FROM continuity_plans WHERE id = $1",
+                &[&LIST_SYNC_PLAN_ID],
+            )
+            .await
+            .expect("plan JSON after list append")
+            .get(0);
+        assert_eq!(
+            linked_nodes, nodes_json,
+            "release sync must leave the legacy Plan document untouched"
+        );
+        let membership_count: i64 = connection
+            .query_one(
+                "SELECT count(*) FROM reading_plan_issues WHERE plan_id = $1",
+                &[&LIST_SYNC_PLAN_ID],
+            )
+            .await
+            .expect("legacy membership after list append")
+            .get(0);
+        assert_eq!(membership_count, 0);
+        drop(connection);
+
+        // Retry is idempotent: no duplicate list entries, Plan still untouched.
         let retry = sync_released_issues_for_user_with_rosters(
             &state,
             LIST_SYNC_USER_ID,
@@ -2206,9 +2276,18 @@ mod tests {
             Some(list_sync_rosters()),
         )
         .await
-        .expect("legacy retry");
+        .expect("retry");
         assert_eq!(retry.created_issues, 0);
         let connection = crate::db::checkout(&state).await.expect("retry connection");
+        let retry_entries: i64 = connection
+            .query_one(
+                "SELECT count(*) FROM custom_cbl_entries WHERE list_id = $1",
+                &[&LIST_SYNC_LIST_ID],
+            )
+            .await
+            .expect("retry entries")
+            .get(0);
+        assert_eq!(retry_entries, 3);
         let retry_nodes: Value = connection
             .query_one(
                 "SELECT nodes_json FROM continuity_plans WHERE id = $1",
