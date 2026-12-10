@@ -106,11 +106,9 @@ async fn issue_edition(
             volume_run_key(&volume_name, start_year),
         ),
     };
-    let Some(edition_key) = issue_edition_key_from_parts(
-        &publisher_component,
-        &volume_component,
-        &issue_number,
-    ) else {
+    let Some(edition_key) =
+        issue_edition_key_from_parts(&publisher_component, &volume_component, &issue_number)
+    else {
         return Ok(None);
     };
     Ok(Some(IssueEdition {

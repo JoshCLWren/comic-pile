@@ -325,6 +325,108 @@ async fn admin_may_correct_another_readers_trusted_global_mapping() {
 }
 
 #[tokio::test]
+async fn confirm_updates_the_backfilled_row_using_the_canonical_series_edition() {
+    let (state, token, csrf, user_id, _guard) = setup_user("cvv2-global-edition").await;
+    set_key(false);
+    let conn = state.pool.get().await.unwrap();
+    let thread_id = thread(&conn, user_id, "Saga").await;
+    let issue_id = issue(&conn, thread_id, "1", 1).await;
+
+    // A confirmed global series mapping owns the canonical publisher/volume
+    // components the backfill used, even though neither provider identity has
+    // hydrated metadata yet.
+    let series_identity: i32 = conn
+        .query_one(
+            "INSERT INTO external_identities \
+                (provider, entity_type, external_id, external_url, metadata_json, \
+                 created_at, updated_at) \
+             VALUES ('comicvine', 'series', '4050-9999', \
+                     'https://comicvine.gamespot.com/volume/4050-9999/', \
+                     '{}'::json, now(), now()) RETURNING id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let series_mapping: i32 = conn
+        .query_one(
+            "INSERT INTO global_comicvine_series_mappings \
+                (identity_key, external_identity_id, edition_key, publisher_key, \
+                 volume_key, status, provenance_source, confidence, evidence_json, \
+                 created_at, updated_at) \
+             VALUES ($1, $2, 'series-edition:image:saga::y2012', 'image', \
+                     'saga::y2012', 'confirmed', 'backfill', 1.0, '{}'::jsonb, \
+                     now(), now()) RETURNING id",
+            &[&"identity:comicvine:series:4050-9999", &series_identity],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "UPDATE threads SET global_series_mapping_id = $2 WHERE id = $1",
+        &[&thread_id, &series_mapping],
+    )
+    .await
+    .unwrap();
+    let issue_identity: i32 = conn
+        .query_one(
+            "INSERT INTO external_identities \
+                (provider, entity_type, external_id, external_url, metadata_json, \
+                 created_at, updated_at) \
+             VALUES ('comicvine', 'issue', '9999', \
+                     'https://comicvine.gamespot.com/issue/4000-9999/', \
+                     '{}'::json, now(), now()) RETURNING id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let backfilled: i32 = conn
+        .query_one(
+            "INSERT INTO global_comicvine_issue_mappings \
+                (identity_key, external_identity_id, edition_key, series_mapping_id, \
+                 publisher_key, volume_key, issue_number_key, status, \
+                 provenance_source, confidence, evidence_json, created_at, updated_at) \
+             VALUES ($1, $2, 'issue-edition:image:saga::y2012:1', $3, 'image', \
+                     'saga::y2012', '1', 'candidate', 'backfill', 0.5, \
+                     '{}'::jsonb, now(), now()) RETURNING id",
+            &[
+                &"identity:comicvine:issue:9999",
+                &issue_identity,
+                &series_mapping,
+            ],
+        )
+        .await
+        .unwrap()
+        .get(0);
+
+    let (status, body) = send(&state, confirm(issue_id, &token, &csrf, 9999)).await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+
+    let rows = conn
+        .query(
+            "SELECT id, edition_key, series_mapping_id, status, provenance_source \
+             FROM global_comicvine_issue_mappings",
+            &[],
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        rows.len(),
+        1,
+        "confirm must update, not fork, the backfilled row"
+    );
+    assert_eq!(rows[0].get::<_, i32>(0), backfilled);
+    assert_eq!(
+        rows[0].get::<_, String>(1),
+        "issue-edition:image:saga::y2012:1"
+    );
+    assert_eq!(rows[0].get::<_, Option<i32>>(2), Some(series_mapping));
+    assert_eq!(rows[0].get::<_, String>(3), "confirmed");
+    assert_eq!(rows[0].get::<_, String>(4), "user_confirmed");
+}
+
+#[tokio::test]
 async fn non_owner_unlink_keeps_another_readers_confirmed_global_mapping() {
     let (state, token_a, csrf_a, user_a, _guard) = setup_user("cvv2-global-unlink-a").await;
     set_key(false);
