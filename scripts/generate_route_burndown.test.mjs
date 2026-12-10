@@ -205,17 +205,22 @@ function liveOperation(fragment, method, route) {
   return op;
 }
 
-test('real creator source retains all eleven native v2 browser routes', () => {
+test('real creator source retains native v2 browser routes plus showcase (#6513)', () => {
   const fragment = liveFragment('creators');
   const routes = fragment.operations.filter(op => op.path.startsWith('/api/v2/creators'));
-  assert.equal(routes.length, 11);
-  assert.equal(new Set(routes.map(op => op.method + ' ' + op.path)).size, 11);
+  assert.equal(routes.length, 12);
+  assert.equal(new Set(routes.map(op => op.method + ' ' + op.path)).size, 12);
   for (const op of routes) {
     assert.equal(op.bucket, 'operations', op.path);
     assert.equal(op.method, 'GET', op.path);
     assert.equal(op.dest, '/api/native_api.rs', op.path);
     assert.equal(op.runtime, 'native-rust', op.path);
     assert.equal(op.status, 'target', op.path);
+  }
+  const showcase = routes.find(op => op.path === '/api/v2/creators/showcase');
+  assert.ok(showcase, 'showcase route declared (#6513)');
+  assert.equal(showcase.owning_issue, 6513);
+  for (const op of routes.filter(op => op.path !== '/api/v2/creators/showcase')) {
     assert.equal(op.owning_issue, 4836, op.path);
   }
   for (const route of [
