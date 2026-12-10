@@ -301,18 +301,31 @@ describe('RollPage parent handlers', () => {
 
   it('allows a visible snoozed manual pick when the whole-series list fails', async () => {
     const user = userEvent.setup()
-    bootstrapData.snoozed_threads = [
-      { id: 99, title: 'Snoozed Saga' },
-    ]
-    bootstrapData.snoozed_count = 1
-    vi.mocked(threadsApi.list).mockRejectedValueOnce(new Error('series list offline'))
+    writeRollSnoozes([99])
+    bootstrapData.snoozed_threads = [{ id: 99, title: 'Bootstrap title' }]
+    bootstrapData.snoozed_count = 7
+    vi.mocked(threadsApi.list).mockImplementation(async (params) => {
+      if (params?.page_size === 200) return { threads: [{ id: 99, title: 'Snoozed Saga', status: 'active' }], next_page_token: null }
+      throw new Error('series list offline')
+    })
     render(<RollPage />)
     await user.click(screen.getByRole('button', { name: /^Pick manually$/ }))
     const picker = screen.getAllByRole('combobox').at(-1)!
     await user.click(picker)
+    expect(screen.queryByRole('option', { name: /Bootstrap title/ })).not.toBeInTheDocument()
     await user.click(await screen.findByRole('option', { name: /Snoozed Saga/ }))
     await user.click(screen.getByRole('button', { name: 'Open issue card' }))
     expect(screen.getByTestId('roll-candidate-actions-modal')).toHaveTextContent('Snoozed Saga')
+  })
+
+  it('renders every scoped empty-pool reason when bootstrap fails', () => {
+    for (const reason of ['no_series', 'all_blocked', 'all_completed', 'all_out_of_pool'] as const) {
+      bootstrapHook.value = { data: { ...bootstrapData, roll_pool: [], pool_reason: 'ready' }, refetch: spies.refetch, isPending: false, isError: true, error: new Error('bootstrap unavailable') }
+      eligibleHook.value = { data: { die: 6, issue_ids: [], thread_ids: [], pool_reason: reason } }
+      const { unmount } = render(<RollPage />)
+      expect(screen.getByTestId('threadpool-empty-reason')).toHaveTextContent(reason)
+      unmount()
+    }
   })
 
   it('gates the whole-queue shuffle behind a cancelable confirmation (#3261)', async () => {
@@ -611,6 +624,7 @@ describe('RollPage parent handlers', () => {
   })
 
   it('renders snoozed and mobile die states without diagnostic reports', async () => {
+    writeRollSnoozes([9, 10, 11, 12, 13, 14])
     sessionData.snoozed_threads = Array.from({ length: 6 }, (_, index) => ({ id: index + 9, title: `Snoozed ${index}` }))
     bootstrapData.snoozed_threads = sessionData.snoozed_threads
     bootstrapData.snoozed_count = 6
@@ -625,6 +639,7 @@ describe('RollPage parent handlers', () => {
   })
 
   it('shows the maximum-die snooze guidance', () => {
+    writeRollSnoozes([9])
     sessionData.current_die = 20
     bootstrapData.current_die = 20
     dieStateHook.value = {
@@ -646,6 +661,7 @@ describe('RollPage parent handlers', () => {
   })
 
   it('separates snoozed threads from the active pool', () => {
+    writeRollSnoozes([1])
     sessionData.snoozed_threads = [{ id: 1, title: 'Saga' }]
     bootstrapData.snoozed_threads = [{ id: 1, title: 'Saga' }]
     bootstrapData.snoozed_count = 1
