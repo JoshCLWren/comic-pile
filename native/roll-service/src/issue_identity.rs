@@ -4623,7 +4623,8 @@ async fn apply_thread_issue_tracking_state_tx(
 ) -> Result<(), MaterializeErr> {
     let rows = tx
         .query(
-            "SELECT id, status::text FROM issues WHERE thread_id = $1 ORDER BY position, id",
+            "SELECT id, status::text FROM issues WHERE thread_id = $1
+             AND merged_into_issue_id IS NULL ORDER BY position, id",
             &[&thread_id],
         )
         .await

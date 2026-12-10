@@ -438,7 +438,8 @@ async fn recalculate_thread_tracking(
     // Derive counters from issue rows (Issue.status/position). Mirror Python's apply_thread_issue_tracking_state behavior.
     let rows = tx
         .query(
-            "SELECT id, status FROM issues WHERE thread_id = $1 ORDER BY position, id",
+            "SELECT id, status FROM issues WHERE thread_id = $1
+             AND merged_into_issue_id IS NULL ORDER BY position, id",
             &[&thread_id],
         )
         .await
