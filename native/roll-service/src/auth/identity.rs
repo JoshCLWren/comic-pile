@@ -1,10 +1,24 @@
 //! Python access-token semantics and opaque, verified owner identity.
-use crate::{ApiError, AppState};
+use crate::{db, ApiError, AppState};
 use axum::{extract::FromRequestParts, http::request::Parts};
 use jsonwebtoken::{decode, Algorithm, DecodingKey, Validation};
 use serde::Deserialize;
 use serde_json::Value;
 use std::sync::Arc;
+use tokio_postgres::Transaction;
+
+/// The repository's global-write authority convention: administrators may
+/// edit shared catalog rows (global tags, global CBL definitions and global
+/// ComicVine mappings), ordinary readers may not overwrite another reader's
+/// trusted mapping. User id 1 is never special here; its precedence is a
+/// one-time migration rule, not a runtime authorization bypass.
+pub async fn is_admin(tx: &Transaction<'_>, user_id: i32) -> Result<bool, ApiError> {
+    Ok(tx
+        .query_opt("SELECT is_admin FROM users WHERE id = $1", &[&user_id])
+        .await
+        .map_err(db::query_error)?
+        .is_some_and(|row| row.get(0)))
+}
 
 /// Can only be constructed after signature, revocation and password epoch checks.
 #[derive(Clone, Copy)]

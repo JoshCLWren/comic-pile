@@ -17,6 +17,9 @@
 //! collapsing distinct comics onto one edition.
 
 use crate::comicvine_matching::{normalize_issue_label, normalize_title};
+use crate::{auth::identity, db, ApiError};
+use serde_json::{json, Value};
+use tokio_postgres::Transaction;
 
 /// Provider namespace shared with `external_identities.provider`.
 pub const COMICVINE_PROVIDER: &str = "comicvine";
