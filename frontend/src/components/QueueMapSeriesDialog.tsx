@@ -182,9 +182,7 @@ export default function QueueMapSeriesDialog({
   const [query, setQuery] = useState(threadTitle)
   const [searchTerm, setSearchTerm] = useState(() => stripParenthesizedYears(threadTitle))
   const [selectedSeries, setSelectedSeries] = useState<ComicVineSeriesResult | null>(null)
-  // Explicit row decisions override each row's `default_selected`. A preview
-  // may ship every row unselected (a volume whose title disagrees with the
-  // thread, #6546), and those rows must stay selectable.
+  // Explicit row decisions override each row's `default_selected`, so a preview that ships rows unselected (#6546) stays selectable.
   const [rowSelection, setRowSelection] = useState<SeriesMappingRowSelection>(
     () => new Map(),
   )
@@ -405,10 +403,8 @@ export default function QueueMapSeriesDialog({
           onMapped(result.confirmed_issue_ids)
         },
         onError: (error) => {
-          // A stale or expired preview cannot be re-committed, so re-read the plan
-          // instead of leaving the reader with a dead approval. The reader's
-          // explicit row decisions survive the re-read: they describe the rows
-          // they want, and a re-read of the same volume lists the same rows.
+          // A stale or expired preview cannot be re-committed, so re-read the plan;
+          // explicit row decisions survive the re-read of the same volume.
           if (STALE_PREVIEW_DETAILS.has(getApiErrorDetail(error))) {
             commit.reset()
             void preview.refetch()
