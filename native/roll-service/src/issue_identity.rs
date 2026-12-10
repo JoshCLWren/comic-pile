@@ -2887,18 +2887,11 @@ async fn do_cbl_adoption_commit(
         target_lane_id: &target_lane_id,
     };
     let merge = merge_adoption_nodes_tx(&mut tx, &mut nodes_json, &merge_ctx).await?;
-    tx.run_execute(
-        "UPDATE continuity_plans SET nodes_json=$1::jsonb, updated_at=NOW() WHERE id=$2",
-        &[&tokio_postgres::types::Json(&nodes_json), &plan_id],
-    )
-    .await
-    .map_err(|e| {
-        if crate::db::is_transport_failure(&e) {
-            CommitErr::Db(ApiError::database_unavailable())
-        } else {
-            CommitErr::Unexpected(format!("update plan: {e}"))
-        }
-    })?;
+    // #6509 / #3677: adoption no longer writes the legacy Plan document.
+    // `continuity_plans.nodes_json` stays untouched here; the canonical Reading
+    // List membership written below (keyed by the #4022 source link) is the sole
+    // authority. The merged `nodes_json` is kept in memory only so the commit
+    // receipt can echo the adopted nodes without persisting them.
 
     // #4022: the canonical Reading List is keyed by reader + stable source
     // identity. `custom_cbl_source_links` owns that identity, so neither a
