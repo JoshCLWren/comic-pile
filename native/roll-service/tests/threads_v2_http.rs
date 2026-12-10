@@ -517,8 +517,8 @@ async fn thread_detail_counts_only_visible_issues_when_merged_rows_are_stale() {
     let c = ctx.state.pool.get().await.unwrap();
     let canonical: i32 = c
         .query_one(
-            "INSERT INTO issues (thread_id, issue_number, status, created_at, position)
-             VALUES ($1, '21', 'read', NOW(), 2) RETURNING id",
+            "INSERT INTO issues (thread_id, issue_number, status, read_at, created_at, position)
+             VALUES ($1, '21', 'read', NOW(), NOW(), 2) RETURNING id",
             &[&t],
         )
         .await
