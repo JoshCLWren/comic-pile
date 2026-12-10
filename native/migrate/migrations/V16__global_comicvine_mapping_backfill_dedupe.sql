@@ -64,10 +64,35 @@ BEGIN
         status,
         confidence,
         evidence_source,
-        evidence_json
+        evidence_json,
+        user_id,
+        personal_mapping_id
     FROM tmp_cv_repair_series_evidence
     ORDER BY
         external_identity_id,
+        CASE WHEN user_id = 1 AND status = 'confirmed' THEN 0 ELSE 1 END,
+        CASE WHEN status = 'confirmed' THEN 0 ELSE 1 END,
+        CASE WHEN user_id = 1 THEN 0 ELSE 1 END,
+        user_id,
+        personal_mapping_id;
+
+    -- Two identities can share one edition (two users' 'Batman' threads mapped
+    -- to different ComicVine volumes); global_comicvine_series_mappings is also
+    -- unique on edition_key, so resolve the per-identity winners down to one
+    -- winner per edition under the same precedence.
+    CREATE TEMP TABLE tmp_cv_repair_series_final_winners ON COMMIT DROP AS
+    SELECT DISTINCT ON (edition_key)
+        external_identity_id,
+        publisher_key,
+        volume_key,
+        edition_key,
+        status,
+        confidence,
+        evidence_source,
+        evidence_json
+    FROM tmp_cv_repair_series_winners
+    ORDER BY
+        edition_key,
         CASE WHEN user_id = 1 AND status = 'confirmed' THEN 0 ELSE 1 END,
         CASE WHEN status = 'confirmed' THEN 0 ELSE 1 END,
         CASE WHEN user_id = 1 THEN 0 ELSE 1 END,
@@ -89,7 +114,7 @@ BEGIN
         w.confidence,
         w.evidence_json::jsonb,
         now(), now()
-    FROM tmp_cv_repair_series_winners w
+    FROM tmp_cv_repair_series_final_winners w
     JOIN public.external_identities ei ON ei.id = w.external_identity_id
     ON CONFLICT (external_identity_id) DO UPDATE
         SET edition_key = EXCLUDED.edition_key,
@@ -199,10 +224,37 @@ BEGIN
         status,
         confidence,
         evidence_source,
-        evidence_json
+        evidence_json,
+        user_id,
+        personal_mapping_id
     FROM tmp_cv_repair_issue_evidence
     ORDER BY
         external_identity_id,
+        CASE WHEN user_id = 1 AND status = 'confirmed' THEN 0 ELSE 1 END,
+        CASE WHEN status = 'confirmed' THEN 0 ELSE 1 END,
+        CASE WHEN user_id = 1 THEN 0 ELSE 1 END,
+        user_id,
+        personal_mapping_id;
+
+    -- Two identities can share one issue edition (two users' threads with the
+    -- same issue number mapped to different ComicVine issues); resolve the
+    -- per-identity winners down to one winner per edition under the same
+    -- precedence.
+    CREATE TEMP TABLE tmp_cv_repair_issue_final_winners ON COMMIT DROP AS
+    SELECT DISTINCT ON (edition_key)
+        external_identity_id,
+        series_edition_key,
+        publisher_key,
+        volume_key,
+        issue_number,
+        edition_key,
+        status,
+        confidence,
+        evidence_source,
+        evidence_json
+    FROM tmp_cv_repair_issue_winners
+    ORDER BY
+        edition_key,
         CASE WHEN user_id = 1 AND status = 'confirmed' THEN 0 ELSE 1 END,
         CASE WHEN status = 'confirmed' THEN 0 ELSE 1 END,
         CASE WHEN user_id = 1 THEN 0 ELSE 1 END,
@@ -227,7 +279,7 @@ BEGIN
         w.confidence,
         w.evidence_json::jsonb,
         now(), now()
-    FROM tmp_cv_repair_issue_winners w
+    FROM tmp_cv_repair_issue_final_winners w
     JOIN public.external_identities ei ON ei.id = w.external_identity_id
     ON CONFLICT (external_identity_id) DO UPDATE
         SET edition_key = EXCLUDED.edition_key,
