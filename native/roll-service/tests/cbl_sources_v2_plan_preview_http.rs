@@ -267,11 +267,16 @@ async fn graph_strict_overlap_matches_canonical_evaluator_and_mutates_nothing() 
     assert_eq!(first, second);
 
     let overlap_id = first["overlaps"][0]["overlap_id"].clone();
-    let (status, answered) = post_json(&state, &token, &csrf, GRAPH_URI,
-        json!({"included_positions": [1, 2], "overlap_choices": [{"overlap_id": overlap_id, "choice": "continue_series"}]})).await;
+    let answered_request = json!({"included_positions": [1, 2], "overlap_choices": [{"overlap_id": overlap_id, "choice": "continue_series"}]});
+    let (status, canonical_answered) = post_json(&state, &token, &csrf, V1_GRAPH_URI, answered_request.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{canonical_answered}");
+    let (status, answered) = post_json(&state, &token, &csrf, GRAPH_URI, answered_request).await;
     assert_eq!(status, StatusCode::OK, "{answered}");
+    assert_eq!(answered, canonical_answered);
     assert_eq!(answered["rollable_issue_ids"], json!([9401, 9411]));
-    assert_eq!(answered["waiting_issue_ids"], json!([]));
+    // After "continue_series", Alpha #1 (9401) is rollable but Alpha #2 (9402)
+    // still waits on Alpha #1 within the same series.
+    assert_eq!(answered["waiting_issue_ids"], json!([9402]));
     assert_eq!(before, row_counts(&state).await);
 }
 
