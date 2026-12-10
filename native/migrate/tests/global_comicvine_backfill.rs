@@ -31,9 +31,8 @@ fn admin_url() -> String {
             None => host.to_string(),
         })
         .collect();
-    let local = |host: &str| {
-        host.starts_with('/') || matches!(host, "localhost" | "127.0.0.1" | "::1")
-    };
+    let local =
+        |host: &str| host.starts_with('/') || matches!(host, "localhost" | "127.0.0.1" | "::1");
     assert!(
         !hosts.is_empty() && hosts.iter().all(|host| local(host)),
         "REFUSING to run destructive migration tests: MIGRATE_TEST_DATABASE_URL must point at a \
@@ -45,11 +44,7 @@ fn admin_url() -> String {
 fn with_database(url: &str, database: &str) -> String {
     let (main, query) = url.split_once('?').unwrap_or((url, ""));
     let (head, _) = main.rsplit_once('/').expect("URL has a database path");
-    if query.is_empty() {
-        format!("{head}/{database}")
-    } else {
-        format!("{head}/{database}?{query}")
-    }
+    if query.is_empty() { format!("{head}/{database}") } else { format!("{head}/{database}?{query}") }
 }
 
 struct Scratch {
@@ -144,15 +139,11 @@ async fn seed_colliding_identities(client: &Client) {
 async fn seed_v14_state(db: &Scratch) -> Client {
     let client = db.client().await;
     client
-        .batch_execute(include_str!(
-            "../migrations/V1__baseline.sql"
-        ))
+        .batch_execute(include_str!("../migrations/V1__baseline.sql"))
         .await
         .unwrap();
     client
-        .batch_execute(include_str!(
-            "../migrations/V2__queue_exclusion_groups.sql"
-        ))
+        .batch_execute(include_str!("../migrations/V2__queue_exclusion_groups.sql"))
         .await
         .unwrap();
     client
@@ -292,12 +283,18 @@ async fn global_comicvine_backfill_colliding_identity_applies_and_is_idempotent(
         .await
         .unwrap();
     let series_count: i64 = client
-        .query_one("SELECT count(*) FROM public.global_comicvine_series_mappings", &[])
+        .query_one(
+            "SELECT count(*) FROM public.global_comicvine_series_mappings",
+            &[],
+        )
         .await
         .unwrap()
         .get(0);
     let issue_count: i64 = client
-        .query_one("SELECT count(*) FROM public.global_comicvine_issue_mappings", &[])
+        .query_one(
+            "SELECT count(*) FROM public.global_comicvine_issue_mappings",
+            &[],
+        )
         .await
         .unwrap()
         .get(0);
@@ -466,7 +463,10 @@ async fn global_comicvine_backfill_repair_fixes_a_legacy_edition_keyed_state() {
         .await
         .unwrap();
     assert_eq!(
-        (conflict.get::<_, String>(0).as_str(), conflict.get::<_, String>(1).as_str()),
+        (
+            conflict.get::<_, String>(0).as_str(),
+            conflict.get::<_, String>(1).as_str()
+        ),
         ("series", "series-edition:dc:batman"),
         "the losing edition is recorded against the winner's edition"
     );
@@ -503,7 +503,10 @@ async fn global_comicvine_backfill_is_idempotent_on_an_empty_database() {
     // Fresh database: every embedded migration applies, then a second run is
     // a no-op.
     let report = run(&mut client).await.unwrap();
-    assert!(!report.applied.is_empty(), "a fresh database applies migrations");
+    assert!(
+        !report.applied.is_empty(),
+        "a fresh database applies migrations"
+    );
     assert!(report.adopted.is_empty());
     let again = run(&mut client).await.unwrap();
     assert_eq!((again.applied, again.adopted), (vec![], vec![]));

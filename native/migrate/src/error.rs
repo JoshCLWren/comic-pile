@@ -46,7 +46,10 @@ pub(super) fn describe_db_error(error: &(dyn std::error::Error + 'static)) -> St
 pub(super) fn describe_refinery_error(error: &refinery::Error) -> String {
     match error.kind() {
         refinery::error::Kind::Connection(msg, cause) => {
-            format!("migration error: {msg}: {}", describe_db_error(cause.as_ref()))
+            format!(
+                "migration error: {msg}: {}",
+                describe_db_error(cause.as_ref())
+            )
         }
         _ => format!("migration error: {error}"),
     }
