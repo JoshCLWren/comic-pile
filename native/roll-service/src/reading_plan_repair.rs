@@ -6,7 +6,7 @@
 //! still carries issue nodes, and the canonical source link did not record an
 //! explicit "adopt nothing" decision.
 
-use crate::{db, reading_plan_sync, ApiError, AppState};
+use crate::{db, ApiError, AppState};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -132,10 +132,6 @@ pub(crate) async fn repair_missing_list_projection(
     )
     .await
     .map_err(db::query_error)?;
-
-    // Rebuild normalized membership from the same retained snapshot. The
-    // shared helper is the canonical nodes_json projection used by Plan saves.
-    reading_plan_sync::rebuild_plan_issues_from_nodes_json(&tx, plan_id).await?;
 
     tx.commit().await.map_err(db::query_error)?;
     Ok(true)

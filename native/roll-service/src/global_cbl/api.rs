@@ -8,7 +8,7 @@ use crate::{
     global_cbl::{
         adoption,
         domain::{self, AuthoredEntryWrite, DefinitionDetailRecord, DefinitionSummaryRecord},
-        edit,
+        edit, reconciliation,
     },
     reading_list::ReadingList,
     ApiError, AppState,
@@ -441,3 +441,14 @@ pub use crate::global_cbl::application::{
     apply_global_cbl_participation, GlobalCblParticipationApplyRequest,
     GlobalCblParticipationApplyResponse,
 };
+
+/// `GET /api/v2/globalCblDefinitions/{definition_id}/reconciliation`
+pub async fn get_global_cbl_definition_reconciliation(
+    State(state): State<Arc<AppState>>,
+    user: AuthenticatedUser,
+    Path(definition_id): Path<i32>,
+) -> Result<Json<reconciliation::DefinitionReconciliationReport>, ApiError> {
+    let report =
+        reconciliation::load_reconciliation_report(&state, user.id(), definition_id).await?;
+    Ok(Json(report))
+}
