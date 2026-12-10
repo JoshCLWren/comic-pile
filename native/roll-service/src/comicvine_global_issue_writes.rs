@@ -371,3 +371,47 @@ pub(crate) async fn write_global_issue_on_remove(
     .map_err(db::query_error)?;
     Ok(())
 }
+
+pub(crate) async fn ensure_overwrite_authority(
+    tx: &Transaction<'_>,
+    user_id: i32,
+    issue_id: i32,
+    old_identity_id: Option<i32>,
+) -> Result<(), ApiError> {
+    let (thread_title, issue_number) =
+        global_issue_context(tx, user_id, issue_id).await.unwrap_or_default();
+    if thread_title.is_empty() {
+        return Ok(());
+    }
+    let meta = if let Some(old_id) = old_identity_id {
+        identity_metadata(tx, old_id).await.unwrap_or((None, None))
+    } else {
+        (None, None)
+    };
+    if let Some(edition_key) = comicvine_global_identity::issue_edition_key(
+        meta.0.as_deref(),
+        &thread_title,
+        meta.1,
+        &issue_number,
+    ) {
+        let existing_status: Option<String> = tx
+            .query_opt(
+                "SELECT status FROM global_comicvine_issue_mappings WHERE edition_key = $1",
+                &[&edition_key],
+            )
+            .await
+            .map_err(db::query_error)?
+            .map(|r| r.get(0));
+        if existing_status.as_deref() == Some("confirmed") {
+            let is_admin = user_is_admin_tx(tx, user_id).await?;
+            let has_personal = has_personal_confirmed_mapping(tx, issue_id).await?;
+            if !is_admin && !has_personal {
+                return Err(ApiError::Forbidden(
+                    "Only global mapping administrators may overwrite a trusted global mapping"
+                        .to_owned(),
+                ));
+            }
+        }
+    }
+    Ok(())
+}
