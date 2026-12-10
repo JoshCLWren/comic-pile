@@ -26,7 +26,11 @@ fn admin_url() -> String {
         .rsplit_once('@')
         .map_or(authority, |(_, hostport)| hostport)
         .split(',')
-        .map(|host| host.rsplit_once(':').map_or(host, |(host, _)| host).to_string())
+        .map(|host| {
+            host.rsplit_once(':')
+                .map_or(host, |(host, _)| host)
+                .to_string()
+        })
         .collect();
     let local =
         |host: &str| host.starts_with('/') || matches!(host, "localhost" | "127.0.0.1" | "::1");
@@ -55,8 +59,8 @@ struct Scratch {
 impl Scratch {
     async fn create() -> Scratch {
         let name = format!(
-            "migrate_test_{pid}_{seq}",
-            pid = std::process::id(),
+            "migrate_test_{}_{seq}",
+            std::process::id(),
             seq = NEXT.fetch_add(1, Ordering::SeqCst)
         );
         let admin = connect(&admin_url()).await.unwrap();
@@ -90,9 +94,8 @@ impl Scratch {
 }
 
 /// Seed production-shaped data: two users whose threads map the SAME ComicVine
-/// series/issue identity to DIFFERENT editions (titles 'Batman' and
-/// 'Batman (2011)'), plus a distinct identity so the non-colliding path is
-/// exercised too.
+/// series/issue identity to DIFFERENT editions ('Batman' and 'Batman (2011)'),
+/// plus a distinct identity for the non-colliding path.
 async fn seed_colliding_identities(client: &Client) {
     client
         .batch_execute(
