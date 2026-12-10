@@ -1426,15 +1426,15 @@ mod tests {
             .await
             .expect("seed sibling preview state");
 
-        let axum::Json(response) = preview_series_mapping_handler(
+        let result = preview_series_mapping_handler(
             State(state.clone()),
             crate::auth::AuthenticatedUser::for_test(96589),
             Bytes::from_static(
                 br#"{"origin_issue_id": 6589001, "provider": "comicvine", "provider_series_external_id": "6589001"}"#,
             ),
         )
-        .await
-        .expect("preview should succeed");
+        .await;
+        let axum::Json(response) = result.unwrap_or_else(|e| panic!("preview should succeed: {e:?}"));
 
         assert_eq!(response.scope.status, "available");
         let issue_two = response
