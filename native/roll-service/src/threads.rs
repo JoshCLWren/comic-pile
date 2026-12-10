@@ -33,11 +33,11 @@ use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
-use tokio_postgres::Transaction;
 use std::sync::{
     atomic::{AtomicU64, Ordering},
     Arc,
 };
+use tokio_postgres::Transaction;
 use unicode_casefold::UnicodeCaseFold;
 
 use self::thread_list_pages::{decode_stale_cursor, list_completed_page, list_stale_page};

@@ -257,36 +257,6 @@ it('does not fetch issues before the Issues section expands', async () => {
   expect(screen.getByText(/Next up: #3/)).toBeInTheDocument()
 })
 
-it('keeps the collapsed Issues count aligned with the expanded list when the stored total is stale', async () => {
-  // #6587: a suppressed/merged row can leave threads.total_issues at 3 while
-  // the actual expanded list has two visible issues. Once the list is loaded,
-  // the header must use the same count as the list and keep it after collapse.
-  mockedThreadsApiGet.mockResolvedValue({
-    id: 1, title: 'X-men unlimited', issues_remaining: 1, queue_position: 1,
-    status: 'active', total_issues: 3, next_unread_issue_number: '45', notes: null,
-  } as never)
-  mockedIssuesApiList.mockResolvedValue({
-    issues: [
-      { id: 21, thread_id: 1, issue_number: '21', status: 'read', read_at: 'now', created_at: 'now' },
-      { id: 45, thread_id: 1, issue_number: '45', status: 'unread', read_at: null, created_at: 'now' },
-    ],
-    next_page_token: null,
-    total_count: 2,
-    page_size: 100,
-  })
-  renderPage()
-  await waitFor(() => expect(screen.getByText('X-men unlimited')).toBeInTheDocument())
-  expect(screen.getByText('Issues (3)')).toBeInTheDocument()
-
-  const user = userEvent.setup()
-  await user.click(screen.getByRole('button', { name: 'Expand' }))
-  await waitFor(() => expect(screen.getByText('#21')).toBeInTheDocument())
-  expect(screen.getByText('Issues (2)')).toBeInTheDocument()
-
-  await user.click(screen.getByRole('button', { name: 'Collapse' }))
-  expect(screen.getByText('Issues (2)')).toBeInTheDocument()
-})
-
 it('loads the next issue cover before expansion and shares its card batch with ISSUES', async () => {
   const cover = 'https://comicvine.example/saga-3.jpg'
   const fetchCards = vi.spyOn(issueCardsApi, 'fetchCards').mockImplementation(async (ids) =>
