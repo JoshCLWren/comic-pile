@@ -96,7 +96,7 @@ impl Fixture {
             conn.execute(
                 "INSERT INTO public.external_identities \
                  (id, provider, entity_type, external_id, metadata_json, created_at, updated_at) \
-                 VALUES ($1, 'comicvine', $2, $3, $4::json, $5::timestamptz, $5::timestamptz)",
+                 VALUES ($1, 'comicvine', $2, $3, $4::text::json, $5::text::timestamptz, $5::text::timestamptz)",
                 &[
                     &identity.id,
                     &identity.entity_type,
@@ -113,7 +113,7 @@ impl Fixture {
                 "INSERT INTO public.threads \
                  (id, user_id, title, format, issues_remaining, total_issues, queue_position, \
                   status, last_rating, created_at) \
-                 VALUES ($1, $2, $3, 'Comic', 0, 1, $4, $5, $6, $7::timestamptz)",
+                 VALUES ($1, $2, $3, 'Comic', 0, 1, $4, $5, $6, $7::text::timestamptz)",
                 &[
                     &thread.id,
                     &thread.user_id,
@@ -131,7 +131,7 @@ impl Fixture {
             conn.execute(
                 "INSERT INTO public.issues \
                  (id, thread_id, issue_number, status, read_at, created_at, \"position\") \
-                 VALUES ($1, $2, $3, $4, $5::timestamptz, $6::timestamptz, $7)",
+                 VALUES ($1, $2, $3, $4, $5::text::timestamptz, $6::text::timestamptz, $7)",
                 &[
                     &issue.id,
                     &issue.thread_id,
@@ -150,7 +150,7 @@ impl Fixture {
                 "INSERT INTO public.thread_external_series_mappings \
                  (id, thread_id, external_identity_id, status, evidence_source, confidence, \
                   created_at, updated_at) \
-                 VALUES ($1, $2, $3, $4, 'backfill-fixture', 0.9, $5::timestamptz, $5::timestamptz)",
+                 VALUES ($1, $2, $3, $4, 'backfill-fixture', 0.9, $5::text::timestamptz, $5::text::timestamptz)",
                 &[
                     &mapping.id,
                     &mapping.thread_id,
@@ -167,8 +167,8 @@ impl Fixture {
                 "INSERT INTO public.issue_external_identity_mappings \
                  (id, issue_id, external_identity_id, status, evidence_source, confidence, \
                   created_at, updated_at, evidence_json) \
-                 VALUES ($1, $2, $3, $4, 'backfill-fixture', 0.9, $5::timestamptz, \
-                         $5::timestamptz, '{}'::json)",
+                 VALUES ($1, $2, $3, $4, 'backfill-fixture', 0.9, $5::text::timestamptz, \
+                         $5::text::timestamptz, '{}'::json)",
                 &[
                     &mapping.id,
                     &mapping.issue_id,

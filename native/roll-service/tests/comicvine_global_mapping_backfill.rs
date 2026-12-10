@@ -883,7 +883,8 @@ async fn assert_conflicting_user_1_evidence() {
         .expect("pre-backfill reconciliation row");
     assert_eq!(pre_ids, vec!["cv-owner-a".to_string(), "cv-owner-b".to_string()]);
     assert!(!pre_present);
-    assert_eq!(unaccounted_user_1_ids(&conn).await, 1);
+    // Pre-backfill the series and issue editions are both unaccounted.
+    assert_eq!(unaccounted_user_1_ids(&conn).await, 2);
 
     run_backfill(&admin).await;
 
@@ -922,30 +923,42 @@ async fn assert_conflicting_user_1_evidence() {
     // Reconciliation: every user 1 confirmed id is retained or explicitly
     // listed as an unresolved conflict.
     assert_eq!(unaccounted_user_1_ids(&conn).await, 0);
-    let (retained, conflict_ids, unresolved, conflicts, counts): (
+    let (retained, conflict_ids, unresolved, conflicts, personal, users, confirmed): (
         bool,
         Vec<String>,
-        i64,
+        i32,
         String,
-        (i64, i64, i64),
+        i32,
+        i32,
+        i32,
     ) = conn
         .query_one(
             "SELECT retained_user_1_confirmed, unresolved_conflict_external_ids, \
                     unresolved_conflict_count, unresolved_conflicts::text, \
-                    (personal_mapping_count, distinct_user_count, confirmed_count) \
+                    personal_mapping_count, distinct_user_count, confirmed_count \
              FROM public.global_comicvine_mapping_reconciliation_v \
              WHERE mapping_kind = 'series' \
                AND edition_key = public.comicvine_series_edition_key('DC', 'Batman', 2016)",
             &[],
         )
         .await
-        .map(|row| (row.get(0), row.get(1), row.get(2), row.get(3), row.get(4)))
+        .map(|row| {
+            (
+                row.get(0),
+                row.get(1),
+                row.get(2),
+                row.get(3),
+                row.get(4),
+                row.get(5),
+                row.get(6),
+            )
+        })
         .expect("post-backfill reconciliation row");
     assert!(retained);
     assert_eq!(conflict_ids, vec!["cv-owner-b".to_string()]);
     assert_eq!(unresolved, 1);
     assert!(conflicts.contains("conflicting_user_1_confirmation"));
-    assert_eq!(counts, (2, 1, 2));
+    assert_eq!((personal, users, confirmed), (2, 1, 2));
 }
 
 #[tokio::test]
@@ -1076,7 +1089,7 @@ async fn ambiguous_equivalence_is_recorded_instead_of_aborting() {
             "ambiguous_equivalence".to_string()
         )]
     );
-    let (present, conflict_count, accounted): (bool, i64, bool) = conn
+    let (present, conflict_count, accounted): (bool, i32, bool) = conn
         .query_one(
             "SELECT global_mapping_present, unresolved_conflict_count, \
                     all_user_1_confirmed_accounted_for \
