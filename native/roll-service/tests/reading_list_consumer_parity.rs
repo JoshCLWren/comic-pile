@@ -164,6 +164,38 @@ async fn list_detail(state: &Arc<AppState>, reader: &Reader, list_id: i32) -> Va
     body
 }
 
+/// The mutable-looking state a consumer read must leave untouched.
+async fn observed_state(
+    conn: &tokio_postgres::Client,
+    thread_id: i32,
+    list_id: i32,
+) -> (Vec<(i32, String, Option<String>)>, i32, String) {
+    let issues = conn
+        .query(
+            "SELECT id, status, read_at::text FROM issues WHERE thread_id = $1 ORDER BY id",
+            &[&thread_id],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| (row.get(0), row.get(1), row.get(2)))
+        .collect();
+    let queue = conn
+        .query_one("SELECT queue_position FROM threads WHERE id = $1", &[&thread_id])
+        .await
+        .unwrap()
+        .get(0);
+    let updated = conn
+        .query_one(
+            "SELECT updated_at::text FROM custom_cbl_lists WHERE id = $1",
+            &[&list_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    (issues, queue, updated)
+}
+
 fn authored_shape(list: &Value) -> (String, Vec<(i32, String, bool)>) {
     (
         list["mode"].as_str().unwrap().to_string(),
