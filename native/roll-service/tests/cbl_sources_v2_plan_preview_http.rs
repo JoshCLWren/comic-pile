@@ -268,7 +268,14 @@ async fn graph_strict_overlap_matches_canonical_evaluator_and_mutates_nothing() 
 
     let overlap_id = first["overlaps"][0]["overlap_id"].clone();
     let answered_request = json!({"included_positions": [1, 2], "overlap_choices": [{"overlap_id": overlap_id, "choice": "continue_series"}]});
-    let (status, canonical_answered) = post_json(&state, &token, &csrf, V1_GRAPH_URI, answered_request.clone()).await;
+    let (status, canonical_answered) = post_json(
+        &state,
+        &token,
+        &csrf,
+        V1_GRAPH_URI,
+        answered_request.clone(),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{canonical_answered}");
     let (status, answered) = post_json(&state, &token, &csrf, GRAPH_URI, answered_request).await;
     assert_eq!(status, StatusCode::OK, "{answered}");
