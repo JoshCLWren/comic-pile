@@ -79,7 +79,7 @@ pub struct DefinitionReconciliationReport {
     pub conflicts: Vec<DefinitionConflict>,
     pub adoption_count: i32,
     pub unresolved_definition_entries: Vec<super::api::GlobalCblUnresolvedReference>,
-    pub unresolved_my_entries: Vec<super::api::GlobalCblUnresolvedReference>,
+    pub unresolved_adopter_entries: Vec<super::api::GlobalCblUnresolvedReference>,
     pub personal_state: PersonalStateReport,
 }
 
@@ -134,42 +134,6 @@ fn conflict_from_row(row: &Row) -> DefinitionConflict {
         reason: row.get(4),
         created_at: row.get(5),
     }
-}
-
-fn parse_sequence_json(value: Value) -> Vec<IdentitySequenceEntry> {
-    let Some(items) = value.as_array() else { return Vec::new(); };
-    items
-        .iter()
-        .filter_map(|item| {
-            let position = item.get("position")?.as_i64()? as i32;
-            let external_issue_identity_id = item
-                .get("external_issue_identity_id")
-                .and_then(Value::as_i64)
-                .map(|v| v as i32);
-            let issue_id = item.get("issue_id").and_then(Value::as_i64).map(|v| v as i32);
-            let identity = item
-                .get("identity_key")
-                .and_then(Value::as_str)
-                .map(str::to_owned)
-                .unwrap_or_else(|| identity_key(external_issue_identity_id, issue_id, position));
-            let is_checkpoint = item.get("is_checkpoint").and_then(Value::as_bool).unwrap_or(false);
-            let checkpoint_target_issue_ids = item
-                .get("checkpoint_target_issue_ids")
-                .and_then(Value::as_array)
-                .map(|arr| arr.iter().filter_map(|v| v.as_i64().map(|n| n as i32)).collect())
-                .unwrap_or_default();
-            let gate = item.get("gate").and_then(Value::as_str).unwrap_or("none").to_owned();
-            Some(IdentitySequenceEntry {
-                position,
-                identity_key: identity,
-                external_issue_identity_id,
-                issue_id,
-                is_checkpoint,
-                checkpoint_target_issue_ids,
-                gate,
-            })
-        })
-        .collect()
 }
 
 fn parse_personal_state_json(value: Value) -> Vec<PersonalStateEntry> {
@@ -257,7 +221,8 @@ async fn load_migrated_sequence(
     let Some(items) = entries.as_array() else { return Ok(Vec::new()); };
 
     // Enrich migrated entries with canonical identity by resolving current confirmed mapping for issue_id.
-    let mut out = Vec::with_capacity(items.len());
+    let mut parsed: Vec<(i32, Option<i32>, bool, Vec<i32>, String)> = Vec::with_capacity(items.len());
+    let mut issue_ids: Vec<i32> = Vec::new();
     for item in items {
         let position = item.get("position").and_then(Value::as_i64).unwrap_or(0) as i32;
         let issue_id = item.get("issue_id").and_then(Value::as_i64).map(|v| v as i32);
@@ -268,22 +233,23 @@ async fn load_migrated_sequence(
             .map(|arr| arr.iter().filter_map(|v| v.as_i64().map(|n| n as i32)).collect())
             .unwrap_or_default();
         let gate = item.get("gate").and_then(Value::as_str).unwrap_or("none").to_owned();
-        let external_issue_identity_id = if let Some(issue_id) = issue_id {
-            let map_row = conn
-                .query_opt(
-                    "SELECT m.external_identity_id FROM issue_external_identity_mappings m \
-                     JOIN external_identities ei ON ei.id = m.external_identity_id \
-                     WHERE m.issue_id = $1 AND m.status = 'confirmed' \
-                       AND ei.provider = 'comicvine' AND ei.entity_type = 'issue' \
-                     ORDER BY m.id LIMIT 1",
-                    &[&issue_id],
-                )
-                .await
-                .map_err(db::query_error)?;
-            map_row.map(|r| r.get::<_, i32>(0))
-        } else {
-            None
-        };
+        if let Some(id) = issue_id { if !issue_ids.contains(&id) { issue_ids.push(id); } }
+        parsed.push((position, issue_id, is_checkpoint, checkpoint_target_issue_ids, gate));
+    }
+    let map_rows = conn
+        .query(
+            "SELECT DISTINCT ON (m.issue_id) m.issue_id, m.external_identity_id              FROM issue_external_identity_mappings m              JOIN external_identities ei ON ei.id = m.external_identity_id              WHERE m.issue_id = ANY($1) AND m.status = 'confirmed'                AND ei.provider = 'comicvine' AND ei.entity_type = 'issue'              ORDER BY m.issue_id, m.id",
+            &[&issue_ids],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let mut by_issue: std::collections::BTreeMap<i32, i32> = std::collections::BTreeMap::new();
+    for row in map_rows {
+        by_issue.insert(row.get(0), row.get(1));
+    }
+    let mut out = Vec::with_capacity(parsed.len());
+    for (position, issue_id, is_checkpoint, checkpoint_target_issue_ids, gate) in parsed {
+        let external_issue_identity_id = issue_id.and_then(|id| by_issue.get(&id).copied());
         out.push(IdentitySequenceEntry {
             position,
             identity_key: identity_key(external_issue_identity_id, issue_id, position),
@@ -301,7 +267,7 @@ async fn load_migrated_sequence(
 struct SnapshotRow {
     id: i32,
     captured_at: String,
-    definition_identity_sequence: Value,
+    _definition_identity_sequence: Value,
     personal_state_json: Value,
 }
 
@@ -321,7 +287,7 @@ async fn load_personal_snapshot(
     Ok(row.map(|r| SnapshotRow {
         id: r.get(0),
         captured_at: r.get(1),
-        definition_identity_sequence: serde_json::from_str(&r.get::<_, String>(2)).unwrap_or(Value::Null),
+        _definition_identity_sequence: serde_json::from_str(&r.get::<_, String>(2)).unwrap_or(Value::Null),
         personal_state_json: serde_json::from_str(&r.get::<_, String>(3)).unwrap_or(Value::Null),
     }))
 }
@@ -546,7 +512,7 @@ pub(crate) async fn load_reconciliation_report(
             .iter()
             .map(unresolved_dto)
             .collect(),
-        unresolved_my_entries: detail
+        unresolved_adopter_entries: detail
             .my_unresolved_references
             .iter()
             .map(unresolved_dto)
