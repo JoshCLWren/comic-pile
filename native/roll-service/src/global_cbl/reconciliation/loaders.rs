@@ -1,15 +1,13 @@
 //! Database loaders for reconciliation data.
 
-use crate::{db, ApiError, AppState};
+use crate::{db, ApiError};
 use crate::global_cbl::api::GlobalCblUnresolvedReference;
-use crate::global_cbl::domain::{self, DefinitionDetailRecord, UnresolvedReferenceRecord};
+use crate::global_cbl::domain::{DefinitionDetailRecord, UnresolvedReferenceRecord};
 use crate::global_cbl::reconciliation::types::{
     DefinitionConflict, IdentitySequenceEntry, SnapshotRow,
 };
-use crate::global_cbl::reconciliation::diff::parse_personal_state_json;
 use serde_json::Value;
 use std::collections::BTreeMap;
-use std::sync::Arc;
 use tokio_postgres::Row;
 
 /// Build an identity key from its components.
