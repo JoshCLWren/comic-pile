@@ -83,7 +83,6 @@ export default function QueuePage() {
   const completedSearch = useQueueCompletedSearch(searchQuery, browseFilter)
 
   const actions = useQueueThreadActions({ userId: rollPendingSync.userId })
-
   const submitCreate = useCallback(
     (input: ThreadCreatePayload) =>
       // SAFETY: useCreateThread exposes mutateAsync, so this resolves to the created thread record
