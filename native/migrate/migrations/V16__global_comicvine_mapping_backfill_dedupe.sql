@@ -113,15 +113,14 @@ BEGIN
         CASE
             WHEN EXISTS (
                 SELECT 1 FROM tmp_cv_repair_series_evidence x
-                WHERE x.external_identity_id = w.external_identity_id AND x.user_id = 1
-                  AND x.status = 'confirmed' AND x.external_identity_id = e.external_identity_id
+                WHERE x.external_identity_id = e.external_identity_id AND x.user_id = 1
+                  AND x.status = 'confirmed' AND x.edition_key = w.edition_key
             ) AND EXISTS (
                 SELECT 1 FROM tmp_cv_repair_series_evidence y
-                WHERE y.external_identity_id = w.external_identity_id AND y.user_id = 1
-                  AND y.status = 'confirmed' AND y.external_identity_id <> e.external_identity_id
+                WHERE y.external_identity_id = e.external_identity_id AND y.user_id = 1
+                  AND y.status = 'confirmed' AND y.edition_key <> w.edition_key
             ) THEN 'conflicting_user_1_confirmation'
-            WHEN e.status = 'confirmed' THEN 'conflicting_confirmation'
-            ELSE 'competing_evidence'
+            ELSE 'conflicting_confirmation'
         END,
         jsonb_build_object(
             'user_id', e.user_id,
@@ -136,7 +135,7 @@ BEGIN
     JOIN tmp_cv_repair_series_winners w ON w.external_identity_id = e.external_identity_id
     JOIN public.global_comicvine_series_mappings gm ON gm.external_identity_id = w.external_identity_id
     JOIN public.external_identities ei ON ei.id = e.external_identity_id
-    WHERE e.external_identity_id <> w.external_identity_id
+    WHERE e.edition_key <> w.edition_key
       AND e.status = 'confirmed'
     ON CONFLICT (mapping_kind, edition_key, competing_identity_key) DO NOTHING;
 
