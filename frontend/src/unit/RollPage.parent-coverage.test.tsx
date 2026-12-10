@@ -193,7 +193,7 @@ describe('RollPage parent handlers', () => {
     vi.clearAllMocks()
     localStorage.clear()
     writeRollSnoozes([])
-    vi.mocked(threadsApi.list).mockResolvedValue({ threads: [{ id: 1, title: 'Saga', status: 'active' }, { id: 9, title: 'Snoozed', status: 'active' }], next_page_token: null })
+    vi.mocked(threadsApi.list).mockResolvedValue({ threads: [{ id: 1, title: 'Saga', status: 'active' }, { id: 9, title: 'Snoozed', status: 'active' }], next_page_token: null } as never)
     sessionHook.value = null
     bootstrapHook.value = null
     dieStateHook.value = null
@@ -291,7 +291,7 @@ describe('RollPage parent handlers', () => {
     bootstrapData.snoozed_threads = [{ id: 99, title: 'Bootstrap title' }]
     bootstrapData.snoozed_count = 7
     vi.mocked(threadsApi.list).mockImplementation(async (params) => {
-      if (params?.page_size === 200) return { threads: [{ id: 99, title: 'Snoozed Saga', status: 'active' }], next_page_token: null }
+      if (params?.page_size === 200) return { threads: [{ id: 99, title: 'Snoozed Saga', status: 'active' }], next_page_token: null } as never
       throw new Error('series list offline')
     })
     render(<RollPage />)
