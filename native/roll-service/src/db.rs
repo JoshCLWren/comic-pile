@@ -681,6 +681,7 @@ pub(crate) fn query_error_for(operation: &'static str, error: tokio_postgres::Er
                 sqlstate = sqlstate.unwrap_or("none"),
                 transport,
                 closed = error.is_closed(),
+                error = %error,
                 "database connection unavailable"
             );
             ApiError::database_unavailable()
