@@ -3202,7 +3202,7 @@ async fn do_cbl_adoption_commit(
         }
     })?;
 
-    let prow = tx.run_query_one("SELECT id,user_id,name,ordering_mode,lanes_json::text,nodes_json::text,created_at::text,updated_at::text FROM continuity_plans WHERE id=$1", &[&plan_id]).await.map_err(|e| if crate::db::is_transport_failure(&e) { CommitErr::Db(ApiError::database_unavailable()) } else { CommitErr::Unexpected(format!("reload plan: {e}")) })?;
+    let prow = tx.run_query_one("SELECT id,user_id,name,ordering_mode,lanes_json::text,created_at::text,updated_at::text FROM continuity_plans WHERE id=$1", &[&plan_id]).await.map_err(|e| if crate::db::is_transport_failure(&e) { CommitErr::Db(ApiError::database_unavailable()) } else { CommitErr::Unexpected(format!("reload plan: {e}")) })?;
     let status = if requested_target_plan_id.is_some() {
         StatusCode::OK
     } else {
@@ -3215,10 +3215,11 @@ async fn do_cbl_adoption_commit(
         ordering_mode: prow.get(3),
         lanes: serde_json::from_str::<JsonValue>(&prow.get::<_, String>(4))
             .unwrap_or(serde_json::json!([])),
-        nodes: serde_json::from_str::<JsonValue>(&prow.get::<_, String>(5))
-            .unwrap_or(serde_json::json!([])),
-        created_at: prow.get(6),
-        updated_at: prow.get(7),
+        // Echo the merged nodes from the commit transaction without persisting
+        // them: the legacy Plan document is no longer written (#6509).
+        nodes: nodes_json,
+        created_at: prow.get(5),
+        updated_at: prow.get(6),
         reused_positions: merge.0,
         created_positions: merge.1,
         excluded_positions: merge.2,
