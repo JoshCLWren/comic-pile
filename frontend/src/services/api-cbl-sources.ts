@@ -7,6 +7,11 @@ import {
   type SourceBrowseParams,
 } from './cblSourcesQuery'
 import type { ContinuityPlan } from './api-continuity-plans'
+import type {
+  CompareCblSourcesV2Request,
+  CompareCblSourcesV2Response,
+  GetReadingListCblCandidatesResponse,
+} from '../generated/nativeV2Client'
 
 export interface CBLSourceListDiscoveryItem {
   id: number
