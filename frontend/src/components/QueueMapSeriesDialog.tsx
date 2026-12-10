@@ -689,7 +689,6 @@ export default function QueueMapSeriesDialog({
                     {commitMessage}
                   </p>
                 )}
-
                 {approvableRows.length === 0 && !commit.isSuccess && (
                   <>
                     <p className="rounded-lg bg-[var(--theme-bg-panel)]/40 border border-[var(--theme-border)]/50 p-3 text-sm text-[var(--theme-text-muted)]">
