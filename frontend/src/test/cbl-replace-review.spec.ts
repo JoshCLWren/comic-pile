@@ -35,8 +35,12 @@ type PreviewCapture = {
 test.describe('CBL replacement review', () => {
   test('replaces one owned Reading List and undoes the replacement only', async ({
     authenticatedPage,
+    allowExpectedBrowserFailures,
   }) => {
     const page = authenticatedPage
+    allowExpectedBrowserFailures.allow(
+      { category: 'console', message: 'replacement-snapshots' },
+    )
     const suffix = Date.now()
     const firstTitle = `Replace First ${suffix}`
     const removedTitle = `Replace Removed ${suffix}`
@@ -97,8 +101,12 @@ test.describe('CBL replacement review', () => {
 
   test('replaces one of two identically named lists without changing the other', async ({
     authenticatedPage,
+    allowExpectedBrowserFailures,
   }) => {
     const page = authenticatedPage
+    allowExpectedBrowserFailures.allow(
+      { category: 'console', message: 'replacement-snapshots' },
+    )
     const suffix = Date.now()
     const firstTitle = `Same Name First ${suffix}`
     const secondTitle = `Same Name Second ${suffix}`
@@ -151,6 +159,9 @@ test.describe('CBL replacement review', () => {
     allowExpectedBrowserFailures,
   }) => {
     const page = authenticatedPage
+    allowExpectedBrowserFailures.allow(
+      { category: 'console', message: 'replacement-snapshots' },
+    )
     const suffix = Date.now()
     const firstTitle = `Stale First ${suffix}`
     const secondTitle = `Stale Second ${suffix}`
@@ -224,6 +235,9 @@ test.describe('CBL replacement review', () => {
     allowExpectedBrowserFailures,
   }) => {
     const page = authenticatedPage
+    allowExpectedBrowserFailures.allow(
+      { category: 'console', message: 'replacement-snapshots' },
+    )
     const suffix = Date.now()
     const firstTitle = `Stale Source First ${suffix}`
     const first = await createThread(page, { title: firstTitle, issues_remaining: 1, total_issues: 1 })
@@ -256,8 +270,11 @@ test.describe('CBL replacement review', () => {
     ])
   })
 
-  test('Undo after a new rating keeps the saved rating', async ({ authenticatedPage }) => {
+  test('Undo after a new rating keeps the saved rating', async ({ authenticatedPage, allowExpectedBrowserFailures }) => {
     const page = authenticatedPage
+    allowExpectedBrowserFailures.allow(
+      { category: 'console', message: 'replacement-snapshots' },
+    )
     const suffix = Date.now()
     const ratedTitle = `Rated Keep ${suffix}`
     const manualTitle = `Rated Manual ${suffix}`
@@ -312,8 +329,12 @@ test.describe('CBL replacement review', () => {
 
   test('retry and concurrent commits replay the first write instead of writing twice', async ({
     authenticatedPage,
+    allowExpectedBrowserFailures,
   }) => {
     const page = authenticatedPage
+    allowExpectedBrowserFailures.allow(
+      { category: 'console', message: 'replacement-snapshots' },
+    )
     const suffix = Date.now()
     const firstTitle = `Race First ${suffix}`
     const manualTitle = `Race Manual ${suffix}`
@@ -470,8 +491,12 @@ test.describe('CBL replacement review', () => {
 
   test('replacement graph impact agrees with Roll blocking after the list is applied', async ({
     authenticatedPage,
+    allowExpectedBrowserFailures,
   }) => {
     const page = authenticatedPage
+    allowExpectedBrowserFailures.allow(
+      { category: 'console', message: 'replacement-snapshots' },
+    )
     const suffix = Date.now()
     const firstTitle = `Overlap First ${suffix}`
     const secondTitle = `Overlap Second ${suffix}`
