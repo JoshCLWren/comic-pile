@@ -5,7 +5,6 @@ use crate::global_cbl::reconciliation_types::*;
 use crate::global_cbl::reconciliation_helpers::*;
 use serde_json::Value;
 use std::sync::Arc;
-use tokio_postgres::Row;
 
 #[derive(Debug)]
 struct SnapshotRow {
@@ -306,7 +305,7 @@ async fn load_live_personal_state(
         .collect())
 }
 
-pub(crate) async fn load_reconciliation_report(
+pub async fn load_reconciliation_report(
     state: &Arc<AppState>,
     user_id: i32,
     definition_id: i32,

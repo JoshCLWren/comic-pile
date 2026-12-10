@@ -7,7 +7,7 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use tokio_postgres::Row;
 
-fn identity_key(
+pub(crate) fn identity_key(
     external_issue_identity_id: Option<i32>,
     issue_id: Option<i32>,
     position: i32,
