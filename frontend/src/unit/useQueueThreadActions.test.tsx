@@ -7,6 +7,7 @@ import { MemoryRouter } from 'react-router-dom'
 const navigateSpy = vi.fn()
 import { useQueueThreadActions } from '../pages/QueuePage/useQueueThreadActions'
 import type { UseQueueThreadActionsDeps } from '../pages/QueuePage/useQueueThreadActions'
+import { readRollPendingSelection } from '../state/rollPendingSelection'
 import { queryClient as sharedQueryClient } from '../query/queryClient'
 import type { Thread } from '../types'
 
@@ -196,6 +197,23 @@ describe('useQueueThreadActions', () => {
     await result.current.handleSnoozeToggle(makeThread({ id: 4 }), false)
 
     expect(reroll).toHaveBeenCalledExactlyOnceWith(4)
+  })
+
+  it('writes the Queue snooze replacement into the browser-owned Roll pending selection (#6555)', async () => {
+    localStorage.clear()
+    const reroll = vi.fn().mockResolvedValue({ thread_id: 5, title: 'Next Comic' })
+    const { result } = renderHook(
+      () =>
+        useQueueThreadActions(
+          { restoreSeriesActionsFocus: vi.fn() },
+          buildDeps({ reroll }),
+        ),
+      { wrapper },
+    )
+
+    await result.current.handleSnoozeToggle(makeThread({ id: 4, title: 'Pending Comic' }), false)
+
+    expect(readRollPendingSelection(null)).toMatchObject({ threadId: 5, title: 'Next Comic' })
   })
 
   it('exposes a shuffle failure for the open confirmation instead of a hidden toast', async () => {

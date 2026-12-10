@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import AddToComicPileDialog from '../components/AddToComicPileDialog'
 
@@ -118,7 +119,7 @@ describe('AddToComicPileDialog', () => {
     )
   })
 
-  it('renders a plain conflict sentence for an already-owned 409 response', async () => {
+  it('renders a conflict sentence naming the existing thread and issue for an already-owned 409 response', async () => {
     const user = userEvent.setup()
     mocks.importIssue.mockRejectedValue({
       isAxiosError: true,
@@ -129,6 +130,8 @@ describe('AddToComicPileDialog', () => {
             code: 'duplicate_physical_issue',
             comicvine_issue_id: 12345,
             existing_issue_id: 42,
+            thread_id: 77,
+            thread_title: 'CBL: Astonishing X-Men (2004)',
             message: 'ComicVine issue 12345 already exists as issue 42',
           },
         },
@@ -147,12 +150,15 @@ describe('AddToComicPileDialog', () => {
         onClose={vi.fn()}
         onAdded={vi.fn()}
       />,
+      { wrapper: ({ children }) => <MemoryRouter>{children}</MemoryRouter> },
     )
 
     await user.click(screen.getByRole('button', { name: 'Add to ComicPile' }))
 
     const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent('Astonishing X-Men #1 is already in your ComicPile.')
+    expect(alert).toHaveTextContent(
+      'Astonishing X-Men #1 is already in "CBL: Astonishing X-Men (2004)" (Issue 42). Open that thread instead of adding a duplicate.',
+    )
     expect(alert).not.toHaveTextContent('Request failed with status code 409')
   })
 
@@ -189,5 +195,52 @@ describe('AddToComicPileDialog', () => {
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('Issue 1 is already in Astonishing X-Men. Open that series instead of adding a duplicate.')
     expect(alert).not.toHaveTextContent('Request failed with status code 409')
+  })
+
+  it('renders an Open link to the existing thread for an occupied issue number 409', async () => {
+    const user = userEvent.setup()
+    const onClose = vi.fn()
+    mocks.importIssue.mockRejectedValue({
+      isAxiosError: true,
+      response: {
+        status: 409,
+        data: {
+          detail: {
+            code: 'issue_number_conflict',
+            thread_id: 152,
+            thread_title: 'CBL: Gambit (1999)',
+            issue_number: '5',
+            existing_issue_id: 404,
+            message: 'Issue number 5 already exists in thread 152',
+          },
+        },
+      },
+      message: 'Request failed with status code 409',
+    })
+
+    render(
+      <AddToComicPileDialog
+        isOpen
+        seriesName="Gambit"
+        issueNumber="5"
+        comicvineIssueId="66893"
+        imageUrl={null}
+        onClose={onClose}
+        onAdded={vi.fn()}
+      />,
+      { wrapper: ({ children }) => <MemoryRouter>{children}</MemoryRouter> },
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Add to ComicPile' }))
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(
+      'Issue 5 is already in "CBL: Gambit (1999)". Open that series instead of adding a duplicate.',
+    )
+
+    const link = screen.getByRole('link', { name: /CBL: Gambit \(1999\)/ })
+    expect(link).toHaveAttribute('href', '/thread/152?issue=404#issue-404')
+    await user.click(link)
+    expect(onClose).toHaveBeenCalled()
   })
 })

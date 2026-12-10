@@ -1133,21 +1133,19 @@ describe('ComicVineSearchDialog exact-issue scope (#6203)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Identity' }))
   }
 
-  it('closes after confirming only the selected issue, with no sibling preview', async () => {
+  it('completes the selected issue with an explicit map-this-comic-only action, with no sibling preview', async () => {
     const onClose = vi.fn()
     const onConfirmed = vi.fn()
     render(<ComicVineSearchDialog {...defaultProps({ onClose, onConfirmed })} />)
     await confirmStormwatchIssue()
     await waitFor(() => expect(confirmIdentitySpy).toHaveBeenCalledWith(43, 36956))
-    await waitFor(() => expect(onClose).toHaveBeenCalled())
     expect(onConfirmed).toHaveBeenCalledTimes(1)
-    expect(screen.queryByTestId('sibling-mapping-offer')).not.toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Map Sibling Issues' })).not.toBeInTheDocument()
-    expect(useSiblingSeriesMappingPreviewMock).not.toHaveBeenCalled()
-    expect(commitMappingMutateMock).not.toHaveBeenCalled()
+    expect(await screen.findByTestId('comicvine-map-only')).toHaveTextContent('Map this comic only')
+    fireEvent.click(await screen.findByTestId('comicvine-map-only'))
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 
-  it('closes after a pasted issue URL without entering series scope', async () => {
+  it('completes after a pasted issue URL without entering series scope automatically', async () => {
     resolveIdentitySpy.mockResolvedValue({
       input: ISSUE_URL,
       kind: 'issue',
@@ -1166,37 +1164,40 @@ describe('ComicVineSearchDialog exact-issue scope (#6203)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Identity' }))
 
     await waitFor(() => expect(confirmIdentitySpy).toHaveBeenCalledWith(43, 1154070))
-    await waitFor(() => expect(onClose).toHaveBeenCalled())
-    expect(screen.queryByTestId('sibling-mapping-offer')).not.toBeInTheDocument()
-    expect(useSiblingSeriesMappingPreviewMock).not.toHaveBeenCalled()
+    fireEvent.click(await screen.findByTestId('comicvine-map-only'))
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 
-  it('closes after replacing a mapping without sibling preview or commit', async () => {
+  it('completes after replacing a mapping without sibling preview or commit', async () => {
     const onClose = vi.fn()
     render(<ComicVineSearchDialog {...defaultProps({ mode: 'replace', onClose })} />)
     await confirmStormwatchIssue()
     await waitFor(() => expect(replaceIdentitySpy).toHaveBeenCalledWith(43, 36956))
-    await waitFor(() => expect(onClose).toHaveBeenCalled())
     expect(confirmIdentitySpy).not.toHaveBeenCalled()
-    expect(screen.queryByTestId('sibling-mapping-offer')).not.toBeInTheDocument()
-    expect(useSiblingSeriesMappingPreviewMock).not.toHaveBeenCalled()
-    expect(commitMappingMutateMock).not.toHaveBeenCalled()
+    fireEvent.click(await screen.findByTestId('comicvine-map-only'))
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 
-  it('keeps the sibling offer reachable only when a caller explicitly opts in', async () => {
+  it('keeps the sibling/batch action reachable only after explicit opt-in', async () => {
     const onSiblingsMapped = vi.fn()
     render(
       <ComicVineSearchDialog
-        {...defaultProps({ siblingOfferEnabled: true, onSiblingsMapped })}
+        {...defaultProps({ onSiblingsMapped })}
       />,
     )
     await confirmStormwatchIssue()
+    expect(await screen.findByTestId('comicvine-map-only')).toBeInTheDocument()
+    expect(screen.getByTestId('comicvine-review-siblings')).toBeInTheDocument()
+    // No series preview/commit until the reader opts in.
+    expect(screen.queryByTestId('sibling-mapping-offer')).not.toBeInTheDocument()
+    expect(useSiblingSeriesMappingPreviewMock).not.toHaveBeenCalled()
+    expect(commitMappingMutateMock).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByTestId('comicvine-review-siblings'))
     await waitFor(() =>
       expect(screen.getByRole('heading', { name: 'Map Sibling Issues' })).toBeInTheDocument(),
     )
     expect(screen.getByTestId('sibling-mapping-offer')).toBeInTheDocument()
     expect(useSiblingSeriesMappingPreviewMock).toHaveBeenCalledWith(43, 'comicvine', '42')
-
     fireEvent.click(screen.getByTestId('sibling-mapping-approve'))
     expect(commitMappingMutateMock).toHaveBeenCalledTimes(1)
     const commitHandlers = commitMappingMutateMock.mock.calls[0][1]
@@ -1204,15 +1205,15 @@ describe('ComicVineSearchDialog exact-issue scope (#6203)', () => {
     expect(onSiblingsMapped).toHaveBeenCalledWith([7, 8])
   })
 
-  it('closes after an exact confirmation even if the parent refresh fails', async () => {
+  it('shows map-this-comic-only completion even if the parent refresh fails', async () => {
     const onClose = vi.fn()
     const onConfirmed = vi.fn().mockRejectedValue(new Error('refresh failed'))
     render(<ComicVineSearchDialog {...defaultProps({ onClose, onConfirmed })} />)
     await confirmStormwatchIssue()
     await waitFor(() => expect(confirmIdentitySpy).toHaveBeenCalledWith(43, 36956))
-    await waitFor(() => expect(onClose).toHaveBeenCalled())
     expect(screen.queryByText('Failed to confirm identity. Please try again.')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('sibling-mapping-offer')).not.toBeInTheDocument()
+    fireEvent.click(await screen.findByTestId('comicvine-map-only'))
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 })
 

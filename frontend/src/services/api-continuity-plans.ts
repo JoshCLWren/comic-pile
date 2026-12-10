@@ -1,3 +1,4 @@
+import { displayReadingListName } from '../utils/cblSourceDisplay'
 import { defaultHttpClient, type HttpClient } from './httpClient'
 
 export type ContinuityPlanNodeType = 'issue' | 'crossover' | 'thread'
@@ -207,6 +208,54 @@ export interface ReadingPlanReaderView {
   sources: ReadingPlanSourceSnapshot[]
   release_sources: ReadingPlanReleaseSourceStatus[]
   release_candidates: ReadingPlanReleaseCandidate[]
+}
+
+/** The source the reader resolved against an owned list (the only kind carrying a display name). */
+export function authoritativeReadingListSource(
+  view: Pick<ReadingPlanReaderView, 'sources'>,
+): ReadingPlanSourceSnapshot | undefined {
+  return view.sources.find((source) => source.display_name != null)
+}
+
+/**
+ * The single authoritative Reading List this Plan follows, when owner-resolved.
+ *
+ * The reader sets `reading_list_id` only after joining the Plan's source FK to
+ * exactly one list owned by the reader, and that source row is the only kind
+ * carrying `display_name`. The raw source path is never parsed for the id: a
+ * linked row may keep its original CBL path (or a non-numeric suffix) while
+ * its FK is the authority, so re-deriving the id from the path string makes a
+ * correctly relinked Plan look unresolved.
+ */
+export function resolvedOwnedReadingListId(
+  view: Pick<ReadingPlanReaderView, 'reading_list_id' | 'sources'>,
+): number | null {
+  const id = view.reading_list_id
+  if (id == null || !Number.isSafeInteger(id) || id <= 0) return null
+  return authoritativeReadingListSource(view) ? id : null
+}
+
+/** Display names by raw source path, with the reader's canonical `custom-cbl:<id>` issue path aliased to the authoritative list name. */
+export function readingPlanSourceNames(
+  view: Pick<ReadingPlanReaderView, 'reading_list_id' | 'sources'>,
+): Record<string, string> {
+  const names = Object.fromEntries(
+    view.sources.map((source) => [
+      source.raw_source_path,
+      displayReadingListName(source.display_name, source.source_path ?? source.raw_source_path) ??
+        'Reading order',
+    ]),
+  )
+  const listId = resolvedOwnedReadingListId(view)
+  const authoritative = listId != null ? authoritativeReadingListSource(view) : undefined
+  if (listId != null && authoritative) {
+    names[`custom-cbl:${listId}`] =
+      displayReadingListName(
+        authoritative.display_name,
+        authoritative.source_path ?? authoritative.raw_source_path,
+      ) ?? 'Reading order'
+  }
+  return names
 }
 
 

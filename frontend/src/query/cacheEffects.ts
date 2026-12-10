@@ -337,6 +337,18 @@ export async function invalidateRollResourcesAfterSnooze(
   ])
 }
 
+/** Refresh scoped Roll + dependency reads after a blocked-roll prerequisite switch (#6496). */
+export async function invalidateAfterRollPrerequisiteSwitch(client: QueryClient): Promise<void> {
+  await Promise.all([
+    client.invalidateQueries({ queryKey: queryKeys.dependencies.all }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.dieState(), exact: true }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.lastRead() }),
+    client.invalidateQueries({ queryKey: queryKeys.queue.pages() }),
+  ])
+}
+
 /**
  * Refresh the minimal auth-resume set after a bfcache/visibility resume
  * recovery (`ResumeRecovery`, #2582). Scoped to the retained resume

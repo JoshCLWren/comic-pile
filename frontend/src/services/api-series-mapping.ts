@@ -144,6 +144,69 @@ export function bulkApprovableSeriesMappingRows(
   )
 }
 
+/**
+ * The Queue bootstrap scope basis that reports a provider volume whose title
+ * disagrees with the owned thread title.
+ *
+ * A disagreement is evidence to explain rather than a refusal: the preview
+ * stays reviewable, but nothing is pre-selected, so a low-confidence automatic
+ * result can never be silently confirmed (#6344).
+ */
+export const SERIES_MAPPING_VOLUME_IDENTITY_MISMATCH_BASIS =
+  'queue_thread_bootstrap_volume_identity_mismatch'
+
+/**
+ * The reader's explicit per-row choice on a preview surface.
+ *
+ * Mapped row id to the reader's decision. An absent entry means "the reader
+ * has not decided", so the row keeps the `default_selected` the preview
+ * reported. This is an override of the preview default rather than a list of
+ * rows the reader unchecked, because a preview that ships rows unselected (a
+ * mismatched volume, #6546) must still let the reader opt a row in.
+ */
+export type SeriesMappingRowSelection = ReadonlyMap<string, boolean>
+
+/**
+ * Record the reader's decision for one preview row.
+ *
+ * Both directions are explicit, so checking a row the preview left unselected
+ * and re-checking a row the reader previously cleared behave the same way.
+ *
+ * @param selection - The current explicit decisions.
+ * @param rowId - The row being toggled.
+ * @param checked - Whether the reader just selected the row.
+ * @returns A new selection map; the previous one is never mutated.
+ */
+export function toggleSeriesMappingRowSelection(
+  selection: SeriesMappingRowSelection,
+  rowId: string,
+  checked: boolean,
+): SeriesMappingRowSelection {
+  const next = new Map(selection)
+  next.set(rowId, checked)
+  return next
+}
+
+/**
+ * Resolve which rows the reader approved, in the order the preview listed them.
+ *
+ * @param rows - The approvable rows of the current preview.
+ * @param selection - The reader's explicit decisions over their defaults.
+ * @returns The approved row ids, ready for the commit request.
+ */
+export function selectedSeriesMappingRowIds(
+  rows: readonly SeriesMappingPreviewRow[],
+  selection: SeriesMappingRowSelection,
+): string[] {
+  const approved: string[] = []
+  for (const row of rows) {
+    if (selection.get(row.row_id) ?? row.default_selected) {
+      approved.push(row.row_id)
+    }
+  }
+  return approved
+}
+
 /** Explain why no approval can be offered without confusing an outage with a mismatch. */
 export function seriesMappingScopeMessage(basis: string | null): string {
   switch (basis) {

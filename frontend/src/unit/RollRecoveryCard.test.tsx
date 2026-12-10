@@ -85,6 +85,22 @@ describe('RollRecoveryCard', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('contains a cycle')
   })
 
+  it('shows depth-limit diagnostics instead of presenting a truncated chain as complete', () => {
+    render(
+      <RollRecoveryCard
+        recovery={{
+          ...recovery,
+          chains: [],
+          diagnostics: [
+            { code: 'depth_limit_exceeded', node_type: 'issue', node_id: 30, limit: 32 },
+          ],
+        }}
+      />,
+    )
+
+    expect(screen.getByRole('alert')).toHaveTextContent('deeper than ComicPile can safely traverse')
+  })
+
   it('shows recommendations without a mutating action before safe replacement exists', () => {
     render(<RollRecoveryCard recovery={recovery} />)
 

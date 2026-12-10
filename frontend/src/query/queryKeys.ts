@@ -263,6 +263,8 @@ export const queryKeys = {
     connected: (threadId: number) => ['dependencies', 'connected', threadId] as const,
     search: (query: string) => ['dependencies', 'search', normalizedSearch(query)] as const,
     issues: (threadId: number) => ['dependencies', 'issues', threadId] as const,
+    /** One bounded upstream walk for a blocked browser-owned pending issue (#6496). */
+    recoveryGraph: (issueId: number) => ['dependencies', 'recovery-graph', issueId] as const,
   },
   readingOrders: {
     all: ['readingOrders'] as const,

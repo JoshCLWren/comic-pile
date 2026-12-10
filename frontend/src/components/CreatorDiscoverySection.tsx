@@ -69,7 +69,7 @@ function TrendSummary({ entry }: { entry: CreatorDiscoveryEntry }) {
       style={{ color: 'var(--theme-personal-accent)' }}
       aria-label={`${label} ${entry.display_name}: earlier average ${entry.earlier_average_rating} to recent average ${entry.recent_average_rating} out of 5, a change of ${entry.trend_delta}`}
     >
-      {label} <span className="font-bold">{formatSigned(entry.trend_delta)}★</span>{' '}
+      {label} <span className="font-bold">{formatSigned(entry.trend_delta)}</span>{' '}
       <span style={{ color: 'var(--theme-text-muted)' }}>
         ({formatOneDecimal(entry.earlier_average_rating)} → {formatOneDecimal(entry.recent_average_rating)})
       </span>
@@ -124,7 +124,7 @@ function DiscoveryRow({ entry }: { entry: CreatorDiscoveryEntry }) {
             style={{ color: 'var(--theme-personal-accent)' }}
             aria-label={`Your average rating ${entry.average_rating} out of 5 from ${entry.rated_issue_count} rated issues`}
           >
-            {entry.average_rating.toFixed(1)}★
+            {entry.average_rating.toFixed(1)}
           </span>
         ) : (
           <span>unrated</span>
@@ -237,7 +237,7 @@ export default function CreatorDiscoverySection({
                       ? {
                           borderColor: 'var(--theme-primary-action)',
                           backgroundColor: 'var(--theme-primary-action)',
-                          color: 'var(--theme-text-primary)',
+                          color: 'var(--theme-primary-action-text)',
                         }
                       : {
                           borderColor: 'var(--theme-border)',
