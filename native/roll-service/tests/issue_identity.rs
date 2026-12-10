@@ -3301,27 +3301,14 @@ async fn series_mapping_v2_safe_preview_commits_reloads_and_replays() {
 }
 
 /// #5922 (superseded by #6346): a series-mapping commit persists the confirmed
-/// roster only. With a provider credential configured and a 33-issue roster,
-/// the commit may reuse the shared bounded cover hydration path but must never
-/// fan out one provider request per issue: one batched request per bounded
-/// chunk is the ceiling, and deep metadata stays reserved for the exact-issue
-/// open or explicit Retry path.
+/// roster only. With a provider credential configured and a 33-issue roster, the
+/// commit may reuse the bounded cover hydration path but must not fan out one
+/// request per issue: deep metadata stays for the exact-issue Retry path.
 #[tokio::test]
 async fn series_mapping_commit_makes_bounded_provider_calls_for_a_large_roster() {
-    // The reset guard held by setup() serializes the process-wide API key, and
-    // this drop guard restores any pre-existing value even if an assert fails.
-    struct ScopedApiKey(Option<String>);
-    impl Drop for ScopedApiKey {
-        fn drop(&mut self) {
-            match &self.0 {
-                Some(value) => std::env::set_var("COMICVINE_API_KEY", value),
-                None => std::env::remove_var("COMICVINE_API_KEY"),
-            }
-        }
-    }
-
     let (state, token, csrf, _guard) = setup().await;
-    let _key = ScopedApiKey(std::env::var("COMICVINE_API_KEY").ok());
+    // Bounded cover hydration requires a configured provider credential.
+    let saved_key = std::env::var("COMICVINE_API_KEY").ok();
     std::env::set_var("COMICVINE_API_KEY", "TESTKEY123");
 
     let fixture = SafeSeriesFixture::new("4050-5922", 59220, 592201);
@@ -3371,7 +3358,6 @@ async fn series_mapping_commit_makes_bounded_provider_calls_for_a_large_roster()
         "committing 33 issues must not fan out per-issue provider calls: {calls:?}"
     );
     for call in &calls {
-        // The only permitted request is the bounded batched cover lookup.
         assert!(call.path.contains("filter=id:"), "unexpected request: {call:?}");
         for number in 1..=33 {
             assert!(
@@ -3402,6 +3388,10 @@ async fn series_mapping_commit_makes_bounded_provider_calls_for_a_large_roster()
         "bulk import must not store hydrated credits or a deep-fetch timestamp"
     );
 
+    match &saved_key {
+        Some(value) => std::env::set_var("COMICVINE_API_KEY", value),
+        None => std::env::remove_var("COMICVINE_API_KEY"),
+    }
     fixture.clear();
 }
 
