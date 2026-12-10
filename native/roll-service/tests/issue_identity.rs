@@ -4198,6 +4198,7 @@ async fn adoption_commit_revised_selection_keeps_manual_history_issue_4022() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{first}");
+    eprintln!("DEBUG FIRST RESPONSE {first}");
     let list_id = first["custom_cbl_list_id"].as_i64().unwrap() as i32;
     let (_, me) = get(&state, &token, "/api/v2/auth/me").await;
     let real_user = me["id"].as_i64().unwrap() as i32;
@@ -4230,6 +4231,29 @@ async fn adoption_commit_revised_selection_keeps_manual_history_issue_4022() {
             "DEBUG AFTER FIRST MAP issue={} ext={} status={}",
             row.get::<_, i32>(0),
             row.get::<_, String>(1),
+            row.get::<_, String>(2)
+        );
+    }
+    for row in conn
+        .query("SELECT id, title FROM threads ORDER BY id", &[])
+        .await
+        .unwrap()
+    {
+        eprintln!(
+            "DEBUG AFTER FIRST THREAD id={} title={}",
+            row.get::<_, i32>(0),
+            row.get::<_, String>(1)
+        );
+    }
+    for row in conn
+        .query("SELECT thread_id, external_identity_id, status FROM thread_external_series_mappings ORDER BY thread_id", &[])
+        .await
+        .unwrap()
+    {
+        eprintln!(
+            "DEBUG AFTER FIRST SERIESMAP thread={} identity={} status={}",
+            row.get::<_, i32>(0),
+            row.get::<_, i32>(1),
             row.get::<_, String>(2)
         );
     }
