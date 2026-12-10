@@ -2006,10 +2006,27 @@ pub async fn import_series(
     }
     let user_id = user.id();
     let external_volume_id = volume_id.to_string();
-    let reused_thread_id = confirmed_series_threads(&tx, user_id, volume_id)
+    let mut reused_thread_id = confirmed_series_threads(&tx, user_id, volume_id)
         .await?
         .first()
         .copied();
+    // Fall back to the global canonical series mapping when the user has no
+    // personal confirmed series mapping for this volume. The backfill (#6517)
+    // assigns every personal series mapping to its winning global edition, so
+    // a thread whose global_series_mapping_id points at a confirmed global
+    // mapping is the canonical home for this edition — even if the reader
+    // never created a personal mapping for it.
+    if reused_thread_id.is_none() {
+        if let Some(key) = crate::comicvine_global_identity::series_edition_key(
+            publisher,
+            &series_name,
+            start_year,
+        )
+        .as_deref()
+        {
+            reused_thread_id = global_series_thread(&tx, user_id, key).await?;
+        }
+    }
     let thread_created = reused_thread_id.is_none();
 
     // (status, total_issues, next_unread_issue_id) of a reused thread, used for
