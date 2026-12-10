@@ -227,8 +227,9 @@ describe('CblBrowserPage catalog', () => {
     await user.type(screen.getByLabelText('Search source lists'), 'x')
     await user.click(screen.getByRole('button', { name: 'Search' }))
     await waitFor(() => {
-      expect(screen.getByRole('alert')).toHaveTextContent('Network error')
+      expect(screen.getByText('Network error')).toBeInTheDocument()
     })
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
   })
 
   it('shows root folders and sources immediately on entering the page', async () => {
