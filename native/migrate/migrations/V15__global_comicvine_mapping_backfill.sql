@@ -11,9 +11,10 @@
 -- external identity can back several editions (two threads titled 'Batman'
 -- and 'Batman (2011)' mapped to the same ComicVine volume), and the global
 -- tables are unique on identity_key / external_identity_id, so an edition-keyed
--- winner set would insert the same identity twice and abort the migration. The
--- winner's primary edition is the highest-precedence edition of its identity
--- under the rules below; the losing editions keep their evidence in conflicts.
+-- winner set would insert the same identity twice and abort the migration.
+-- The winner's primary edition is the highest-precedence edition of its
+-- identity under the rules below; V16 records the losing editions' confirmed
+-- evidence as conflicts against the winning mapping.
 --
 -- Idempotent: every statement uses ON CONFLICT / upsert semantics, so
 -- re-running the file is a no-op once reconciled.
