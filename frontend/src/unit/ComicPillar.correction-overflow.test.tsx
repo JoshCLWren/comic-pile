@@ -205,9 +205,13 @@ describe('Roll correction controls move behind a quiet overflow menu (#3008)', (
 
     // ...while correction affordances stay at metadata scale, ride a semantic
     // theme role instead of a raw palette color, and never carry a
-    // primary-action fill that would compete with Mark read & save.
-    expect(status.className).toContain('text-[10px]')
-    expect(status.className).toContain('uppercase')
+    // primary-action fill that would compete with Mark read & save. The
+    // mapping status keeps its real linked/unlinked state without the old
+    // eyebrow uppercase/tracking treatment (#6457).
+    expect(status.className).toContain('text-[11px]')
+    expect(status.className).toContain('font-semibold')
+    expect(status.className).not.toContain('uppercase')
+    expect(status.className).not.toMatch(/tracking-(wider|widest|wide)\b/)
     expect(status.className).toContain('var(--theme-comic-accent)')
     expect(status.className).not.toMatch(/green-|amber-|stone-\d/)
     expect(status.className).not.toContain('bg-[var(--theme-comic-accent)]')
