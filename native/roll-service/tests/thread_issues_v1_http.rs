@@ -126,13 +126,12 @@ fn authed(method: &str, path: &str, token: &str, csrf: &str, body: Option<Value>
         .header(header::AUTHORIZATION, format!("Bearer {token}"))
         .header("x-csrf-token", csrf)
         .header(header::COOKIE, format!("csrf_token={csrf}"));
-    if let Some(body) = body {
-        builder
+    match body {
+        Some(body) => builder
             .header(header::CONTENT_TYPE, "application/json")
             .body(Body::from(body.to_string()))
-            .unwrap()
-    } else {
-        builder.body(Body::empty()).unwrap()
+            .unwrap(),
+        None => builder.body(Body::empty()).unwrap(),
     }
 }
 
@@ -809,7 +808,6 @@ async fn merged_alias_issue_is_excluded_from_thread_issue_list_and_count() {
         .map(|v| v["id"].as_i64().unwrap() as i32)
         .collect();
     assert_eq!(ids, vec![canonical, other]);
-    assert!(!ids.contains(&alias));
 }
 
 #[tokio::test]
