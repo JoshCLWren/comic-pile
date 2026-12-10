@@ -332,7 +332,15 @@ async fn graph_loose_hold_prerequisite_and_cross_user_cases_match_canonical_eval
         .iter()
         .find(|blocker| blocker["kind"] == "prerequisite")
         .unwrap();
-    assert_eq!(prerequisite["waiting_on_issue_ids"], json!([9411]));
+    // The canonical projection names each gate issue once: the hold gate (which
+    // sorts first) describes Beta #1 and the prerequisite gate points back to it
+    // instead of repeating the same issue id.
+    assert_eq!(prerequisite["waiting_on_issue_ids"], json!([]));
+    let hold = blockers
+        .iter()
+        .find(|blocker| blocker["kind"] == "hold")
+        .unwrap();
+    assert_eq!(hold["waiting_on_issue_ids"], json!([9411]));
 
     let (status, body) = post_json(
         &state,
