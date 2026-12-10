@@ -390,16 +390,16 @@ async fn accepted_alias_add_keeps_thread_issue_list_consistent() {
         .iter()
         .map(|r| (r.get(0), r.get(1), r.get(2)))
         .collect();
-    let v2: Vec<(String, String, Option<i32>, Option<i32>)> = dbg
+    let v2: Vec<(String, String)> = dbg
         .query(
-            "SELECT ei.provider, ei.external_id, tesm.thread_id, tesm.status \
+            "SELECT ei.provider, ei.external_id \
              FROM thread_external_series_mappings tesm JOIN external_identities ei ON ei.id=tesm.external_identity_id",
             &[],
         )
         .await
         .unwrap()
         .iter()
-        .map(|r| (r.get(0), r.get(1), r.get(2), r.get(3)))
+        .map(|r| (r.get(0), r.get(1)))
         .collect();
     let v3: Vec<(i32, i32, Option<i32>)> = dbg
         .query(
@@ -411,7 +411,61 @@ async fn accepted_alias_add_keeps_thread_issue_list_consistent() {
         .iter()
         .map(|r| (r.get(0), r.get(1), r.get(2)))
         .collect();
-    panic!("DEBUG VOLUMES: issues={v1:?} series={v2:?} issue_rows={v3:?} thread={thread_id} other={other}");
+    let v4: Value = dbg
+        .query_one(
+            "SELECT COALESCE(jsonb_agg(jsonb_build_array(provider, external_id)), '[]'::jsonb)
+             FROM (
+                 SELECT ei.provider, ei.external_id
+                 FROM threads t
+                 JOIN thread_external_series_mappings tesm
+                   ON tesm.thread_id=t.id AND tesm.status='confirmed'
+                 JOIN external_identities ei
+                   ON ei.id=tesm.external_identity_id AND ei.entity_type='series'
+                 WHERE t.id=$1 AND t.user_id=$2
+             ) volumes",
+            &[&thread_id, &user_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let v5: Vec<(i32, String, String, bool, bool, Value, Value)> = dbg
+        .query(
+            "SELECT i.id, i.issue_number, t.title,
+                    i.catalog_issue_id IS NOT NULL AS catalog_evidence,
+                    EXISTS (
+                        SELECT 1 FROM issue_external_identity_mappings m
+                        WHERE m.issue_id=i.id AND m.status='confirmed'
+                    ) AS mapping_evidence,
+                    COALESCE((
+                        SELECT jsonb_agg(jsonb_build_array(
+                            ei.provider,
+                            COALESCE(ei.metadata_json->>'volume_id', ei.metadata_json->'volume'->>'id', '')
+                        ))
+                        FROM issue_external_identity_mappings m
+                        JOIN external_identities ei
+                          ON ei.id=m.external_identity_id AND ei.entity_type='issue'
+                        WHERE m.issue_id=i.id AND m.status='confirmed'
+                    ), '[]'::jsonb) AS mapping_volumes,
+                    COALESCE((
+                        SELECT jsonb_agg(jsonb_build_array(ei.provider, ei.external_id))
+                        FROM catalog_issues ci
+                        JOIN catalog_series cs ON cs.id=ci.catalog_series_id
+                        JOIN external_identities ei
+                          ON ei.id=cs.canonical_external_identity_id AND ei.entity_type='series'
+                        WHERE ci.id=i.catalog_issue_id
+                    ), '[]'::jsonb) AS catalog_volumes
+             FROM issues i
+             JOIN threads t ON t.id=i.thread_id
+             WHERE t.user_id=$1 AND i.thread_id<>$2 AND i.issue_number = ANY($3::text[])
+             ORDER BY t.title, i.id",
+            &[&user_id, &thread_id, &["1".to_string()][..]],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| (r.get(0), r.get(1), r.get(2), r.get(3), r.get(4), r.get(5), r.get(6)))
+        .collect();
+    panic!("DEBUG VOLUMES: issues={v1:?} series={v2:?} issue_rows={v3:?} target={v4} candidates={v5:?} thread={thread_id} other={other}");
     let preview = router(state.clone())
         .oneshot(authed(
             "POST",
