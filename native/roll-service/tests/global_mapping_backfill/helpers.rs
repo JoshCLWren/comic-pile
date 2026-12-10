@@ -6,7 +6,7 @@ use comicpile_roll_service::{config::Config, test_support, AppState};
 use deadpool_postgres::Object;
 use std::sync::Arc;
 
-async fn setup() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
+pub async fn setup() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
     let url = test_support::database_url().await;
     let state = Arc::new(test_support::test_app_state(
         Config::from_lookup(|key| match key {
@@ -21,7 +21,7 @@ async fn setup() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
     (state, guard)
 }
 
-async fn admin_connection() -> Object {
+pub async fn admin_connection() -> Object {
     let url = test_support::process_admin_url();
     let state = AppState::new(
         Config::from_lookup(|key| match key {
@@ -36,7 +36,7 @@ async fn admin_connection() -> Object {
     state.pool.get().await.unwrap()
 }
 
-async fn series_winner(
+pub async fn series_winner(
     conn: &Object,
     publisher: &str,
     title: &str,
@@ -53,7 +53,7 @@ async fn series_winner(
     .map(|row| row.get(0))
 }
 
-async fn issue_winner(
+pub async fn issue_winner(
     conn: &Object,
     publisher: &str,
     title: &str,
@@ -71,7 +71,7 @@ async fn issue_winner(
     .map(|row| row.get(0))
 }
 
-async fn series_conflicts(
+pub async fn series_conflicts(
     conn: &Object,
     publisher: &str,
     title: &str,
@@ -93,7 +93,7 @@ async fn series_conflicts(
     .collect()
 }
 
-async fn issue_conflicts(
+pub async fn issue_conflicts(
     conn: &Object,
     publisher: &str,
     title: &str,
@@ -116,7 +116,7 @@ async fn issue_conflicts(
     .collect()
 }
 
-async fn series_mapping_id(
+pub async fn series_mapping_id(
     conn: &Object,
     publisher: &str,
     title: &str,
@@ -132,7 +132,7 @@ async fn series_mapping_id(
     .map(|row| row.get(0))
 }
 
-async fn issue_mapping_id(
+pub async fn issue_mapping_id(
     conn: &Object,
     publisher: &str,
     title: &str,
@@ -149,7 +149,7 @@ async fn issue_mapping_id(
     .map(|row| row.get(0))
 }
 
-async fn thread_series_reference(conn: &Object, thread_id: i32) -> Option<i32> {
+pub async fn thread_series_reference(conn: &Object, thread_id: i32) -> Option<i32> {
     conn.query_opt(
         "SELECT global_series_mapping_id FROM public.threads WHERE id = $1",
         &[&thread_id],
@@ -159,7 +159,7 @@ async fn thread_series_reference(conn: &Object, thread_id: i32) -> Option<i32> {
     .map(|row| row.get(0))
 }
 
-async fn issue_mapping_reference(conn: &Object, issue_id: i32) -> Option<i32> {
+pub async fn issue_mapping_reference(conn: &Object, issue_id: i32) -> Option<i32> {
     conn.query_opt(
         "SELECT global_issue_mapping_id FROM public.issues WHERE id = $1",
         &[&issue_id],
@@ -169,7 +169,7 @@ async fn issue_mapping_reference(conn: &Object, issue_id: i32) -> Option<i32> {
     .map(|row| row.get(0))
 }
 
-async fn unaccounted_user_1_ids(conn: &Object) -> i64 {
+pub async fn unaccounted_user_1_ids(conn: &Object) -> i64 {
     query_int(
         conn,
         "SELECT count(*) FROM public.global_comicvine_mapping_reconciliation_v \

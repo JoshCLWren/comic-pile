@@ -8,15 +8,15 @@
 //! accounting for every user 1 confirmed ComicVine id, and byte-identical
 //! personal reader rows.
 
-#[path = "global_mapping_backfill/fixtures.rs"]
-mod fixtures;
-#[path = "global_mapping_backfill/snapshots.rs"]
-mod snapshots;
-#[path = "global_mapping_backfill/helpers.rs"]
-mod helpers;
-#[path = "global_mapping_backfill/precedence.rs"]
-mod precedence;
 #[path = "global_mapping_backfill/ambiguity.rs"]
 mod ambiguity;
+#[path = "global_mapping_backfill/fixtures.rs"]
+mod fixtures;
+#[path = "global_mapping_backfill/helpers.rs"]
+mod helpers;
 #[path = "global_mapping_backfill/idempotency.rs"]
 mod idempotency;
+#[path = "global_mapping_backfill/precedence.rs"]
+mod precedence;
+#[path = "global_mapping_backfill/snapshots.rs"]
+mod snapshots;

@@ -1,10 +1,10 @@
 //! Existing-mapping preservation, ambiguous equivalence, rerun no-ops, personal
 //! row immutability and SQL/Rust edition-key parity.
 
-use comicpile_roll_service::comicvine_global_identity as gi;
 use crate::fixtures::*;
 use crate::helpers::*;
 use crate::snapshots::*;
+use comicpile_roll_service::comicvine_global_identity as gi;
 
 #[tokio::test]
 async fn existing_effective_mapping_is_preserved() {
@@ -248,10 +248,11 @@ async fn sql_edition_keys_match_rust_derivations() {
         ("DC & Co", "Batman", Some(2016)),
         ("DC", "", Some(2016)),
     ] {
+        let params: [&(dyn tokio_postgres::types::ToSql + Sync); 3] = [&publisher, &title, &year];
         let sql: Option<String> = conn
             .query_one(
                 "SELECT public.comicvine_series_edition_key($1, $2, $3)",
-                &[&publisher, &title, &year],
+                &params,
             )
             .await
             .unwrap()
