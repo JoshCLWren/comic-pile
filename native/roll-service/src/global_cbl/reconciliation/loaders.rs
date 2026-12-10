@@ -1,11 +1,11 @@
 //! Database loaders for reconciliation data.
 
-use crate::{db, ApiError};
 use crate::global_cbl::api::GlobalCblUnresolvedReference;
 use crate::global_cbl::domain::{DefinitionDetailRecord, UnresolvedReferenceRecord};
 use crate::global_cbl::reconciliation::types::{
     DefinitionConflict, IdentitySequenceEntry, SnapshotRow,
 };
+use crate::{db, ApiError};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use tokio_postgres::Row;
@@ -26,7 +26,9 @@ fn identity_key(
 }
 
 /// Convert definition detail entries to identity sequence entries.
-pub(crate) fn sequence_from_definition(detail: &DefinitionDetailRecord) -> Vec<IdentitySequenceEntry> {
+pub(crate) fn sequence_from_definition(
+    detail: &DefinitionDetailRecord,
+) -> Vec<IdentitySequenceEntry> {
     detail
         .entries
         .iter()

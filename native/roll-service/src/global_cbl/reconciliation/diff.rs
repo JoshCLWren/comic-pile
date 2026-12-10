@@ -1,6 +1,6 @@
 //! Diff and parsing logic for personal state reconciliation.
 
-use crate::global_cbl::reconciliation::types::{PersonalStateEntry, PersonalStateDelta};
+use crate::global_cbl::reconciliation::types::{PersonalStateDelta, PersonalStateEntry};
 use serde_json::Value;
 use std::collections::BTreeMap;
 

@@ -10,12 +10,12 @@ pub mod types;
 
 // Re-export public types at the top so they're available throughout the module
 pub use types::{
-    DefinitionConflict, DefinitionReconciliationReport, IdentitySequenceEntry,
-    PersonalStateDelta, PersonalStateEntry, PersonalStateReport,
+    DefinitionConflict, DefinitionReconciliationReport, IdentitySequenceEntry, PersonalStateDelta,
+    PersonalStateEntry, PersonalStateReport,
 };
 
-use crate::{db, ApiError, AppState};
 use crate::global_cbl::domain;
+use crate::{db, ApiError, AppState};
 use std::sync::Arc;
 
 /// Load the full reconciliation report for a definition and authenticated user.
@@ -53,12 +53,14 @@ pub(crate) async fn load_reconciliation_report(
         // No snapshot: report live state with no baseline differences.
         live_personal
             .iter()
-            .map(|e| crate::global_cbl::reconciliation::types::PersonalStateDelta {
-                identity_key: e.identity_key.clone(),
-                changed: false,
-                snapshot: None,
-                live: Some(e.clone()),
-            })
+            .map(
+                |e| crate::global_cbl::reconciliation::types::PersonalStateDelta {
+                    identity_key: e.identity_key.clone(),
+                    changed: false,
+                    snapshot: None,
+                    live: Some(e.clone()),
+                },
+            )
             .collect()
     };
     let difference_count = deltas.iter().filter(|d| d.changed).count() as i32;
