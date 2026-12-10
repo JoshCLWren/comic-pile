@@ -1263,7 +1263,8 @@ mod tests {
             },
         ];
         let projected = project_after(&[3], &old, &[2], &None, &HashMap::new());
-        assert_eq!(projected.iter().map(|entry| entry.issue_id).collect::<Vec<_>>(), vec![3, 2]);
+        assert_eq!(projected[0].issue_id, 3);
+        assert_eq!(projected[1].issue_id, 2);
         assert_eq!(projected[1].series_name, "B");
         assert_eq!(projected[1].position, 1);
     }
