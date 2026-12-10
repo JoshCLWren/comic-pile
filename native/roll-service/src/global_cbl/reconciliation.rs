@@ -36,7 +36,6 @@ pub struct DefinitionConflict {
     pub created_at: String,
 }
 
-
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct DefinitionReconciliationReport {
     pub definition_id: i32,
@@ -118,7 +117,6 @@ fn conflict_from_row(row: &Row) -> DefinitionConflict {
         created_at: row.get(5),
     }
 }
-
 
 async fn load_conflicts(
     conn: &deadpool_postgres::Object,

@@ -294,4 +294,3 @@ pub(crate) fn diff_personal_state(
         })
         .collect()
 }
-
