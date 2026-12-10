@@ -386,12 +386,13 @@ async fn global_comicvine_backfill_colliding_identity_applies_and_is_idempotent(
 #[tokio::test]
 async fn global_comicvine_backfill_reports_the_real_db_error_not_db_error() {
     let db = Scratch::create().await;
-    // Pre-fix state: V14 schema, colliding identities, and the broken
-    // edition-keyed V15 recorded as applied history with a forged checksum,
-    // exactly as a partial legacy state would look. The runner re-applies V15
-    // (its recorded checksum diverges from the embedded one), the broken
-    // INSERT inserts the colliding identity twice, and the operator must see
-    // the database's own message -- not refinery's opaque `db error`.
+    // Pre-fix production shape: V14 schema, colliding identities seeded, and a
+    // legacy global row whose edition_key collides with the corrected V15's
+    // winner for a DIFFERENT identity. V15's `ON CONFLICT (external_identity_id)`
+    // does not cover the edition_key constraint, so the corrected V15 fails on
+    // `uq_global_comicvine_series_edition_key` through the runner's real error
+    // path -- the operator must see the database's own message, not refinery's
+    // opaque `db error`.
     let client = seed_v14_state(&db).await;
     // The baseline SQL dump does not carry refinery's bookkeeping table; the
     // real runner creates it. Record V1 and V14 as applied so V15 is pending.
@@ -414,13 +415,19 @@ async fn global_comicvine_backfill_reports_the_real_db_error_not_db_error() {
         )
         .await
         .unwrap();
-    client.batch_execute(BROKEN_V15_BODY).await.unwrap();
-    client.batch_execute("RESET ALL").await.unwrap();
+    // A legacy row for identity 9002 (Detective Comics) carrying the edition_key
+    // of identity 9001's winner ('Batman'). The corrected V15 derives the same
+    // edition_key for 9001's winner, so its INSERT collides on
+    // uq_global_comicvine_series_edition_key -- a constraint the
+    // ON CONFLICT (external_identity_id) target does not cover.
     client
-        .execute(
-            "INSERT INTO public.refinery_schema_history (version, name, applied_on, checksum) \
-             VALUES (15, 'global_comicvine_mapping_backfill', '2026-12-10T00:00:00Z', '0')",
-            &[],
+        .batch_execute(
+            "INSERT INTO public.global_comicvine_series_mappings \
+               (identity_key, external_identity_id, edition_key, publisher_key, volume_key, \
+                status, provenance_source, confidence, evidence_json, created_at, updated_at) \
+             VALUES ('identity:comicvine:series:cv-series-2', 9002, \
+                     'series-edition:dc:batman', 'dc', 'batman', 'confirmed', 'comicvine', 1.0, \
+                     '{}'::jsonb, now(), now())",
         )
         .await
         .unwrap();
@@ -428,7 +435,7 @@ async fn global_comicvine_backfill_reports_the_real_db_error_not_db_error() {
     let error = run(&mut db.client().await).await.unwrap_err();
     let message = error.0;
     assert!(
-        message.contains("uq_global_comicvine_series_identity_key"),
+        message.contains("uq_global_comicvine_series_edition_key"),
         "the runner must surface the constraint name, not `db error`: {message}"
     );
     assert!(
@@ -439,10 +446,11 @@ async fn global_comicvine_backfill_reports_the_real_db_error_not_db_error() {
         !message.contains("`db error`"),
         "the opaque refinery message must be replaced: {message}"
     );
-    // The failure rolled back: no partial winner rows survived.
+    // The failure rolled back: the legacy row survived, but no winner row did.
     let count: i64 = client
         .query_one(
-            "SELECT count(*) FROM public.global_comicvine_series_mappings",
+            "SELECT count(*) FROM public.global_comicvine_series_mappings \
+             WHERE external_identity_id = 9001",
             &[],
         )
         .await
