@@ -54,12 +54,11 @@ fn admin_url() -> String {
 }
 
 fn with_database(url: &str, database: &str) -> String {
-    let (prefix, suffix) = url
-        .split_once('?')
-        .map(|(before, after)| (before, format!("?{after}")))
-        .unwrap_or((url, String::new()));
-    let (prefix, _) = prefix.rsplit_once('/').expect("URL has a database path");
-    format!("{prefix}/{database}{suffix}")
+    let (head, tail) = url.rsplit_once('/').expect("URL has a database path");
+    format!(
+        "{head}/{database}{}",
+        tail.find('?').map_or("", |index| &tail[index..])
+    )
 }
 
 struct Scratch {
