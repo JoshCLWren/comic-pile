@@ -1850,6 +1850,18 @@ pub async fn remove_identity(
     crate::queue::lock_queue(&tx, user.id()).await?;
     lock_owned_issue(&tx, user.id(), issue_id).await?;
 
+    let old_confirmed_identity_id: Option<i32> = tx
+        .query_opt(
+            "SELECT m.external_identity_id FROM issue_external_identity_mappings m \
+             JOIN external_identities e ON e.id = m.external_identity_id \
+             WHERE m.issue_id = $1 AND m.status = 'confirmed' AND e.provider = 'comicvine' \
+             LIMIT 1",
+            &[&issue_id],
+        )
+        .await
+        .map_err(db::query_error)?
+        .map(|r| r.get(0));
+
     // Authority check before mutating: removing a trusted confirmed global
     // mapping requires global mapping authority.
     {
@@ -1915,7 +1927,7 @@ pub async fn remove_identity(
             "No confirmed ComicVine identity mapping found for issue {issue_id}"
         )));
     }
-    write_global_issue_on_remove(&tx, user.id(), issue_id).await?;
+    write_global_issue_on_remove(&tx, user.id(), issue_id, old_confirmed_identity_id).await?;
     let response = identity_state(&tx, user.id(), issue_id).await?;
     tx.commit().await.map_err(db::query_error)?;
     Ok(Json(response))
