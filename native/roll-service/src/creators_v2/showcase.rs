@@ -11,13 +11,9 @@
 
 use crate::{
     db::{checkout, query_error},
-    issue_cover,
-    ApiError, AppState,
+    issue_cover, ApiError, AppState,
 };
-use axum::{
-    extract::State,
-    Json,
-};
+use axum::{extract::State, Json};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
@@ -139,18 +135,13 @@ fn build_pools(library: &super::CreatorLibrary) -> Vec<CreatorPool> {
             .copied()
             .filter(|id| {
                 library.ratings.contains_key(id)
-                    && library
-                        .credits
-                        .get(id)
-                        .into_iter()
-                        .flatten()
-                        .any(|credit| {
-                            credit.external_id == creator_id
-                                && credit
-                                    .roles
-                                    .iter()
-                                    .any(|role| super::HEADLINE_ROLES.contains(&role.as_str()))
-                        })
+                    && library.credits.get(id).into_iter().flatten().any(|credit| {
+                        credit.external_id == creator_id
+                            && credit
+                                .roles
+                                .iter()
+                                .any(|role| super::HEADLINE_ROLES.contains(&role.as_str()))
+                    })
             })
             .collect();
         rated_ids.sort_by(|a, b| {
@@ -196,13 +187,7 @@ pub async fn get_showcase(
     claims: crate::auth::VerifiedAccessClaims,
 ) -> Result<Json<CreatorShowcaseResponse>, ApiError> {
     let user_id = super::resolve_user_id(&state, &claims).await?;
-    let library = super::load_library(
-        &state,
-        user_id,
-        super::LibraryScope::Full,
-        false,
-    )
-    .await?;
+    let library = super::load_library(&state, user_id, super::LibraryScope::Full, false).await?;
     let pools = build_pools(&library);
 
     let mut scenes: Vec<CreatorShowcaseScene> = Vec::new();
@@ -260,11 +245,9 @@ pub async fn get_showcase(
     // Dedupe cover URLs across scenes: each cover URL appears at most once.
     let mut seen_covers: HashSet<String> = HashSet::new();
     for scene in scenes.iter_mut() {
-        scene.issues.retain(|issue| {
-            match &issue.cover_url {
-                Some(url) if !seen_covers.insert(url.clone()) => false,
-                _ => true,
-            }
+        scene.issues.retain(|issue| match &issue.cover_url {
+            Some(url) if !seen_covers.insert(url.clone()) => false,
+            _ => true,
         });
     }
 

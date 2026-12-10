@@ -269,7 +269,10 @@ async fn showcase_is_bounded_to_4x6_and_deduplicated() {
             }
         }
     }
-    assert!(total_issues <= 24, "at most 24 distinct issues: {total_issues}");
+    assert!(
+        total_issues <= 24,
+        "at most 24 distinct issues: {total_issues}"
+    );
 
     // Issues must be deduplicated.
     let mut id_set: Vec<Value> = Vec::new();
@@ -278,7 +281,11 @@ async fn showcase_is_bounded_to_4x6_and_deduplicated() {
             id_set.push(id.clone());
         }
     }
-    assert_eq!(seen_ids.len(), id_set.len(), "no duplicate issue ids: {seen_ids:?}");
+    assert_eq!(
+        seen_ids.len(),
+        id_set.len(),
+        "no duplicate issue ids: {seen_ids:?}"
+    );
 
     // Fallback scene exists.
     let _fallback = body["fallback"].as_object().expect("fallback object");
@@ -337,25 +344,35 @@ async fn showcase_second_reader_library_never_appears() {
 async fn showcase_all_unrated_library_returns_mixed_fallback() {
     let (state, token, csrf, user_id, _guard) = setup_user("showcase-unrated").await;
     let conn = state.pool.get().await.unwrap();
-    let thread = thread(conn, user_id, "Unrated Series", None).await;
-    let i1 = issue(conn, thread, "1", 1, "read").await;
-    let i2 = issue(conn, thread, "2", 2, "unread").await;
-    credit_identity(conn, i1, "cv-u1", json!([writer(100, "Unrated Writer")])).await;
-    credit_identity(conn, i2, "cv-u2", json!([writer(100, "Unrated Writer")])).await;
+    let thread = thread(&conn, user_id, "Unrated Series", None).await;
+    let i1 = issue(&conn, thread, "1", 1, "read").await;
+    let i2 = issue(&conn, thread, "2", 2, "unread").await;
+    credit_identity(&conn, i1, "cv-u1", json!([writer(100, "Unrated Writer")])).await;
+    credit_identity(&conn, i2, "cv-u2", json!([writer(100, "Unrated Writer")])).await;
     // No rate events: all unrated.
 
     let (status, body) = send(&state, get("/api/v2/creators/showcase", &token, &csrf)).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     let scenes = body["scenes"].as_array().expect("scenes array");
     // No rated issues -> no ranked scenes.
-    assert_eq!(scenes.len(), 0, "no ranked scenes for all-unrated: {scenes:?}");
+    assert_eq!(
+        scenes.len(),
+        0,
+        "no ranked scenes for all-unrated: {scenes:?}"
+    );
 
     let fallback = body["fallback"].as_object().expect("fallback object");
     let fallback_issues = fallback["issues"].as_array().expect("fallback issues");
-    assert!(!fallback_issues.is_empty(), "fallback should contain issues");
+    assert!(
+        !fallback_issues.is_empty(),
+        "fallback should contain issues"
+    );
     // Fallback issues have no rating fields.
     for issue in fallback_issues {
-        assert!(issue["effective_rating"].is_null(), "unrated issue has no rating: {issue:?}");
+        assert!(
+            issue["effective_rating"].is_null(),
+            "unrated issue has no rating: {issue:?}"
+        );
     }
 }
 
@@ -365,16 +382,16 @@ async fn showcase_insufficient_sample_and_ties() {
     let conn = state.pool.get().await.unwrap();
 
     // Creator 100: one rated issue at 5.0 (insufficient sample of 1 < 5).
-    let thread_a = thread(conn, user_id, "Tie Series A", None).await;
-    let a1 = issue(conn, thread_a, "1", 1, "read").await;
-    credit_identity(conn, a1, "cv-ta1", json!([writer(100, "Tie Writer A")])).await;
-    rate(conn, user_id, thread_a, a1, 5.0).await;
+    let thread_a = thread(&conn, user_id, "Tie Series A", None).await;
+    let a1 = issue(&conn, thread_a, "1", 1, "read").await;
+    credit_identity(&conn, a1, "cv-ta1", json!([writer(100, "Tie Writer A")])).await;
+    rate(&conn, user_id, thread_a, a1, 5.0).await;
 
     // Creator 200: one rated issue at 5.0 (tie average, but fewer rated issues).
-    let thread_b = thread(conn, user_id, "Tie Series B", None).await;
-    let b1 = issue(conn, thread_b, "1", 1, "read").await;
-    credit_identity(conn, b1, "cv-tb1", json!([writer(200, "Tie Writer B")])).await;
-    rate(conn, user_id, thread_b, b1, 5.0).await;
+    let thread_b = thread(&conn, user_id, "Tie Series B", None).await;
+    let b1 = issue(&conn, thread_b, "1", 1, "read").await;
+    credit_identity(&conn, b1, "cv-tb1", json!([writer(200, "Tie Writer B")])).await;
+    rate(&conn, user_id, thread_b, b1, 5.0).await;
 
     let (status, body) = send(&state, get("/api/v2/creators/showcase", &token, &csrf)).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
