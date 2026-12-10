@@ -321,7 +321,8 @@ export default function CustomCBLBuilder({
       setMessage(
         `Replaced this Reading List from ${sourceLabel}. Read history and ratings were not changed.`,
       )
-      onListSelected?.(undo.listId)
+      // No onListSelected call needed: we are already on the correct list page.
+      // Calling it would trigger an unnecessary navigation that can clear the message.
     },
     (error) =>
       setReplaceError(
