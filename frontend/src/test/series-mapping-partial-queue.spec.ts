@@ -14,7 +14,6 @@ test.describe('series mapping partial success in Queue (#6346)', () => {
   test('keeps the missing-covers filter and scroll anchor across a reload', async ({
     authenticatedWithLargeQueuePage: page,
   }) => {
-    page.on('console', (msg) => console.log('BROWSER ' + msg.text()))
     await page.goto('/queue', { waitUntil: 'domcontentloaded' })
     await waitForQueueReady(page)
 
@@ -22,39 +21,11 @@ test.describe('series mapping partial success in Queue (#6346)', () => {
     await missingCovers.click()
     await expect(missingCovers).toHaveAttribute('aria-pressed', 'true')
 
-    await page.evaluate(() => {
-      const root = document.getElementById('root')!
-      const desc = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop')!
-      Object.defineProperty(root, 'scrollTop', {
-        configurable: true,
-        get() {
-          return desc.get!.call(this)
-        },
-        set(value) {
-          console.log('SET scrollTop ' + value + ' STACK ' + new Error().stack)
-          desc.set!.call(this, value)
-        },
-      })
-    })
     // End any in-flight route restore watch before moving programmatically;
     // a real wheel gesture would do the same for the reader.
     await page.evaluate(() => window.dispatchEvent(new Event('wheel')))
     // Move away from the top so a lost restore is unambiguous.
     await scrollAppTo(page, 900)
-    const samples = await page.evaluate(() => {
-      const root = document.getElementById('root')
-      const out: number[] = []
-      return new Promise<number[]>((resolve) => {
-        let frames = 0
-        const tick = () => {
-          out.push(root?.scrollTop ?? -1)
-          if (++frames < 12) requestAnimationFrame(tick)
-          else resolve(out)
-        }
-        requestAnimationFrame(tick)
-      })
-    })
-    console.log('DEBUG samples ' + JSON.stringify(samples))
     await expect
       .poll(() =>
         page.evaluate(() => document.getElementById('root')?.scrollTop ?? 0),
