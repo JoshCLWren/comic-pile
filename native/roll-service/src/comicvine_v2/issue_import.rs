@@ -155,9 +155,9 @@ pub async fn import_issue(
     if let Some(order_id) = request.reading_order_id {
         owned_reading_order(&tx, user.id(), order_id).await?;
     }
-    let duplicate: Option<i32> = tx
+    let duplicate: Option<(i32, i32, String)> = tx
         .query_opt(
-            "SELECT i.id FROM external_identities e \
+            "SELECT i.id, t.id, t.title FROM external_identities e \
              JOIN issue_external_identity_mappings m ON m.external_identity_id = e.id \
              JOIN issues i ON i.id = m.issue_id \
              JOIN threads t ON t.id = i.thread_id \
@@ -169,8 +169,14 @@ pub async fn import_issue(
         )
         .await
         .map_err(db::query_error)?
-        .map(|row| row.get(0));
-    if let Some(existing_issue_id) = duplicate {
+        .map(|row| {
+            (
+                row.get::<_, i32>(0),
+                row.get::<_, i32>(1),
+                row.get::<_, String>(2),
+            )
+        });
+    if let Some((existing_issue_id, thread_id, thread_title)) = duplicate {
         let message = format!(
             "ComicVine issue {} already exists as issue {}",
             request.comicvine_issue_id, existing_issue_id
@@ -182,21 +188,37 @@ pub async fn import_issue(
                 "code": "duplicate_physical_issue",
                 "comicvine_issue_id": request.comicvine_issue_id,
                 "existing_issue_id": existing_issue_id,
+                "thread_id": thread_id,
+                "thread_title": thread_title,
                 "message": message,
             }),
         });
     }
 
-    // A confirmed series mapping joins exactly one owned thread. Zero or
-    // several matches keep the original new-thread import: guessing between
-    // sibling threads would put the issue on the wrong series.
+    // A confirmed series mapping joins exactly one owned thread. Multiple
+    // matches are ambiguous for a fresh placement, but if any already owns
+    // this issue number we must surface that conflict instead of creating a
+    // duplicate series thread (#6491).
     let joined_thread_id = match request.comicvine_volume_id {
         Some(volume_id) => {
             let matching = confirmed_series_threads(&tx, user.id(), volume_id).await?;
-            if matching.len() == 1 {
-                Some(matching[0])
-            } else {
-                None
+            match matching.len() {
+                1 => Some(matching[0]),
+                // Several owned threads claim this series. A fresh placement is
+                // ambiguous, but an occupied issue number in one of them is a
+                // conflict we must surface instead of creating another
+                // duplicate (#6491). One set-based lookup avoids SQL per row.
+                count if count > 1 => tx
+                    .query_opt(
+                        "SELECT thread_id FROM issues \
+                         WHERE thread_id = ANY($1) AND issue_number = $2 \
+                         ORDER BY thread_id LIMIT 1",
+                        &[&matching, &issue_number],
+                    )
+                    .await
+                    .map_err(db::query_error)?
+                    .map(|row| row.get::<_, i32>(0)),
+                _ => None,
             }
         }
         None => None,
@@ -247,6 +269,48 @@ pub async fn import_issue(
         settle_thread_after_issue_insert(&tx, user.id(), thread_id).await?;
         (thread_id, issue_id, external_identity_id, expected)
     } else {
+        // No unique series mapping to join. Refuse to create a duplicate
+        // thread when this user already owns the same issue in a same-titled
+        // thread (CBL Add silently duplicated existing series; #6491).
+        let title_conflict = if title.is_empty() {
+            None
+        } else {
+            let cbl_title = format!("CBL: {title}");
+            tx.query_opt(
+                "SELECT t.id, t.title, i.id FROM threads t \
+                 JOIN issues i ON i.thread_id = t.id \
+                 WHERE t.user_id = $1 AND i.issue_number = $2 \
+                   AND (lower(t.title) = lower($3) OR lower(t.title) = lower($4) OR lower($3) = lower('CBL: ' || t.title)) \
+                 ORDER BY t.id LIMIT 1",
+                &[&user.id(), &issue_number, &title, &cbl_title],
+            )
+            .await
+            .map_err(db::query_error)?
+            .map(|row| {
+                (
+                    row.get::<_, i32>(0),
+                    row.get::<_, String>(1),
+                    row.get::<_, i32>(2),
+                )
+            })
+        };
+        if let Some((existing_thread_id, existing_thread_title, existing_issue_id)) = title_conflict
+        {
+            let message = format!(
+                "Issue number {issue_number} already exists in thread {existing_thread_id}"
+            );
+            return Err(ApiError::structured(
+                StatusCode::CONFLICT,
+                serde_json::json!({
+                    "code": "issue_number_conflict",
+                    "thread_id": existing_thread_id,
+                    "thread_title": existing_thread_title,
+                    "issue_number": issue_number,
+                    "existing_issue_id": existing_issue_id,
+                    "message": message,
+                }),
+            ));
+        }
         let next_position: i32 = tx
             .query_one(
                 "SELECT COALESCE(MAX(queue_position), 0) + 1 FROM threads WHERE user_id = $1",

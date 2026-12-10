@@ -1,5 +1,12 @@
 import axios from 'axios'
-import { isNonNullObject, isObject, hasProperty, isString, type JsonValue } from './runtimeChecks'
+import {
+  isNonNullObject,
+  isObject,
+  hasProperty,
+  isString,
+  isNumber,
+  type JsonValue,
+} from './runtimeChecks'
 
 export type ApiErrorPayload = { detail?: JsonValue }
 export type ApiLikeError = { response?: { status?: number; data?: ApiErrorPayload } }
@@ -124,6 +131,49 @@ export interface ImportConflictContext {
 }
 
 /**
+ * The owned thread/issue named by a structured import conflict, when the
+ * server supplies it. Used to render an "Open existing thread" link from the
+ * CBL Add dialog instead of only a plain conflict sentence.
+ */
+export interface ImportConflictTarget {
+  threadId: number
+  threadTitle: string
+  issueId: number | null
+}
+
+/**
+ * Extract the conflict target from a 409 import response. Recognizes both
+ * shapes the server can emit: `issue_number_conflict` (thread_id /
+ * thread_title / existing_issue_id) and `duplicate_physical_issue` (which now
+ * also carries thread_id and thread_title). Returns null for anything else so
+ * callers degrade gracefully to a plain sentence.
+ */
+export function getImportConflictTarget(error: unknown): ImportConflictTarget | null {
+  if (getApiErrorStatus(error) !== 409) return null
+  const detail = getApiErrorPayloadDetail(error)
+  if (!isNonNullObject(detail)) return null
+  const code = hasProperty(detail, 'code') && isString(detail.code) ? detail.code : null
+  const threadId =
+    hasProperty(detail, 'thread_id') && isNumber(detail.thread_id) ? detail.thread_id : null
+  const threadTitle =
+    hasProperty(detail, 'thread_title') && isString(detail.thread_title)
+      ? detail.thread_title
+      : null
+  const issueId =
+    hasProperty(detail, 'existing_issue_id') && isNumber(detail.existing_issue_id)
+      ? detail.existing_issue_id
+      : null
+  if (
+    (code === 'duplicate_physical_issue' || code === 'issue_number_conflict') &&
+    threadId &&
+    threadTitle
+  ) {
+    return { threadId, threadTitle, issueId }
+  }
+  return null
+}
+
+/**
  * Translate known ComicVine import conflicts into plain language.
  *
  * Known 409 conflicts name the existing series/issue so the reader can act
@@ -142,10 +192,32 @@ export function formatImportConflictMessage(
   if (status === 409 && isNonNullObject(detail)) {
     const code = hasProperty(detail, 'code') && isString(detail.code) ? detail.code : null
     if (code === 'duplicate_physical_issue') {
+      const threadTitle =
+        hasProperty(detail, 'thread_title') && isString(detail.thread_title)
+          ? detail.thread_title
+          : null
+      const existingIssueId =
+        hasProperty(detail, 'existing_issue_id') && isNumber(detail.existing_issue_id)
+          ? detail.existing_issue_id
+          : null
+      if (threadTitle && existingIssueId) {
+        return `${label} is already in "${threadTitle}" (Issue ${existingIssueId}). Open that thread instead of adding a duplicate.`
+      }
+      if (threadTitle) {
+        return `${label} is already in "${threadTitle}". Open that thread instead of adding a duplicate.`
+      }
       return `${label} is already in your ComicPile.`
     }
     if (code === 'duplicate_issue_number') {
       return `Issue ${context.issueNumber?.trim() || 'number'} is already in ${series}. Open that series instead of adding a duplicate.`
+    }
+    if (code === 'issue_number_conflict') {
+      const number = context.issueNumber?.trim() || 'number'
+      const named =
+        hasProperty(detail, 'thread_title') && isString(detail.thread_title)
+          ? detail.thread_title
+          : series
+      return `Issue ${number} is already in "${named}". Open that series instead of adding a duplicate.`
     }
     const message = readableDetail(detail)
     if (message && /already exists as issue/i.test(message)) {
