@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { XMarkIcon } from '@heroicons/react/24/outline'
 import { ComicIssueCover } from '../../../components/ComicIssueCard'
 
 export interface ManualPickerSearchOption {
@@ -163,7 +164,7 @@ export function ManualPickerSearch({
             aria-label={clearLabel}
             className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--theme-text-dim)] hover:text-[var(--theme-text-primary)]"
           >
-            ×
+            <XMarkIcon className="h-4 w-4" aria-hidden="true" />
           </button>
         )}
       </div>

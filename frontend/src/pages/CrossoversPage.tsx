@@ -406,7 +406,7 @@ export default function CrossoversPage({ api = {} }: CrossoversPageProps) {
                         {group.memberships.map((member) => {
                           const label = memberLabel(member)
                           return (
-                            <li key={member.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--theme-border)] px-3 py-2">
+                            <li key={member.id} className="flex flex-wrap items-center justify-between gap-3 px-3 py-2">
                               <span className="min-w-0">{label}</span>
                               <span className="flex shrink-0 items-center gap-2">
                                 {member.issue_id != null && (

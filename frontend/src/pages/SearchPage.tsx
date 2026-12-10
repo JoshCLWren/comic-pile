@@ -14,7 +14,7 @@ const RESULT_LIMIT = 12
 function SectionHeader({ id, title, count }: { id: string; title: string; count?: number }) {
   return (
     <div className="mb-3 flex items-baseline justify-between gap-3">
-      <h2 id={id} className="text-sm font-bold uppercase tracking-widest text-[var(--theme-text-muted)]">{title}</h2>
+      <h2 id={id} className="text-base font-bold text-[var(--theme-text-primary)]">{title}</h2>
       {count !== undefined ? (
         <span className="text-xs text-[var(--theme-text-dim)]">{count} result{count === 1 ? '' : 's'}</span>
       ) : null}
@@ -38,7 +38,7 @@ function ResultState({
   if (isPending) return <p className="text-sm text-[var(--theme-text-muted)]">Searching…</p>
   if (isError) {
     return (
-      <div className="rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-3 text-sm">
+      <div className="surface-panel p-3 text-sm">
         <p className="text-[var(--theme-text-muted)]">Could not load this category.</p>
         <button
           type="button"
@@ -102,7 +102,6 @@ export default function SearchPage() {
   return (
     <div className="space-y-6">
       <header className="space-y-1">
-        <p className="text-[10px] font-black uppercase tracking-[0.16em] text-[var(--theme-text-dim)]">Explore</p>
         <h1 className="text-2xl font-black text-[var(--theme-text-primary)]">Search</h1>
         <p className="text-sm text-[var(--theme-text-muted)]">
           Find owned comics and series, Reading Lists, and creators.
@@ -151,7 +150,7 @@ export default function SearchPage() {
                     <ul className="space-y-2">
                       {activeItems.map((thread) => (
                         <li key={`a-${thread.id}`}>
-                          <Link to={`/thread/${thread.id}`} className="surface-panel block rounded-xl p-3 hover:bg-[var(--theme-bg-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]">
+                          <Link to={`/thread/${thread.id}`} className="surface-panel block p-3 hover:bg-[var(--theme-bg-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]">
                             <span className="block text-sm font-semibold text-[var(--theme-text-primary)]">{thread.title}</span>
                             <span className="block text-xs text-[var(--theme-text-muted)]">Series</span>
                           </Link>
@@ -166,7 +165,7 @@ export default function SearchPage() {
                     <ul className="space-y-2">
                       {completedItems.map((thread) => (
                         <li key={`c-${thread.id}`}>
-                          <Link to={`/thread/${thread.id}`} className="surface-panel block rounded-xl p-3 hover:bg-[var(--theme-bg-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]">
+                          <Link to={`/thread/${thread.id}`} className="surface-panel block p-3 hover:bg-[var(--theme-bg-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]">
                             <span className="block text-sm font-semibold text-[var(--theme-text-primary)]">{thread.title}</span>
                             <span className="block text-xs text-[var(--theme-text-muted)]">Completed series</span>
                           </Link>
@@ -192,7 +191,7 @@ export default function SearchPage() {
               <ul className="space-y-2">
                 {filteredLists.map((list) => (
                   <li key={list.id}>
-                    <Link to={`/reading-lists/${list.id}`} className="surface-panel block rounded-xl p-3 hover:bg-[var(--theme-bg-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]">
+                    <Link to={`/reading-lists/${list.id}`} className="surface-panel block p-3 hover:bg-[var(--theme-bg-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]">
                       <span className="block text-sm font-semibold text-[var(--theme-text-primary)]">{list.name}</span>
                       <span className="block text-xs text-[var(--theme-text-muted)]">
                         {list.issue_count} {list.issue_count === 1 ? 'issue' : 'issues'}
@@ -229,11 +228,11 @@ export default function SearchPage() {
                   return (
                     <li key={key}>
                       {path ? (
-                        <Link to={path} className="surface-panel block rounded-xl p-3 hover:bg-[var(--theme-bg-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]">
+                        <Link to={path} className="surface-panel block p-3 hover:bg-[var(--theme-bg-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]">
                           {content}
                         </Link>
                       ) : (
-                        <div className="surface-panel rounded-xl p-3">{content}</div>
+                        <div className="surface-panel p-3">{content}</div>
                       )}
                     </li>
                   )

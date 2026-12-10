@@ -59,7 +59,7 @@ export default function HistoryFilters({ filters, onChange, onClear }: HistoryFi
 
   return (
     <section
-      className="surface-panel rounded-xl border border-[var(--theme-border)] p-3 md:p-4 space-y-3"
+      className="surface-panel p-3 md:p-4 space-y-3"
       aria-label="Filter activity"
     >
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">

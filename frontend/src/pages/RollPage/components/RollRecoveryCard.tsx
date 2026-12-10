@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { ArrowTurnDownRightIcon } from '@heroicons/react/24/outline'
 import type { RollRecoveryInfo, RollRecoveryPrerequisite } from '../../../types/rollBootstrap'
 import CompactIssueCardTrigger from '../../../components/CompactIssueCardTrigger'
 import { useIssueCards, indexIssueCards } from '../../../hooks/useIssueCards'
@@ -120,7 +121,9 @@ export function RollRecoveryCard({
                     key={`${node.node_type}-${node.node_id}-${index}`}
                     className="flex items-center gap-2 pl-2 text-sm text-[var(--theme-text-primary)]"
                   >
-                    <span aria-hidden="true" className="text-[var(--theme-text-muted)]">↳</span>
+                    <span aria-hidden="true" className="text-[var(--theme-text-muted)]">
+                      <ArrowTurnDownRightIcon className="h-4 w-4" />
+                    </span>
                     <span className="min-w-0 flex-1">
                       {node.label}
                       <span className="ml-2 text-[10px] font-bold uppercase tracking-wider text-[var(--theme-text-dim)]">
