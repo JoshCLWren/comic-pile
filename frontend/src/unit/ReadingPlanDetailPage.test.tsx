@@ -239,7 +239,6 @@ describe('ReadingPlanDetailPage', () => {
     expect(mockMoveToFront).not.toHaveBeenCalled()
     expect(screen.getByRole('heading', { name: 'Age of Apocalypse' })).toBeInTheDocument()
   })
-
   it('moves an eligible series to the front without starting a pending roll', async () => {
     renderPage()
     const available = await screen.findByTestId('available-now')
@@ -248,7 +247,6 @@ describe('ReadingPlanDetailPage', () => {
     expect(await within(available).findByRole('button', { name: 'Moved to front' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Age of Apocalypse' })).toBeInTheDocument()
   })
-
   it('offers direct reading on blocked and upcoming issues without queue movement', async () => {
     renderPage()
     const blocked = await screen.findByTestId('blocked-next')
@@ -259,7 +257,6 @@ describe('ReadingPlanDetailPage', () => {
     expect(within(upcoming).getByRole('button', { name: 'Read now' })).toBeEnabled()
     expect(within(upcoming).queryByRole('button', { name: 'Move to front' })).not.toBeInTheDocument()
   })
-
   it('opens the featured header card from the parent batch without an extra metadata request', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Age of Apocalypse' })
@@ -272,7 +269,6 @@ describe('ReadingPlanDetailPage', () => {
     expect(patchIssue).not.toHaveBeenCalled()
     expect(screen.getByRole('heading', { name: 'Age of Apocalypse' })).toBeInTheDocument()
   })
-
   it('uses readable source names in issue rows and keeps provenance in details', async () => {
     const source = { ...readerView.sources[0], raw_source_path: 'custom-cbl:1000002', source_path: null, display_name: 'Mignolaverse' }
     mockGetReader.mockResolvedValue({ ...readerView, sources: [source], available_now: readerView.available_now.map((issue) => ({ ...issue, source_paths: [source.raw_source_path] })) })
@@ -281,7 +277,6 @@ describe('ReadingPlanDetailPage', () => {
     expect(screen.getByText('Source reading order: Mignolaverse')).toBeVisible()
     expect(screen.queryByText(/custom-cbl:/)).not.toBeInTheDocument()
   })
-
   it('opens a linked Reading List directly instead of the obsolete plan editor', async () => {
     mockGetReader.mockResolvedValue({
       ...readerView,
@@ -298,7 +293,6 @@ describe('ReadingPlanDetailPage', () => {
     expect(screen.getByText('Reading List editor 2')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Edit plan' })).not.toBeInTheDocument()
   })
-
   it('resolves a linked Reading List whose source row keeps its original CBL path (#6556)', async () => {
     const source = { ...readerView.sources[0], raw_source_path: 'DC/Absolute Universe.cbl', display_name: 'Absolute Universe' }
     mockGetReader.mockResolvedValue({ ...readerView, reading_list_id: 11000009, sources: [source], available_now: readerView.available_now.map((issue) => ({ ...issue, source_paths: ['custom-cbl:11000009'] })) })
@@ -309,7 +303,6 @@ describe('ReadingPlanDetailPage', () => {
     expect(screen.getByText('Reading List editor 11000009')).toBeInTheDocument()
     expect(screen.queryByText(/could not be resolved/)).not.toBeInTheDocument()
   })
-
   it('does not expose legacy Plan mutation controls for an unresolved Reading List', async () => {
     mockGetReader.mockResolvedValue({
       ...readerView,
@@ -323,7 +316,6 @@ describe('ReadingPlanDetailPage', () => {
     expect(screen.queryByRole('link', { name: 'Add or edit Reading List' })).not.toBeInTheDocument()
     expect(screen.getByText(/owned Reading List link is required/)).toBeInTheDocument()
   })
-
   it('keeps legacy Add from CBL controls only for a Plan with no Reading List', async () => {
     mockGetReader.mockResolvedValue({ ...readerView })
     renderPage()
@@ -367,7 +359,6 @@ describe('ReadingPlanDetailPage', () => {
 
   it('shows progress, available now, and the actual blocker', async () => {
     renderPage()
-
     expect(await screen.findByRole('heading', { name: 'Age of Apocalypse' })).toBeInTheDocument()
     expect(screen.getByTestId('plan-progress')).toHaveTextContent('0%')
     expect(screen.getByText('Informational')).toBeInTheDocument()
@@ -402,7 +393,6 @@ describe('ReadingPlanDetailPage', () => {
 
   it('offers confirmed release candidates and explains unmapped threads need a mapping', async () => {
     renderPage()
-
     await screen.findByRole('heading', { name: 'Age of Apocalypse' })
     fireEvent.click(screen.getByRole('button', { name: 'Manage release tracking' }))
     const candidate = within(screen.getByTestId('new-release-candidate'))
@@ -410,7 +400,6 @@ describe('ReadingPlanDetailPage', () => {
     expect(
       candidate.getByRole('button', { name: 'Follow Ultimate Spider-Man (2024)' }),
     ).toBeInTheDocument()
-
     const blocked = within(screen.getByTestId('new-release-blocked-candidate'))
     expect(blocked.getByText(/No ComicVine volume is mapped/)).toBeInTheDocument()
     expect(blocked.queryByRole('button', { name: /^Follow/ })).not.toBeInTheDocument()
