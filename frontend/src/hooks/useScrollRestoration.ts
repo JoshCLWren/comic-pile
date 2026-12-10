@@ -6,7 +6,7 @@ import {
   restoreRouteScrollPosition,
   waitForLayoutSettled,
 } from '../scroll/scrollCoordinator'
-import { readAppScrollOffset } from '../scroll/appScrollElement'
+import { getAppScrollElement, readAppScrollOffset } from '../scroll/appScrollElement'
 
 const SESSION_STORAGE_KEY = 'comic-pile:scroll-positions'
 const MAX_SAVED_ANCHORS = 8
