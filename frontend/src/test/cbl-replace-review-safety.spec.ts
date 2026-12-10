@@ -19,6 +19,17 @@ test.describe('CBL replacement review', () => {
     allowExpectedBrowserFailures,
   }) => {
     const page = authenticatedPage
+    // The mocked CBL source id 9251 does not exist in the server catalog, so the
+    // real v2 preview endpoint 404s by design (the review panel renders from the
+    // mocked adoption-preview), and the fresh list has no replacement snapshot.
+    // The tampered commit deliberately returns the real 409 rejection the test
+    // asserts on.
+    allowExpectedBrowserFailures.allow(
+      { category: 'console', message: 'status of 404 (Not Found)' },
+      { category: 'console', message: 'status code 404' },
+      { category: 'console', message: 'status of 409 (Conflict)' },
+      { category: 'console', message: 'status code 409' },
+    )
     const suffix = Date.now()
     const firstTitle = `Source Stale First ${suffix}`
     const secondTitle = `Source Stale Second ${suffix}`
@@ -122,6 +133,13 @@ test.describe('CBL replacement review', () => {
     allowExpectedBrowserFailures,
   }) => {
     const page = authenticatedPage
+    // The mocked CBL source id 9261 does not exist in the server catalog, so the
+    // real v2 preview endpoint 404s by design (the review panel renders from the
+    // mocked adoption-preview), and the fresh list has no replacement snapshot.
+    allowExpectedBrowserFailures.allow(
+      { category: 'console', message: 'status of 404 (Not Found)' },
+      { category: 'console', message: 'status code 404' },
+    )
     const suffix = Date.now()
     const firstTitle = `Retry First ${suffix}`
     const secondTitle = `Retry Second ${suffix}`
