@@ -22,6 +22,7 @@
 //! v2 import-status read.
 
 mod global_conflicts;
+mod global_unlink;
 mod global_writes;
 mod issue_import;
 
@@ -1505,7 +1506,7 @@ pub async fn remove_identity(
         )));
     }
     if let Some((identity_id, external_id)) = previous {
-        global_writes::unlink_global_issue_mapping(
+        global_unlink::unlink_global_issue_mapping(
             &tx,
             user.id(),
             issue_id,

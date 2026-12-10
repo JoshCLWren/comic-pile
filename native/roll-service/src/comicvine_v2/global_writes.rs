@@ -37,20 +37,20 @@ pub struct GlobalIssueConflict {
     pub competing_external_id: String,
 }
 
-struct IssueEdition {
-    edition_key: String,
+pub(super) struct IssueEdition {
+    pub(super) edition_key: String,
     series_edition_key: Option<String>,
     publisher_key: String,
     volume_key: String,
     issue_number_key: String,
 }
 
-struct ExistingIssueMapping {
-    id: i32,
-    edition_key: String,
-    external_identity_id: i32,
-    status: String,
-    evidence_user: Option<String>,
+pub(super) struct ExistingIssueMapping {
+    pub(super) id: i32,
+    pub(super) edition_key: String,
+    pub(super) external_identity_id: i32,
+    pub(super) status: String,
+    pub(super) evidence_user: Option<String>,
 }
 
 fn existing_issue_mapping(row: &tokio_postgres::Row) -> ExistingIssueMapping {
@@ -72,7 +72,7 @@ const EXISTING_ISSUE_COLUMNS: &str =
 /// issue identity's provider metadata and then the thread title, so a manual
 /// write updates the row the migration already created instead of starting a
 /// parallel mapping.
-async fn issue_edition(
+pub(super) async fn issue_edition(
     tx: &Transaction<'_>,
     issue_id: i32,
     external_identity_id: i32,
@@ -123,7 +123,7 @@ async fn issue_edition(
 /// Serialize writers for one canonical edition and one provider identity.
 /// Keys are sorted so concurrent writers cannot form a lock cycle. The locks
 /// are transaction-scoped and release with commit or rollback.
-async fn lock_issue_mapping_scopes(
+pub(super) async fn lock_issue_mapping_scopes(
     tx: &Transaction<'_>,
     edition_key: &str,
     external_id: &str,
@@ -145,7 +145,7 @@ async fn lock_issue_mapping_scopes(
     Ok(())
 }
 
-async fn load_issue_mapping_by_id(
+pub(super) async fn load_issue_mapping_by_id(
     tx: &Transaction<'_>,
     id: i32,
 ) -> Result<Option<ExistingIssueMapping>, ApiError> {
@@ -182,7 +182,7 @@ async fn load_issue_mapping_by_identity(
         .map(existing_issue_mapping))
 }
 
-async fn load_issue_mapping_by_edition(
+pub(super) async fn load_issue_mapping_by_edition(
     tx: &Transaction<'_>,
     edition_key: &str,
 ) -> Result<Option<ExistingIssueMapping>, ApiError> {
@@ -204,7 +204,7 @@ async fn load_issue_mapping_by_edition(
 /// A confirmed row is trusted. Its evidence owner (the migrating user or the
 /// reader who first confirmed it) and administrators may change it; another
 /// ordinary reader may not.
-fn may_write_mapping(row: &ExistingIssueMapping, user_id: i32, admin: bool) -> bool {
+pub(super) fn may_write_mapping(row: &ExistingIssueMapping, user_id: i32, admin: bool) -> bool {
     row.status != "confirmed"
         || admin
         || row
@@ -214,7 +214,7 @@ fn may_write_mapping(row: &ExistingIssueMapping, user_id: i32, admin: bool) -> b
             == Some(user_id)
 }
 
-fn mapping_evidence(source: &str, user_id: i32, extra: Option<&Value>) -> Value {
+pub(super) fn mapping_evidence(source: &str, user_id: i32, extra: Option<&Value>) -> Value {
     let mut evidence = serde_json::Map::new();
     evidence.insert("source".to_owned(), json!(source));
     evidence.insert("user_id".to_owned(), json!(user_id));
@@ -444,65 +444,5 @@ pub async fn upsert_global_issue_mapping(
         .map_err(db::query_error)?
         .get(0);
     point_issue_at_mapping(tx, issue_id, mapping_id).await?;
-    Ok(GlobalIssueWrite::Applied)
-}
-
-/// Remove/unlink one issue's canonical global mapping. The row becomes
-/// `unresolved` with provenance so a later reader can re-confirm it; the
-/// identity and its provider metadata stay intact. Another reader's trusted
-/// confirmed row is never unlinked by an ordinary user: their personal
-/// unlink still succeeds, but the shared mapping is left alone.
-pub async fn unlink_global_issue_mapping(
-    tx: &Transaction<'_>,
-    user_id: i32,
-    issue_id: i32,
-    external_identity_id: i32,
-    external_id: &str,
-) -> Result<GlobalIssueWrite, ApiError> {
-    let Some(edition) = issue_edition(tx, issue_id, external_identity_id).await? else {
-        return Ok(GlobalIssueWrite::Skipped);
-    };
-    lock_issue_mapping_scopes(tx, &edition.edition_key, external_id).await?;
-    let local_reference: Option<i32> = tx
-        .query_one(
-            "SELECT global_issue_mapping_id FROM issues WHERE id = $1 FOR UPDATE",
-            &[&issue_id],
-        )
-        .await
-        .map_err(db::query_error)?
-        .get(0);
-    let by_reference = match local_reference {
-        Some(id) => load_issue_mapping_by_id(tx, id).await?,
-        None => None,
-    };
-    let by_edition = load_issue_mapping_by_edition(tx, &edition.edition_key).await?;
-    let Some(row) = by_edition.or(by_reference) else {
-        return Ok(GlobalIssueWrite::Skipped);
-    };
-    let admin = identity::is_admin(tx, user_id).await?;
-    // Only this issue's canonical edition row is unlinked. A cross-edition
-    // reference (the same provider identity backing another edition) is left
-    // alone so one reader's personal unlink never retires another edition's
-    // canonical mapping.
-    if row.edition_key == edition.edition_key && may_write_mapping(&row, user_id, admin) {
-        let evidence = mapping_evidence("user_unlinked", user_id, None);
-        tx.execute(
-            "UPDATE global_comicvine_issue_mappings \
-             SET status = 'unresolved', provenance_source = $2, confidence = NULL, \
-                 evidence_json = $3::jsonb, updated_at = now() \
-             WHERE id = $1",
-            &[&row.id, &"user_unlinked", &evidence],
-        )
-        .await
-        .map_err(db::query_error)?;
-    }
-    // The personal issue no longer claims a canonical identity, whether or not
-    // the shared row was retired.
-    tx.execute(
-        "UPDATE issues SET global_issue_mapping_id = NULL WHERE id = $1",
-        &[&issue_id],
-    )
-    .await
-    .map_err(db::query_error)?;
     Ok(GlobalIssueWrite::Applied)
 }
