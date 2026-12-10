@@ -260,11 +260,11 @@ export default function ReadingPlanDetailPage() {
 
   if (readerQuery.isError || !readerQuery.data) {
     const errorMessage = readerQuery.error?.message || 'Unable to load this Reading Plan.'
-    // For ambiguous-authority 409 errors, surface the recovery decision as primary
-    const isAmbiguousOrOrphaned = errorMessage.includes('Ambiguous Reading List') ||
-      errorMessage.includes('no linked authoritative Reading List')
-    if (isAmbiguousOrOrphaned) {
-      // Recovery component is the primary action for 409 conflicts
+    // For ambiguous-authority 409 errors, surface the recovery decision as the
+    // primary action instead of leaving Try again as the only control. Orphaned
+    // and other failures keep their existing Try again + recovery behavior.
+    const isAmbiguousAuthority = errorMessage.includes('Ambiguous Reading List')
+    if (isAmbiguousAuthority) {
       return <ReadingPlanRecovery planId={planId} onRecovered={() => void readerQuery.refetch()} />
     }
     return (
