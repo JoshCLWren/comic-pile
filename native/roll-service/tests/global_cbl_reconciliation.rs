@@ -143,6 +143,23 @@ async fn clean_rollout_reports_no_differences_and_other_reader_cannot_see_person
     assert!(clean["conflicts"].as_array().unwrap().is_empty());
     assert_eq!(clean["adoption_count"].as_i64().unwrap(), 2); // authority + reader_b
 
+    // An authored definition has no migration baseline, so it is not flagged as
+    // an identity-level change; the empty migrated sequence stays visible.
+    let (status, authored) = authed(
+        &state,
+        "GET",
+        &format!("/api/v2/globalCblDefinitions/{CUSTOM_DEF}/reconciliation"),
+        &reader_b,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{authored}");
+    assert_eq!(authored["identity_sequence_changed"], false);
+    assert!(authored["migrated_ordered_identity_sequence"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+
     // Unrelated reader C cannot retrieve reader B's personal report.
     let (status, c_report) = authed(
         &state,

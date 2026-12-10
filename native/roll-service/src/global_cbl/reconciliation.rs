@@ -268,7 +268,10 @@ pub(crate) async fn load_reconciliation_report(
     let live = sequence_from_definition(&detail);
     let migrated_keys: Vec<String> = migrated.iter().map(|e| e.identity_key.clone()).collect();
     let live_keys: Vec<String> = live.iter().map(|e| e.identity_key.clone()).collect();
-    let identity_sequence_changed = migrated_keys != live_keys;
+    // Without a migrated baseline (for example an authored definition) there is
+    // no identity-level change to flag; the empty migrated sequence is still
+    // visible in the report.
+    let identity_sequence_changed = !migrated.is_empty() && migrated_keys != live_keys;
 
     let snapshot = load_personal_snapshot(&conn, definition_id, user_id).await?;
     let live_personal = load_live_personal_state(&conn, definition_id, user_id).await?;
