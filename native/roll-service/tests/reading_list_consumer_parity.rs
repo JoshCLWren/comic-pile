@@ -72,7 +72,7 @@ async fn seed_list(
     conn.execute(
         "INSERT INTO custom_cbl_lists (id, user_id, name, description, mode, created_at, updated_at) \
          VALUES ($1, $2, $3, 'parity', $4, NOW(), NOW())",
-        &[&list_id, &owner, &format!("Parity {thread_id}"), mode],
+        &[&list_id, &owner, &format!("Parity {thread_id}"), &mode],
     )
     .await
     .unwrap();
@@ -105,7 +105,7 @@ async fn seed_list(
                 &definition_id,
                 &format!("authored:parity-{definition_id}"),
                 &format!("Parity {thread_id}"),
-                mode,
+                &mode,
                 &owner,
                 &list_id,
             ],

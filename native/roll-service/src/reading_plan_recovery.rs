@@ -116,9 +116,15 @@ pub async fn preview(
         .ok_or_else(|| ApiError::NotFound("Reading Plan not found".to_string()))?;
     let source_rows = conn
         .query(
-            "SELECT DISTINCT l.id, l.name, l.updated_at::text FROM reading_plan_sources s
+            // #6292: authored name comes from the shared definition; the
+            // owned list is only the caller's participation projection.
+            "SELECT DISTINCT l.id, COALESCE(d.name,l.name) AS name, l.updated_at::text
+         FROM reading_plan_sources s
          JOIN custom_cbl_lists l ON l.id=s.custom_cbl_list_id AND l.user_id=$2
-         WHERE s.plan_id=$1 ORDER BY l.name, l.id",
+         LEFT JOIN global_cbl_definition_adoptions a
+                ON a.custom_cbl_list_id=l.id AND a.user_id=l.user_id
+         LEFT JOIN global_cbl_definitions d ON d.id=a.definition_id
+         WHERE s.plan_id=$1 ORDER BY COALESCE(d.name,l.name), l.id",
             &[&plan_id, &user.id()],
         )
         .await
