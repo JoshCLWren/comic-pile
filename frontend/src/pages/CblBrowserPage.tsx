@@ -871,7 +871,6 @@ export default function CblBrowserPage() {
       listVersion: ownedListQuery.data?.list_version ?? ownedLink?.listVersion ?? null,
     })
   }
-
   return (
     <section className="space-y-5" aria-labelledby="cbl-browser-heading">
       <header>
