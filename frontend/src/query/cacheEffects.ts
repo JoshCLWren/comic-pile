@@ -999,7 +999,6 @@ export async function applyUpdatedCustomCBL(
   await invalidateReadingEligibility(client)
 }
 
-
 /** Cache (or clear with an explicit null) one exact list's replacement Undo token. */
 export function setReplacementUndoSnapshot(client: QueryClient, listId: number, snapshot: ReplacementUndoSnapshot | null): void {
   const key = queryKeys.customCBLs.replacementUndo(listId)
