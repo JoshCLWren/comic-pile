@@ -64,7 +64,10 @@ pub async fn register_user(state: &Arc<AppState>, username: &str) -> (String, St
                 .uri("/api/v2/auth/register")
                 .header(
                     "x-forwarded-for",
-                    format!("2001:db8::{:x}", NEXT_TEST_CLIENT.fetch_add(1, Ordering::Relaxed)),
+                    format!(
+                        "2001:db8::{:x}",
+                        NEXT_TEST_CLIENT.fetch_add(1, Ordering::Relaxed)
+                    ),
                 )
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(

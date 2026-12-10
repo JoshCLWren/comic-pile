@@ -11,7 +11,9 @@ mod issue_alias_support;
 use axum::body::to_bytes;
 use axum::http::StatusCode;
 use comicpile_roll_service::router;
-use issue_alias_support::{authed, issue_order, seed_issue, seed_mapped_issue, seed_series_volume, seed_thread, setup_user};
+use issue_alias_support::{
+    authed, issue_order, seed_issue, seed_mapped_issue, seed_series_volume, seed_thread, setup_user,
+};
 use serde_json::{json, Value};
 use tower::ServiceExt;
 
