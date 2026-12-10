@@ -41,7 +41,8 @@ interface ImageWithLoadingProps {
  * content when the image arrives.
  *
  * ``placeholderClassName`` lets callers fill the reserved footprint with a
- * themed loading surface (for example ``animate-pulse``) so the loading state
+ * themed loading surface (for example ``animate-pulse motion-reduce:animate-none``)
+ * so the loading state
  * occupies the same space as the final image instead of flashing a disjoint
  * background. ``onLoad`` reports the loaded image element so callers can react
  * to its intrinsic dimensions.

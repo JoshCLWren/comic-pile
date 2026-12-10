@@ -35,7 +35,7 @@ export default function DemoRollPage({ api = demoApi }: DemoRollPageProps) {
     return (
       <div className="min-h-screen flex items-center justify-center px-4 py-12 bg-[var(--theme-bg-page)]" data-testid="demo-roll-loading">
         <div className="text-center space-y-3">
-          <CubeIcon className="h-10 w-10 mx-auto animate-spin text-[var(--theme-comic-accent)]" aria-hidden="true" />
+          <CubeIcon className="h-10 w-10 mx-auto animate-spin motion-reduce:animate-none text-[var(--theme-comic-accent)]" aria-hidden="true" />
           <p className="text-sm font-bold text-[var(--theme-text-muted)]">Seeding sample roll…</p>
         </div>
       </div>

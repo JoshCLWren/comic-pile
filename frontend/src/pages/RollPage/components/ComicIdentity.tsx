@@ -392,7 +392,7 @@ export function ComicIdentity({ issueId, coverUrl }: ComicIdentityProps) {
       data-cover-height-cap-vh={COVER_HEIGHT_CAP_VH}
       data-cover-width-cap-vh={coverWidthCapVh}
       aria-label="Loading comic details"
-      className="relative mx-auto overflow-hidden rounded-xl bg-[var(--theme-bg-hover)] animate-pulse"
+      className="relative mx-auto overflow-hidden rounded-xl bg-[var(--theme-bg-hover)] animate-pulse motion-reduce:animate-none"
       style={{ ...coverStyle, ...coverFrameBorder }}
     />
   ) : null

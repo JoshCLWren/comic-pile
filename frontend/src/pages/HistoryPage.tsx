@@ -253,7 +253,7 @@ export default function HistoryPage() {
 
       {isLoadingMore && (
         <div className="flex items-center justify-center py-8" role="status" aria-live="polite">
-          <div className="text-sm font-bold text-[var(--theme-text-muted)] animate-pulse">
+          <div className="text-sm font-bold text-[var(--theme-text-muted)] animate-pulse motion-reduce:animate-none">
             Loading more...
           </div>
         </div>

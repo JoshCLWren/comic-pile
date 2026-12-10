@@ -27,7 +27,7 @@ export function ReadingContextStatusCard({ isLoading, error }: ReadingContextSta
         >
           Checking reading context…
         </h3>
-        <div className="mt-2 h-3 w-24 animate-pulse rounded bg-[var(--theme-bg-hover)]" />
+        <div className="mt-2 h-3 w-24 animate-pulse motion-reduce:animate-none rounded bg-[var(--theme-bg-hover)]" />
       </section>
     )
   }

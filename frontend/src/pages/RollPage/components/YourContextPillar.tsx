@@ -18,9 +18,9 @@ interface YourContextPillarProps {
 function ReaderContextLoading() {
   return (
     <div className="space-y-2 rounded-2xl border border-[var(--theme-personal-accent)]/10 bg-[var(--theme-bg-panel)] p-3">
-      <div className="h-3 w-24 animate-pulse rounded bg-[var(--theme-bg-hover)]" />
-      <div className="h-5 w-16 animate-pulse rounded bg-[var(--theme-bg-hover)]" />
-      <div className="h-3 w-20 animate-pulse rounded bg-[var(--theme-bg-hover)]" />
+      <div className="h-3 w-24 animate-pulse motion-reduce:animate-none rounded bg-[var(--theme-bg-hover)]" />
+      <div className="h-5 w-16 animate-pulse motion-reduce:animate-none rounded bg-[var(--theme-bg-hover)]" />
+      <div className="h-3 w-20 animate-pulse motion-reduce:animate-none rounded bg-[var(--theme-bg-hover)]" />
     </div>
   )
 }

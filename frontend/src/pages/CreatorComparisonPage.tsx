@@ -117,7 +117,7 @@ export default function CreatorComparisonPage() {
         </h1>
         <div className={`mt-6 grid gap-6 ${comparisonGridClasses(uniqueKeys.length)}`}>
           {[0, 1, 2, 3].slice(0, uniqueKeys.length).map((index) => (
-            <div key={index} className="h-72 animate-pulse rounded-2xl" style={{ backgroundColor: 'var(--theme-bg-panel)' }} />
+            <div key={index} className="h-72 animate-pulse motion-reduce:animate-none rounded-2xl" style={{ backgroundColor: 'var(--theme-bg-panel)' }} />
           ))}
         </div>
       </div>

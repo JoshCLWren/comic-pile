@@ -533,7 +533,7 @@ export default function ComicVineSearchDialog({
               />
               {searchLoading && (
                 <div className="absolute right-3 top-1/2 -translate-y-1/2">
-                  <div className="w-4 h-4 border-2 border-[var(--theme-comic-accent)]/30 border-t-[var(--theme-comic-accent)] rounded-full animate-spin" />
+                  <div className="w-4 h-4 border-2 border-[var(--theme-comic-accent)]/30 border-t-[var(--theme-comic-accent)] rounded-full animate-spin motion-reduce:animate-none" />
                 </div>
               )}
             </div>
@@ -639,7 +639,7 @@ export default function ComicVineSearchDialog({
             )}
             {issuesLoading ? (
               <div className="flex justify-center py-8">
-                <div className="w-5 h-5 border-2 border-[var(--theme-comic-accent)]/30 border-t-[var(--theme-comic-accent)] rounded-full animate-spin" />
+                <div className="w-5 h-5 border-2 border-[var(--theme-comic-accent)]/30 border-t-[var(--theme-comic-accent)] rounded-full animate-spin motion-reduce:animate-none" />
               </div>
             ) : issueCandidates.length > 0 ? (
               <div className="space-y-2 max-h-96 overflow-y-auto overscroll-contain">

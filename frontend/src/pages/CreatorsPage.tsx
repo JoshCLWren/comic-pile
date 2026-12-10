@@ -143,7 +143,7 @@ export default function CreatorsPage() {
           ) : isPending ? (
             <div aria-label="Loading creators" className="mt-6 space-y-2">
               {[0, 1, 2, 3].map((row) => (
-                <div key={row} className="h-14 animate-pulse rounded-xl" style={{ backgroundColor: 'var(--theme-bg-panel)' }} />
+                <div key={row} className="h-14 animate-pulse motion-reduce:animate-none rounded-xl" style={{ backgroundColor: 'var(--theme-bg-panel)' }} />
               ))}
             </div>
           ) : (
@@ -262,7 +262,7 @@ export default function CreatorsPage() {
               {[0, 1, 2].map((row) => (
                 <div
                   key={row}
-                  className="h-14 animate-pulse rounded-xl"
+                  className="h-14 animate-pulse motion-reduce:animate-none rounded-xl"
                   style={{ backgroundColor: 'var(--theme-bg-panel)' }}
                 />
               ))}

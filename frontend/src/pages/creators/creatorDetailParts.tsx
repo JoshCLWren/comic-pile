@@ -117,9 +117,9 @@ export function CreatorDetailStates({
   if (isPending) {
     return (
       <div className="mx-auto w-full max-w-5xl px-4 md:px-6" aria-label="Loading creator details">
-        <div className="h-4 w-24 animate-pulse rounded" style={{ backgroundColor: 'var(--theme-bg-panel)' }} />
-        <div className="mt-2 h-8 w-2/3 animate-pulse rounded" style={{ backgroundColor: 'var(--theme-bg-panel)' }} />
-        <div className="mt-4 h-28 animate-pulse rounded-xl" style={{ backgroundColor: 'var(--theme-bg-panel)' }} />
+        <div className="h-4 w-24 animate-pulse motion-reduce:animate-none rounded" style={{ backgroundColor: 'var(--theme-bg-panel)' }} />
+        <div className="mt-2 h-8 w-2/3 animate-pulse motion-reduce:animate-none rounded" style={{ backgroundColor: 'var(--theme-bg-panel)' }} />
+        <div className="mt-4 h-28 animate-pulse motion-reduce:animate-none rounded-xl" style={{ backgroundColor: 'var(--theme-bg-panel)' }} />
       </div>
     )
   }

@@ -108,9 +108,9 @@ function OptionalLoading({ testId, label }: { testId: string; label: string }) {
   return (
     <div data-testid={testId} role="status" aria-live="polite" className="space-y-2">
       <span className="sr-only">{label}</span>
-      <div className="h-3 w-24 animate-pulse rounded bg-[var(--theme-bg-hover)]" aria-hidden="true" />
-      <div className="h-5 w-16 animate-pulse rounded bg-[var(--theme-bg-hover)]" aria-hidden="true" />
-      <div className="h-3 w-20 animate-pulse rounded bg-[var(--theme-bg-hover)]" aria-hidden="true" />
+      <div className="h-3 w-24 animate-pulse motion-reduce:animate-none rounded bg-[var(--theme-bg-hover)]" aria-hidden="true" />
+      <div className="h-5 w-16 animate-pulse motion-reduce:animate-none rounded bg-[var(--theme-bg-hover)]" aria-hidden="true" />
+      <div className="h-3 w-20 animate-pulse motion-reduce:animate-none rounded bg-[var(--theme-bg-hover)]" aria-hidden="true" />
     </div>
   )
 }

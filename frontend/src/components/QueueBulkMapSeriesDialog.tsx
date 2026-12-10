@@ -369,7 +369,7 @@ export default function QueueBulkMapSeriesDialog({
       <Modal isOpen={preparingOpen} title="Map Series" onClose={handleCancel} size="default">
         <div className="space-y-3" data-testid="queue-bulk-map-series-preparing">
           <div className="flex justify-center py-4" aria-label="Loading series">
-            <div className="w-5 h-5 border-2 border-[var(--theme-border)] border-t-[var(--theme-primary-action)] rounded-full animate-spin" />
+            <div className="w-5 h-5 border-2 border-[var(--theme-border)] border-t-[var(--theme-primary-action)] rounded-full animate-spin motion-reduce:animate-none" />
           </div>
           <p className="text-sm text-[var(--theme-text-muted)]">
             Loading the whole queue so the batch covers every series that still needs a ComicVine

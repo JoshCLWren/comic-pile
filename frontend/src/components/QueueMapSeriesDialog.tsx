@@ -504,7 +504,7 @@ export default function QueueMapSeriesDialog({
             )}
             {hasSearchText && isSearchFetching && searchResults.length === 0 && (
               <div className="flex justify-center py-6" aria-label="Searching">
-                <div className="w-5 h-5 border-2 border-[var(--theme-warning)]/30 border-t-[var(--theme-warning)] rounded-full animate-spin" />
+                <div className="w-5 h-5 border-2 border-[var(--theme-warning)]/30 border-t-[var(--theme-warning)] rounded-full animate-spin motion-reduce:animate-none" />
               </div>
             )}
             {hasSearchText &&
@@ -584,7 +584,7 @@ export default function QueueMapSeriesDialog({
 
             {preview.isPending && (
               <div className="flex justify-center py-6" aria-label="Loading mapping plan">
-                <div className="w-5 h-5 border-2 border-[var(--theme-warning)]/30 border-t-[var(--theme-warning)] rounded-full animate-spin" />
+                <div className="w-5 h-5 border-2 border-[var(--theme-warning)]/30 border-t-[var(--theme-warning)] rounded-full animate-spin motion-reduce:animate-none" />
               </div>
             )}
 
