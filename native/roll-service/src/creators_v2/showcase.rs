@@ -249,11 +249,15 @@ pub async fn get_showcase(
             |issue| !matches!(&issue.cover_url, Some(url) if !seen_covers.insert(url.clone())),
         );
     }
+    // Cover-URL dedupe can empty a scene; drop empty scenes.
+    scenes.retain(|scene| !scene.issues.is_empty());
 
     // Fallback: unranked mixed-collection scene from remaining attributed issues.
-    let mut fallback_issues: Vec<CreatorShowcaseIssue> = Vec::new();
+    // Collect a bounded candidate pool, load covers in one query, then filter by
+    // issue/cover-URL dedupe so no cover URL repeats across scenes or fallback.
+    let mut fallback_candidates: Vec<CreatorShowcaseIssue> = Vec::new();
     for issue_id in all_attributed_issue_ids(&library) {
-        if fallback_issues.len() >= MAX_ISSUES_PER_SCENE {
+        if fallback_candidates.len() >= MAX_DISTINCT_ISSUES {
             break;
         }
         if claimed_issues.contains(&issue_id) {
@@ -263,7 +267,7 @@ pub async fn get_showcase(
             continue;
         };
         let rating = library.ratings.get(&issue_id).copied();
-        fallback_issues.push(CreatorShowcaseIssue {
+        fallback_candidates.push(CreatorShowcaseIssue {
             issue_id: issue.id,
             issue_number: issue.issue_number.clone(),
             thread_id: issue.thread_id,
@@ -271,12 +275,23 @@ pub async fn get_showcase(
             effective_rating: rating,
             cover_url: None,
         });
-        claimed_issues.insert(issue_id);
     }
-    let fallback_ids: Vec<i64> = fallback_issues.iter().map(|i| i.issue_id).collect();
+    let fallback_ids: Vec<i64> = fallback_candidates.iter().map(|i| i.issue_id).collect();
     let fallback_covers = load_covers(&state, user_id, &fallback_ids).await?;
-    for issue in fallback_issues.iter_mut() {
+    let mut fallback_issues: Vec<CreatorShowcaseIssue> = Vec::new();
+    for mut issue in fallback_candidates {
+        if fallback_issues.len() >= MAX_ISSUES_PER_SCENE {
+            break;
+        }
         issue.cover_url = fallback_covers.get(&issue.issue_id).cloned().flatten();
+        if matches!(&issue.cover_url, Some(url) if seen_covers.contains(url)) {
+            continue;
+        }
+        if let Some(url) = &issue.cover_url {
+            seen_covers.insert(url.clone());
+        }
+        claimed_issues.insert(issue.issue_id);
+        fallback_issues.push(issue);
     }
 
     // Bound total distinct issues across scenes + fallback.
