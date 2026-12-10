@@ -282,6 +282,80 @@ async fn strict_list_roll_queue_graph_and_dependencies_match_a_shared_participat
         !eligible_after.contains(&shared_issues[0]),
         "{eligible_after:?}"
     );
+
+    // Queue reads the same participation: both entries stay ordered and readable.
+    for thread_id in [legacy_thread, shared_thread] {
+        let (status, entry) = get(
+            &state,
+            &owner,
+            &format!("/api/v2/queue-entries/{thread_id}"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{entry}");
+        assert!(entry["position"].as_i64().unwrap() >= 1, "{entry}");
+    }
+
+    // Read Now is the direct issue command, never a list write. Reading each
+    // frontier satisfies after_previous for both projections and promotes the
+    // next authored entry without borrowing the other list's state.
+    for issue_id in [legacy_issues[0], shared_issues[0]] {
+        let (status, body) = authed(
+            &state,
+            "PATCH",
+            &format!("/api/v2/issues/{issue_id}"),
+            &owner,
+            Some(json!({
+                "status": "read",
+                "source": "direct",
+                "idempotency_key": format!("parity-read-{issue_id}"),
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    let eligible_read = eligible_ids(&state, &owner).await;
+    assert!(eligible_read.contains(&legacy_issues[1]), "{eligible_read:?}");
+    assert!(eligible_read.contains(&shared_issues[1]), "{eligible_read:?}");
+
+    // A dependency back to the first entry closes a cycle through each
+    // authored sequence, so the graph must report both participations with
+    // their shared-definition names.
+    let conn = state.pool.get().await.unwrap();
+    for (index, issues) in [legacy_issues.clone(), shared_issues.clone()]
+        .iter()
+        .enumerate()
+    {
+        conn.execute(
+            "INSERT INTO dependencies \
+               (created_at, source_issue_id, target_issue_id, origin, classification, provenance) \
+             VALUES (NOW(), $1, $2, 'reader', 'A', $3)",
+            &[&issues[2], &issues[0], &format!("parity cycle {index}")],
+        )
+        .await
+        .unwrap();
+    }
+    drop(conn);
+    let (status, graph) = get(&state, &owner, "/api/v2/reading-graph").await;
+    assert_eq!(status, StatusCode::OK, "{graph}");
+    assert_eq!(graph["status"], json!("cycle"), "{graph}");
+    let affected: Vec<(i32, String)> = graph["affected_lists"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|list| {
+            (
+                list["list_id"].as_i64().unwrap() as i32,
+                list["name"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect();
+    for list_id in [legacy_list, shared_list] {
+        let (_, name) = affected
+            .iter()
+            .find(|(id, _)| *id == list_id)
+            .unwrap_or_else(|| panic!("missing affected list {list_id}: {affected:?}"));
+        assert_eq!(name, &format!("Parity {}", list_id - 100_000));
+    }
 }
 
 #[tokio::test]
