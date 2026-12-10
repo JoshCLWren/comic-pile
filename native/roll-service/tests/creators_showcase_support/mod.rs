@@ -212,3 +212,64 @@ pub fn writer(id: i64, name: &str) -> Value {
 pub fn cover(id: i64, name: &str) -> Value {
     json!({"id": id, "name": name, "role": "cover"})
 }
+
+/// Seed `creator_id` with `count` rated writer issues, ratings descending
+/// from `top_rating`, each with a distinct stored cover.
+pub async fn seed_rated_creator(
+    conn: &Conn,
+    user_id: i32,
+    creator_id: i64,
+    name: &str,
+    count: usize,
+    top_rating: f64,
+) -> Vec<i32> {
+    let thread_id = thread(conn, user_id, &format!("Series {creator_id}")).await;
+    let mut ids = Vec::new();
+    for index in 0..count {
+        let number = (index + 1).to_string();
+        let issue_id = issue(conn, thread_id, &number, index as i32 + 1, "read").await;
+        credit_identity(
+            conn,
+            issue_id,
+            &format!("cv-{creator_id}-{index}"),
+            json!([writer(creator_id, name)]),
+            Some(&format!("https://cdn.test/{creator_id}-{index}.jpg")),
+        )
+        .await;
+        rate(conn, user_id, thread_id, issue_id, top_rating - index as f64 * 0.1).await;
+        ids.push(issue_id);
+    }
+    ids
+}
+
+/// Seed several creators with `count` rated issues each; the covers of
+/// creators 300/301 (index 0) and creator 302 (indices 0/1) are shared.
+pub async fn seed_showcase_batch(conn: &Conn, user_id: i32, creator_ids: &[i64], count: usize) {
+    for creator_id in creator_ids {
+        let thread_id = thread(conn, user_id, &format!("Series {creator_id}")).await;
+        for index in 0..count {
+            let issue_id = issue(
+                conn,
+                thread_id,
+                &(index + 1).to_string(),
+                index as i32 + 1,
+                "read",
+            )
+            .await;
+            let cover = match (creator_id, index) {
+                (300, 0) | (301, 0) => "https://cdn.test/shared.jpg".to_string(),
+                (302, 0) | (302, 1) => "https://cdn.test/dup302.jpg".to_string(),
+                _ => format!("https://cdn.test/{creator_id}-{index}.jpg"),
+            };
+            credit_identity(
+                conn,
+                issue_id,
+                &format!("cv-{creator_id}-{index}"),
+                json!([writer(*creator_id, &format!("Creator {creator_id}"))]),
+                Some(&cover),
+            )
+            .await;
+            rate(conn, user_id, thread_id, issue_id, 5.0 - index as f64 * 0.1).await;
+        }
+    }
+}
