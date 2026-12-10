@@ -32,35 +32,12 @@ pub struct DefinitionConflict {
     pub created_at: String,
 }
 
-#[derive(Debug, Clone, serde::Serialize)]
-pub struct PersonalStateEntry {
-    pub identity_key: String,
-    pub external_issue_identity_id: Option<i32>,
-    pub mapped_issue_id: Option<i32>,
-    pub read_marker: Value,
-    pub rating: Option<f64>,
-    pub queue: Value,
-    pub dependencies: Value,
-    pub exclusion: Value,
-    pub effective_eligibility: String,
-}
-
-#[derive(Debug, Clone, serde::Serialize)]
-pub struct PersonalStateDelta {
-    pub identity_key: String,
-    pub changed: bool,
-    pub snapshot: Option<PersonalStateEntry>,
-    pub live: Option<PersonalStateEntry>,
-}
-
-#[derive(Debug, Clone, serde::Serialize)]
-pub struct PersonalStateReport {
-    pub has_snapshot: bool,
-    pub snapshot_id: Option<i32>,
-    pub captured_at: Option<String>,
-    pub difference_count: i32,
-    pub deltas: Vec<PersonalStateDelta>,
-}
+use super::reconciliation_personal::{
+    diff_personal_state, load_live_personal_state, load_personal_snapshot,
+};
+pub use super::reconciliation_personal::{
+    PersonalStateDelta, PersonalStateEntry, PersonalStateReport,
+};
 
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct DefinitionReconciliationReport {
@@ -143,7 +120,6 @@ fn conflict_from_row(row: &Row) -> DefinitionConflict {
         created_at: row.get(5),
     }
 }
-
 
 async fn load_conflicts(
     conn: &deadpool_postgres::Object,
@@ -274,7 +250,6 @@ async fn load_migrated_sequence(
     }
     Ok(out)
 }
-
 
 pub(crate) async fn load_reconciliation_report(
     state: &Arc<AppState>,
