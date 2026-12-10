@@ -227,7 +227,7 @@ export default function ReaderStatsPage() {
       {data && !isError ? (
         <>
           {data.total_reads === 0 ? (
-            <div className="surface-panel rounded-xl border border-[var(--theme-border)] p-4 space-y-2">
+            <div className="surface-panel p-4 space-y-2">
               <p className="text-sm font-bold text-[var(--theme-text-primary)]">
                 {data.has_any_history ? 'No recorded reads in this period' : 'No recorded history yet'}
               </p>
