@@ -231,7 +231,7 @@ export default function CrossoverDetailPage() {
                     : 'bg-[var(--theme-continuity-accent)]/10 border border-[var(--theme-continuity-accent)]/30'
                   )}
                 >
-                  <span className="w-8 shrink-0 text-center text-sm font-mono font-bold text-[var(--theme-text-muted)]">
+                  <span className="w-8 shrink-0 text-center text-sm font-bold text-[var(--theme-text-muted)]">
                     {position}.
                   </span>
                   <div className="flex-1 min-w-0">
