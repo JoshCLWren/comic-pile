@@ -32,10 +32,6 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/reading-lists/{list_id}/overlap-decisions/{decision_id}",
             delete(custom_cbl::delete_overlap_decision),
         )
-        .route(
-            "/api/v2/reading-lists/{list_id}/cblCandidates",
-            get(custom_cbl::get_reading_list_cbl_candidates),
-        )
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
@@ -67,9 +63,5 @@ where
         .route(
             "/api/v2/reading-lists/{list_id}/overlap-decisions/{decision_id}",
             delete(native_dispatch.clone()),
-        )
-        .route(
-            "/api/v2/reading-lists/{list_id}/cblCandidates",
-            get(native_dispatch.clone()),
         )
 }
