@@ -170,9 +170,7 @@ function mapComparisonMatch(match: NativeComparisonMatch): CBLSourceComparisonMa
   }
 }
 
-function mapComparisonResponse(
-  response: CompareCblSourcesV2Response,
-): CBLSourceComparisonResponse {
+function mapComparisonResponse(response: CompareCblSourcesV2Response): CBLSourceComparisonResponse {
   return {
     comicvine_issue_ids: response.comicvine_issue_ids,
     input_total: response.input_total,
