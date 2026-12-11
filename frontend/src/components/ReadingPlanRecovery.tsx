@@ -142,7 +142,7 @@ function AuthorityOption({
       />
       <span className="min-w-0 space-y-1">
         <span className="flex flex-wrap items-center gap-2 font-semibold">
-          {candidate.name}
+          {candidate.name} <span className="text-xs">(list #{candidate.list_id})</span>
           {isLinked && (
             <span className="rounded-full border border-[var(--theme-continuity-accent)] px-2 py-0.5 text-[11px] font-semibold text-[var(--theme-continuity-accent)]">
               Currently linked
