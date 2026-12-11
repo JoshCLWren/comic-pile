@@ -2,11 +2,13 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { customCBLApi, type CustomCBL, type SharedDefinition } from '../services/api-custom-cbl'
 import { SharedDefinitions } from '../components/readingLists/SharedDefinitions'
-import { useSharedList } from '../components/readingLists/sharedDefinitionQueries'
+import { useSharedList, useSharedListLookup } from '../components/readingLists/sharedDefinitionQueries'
+import { SharedDefinitionCheck } from '../components/readingLists/SharedDefinitionCheck'
 import { SharedEditor } from '../components/readingLists/SharedEditor'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import ReadingListEditorPage from '../pages/ReadingListEditorPage'
+import { queryKeys } from '../query/queryKeys'
 
 vi.mock('../components/CustomCBLBuilder', () => ({
   default: ({ initialListId }: { initialListId?: number }) => (
@@ -63,6 +65,14 @@ const list: CustomCBL = {
 function Editor() {
   const result = useSharedList(7)
   return <SharedEditor shared={result} list={list} disabled={false} />
+}
+
+/** Mirrors how CustomCBLBuilder gates the shared view for an open list. */
+function EditorLookup() {
+  const lookup = useSharedListLookup(7)
+  return lookup.shared.summary
+    ? <p>Shared editor</p>
+    : <SharedDefinitionCheck lookup={lookup} disabled={false} />
 }
 
 describe('shared participation', () => {
@@ -151,5 +161,29 @@ describe('shared participation', () => {
     fireEvent.click(screen.getByText('Save shared definition'))
     await waitFor(() => expect(edit).toHaveBeenLastCalledWith(42, expect.objectContaining({ expected_revision: 'r2', name: 'Revised' })))
     expect(getDefinition).toHaveBeenCalledWith(42)
+  })
+
+  it('reads no catalog page for the shared view until the reader asks', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const definitions = vi.spyOn(customCBLApi, 'definitions').mockResolvedValue({ definitions: [shared] })
+    vi.spyOn(customCBLApi, 'definition').mockResolvedValue(shared)
+    render(<QueryClientProvider client={client}><MemoryRouter><EditorLookup /></MemoryRouter></QueryClientProvider>)
+
+    expect(screen.getByRole('button', { name: 'Check for a shared definition' })).toBeInTheDocument()
+    expect(definitions).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Check for a shared definition' }))
+    expect(await screen.findByText('Shared editor')).toBeInTheDocument()
+    await waitFor(() => expect(definitions).toHaveBeenCalled())
+  })
+
+  it('resolves an adoption from an already-read catalog without a new request', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    client.setQueryData(queryKeys.customCBLs.definitions, { pages: [{ definitions: [shared], next_page_token: null }], pageParams: [null] })
+    const definitions = vi.spyOn(customCBLApi, 'definitions').mockResolvedValue({ definitions: [shared] })
+    vi.spyOn(customCBLApi, 'definition').mockResolvedValue(shared)
+    render(<QueryClientProvider client={client}><MemoryRouter><EditorLookup /></MemoryRouter></QueryClientProvider>)
+
+    expect(await screen.findByText('Shared editor')).toBeInTheDocument()
+    expect(definitions).not.toHaveBeenCalled()
   })
 })
