@@ -444,7 +444,9 @@ async fn retired_v1_cbl_compare_returns_json_404() {
                 .method("POST")
                 .uri(uri)
                 .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(json!({"comicvine_issue_ids": [ISSUE_ID]}).to_string()))
+                .body(Body::from(
+                    json!({"comicvine_issue_ids": [ISSUE_ID]}).to_string(),
+                ))
                 .unwrap(),
         )
         .await;
@@ -487,12 +489,7 @@ async fn reading_list_candidates_reports_gaps_and_ranks() {
     .await
     .unwrap();
 
-    let (status, body) = get(
-        &state,
-        &token,
-        "/api/v2/reading-lists/910/cblCandidates",
-    )
-    .await;
+    let (status, body) = get(&state, &token, "/api/v2/reading-lists/910/cblCandidates").await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["list_id"], 910);
     assert_eq!(body["list_name"], "My List");

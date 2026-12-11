@@ -97,10 +97,12 @@ test('retired CBL compare and candidate discovery are tombstoned, not live', () 
     readFileSync(path.join(repoRoot, 'docs/api/v1-route-dispositions.json'), 'utf8'),
   );
   for (const key of RETIRED_CBL_ROUTE_KEYS) {
-    // The v1 operations must not carry a live override anymore: their
-    // dispositions live in retired_cross_references with retired_by_issue 6502.
+    // The disposition override now describes a 404 tombstone owned by #6502,
+    // and the retirement itself is recorded in retired_cross_references.
     const override = dispositions.overrides[key];
-    assert.equal(override, undefined, `${key} must not keep a live disposition override`);
+    assert.ok(override, `${key} must keep a disposition override`);
+    assert.equal(override.owner_issue, 6502, `${key} override must be owned by #6502`);
+    assert.equal(override.rollout_status, 'pinned-404', `${key} override must be pinned to 404`);
     const crossReference = dispositions.retired_cross_references.find(
       item => `${item.method} ${item.path}` === key,
     );
@@ -114,6 +116,8 @@ test('retired CBL compare and candidate discovery are tombstoned, not live', () 
     if (!route) continue;
     assert.equal(route.owner_issue, 6502, `${key} tombstone must be owned by #6502`);
     assert.equal(route.rollout_status, 'pinned-404', `${key} tombstone must be pinned to 404`);
+    assert.equal(route.needs_owner_issue, false, `${key} tombstone must not be baseline debt`);
+    assert.equal(route.disposition, RETIRED_CBL_ROUTE_V2_REPLACEMENTS.get(key));
   }
   // Neither retired operation may be reachable through a live fragment
   // declaration: the frontend only calls the canonical v2 operations.
