@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-//! Regression test for #6601: V17 personal-state snapshot backfill must run
-//! under a tight statement timeout and produce correct snapshots.
+//! Regression test for #6601: V17 personal-state snapshot backfill must re-run
+//! under the deploy statement timeout and produce correct snapshots.
 
 use comicpile_migrate::{connect, run};
 use std::sync::atomic::{AtomicU32, Ordering};

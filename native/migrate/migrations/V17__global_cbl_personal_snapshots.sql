@@ -74,9 +74,9 @@ BEGIN
 END $$;
 
 -- Backfill rollout snapshots for existing adoptions. Idempotent by adoption_id.
--- The identity lookup uses issue_external_identity_mappings.external_identity_id
--- (indexed) instead of scanning every issue owned by the user per entry, which
--- keeps this under the deploy migration statement timeout on production data.
+-- The identity lookup resolves mappings via ix_issue_external_identity_external_id
+-- (issue_external_identity_mappings.external_identity_id) instead of scanning
+-- every issue owned by the user per entry.
 INSERT INTO public.global_cbl_personal_state_snapshots (
     definition_id,
     adoption_id,
