@@ -26,13 +26,89 @@ async fn annual_and_fractional_issue_moves_keep_history_and_unread_progress() {
         )
         .await
         .unwrap();
-    for _ in 0..2 {
-        client
-            .batch_execute(include_str!(
-                "../migrations/V20__reviewed_publishing_series_membership.sql"
-            ))
+    // Scope this small production-shaped fixture to its three reviewed records.
+    // Execute the actual migration, including its outcome checker, for all three.
+    let migration = include_str!("../migrations/V20__reviewed_publishing_series_membership.sql")
+        .replacen(
+            "-- Build reviewed source evidence",
+            "DELETE FROM cv_move_manifest WHERE issue_id NOT IN (22873, 100546, 101797);
+             UPDATE cv_move_manifest SET retain_duplicate=true WHERE issue_id=101797;
+             -- Build reviewed source evidence",
+            1,
+        );
+    for (drift, issue_id) in [
+        (
+            "UPDATE thread_external_series_mappings SET status='rejected' WHERE thread_id=1021194",
+            22873,
+        ),
+        ("UPDATE issues SET status='unread' WHERE id=22873", 22873),
+        (
+            "INSERT INTO issues(id,thread_id,issue_number,status,position,created_at)
+             VALUES(1999999,1021194,'1','unread',3,now())",
+            22873,
+        ),
+        (
+            "UPDATE issue_external_identity_mappings SET status='rejected' WHERE issue_id=1999990",
+            101797,
+        ),
+    ] {
+        client.batch_execute("BEGIN").await.unwrap();
+        client.batch_execute(drift).await.unwrap();
+        let error = client.batch_execute(&migration).await.unwrap_err();
+        let message = error.as_db_error().unwrap().message();
+        assert!(
+            message.contains(&format!(
+                "matched 2 of 3 issues; first unmatched issue {issue_id}"
+            )),
+            "{message}",
+        );
+        client.batch_execute("ROLLBACK").await.unwrap();
+        let source: i32 = client
+            .query_one("SELECT thread_id FROM issues WHERE id=22873", &[])
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(source, 185, "no moves may survive the failed preflight");
+    }
+
+    client
+        .batch_execute(
+            "INSERT INTO issues(id,thread_id,issue_number,status,position,read_at,created_at)
+             VALUES(1999998,1021194,'3','read',2,now(),now());
+             UPDATE threads SET next_unread_issue_id=1999998 WHERE id=1021194;
+             UPDATE threads SET status='active',next_unread_issue_id=22873 WHERE id=185",
+        )
+        .await
+        .unwrap();
+    for expected in [("move", 2), ("already_moved", 2)] {
+        client.batch_execute("BEGIN").await.unwrap();
+        client.batch_execute(&migration).await.unwrap();
+        let outcome_counts: Vec<(String, i64)> = client
+            .query(
+                "SELECT outcome,count(*) FROM cv_move_disposition GROUP BY outcome ORDER BY outcome",
+                &[],
+            )
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|row| (row.get(0), row.get(1)))
+            .collect();
+        let mut expected_counts = vec![
+            (expected.0.to_owned(), expected.1),
+            ("retained_duplicate".to_owned(), 1),
+        ];
+        expected_counts.sort_unstable();
+        assert_eq!(outcome_counts, expected_counts);
+        client.batch_execute("COMMIT").await.unwrap();
+        let empty = client
+            .query_one(
+                "SELECT status,next_unread_issue_id FROM threads WHERE id=185",
+                &[],
+            )
             .await
             .unwrap();
+        assert_eq!(empty.get::<_, String>(0), "completed");
+        assert_eq!(empty.get::<_, Option<i32>>(1), None);
         let row = client.query_one(
             "SELECT i.id, i.thread_id, i.issue_number, t.next_unread_issue_id, t.issues_remaining,
              t.total_issues, e.thread_id, e.rating, e.timestamp='2022-02-02T12:00:00Z'::timestamptz,
@@ -45,7 +121,7 @@ async fn annual_and_fractional_issue_moves_keep_history_and_unread_progress() {
         assert_eq!(row.get::<_, String>(2), "1");
         assert_eq!(row.get::<_, i32>(3), 1138007);
         assert_eq!(row.get::<_, i32>(4), 1);
-        assert_eq!(row.get::<_, i32>(5), 2);
+        assert_eq!(row.get::<_, i32>(5), 3);
         assert_eq!(row.get::<_, i32>(6), 1021194);
         assert_eq!(row.get::<_, f64>(7), 4.5);
         assert!(row.get::<_, bool>(8));

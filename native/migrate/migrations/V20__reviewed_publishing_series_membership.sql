@@ -217,6 +217,21 @@ INSERT INTO cv_move_manifest VALUES
  (16769,99903,'28244','3796'),
  (16769,99904,'28362','3796');
 
+-- The validation copy resolved these exact rows to an already-owned copy at
+-- the verified destination. Preserve both records; do not infer new exceptions.
+ALTER TABLE cv_move_manifest ADD COLUMN retain_duplicate boolean NOT NULL DEFAULT false;
+UPDATE cv_move_manifest SET retain_duplicate=true WHERE issue_id IN (
+    247,248,249,250,251,252,253,254,255,256,257,258,
+    259,260,261,262,263,264,265,266,267,268,269,270,
+    271,1669,1670,1671,1672,1673,1674,1675,1676,1678,1679,1680,
+    1681,1682,1683,1684,1685,1686,1687,1688,1689,1690,1762,1763,
+    1764,1765,1766,1767,1768,1769,1770,1771,1773,1774,1775,1776,
+    1777,1778,1779,1780,1781,1782,1783,1784,1785,1786,1787,1788,
+    1789,1790,1791,1792,1793,1794,1795,1796,1797,1798,1799,1801,
+    1802,1803,1804,1805,1806,1807,1808,1809,99903,99904,100375
+);
+
+-- Build reviewed source evidence
 CREATE TEMP TABLE cv_move_evidence ON COMMIT DROP AS
 SELECT r.*,i.position AS prior_position,e.id AS identity_id,
        e.metadata_json->>'issue_number' AS number
@@ -291,7 +306,7 @@ CREATE TEMP TABLE cv_moves ON COMMIT DROP AS
 WITH candidates AS (
     SELECT r.*,d.target_id,count(*) OVER (PARTITION BY d.target_id,r.number) AS competing
     FROM cv_move_evidence r JOIN cv_destinations d USING(volume)
-    WHERE d.target_id IS NOT NULL AND NOT EXISTS (
+    WHERE d.target_id IS NOT NULL AND NOT r.retain_duplicate AND NOT EXISTS (
         SELECT FROM issues i WHERE i.thread_id=d.target_id AND (i.issue_number=r.number OR EXISTS (
             SELECT FROM issue_external_identity_mappings m WHERE m.issue_id=i.id AND m.status='confirmed'
               AND m.external_identity_id=r.identity_id)))
@@ -299,6 +314,72 @@ WITH candidates AS (
 SELECT c.*, coalesce((SELECT max(position) FROM issues WHERE thread_id=c.target_id),0)
      + row_number() OVER (PARTITION BY target_id ORDER BY prior_position,issue_id) AS new_position
 FROM candidates c WHERE competing=1;
+
+-- Classify every reviewed record before changing any issue or reading history.
+-- A repeat is accepted only if the record is already at the reviewed destination
+-- with the exact provider link. A newly occupied number is not an approved duplicate.
+CREATE TEMP TABLE cv_move_disposition ON COMMIT DROP AS
+SELECT r.issue_id, CASE
+    WHEN r.retain_duplicate AND e.issue_id IS NOT NULL AND EXISTS (
+        SELECT FROM issues sibling
+        JOIN issue_external_identity_mappings claim ON claim.issue_id=sibling.id AND claim.status='confirmed'
+        WHERE sibling.thread_id=d.target_id AND sibling.id<>r.issue_id
+          AND sibling.merged_into_issue_id IS NULL AND claim.external_identity_id=e.identity_id
+    ) THEN 'retained_duplicate'
+    WHEN NOT r.retain_duplicate AND m.issue_id IS NOT NULL THEN 'move'
+    WHEN NOT r.retain_duplicate AND i.thread_id=d.target_id AND i.status='read'
+         AND i.merged_into_issue_id IS NULL AND i.issue_number=provider.metadata_json->>'issue_number'
+         AND g.identity_key='identity:comicvine:issue:'||r.cv
+         AND parent.identity_key='identity:comicvine:series:'||r.volume
+         AND public.cached_comicvine_volume(provider.metadata_json)=r.volume
+         AND EXISTS (
+             SELECT FROM issue_external_identity_mappings claim
+             WHERE claim.issue_id=r.issue_id AND claim.external_identity_id=provider.id
+               AND claim.status='confirmed'
+         )
+    THEN 'already_moved'
+END AS outcome
+FROM cv_move_manifest r
+LEFT JOIN cv_move_evidence e USING(issue_id)
+LEFT JOIN cv_destinations d ON d.volume=r.volume
+LEFT JOIN cv_moves m USING(issue_id)
+LEFT JOIN issues i ON i.id=r.issue_id
+LEFT JOIN global_comicvine_issue_mappings g ON g.id=i.global_issue_mapping_id
+LEFT JOIN global_comicvine_series_mappings parent ON parent.id=g.series_mapping_id
+LEFT JOIN external_identities provider ON provider.id=g.external_identity_id;
+
+DO $$
+DECLARE
+    missing integer;
+    expected integer;
+    matched integer;
+BEGIN
+    -- Fresh or unrelated installs should never execute this owner repair. The
+    -- reviewed V19 provenance also recognizes the target if all V20 evidence drifted.
+    IF NOT EXISTS (SELECT FROM cv_move_evidence)
+       AND NOT EXISTS (SELECT FROM cv_move_disposition WHERE outcome='already_moved')
+       AND NOT EXISTS (
+            SELECT FROM global_comicvine_issue_mappings WHERE provenance_source='owner_review_6517'
+       )
+       AND NOT EXISTS (
+            SELECT FROM cv_move_manifest r
+            JOIN issues i ON i.id=r.issue_id
+            JOIN threads t ON t.id=i.thread_id AND t.user_id=1
+            JOIN issue_external_identity_mappings c ON c.issue_id=i.id
+            JOIN external_identities e ON e.id=c.external_identity_id
+            WHERE e.provider='comicvine' AND e.entity_type='issue' AND e.external_id=r.cv
+       ) THEN
+        RETURN;
+    END IF;
+
+    SELECT count(*),count(outcome),min(issue_id) FILTER (WHERE outcome IS NULL)
+    INTO expected,matched,missing FROM cv_move_disposition;
+    IF matched <> expected THEN
+        RAISE EXCEPTION 'Reviewed ComicVine series moves matched % of % issues; first unmatched issue %',
+            matched, expected, missing
+            USING HINT = 'Reconcile missing evidence, changed destinations and newly occupied slots before retrying.';
+    END IF;
+END $$;
 
 -- A reused destination can have confirmed legacy volume evidence without a
 -- global series row. Materialize that exact provider parent before a move.
@@ -328,6 +409,27 @@ UPDATE issues i SET thread_id=m.target_id,issue_number=m.number,position=m.new_p
 FROM cv_moves m JOIN global_comicvine_issue_mappings g ON g.external_identity_id=m.identity_id
 WHERE i.id=m.issue_id;
 
+-- Verify the write itself, not just eligibility. A missing global map must
+-- roll back the batch rather than report a successful partial repair.
+DO $$
+DECLARE
+    missing integer;
+BEGIN
+    SELECT min(m.issue_id) INTO missing
+    FROM cv_moves m
+    WHERE NOT EXISTS (
+        SELECT FROM issues i
+        JOIN global_comicvine_issue_mappings g ON g.id=i.global_issue_mapping_id
+        JOIN global_comicvine_series_mappings p ON p.id=g.series_mapping_id
+        WHERE i.id=m.issue_id AND i.thread_id=m.target_id AND i.issue_number=m.number
+          AND i.status='read' AND g.external_identity_id=m.identity_id
+          AND p.identity_key='identity:comicvine:series:'||m.volume
+    );
+    IF missing IS NOT NULL THEN
+        RAISE EXCEPTION 'Reviewed ComicVine move did not commit correctly for issue %', missing;
+    END IF;
+END $$;
+
 -- History keeps event and issue IDs, time, rating and original Roll selection.
 -- The explicit issue reference, and undo's thread reference, follow the issue.
 UPDATE events e SET thread_id=m.target_id,issue_number=m.number FROM cv_moves m
@@ -341,5 +443,13 @@ counts AS (
     FROM affected a LEFT JOIN issues i ON i.thread_id=a.id AND i.merged_into_issue_id IS NULL GROUP BY a.id
 )
 UPDATE threads t SET total_issues=c.total,issues_remaining=c.unread,
-    reading_progress=CASE WHEN c.unread=0 THEN 'completed' WHEN c.total=c.unread THEN 'not_started' ELSE 'in_progress' END
+    reading_progress=CASE WHEN c.unread=0 THEN 'completed' WHEN c.total=c.unread THEN 'not_started' ELSE 'in_progress' END,
+    status=CASE WHEN c.unread=0 AND t.status='active' THEN 'completed' ELSE t.status END,
+    next_unread_issue_id=CASE WHEN EXISTS (
+        SELECT FROM issues i WHERE i.id=t.next_unread_issue_id AND i.thread_id=t.id
+          AND i.status='unread' AND i.merged_into_issue_id IS NULL
+    ) THEN t.next_unread_issue_id ELSE (
+        SELECT i.id FROM issues i WHERE i.thread_id=t.id AND i.status='unread'
+          AND i.merged_into_issue_id IS NULL ORDER BY i.position,i.id LIMIT 1
+    ) END
 FROM counts c WHERE c.id=t.id;
