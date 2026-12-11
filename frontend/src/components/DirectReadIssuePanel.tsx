@@ -186,7 +186,7 @@ export function DirectReadIssuePanel({
                 cover left on desktop, actions/details right. Provider details and
                 tags remain independent of the saved-rating projection (#5751). */}
             <div className="grid gap-4 md:grid-cols-[minmax(10rem,14rem)_minmax(0,1fr)] md:items-start">
-              <div className="order-2 md:order-1">
+              <div className="order-2 md:order-1 md:row-span-2">
                 <div className="mx-auto w-full max-w-[14rem] md:max-w-none" data-testid="direct-read-issue-cover">
                   <ComicIssueCover
                     coverImageUrl={coverImageUrl}
@@ -200,24 +200,25 @@ export function DirectReadIssuePanel({
                 </div>
               </div>
 
-              <div className="order-1 min-w-0 space-y-4 md:order-2">
-                <div className="space-y-1">
-                  <p className="text-[11px] font-bold uppercase tracking-wide text-[var(--theme-text-muted)]" data-testid="direct-read-series-publisher">
-                    {seriesName}
-                    {metadata?.issue_number ? ` · #${metadata.issue_number}` : ''}
-                  </p>
-                  <h2 className="text-xl font-black leading-tight text-[var(--theme-text-primary)]" data-testid="direct-read-issue-title">
-                    {issueTitle || `${resolvedTitle} #${resolvedNumber}`}
-                  </h2>
-                  <ComicIssueIdentity
-                    threadTitle={resolvedTitle}
-                    issueNumber={resolvedNumber}
-                    issueNumberAlias={resolvedAlias}
-                    status={resolvedStatus}
-                    rating={resolvedRating}
-                    variant="standard"
-                  />
-                </div>
+              <div className="order-1 min-w-0 space-y-1 md:order-2">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-[var(--theme-text-muted)]" data-testid="direct-read-series-publisher">
+                  {seriesName}
+                  {metadata?.issue_number ? ` · #${metadata.issue_number}` : ''}
+                </p>
+                <h2 className="text-xl font-black leading-tight text-[var(--theme-text-primary)]" data-testid="direct-read-issue-title">
+                  {issueTitle || `${resolvedTitle} #${resolvedNumber}`}
+                </h2>
+                <ComicIssueIdentity
+                  threadTitle={resolvedTitle}
+                  issueNumber={resolvedNumber}
+                  issueNumberAlias={resolvedAlias}
+                  status={resolvedStatus}
+                  rating={resolvedRating}
+                  variant="standard"
+                />
+              </div>
+
+              <div className="order-3 min-w-0 space-y-4 md:order-3">
 
                 {canShowEditor && (
                   <div className="min-w-0" data-testid="direct-read-issue-actions">
