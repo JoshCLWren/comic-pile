@@ -81,7 +81,7 @@ async function registerReader(
         data: { username, password },
       }),
     ),
-  ) as { access_token: string }
+) as { access_token: string } // SAFETY: login always returns JSON with access_token on success (auth endpoint contract)
   const me = JSON.parse(
     await expectOk(
       await request.get('/api/v2/auth/me', {
@@ -159,7 +159,8 @@ async function definitionDetail(
         headers: bearer(reader),
       }),
     ),
-  ) as { my_adoption_id: number | null } // SAFETY: GET /api/v2/globalCblDefinitions always returns JSON with my_adoption_id on success (API contract)
+  // SAFETY: GET /api/v2/globalCblDefinitions always returns JSON with my_adoption_id on success (API contract)
+  ) as { my_adoption_id: number | null }
 }
 
 test.describe('shared CBL definition two-reader acceptance', () => {
