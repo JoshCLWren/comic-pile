@@ -208,6 +208,69 @@ describe('TagEditor (issue #3032)', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Added “Private 1”.')
   })
 
+  it('shows only private tags by default and reveals global tags when searching (issue #6633)', async () => {
+    const user = userEvent.setup()
+    mockedTagsApi.list.mockResolvedValue({ tags: [makeTag(1), makeTag(2, 'global')] })
+
+    renderEditor()
+
+    // Default view: private tag visible, global hidden, with a hint that
+    // searching reaches global tags.
+    expect(await screen.findByText('Private 1')).toBeInTheDocument()
+    expect(screen.queryByText('Global 2')).toBeNull()
+    expect(
+      screen.getByText('Showing your private tags — type to search global tags too.'),
+    ).toBeInTheDocument()
+
+    await user.type(screen.getByLabelText('Search tags'), 'glo')
+
+    expect(await screen.findByText('Global 2')).toBeInTheDocument()
+    expect(screen.queryByText('Showing your private tags — type to search global tags too.')).toBeNull()
+  })
+
+  it('lists private tags ahead of global tags while searching (issue #6633)', async () => {
+    const user = userEvent.setup()
+    // Server order is scope DESC then name; pass globals first on purpose to
+    // prove the picker re-sorts private first.
+    mockedTagsApi.list.mockResolvedValue({ tags: [makeTag(2, 'global'), makeTag(1)] })
+
+    renderEditor()
+
+    await user.type(screen.getByLabelText('Search tags'), 'tag')
+
+    const addButtons = await screen.findAllByRole('button', { name: 'Add' })
+    expect(addButtons).toHaveLength(2)
+    // The private tag's chip renders before the global one.
+    const privateChip = screen.getByText('Private 1')
+    const globalChip = screen.getByText('Global 2')
+    expect(
+      privateChip.compareDocumentPosition(globalChip) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
+  it('caps the rendered list and points at searching when more remain (issue #6633)', async () => {
+    const many = Array.from({ length: 30 }, (_, index) => makeTag(index + 1))
+    mockedTagsApi.list.mockResolvedValue({ tags: many })
+
+    renderEditor()
+
+    expect((await screen.findAllByRole('button', { name: 'Add' })).length).toBe(24)
+    expect(
+      screen.getByText('…and 6 more — keep typing to narrow the list.'),
+    ).toBeInTheDocument()
+  })
+
+  it('guides the viewer when only global tags exist and none are private (issue #6633)', async () => {
+    mockedTagsApi.list.mockResolvedValue({ tags: [makeTag(2, 'global')] })
+
+    renderEditor()
+
+    expect(
+      await screen.findByText('No private tags yet — type to search global tags.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Global 2')).toBeNull()
+  })
+
   it('marks already-assigned tags instead of offering a second add', async () => {
     mockedTagsApi.effectiveForIssue.mockResolvedValue(makeEffective())
     mockedTagsApi.list.mockResolvedValue({ tags: [makeTag(1)] })
