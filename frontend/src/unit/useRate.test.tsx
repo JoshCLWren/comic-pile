@@ -5,6 +5,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { useRate } from '../hooks/useRate'
 import { applyCommittedRollDie, applyRatedThreadCache, refetchRollScopedResources } from '../query/cacheEffects'
 import { queryClient } from '../query/queryClient'
+import { queryKeys } from '../query/queryKeys'
 import { protectedRollMutationApi } from '../services/protectedRollMutationApi'
 import { rollBootstrapApi } from '../services/rollBootstrapApi'
 import type { RatePayload, RateResponsePayload, Thread } from '../types'
@@ -90,33 +91,67 @@ it('shares one in-flight request across repeated submissions', async () => {
   expect(result.current.isError).toBe(false)
 })
 
-it('treats an ambiguous timeout as committed and refreshes scoped resources', async () => {
-  vi.useFakeTimers()
+function rateAfterTimeout(payload: RatePayload) {
   const timeout = Object.assign(new Error('timeout of 10000ms exceeded'), { code: 'ECONNABORTED' })
-  mockedProtectedApi.rate.mockImplementation(() => new Promise((_, reject) => {
-    setTimeout(() => reject(timeout), 10_000)
-  }))
+  mockedProtectedApi.rate.mockRejectedValue(timeout)
+  const { result } = renderHook(() => useRate(), { wrapper })
+  return { result, timeout, request: () => result.current.mutate(payload) }
+}
+
+it('keeps an ambiguous timeout unresolved when the rated issue is still eligible', async () => {
+  const eligibleKey = queryKeys.roll.eligibleIssueIds()
+  queryClient.setQueryData(eligibleKey, { die: 6, issue_ids: [1, 2], thread_ids: [1, 2] })
+  mockedRefetchScoped.mockImplementation(async (client) => {
+    client.setQueryData(eligibleKey, { die: 6, issue_ids: [1, 2], thread_ids: [1, 2] })
+  })
   try {
-    const { result } = renderHook(() => useRate(), { wrapper })
     const payload: RatePayload = { thread_id: 1, rating: 3, issue_id: 1, source: 'roll_offer' }
-    let firstRequest: Promise<unknown> | undefined
-    let secondRequest: Promise<unknown> | undefined
-    act(() => {
-      firstRequest = result.current.mutate(payload)
-      secondRequest = result.current.mutate(payload)
-    })
+    const { result, timeout, request } = rateAfterTimeout(payload)
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(10_000)
-      await Promise.all([firstRequest, secondRequest])
+      await expect(request()).rejects.toBe(timeout)
+    })
+    expect(mockedRefetchScoped).toHaveBeenCalled()
+    expect(globalThis.document.cookie).not.toContain('%5B1%5D')
+    expect(result.current.isError).toBe(true)
+  } finally {
+    queryClient.removeQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() })
+  }
+})
+
+it('reports an ambiguous timeout as committed once the rated issue leaves the eligible pool', async () => {
+  const eligibleKey = queryKeys.roll.eligibleIssueIds()
+  queryClient.setQueryData(eligibleKey, { die: 6, issue_ids: [1, 2], thread_ids: [1, 2] })
+  mockedRefetchScoped.mockImplementation(async (client) => {
+    client.setQueryData(eligibleKey, { die: 6, issue_ids: [2], thread_ids: [2] })
+  })
+  try {
+    const payload: RatePayload = { thread_id: 1, rating: 3, issue_id: 1, source: 'roll_offer' }
+    const { result, request } = rateAfterTimeout(payload)
+    await act(async () => {
+      await expect(request()).resolves.toEqual({ rate: undefined, refreshed: true })
     })
     expect(mockedApplyRatedThreadCache).not.toHaveBeenCalled()
-    expect(mockedRefetchScoped).toHaveBeenCalled()
     expect(globalThis.document.cookie).toContain('%5B1%5D')
     expect(result.current.isError).toBe(false)
-    expect(result.current.isPending).toBe(false)
   } finally {
-    vi.useRealTimers()
+    queryClient.removeQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() })
   }
+})
+
+it('reports refreshed:false when the refresh after authentication recovery fails', async () => {
+  mockedProtectedApi.rate
+    .mockRejectedValueOnce({ response: { status: 401 } })
+    .mockResolvedValueOnce(thread)
+  mockedRefetchScoped
+    .mockResolvedValueOnce(undefined)
+    .mockRejectedValueOnce(new Error('refresh unavailable'))
+  const { result } = renderHook(() => useRate(), { wrapper })
+  await act(async () => {
+    await expect(result.current.mutate({ thread_id: 1, rating: 4, issue_id: 1, source: 'roll_offer' }))
+      .resolves.toEqual({ rate: thread, refreshed: false })
+  })
+  expect(mockedProtectedApi.rate).toHaveBeenCalledTimes(2)
+  expect(result.current.isError).toBe(false)
 })
 
 it('keeps a successful rating successful when the scoped refresh fails', async () => {

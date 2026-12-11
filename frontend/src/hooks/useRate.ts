@@ -7,7 +7,7 @@ import type { RatePayload, RateResponsePayload } from '../types'
 import {
   isAmbiguousNetworkFailure,
   isAuthenticationMutationFailure,
-  reconcileAmbiguousRollMutation,
+  reconcileAmbiguousRollRating,
   recoverProtectedRollMutation,
   refetchRollScopedResources,
 } from './rollMutationReconciliation'
@@ -56,28 +56,35 @@ export function useRate(deps: RateDeps = {}) {
     setIsPending(true)
     setIsError(false)
 
+    // A committed rating applies its cache effects, then refreshes the scoped
+    // Roll resources. A failed refresh reports `refreshed: false` on every path.
+    const finishCommittedRate = async (
+      result: Awaited<ReturnType<typeof protectedRollApi.rate>>,
+    ): Promise<RateMutationOutcome> => {
+      if (result?.die_after != null) {
+        applyCommittedDie(client, result.die_after)
+      }
+      await applyCache(client, result, { refetchRollBootstrap: false })
+
+      if (shouldSnoozeAfterRating(data, result?.issues_remaining)) {
+        addRollSnooze(data.thread_id)
+      }
+
+      try {
+        await refetchRollScopedResources(client)
+        return { rate: result, refreshed: true }
+      } catch (reconciliationError: unknown) {
+        console.error(
+          'Rating saved but authoritative Roll scoped resources failed to refresh:',
+          reconciliationError,
+        )
+        return { rate: result, refreshed: false }
+      }
+    }
+
     const request: Promise<RateMutationOutcome> = (async () => {
       try {
-        const result = await protectedRollApi.rate(data)
-        if (result?.die_after != null) {
-          applyCommittedDie(client, result.die_after)
-        }
-        await applyCache(client, result, { refetchRollBootstrap: false })
-
-        if (shouldSnoozeAfterRating(data, result?.issues_remaining)) {
-          addRollSnooze(data.thread_id)
-        }
-
-        try {
-          await refetchRollScopedResources(client)
-          return { rate: result, refreshed: true }
-        } catch (reconciliationError: unknown) {
-          console.error(
-            'Rating saved but authoritative Roll scoped resources failed to refresh:',
-            reconciliationError,
-          )
-          return { rate: result, refreshed: false }
-        }
+        return await finishCommittedRate(await protectedRollApi.rate(data))
       } catch (error: unknown) {
         if (isAuthenticationMutationFailure(error)) {
           try {
@@ -86,22 +93,7 @@ export function useRate(deps: RateDeps = {}) {
               { queryClient: client },
             )
             if (recovery.status === 'retried') {
-              if (recovery.value?.die_after != null) {
-                applyCommittedDie(client, recovery.value.die_after)
-              }
-              await applyCache(client, recovery.value, { refetchRollBootstrap: false })
-              if (shouldSnoozeAfterRating(data, recovery.value?.issues_remaining)) {
-                addRollSnooze(data.thread_id)
-              }
-              try {
-                await refetchRollScopedResources(client)
-              } catch (reconciliationError: unknown) {
-                console.error(
-                  'Rating saved but authoritative Roll scoped resources failed to refresh:',
-                  reconciliationError,
-                )
-              }
-              return { rate: recovery.value, refreshed: true }
+              return await finishCommittedRate(recovery.value)
             }
           } catch (recoveryError: unknown) {
             console.error(
@@ -113,7 +105,7 @@ export function useRate(deps: RateDeps = {}) {
 
         if (isAmbiguousNetworkFailure(error)) {
           try {
-            const reconciliation = await reconcileAmbiguousRollMutation(client)
+            const reconciliation = await reconcileAmbiguousRollRating(data.issue_id, client)
             if (reconciliation.committed) {
               if (shouldSnoozeAfterRating(data, undefined)) {
                 addRollSnooze(data.thread_id)

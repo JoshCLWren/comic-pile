@@ -207,11 +207,28 @@ describe('snooze hooks', () => {
     expect(snooze.result.current.isError).toBe(false)
   })
 
-  it('reconciles a doubly-lost snooze from scoped resources, never bootstrap (#6029)', async () => {
+  function loseBothSnoozeResponses(nextRollThreadId: number | null) {
     const timeout = Object.assign(new Error('timeout of 10000ms exceeded'), {
       code: 'ECONNABORTED',
     })
     protectedRollMutationApi.snooze.mockRejectedValue(timeout)
+    const priorRoll = { thread_id: 7, issue_id: 70, issue_number: '1', result: 3, die: 6, rolled_at: '2026-12-11T10:00:00.000Z' }
+    client.setQueryData(queryKeys.roll.dieState(), { die: 6, ladder: [4, 6, 8], default_die: 6, last_roll: priorRoll })
+    vi.spyOn(client, 'invalidateQueries').mockImplementation(async (filters) => {
+      if (nextRollThreadId !== null && filters?.queryKey?.[1] === 'die-state') {
+        client.setQueryData(queryKeys.roll.dieState(), {
+          die: 8,
+          ladder: [4, 6, 8],
+          default_die: 6,
+          last_roll: { ...priorRoll, thread_id: nextRollThreadId, rolled_at: '2026-12-11T10:05:00.000Z' },
+        })
+      }
+    })
+    return timeout
+  }
+
+  it('reconciles a doubly-lost snooze from scoped resources, never bootstrap (#6029)', async () => {
+    loseBothSnoozeResponses(9)
 
     const snooze = renderSnooze()
     let outcome: Awaited<ReturnType<typeof snooze.result.current.mutate>> | undefined
@@ -224,6 +241,19 @@ describe('snooze hooks', () => {
     expect(globalThis.document.cookie).toContain('%5B7%5D')
     expect(outcome).toEqual({ response: undefined, refreshed: true, refreshError: null })
     expect(snooze.result.current.isError).toBe(false)
+  })
+
+  it('keeps a doubly-lost snooze unresolved without a newer roll event', async () => {
+    const timeout = loseBothSnoozeResponses(null)
+
+    const snooze = renderSnooze()
+    await act(async () => {
+      await expect(snooze.result.current.mutate(7)).rejects.toBe(timeout)
+    })
+
+    expect(rollBootstrapApi.get).not.toHaveBeenCalled()
+    expect(globalThis.document.cookie).not.toContain('%5B7%5D')
+    expect(snooze.result.current.isError).toBe(true)
   })
 
   it('reports a failed scoped refresh instead of a fresh die and pool (#6029)', async () => {

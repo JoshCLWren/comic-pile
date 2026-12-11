@@ -1,14 +1,71 @@
-import { describe, expect, it, vi } from 'vitest'
-import { QueryClient } from '@tanstack/react-query'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { QueryClient, QueryObserver } from '@tanstack/react-query'
 import {
   isAmbiguousNetworkFailure,
-  publishRollScopedResourcesReconciled,
   reconcileAmbiguousRollMutation,
   reconcileAmbiguousRollOffer,
+  reconcileAmbiguousRollRating,
+  recoverProtectedRollMutation,
   refetchRollScopedResources,
-  ROLL_SCOPED_RESOURCES_RECONCILED_EVENT,
+  rollEventAdvanced,
+  seedRollPendingSelectionFromLastRoll,
 } from '../hooks/rollMutationReconciliation'
+import { clearRollPendingSelection, readRollPendingSelection } from '../state/rollPendingSelection'
 import { queryKeys } from '../query/queryKeys'
+import type { DieStateResponse, EligibleIssueIdsResponse } from '../services/rollResourcesApi'
+
+type LastRoll = DieStateResponse['last_roll']
+
+function lastRoll(threadId: number, rolledAt: string): LastRoll {
+  return { thread_id: threadId, issue_id: threadId * 10, issue_number: '1', result: 2, die: 6, rolled_at: rolledAt }
+}
+
+function dieState(roll: LastRoll): DieStateResponse {
+  return { die: 6, ladder: [4, 6, 8, 10, 12, 20], default_die: 6, last_roll: roll }
+}
+
+function eligible(issueIds: number[]): EligibleIssueIdsResponse {
+  // SAFETY: tests only read issue_ids; the remaining fields are irrelevant to reconciliation.
+  return { die: 6, issue_ids: issueIds, thread_ids: [] } as unknown as EligibleIssueIdsResponse
+}
+
+/**
+ * A real QueryClient whose scoped Roll queries are observed (active), so
+ * `invalidateQueries` refetches them through the supplied query functions.
+ */
+function scopedClient(options: {
+  dieState: () => Promise<DieStateResponse>
+  eligible: () => Promise<EligibleIssueIdsResponse>
+}) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
+  const observers = [
+    new QueryObserver(client, { queryKey: queryKeys.roll.dieState(), queryFn: options.dieState }),
+    new QueryObserver(client, { queryKey: queryKeys.roll.eligibleIssueIds(), queryFn: options.eligible }),
+  ]
+  const unsubscribers = observers.map((observer) => observer.subscribe(() => {}))
+  return {
+    client,
+    async primed() {
+      await Promise.all(observers.map((observer) => observer.refetch()))
+      return client
+    },
+    dispose() {
+      unsubscribers.forEach((unsubscribe) => unsubscribe())
+      client.clear()
+    },
+  }
+}
+
+const disposers: Array<() => void> = []
+afterEach(() => {
+  disposers.splice(0).forEach((dispose) => dispose())
+  vi.restoreAllMocks()
+})
+
+function track<T extends { dispose: () => void }>(value: T): T {
+  disposers.push(value.dispose)
+  return value
+}
 
 describe('Roll mutation reconciliation', () => {
   it('classifies only response-less timeout and network failures as ambiguous', () => {
@@ -22,80 +79,145 @@ describe('Roll mutation reconciliation', () => {
     expect(isAmbiguousNetworkFailure(new Error('ordinary failure'))).toBe(false)
   })
 
-  it('reconciles ambiguous mutations by refetching scoped resources (no bootstrap/session POST)', async () => {
-    const queryClient = new QueryClient()
-    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue(undefined)
+  it('refetchRollScopedResources rejects when an active scoped refetch fails', async () => {
+    let failDieState = false
+    const harness = track(scopedClient({
+      dieState: async () => {
+        if (failDieState) throw new Error('die-state unavailable')
+        return dieState(null)
+      },
+      eligible: async () => eligible([1]),
+    }))
+    const client = await harness.primed()
+
+    await expect(refetchRollScopedResources(client)).resolves.toBeUndefined()
+    failDieState = true
+    await expect(refetchRollScopedResources(client)).rejects.toThrow('die-state unavailable')
+  })
+
+  it('recovery backs off on a failed scoped refetch instead of retrying immediately', async () => {
+    let dieStateCalls = 0
+    const harness = track(scopedClient({
+      dieState: async () => {
+        dieStateCalls += 1
+        // The first recovery refetch fails like an expired session.
+        if (dieStateCalls === 2) throw Object.assign(new Error('expired'), { response: { status: 401 } })
+        return dieState(null)
+      },
+      eligible: async () => eligible([1]),
+    }))
+    const client = await harness.primed()
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
-    const events: Event[] = []
-    const handler = (e: Event) => events.push(e)
-    window.addEventListener(ROLL_SCOPED_RESOURCES_RECONCILED_EVENT, handler)
+    const wait = vi.fn(async () => {})
+    const retry = vi.fn(async () => 'rated')
 
-    try {
-      const result = await reconcileAmbiguousRollMutation(queryClient)
-      expect(result).toEqual({ committed: true })
-      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.roll.dieState(), exact: true })
-      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.roll.eligibleIssueIdsAll() })
-      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.roll.issueCardsAll() })
-      expect(events).toHaveLength(1)
-      const urls = fetchSpy.mock.calls.map((c) => String(c[0]))
-      expect(urls.some((u) => u.includes('/v2/roll/bootstrap'))).toBe(false)
-      expect(urls.some((u) => u.includes('/v2/readingSessions'))).toBe(false)
-    } finally {
-      window.removeEventListener(ROLL_SCOPED_RESOURCES_RECONCILED_EVENT, handler)
-      fetchSpy.mockRestore()
-    }
+    await expect(recoverProtectedRollMutation(retry, { queryClient: client, wait }))
+      .resolves.toEqual({ status: 'retried', value: 'rated' })
+    expect(wait).toHaveBeenCalledTimes(1)
+    expect(wait).toHaveBeenCalledWith(250)
+    expect(retry).toHaveBeenCalledTimes(1)
+    const urls = fetchSpy.mock.calls.map((call) => String(call[0]))
+    expect(urls.some((url) => url.includes('/v2/roll/bootstrap'))).toBe(false)
+    expect(urls.some((url) => url.includes('/v2/readingSessions'))).toBe(false)
   })
 
-  it('honors an explicit commit check without changing the scoped refresh', async () => {
-    const queryClient = new QueryClient()
-    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue(undefined)
+  it('leaves an ambiguous mutation unresolved without a commit proof', async () => {
+    const harness = track(scopedClient({
+      dieState: async () => dieState(null),
+      eligible: async () => eligible([1]),
+    }))
+    const client = await harness.primed()
 
-    await expect(reconcileAmbiguousRollMutation(queryClient, () => false))
-      .resolves.toEqual({ committed: false })
-    expect(invalidateSpy).toHaveBeenCalledTimes(3)
+    await expect(reconcileAmbiguousRollMutation(client)).resolves.toEqual({ committed: false })
+    await expect(reconcileAmbiguousRollMutation(client, () => true)).resolves.toEqual({ committed: true })
   })
 
-  it('records the passed snooze only for a committed ambiguous offer', async () => {
+  it('proves an ambiguous rating only when the rated issue leaves the refetched pool', async () => {
+    let pool = [11, 12]
+    const harness = track(scopedClient({
+      dieState: async () => dieState(null),
+      eligible: async () => eligible(pool),
+    }))
+    const client = await harness.primed()
+
+    // Timed out before commit: the issue is still eligible, so it stays pending.
+    await expect(reconcileAmbiguousRollRating(11, client)).resolves.toEqual({ committed: false })
+
+    // Committed: the rated issue is read and no longer eligible.
+    pool = [12, 13]
+    await expect(reconcileAmbiguousRollRating(11, client)).resolves.toEqual({ committed: true })
+
+    // An issue that was never in the cached pool cannot be proven either way.
+    await expect(reconcileAmbiguousRollRating(99, client)).resolves.toEqual({ committed: false })
+  })
+
+  it('keeps an ambiguous rating unresolved when the pool refetch fails', async () => {
+    let failEligible = false
+    const harness = track(scopedClient({
+      dieState: async () => dieState(null),
+      eligible: async () => {
+        if (failEligible) throw new Error('eligible unavailable')
+        return eligible([11])
+      },
+    }))
+    const client = await harness.primed()
+    failEligible = true
+
+    await expect(reconcileAmbiguousRollRating(11, client)).rejects.toThrow('eligible unavailable')
+  })
+
+  it('records the passed snooze only when a newer roll event proves the offer', async () => {
     globalThis.document.cookie = 'comicpile_roll_snoozes=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/'
-    const queryClient = new QueryClient()
-    vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue(undefined)
+    let roll = lastRoll(7, '2026-12-11T10:00:00.000Z')
+    const harness = track(scopedClient({
+      dieState: async () => dieState(roll),
+      eligible: async () => eligible([1]),
+    }))
+    const client = await harness.primed()
     const onCommitted = vi.fn()
 
-    const notCommitted = await reconcileAmbiguousRollOffer(7, queryClient, {
-      isCommitted: () => false,
-      onCommitted,
-    })
+    const notCommitted = await reconcileAmbiguousRollOffer(7, client, { onCommitted })
     expect(notCommitted.committed).toBe(false)
     expect(onCommitted).not.toHaveBeenCalled()
     expect(globalThis.document.cookie).not.toContain('%5B7%5D')
 
-    const committed = await reconcileAmbiguousRollOffer(7, queryClient, { onCommitted })
+    roll = lastRoll(9, '2026-12-11T10:05:00.000Z')
+    const committed = await reconcileAmbiguousRollOffer(7, client, { onCommitted })
     expect(committed.committed).toBe(true)
     expect(onCommitted).toHaveBeenCalledTimes(1)
     expect(globalThis.document.cookie).toContain('%5B7%5D')
   })
 
-  it('refetchRollScopedResources invalidates die-state, eligible-issue-ids and cards', async () => {
-    const queryClient = new QueryClient()
-    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue(undefined)
-    await refetchRollScopedResources(queryClient)
-    expect(invalidateSpy.mock.calls).toEqual([
-      [{ queryKey: queryKeys.roll.dieState(), exact: true }],
-      [{ queryKey: queryKeys.roll.eligibleIssueIdsAll() }],
-      [{ queryKey: queryKeys.roll.issueCardsAll() }],
-    ])
+  it('treats only a new roll event as offer proof', () => {
+    const first = lastRoll(7, '2026-12-11T10:00:00.000Z')
+    expect(rollEventAdvanced(first, first)).toBe(false)
+    expect(rollEventAdvanced(first, null)).toBe(false)
+    expect(rollEventAdvanced(null, first)).toBe(true)
+    expect(rollEventAdvanced(first, lastRoll(7, '2026-12-11T10:01:00.000Z'))).toBe(true)
+    expect(rollEventAdvanced(first, lastRoll(8, '2026-12-11T10:00:00.000Z'))).toBe(true)
   })
 
-  it('does not dispatch a reconciliation event when CustomEvent is unavailable', () => {
-    const reconciled = vi.fn()
-    window.addEventListener(ROLL_SCOPED_RESOURCES_RECONCILED_EVENT, reconciled)
-    vi.stubGlobal('CustomEvent', undefined)
+  it('seeds the winner from the newest roll event and its cached card', () => {
+    const client = new QueryClient()
     try {
-      expect(() => publishRollScopedResourcesReconciled()).not.toThrow()
-      expect(reconciled).not.toHaveBeenCalled()
+      client.setQueryData(queryKeys.roll.dieState(), dieState(lastRoll(9, '2026-12-11T10:05:00.000Z')))
+      expect(seedRollPendingSelectionFromLastRoll(client, 1)).toBeNull()
+      expect(readRollPendingSelection(1)).toBeNull()
+
+      client.setQueryData(queryKeys.roll.issueCards([90]), {
+        items: [{ issue_id: 90, thread_id: 9, thread_title: 'Doom Patrol', issue_number: '4' }],
+      })
+      expect(seedRollPendingSelectionFromLastRoll(client, 1)).toMatchObject({
+        threadId: 9,
+        issueId: 90,
+        title: 'Doom Patrol',
+        result: 2,
+        issueNumber: '4',
+      })
+      expect(readRollPendingSelection(1)?.threadId).toBe(9)
     } finally {
-      vi.unstubAllGlobals()
-      window.removeEventListener(ROLL_SCOPED_RESOURCES_RECONCILED_EVENT, reconciled)
+      clearRollPendingSelection(1)
+      client.clear()
     }
   })
 })

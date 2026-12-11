@@ -29,6 +29,7 @@ import { isDiceSide } from '../../components/diceTypes'
 import type { DiceFaceArt } from '../../components/diceTypes'
 import { readRollSnoozes } from '../../services/api-roll'
 import type { Thread } from '../../types'
+import { rollBootstrapUndoSessionId } from '../../types/rollBootstrap'
 import type { ThreadMetadata } from './types'
 import { useRollPageState } from './useRollPageState'
 import { useRollBootstrapSync } from './useRollBootstrapSync'
@@ -260,12 +261,7 @@ export default function RollPage() {
   // disabled until a just-rated notice is on screen so Roll costs nothing at
   // rest, and the click path re-reads it before acting so a second rating inside
   // the snapshot query's stale window cannot undo two ratings at once.
-  // Undo still needs the session id that owns the snapshot. It is no longer a
-  // Roll UI field (#6497), but the raw native payload carries it; read it here
-  // only for the undo drill-down, never for greeting or session initialization.
-  const undoSessionId = rating.lastRated
-    ? ((bootstrap as unknown as { session_id?: number } | null)?.session_id ?? null)
-    : null
+  const undoSessionId = rating.lastRated ? rollBootstrapUndoSessionId(bootstrap) : null
   const { data: undoSnapshots, refetch: refetchUndoSnapshots } = useSnapshots(undoSessionId)
   const latestUndoSnapshot = undoSnapshots?.snapshots[0]
   const canUndoLastRating =

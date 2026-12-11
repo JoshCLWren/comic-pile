@@ -2,9 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useRollBootstrap } from '../hooks/useRollBootstrap'
-import { ROLL_BOOTSTRAP_RECONCILED_EVENT } from '../hooks/rollMutationReconciliation'
 import { queryClient } from '../query/queryClient'
-import { queryKeys } from '../query/queryKeys'
 import type { RollBootstrapResponse } from '../types/rollBootstrap'
 import { cast } from '../utils/cast'
 import { ToastProvider } from '../contexts/ToastProvider'
@@ -218,120 +216,6 @@ describe('useRollBootstrap', () => {
     expect(result.current.data).toBe(bootstrapResponse)
     expect(result.current.isError).toBe(false)
     expect(localStorage.getItem('comic_pile_last_session_id_1')).toBe('not-a-number')
-  })
-
-  it('refreshes the derived eligible pool after a reconciled bootstrap (#4719)', async () => {
-    mockedBootstrap.mockResolvedValue(bootstrapResponse)
-    const invalidateQueries = vi.spyOn(queryClient, 'invalidateQueries')
-    renderBootstrap()
-
-    await waitFor(() => expect(mockedBootstrap).toHaveBeenCalledTimes(1))
-
-    act(() => {
-      window.dispatchEvent(
-        new CustomEvent(ROLL_BOOTSTRAP_RECONCILED_EVENT, { detail: bootstrapResponse }),
-      )
-    })
-
-    expect(invalidateQueries).toHaveBeenCalledWith({
-      queryKey: queryKeys.roll.eligibleIssueIdsAll(),
-    })
-    // A reconciled bootstrap can carry a new die (rating changed it); the
-    // scoped dieState is authoritative for the header/sync, so it must
-    // refresh alongside the eligible pool (#4726/#4729 stale-die).
-    expect(invalidateQueries).toHaveBeenCalledWith({
-      queryKey: queryKeys.roll.dieState(),
-      exact: true,
-    })
-    // The new eligible ids change the card batch key; invalidating the old
-    // batch here would issue one wasted POST against the pre-rating ids.
-    expect(invalidateQueries).not.toHaveBeenCalledWith({
-      queryKey: queryKeys.roll.issueCardsAll(),
-    })
-  })
-
-  it('refreshes scoped die-state after a reconciled bootstrap (#4719)', async () => {
-    mockedBootstrap.mockResolvedValue(bootstrapResponse)
-    const invalidateQueries = vi.spyOn(queryClient, 'invalidateQueries')
-    renderBootstrap()
-
-    await waitFor(() => expect(mockedBootstrap).toHaveBeenCalledTimes(1))
-
-    act(() => {
-      window.dispatchEvent(
-        new CustomEvent(ROLL_BOOTSTRAP_RECONCILED_EVENT, {
-          detail: { ...bootstrapResponse, pending_thread_id: 8 },
-        }),
-      )
-    })
-
-    // A rating moves the scoped die; without this the scoped die the Roll
-    // page prefers stays at the pre-rating value for the 30s stale window.
-    expect(invalidateQueries).toHaveBeenCalledWith({
-      queryKey: queryKeys.roll.dieState(),
-      exact: true,
-    })
-    expect(queryClient.getQueryData(queryKeys.roll.bootstrap())).toEqual({
-      ...bootstrapResponse,
-      pending_thread_id: 8,
-    })
-  })
-
-  it('keeps reconciled state when an older bootstrap request resolves later', async () => {
-    const initialRequest = deferred<RollBootstrapResponse>()
-    mockedBootstrap.mockReturnValueOnce(initialRequest.promise)
-    const reconciled = { ...bootstrapResponse, pending_thread_id: 8 }
-    const { result } = renderBootstrap()
-
-    await waitFor(() => expect(mockedBootstrap).toHaveBeenCalledTimes(1))
-
-    act(() => {
-      window.dispatchEvent(
-        new CustomEvent(ROLL_BOOTSTRAP_RECONCILED_EVENT, { detail: reconciled }),
-      )
-    })
-
-    // The reconciled value is authoritative in the cache, but React Query keeps a
-    // query with an in-flight fetch at pending, so the observer only reflects it
-    // once the older request settles. Resolve it; the generation guard must keep
-    // the reconciled value instead of letting the stale request overwrite it.
-    await act(async () => {
-      initialRequest.resolve(bootstrapResponse)
-      await initialRequest.promise
-    })
-
-    await waitFor(() => expect(result.current.data).toEqual(reconciled))
-    expect(result.current.isPending).toBe(false)
-    expect(result.current.isError).toBe(false)
-    expect(result.current.error).toBeNull()
-  })
-
-  it('ignores an older bootstrap failure after successful reconciliation', async () => {
-    const initialRequest = deferred<RollBootstrapResponse>()
-    mockedBootstrap.mockReturnValueOnce(initialRequest.promise)
-    const reconciled = { ...bootstrapResponse, pending_thread_id: 8 }
-    const { result } = renderBootstrap()
-
-    await waitFor(() => expect(mockedBootstrap).toHaveBeenCalledTimes(1))
-
-    act(() => {
-      window.dispatchEvent(
-        new CustomEvent(ROLL_BOOTSTRAP_RECONCILED_EVENT, { detail: reconciled }),
-      )
-    })
-
-    // An older bootstrap failure must not erase the reconciled state. React Query
-    // keeps the fetching observer at pending, so assert the final cache-driven state
-    // once the stale request settles.
-    await act(async () => {
-      initialRequest.reject(new Error('stale bootstrap failure'))
-      await expect(initialRequest.promise).rejects.toThrow('stale bootstrap failure')
-    })
-
-    await waitFor(() => expect(result.current.data).toEqual(reconciled))
-    expect(result.current.isPending).toBe(false)
-    expect(result.current.isError).toBe(false)
-    expect(result.current.error).toBeNull()
   })
 })
 

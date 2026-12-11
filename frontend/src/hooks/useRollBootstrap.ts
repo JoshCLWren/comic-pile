@@ -5,7 +5,6 @@ import type { RollBootstrapApi } from '../services/apiTypes'
 import { rollBootstrapApi } from '../services/rollBootstrapApi'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
-import { ROLL_BOOTSTRAP_RECONCILED_EVENT } from './rollMutationReconciliation'
 
 /** Best-effort browser IANA timezone used to timestamp the reading session. */
 export function resolveBrowserTimezone(): string | undefined {
@@ -18,11 +17,9 @@ export function resolveBrowserTimezone(): string | undefined {
 
 export function useRollBootstrap(api?: RollBootstrapApi) {
   const bootstrapApi = api ?? rollBootstrapApi
-  const justReconciledRef = useRef<RollBootstrapResponse | null>(null)
-  const reconciliationExpiryRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  // Bumped on every fetch and on every reconciliation so a stale in-flight
-  // request can be identified and ignored once a newer fetch or a reconciliation
-  // has superseded it (mirrors the pre-React-Query generation guard).
+  // Bumped on every fetch so a stale in-flight request can be identified and
+  // ignored once a newer fetch has superseded it (mirrors the pre-React-Query
+  // generation guard).
   const requestGenerationRef = useRef(0)
 
   const { data, isPending, isError, error, failureCount, isSuccess, refetch } = useQuery({
@@ -31,8 +28,7 @@ export function useRollBootstrap(api?: RollBootstrapApi) {
       const generation = ++requestGenerationRef.current
       try {
         const result = await bootstrapApi.get(resolveBrowserTimezone())
-        // A reconciliation (or newer fetch) superseded this request before it
-        // settled. Keep the authoritative cache instead of applying stale data.
+        // A newer fetch superseded this request before it settled. Keep the authoritative cache instead of applying stale data.
         if (generation !== requestGenerationRef.current) {
           return queryClient.getQueryData<RollBootstrapResponse | null>(
             queryKeys.roll.bootstrap(),
@@ -71,16 +67,6 @@ export function useRollBootstrap(api?: RollBootstrapApi) {
   }, [failureCount, isSuccess])
 
   const refetchBootstrap = useCallback(async (): Promise<RollBootstrapResponse> => {
-    const reconciled = justReconciledRef.current
-    if (reconciled) {
-      justReconciledRef.current = null
-      if (reconciliationExpiryRef.current) {
-        clearTimeout(reconciliationExpiryRef.current)
-        reconciliationExpiryRef.current = null
-      }
-      return reconciled
-    }
-
     const result = await refetch()
     if (result.isError) throw result.error ?? new Error('Failed to fetch roll bootstrap')
     // The refetch result carries the settled data even though the query observer
@@ -90,46 +76,6 @@ export function useRollBootstrap(api?: RollBootstrapApi) {
     if (fresh == null) throw new Error('Failed to fetch roll bootstrap')
     return fresh
   }, [refetch])
-
-  useEffect(() => {
-    const handleReconciledBootstrap = (event: Event) => {
-      // SAFETY: the helper only dispatches this event name with a RollBootstrapResponse detail payload.
-      const reconciled = (event as CustomEvent<RollBootstrapResponse>).detail
-      if (!reconciled) return
-
-      requestGenerationRef.current += 1
-      justReconciledRef.current = reconciled
-      if (reconciliationExpiryRef.current) clearTimeout(reconciliationExpiryRef.current)
-      reconciliationExpiryRef.current = setTimeout(() => {
-        if (justReconciledRef.current === reconciled) justReconciledRef.current = null
-        reconciliationExpiryRef.current = null
-      }, 0)
-
-      queryClient.setQueryData(queryKeys.roll.bootstrap(), reconciled)
-      // A reconciled bootstrap is authoritative. The eligible pool is derived
-      // from the same state, so a rating that changes the current issue must
-      // not leave it serving the pre-rating view. Refreshing the pool also
-      // changes the card batch key, so cards follow without a second stale
-      // batch fetch against the pre-rating ids.
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.roll.eligibleIssueIdsAll(),
-      })
-      // A rating (or other reconciled mutation) can change the logical die.
-      // The Roll header/die sync prefer the scoped dieState resource, so it
-      // must refresh alongside the eligible pool or the page keeps the
-      // pre-rating die for the stale window (30s default) after Read/Rate.
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.roll.dieState(),
-        exact: true,
-      })
-    }
-
-    window.addEventListener(ROLL_BOOTSTRAP_RECONCILED_EVENT, handleReconciledBootstrap)
-    return () => {
-      window.removeEventListener(ROLL_BOOTSTRAP_RECONCILED_EVENT, handleReconciledBootstrap)
-      if (reconciliationExpiryRef.current) clearTimeout(reconciliationExpiryRef.current)
-    }
-  }, [])
 
   return {
     data: data ?? null,

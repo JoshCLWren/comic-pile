@@ -49,13 +49,14 @@ describe('protected Roll mutation recovery (#6497)', () => {
 
         expect(wait).toHaveBeenCalledWith(250)
         expect(retry).toHaveBeenCalledTimes(1)
-        expect(invalidate).toHaveBeenCalledWith({
-          queryKey: queryKeys.roll.dieState(),
-          exact: true,
-        })
-        expect(invalidate).toHaveBeenCalledWith({
-          queryKey: queryKeys.roll.eligibleIssueIdsAll(),
-        })
+        expect(invalidate).toHaveBeenCalledWith(
+          { queryKey: queryKeys.roll.dieState(), exact: true },
+          { throwOnError: true },
+        )
+        expect(invalidate).toHaveBeenCalledWith(
+          { queryKey: queryKeys.roll.eligibleIssueIdsAll() },
+          { throwOnError: true },
+        )
         expect(invalidate).toHaveBeenCalledWith({
           queryKey: queryKeys.roll.issueCardsAll(),
         })

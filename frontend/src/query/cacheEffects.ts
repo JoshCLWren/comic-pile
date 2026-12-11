@@ -320,13 +320,18 @@ export function applyRecoveredRollOffer(client: QueryClient): void {
 /**
  * Refresh the scoped Roll resources (die-state, eligible-issue-ids, cards).
  * Used by recovery/reconciliation paths that must not touch bootstrap.
+ *
+ * A failed die-state or eligible-issue-ids refetch rejects (TanStack resolves
+ * `invalidateQueries` on refetch failure by default), so recovery backs off
+ * and callers never report a failed refresh as fresh. Cards stay best-effort,
+ * mirroring `invalidateRollResourcesAfterSnooze`.
  */
 export async function refetchRollScopedResources(
   client: QueryClient,
 ): Promise<void> {
   await Promise.all([
-    client.invalidateQueries({ queryKey: queryKeys.roll.dieState(), exact: true }),
-    client.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.dieState(), exact: true }, { throwOnError: true }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }, { throwOnError: true }),
     client.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() }),
   ])
 }
@@ -344,11 +349,7 @@ export async function refetchRollScopedResources(
 export async function invalidateRollResourcesAfterSnooze(
   client: QueryClient,
 ): Promise<void> {
-  await Promise.all([
-    client.invalidateQueries({ queryKey: queryKeys.roll.dieState(), exact: true }, { throwOnError: true }),
-    client.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }, { throwOnError: true }),
-    client.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() }),
-  ])
+  await refetchRollScopedResources(client)
 }
 
 /** Refresh scoped Roll + dependency reads after a blocked-roll prerequisite switch (#6496). */
