@@ -65,3 +65,56 @@ for (const width of [390, 1280]) {
     expect(removed).toEqual([])
   })
 }
+
+test('Queue series search carries the origin issue context for ranking', async ({
+  authenticatedWithThreadsPage: page,
+}) => {
+  const searchUrls: string[] = []
+  page.on('request', (request) => {
+    if (request.url().includes('/api/v2/comicvine/search/series')) {
+      searchUrls.push(request.url())
+    }
+  })
+  await page.route('**/api/v2/comicvine/search/series**', (route) =>
+    route.fulfill({
+      json: {
+        query: 'Tom Strong',
+        results: [
+          {
+            comicvine_volume_id: 6566,
+            name: 'Tom Strong',
+            publisher: 'America’s Best Comics',
+            start_year: 1999,
+            issue_count: 36,
+            site_detail_url: null,
+            image_url: null,
+            rank: 1,
+            match_score: 0.67,
+            evidence: ['confirmed sibling issue is in this volume'],
+          },
+        ],
+        total_available: 1,
+        offset: 0,
+        limit: 20,
+        has_more: false,
+        next_offset: null,
+        discovery: {
+          issue_id: 1,
+          series_name: 'Tom Strong',
+          ranked: true,
+          reason: null,
+          next_steps: [],
+        },
+      },
+    }),
+  )
+  await page.goto('/queue')
+  await page.getByRole('button', { name: 'Map series', exact: true }).first().click()
+
+  // The origin issue resolves after the first plain search, so the ranked
+  // request must include it once it is known.
+  await expect
+    .poll(() => searchUrls.some((url) => /[?&]issue_id=\d+/.test(url)))
+    .toBe(true)
+})
+
