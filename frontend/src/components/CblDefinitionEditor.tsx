@@ -168,10 +168,7 @@ export default function CblDefinitionEditor({ definitionId }: CblDefinitionEdito
   }
 
   const errorMessage = editError
-    ? describeGlobalCblDefinitionEditError(
-        { response: { status: editError.status, data: { detail: { code: editError.code, message: editError.message, current_revision: editError.currentRevision } } } },
-        'Unable to save this shared definition.',
-      )
+    ? describeGlobalCblDefinitionEditError(editError, 'Unable to save this shared definition.')
     : null
 
   return (

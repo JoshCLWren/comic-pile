@@ -243,7 +243,7 @@ function isGlobalCblDefinitionErrorDetail(value: unknown): value is GlobalCblDef
     (isString(value.code) || value.code == null) &&
     (isString(value.message) || value.message == null) &&
     (isString(value.currentRevision) || value.currentRevision == null) &&
-    (typeof value.status === 'number' || value.status == null)
+    (isNumber(value.status) || value.status == null)
   )
 }
 
@@ -303,6 +303,8 @@ export function describeGlobalCblDefinitionEditError(
       ?? 'This shared definition changed since it was read. Reload it before editing.'
   }
   if (detail.message) return detail.message
+  // SAFETY: the non-detail branch passes a transport rejection; `instanceof`
+  // plus the message read keeps the generic Error fallback typed.
   const rawError = isGlobalCblDefinitionErrorDetail(errorOrDetail) ? null : errorOrDetail
   return rawError instanceof Error && rawError.message ? rawError.message : fallback
 }
