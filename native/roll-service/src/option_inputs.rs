@@ -62,10 +62,10 @@ pub struct OptionInputs {
     pub unresolved: Vec<UnresolvedReference>,
     /// Reader-owned Roll tag filter (None = neutral / no row).
     #[serde(skip_serializing)]
-    pub roll_tag_filter: Option<RollTagFilterRow>,
+    pub(crate) roll_tag_filter: Option<RollTagFilterRow>,
     /// issue_id -> effective tag ids that intersect the active filter's tag set.
     #[serde(skip_serializing)]
-    pub roll_filter_issue_tag_hits: BTreeMap<i32, BTreeSet<i32>>,
+    pub(crate) roll_filter_issue_tag_hits: BTreeMap<i32, BTreeSet<i32>>,
 }
 impl OptionInputs {
     /// Refuse incomplete constraints before an evaluator can use this snapshot.
