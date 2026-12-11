@@ -102,6 +102,8 @@ vi.mock('../services/api-global-cbl-definitions', () => ({
 
 vi.mock('../query/cacheEffects', () => ({
   applyCommittedCblAdoption: vi.fn(),
+  invalidateAfterQueueMovement: vi.fn(),
+  invalidateReadingEligibility: vi.fn(),
 }))
 
 export const mockBrowse = cast<ReturnType<typeof vi.fn>>(cblSourcesApi.browse)
