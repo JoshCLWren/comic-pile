@@ -1,6 +1,11 @@
 import type { DiceFaceArt } from '../../components/diceTypes'
 import { coverUrlForDisplay } from '../../utils/coverImageSource'
 
+/** One eased transport from the projected face to the Rate artwork (#6638). */
+export const COVER_TRANSPORT_MS = 320
+/** Opacity-only upgrade from the medium cover to the decoded original (#6638). */
+export const COVER_CROSSFADE_MS = 120
+
 /** Viewport-space rectangle captured immediately before a transition. */
 export interface TransitionRect {
   left: number
@@ -35,13 +40,35 @@ function rectFrom(element: Element | null): TransitionRect | null {
 }
 
 /**
- * Source geometry for the forward flight is the visible die face in the live
- * renderer, never a retired board tile or a remembered rectangle. The canvas
- * is measured because the settled artwork is painted inside it.
+ * A hidden projected face still has a layout box, so visibility is part of the
+ * geometry contract: only a face the renderer is actually showing may seed a
+ * flight.
  */
-export function readDieRect(): TransitionRect | null {
+function visibleRectFrom(element: Element | null): TransitionRect | null {
+  if (element == null) return null
+  if (typeof window !== 'undefined') {
+    const style = window.getComputedStyle(element)
+    if (style.display === 'none' || style.visibility === 'hidden') return null
+  }
+  return rectFrom(element)
+}
+
+/**
+ * Source geometry for the forward flight is the visible projected winning face
+ * in the live renderer (#6638), never the full canvas: the canvas is much wider
+ * than the comic face, so expanding from it made the cover appear to zoom out.
+ * The canvas remains the honest fallback when the face has no projected art
+ * (a numeral-only or WebGL-fallback die).
+ */
+export function readDieRect(face?: number | null): TransitionRect | null {
   if (typeof document === 'undefined') return null
+  const projected = face == null
+    ? null
+    : visibleRectFrom(
+        document.querySelector(`.dice-art-layer img[data-die-face="${face}"]`),
+      )
   return (
+    projected ??
     rectFrom(document.querySelector('#main-die-3d canvas')) ??
     rectFrom(document.querySelector('.dice-3d'))
   )
