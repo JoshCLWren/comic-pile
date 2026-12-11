@@ -87,20 +87,25 @@ function authValue(userId: number | null): AuthContextValue {
   }
 }
 
-/** Mount the panel as the signed-in reader whose id scopes the stored state. */
-function renderPanelAs(userId: number | null) {
+/** The panel tree for one auth state, so a test can re-render as auth settles. */
+function panelTree(userId: number | null) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
-  return render(
+  return (
     <QueryClientProvider client={client}>
       <MemoryRouter>
         <AuthContext.Provider value={authValue(userId)}>
           <LibrarySearchPanel initialScope="queue" />
         </AuthContext.Provider>
       </MemoryRouter>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   )
+}
+
+/** Mount the panel as the signed-in reader whose id scopes the stored state. */
+function renderPanelAs(userId: number | null) {
+  return render(panelTree(userId))
 }
 
 async function openPanel() {
