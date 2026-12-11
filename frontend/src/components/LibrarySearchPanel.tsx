@@ -42,23 +42,33 @@ interface LibrarySearchPanelProps {
  * The browse state (query, filters, selected row) is retained per tab for the
  * signed-in reader, so a details round trip returns to the exact row and
  * restores its keyboard focus without another reader on the same tab ever
- * restoring it. Results use shared cover presentation, keep server order while
- * de-duplicating pages, and distinguish an empty collection from a filtered
- * no-match or a failed request with a scoped Retry.
+ * restoring it. Results keep server order while de-duplicating pages and
+ * distinguish an empty collection from a filtered no-match or failed request.
  */
 export default function LibrarySearchPanel({
   initialScope = 'library',
 }: LibrarySearchPanelProps) {
   const auth = useContext(AuthContext)
-  const authUserId: LibraryPanelScope = auth?.user?.id ?? null
-  // `ProtectedRoute` mounts the panel only after auth settles, so the reader is
-  // normally resolved on first render. If it settles later (a degraded-auth
-  // mount), the resolved id replaces the sessionless scope and the persisted
-  // state moves with it instead of staying readable by the next reader.
-  const [scopeUserId, setScopeUserId] = useState<LibraryPanelScope>(authUserId)
-  useEffect(() => {
-    if (authUserId != null && authUserId !== scopeUserId) setScopeUserId(authUserId)
-  }, [authUserId, scopeUserId])
+  const scopeUserId: LibraryPanelScope = auth?.user?.id ?? null
+  // `ProtectedRoute` normally mounts the panel after auth settles. A degraded
+  // mount can render it first; the resolved reader then remounts under their
+  // own key instead of the sessionless state being saved over theirs.
+  return (
+    <LibrarySearchPanelForReader
+      key={scopeUserId ?? 'anonymous'}
+      scopeUserId={scopeUserId}
+      initialScope={initialScope}
+    />
+  )
+}
+
+function LibrarySearchPanelForReader({
+  scopeUserId,
+  initialScope,
+}: {
+  scopeUserId: LibraryPanelScope
+  initialScope: 'library' | 'queue'
+}) {
   const restored = useMemo(() => readStoredState(scopeUserId), [scopeUserId])
   const [open, setOpen] = useState(restored?.open ?? false)
   const [draft, setDraft] = useState(restored?.draft ?? '')
@@ -121,31 +131,9 @@ export default function LibrarySearchPanel({
   const items = results.items
 
   // Persist only browse inputs and the row the reader last opened, under this
-  // reader's own key. Nothing is written while auth is unresolved; when the
-  // reader resolves after a degraded mount, their own saved state replaces the
-  // sessionless one instead of the sessionless state being written over it.
-  // Roll's own browser state lives under different keys and is never read or
-  // written here.
-  const stateScopeRef = useRef<LibraryPanelScope>(scopeUserId)
+  // reader's own key. Roll's own browser state lives under different keys and
+  // is never read or written here.
   useEffect(() => {
-    if (scopeUserId == null) return
-    if (stateScopeRef.current !== scopeUserId) {
-      stateScopeRef.current = scopeUserId
-      const stored = readStoredState(scopeUserId)
-      setOpen(stored?.open ?? false)
-      setDraft(stored?.draft ?? '')
-      setQ(stored?.draft.trim() ?? '')
-      setScope(stored?.scope ?? initialScope)
-      setSelection(stored?.selection ?? {})
-      setSelectedIssueId(stored?.selectedIssueId ?? null)
-      setFocusTarget(stored?.returnFocus ? stored.selectedIssueId : null)
-      returnFocusRef.current =
-        stored?.returnFocus && stored.selectedIssueId != null
-          ? { issueId: stored.selectedIssueId, pagesLoaded: stored.pagesLoaded }
-          : null
-      restorePagesRef.current = stored?.pagesLoaded ?? 1
-      return
-    }
     writeStoredState(
       {
         open,
@@ -158,17 +146,7 @@ export default function LibrarySearchPanel({
       },
       scopeUserId,
     )
-  }, [
-    open,
-    draft,
-    scope,
-    selection,
-    selectedIssueId,
-    pageCount,
-    focusTarget,
-    scopeUserId,
-    initialScope,
-  ])
+  }, [open, draft, scope, selection, selectedIssueId, pageCount, focusTarget, scopeUserId])
 
   // Re-open just enough pages for the restored row before handing back focus.
   useEffect(() => {
@@ -472,8 +450,7 @@ export default function LibrarySearchPanel({
                           issueNumber={item.issue_number}
                           variant="compact"
                           frameClassName="w-10 sm:w-12"
-                          // The adjacent row link already announces the title
-                          // and issue number, so the artwork is decorative.
+                          // The adjacent link already announces title and number.
                           altText=""
                         />
                         <div className="min-w-0 flex-1">
