@@ -86,11 +86,19 @@ function PersonalControls({ list }: { list: CustomCBL }) {
 
 function fromSource(preview: ReplacementPreviewResult, definition: SharedDefinition, list: CustomCBL): Entry[] {
   const byIssue = new Map(sharedRows(definition, list).map(row => [row.issue?.issue_id, row.entry]))
-  return preview.after.map((item, position) => ({
-    id: -item.issue_id, position, issue_id: item.issue_id, external_issue_identity_id: null,
-    is_checkpoint: item.is_checkpoint, gate: item.gate, checkpoint_target_issue_ids: item.checkpoint_target_issue_ids ?? [],
-    ...byIssue.get(item.issue_id),
-  }))
+  return preview.after.map((item, position) => {
+    const existing = byIssue.get(item.issue_id)
+    return {
+      ...(existing ?? {}),
+      id: existing?.id ?? -item.issue_id,
+      position,
+      issue_id: item.issue_id,
+      external_issue_identity_id: existing?.external_issue_identity_id ?? null,
+      is_checkpoint: item.is_checkpoint,
+      gate: item.gate,
+      checkpoint_target_issue_ids: item.checkpoint_target_issue_ids ?? [],
+    }
+  })
 }
 
 function AuthoredFields({ definition, list }: { definition: SharedDefinition; list: CustomCBL }) {
