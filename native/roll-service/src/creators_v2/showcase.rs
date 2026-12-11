@@ -21,14 +21,16 @@ use std::{
 };
 use utoipa::ToSchema;
 
-/// A creator scene: up to six of one creator's highest-rated issues.
+/// A creator scene issue: display identity, personal rating and stored cover.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq)]
 pub struct CreatorShowcaseIssue {
     pub issue_id: i64,
     pub issue_number: String,
     pub thread_id: i64,
     pub thread_title: String,
-    #[schema(required)]
+    /// Personal rating; omitted entirely (not serialized as `null`) when the
+    /// issue is unrated, so an all-unrated fallback carries no rating fields.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub effective_rating: Option<f64>,
     pub cover_url: Option<String>,
 }
