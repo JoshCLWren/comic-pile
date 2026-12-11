@@ -137,6 +137,15 @@ test('two readers adopt one shared definition independently and removal is scope
     const context = await browser.newContext({ baseURL })
     const page = await context.newPage()
     const state = { adopted: false, adoptionId: listId + 1000 }
+    // Auth bootstrap: ProtectedRoute redirects to /login when /auth/me is unauthenticated.
+    // Stub a synthetic reader so the stubbed CBL surface renders in the API-backed lane.
+    await page.route(/\/api\/v2\/auth\/me(?:\?|$)/, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ id: listId, username: `reader-${name.toLowerCase()}`, email: `reader-${name.toLowerCase()}@example.com`, is_admin: false }),
+      }),
+    )
     // The real client attaches a CSRF token to mutating requests; stub the check so the
     // adopt POST is allowed to reach the stubbed definition endpoints.
     await page.route(/\/api\/v2\/auth\/csrf$/, (route) =>
