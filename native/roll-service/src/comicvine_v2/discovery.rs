@@ -11,8 +11,7 @@ use serde_json::Value;
 use crate::{
     comicvine_matching::{MatchIssue, ProviderIssue},
     comicvine_provider::catalog_volume_roster,
-    db,
-    AppState,
+    db, AppState,
 };
 
 use super::{
