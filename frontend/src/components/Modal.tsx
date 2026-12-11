@@ -161,7 +161,10 @@ export default function Modal({
       // Only restore focus when this modal was the topmost layer. Closing a
       // lower modal must not steal focus from the modal rendered above it.
       if (wasTopmost) {
+        console.log('[modal-restore] cleanup', previousFocusRef.current?.tagName, previousFocusRef.current?.isConnected, previousFocusRef.current?.textContent?.slice(0, 25))
         restoreModalFocus(returnFocusRef, previousFocusRef.current)
+      } else {
+        console.log('[modal-restore] NOT topmost', cleanupIndex, openModalStack.length)
       }
     }
   }, [autoFocus, isOpen, overlayElement, returnFocusRef])
