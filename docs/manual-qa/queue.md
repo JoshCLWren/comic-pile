@@ -32,7 +32,7 @@
 
 **Test:** Inspect labels/explanations and attempt Roll.
 
-**Expected:** True blockers name a real prerequisite; out-of-pool is not mislabeled blocked; neither ineligible series is selected.
+**Expected:** True blockers name a real prerequisite; out-of-pool is not mislabeled blocked; neither ineligible series is selected. Only blocked rows carry a status label at all. Unblocked rows keep their real queue position but never show `Next`, `Queued`, `Rollable`, or an `Up next` pointer; the first row is ordinary queue membership, not a promise that Roll will select it ([#6622](https://github.com/JoshCLWren/comic-pile/issues/6622)).
 
 ## MQA-QUEUE-005: Mapping health agrees with owned issues
 
