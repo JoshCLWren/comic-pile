@@ -1289,11 +1289,7 @@ pub async fn explainable_search_series(
     };
 
     // If thread context is provided, fetch local issues to build MatchIssue for explainable matching.
-    let thread_issues = if let Some(thread_id) =
-        query.thread_id.or(query.origin_issue_id.and_then(|_id| {
-            // If origin_issue_id is provided, we need to fetch its thread_id
-            None // Will be handled below if needed
-        })) {
+    let thread_issues = if let Some(thread_id) = query.thread_id {
         // Fetch issues in the thread to build representative MatchIssue
         let conn = match db::checkout(&state).await {
             Ok(c) => c,
