@@ -22,9 +22,15 @@ function testDatabaseUrl(): string {
 }
 
 /**
- * Seed one global CBL source list row so the real v2 replacement preview and
- * commit endpoints can resolve `source_list_id` and run their source guards.
- * Idempotent: safe to call in every test that references the same source id.
+ * Seed one global CBL source list row plus its source entries and identity
+ * mappings so the real v2 replacement preview and commit endpoints can resolve
+ * `source_list_id`, run their source guards, and project source entries onto
+ * the reader's actual issues. Idempotent: safe to call in every test that
+ * references the same source id.
+ *
+ * `entries` maps each source entry to the canonical Issue it resolves to, so
+ * the server's adoption projection sees them as adopted source rows rather
+ * than unowned manual entries.
  */
 export async function seedCblCatalog({
   sourceListId,
@@ -32,12 +38,20 @@ export async function seedCblCatalog({
   contentHash,
   revisionSha,
   name,
+  entries = [],
 }: {
   sourceListId: number
   sourcePath: string
   contentHash: string
   revisionSha: string
   name: string
+  entries?: Array<{
+    externalId: string
+    issueId: number
+    seriesName: string
+    issueNumber: string
+    position: number
+  }>
 }): Promise<void> {
   const client = new Client({ connectionString: testDatabaseUrl() })
   await client.connect()
@@ -63,6 +77,34 @@ export async function seedCblCatalog({
          active = TRUE`,
       [sourceListId, sourcePath, name, contentHash, revisionSha],
     )
+    for (const [index, entry] of entries.entries()) {
+      const externalId = `cbl-test-${sourceListId}-${entry.externalId}`
+      const externalIdentityId = 100000 + sourceListId * 100 + index
+      const mappingId = 200000 + sourceListId * 100 + index
+      const entryId = 300000 + sourceListId * 100 + index
+      await client.query(
+        `INSERT INTO public.external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+         VALUES ($1, 'comicvine', 'issue', $2, '{}'::json, NOW(), NOW())
+         ON CONFLICT (id) DO NOTHING`,
+        [externalIdentityId, externalId],
+      )
+      await client.query(
+        `INSERT INTO public.issue_external_identity_mappings (id, issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at, evidence_json)
+         VALUES ($1, $2, $3, 'confirmed', 'fixture', 1.0, NOW(), NOW(), '{}'::json)
+         ON CONFLICT (id) DO NOTHING`,
+        [mappingId, entry.issueId, externalIdentityId],
+      )
+      await client.query(
+        `INSERT INTO public.cbl_source_entries
+          (id, list_id, "position", series_name, issue_number, external_issue_identity_id, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, NOW())
+         ON CONFLICT (id) DO UPDATE SET
+           series_name = EXCLUDED.series_name,
+           issue_number = EXCLUDED.issue_number,
+           external_issue_identity_id = EXCLUDED.external_issue_identity_id`,
+        [entryId, sourceListId, entry.position, entry.seriesName, entry.issueNumber, externalIdentityId],
+      )
+    }
   } finally {
     await client.end()
   }
