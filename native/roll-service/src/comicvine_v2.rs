@@ -129,6 +129,34 @@ pub struct ComicVineSeriesSearchResponse {
     pub next_offset: Option<i64>,
 }
 
+/// Summary counts for a mapping/search outcome. Separates saved, unchanged,
+/// unresolved and conflict so partial results never read as "nothing changed".
+#[derive(Debug, Clone, PartialEq, Serialize, utoipa::ToSchema)]
+pub struct ComicVineMappingSummary {
+    pub saved: i32,
+    pub unchanged: i32,
+    pub unresolved: i32,
+    pub conflict: i32,
+}
+
+impl ComicVineMappingSummary {
+    fn zero() -> Self {
+        Self {
+            saved: 0,
+            unchanged: 0,
+            unresolved: 0,
+            conflict: 0,
+        }
+    }
+
+    fn unresolved(count: i32) -> Self {
+        Self {
+            unresolved: count,
+            ..Self::zero()
+        }
+    }
+}
+
 /// Enhanced search response with explainable candidates.
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct ComicVineExplainableSearchResponse {
@@ -141,6 +169,13 @@ pub struct ComicVineExplainableSearchResponse {
     pub next_offset: Option<i64>,
     /// If true, the search used thread context for explainable matching.
     pub used_thread_context: bool,
+    /// Non-match reason when no usable candidate is returned.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// Actionable next steps for the reader.
+    pub next_steps: Vec<String>,
+    /// Outcome summary separating saved/unchanged/unresolved/conflict.
+    pub summary: ComicVineMappingSummary,
 }
 
 impl ComicVineSeriesSearchResponse {
@@ -159,6 +194,26 @@ impl ComicVineSeriesSearchResponse {
 
 impl ComicVineExplainableSearchResponse {
     fn empty(query: String, offset: i32, limit: i32) -> Self {
+        Self::empty_with_reason(
+            query,
+            offset,
+            limit,
+            false,
+            Some("No candidates were found for this search.".to_owned()),
+            default_next_steps(),
+            ComicVineMappingSummary::zero(),
+        )
+    }
+
+    fn empty_with_reason(
+        query: String,
+        offset: i32,
+        limit: i32,
+        used_thread_context: bool,
+        reason: Option<String>,
+        next_steps: Vec<String>,
+        summary: ComicVineMappingSummary,
+    ) -> Self {
         Self {
             query,
             candidates: Vec::new(),
@@ -167,7 +222,10 @@ impl ComicVineExplainableSearchResponse {
             limit,
             has_more: false,
             next_offset: None,
-            used_thread_context: false,
+            used_thread_context,
+            reason,
+            next_steps,
+            summary,
         }
     }
 }
