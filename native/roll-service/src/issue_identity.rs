@@ -1130,9 +1130,10 @@ pub async fn cbl_adoption_plan(
     .map(Json)
 }
 
-/// Shared read-only reconcile + adoption-plan calculation. Used by
-/// `POST .../adoption-plan` (explicit decisions) and
-/// `GET .../adoption-preview` (no decisions, Python `preview_cbl_adoption`).
+/// Shared read-only reconcile + adoption-plan calculation. Used by the
+/// canonical v2 operations `GET /api/v2/cblSources/{source_id}/adoptionPreview`
+/// (no decisions) and `POST /api/v2/cblSources/{source_id}:planAdoption`
+/// (explicit decisions) after the v1 routes were retired by #6506.
 pub(crate) async fn adoption_preview_for(
     state: &Arc<AppState>,
     user_id: i32,

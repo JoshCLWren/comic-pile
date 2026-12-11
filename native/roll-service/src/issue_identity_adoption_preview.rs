@@ -1,13 +1,15 @@
-//! Same-path Rust cutover of
-//! `GET /api/v1/issue-identity/cbl/{list_id}/adoption-preview`.
+//! Handler for the read-only CBL adoption preview.
 //!
-//! Python serves this route with `preview_cbl_adoption(db, user_id, list_id)`
-//! and no decision overrides, which is exactly the `adoption-plan` computation
-//! with empty `series_decisions` / `entry_decisions`. The native route therefore
-//! delegates to the same reconcile + plan code as `POST .../adoption-plan`
-//! (canonical resolution, collection-exclusion guard, read status, duplicate
-//! identity) instead of carrying a second, weaker copy. Read-only: it never
-//! mutates list membership, read state, or overlap answers.
+//! The v1 route `GET /api/v1/issue-identity/cbl/{list_id}/adoption-preview` was
+//! retired by #6506 (404 tombstone in `retired_aliases` + the Vercel ingress).
+//! The canonical operation is
+//! `GET /api/v2/cblSources/{source_id}/adoptionPreview` (#6503), which mounts
+//! this handler. The v1 semantics (Python `preview_cbl_adoption`: the
+//! `adoption-plan` computation with empty `series_decisions` /
+//! `entry_decisions`) are preserved by delegating to the same reconcile + plan
+//! code as `:planAdoption` (canonical resolution, collection-exclusion guard,
+//! read status, duplicate identity) instead of carrying a second, weaker copy.
+//! Read-only: it never mutates list membership, read state, or overlap answers.
 
 use crate::{
     auth::AuthenticatedUser,
@@ -21,22 +23,7 @@ use axum::{
 };
 use std::{collections::HashMap, sync::Arc};
 
-#[utoipa::path(
-    get,
-    path = "/api/v1/issue-identity/cbl/{list_id}/adoption-preview",
-    operation_id = "api_cbl_adoption_preview_api_v1_issue_identity_cbl__list_id__adoption_preview_get",
-    params(("list_id" = i64, Path, description = "CBL source list id")),
-    responses(
-        (status = 200, description = "Read-only adoption preview", body = CblAdoptionPreviewResponse),
-        (status = 401, description = "Unauthorized"),
-        (status = 404, description = "CBL source list not found or not active"),
-        (status = 422, description = "Validation failed"),
-    ),
-    security(("HTTPBearer" = []))
-)]
-pub fn documentation() {}
-
-/// Mounted handler for `GET /api/v1/issue-identity/cbl/{list_id}/adoption-preview`.
+/// Mounted handler for `GET /api/v2/cblSources/{source_id}/adoptionPreview`.
 pub async fn api_cbl_adoption_preview_handler(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
