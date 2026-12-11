@@ -861,9 +861,14 @@ async fn build_plan_db(
         };
         if origin_confirmed || linked_thread {
             if let Some(thread_id) = origin_thread_id {
-                let sibling_rows =
-                    sibling_rows::load_thread_sibling_rows(conn, user_id, thread_id, origin_issue_id).await?;
-                if !sibling_rows.is_empty() {
+                let siblings = sibling_rows::load_thread_sibling_rows(
+                    conn,
+                    user_id,
+                    thread_id,
+                    origin_issue_id,
+                )
+                .await?;
+                if !siblings.is_empty() {
                     // Roster is required to prove which unmapped siblings match this
                     // volume by number; do not report "no matches" on provider failure (#6589).
                     let (provider_info, roster) = crate::comicvine_provider::catalog_volume_roster(
@@ -887,7 +892,7 @@ async fn build_plan_db(
                     }
                     roster_rows = roster;
                     issues_with_mappings.extend(sibling_rows::build_sibling_mapping_rows(
-                        &sibling_rows,
+                        &siblings,
                         &roster_rows,
                         provider,
                     ));
@@ -919,11 +924,16 @@ async fn build_plan_db(
             && origin_mapping_provider.as_deref() == Some(provider);
         if origin_confirmed {
             if let Some(thread_id) = origin_thread_id {
-                let sibling_rows =
-                    sibling_rows::load_thread_sibling_rows(conn, user_id, thread_id, origin_issue_id).await?;
-                if !sibling_rows.is_empty() {
+                let siblings = sibling_rows::load_thread_sibling_rows(
+                    conn,
+                    user_id,
+                    thread_id,
+                    origin_issue_id,
+                )
+                .await?;
+                if !siblings.is_empty() {
                     issues_with_mappings.extend(sibling_rows::build_sibling_mapping_rows(
-                        &sibling_rows,
+                        &siblings,
                         &roster_rows,
                         provider,
                     ));
