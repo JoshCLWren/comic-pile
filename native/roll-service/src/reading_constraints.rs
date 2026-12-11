@@ -611,6 +611,9 @@ pub enum PoolReason {
     AllCompleted,
     /// Unread issues exist, but none is in the active queue or all are excluded.
     AllOutOfPool,
+    /// In-play frontiers exist, but the reader's Roll tag filters removed every
+    /// eligible frontier.
+    AllFilteredOut,
 }
 
 /// Classify an empty Roll pool without materializing any diagnostic rows.
@@ -667,8 +670,15 @@ pub fn pool_reason(inputs: &OptionInputs, candidates: &[EligibleFrontier]) -> Po
         if blocked.contains(issue_id) {
             blocked_frontier = true;
         } else {
-            // The eligible frontier set already covers this case; stay honest
-            // rather than claiming a blocked-only library if it ever diverges.
+            // Constraint-eligible frontier exists but the reported candidate set
+            // is empty. With an active Roll tag filter this means every
+            // constraint-eligible frontier was filtered out.
+            if let Some(filter) = inputs.roll_tag_filter.as_ref() {
+                if crate::roll_tag_filter_query::is_active(filter) {
+                    return PoolReason::AllFilteredOut;
+                }
+            }
+            // Defensive: no active filter, but candidates were empty.
             return PoolReason::Ready;
         }
     }
@@ -1163,7 +1173,28 @@ impl ValidatedReadingInputs {
     /// Live Reading List frontiers. Ignore stale stored blocked/frontier fields:
     /// the validated dependency graph and issue statuses are authoritative.
     /// Exactly one next unread issue per active queue thread can be eligible.
+    /// Reader-owned Roll tag filters are applied here as part of the single
+    /// canonical eligibility evaluator (no second evaluator / no flag).
     pub fn eligible_frontiers(&self) -> Result<Vec<EligibleFrontier>, ValidationError> {
+        let mut frontiers = self.eligible_frontiers_unfiltered_by_tags()?;
+        if let Some(filter) = self.inputs.roll_tag_filter.as_ref() {
+            if crate::roll_tag_filter_query::is_active(filter) {
+                let empty = std::collections::BTreeSet::new();
+                frontiers.retain(|frontier| {
+                    let tags = self
+                        .inputs
+                        .roll_filter_issue_tag_hits
+                        .get(&frontier.issue_id)
+                        .unwrap_or(&empty);
+                    crate::roll_tag_filter_query::matches(filter, tags)
+                });
+            }
+        }
+        Ok(frontiers)
+    }
+
+    /// Constraint-eligible frontiers before reader-owned Roll tag filters.
+    fn eligible_frontiers_unfiltered_by_tags(&self) -> Result<Vec<EligibleFrontier>, ValidationError> {
         Ok(self
             .frontier_blockers()?
             .into_iter()
@@ -1278,6 +1309,8 @@ mod tests {
             prerequisites: vec![],
             excluded_issue_ids: BTreeSet::from([12]),
             unresolved: vec![],
+            roll_tag_filter: None,
+            roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
         }
     }
     #[test]
@@ -1543,6 +1576,8 @@ mod tests {
             prerequisites: vec![],
             excluded_issue_ids: BTreeSet::new(),
             unresolved: vec![],
+            roll_tag_filter: None,
+            roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
         };
         if excluded {
             source.excluded_issue_ids.insert(13);
@@ -1708,6 +1743,8 @@ mod tests {
             prerequisites: vec![],
             excluded_issue_ids: BTreeSet::new(),
             unresolved: vec![],
+            roll_tag_filter: None,
+            roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
         }
     }
 
@@ -1831,6 +1868,8 @@ mod tests {
             prerequisites: vec![],
             excluded_issue_ids: BTreeSet::new(),
             unresolved: vec![],
+            roll_tag_filter: None,
+            roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
         }
     }
 
@@ -1932,6 +1971,8 @@ mod tests {
             prerequisites: vec![],
             excluded_issue_ids: BTreeSet::new(),
             unresolved: vec![],
+            roll_tag_filter: None,
+            roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
         }
     }
 
@@ -2206,6 +2247,8 @@ mod tests {
             prerequisites: vec![],
             excluded_issue_ids: BTreeSet::new(),
             unresolved: vec![],
+            roll_tag_filter: None,
+            roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
         };
 
         // Before BP #19 is read: SM #20 blocked by after_previous on BP #19.
