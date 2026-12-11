@@ -345,7 +345,7 @@ mod tests {
             lists: vec![],
             prerequisites: vec![],
             excluded_issue_ids: BTreeSet::new(),
-            unresolved: vec![],
+            ..Default::default()
         }
     }
 
