@@ -8,7 +8,7 @@ import type {
   ReadingListMode,
   ReadingListPredecessorChange,
 } from '../services/api-custom-cbl'
-import { decodeCustomCBLError } from '../utils/readingListAuthoring'
+import { decodeCustomCBLError, describeCyclePath, type CustomCBLErrorDetail } from '../utils/readingListAuthoring'
 import { getApiErrorStatus } from '../utils/apiError'
 
 const DEFAULT_GATE: ReadingListGate = 'none'
