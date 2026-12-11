@@ -1216,7 +1216,7 @@ pub async fn search_series(
     };
     let extra = format!(
         "&query={}&resources=volume&limit={provider_limit}&page={page}\
-         &field_list=id,name,publisher,start_year,count_of_issues,site_detail_url,image",
+         &field_list=id,name,publisher,start_year,count_of_issues,site_detail_url,image,aliases",
         encode_query(&query.q)
     );
     // Python lets provider errors escape to the global handler: a generic 500.
