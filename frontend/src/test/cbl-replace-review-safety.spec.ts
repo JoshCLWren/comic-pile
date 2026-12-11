@@ -7,13 +7,14 @@ import {
   createReadingList,
   getReadingList,
   previewBody,
-  mockReplacementPreview,
-  mockReplacementCommit,
+  seedReplacementSource,
 } from './cblReplaceReviewSupport'
 
 /**
  * #6093: stale-source rejection and dropped-response retry for the
- * transactional CBL replacement flow.
+ * transactional CBL replacement flow. Exercises the real v2 replacement
+ * preview/commit endpoints through the app flow (source catalog rows seeded
+ * via psql); only the source catalog/adoption-preview are stubbed.
  */
 test.describe('CBL replacement review safety', () => {
   test('stale source rejection leaves the owned list untouched', async ({
@@ -36,6 +37,21 @@ test.describe('CBL replacement review safety', () => {
     const firstIssueId = await getFirstIssueId(page, first.id)
     const secondIssueId = await getFirstIssueId(page, second.id)
 
+    const sourceListId = 9251 + (suffix % 100000)
+    seedReplacementSource(
+      {
+        sourceListId,
+        name: 'Source Stale CBL',
+        sourcePath: `source-stale-${suffix}.cbl`,
+        contentHash: 'source-stale-hash',
+        revisionSha: 'source-stale-revision',
+        entries: [
+          { position: 0, seriesName: firstTitle, issueNumber: '1' },
+        ],
+      },
+      [{ threadId: first.id, title: firstTitle, issueId: firstIssueId }],
+    )
+
     const listId = await createReadingList(
       page,
       `Source Stale List ${suffix}`,
@@ -47,7 +63,7 @@ test.describe('CBL replacement review safety', () => {
       route.fulfill({
         json: catalogPage([
           {
-            id: 9251,
+            id: sourceListId,
             name: 'Source Stale CBL',
             source_path: `source-stale-${suffix}.cbl`,
             source_repository: 'shared/cbls',
@@ -58,9 +74,9 @@ test.describe('CBL replacement review safety', () => {
         ]),
       }),
     )
-    await page.route('**/api/v1/issue-identity/cbl/9251/adoption-preview', (route) =>
+    await page.route(`**/api/v1/issue-identity/cbl/${sourceListId}/adoption-preview`, (route) =>
       route.fulfill({
-        json: previewBody(9251, [
+        json: previewBody(sourceListId, [
           {
             cbl_position: 0,
             cbl_entry_id: 1,
@@ -80,56 +96,6 @@ test.describe('CBL replacement review safety', () => {
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
-
-    // Mock the replacement preview endpoint so the review panel can render
-    const expectedUpdatedAt = new Date().toISOString()
-    await mockReplacementPreview(page, listId, 9251, [
-      {
-        issue_id: firstIssueId,
-        position: 0,
-        series_name: firstTitle,
-        issue_number: '1',
-        is_checkpoint: false,
-        checkpoint_target_issue_ids: [],
-        gate: 'none',
-        skipped: false,
-        saved: true,
-        manual: false,
-      },
-      {
-        issue_id: secondIssueId,
-        position: 1,
-        series_name: secondTitle,
-        issue_number: '1',
-        is_checkpoint: false,
-        checkpoint_target_issue_ids: [],
-        gate: 'none',
-        skipped: false,
-        saved: true,
-        manual: false,
-      },
-    ], [
-      {
-        issue_id: firstIssueId,
-        position: 0,
-        series_name: firstTitle,
-        issue_number: '1',
-        is_checkpoint: false,
-        checkpoint_target_issue_ids: [],
-        gate: 'none',
-        skipped: false,
-        saved: true,
-        manual: false,
-      },
-    ], {
-      expectedUpdatedAt,
-      contentHash: 'source-stale-hash',
-      revisionSha: 'source-stale-revision',
-      omittedManualIssueIds: [secondIssueId],
-      overlapDecisions: {},
-    })
-    // Mock commit to return 409 for stale source (the test tampers the request)
-    // The mock will be overridden by the test's route handler for the tampered request
 
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
     await page.getByLabel('Search global CBL sources').fill('Source Stale')
@@ -190,6 +156,21 @@ test.describe('CBL replacement review safety', () => {
     const firstIssueId = await getFirstIssueId(page, first.id)
     const secondIssueId = await getFirstIssueId(page, second.id)
 
+    const sourceListId = 9261 + (suffix % 100000)
+    seedReplacementSource(
+      {
+        sourceListId,
+        name: 'Retry Source',
+        sourcePath: `retry-${suffix}.cbl`,
+        contentHash: 'retry-hash',
+        revisionSha: 'retry-revision',
+        entries: [
+          { position: 0, seriesName: firstTitle, issueNumber: '1' },
+        ],
+      },
+      [{ threadId: first.id, title: firstTitle, issueId: firstIssueId }],
+    )
+
     const listId = await createReadingList(
       page,
       `Retry List ${suffix}`,
@@ -201,7 +182,7 @@ test.describe('CBL replacement review safety', () => {
       route.fulfill({
         json: catalogPage([
           {
-            id: 9261,
+            id: sourceListId,
             name: 'Retry Source',
             source_path: `retry-${suffix}.cbl`,
             source_repository: 'shared/cbls',
@@ -212,9 +193,9 @@ test.describe('CBL replacement review safety', () => {
         ]),
       }),
     )
-    await page.route('**/api/v1/issue-identity/cbl/9261/adoption-preview', (route) =>
+    await page.route(`**/api/v1/issue-identity/cbl/${sourceListId}/adoption-preview`, (route) =>
       route.fulfill({
-        json: previewBody(9261, [
+        json: previewBody(sourceListId, [
           {
             cbl_position: 0,
             cbl_entry_id: 1,
@@ -234,58 +215,6 @@ test.describe('CBL replacement review safety', () => {
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
-
-    // Mock the replacement preview endpoint so the review panel can render
-    const expectedUpdatedAt = new Date().toISOString()
-    await mockReplacementPreview(page, listId, 9261, [
-      {
-        issue_id: firstIssueId,
-        position: 0,
-        series_name: firstTitle,
-        issue_number: '1',
-        is_checkpoint: false,
-        checkpoint_target_issue_ids: [],
-        gate: 'none',
-        skipped: false,
-        saved: true,
-        manual: false,
-      },
-      {
-        issue_id: secondIssueId,
-        position: 1,
-        series_name: secondTitle,
-        issue_number: '1',
-        is_checkpoint: false,
-        checkpoint_target_issue_ids: [],
-        gate: 'none',
-        skipped: false,
-        saved: true,
-        manual: false,
-      },
-    ], [
-      {
-        issue_id: firstIssueId,
-        position: 0,
-        series_name: firstTitle,
-        issue_number: '1',
-        is_checkpoint: false,
-        checkpoint_target_issue_ids: [],
-        gate: 'none',
-        skipped: false,
-        saved: true,
-        manual: false,
-      },
-    ], {
-      expectedUpdatedAt,
-      contentHash: 'retry-hash',
-      revisionSha: 'retry-revision',
-      omittedManualIssueIds: [secondIssueId],
-      overlapDecisions: {},
-    })
-    // Mock commit - the test's route handler will override for the retry logic
-    await mockReplacementCommit(page, listId, 9261, [firstIssueId], [firstIssueId], {
-      updatedAt: expectedUpdatedAt,
-    })
 
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
     await page.getByLabel('Search global CBL sources').fill('Retry')
