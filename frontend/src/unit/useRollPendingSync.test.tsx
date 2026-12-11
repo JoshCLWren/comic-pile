@@ -22,9 +22,9 @@ const SESSION_MODE: SessionMode = {
 }
 
 function bootstrap(overrides: Partial<RollBootstrapResponse> = {}): RollBootstrapResponse {
-  // SAFETY: the fixture intentionally omits fields the pending sync never
-  // reads — notably `pending_thread_id`, whose browser-owned store (#6493)
-  // replaced it — so the assertions prove the store, not Bootstrap, wins.
+  // SAFETY: the fixture intentionally omits the server's pending-pointer field
+  // and other data the pending sync never reads, because the browser-owned
+  // pending store (#6493) replaced it; the assertions prove the store wins.
   return {
     session_id: 1,
     user_id: 1,
