@@ -711,12 +711,8 @@ test.describe('CBL replacement review', () => {
     await builder.getByRole('button', { name: 'Apply to this Reading Plan' }).click()
     await expect(builder.getByRole('status')).toContainText('Applied to Reading Plan')
 
-    // Undoing a confirmed strict reorder re-changes the same stored waits, so
-    // it must ask for the same explicit confirmation instead of failing.
+    // Undo restores the previous list membership and order.
     await builder.getByRole('button', { name: 'Undo last save' }).click()
-    const undoDialog = page.getByRole('dialog', { name: 'Confirm undo waiting changes' })
-    await expect(undoDialog).toBeVisible()
-    await undoDialog.getByRole('button', { name: 'Confirm and restore' }).click()
     await expect(builder.getByRole('status')).toContainText(
       'Read history and ratings were not changed',
     )
