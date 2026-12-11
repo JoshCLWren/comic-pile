@@ -157,7 +157,8 @@ export default function ComicVineSearchDialog({
 
   useEffect(() => {
     if (!activeSearchQuery.trim() || isComicVineUrlLike(activeSearchQuery)) return
-    if (explainable.isLoading && (explainable.items as ComicVineVolumeCandidate[]).length === 0) {
+    const items = (explainable.data?.pages ?? []).flatMap((p) => p.candidates) as ComicVineVolumeCandidate[]
+    if (explainable.isLoading && items.length === 0) {
       setSearchPhase('loading')
       return
     }
@@ -171,7 +172,6 @@ export default function ComicVineSearchDialog({
     }
     const pages = explainable.data?.pages ?? []
     if (pages.length === 0) return
-    const items = explainable.items as ComicVineVolumeCandidate[]
     setSeriesResults(items.map((c) => ({ comicvine_volume_id: c.comicvine_volume_id, name: c.name, publisher: c.publisher, start_year: c.start_year, issue_count: c.issue_count, site_detail_url: c.site_detail_url, image_url: c.image_url })))
     const first = pages[0]
     setExplainableMeta({ reason: first.reason ?? null, next_steps: first.next_steps ?? [], summary: first.summary ?? { saved: 0, unchanged: 0, unresolved: 0, conflict: 0 }, used_thread_context: first.used_thread_context })
@@ -181,7 +181,7 @@ export default function ComicVineSearchDialog({
     const last = pages[pages.length - 1]
     setPagination({ hasMore: !!explainable.hasNextPage, nextOffset: last?.next_offset ?? null, totalAvailable: first.total_available ?? null })
     setSearchPhase('ready')
-  }, [activeSearchQuery, explainable.data, explainable.isLoading, explainable.isError, explainable.items, explainable.hasNextPage])
+  }, [activeSearchQuery, explainable.data, explainable.isLoading, explainable.isError, explainable.hasNextPage])
 
   const hasAutoSearchedRef = useRef(false)
 
