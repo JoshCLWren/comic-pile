@@ -34,8 +34,8 @@ interface LibrarySearchPanelProps {
  * Provider metadata facets and the reader's editable tags are shown in
  * separate groups. Every filter is resolved on the server with one bounded
  * statement per request and a keyset cursor; this panel never calls a provider
- * from a card and never writes Roll eligibility. Values are never rewritten:
- * the cover URL rendered here is the provider CDN URL copied by the server.
+ * from a card and never writes Roll eligibility. Covers use the shared issue
+ * cover presentation, so the server stays the only source of the artwork URL.
  *
  * The browse state (query, filters, selected row) is retained per tab so a
  * details round trip returns to the exact row and restores its keyboard focus.
