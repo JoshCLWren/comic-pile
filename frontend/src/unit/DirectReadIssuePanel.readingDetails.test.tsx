@@ -143,10 +143,14 @@ describe('manual read surface roll parity', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Could not load comic details: creators offline',
     )
+    // Cover-forward layout keeps the cover in its own fixed-ratio block; the
+    // action card never duplicates it. A missing provider image still falls
+    // back to the cover placeholder in that block.
     expect(await screen.findByTestId('direct-read-action-card')).toHaveAttribute(
       'data-show-cover',
-      'true',
+      'false',
     )
+    expect(screen.getByTestId('comic-issue-cover-placeholder')).toBeInTheDocument()
     expect(await screen.findByText('Physical')).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: 'Retry comic details' }))
     expect(await screen.findByText('Fiona Staples')).toBeVisible()
@@ -201,10 +205,13 @@ describe('manual read surface roll parity', () => {
       'data-issue-id',
       '91',
     )
+    // Cover is rendered in the dedicated cover-forward block; the action card
+    // does not duplicate it. Missing art still shows the stable placeholder.
     expect(await screen.findByTestId('direct-read-action-card')).toHaveAttribute(
       'data-show-cover',
-      'true',
+      'false',
     )
+    expect(screen.getByTestId('comic-issue-cover-placeholder')).toBeInTheDocument()
     expect(await screen.findByText('No tags yet.')).toBeVisible()
     expect(screen.queryByText('Fiona Staples')).not.toBeInTheDocument()
     expect(intelligence).toHaveBeenCalledExactlyOnceWith(91)
