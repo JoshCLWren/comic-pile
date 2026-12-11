@@ -16,39 +16,102 @@ export interface FixtureOptions {
   missingArt?: boolean
   /** Remove the winner from the authoritative pool for the reverse-fade path. */
   excludeWinner?: boolean
+  /**
+   * Serve Comic Vine-shaped cover URLs so compact, featured and full requests
+   * are distinct (a data URI is identical at every display size).
+   */
+  providerCovers?: boolean
+  /** Hold the full-size original cover response for this many milliseconds. */
+  originalDelayMs?: number
+  /** Fail the full-size original cover request. */
+  originalError?: boolean
+  /** Withhold the eligible Roll pool while the manual reader stays usable. */
+  emptyEligibility?: boolean
+  /** A series reachable only through the manual picker. */
+  manualThread?: { id: number; title: string } | null
+  /** Hold a rate write so repeated activation is observable. */
+  rateDelayMs?: number
+}
+
+/** Comic Vine-shaped cover URL for one face and display variant. */
+export function providerCoverUrl(face: number, variant: 'scale_small' | 'scale_medium' | 'original' = 'scale_medium'): string {
+  return `https://comicvine.gamespot.com/a/uploads/${variant}/111/roll-${face}.jpg`
+}
+
+function coverSvg(face: number, variant: string): string {
+  const label = variant === 'original' ? 'ORIGINAL' : variant === 'scale_medium' ? 'MEDIUM' : 'COMPACT'
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600" viewBox="0 0 400 600">
+    <rect width="400" height="600" fill="hsl(${face * 47} 62% 38%)"/>
+    <text x="200" y="280" text-anchor="middle" font-family="sans-serif" font-size="64" fill="#fff">FACE ${face}</text>
+    <text x="200" y="350" text-anchor="middle" font-family="sans-serif" font-size="40" fill="#fff">${label}</text>
+  </svg>`
 }
 
 export function coverDataUri(face: number): string {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600" viewBox="0 0 400 600">
-    <rect width="400" height="600" fill="hsl(${face * 47} 62% 38%)"/>
-    <text x="200" y="300" text-anchor="middle" font-family="sans-serif" font-size="72" fill="#fff">FACE ${face}</text>
-  </svg>`
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(coverSvg(face, 'MEDIUM'))}`
+}
+
+function issuePayload(id: number, threadId: number, issueNumber = '1') {
+  return {
+    id,
+    thread_id: threadId,
+    issue_number: issueNumber,
+    status: 'unread',
+    rating: null,
+    read_at: null,
+    created_at: '2026-01-01T00:00:00Z',
+  }
 }
 
 export async function installFixtures(
   page: Page,
   options: FixtureOptions,
-): Promise<{ offers: Array<{ thread_id: number; result: number }> }> {
+): Promise<{ offers: Array<{ thread_id: number; result: number }>; rateWrites: string[] }> {
   await page.addInitScript(() => localStorage.setItem('auth_token', 'test-access-token'))
   const offers: Array<{ thread_id: number; result: number }> = []
+  const rateWrites: string[] = []
+
+  await page.context().route('**/a/uploads/**', async (route) => {
+    const url = new URL(route.request().url())
+    const variant = ['original', 'scale_medium', 'scale_small'].find((part) => url.pathname.includes(`/${part}/`)) ?? 'scale_medium'
+    if (variant === 'original') {
+      if (options.originalDelayMs) {
+        await new Promise((resolve) => setTimeout(resolve, options.originalDelayMs))
+      }
+      if (options.originalError) {
+        return route.fulfill({ status: 500, contentType: 'text/plain', body: 'cover unavailable' })
+      }
+    }
+    const face = Number(/roll-(\d+)\.jpg/.exec(url.pathname)?.[1] ?? 1)
+    return route.fulfill({
+      status: 200,
+      contentType: 'image/svg+xml',
+      headers: { 'cache-control': 'public, max-age=3600' },
+      body: coverSvg(face, variant),
+    })
+  })
+
   await page.context().route('**/api/**', async (route) => {
     const url = new URL(route.request().url())
     const path = url.pathname
+    const method = route.request().method()
+
     if (path.endsWith('/v2/auth/me')) {
       return route.fulfill({ json: { id: 1, username: 'reader', email: 'reader@example.test', preferences: {} } })
     }
     if (path.endsWith('/v2/auth/refresh')) return route.fulfill({ json: { access_token: 'test-access-token' } })
     if (path.endsWith('/v2/auth/csrf')) return route.fulfill({ json: { csrf_token: 'test-csrf' } })
+
     if (path.endsWith('/roll/die-state')) {
       return route.fulfill({ json: { die: options.die, default_die: 6, ladder: [...DICE], last_roll: null } })
     }
     if (path.endsWith('/roll/eligible-issue-ids')) {
+      const count = options.emptyEligibility ? 0 : options.die
       return route.fulfill({ json: {
         die: options.die,
-        thread_ids: Array.from({ length: options.die }, (_, index) => index + 1)
+        thread_ids: Array.from({ length: count }, (_, index) => index + 1)
           .filter((id) => !options.excludeWinner || id !== options.winner),
-        issue_ids: Array.from({ length: options.die }, (_, index) => (index + 1) * 10)
+        issue_ids: Array.from({ length: count }, (_, index) => (index + 1) * 10)
           .filter((_, index) => !options.excludeWinner || index + 1 !== options.winner),
         pool_reason: 'ready',
       } })
@@ -64,7 +127,11 @@ export async function installFixtures(
         status: 'unread',
         mapping_state: 'unmapped',
         has_confirmed_identity: false,
-        cover_image_url: options.missingArt && issueId === options.winner * 10 ? null : coverDataUri(issueId / 10),
+        cover_image_url: options.missingArt
+          ? null
+          : options.providerCovers
+            ? providerCoverUrl(issueId / 10)
+            : coverDataUri(issueId / 10),
       })) } })
     }
     if (path.endsWith('/roll/offer')) {
@@ -127,6 +194,63 @@ export async function installFixtures(
         })),
       } })
     }
+
+    // Manual reader: owner-scoped series and issue reads, independent of Roll
+    // eligibility. The pending Roll and die are never touched by these.
+    if (path.endsWith('/v2/threads') && method === 'GET') {
+      const manual = options.manualThread
+      return route.fulfill({ json: {
+        threads: manual
+          ? [{
+              id: manual.id,
+              title: manual.title,
+              format: 'Comic',
+              issues_remaining: 1,
+              queue_position: 1,
+              next_unread_issue_number: '4',
+              total_issues: 1,
+              reading_progress: null,
+              tags: [],
+              comicvine_mapping: null,
+              series_cover_image_url: null,
+            }]
+          : [],
+        active_count: manual ? 1 : 0,
+        next_page_token: null,
+        filtered_count: manual ? 1 : 0,
+      } })
+    }
+    const threadIssues = /\/v2\/threads\/(\d+)\/issues$/.exec(path)
+    if (threadIssues && method === 'GET') {
+      const threadId = Number(threadIssues[1])
+      return route.fulfill({ json: {
+        issues: [issuePayload(threadId * 10 + 4, threadId, '4')],
+        next_page_token: null,
+      } })
+    }
+    const issueById = /\/v2\/issues\/(\d+)$/.exec(path)
+    if (issueById && method === 'GET') {
+      const issueId = Number(issueById[1])
+      return route.fulfill({ json: issuePayload(issueId, Math.floor(issueId / 10), '4') })
+    }
+    if (issueById && method === 'PATCH') {
+      rateWrites.push(path)
+      if (options.rateDelayMs) {
+        await new Promise((resolve) => setTimeout(resolve, options.rateDelayMs))
+      }
+      const issueId = Number(issueById[1])
+      return route.fulfill({ json: {
+        issue: issuePayload(issueId, Math.floor(issueId / 10), '4'),
+        issues_remaining: 1,
+        queue_position: 1,
+        total_issues: 1,
+        reading_progress: null,
+        next_unread_issue_id: null,
+        next_unread_issue_number: null,
+        die_after: options.die,
+      } })
+    }
+
     if (path.endsWith('/reading-graph')) {
       return route.fulfill({ json: { status: 'ok', cycles: [], cyclic_issue_ids: [], repairs: [], affected_lists: [], affected_threads: [], unresolved_reference_count: 0 } })
     }
@@ -137,5 +261,5 @@ export async function installFixtures(
     if (path.includes('/connections')) return route.fulfill({ json: { connected_threads: [] } })
     return route.fulfill({ json: [] })
   })
-  return { offers }
+  return { offers, rateWrites }
 }
