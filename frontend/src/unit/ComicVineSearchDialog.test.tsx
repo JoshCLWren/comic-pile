@@ -142,6 +142,22 @@ const SEARCH_DEBOUNCE_MS = 350
 describe('ComicVineSearchDialog mode branching', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    explainableSearchSeriesSpy.mockImplementation(async (q: string, limit: number, offset: number) => {
+      const r = await searchSeriesSpy(q, limit, offset)
+      return {
+        query: r.query ?? q,
+        candidates: (r.results ?? []).map((s: Record<string, unknown>) => ({ ...s, score: 0, evidence: [] })),
+        total_available: r.total_available ?? (r.results?.length ?? 0),
+        offset: r.offset ?? offset ?? 0,
+        limit: r.limit ?? limit ?? 10,
+        has_more: r.has_more ?? false,
+        next_offset: r.next_offset ?? null,
+        used_thread_context: false,
+        reason: (r.results ?? []).length === 0 ? 'No matching ComicVine volumes were found for this search.' : null,
+        next_steps: (r.results ?? []).length === 0 ? ['Search a different name', 'Paste a ComicVine volume or issue URL', 'Map the issue manually'] : [],
+        summary: { saved: 0, unchanged: 0, unresolved: 0, conflict: 0 },
+      }
+    })
     searchSeriesSpy.mockResolvedValue({ query: '', results: [mockSeries], total_available: 1, offset: 0, limit: 10, has_more: false, next_offset: null })
     getSeriesIssuesSpy.mockResolvedValue({ comicvine_volume_id: 42, series_name: 'Stormwatch', issues: [mockIssue] })
   })
@@ -258,6 +274,22 @@ describe('ComicVineSearchDialog mode branching', () => {
 describe('ComicVineSearchDialog issue #1695 fixes', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    explainableSearchSeriesSpy.mockImplementation(async (q: string, limit: number, offset: number) => {
+      const r = await searchSeriesSpy(q, limit, offset)
+      return {
+        query: r.query ?? q,
+        candidates: (r.results ?? []).map((s: Record<string, unknown>) => ({ ...s, score: 0, evidence: [] })),
+        total_available: r.total_available ?? (r.results?.length ?? 0),
+        offset: r.offset ?? offset ?? 0,
+        limit: r.limit ?? limit ?? 10,
+        has_more: r.has_more ?? false,
+        next_offset: r.next_offset ?? null,
+        used_thread_context: false,
+        reason: (r.results ?? []).length === 0 ? 'No matching ComicVine volumes were found for this search.' : null,
+        next_steps: (r.results ?? []).length === 0 ? ['Search a different name', 'Paste a ComicVine volume or issue URL', 'Map the issue manually'] : [],
+        summary: { saved: 0, unchanged: 0, unresolved: 0, conflict: 0 },
+      }
+    })
     searchSeriesSpy.mockResolvedValue({ query: '', results: [mockSeries], total_available: 1, offset: 0, limit: 10, has_more: false, next_offset: null })
     getSeriesIssuesSpy.mockResolvedValue({ comicvine_volume_id: 42, series_name: 'Stormwatch', issues: [mockIssue] })
   })
@@ -1222,6 +1254,22 @@ describe('ComicVineSearchDialog exact-issue scope (#6203)', () => {
 describe('ComicVineSearchDialog single-state loading (#3448)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    explainableSearchSeriesSpy.mockImplementation(async (q: string, limit: number, offset: number) => {
+      const r = await searchSeriesSpy(q, limit, offset)
+      return {
+        query: r.query ?? q,
+        candidates: (r.results ?? []).map((s: Record<string, unknown>) => ({ ...s, score: 0, evidence: [] })),
+        total_available: r.total_available ?? (r.results?.length ?? 0),
+        offset: r.offset ?? offset ?? 0,
+        limit: r.limit ?? limit ?? 10,
+        has_more: r.has_more ?? false,
+        next_offset: r.next_offset ?? null,
+        used_thread_context: false,
+        reason: (r.results ?? []).length === 0 ? 'No matching ComicVine volumes were found for this search.' : null,
+        next_steps: (r.results ?? []).length === 0 ? ['Search a different name', 'Paste a ComicVine volume or issue URL', 'Map the issue manually'] : [],
+        summary: { saved: 0, unchanged: 0, unresolved: 0, conflict: 0 },
+      }
+    })
     searchSeriesSpy.mockResolvedValue({ query: '', results: [mockSeries], total_available: 1, offset: 0, limit: 10, has_more: false, next_offset: null })
     getSeriesIssuesSpy.mockResolvedValue({ comicvine_volume_id: 42, series_name: 'Stormwatch', issues: [mockIssue] })
   })
