@@ -728,7 +728,6 @@ describe('ComicVineSearchDialog direct URL resolution (#2803)', () => {
     expect(screen.getByPlaceholderText('Search series title or paste a ComicVine URL')).toBeInTheDocument()
     expect(confirmIdentitySpy).not.toHaveBeenCalled()
   })
-})
 
   it('uses explainable search and renders evidence, reason, next steps, and summary', async () => {
     explainableSearchSeriesSpy.mockResolvedValue({
