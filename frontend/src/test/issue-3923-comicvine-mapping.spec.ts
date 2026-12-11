@@ -116,4 +116,9 @@ test('Queue series search carries the origin issue context for ranking', async (
   await expect
     .poll(() => searchUrls.some((url) => /[?&]issue_id=\d+/.test(url)))
     .toBe(true)
+  // The same ranked response renders its evidence in the Queue mapping surface.
+  await expect(page.getByTestId('comicvine-series-rank')).toHaveText('#1 match')
+  await expect(page.getByTestId('comicvine-series-evidence')).toContainText(
+    'confirmed sibling issue is in this volume',
+  )
 })
