@@ -134,6 +134,30 @@ describe('manual read surface roll parity', () => {
     expect(actionCard).toHaveAttribute('data-show-cover', 'false')
   })
 
+  it('keeps the shared provider surface inside the cover-forward layout (#5751)', async () => {
+    intelligence.mockResolvedValue({
+      ...metadata,
+      description: 'A marriage under fire.',
+      story_arcs: [{
+        comicvine_arc_id: 42,
+        name: 'The March',
+        comicvine_url: null,
+        related_issues: [],
+        total_related_count: 0,
+      }],
+    })
+    setup()
+
+    // Summary and story arcs are the provider evidence the panel must not
+    // lose when the layout becomes cover-forward; the shared component still
+    // owns them while the panel owns the cover block.
+    expect(await screen.findByTestId('comic-summary')).toHaveTextContent('A marriage under fire.')
+    expect(await screen.findByText('Story arcs (1)')).toBeVisible()
+    expect(screen.getByTestId('direct-read-issue-cover')).toBeInTheDocument()
+    expect(screen.getByTestId('direct-read-comic-details')).toBeInTheDocument()
+    expect(intelligence).toHaveBeenCalledExactlyOnceWith(91)
+  })
+
   it('shows a retryable provider error without hiding the issue tags', async () => {
     intelligence
       .mockRejectedValueOnce(new Error('creators offline'))
