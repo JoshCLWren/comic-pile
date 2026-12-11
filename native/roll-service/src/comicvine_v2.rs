@@ -1617,8 +1617,21 @@ pub async fn explainable_search_series(
         }
     }
 
-    let mut candidates: Vec<ComicVineVolumeCandidate> = if let Some(ref mi) = match_issue {
-        crate::comicvine_matching::discover_volume_candidates(mi, &provider_issues)
+    // Always produce explainable, ranked candidates. When we don't have thread
+    // context, synthesize a minimal match issue from the query so fuzzy title
+    // similarity still contributes partial credit with evidence tokens.
+    let ranking_issue = match_issue.clone().unwrap_or_else(|| crate::comicvine_matching::MatchIssue {
+        issue_id: 0,
+        series_name: search_query.clone(),
+        issue_number: String::new(),
+        publisher: None,
+        start_year: None,
+        volume_hint_ids: Vec::new(),
+        aliases: Vec::new(),
+        source_volume_ids: Vec::new(),
+    });
+    let mut candidates: Vec<ComicVineVolumeCandidate> =
+        crate::comicvine_matching::discover_volume_candidates(&ranking_issue, &provider_issues)
             .into_iter()
             .map(|vc| {
                 let sr = row_by_id.get(&vc.comicvine_volume_id);
@@ -1645,6 +1658,12 @@ pub async fn explainable_search_series(
                         },
                     );
                 }
+                if evidence.is_empty() {
+                    evidence.push(ComicVineMatchEvidence {
+                        evidence_type: "fuzzy_title".to_owned(),
+                        description: "Text search result".to_owned(),
+                    });
+                }
                 ComicVineVolumeCandidate {
                     comicvine_volume_id: vc.comicvine_volume_id,
                     name: sr.map(|s| s.name.clone()).unwrap_or(vc.volume_name),
@@ -1657,9 +1676,11 @@ pub async fn explainable_search_series(
                     evidence,
                 }
             })
-            .collect()
-    } else {
-        rows.iter()
+            .collect();
+    // If matching produced nothing (e.g. no provider rows mapped), fall back to raw rows.
+    if candidates.is_empty() && !rows.is_empty() {
+        candidates = rows
+            .iter()
             .filter_map(|row| {
                 search_result(row).map(|r| ComicVineVolumeCandidate {
                     comicvine_volume_id: r.comicvine_volume_id,
@@ -1670,11 +1691,14 @@ pub async fn explainable_search_series(
                     site_detail_url: r.site_detail_url,
                     image_url: r.image_url,
                     score: 0.0,
-                    evidence: vec![],
+                    evidence: vec![ComicVineMatchEvidence {
+                        evidence_type: "fuzzy_title".to_owned(),
+                        description: "Text search result".to_owned(),
+                    }],
                 })
             })
-            .collect()
-    };
+            .collect();
+    }
     // Add URL candidate if not already present.
     for uc in url_candidates {
         if !candidates
