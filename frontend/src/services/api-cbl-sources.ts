@@ -8,8 +8,6 @@ import {
 } from './cblSourcesQuery'
 import type { ContinuityPlan } from './api-continuity-plans'
 
-/** Shared definition summary with the caller's own adoption state (#6288). */
-
 export interface CBLSourceListDiscoveryItem {
   id: number
   name: string
@@ -470,14 +468,3 @@ export function createCblSourcesApi(client: HttpClient) {
 }
 
 export const cblSourcesApi = createCblSourcesApi(defaultHttpClient())
-
-/**
- * Build the shared-definition (global CBL) service bound to an HTTP client (#6288).
- *
- * Definitions are shared, not cloned: adopting creates only the caller's
- * participation Reading List, and removing an adoption deletes only that
- * caller's participation. Authored edits are fenced by `expected_revision`.
- *
- * @param client - HTTP transport used for every request.
- * @returns The shared-definition API bound to `client`.
- */
