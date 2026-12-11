@@ -629,13 +629,10 @@ export default function CblBrowserPage() {
     [graphServerPreview, overlapChoices],
   )
   const pendingOverlaps = unresolvedOverlaps(graph, overlapChoices)
-  const graphLoading =
-    selectedSource !== null && preview !== null && (graphQuery.isPending || graphQuery.isFetching) && !graphQuery.isError
+  const graphLoading = selectedSource !== null && preview !== null && (graphQuery.isPending || graphQuery.isFetching) && !graphQuery.isError
   const graphUnavailable = selectedSource !== null && preview !== null && graphQuery.isError
   const graphCycleErrors = graph?.cycle_errors ?? []
-  const pendingOverlapNames = pendingOverlaps
-    .map((overlap) => readingGraphSeriesLabel(overlap.waiting_series))
-    .join(', ')
+  const pendingOverlapNames = pendingOverlaps.map((overlap) => readingGraphSeriesLabel(overlap.waiting_series)).join(', ')
   const catalogError = browseQuery.isError ? catalogErrorState(browseQuery.error) : null
   const commitError = staleReview
     ? 'This source or its Reading List changed after you reviewed it. Refresh the preview before adding it again.'
