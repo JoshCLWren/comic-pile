@@ -103,6 +103,7 @@
     {"method":"GET","path":"/api/v2/roll/eligible-issue-ids","owning_issue":4595,"reason":"non-lowercamelcase-segment"},
     {"method":"POST","path":"/api/v2/roll/reset","owning_issue":4335,"reason":"action-shaped-subpath"},
     {"method":"POST","path":"/api/v2/roll/switch-prerequisite","owning_issue":4850,"reason":"non-lowercamelcase-segment"},
+    {"method":"PUT","path":"/api/v2/roll/tagFilters","owning_issue":6510,"reason":"put-mutation"},
     {"method":"POST","path":"/api/v2/series-mapping-commits","owning_issue":4844,"reason":"non-lowercamelcase-segment"},
     {"method":"POST","path":"/api/v2/tags/{tag_id}/assignment-batches","owning_issue":4335,"reason":"non-lowercamelcase-segment"},
     {"method":"POST","path":"/api/v2/tags/{tag_id}/unassignment-batches","owning_issue":4335,"reason":"non-lowercamelcase-segment"},
