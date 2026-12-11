@@ -5,7 +5,6 @@ import type { RollBootstrapResponse } from '../types/rollBootstrap'
 import {
   clearRollPendingSelection,
   rollPendingSelectionStorageKey,
-  useRollPendingSelection,
   writeRollPendingSelectionFromOffer,
 } from '../state/rollPendingSelection'
 import { cast } from '../utils/cast'
@@ -133,16 +132,16 @@ describe('useRollPendingSync', () => {
     await waitFor(() => expect(result.current.rollState?.pendingThreadId).toBeNull())
   })
 
-  it('resolves the signed-in user partition from AuthContext when no override is given', () => {
-    // No `userId` override: the hook falls back to AuthContext, which is absent
-    // in this hook test, so the anonymous partition holds nothing.
+  it('resolves the pending partition from Bootstrap user id when no override is given', () => {
+    // No `userId` override and no AuthContext here: the hook falls back to the
+    // Bootstrap user id, which is the same partition the Roll page reads while
+    // auth settles (#6493). An unknown id would fall back to the anonymous
+    // partition, which never holds a signed-in reader's selection.
     const { result } = renderHook(() =>
       useRollPendingSync({ rollBootstrap: bootstrap(), refetchQueue: vi.fn() }),
     )
-    const { result: anonymousRead } = renderHook(() => useRollPendingSelection(null))
 
-    expect(anonymousRead.current).toBeNull()
-    expect(result.current.pendingUserId).toBeNull()
+    expect(result.current.pendingUserId).toBe(USER_ID)
   })
 
   it('refetches the queue on update without any session call', async () => {
