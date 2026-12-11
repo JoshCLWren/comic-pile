@@ -86,7 +86,6 @@ const recovery = {
   ],
 }
 
-/** Install the exact-head synthetic plan surface; returns captured relink bodies. */
 const listPath = `/api/v2/reading-lists/${THROWAWAY_LIST_ID}`
 const list = {
   id: THROWAWAY_LIST_ID, name: recovery.candidates[0].name, mode: 'loose', user_id: 1,
@@ -241,6 +240,7 @@ test.describe('Reading List authority relink (#6625)', () => {
     const relinkBodies = await installPlanRoutes(page)
 
     allowExpectedBrowserFailures.allow({ category: 'console', message: listPath })
+    allowExpectedBrowserFailures.allow({ category: 'console', message: `API Error: /v2/reading-lists/${list.id} AxiosError: Request failed with status code 409` })
     await page.goto(`/reading-lists/${list.id}`)
     await confirmDelete(page)
     await page.getByRole('link', { name: `Open Reading Plan #${PLAN_ID}` }).click()
