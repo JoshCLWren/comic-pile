@@ -645,6 +645,8 @@ test.describe('CBL replacement review', () => {
     await expect(builder.getByRole('status')).toContainText('Replaced this Reading List')
     const replay = await page.request.post(`/api/v2/reading-lists/${listId}/replacements`, { headers: await authHeaders(page), data: commitPayload })
     expect(replay.ok(), await replay.text()).toBeTruthy()
+    // SAFETY: the test reads only the replay marker from the commit response
+    expect(((await replay.json()) as { replayed: boolean }).replayed).toBe(true)
     expect((await getReadingList(page, listId)).entries.map((e) => e.issue_id)).toEqual([keepIssueId])
   })
 
