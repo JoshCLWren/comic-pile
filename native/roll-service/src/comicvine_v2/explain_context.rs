@@ -10,8 +10,21 @@ use serde_json::Value;
 
 use crate::{db, ApiError, AppState};
 use crate::auth::AuthenticatedUser;
-use super::not_found;
-use super::super::unprocessable;
+use super::{not_found, python_str, unprocessable};
+
+/// Local context the matcher uses to rank candidates. Assembled per request
+/// from rows the caller owns; never cached across requests.
+pub(super) struct ThreadContext {
+    pub(super) thread_title: String,
+    pub(super) issues: Vec<(i32, String)>,
+    pub(super) origin_issue_number: Option<String>,
+    pub(super) origin_issue_id: Option<i32>,
+    pub(super) publisher: Option<String>,
+    pub(super) start_year: Option<i32>,
+    pub(super) aliases: Vec<String>,
+    pub(super) volume_hint_ids: Vec<i32>,
+    pub(super) source_volume_ids: Vec<i32>,
+}
 
 pub(super) fn normalized_name_key(value: &str) -> String {
     value.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()

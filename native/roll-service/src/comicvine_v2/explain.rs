@@ -29,10 +29,10 @@ use serde_json::Value;
 use super::{
     coerce_provider_i64, coerce_provider_int, encode_query, parse_comicvine_url,
     provider_image_url, provider_key, provider_string, provider_volume, python_int, python_str,
-    publisher_name, resolved_issue, resolved_volume, search_result, validation_failed,
+    publisher_name, resolved_issue, resolved_volume, search_result, unprocessable, validation_failed,
     ParsedResource,
 };
-use super::explain_context::{load_thread_context, string_list};
+use super::explain_context::{load_thread_context, string_list, ThreadContext};
 use super::explain_url::url_candidate_response;
 use crate::{auth::AuthenticatedUser, comicvine_matching::MatchIssue, ApiError, AppState};
 
@@ -170,20 +170,6 @@ const NO_MATCH_NEXT_STEPS: [&str; 3] = [
 
 fn no_match_next_steps() -> Vec<String> {
     NO_MATCH_NEXT_STEPS.iter().map(|step| (*step).to_string()).collect()
-}
-
-/// Local context the matcher uses to rank candidates. Assembled per request
-/// from rows the caller owns; never cached across requests.
-struct ThreadContext {
-    thread_title: String,
-    issues: Vec<(i32, String)>,
-    origin_issue_number: Option<String>,
-    origin_issue_id: Option<i32>,
-    publisher: Option<String>,
-    start_year: Option<i32>,
-    aliases: Vec<String>,
-    volume_hint_ids: Vec<i32>,
-    source_volume_ids: Vec<i32>,
 }
 
 /// Scores are produced on a ~0..1 evidence-weighted scale; pass them through
