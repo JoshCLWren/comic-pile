@@ -193,18 +193,6 @@ impl ComicVineSeriesSearchResponse {
 }
 
 impl ComicVineExplainableSearchResponse {
-    fn empty(query: String, offset: i32, limit: i32) -> Self {
-        Self::empty_with_reason(
-            query,
-            offset,
-            limit,
-            false,
-            Some("No candidates were found for this search.".to_owned()),
-            default_next_steps(),
-            ComicVineMappingSummary::zero(),
-        )
-    }
-
     fn empty_with_reason(
         query: String,
         offset: i32,
@@ -1707,7 +1695,7 @@ pub async fn explainable_search_series(
         })
         .collect();
 
-    let mut candidates: Vec<ComicVineVolumeCandidate> = if let Some((ref match_issue, _)) =
+    let candidates: Vec<ComicVineVolumeCandidate> = if let Some((ref match_issue, _)) =
         match_context
     {
         let volume_candidates =
