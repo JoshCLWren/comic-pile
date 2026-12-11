@@ -2650,9 +2650,7 @@ async fn retired_v1_adoption_preview_returns_json_404() {
         "/api/v1/issue-identity/cbl/1/adoption-preview?limit=0",
     ] {
         let (status, body) = get(&state, &token, uri).await;
-        assert_eq!(
-            status, StatusCode::NOT_FOUND, "{uri}: {body}"
-        );
+        assert_eq!(status, StatusCode::NOT_FOUND, "{uri}: {body}");
         assert_eq!(body["detail"], "Not Found", "{uri}");
     }
 }
