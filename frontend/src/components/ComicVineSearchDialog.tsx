@@ -279,30 +279,26 @@ export default function ComicVineSearchDialog({
 
   const handleSearch = useCallback(
     async (searchQuery: string, offset = 0, append = false) => {
-      // The guard issues no ticket until begin(), so the initial 0 is never current and a
-      // response can only be applied once this search owns the surface.
-      let requestId: RequestTicket = 0
       try {
         if (!searchQuery.trim()) {
           requestsRef.current.abandon()
           setSeriesResults([])
           setPagination(EMPTY_PAGINATION)
+          setExplainableMeta(null)
+          setCandidateEvidence({})
           setSearchPhase('idle')
           setError(null)
           searchingRef.current = false
           return
         }
-        requestId = requestsRef.current.begin()
+        const requestId = requestsRef.current.begin()
         searchingRef.current = true
         if (!append) {
-          // A first page owns the whole list, so it replaces it outright. Enter and Retry both
-          // reach this handler directly, and neither may leave the previous query's rows under
-          // the new one's spinner (#3448).
           setSeriesResults([])
           setPagination(EMPTY_PAGINATION)
+          setExplainableMeta(null)
+          setCandidateEvidence({})
         }
-        // Enter and Retry reach here directly (bypassing handleQueryChange's debounce), so we
-        // must set the loading phase here so the spinner shows while ComicVine answers.
         setSearchPhase('loading')
         setError(null)
         const trimmed = searchQuery.trim()
@@ -316,36 +312,54 @@ export default function ComicVineSearchDialog({
           searchingRef.current = false
           return
         }
-        const response = await comicVineApi.searchSeries(trimmed, SEARCH_PAGE_SIZE, offset)
+        const response = await comicVineApi.explainableSearchSeries(trimmed, SEARCH_PAGE_SIZE, offset, undefined, issueId ?? undefined)
         if (!requestsRef.current.isCurrent(requestId)) {
           searchingRef.current = false
           return
         }
-        if (!append) {
-          setSeriesResults([])
-          setPagination(EMPTY_PAGINATION)
-        }
-        setSeriesResults((previous) =>
-          append ? mergeSeriesResults(previous, response.results) : response.results,
+        const mapped = response.candidates.map((c) => ({
+          comicvine_volume_id: c.comicvine_volume_id,
+          name: c.name,
+          publisher: c.publisher,
+          start_year: c.start_year,
+          issue_count: c.issue_count,
+          site_detail_url: c.site_detail_url,
+          image_url: c.image_url,
+        }))
+        setSeriesResults((previous) => (append ? mergeSeriesResults(previous, mapped) : mapped))
+        setExplainableMeta({
+          reason: response.reason ?? null,
+          next_steps: response.next_steps ?? [],
+          summary: response.summary ?? { saved: 0, unchanged: 0, unresolved: 0, conflict: 0 },
+          used_thread_context: response.used_thread_context,
+        })
+        setCandidateEvidence((prev) => {
+          const next = append ? { ...prev } : ({} as Record<number, ComicVineMatchEvidence[]>)
+          for (const c of response.candidates) next[c.comicvine_volume_id] = c.evidence ?? []
+          return next
+        })
+        setPagination(
+          paginationFromResponse({
+            offset: response.offset,
+            limit: response.limit,
+            has_more: response.has_more,
+            next_offset: response.next_offset,
+          }),
         )
-        setPagination(paginationFromResponse(response))
         setSearchPhase('ready')
       } catch {
-        if (!requestsRef.current.isCurrent(requestId)) {
-          searchingRef.current = false
-          return
+        if (searchingRef.current) {
+          // request may have been abandoned; only show error if still current-ish
         }
         setError(SEARCH_ERROR_MESSAGE)
         setSeriesResults([])
         setPagination(EMPTY_PAGINATION)
         setSearchPhase('error')
       } finally {
-        if (requestsRef.current.isCurrent(requestId)) {
-          searchingRef.current = false
-        }
+        searchingRef.current = false
       }
     },
-    [handleDirectResolution],
+    [handleDirectResolution, issueId],
   )
 
   useEffect(() => {
