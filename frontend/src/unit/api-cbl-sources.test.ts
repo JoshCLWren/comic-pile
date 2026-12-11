@@ -393,3 +393,37 @@ describe('cblSourcesApi.commitSource', () => {
     expect(payload).not.toHaveProperty('idempotency_key')
   })
 })
+
+describe('cblSourcesApi adoption preview and plan (#6503, #6504)', () => {
+  beforeEach(() => {
+    client.get.mockReset()
+    client.post.mockReset()
+  })
+
+  it('reads the preview from the registered camelCase v2 singleton (#6503)', async () => {
+    client.get.mockResolvedValue(reviewedPreview)
+
+    const result = await cblSourcesApi.preview(42)
+
+    expect(client.get).toHaveBeenCalledWith('/v2/cblSources/42/adoptionPreview')
+    // The preview maps to the existing UI type unchanged: the fingerprint,
+    // every entry field and the summary reach the caller as served.
+    expect(result).toBe(reviewedPreview)
+    expect(result.source.content_hash).toBe('hash-42')
+    expect(result.entries[1].adoption_decision).toBe('would_create_missing')
+    expect(result.summary.final_adopted_order).toEqual([1, 2])
+  })
+
+  it('posts the reader decisions to the AIP-136 :planAdoption method (#6504)', async () => {
+    client.post.mockResolvedValue(reviewedPreview)
+
+    const choices: CBLAdoptionPlanChoices = {
+      series_decisions: { bprd: false },
+      entry_decisions: { '101': true },
+    }
+    const result = await cblSourcesApi.plan(42, choices)
+
+    expect(client.post).toHaveBeenCalledWith('/v2/cblSources/42:planAdoption', choices)
+    expect(result).toBe(reviewedPreview)
+  })
+})
