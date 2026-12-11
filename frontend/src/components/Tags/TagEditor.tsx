@@ -37,6 +37,13 @@ export interface TagEditorProps {
   isAdmin?: boolean
 }
 
+/**
+ * Cap on chips rendered in the picker at once. The catalog can hold every
+ * global tag on the server, so an uncapped render buries the viewer's own
+ * private tags (issue #6633); typing narrows the list instead.
+ */
+const MAX_VISIBLE_TAGS = 24
+
 function SectionTitle({ children }: { children: React.ReactNode }) {
   return (
     <h3 className="text-sm font-bold text-[var(--theme-text-primary)]">{children}</h3>
@@ -77,6 +84,11 @@ function formatSourceNames(sources: InheritanceSource[]): string {
  * direct duplicate of an inherited tag (issue #3426). Global definitions and
  * assignments stay admin-only: non-admins see global tags but every global
  * mutation is refused by the API and surfaced here as an explanatory error.
+ *
+ * The picker defaults to the viewer's private tags only; global tags appear
+ * once the viewer types a search, so adding a private tag never means
+ * scrolling past the whole global catalog (issue #6633). Rendering is capped
+ * at MAX_VISIBLE_TAGS chips — typing narrows rather than scrolls.
  */
 export function TagEditor({
   targetType,
@@ -225,6 +237,21 @@ export function TagEditor({
     return `“${tag.name}” already tags this ${targetNoun} via ${formatSourceNames(sources)}.`
   }
   const payload = { target_type: targetType, target_id: targetId } as const
+  // Issue #6633: the default picker view shows only the viewer's private
+  // tags; global tags join the list only once the viewer types a search, so
+  // adding a private tag never means scrolling past the whole global catalog.
+  // Private tags sort first within a search so they are never buried.
+  const searchActive = debouncedSearch.trim().length > 0
+  const catalog = usable.data?.tags ?? []
+  const orderedCatalog = [
+    ...catalog.filter((tag) => tag.scope === 'private'),
+    ...catalog.filter((tag) => tag.scope !== 'private'),
+  ]
+  const visibleTags = searchActive
+    ? orderedCatalog
+    : orderedCatalog.filter((tag) => tag.scope === 'private')
+  const shownTags = visibleTags.slice(0, MAX_VISIBLE_TAGS)
+  const hiddenTagCount = visibleTags.length - shownTags.length
   const inheritedDuplicate = exactDuplicate
     ? inheritedById.get(exactDuplicate.id)
     : undefined
