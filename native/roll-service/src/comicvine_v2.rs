@@ -129,6 +129,22 @@ pub struct ComicVineSeriesSearchResponse {
     pub next_offset: Option<i64>,
 }
 
+/// Summary counts for partial-result reporting. Separated so "nothing changed"
+/// is never conflated with unresolved/conflict outcomes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+pub struct ComicVineMatchSummary {
+    pub saved: i32,
+    pub unchanged: i32,
+    pub unresolved: i32,
+    pub conflict: i32,
+}
+
+impl ComicVineMatchSummary {
+    fn zero() -> Self {
+        Self { saved: 0, unchanged: 0, unresolved: 0, conflict: 0 }
+    }
+}
+
 /// Enhanced search response with explainable candidates.
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct ComicVineExplainableSearchResponse {
@@ -141,6 +157,13 @@ pub struct ComicVineExplainableSearchResponse {
     pub next_offset: Option<i64>,
     /// If true, the search used thread context for explainable matching.
     pub used_thread_context: bool,
+    /// Non-match reason (null when candidates were found or when not applicable).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// Concrete next steps for the reader when there is no match or a partial result.
+    pub next_steps: Vec<String>,
+    /// Counts separating saved/unchanged/unresolved/conflict outcomes.
+    pub summary: ComicVineMatchSummary,
 }
 
 impl ComicVineSeriesSearchResponse {
@@ -168,6 +191,18 @@ impl ComicVineExplainableSearchResponse {
             has_more: false,
             next_offset: None,
             used_thread_context: false,
+            reason: None,
+            next_steps: Vec::new(),
+            summary: ComicVineMatchSummary::zero(),
+        }
+    }
+
+    fn no_match(query: String, offset: i32, limit: i32, used_thread_context: bool, reason: impl Into<String>, next_steps: Vec<String>) -> Self {
+        Self {
+            reason: Some(reason.into()),
+            next_steps,
+            used_thread_context,
+            ..Self::empty(query, offset, limit)
         }
     }
 }
