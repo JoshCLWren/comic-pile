@@ -168,10 +168,11 @@ export default function ComicVineSearchDialog({
           ? await comicVineApi.explainableSearchSeries(searchQuery, SEARCH_PAGE_SIZE, offset, threadId ?? undefined, issueId ?? undefined)
           : await comicVineApi.searchSeries(searchQuery, SEARCH_PAGE_SIZE, offset)
         if (!requestsRef.current.isCurrent(requestId)) return
-        const results = 'candidates' in response ? response.candidates : response.results
-        setSeriesResults((previous) =>
-          append ? mergeSeriesResults(previous as any, results as any) as any : (results as any),
-        )
+        const results: ComicVineVolumeCandidate[] =
+          'candidates' in response
+            ? response.candidates
+            : response.results.map((r) => ({ ...r, score: 0, evidence: [] }))
+        setSeriesResults((previous) => (append ? [...previous, ...results] : results))
         setPagination(paginationFromResponse(response as any))
         if ('reason' in response) {
           setSearchReason(response.reason ?? null)
@@ -321,10 +322,11 @@ export default function ComicVineSearchDialog({
           setSearchNextSteps([])
           setSearchSummary(null)
         }
-        const results = 'candidates' in response ? response.candidates : response.results
-        setSeriesResults((previous) =>
-          append ? mergeSeriesResults(previous as any, results as any) as any : (results as any),
-        )
+        const results: ComicVineVolumeCandidate[] =
+          'candidates' in response
+            ? (response as any).candidates
+            : (response as any).results.map((r: ComicVineSeriesResult) => ({ ...r, score: 0, evidence: [] }))
+        setSeriesResults((previous) => (append ? [...previous, ...results] : results))
         setPagination(paginationFromResponse(response as any))
         if ('reason' in response) {
           setSearchReason((response as any).reason ?? null)
@@ -351,7 +353,7 @@ export default function ComicVineSearchDialog({
         }
       }
     },
-    [handleDirectResolution],
+    [handleDirectResolution, issueId, threadId],
   )
 
   useEffect(() => {

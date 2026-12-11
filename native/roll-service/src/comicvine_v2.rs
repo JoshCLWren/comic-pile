@@ -1715,7 +1715,7 @@ pub async fn explainable_search_series(
             .map(|vc| {
                 let row = by_id.get(&vc.comicvine_volume_id).copied();
                 let (issue_count, site_detail_url, image_url) = row
-                    .and_then(|r| search_result(r))
+                    .and_then(search_result)
                     .map(|sr| (sr.issue_count, sr.site_detail_url, sr.image_url))
                     .unwrap_or((None, None, None));
                 ComicVineVolumeCandidate {
