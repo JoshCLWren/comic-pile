@@ -77,6 +77,95 @@ beforeEach(() => {
   vi.mocked(customCBLApi.getReader).mockResolvedValue(structuredClone(view))
   vi.mocked(issuesApi.markRead).mockResolvedValue()
   vi.mocked(issuesApi.markUnread).mockResolvedValue()
+  // No shared definition is linked unless a test links one to this list.
+  vi.mocked(globalCblDefinitionsApi.list).mockResolvedValue({ definitions: [], next_page_token: null })
+})
+
+it('shows the linked shared definition with the reader\'s own unresolved references', async () => {
+  vi.mocked(globalCblDefinitionsApi.list).mockResolvedValue({
+    definitions: [
+      {
+        id: 77,
+        definition_key: 'def-1',
+        name: 'Shared Julix Order',
+        description: 'A shared order',
+        mode: 'strict',
+        authority_user_id: 1,
+        is_authority: false,
+        authority_custom_cbl_list_id: null,
+        source_cbl_source_list_id: null,
+        source_revision_sha: null,
+        source_content_hash: null,
+        revision: '2026-01-01T00:00:00Z',
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+        entry_count: 2,
+        adopter_count: 2,
+        my_adoption_id: 55,
+        my_custom_cbl_list_id: 2,
+        my_resolved_entry_count: 2,
+        my_unresolved_reference_count: 1,
+      },
+    ],
+    next_page_token: null,
+  })
+  vi.mocked(globalCblDefinitionsApi.get).mockResolvedValue({
+    id: 77,
+    definition_key: 'def-1',
+    name: 'Shared Julix Order',
+    description: 'A shared order',
+    mode: 'strict',
+    authority_user_id: 1,
+    is_authority: false,
+    authority_custom_cbl_list_id: null,
+    source_cbl_source_list_id: null,
+    source_revision_sha: null,
+    source_content_hash: null,
+    revision: '2026-01-01T00:00:00Z',
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+    entry_count: 2,
+    adopter_count: 2,
+    my_adoption_id: 55,
+    my_custom_cbl_list_id: 2,
+    my_resolved_entry_count: 2,
+    my_unresolved_reference_count: 1,
+    entries: [],
+    unresolved_references: [],
+    my_unresolved_references: [
+      {
+        id: 5,
+        definition_id: 77,
+        custom_cbl_list_id: 2,
+        position: 3,
+        external_issue_identity_id: null,
+        external_series_identity_id: null,
+        series_name: 'Starman',
+        issue_number: '55',
+        volume_year: null,
+        publication_year: null,
+        evidence: {
+          scope: 'adopter_participation',
+          reason: 'adopter_issue_not_found',
+          definition_entry_id: 3,
+          definition_issue_id: null,
+          external_issue_identity_id: null,
+        },
+      },
+    ],
+    authored_fields: ['name', 'mode'],
+    personal_fields: ['entries.skipped'],
+  })
+
+  mount()
+  const panel = await screen.findByTestId('shared-definition-reader-panel')
+  expect(panel).toHaveTextContent('Shared Julix Order')
+  expect(panel).toHaveTextContent('revision 2026-01-01T00:00:00')
+  expect(panel).toHaveTextContent('Strict order')
+  expect(panel).toHaveTextContent('Unresolved for you')
+  expect(panel).toHaveTextContent('Starman #55')
+  // The reader's own authored rows still render below the shared panel.
+  expect(screen.getByTestId('reading-list-reader-entry')).toBeInTheDocument()
 })
 
 it('shows every blocker, exact issue links and list-local skip while keeping blocked reads actionable', async () => {
