@@ -10,17 +10,17 @@ import {
   createReadingList,
   getReadingList,
   previewBody,
-  mockReplacementPreview,
-  mockReplacementCommit,
-  mockReplacementUndo,
-  mockReplacementSnapshotLatest,
+  seedReplacementSource,
 } from './cblReplaceReviewSupport'
 import type { PreviewEntry } from './cblReplaceReviewSupport'
 
 /**
- * #4027: the replace review is reachable from the Reading List editor, shows
- * exact before/after IDs plus manual extras and graph impact, replaces only the
- * selected list, and Undo restores list membership without touching history.
+ * #4027/#6093: the replace review is reachable from the Reading List editor,
+ * shows exact before/after IDs plus manual extras and graph impact, replaces
+ * only the selected list, and Undo restores list membership without touching
+ * history. Exercises the REAL v2 replacement preview/commit/undo endpoints
+ * through the app flow (seeded source catalog rows); only the source
+ * catalog/adoption-preview are stubbed.
  */
 test.describe('CBL replacement review', () => {
   test('replaces one owned Reading List and undoes list membership only', async ({
@@ -49,6 +49,25 @@ test.describe('CBL replacement review', () => {
     const firstIssueId = await getFirstIssueId(page, first.id)
     const removedIssueId = await getFirstIssueId(page, removed.id)
     const manualIssueId = await getFirstIssueId(page, manual.id)
+
+    const sourceListId = 9001 + (suffix % 100000)
+    seedReplacementSource(
+      {
+        sourceListId,
+        name: 'Replace Review Source',
+        sourcePath: `review-${suffix}.cbl`,
+        contentHash: 'review-hash',
+        revisionSha: 'review-revision',
+        entries: [
+          { position: 0, seriesName: firstTitle, issueNumber: '1' },
+          { position: 1, seriesName: removedTitle, issueNumber: '1' },
+        ],
+      },
+      [
+        { threadId: first.id, title: firstTitle, issueId: firstIssueId },
+        { threadId: removed.id, title: removedTitle, issueId: removedIssueId },
+      ],
+    )
 
     await createReadingPlan(page, `Replace Review Plan ${suffix}`)
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
@@ -99,7 +118,7 @@ test.describe('CBL replacement review', () => {
       route.fulfill({
         json: catalogPage([
           {
-            id: 9001,
+            id: sourceListId,
             name: 'Replace Review Source',
             source_path: `review-${suffix}.cbl`,
             source_repository: 'shared/cbls',
@@ -110,11 +129,11 @@ test.describe('CBL replacement review', () => {
         ]),
       }),
     )
-    await page.route('**/api/v1/issue-identity/cbl/9001/adoption-preview', (route) =>
+    await page.route(`**/api/v1/issue-identity/cbl/${sourceListId}/adoption-preview`, (route) =>
       route.fulfill({
         json: {
           source: {
-            source_list_id: 9001,
+            source_list_id: sourceListId,
             source_repository: 'shared/cbls',
             source_path: `review-${suffix}.cbl`,
             content_hash: 'review-hash',
@@ -139,87 +158,6 @@ test.describe('CBL replacement review', () => {
         },
       }),
     )
-
-    // Mock the replacement preview and commit endpoints so the review panel
-    // can render and the commit can succeed without requiring seeded CBL sources.
-    const expectedUpdatedAt = new Date().toISOString()
-    await mockReplacementPreview(page, listId, 9001, [
-      {
-        issue_id: firstIssueId,
-        position: 0,
-        series_name: firstTitle,
-        issue_number: '1',
-        is_checkpoint: false,
-        checkpoint_target_issue_ids: [],
-        gate: 'none',
-        skipped: false,
-        saved: true,
-        manual: false,
-      },
-      {
-        issue_id: removedIssueId,
-        position: 1,
-        series_name: removedTitle,
-        issue_number: '1',
-        is_checkpoint: false,
-        checkpoint_target_issue_ids: [],
-        gate: 'none',
-        skipped: false,
-        saved: true,
-        manual: false,
-      },
-      {
-        issue_id: manualIssueId,
-        position: 2,
-        series_name: manualTitle,
-        issue_number: '1',
-        is_checkpoint: false,
-        checkpoint_target_issue_ids: [],
-        gate: 'none',
-        skipped: false,
-        saved: true,
-        manual: true,
-      },
-    ], [
-      {
-        issue_id: firstIssueId,
-        position: 0,
-        series_name: firstTitle,
-        issue_number: '1',
-        is_checkpoint: false,
-        checkpoint_target_issue_ids: [],
-        gate: 'none',
-        skipped: false,
-        saved: true,
-        manual: false,
-      },
-      {
-        issue_id: manualIssueId,
-        position: 1,
-        series_name: manualTitle,
-        issue_number: '1',
-        is_checkpoint: false,
-        checkpoint_target_issue_ids: [],
-        gate: 'none',
-        skipped: false,
-        saved: true,
-        manual: true,
-      },
-    ], {
-      expectedUpdatedAt,
-      contentHash: 'review-hash',
-      revisionSha: 'review-revision',
-      omittedManualIssueIds: [removedIssueId],
-      overlapDecisions: {},
-    })
-    await mockReplacementCommit(page, listId, 9001, [firstIssueId, manualIssueId], [manualIssueId], {
-      updatedAt: expectedUpdatedAt,
-    })
-    // Mock snapshot latest for Undo
-    await mockReplacementSnapshotLatest(page, listId, 1, expectedUpdatedAt, 'Replace Review Source')
-    await mockReplacementUndo(page, listId, 1, [firstIssueId, removedIssueId, manualIssueId], {
-      updatedAt: expectedUpdatedAt,
-    })
 
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
     await page.getByLabel('Search global CBL sources').fill('Replace Review')
@@ -280,6 +218,21 @@ test.describe('CBL replacement review', () => {
     const secondIssueId = await getFirstIssueId(page, second.id)
     const replacementIssueId = await getFirstIssueId(page, replacement.id)
 
+    const sourceListId = 9101 + (suffix % 100000)
+    seedReplacementSource(
+      {
+        sourceListId,
+        name: 'Same Name Source',
+        sourcePath: `same-name-${suffix}.cbl`,
+        contentHash: 'same-name-hash',
+        revisionSha: 'same-name-revision',
+        entries: [
+          { position: 0, seriesName: replacementTitle, issueNumber: '1' },
+        ],
+      },
+      [{ threadId: replacement.id, title: replacementTitle, issueId: replacementIssueId }],
+    )
+
     const planId = await createReadingPlan(page, `Same Name Plan ${suffix}`)
     const sharedName = `Same Name List ${suffix}`
     const firstListId = await createReadingList(
@@ -300,7 +253,7 @@ test.describe('CBL replacement review', () => {
       route.fulfill({
         json: catalogPage([
           {
-            id: 9101,
+            id: sourceListId,
             name: 'Same Name Source',
             source_path: `same-name-${suffix}.cbl`,
             source_repository: 'shared/cbls',
@@ -311,9 +264,9 @@ test.describe('CBL replacement review', () => {
         ]),
       }),
     )
-    await page.route('**/api/v1/issue-identity/cbl/9101/adoption-preview', (route) =>
+    await page.route(`**/api/v1/issue-identity/cbl/${sourceListId}/adoption-preview`, (route) =>
       route.fulfill({
-        json: previewBody(9101, [
+        json: previewBody(sourceListId, [
           {
             cbl_position: 0,
             cbl_entry_id: 1,
@@ -335,50 +288,6 @@ test.describe('CBL replacement review', () => {
     const select = page.getByLabel('Custom CBL', { exact: true })
     await expect(select).toBeVisible()
     await select.selectOption(String(firstListId))
-
-    // Mock the replacement preview and commit endpoints
-    const expectedUpdatedAt = new Date().toISOString()
-    await mockReplacementPreview(page, firstListId, 9101, [
-      {
-        issue_id: firstIssueId,
-        position: 0,
-        series_name: firstTitle,
-        issue_number: '1',
-        is_checkpoint: false,
-        checkpoint_target_issue_ids: [],
-        gate: 'none',
-        skipped: false,
-        saved: true,
-        manual: false,
-      },
-    ], [
-      {
-        issue_id: replacementIssueId,
-        position: 0,
-        series_name: replacementTitle,
-        issue_number: '1',
-        is_checkpoint: false,
-        checkpoint_target_issue_ids: [],
-        gate: 'none',
-        skipped: false,
-        saved: false,
-        manual: false,
-      },
-    ], {
-      expectedUpdatedAt,
-      contentHash: 'same-name-hash',
-      revisionSha: 'same-name-revision',
-      omittedManualIssueIds: [firstIssueId],
-      overlapDecisions: {},
-    })
-    await mockReplacementCommit(page, firstListId, 9101, [replacementIssueId], [], {
-      updatedAt: expectedUpdatedAt,
-    })
-    // Mock snapshot latest for potential Undo
-    await mockReplacementSnapshotLatest(page, firstListId, 1, expectedUpdatedAt, 'Same Name Source')
-    await mockReplacementUndo(page, firstListId, 1, [firstIssueId], {
-      updatedAt: expectedUpdatedAt,
-    })
 
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
     await page.getByLabel('Search global CBL sources').fill('Same Name')
@@ -432,6 +341,21 @@ test.describe('CBL replacement review', () => {
     const firstIssueId = await getFirstIssueId(page, first.id)
     const secondIssueId = await getFirstIssueId(page, second.id)
 
+    const sourceListId = 9201 + (suffix % 100000)
+    seedReplacementSource(
+      {
+        sourceListId,
+        name: 'Stale Source',
+        sourcePath: `stale-${suffix}.cbl`,
+        contentHash: 'stale-hash',
+        revisionSha: 'stale-revision',
+        entries: [
+          { position: 0, seriesName: firstTitle, issueNumber: '1' },
+        ],
+      },
+      [{ threadId: first.id, title: firstTitle, issueId: firstIssueId }],
+    )
+
     await createReadingPlan(page, `Stale Plan ${suffix}`)
     const listId = await createReadingList(
       page,
@@ -444,7 +368,7 @@ test.describe('CBL replacement review', () => {
       route.fulfill({
         json: catalogPage([
           {
-            id: 9201,
+            id: sourceListId,
             name: 'Stale Source',
             source_path: `stale-${suffix}.cbl`,
             source_repository: 'shared/cbls',
@@ -455,9 +379,9 @@ test.describe('CBL replacement review', () => {
         ]),
       }),
     )
-    await page.route('**/api/v1/issue-identity/cbl/9201/adoption-preview', (route) =>
+    await page.route(`**/api/v1/issue-identity/cbl/${sourceListId}/adoption-preview`, (route) =>
       route.fulfill({
-        json: previewBody(9201, [
+        json: previewBody(sourceListId, [
           {
             cbl_position: 0,
             cbl_entry_id: 1,
@@ -477,54 +401,6 @@ test.describe('CBL replacement review', () => {
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
-
-    // Mock the replacement preview endpoint for the first review (cancel test)
-    const expectedUpdatedAt = new Date().toISOString()
-    await mockReplacementPreview(page, listId, 9201, [
-      {
-        issue_id: firstIssueId,
-        position: 0,
-        series_name: firstTitle,
-        issue_number: '1',
-        is_checkpoint: false,
-        checkpoint_target_issue_ids: [],
-        gate: 'none',
-        skipped: false,
-        saved: true,
-        manual: false,
-      },
-      {
-        issue_id: secondIssueId,
-        position: 1,
-        series_name: secondTitle,
-        issue_number: '1',
-        is_checkpoint: false,
-        checkpoint_target_issue_ids: [],
-        gate: 'none',
-        skipped: false,
-        saved: true,
-        manual: false,
-      },
-    ], [
-      {
-        issue_id: firstIssueId,
-        position: 0,
-        series_name: firstTitle,
-        issue_number: '1',
-        is_checkpoint: false,
-        checkpoint_target_issue_ids: [],
-        gate: 'none',
-        skipped: false,
-        saved: true,
-        manual: false,
-      },
-    ], {
-      expectedUpdatedAt,
-      contentHash: 'stale-hash',
-      revisionSha: 'stale-revision',
-      omittedManualIssueIds: [secondIssueId],
-      overlapDecisions: {},
-    })
 
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
     await page.getByLabel('Search global CBL sources').fill('Stale')
@@ -599,6 +475,21 @@ test.describe('CBL replacement review', () => {
     const manualIssueId = await getFirstIssueId(page, manual.id)
     const headers = await authHeaders(page)
 
+    const sourceListId = 9301 + (suffix % 100000)
+    seedReplacementSource(
+      {
+        sourceListId,
+        name: 'Rated Source',
+        sourcePath: `rated-${suffix}.cbl`,
+        contentHash: 'rated-hash',
+        revisionSha: 'rated-revision',
+        entries: [
+          { position: 0, seriesName: ratedTitle, issueNumber: '1' },
+        ],
+      },
+      [{ threadId: rated.id, title: ratedTitle, issueId: ratedIssueId }],
+    )
+
     await offerThreadAsPending(page, rated.id)
     const rating = await page.request.patch(`/api/v2/issues/${ratedIssueId}`, {
       headers,
@@ -628,7 +519,7 @@ test.describe('CBL replacement review', () => {
       route.fulfill({
         json: catalogPage([
           {
-            id: 9301,
+            id: sourceListId,
             name: 'Rated Source',
             source_path: `rated-${suffix}.cbl`,
             source_repository: 'shared/cbls',
@@ -639,9 +530,9 @@ test.describe('CBL replacement review', () => {
         ]),
       }),
     )
-    await page.route('**/api/v1/issue-identity/cbl/9301/adoption-preview', (route) =>
+    await page.route(`**/api/v1/issue-identity/cbl/${sourceListId}/adoption-preview`, (route) =>
       route.fulfill({
-        json: previewBody(9301, [
+        json: previewBody(sourceListId, [
           {
             cbl_position: 0,
             cbl_entry_id: 1,
@@ -661,62 +552,6 @@ test.describe('CBL replacement review', () => {
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
-
-    // Mock the replacement preview and commit endpoints
-    const expectedUpdatedAt = new Date().toISOString()
-    await mockReplacementPreview(page, listId, 9301, [
-      {
-        issue_id: ratedIssueId,
-        position: 0,
-        series_name: ratedTitle,
-        issue_number: '1',
-        is_checkpoint: false,
-        checkpoint_target_issue_ids: [],
-        gate: 'none',
-        skipped: false,
-        saved: true,
-        manual: false,
-      },
-      {
-        issue_id: manualIssueId,
-        position: 1,
-        series_name: manualTitle,
-        issue_number: '1',
-        is_checkpoint: false,
-        checkpoint_target_issue_ids: [],
-        gate: 'none',
-        skipped: false,
-        saved: true,
-        manual: true,
-      },
-    ], [
-      {
-        issue_id: ratedIssueId,
-        position: 0,
-        series_name: ratedTitle,
-        issue_number: '1',
-        is_checkpoint: false,
-        checkpoint_target_issue_ids: [],
-        gate: 'none',
-        skipped: false,
-        saved: true,
-        manual: false,
-      },
-    ], {
-      expectedUpdatedAt,
-      contentHash: 'rated-hash',
-      revisionSha: 'rated-revision',
-      omittedManualIssueIds: [manualIssueId],
-      overlapDecisions: {},
-    })
-    await mockReplacementCommit(page, listId, 9301, [ratedIssueId], [], {
-      updatedAt: expectedUpdatedAt,
-    })
-    // Mock snapshot latest for Undo
-    await mockReplacementSnapshotLatest(page, listId, 1, expectedUpdatedAt, 'Rated Source')
-    await mockReplacementUndo(page, listId, 1, [ratedIssueId, manualIssueId], {
-      updatedAt: expectedUpdatedAt,
-    })
 
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
     await page.getByLabel('Search global CBL sources').fill('Rated')
