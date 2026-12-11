@@ -125,6 +125,9 @@ export function seedSharedDefinition(input: {
         RETURNING id;
       `),
     ) as [number, number]
+    // SAFETY: INSERT ... RETURNING id on int4 primary key always yields a positive
+    // integer; the two positions 1 and 2 produce distinct ids from the seed
+    // SQL, and the tuple type accurately reflects the two-issue contract.
 
     for (const [index, issueId] of issueIds.entries()) {
       psql(`

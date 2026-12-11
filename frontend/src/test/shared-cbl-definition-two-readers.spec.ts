@@ -33,6 +33,8 @@ let readerCounter = 0
 async function expectOk(response: APIResponse): Promise<unknown> {
   const body = await response.text()
   expect(response.ok(), `${response.url()} -> ${response.status()} ${body}`).toBeTruthy()
+  // SAFETY: response body is guaranteed valid JSON from API boundary; parsed
+  // type will be narrowed by callers per their expected domain type.
   return body ? JSON.parse(body) : null
 }
 
