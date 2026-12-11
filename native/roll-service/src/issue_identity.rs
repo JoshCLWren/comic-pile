@@ -643,7 +643,7 @@ pub(crate) async fn compute_source_comparison(
     limit: i64,
 ) -> Result<CblSourceComparisonResponse, ApiError> {
     // Same ranking algorithm as the v2 `cblSources:compare` handler, but it
-// // operates on a caller-supplied pool and id set.
+    // operates on a caller-supplied pool and id set.
     if input_ids.is_empty() {
         return Ok(CblSourceComparisonResponse {
             comicvine_issue_ids: vec![],
