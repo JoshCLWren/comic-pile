@@ -457,27 +457,11 @@ export default function CustomCBLBuilder({
   const createCycleError = createErrorDetail?.code === 'reading_list_cycle'
     ? describeCyclePath(createErrorDetail.cyclePath, () => 'An affected comic', 'create')
     : null
-  const cycleEditorLinks = new Map<number, string>()
-  if (createCycleError) {
-    for (const edge of createErrorDetail?.cyclePath ?? []) {
-      if (!edge.prerequisite_origin) continue
-      if (edge.source_thread_id && edge.source_issue_name) cycleEditorLinks.set(edge.source_thread_id, edge.source_issue_name)
-      if (edge.target_thread_id && edge.target_issue_name) cycleEditorLinks.set(edge.target_thread_id, edge.target_issue_name)
-    }
-  }
-  const confirmationChanges =
-    saveErrorDetail?.code === 'reading_list_predecessor_confirmation_required' &&
-    saveErrorDetail.predecessorChanges.length > 0
-      ? saveErrorDetail.predecessorChanges
-      : null
-  const cycleError = useMemo(() => {
-    if (saveErrorDetail?.code !== 'reading_list_cycle') return null
-    const resolveName = (issueId: number) => entryNames.get(issueId) ?? `Issue #${issueId}`
-    return describeCyclePath(saveErrorDetail.cyclePath, resolveName)
-  }, [entryNames, saveErrorDetail])
-  const staleWriteError = saveErrorDetail?.code === 'reading_list_stale_write'
-    ? (saveErrorDetail.message ?? 'This Reading List changed since you loaded it. Refresh to review the latest version, then reapply your edit.')
-    : null
+  const cycleEditorLinks = cycleEditorLinksFor(createErrorDetail)
+  const { confirmationChanges, cycleError, staleWriteError } = useMemo(
+    () => structuredSaveFeedback(saveErrorDetail, entryNames),
+    [entryNames, saveErrorDetail],
+  )
   const matchedEntries = useMemo(() => findMatchedEntries(entries, entrySearch), [entries, entrySearch])
   const pageCount = Math.max(1, Math.ceil(matchedEntries.length / ENTRY_PAGE_SIZE))
   const currentPage = Math.min(entryPage, pageCount - 1)

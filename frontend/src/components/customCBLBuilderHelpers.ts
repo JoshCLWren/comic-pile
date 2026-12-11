@@ -301,6 +301,93 @@ export function hasAuthoredChanges(
 }
 
 /**
+ * Display label for one draft entry: `series #number`.
+ *
+ * @param entry - The draft entry being labeled.
+ * @returns Reader-facing label used by name lookups and cycle paths.
+ */
+export function entryLabel(entry: CustomCBLEntry): string {
+  return `${entry.series_name} #${entry.issue_number}`
+}
+
+/**
+ * Map each draft entry's issue id to its display label.
+ *
+ * @param entries - Draft entries in their current order.
+ * @returns Issue id to label map used by cycle paths and entry names.
+ */
+export function entryNamesFor(entries: CustomCBLEntry[]): Map<number, string> {
+  const names = new Map<number, string>()
+  for (const entry of entries) names.set(entry.issue_id, entryLabel(entry))
+  return names
+}
+
+/**
+ * Thread links offered next to a create-time cycle failure.
+ *
+ * Every edge that carries a reader-owned prerequisite origin can name the
+ * issue a reader must review; unrelated edges link nowhere.
+ *
+ * @param createErrorDetail - Decoded create failure, or null when it is not a cycle.
+ * @returns Thread id to issue-name pairs to render as review links.
+ */
+export function cycleEditorLinksFor(createErrorDetail: CustomCBLErrorDetail | null): Map<number, string> {
+  const links = new Map<number, string>()
+  if (createErrorDetail?.code !== 'reading_list_cycle') return links
+  for (const edge of createErrorDetail.cyclePath) {
+    if (!edge.prerequisite_origin) continue
+    if (edge.source_thread_id && edge.source_issue_name) links.set(edge.source_thread_id, edge.source_issue_name)
+    if (edge.target_thread_id && edge.target_issue_name) links.set(edge.target_thread_id, edge.target_issue_name)
+  }
+  return links
+}
+
+/**
+ * Structured feedback decoded from one failed save.
+ *
+ * A wait-confirmation failure lists the changes to confirm, a cycle failure
+ * renders the cycle with the reader's own issue names, and a stale-write
+ * failure asks the reader to refresh before reapplying.
+ *
+ * @param saveErrorDetail - Decoded save failure, or null when none is stored.
+ * @param entryNames - Issue id to label map used to name cycle members.
+ * @returns The three reader-facing structured outcomes for the failed save.
+ */
+export function structuredSaveFeedback(
+  saveErrorDetail: CustomCBLErrorDetail | null,
+  entryNames: Map<number, string>,
+): {
+  confirmationChanges: ReadingListPredecessorChange[] | null
+  cycleError: string | null
+  staleWriteError: string | null
+} {
+  if (saveErrorDetail?.code === 'reading_list_predecessor_confirmation_required' && saveErrorDetail.predecessorChanges.length > 0) {
+    return {
+      confirmationChanges: saveErrorDetail.predecessorChanges,
+      cycleError: null,
+      staleWriteError: null,
+    }
+  }
+  if (saveErrorDetail?.code === 'reading_list_cycle') {
+    const resolveName = (issueId: number) => entryNames.get(issueId) ?? `Issue #${issueId}`
+    return {
+      confirmationChanges: null,
+      cycleError: describeCyclePath(saveErrorDetail.cyclePath, resolveName),
+      staleWriteError: null,
+    }
+  }
+  if (saveErrorDetail?.code === 'reading_list_stale_write') {
+    return {
+      confirmationChanges: null,
+      cycleError: null,
+      staleWriteError:
+        saveErrorDetail.message ?? 'This Reading List changed since you loaded it. Refresh to review the latest version, then reapply your edit.',
+    }
+  }
+  return { confirmationChanges: null, cycleError: null, staleWriteError: null }
+}
+
+/**
  * Reader-facing text for a failed shared-definition save (#6291).
  *
  * An unauthorized edit is a permission failure, a stale `expected_revision` is
