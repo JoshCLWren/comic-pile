@@ -11,7 +11,7 @@ interface RateCoverBackdropProps {
   showSpinner: boolean
   /** Opacity-only upgrade duration; 0 presents the original immediately. */
   transitionDurationMs: number
-  onOriginalLoad: () => void
+  onOriginalLoad: (img?: HTMLImageElement) => void
 }
 
 /**

@@ -133,19 +133,30 @@ export function useRateTransition({
   }, [clearScheduled])
 
   /**
-   * The full-size original finished decoding. Fade it in over the warm medium
+   * The full-size original finished loading. Fade it in over the warm medium
    * cover for one short opacity crossfade, then retire the warm layer. Without
    * warm art there is nothing to crossfade and the image simply presents.
    */
-  const markOriginalReady = useCallback(() => {
+  const markOriginalReady = useCallback((img?: HTMLImageElement) => {
     if (warmUrlRef.current == null || originalReadyRef.current) return
-    originalReadyRef.current = true
-    setOriginalReady(true)
-    const fade = paramsRef.current.reducedMotion ? 0 : COVER_CROSSFADE_MS
-    timersRef.current.push(window.setTimeout(() => {
-      warmUrlRef.current = null
-      setWarmCover(null)
-    }, fade))
+    const present = () => {
+      if (warmUrlRef.current == null || originalReadyRef.current) return
+      originalReadyRef.current = true
+      setOriginalReady(true)
+      const fade = paramsRef.current.reducedMotion ? 0 : COVER_CROSSFADE_MS
+      timersRef.current.push(window.setTimeout(() => {
+        warmUrlRef.current = null
+        setWarmCover(null)
+      }, fade))
+    }
+    // `load` means the bytes arrived; `decode` means the browser can paint the
+    // original now. Upgrade only after the latter so the crossfade never
+    // reveals a half-decoded frame (issue #6638).
+    if (img?.decode) {
+      void img.decode().then(present, present)
+      return
+    }
+    present()
   }, [])
 
   /** Remember the Rate artwork bounds before an exit mutation changes the DOM. */
