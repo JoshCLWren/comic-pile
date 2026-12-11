@@ -5242,6 +5242,18 @@ CREATE TABLE public.revoked_tokens (
 );
 
 --
+-- Name: roll_tag_filters; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.roll_tag_filters (
+    user_id integer NOT NULL,
+    include_mode character varying(3) DEFAULT 'any'::character varying NOT NULL,
+    include_tag_ids integer[] DEFAULT '{}'::integer[] NOT NULL,
+    exclude_tag_ids integer[] DEFAULT '{}'::integer[] NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
 -- Name: sessions; Type: TABLE; Schema: public; Owner: -
 --
 
