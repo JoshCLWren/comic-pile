@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import {
   applyAdoptedGlobalCblDefinition,
   applyRemovedGlobalCblAdoption,
+  invalidateGlobalCblDefinitions,
 } from '../query/cacheEffects'
 import { queryKeys } from '../query/queryKeys'
 import {
@@ -71,7 +72,7 @@ export default function CblDefinitionBrowser() {
       if (summary.my_custom_cbl_list_id != null) {
         await applyRemovedGlobalCblAdoption(queryClient, summary.id, summary.my_custom_cbl_list_id)
       } else {
-        await queryClient.invalidateQueries({ queryKey: queryKeys.globalCblDefinitions.all })
+        await invalidateGlobalCblDefinitions(queryClient)
       }
       setRemovalTarget(null)
     },

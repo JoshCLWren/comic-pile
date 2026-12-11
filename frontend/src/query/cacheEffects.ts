@@ -717,6 +717,14 @@ export async function applyCommittedCblAdoption(
 }
 
 /**
+ * Refresh every shared-definition surface without touching any Reading List
+ * cache (#6291), e.g. after a removal whose participation list is unknown.
+ */
+export async function invalidateGlobalCblDefinitions(client: QueryClient): Promise<void> {
+  await client.invalidateQueries({ queryKey: queryKeys.globalCblDefinitions.all })
+}
+
+/**
  * Apply an adoption of a shared CBL definition to the cache (#6288/#6291).
  *
  * Adoption uses the shared definition without cloning it: the caller receives
