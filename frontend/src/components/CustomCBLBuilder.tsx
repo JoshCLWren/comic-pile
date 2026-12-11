@@ -28,6 +28,7 @@ import { buildReplacementModel } from '../utils/readingListReplacementModel'
 import { describeReplacementError } from '../utils/readingListReplacementCommit'
 import { useReplacementCommit, useReplacementPreview } from '../hooks/useReadingListReplacement'
 import { getReadingListProgressIndex } from '../utils/readingListProgress'
+import { downloadReadingListExport, readingListExportFileName } from '../utils/readingListExport'
 
 import ConfirmDialog from './ConfirmDialog'
 import { computeEntryRequirements, decodeCustomCBLError, describeCyclePath, describePredecessorChange } from '../utils/readingListAuthoring'
@@ -43,6 +44,7 @@ import {
   messageFor,
   moveEntryRelativeToEntry,
   normalizePositions,
+  paginateEntries,
   reconcileEntryReadStatus,
   reconcileEntryTitles,
   sameEntries,
@@ -465,10 +467,10 @@ export default function CustomCBLBuilder({
     () => structuredSaveFeedback(saveErrorDetail, entryNames),
     [entryNames, saveErrorDetail],
   )
-  const matchedEntries = useMemo(() => findMatchedEntries(entries, entrySearch), [entries, entrySearch])
-  const pageCount = Math.max(1, Math.ceil(matchedEntries.length / ENTRY_PAGE_SIZE))
-  const currentPage = Math.min(entryPage, pageCount - 1)
-  const visibleEntries = matchedEntries.slice(currentPage * ENTRY_PAGE_SIZE, (currentPage + 1) * ENTRY_PAGE_SIZE)
+  const { matchedEntries, pageCount, currentPage, visibleEntries } = useMemo(
+    () => paginateEntries(entries, entrySearch, entryPage, ENTRY_PAGE_SIZE),
+    [entries, entrySearch, entryPage],
+  )
   // Only canonical owned issue ids may enter the shared card batch: a legacy
   // placeholder or provider-only row must never request or render a card (#5905).
   const issueCards = useIssueCards(

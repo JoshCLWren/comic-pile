@@ -257,6 +257,33 @@ export function findMatchedEntries(entries: CustomCBLEntry[], query: string): { 
 }
 
 /**
+ * One windowed page of the matched entry list.
+ *
+ * @param entries - Draft entries in their current order.
+ * @param query - Current entry filter text.
+ * @param page - Requested zero-based page, clamped to the last available one.
+ * @param pageSize - Entries shown per page.
+ * @returns The matches, the page count, the clamped page and its visible rows.
+ */
+export function paginateEntries(
+  entries: CustomCBLEntry[],
+  query: string,
+  page: number,
+  pageSize: number,
+): {
+  matchedEntries: { entry: CustomCBLEntry; index: number }[]
+  pageCount: number
+  currentPage: number
+  visibleEntries: { entry: CustomCBLEntry; index: number }[]
+} {
+  const matchedEntries = findMatchedEntries(entries, query)
+  const pageCount = Math.max(1, Math.ceil(matchedEntries.length / pageSize))
+  const currentPage = Math.min(page, pageCount - 1)
+  const visibleEntries = matchedEntries.slice(currentPage * pageSize, (currentPage + 1) * pageSize)
+  return { matchedEntries, pageCount, currentPage, visibleEntries }
+}
+
+/**
  * Whether the draft differs from the persisted list in the fields a shared
  * definition owns (#6291): name, description, mode, and the authored shape of
  * every entry (issue, position, checkpoint, targets, gate).
