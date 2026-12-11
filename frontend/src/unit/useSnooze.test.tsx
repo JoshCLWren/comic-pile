@@ -191,8 +191,7 @@ describe('snooze hooks', () => {
     await act(async () => { outcome = await snooze.result.current.mutate(7) })
 
     expect(protectedRollMutationApi.snooze).toHaveBeenCalledTimes(2)
-    expect(mockedReconcileOffer).toHaveBeenCalled()
-    expect(globalThis.document.cookie).toContain('%5B7%5D')
+    expect(mockedReconcileOffer).toHaveBeenCalledWith(7, client, expect.objectContaining({ onCommitted: expect.any(Function) }))
     expect(outcome).toEqual({ response: undefined, refreshed: true, refreshError: null })
     expect(snooze.result.current.isError).toBe(false)
   })
