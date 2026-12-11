@@ -107,7 +107,7 @@ for (const viewport of [
     await expect(die).toBeFocused()
 
     await testInfo.attach(`roll-stage-backdrop-${viewport.name}`, {
-      body: await page.screenshot({ path: `/tmp/opencode/roll-6662-${viewport.name}.png` }),
+      body: await page.screenshot(),
       contentType: 'image/png',
     })
     // Pure CSS treatment: the stage loaded no image assets for the backdrop.
