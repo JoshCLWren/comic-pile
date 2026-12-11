@@ -17,6 +17,7 @@ import {
 import type { ContinuityPlan } from '../services/api-continuity-plans'
 import type { IssueReadRateResponse } from '../services/issueCardsApi'
 import { cblSourcesApi, type CBLSourceListDiscoveryItem } from '../services/api-cbl-sources'
+import { globalCblDefinitionsApi, type GlobalCblDefinitionDetail } from '../services/api-global-cbl-definitions'
 import CblReplaceReviewPanel from './CblReplaceReviewPanel'
 import ReadingListEntryCard from './ReadingListEntryCard'
 import ReadingListOrderCorrection from './ReadingListOrderCorrection'
