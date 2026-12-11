@@ -109,14 +109,18 @@ describe('shared participation', () => {
       { id: 2, position: 1, external_issue_identity_id: 222, gate: 'hold', is_checkpoint: true, checkpoint_target_issue_ids: [] },
     ] }
     const edit = vi.spyOn(customCBLApi, 'editDefinition').mockRejectedValue({ response: { status: 409 } })
-    setup()
-    // conflict fetch should return the latest server definition
-    vi.mocked(customCBLApi.definition).mockResolvedValue(latest)
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false, refetchInterval: false } } })
+    vi.spyOn(customCBLApi, 'definitions').mockResolvedValue({ definitions: [shared] })
+    const getDefinition = vi.spyOn(customCBLApi, 'definition')
+    getDefinition.mockImplementation(async () => (getDefinition.mock.calls.length <= 1 ? shared : latest))
+    vi.spyOn(customCBLApi, 'overlaps').mockResolvedValue({ list_id: 7, updated_at: 'personal', decisions: [], candidate_volumes: [] })
+    render(<QueryClientProvider client={client}><MemoryRouter><Editor /></MemoryRouter></QueryClientProvider>)
+
     fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Revised' } })
     fireEvent.click(screen.getAllByText('Move down')[0])
     fireEvent.click(screen.getByText('Save shared definition'))
     const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent(/before\/after/)
+    expect(alert).toHaveTextContent('before/after')
     expect(alert).toHaveTextContent('222, 111')
     expect(alert).toHaveTextContent('333, 222')
     expect(screen.getByRole('list', { name: 'Predecessor diff' })).toHaveTextContent(/before issue ID 222/)
@@ -127,10 +131,9 @@ describe('shared participation', () => {
     fireEvent.click(screen.getByRole('button', { name: /reviewed the diff and consent to reapply/i }))
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(screen.getByText('Save shared definition')).not.toBeDisabled()
-    // fresh consent means next save uses latest revision
     edit.mockResolvedValueOnce({ definition: { ...latest, revision: 'r3' } } as never)
     fireEvent.click(screen.getByText('Save shared definition'))
     await waitFor(() => expect(edit).toHaveBeenLastCalledWith(42, expect.objectContaining({ expected_revision: 'r2', name: 'Revised' })))
-    expect(customCBLApi.definition).toHaveBeenCalledWith(42)
+    expect(getDefinition).toHaveBeenCalledWith(42)
   })
 })
