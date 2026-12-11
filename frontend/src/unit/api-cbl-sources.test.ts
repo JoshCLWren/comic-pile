@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 
 import { createCblSourcesApi } from '../services/api-cbl-sources'
 import type {
+  CBLAdoptionPlanChoices,
   CBLAdoptionPreview,
   CBLAdoptionPreviewEntry,
 } from '../services/api-cbl-sources'
@@ -391,5 +392,60 @@ describe('cblSourcesApi.commitSource', () => {
     }
     expect(payload).not.toHaveProperty('list_version')
     expect(payload).not.toHaveProperty('idempotency_key')
+  })
+})
+
+describe('cblSourcesApi adoption preview and plan (#6503, #6504)', () => {
+  beforeEach(() => {
+    client.get.mockReset()
+    client.post.mockReset()
+  })
+
+  it('reads the preview from the registered camelCase v2 singleton (#6503)', async () => {
+    // SAFETY: the served fixture mirrors the canonical `CblAdoptionPreviewResponse`
+    // (fingerprint + entries + summary) the v2 route emits, so the assertion
+    // proves the response maps to the existing UI type unchanged.
+    const served = {
+      ...reviewedPreview,
+      total_positions: reviewedPreview.entries.length,
+      summary: {
+        reused_existing_count: 2,
+        missing_would_create_count: 1,
+        excluded_count: 1,
+        unresolved_count: 1,
+        awaiting_opt_in_count: 0,
+        final_adopted_count: 2,
+        final_adopted_order: [1, 2],
+        reused_existing_positions: [1],
+        missing_would_create_positions: [2],
+        excluded_positions: [3],
+        unresolved_positions: [4],
+        awaiting_opt_in_positions: [],
+      },
+    } as CBLAdoptionPreview
+    client.get.mockResolvedValue(served)
+
+    const result = await cblSourcesApi.preview(42)
+
+    expect(client.get).toHaveBeenCalledWith('/v2/cblSources/42/adoptionPreview')
+    // The preview maps to the existing UI type unchanged: the fingerprint,
+    // every entry field and the summary reach the caller as served.
+    expect(result).toBe(served)
+    expect(result.source.content_hash).toBe('hash-42')
+    expect(result.entries[1].adoption_decision).toBe('would_create_missing')
+    expect(result.summary.final_adopted_order).toEqual([1, 2])
+  })
+
+  it('posts the reader decisions to the AIP-136 :planAdoption method (#6504)', async () => {
+    client.post.mockResolvedValue(reviewedPreview)
+
+    const choices: CBLAdoptionPlanChoices = {
+      series_decisions: { bprd: false },
+      entry_decisions: { '101': true },
+    }
+    const result = await cblSourcesApi.plan(42, choices)
+
+    expect(client.post).toHaveBeenCalledWith('/v2/cblSources/42:planAdoption', choices)
+    expect(result).toBe(reviewedPreview)
   })
 })

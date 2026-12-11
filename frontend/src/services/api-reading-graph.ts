@@ -131,11 +131,13 @@ export function createReadingGraphApi(client: HttpClient) {
      *
      * The call is read-only: it never writes owned state, list membership, or
      * overlap decisions. Answers are echoed back so the server can explain
-     * their effects before the reader commits.
+     * their effects before the reader commits. The registered v2 operation is
+     * the `previewReadingGraph` custom method on the `cblSources` collection
+     * (#6504), which delegates to the same canonical preview handler.
      */
     preview: (sourceListId: number, request: ReadingGraphPreviewRequest) =>
       client.post<ReadingGraphPreview>(
-        `/v1/issue-identity/cbl/${sourceListId}/reading-graph-preview`,
+        `/v2/cblSources/${sourceListId}:previewReadingGraph`,
         request,
       ),
   }

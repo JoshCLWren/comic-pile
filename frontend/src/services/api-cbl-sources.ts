@@ -385,10 +385,20 @@ export function createCblSourcesApi(client: HttpClient) {
       )
       return mapCandidatesResponse(response)
     },
+    /**
+     * Read the read-only adoption preview for one shared CBL source. The
+     * registered v2 operation is the `adoptionPreview` singleton (#6503);
+     * the kebab path the v1 route served is no longer served.
+     */
     preview: (listId: number) =>
-      client.get<CBLAdoptionPreview>(`/v1/issue-identity/cbl/${listId}/adoption-preview`),
+      client.get<CBLAdoptionPreview>(`${CBL_SOURCES_PATH}/${listId}/adoptionPreview`),
+    /**
+     * Compute an adoption plan from the reader's decisions through the
+     * registered AIP-136 custom method `:planAdoption` (#6504). The custom
+     * method rides the `{source_id}` segment, so the path is not kebab.
+     */
     plan: (listId: number, choices: CBLAdoptionPlanChoices) =>
-      client.post<CBLAdoptionPreview>(`/v1/issue-identity/cbl/${listId}/adoption-plan`, choices),
+      client.post<CBLAdoptionPreview>(`${CBL_SOURCES_PATH}/${listId}:planAdoption`, choices),
     /**
      * Targeted adoption into an existing plan, used only by the "add material"
      * surface of a plan the reader already owns (#4023 keeps that surface; the
