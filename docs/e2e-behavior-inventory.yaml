@@ -359,6 +359,13 @@ behaviors:
     status: covered
     specs: ["reading-mode-acceptance.spec.ts", "reading-mode-quiz.spec.ts"]
 
+  - id: LIST-005
+    area: order
+    behavior: "A Reading List whose delete is blocked by Reading Plan authority links to that Plan, where the single authority can be relinked only after acknowledgement and canceling writes nothing"
+    priority: P1
+    status: covered
+    specs: ["issue-6625-authority-relink.spec.ts"]
+
   - id: LIST-001
     area: order
     behavior: "Canonical Reading List deletion stays accessible and owner-scoped, rejects linked-plan deletion without mutation, and preserves global history, reader prerequisites, and overlapping lists"

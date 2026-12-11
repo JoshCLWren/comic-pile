@@ -18,6 +18,7 @@ import type { ContinuityPlan } from '../services/api-continuity-plans'
 import type { IssueReadRateResponse } from '../services/issueCardsApi'
 import { cblSourcesApi, type CBLSourceListDiscoveryItem } from '../services/api-cbl-sources'
 import CblReplaceReviewPanel from './CblReplaceReviewPanel'
+import { ReadingListDeleteAuthorityLink } from './ReadingListDeleteAuthorityLink'
 import ReadingListEntryCard from './ReadingListEntryCard'
 import ReadingListOrderCorrection from './ReadingListOrderCorrection'
 import CustomCBLChangePreview from './CustomCBLChangePreview'
@@ -464,15 +465,6 @@ export default function CustomCBLBuilder({
   const staleWriteError = saveErrorDetail?.code === 'reading_list_stale_write'
     ? (saveErrorDetail.message ?? 'This Reading List changed since you loaded it. Refresh to review the latest version, then reapply your edit.')
     : null
-  // The delete conflict names the Plan that still claims this list as its
-  // authority. Turn that instruction into a reachable control instead of a
-  // dead-end message (#6625).
-  const deleteAuthorityPlanId = useMemo(() => {
-    if (!deleteMutation.error) return null
-    const message = messageFor(deleteMutation.error, '')
-    const match = /authoritative for Reading Plan .*\(#(\d+)\)/.exec(message)
-    return match ? Number(match[1]) : null
-  }, [deleteMutation.error])
   const matchedEntries = useMemo(() => findMatchedEntries(entries, entrySearch), [entries, entrySearch])
   const pageCount = Math.max(1, Math.ceil(matchedEntries.length / ENTRY_PAGE_SIZE))
   const currentPage = Math.min(entryPage, pageCount - 1)
@@ -1324,17 +1316,7 @@ export default function CustomCBLBuilder({
           Permanently delete <span className="font-bold text-[var(--theme-text-primary)]">{persisted?.name}</span>?
         </p>
         <p className="text-sm text-[var(--theme-text-muted)]">This removes the Reading List together with its entries and reading order. Read history and ratings for those comics are not changed.</p>
-        {deleteAuthorityPlanId != null && (
-          <p className="text-sm text-[var(--theme-text-muted)]">
-            <Link
-              className="font-bold text-[var(--theme-continuity-accent)] underline"
-              to={`/continuity-plans/${deleteAuthorityPlanId}?relink=1`}
-            >
-              Open Reading Plan #{deleteAuthorityPlanId}
-            </Link>{' '}
-            to change its authoritative Reading List, then delete this list again.
-          </p>
-        )}
+        <ReadingListDeleteAuthorityLink error={deleteMutation.error} />
       </ConfirmDialog>
       <Modal
         isOpen={confirmationChanges !== null}

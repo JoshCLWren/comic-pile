@@ -4,6 +4,7 @@ import CompactIssueCardTrigger from '../components/CompactIssueCardTrigger'
 import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'
 import type { IssueCard } from '../services/issueCardsApi'
 import { ReadingPlanRecovery } from '../components/ReadingPlanRecovery'
+import { ReadingListAuthoritySection } from '../components/ReadingListAuthoritySection'
 import { getApiErrorDetail, getApiErrorStatus } from '../utils/apiError'
 import ContainerQueueActions from '../components/ContainerQueueActions'
 import { useMemo, useState } from 'react'
@@ -201,9 +202,6 @@ export default function ReadingPlanDetailPage() {
   const [visibleUpcomingCount, setVisibleUpcomingCount] = useState(30)
   const [showReadingOrder, setShowReadingOrder] = useState(false)
   const [visibleOrderCount, setVisibleOrderCount] = useState(40)
-  // A delete-blocked Reading List links here with ?relink=1 so the authority
-  // change control is reachable even when the Plan has only one linked list.
-  const [showSourceRelink, setShowSourceRelink] = useState(searchParams.get('relink') === '1')
   const parsedId = id ? Number(id) : null
   const planId = parsedId && Number.isInteger(parsedId) && parsedId > 0 ? parsedId : null
   const readerQuery = useReadingPlanReader(planId, { refetchOnWindowFocus: 'always' })
@@ -513,35 +511,7 @@ export default function ReadingPlanDetailPage() {
         </section>
       )}
 
-      {followsReadingList && (
-        <section
-          className="rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-4"
-          aria-label="Reading List authority"
-        >
-          <h2 className="text-sm font-black text-[var(--theme-text-primary)]">
-            Reading List authority
-          </h2>
-          <p className="mt-1 text-sm text-[var(--theme-text-muted)]">
-            This Plan follows Reading List #{view.reading_list_id}. Change that link without
-            editing the list&apos;s issues.
-          </p>
-          <button
-            type="button"
-            aria-expanded={showSourceRelink}
-            onClick={() => setShowSourceRelink((value) => !value)}
-            className="mt-3 min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-primary)]"
-          >
-            {showSourceRelink ? 'Hide reading-order source' : 'Change reading-order source'}
-          </button>
-          {showSourceRelink && (
-            <ReadingPlanRecovery
-              planId={planId}
-              allowLinkedRelink
-              onRecovered={() => void readerQuery.refetch()}
-            />
-          )}
-        </section>
-      )}
+      {view.reading_list_id != null && <ReadingListAuthoritySection planId={planId} readingListId={view.reading_list_id} initiallyOpen={searchParams.get('relink') === '1'} onRecovered={() => void readerQuery.refetch()} />}
 
       {followsReadingList ? (
         <section aria-label="Add reading material" className="rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-4">

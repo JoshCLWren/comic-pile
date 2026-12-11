@@ -145,7 +145,7 @@ const ambiguousPreview: PlanRecoveryPreview = {
   ],
 }
 
-function renderRecovery(onRecovered = vi.fn(), allowLinkedRelink = false) {
+function renderRecovery(onRecovered = vi.fn()) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
@@ -154,14 +154,7 @@ function renderRecovery(onRecovered = vi.fn(), allowLinkedRelink = false) {
       <MemoryRouter>{children}</MemoryRouter>
     </QueryClientProvider>
   )
-  render(
-    <ReadingPlanRecovery
-      planId={1000096}
-      onRecovered={onRecovered}
-      allowLinkedRelink={allowLinkedRelink}
-    />,
-    { wrapper },
-  )
+  render(<ReadingPlanRecovery planId={1000096} onRecovered={onRecovered} />, { wrapper })
   return { client, onRecovered }
 }
 
@@ -461,117 +454,5 @@ describe('ambiguous Reading Plan recovery', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Plan changed; refresh')
     await user.click(screen.getByRole('button', { name: 'Refresh preview' }))
     await waitFor(() => expect(previewApi.mock.calls.length).toBeGreaterThan(1))
-  })
-})
-
-/**
- * A healthy Plan with exactly one authority still needs a deliberate relink
- * surface when a Reading List's delete is blocked by that link (#6625).
- */
-const linkedPreview: PlanRecoveryPreview = {
-  plan_id: 1000096,
-  plan_name: 'QA Destructive A',
-  plan_updated_at: '2026-11-05 13:39:52+00',
-  status: 'linked',
-  linked_list_id: 1000109,
-  linked_lists: [
-    {
-      list_id: 1000109,
-      name: 'QA Destructive B - Tab2',
-      list_updated_at: '2026-11-05 14:01:12+00',
-    },
-  ],
-  retained_steps: [
-    { issue_id: 1121029, label: 'Superman #1' },
-    { issue_id: 1121031, label: 'Superman #3' },
-  ],
-  candidates: [
-    {
-      list_id: 1000109,
-      name: 'QA Destructive B - Tab2',
-      mode: 'strict',
-      list_updated_at: '2026-11-05 14:01:12+00',
-      steps: [
-        { issue_id: 1121029, label: 'Superman #1' },
-        { issue_id: 1121031, label: 'Superman #3' },
-      ],
-      added_steps: [],
-      removed_steps: [],
-      order_changed: false,
-      is_linked: true,
-    },
-    {
-      list_id: 1000123,
-      name: 'Replacement authority',
-      mode: 'loose',
-      list_updated_at: '2026-11-07 09:00:00+00',
-      steps: [
-        { issue_id: 1121029, label: 'Superman #1' },
-        { issue_id: 1121300, label: 'Detective Comics #1' },
-      ],
-      added_steps: [{ issue_id: 1121300, label: 'Detective Comics #1' }],
-      removed_steps: [{ issue_id: 1121031, label: 'Superman #3' }],
-      order_changed: false,
-      is_linked: false,
-    },
-  ],
-}
-
-describe('linked Reading Plan authority change', () => {
-  it('names the current authority by ID and relinks only after explicit confirmation', async () => {
-    const user = userEvent.setup()
-    previewApi.mockResolvedValue(linkedPreview)
-    const { onRecovered } = renderRecovery(vi.fn(), true)
-
-    await screen.findByRole('heading', { name: "Change this Plan's reading-order source" })
-    const current = screen.getByTestId('current-plan-authority')
-    expect(current).toHaveTextContent('QA Destructive B - Tab2')
-    expect(current).toHaveTextContent('list #1000109')
-    // The current authority is not offered as a radio: choosing it would be a no-op.
-    expect(screen.queryByRole('radio', { name: /QA Destructive B - Tab2/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
-    expect(relinkApi).not.toHaveBeenCalled()
-
-    await user.click(screen.getByRole('radio', { name: /Replacement authority/ }))
-    expect(screen.getByTestId('authority-change-summary')).toHaveTextContent(
-      'Current authority: #1000109 QA Destructive B - Tab2 → New authority: #1000123 Replacement authority',
-    )
-    const apply = screen.getByRole('button', { name: 'Relink to Replacement authority' })
-    expect(apply).toBeDisabled()
-    await user.click(screen.getByRole('checkbox'))
-    await user.click(apply)
-
-    await waitFor(() => expect(relinkApi).toHaveBeenCalledWith(1000096, {
-      list_id: 1000123,
-      expected_plan_updated_at: linkedPreview.plan_updated_at,
-      expected_list_updated_at: '2026-11-07 09:00:00+00',
-      confirm: true,
-    }))
-    await waitFor(() => expect(onRecovered).toHaveBeenCalledOnce())
-    expect(screen.getByRole('link', { name: 'Return to Reading List #1000109' })).toHaveAttribute(
-      'href',
-      '/reading-lists/1000109',
-    )
-  })
-
-  it('keeps a linked Plan untouched unless the relink surface is explicitly enabled', async () => {
-    previewApi.mockResolvedValue(linkedPreview)
-    renderRecovery()
-    await waitFor(() => expect(previewApi).toHaveBeenCalled())
-    expect(screen.queryByRole('heading', { name: "Change this Plan's reading-order source" })).not.toBeInTheDocument()
-    expect(relinkApi).not.toHaveBeenCalled()
-  })
-
-  it('writes nothing when the reader cancels or the preview is stale', async () => {
-    const user = userEvent.setup()
-    previewApi.mockResolvedValue(linkedPreview)
-    relinkApi.mockRejectedValueOnce(new Error('List changed; refresh'))
-    renderRecovery(vi.fn(), true)
-    await screen.findByRole('heading', { name: "Change this Plan's reading-order source" })
-    await user.click(screen.getByRole('radio', { name: /Replacement authority/ }))
-    await user.click(screen.getByRole('checkbox'))
-    await user.click(screen.getByRole('button', { name: 'Relink to Replacement authority' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('List changed; refresh')
-    expect(screen.getByTestId('current-plan-authority')).toHaveTextContent('list #1000109')
   })
 })
