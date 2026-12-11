@@ -52,7 +52,7 @@ pub struct UnresolvedReference {
     pub kind: &'static str,
     pub object_id: i32,
 }
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct OptionInputs {
     pub core: CoreReadingInputs,
     pub thread_volumes: BTreeMap<i32, String>,
