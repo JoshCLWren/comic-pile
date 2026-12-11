@@ -29,6 +29,10 @@ import { rollApi } from '../services/api-roll'
 import type { ThreadListItem } from '../types'
 import { SNOOZE_REQUIRES_PENDING_SERIES_REASON } from '../components/snoozeAvailability'
 import { useBugReportRestore } from '../contexts/useBugReportRestore'
+import { writeRollPendingSelection } from '../state/rollPendingSelection'
+
+/** Partition the browser-owned Roll pending selection is seeded into (#6493/#6494). */
+const PENDING_USER_ID = 1
 
 vi.mock('../hooks/useCompletedThreads', () => ({
   useCompletedThreads: vi.fn(() => ({
