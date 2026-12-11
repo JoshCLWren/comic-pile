@@ -88,6 +88,18 @@ vi.mock('../services/api-custom-cbl', () => ({
   },
 }))
 
+vi.mock('../services/api-global-cbl-definitions', () => ({
+  globalCblDefinitionsApi: {
+    list: vi.fn().mockResolvedValue({ definitions: [], next_page_token: null, page_size: 50 }),
+    detail: vi.fn(),
+    edit: vi.fn(),
+    adopt: vi.fn(),
+    removeAdoption: vi.fn(),
+    applyToPlan: vi.fn(),
+    reconciliation: vi.fn(),
+  },
+}))
+
 vi.mock('../query/cacheEffects', () => ({
   applyCommittedCblAdoption: vi.fn(),
 }))
