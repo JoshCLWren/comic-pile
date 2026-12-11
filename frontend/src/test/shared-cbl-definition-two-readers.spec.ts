@@ -30,10 +30,10 @@ type SeededReader = {
 
 let readerCounter = 0
 
-async function expectOk(response: APIResponse): Promise<string | null> {
+async function expectOk(response: APIResponse): Promise<string> {
   const body = await response.text()
   expect(response.ok(), `${response.url()} -> ${response.status()} ${body}`).toBeTruthy()
-  return body ? body : null
+  return body
 }
 
 function bearer(reader: Pick<SeededReader, 'token'>): Record<string, string> {
