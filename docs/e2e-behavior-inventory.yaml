@@ -380,6 +380,13 @@ behaviors:
     status: covered
     specs: ["replacement-undo-persistence.spec.ts"]
 
+  - id: CBL-001
+    area: order
+    behavior: "Two readers discover and adopt one shared definition independently with scoped removal; each reader's personal progress is preserved"
+    priority: P2
+    status: uncovered
+    specs: ["reading-list-discovery.spec.ts"]
+
   # ---- Secondary features (P2) ----
   - id: CONT-001
     area: feature
