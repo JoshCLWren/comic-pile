@@ -1291,6 +1291,38 @@ async fn load_discovery_context(
     })
 }
 
+/// Build a search result row from the normalized volume metadata returned by
+/// [`crate::comicvine_provider::catalog_volume_roster`], used to keep an
+/// already-confirmed sibling volume in the ranked list even when the literal
+/// provider search does not return it (#6348).
+fn discovery_result_from_series_info(
+    series_info: &Value,
+    volume_id: i32,
+) -> Option<ComicVineSeriesResult> {
+    let name = series_info
+        .get("name")
+        .and_then(Value::as_str)
+        .filter(|name| !name.trim().is_empty())?;
+    Some(ComicVineSeriesResult {
+        comicvine_volume_id: volume_id,
+        name: name.to_owned(),
+        publisher: series_info
+            .get("publisher")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+        start_year: coerce_provider_int(series_info.get("start_year")),
+        issue_count: coerce_provider_int(series_info.get("count_of_issues")),
+        site_detail_url: python_str(series_info.get("site_detail_url")),
+        image_url: series_info
+            .get("image")
+            .and_then(Value::as_object)
+            .and_then(|image| first_truthy(image, "medium_url", "small_url")),
+        match_score: None,
+        evidence: Vec::new(),
+        rank: None,
+    })
+}
+
 /// Rank provider search rows by explainable evidence (#6348). Results are
 /// ordered strongest first and each carries its score, rank and the specific
 /// tokens that produced them. A missing volume is absent from `results` only
@@ -1299,11 +1331,13 @@ async fn load_discovery_context(
 fn rank_search_results(
     issue: &crate::comicvine_matching::MatchIssue,
     provider_rows: &[Value],
+    extra_provider_issues: Vec<crate::comicvine_matching::ProviderIssue>,
     results: &mut [ComicVineSeriesResult],
 ) -> DiscoveryExplanation {
     let provider_issues: Vec<_> = provider_rows
         .iter()
         .flat_map(crate::comicvine_provider::discovery_issues_from_search_row)
+        .chain(extra_provider_issues)
         .collect();
     let candidates = crate::comicvine_matching::discover_volume_candidates(issue, &provider_issues);
     for (index, candidate) in candidates.iter().enumerate() {
@@ -1384,20 +1418,56 @@ pub async fn search_series(
     };
     let mut results: Vec<ComicVineSeriesResult> =
         rows.iter().filter_map(search_result).collect();
+    let provider_result_count = results.len() as i64;
     let mut discovery = None;
     if let Some(issue_id) = query.issue_id {
         if let Some(context) = load_discovery_context(&state, user.id(), issue_id).await {
+            // A confirmed sibling volume is the strongest evidence, so keep it
+            // in the ranked list even when the literal search misses it. The
+            // roster also contributes issue-presence evidence. Bounded to three
+            // volumes and provider failures degrade to the plain search.
+            let mut extra_issues = Vec::new();
+            for volume_id in context.issue.volume_hint_ids.iter().take(3) {
+                if results
+                    .iter()
+                    .any(|result| result.comicvine_volume_id == *volume_id)
+                {
+                    continue;
+                }
+                let external_id = volume_id.to_string();
+                if let Ok((series_info, roster)) = crate::comicvine_provider::catalog_volume_roster(
+                    &state.comicvine_limits,
+                    &state.outbound,
+                    &external_id,
+                )
+                .await
+                {
+                    if let Some(result) =
+                        discovery_result_from_series_info(&series_info, *volume_id)
+                    {
+                        results.push(result);
+                    }
+                    extra_issues.extend(
+                        crate::comicvine_provider::discovery_issues_from_roster(
+                            &series_info,
+                            &roster,
+                            *volume_id,
+                        ),
+                    );
+                }
+            }
             discovery = Some(rank_search_results(
                 &context.issue,
                 rows,
+                extra_issues,
                 &mut results,
             ));
         }
     }
     // Widened arithmetic: `offset` may be `i32::MAX` (#4636390843).
     let total =
-        coerce_provider_i64(payload.get("number_of_total_results")).unwrap_or(results.len() as i64);
-    let loaded = i64::from(offset) + results.len() as i64;
+        coerce_provider_i64(payload.get("number_of_total_results")).unwrap_or(provider_result_count);
+    let loaded = i64::from(offset) + provider_result_count;
     let has_more = loaded < total;
     Ok(Json(ComicVineSeriesSearchResponse {
         query: query.q,
