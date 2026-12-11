@@ -2618,14 +2618,14 @@ async fn adoption_preview_errors_match_production() {
 
 #[tokio::test]
 async fn retired_v1_adoption_preview_returns_json_404() {
-    /// #6506: the v1 adoption-preview route is retired. Its canonical
-    /// replacements are:
-    ///   GET /api/v2/cblSources/{source_id}/adoptionPreview
-    ///   POST /api/v2/cblSources/{source_id}:planAdoption
-    ///   POST /api/v2/cblSources/{source_id}:previewReadingGraph (#6504).
-    /// The v1 path must answer the Rust JSON 404 tombstone for every caller,
-    /// including anonymously, since the route is pinned to the 404 dispatcher
-    /// in the ingress allowlist.
+    // #6506: the v1 adoption-preview route is retired. Its canonical
+    // replacements are:
+    //   GET /api/v2/cblSources/{source_id}/adoptionPreview
+    //   POST /api/v2/cblSources/{source_id}:planAdoption
+    //   POST /api/v2/cblSources/{source_id}:previewReadingGraph (#6504).
+    // The v1 path must answer the Rust JSON 404 tombstone for every caller,
+    // including anonymously, since the route is pinned to the 404 dispatcher
+    // in the ingress allowlist.
     let (state, token, _csrf, _guard) = setup().await;
     let (status, _) = get(&state, "", "/api/v1/issue-identity/cbl/1/adoption-preview").await;
     assert_eq!(status, StatusCode::NOT_FOUND, "unauthenticated");
