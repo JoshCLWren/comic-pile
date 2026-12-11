@@ -1,0 +1,208 @@
+/**
+ * #6625 Chromium acceptance: a Reading List delete is blocked by a Plan's
+ * authority link, the reader reaches an explicit relink control even when the
+ * Plan has exactly one linked list, and only an acknowledged relink writes.
+ * Synthetic exact IDs and 130-entry authorities mirror the QA report.
+ */
+import type { Page } from '@playwright/test'
+import { expect, test } from './fixtures'
+
+const PLAN_ID = 10000019
+const THROWAWAY_LIST_ID = 1000183
+const ORIGINAL_LIST_ID = 11000008
+const PLAN_UPDATED_AT = '2026-12-11 12:00:00+00'
+const THROWAWAY_UPDATED_AT = '2026-12-11 11:00:00+00'
+const ORIGINAL_UPDATED_AT = '2026-12-11 10:00:00+00'
+const READER_PATH = `/api/v2/continuity-plans/${PLAN_ID}/reader`
+const RECOVERY_PATH = `/api/v2/continuity-plans/${PLAN_ID}/recovery`
+
+const steps = Array.from({ length: 130 }, (_, index) => ({
+  issue_id: 1000001 + index,
+  label: `Ultimate Universe #${index + 1}`,
+}))
+
+const planIssue = {
+  occurrence_id: 'o1', issue_id: 1000001, lane_id: 'main', display_position: 0,
+  issue_number: '1', thread_id: 4, thread_title: 'Ultimate Spider-Man',
+  status: 'unread', availability: 'available', blockers: [],
+  source_paths: [`custom-cbl:${THROWAWAY_LIST_ID}`],
+}
+
+const reader = {
+  reading_list_id: THROWAWAY_LIST_ID,
+  plan_id: PLAN_ID,
+  name: 'Ultimate Universe',
+  ordering_mode: 'informational',
+  progress: { total_issues: 1, read_issues: 0 },
+  available_now: [planIssue],
+  blocked_next: [],
+  lanes: [{ id: 'main', name: 'Main', order: 0, issues: [planIssue] }],
+  sources: [{
+    id: 1, raw_source_path: `custom-cbl:${THROWAWAY_LIST_ID}`, repository: null,
+    source_path: null, revision_sha: null, content_hash: null, adopted_at: null,
+    recorded_at: '2026-12-11T00:00:00Z',
+  }],
+  release_sources: [],
+  release_candidates: [],
+}
+
+const recovery = {
+  plan_id: PLAN_ID,
+  plan_name: 'Ultimate Universe',
+  plan_updated_at: PLAN_UPDATED_AT,
+  status: 'linked',
+  linked_list_id: THROWAWAY_LIST_ID,
+  linked_lists: [{
+    list_id: THROWAWAY_LIST_ID,
+    name: 'The New Marvel Ultimate Universe 2.0 (CBH)',
+    list_updated_at: THROWAWAY_UPDATED_AT,
+  }],
+  retained_steps: steps,
+  candidates: [
+    {
+      list_id: THROWAWAY_LIST_ID,
+      name: 'The New Marvel Ultimate Universe 2.0 (CBH)',
+      mode: 'loose',
+      list_updated_at: THROWAWAY_UPDATED_AT,
+      steps,
+      added_steps: [],
+      removed_steps: [],
+      order_changed: false,
+      is_linked: true,
+    },
+    {
+      list_id: ORIGINAL_LIST_ID,
+      name: 'Ultimate Universe',
+      mode: 'loose',
+      list_updated_at: ORIGINAL_UPDATED_AT,
+      steps,
+      added_steps: [],
+      removed_steps: [],
+      order_changed: false,
+      is_linked: false,
+    },
+  ],
+}
+
+/** Install the exact-head synthetic plan surface; returns captured relink bodies. */
+async function installPlanRoutes(page: Page): Promise<unknown[]> {
+  const relinkBodies: unknown[] = []
+  await page.addInitScript(() => localStorage.setItem('auth_token', 'issue-6625-token'))
+  // Playwright matches the most recently registered route first: catch-all
+  // first, exact routes after it.
+  await page.route(/\/api\/.*/, (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }),
+  )
+  await page.route(/\/api\/v2\/auth\/me(?:\?|$)/, (route) => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({ id: 1, username: 'synthetic', email: 's@example.com', is_admin: false }),
+  }))
+  await page.route(new RegExp(`${READER_PATH}(?:\\?|$)`), (route) => route.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify(reader),
+  }))
+  await page.route(new RegExp(`${RECOVERY_PATH}(?:\\?|$)`), async (route) => {
+    if (route.request().method() === 'POST') {
+      relinkBodies.push(route.request().postDataJSON())
+      await route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({ plan_id: PLAN_ID, list_id: ORIGINAL_LIST_ID, status: 'relinked' }),
+      })
+      return
+    }
+    await route.fulfill({
+      status: 200, contentType: 'application/json', body: JSON.stringify(recovery),
+    })
+  })
+  await page.route(new RegExp(`/api/v2/tags/effective/plans/${PLAN_ID}(?:\\?|$)`), (route) => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({ target_type: 'ContinuityPlan', target_id: PLAN_ID, direct_tags: [], effective_tags: [] }),
+  }))
+  await page.route(/\/api\/v2\/tags\/effective\/threads\/4\/issues(?:\?|$)/, (route) => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({ thread_id: 4, issues: [] }),
+  }))
+  await page.route(/\/api\/v2\/queue-exclusions\/status:check(?:\?|$)/, (route) => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({ excluded_thread_ids: [], active_thread_ids: [4] }),
+  }))
+  await page.route(/\/api\/v2\/issues\/cards(?:\?|$)/, (route) => route.fulfill({
+    status: 200, contentType: 'application/json', body: '[]',
+  }))
+  return relinkBodies
+}
+
+/** API writes, excluding the read-only POST queries the Plan page issues. */
+function captureWrites(page: Page): string[] {
+  const writes: string[] = []
+  page.on('request', (request) => {
+    const method = request.method()
+    if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) return
+    const path = new URL(request.url()).pathname
+    if (!path.startsWith('/api/')) return
+    if (path.endsWith('/queue-exclusions/status:check') || path.endsWith('/issues/cards')) return
+    writes.push(`${method} ${path}`)
+  })
+  return writes
+}
+
+test.describe('Reading List authority relink (#6625)', () => {
+  test('relinks the single existing authority only after acknowledgement', async ({ page }) => {
+    const writes = captureWrites(page)
+    const relinkBodies = await installPlanRoutes(page)
+
+    await page.goto(`/continuity-plans/${PLAN_ID}?relink=1`)
+    await expect(
+      page.getByRole('heading', { name: "Change this Plan's reading-order source" }),
+    ).toBeVisible()
+
+    // Exact old authority ID is named, and it is not offered as a no-op radio.
+    const current = page.getByTestId('current-plan-authority')
+    await expect(current).toContainText(`list #${THROWAWAY_LIST_ID}`)
+    await expect(page.getByRole('radio', { name: new RegExp(`#${THROWAWAY_LIST_ID}`) })).toHaveCount(0)
+
+    // The replacement authority is a 130-entry list with its exact ID.
+    const replacement = page.getByRole('radio', { name: new RegExp(`Ultimate Universe.*#${ORIGINAL_LIST_ID}`) })
+    await expect(replacement).toBeVisible()
+    await replacement.check()
+    await expect(page.getByTestId('authority-change-summary')).toContainText(
+      `Current authority: #${THROWAWAY_LIST_ID}`,
+    )
+    await expect(page.getByTestId('authority-change-summary')).toContainText(
+      `New authority: #${ORIGINAL_LIST_ID}`,
+    )
+
+    // Viewing and selecting are not writes.
+    expect(writes).toEqual([])
+    const relink = page.getByRole('button', { name: 'Relink to Ultimate Universe' })
+    await expect(relink).toBeDisabled()
+    await page.getByRole('checkbox').check()
+    await expect(relink).toBeEnabled()
+    expect(writes).toEqual([])
+
+    await relink.click()
+    await expect.poll(() => relinkBodies.length).toBe(1)
+    expect(relinkBodies[0]).toEqual({
+      list_id: ORIGINAL_LIST_ID,
+      expected_plan_updated_at: PLAN_UPDATED_AT,
+      expected_list_updated_at: ORIGINAL_UPDATED_AT,
+      confirm: true,
+    })
+    expect(writes).toEqual([`POST ${RECOVERY_PATH}`])
+  })
+
+  test('canceling the source change writes nothing', async ({ page }) => {
+    const writes = captureWrites(page)
+    await installPlanRoutes(page)
+
+    await page.goto(`/continuity-plans/${PLAN_ID}?relink=1`)
+    await expect(
+      page.getByRole('heading', { name: "Change this Plan's reading-order source" }),
+    ).toBeVisible()
+    await page.getByRole('radio', { name: new RegExp(`Ultimate Universe.*#${ORIGINAL_LIST_ID}`) }).check()
+    await page.getByRole('button', { name: 'Hide reading-order source' }).click()
+    await expect(
+      page.getByRole('heading', { name: "Change this Plan's reading-order source" }),
+    ).toHaveCount(0)
+    expect(writes).toEqual([])
+  })
+})
