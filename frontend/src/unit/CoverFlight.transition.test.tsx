@@ -77,6 +77,31 @@ describe('CoverFlight directional transition (#6031)', () => {
     }
   })
 
+  it('resolves the destination at animation time when none was captured', () => {
+    let captured: Keyframes = []
+    const restore = installAnimate(new Promise<void>(() => undefined), (f) => {
+      captured = f
+    })
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(workspaceRect)
+    try {
+      render(
+        <CoverFlight
+          flight={flight}
+          resolveTarget={() => ({ left: 300, top: 250, width: 80, height: 120 })}
+          onDone={vi.fn()}
+        />,
+      )
+      expect(captured[1]).toMatchObject({
+        left: '200px',
+        top: '200px',
+        width: '80px',
+        height: '120px',
+      })
+    } finally {
+      restore()
+    }
+  })
+
   it('reverses toward an explicit target rectangle and fades out', async () => {
     let captured: Keyframes = []
     let resolveFinished: (() => void) | null = null
