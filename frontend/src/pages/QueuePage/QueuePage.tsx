@@ -98,8 +98,7 @@ export default function QueuePage() {
 
   const rollNudge = useRollNudge()
   const rollPendingSync = useRollPendingSync({ rollBootstrap, refetchQueue: queueLoader.refetch })
-  // Row actions write the same browser-owned pending partition the Queue reads,
-  // so a Queue snooze and the Queue's pending view never disagree (#6494).
+  // Row actions write the same browser-owned pending partition this page reads (#6494).
   const actions = useQueueThreadActions({ userId: rollPendingSync.pendingUserId })
   const modals = useQueueModalsHook({
     threads,
