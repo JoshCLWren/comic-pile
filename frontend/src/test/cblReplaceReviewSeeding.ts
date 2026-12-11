@@ -33,7 +33,8 @@ function sqlLiteral(value: string): string {
 function runSeedSql(sql: string): void {
   const url = seedDatabaseUrl()
   expect(url, 'E2E_TEST_DB_URL must point at the disposable e2e database').toBeTruthy()
-  execFileSync('psql', [url as string, '-v', 'ON_ERROR_STOP=1', '-qt', '-c', sql], {
+  if (!url) return
+  execFileSync('psql', [url, '-v', 'ON_ERROR_STOP=1', '-qt', '-c', sql], {
     stdio: ['ignore', 'ignore', 'pipe'],
   })
 }
@@ -126,7 +127,8 @@ export function seedReplacementSource(
   for (const thread of threads) {
     const entry = source.entries.find((item) => item.seriesName === thread.title)
     expect(entry, `seeded source must carry an entry for ${thread.title}`).toBeTruthy()
-    const identityId = sourceId * 1000 + (entry as { position: number }).position + 1
+    if (!entry) continue
+    const identityId = sourceId * 1000 + entry.position + 1
     runSeedSql(`
       INSERT INTO issue_external_identity_mappings
         (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at)
