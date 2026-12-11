@@ -752,22 +752,11 @@ export default function CustomCBLBuilder({
   const exportList = async () => {
     if (!selectedId || !persisted || dirty || disabled || isPending) return
     setExportError(null)
-    let url: string | null = null
-    let anchor: HTMLAnchorElement | null = null
     try {
       const xml = await customCBLApi.exportXml(selectedId)
-      const blob = new Blob([xml], { type: 'application/xml' })
-      url = URL.createObjectURL(blob)
-      anchor = document.createElement('a')
-      anchor.href = url
-      anchor.download = `${persisted.name.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'custom-reading-list'}.cbl`
-      document.body.appendChild(anchor)
-      anchor.click()
+      downloadReadingListExport(`${readingListExportFileName(persisted.name)}.cbl`, xml)
     } catch (caught) {
       setExportError(caught instanceof Error ? caught : new Error('Custom CBL export failed.'))
-    } finally {
-      anchor?.remove()
-      if (url) URL.revokeObjectURL(url)
     }
   }
 
