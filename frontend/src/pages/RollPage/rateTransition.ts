@@ -65,7 +65,7 @@ export function readDieRect(face?: number | null): TransitionRect | null {
   const projected = face == null
     ? null
     : visibleRectFrom(
-        document.querySelector(`.dice-art-layer img[data-die-face="${face}"]`),
+        document.querySelector(`#main-die-3d .dice-art-layer img[data-die-face="${face}"]`),
       )
   return (
     projected ??

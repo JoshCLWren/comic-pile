@@ -35,7 +35,8 @@ describe('Rate transition geometry (#6638)', () => {
 
     rateArt = document.createElement('div')
     rateArt.className = 'roll-rate-art'
-    document.body.append(dieHost, artLayer, rateArt)
+    dieHost.appendChild(artLayer)
+    document.body.append(dieHost, rateArt)
 
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
       if (this === faceImage) return asRect(120, 140, 90, 120)
