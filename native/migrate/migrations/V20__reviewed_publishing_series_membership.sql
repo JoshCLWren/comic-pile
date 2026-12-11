@@ -300,6 +300,21 @@ SELECT c.*, coalesce((SELECT max(position) FROM issues WHERE thread_id=c.target_
      + row_number() OVER (PARTITION BY target_id ORDER BY prior_position,issue_id) AS new_position
 FROM candidates c WHERE competing=1;
 
+-- A reused destination can have confirmed legacy volume evidence without a
+-- global series row. Materialize that exact provider parent before a move.
+INSERT INTO global_comicvine_series_mappings
+    (identity_key, external_identity_id, edition_key, publisher_key, volume_key, status, provenance_source)
+SELECT DISTINCT 'identity:comicvine:series:'||m.volume,e.id,
+    'series-edition:comicvine:'||m.volume,'',m.volume,'confirmed','owner_review_6517'
+FROM cv_moves m JOIN external_identities e
+ ON e.provider='comicvine' AND e.entity_type='series' AND e.external_id=m.volume
+ON CONFLICT (external_identity_id) DO NOTHING;
+
+UPDATE threads t SET global_series_mapping_id=s.id
+FROM cv_moves m JOIN global_comicvine_series_mappings s
+ ON s.identity_key='identity:comicvine:series:'||m.volume
+WHERE t.id=m.target_id AND t.global_series_mapping_id IS NULL;
+
 INSERT INTO global_comicvine_issue_mappings(identity_key,external_identity_id,edition_key,series_mapping_id,
     publisher_key,volume_key,issue_number_key,status,provenance_source)
 SELECT DISTINCT 'identity:comicvine:issue:'||m.cv,m.identity_id,'issue-edition:comicvine:'||m.cv,
