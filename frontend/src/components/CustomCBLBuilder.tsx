@@ -1291,21 +1291,16 @@ export default function CustomCBLBuilder({
                 <button
                   type="button"
                   onClick={() => {
-                    setGlobalDefSaveError(null)
-                    if (linkedGlobalDefinition && authoredDirty) {
-                      if (!linkedGlobalDefinition.is_authority) {
-                        setGlobalDefSaveError(new Error('Only the definition authority can edit shared authored fields.'))
-                        return
-                      }
-                      saveGlobalDefinitionMutation.mutate()
+                    if (sharedDefinition.isSharedSave) {
+                      sharedDefinition.saveShared()
                       return
                     }
                     saveMutation.mutate({ confirmed: null, undo: persisted ? buildWritePayload(persisted.name, persisted.description ?? '', persisted.mode ?? DEFAULT_MODE, persisted.entries, null, checkpointTargetsFor(persisted.entries)) : null })
                   }}
-                  disabled={!dirty || !name.trim() || disabled || isPending || saveGlobalDefinitionMutation.isPending || (linkedGlobalDefinition ? (authoredDirty && !linkedGlobalDefinition.is_authority) : false)}
+                  disabled={!dirty || !name.trim() || disabled || isPending || sharedDefinition.saveDisabled}
                   className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50"
                 >
-                  {saveMutation.isPending || saveGlobalDefinitionMutation.isPending ? 'Saving…' : (linkedGlobalDefinition && authoredDirty) ? 'Save shared definition' : 'Save custom CBL'}
+                  {saveMutation.isPending || sharedDefinition.isSaving ? 'Saving…' : sharedDefinition.isSharedSave ? 'Save shared definition' : 'Save custom CBL'}
                 </button>
                 <button type="button" onClick={() => { saveMutation.reset(); setMessage(null); setLoadedListId(null); }} disabled={!dirty || disabled || isPending} className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-primary)] disabled:opacity-50">Cancel</button>
                 {planId && (<button type="button" onClick={() => applyMutation.mutate()} disabled={dirty || entries.length === 0 || disabled || isPending} className="min-h-11 rounded-xl border border-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-continuity-accent)] disabled:opacity-50">{applyMutation.isPending ? 'Applying…' : 'Apply to this Reading Plan'}</button>)}
