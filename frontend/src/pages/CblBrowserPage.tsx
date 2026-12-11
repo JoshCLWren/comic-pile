@@ -179,11 +179,17 @@ function groupSelectionLabel(group: CblSeriesGroup): string {
  * Selecting the source is the data entry — the reader never re-types titles,
  * issue numbers, or source order, and no legacy Reading Plan is involved.
  */
+type DefinitionAction =
+  | { kind: 'adopt'; definitionId: number }
+  | { kind: 'remove'; definitionId: number; adoptionId: number }
+
 export default function CblBrowserPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const queryClient = useQueryClient()
   const [searchParams, setSearchParams] = useSearchParams()
+  const [definitionAction, setDefinitionAction] = useState<DefinitionAction | null>(null)
+  const [definitionMessage, setDefinitionMessage] = useState<string | null>(null)
 
   // The browse position lives in the URL so preview opens in place and Back
   // restores the same folder, search, and page.
