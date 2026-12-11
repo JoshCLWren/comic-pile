@@ -268,3 +268,137 @@ async fn adoption_commit_supersedes_previous_authority_issue_6424() {
         "{fs} must not reach another reader's plan"
     );
 }
+
+/// #6625: an untargeted adoption ("Add this reading order") that lands on an
+/// existing Plan must not silently re-point that Plan's authority at the newly
+/// created Reading List. The original authority survives, the throwaway list
+/// stays deletable, and a targeted adoption remains the deliberate way to move
+/// the authority.
+#[tokio::test]
+async fn untargeted_adoption_preserves_existing_authority_issue_6625() {
+    let (state, _db) = database().await;
+    let (token, csrf) = register_and_login(&state, "cp-6625-authority").await;
+    let user_id = user_id_for(&state, "cp-6625-authority").await;
+    let conn = db::checkout(&state).await.expect("seed db");
+    conn.batch_execute(&format!(
+        r#"
+        INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
+        VALUES (662501, '/mnt/bigdata/CBL-ReadingLists', 'rev-6625', NOW(), NOW(), NOW());
+        INSERT INTO cbl_source_lists (id, source_id, source_path, name, declared_issue_count, content_hash, revision_sha, active, created_at, updated_at) VALUES
+          (662501, 662501, 'Marvel/Ultimate/NewUltimate.cbl', 'New Ultimate Universe', 1, 'h-6625', 'rev-6625', TRUE, NOW(), NOW());
+        INSERT INTO external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at) VALUES
+          (662501, 'comicvine', 'issue', '4000-6625-a', '{{}}'::json, NOW(), NOW()),
+          (662502, 'comicvine', 'series', '4050-6625-a', '{{}}'::json, NOW(), NOW());
+        INSERT INTO cbl_source_entries (id, list_id, "position", series_name, issue_number, volume_year, publication_year, external_issue_identity_id, external_series_identity_id, created_at) VALUES
+          (662501, 662501, 0, 'Ultimate Universe', '1', 2024, 2024, 662501, 662502, NOW());
+        INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, total_issues, reading_progress, created_at) VALUES
+          (662510, {user_id}, 'Ultimate Universe', 1, 1, 'active', 1, 'not_started', NOW());
+        INSERT INTO issues (id, thread_id, issue_number, status, created_at, position) VALUES
+          (662511, 662510, '1', 'unread', NOW(), 1);
+        INSERT INTO thread_external_series_mappings (thread_id, external_identity_id, status, evidence_source, created_at, updated_at) VALUES
+          (662510, 662502, 'confirmed', 'test', NOW(), NOW());
+        INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at) VALUES
+          (662511, 662501, 'confirmed', 'test', '{{}}'::json, NOW(), NOW());
+        "#
+    ))
+    .await
+    .expect("seed");
+    let list_a_id: i32 = conn
+        .query_one(
+            "INSERT INTO custom_cbl_lists (user_id, name, description, mode, created_at, updated_at)
+             VALUES ($1, 'Ultimate Universe (original)', NULL, 'loose', NOW(), NOW()) RETURNING id",
+            &[&user_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.batch_execute(&format!(
+        r#"
+        INSERT INTO continuity_plans (id, user_id, name, ordering_mode, lanes_json, nodes_json, created_at, updated_at)
+        VALUES (662530, {user_id}, 'Ultimate Universe', 'informational',
+                '[{{"id":"default","name":"Default","order":0}}]'::jsonb,
+                '[{{"id":"existing-662511","node_type":"issue","ref_id":662511,"lane_id":"default","position":0,"source_cbl_placements":[{{"source_path":"Marvel/Ultimate/NewUltimate.cbl","position":0}}]}}]'::jsonb,
+                NOW(), NOW());
+        INSERT INTO reading_plan_sources (plan_id, raw_source_path, custom_cbl_list_id, recorded_at)
+        VALUES (662530, 'custom-cbl:{list_a_id}', {list_a_id}, NOW());
+        "#
+    ))
+    .await
+    .expect("seed plan");
+    drop(conn);
+
+    let body = json!({"entry_decisions": {}, "series_decisions": [], "series_overrides": [{"cbl_position": 0, "decision": "include"}], "content_hash": "h-6625", "revision_sha": "rev-6625"});
+    let (status, adopted) = authed_json(
+        &state,
+        "POST",
+        "/api/v2/reading-lists/662501/adoption-commits",
+        &token,
+        &csrf,
+        Some(body.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{status} {adopted}");
+    assert_eq!(
+        adopted["id"], 662530,
+        "the existing Plan is reused: {adopted}"
+    );
+    assert_eq!(
+        adopted["retired_source_list_ids"],
+        json!([]),
+        "an untargeted adoption must not retire the existing authority: {adopted}"
+    );
+    let new_list_id = adopted["custom_cbl_list_id"].as_i64().unwrap() as i32;
+    assert_ne!(new_list_id, list_a_id);
+
+    let conn = db::checkout(&state).await.expect("verify db");
+    let authorities: Vec<i32> = conn
+        .query(
+            "SELECT custom_cbl_list_id FROM reading_plan_sources
+             WHERE plan_id = 662530 AND custom_cbl_list_id IS NOT NULL",
+            &[],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| row.get(0))
+        .collect();
+    assert_eq!(
+        authorities,
+        vec![list_a_id],
+        "the original authority must survive the untargeted adoption"
+    );
+    drop(conn);
+
+    // The throwaway list is not authoritative, so deleting it is not blocked.
+    let (delete_status, deleted) = authed_json(
+        &state,
+        "DELETE",
+        &format!("/api/v2/reading-lists/{new_list_id}"),
+        &token,
+        &csrf,
+        None,
+    )
+    .await;
+    assert_eq!(
+        delete_status,
+        StatusCode::NO_CONTENT,
+        "delete must not be blocked by an authority it never held: {deleted}"
+    );
+
+    // A targeted adoption is the explicit way to move the authority.
+    let (targeted_status, targeted) = authed_json(
+        &state,
+        "POST",
+        &format!("/api/v2/reading-lists/662501/reading-plans/662530/adoption-commits"),
+        &token,
+        &csrf,
+        Some(body),
+    )
+    .await;
+    assert_eq!(targeted_status, StatusCode::OK, "{targeted}");
+    assert_eq!(
+        targeted["retired_source_list_ids"],
+        json!([list_a_id]),
+        "a targeted adoption still supersedes the previous authority: {targeted}"
+    );
+}
