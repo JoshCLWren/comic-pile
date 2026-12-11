@@ -165,7 +165,7 @@ it('shows the linked shared definition with the reader\'s own unresolved referen
   expect(panel).toHaveTextContent('Unresolved for you')
   expect(panel).toHaveTextContent('Starman #55')
   // The reader's own authored rows still render below the shared panel.
-  expect(screen.getByTestId('reading-list-reader-entry')).toBeInTheDocument()
+  expect(screen.getAllByTestId('reading-list-reader-entry')).toHaveLength(2)
 })
 
 it('shows every blocker, exact issue links and list-local skip while keeping blocked reads actionable', async () => {
