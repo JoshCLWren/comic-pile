@@ -6,7 +6,11 @@ import type {
   ComicVineIssueCandidate,
   ComicVineResolveResponse,
   ComicVineResolvedIssue,
+  ComicVineVolumeCandidate,
+  ComicVineMatchEvidence,
+  ComicVineMatchSummary,
 } from '../services/api-comicvine'
+import { useExplainableComicVineSearch } from '../hooks/useComicVineSearch'
 import ImageWithLoading from './ImageWithLoading'
 import SiblingSeriesMappingOffer from './SiblingSeriesMappingOffer'
 import { LatestRequestGuard, type LoadPhase, type RequestTicket } from '../utils/latestRequest'
@@ -81,6 +85,16 @@ export default function ComicVineSearchDialog({
   const [isConfirming, setIsConfirming] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [siblingScope, setSiblingScope] = useState<SiblingScope | null>(null)
+  const [explainableMeta, setExplainableMeta] = useState<{ reason?: string | null; next_steps: string[]; summary: ComicVineMatchSummary; used_thread_context: boolean } | null>(null)
+  const [candidateEvidence, setCandidateEvidence] = useState<Record<number, ComicVineMatchEvidence[]>>({})
+  const [activeSearchQuery, setActiveSearchQuery] = useState('')
+  const explainable = useExplainableComicVineSearch({
+    query: activeSearchQuery,
+    originIssueId: issueId ?? undefined,
+    pageSize: SEARCH_PAGE_SIZE,
+    enabled: false, // manual trigger via refetch pattern not used; we call API directly for control
+  })
+  void explainable
   const inputRef = useRef<HTMLInputElement>(null)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const alias = issueNumberAlias?.trim()
