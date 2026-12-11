@@ -12,6 +12,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { useComicIssueActions } from '../hooks/useComicIssueActions'
+import { AuthContext, type AuthContextValue } from '../contexts/AuthContext'
+import { cast } from '../utils/cast'
 import {
   readRollPendingSelection,
   rollPendingSelectionStorageKey,
@@ -26,6 +28,14 @@ const PENDING_USER_ID = 5
 const PENDING_THREAD_ID = 7
 const PENDING_ISSUE_ID = 700
 const OTHER_ISSUE_ID = 999
+
+/** The signed-in reader whose partition the pending selection is written to. */
+const AUTH_VALUE = cast<AuthContextValue>({
+  authState: { status: 'authenticated', isLoading: false, user: { id: PENDING_USER_ID } },
+  isAuthenticated: true,
+  isLoading: false,
+  user: { id: PENDING_USER_ID },
+})
 
 vi.mock('../services/issueCardsApi', () => ({
   issueCardsApi: { patchIssue: vi.fn() },
