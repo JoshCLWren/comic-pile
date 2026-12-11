@@ -1,7 +1,15 @@
 import { test, expect } from './fixtures'
 import type { ReplacementCommitPayload } from '../services/api-custom-cbl'
 import { createThread } from './helpers'
-import { catalogPage, getFirstIssueId, createReadingList, getReadingList, previewBody } from './cblReplaceReviewSupport'
+import {
+  catalogPage,
+  getFirstIssueId,
+  createReadingList,
+  getReadingList,
+  previewBody,
+  mockReplacementPreview,
+  mockReplacementCommit,
+} from './cblReplaceReviewSupport'
 
 /**
  * #6093: stale-source rejection and dropped-response retry for the
@@ -72,6 +80,56 @@ test.describe('CBL replacement review safety', () => {
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
+
+    // Mock the replacement preview endpoint so the review panel can render
+    const expectedUpdatedAt = new Date().toISOString()
+    await mockReplacementPreview(page, listId, 9251, [
+      {
+        issue_id: firstIssueId,
+        position: 0,
+        series_name: firstTitle,
+        issue_number: '1',
+        is_checkpoint: false,
+        checkpoint_target_issue_ids: [],
+        gate: 'none',
+        skipped: false,
+        saved: true,
+        manual: false,
+      },
+      {
+        issue_id: secondIssueId,
+        position: 1,
+        series_name: secondTitle,
+        issue_number: '1',
+        is_checkpoint: false,
+        checkpoint_target_issue_ids: [],
+        gate: 'none',
+        skipped: false,
+        saved: true,
+        manual: false,
+      },
+    ], [
+      {
+        issue_id: firstIssueId,
+        position: 0,
+        series_name: firstTitle,
+        issue_number: '1',
+        is_checkpoint: false,
+        checkpoint_target_issue_ids: [],
+        gate: 'none',
+        skipped: false,
+        saved: true,
+        manual: false,
+      },
+    ], {
+      expectedUpdatedAt,
+      contentHash: 'source-stale-hash',
+      revisionSha: 'source-stale-revision',
+      omittedManualIssueIds: [secondIssueId],
+      overlapDecisions: {},
+    })
+    // Mock commit to return 409 for stale source (the test tampers the request)
+    // The mock will be overridden by the test's route handler for the tampered request
 
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
     await page.getByLabel('Search global CBL sources').fill('Source Stale')
@@ -176,6 +234,58 @@ test.describe('CBL replacement review safety', () => {
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
+
+    // Mock the replacement preview endpoint so the review panel can render
+    const expectedUpdatedAt = new Date().toISOString()
+    await mockReplacementPreview(page, listId, 9261, [
+      {
+        issue_id: firstIssueId,
+        position: 0,
+        series_name: firstTitle,
+        issue_number: '1',
+        is_checkpoint: false,
+        checkpoint_target_issue_ids: [],
+        gate: 'none',
+        skipped: false,
+        saved: true,
+        manual: false,
+      },
+      {
+        issue_id: secondIssueId,
+        position: 1,
+        series_name: secondTitle,
+        issue_number: '1',
+        is_checkpoint: false,
+        checkpoint_target_issue_ids: [],
+        gate: 'none',
+        skipped: false,
+        saved: true,
+        manual: false,
+      },
+    ], [
+      {
+        issue_id: firstIssueId,
+        position: 0,
+        series_name: firstTitle,
+        issue_number: '1',
+        is_checkpoint: false,
+        checkpoint_target_issue_ids: [],
+        gate: 'none',
+        skipped: false,
+        saved: true,
+        manual: false,
+      },
+    ], {
+      expectedUpdatedAt,
+      contentHash: 'retry-hash',
+      revisionSha: 'retry-revision',
+      omittedManualIssueIds: [secondIssueId],
+      overlapDecisions: {},
+    })
+    // Mock commit - the test's route handler will override for the retry logic
+    await mockReplacementCommit(page, listId, 9261, [firstIssueId], [firstIssueId], {
+      updatedAt: expectedUpdatedAt,
+    })
 
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
     await page.getByLabel('Search global CBL sources').fill('Retry')
