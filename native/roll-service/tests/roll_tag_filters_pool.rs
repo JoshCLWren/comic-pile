@@ -371,8 +371,8 @@ async fn roll_tag_filters_apply_in_canonical_eligibility() {
         "offered issue {offered_issue} not in {eligible_ids:?}"
     );
 
-    // After filter change, offered issue remains finishable (mark read succeeds).
-    // Change filter to exclude everything that would have matched before.
+    // After filter change, offered issue remains finishable. The offered issue
+    // carries tag B, so switching to tag A filters it out of the pool.
     let (s, _) = ctx
         .put_filters(
             &token,
@@ -381,6 +381,20 @@ async fn roll_tag_filters_apply_in_canonical_eligibility() {
         )
         .await;
     assert_eq!(s, StatusCode::OK);
+    // A filtered-out offered issue remains rateable through the manual PATCH.
+    let (s, rate_body) = ctx
+        .patch_json(
+            &token,
+            &csrf,
+            &format!("/api/v2/issues/{offered_issue}"),
+            json!({"rating":4.0,"idempotency_key":"pool-test-rate-offered-1"}),
+        )
+        .await;
+    assert_eq!(
+        s,
+        StatusCode::OK,
+        "rate offered issue after filter change: {s} {rate_body}"
+    );
     // Mark the offered issue as read (manual mark read must not be restricted).
     let (s, mark_body) = ctx
         .post_json(
@@ -409,5 +423,19 @@ async fn roll_tag_filters_apply_in_canonical_eligibility() {
     assert!(
         s == StatusCode::OK || s == StatusCode::NO_CONTENT,
         "mark read filtered-out issue: {s} {mark_body}"
+    );
+    // Manual rate is also unrestricted: filter changes never gate issue actions.
+    let (s, rate_body) = ctx
+        .patch_json(
+            &token,
+            &csrf,
+            &format!("/api/v2/issues/{filtered_out}"),
+            json!({"rating":3.5,"idempotency_key":"pool-test-rate-filtered-1"}),
+        )
+        .await;
+    assert_eq!(
+        s,
+        StatusCode::OK,
+        "rate filtered-out issue: {s} {rate_body}"
     );
 }

@@ -116,7 +116,6 @@ fn volume_key(provider: &str, external_id: &str) -> Option<String> {
 
 pub(crate) use crate::reading_snapshot_sql::{SNAPSHOT_CTES, SNAPSHOT_PROJECTION};
 
-
 /// The owner-scoped snapshot statement for an already authenticated owner.
 ///
 /// The verified owner id is bound as `$1`, so this loader never issues an
