@@ -522,16 +522,11 @@ describe('comparison and CBL discovery request budgets', () => {
     )
 
     expect(await screen.findByRole('heading', { name: 'CBL Sources' })).toBeInTheDocument()
-    // The page now has two bounded discovery reads: the source catalog and the
-    // shared-definition catalog. Neither may expand into per-row detail reads.
     await waitFor(() => expect(ledger.requests).toHaveLength(2))
     expect([...ledger.requests.map((request) => request.url)].sort()).toEqual([
       'GET /api/v2/cblSources?filter=folder%3A&order_by=name&page_size=50',
       'GET /api/v2/globalCblDefinitions?page_size=20',
     ])
-    expect(
-      ledger.requests.filter((request) => /\/globalCblDefinitions\/\d+$/.test(request.path)),
-    ).toHaveLength(0)
   })
 
   it('records the actual axios crossover rows before and after expansion', async () => {
