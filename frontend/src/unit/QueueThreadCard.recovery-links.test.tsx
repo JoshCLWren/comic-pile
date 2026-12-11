@@ -176,6 +176,6 @@ describe('QueueThreadCard reading-order deep links (#6629)', () => {
       '/reading-lists/12',
       '/reading-lists/99',
     ])
-    expect(screen.queryByTestId('reading-order-reference-link')).not.toBeNull()
+    expect(screen.getAllByTestId('reading-order-reference-link').length).toBeGreaterThan(0)
   })
 })
