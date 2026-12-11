@@ -3,8 +3,6 @@ import { useQuery } from '@tanstack/react-query'
 import type { RollBootstrapResponse } from '../types/rollBootstrap'
 import type { RollBootstrapApi } from '../services/apiTypes'
 import { rollBootstrapApi } from '../services/rollBootstrapApi'
-import { useToast } from '../contexts/useToast'
-import { trackSessionGreeting } from '../utils/sessionGreeting'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
 import { ROLL_BOOTSTRAP_RECONCILED_EVENT } from './rollMutationReconciliation'
@@ -20,7 +18,6 @@ export function resolveBrowserTimezone(): string | undefined {
 
 export function useRollBootstrap(api?: RollBootstrapApi) {
   const bootstrapApi = api ?? rollBootstrapApi
-  const { showToast } = useToast()
   const justReconciledRef = useRef<RollBootstrapResponse | null>(null)
   const reconciliationExpiryRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   // Bumped on every fetch and on every reconciliation so a stale in-flight
@@ -73,17 +70,6 @@ export function useRollBootstrap(api?: RollBootstrapApi) {
     }
   }, [failureCount, isSuccess])
 
-  // Persist the active reading session and greet on a genuinely new session.
-  // Previously lived inside the manual fetch; now runs whenever authoritative
-  // bootstrap data changes (initial load or reconciliation). Greeting
-  // persistence and the session-started toast are owned by the shared
-  // `sessionGreeting` helper so the current-session query and this bootstrap
-  // can never race on the same storage key or double-toast.
-  useEffect(() => {
-    if (data == null) return
-
-    trackSessionGreeting({ sessionId: data.session_id, userId: data.user_id, showToast })
-  }, [data, showToast])
 
   const refetchBootstrap = useCallback(async (): Promise<RollBootstrapResponse> => {
     const reconciled = justReconciledRef.current

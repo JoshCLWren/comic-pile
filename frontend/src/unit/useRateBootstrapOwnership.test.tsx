@@ -103,11 +103,12 @@ beforeEach(() => {
   globalThis.document.cookie = 'comicpile_roll_snoozes=; expires=Thu, 01 Jan 1970 00:00:00 GMT'
 })
 
-it('does not issue a second bootstrap GET when useRate owns the authoritative fetch (#5264)', async () => {
+it('does not issue a bootstrap GET on rating reconciliation; refetches scoped resources instead (#6497)', async () => {
   const client = makeClient()
   const wrapper = ({ children }: { children: ReactNode }) => (
     <Harness client={client}>{children}</Harness>
   )
+  const invalidateSpy = vi.spyOn(client, 'invalidateQueries').mockResolvedValue(undefined)
   const { result } = renderHook(() => useRate({ queryClientInstance: client }), { wrapper })
 
   // Settle the observer's initial fetch, then count only the rating path.
@@ -124,11 +125,11 @@ it('does not issue a second bootstrap GET when useRate owns the authoritative fe
     await result.current.mutate(payload)
   })
 
-  // Exactly one GET: the authoritative one owned by the rating flow. The real
-  // applyRatedThreadCache ran with refetchRollBootstrap:false, so the live
-  // observer above did not re-fetch. The control test below proves this
-  // observer does detect a refetch when one is actually triggered.
-  expect(mockedBootstrapGet).toHaveBeenCalledTimes(1)
+  // No bootstrap GET: reconciliation refetches scoped resources, not bootstrap.
+  expect(mockedBootstrapGet).toHaveBeenCalledTimes(0)
+  expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.roll.dieState(), exact: true })
+  expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.roll.eligibleIssueIdsAll() })
+  expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.roll.issueCardsAll() })
 })
 
 it('proves the live observer detects a bootstrap refetch under the default cache effect', async () => {

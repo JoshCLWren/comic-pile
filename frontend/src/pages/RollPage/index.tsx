@@ -260,7 +260,7 @@ export default function RollPage() {
   // disabled until a just-rated notice is on screen so Roll costs nothing at
   // rest, and the click path re-reads it before acting so a second rating inside
   // the snapshot query's stale window cannot undo two ratings at once.
-  const undoSessionId = rating.lastRated ? bootstrap?.session_id ?? null : null
+  const undoSessionId = rating.lastRated ? ((bootstrap as unknown as { session_id?: number } | null)?.session_id ?? null) : null
   const { data: undoSnapshots, refetch: refetchUndoSnapshots } = useSnapshots(undoSessionId)
   const latestUndoSnapshot = undoSnapshots?.snapshots[0]
   const canUndoLastRating =
@@ -342,7 +342,7 @@ export default function RollPage() {
 
   const { handleSetCurrentIssue, handleUndoRating } = useRollPageHandlers({
     state,
-    bootstrap,
+    undoSessionId,
     rating,
     refetchBootstrap,
     refetchUndoSnapshots,

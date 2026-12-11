@@ -1,4 +1,4 @@
-import type { SessionMode, SessionThread } from './index'
+import type { SessionThread } from './index'
 import type { RollPoolReason, RollRecoveryInfo } from './rollBootstrap'
 import type { Tag } from '../services/api-tags'
 
@@ -84,27 +84,16 @@ export interface RollV2LastRead {
 }
 
 /** Session bandwidth state carried by bootstrap responses. */
-export interface RollV2BandwidthState {
-  predicted_bandwidth: string | null
-  active_bandwidth: string | null
-  confidence: number | null
-  source: string | null
-  mode_version: string | null
-}
-
 /**
  * V2 bootstrap superset. Every v1 session/recovery/partition field keeps its
  * semantics; `roll_pool` is replaced by `rollable` and `last_read` is added.
  */
 export interface RollV2BootstrapResponse {
-  session_id: number
   user_id: number
   pending_thread_id: number | null
   last_rolled_result: number | null
-  session_mode: SessionMode
   active_thread: SessionThread | null
   roll_recovery?: RollRecoveryInfo | null
-  bandwidth: RollV2BandwidthState
   rollable: RollV2Item[]
   /** Minimal empty-pool explanation derived from the same canonical eligibility inputs. */
   pool_reason: RollPoolReason
