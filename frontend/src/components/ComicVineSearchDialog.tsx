@@ -596,6 +596,15 @@ export default function ComicVineSearchDialog({
                         <p className="text-sm font-medium text-[var(--theme-text-primary)]">
                           {seriesMetaText(series)}
                         </p>
+                        {(candidateEvidence[series.comicvine_volume_id]?.length ?? 0) > 0 && (
+                          <ul className="mt-1 space-y-0.5" data-testid={`cv-evidence-${series.comicvine_volume_id}`}>
+                            {candidateEvidence[series.comicvine_volume_id].map((ev, idx) => (
+                              <li key={idx} className="text-xs text-[var(--theme-text-muted)]">
+                                <span className="font-semibold">{ev.evidence_type}:</span> {ev.description}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
                       </div>
                     </div>
                   </button>
@@ -624,9 +633,19 @@ export default function ComicVineSearchDialog({
               </p>
             )}
             {query.trim() && seriesResults.length === 0 && searchPhase === 'ready' && (
-              <p className="text-sm text-[var(--theme-text-primary)] text-center py-4">
-                No series found. Try a different search term.
-              </p>
+              <div className="text-sm text-[var(--theme-text-primary)] text-center py-4 space-y-2" data-testid="comicvine-no-match">
+                <p>{explainableMeta?.reason ?? 'No series found. Try a different search term.'}</p>
+                {(explainableMeta?.next_steps?.length ?? 0) > 0 && (
+                  <ul className="text-left inline-block text-[var(--theme-text-muted)] list-disc pl-5">
+                    {explainableMeta!.next_steps.map((s, i) => <li key={i}>{s}</li>)}
+                  </ul>
+                )}
+                {explainableMeta?.summary && (
+                  <p className="text-xs text-[var(--theme-text-dim)]" data-testid="comicvine-summary">
+                    Saved: {explainableMeta.summary.saved} · Unchanged: {explainableMeta.summary.unchanged} · Unresolved: {explainableMeta.summary.unresolved} · Conflict: {explainableMeta.summary.conflict}
+                  </p>
+                )}
+              </div>
             )}
           </>
         )}
