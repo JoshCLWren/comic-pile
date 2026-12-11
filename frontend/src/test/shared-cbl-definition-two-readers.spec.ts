@@ -81,7 +81,7 @@ async function registerReader(
         data: { username, password },
       }),
     ),
-  ) as { access_token: string } // SAFETY: login always returns JSON with access_token on success (auth endpoint contract)
+  ) as { access_token: string }
   const me = JSON.parse(
     await expectOk(
       await request.get('/api/v2/auth/me', {
@@ -110,8 +110,8 @@ async function openCblBrowser(
   // SAFETY: access_token is stored in localStorage and window for CBL browser auth (initialization contract)
   await page.addInitScript((accessToken: string) => {
     localStorage.setItem('auth_token', accessToken)
-    // SAFETY: access_token is stored in localStorage and window for CBL browser auth (initialization contract)
-    const scopedWindow = window as Window & { __COMIC_PILE_ACCESS_TOKEN?: string }
+  // SAFETY: access_token is stored in localStorage and window for CBL browser auth (initialization contract)
+const scopedWindow = window as Window & { __COMIC_PILE_ACCESS_TOKEN?: string }
     scopedWindow.__COMIC_PILE_ACCESS_TOKEN = accessToken
   }, token)
   await page.goto('/cbl-sources', { waitUntil: 'domcontentloaded' })
@@ -153,14 +153,13 @@ async function definitionDetail(
   reader: SeededReader,
   definitionId: number,
 ): Promise<{ my_adoption_id: number | null }> {
-  // SAFETY: GET /api/v2/globalCblDefinitions always returns JSON with my_adoption_id on success (API contract)
   return JSON.parse(
     await expectOk(
       await reader.request.get(`/api/v2/globalCblDefinitions/${definitionId}`, {
         headers: bearer(reader),
       }),
     ),
-  ) as { my_adoption_id: number | null }
+  ) as { my_adoption_id: number | null } // SAFETY: GET /api/v2/globalCblDefinitions always returns JSON with my_adoption_id on success (API contract)
 }
 
 test.describe('shared CBL definition two-reader acceptance', () => {
