@@ -118,6 +118,8 @@ export function seedSharedDefinition(input: {
          ${userId}, 2)
       RETURNING id;
     `)
+    // SAFETY: issueIds are always [1, 2] because they are hardcoded test identities
+    // in the shared definition seed schema, matching the external identities above.
     const issueIds = [1, 2].map((position) =>
       numericId(`
         INSERT INTO issues (thread_id, issue_number, status, created_at, "position")
