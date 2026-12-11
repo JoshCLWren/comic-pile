@@ -179,10 +179,13 @@ it('runs rolling, locked, frozen, and idle animation branches', () => {
   rerender(<Dice3D sides={6} value={3} freeze />)
   for (let frame = 1; frame < 25; frame += 1) nextFrame?.(frame)
   rerender(<Dice3D sides={6} value={4} isRolling />)
-  nextFrame?.(2)
+  const resumedX = diceMock.lastMesh?.rotation.x
+  // RAF timestamps must advance beyond the last frozen frame (24ms).
+  nextFrame?.(40)
   expect(diceMock.lastMesh?.rotation.x).toBeGreaterThan(rollingX ?? 0)
+  expect(diceMock.lastMesh?.rotation.x).toBeGreaterThan(resumedX ?? 0)
   rerender(<Dice3D sides={6} value={5} />)
-  nextFrame?.(3)
+  nextFrame?.(56)
   expect(document.querySelector('.dice-3d')).toBeInTheDocument()
   unmount()
   expect(diceMock.geometryDisposals).toBeGreaterThan(0)
