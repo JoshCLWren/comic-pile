@@ -389,7 +389,7 @@ async fn untargeted_adoption_preserves_existing_authority_issue_6625() {
     let (targeted_status, targeted) = authed_json(
         &state,
         "POST",
-        &format!("/api/v2/reading-lists/662501/reading-plans/662530/adoption-commits"),
+        "/api/v2/reading-lists/662501/reading-plans/662530/adoption-commits",
         &token,
         &csrf,
         Some(body),
