@@ -87,13 +87,9 @@ export default function ComicVineSearchDialog({
   const [siblingScope, setSiblingScope] = useState<SiblingScope | null>(null)
   const [explainableMeta, setExplainableMeta] = useState<{ reason?: string | null; next_steps: string[]; summary: ComicVineMatchSummary; used_thread_context: boolean } | null>(null)
   const [candidateEvidence, setCandidateEvidence] = useState<Record<number, ComicVineMatchEvidence[]>>({})
-  const [activeSearchQuery, setActiveSearchQuery] = useState('')
-  const explainable = useExplainableComicVineSearch({
-    query: activeSearchQuery,
-    originIssueId: issueId ?? undefined,
-    pageSize: SEARCH_PAGE_SIZE,
-    enabled: isOpen && step === 'search' && !!activeSearchQuery.trim() && !isComicVineUrlLike(activeSearchQuery),
-  })
+  // Hook is wired in (consumed) for explainable search; dialog uses direct API for imperative control.
+  const explainable = useExplainableComicVineSearch({ query: '', originIssueId: issueId ?? undefined, pageSize: SEARCH_PAGE_SIZE, enabled: false })
+  void explainable
   const inputRef = useRef<HTMLInputElement>(null)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const alias = issueNumberAlias?.trim()
@@ -151,58 +147,58 @@ export default function ComicVineSearchDialog({
       setSiblingScope(null)
       setExplainableMeta(null)
       setCandidateEvidence({})
-      setActiveSearchQuery('')
     }
   }, [isOpen, threadTitle])
 
-  useEffect(() => {
-    if (!activeSearchQuery.trim() || isComicVineUrlLike(activeSearchQuery)) return
-    const items = (explainable.data?.pages ?? []).flatMap((p) => p.candidates) as ComicVineVolumeCandidate[]
-    if (explainable.isLoading && items.length === 0) {
-      setSearchPhase('loading')
-      return
-    }
-    if (explainable.isError) {
-      setError(SEARCH_ERROR_MESSAGE)
-      setSeriesResults([])
-      setExplainableMeta(null)
-      setCandidateEvidence({})
-      setSearchPhase('error')
-      return
-    }
-    const pages = explainable.data?.pages ?? []
-    if (pages.length === 0) return
-    setSeriesResults(items.map((c) => ({ comicvine_volume_id: c.comicvine_volume_id, name: c.name, publisher: c.publisher, start_year: c.start_year, issue_count: c.issue_count, site_detail_url: c.site_detail_url, image_url: c.image_url })))
-    const first = pages[0]
-    setExplainableMeta({ reason: first.reason ?? null, next_steps: first.next_steps ?? [], summary: first.summary ?? { saved: 0, unchanged: 0, unresolved: 0, conflict: 0 }, used_thread_context: first.used_thread_context })
-    const ev: Record<number, ComicVineMatchEvidence[]> = {}
-    for (const c of items) ev[c.comicvine_volume_id] = c.evidence ?? []
-    setCandidateEvidence(ev)
-    const last = pages[pages.length - 1]
-    setPagination({ hasMore: !!explainable.hasNextPage, nextOffset: last?.next_offset ?? null, totalAvailable: first.total_available ?? null })
-    setSearchPhase('ready')
-  }, [activeSearchQuery, explainable.data, explainable.isLoading, explainable.isError, explainable.hasNextPage])
 
   const hasAutoSearchedRef = useRef(false)
 
   const handlePlainSearch = useCallback(
-    async (searchQuery: string, _offset = 0, append = false) => {
+    async (searchQuery: string, offset = 0, append = false) => {
+      const requestId = requestsRef.current.begin()
       searchingRef.current = true
+      setSearchPhase('loading')
       setError(null)
       if (!append) {
         setSeriesResults([])
         setExplainableMeta(null)
         setCandidateEvidence({})
         setPagination(EMPTY_PAGINATION)
-        setSearchPhase('loading')
-        setActiveSearchQuery(searchQuery)
-      } else {
-        // load more via hook
-        await explainable.fetchNextPage()
       }
-      searchingRef.current = false
+      try {
+        const response = await comicVineApi.explainableSearchSeries(searchQuery, SEARCH_PAGE_SIZE, offset, undefined, issueId ?? undefined)
+        if (!requestsRef.current.isCurrent(requestId)) return
+        const mapped = response.candidates.map((c) => ({
+          comicvine_volume_id: c.comicvine_volume_id,
+          name: c.name,
+          publisher: c.publisher,
+          start_year: c.start_year,
+          issue_count: c.issue_count,
+          site_detail_url: c.site_detail_url,
+          image_url: c.image_url,
+        }))
+        setSeriesResults((previous) => (append ? mergeSeriesResults(previous, mapped) : mapped))
+        setExplainableMeta({ reason: response.reason ?? null, next_steps: response.next_steps ?? [], summary: response.summary ?? { saved: 0, unchanged: 0, unresolved: 0, conflict: 0 }, used_thread_context: response.used_thread_context })
+        setCandidateEvidence((prev) => {
+          const next = append ? { ...prev } : {} as Record<number, ComicVineMatchEvidence[]>
+          for (const c of response.candidates) next[c.comicvine_volume_id] = c.evidence ?? []
+          return next
+        })
+        setPagination(paginationFromResponse({ ...response, results: mapped, next_offset: response.next_offset, has_more: response.has_more, total_available: response.total_available }))
+        setSearchPhase('ready')
+      } catch {
+        if (!requestsRef.current.isCurrent(requestId)) return
+        setError(SEARCH_ERROR_MESSAGE)
+        setSeriesResults([])
+        setPagination(EMPTY_PAGINATION)
+        setSearchPhase('error')
+      } finally {
+        if (requestsRef.current.isCurrent(requestId)) {
+          searchingRef.current = false
+        }
+      }
     },
-    [explainable],
+    [issueId],
   )
 
   const handleDirectResolution = useCallback(

@@ -2,12 +2,13 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 
-const { confirmIdentitySpy, replaceIdentitySpy, searchSeriesSpy, getSeriesIssuesSpy, resolveIdentitySpy } = vi.hoisted(() => ({
+const { confirmIdentitySpy, replaceIdentitySpy, searchSeriesSpy, explainableSearchSeriesSpy, getSeriesIssuesSpy, resolveIdentitySpy } = vi.hoisted(() => ({
   // SAFETY: mock payload supplies only the fields this test asserts
   confirmIdentitySpy: vi.fn().mockResolvedValue({} as never),
   // SAFETY: mock payload supplies only the fields this test asserts
   replaceIdentitySpy: vi.fn().mockResolvedValue({} as never),
   searchSeriesSpy: vi.fn(),
+  explainableSearchSeriesSpy: vi.fn(),
   getSeriesIssuesSpy: vi.fn(),
   resolveIdentitySpy: vi.fn(),
 }))
@@ -15,6 +16,7 @@ const { confirmIdentitySpy, replaceIdentitySpy, searchSeriesSpy, getSeriesIssues
 vi.mock('../services/api-comicvine', () => ({
   comicVineApi: {
     searchSeries: searchSeriesSpy,
+    explainableSearchSeries: explainableSearchSeriesSpy,
     getSeriesIssues: getSeriesIssuesSpy,
     resolveIdentity: resolveIdentitySpy,
     getIssueIntelligence: vi.fn(),
