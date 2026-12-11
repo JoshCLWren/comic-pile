@@ -1,6 +1,6 @@
 import { execSync } from 'node:child_process'
 import { expect, test } from '@playwright/test'
-import { loginUser, registerUser } from './helpers'
+import { registerUser } from './helpers'
 
 /**
  * Seed one shared global CBL definition owned by a throwaway authority user.
@@ -91,7 +91,7 @@ test('two synthetic readers adopt one shared definition independently (Chromium,
     await expect(cardA).toContainText(definitionName)
     await expect(cardA.getByRole('button', { name: 'Adopt' })).toBeVisible()
     await cardA.getByRole('button', { name: 'Adopt' }).click()
-    await expect(cardA.getByTestId(`global-cbl-adopted-${definitionId}`)).toHaveTextContent('Adopted')
+    await expect(cardA.getByTestId(`global-cbl-adopted-${definitionId}`)).toHaveText('Adopted')
     await expect(cardA.getByRole('link', { name: 'Open my list' })).toBeVisible()
     const readerAListHref = await cardA.getByRole('link', { name: 'Open my list' }).getAttribute('href')
     expect(readerAListHref).toMatch(/\/reading-lists\/\d+/)
@@ -106,7 +106,7 @@ test('two synthetic readers adopt one shared definition independently (Chromium,
 
     // Reader B adopts the same definition; gets their own personal list.
     await cardB.getByRole('button', { name: 'Adopt' }).click()
-    await expect(cardB.getByTestId(`global-cbl-adopted-${definitionId}`)).toHaveTextContent('Adopted')
+    await expect(cardB.getByTestId(`global-cbl-adopted-${definitionId}`)).toHaveText('Adopted')
     const readerBListHref = await cardB.getByRole('link', { name: 'Open my list' }).getAttribute('href')
     expect(readerBListHref).toMatch(/\/reading-lists\/\d+/)
     expect(readerBListHref).not.toBe(readerAListHref)
@@ -121,7 +121,7 @@ test('two synthetic readers adopt one shared definition independently (Chromium,
     const cardBAfter = pageB.getByTestId(`global-cbl-definition-${definitionId}`)
     await expect(cardBAfter).toBeVisible()
     await expect(cardBAfter).toContainText(definitionName)
-    await expect(cardBAfter.getByTestId(`global-cbl-adopted-${definitionId}`)).toHaveTextContent('Adopted')
+    await expect(cardBAfter.getByTestId(`global-cbl-adopted-${definitionId}`)).toHaveText('Adopted')
     await expect(cardBAfter.getByRole('link', { name: 'Open my list' })).toHaveAttribute('href', readerBListHref!)
 
     // Reader B's personal list is still their own adopted list (independent enrollment/progress).
