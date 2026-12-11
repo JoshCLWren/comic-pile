@@ -39,11 +39,12 @@ interface LibrarySearchPanelProps {
  * from a card and never writes Roll eligibility. Covers use the shared issue
  * cover presentation, so the server stays the only source of the artwork URL.
  *
- * The browse state (query, filters, selected row) is retained per tab so a
- * details round trip returns to the exact row and restores its keyboard focus.
- * Results use shared cover presentation, keep server order while de-duplicating
- * pages, and distinguish an empty collection from a filtered no-match or a
- * failed request with a scoped Retry.
+ * The browse state (query, filters, selected row) is retained per tab for the
+ * signed-in reader, so a details round trip returns to the exact row and
+ * restores its keyboard focus without another reader on the same tab ever
+ * restoring it. Results use shared cover presentation, keep server order while
+ * de-duplicating pages, and distinguish an empty collection from a filtered
+ * no-match or a failed request with a scoped Retry.
  */
 export default function LibrarySearchPanel({
   initialScope = 'library',
@@ -119,19 +120,23 @@ export default function LibrarySearchPanel({
   /** One stable, server-ordered result list across every loaded page. */
   const items = results.items
 
-  // Persist only browse inputs and the row the reader last opened. Roll's own
-  // browser state lives under different keys and is never read or written here.
+  // Persist only browse inputs and the row the reader last opened, under this
+  // reader's own key. Roll's own browser state lives under different keys and
+  // is never read or written here.
   useEffect(() => {
-    writeStoredState({
-      open,
-      draft,
-      scope,
-      selection,
-      selectedIssueId,
-      pagesLoaded: pageCount,
-      returnFocus: returnFocusRef.current != null,
-    })
-  }, [open, draft, scope, selection, selectedIssueId, pageCount, focusTarget])
+    writeStoredState(
+      {
+        open,
+        draft,
+        scope,
+        selection,
+        selectedIssueId,
+        pagesLoaded: pageCount,
+        returnFocus: returnFocusRef.current != null,
+      },
+      scopeUserId,
+    )
+  }, [open, draft, scope, selection, selectedIssueId, pageCount, focusTarget, scopeUserId])
 
   // Re-open just enough pages for the restored row before handing back focus.
   useEffect(() => {
@@ -207,15 +212,18 @@ export default function LibrarySearchPanel({
     restorePagesRef.current = pageCount
     setSelectedIssueId(item.issue_id)
     // Write synchronously so the marker survives an immediate route change.
-    writeStoredState({
-      open,
-      draft,
-      scope,
-      selection,
-      selectedIssueId: item.issue_id,
-      pagesLoaded: pageCount,
-      returnFocus: true,
-    })
+    writeStoredState(
+      {
+        open,
+        draft,
+        scope,
+        selection,
+        selectedIssueId: item.issue_id,
+        pagesLoaded: pageCount,
+        returnFocus: true,
+      },
+      scopeUserId,
+    )
   }
 
   return (

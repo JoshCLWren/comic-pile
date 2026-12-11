@@ -6,6 +6,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import LibrarySearchPanel from '../components/LibrarySearchPanel'
 import { librarySearchApi } from '../services/api-library-search'
 import type { LibrarySearchResponse } from '../services/api-library-search'
+import { libraryPanelStorageKey } from '../components/librarySearchPanelState'
+import { AuthContext, type AuthContextValue } from '../contexts/AuthContext'
+import type { AuthUser } from '../types'
 
 type SearchItem = LibrarySearchResponse['items'][number]
 
