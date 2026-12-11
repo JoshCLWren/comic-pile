@@ -284,10 +284,7 @@ export default function CblBrowserPage() {
     // the reader to the choices they already made.
     if (deepLinkedListId !== null) {
       const saved = sourceDecisionsRef.current[deepLinkedListId]
-      if (saved) {
-        setSeriesDecisions(saved.series)
-        setEntryDecisions(saved.entries)
-      }
+      if (saved) { setSeriesDecisions(saved.series); setEntryDecisions(saved.entries) }
     }
     // A commit still running belongs to the reader, not to whichever source
     // Back/Forward just re-opened: keep it tracked so the pending Add stays
@@ -522,10 +519,7 @@ export default function CblBrowserPage() {
       setConfirmOpen(false)
       return
     }
-    const restored = restoreCommittedChoices(
-      previewQuery.data,
-      parseCommittedSelections(detail.selections),
-    )
+    const restored = restoreCommittedChoices(previewQuery.data, parseCommittedSelections(detail.selections))
     setSeriesDecisions(restored.series)
     setEntryDecisions(restored.entries)
     setOverlapChoices(restoreOverlapChoices(parseCommittedOverlapDecisions(detail.overlap_decisions)))
