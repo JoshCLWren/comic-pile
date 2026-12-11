@@ -34,10 +34,10 @@ export function isAuthenticationMutationFailure(error: unknown): boolean {
 }
 
 export function isRecoverableMutationFailure(error: unknown): boolean {
-  if (isAuthenticationMutationFailure(error)) return true
   if (!error || !isNonNullObject(error)) return false
   const response = (error as { response?: { status?: number } }).response
-  return response?.status === 503
+  const status = response?.status
+  return status === 401 || status === 403 || status === 503
 }
 
 /** Invalidate/refetch the Roll scoped resources (die-state, eligible-issue-ids, cards). */
