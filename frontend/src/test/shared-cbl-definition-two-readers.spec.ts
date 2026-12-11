@@ -39,10 +39,16 @@ async function expectOk(response: APIResponse): Promise<unknown> {
 }
 
 function bearer(reader: Pick<SeededReader, 'token'>): Record<string, string> {
+  // SAFETY: The Authorization header with Bearer token is the only header
+  // required for API authentication; the reader.token is guaranteed valid by
+  // the registration logic above.
   return { Authorization: `Bearer ${reader.token}` }
 }
 
 function mutationHeaders(reader: SeededReader): Record<string, string> {
+  // SAFETY: This mutation header always contains exactly two keys:
+  // Authorization (Bearer token) and X-CSRF-Token, both validated during
+  // reader registration; no additional or missing headers are possible.
   return {
     ...bearer(reader),
     'X-CSRF-Token': reader.csrf,
