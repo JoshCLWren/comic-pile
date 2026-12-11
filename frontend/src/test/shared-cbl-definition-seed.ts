@@ -47,6 +47,9 @@ function psql(sql: string): string {
       '--no-psqlrc',
       '--set',
       'ON_ERROR_STOP=1',
+      // --quiet suppresses the `INSERT 0 1` command tag so a RETURNING
+      // statement emits exactly the id line this helper parses.
+      '--quiet',
       '--tuples-only',
       '--no-align',
       '--command',

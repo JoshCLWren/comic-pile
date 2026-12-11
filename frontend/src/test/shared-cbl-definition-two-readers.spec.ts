@@ -62,14 +62,22 @@ async function registerReader(
   const request = await playwright.newContext({
     baseURL: process.env.BASE_URL ?? 'http://127.0.0.1:9000',
   })
+  // Auth rate limits are per client IP. Give each synthetic reader its own
+  // documentation-range address so parallel regression specs cannot exhaust a
+  // shared 127.0.0.1 bucket, and retries stay independent.
+  const clientIp = `198.51.100.${(readerCounter % 250) + 1}`
 
   await expectOk(
     await request.post('/api/v2/auth/register', {
+      headers: { 'X-Forwarded-For': clientIp },
       data: { username, email: `${username}@example.com`, password },
     }),
   )
   const tokens = (await expectOk(
-    await request.post('/api/v2/auth/login', { data: { username, password } }),
+    await request.post('/api/v2/auth/login', {
+      headers: { 'X-Forwarded-For': clientIp },
+      data: { username, password },
+    }),
   )) as { access_token: string }
   const me = (await expectOk(
     await request.get('/api/v2/auth/me', {
