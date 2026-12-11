@@ -432,11 +432,12 @@ export function ReadingPlanRecovery({
     </p>
   }
   const preview = recovery.data
-  if (preview.status === 'linked') return null
-  if (preview.status === 'ambiguous') {
+  if (preview.status === 'linked' && !allowLinkedRelink) return null
+  if (preview.status === 'linked' || preview.status === 'ambiguous') {
     return (
-      <AmbiguousPlanRecovery
+      <AuthorityPlanRecovery
         preview={preview}
+        variant={preview.status === 'linked' ? 'linked' : 'ambiguous'}
         selectedId={selectedId}
         onSelect={(listId) => {
           setSelectedId(listId)

@@ -464,6 +464,15 @@ export default function CustomCBLBuilder({
   const staleWriteError = saveErrorDetail?.code === 'reading_list_stale_write'
     ? (saveErrorDetail.message ?? 'This Reading List changed since you loaded it. Refresh to review the latest version, then reapply your edit.')
     : null
+  // The delete conflict names the Plan that still claims this list as its
+  // authority. Turn that instruction into a reachable control instead of a
+  // dead-end message (#6625).
+  const deleteAuthorityPlanId = useMemo(() => {
+    if (!deleteMutation.error) return null
+    const message = messageFor(deleteMutation.error, '')
+    const match = /authoritative for Reading Plan .*\(#(\d+)\)/.exec(message)
+    return match ? Number(match[1]) : null
+  }, [deleteMutation.error])
   const matchedEntries = useMemo(() => findMatchedEntries(entries, entrySearch), [entries, entrySearch])
   const pageCount = Math.max(1, Math.ceil(matchedEntries.length / ENTRY_PAGE_SIZE))
   const currentPage = Math.min(entryPage, pageCount - 1)
