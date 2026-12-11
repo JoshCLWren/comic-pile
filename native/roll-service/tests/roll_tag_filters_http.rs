@@ -100,7 +100,7 @@ impl Ctx {
         let response = router(self.state.clone())
             .oneshot(
                 Request::builder()
-                    .method("PUT")
+                    .method("PATCH")
                     .uri("/api/v2/roll/tagFilters")
                     .header(header::AUTHORIZATION, format!("Bearer {token}"))
                     .header("x-csrf-token", csrf)

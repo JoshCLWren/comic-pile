@@ -232,8 +232,8 @@ pub async fn get_tag_filters(
     Ok(Json(response_for(&conn, user_id, selection).await?))
 }
 
-/// PUT /api/v2/roll/tagFilters
-pub async fn put_tag_filters(
+/// PATCH /api/v2/roll/tagFilters
+pub async fn patch_tag_filters(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
     Json(request): Json<UpdateRollTagFiltersRequest>,
@@ -282,7 +282,7 @@ pub fn get_tag_filters_documentation() {}
 
 /// Documentation-only operation for the mounted v2 Roll tag-filter write.
 #[utoipa::path(
-    put,
+    patch,
     path = "/api/v2/roll/tagFilters",
     tag = "roll",
     description = "Replace the reader's persistent Roll include/exclude tag constraint. Inclusion is ANY or ALL and exclusion always wins.",
@@ -297,12 +297,12 @@ pub fn get_tag_filters_documentation() {}
     security(("HTTPBearer" = []))
 )]
 #[allow(dead_code)]
-pub fn put_tag_filters_documentation() {}
+pub fn patch_tag_filters_documentation() {}
 
 /// The two v2 Roll tag-filter operations, merged into the canonical contract.
 #[derive(utoipa::OpenApi)]
 #[openapi(
-    paths(get_tag_filters_documentation, put_tag_filters_documentation),
+    paths(get_tag_filters_documentation, patch_tag_filters_documentation),
     components(schemas(RollTagFiltersResponse, UpdateRollTagFiltersRequest))
 )]
 pub struct RollTagFiltersApi;
