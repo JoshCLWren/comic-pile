@@ -2161,7 +2161,7 @@ mod tests {
             serde_json::json!({"issue_id":2,"issue_number":"1","thread_id":10}),
             serde_json::json!({"issue_id":3,"issue_number":"1","thread_id":10}),
             serde_json::json!({"issue_id":4,"issue_number":"5","thread_id":10}),
-            serde_json::json!({"issue_id":5,"issue_number":"","thread_id":10}),
+            serde_json::json!({"issue_id":5,"issue_number":"#","thread_id":10}),
         ];
         let mut counts = empty_counts();
         let rows = classify_rows(&roster, "comicvine", "1", &mut counts);
