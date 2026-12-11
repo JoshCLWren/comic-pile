@@ -21,14 +21,16 @@ use std::{
 };
 use utoipa::ToSchema;
 
-/// A creator scene: up to six of one creator's highest-rated issues.
+/// A creator scene issue. `effective_rating` is omitted entirely (never
+/// serialized as `null`) when the issue has no effective personal rating, so
+/// the all-unrated mixed fallback carries no rating fields at all.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq)]
 pub struct CreatorShowcaseIssue {
     pub issue_id: i64,
     pub issue_number: String,
     pub thread_id: i64,
     pub thread_title: String,
-    #[schema(required)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub effective_rating: Option<f64>,
     pub cover_url: Option<String>,
 }
@@ -125,10 +127,16 @@ fn build_pools(library: &super::CreatorLibrary) -> Vec<CreatorPool> {
             continue;
         };
         let ratings = super::creator_headline_ratings(library, creator_id, &attr.issue_ids);
-        if ratings.is_empty() {
+        // Canonical five-rated-issue reliability threshold: a creator with
+        // fewer headline-rated issues is an insufficient sample and is never
+        // ranked into a scene. Consistent with the creator summary contract,
+        // the creator is not dropped from the response entirely: its issues
+        // surface in the unranked mixed fallback, while the summaries endpoint
+        // keeps reporting its average and count.
+        if ratings.len() < super::MIN_RATED_FOR_RELIABLE {
             continue;
         }
-        let average = (!ratings.is_empty()).then(|| super::round2(super::mean(&ratings)));
+        let average = Some(super::round2(super::mean(&ratings)));
         let mut rated_ids: Vec<i64> = attr
             .issue_ids
             .iter()
