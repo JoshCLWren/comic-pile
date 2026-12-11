@@ -261,8 +261,15 @@ async function installCblRoutes(page: Page, commits: CommitPayload[]): Promise<v
 test.describe('CBL add/update into an owned Reading List', () => {
   test('first add and second update keep one list ID, saved choices and no cancel writes', async ({
     authenticatedPage: page,
+    allowExpectedBrowserFailures,
   }) => {
     const commits: CommitPayload[] = []
+    // A Reading List with no reversible replacement answers 404; the app
+    // handles it as "no Undo available" and the browser health check sees it.
+    allowExpectedBrowserFailures.allow({
+      category: 'console',
+      message: '/v2/reading-lists/900/replacement-snapshots/latest',
+    })
     await installCblRoutes(page, commits)
 
     await page.goto('/cbl-sources?list=42')
@@ -329,8 +336,13 @@ test.describe('CBL add/update into an owned Reading List', () => {
 
   test('reopen shows stale-preview explanation and preserves per-series graph decisions', async ({
     authenticatedPage: page,
+    allowExpectedBrowserFailures,
   }) => {
     const commits: CommitPayload[] = []
+    allowExpectedBrowserFailures.allow({
+      category: 'console',
+      message: '/v2/reading-lists/900/replacement-snapshots/latest',
+    })
     const overlap = {
       overlap_id: 'provider-series:comicvine:4000|provider-series:comicvine:5000',
       continuing_series: {
