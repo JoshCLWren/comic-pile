@@ -4,7 +4,12 @@ import { customCBLApi, type CustomCBL, type CustomCBLEntry, type ReadingListMode
 import { globalCblDefinitionsApi, type GlobalCblDefinitionDetail } from '../services/api-global-cbl-definitions'
 import { invalidateAfterGlobalCblDefinitionEdit } from '../query/globalCblCacheEffects'
 import { queryKeys } from '../query/queryKeys'
-import { describeSharedDefinitionSaveError, hasAuthoredChanges } from '../components/customCBLBuilderHelpers'
+import {
+  DEFAULT_MODE,
+  describeSharedDefinitionSaveError,
+  hasAuthoredChanges,
+  normalizePositions,
+} from '../components/customCBLBuilderHelpers'
 
 /** One bounded discovery page; the service caps pages at 50. */
 const DEFINITION_PAGE_SIZE = 50
@@ -26,8 +31,16 @@ export interface SharedCblDefinitionEditorParams {
   persisted: CustomCBL | null
   /** Query client used to revalidate caches after a shared edit. */
   queryClient: QueryClient
-  /** Re-seed the editor draft from the server projection after a shared edit. */
-  onServerProjection: (list: CustomCBL) => void
+  /** Draft baseline setter, re-seeded from the server projection after a save. */
+  setDraftBaseline: (list: CustomCBL | null) => void
+  /** Draft name setter, re-seeded from the server projection after a save. */
+  setName: (name: string) => void
+  /** Draft description setter, re-seeded from the server projection after a save. */
+  setDescription: (description: string) => void
+  /** Draft mode setter, re-seeded from the server projection after a save. */
+  setMode: (mode: ReadingListMode) => void
+  /** Draft entries setter, re-seeded from the server projection after a save. */
+  setEntries: (entries: CustomCBLEntry[]) => void
   /** Reader-facing status line shown after a shared edit. */
   onMessage: (message: string) => void
 }
@@ -85,7 +98,11 @@ export function useSharedCblDefinitionEditor({
   entries,
   persisted,
   queryClient,
-  onServerProjection,
+  setDraftBaseline,
+  setName,
+  setDescription,
+  setMode,
+  setEntries,
   onMessage,
 }: SharedCblDefinitionEditorParams): SharedCblDefinitionEditorResult {
   const globalDefsQuery = useQuery({
@@ -124,10 +141,15 @@ export function useSharedCblDefinitionEditor({
       // Revalidate the shared definition and every adopter's authored views;
       // personal skips, overlap choices and reading history stay server-side.
       await invalidateAfterGlobalCblDefinitionEdit(queryClient, linkedGlobalDefinition?.id ?? result.definition.id)
-      // Re-seed this editor's draft from the fresh server projection.
+      // Re-seed this editor's draft from the fresh server projection, so the
+      // reader keeps editing the authored state the server just persisted.
       if (selectedId) {
         const refreshed = await customCBLApi.get(selectedId)
-        onServerProjection(refreshed)
+        setDraftBaseline(refreshed)
+        setName(refreshed.name)
+        setDescription(refreshed.description ?? '')
+        setEntries(normalizePositions(refreshed.entries))
+        setMode(refreshed.mode ?? DEFAULT_MODE)
       }
       const adopters = result.propagated_adoption_count
       onMessage(

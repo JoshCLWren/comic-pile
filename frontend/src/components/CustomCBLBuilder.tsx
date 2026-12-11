@@ -139,15 +139,6 @@ export default function CustomCBLBuilder({
   }, [replacementUndoQuery.data])
   const [replaceError, setReplaceError] = useState<string | null>(null)
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
-  // Re-seed this editor's draft from the server projection the shared edit
-  // returns; the reader keeps editing from freshly projected authored state.
-  const applyServerProjection = useCallback((list: CustomCBL) => {
-    setDraftBaseline(list)
-    setName(list.name)
-    setDescription(list.description ?? '')
-    setEntries(normalizePositions(list.entries))
-    setMode(list.mode ?? DEFAULT_MODE)
-  }, [])
   const listsQuery = useQuery({
     queryKey: queryKeys.customCBLs.list(),
     queryFn: customCBLApi.list,
@@ -438,20 +429,19 @@ export default function CustomCBLBuilder({
     entries,
     persisted,
     queryClient,
-    onServerProjection: applyServerProjection,
+    setDraftBaseline,
+    setName,
+    setDescription,
+    setMode,
+    setEntries,
     onMessage: setMessage,
   })
-  const entryNames = useMemo(() => {
-    const names = new Map<number, string>()
-    for (const entry of entries) names.set(entry.issue_id, `${entry.series_name} #${entry.issue_number}`)
-    return names
-  }, [entries])
+  const entryNames = useMemo(() => entryNamesFor(entries), [entries])
   const nameFor = useCallback((issueId: number): string => entryNames.get(issueId) ?? `Issue #${issueId}`, [entryNames])
-  const requirements = useMemo(() => computeEntryRequirements(mode, entries), [mode, entries])
-  const persistedRequirements = useMemo(
-    () => (persisted ? computeEntryRequirements(persisted.mode ?? DEFAULT_MODE, persisted.entries) : new Map<number, number[]>()),
-    [persisted],
-  )
+  const { requirements, persistedRequirements } = useMemo(() => ({
+    requirements: computeEntryRequirements(mode, entries),
+    persistedRequirements: persisted ? computeEntryRequirements(persisted.mode ?? DEFAULT_MODE, persisted.entries) : new Map<number, number[]>(),
+  }), [entries, mode, persisted])
   const semanticPreview = useMemo(
     () => computeSemanticPreview(entries, persisted, dirty, requirements, persistedRequirements),
     [dirty, entries, persisted, persistedRequirements, requirements],
