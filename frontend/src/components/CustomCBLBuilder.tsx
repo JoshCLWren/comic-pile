@@ -481,6 +481,20 @@ export default function CustomCBLBuilder({
       !sameEntries(entries, persisted.entries)
     )
   }, [description, entries, mode, name, persisted])
+  const authoredDirty = useMemo(() => {
+    if (!persisted) return false
+    return (
+      name.trim() !== persisted.name ||
+      (description.trim() || '') !== (persisted.description ?? '') ||
+      mode !== (persisted.mode ?? DEFAULT_MODE) ||
+      entries.length !== persisted.entries.length ||
+      entries.some((e, i) => {
+        const p = persisted.entries[i]
+        return !p || p.issue_id !== e.issue_id || p.gate !== e.gate || Boolean(p.is_checkpoint) !== Boolean(e.is_checkpoint) || JSON.stringify(p.checkpoint_target_issue_ids ?? []) !== JSON.stringify(e.checkpoint_target_issue_ids ?? []) || e.position !== p.position
+      })
+    )
+  }, [description, entries, mode, name, persisted])
+  const personalOnlyDirty = useMemo(() => dirty && !authoredDirty, [dirty, authoredDirty])
   const entryNames = useMemo(() => {
     const names = new Map<number, string>()
     for (const entry of entries) names.set(entry.issue_id, `${entry.series_name} #${entry.issue_number}`)
