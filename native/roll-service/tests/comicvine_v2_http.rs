@@ -398,6 +398,24 @@ async fn search_series_with_issue_id_ranks_and_explains_discovery() {
     assert_eq!(body["discovery"]["issue_id"], i);
     assert_eq!(body["discovery"]["series_name"], "My X-Men reading run");
     assert_eq!(body["discovery"]["ranked"], true);
+    let source_result = body["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|result| result["comicvine_volume_id"] == 999)
+        .expect("CBL source volume is injected into the ranked list");
+    assert!(
+        source_result["evidence"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|token| token.as_str().unwrap().contains("CBL/source volume")),
+        "{source_result:?}"
+    );
+    // A ranked response is one complete page so appended pages cannot put a
+    // stronger later candidate below a weaker earlier one.
+    assert_eq!(body["has_more"], false);
+    assert!(body["next_offset"].is_null());
 
     // The plain search keeps the provider order and omits discovery entirely.
     provider_ok(&state, provider_rows);
@@ -414,6 +432,7 @@ async fn search_series_with_issue_id_ranks_and_explains_discovery() {
     assert_eq!(body["results"][0]["comicvine_volume_id"], 888);
     assert!(body.get("discovery").is_none(), "{body:?}");
     assert!(body["results"][0].get("rank").is_none(), "{body:?}");
+    clear_test_volume_roster("999");
 }
 
 /// The largest accepted offset must not overflow the provider page or the
