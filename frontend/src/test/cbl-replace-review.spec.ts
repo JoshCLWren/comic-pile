@@ -881,7 +881,14 @@ test.describe('CBL replacement review', () => {
       { category: 'console', message: 'status of 409 (Conflict)' },
       { category: 'console', message: 'AxiosError: Request failed with status code 409' },
     )
-    await page.getByTestId('confirm-replace').click()
+    const [applyPreview, applyCommit] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes(`/api/v2/reading-lists/${listId}/replacements:preview`) && r.request().method() === 'POST'),
+      page.waitForResponse((r) => r.url().includes(`/api/v2/reading-lists/${listId}/replacements`) && !r.url().includes(':') && r.request().method() === 'POST'),
+      page.getByTestId('confirm-replace').click(),
+    ])
+    expect(applyPreview.ok(), await applyPreview.text()).toBeTruthy()
+    // first commit returns predecessor confirmation conflict; confirm dialog follows
+    expect(applyCommit.status()).toBe(409)
 
     // Reversing a strict list re-changes stored waits, so the server demands
     // the same confirmation the preview warned about before it writes anything.
@@ -889,7 +896,11 @@ test.describe('CBL replacement review', () => {
       name: 'Confirm replacement waiting changes',
     })
     await expect(confirmDialog).toBeVisible()
-    await confirmDialog.getByRole('button', { name: 'Confirm and replace' }).click()
+    const [confirmedCommit] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes(`/api/v2/reading-lists/${listId}/replacements`) && !r.url().includes(':') && r.request().method() === 'POST' && r.status() === 200),
+      confirmDialog.getByRole('button', { name: 'Confirm and replace' }).click(),
+    ])
+    expect(confirmedCommit.ok(), await confirmedCommit.text()).toBeTruthy()
     await expect(builder.getByRole('status')).toContainText('Replaced this Reading List')
 
     await builder.getByRole('button', { name: 'Apply to this Reading Plan' }).click()
@@ -903,7 +914,11 @@ test.describe('CBL replacement review', () => {
     await builder.getByRole('button', { name: 'Undo last save' }).click()
     const undoDialog = page.getByRole('dialog', { name: 'Confirm undo waiting changes' })
     await expect(undoDialog).toBeVisible()
-    await undoDialog.getByRole('button', { name: 'Confirm and restore' }).click()
+    const [undoResponse] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes(`/api/v2/reading-lists/${listId}/replacements:undo`) && r.request().method() === 'POST'),
+      undoDialog.getByRole('button', { name: 'Confirm and restore' }).click(),
+    ])
+    expect(undoResponse.ok(), await undoResponse.text()).toBeTruthy()
     await expect(builder.getByRole('status')).toContainText(
       'Read history and ratings were not changed',
     )
