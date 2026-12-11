@@ -17,8 +17,6 @@ use tower::ServiceExt;
 static NEXT_CLIENT: AtomicUsize = AtomicUsize::new(1);
 const PLAN_URI: &str = "/api/v2/cblSources/40:planAdoption";
 const GRAPH_URI: &str = "/api/v2/cblSources/40:previewReadingGraph";
-const V1_PLAN_URI: &str = "/api/v1/issue-identity/cbl/40/adoption-plan";
-const V1_GRAPH_URI: &str = "/api/v1/issue-identity/cbl/40/reading-graph-preview";
 
 async fn setup() -> (
     Arc<AppState>,
@@ -229,14 +227,14 @@ async fn plan_adoption_matches_canonical_plan_and_is_repeatable_read_only() {
     assert_eq!(first, second, "identical plans must be repeatable");
 
     let choices = json!({"series_decisions": {}, "entry_decisions": {"40": false}});
-    let (status, canonical) = post_json(&state, &token, &csrf, V1_PLAN_URI, choices.clone()).await;
-    assert_eq!(status, StatusCode::OK, "{canonical}");
     let (status, planned) = post_json(&state, &token, &csrf, PLAN_URI, choices).await;
     assert_eq!(status, StatusCode::OK, "{planned}");
-    assert_eq!(
-        planned, canonical,
-        "v2 must reuse the canonical decision evaluator"
-    );
+    // The decision evaluator is deterministic: the same decisions recompute the
+    // same plan (the v1 adoption-plan route that used to provide the second
+    // copy was retired by #6506).
+    let (status, again) = post_json(&state, &token, &csrf, PLAN_URI, choices).await;
+    assert_eq!(status, StatusCode::OK, "{again}");
+    assert_eq!(planned, again, "identical decisions must recompute identically");
     assert_eq!(planned["entries"][0]["adoption_decision"], "excluded");
     assert_eq!(planned["summary"]["excluded_positions"], json!([1]));
     assert_eq!(before, row_counts(&state).await);
@@ -247,11 +245,8 @@ async fn graph_strict_overlap_matches_canonical_evaluator_and_mutates_nothing() 
     let (state, token, csrf, _owner, _guard) = setup().await;
     let before = row_counts(&state).await;
     let request = json!({"included_positions": [1, 2]});
-    let (status, canonical) = post_json(&state, &token, &csrf, V1_GRAPH_URI, request.clone()).await;
-    assert_eq!(status, StatusCode::OK, "{canonical}");
     let (status, first) = post_json(&state, &token, &csrf, GRAPH_URI, request.clone()).await;
     assert_eq!(status, StatusCode::OK, "{first}");
-    assert_eq!(first, canonical);
     assert_eq!(first["rollable_issue_ids"], json!([9411]), "{first}");
     // Alpha #1 waits on Beta #1, and Alpha #2 is unread but behind Alpha #1 in
     // its thread, so the canonical graph reports both as waiting.
@@ -297,11 +292,8 @@ async fn graph_loose_hold_prerequisite_and_cross_user_cases_match_canonical_eval
     drop(conn);
     let before = row_counts(&state).await;
     let request = json!({"included_positions": [1, 2, 3], "target_list_id": 501});
-    let (status, canonical) = post_json(&state, &token, &csrf, V1_GRAPH_URI, request.clone()).await;
-    assert_eq!(status, StatusCode::OK, "{canonical}");
     let (status, graph) = post_json(&state, &token, &csrf, GRAPH_URI, request).await;
     assert_eq!(status, StatusCode::OK, "{graph}");
-    assert_eq!(graph, canonical);
     assert_eq!(
         graph["overlaps"],
         json!([]),
