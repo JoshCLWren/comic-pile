@@ -219,6 +219,54 @@ issue_volume_rows AS (
     JOIN catalog_issues ci ON ci.id = i.catalog_issue_id
     JOIN catalog_series s ON s.id = ci.catalog_series_id
     JOIN external_identities e ON e.id = s.canonical_external_identity_id
+),
+roll_tag_filter_row AS (
+    SELECT include_mode, include_tag_ids, exclude_tag_ids
+    FROM roll_tag_filters
+    WHERE user_id = (SELECT user_id FROM me)
+),
+roll_filter_tag_ids AS (
+    SELECT DISTINCT tag_id
+    FROM roll_tag_filter_row,
+         LATERAL unnest(include_tag_ids || exclude_tag_ids) AS tag_id
+),
+visible_roll_filter_tag_ids AS (
+    SELECT t.id AS tag_id
+    FROM tags t
+    JOIN roll_filter_tag_ids f ON f.tag_id = t.id
+    WHERE t.scope = 'global' OR t.owner_user_id = (SELECT user_id FROM me)
+),
+roll_filter_issue_tag_hits AS (
+    SELECT ta.target_id AS issue_id, ta.tag_id
+    FROM tag_assignments ta
+    JOIN owned_issues oi ON oi.id = ta.target_id
+    JOIN visible_roll_filter_tag_ids vf ON vf.tag_id = ta.tag_id
+    WHERE ta.target_type = 'Issue'
+    UNION
+    SELECT oi.id AS issue_id, ta.tag_id
+    FROM tag_assignments ta
+    JOIN owned_threads ot ON ot.id = ta.target_id
+    JOIN owned_issues oi ON oi.thread_id = ot.id
+    JOIN visible_roll_filter_tag_ids vf ON vf.tag_id = ta.tag_id
+    WHERE ta.target_type = 'Thread'
+    UNION
+    SELECT rpi.issue_id, ta.tag_id
+    FROM tag_assignments ta
+    JOIN continuity_plans cp ON cp.id = ta.target_id AND cp.user_id = (SELECT user_id FROM me)
+    JOIN reading_plan_issues rpi ON rpi.plan_id = cp.id
+    JOIN owned_issues oi ON oi.id = rpi.issue_id
+    JOIN visible_roll_filter_tag_ids vf ON vf.tag_id = ta.tag_id
+    WHERE ta.target_type = 'ContinuityPlan'
+    UNION
+    SELECT e.issue_id, ta.tag_id
+    FROM tag_assignments ta
+    JOIN continuity_plans cp ON cp.id = ta.target_id AND cp.user_id = (SELECT user_id FROM me)
+    JOIN reading_plan_sources s ON s.plan_id = cp.id AND s.custom_cbl_list_id IS NOT NULL
+    JOIN custom_cbl_lists l ON l.id = s.custom_cbl_list_id AND l.user_id = cp.user_id
+    JOIN custom_cbl_entries e ON e.list_id = l.id
+    JOIN owned_issues oi ON oi.id = e.issue_id
+    JOIN visible_roll_filter_tag_ids vf ON vf.tag_id = ta.tag_id
+    WHERE ta.target_type = 'ContinuityPlan'
 )"#;
 
 /// The snapshot JSON projection over [`SNAPSHOT_CTES`].
@@ -247,7 +295,13 @@ pub(crate) const SNAPSHOT_PROJECTION: &str = r#"snapshot AS (
         'exclusions', COALESCE((SELECT jsonb_agg(to_jsonb(x))
                                FROM exclusion_rows x), '[]'::jsonb),
         'issue_volumes', COALESCE((SELECT jsonb_agg(to_jsonb(v))
-                                  FROM issue_volume_rows v), '[]'::jsonb)
+                                  FROM issue_volume_rows v), '[]'::jsonb),
+        'roll_tag_filter', (SELECT to_jsonb(r) FROM (
+            SELECT include_mode, include_tag_ids, exclude_tag_ids
+            FROM roll_tag_filter_row
+        ) r),
+        'roll_filter_issue_tag_hits', COALESCE((SELECT jsonb_agg(to_jsonb(h))
+            FROM (SELECT issue_id, tag_id FROM roll_filter_issue_tag_hits ORDER BY issue_id, tag_id) h), '[]'::jsonb)
     ) AS value
 )"#;
 
