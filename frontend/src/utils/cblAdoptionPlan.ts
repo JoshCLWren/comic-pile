@@ -210,3 +210,14 @@ export function cblEntryCheckboxLabel(
 ): string {
   return `Include ${group.label} #${entry.issue_number}`
 }
+
+/**
+ * Describe how many of a volume's issues are currently included.
+ *
+ * @param group - The Comic Vine volume group shown in the checklist.
+ * @returns A short reader-facing count.
+ */
+export function groupSelectionLabel(group: CblSeriesGroup): string {
+  if (group.selectableEntries.length === 0) return 'Needs resolution'
+  return `${group.selectedCount} of ${group.selectableEntries.length} selected`
+}

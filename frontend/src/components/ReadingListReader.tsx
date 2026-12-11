@@ -15,6 +15,9 @@ import { threadIssueRoutePath } from '../utils/threadRoutes'
 import { ReadingListCoverStrip } from './readingLists/ReadingListCoverStrip'
 import { ReadingListHero } from './readingLists/ReadingListHero'
 
+/** One bounded shared-definition discovery page; the service caps it at 50. */
+const DEFINITION_PAGE_SIZE = 50
+
 const AVAILABILITY = {
   read: 'Read', available: 'Available now', blocked: 'Waiting', later: 'After earlier unread issues in this series',
   excluded: 'Excluded from your collection', inactive: 'Series is inactive', legacy: 'Open series for current availability',
@@ -43,15 +46,17 @@ export function ReadingListReader({
     queryFn: () => customCBLApi.getReader(listId),
   })
   const globalDefsQuery = useQuery({
-    queryKey: queryKeys.globalCblDefinitions.list(100, null),
-    queryFn: () => globalCblDefinitionsApi.list({ pageSize: 100 }),
+    // One bounded discovery page; the service caps page_size at 50, so a
+    // larger request would fail with 400 instead of listing definitions.
+    queryKey: queryKeys.globalCblDefinitions.list(DEFINITION_PAGE_SIZE, null),
+    queryFn: () => globalCblDefinitionsApi.list({ pageSize: DEFINITION_PAGE_SIZE }),
     staleTime: 30_000,
   })
   const linkedGlobalDefinitionSummary = (globalDefsQuery.data?.definitions ?? []).find((d) => d.my_custom_cbl_list_id === listId) ?? null
   const globalDefDetailQuery = useQuery({
     queryKey: linkedGlobalDefinitionSummary
       ? queryKeys.globalCblDefinitions.detail(linkedGlobalDefinitionSummary.id)
-      : ['globalCblDefinitions', 'detail', 'none'],
+      : queryKeys.globalCblDefinitions.detail(0),
     queryFn: () => globalCblDefinitionsApi.get(linkedGlobalDefinitionSummary!.id),
     enabled: linkedGlobalDefinitionSummary !== null,
     staleTime: 30_000,
