@@ -1617,19 +1617,21 @@ pub async fn explainable_search_series(
         }
     }
 
-    // Always produce explainable, ranked candidates. When we don't have thread
-    // context, synthesize a minimal match issue from the query so fuzzy title
-    // similarity still contributes partial credit with evidence tokens.
-    let ranking_issue = match_issue.clone().unwrap_or_else(|| crate::comicvine_matching::MatchIssue {
-        issue_id: 0,
-        series_name: search_query.clone(),
-        issue_number: String::new(),
-        publisher: None,
-        start_year: None,
-        volume_hint_ids: Vec::new(),
-        aliases: Vec::new(),
-        source_volume_ids: Vec::new(),
-    });
+    // Always produce explainable, ranked candidates. Without thread context, synthesize
+    // a minimal match issue from the query so fuzzy title similarity still scores.
+    let ranking_issue =
+        match_issue
+            .clone()
+            .unwrap_or_else(|| crate::comicvine_matching::MatchIssue {
+                issue_id: 0,
+                series_name: search_query.clone(),
+                issue_number: String::new(),
+                publisher: None,
+                start_year: None,
+                volume_hint_ids: Vec::new(),
+                aliases: Vec::new(),
+                source_volume_ids: Vec::new(),
+            });
     let mut candidates: Vec<ComicVineVolumeCandidate> =
         crate::comicvine_matching::discover_volume_candidates(&ranking_issue, &provider_issues)
             .into_iter()
@@ -1677,7 +1679,6 @@ pub async fn explainable_search_series(
                 }
             })
             .collect();
-    // If matching produced nothing (e.g. no provider rows mapped), fall back to raw rows.
     if candidates.is_empty() && !rows.is_empty() {
         candidates = rows
             .iter()
