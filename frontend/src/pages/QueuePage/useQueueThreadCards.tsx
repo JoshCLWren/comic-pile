@@ -7,6 +7,7 @@ import { rollApi } from '../../services/api-roll'
 import { useReadingBoundaries } from '../../hooks/useReadingBoundaries'
 import { indexIssueCards, useIssueCards } from '../../hooks/useIssueCards'
 import { boundaryRecoveryIssue, boundaryRecoveryLinks } from '../../utils/recoveryActions'
+import { readingListReferencesFromBoundary } from '../../utils/readingListReferences'
 import QueueThreadCard from './QueueThreadCard'
 import { useQueueCrossovers } from './useQueueCrossovers'
 import type { useQueueModals } from './useQueueModals'
@@ -102,6 +103,10 @@ export function useQueueThreadCards({
       })
 
       const recoveryLinks = boundaryRecoveryLinks(canonicalBoundary, blockedCardsByIssue)
+      // Blocked rows render the same exact-id membership links inside the
+      // shared boundary explanation; other rows show them directly here so a
+      // Reading List reference is followable in both row states.
+      const readingListReferences = isBlocked ? [] : readingListReferencesFromBoundary(readingBoundary)
 
       return (
         <QueueThreadCard
