@@ -461,18 +461,37 @@ describe('LibrarySearchPanel (issues #5959, #6645)', () => {
 
     // A different reader signs in on the same tab: the previous reader's query,
     // facet selection and selected row must not reappear.
-    renderPanelAs(2)
+    const second = renderPanelAs(2)
     await openPanel()
     expect(screen.getByTestId('library-search-input')).toHaveValue('')
     expect(screen.getByRole('button', { name: /Batman/ })).toHaveAttribute(
       'aria-pressed',
       'false',
     )
-    expect(screen.queryByRole('link', { name: 'Batman #1' })).not.toBeInTheDocument()
-    expect(sessionStorage.getItem(libraryPanelStorageKey(2))).not.toContain('Batman')
-
-    // Reader 1's own browse state is untouched by the other reader's session.
+    const row = (await screen.findByRole('link', { name: 'Batman #1' })).closest(
+      '[data-testid="library-search-result"]',
+    )
+    expect(row).not.toHaveAttribute('aria-current')
+    await waitFor(() => {
+      const lastCall = api.search.mock.lastCall?.[0]
+      expect(lastCall?.q).toBeUndefined()
+      expect(lastCall?.character).toBeUndefined()
+    })
     expect(sessionStorage.getItem(libraryPanelStorageKey(1))).toBe(readerOneState)
+    second.unmount()
+
+    // Reader 1 signing back in still restores their own browse state.
+    renderPanelAs(1)
+    const restored = await screen.findByRole('link', { name: 'Batman #1' })
+    await waitFor(() => expect(restored).toHaveFocus())
+    expect(screen.getByTestId('library-search-input')).toHaveValue('Bat')
+    expect(screen.getByRole('button', { name: /Batman/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    expect(
+      restored.closest('[data-testid="library-search-result"]'),
+    ).toHaveAttribute('aria-current', 'true')
   })
 
   it('keeps an unknown server facet kind visible but read-only', async () => {

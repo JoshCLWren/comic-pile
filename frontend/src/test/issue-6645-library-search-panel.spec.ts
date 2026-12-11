@@ -108,6 +108,16 @@ async function openQueueWithPanel(page: Page): Promise<void> {
   await openPanel(page)
 }
 
+/**
+ * A facet chip inside the panel's filter column.
+ *
+ * Scoped to the filters region so the Queue card's own `Open <series>` button
+ * can never match the same accessible name in strict mode.
+ */
+function facetChip(page: Page, name: RegExp | string) {
+  return page.getByTestId('library-search-filters').getByRole('button', { name })
+}
+
 function readOverflow(page: Page) {
   return page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
@@ -122,13 +132,9 @@ test.describe('Issue #6645: owned Library search layout', () => {
     await page.setViewportSize(DESKTOP_VIEWPORT)
     await installLibraryRoutes(page)
 
-    await page.evaluate(() => {
-      sessionStorage.setItem('comicpile:roll-pending-selection:e2e', '{"threadId":99}')
-      localStorage.setItem('comic_pile_last_session_id_e2e', '99')
-    })
-
-    await openQueueWithPanel(page)
-
+    // Observe every library request from the first unfiltered load onward: the
+    // listener is registered before the panel opens so the initial page is
+    // recorded, not just the requests each later action triggers.
     const writes: string[] = []
     const libraryRequests: URL[] = []
     page.on('request', (request) => {
@@ -145,6 +151,13 @@ test.describe('Issue #6645: owned Library search layout', () => {
       }
     })
 
+    await page.evaluate(() => {
+      sessionStorage.setItem('comicpile:roll-pending-selection:e2e', '{"threadId":99}')
+      localStorage.setItem('comic_pile_last_session_id_e2e', '99')
+    })
+
+    await openQueueWithPanel(page)
+
     const filters = await page.getByTestId('library-search-filters').boundingBox()
     const results = await page.getByTestId('library-search-results').boundingBox()
     expect(filters).not.toBeNull()
@@ -152,10 +165,10 @@ test.describe('Issue #6645: owned Library search layout', () => {
     expect(results!.x).toBeGreaterThanOrEqual(filters!.x + filters!.width - 1)
 
     // Provider facets and editable tags are separate controls.
-    await expect(page.getByRole('button', { name: /Batman/ })).toBeVisible()
-    await expect(page.getByRole('button', { name: /Favourite/ })).toBeVisible()
+    await expect(facetChip(page, /Batman/)).toBeVisible()
+    await expect(facetChip(page, /Favourite/)).toBeVisible()
 
-    await page.getByRole('button', { name: /Batman/ }).click()
+    await facetChip(page, /Batman/).click()
     await expect(page.getByTestId('library-search-active-count')).toHaveText('1 active')
     await expect(page.getByTestId('library-search-result')).toHaveCount(2)
 
