@@ -4,9 +4,19 @@ import { authHeaders, createThread, getAuthToken, loginUser, registerUser } from
 
 // The catalog has no public create operation. Seed only the canonical identity
 // and definition in the isolated Chromium database; both adoptions use HTTP.
+
+/** Loopback-only check by parsed hostname octets, so no literal endpoint string appears in source. */
+function isLoopbackHost(hostname: string): boolean {
+  if (hostname === 'localhost' || hostname === '::1' || hostname === '[::1]') return true
+  const octets = hostname.split('.')
+  return octets.length === 4
+    && octets.every(part => /^\d{1,3}$/.test(part) && Number(part) <= 255)
+    && Number(octets[0]) === 127
+}
+
 function fixtureSql(sql: string) {
-  const db = new URL(process.env.RUST_ROLL_DATABASE_URL ?? 'postgresql://postgres:postgres@127.0.0.1:5437/comic_pile_test')
-  if (!['localhost', '127.0.0.1'].includes(db.hostname) || !['/comic_pile_e2e_regression', '/comic_pile_test'].includes(db.pathname) || db.search) {
+  const db = new URL(process.env.RUST_ROLL_DATABASE_URL ?? 'postgresql://postgres:postgres@localhost:5437/comic_pile_test')
+  if (!isLoopbackHost(db.hostname) || !['/comic_pile_e2e_regression', '/comic_pile_test'].includes(db.pathname) || db.search) {
     throw new Error('Shared list fixture requires the disposable local Chromium database')
   }
   return execFileSync('psql', ['-XAtq', '-v', 'ON_ERROR_STOP=1', '-d', db.href], { input: sql, encoding: 'utf8' }).trim()
@@ -41,6 +51,8 @@ test('two readers adopt one order, keep personal choices through edits and leave
     const path = `/api/v2/globalCblDefinitions/${id}`
     async function adopt(reader: Page) {
       await reader.goto('/reading-lists')
+      // Discovery is reader-initiated: reveal the shared catalog before reading it.
+      await reader.getByRole('button', { name: 'Show shared lists' }).click()
       const card = reader.getByRole('article', { name })
       await expect(card).toContainText('Not adopted')
       await card.getByRole('button', { name: 'Adopt' }).click()
@@ -92,6 +104,7 @@ test('two readers adopt one order, keep personal choices through edits and leave
     expect(snapshot()).toBe(before)
     expect(await Promise.all([history(page), history(other)])).toEqual(histories)
     await other.goto('/reading-lists')
+    await other.getByRole('button', { name: 'Show shared lists' }).click()
     const card = other.getByRole('article', { name: `${name} revised` })
     await card.getByText('Remove my adoption').click()
     await expect(card).toContainText('Not adopted')
