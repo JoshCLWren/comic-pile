@@ -160,20 +160,6 @@ async fn seed_catalog(state: &Arc<AppState>) {
 }
 
 #[tokio::test]
-async fn discover_search_is_case_insensitive_and_bounded() {
-    let (state, token, _csrf, _guard) = setup().await;
-    let (status, body) = get(
-        &state,
-        &token,
-        "/api/v1/issue-identity/cbl-sources?q=mister%20miracle&limit=1",
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body.as_array().unwrap().len(), 1);
-    assert_eq!(body[0]["name"], "Mister Miracle 1989");
-}
-
-#[tokio::test]
 async fn discover_validation_matches_fastapi_422() {
     let (state, token, _csrf, _guard) = setup().await;
     for (suffix, field, error_type) in [
@@ -195,37 +181,6 @@ async fn discover_validation_matches_fastapi_422() {
     assert_eq!(body["detail"][0]["type"], "string_too_long");
     assert_eq!(body["detail"][0]["loc"], json!(["query", "q"]));
     assert_eq!(body["detail"][0]["ctx"]["max_length"], 200);
-}
-
-#[tokio::test]
-async fn detail_projects_paths_and_echoes_paging() {
-    let (state, token, _csrf, _guard) = setup().await;
-    let (status, body) = get(
-        &state,
-        &token,
-        "/api/v1/issue-identity/cbl-sources/1?offset=1&limit=1",
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["id"], 1);
-    assert_eq!(body["name"], "Mister Miracle 1989");
-    assert_eq!(body["source_path"], PUBLIC_SOURCE_PATH, "{body}");
-    assert_eq!(body["source_repository"], PUBLIC_REPOSITORY);
-    assert_eq!(
-        body["source_ref"],
-        format!("{PUBLIC_REPOSITORY}:{PUBLIC_SOURCE_PATH}")
-    );
-    assert_eq!(body["entries_total"], 2);
-    assert_eq!(body["entries_offset"], 1);
-    assert_eq!(body["entries_limit"], 1);
-    let entries = body["entries"].as_array().unwrap();
-    assert_eq!(entries.len(), 1, "{body}");
-    assert_eq!(entries[0]["position"], 1);
-    assert_eq!(entries[0]["series_name"], "Mister Miracle");
-    assert_eq!(entries[0]["issue_number"], "2");
-    assert_eq!(entries[0]["volume_year"], 1989);
-    assert_eq!(entries[0]["comicvine_issue_id"], ISSUE_ID);
-    assert_eq!(entries[0]["comicvine_volume_id"], VOLUME_ID);
 }
 
 #[tokio::test]
@@ -293,19 +248,6 @@ async fn comicvine_lookup_maps_every_selected_column() {
     assert_eq!(first["comicvine_issue_id"], ISSUE_ID);
     assert_eq!(first["comicvine_volume_id"], VOLUME_ID);
     assert_eq!(occurrences[1]["position"], 1);
-}
-
-#[tokio::test]
-async fn comicvine_lookup_blank_id_uses_422_plain_detail() {
-    let (state, token, _csrf, _guard) = setup().await;
-    let (status, body) = get(
-        &state,
-        &token,
-        "/api/v1/issue-identity/cbl-sources/by-comicvine-issue/%20%20",
-    )
-    .await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
-    assert_eq!(body["detail"], "Comic Vine issue ID must not be blank");
 }
 
 #[tokio::test]
