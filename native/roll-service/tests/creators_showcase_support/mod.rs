@@ -265,14 +265,7 @@ pub async fn seed_showcase(conn: &Conn, user_id: i32) {
 
     let thread_b = thread(conn, user_id, "Series B", None).await;
     for index in 0..5 {
-        let issue_id = issue(
-            conn,
-            thread_b,
-            &format!("{}", index + 1),
-            index as i32 + 1,
-            "read",
-        )
-        .await;
+        let issue_id = issue(conn, thread_b, &format!("{}", index + 1), index + 1, "read").await;
         credit_identity(
             conn,
             issue_id,

@@ -17,19 +17,18 @@ use serde_json::json;
 
 const SHOWCASE: &str = "/api/v2/creators/showcase";
 
-/// Seed `count` read issues for `creator_id` in one thread, each rated
-/// `rating`, and return their issue IDs.
+/// Seed `count` read issues for `creator_id` in one thread titled
+/// `Series {tag}`, each rated `rating`, and return their issue IDs.
 async fn seed_rated_series(
     conn: &Conn,
     user_id: i32,
-    title: &str,
     creator_id: i64,
     creator_name: &str,
     tag: &str,
     count: usize,
     rating: f64,
 ) -> Vec<i32> {
-    let thread_id = thread(conn, user_id, title, None).await;
+    let thread_id = thread(conn, user_id, &format!("Series {tag}"), None).await;
     let mut ids = Vec::new();
     for index in 0..count {
         let issue_id = issue(
