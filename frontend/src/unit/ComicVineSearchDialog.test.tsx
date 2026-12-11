@@ -320,8 +320,9 @@ describe('ComicVineSearchDialog issue #1695 fixes', () => {
     fireEvent.change(input, { target: { value: 'Nonexistent' } })
 
     await waitFor(() =>
-      expect(screen.getByText('No series found. Try a different search term.')).toBeInTheDocument(),
+      expect(screen.getByText('No matching ComicVine volumes were found for this search.')).toBeInTheDocument(),
     )
+    expect(screen.getByText('Search a different name')).toBeInTheDocument()
   })
 
   it('shows error message when search fails', async () => {
