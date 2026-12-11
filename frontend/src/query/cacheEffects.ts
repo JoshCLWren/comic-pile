@@ -1271,7 +1271,7 @@ interface ReadingEligibilityInvalidationOptions {
 }
 
 /** A global read can release requirements in other series and overlapping lists. */
-async function invalidateReadingEligibility(
+export async function invalidateReadingEligibility(
   client: QueryClient,
   options: ReadingEligibilityInvalidationOptions = {},
 ): Promise<void> {

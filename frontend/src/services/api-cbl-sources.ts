@@ -7,8 +7,6 @@ import {
   type SourceBrowseParams,
 } from './cblSourcesQuery'
 import type { ContinuityPlan } from './api-continuity-plans'
-import { createNativeV2Client } from '../generated/nativeV2Client'
-import type { components } from '../generated/openapi'
 
 /** Shared definition summary with the caller's own adoption state (#6288). */
 
