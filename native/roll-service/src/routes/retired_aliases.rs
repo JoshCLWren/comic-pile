@@ -75,3 +75,4 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v1/issue-identity/cbl-sources/by-comicvine-issue/{comicvine_issue_id}",
             get(|| async { ApiError::NotFound("Not Found".to_string()) }),
         )
+}
