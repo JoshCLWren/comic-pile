@@ -36,11 +36,11 @@ async function expectOk(response: APIResponse): Promise<string> {
   return body
 }
 
-function bearer(reader: Pick<SeededReader, 'token'>): Record<string, string> {
+function bearer(reader: Pick<SeededReader, 'token'>) {
   return { Authorization: `Bearer ${reader.token}` }
 }
 
-function mutationHeaders(reader: SeededReader): Record<string, string> {
+function mutationHeaders(reader: SeededReader) {
   return {
     ...bearer(reader),
     'X-CSRF-Token': reader.csrf,
