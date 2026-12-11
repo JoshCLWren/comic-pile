@@ -3,6 +3,8 @@ export type ReadingListReader = components['schemas']['ReadingListReader']
 export type SharedDefinition = components['schemas']['GlobalCblDefinitionDetail']
 export type DefinitionWrite = components['schemas']['GlobalCblDefinitionWrite']
 export type DefinitionSummary = components['schemas']['GlobalCblDefinitionSummary']
+/** One opaque-cursor catalog page of shared definitions, including its next-page token. */
+export type DefinitionSummaryPage = components['schemas']['GlobalCblDefinitionList']
 type Overlaps = components['schemas']['OverlapDecisionSetResponse']
 import {
   createNativeV2Client,
