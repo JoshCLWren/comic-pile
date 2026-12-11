@@ -64,9 +64,9 @@ function ReadingListEditorTarget() {
   return <div>Reading List editor {id}</div>
 }
 
-function renderPage(planId = '12') {
+function renderPage(planId = '12', search = '') {
   return render(
-    <MemoryRouter initialEntries={[`/continuity-plans/${planId}`]}>
+    <MemoryRouter initialEntries={[`/continuity-plans/${planId}${search}`]}>
       <Routes>
         <Route path="/continuity-plans/:id" element={<ReadingPlanDetailPage />} />
         <Route path="/continuity-plans/:id/edit" element={<div>Editor</div>} />
@@ -322,6 +322,24 @@ describe('ReadingPlanDetailPage', () => {
     expect(await screen.findByRole('button', { name: 'Edit plan' })).toBeInTheDocument()
     expect(screen.getByTestId('add-from-cbl')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Add or edit Reading List' })).not.toBeInTheDocument()
+  })
+
+  it('opens the authority-change surface from a delete-blocked list link even with one linked list', async () => {
+    mockGetReader.mockResolvedValue({ ...readerView, reading_list_id: 11000008 })
+    renderPage('12', '?relink=1')
+    expect(await screen.findByRole('heading', { name: 'Age of Apocalypse' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Reading List authority' })).toBeInTheDocument()
+    expect(screen.getByText(/follows Reading List #11000008/)).toBeInTheDocument()
+    expect(screen.getByTestId('plan-recovery')).toBeInTheDocument()
+  })
+
+  it('keeps the authority-change surface collapsed until the reader asks for it', async () => {
+    mockGetReader.mockResolvedValue({ ...readerView, reading_list_id: 11000008 })
+    renderPage()
+    await screen.findByRole('heading', { name: 'Age of Apocalypse' })
+    expect(screen.queryByTestId('plan-recovery')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Change reading-order source' }))
+    expect(screen.getByTestId('plan-recovery')).toBeInTheDocument()
   })
 
   it('does not navigate to an unresolved or foreign Reading List from source paths alone', async () => {
