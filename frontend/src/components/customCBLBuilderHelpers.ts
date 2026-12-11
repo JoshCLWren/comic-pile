@@ -256,6 +256,18 @@ export function findMatchedEntries(entries: CustomCBLEntry[], query: string): { 
   })
 }
 
+/** One windowed page of the matched entry list. */
+export interface EntryPage {
+  /** Every entry matching the current filter text, in list order. */
+  matchedEntries: { entry: CustomCBLEntry; index: number }[]
+  /** Total number of pages, at least one. */
+  pageCount: number
+  /** The requested page clamped to the last available page. */
+  currentPage: number
+  /** The entries shown on the current page. */
+  visibleEntries: { entry: CustomCBLEntry; index: number }[]
+}
+
 /**
  * One windowed page of the matched entry list.
  *
@@ -270,12 +282,7 @@ export function paginateEntries(
   query: string,
   page: number,
   pageSize: number,
-): {
-  matchedEntries: { entry: CustomCBLEntry; index: number }[]
-  pageCount: number
-  currentPage: number
-  visibleEntries: { entry: CustomCBLEntry; index: number }[]
-} {
+): EntryPage {
   const matchedEntries = findMatchedEntries(entries, query)
   const pageCount = Math.max(1, Math.ceil(matchedEntries.length / pageSize))
   const currentPage = Math.min(page, pageCount - 1)
@@ -369,6 +376,16 @@ export function cycleEditorLinksFor(createErrorDetail: CustomCBLErrorDetail | nu
   return links
 }
 
+/** Reader-facing structured outcomes decoded from one failed save. */
+export interface StructuredSaveFeedback {
+  /** Wait changes the reader must confirm before the save can be retried. */
+  confirmationChanges: ReadingListPredecessorChange[] | null
+  /** The failed cycle rendered with the reader's own issue names. */
+  cycleError: string | null
+  /** The stale-write message asking the reader to refresh and reapply. */
+  staleWriteError: string | null
+}
+
 /**
  * Structured feedback decoded from one failed save.
  *
@@ -383,11 +400,7 @@ export function cycleEditorLinksFor(createErrorDetail: CustomCBLErrorDetail | nu
 export function structuredSaveFeedback(
   saveErrorDetail: CustomCBLErrorDetail | null,
   entryNames: Map<number, string>,
-): {
-  confirmationChanges: ReadingListPredecessorChange[] | null
-  cycleError: string | null
-  staleWriteError: string | null
-} {
+): StructuredSaveFeedback {
   if (saveErrorDetail?.code === 'reading_list_predecessor_confirmation_required' && saveErrorDetail.predecessorChanges.length > 0) {
     return {
       confirmationChanges: saveErrorDetail.predecessorChanges,
