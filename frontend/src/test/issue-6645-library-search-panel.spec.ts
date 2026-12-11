@@ -269,8 +269,20 @@ test.describe('Issue #6645: owned Library search layout', () => {
 
   test('distinguishes failed, empty collection and filtered no-match states', async ({
     authenticatedPage: page,
+    allowExpectedBrowserFailures,
   }) => {
     await page.setViewportSize(DESKTOP_VIEWPORT)
+    // The deliberate 400 is the assertion under test, so its console noise is
+    // an expected browser failure rather than a health-check defect.
+    allowExpectedBrowserFailures.allow({ category: 'console', message: '400 (Bad Request)' })
+    allowExpectedBrowserFailures.allow({
+      category: 'console',
+      message: 'API Error: /v2/library/issueMatches',
+    })
+    allowExpectedBrowserFailures.allow({
+      category: 'console',
+      message: 'API Validation Error Details: {status: 400',
+    })
     let state: 'failed' | 'empty' = 'failed'
     await page.route('**/v2/library/facets*', (route) => route.fulfill({ json: FACETS }))
     await page.route('**/v2/library/issueMatches*', (route) => {
@@ -291,7 +303,7 @@ test.describe('Issue #6645: owned Library search layout', () => {
       /No owned comics in your Queue yet/,
     )
 
-    await page.getByRole('button', { name: /Batman/ }).click()
+    await facetChip(page, /Batman/).click()
     await expect(page.getByTestId('library-search-empty')).toContainText(
       /No owned comics match/,
     )
@@ -312,8 +324,8 @@ test.describe('Issue #6645: owned Library search layout', () => {
     await openQueueWithPanel(page)
 
     await page.getByTestId('library-search-input').fill('Bat')
-    await expect(page.getByRole('button', { name: /Batman/ })).toBeVisible()
-    await page.getByRole('button', { name: /Batman/ }).click()
+    await expect(facetChip(page, /Batman/)).toBeVisible()
+    await facetChip(page, /Batman/).click()
     const link = page.getByRole('link', { name: 'Batman #1' })
     await expect(link).toBeVisible()
     await link.focus()
@@ -322,10 +334,7 @@ test.describe('Issue #6645: owned Library search layout', () => {
 
     await page.goBack({ waitUntil: 'domcontentloaded' })
     await expect(page.getByTestId('library-search-input')).toHaveValue('Bat')
-    await expect(page.getByRole('button', { name: /Batman/ })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
+    await expect(facetChip(page, /Batman/)).toHaveAttribute('aria-pressed', 'true')
     const restored = page.getByRole('link', { name: 'Batman #1' })
     await expect(restored).toBeFocused()
     await expect(restored.locator('xpath=ancestor::li')).toHaveAttribute(
