@@ -31,6 +31,9 @@ test('discover plan page requests', async ({ page }) => {
     if (request.url().includes('/api/')) seen.push(`${request.method()} ${new URL(request.url()).pathname}`)
   })
   await page.addInitScript(() => localStorage.setItem('auth_token', 'synthetic-token'))
+  // Playwright matches the most recently registered route first, so the
+  // catch-all is installed before the specific routes.
+  await page.route(/\/api\/.*/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }))
   await page.route(/\/api\/v2\/auth\/me(?:\?|$)/, (route) => route.fulfill({
     status: 200, contentType: 'application/json',
     body: JSON.stringify({ id: 1, username: 'synthetic', email: 's@example.com', is_admin: false }),
@@ -38,7 +41,6 @@ test('discover plan page requests', async ({ page }) => {
   await page.route(/\/api\/v2\/continuity-plans\/10000019\/reader(?:\?|$)/, (route) => route.fulfill({
     status: 200, contentType: 'application/json', body: JSON.stringify(reader),
   }))
-  await page.route(/\/api\/.*/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }))
   await page.goto('/continuity-plans/10000019?relink=1')
   await page.waitForTimeout(2500)
   console.log(`SEEN:\n${[...new Set(seen)].join('\n')}`)
