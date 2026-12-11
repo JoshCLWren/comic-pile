@@ -26,6 +26,7 @@ import {
   IDLE_X_RADIANS_PER_MS,
   IDLE_Y_RADIANS_PER_MS,
   SPIN_DURATION_MS,
+  spinTravel,
   easeInOutCubic,
   getSettledFaceRotation,
   prefersReducedMotionFallback,
@@ -882,7 +883,8 @@ export default function Dice3D({
 
     const mesh = new THREE.Mesh(geometry, material);
     mesh.castShadow = true;
-    if (carriedRotation && !lockMotion) {
+    // The locked pose is applied by the value effect before the next draw.
+    if (carriedRotation) {
       mesh.rotation.set(carriedRotation.x, carriedRotation.y, carriedRotation.z)
     }
     sceneRef.current.add(mesh);
@@ -974,14 +976,10 @@ export default function Dice3D({
         const progress = reduced ? 1 : Math.min(1, elapsed / SPIN_DURATION_MS)
         const eased = easeInOutCubic(progress)
         const target = getSettledFaceRotation(active.face, sides, numberNormalsRef.current, faceFramesRef.current)
-        // Unwrap the landing in the forward spin direction; never replay the path backwards.
-        const turn = 2 * Math.PI
-        const forward = (from: number, to: number) => ((to - from) % turn + turn) % turn
-        const shortest = (from: number, to: number) => forward(from, to + Math.PI) - Math.PI
-        const flip = forward(active.from.x, target.x)
-        currentMesh.rotation.x = active.from.x + eased * (sides === 2 ? (flip < Math.PI / 2 ? flip + turn : flip) : shortest(active.from.x, target.x))
-        currentMesh.rotation.y = active.from.y + eased * (sides === 2 ? shortest(active.from.y, target.y) : turn + forward(active.from.y, target.y))
-        currentMesh.rotation.z = active.from.z + eased * shortest(active.from.z, target.z)
+        const travel = spinTravel(active.from, target, sides)
+        currentMesh.rotation.x = active.from.x + eased * travel.x
+        currentMesh.rotation.y = active.from.y + eased * travel.y
+        currentMesh.rotation.z = active.from.z + eased * travel.z
 
         if (progress >= 1) {
           currentMesh.rotation.set(target.x, target.y, target.z)

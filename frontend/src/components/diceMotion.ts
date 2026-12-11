@@ -27,6 +27,28 @@ export function easeInOutCubic(t: number): number {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
 }
 
+const TURN = 2 * Math.PI
+function forward(delta: number): number {
+  return ((delta % TURN) + TURN) % TURN
+}
+
+function shortest(delta: number): number {
+  return forward(delta + Math.PI) - Math.PI
+}
+
+/** Unwrap once in the tumble direction rather than reversing at mid-spin. */
+export function spinTravel(from: FaceRotation, target: FaceRotation, sides: number): FaceRotation {
+  const dx = target.x - from.x
+  const dy = target.y - from.y
+  const z = shortest(target.z - from.z)
+  if (sides === 2) {
+    // A coin flips end over end. Only add a turn for a near-identical landing.
+    const flip = forward(dx)
+    return { x: flip < Math.PI / 2 ? flip + TURN : flip, y: shortest(dy), z }
+  }
+  return { x: shortest(dx), y: TURN + forward(dy), z }
+}
+
 export function prefersReducedMotionFallback(): boolean {
   return (
     isWindowDefined() &&
