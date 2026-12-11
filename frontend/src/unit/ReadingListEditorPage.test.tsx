@@ -109,13 +109,14 @@ describe('shared participation', () => {
       { id: 2, position: 1, external_issue_identity_id: 222, gate: 'hold', is_checkpoint: true, checkpoint_target_issue_ids: [] },
     ] }
     const edit = vi.spyOn(customCBLApi, 'editDefinition').mockRejectedValue({ response: { status: 409 } })
-    const getDefinition = vi.spyOn(customCBLApi, 'definition').mockResolvedValue(latest)
     setup()
+    // conflict fetch should return the latest server definition
+    vi.mocked(customCBLApi.definition).mockResolvedValue(latest)
     fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Revised' } })
     fireEvent.click(screen.getAllByText('Move down')[0])
     fireEvent.click(screen.getByText('Save shared definition'))
     const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent(/before\/after/)
+    expect(alert).toHaveTextContent(/before\\/after/)
     expect(alert).toHaveTextContent('222, 111')
     expect(alert).toHaveTextContent('333, 222')
     expect(screen.getByRole('list', { name: 'Predecessor diff' })).toHaveTextContent(/before issue ID 222/)
@@ -127,9 +128,9 @@ describe('shared participation', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(screen.getByText('Save shared definition')).not.toBeDisabled()
     // fresh consent means next save uses latest revision
-    ;(edit as unknown as { mockResolvedValueOnce: (v: unknown) => void }).mockResolvedValueOnce({ definition: { ...latest, revision: 'r3' } })
+    edit.mockResolvedValueOnce({ definition: { ...latest, revision: 'r3' } } as never)
     fireEvent.click(screen.getByText('Save shared definition'))
     await waitFor(() => expect(edit).toHaveBeenLastCalledWith(42, expect.objectContaining({ expected_revision: 'r2', name: 'Revised' })))
-    expect(getDefinition).toHaveBeenCalledWith(42)
+    expect(customCBLApi.definition).toHaveBeenCalledWith(42)
   })
 })
