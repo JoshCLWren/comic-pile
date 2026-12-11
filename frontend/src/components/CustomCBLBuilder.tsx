@@ -40,7 +40,6 @@ import {
   cycleEditorLinksFor,
   draftEntry,
   entryNamesFor,
-  findMatchedEntries,
   messageFor,
   moveEntryRelativeToEntry,
   normalizePositions,
