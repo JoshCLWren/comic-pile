@@ -921,7 +921,7 @@ pub(crate) fn discovery_issues_from_roster(
                     Value::Number(number) => Some(number.to_string()),
                     _ => None,
                 })?;
-            let issue_id = row.get("issue_id").and_then(discovery_int).unwrap_or(0);
+            let issue_id = discovery_int(row.get("issue_id")).unwrap_or(0);
             Some(crate::comicvine_matching::ProviderIssue {
                 comicvine_issue_id: issue_id,
                 comicvine_volume_id: volume_id,
