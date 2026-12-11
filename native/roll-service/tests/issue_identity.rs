@@ -160,30 +160,6 @@ async fn seed_catalog(state: &Arc<AppState>) {
 }
 
 #[tokio::test]
-async fn discover_validation_matches_fastapi_422() {
-    let (state, token, _csrf, _guard) = setup().await;
-    for (suffix, field, error_type) in [
-        ("?limit=abc", "limit", "int_parsing"),
-        ("?limit=0", "limit", "greater_than_equal"),
-        ("?limit=101", "limit", "less_than_equal"),
-    ] {
-        let uri = format!("/api/v1/issue-identity/cbl-sources{suffix}");
-        let (status, body) = get(&state, &token, &uri).await;
-        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{uri} -> {body}");
-        assert_eq!(body["detail"][0]["type"], error_type, "{uri} -> {body}");
-        assert_eq!(body["detail"][0]["loc"], json!(["query", field]));
-    }
-
-    let long_q = "x".repeat(201);
-    let uri = format!("/api/v1/issue-identity/cbl-sources?q={long_q}");
-    let (status, body) = get(&state, &token, &uri).await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
-    assert_eq!(body["detail"][0]["type"], "string_too_long");
-    assert_eq!(body["detail"][0]["loc"], json!(["query", "q"]));
-    assert_eq!(body["detail"][0]["ctx"]["max_length"], 200);
-}
-
-#[tokio::test]
 async fn detail_missing_or_inactive_list_returns_404() {
     let (state, token, _csrf, _guard) = setup().await;
     for id in [3, 999_999] {
@@ -192,91 +168,6 @@ async fn detail_missing_or_inactive_list_returns_404() {
         assert_eq!(status, StatusCode::NOT_FOUND, "{uri} -> {body}");
         assert_eq!(body["detail"], "CBL source list not found");
     }
-}
-
-#[tokio::test]
-async fn detail_validation_matches_fastapi_422() {
-    let (state, token, _csrf, _guard) = setup().await;
-    for (suffix, field, error_type) in [
-        ("?offset=-1", "offset", "greater_than_equal"),
-        ("?limit=0", "limit", "greater_than_equal"),
-        ("?limit=2001", "limit", "less_than_equal"),
-        ("?limit=abc", "limit", "int_parsing"),
-    ] {
-        let uri = format!("/api/v1/issue-identity/cbl-sources/1{suffix}");
-        let (status, body) = get(&state, &token, &uri).await;
-        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{uri} -> {body}");
-        assert_eq!(body["detail"][0]["type"], error_type, "{uri} -> {body}");
-        assert_eq!(body["detail"][0]["loc"], json!(["query", field]));
-    }
-}
-
-#[tokio::test]
-async fn comicvine_lookup_maps_every_selected_column() {
-    let (state, token, _csrf, _guard) = setup().await;
-    let (status, body) = get(
-        &state,
-        &token,
-        &format!("/api/v1/issue-identity/cbl-sources/by-comicvine-issue/{ISSUE_ID}"),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["comicvine_issue_id"], ISSUE_ID);
-    assert_eq!(body["occurrences_total"], 2);
-    assert_eq!(body["lists_total"], 1);
-    assert_eq!(body["occurrences_offset"], 0);
-    assert_eq!(body["occurrences_limit"], 50);
-    let occurrences = body["occurrences"].as_array().unwrap();
-    assert_eq!(occurrences.len(), 2, "{body}");
-    // A single off-by-one in the SELECT/`row.get` mapping used to read an int4
-    // position into a String and panic here, or read past the last column.
-    let first = &occurrences[0];
-    assert_eq!(first["list_id"], 1);
-    assert_eq!(first["list_name"], "Mister Miracle 1989");
-    assert_eq!(first["source_path"], PUBLIC_SOURCE_PATH);
-    assert_eq!(first["source_repository"], PUBLIC_REPOSITORY);
-    assert_eq!(
-        first["source_ref"],
-        format!("{PUBLIC_REPOSITORY}:{PUBLIC_SOURCE_PATH}")
-    );
-    assert_eq!(first["revision_sha"], "rev-1");
-    assert_eq!(first["position"], 0);
-    assert_eq!(first["series_name"], "Mister Miracle");
-    assert_eq!(first["issue_number"], "1");
-    assert_eq!(first["volume_year"], 1989);
-    assert_eq!(first["publication_year"], 1989);
-    assert_eq!(first["comicvine_issue_id"], ISSUE_ID);
-    assert_eq!(first["comicvine_volume_id"], VOLUME_ID);
-    assert_eq!(occurrences[1]["position"], 1);
-}
-
-#[tokio::test]
-async fn comicvine_lookup_validation_matches_fastapi_422() {
-    let (state, token, _csrf, _guard) = setup().await;
-    for (suffix, field, error_type) in [
-        ("?offset=-1", "offset", "greater_than_equal"),
-        ("?limit=0", "limit", "greater_than_equal"),
-        ("?limit=201", "limit", "less_than_equal"),
-        ("?limit=abc", "limit", "int_parsing"),
-    ] {
-        let uri =
-            format!("/api/v1/issue-identity/cbl-sources/by-comicvine-issue/{ISSUE_ID}{suffix}");
-        let (status, body) = get(&state, &token, &uri).await;
-        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{uri} -> {body}");
-        assert_eq!(body["detail"][0]["type"], error_type, "{uri} -> {body}");
-        assert_eq!(body["detail"][0]["loc"], json!(["query", field]));
-    }
-
-    let long_id = "x".repeat(101);
-    let uri = format!("/api/v1/issue-identity/cbl-sources/by-comicvine-issue/{long_id}");
-    let (status, body) = get(&state, &token, &uri).await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
-    assert_eq!(body["detail"][0]["type"], "string_too_long");
-    assert_eq!(
-        body["detail"][0]["loc"],
-        json!(["path", "comicvine_issue_id"])
-    );
-    assert_eq!(body["detail"][0]["ctx"]["max_length"], 100);
 }
 
 async fn post_json(

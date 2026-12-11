@@ -2,10 +2,7 @@
   "family": "issue-identity",
   "owned_path_patterns": [
     "^/api/v1/issue\\-identity/cbl/\\{list_id\\}/adoption\\-preview$",
-    "^/api/v1/issue\\-identity/cbl/\\{list_id\\}/adoption\\-plan$",
-    "^/api/v1/issue\\-identity/cbl\\-sources$",
-    "^/api/v1/issue\\-identity/cbl\\-sources/\\{list_id\\}$",
-    "^/api/v1/issue\\-identity/cbl\\-sources/by\\-comicvine\\-issue/\\{comicvine_issue_id\\}$"
+    "^/api/v1/issue\\-identity/cbl/\\{list_id\\}/adoption\\-plan$"
   ],
   "defaults": {
     "runtime": "python-fastapi",
@@ -13,51 +10,6 @@
     "owning_issue": 4843
   },
   "operations": [
-    {
-      "bucket": "v1_operations",
-      "method": "GET",
-      "path": "/api/v1/issue-identity/cbl-sources",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/v1/issue\\-identity/cbl\\-sources$",
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 4843,
-      "consumers": [
-        "frontend/src/services/api-cbl-sources.ts",
-        "frontend/src/services/api-reading-graph.ts"
-      ],
-      "exclude_from_inventory": true
-    },
-    {
-      "bucket": "v1_operations",
-      "method": "GET",
-      "path": "/api/v1/issue-identity/cbl-sources/{list_id}",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/v1/issue\\-identity/cbl\\-sources/[0-9]+$",
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 4843,
-      "consumers": [
-        "frontend/src/services/api-cbl-sources.ts",
-        "frontend/src/services/api-reading-graph.ts"
-      ],
-      "exclude_from_inventory": true
-    },
-    {
-      "bucket": "v1_operations",
-      "method": "GET",
-      "path": "/api/v1/issue-identity/cbl-sources/by-comicvine-issue/{comicvine_issue_id}",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/v1/issue\\-identity/cbl\\-sources/by\\-comicvine\\-issue/[^/]+$",
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 4843,
-      "consumers": [
-        "frontend/src/services/api-cbl-sources.ts",
-        "frontend/src/services/api-reading-graph.ts"
-      ],
-      "exclude_from_inventory": true
-    },
     {
       "bucket": "v1_operations",
       "method": "POST",
