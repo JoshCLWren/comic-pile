@@ -692,17 +692,21 @@ export function validate(census, allowlist, dispositions, callers, aipBaseline =
   // Stale AIP baseline entries are pre-existing documentation debt, not new
   // v1 drift. They are counted in the summary but do not fail the census gate.
   for (const key of RETIRED_CBL_ROUTE_KEYS) {
-    // #6502 retired both v1 CBL operations: neither may be live again, and
-    // each must keep an explicit 404 tombstone registration so the Rust JSON
-    // 404 (never 405) is what a stale caller receives.
+    // #6502 retired both v1 CBL operations. A registration may survive only as
+    // an explicit 404 tombstone: owned by #6502 and pinned to 404. A live
+    // (dispatchable) registration, an unowned tombstone or a tombstone that
+    // still answers 405-worthy routing without an owner fails here.
     const route = census.routes.find(item => `${item.method} ${item.path}` === key);
     if (!route) continue;
-    failures.push(`${key}: retired by #6502 but still registered in the router`);
     if (route.owner_issue !== 6502) {
       failures.push(`${key}: tombstone owner should be #6502, got ${route.owner_issue}`);
     }
     if (route.rollout_status !== 'pinned-404') {
       failures.push(`${key}: tombstone rollout_status should be 'pinned-404', got '${route.rollout_status}'`);
+    }
+    if (route.disposition !== 'retire-without-replacement'
+      && route.disposition !== RETIRED_CBL_ROUTE_V2_REPLACEMENTS.get(key)) {
+      failures.push(`${key}: tombstone disposition must record the v2 replacement, got '${route.disposition}'`);
     }
   }
   for (const caller of callers) {

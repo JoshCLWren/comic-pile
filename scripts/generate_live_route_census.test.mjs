@@ -8,12 +8,12 @@ import {fileURLToPath} from 'node:url';
 
 import {
   callerMatchesRoute,
-  CBL_ROUTE_DISPOSITIONS,
-  CBL_ROUTE_OWNER,
   generate,
   normalizeCallerPath,
   parseRouterRoutes,
   pathsMatch,
+  RETIRED_CBL_ROUTE_KEYS,
+  RETIRED_CBL_ROUTE_V2_REPLACEMENTS,
   scanCallers,
 } from './generate_live_route_census.mjs';
 
