@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { refetchRollScopedResources as refetchRollScopedResourcesEffect } from '../query/cacheEffects'
 import { addRollSnooze } from '../services/api-roll'
+import { rollBootstrapPendingThreadId } from '../types/rollBootstrap'
 import { isNonNullObject, isWindowDefined } from '../utils/runtimeChecks'
 import {
   writeRollPendingSelection,
