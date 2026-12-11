@@ -1,3 +1,4 @@
+import { useId, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ReadingGraphProblemCard } from './ReadingGraphProblemCard'
 import { Link } from 'react-router-dom'
@@ -13,6 +14,7 @@ import { AuthoredOrderExplanation } from './AuthoredOrderExplanation'
 import { threadIssueRoutePath } from '../utils/threadRoutes'
 import { ReadingListCoverStrip } from './readingLists/ReadingListCoverStrip'
 import { ReadingListHero } from './readingLists/ReadingListHero'
+import { ReadingListTransitMap } from './readingLists/ReadingListTransitMap'
 
 const AVAILABILITY = {
   read: 'Read', available: 'Available now', blocked: 'Waiting', later: 'After earlier unread issues in this series',
@@ -52,6 +54,9 @@ export function ReadingListReader({
     ]),
     { enabled: query.isSuccess },
   )
+  const [selectedIssueId, setSelectedIssueId] = useState<number | null>(null)
+  const [mapOpen, setMapOpen] = useState(false)
+  const mapPanelId = useId()
   if (query.isPending) return <p>Loading Reading List…</p>
   if (query.isError) return <div role="alert"><p>Unable to load this Reading List.</p><button type="button" onClick={() => void query.refetch()}>Retry list</button></div>
   const view = query.data
@@ -62,6 +67,22 @@ export function ReadingListReader({
   const firstActionable =
     available[0] ?? entries.find((entry) => entry.availability === 'blocked' && !entry.skipped)
   const nextRequired = view.mode === 'strict' ? available[0] : null
+  // One exact selected id drives both the compact list and the bounded map.
+  const selectedEntry =
+    entries.find((entry) => entry.issue_id === selectedIssueId) ??
+    available[0] ??
+    entries.find((entry) => entry.availability === 'blocked' && !entry.skipped) ??
+    entries[0]
+  const selectedKey = selectedEntry?.issue_id ?? null
+  const selectedDependencyLabels = new Set(
+    (selectedEntry?.explanation?.blocking_dependencies ?? []).map((dependency) => dependency.label),
+  )
+  const selectedBlockers = [
+    ...(selectedEntry?.explanation?.blocking_dependencies ?? []).map((dependency) => dependency.label),
+    ...(selectedEntry?.explanation?.blocking_reasons ?? []).filter(
+      (reason) => !selectedDependencyLabels.has(reason),
+    ),
+  ]
   const stepLabel = (entry: (typeof entries)[number]): string => {
     if (entry.status === 'read') return 'Completed'
     if (entry.skipped) return 'Skipped in this list'
