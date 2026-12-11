@@ -5,6 +5,9 @@ import { openRollCandidates } from './rollCandidates'
 
 test('debug origin focus on close', async ({ authenticatedPage }) => {
   const page = authenticatedPage
+  page.on('console', (message) => {
+    if (message.text().includes('panel-focus')) console.log('CONSOLE', message.text())
+  })
   await createThread(page, { title: 'Focus Probe', issues_remaining: 2, total_issues: 2 })
 
   // Queue path
