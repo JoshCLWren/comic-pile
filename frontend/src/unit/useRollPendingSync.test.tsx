@@ -8,6 +8,7 @@ import {
   useRollPendingSelection,
   writeRollPendingSelectionFromOffer,
 } from '../state/rollPendingSelection'
+import { cast } from '../utils/cast'
 import type { RollResponse } from '../types'
 
 /**
@@ -20,19 +21,19 @@ import type { RollResponse } from '../types'
  */
 const USER_ID = 7
 
+/**
+ * The Queue reads only the Bootstrap-owned snoozed list (#6494), so this
+ * fixture deliberately carries no Bootstrap pending pointer at all: the pending
+ * series is browser-owned and each test seeds it from a Roll offer instead.
+ */
 function bootstrap(overrides: Partial<RollBootstrapResponse> = {}): RollBootstrapResponse {
-  return {
+  return cast<RollBootstrapResponse>({
     session_id: 1,
     user_id: USER_ID,
-    last_rolled_result: 3,
-    // SAFETY: the mode payload is not read by the pending sync
-    session_mode: 'manual' as never,
-    active_thread: null,
-    roll_pool: [],
     snoozed_threads: [],
     snoozed_count: 0,
     ...overrides,
-  }
+  })
 }
 
 /** One `POST /v2/roll/offer` response, exactly as the Roll page seeds from it. */
