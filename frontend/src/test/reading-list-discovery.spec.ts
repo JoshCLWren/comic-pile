@@ -110,6 +110,8 @@ test('two readers adopt one order, keep personal choices through edits and leave
     await expect(card).toContainText('Not adopted')
     expect(await (await page.request.get(path, { headers })).json()).toMatchObject({ adopter_count: 1, my_custom_cbl_list_id: first, name: `${name} revised` })
     await page.reload()
+    // A cold editor load reads no catalog page, so the reader asks for the shared view.
+    await page.getByRole('button', { name: 'Check for a shared definition' }).click()
     await expect(page.getByRole('list', { name: 'Shared order' })).toContainText('· read')
   } finally {
     await context.close()

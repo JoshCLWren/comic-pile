@@ -68,16 +68,26 @@ function Editor() {
 describe('shared participation', () => {
   function setup(definition = shared, browser = false) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    vi.spyOn(customCBLApi, 'definitions').mockResolvedValue({ definitions: [definition] })
+    const definitions = vi.spyOn(customCBLApi, 'definitions').mockResolvedValue({ definitions: [definition] })
     vi.spyOn(customCBLApi, 'definition').mockResolvedValue(definition)
     vi.spyOn(customCBLApi, 'overlaps').mockResolvedValue({ list_id: 7, updated_at: 'personal', decisions: [], candidate_volumes: [] })
     render(<QueryClientProvider client={client}><MemoryRouter>{browser ? <SharedDefinitions /> : <Editor />}</MemoryRouter></QueryClientProvider>)
-    return client
+    return { client, definitions }
   }
+
+  it('reads the shared catalog only after the reader reveals it', async () => {
+    const { definitions } = setup(shared, true)
+    // Cold mount must stay inside the route request budgets (#4503): no catalog read.
+    expect(definitions).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Show shared lists' }))
+    expect(await screen.findByRole('link', { name: 'Open my list' })).toHaveAttribute('href', '/reading-lists/7')
+    await waitFor(() => expect(definitions).toHaveBeenCalled())
+  })
 
   it('uses the adoption id rather than deleting the list or definition', async () => {
     const remove = vi.spyOn(customCBLApi, 'removeAdoption').mockResolvedValue(undefined)
     setup(shared, true)
+    fireEvent.click(screen.getByRole('button', { name: 'Show shared lists' }))
     expect(await screen.findByRole('link', { name: 'Open my list' })).toHaveAttribute('href', '/reading-lists/7')
     fireEvent.click(screen.getByText('Remove my adoption'))
     await waitFor(() => expect(remove).toHaveBeenCalledWith(42, 11))
