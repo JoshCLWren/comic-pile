@@ -31,10 +31,116 @@ import {
   preview,
   searchFor,
 } from './CblBrowserPage.fixture'
+import { mockGlobalList, mockGlobalAdopt, mockGlobalRemove } from './CblBrowserPage.fixture'
 import { issueCardsApi } from '../services/issueCardsApi'
 vi.spyOn(issueCardsApi, 'fetchCards').mockResolvedValue([])
 
 describe('CblBrowserPage catalog', () => {
+  it('shows shared definitions with adopted state and adopts/removes per reader', async () => {
+    const user = userEvent.setup()
+    mockGlobalList
+      .mockResolvedValueOnce({
+        definitions: [
+          {
+            id: 77,
+            definition_key: 'def-1',
+            name: 'Shared Def',
+            description: 'A shared order',
+            mode: 'strict',
+            authority_user_id: 1,
+            is_authority: false,
+            authority_custom_cbl_list_id: null,
+            source_cbl_source_list_id: null,
+            source_revision_sha: null,
+            source_content_hash: null,
+            revision: '2026-01-01T00:00:00Z',
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-01T00:00:00Z',
+            entry_count: 2,
+            adopter_count: 1,
+            my_adoption_id: null,
+            my_custom_cbl_list_id: null,
+            my_resolved_entry_count: 0,
+            my_unresolved_reference_count: 0,
+          },
+        ],
+        next_page_token: null,
+      })
+      .mockResolvedValueOnce({
+        definitions: [
+          {
+            id: 77,
+            definition_key: 'def-1',
+            name: 'Shared Def',
+            description: 'A shared order',
+            mode: 'strict',
+            authority_user_id: 1,
+            is_authority: false,
+            authority_custom_cbl_list_id: null,
+            source_cbl_source_list_id: null,
+            source_revision_sha: null,
+            source_content_hash: null,
+            revision: '2026-01-01T00:00:00Z',
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-01T00:00:00Z',
+            entry_count: 2,
+            adopter_count: 2,
+            my_adoption_id: 55,
+            my_custom_cbl_list_id: 900,
+            my_resolved_entry_count: 2,
+            my_unresolved_reference_count: 0,
+          },
+        ],
+        next_page_token: null,
+      })
+      .mockResolvedValue({
+        definitions: [
+          {
+            id: 77,
+            definition_key: 'def-1',
+            name: 'Shared Def',
+            description: 'A shared order',
+            mode: 'strict',
+            authority_user_id: 1,
+            is_authority: false,
+            authority_custom_cbl_list_id: null,
+            source_cbl_source_list_id: null,
+            source_revision_sha: null,
+            source_content_hash: null,
+            revision: '2026-01-01T00:00:00Z',
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-01T00:00:00Z',
+            entry_count: 2,
+            adopter_count: 1,
+            my_adoption_id: null,
+            my_custom_cbl_list_id: null,
+            my_resolved_entry_count: 0,
+            my_unresolved_reference_count: 0,
+          },
+        ],
+        next_page_token: null,
+      })
+    mockGlobalAdopt.mockResolvedValue({
+      definition_id: 77,
+      adoption_id: 55,
+      custom_cbl_list_id: 900,
+      already_adopted: false,
+      participation: { id: 900, name: 'Shared Def', description: 'A shared order', mode: 'strict', issue_count: 2, entries: [] },
+      my_unresolved_references: [],
+    })
+    mockGlobalRemove.mockResolvedValue(undefined)
+
+    renderPage()
+    expect(await screen.findByText('Shared CBL definitions')).toBeInTheDocument()
+    expect(await screen.findByText('Shared Def')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Adopt' }))
+    await waitFor(() => expect(mockGlobalAdopt).toHaveBeenCalledWith(77))
+    expect(await screen.findByTestId('global-cbl-adopted-77')).toHaveTextContent('Adopted')
+    expect(screen.getByRole('link', { name: 'Open my list' })).toHaveAttribute('href', '/reading-lists/900')
+    await user.click(screen.getByRole('button', { name: 'Remove adoption' }))
+    await waitFor(() => expect(mockGlobalRemove).toHaveBeenCalledWith(77, 55))
+  })
+
   it('browses the catalog root immediately without a search submission', async () => {
     renderPage()
     expect(screen.getByRole('heading', { name: 'CBL Sources' })).toBeInTheDocument()
