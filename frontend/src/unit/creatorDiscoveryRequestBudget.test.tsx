@@ -206,6 +206,9 @@ const creatorHandlers = {
   'GET /api/v2/creators/compare': () => ({ data: comparisonFixture() }),
   'GET /api/v2/creators/creator%3A7': () => ({ data: creatorDetailFixture() }),
   'GET /api/v2/cblSources': () => ({ data: cblBrowseFixture() }),
+  'GET /api/v2/globalCblDefinitions': () => ({
+    data: { definitions: [], next_page_token: null },
+  }),
 } satisfies Record<string, LedgerHandler>
 
 function teamChemistryRequests() {
@@ -508,7 +511,7 @@ describe('comparison and CBL discovery request budgets', () => {
     )
   })
 
-  it('browses the CBL root once on cold open without detail, preview, or graph reads', async () => {
+  it('browses the CBL root and shared definitions once on cold open without detail, preview, or graph reads', async () => {
     installDomainLedger(creatorHandlers, 'cold CBL source browser')
     render(
       <MemoryRouter initialEntries={['/cbl-sources']}>
@@ -519,10 +522,16 @@ describe('comparison and CBL discovery request budgets', () => {
     )
 
     expect(await screen.findByRole('heading', { name: 'CBL Sources' })).toBeInTheDocument()
-    await waitFor(() => expect(ledger.requests).toHaveLength(1))
-    expect(ledger.requests[0]?.url).toBe(
+    // The page now has two bounded discovery reads: the source catalog and the
+    // shared-definition catalog. Neither may expand into per-row detail reads.
+    await waitFor(() => expect(ledger.requests).toHaveLength(2))
+    expect([...ledger.requests.map((request) => request.url)].sort()).toEqual([
       'GET /api/v2/cblSources?filter=folder%3A&order_by=name&page_size=50',
-    )
+      'GET /api/v2/globalCblDefinitions?page_size=20',
+    ])
+    expect(
+      ledger.requests.filter((request) => /\/globalCblDefinitions\/\d+$/.test(request.path)),
+    ).toHaveLength(0)
   })
 
   it('records the actual axios crossover rows before and after expansion', async () => {

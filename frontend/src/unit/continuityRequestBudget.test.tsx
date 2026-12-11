@@ -129,6 +129,9 @@ function responseFor(method: string, path: string, _query: CanonicalQuery) {
     return { target_type: 'ContinuityPlan', target_id: 7, direct_tags: [], effective_tags: [] }
   }
   if (path === '/api/v2/tags') return { tags: [] }
+  if (path === '/api/v2/globalCblDefinitions') {
+    return { definitions: [], next_page_token: null }
+  }
   return []
 }
 
@@ -169,6 +172,7 @@ const CUSTOM_LISTS = GET('/api/v2/reading-lists')
 const CUSTOM_LIST_SEVEN = GET('/api/v2/reading-lists/7')
 const CUSTOM_LIST_SEVEN_READER = GET('/api/v2/reading-lists/7/reader')
 const CUSTOM_LIST_SEVEN_REPLACEMENT_UNDO = GET('/api/v2/reading-lists/7/replacement-snapshots/latest')
+const GLOBAL_DEFINITIONS_LIST = GET('/api/v2/globalCblDefinitions', { page_size: 50 })
 
 beforeEach(() => {
   requests.length = 0
@@ -354,10 +358,18 @@ describe('/reading-lists', () => {
 })
 
 describe('/reading-lists/:id', () => {
-  it('cold load requests the list index, selected list, and replacement undo lookup once', async () => {
+  it('cold load requests the list index, selected list, replacement undo lookup, and one bounded shared-definition page once', async () => {
     renderRoute('/reading-lists/7')
     await screen.findByRole('heading', { name: 'Edit Reading List' })
-    await settle(3)
-    expectExact([CUSTOM_LISTS, CUSTOM_LIST_SEVEN, CUSTOM_LIST_SEVEN_REPLACEMENT_UNDO])
+    await settle(4)
+    // The reader resolves whether this list is a shared-definition
+    // participation with one bounded catalog page. Definition detail is only
+    // fetched when that page links this list, so this personal list stops here.
+    expectExact([
+      CUSTOM_LISTS,
+      CUSTOM_LIST_SEVEN,
+      CUSTOM_LIST_SEVEN_REPLACEMENT_UNDO,
+      GLOBAL_DEFINITIONS_LIST,
+    ])
   })
 })
