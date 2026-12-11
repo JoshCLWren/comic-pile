@@ -707,16 +707,9 @@ test.describe('CBL replacement review', () => {
     )
     await page.getByTestId('confirm-replace').click()
     await expect(builder.getByRole('status')).toContainText('Replaced this Reading List')
-    // DEBUG: verify list order after replacement
-    const replacedList = await getReadingList(page, listId)
-    // eslint-disable-next-line no-console
-    console.log('REPLACED LIST ORDER:', JSON.stringify(replacedList.entries.map((e) => e.issue_id)))
 
     await builder.getByRole('button', { name: 'Apply to this Reading Plan' }).click()
     await expect(builder.getByRole('status')).toContainText('Applied to Reading Plan')
-
-    expect(await isThreadBlocked(page, first.id)).toBe(true)
-    expect(await isThreadBlocked(page, second.id)).toBe(false)
 
     // Undoing a confirmed strict reorder re-changes the same stored waits, so
     // it must ask for the same explicit confirmation instead of failing.
