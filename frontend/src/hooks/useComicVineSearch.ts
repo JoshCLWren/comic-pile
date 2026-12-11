@@ -26,7 +26,9 @@ export function useComicVineSearch({
   return useInfiniteCollection<ComicVineSeriesResult, ComicVineSeriesSearchResponse, number>({
     queryKey: queryKeys.comicvine.search(query, pageSize, issueId ?? undefined),
     queryFn: ({ pageParam = 0 }) =>
-      comicVineApi.searchSeries(query, pageSize, pageParam || 0, issueId),
+      issueId
+        ? comicVineApi.searchSeries(query, pageSize, pageParam || 0, issueId)
+        : comicVineApi.searchSeries(query, pageSize, pageParam || 0),
     enabled: enabled && !!query.trim(),
     // Keep the reader's current results visible while a new query settles so the
     // list and its load-more control do not flash empty on every keystroke.
