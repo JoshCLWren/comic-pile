@@ -157,6 +157,17 @@ function errorMessage(error: Error, fallback: string): string {
 }
 
 /**
+ * A 409 that says the source was already adopted is not a stale preview (#6634).
+ * Letting it fall through to the stale handler would tell the reader to refresh
+ * and offer a second add, which is exactly the silent reuse this fix stops.
+ */
+function isAlreadyAdoptedConflict(error: unknown): boolean {
+  if (!axios.isAxiosError(error) || error.response?.status !== 409) return false
+  const detail: unknown = error.response.data?.detail
+  return isObject(detail) && detail.code === 'already_adopted'
+}
+
+/**
  * Describe how many of a volume's issues are currently included.
  *
  * @param group - The Comic Vine volume group shown in the checklist.
@@ -220,6 +231,8 @@ export default function CblBrowserPage() {
   const sourceDecisionsRef = useRef(sourceDecisions)
   sourceDecisionsRef.current = sourceDecisions
   const [staleReview, setStaleReview] = useState(false)
+  /** A new add was refused because this reader already owns the source (#6634). */
+  const [alreadyAdopted, setAlreadyAdopted] = useState(false)
   const [ambiguousCommit, setAmbiguousCommit] = useState(false)
   /** The commit response omitted a canonical list ID; never fall back to a plan. */
   const [commitMissingListId, setCommitMissingListId] = useState(false)
