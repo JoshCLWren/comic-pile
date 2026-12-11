@@ -164,6 +164,7 @@ test.describe('CBL replacement review safety', () => {
     // request failure are expected; allow them in browser health.
     allowExpectedBrowserFailures.allow(
       { category: 'console', message: 'replacement-snapshots/latest' },
+      { category: 'console', message: 'Network Error' },
       { category: 'requestfailed', message: 'net::ERR_FAILED' },
     )
 
