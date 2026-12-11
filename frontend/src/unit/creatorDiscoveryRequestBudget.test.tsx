@@ -119,6 +119,14 @@ function cblBrowseFixture() {
   }
 }
 
+function globalCblDefinitionsFixture() {
+  return {
+    definitions: [],
+    next_page_token: null,
+    page_size: 50,
+  }
+}
+
 function parseUrl(rawUrl: string): Pick<RecordedRequest, 'path' | 'query'> {
   const parsed = new URL(rawUrl, 'http://comic-pile.test')
   const query: Record<string, string[]> = {}
@@ -206,6 +214,7 @@ const creatorHandlers = {
   'GET /api/v2/creators/compare': () => ({ data: comparisonFixture() }),
   'GET /api/v2/creators/creator%3A7': () => ({ data: creatorDetailFixture() }),
   'GET /api/v2/cblSources': () => ({ data: cblBrowseFixture() }),
+  'GET /api/v2/globalCblDefinitions': () => ({ data: globalCblDefinitionsFixture() }),
 } satisfies Record<string, LedgerHandler>
 
 function teamChemistryRequests() {
@@ -519,10 +528,11 @@ describe('comparison and CBL discovery request budgets', () => {
     )
 
     expect(await screen.findByRole('heading', { name: 'CBL Sources' })).toBeInTheDocument()
-    await waitFor(() => expect(ledger.requests).toHaveLength(1))
-    expect(ledger.requests[0]?.url).toBe(
+    await waitFor(() => expect(ledger.requests).toHaveLength(2))
+    expect(ledger.requests.map((request) => request.url).sort()).toEqual([
       'GET /api/v2/cblSources?filter=folder%3A&order_by=name&page_size=50',
-    )
+      'GET /api/v2/globalCblDefinitions?page_size=50',
+    ])
   })
 
   it('records the actual axios crossover rows before and after expansion', async () => {
