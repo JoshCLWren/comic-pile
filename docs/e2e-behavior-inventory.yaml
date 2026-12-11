@@ -380,6 +380,13 @@ behaviors:
     status: covered
     specs: ["replacement-undo-persistence.spec.ts"]
 
+  - id: LIST-004
+    area: order
+    behavior: "Saved Reading Lists reopen by stable ID across sessions; two readers discover and adopt one shared definition with independent progress and enrollment, and removing one adoption leaves the definition and the other reader unchanged"
+    priority: P1
+    status: covered
+    specs: ["reading-list-discovery.spec.ts"]
+
   # ---- Secondary features (P2) ----
   - id: CONT-001
     area: feature
