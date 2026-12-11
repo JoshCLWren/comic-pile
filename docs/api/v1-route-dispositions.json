@@ -586,6 +586,33 @@
       "disposition": "GET /api/v2/reading-lists/{list_id}/cblCandidates",
       "notes": "#6502: retired the v1 reading-list candidate read after the frontend moved to the v2 AIP-132 collection (#6500, #6501). The v1 path survives only as an explicit 404 tombstone in the Rust router and ingress, and is absent from the route fragment.",
       "retired_by_issue": 6502
+    },
+    {
+      "issue": 5714,
+      "method": "GET",
+      "path": "/api/v1/issue-identity/cbl/{list_id}/adoption-preview",
+      "status": "not-live",
+      "disposition": "GET /api/v2/cblSources/{source_id}/adoptionPreview",
+      "notes": "#6506: retired the v1 CBL adoption-preview after the frontend moved to the v2 singleton (#6503). The v1 path survives only as an explicit 404 tombstone in the Rust router and ingress, and is absent from the route fragment.",
+      "retired_by_issue": 6506
+    },
+    {
+      "issue": 5714,
+      "method": "POST",
+      "path": "/api/v1/issue-identity/cbl/{list_id}/adoption-plan",
+      "status": "not-live",
+      "disposition": "POST /api/v2/cblSources/{source_id}:planAdoption",
+      "notes": "#6506: retired the v1 CBL adoption-plan after the frontend moved to the v2 AIP-136 custom method (#6504). The v1 path survives only as an explicit 404 tombstone in the Rust router and ingress, and is absent from the route fragment.",
+      "retired_by_issue": 6506
+    },
+    {
+      "issue": 5714,
+      "method": "POST",
+      "path": "/api/v1/issue-identity/cbl/{list_id}/reading-graph-preview",
+      "status": "not-live",
+      "disposition": "POST /api/v2/cblSources/{source_id}:previewReadingGraph",
+      "notes": "#6506: retired the v1 CBL reading-graph-preview after the frontend moved to the v2 AIP-136 custom method (#6504). The v1 path survives only as an explicit 404 tombstone in the Rust router and ingress, and is absent from the route fragment.",
+      "retired_by_issue": 6506
     }
   ],
   "families": [
@@ -616,10 +643,10 @@
     },
     {
       "prefix": "/api/v1/issue-identity/cbl/",
-      "owner_issue": 5714,
+      "owner_issue": 6506,
       "replacement": "GET /api/v2/cblSources/{source_id}/adoptionPreview | :planAdoption | :previewReadingGraph",
-      "rollout_status": "slice-open",
-      "notes": "AIP-136 stateless previews; durable write stays on the v2 adoption-commit resource."
+      "rollout_status": "pinned-404",
+      "notes": "#6506: all three v1 CBL preview/plan operations under this prefix are retired; the canonical AIP-136 operations are the /api/v2/cblSources adoptionPreview singleton and the :planAdoption / :previewReadingGraph custom methods (#6503, #6504). The durable write stays on the v2 adoption-commit resource."
     },
     {
       "prefix": "/api/v1/catalog/series-mappings/preview",
@@ -688,6 +715,24 @@
       "replacement": "GET /api/v2/reading-lists/{list_id}/cblCandidates",
       "rollout_status": "pinned-404",
       "notes": "#6502: the v1 candidate read is retired; the canonical AIP-132 bounded owned collection is GET /api/v2/reading-lists/{list_id}/cblCandidates (#6500). The collection stays owned by #5713, not the #4844 adoption-commit/overlap-decision family."
+    },
+    "GET /api/v1/issue-identity/cbl/{list_id}/adoption-preview": {
+      "owner_issue": 6506,
+      "replacement": "GET /api/v2/cblSources/{source_id}/adoptionPreview",
+      "rollout_status": "pinned-404",
+      "notes": "#6506: the v1 adoption-preview GET is retired; the canonical read-only singleton is GET /api/v2/cblSources/{source_id}/adoptionPreview (#6503). The explicit 404 tombstone in the Rust router and ingress keeps the v1 path retired."
+    },
+    "POST /api/v1/issue-identity/cbl/{list_id}/adoption-plan": {
+      "owner_issue": 6506,
+      "replacement": "POST /api/v2/cblSources/{source_id}:planAdoption",
+      "rollout_status": "pinned-404",
+      "notes": "#6506: the v1 adoption-plan POST is retired; the canonical AIP-136 custom method is POST /api/v2/cblSources/{source_id}:planAdoption (#6504). The explicit 404 tombstone in the Rust router and ingress keeps the v1 path retired."
+    },
+    "POST /api/v1/issue-identity/cbl/{list_id}/reading-graph-preview": {
+      "owner_issue": 6506,
+      "replacement": "POST /api/v2/cblSources/{source_id}:previewReadingGraph",
+      "rollout_status": "pinned-404",
+      "notes": "#6506: the v1 reading-graph-preview POST is retired; the canonical AIP-136 custom method is POST /api/v2/cblSources/{source_id}:previewReadingGraph (#6504). The explicit 404 tombstone in the Rust router and ingress keeps the v1 path retired."
     },
     "GET /api/v2/roll/bootstrap": {
       "owner_issue": 4299,
