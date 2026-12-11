@@ -9,6 +9,22 @@
 
 use serde_json::Value;
 
+/// Normalize a provider volume into the internal series-info object shared by
+/// the roster read and the discovery conversions.
+pub(crate) fn series_info_from_volume(volume_info: &Value) -> Value {
+    serde_json::json!({
+        "id": volume_info.get("id").map(ToString::to_string).map(|v| v.trim_matches('"').to_string()),
+        "name": volume_info.get("name"),
+        "publisher": volume_info.get("publisher").and_then(|p| p.get("name")),
+        "start_year": volume_info.get("start_year"),
+        "count_of_issues": volume_info.get("count_of_issues"),
+        "site_detail_url": volume_info.get("site_detail_url"),
+        "image": volume_info.get("image"),
+        // Discovery scores alternate names; the preview wire ignores this field.
+        "aliases": volume_info.get("aliases"),
+    })
+}
+
 /// Provider aliases are either a newline-separated string or an array of names.
 pub(crate) fn provider_alias_list(value: Option<&Value>) -> Vec<String> {
     match value {
