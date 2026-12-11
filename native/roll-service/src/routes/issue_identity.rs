@@ -26,12 +26,19 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         // tombstones in `retired_aliases`. The canonical operations are
         // POST /api/v2/cblSources:compare (#6499) and
         // GET /api/v2/reading-lists/{list_id}/cblCandidates (#6500).
+        // #6506: the v1 CBL adoption-preview was retired here; it remains only
+        // as an explicit 404 tombstone. The canonical operations are
+        // GET /api/v2/cblSources/{source_id}/adoptionPreview,
+        // POST /api/v2/cblSources/{source_id}:planAdoption,
+        // POST /api/v2/cblSources/{source_id}:previewReadingGraph (#6504).
         //
         // The remaining issue-identity registrations:
         .route(
             "/api/v1/issue-identity/cbl/{list_id}/adoption-plan",
             post(issue_identity::cbl_adoption_plan),
         )
+        // #6506: the v1 adoption-preview route is retired; it is handled as a
+        // 404 tombstone below in the ingress allowlist instead.
         .route(
             "/api/v2/reading-lists/{list_id}/adoption-commits",
             post(issue_cover::cbl_adoption_commit_with_cover),
@@ -81,10 +88,18 @@ where
         // collection are mounted by the cbl_sources_v2 / cbl_candidates_v2
         // families, and both v1 paths are pinned to the Rust JSON 404 in
         // `api/native_api.rs`.
+        // #6506: the v1 adoption-preview route is also retired from this
+        // ingress allowlist; it is pinned to the Rust JSON 404 below.
         //
         // The remaining issue-identity ingress registrations:
         .route(
             "/api/v1/issue-identity/cbl/{list_id}/adoption-plan",
             post(native_dispatch.clone()),
+        )
+        // #6506: v1 adoption-preview tombstone; returns 404 until the frontend
+        // is fully on v2.
+        .route(
+            "/api/v1/issue-identity/cbl/{list_id}/adoption-preview",
+            get(native_dispatch.clone()),
         )
 }
