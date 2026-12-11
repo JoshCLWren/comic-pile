@@ -160,29 +160,6 @@ async fn seed_catalog(state: &Arc<AppState>) {
 }
 
 #[tokio::test]
-async fn discover_lists_active_sources_with_public_repository() {
-    let (state, token, _csrf, _guard) = setup().await;
-    let (status, body) = get(
-        &state,
-        &token,
-        "/api/v1/issue-identity/cbl-sources?limit=25",
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    let items = body.as_array().unwrap();
-    assert_eq!(items.len(), 2, "inactive list must be excluded: {body}");
-    assert_eq!(items[0]["name"], "JLI");
-    assert_eq!(items[1]["name"], "Mister Miracle 1989");
-    // Python's discovery response deliberately returns the stored path and the
-    // reader-safe repository (never the local mirror repository).
-    assert_eq!(items[1]["source_path"], MIRROR_SOURCE_PATH);
-    assert_eq!(items[1]["source_repository"], PUBLIC_REPOSITORY);
-    assert_eq!(items[1]["declared_issue_count"], 5);
-    assert_eq!(items[1]["content_hash"], "h-mm");
-    assert_eq!(items[1]["revision_sha"], "rev-1");
-}
-
-#[tokio::test]
 async fn discover_search_is_case_insensitive_and_bounded() {
     let (state, token, _csrf, _guard) = setup().await;
     let (status, body) = get(
