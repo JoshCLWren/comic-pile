@@ -179,10 +179,17 @@ it('runs rolling, locked, frozen, and idle animation branches', () => {
   rerender(<Dice3D sides={6} value={3} freeze />)
   for (let frame = 1; frame < 25; frame += 1) nextFrame?.(frame)
   rerender(<Dice3D sides={6} value={4} isRolling />)
-  nextFrame?.(2)
+  const resumedX = diceMock.lastMesh?.rotation.x
+  // Freeze settled the mesh back to zero. Each new tumble starts with the
+  // same 16 ms step, so compare the two runs after the second resumed frame.
+  expect(resumedX).toBeCloseTo(0)
+  nextFrame?.(40)
+  expect(diceMock.lastMesh?.rotation.x).toBeGreaterThan(resumedX ?? 0)
+  expect(diceMock.lastMesh?.rotation.x).toBeCloseTo(rollingX ?? 0, 6)
+  nextFrame?.(56)
   expect(diceMock.lastMesh?.rotation.x).toBeGreaterThan(rollingX ?? 0)
   rerender(<Dice3D sides={6} value={5} />)
-  nextFrame?.(3)
+  nextFrame?.(72)
   expect(document.querySelector('.dice-3d')).toBeInTheDocument()
   unmount()
   expect(diceMock.geometryDisposals).toBeGreaterThan(0)
@@ -426,7 +433,7 @@ describe('Dice3D idle and authoritative spin lifecycle (#6046)', () => {
 
   it('accelerates, decelerates and settles on every real face of all seven solids', () => {
     for (const sides of [2, 4, 6, 8, 10, 12, 20] as const) {
-      for (const face of [1, sides] as const) {
+      for (let face = 1; face <= sides; face++) {
         const frames = frameDriver()
         const onSettled = vi.fn()
         const art = Array.from({ length: sides }, (_, index) => ({
@@ -465,9 +472,15 @@ describe('Dice3D idle and authoritative spin lifecycle (#6046)', () => {
         const midX = mesh?.rotation.x ?? 0
         const midY = mesh?.rotation.y ?? 0
         expect(Math.abs(midX) + Math.abs(midY)).toBeGreaterThan(0.4)
+        if (sides === 2) {
+          frames.tick(1000 + SPIN_DURATION_MS / 2)
+          expect(mesh?.rotation.x).toBeCloseTo(face === 2 ? Math.PI / 2 : Math.PI)
+          expect(mesh?.rotation.y).toBe(0)
+          expect(mesh?.rotation.z).toBe(0)
+        }
 
         // Advance on the renderer's own clock, never a real-time wait.
-        for (let at = 1500; at <= 1000 + SPIN_DURATION_MS + 100; at += 100) {
+        for (let at = 1600; at <= 1000 + SPIN_DURATION_MS + 100; at += 100) {
           frames.tick(at)
         }
         expect(onSettled).toHaveBeenCalledTimes(1)
