@@ -11,6 +11,7 @@ import { expect, test } from './fixtures'
 import {
   CONTENT_HASH,
   LIST_ID,
+  REVISION_SHA,
   SOURCE_ID,
   installCblRoutes,
   preview,
