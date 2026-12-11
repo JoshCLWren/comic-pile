@@ -457,3 +457,355 @@ async fn load_thread_context(
         source_volume_ids,
     }))
 }
+
+/// Scores are produced on a ~0..1 evidence-weighted scale; pass them through
+/// clamped at zero. They are intentionally not rescaled to 0..=100: the
+/// wire contract documents raw match weight and the UI renders it directly.
+fn candidate_score(raw: f64) -> f64 {
+    if raw.is_finite() {
+        raw.max(0.0)
+    } else {
+        0.0
+    }
+}
+
+/// Categorize evidence type from its description.
+///
+/// This is a best-effort heuristic for the wire format. The matching module
+/// already knows the exact evidence type; this function exists only to keep
+/// the current response shape stable while the frontend consumes structured
+/// evidence types directly.
+fn categorize_evidence(description: &str) -> String {
+    let lower = description.to_lowercase();
+    if lower.contains("sibling") {
+        "sibling_volume".to_string()
+    } else if lower.contains("cbl") || lower.contains("source volume") {
+        "cbl_source".to_string()
+    } else if lower.contains("alias") {
+        "alias".to_string()
+    } else if lower.contains("publisher differs") || lower.contains("conflict") {
+        "conflict".to_string()
+    } else if lower.contains("publisher matches") || lower.contains("start year") {
+        "publisher_year".to_string()
+    } else if lower.contains("exact title") {
+        "exact_title".to_string()
+    } else if lower.contains("fuzzy title") {
+        "fuzzy_title".to_string()
+    } else {
+        "other".to_string()
+    }
+}
+
+/// `GET /api/v2/comicvine/search/series/explainable`.
+/// Enhanced search that returns ranked candidates with explainable evidence
+/// when thread context is provided.
+pub async fn explainable_search_series(
+    State(state): State<std::sync::Arc<AppState>>,
+    user: AuthenticatedUser,
+    query: Result<Query<ExplainableSearchQuery>, axum::extract::rejection::QueryRejection>,
+) -> Result<Json<ComicVineExplainableSearchResponse>, ApiError> {
+    let Query(query) = query.map_err(|_| validation_failed())?;
+    // Python `Query(min_length=1, max_length=200)`, `limit` ge=1 le=50, `offset` ge=0.
+    if query.q.is_empty() || query.q.chars().count() > 200 {
+        return Err(unprocessable("q length out of range"));
+    }
+    if !(1..=50).contains(&query.limit) {
+        return Err(unprocessable("limit out of range"));
+    }
+    if query.offset < 0 {
+        return Err(unprocessable("offset out of range"));
+    }
+    let (limit, offset) = (query.limit, query.offset);
+
+    let context =
+        load_thread_context(&state, &user, query.thread_id, query.origin_issue_id).await?;
+    let used_thread_context = context.is_some();
+
+    // A pasted volume or issue URL resolves directly to its volume instead of
+    // being searched as text.
+    if let Some(parsed) = parse_comicvine_url(query.q.trim()) {
+        return url_candidate_response(&state, query, parsed, used_thread_context).await;
+    }
+
+    let Some(key) = provider_key() else {
+        return Ok(Json(ComicVineExplainableSearchResponse::empty(
+            query.q,
+            offset,
+            limit,
+            used_thread_context,
+            Some(
+                "ComicVine is not configured on this server, so the series cannot be searched."
+                    .to_string(),
+            ),
+            vec![
+                "Ask the site operator to configure ComicVine".to_string(),
+                "Map the issue manually from the series page once search is available".to_string(),
+            ],
+        )));
+    };
+    let page = i64::from(offset) / i64::from(limit) + 1;
+    let extra = format!(
+        "&query={}&resources=volume&limit={limit}&page={page}\
+         &field_list=id,name,publisher,start_year,count_of_issues,site_detail_url,image,aliases",
+        encode_query(&query.q)
+    );
+    let payload = state
+        .comicvine_limits
+        .call(&state.outbound, "search", &extra, &key)
+        .await
+        .map_err(|failure| {
+            tracing::warn!(?failure, "comicvine series search failed");
+            ApiError::Internal("Internal server error".to_owned())
+        })?;
+    let Some(rows) = payload.get("results").and_then(Value::as_array) else {
+        return Ok(Json(ComicVineExplainableSearchResponse::empty(
+            query.q,
+            offset,
+            limit,
+            used_thread_context,
+            Some("ComicVine returned an unexpected response.".to_string()),
+            vec![
+                "Try again in a moment".to_string(),
+                "Paste a ComicVine volume or issue URL instead".to_string(),
+            ],
+        )));
+    };
+
+    // Build provider issues plus the volume-level fields the wire candidate
+    // carries, keyed by volume id.
+    let mut provider_issues = Vec::with_capacity(rows.len());
+    let mut row_extras = std::collections::HashMap::with_capacity(rows.len());
+    for row in rows {
+        let Some(obj) = row.as_object() else { continue };
+        let Some(id) = python_int(obj.get("id")) else {
+            continue;
+        };
+        let Some(name) = python_str(obj.get("name")) else {
+            continue;
+        };
+        row_extras.insert(
+            id,
+            (
+                coerce_provider_int(obj.get("count_of_issues")),
+                provider_string(obj.get("site_detail_url")),
+                provider_image_url(obj.get("image")),
+            ),
+        );
+        provider_issues.push(crate::comicvine_matching::ProviderIssue {
+            comicvine_issue_id: 0, // Not used for volume-level matching
+            comicvine_volume_id: id,
+            volume_name: name,
+            publisher: publisher_name(obj.get("publisher")),
+            start_year: coerce_provider_int(obj.get("start_year")),
+            issue_number: None,
+            issue_name: None,
+            aliases: string_list(obj.get("aliases")),
+        });
+    }
+
+    let mut candidates: Vec<ComicVineVolumeCandidate> = match &context {
+        Some(context) => {
+            let match_issue = MatchIssue {
+                issue_id: context
+                    .origin_issue_id
+                    .or_else(|| context.issues.first().map(|(id, _)| *id))
+                    .unwrap_or(0),
+                series_name: context.thread_title.clone(),
+                issue_number: context
+                    .origin_issue_number
+                    .clone()
+                    .or_else(|| context.issues.first().map(|(_, n)| n.clone()))
+                    .unwrap_or_default(),
+                publisher: context.publisher.clone(),
+                start_year: context.start_year,
+                volume_hint_ids: context.volume_hint_ids.clone(),
+                aliases: context.aliases.clone(),
+                source_volume_ids: context.source_volume_ids.clone(),
+            };
+            crate::comicvine_matching::discover_volume_candidates(&match_issue, &provider_issues)
+                .into_iter()
+                .map(|vc| {
+                    let extras = row_extras.get(&vc.comicvine_volume_id).cloned().unwrap_or((None, None, None));
+                    ComicVineVolumeCandidate {
+                        comicvine_volume_id: vc.comicvine_volume_id,
+                        name: vc.volume_name,
+                        publisher: vc.publisher,
+                        start_year: vc.start_year,
+                        issue_count: extras.0,
+                        site_detail_url: extras.1,
+                        image_url: extras.2,
+                        score: candidate_score(vc.score),
+                        evidence: vc
+                            .evidence
+                            .into_iter()
+                            .map(|e| ComicVineMatchEvidence {
+                                evidence_type: categorize_evidence(&e),
+                                description: e,
+                            })
+                            .collect(),
+                    }
+                })
+                .collect()
+        }
+        None => rows
+            .iter()
+            .filter_map(search_result)
+            .map(|r| ComicVineVolumeCandidate {
+                comicvine_volume_id: r.comicvine_volume_id,
+                name: r.name,
+                publisher: r.publisher,
+                start_year: r.start_year,
+                issue_count: r.issue_count,
+                site_detail_url: r.site_detail_url,
+                image_url: r.image_url,
+                score: 0.0,
+                evidence: Vec::new(),
+            })
+            .collect(),
+    };
+
+    let total = coerce_provider_i64(payload.get("number_of_total_results"))
+        .unwrap_or(candidates.len() as i64);
+    let loaded = i64::from(offset) + candidates.len() as i64;
+    let has_more = loaded < total;
+    let (reason, next_steps) = if candidates.is_empty() {
+        let reason = match &context {
+            Some(context) => format!(
+                "No candidate matched '{}' closely enough to rank.",
+                context.thread_title
+            ),
+            None => format!("No ComicVine volume matched '{}'.", query.q.trim()),
+        };
+        (Some(reason), no_match_next_steps())
+    } else {
+        (None, Vec::new())
+    };
+    let summary = ComicVineSearchSummary::for_candidates(&candidates);
+    Ok(Json(ComicVineExplainableSearchResponse {
+        query: query.q,
+        candidates,
+        total_available: Some(total),
+        offset,
+        limit,
+        has_more,
+        next_offset: has_more.then_some(loaded),
+        used_thread_context,
+        reason,
+        next_steps,
+        summary,
+    }))
+}
+
+/// A pasted ComicVine URL short-circuits text search: resolve the link to its
+/// volume and return it as the single candidate with URL evidence.
+async fn url_candidate_response(
+    state: &std::sync::Arc<AppState>,
+    query: ExplainableSearchQuery,
+    parsed: ParsedResource,
+    used_thread_context: bool,
+) -> Result<Json<ComicVineExplainableSearchResponse>, ApiError> {
+    let (limit, offset) = (query.limit, query.offset);
+    let unresolved = |reason: String, next_steps: Vec<String>| {
+        ComicVineExplainableSearchResponse::empty(
+            query.q.clone(),
+            offset,
+            limit,
+            used_thread_context,
+            Some(reason),
+            next_steps,
+        )
+    };
+    let Some(key) = provider_key() else {
+        return Ok(Json(unresolved(
+            "ComicVine is not configured on this server, so a pasted ComicVine link cannot be resolved.".to_string(),
+            vec![
+                "Ask the site operator to configure the ComicVine provider".to_string(),
+                "Search by series title instead".to_string(),
+            ],
+        )));
+    };
+    let volume_id = match parsed {
+        ParsedResource::Volume(id) => id,
+        ParsedResource::Issue(id) => {
+            let payload = state
+                .comicvine_limits
+                .call(
+                    &state.outbound,
+                    &format!("issue/4000-{id}"),
+                    &format!("&field_list={}", crate::comicvine_provider::FIELDS),
+                    &key,
+                )
+                .await
+                .map_err(|failure| {
+                    tracing::warn!(?failure, "comicvine issue lookup failed");
+                    ApiError::Internal("Internal server error".to_owned())
+                })?;
+            match payload
+                .get("results")
+                .and_then(|results| resolved_issue(results, id))
+                .and_then(|issue| issue.volume_id)
+            {
+                Some(volume_id) => volume_id,
+                None => {
+                    return Ok(Json(unresolved(
+                        format!("ComicVine issue 4000-{id} did not resolve to a volume."),
+                        vec![
+                            "Check the link points to a ComicVine issue".to_string(),
+                            "Search by series title instead".to_string(),
+                        ],
+                    )))
+                }
+            }
+        }
+    };
+    let payload = provider_volume(state, volume_id, &key)
+        .await
+        .map_err(|failure| {
+            tracing::warn!(?failure, volume_id, "comicvine volume lookup failed");
+            ApiError::Internal("Internal server error".to_owned())
+        })?;
+    let Some(volume) = resolved_volume(&payload, volume_id) else {
+        return Ok(Json(unresolved(
+            format!("ComicVine volume 4050-{volume_id} could not be read."),
+            vec![
+                "Check the link points to a published ComicVine volume".to_string(),
+                "Search by series title instead".to_string(),
+            ],
+        )));
+    };
+    let evidence = match parsed {
+        ParsedResource::Issue(id) => format!(
+            "Pasted ComicVine issue URL resolves to volume 4050-{volume_id} (issue 4000-{id})"
+        ),
+        ParsedResource::Volume(_) => {
+            format!("Pasted ComicVine volume URL (4050-{volume_id})")
+        }
+    };
+    let candidate = ComicVineVolumeCandidate {
+        comicvine_volume_id: volume.comicvine_volume_id,
+        name: volume.name,
+        publisher: volume.publisher,
+        start_year: volume.start_year,
+        issue_count: volume.issue_count,
+        site_detail_url: volume.site_detail_url,
+        image_url: volume.image_url,
+        score: 1.0,
+        evidence: vec![ComicVineMatchEvidence {
+            evidence_type: "url".to_string(),
+            description: evidence,
+        }],
+    };
+    Ok(Json(ComicVineExplainableSearchResponse {
+        query: query.q,
+        total_available: Some(1),
+        offset,
+        limit,
+        has_more: false,
+        next_offset: None,
+        used_thread_context,
+        reason: None,
+        next_steps: Vec::new(),
+        summary: ComicVineSearchSummary::for_candidates(std::slice::from_ref(&candidate)),
+        candidates: vec![candidate],
+    }))
+}
