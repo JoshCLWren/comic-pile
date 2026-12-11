@@ -16,7 +16,8 @@ import {
 } from '../services/api-custom-cbl'
 import type { ContinuityPlan } from '../services/api-continuity-plans'
 import type { IssueReadRateResponse } from '../services/issueCardsApi'
-import { cblSourcesApi, type CBLSourceListDiscoveryItem } from '../services/api-cbl-sources'
+import { cblSourcesApi, globalCblDefinitionsApi, type CBLSourceListDiscoveryItem } from '../services/api-cbl-sources'
+import CblDefinitionEditor from './CblDefinitionEditor'
 import CblReplaceReviewPanel from './CblReplaceReviewPanel'
 import ReadingListEntryCard from './ReadingListEntryCard'
 import ReadingListOrderCorrection from './ReadingListOrderCorrection'
@@ -177,6 +178,21 @@ export default function CustomCBLBuilder({
     open && replaceOpen ? selectedId : null,
     cblSource?.id ?? null,
   )
+  // Shared-definition participation for the selected list (#6291): the
+  // definitions list carries `my_custom_cbl_list_id`, so a selected list that
+  // is one of this reader's adoptions resolves to its shared definition here.
+  const definitionsQuery = useQuery({
+    queryKey: queryKeys.globalCblDefinitions.list(null, 50),
+    queryFn: () => globalCblDefinitionsApi.list({ pageSize: 50 }),
+    enabled: open && selectedId !== null,
+  })
+  const authoredDefinitionId = useMemo(() => {
+    if (selectedId === null) return null
+    const summary = definitionsQuery.data?.definitions.find(
+      (item) => item.my_custom_cbl_list_id === selectedId,
+    )
+    return summary?.is_authority ? summary.id : null
+  }, [definitionsQuery.data, selectedId])
   useEffect(() => {
     const list = detailQuery.data
     if (!list) return
@@ -893,6 +909,19 @@ export default function CustomCBLBuilder({
                   <p className="mt-2 text-xs text-[var(--theme-text-muted)]">Strict lists warn when you leave out unread issues from a series you placed here; saving does not silently gate the omitted issues.</p>
                 )}
               </fieldset>
+
+              {authoredDefinitionId !== null && (
+                <section
+                  className="space-y-2 rounded-xl border border-[var(--theme-comic-accent)] p-3"
+                  aria-labelledby="shared-definition-editor-heading"
+                  data-testid="shared-definition-editor-section"
+                >
+                  <h3 id="shared-definition-editor-heading" className="text-sm font-black text-[var(--theme-text-primary)]">
+                    Shared definition (you are the authority)
+                  </h3>
+                  <CblDefinitionEditor key={authoredDefinitionId} definitionId={authoredDefinitionId} />
+                </section>
+              )}
 
               {planId === undefined && (
                 <ReadingListOrderCorrection
