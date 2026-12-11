@@ -57,7 +57,7 @@ function issue(id: number): Issue {
 
 function readRateResponse(id: number): IssueReadRateResponse {
   return {
-    issue: { id, issue_id: id, thread_id: PENDING_THREAD_ID },
+    issue: { issue_id: id, thread_id: PENDING_THREAD_ID },
     thread: { thread_id: PENDING_THREAD_ID, issues_remaining: 3 },
   } as unknown as IssueReadRateResponse
 }

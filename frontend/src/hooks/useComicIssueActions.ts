@@ -99,7 +99,7 @@ export function useComicIssueActions(
       // (#6493). A failed write never reaches this callback, so it keeps the
       // selection; mark-unread and alias corrections are not reads either.
       if (variables.status === 'read' || variables.rating != null) {
-        clearRollPendingSelectionForIssue(pendingUserId, response.issue.id)
+        clearRollPendingSelectionForIssue(pendingUserId, response.issue.issue_id)
       }
       onMutatedRef.current?.(response)
     },
