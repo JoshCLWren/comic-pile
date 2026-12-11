@@ -1,38 +1,38 @@
-utc: 2026-12-11T22:24:09Z
-uptime: 386.73s load: 4.84 3.41 1.50
-processes: 203
+utc: 2026-12-11T22:24:26Z
+uptime: 403.50s load: 4.22 3.34 1.51
+processes: 204
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15983        4033        5896          51        6449       11949
+Mem:           15983        5161        4544          51        6673       10821
 Swap:           3071           0        3071
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
-/dev/root       145G   62G   83G  43% /
-/dev/root       145G   62G   83G  43% /
+/dev/root       145G   63G   83G  44% /
+/dev/root       145G   63G   83G  44% /
 --- top rss (KiB, name only)
-2038784 rustc
-377152 opencode.exe
+2950624 rustc
+377228 opencode.exe
 185568 MainThread
 174200 cargo
-168920 Runner.Worker
-116860 provjobd1036038
-107404 Runner.Listener
+168896 Runner.Worker
+117064 provjobd1036038
+107444 Runner.Listener
 100932 MainThread
 100764 MainThread
 100704 MainThread
-100660 MainThread
+100664 MainThread
 100624 MainThread
 100516 MainThread
 100480 MainThread
-93088 opencode
+91144 opencode
 --- top cpu (name only)
-96.9 rustc
+ 136 rustc
  7.8 provjobd1036038
- 4.9 opencode.exe
- 2.4 Runner.Worker
- 1.8 hv_kvp_daemon
- 1.6 cargo
- 1.2 MainThread
+ 4.6 opencode.exe
+ 2.3 Runner.Worker
+ 1.7 hv_kvp_daemon
+ 1.5 cargo
+ 1.0 MainThread
  0.8 systemd
 --- kernel oom/kill
 --- shutdown/session signals
