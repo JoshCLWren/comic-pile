@@ -2617,6 +2617,47 @@ async fn adoption_preview_errors_match_production() {
 }
 
 #[tokio::test]
+async fn retired_v1_adoption_preview_returns_json_404() {
+    /// #6506: the v1 adoption-preview route is retired. Its canonical
+    /// replacements are:
+    ///   GET /api/v2/cblSources/{source_id}/adoptionPreview
+    ///   POST /api/v2/cblSources/{source_id}:planAdoption
+    ///   POST /api/v2/cblSources/{source_id}:previewReadingGraph (#6504).
+    /// The v1 path must answer the Rust JSON 404 tombstone for every caller,
+    /// including anonymously, since the route is pinned to the 404 dispatcher
+    /// in the ingress allowlist.
+    let (state, token, _csrf, _guard) = setup().await;
+    let (status, _) = get(&state, "", "/api/v1/issue-identity/cbl/1/adoption-preview").await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "unauthenticated");
+    let user_id = 9001;
+    let conn = state.pool.get().await.unwrap();
+    conn.batch_execute(&format!(
+        r#"
+        INSERT INTO users (id, username) VALUES ({user_id}, 'test-reader');
+        INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
+        VALUES (1, 'cbl-test', 'rev', now(), now(), now());
+        INSERT INTO cbl_source_lists
+            (id, source_id, source_path, name, declared_issue_count,
+             content_hash, revision_sha, active, created_at, updated_at)
+        VALUES (1, 1, 'lists/test.json', 'Test list', 3,
+                'hash', 'rev', true, now(), now());
+        "#
+    ))
+    .await
+    .expect("seed CBL source list");
+    for uri in [
+        "/api/v1/issue-identity/cbl/1/adoption-preview",
+        "/api/v1/issue-identity/cbl/1/adoption-preview?limit=0",
+    ] {
+        let (status, body) = get(&state, &token, uri).await;
+        assert_eq!(
+            status, StatusCode::NOT_FOUND, "{uri}: {body}"
+        );
+        assert_eq!(body["detail"], "Not Found", "{uri}");
+    }
+}
+
+#[tokio::test]
 async fn reading_graph_preview_projects_overlap_with_both_choice_effects() {
     let (state, token, csrf, _guard) = setup().await;
     let user_id = me_id(&state, &token).await;
