@@ -527,8 +527,7 @@ describe('comparison and CBL discovery request budgets', () => {
       'GET /api/v2/cblSources?filter=folder%3A&order_by=name&page_size=50',
       'GET /api/v2/globalCblDefinitions?page_size=20',
     ])
-  })
-
+}
   it('records the actual axios crossover rows before and after expansion', async () => {
     installDomainLedger(
       {
