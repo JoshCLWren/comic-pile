@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { useConnectedThreads, useReadingOrdersForThread } from '../../hooks/useReaderContext'
 import { getApiErrorDetail } from '../../utils/apiError'
 import type { RatePayload, Thread } from '../../types'
@@ -71,6 +71,10 @@ export function useRollRating({
   const [lastRated, setLastRated] = useState<PostRateReference | null>(null)
   const [readingContextRequested, setReadingContextRequested] = useState(false)
   const [readingBoundariesRequested, setReadingBoundariesRequested] = useState(false)
+  // A held Enter/Space repeats the button's click before React can re-render it
+  // disabled, and an interrupted submission may resolve twice. The guard is
+  // synchronous and releases only on a retryable failure (#6638).
+  const submitGuardRef = useRef(false)
 
   const readerContextRequested = readingContextRequested
 
@@ -142,6 +146,7 @@ export function useRollRating({
 
       setRating(3.0)
       setErrorMessage('')
+      submitGuardRef.current = false
       setIsRatingView(true)
       suppressPendingAutoOpenRef.current = false
     },
@@ -271,6 +276,8 @@ export function useRollRating({
   // the rating-view contract intact without pretending the rating can finish a
   // session.
   async function handleSubmitRating(_finishSession = false) {
+    if (submitGuardRef.current) return
+    submitGuardRef.current = true
     navigator.vibrate?.(20)
     if (rating >= RATING_THRESHOLD) createExplosion()
 
@@ -282,11 +289,15 @@ export function useRollRating({
     const freshTotalIssues = activeRatingThread?.total_issues
 
     if (activeRatingThread && freshTotalIssues === null) {
+      submitGuardRef.current = false
       setShowSimpleMigration(true)
       return
     }
 
-    if (!activeRatingThread) return
+    if (!activeRatingThread) {
+      submitGuardRef.current = false
+      return
+    }
 
     // The Rate mutation publishes authoritative Roll state for every successful
     // rating, so the next roll comes from that snapshot rather than a page-level
@@ -295,6 +306,7 @@ export function useRollRating({
     try {
       const ratedIssueId = activeRatingThread.issue_id ?? activeRatingThread.next_issue_id
       if (ratedIssueId == null) {
+        submitGuardRef.current = false
         setErrorMessage('Unable to determine issue ID for rating')
         return
       }

@@ -278,16 +278,34 @@
   inset: 0;
 }
 
+/* Both layers share the destination rectangle and crop (#6638). The original
+   sits underneath; the warm medium cover upgrades to it with opacity only. */
 .roll-rate-art-image {
+  position: relative;
+  z-index: 0;
   width: 100%;
   height: 100%;
 }
 
-.roll-rate-art-image img {
+.roll-rate-art-image img,
+.roll-rate-art-warm {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 38%;
+  object-position: 50% 38%;
+}
+
+.roll-rate-art-warm {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  user-select: none;
+  transition: opacity 120ms linear;
+}
+
+.roll-rate-art-warm-upgraded {
+  opacity: 0;
 }
 
 .roll-rate-scrim {
@@ -306,11 +324,6 @@
 .roll-rate-stage {
   position: relative;
   z-index: 1;
-  transition: opacity 220ms ease-out;
-}
-
-.roll-rate-stage-entering {
-  opacity: 0;
 }
 
 .roll-cover-flight {
@@ -329,6 +342,7 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: 50% 38%;
 }
 
 /* Reverse flights sit above the Rate backdrop but below its controls. */
@@ -336,18 +350,8 @@
   z-index: 11;
 }
 
-.roll-reverse-fade {
-  position: absolute;
-  inset: 0;
-  z-index: 9;
-  pointer-events: none;
-  background: var(--theme-bg-page);
-  animation: roll-reverse-fade-in 320ms ease-out both;
-}
-
-@keyframes roll-reverse-fade-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
+.roll-cover-flight[data-direction='reverse'] .roll-cover-flight-art img {
+  object-position: 50% 0%;
 }
 
 @media (max-width: 767px) {
@@ -366,7 +370,7 @@
   .roll-dice-button,
   .roll-rate-stage,
   .roll-cover-actions,
-  .roll-reverse-fade {
+  .roll-rate-art-warm {
     transition-duration: 0.001ms;
     animation-duration: 0.001ms;
   }
