@@ -10,7 +10,6 @@ import {
   isAmbiguousNetworkFailure,
   isAuthenticationMutationFailure,
   reconcileAmbiguousRollMutation,
-  recoverProtectedRollMutation,
   refetchRollScopedResources,
 } from '../hooks/rollMutationReconciliation'
 import type { RatePayload, RateResponsePayload, Thread } from '../types'
@@ -40,7 +39,6 @@ const mockedApplyCommittedRollDie = vi.mocked(applyCommittedRollDie)
 const mockedIsAmbiguous = vi.mocked(isAmbiguousNetworkFailure)
 const mockedIsAuth = vi.mocked(isAuthenticationMutationFailure)
 const mockedReconcile = vi.mocked(reconcileAmbiguousRollMutation)
-const mockedRecover = vi.mocked(recoverProtectedRollMutation)
 const mockedRefetchScoped = vi.mocked(refetchRollScopedResources)
 
 const thread: RateResponsePayload = { id: 1, title: 'Saga', issues_remaining: 3, total_issues: 10, queue_position: 2, status: 'active', is_blocked: false, blocking_reasons: [], last_activity_at: null, last_rating: null, notes: null, is_test: false, created_at: '2026-08-03T00:00:00Z', die_after: 12 }

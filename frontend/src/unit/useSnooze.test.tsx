@@ -2,11 +2,9 @@ import { act, renderHook } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useSnooze } from '../hooks/useSnooze'
-import { ROLL_BOOTSTRAP_RECONCILED_EVENT } from '../hooks/rollMutationReconciliation'
 import { invalidateRollResourcesAfterSnooze } from '../query/cacheEffects'
-import { queryKeys } from '../query/queryKeys'
 import { protectedRollMutationApi } from '../services/protectedRollMutationApi'
-import { isAmbiguousNetworkFailure, isAuthenticationMutationFailure, reconcileAmbiguousRollOffer, recoverProtectedRollMutation, refetchRollScopedResources } from '../hooks/rollMutationReconciliation'
+import { isAmbiguousNetworkFailure, isAuthenticationMutationFailure, reconcileAmbiguousRollOffer, refetchRollScopedResources } from '../hooks/rollMutationReconciliation'
 
 vi.mock('../services/protectedRollMutationApi', () => ({ protectedRollMutationApi: { rate: vi.fn(), snooze: vi.fn(), bootstrap: vi.fn() } }))
 vi.mock('../services/rollBootstrapApi', () => ({ rollBootstrapApi: { get: vi.fn() } }))
@@ -32,14 +30,19 @@ let client: QueryClient
 function wrapper({ children }: { children: React.ReactNode }) {
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>
 }
-const deps = { protectedApi: protectedRollMutationApi, cacheEffects: { invalidateRollResourcesAfterSnooze } }
+const deps = {
+  protectedApi: protectedRollMutationApi,
+  cacheEffects: {
+    invalidateRollResourcesAfterSnooze,
+    applyRatedThreadCache: vi.fn(async () => undefined),
+  },
+}
 function renderSnooze() { return renderHook(() => useSnooze(deps), { wrapper }) }
 
 const committedSnooze = { current_die: 8, pending_thread_id: 9, reading_mode_suggested: false, correction: null }
 const mockedInvalidate = vi.mocked(invalidateRollResourcesAfterSnooze)
 const mockedRefetchScoped = vi.mocked(refetchRollScopedResources)
 const mockedReconcileOffer = vi.mocked(reconcileAmbiguousRollOffer)
-const mockedRecover = vi.mocked(recoverProtectedRollMutation)
 const mockedIsAmbiguous = vi.mocked(isAmbiguousNetworkFailure)
 const mockedIsAuth = vi.mocked(isAuthenticationMutationFailure)
 
@@ -141,7 +144,7 @@ describe('snooze hooks', () => {
 
     let resolveRefresh: (() => void) | undefined
     // SAFETY: test controls resolution; returning a pending Promise matches the mocked refetch return shape.
-    mockedRefetchScoped.mockReturnValue(new Promise((resolve) => { resolveRefresh = resolve }) as never)
+    mockedRefetchScoped.mockReturnValue(new Promise<void>((resolve) => { resolveRefresh = () => { resolve() } }) as never)
 
     let retryRequest: Promise<boolean> | undefined
     let duplicateRequest: Promise<unknown> | undefined
