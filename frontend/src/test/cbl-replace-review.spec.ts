@@ -512,6 +512,10 @@ test.describe('CBL replacement review', () => {
     // Non-vacuous: record the actual session ids so Undo cannot be mistaken for a
     // no-op when there are no sessions at all.
     const sessionsBeforeIds = sessionsBeforeArray.map((s) => (s as { session_id?: number }).session_id).filter((id): id is number => id != null)
+    // Non-vacuous: at least one reading session must exist (from the roll + rating
+    // above), otherwise the "unchanged after Undo" comparison would pass as 0 === 0
+    // regardless of what Undo does.
+    expect(sessionsBeforeIds.length).toBeGreaterThanOrEqual(1)
 
     await createReadingPlan(page, `Rated Plan ${suffix}`)
     // The replacement snapshot 404 (no snapshot yet) is expected and handled;
