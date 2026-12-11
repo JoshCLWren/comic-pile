@@ -41,7 +41,6 @@ function renderSnooze() {
 
 const bootstrapState = (
   pendingThreadId: number | null,
-  sessionId = 1,
 ): RollBootstrapResponse => ({
   user_id: 1,
   pending_thread_id: pendingThreadId,
@@ -123,7 +122,7 @@ describe('snooze hooks', () => {
     const refreshFailure = new Error('bootstrap unavailable')
     rollBootstrapApi.get
       .mockRejectedValueOnce(refreshFailure)
-      .mockResolvedValueOnce(bootstrapState(null, 20))
+      .mockResolvedValueOnce(bootstrapState(null))
     const reconciled = vi.fn()
     window.addEventListener(ROLL_BOOTSTRAP_RECONCILED_EVENT, reconciled)
 
@@ -154,7 +153,7 @@ describe('snooze hooks', () => {
     expect(snooze.result.current.hasRefreshError).toBe(true)
     expect(snooze.result.current.refreshError).toBe(refreshFailure)
 
-    rollBootstrapApi.get.mockResolvedValue(bootstrapState(null, 20))
+    rollBootstrapApi.get.mockResolvedValue(bootstrapState(null))
     await act(async () => {
       await expect(snooze.result.current.retryRefresh()).resolves.toBe(true)
     })
@@ -188,7 +187,7 @@ describe('snooze hooks', () => {
     expect(snooze.result.current.isPending).toBe(true)
 
     await act(async () => {
-      resolveRefresh?.(bootstrapState(null, 20))
+      resolveRefresh?.(bootstrapState(null))
       await Promise.all([retryRequest, duplicateRequest])
     })
 
@@ -206,7 +205,7 @@ describe('snooze hooks', () => {
     protectedRollMutationApi.snooze
       .mockRejectedValueOnce(timeout)
       .mockResolvedValueOnce(committedSnooze)
-    rollBootstrapApi.get.mockResolvedValue(bootstrapState(9, 20))
+    rollBootstrapApi.get.mockResolvedValue(bootstrapState(9))
 
     const snooze = renderSnooze()
     let outcome: Awaited<ReturnType<typeof snooze.result.current.mutate>> | undefined
