@@ -68,6 +68,7 @@ describe('snooze hooks', () => {
 
   it('shares one in-flight snooze request across repeated submissions', async () => {
     let resolveRequest: (() => void) | undefined
+    // SAFETY: test controls resolution; returning a pending Promise matches the mocked snooze return shape.
     vi.mocked(protectedRollMutationApi.snooze).mockReturnValue(new Promise((resolve) => {
       resolveRequest = () => resolve(committedSnooze)
     }) as never)
@@ -139,6 +140,7 @@ describe('snooze hooks', () => {
     await act(async () => await snooze.result.current.mutate(7))
 
     let resolveRefresh: (() => void) | undefined
+    // SAFETY: test controls resolution; returning a pending Promise matches the mocked refetch return shape.
     mockedRefetchScoped.mockReturnValue(new Promise((resolve) => { resolveRefresh = resolve }) as never)
 
     let retryRequest: Promise<boolean> | undefined
