@@ -8,7 +8,13 @@
  * seed helper writes those canonical rows while every reader action below
  * travels through the real HTTP API and real per-reader database state.
  */
-import type { APIRequestContext, APIResponse, Browser, Page } from '@playwright/test'
+import type {
+  APIRequest,
+  APIRequestContext,
+  APIResponse,
+  Browser,
+  Page,
+} from '@playwright/test'
 import { expect, test } from './fixtures'
 import {
   seedSharedDefinition,
@@ -19,6 +25,7 @@ type SeededReader = {
   id: number
   token: string
   csrf: string
+  request: APIRequestContext
 }
 
 let readerCounter = 0
@@ -40,10 +47,21 @@ function mutationHeaders(reader: SeededReader): Record<string, string> {
   }
 }
 
-async function registerReader(request: APIRequestContext, label: string): Promise<SeededReader> {
+/**
+ * Register one reader on its own request context so each reader keeps its own
+ * login and double-submit CSRF cookie. Two readers must never share a cookie
+ * jar, otherwise reader A's mutation would present reader B's CSRF token.
+ */
+async function registerReader(
+  playwright: APIRequest,
+  label: string,
+): Promise<SeededReader> {
   const suffix = `${Date.now()}_${++readerCounter}_${process.pid}`
   const username = `shared_${label}_${suffix}`
   const password = 'TestPass123!'
+  const request = await playwright.newContext({
+    baseURL: process.env.BASE_URL ?? 'http://127.0.0.1:9000',
+  })
 
   await expectOk(
     await request.post('/api/v2/auth/register', {
@@ -54,7 +72,9 @@ async function registerReader(request: APIRequestContext, label: string): Promis
     await request.post('/api/v2/auth/login', { data: { username, password } }),
   )) as { access_token: string }
   const me = (await expectOk(
-    await request.get('/api/v2/auth/me', { headers: bearer({ token: tokens.access_token }) }),
+    await request.get('/api/v2/auth/me', {
+      headers: bearer({ token: tokens.access_token }),
+    }),
   )) as { id: number }
   const csrf = (await expectOk(
     await request.get('/api/v2/auth/csrf', {
@@ -62,14 +82,14 @@ async function registerReader(request: APIRequestContext, label: string): Promis
     }),
   )) as { csrf_token: string }
 
-  return { id: me.id, token: tokens.access_token, csrf: csrf.csrf_token }
+  return { id: me.id, token: tokens.access_token, csrf: csrf.csrf_token, request }
 }
 
 async function openCblBrowser(
   browser: Browser,
   token: string,
 ): Promise<{ page: Page; close: () => Promise<void> }> {
-  const baseURL = test.info().project.use.baseURL ?? process.env.BASE_URL ?? 'http://localhost:9000'
+  const baseURL = process.env.BASE_URL ?? 'http://127.0.0.1:9000'
   const context = await browser.newContext({ baseURL })
   const page = await context.newPage()
   await page.addInitScript((accessToken: string) => {
@@ -85,7 +105,10 @@ function definitionCard(page: Page, definitionId: number) {
   return page.getByTestId(`global-cbl-definition-${definitionId}`)
 }
 
-async function openOwnedList(page: Page, card: ReturnType<typeof definitionCard>): Promise<number> {
+async function openOwnedList(
+  page: Page,
+  card: ReturnType<typeof definitionCard>,
+): Promise<number> {
   const openList = card.getByRole('link', { name: 'Open my list' })
   await expect(openList).toBeVisible()
   await openList.click()
@@ -93,28 +116,28 @@ async function openOwnedList(page: Page, card: ReturnType<typeof definitionCard>
   await expect(page.getByRole('heading', { name: 'Edit Reading List' })).toBeVisible()
   const listId = Number(new URL(page.url()).pathname.split('/').pop())
   expect(Number.isSafeInteger(listId)).toBeTruthy()
+
+  // Open the reader view of the same owned list. This is the surface that
+  // reads the shared definition's authored order plus this reader's progress.
+  await page.getByRole('button', { name: 'Read this list' }).click()
+  await expect(page.getByTestId('shared-definition-reader-panel')).toBeVisible()
   return listId
 }
 
-async function markIssueRead(
-  request: APIRequestContext,
-  reader: SeededReader,
-  issueId: number,
-): Promise<void> {
+async function markIssueRead(reader: SeededReader, issueId: number): Promise<void> {
   await expectOk(
-    await request.post(`/api/v2/issues/${issueId}/read-markers`, {
+    await reader.request.post(`/api/v2/issues/${issueId}/read-markers`, {
       headers: mutationHeaders(reader),
     }),
   )
 }
 
 async function definitionDetail(
-  request: APIRequestContext,
   reader: SeededReader,
   definitionId: number,
 ): Promise<{ my_adoption_id: number | null }> {
   return (await expectOk(
-    await request.get(`/api/v2/globalCblDefinitions/${definitionId}`, {
+    await reader.request.get(`/api/v2/globalCblDefinitions/${definitionId}`, {
       headers: bearer(reader),
     }),
   )) as { my_adoption_id: number | null }
@@ -123,10 +146,10 @@ async function definitionDetail(
 test.describe('shared CBL definition two-reader acceptance', () => {
   test('both readers adopt one definition, keep personal progress, and one removal leaves the other unchanged', async ({
     browser,
-    request,
+    playwright,
   }) => {
-    const readerA = await registerReader(request, 'authority')
-    const readerB = await registerReader(request, 'other')
+    const readerA = await registerReader(playwright.request, 'authority')
+    const readerB = await registerReader(playwright.request, 'other')
     const seed: SeededSharedDefinition = seedSharedDefinition({
       label: `${Date.now()}_${process.pid}`,
       authorityUserId: readerA.id,
@@ -149,14 +172,13 @@ test.describe('shared CBL definition two-reader acceptance', () => {
       }
 
       // Reader A enrolls through Chromium, then records progress on their own
-      // mapped issue before opening the generated Reading List.
+      // mapped issue before opening the generated Reading List reader.
       const cardA = definitionCard(pageA.page, seed.definitionId)
       await cardA.getByRole('button', { name: 'Adopt' }).click()
       await expect(cardA.getByTestId(`global-cbl-adopted-${seed.definitionId}`)).toBeVisible()
-      await markIssueRead(request, readerA, seed.readerA.issueIds[0])
+      await markIssueRead(readerA, seed.readerA.issueIds[0])
       const listA = await openOwnedList(pageA.page, cardA)
       const panelA = pageA.page.getByTestId('shared-definition-reader-panel')
-      await expect(panelA).toBeVisible()
       await expect(panelA).toContainText(seed.definitionName)
       await expect(pageA.page.getByTestId('reading-list-reader-entry').first()).toContainText(
         'Completed',
@@ -168,13 +190,12 @@ test.describe('shared CBL definition two-reader acceptance', () => {
       await expect(cardB.getByRole('button', { name: 'Adopt' })).toBeVisible()
       await expect(cardB.getByTestId(`global-cbl-adopted-${seed.definitionId}`)).toHaveCount(0)
 
-      // B enrolls independently. B's mapped issues are the same shared
-      // identities, but B's progress is separate: nothing was marked read.
+      // B enrolls independently. B's issues map to the same shared identities,
+      // but B's progress is separate: nothing was marked read for B.
       await cardB.getByRole('button', { name: 'Adopt' }).click()
       await expect(cardB.getByTestId(`global-cbl-adopted-${seed.definitionId}`)).toBeVisible()
       const listB = await openOwnedList(pageB.page, cardB)
       const panelB = pageB.page.getByTestId('shared-definition-reader-panel')
-      await expect(panelB).toBeVisible()
       await expect(panelB).toContainText(seed.definitionName)
       const rowsB = pageB.page.getByTestId('reading-list-reader-entry')
       await expect(rowsB).toHaveCount(2)
@@ -189,12 +210,12 @@ test.describe('shared CBL definition two-reader acceptance', () => {
       await expect(removalCard.getByRole('button', { name: 'Adopt' })).toBeVisible()
       await expect(pageA.page.getByRole('status').filter({ hasText: 'Adoption removed' })).toBeVisible()
 
-      const detailA = await definitionDetail(request, readerA, seed.definitionId)
-      const detailB = await definitionDetail(request, readerB, seed.definitionId)
+      const detailA = await definitionDetail(readerA, seed.definitionId)
+      const detailB = await definitionDetail(readerB, seed.definitionId)
       expect(detailA.my_adoption_id).toBeNull()
       expect(detailB.my_adoption_id).not.toBeNull()
 
-      const removedList = await request.get(`/api/v2/reading-lists/${listA}`, {
+      const removedList = await readerA.request.get(`/api/v2/reading-lists/${listA}`, {
         headers: bearer(readerA),
       })
       expect(removedList.status()).toBe(404)
@@ -213,13 +234,15 @@ test.describe('shared CBL definition two-reader acceptance', () => {
       await expect(survivingRows).toHaveCount(2)
       await expect(survivingRows.first()).not.toContainText('Completed')
 
-      const survivingList = await request.get(`/api/v2/reading-lists/${listB}`, {
+      const survivingList = await readerB.request.get(`/api/v2/reading-lists/${listB}`, {
         headers: bearer(readerB),
       })
       expect(survivingList.ok()).toBeTruthy()
     } finally {
       await pageA?.close()
       await pageB?.close()
+      await readerA.request.dispose()
+      await readerB.request.dispose()
       seed.cleanup()
     }
   })
