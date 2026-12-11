@@ -7,8 +7,6 @@ import type { Page } from '@playwright/test'
 import { expect } from './fixtures'
 import { getAuthToken } from './helpers'
 
-export const catalogPage = (items: unknown[]) => ({ items, total: items.length, catalog_total: items.length })
-
 export async function getCsrf(page: Page, token: string | null): Promise<string> {
   const response = await page.request.get('/api/v2/auth/csrf', {
     headers: token ? { Authorization: `Bearer ${token}` } : undefined,
@@ -121,56 +119,31 @@ export async function isThreadBlocked(page: Page, threadId: number): Promise<boo
   return payload.is_blocked
 }
 
-export type PreviewBodyEntry = {
-  cbl_position: number
-  cbl_entry_id: number
-  series_name: string
-  issue_number: string
-  series_group_id: string
-  adoption_class: string
-  adoption_decision: string
-  adopted: boolean
-  resolved_issue_id: number | null
-  resolution_status: string
+/**
+ * Confirm the reader's issue as an exact ComicVine issue so a real ingested
+ * CBL source resolves to it. Fixture sources live in fixtures/cbl-mirror and
+ * are ingested by `cbl_ingest` before the e2e run.
+ */
+export async function confirmComicVineIssue(
+  page: Page,
+  issueId: number,
+  comicvineIssueId: number,
+): Promise<void> {
+  const headers = await authHeaders(page)
+  const response = await page.request.post(
+    `/api/v2/comicvine/issues/${issueId}/identity:confirm`,
+    { headers, data: { comicvine_issue_id: comicvineIssueId } },
+  )
+  expect(response.ok(), await response.text()).toBeTruthy()
 }
 
-export function previewBody(sourceListId: number, entries: PreviewBodyEntry[]) {
-  return {
-    source: {
-      source_list_id: sourceListId,
-      source_repository: 'shared/cbls',
-      source_path: `fixture-${sourceListId}.cbl`,
-      content_hash: `fixture-hash-${sourceListId}`,
-      revision_sha: `fixture-revision-${sourceListId}`,
-    },
-    total_positions: entries.length,
-    entries,
-    summary: {
-      reused_existing_count: entries.length,
-      missing_would_create_count: 0,
-      excluded_count: 0,
-      unresolved_count: 0,
-      awaiting_opt_in_count: 0,
-      final_adopted_count: entries.length,
-      final_adopted_order: entries.map((entry) => entry.cbl_position),
-      reused_existing_positions: entries.map((entry) => entry.cbl_position),
-      missing_would_create_positions: [],
-      excluded_positions: [],
-      unresolved_positions: [],
-      awaiting_opt_in_positions: [],
-    },
-  }
-}
-
-export type PreviewEntry = {
-  cbl_position: number
-  cbl_entry_id: number
-  series_name: string
-  issue_number: string
-  series_group_id: string
-  adoption_class: string
-  adoption_decision: string
-  adopted: boolean
-  resolved_issue_id: number | null
-  resolution_status: string
+/**
+ * A list with no committed replacement answers the latest-snapshot lookup
+ * with 404, which the editor reads as "no Undo yet". The browser still logs
+ * the 404, so replace-review specs allow exactly that lookup.
+ */
+export function allowNoReplacementSnapshotYet(allowExpectedBrowserFailures: {
+  allow: (...failures: Array<{ category: 'console'; message: string }>) => void
+}): void {
+  allowExpectedBrowserFailures.allow({ category: 'console', message: 'replacement-snapshots/latest' })
 }

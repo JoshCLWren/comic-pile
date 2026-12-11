@@ -675,21 +675,21 @@ pub async fn preview_replacement(
     let source_set: HashSet<i32> = source_ids.iter().copied().collect();
     let omitted_manual_issue_ids = old
         .iter()
-        .filter(|entry| !source_set.contains(&entry.issue_id))
+        .filter(|entry| !series_names.contains_key(&entry.issue_id))
         .map(|entry| entry.issue_id)
         .collect::<Vec<_>>();
     let kept_manual = omitted_manual_issue_ids.clone();
     let after = project_after(source_ids, &old, &kept_manual, &None, series_names);
     let before = old
         .iter()
-        .map(|entry| entry.view(true, !source_set.contains(&entry.issue_id)))
+        .map(|entry| entry.view(true, !series_names.contains_key(&entry.issue_id)))
         .collect();
     let after_views = after
         .iter()
         .map(|entry| {
             entry.view(
                 source_set.contains(&entry.issue_id),
-                !source_set.contains(&entry.issue_id),
+                !series_names.contains_key(&entry.issue_id),
             )
         })
         .collect();
@@ -836,10 +836,10 @@ pub async fn commit_replacement(
 
     let old = load_entries(&tx, list_id).await?;
     let overlaps = load_overlap_decisions(&tx, user.id(), list_id).await?;
-    let source_set: HashSet<i32> = source_ids.iter().copied().collect();
+    // Manual = absent from the CBL; a deselected source entry is not a manual removal.
     let manual_issue_ids: Vec<i32> = old
         .iter()
-        .filter(|entry| !source_set.contains(&entry.issue_id))
+        .filter(|entry| !series_names.contains_key(&entry.issue_id))
         .map(|entry| entry.issue_id)
         .collect();
     let requested: HashSet<i32> = request.issue_ids.iter().copied().collect();

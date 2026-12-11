@@ -1,13 +1,13 @@
 import { test, expect } from './fixtures'
 import { createThread } from './helpers'
 import {
+  allowNoReplacementSnapshotYet,
   authHeaders,
-  catalogPage,
+  confirmComicVineIssue,
   createReadingList,
   createReadingPlan,
   getFirstIssueId,
   getReadingList,
-  previewBody,
 } from './cbl-replace-review.fixtures'
 
 /**
@@ -18,11 +18,12 @@ import {
  */
 test.describe('CBL replacement review safety', () => {
   test('saved manual extras need explicit opt-out and a retried commit never writes twice', async ({
-    authenticatedPage,
+    authenticatedPage, allowExpectedBrowserFailures,
   }) => {
     const page = authenticatedPage
+    allowNoReplacementSnapshotYet(allowExpectedBrowserFailures)
     const suffix = Date.now()
-    const keptTitle = `Optout Kept ${suffix}`
+    const keptTitle = 'E2E Optout Kept'
     const manualTitle = `Optout Manual ${suffix}`
     const kept = await createThread(page, { title: keptTitle, issues_remaining: 1, total_issues: 1 })
     const manual = await createThread(page, { title: manualTitle, issues_remaining: 1, total_issues: 1 })
@@ -37,41 +38,11 @@ test.describe('CBL replacement review safety', () => {
       [keptIssueId, manualIssueId],
     )
 
-    await page.route('**/api/v2/cblSources*', (route) =>
-      route.fulfill({
-        json: catalogPage([
-          {
-            id: 9301,
-            name: 'Optout Source',
-            source_path: `fixture-9301.cbl`,
-            source_repository: 'shared/cbls',
-            declared_issue_count: 1,
-            content_hash: 'fixture-hash-9301',
-            revision_sha: 'fixture-revision-9301',
-          },
-        ]),
-      }),
-    )
-    await page.route('**/api/v2/cblSources/9301/adoptionPreview', (route) =>
-      route.fulfill({
-        json: previewBody(9301, [
-          {
-            cbl_position: 0,
-            cbl_entry_id: 1,
-            series_name: keptTitle,
-            issue_number: '1',
-            series_group_id: `optout-kept-${suffix}`,
-            adoption_class: 'existing',
-            adoption_decision: 'included_existing',
-            adopted: true,
-            resolved_issue_id: keptIssueId,
-            resolution_status: 'resolved_exact',
-          },
-        ]),
-      }),
-    )
+    // The real ingested fixture source (fixtures/cbl-mirror) names the kept
+    // issue by ComicVine id; nothing about the source is mocked.
+    await confirmComicVineIssue(page, keptIssueId, 99600001)
 
-    // The real v2 replacement endpoints serve the flow; nothing is mocked here.
+    // The real v2 replacement endpoints serve the flow.
     const replacementCalls: Array<{ url: string; body: unknown }> = []
     page.on('request', (request) => {
       if (request.method() === 'POST' && /\/api\/v2\/reading-lists\/\d+\/replacements/.test(request.url())) {
@@ -83,9 +54,9 @@ test.describe('CBL replacement review safety', () => {
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
-    await page.getByLabel('Search global CBL sources').fill('Optout')
+    await page.getByLabel('Search global CBL sources').fill('E2E Replace Review Optout')
     await page.getByRole('button', { name: 'Find CBLs' }).click()
-    await page.getByRole('button', { name: /Optout Source/ }).click()
+    await page.getByRole('button', { name: /E2E Replace Review Optout/ }).click()
 
     const review = page.getByTestId('cbl-replace-review')
     await expect(review).toBeVisible()
