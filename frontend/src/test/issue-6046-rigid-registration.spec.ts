@@ -208,3 +208,145 @@ test('capture native-clock tumble for compositor investigation', async ({ page }
   // Pose brackets are evidence, not an exact screenshot-to-rAF timestamp.
   // Do not infer or certify temporal synchronization from this capture alone.
 })
+
+/**
+ * Same-screenshot reference: paint two rings into the real GPU atlas before
+ * it is uploaded, then put two differently colored dots at the corresponding
+ * positions in the DOM artwork. Unlike reading data-die-rotation before/after
+ * a screenshot, this observes the actual presented pose of BOTH layers.
+ *
+ * Transparent diagnostic artwork and seams expose the GPU fiducials. This
+ * isolates registration of the two compositors; it is not a fidelity test of
+ * the normal opaque artwork or the production Roll ancestor drop-shadow.
+ */
+const pairedMarkers = [
+  { x: 100, y: 110, gpu: '#ff00ff', dom: '#ff0000' },
+  { x: 290, y: 270, gpu: '#00ffff', dom: '#00ff00' },
+]
+
+test('native-clock GPU rings and DOM cover dots remain registered in the same raster', async ({ page }, testInfo) => {
+  await page.addInitScript((points) => {
+    const original = CanvasRenderingContext2D.prototype.fillText
+    CanvasRenderingContext2D.prototype.fillText = function (
+      text: string, x: number, y: number, maxWidth?: number,
+    ) {
+      if (maxWidth === undefined) original.call(this, text, x, y)
+      else original.call(this, text, x, y, maxWidth)
+      // Only the d6 fixture atlas (3x2 tiles, default tileSize=256),
+      // first face's fallback numeral. No production renderer is replaced.
+      if (this.canvas.width !== 768 || this.canvas.height !== 512 || text !== '1' || x !== 128 || y !== 128) return
+      this.save()
+      for (const point of points) {
+        const u = 0.5 + (point.x / 400 - 0.5) * 0.93
+        const v = 0.5 + (point.y / 400 - 0.5) * 0.93
+        this.strokeStyle = point.gpu
+        this.lineWidth = 6
+        this.beginPath()
+        this.arc(256 * (0.045 + 0.91 * u), 256 * (0.045 + 0.91 * v), 14, 0, Math.PI * 2)
+        this.stroke()
+      }
+      this.restore()
+    }
+  }, pairedMarkers)
+
+  const root = await installGridCovers(page)
+  await root.locator('.dice-art-layer').evaluate(async (layer, points) => {
+    for (const seam of layer.querySelectorAll<HTMLElement>('[data-die-seam]')) {
+      seam.style.background = 'transparent'
+    }
+    for (const image of layer.querySelectorAll('img')) {
+      const dots = image.dataset.dieFace === '1' ? points.map((point) =>
+        '<circle cx="' + point.x + '" cy="' + point.y + '" r="11" fill="' + point.dom + '"/>',
+      ).join('') : ''
+      image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600">' + dots + '</svg>',
+      )
+      await image.decode()
+    }
+  }, pairedMarkers)
+
+  const rect = (await poseAt(page)).rect
+  const observations = []
+  // First establish a positive control: with the die at rest both GPU
+  // rings and DOM dots must be present and aligned, or the probe is invalid.
+  const capture = async (name: string) => {
+    const screenshot = await page.screenshot({ scale: 'css' })
+    const pairs = await page.evaluate(async ({ png, rect }) => {
+      const image = new Image()
+      image.src = 'data:image/png;base64,' + png
+      await image.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = image.naturalWidth
+      canvas.height = image.naturalHeight
+      const context = canvas.getContext('2d')
+      if (!context) throw new Error('Missing screenshot decoder')
+      context.drawImage(image, 0, 0)
+      const { data, width, height } = context.getImageData(0, 0, canvas.width, canvas.height)
+      const centers = Array.from({ length: 4 }, () => ({ x: 0, y: 0, n: 0 }))
+      for (let y = Math.max(0, Math.floor(rect.y)); y < Math.min(height, Math.ceil(rect.y + rect.height)); y++) {
+        for (let x = Math.max(0, Math.floor(rect.x)); x < Math.min(width, Math.ceil(rect.x + rect.width)); x++) {
+          const i = (y * width + x) * 4
+          const [r, g, b] = [data[i], data[i + 1], data[i + 2]]
+          // Magenta ring, red dot, cyan ring, green dot. Leave a large
+          // saturation margin so the ordinary blue-gray atlas isn't counted.
+          let index = -1
+          if (r > 40 && b > 40 && Math.min(r, b) > 1.7 * g) index = 0
+          else if (r > 55 && r > 2.5 * Math.max(g, b)) index = 1
+          else if (g > 40 && b > 40 && Math.min(g, b) > 1.7 * r) index = 2
+          else if (g > 55 && g > 2.5 * Math.max(r, b)) index = 3
+          if (index >= 0) {
+            centers[index].x += x + 0.5
+            centers[index].y += y + 0.5
+            centers[index].n++
+          }
+        }
+      }
+      return [0, 2].map((i) => {
+        const ring = centers[i], dot = centers[i + 1]
+        return {
+          ringPixels: ring.n, dotPixels: dot.n,
+          distance: ring.n > 8 && dot.n > 8
+            ? Math.hypot(ring.x / ring.n - dot.x / dot.n, ring.y / ring.n - dot.y / dot.n)
+            : null,
+        }
+      })
+    }, { png: screenshot.toString('base64'), rect })
+    await testInfo.attach(name, { body: screenshot, contentType: 'image/png' })
+    return pairs
+  }
+
+  const stationary = await capture('paired-stationary')
+  for (const pair of stationary) {
+    expect(pair.distance, 'positive control: both real GPU and DOM landmarks must render').not.toBeNull()
+    expect(pair.distance ?? Infinity).toBeLessThan(3)
+  }
+
+  // Normal native requestAnimationFrame, not a controlled clock. Idle motion
+  // keeps the front face visible long enough to collect multiple rasters;
+  // tumble captures then stress the high-angular-velocity path.
+  await page.getByTestId('toggle-freeze').click()
+  const idlePoses = new Set<string>()
+  for (let i = 0; i < 6; i++) {
+    idlePoses.add((await poseAt(page)).rotation.join(','))
+    observations.push({ phase: 'idle', sample: i, pairs: await capture('paired-idle-' + i) })
+  }
+  expect(idlePoses.size).toBeGreaterThan(2)
+
+  await page.getByTestId('toggle-roll').click()
+  await expect(root).toHaveAttribute('data-motion', 'tumble')
+  for (let i = 0; i < 12; i++) {
+    observations.push({ phase: 'tumble', sample: i, pairs: await capture('paired-tumble-' + i) })
+  }
+  await testInfo.attach('same-raster-registration', {
+    body: JSON.stringify({ stationary, observations }, null, 2), contentType: 'application/json',
+  })
+  const comparable = observations.filter(({ pairs }) => pairs.every(({ distance }) => distance !== null))
+  expect(comparable.filter(({ phase }) => phase === 'idle').length).toBeGreaterThanOrEqual(3)
+  expect(comparable.filter(({ phase }) => phase === 'tumble').length,
+    'must capture at least one fast-moving frame with both marker pairs').toBeGreaterThan(0)
+  for (const observation of comparable) {
+    for (const pair of observation.pairs) {
+      expect(pair.distance ?? Infinity, JSON.stringify(observation)).toBeLessThan(4)
+    }
+  }
+})
