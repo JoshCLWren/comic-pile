@@ -2,17 +2,34 @@ import { vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import { useRollPendingSync } from '../pages/QueuePage/useRollPendingSync'
 import { writeRollPendingSelection, rollPendingSelectionStorageKey } from '../state/rollPendingSelection'
-import type { RollBootstrapResponse } from '../types/rollBootstrap'
+import type { RollBootstrapResponse, SessionMode } from '../types/rollBootstrap'
 
 const USER_ID = 42
 
+/** Legacy-default reading-mode snapshot; the pending sync never reads its fields. */
+const SESSION_MODE: SessionMode = {
+  active_bandwidth: null,
+  predicted_bandwidth: null,
+  bandwidth_confidence: null,
+  bandwidth_source: null,
+  bandwidth_version: null,
+  active_intent: null,
+  predicted_intent: null,
+  intent_confidence: null,
+  intent_source: null,
+  intent_version: null,
+  session_mode_correction_guidance: null,
+}
+
 function bootstrap(overrides: Partial<RollBootstrapResponse> = {}): RollBootstrapResponse {
+  // SAFETY: the fixture intentionally omits fields the pending sync never
+  // reads — notably `pending_thread_id`, whose browser-owned store (#6493)
+  // replaced it — so the assertions prove the store, not Bootstrap, wins.
   return {
     session_id: 1,
     user_id: 1,
     last_rolled_result: 3,
-    // SAFETY: the mode payload is not read by the pending sync
-    session_mode: 'manual' as never,
+    session_mode: SESSION_MODE,
     active_thread: null,
     roll_pool: [],
     snoozed_threads: [],
