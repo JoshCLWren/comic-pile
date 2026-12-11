@@ -387,8 +387,8 @@ export function createCblSourcesApi(client: HttpClient) {
     },
     /**
      * Read the read-only adoption preview for one shared CBL source. The
-     * registered v2 operation is the `adoptionPreview` singleton (#6503); the
-     * kebab `adoption-preview` v1 path it replaced is no longer served.
+     * registered v2 operation is the `adoptionPreview` singleton (#6503);
+     * the kebab path the v1 route served is no longer served.
      */
     preview: (listId: number) =>
       client.get<CBLAdoptionPreview>(`${CBL_SOURCES_PATH}/${listId}/adoptionPreview`),

@@ -13,8 +13,9 @@ const readingGraphApi = createReadingGraphApi(client)
 /**
  * #6505: the prospective graph rides the registered v2 AIP-136 custom method
  * `POST /api/v2/cblSources/{source_id}:previewReadingGraph` on the canonical
- * `cblSources` collection. The kebab `reading-graph-preview` v1 path is no
- * longer served, so the exact registered path must be pinned here.
+ * `cblSources` collection. The kebab v1 graph-preview path the old service
+ * used is no longer served, so the exact registered path must be pinned
+ * here.
  */
 describe('readingGraphApi prospective graph preview (#6504)', () => {
   beforeEach(() => {
