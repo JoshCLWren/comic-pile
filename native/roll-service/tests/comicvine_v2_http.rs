@@ -21,6 +21,7 @@ use comicpile_roll_service::outbound::{
     OutboundError, OutboundFuture, OutboundHttp, OutboundRequest, OutboundResponse,
     RecordingFakeOutbound,
 };
+use comicpile_roll_service::test_support::{clear_test_volume_roster, install_test_volume_roster};
 use comicpile_roll_service::AppState;
 use comicvine_v2_support::*;
 use serde_json::{json, Value};
@@ -310,6 +311,63 @@ async fn search_series_with_issue_id_ranks_and_explains_discovery() {
     )
     .await
     .unwrap();
+
+    // A CBL source volume the literal title search does not return must still
+    // be discovered from the owned issue's series entry (#6348).
+    let cbl_source: i32 = conn
+        .query_one(
+            "INSERT INTO cbl_sources (repository, revision_sha, synced_at, created_at, updated_at) \
+             VALUES ('test/cbl', 'rev-1', NOW(), NOW(), NOW()) RETURNING id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let cbl_list: i32 = conn
+        .query_one(
+            "INSERT INTO cbl_source_lists (source_id, source_path, name, declared_issue_count, \
+             content_hash, revision_sha, active, created_at, updated_at) \
+             VALUES ($1, 'X-Men.cbl', 'X-Men', 1, 'hash', 'rev-1', TRUE, NOW(), NOW()) \
+             RETURNING id",
+            &[&cbl_source],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let cbl_series_identity: i32 = conn
+        .query_one(
+            "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, \
+             created_at, updated_at) VALUES ('comicvine', 'series', '999', '{}'::json, NOW(), NOW()) \
+             RETURNING id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "INSERT INTO cbl_source_entries (list_id, \"position\", series_name, issue_number, \
+         volume_year, publication_year, external_series_identity_id, created_at) \
+         VALUES ($1, 0, 'My X-Men reading run', '1', 1981, 1981, $2, NOW())",
+        &[&cbl_list, &cbl_series_identity],
+    )
+    .await
+    .unwrap();
+    install_test_volume_roster(
+        "999",
+        json!({
+            "id": 999,
+            "name": "X-Men: Legacy",
+            "publisher": "Marvel",
+            "start_year": 1981,
+            "count_of_issues": 1,
+        }),
+        vec![json!({
+            "issue_id": 9991,
+            "issue_number": "1",
+            "title": "Issue 1",
+            "_roster_only": true,
+        })],
+    );
 
     let provider_rows = json!({"number_of_total_results": 2, "results": [
         {"id": 888, "name": "Completely Different", "publisher": {"name": "Image"}, "start_year": "2012"},
