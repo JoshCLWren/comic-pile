@@ -1312,6 +1312,8 @@ mod tests {
             excluded_issue_ids: BTreeSet::from([12]),
             unresolved: vec![],
         }
+        roll_tag_filter: None,
+        roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
     }
     #[test]
     fn reading_frontier_uses_live_graph_and_next_unread_not_stale_stored_flags() {
@@ -1369,6 +1371,8 @@ mod tests {
                 source.excluded_issue_ids.insert(22);
             }
             source
+            roll_tag_filter: None,
+            roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
         }
         let frontiers = |source: OptionInputs| {
             ValidatedReadingInputs::new(source, &BTreeMap::new())
@@ -1576,13 +1580,13 @@ mod tests {
             prerequisites: vec![],
             excluded_issue_ids: BTreeSet::new(),
             unresolved: vec![],
-            roll_tag_filter: None,
-            roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
         };
         if excluded {
             source.excluded_issue_ids.insert(13);
         }
         source
+        roll_tag_filter: None,
+        roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
     }
 
     fn reason(source: OptionInputs) -> PoolReason {
@@ -1743,9 +1747,9 @@ mod tests {
             prerequisites: vec![],
             excluded_issue_ids: BTreeSet::new(),
             unresolved: vec![],
-            roll_tag_filter: None,
-            roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
         }
+        roll_tag_filter: None,
+        roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
     }
 
     fn muse_inputs() -> OptionInputs {
@@ -1868,9 +1872,9 @@ mod tests {
             prerequisites: vec![],
             excluded_issue_ids: BTreeSet::new(),
             unresolved: vec![],
-            roll_tag_filter: None,
-            roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
         }
+        roll_tag_filter: None,
+        roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
     }
 
     #[test]
@@ -1971,9 +1975,9 @@ mod tests {
             prerequisites: vec![],
             excluded_issue_ids: BTreeSet::new(),
             unresolved: vec![],
-            roll_tag_filter: None,
-            roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
         }
+        roll_tag_filter: None,
+        roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
     }
 
     #[test]
