@@ -91,9 +91,16 @@ describe('direct face projection', () => {
     const reference = quadToMatrix3d(projected.corners, 128)
     expect(direct).not.toBeNull()
     expect(reference).not.toBeNull()
+    // The art layer root is centered via translate(-50%, -50%), so face images'
+    // local origin is at the viewport center. planeMatrix now returns center-relative
+    // coordinates, while quadToMatrix3d returns absolute viewport coordinates.
+    // Convert the reference matrix result to center-relative for comparison.
+    const centerX = 640 / 2
+    const centerY = 480 / 2
     for (const [x, y] of [[0, 0], [128, 0], [128, 128], [0, 128], [64, 64], [17, 93]]) {
       const actual = applyMatrix3d(direct ?? '', x, y)
-      const expected = applyMatrix3d(reference ?? '', x, y)
+      const expectedAbs = applyMatrix3d(reference ?? '', x, y)
+      const expected = [expectedAbs[0] - centerX, expectedAbs[1] - centerY]
       expect(actual[0]).toBeCloseTo(expected[0], 4)
       expect(actual[1]).toBeCloseTo(expected[1], 4)
     }
