@@ -178,13 +178,25 @@ export default function ComicVineSearchDialog({
           image_url: c.image_url,
         }))
         setSeriesResults((previous) => (append ? mergeSeriesResults(previous, mapped) : mapped))
-        setExplainableMeta({ reason: response.reason ?? null, next_steps: response.next_steps ?? [], summary: response.summary ?? { saved: 0, unchanged: 0, unresolved: 0, conflict: 0 }, used_thread_context: response.used_thread_context })
+        setExplainableMeta({
+          reason: response.reason ?? null,
+          next_steps: response.next_steps ?? [],
+          summary: response.summary ?? { saved: 0, unchanged: 0, unresolved: 0, conflict: 0 },
+          used_thread_context: response.used_thread_context,
+        })
         setCandidateEvidence((prev) => {
-          const next = append ? { ...prev } : {} as Record<number, ComicVineMatchEvidence[]>
+          const next = append ? { ...prev } : ({} as Record<number, ComicVineMatchEvidence[]>)
           for (const c of response.candidates) next[c.comicvine_volume_id] = c.evidence ?? []
           return next
         })
-        setPagination(paginationFromResponse({ ...response, results: mapped, next_offset: response.next_offset, has_more: response.has_more, total_available: response.total_available }))
+        setPagination(
+          paginationFromResponse({
+            offset: response.offset,
+            limit: response.limit,
+            has_more: response.has_more,
+            next_offset: response.next_offset,
+          }),
+        )
         setSearchPhase('ready')
       } catch {
         if (!requestsRef.current.isCurrent(requestId)) return
