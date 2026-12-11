@@ -1400,14 +1400,14 @@ pub async fn explainable_search_series(
         None
     };
 
-    let candidates = if let Some(match_issue) = match_issue {
+    let candidates: Vec<ComicVineVolumeCandidate> = if let Some(match_issue) = match_issue {
         // Use explainable matching
         let volume_candidates = crate::comicvine_matching::discover_volume_candidates(&match_issue, &provider_issues);
         volume_candidates
             .into_iter()
             .map(|vc| ComicVineVolumeCandidate {
                 comicvine_volume_id: vc.comicvine_volume_id,
-                volume_name: vc.volume_name,
+                name: vc.volume_name,
                 publisher: vc.publisher,
                 start_year: vc.start_year,
                 issue_count: None, // Not available from matching
@@ -1425,7 +1425,7 @@ pub async fn explainable_search_series(
         rows.iter()
             .filter_map(|row| search_result(row).map(|r| ComicVineVolumeCandidate {
                 comicvine_volume_id: r.comicvine_volume_id,
-                volume_name: r.name,
+                name: r.name,
                 publisher: r.publisher,
                 start_year: r.start_year,
                 issue_count: r.issue_count,
