@@ -38,21 +38,21 @@ vi.mock('../hooks/useCompletedThreads', () => ({
 
 vi.mock('../hooks/useThread', () => ({
   useExcludeThread: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
-  useCreateThread: vi.fn(),
-  useUpdateThread: vi.fn(),
-  useDeleteThread: vi.fn(),
-  useReactivateThread: vi.fn(),
+  useCreateThread: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
+  useUpdateThread: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
+  useDeleteThread: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
+  useReactivateThread: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
 }))
 
 vi.mock('../hooks/useQueue', () => ({
   useExcludedThreads: vi.fn(() => ({ threads: [], isPending: false, isError: false })),
   useRestoreThread: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
   useRestoreExclusionGroup: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
-  useMoveToFront: vi.fn(),
-  useMoveToBack: vi.fn(),
-  useMoveToPosition: vi.fn(),
+  useMoveToFront: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
+  useMoveToBack: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
+  useMoveToPosition: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
   useQueueThreads: vi.fn(),
-  useShuffleQueue: vi.fn(),
+  useShuffleQueue: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
 }))
 
 vi.mock('../hooks/useRollBootstrap', () => ({
