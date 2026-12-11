@@ -52,7 +52,7 @@ pub struct UnresolvedReference {
     pub kind: &'static str,
     pub object_id: i32,
 }
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct OptionInputs {
     pub core: CoreReadingInputs,
     pub thread_volumes: BTreeMap<i32, String>,
@@ -60,6 +60,12 @@ pub struct OptionInputs {
     pub prerequisites: Vec<Prerequisite>,
     pub excluded_issue_ids: BTreeSet<i32>,
     pub unresolved: Vec<UnresolvedReference>,
+    /// Reader-owned Roll tag filter (None = neutral / no row).
+    #[serde(skip_serializing)]
+    pub(crate) roll_tag_filter: Option<RollTagFilterRow>,
+    /// issue_id -> effective tag ids that intersect the active filter's tag set.
+    #[serde(skip_serializing)]
+    pub(crate) roll_filter_issue_tag_hits: BTreeMap<i32, BTreeSet<i32>>,
 }
 impl OptionInputs {
     /// Refuse incomplete constraints before an evaluator can use this snapshot.
@@ -108,148 +114,7 @@ fn volume_key(provider: &str, external_id: &str) -> Option<String> {
     (provider == "comicvine").then(|| format!("comicvine:{value}"))
 }
 
-// Collect independent, owner-scoped datasets without multiplying list entries by
-// issues or prerequisites: one PostgreSQL statement, not nine round trips, with
-// eligibility still exclusively in the Rust Reading List evaluator.
-// MEMORY: the JSONB aggregation can grow with a reader's library; add pagination
-// or a LIMIT if production payload sizes become a problem.
-// The statement is split into its CTE body and JSON projection so the same
-// constraints can use different owner-id sources: every owned row filters by the
-// single `me` CTE the caller declares (verified owner id, or folded authentication
-// for the single-statement resource loader).
-pub(crate) const SNAPSHOT_CTES: &str = r#"owned_threads AS MATERIALIZED (
-    SELECT id, status, title, next_unread_issue_id, is_blocked,
-           queue_position, catalog_series_id
-    FROM threads WHERE user_id = (SELECT user_id FROM me)
-),
-owned_issues AS MATERIALIZED (
-    SELECT i.id, i.thread_id, i.position, i.status, i.issue_number,
-           i.catalog_issue_id
-    FROM issues i JOIN owned_threads t ON t.id = i.thread_id
-    WHERE i.merged_into_issue_id IS NULL
-),
--- #6292: authored fields come from the shared definition. The owned row is
--- only this reader's participation projection, and a never-adopted legacy
--- list keeps its local values through COALESCE.
-owned_lists AS (
-    SELECT l.id, COALESCE(d.mode, l.mode) AS mode, COALESCE(d.name, l.name) AS name
-    FROM custom_cbl_lists l
-    LEFT JOIN global_cbl_definition_adoptions a
-           ON a.custom_cbl_list_id = l.id AND a.user_id = (SELECT user_id FROM me)
-    LEFT JOIN global_cbl_definitions d ON d.id = a.definition_id
-    WHERE l.user_id = (SELECT user_id FROM me)
-),
-owned_entries AS (
-    SELECT e.id, e.list_id, e.issue_id, e.gate, e.skipped, e.position
-    FROM custom_cbl_entries e
-    JOIN owned_lists l ON l.id = e.list_id
-),
-enforced_prerequisites AS (
-    SELECT d.id, d.source_issue_id, d.target_issue_id,
-           d.origin, d.classification, d.provenance
-    FROM dependencies d
-    WHERE (d.origin = 'reader'
-           OR (d.origin IS NULL
-               AND (d.note IS NULL
-                    OR (d.note NOT LIKE 'cbl-order:%'
-                        AND d.note NOT LIKE 'canonical:rule:%'))))
-      AND (EXISTS (SELECT 1 FROM owned_issues i WHERE i.id = d.source_issue_id)
-        OR EXISTS (SELECT 1 FROM owned_issues i WHERE i.id = d.target_issue_id))
-),
-volume_evidence AS (
-    SELECT t.id AS thread_id, e.provider, e.external_id, e.entity_type
-    FROM owned_threads t
-    JOIN thread_external_series_mappings m ON m.thread_id = t.id
-    JOIN external_identities e ON e.id = m.external_identity_id
-    WHERE m.status = 'confirmed'
-    UNION ALL
-    -- Read-only catalog fallback: a confirmed mapping is the authority, but a
-    -- thread whose canonical series identity exists only in catalog_series must
-    -- keep its existing volume evidence until the #3221/#3231 census proves no
-    -- such reader rows remain. Bounded by owned_threads and owner scope, with no title inference.
-    SELECT t.id AS thread_id, e.provider, e.external_id, e.entity_type
-    FROM owned_threads t
-    JOIN catalog_series s ON s.id = t.catalog_series_id
-    JOIN external_identities e ON e.id = s.canonical_external_identity_id
-),
-overlap_rows AS (
-    SELECT d.id, d.list_id, c.provider AS continuing_provider,
-           c.external_id AS continuing_external_id,
-           w.provider AS waiting_provider, w.external_id AS waiting_external_id
-    FROM custom_cbl_overlap_decisions d
-    JOIN external_identities c ON c.id = d.continuing_external_identity_id
-    JOIN external_identities w ON w.id = d.waiting_external_identity_id
-    JOIN owned_lists l ON l.id = d.list_id
-    WHERE d.user_id = (SELECT user_id FROM me)
-),
-exclusion_rows AS (
-    SELECT issue_id, thread_id, provider, external_volume_id
-    FROM collection_exclusions WHERE user_id = (SELECT user_id FROM me)
-),
-issue_volume_rows AS (
-    SELECT DISTINCT i.id AS issue_id, ei.provider, ei.external_id
-    FROM owned_issues i
-    JOIN issue_external_identity_mappings ieim ON ieim.issue_id = i.id AND ieim.status = 'confirmed'
-    JOIN external_identities ei ON ei.id = ieim.external_identity_id
-    WHERE ei.entity_type = 'series'
-    UNION
-    SELECT DISTINCT i.id AS issue_id, ei.provider,
-           COALESCE(
-               NULLIF(ei.metadata_json->>'volume_id', ''),
-               NULLIF(ei.metadata_json->'volume'->>'id', '')
-           ) AS external_id
-    FROM owned_issues i
-    JOIN issue_external_identity_mappings ieim ON ieim.issue_id = i.id AND ieim.status = 'confirmed'
-    JOIN external_identities ei ON ei.id = ieim.external_identity_id
-    WHERE COALESCE(NULLIF(ei.metadata_json->>'volume_id', ''), NULLIF(ei.metadata_json->'volume'->>'id', '')) IS NOT NULL
-    UNION
-    SELECT DISTINCT i.id AS issue_id, ei.provider, ei.external_id
-    FROM owned_issues i
-    JOIN thread_external_series_mappings tesm ON tesm.thread_id = i.thread_id AND tesm.status = 'confirmed'
-    JOIN external_identities ei ON ei.id = tesm.external_identity_id
-    WHERE ei.entity_type = 'series'
-    UNION
-    -- Read-only catalog fallback for catalog-only links: an issue that has no
-    -- confirmed issue/thread mapping still carries canonical volume evidence
-    -- through catalog_issues -> catalog_series -> canonical external identity.
-    -- Retained until the #3221/#3231 census/rehearsal proves none remain. The
-    -- UNION deduplicates identical evidence already derived from mappings.
-    SELECT i.id AS issue_id, e.provider, e.external_id
-    FROM owned_issues i
-    JOIN catalog_issues ci ON ci.id = i.catalog_issue_id
-    JOIN catalog_series s ON s.id = ci.catalog_series_id
-    JOIN external_identities e ON e.id = s.canonical_external_identity_id
-)"#;
-
-/// The snapshot JSON projection over [`SNAPSHOT_CTES`].
-///
-/// The projection is a CTE rather than the statement's final `SELECT` so one
-/// caller can embed the snapshot inside a larger single-statement response
-/// instead of issuing a second statement for the same owner-scoped data.
-pub(crate) const SNAPSHOT_PROJECTION: &str = r#"snapshot AS (
-    SELECT jsonb_build_object(
-        'threads', COALESCE((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id)
-                             FROM owned_threads t), '[]'::jsonb),
-        'issues', COALESCE((SELECT jsonb_agg(to_jsonb(i)
-                             ORDER BY i.thread_id, i.position, i.id)
-                            FROM owned_issues i), '[]'::jsonb),
-        'lists', COALESCE((SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id)
-                           FROM owned_lists l), '[]'::jsonb),
-        'entries', COALESCE((SELECT jsonb_agg(to_jsonb(e)
-                             ORDER BY e.list_id, e.position, e.id)
-                             FROM owned_entries e), '[]'::jsonb),
-        'prerequisites', COALESCE((SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id)
-                                  FROM enforced_prerequisites p), '[]'::jsonb),
-        'evidence', COALESCE((SELECT jsonb_agg(to_jsonb(v))
-                             FROM volume_evidence v), '[]'::jsonb),
-        'overlaps', COALESCE((SELECT jsonb_agg(to_jsonb(o) ORDER BY o.id)
-                             FROM overlap_rows o), '[]'::jsonb),
-        'exclusions', COALESCE((SELECT jsonb_agg(to_jsonb(x))
-                               FROM exclusion_rows x), '[]'::jsonb),
-        'issue_volumes', COALESCE((SELECT jsonb_agg(to_jsonb(v))
-                                  FROM issue_volume_rows v), '[]'::jsonb)
-    ) AS value
-)"#;
+pub(crate) use crate::reading_snapshot_sql::{SNAPSHOT_CTES, SNAPSHOT_PROJECTION};
 
 /// The owner-scoped snapshot statement for an already authenticated owner.
 ///
@@ -299,6 +164,26 @@ fn frontier_diagnostics_statement() -> &'static str {
     })
 }
 
+#[derive(Debug, Clone, Deserialize, Default)]
+pub(crate) struct RollTagFilterRow {
+    #[serde(default = "default_any")]
+    pub include_mode: String,
+    #[serde(default)]
+    pub include_tag_ids: Vec<i32>,
+    #[serde(default)]
+    pub exclude_tag_ids: Vec<i32>,
+}
+
+fn default_any() -> String {
+    "any".to_string()
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct RollFilterIssueTagHitRow {
+    pub issue_id: i32,
+    pub tag_id: i32,
+}
+
 #[derive(Debug, Deserialize)]
 pub(crate) struct SnapshotRows {
     threads: Vec<ThreadRow>,
@@ -310,6 +195,10 @@ pub(crate) struct SnapshotRows {
     overlaps: Vec<OverlapRow>,
     exclusions: Vec<ExclusionRow>,
     issue_volumes: Vec<IssueVolumeRow>,
+    #[serde(default)]
+    roll_tag_filter: Option<RollTagFilterRow>,
+    #[serde(default)]
+    roll_filter_issue_tag_hits: Vec<RollFilterIssueTagHitRow>,
 }
 #[derive(Debug, Deserialize)]
 struct ThreadRow {
@@ -627,6 +516,13 @@ pub(crate) fn assemble_snapshot(snapshot: SnapshotRows) -> Result<OptionInputs, 
         .map(|i| i.id)
         .collect();
     unresolved.sort();
+    let mut roll_filter_issue_tag_hits: BTreeMap<i32, BTreeSet<i32>> = BTreeMap::new();
+    for hit in snapshot.roll_filter_issue_tag_hits {
+        roll_filter_issue_tag_hits
+            .entry(hit.issue_id)
+            .or_default()
+            .insert(hit.tag_id);
+    }
     Ok(OptionInputs {
         core,
         thread_volumes,
@@ -634,6 +530,8 @@ pub(crate) fn assemble_snapshot(snapshot: SnapshotRows) -> Result<OptionInputs, 
         prerequisites,
         excluded_issue_ids,
         unresolved,
+        roll_tag_filter: snapshot.roll_tag_filter,
+        roll_filter_issue_tag_hits,
     })
 }
 struct Pending(Option<Object>);
@@ -838,6 +736,8 @@ mod tests {
             prerequisites: vec![],
             excluded_issue_ids: BTreeSet::new(),
             unresolved: vec![],
+            roll_tag_filter: None,
+            roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
         };
         assert!(inputs.require_resolved().is_ok());
         inputs.lists.push(ReadingList {

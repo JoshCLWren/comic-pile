@@ -81,8 +81,6 @@ export default function QueuePage() {
   // Completed/excluded rows carry maintenance counts and honor the issue filter (#6204).
   const completedSearch = useQueueCompletedSearch(searchQuery, browseFilter)
 
-  const actions = useQueueThreadActions({})
-
   const submitCreate = useCallback(
     (input: ThreadCreatePayload) =>
       // SAFETY: useCreateThread exposes mutateAsync, so this resolves to the created thread record
@@ -100,6 +98,8 @@ export default function QueuePage() {
 
   const rollNudge = useRollNudge()
   const rollPendingSync = useRollPendingSync({ rollBootstrap, refetchQueue: queueLoader.refetch })
+  // Row actions write the same browser-owned pending partition this page reads (#6494).
+  const actions = useQueueThreadActions({ userId: rollPendingSync.pendingUserId })
   const modals = useQueueModalsHook({
     threads,
     onCreated: rollNudge.onCreated,

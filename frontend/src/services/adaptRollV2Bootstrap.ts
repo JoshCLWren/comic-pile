@@ -7,6 +7,7 @@ const POOL_REASONS: readonly RollPoolReason[] = [
   'all_blocked',
   'all_completed',
   'all_out_of_pool',
+  'all_filtered_out',
 ]
 
 function isPoolReason(value: unknown): value is RollPoolReason {
