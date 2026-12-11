@@ -192,6 +192,14 @@ export function AmbientCoverGallery({ variant, showcase, className = '' }: Ambie
     [scene, limit, brokenIds],
   )
   const slideshow = useShowcaseSlideshow({ count: visibleIssues.length })
+  const markBroken = (issueId: number) => {
+    setBrokenIds((prev) => {
+      if (prev.has(issueId)) return prev
+      const next = new Set(prev)
+      next.add(issueId)
+      return next
+    })
+  }
 
   if (!scene || visibleIssues.length === 0) {
     return null
@@ -214,7 +222,7 @@ export function AmbientCoverGallery({ variant, showcase, className = '' }: Ambie
         onFocus={slideshow.onInteractionStart}
         onBlur={onBlur}
       >
-        <div className="grid grid-cols-4 gap-1 p-2 opacity-40 md:grid-cols-6" aria-hidden="true">
+        <div className="pointer-events-none grid grid-cols-4 gap-1 p-2 opacity-40 md:grid-cols-6" aria-hidden="true">
           {visibleIssues.map((issue, i) => (
             <div
               key={`${issue.issue_id}-${i}`}
@@ -223,13 +231,12 @@ export function AmbientCoverGallery({ variant, showcase, className = '' }: Ambie
               <CoverImage
                 issue={issue}
                 sizes="(min-width: 768px) 10vw, 20vw"
-                className="h-full w-full object-cover pointer-events-none"
-                onBroken={(id) => setBrokenIds((prev) => new Set(prev).add(id))}
+                className="h-full w-full object-cover"
+                onBroken={markBroken}
               />
             </div>
           ))}
         </div>
-        <div className="pointer-events-none absolute inset-0" aria-hidden="true" />
         <div className="relative flex flex-wrap items-end justify-between gap-3 border-t border-[var(--theme-border)] bg-[var(--theme-bg-panel)]/95 px-4 py-3">
           <SceneMeta scene={scene} index={slideshow.index} total={visibleIssues.length} />
           <Controls
@@ -285,6 +292,7 @@ export function AmbientCoverGallery({ variant, showcase, className = '' }: Ambie
                     issue={issue}
                     sizes="(min-width: 768px) 160px, 28vw"
                     className="h-full w-full object-cover pointer-events-none"
+                    onBroken={markBroken}
                   />
                 </div>
                 <div className={`min-w-0 ${i === slideshow.index ? '' : 'invisible'}`}>
