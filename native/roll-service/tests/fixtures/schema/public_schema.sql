@@ -733,6 +733,13 @@ ALTER TABLE ONLY public.revoked_tokens
     ADD CONSTRAINT uq_revoked_tokens_jti UNIQUE (jti);
 
 --
+-- Name: roll_tag_filters roll_tag_filters_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.roll_tag_filters
+    ADD CONSTRAINT roll_tag_filters_pkey PRIMARY KEY (user_id);
+
+--
 -- Name: sessions sessions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1923,6 +1930,13 @@ ALTER TABLE ONLY public.recommendation_contexts
 
 ALTER TABLE ONLY public.revoked_tokens
     ADD CONSTRAINT fk_revoked_tokens_user_id_users FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
+
+--
+-- Name: roll_tag_filters roll_tag_filters_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.roll_tag_filters
+    ADD CONSTRAINT roll_tag_filters_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
 
 --
 -- Name: sessions fk_sessions_pending_issue_id; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -5251,11 +5265,9 @@ CREATE TABLE public.roll_tag_filters (
     include_tag_ids integer[] DEFAULT '{}'::integer[] NOT NULL,
     exclude_tag_ids integer[] DEFAULT '{}'::integer[] NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT roll_tag_filters_pkey PRIMARY KEY (user_id),
-    CONSTRAINT roll_tag_filters_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE,
-    CONSTRAINT roll_tag_filters_mode_check CHECK (((include_mode)::text = ANY (ARRAY['any'::text, 'all'::text]))),
+    CONSTRAINT roll_tag_filters_exclude_bound CHECK ((cardinality(exclude_tag_ids) <= 100)),
     CONSTRAINT roll_tag_filters_include_bound CHECK ((cardinality(include_tag_ids) <= 100)),
-    CONSTRAINT roll_tag_filters_exclude_bound CHECK ((cardinality(exclude_tag_ids) <= 100))
+    CONSTRAINT roll_tag_filters_mode_check CHECK (((include_mode)::text = ANY (ARRAY['any'::text, 'all'::text])))
 );
 
 --
