@@ -50,10 +50,8 @@ export const VERCEL_PATH = 'vercel.json';
 
 /**
  * Regression pinned by #5937 and retired by #6502: #5713 owned the v1 CBL
- * comparison POST and the v1 reading-list candidate read. Both are now retired
- * tombstones, so they must never reappear as live census rows: a reintroduced
- * registration would silently resurrect a v1 operation that the fragments,
- * dispositions and generated client no longer declare.
+ * comparison POST and the v1 reading-list candidate read. Both are retired
+ * tombstones now, so they must never reappear as live census rows.
  */
 export const RETIRED_CBL_ROUTE_KEYS = [
   'POST /api/v1/issue-identity/cbl-sources/compare',
@@ -693,10 +691,8 @@ export function validate(census, allowlist, dispositions, callers, aipBaseline =
   // census gate; the CBL retirement pins below are the #5937 regression that
   // #6502 converted from "must stay owned by #5713" to "must stay retired".
   for (const key of RETIRED_CBL_ROUTE_KEYS) {
-    // #6502 retired both v1 CBL operations. A registration may survive only as
-    // an explicit 404 tombstone: owned by #6502 and pinned to 404. A live
-    // (dispatchable) registration, an unowned tombstone or a tombstone that
-    // still answers 405-worthy routing without an owner fails here.
+    // #6502 retired both v1 CBL operations: a surviving registration is valid
+    // only as an explicit 404 tombstone owned by #6502.
     const route = census.routes.find(item => `${item.method} ${item.path}` === key);
     if (!route) continue;
     if (route.owner_issue !== 6502) {
