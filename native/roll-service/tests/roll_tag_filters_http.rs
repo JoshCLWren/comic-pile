@@ -92,70 +92,83 @@ async fn register_user(state: &Arc<AppState>, username: &str) -> (String, String
     (token, csrf, user_id)
 }
 
-async fn send(state: &Arc<AppState>, method: &str, path: &str, body: Option<Value>) -> (StatusCode, Value) {
-    let builder = Request::builder()
-        .method(method)
-        .uri(path)
-        .header(header::AUTHORIZATION, format!("Bearer {}", token_for(state).await.unwrap_or_default()))
-        .header(header::CONTENT_TYPE, "application/json");
-    let builder = match body {
-        Some(b) => builder.body(Body::from(b.to_string())).unwrap(),
-        None => builder.body(Body::empty()).unwrap(),
-    };
-    let response = router(state.clone()).oneshot(builder).await.unwrap();
-    let status = response.status();
-    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
-    (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+pub(crate) struct Reader {
+    pub state: Arc<AppState>,
+    pub token: String,
+    pub csrf: String,
+    pub user_id: i32,
 }
 
-async fn token_for(_state: &Arc<AppState>) -> Option<String> {
-    None
-}
-
-fn put_filters(token: &str, csrf: &str, state: &Arc<AppState>, body: Value) -> impl std::future::Future<Output = (StatusCode, Value)> + '_ {
-    async move {
-        let request = Request::builder()
-            .method("PUT")
-            .uri("/api/v2/roll/tagFilters")
-            .header(header::AUTHORIZATION, format!("Bearer {token}"))
-            .header("x-csrf-token", csrf)
-            .header(header::COOKIE, format!("csrf_token={csrf}"))
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(body.to_string()))
-            .unwrap();
-        let response = router(state.clone()).oneshot(request).await.unwrap();
+impl Reader {
+    async fn send(&self, method: &str, path: &str, body: Option<Value>) -> (StatusCode, Value) {
+        let builder = Request::builder()
+            .method(method)
+            .uri(path)
+            .header(header::AUTHORIZATION, format!("Bearer {}", self.token))
+            .header("x-csrf-token", &self.csrf)
+            .header(header::COOKIE, format!("csrf_token={}", self.csrf));
+        let request = match body {
+            Some(b) => builder
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(b.to_string()))
+                .unwrap(),
+            None => builder.body(Body::empty()).unwrap(),
+        };
+        let response = router(self.state.clone()).oneshot(request).await.unwrap();
         let status = response.status();
         let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
-        (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
+    }
+
+    async fn put_filters(&self, body: Value) -> (StatusCode, Value) {
+        self.send("PUT", "/api/v2/roll/tagFilters", Some(body)).await
+    }
+
+    async fn get_filters(&self) -> (StatusCode, Value) {
+        self.send("GET", "/api/v2/roll/tagFilters", None).await
+    }
+
+    async fn create_tag(&self, name: &str) -> i32 {
+        let (status, body) = self
+            .send(
+                "POST",
+                "/api/v2/tags",
+                Some(json!({"name": name, "color": "red"})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body:?}");
+        body["tag"]["id"].as_i64().unwrap() as i32
     }
 }
 
-async fn get_filters(token: &str, csrf: &str, state: &Arc<AppState>) -> (StatusCode, Value) {
-    let request = Request::builder()
-        .method("GET")
-        .uri("/api/v2/roll/tagFilters")
-        .header(header::AUTHORIZATION, format!("Bearer {token}"))
-        .header("x-csrf-token", csrf)
-        .header(header::COOKIE, format!("csrf_token={csrf}"))
-        .header(header::CONTENT_TYPE, "application/json")
-        .body(Body::empty())
-        .unwrap();
-    let response = router(state.clone()).oneshot(request).await.unwrap();
-    let status = response.status();
-    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
-    (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+/// A reader against a fresh reset database.
+pub async fn reader(prefix: &str) -> (Reader, tokio::sync::MutexGuard<'static, ()>) {
+    let (state, token, csrf, user_id, guard) = setup_user(prefix).await;
+    (
+        Reader { state, token, csrf, user_id },
+        guard,
+    )
 }
 
-async fn create_tag(state: &Arc<AppState>, token: &str, csrf: &str, name: &str) -> i32 {
-    let (status, body) = send(state, "POST", "/api/v2/tags", Some(json!({"name": name, "color": "red"}))).await;
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    body["tag"]["id"].as_i64().unwrap() as i32
+/// Register another owner against an already-reset database, without
+/// truncating the first owner's rows.
+pub async fn add_reader(state: &Arc<AppState>) -> Reader {
+    let username = format!(
+        "tag-filter-other-{}-{}",
+        std::process::id(),
+        NEXT_TEST_CLIENT.fetch_add(1, Ordering::Relaxed)
+    );
+    let (token, csrf, user_id) = register_user(state, &username).await;
+    Reader { state: state.clone(), token, csrf, user_id }
 }
 
 #[tokio::test]
 async fn absent_setting_is_neutral() {
-    let (state, token, csrf, _user_id, _guard) = setup_user("tag-filters-neutral").await;
-    let (status, body) = get_filters(&token, &csrf, &state).await;
+    let (reader, _guard) = reader("tag-filters-neutral").await;
+    let (status, body) = reader.get_filters().await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(body["active"], false);
     assert_eq!(body["include_mode"], "any");
@@ -165,15 +178,16 @@ async fn absent_setting_is_neutral() {
 
 #[tokio::test]
 async fn put_any_inclusion_round_trips() {
-    let (state, token, csrf, _user_id, _guard) = setup_user("tag-filters-any").await;
-    let tag = create_tag(&state, &token, &csrf, "Filter One").await;
+    let (reader, _guard) = reader("tag-filters-any").await;
+    let tag = reader.create_tag("Filter One").await;
 
-    let (status, body) = put_filters(&token, &csrf, &state, json!({
-        "include_mode": "any",
-        "include_tag_ids": [tag],
-        "exclude_tag_ids": []
-    }))
-    .await;
+    let (status, body) = reader
+        .put_filters(json!({
+            "include_mode": "any",
+            "include_tag_ids": [tag],
+            "exclude_tag_ids": []
+        }))
+        .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(body["active"], true);
     assert_eq!(body["include_mode"], "any");
@@ -182,7 +196,7 @@ async fn put_any_inclusion_round_trips() {
     assert_eq!(body["exclude_tags"], json!([]));
 
     // The stored setting is what a later GET returns.
-    let (status, body) = get_filters(&token, &csrf, &state).await;
+    let (status, body) = reader.get_filters().await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(body["active"], true);
     assert_eq!(body["include_mode"], "any");
@@ -192,16 +206,17 @@ async fn put_any_inclusion_round_trips() {
 
 #[tokio::test]
 async fn put_all_inclusion_and_exclusion_round_trip() {
-    let (state, token, csrf, _user_id, _guard) = setup_user("tag-filters-all").await;
-    let include_tag = create_tag(&state, &token, &csrf, "All Include").await;
-    let exclude_tag = create_tag(&state, &token, &csrf, "All Exclude").await;
+    let (reader, _guard) = reader("tag-filters-all").await;
+    let include_tag = reader.create_tag("All Include").await;
+    let exclude_tag = reader.create_tag("All Exclude").await;
 
-    let (status, body) = put_filters(&token, &csrf, &state, json!({
-        "include_mode": "all",
-        "include_tag_ids": [include_tag],
-        "exclude_tag_ids": [exclude_tag]
-    }))
-    .await;
+    let (status, body) = reader
+        .put_filters(json!({
+            "include_mode": "all",
+            "include_tag_ids": [include_tag],
+            "exclude_tag_ids": [exclude_tag]
+        }))
+        .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(body["active"], true);
     assert_eq!(body["include_mode"], "all");
@@ -211,57 +226,43 @@ async fn put_all_inclusion_and_exclusion_round_trip() {
 
 #[tokio::test]
 async fn another_reader_sees_neutral_and_cannot_write_owner_tag() {
-    let (state, token, csrf, owner_user_id, _guard) = setup_user("tag-filters-owner").await;
-    let tag = create_tag(&state, &token, &csrf, "Owner Only").await;
-    let (status, _) = put_filters(&token, &csrf, &state, json!({
-        "include_mode": "any",
-        "include_tag_ids": [tag],
-        "exclude_tag_ids": []
-    }))
-    .await;
+    let (owner, owner_guard) = reader("tag-filters-owner").await;
+    let tag = owner.create_tag("Owner Only").await;
+    let (status, _) = owner
+        .put_filters(json!({
+            "include_mode": "any",
+            "include_tag_ids": [tag],
+            "exclude_tag_ids": []
+        }))
+        .await;
     assert_eq!(status, StatusCode::OK);
 
     // A second reader on the same database sees the neutral state and the
     // owner's private tag is not visible, so it cannot be referenced.
-    let (other_token, other_csrf, other_user_id, _other_guard) = {
-        let url = comicpile_roll_service::test_support::database_url().await;
-        let state = Arc::new(test_support::test_app_state(
-            Config::from_lookup(|key| match key {
-                "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
-                "RUST_ROLL_JWT_SECRET" => Some("synthetic-roll-tag-filters-secret".into()),
-                "RUST_ROLL_POOL_SIZE" => Some("2".into()),
-                _ => None,
-            })
-            .unwrap(),
-        ));
-        let _guard = comicpile_roll_service::test_support::reset_for_test(&state).await;
-        // Do not reset again: share the owner's database so rows are visible.
-        drop(_guard);
-        let (token, csrf, user_id) = register_user(&state, "tag-filters-other").await;
-        (token, csrf, user_id, std::sync::Mutex::new(()))
-    };
-    let _other_guard = ();
-    assert_ne!(owner_user_id, other_user_id);
+    let other = add_reader(&owner.state).await;
+    assert_ne!(owner.user_id, other.user_id);
 
-    let (status, body) = get_filters(&other_token, &other_csrf, &state).await;
+    let (status, body) = other.get_filters().await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(body["active"], false);
     assert_eq!(body["include_tags"], json!([]));
     assert_eq!(body["exclude_tags"], json!([]));
 
-    let (status, _) = put_filters(&other_token, &other_csrf, &state, json!({
-        "include_mode": "any",
-        "include_tag_ids": [tag],
-        "exclude_tag_ids": []
-    }))
-    .await;
+    let (status, _) = other
+        .put_filters(json!({
+            "include_mode": "any",
+            "include_tag_ids": [tag],
+            "exclude_tag_ids": []
+        }))
+        .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    drop(owner_guard);
 }
 
 #[tokio::test]
 async fn invalid_mode_bounds_duplicates_unavailable_tags_are_rejected() {
-    let (state, token, csrf, _user_id, _guard) = setup_user("tag-filters-invalid").await;
-    let tag = create_tag(&state, &token, &csrf, "Reject").await;
+    let (reader, _guard) = reader("tag-filters-invalid").await;
+    let tag = reader.create_tag("Reject").await;
     for body in [
         json!({"include_mode": "some", "include_tag_ids": [tag], "exclude_tag_ids": []}),
         json!({"include_mode": "any", "include_tag_ids": [tag, tag], "exclude_tag_ids": []}),
@@ -269,7 +270,7 @@ async fn invalid_mode_bounds_duplicates_unavailable_tags_are_rejected() {
         json!({"include_mode": "any", "include_tag_ids": [tag], "exclude_tag_ids": [i32::MAX]}),
         json!({"include_mode": "any", "include_tag_ids": (1..=101).collect::<Vec<i32>>(), "exclude_tag_ids": []}),
     ] {
-        let (status, response) = put_filters(&token, &csrf, &state, body).await;
+        let (status, response) = reader.put_filters(body).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{response:?}");
     }
 }
