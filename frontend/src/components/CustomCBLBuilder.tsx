@@ -28,6 +28,7 @@ import { buildReplacementModel } from '../utils/readingListReplacementModel'
 import { describeReplacementError } from '../utils/readingListReplacementCommit'
 import { useReplacementCommit, useReplacementPreview } from '../hooks/useReadingListReplacement'
 import { getReadingListProgressIndex } from '../utils/readingListProgress'
+import { getApiErrorStatus } from '../utils/apiError'
 
 import ConfirmDialog from './ConfirmDialog'
 import { computeEntryRequirements, decodeCustomCBLError, describeCyclePath, describePredecessorChange } from '../utils/readingListAuthoring'
@@ -158,6 +159,49 @@ export default function CustomCBLBuilder({
     staleTime: 30_000,
   })
   const linkedGlobalDefinition = globalDefDetailQuery.data ?? null
+  const [globalDefSaveError, setGlobalDefSaveError] = useState<Error | null>(null)
+  const saveGlobalDefinitionMutation = useMutation({
+    mutationFn: async () => {
+      if (!linkedGlobalDefinition) throw new Error('Shared definition not loaded.')
+      if (!linkedGlobalDefinition.is_authority) throw new Error('Only the definition authority can edit shared authored fields.')
+      return globalCblDefinitionsApi.edit(linkedGlobalDefinition.id, {
+        expected_revision: linkedGlobalDefinition.revision,
+        name: name.trim(),
+        description: description.trim() ? description.trim() : null,
+        mode,
+        entries: entries.map((entry) => ({
+          issue_id: entry.issue_id,
+          is_checkpoint: Boolean(entry.is_checkpoint),
+          checkpoint_target_issue_ids: entry.checkpoint_target_issue_ids ?? [],
+          gate: entry.gate ?? 'none',
+        })),
+      })
+    },
+    onSuccess: async (result) => {
+      setGlobalDefSaveError(null)
+      // refresh shared definition and all adopter authored views; personal state remains server-side
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.globalCblDefinitions.all() }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.globalCblDefinitions.detail(result.definition.id) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.customCBLs.list() }),
+        selectedId ? queryClient.invalidateQueries({ queryKey: queryKeys.customCBLs.detail(selectedId) }) : Promise.resolve(),
+        selectedId ? queryClient.invalidateQueries({ queryKey: queryKeys.customCBLs.reader(selectedId) }) : Promise.resolve(),
+      ])
+      // also refresh this adopter's list from server projection
+      if (selectedId) {
+        const refreshed = await customCBLApi.get(selectedId)
+        setDraftBaseline(refreshed)
+        setName(refreshed.name)
+        setDescription(refreshed.description ?? '')
+        setEntries(normalizePositions(refreshed.entries))
+        setMode(refreshed.mode ?? DEFAULT_MODE)
+      }
+      setMessage(
+        `Shared definition saved. Updated ${result.propagated_adoption_count} adopter ${result.propagated_adoption_count === 1 ? 'list' : 'lists'}. Personal skips, overlap choices, and reading history were not changed.`,
+      )
+    },
+    onError: (err) => setGlobalDefSaveError(err instanceof Error ? err : new Error('Unable to save shared definition.')),
+  })
   const listsQuery = useQuery({
     queryKey: queryKeys.customCBLs.list(),
     queryFn: customCBLApi.list,
@@ -799,7 +843,16 @@ export default function CustomCBLBuilder({
     (structuredSaveError ? null : saveMutation.error) ??
     detailQuery.error ??
     listsQuery.error
-  const errorText = error ? messageFor(error, 'Custom CBL operation failed.') : null
+  const globalDefSaveErrorDetail = useMemo(() => (globalDefSaveError ? decodeCustomCBLError(globalDefSaveError) : null), [globalDefSaveError])
+  const globalDefPermissionError = globalDefSaveError && (getApiErrorStatus(globalDefSaveError) === 403 || /authority|permission|forbidden/i.test(messageFor(globalDefSaveError, '')))
+  const globalDefRevisionConflict = globalDefSaveError && (getApiErrorStatus(globalDefSaveError) === 409 || globalDefSaveErrorDetail?.code === 'reading_list_stale_write' || /revision|stale|conflict/i.test(messageFor(globalDefSaveError, '')))
+  const errorText = globalDefSaveError
+    ? (globalDefPermissionError
+        ? 'You do not have permission to edit this shared CBL definition.'
+        : globalDefRevisionConflict
+          ? 'This shared definition changed since you loaded it. Reload the latest revision, then reapply your edit.'
+          : messageFor(globalDefSaveError, 'Unable to save shared CBL definition.'))
+    : error ? messageFor(error, 'Custom CBL operation failed.') : null
   const warnings = persisted?.warnings ?? []
   const replacement = useMemo(
     () =>
