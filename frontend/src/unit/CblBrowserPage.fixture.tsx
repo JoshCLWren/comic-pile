@@ -13,6 +13,7 @@ const { adoptionCommitMock } = vi.hoisted(() => ({ adoptionCommitMock: vi.fn() }
 import CblBrowserPage from '../pages/CblBrowserPage'
 import { cblSourcesApi } from '../services/api-cbl-sources'
 import { customCBLApi } from '../services/api-custom-cbl'
+import { globalCblDefinitionsApi } from '../services/api-global-cbl-definitions'
 import { readingGraphApi } from '../services/api-reading-graph'
 import type {
   CBLAdoptionPreview,
@@ -88,6 +89,16 @@ vi.mock('../services/api-custom-cbl', () => ({
   },
 }))
 
+vi.mock('../services/api-global-cbl-definitions', () => ({
+  globalCblDefinitionsApi: {
+    list: vi.fn(),
+    get: vi.fn(),
+    adopt: vi.fn(),
+    removeAdoption: vi.fn(),
+    edit: vi.fn(),
+  },
+}))
+
 vi.mock('../query/cacheEffects', () => ({
   applyCommittedCblAdoption: vi.fn(),
 }))
@@ -101,6 +112,9 @@ export const mockCommitNew = cast<ReturnType<typeof vi.fn>>(adoptionCommitMock)
 export const mockGraphPreview = cast<ReturnType<typeof vi.fn>>(readingGraphApi.preview)
 export const mockGetOwnedList = cast<ReturnType<typeof vi.fn>>(customCBLApi.get)
 export const mockApplyCommitted = cast<ReturnType<typeof vi.fn>>(applyCommittedCblAdoption)
+export const mockGlobalList = cast<ReturnType<typeof vi.fn>>(globalCblDefinitionsApi.list)
+export const mockGlobalAdopt = cast<ReturnType<typeof vi.fn>>(globalCblDefinitionsApi.adopt)
+export const mockGlobalRemove = cast<ReturnType<typeof vi.fn>>(globalCblDefinitionsApi.removeAdoption)
 
 export const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
