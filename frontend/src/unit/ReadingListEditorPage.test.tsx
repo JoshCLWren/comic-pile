@@ -91,15 +91,45 @@ describe('shared participation', () => {
     expect(screen.queryByText('Save shared definition')).not.toBeInTheDocument()
   })
 
-  it.each([[403, /permission/], [409, /definition changed/]] as const)('fences authored drafts and explains HTTP %s', async (status, message) => {
-    const edit = vi.spyOn(customCBLApi, 'editDefinition').mockRejectedValue({ response: { status } })
+  it('fences authored drafts and explains HTTP 403', async () => {
+    const edit = vi.spyOn(customCBLApi, 'editDefinition').mockRejectedValue({ response: { status: 403 } })
     setup()
     fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Revised' } })
     fireEvent.click(screen.getAllByText('Move down')[0])
     fireEvent.click(screen.getByText('Save shared definition'))
-    expect(await screen.findByRole('alert')).toHaveTextContent(message)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/permission/)
     expect(edit).toHaveBeenCalledWith(42, { expected_revision: 'r1', name: 'Revised', mode: 'loose', description: undefined,
       entries: [222, 111].map(external_issue_identity_id => ({ external_issue_identity_id, gate: 'hold', is_checkpoint: true, checkpoint_target_issue_ids: [] })) })
     expect(screen.getByLabelText('Name')).toHaveValue('Revised')
+  })
+
+  it('keeps draft and shows exact issue-ID before/after diff on HTTP 409 before fresh consent', async () => {
+    const latest: SharedDefinition = { ...shared, revision: 'r2', entries: [
+      { id: 1, position: 0, external_issue_identity_id: 333, gate: 'hold', is_checkpoint: true, checkpoint_target_issue_ids: [] },
+      { id: 2, position: 1, external_issue_identity_id: 222, gate: 'hold', is_checkpoint: true, checkpoint_target_issue_ids: [] },
+    ] }
+    const edit = vi.spyOn(customCBLApi, 'editDefinition').mockRejectedValue({ response: { status: 409 } })
+    const getDefinition = vi.spyOn(customCBLApi, 'definition').mockResolvedValue(latest)
+    setup()
+    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Revised' } })
+    fireEvent.click(screen.getAllByText('Move down')[0])
+    fireEvent.click(screen.getByText('Save shared definition'))
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(/before\/after/)
+    expect(alert).toHaveTextContent('222, 111')
+    expect(alert).toHaveTextContent('333, 222')
+    expect(screen.getByRole('list', { name: 'Predecessor diff' })).toHaveTextContent(/before issue ID 222/)
+    expect(edit).toHaveBeenCalledWith(42, { expected_revision: 'r1', name: 'Revised', mode: 'loose', description: undefined,
+      entries: [222, 111].map(external_issue_identity_id => ({ external_issue_identity_id, gate: 'hold', is_checkpoint: true, checkpoint_target_issue_ids: [] })) })
+    expect(screen.getByLabelText('Name')).toHaveValue('Revised')
+    expect(screen.getByText('Save shared definition')).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: /reviewed the diff and consent to reapply/i }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByText('Save shared definition')).not.toBeDisabled()
+    // fresh consent means next save uses latest revision
+    ;(edit as unknown as { mockResolvedValueOnce: (v: unknown) => void }).mockResolvedValueOnce({ definition: { ...latest, revision: 'r3' } })
+    fireEvent.click(screen.getByText('Save shared definition'))
+    await waitFor(() => expect(edit).toHaveBeenLastCalledWith(42, expect.objectContaining({ expected_revision: 'r2', name: 'Revised' })))
+    expect(getDefinition).toHaveBeenCalledWith(42)
   })
 })
