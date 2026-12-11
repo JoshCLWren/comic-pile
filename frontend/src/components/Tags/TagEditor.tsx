@@ -616,10 +616,15 @@ export function TagEditor({
             type="text"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search usable tags…"
-            aria-label="Search usable tags"
+            placeholder="Search your tags and global tags…"
+            aria-label="Search tags"
             className="mt-2 w-full rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-2 text-sm text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
           />
+          {!searchActive && (
+            <p className="mt-1 text-xs text-[var(--theme-text-muted)]">
+              Showing your private tags — type to search global tags too.
+            </p>
+          )}
           <div className="mt-2">
             {usable.isPending ? (
               <p className="text-xs text-[var(--theme-text-muted)]">Searching…</p>
@@ -634,11 +639,18 @@ export function TagEditor({
                   Retry
                 </button>
               </p>
-            ) : (usable.data?.tags ?? []).length === 0 ? (
-              <p className="text-xs text-[var(--theme-text-muted)]">No matching tags.</p>
+            ) : visibleTags.length === 0 ? (
+              <p className="text-xs text-[var(--theme-text-muted)]">
+                {searchActive
+                  ? 'No matching tags.'
+                  : catalog.length > 0
+                    ? 'No private tags yet — type to search global tags.'
+                    : 'No tags yet — create your first private tag below.'}
+              </p>
             ) : (
+              <>
               <ul className="flex max-w-full flex-wrap gap-1.5">
-                {(usable.data?.tags ?? []).map((tag) => {
+                {shownTags.map((tag) => {
                   const already = directIds.has(tag.id)
                   const inheritedFrom = inheritedById.get(tag.id)
                   return (
