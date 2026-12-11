@@ -338,10 +338,13 @@ test.describe('CBL replacement review', () => {
     const secondIssueId = await getFirstIssueId(page, second.id)
 
     await createReadingPlan(page, `Stale Plan ${suffix}`)
-    // The replacement snapshot 404 (no snapshot yet) is expected and handled;
-    // allow it in browser health checks.
+    // The replacement snapshot 404 (no snapshot yet) and the stale-list 409
+    // from the PUT and the rejected commit are expected and handled; allow them
+    // in browser health checks.
     allowExpectedBrowserFailures.allow(
       { category: 'console', message: 'replacement-snapshots/latest' },
+      { category: 'console', message: 'status of 409 (Conflict)' },
+      { category: 'console', message: 'AxiosError: Request failed with status code 409' },
     )
     const listId = await createReadingList(
       page,
@@ -399,12 +402,23 @@ test.describe('CBL replacement review', () => {
     await page.getByLabel('Search global CBL sources').fill('Stale')
     await page.getByRole('button', { name: 'Find CBLs' }).click()
     await page.getByRole('button', { name: /Stale Source/ }).click()
+    await expect(page.getByTestId('cbl-replace-review')).toBeVisible()
+
+    // Cancel: nothing is written.
     await page.getByTestId('cancel-replace').click()
     await expect(page.getByTestId('cbl-replace-review')).not.toBeVisible()
     expect((await getReadingList(page, listId)).entries.map((entry) => entry.issue_id)).toEqual([
       firstIssueId,
       secondIssueId,
     ])
+
+    // Reopen review and select the same source: gets a fresh preview whose
+    // `expected_updated_at` is the list's current version token.
+    await builder.getByRole('button', { name: 'Replace using CBL' }).click()
+    await page.getByLabel('Search global CBL sources').fill('Stale')
+    await page.getByRole('button', { name: 'Find CBLs' }).click()
+    await page.getByRole('button', { name: /Stale Source/ }).click()
+    await expect(page.getByTestId('cbl-replace-review')).toBeVisible()
 
     // Another save changes the list version while the review is open.
     const headers = await authHeaders(page)
@@ -435,12 +449,10 @@ test.describe('CBL replacement review', () => {
     })
     expect(changed.ok(), await changed.text()).toBeTruthy()
 
-    await builder.getByRole('button', { name: 'Replace using CBL' }).click()
-    await page.getByLabel('Search global CBL sources').fill('Stale')
-    await page.getByRole('button', { name: 'Find CBLs' }).click()
-    await page.getByRole('button', { name: /Stale Source/ }).click()
+    // Confirm replacement with the stale expected_updated_at (from before the
+    // PUT). The server's atomic guard rejects it because the list version
+    // changed after the preview was read.
     await page.getByTestId('confirm-replace').click()
-
     await expect(builder.getByRole('alert')).toContainText('changed after you reviewed it')
     expect((await getReadingList(page, listId)).entries.map((entry) => entry.issue_id)).toEqual([
       firstIssueId,
