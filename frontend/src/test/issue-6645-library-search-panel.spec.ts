@@ -113,6 +113,13 @@ test.describe('Issue #6645: owned Library search layout', () => {
     await page.setViewportSize(DESKTOP_VIEWPORT)
     await installLibraryRoutes(page)
 
+    await page.evaluate(() => {
+      sessionStorage.setItem('comicpile:roll-pending-selection:e2e', '{"threadId":99}')
+      localStorage.setItem('comic_pile_last_session_id_e2e', '99')
+    })
+
+    await openQueueWithPanel(page)
+
     const writes: string[] = []
     page.on('request', (request) => {
       const path = new URL(request.url()).pathname
@@ -125,12 +132,6 @@ test.describe('Issue #6645: owned Library search layout', () => {
         writes.push(`${request.method()} ${path}`)
       }
     })
-    await page.evaluate(() => {
-      sessionStorage.setItem('comicpile:roll-pending-selection:e2e', '{"threadId":99}')
-      localStorage.setItem('comic_pile_last_session_id_e2e', '99')
-    })
-
-    await openQueueWithPanel(page)
 
     const filters = await page.getByTestId('library-search-filters').boundingBox()
     const results = await page.getByTestId('library-search-results').boundingBox()
@@ -244,10 +245,11 @@ test.describe('Issue #6645: owned Library search layout', () => {
     })
 
     await openQueueWithPanel(page)
-    await expect(page.getByRole('alert').getByText(/Search failed/)).toBeVisible()
+    const searchAlert = page.getByRole('alert').filter({ hasText: 'Search failed' })
+    await expect(searchAlert).toBeVisible()
 
     state = 'empty'
-    await page.getByRole('alert').getByRole('button', { name: 'Retry' }).click()
+    await searchAlert.getByRole('button', { name: 'Retry' }).click()
     await expect(page.getByTestId('library-search-empty-collection')).toContainText(
       /No owned comics in your Queue yet/,
     )
