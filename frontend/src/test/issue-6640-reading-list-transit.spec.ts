@@ -13,10 +13,10 @@ import type { IssueCard } from '../services/issueCardsApi'
 const COVER_FIXTURES = join(process.cwd(), 'src', 'test', 'fixtures', 'issue-6034')
 const COVER_A = 'https://comicvine.gamespot.com/a/uploads/scale_small/1/15776/1454250-wong.jpg'
 const COVER_B = 'https://comicvine.gamespot.com/a/uploads/scale_medium/6/66303/4623036-gaz.jpg'
-const COVER_FILES: Record<string, string> = {
-  '/a/uploads/scale_small/1/15776/1454250-wong.jpg': 'wong.jpg',
-  '/a/uploads/scale_medium/6/66303/4623036-gaz.jpg': 'gaz.jpg',
-}
+const COVER_FILES = new Map([
+  ['/a/uploads/scale_small/1/15776/1454250-wong.jpg', 'wong.jpg'],
+  ['/a/uploads/scale_medium/6/66303/4623036-gaz.jpg', 'gaz.jpg'],
+])
 
 type Entry = ReaderView['entries'][number]
 type Availability = 'read' | 'available' | 'blocked'
@@ -164,7 +164,7 @@ async function mockApis(page: Page) {
   await page.addInitScript(() => localStorage.setItem('auth_token', 'issue-6640-fixture-token'))
   await page.route('**/comicvine.gamespot.com/a/uploads/**', async (route) => {
     const pathname = new URL(route.request().url()).pathname
-    const fixture = COVER_FILES[pathname]
+    const fixture = COVER_FILES.get(pathname)
     if (!fixture) return route.abort()
     return route.fulfill({
       path: join(COVER_FIXTURES, fixture),
