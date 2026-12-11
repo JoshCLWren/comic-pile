@@ -369,6 +369,16 @@ export const queryKeys = {
    * answers, so each choice asks the server for the graph that answer produces
    * instead of re-deriving eligibility in the browser.
    */
+  /**
+   * Shared, globally discoverable CBL definitions (#6291). Authored fields are
+   * shared; personal progress/adoption state is per reader.
+   */
+  globalCblDefinitions: {
+    all: () => ['globalCblDefinitions'] as const,
+    list: (pageSize: number, pageToken: string | null = null) =>
+      ['globalCblDefinitions', 'list', { pageSize, pageToken }] as const,
+    detail: (definitionId: number) => ['globalCblDefinitions', 'detail', definitionId] as const,
+  },
   readingGraph: {
     all: ['readingGraph'] as const,
     status: () => ['readingGraph', 'status'] as const,
