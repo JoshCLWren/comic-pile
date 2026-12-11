@@ -318,6 +318,20 @@ export function applyRecoveredRollOffer(client: QueryClient): void {
 }
 
 /**
+ * Refresh the scoped Roll resources (die-state, eligible-issue-ids, cards).
+ * Used by recovery/reconciliation paths that must not touch bootstrap.
+ */
+export async function refetchRollScopedResources(
+  client: QueryClient,
+): Promise<void> {
+  await Promise.all([
+    client.invalidateQueries({ queryKey: queryKeys.roll.dieState(), exact: true }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() }),
+  ])
+}
+
+/**
  * Refresh the scoped Roll resources a committed snooze (Roll Again) changes.
  *
  * A committed snooze is the same native offer as Roll Again: it steps the

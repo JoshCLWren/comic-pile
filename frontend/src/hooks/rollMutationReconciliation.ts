@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query'
-import { queryKeys } from '../query/queryKeys'
+import { refetchRollScopedResources as refetchRollScopedResourcesEffect } from '../query/cacheEffects'
 import { addRollSnooze } from '../services/api-roll'
 import { isNonNullObject, isWindowDefined } from '../utils/runtimeChecks'
 import {
@@ -42,11 +42,7 @@ export function isRecoverableMutationFailure(error: unknown): boolean {
 
 /** Invalidate/refetch the Roll scoped resources (die-state, eligible-issue-ids, cards). */
 export async function refetchRollScopedResources(queryClient: QueryClient): Promise<void> {
-  await Promise.all([
-    queryClient.invalidateQueries({ queryKey: queryKeys.roll.dieState(), exact: true }),
-    queryClient.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }),
-    queryClient.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() }),
-  ])
+  await refetchRollScopedResourcesEffect(queryClient)
 }
 
 export function publishRollScopedResourcesReconciled(): void {
