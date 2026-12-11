@@ -1173,7 +1173,28 @@ impl ValidatedReadingInputs {
     /// Live Reading List frontiers. Ignore stale stored blocked/frontier fields:
     /// the validated dependency graph and issue statuses are authoritative.
     /// Exactly one next unread issue per active queue thread can be eligible.
+    /// Reader-owned Roll tag filters are applied here as part of the single
+    /// canonical eligibility evaluator (no second evaluator / no flag).
     pub fn eligible_frontiers(&self) -> Result<Vec<EligibleFrontier>, ValidationError> {
+        let mut frontiers = self.eligible_frontiers_unfiltered_by_tags()?;
+        if let Some(filter) = self.inputs.roll_tag_filter.as_ref() {
+            if crate::roll_tag_filter_query::is_active(filter) {
+                let empty = std::collections::BTreeSet::new();
+                frontiers.retain(|frontier| {
+                    let tags = self
+                        .inputs
+                        .roll_filter_issue_tag_hits
+                        .get(&frontier.issue_id)
+                        .unwrap_or(&empty);
+                    crate::roll_tag_filter_query::matches(filter, tags)
+                });
+            }
+        }
+        Ok(frontiers)
+    }
+
+    /// Constraint-eligible frontiers before reader-owned Roll tag filters.
+    fn eligible_frontiers_unfiltered_by_tags(&self) -> Result<Vec<EligibleFrontier>, ValidationError> {
         Ok(self
             .frontier_blockers()?
             .into_iter()
