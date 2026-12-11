@@ -543,7 +543,6 @@ describe('QueueMapSeriesDialog', () => {
     mockedSearchSeries.mockResolvedValueOnce(
       searchResponse([VOLUME], { has_more: true, next_offset: 20 }),
     )
-    // Once the origin issue resolves, the ranked search refetches the same page.
     mockedSearchSeries.mockResolvedValueOnce(
       searchResponse([VOLUME], { has_more: true, next_offset: 20 }),
     )
@@ -608,7 +607,6 @@ describe('QueueMapSeriesDialog', () => {
 
   it('shows an empty-results message when no volumes match', async () => {
     mockedSearchSeries.mockResolvedValueOnce(searchResponse([]))
-    // The ranked refetch after the origin issue resolves returns the same page.
     mockedSearchSeries.mockResolvedValueOnce(searchResponse([]))
     renderDialog()
 
@@ -725,7 +723,6 @@ describe('QueueMapSeriesDialog', () => {
       { ...VOLUME, publisher: null, start_year: null, issue_count: null },
     ])
     mockedSearchSeries.mockResolvedValueOnce(bareVolume)
-    // The ranked refetch after the origin issue resolves returns the same page.
     mockedSearchSeries.mockResolvedValueOnce(bareVolume)
     renderDialog()
 
