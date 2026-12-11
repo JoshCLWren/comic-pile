@@ -8,7 +8,7 @@
  * `/api/v1/issue-identity/cbl/` are 404 tombstones now, so they must never
  * reappear as live census rows. The canonical v2 operations are the
  * `cblSources` adoptionPreview singleton and the :planAdoption /
- * :previewReadingGraph custom methods (\#6503, \#6504).
+ * :previewReadingGraph custom methods (#6503, #6504).
  */
 export const RETIRED_CBL_ADOPTION_KEYS = [
   'GET /api/v1/issue-identity/cbl/{list_id}/adoption-preview',
