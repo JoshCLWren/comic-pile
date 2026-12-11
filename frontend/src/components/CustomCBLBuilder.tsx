@@ -139,6 +139,25 @@ export default function CustomCBLBuilder({
   }, [replacementUndoQuery.data])
   const [replaceError, setReplaceError] = useState<string | null>(null)
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
+  const globalDefsQuery = useQuery({
+    queryKey: queryKeys.globalCblDefinitions.list(100, null),
+    queryFn: () => globalCblDefinitionsApi.list({ pageSize: 100 }),
+    enabled: open && selectedId !== null,
+    staleTime: 30_000,
+  })
+  const linkedGlobalDefinitionSummary = useMemo(
+    () => (globalDefsQuery.data?.definitions ?? []).find((d) => d.my_custom_cbl_list_id === selectedId) ?? null,
+    [globalDefsQuery.data, selectedId],
+  )
+  const globalDefDetailQuery = useQuery({
+    queryKey: linkedGlobalDefinitionSummary
+      ? queryKeys.globalCblDefinitions.detail(linkedGlobalDefinitionSummary.id)
+      : ['globalCblDefinitions', 'detail', 'none'],
+    queryFn: () => globalCblDefinitionsApi.get(linkedGlobalDefinitionSummary!.id),
+    enabled: open && linkedGlobalDefinitionSummary !== null,
+    staleTime: 30_000,
+  })
+  const linkedGlobalDefinition = globalDefDetailQuery.data ?? null
   const listsQuery = useQuery({
     queryKey: queryKeys.customCBLs.list(),
     queryFn: customCBLApi.list,
