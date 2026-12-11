@@ -242,6 +242,7 @@ test.describe('Winning cover stays steady while the original decodes (#6638)', (
       const warm = page.getByTestId('roll-rate-warm-cover')
       const original = page.locator('.roll-rate-art-image img')
       await expect(warm).toBeVisible()
+      await expect(warm).toHaveAttribute('src', /scale_medium/)
       await expect(original).toHaveAttribute('src', /\/original\//)
 
       const artBox = rounded(await rateArt.boundingBox())
