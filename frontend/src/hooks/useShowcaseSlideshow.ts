@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { matchesMediaQuery, subscribeMediaQuery } from '../utils/mediaQuery'
 
 export interface UseShowcaseSlideshowOptions {
   /** Number of items in the active scene. */
@@ -29,9 +30,10 @@ function clampIndex(index: number, count: number): number {
   return ((index % count) + count) % count
 }
 
+const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)'
+
 function prefersReducedMotion(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  return matchesMediaQuery(REDUCED_MOTION_QUERY)
 }
 
 /**
@@ -49,9 +51,7 @@ export function useShowcaseSlideshow({
   const [index, setIndex] = useState(0)
   const [explicitlyPaused, setExplicitlyPaused] = useState(false)
   const [interactionPaused, setInteractionPaused] = useState(false)
-  const [hiddenPaused, setHiddenPaused] = useState(() =>
-    typeof document !== 'undefined' ? document.visibilityState === 'hidden' : false,
-  )
+  const [hiddenPaused, setHiddenPaused] = useState(() => document.visibilityState === 'hidden')
   const [systemReducedMotion, setSystemReducedMotion] = useState(prefersReducedMotion)
   const interactionCountRef = useRef(0)
 
@@ -59,20 +59,10 @@ export function useShowcaseSlideshow({
 
   useEffect(() => {
     if (reducedMotionOverride !== undefined) return
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
-    const media = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const update = () => setSystemReducedMotion(media.matches)
-    update()
-    if (typeof media.addEventListener === 'function') {
-      media.addEventListener('change', update)
-      return () => media.removeEventListener('change', update)
-    }
-    media.addListener(update)
-    return () => media.removeListener(update)
+    return subscribeMediaQuery(REDUCED_MOTION_QUERY, setSystemReducedMotion)
   }, [reducedMotionOverride])
 
   useEffect(() => {
-    if (typeof document === 'undefined') return
     const update = () => setHiddenPaused(document.visibilityState === 'hidden')
     update()
     document.addEventListener('visibilitychange', update)

@@ -7,19 +7,22 @@ function setVisibility(state: DocumentVisibilityState) {
   document.dispatchEvent(new Event('visibilitychange'))
 }
 
-function mockMatchMedia(matches: boolean) {
-  const listeners = new Set<(event: MediaQueryListEvent) => void>()
-  const media = {
-    matches,
-    media: '(prefers-reduced-motion: reduce)',
-    addEventListener: (_: string, cb: (event: MediaQueryListEvent) => void) => listeners.add(cb),
-    removeEventListener: (_: string, cb: (event: MediaQueryListEvent) => void) => listeners.delete(cb),
-    dispatch(next: boolean) {
-      media.matches = next
-      listeners.forEach((cb) => cb({ matches: next } as MediaQueryListEvent))
-    },
+class FakeMediaQueryList extends EventTarget implements MediaQueryList {
+  onchange: MediaQueryList['onchange'] = null
+  constructor(public matches: boolean, readonly media: string) {
+    super()
   }
-  vi.stubGlobal('matchMedia', vi.fn(() => media as unknown as MediaQueryList))
+  addListener(): void {}
+  removeListener(): void {}
+  dispatch(next: boolean): void {
+    this.matches = next
+    this.dispatchEvent(new Event('change'))
+  }
+}
+
+function mockMatchMedia(matches: boolean) {
+  const media = new FakeMediaQueryList(matches, '(prefers-reduced-motion: reduce)')
+  vi.stubGlobal('matchMedia', vi.fn(() => media))
   return media
 }
 

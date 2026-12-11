@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FocusEvent } from 'react'
 import { useCreatorShowcase } from '../hooks/useCreatorShowcase'
 import { useShowcaseSlideshow } from '../hooks/useShowcaseSlideshow'
 import { coverUrlForDisplay } from '../utils/coverImageSource'
+import { matchesMediaQuery, subscribeMediaQuery } from '../utils/mediaQuery'
 import type { CreatorShowcaseIssue, CreatorShowcaseResponse } from '../services/api-creators'
 
 type GalleryVariant = 'strip' | 'mosaic'
@@ -27,29 +28,13 @@ const DESKTOP_LIMIT = 12
 const MOBILE_LIMIT = 6
 
 function useMediaMinWidth(query: string): boolean {
-  const [matches, setMatches] = useState(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
-    return window.matchMedia(query).matches
-  })
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
-    const media = window.matchMedia(query)
-    const update = () => setMatches(media.matches)
-    update()
-    if (typeof media.addEventListener === 'function') {
-      media.addEventListener('change', update)
-      return () => media.removeEventListener('change', update)
-    }
-    media.addListener(update)
-    return () => media.removeListener(update)
-  }, [query])
-
+  const [matches, setMatches] = useState(() => matchesMediaQuery(query))
+  useEffect(() => subscribeMediaQuery(query, setMatches), [query])
   return matches
 }
 
 function hasCover(issue: CreatorShowcaseIssue): issue is ShowcaseIssueWithCover {
-  return typeof issue.cover_url === 'string' && issue.cover_url.length > 0
+  return (issue.cover_url ?? '').length > 0
 }
 
 function pickScene(data: CreatorShowcaseResponse | null | undefined): DisplayScene | null {
@@ -209,6 +194,7 @@ export function AmbientCoverGallery({ variant, showcase, className = '' }: Ambie
 
   const active = visibleIssues[slideshow.index] ?? visibleIssues[0]
   const onBlur = (event: FocusEvent<HTMLElement>) => {
+    // SAFETY: a FocusEvent's relatedTarget is the element gaining focus (a Node) or null.
     if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
       slideshow.onInteractionEnd()
     }

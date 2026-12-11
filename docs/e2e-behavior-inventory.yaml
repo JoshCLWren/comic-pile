@@ -352,6 +352,13 @@ behaviors:
     status: covered
     specs: ["issue-3626-creator-issue-deep-link.spec.ts"]
 
+  - id: CREATOR-003
+    area: feature
+    behavior: "The creator showcase strip renders on More and Reader Stats at desktop and phone widths without horizontal overflow, exposes only slideshow controls to focus, and makes one showcase request per visit with no polling or ComicVine request"
+    priority: P1
+    status: covered
+    specs: ["issue-6267-cover-showcase.spec.ts"]
+
   - id: RMODE-001
     area: feature
     behavior: "Reading-mode quiz gating and Rust v2 persistence behave per contract; the retired Roll header mode chip stays absent"
