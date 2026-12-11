@@ -81,6 +81,16 @@ describe('Roll rating header chrome (#2712)', () => {
     expect(comicCell.contains(screen.getByRole('button', { name: 'Back to queue' }))).toBe(false)
   })
 
+  it('keeps the page heading accessible while hiding the oversized title on mobile (#6664)', () => {
+    renderHeader()
+
+    const heading = screen.getByRole('heading', { name: 'Roll', level: 1 })
+    // Screen-reader name stays present at 390px; the visible title returns at the desktop breakpoint.
+    expect(heading.className).toContain('sr-only')
+    expect(heading.className).toContain('md:not-sr-only')
+    expect(heading.className).not.toMatch(/(^|\s)not-sr-only(\s|$)/)
+  })
+
   it('offers a queue action whose accessible name excludes the arrow glyph', async () => {
     const onBackToQueue = vi.fn()
     const user = userEvent.setup()
