@@ -1685,8 +1685,13 @@ async fn register_user(
     create_test_user(state, "iid2").await
 }
 
+/// #6502: the v1 reading-list candidate read is retired. Its canonical
+/// replacement is `GET /api/v2/reading-lists/{list_id}/cblCandidates` (#6500),
+/// whose ranking, pagination, ownership and 404 contracts are covered in
+/// `reading_list_cbl_candidates_http.rs` and above. The v1 path must answer the
+/// Rust JSON 404 tombstone for every caller, including anonymously.
 #[tokio::test]
-async fn reading_list_candidates_other_user_returns_404() {
+async fn retired_v1_reading_list_candidates_returns_json_404() {
     let (state, token, _csrf, _guard) = setup().await;
     let (status, me) = get(&state, &token, "/api/v2/auth/me").await;
     assert_eq!(status, StatusCode::OK, "{me}");
@@ -1702,25 +1707,26 @@ async fn reading_list_candidates_other_user_returns_404() {
     .await
     .unwrap();
 
-    let suffix = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let (token2, _csrf2) = register_user(
-        &state,
-        &format!("issue-identity-cand-{suffix}"),
-        NEXT_CLIENT.fetch_add(1, Ordering::Relaxed),
-    )
-    .await;
-
-    let (status, body) = get(
-        &state,
-        &token2,
+    for uri in [
         "/api/v1/issue-identity/reading-lists/920/cbl-candidates",
-    )
-    .await;
-    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
-    assert_eq!(body["detail"], "Custom CBL 920 not found", "{body}");
+        "/api/v1/issue-identity/reading-lists/910/cbl-candidates",
+    ] {
+        let (status, body) = get(&state, &token, uri).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{uri}: {body}");
+        assert_eq!(body["detail"], "Not Found", "{uri}");
+
+        let (anon_status, anon_body) = send(
+            &state,
+            Request::builder()
+                .method("GET")
+                .uri(uri)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(anon_status, StatusCode::NOT_FOUND, "anonymous {uri}");
+        assert_eq!(anon_body["detail"], "Not Found", "anonymous {uri}");
+    }
 }
 
 #[tokio::test]

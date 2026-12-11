@@ -319,10 +319,14 @@ async fn compare_cross_account_denial() {
     assert_eq!(owned_body, other_body);
 }
 
+/// #6502: the v1 comparison alias is retired. `compare_ranks_and_validates`
+/// above locks the canonical v2 contract, so this test only proves the v1
+/// custom method now terminates at the Rust JSON 404 tombstone instead of
+/// dispatching to a removed handler.
 #[tokio::test]
-async fn compare_parity_v1_v2() {
+async fn compare_v1_alias_returns_json_404() {
     let (state, token, csrf, _guard) = setup().await;
-    let (s1, b1) = post_json(
+    let (status, body) = post_json(
         &state,
         &token,
         &csrf,
@@ -330,16 +334,8 @@ async fn compare_parity_v1_v2() {
         json!({"comicvine_issue_ids": [ISSUE_ID, "4000-999"]}),
     )
     .await;
-    let (s2, b2) = post_json(
-        &state,
-        &token,
-        &csrf,
-        "/api/v2/cblSources:compare",
-        json!({"comicvine_issue_ids": [ISSUE_ID, "4000-999"]}),
-    )
-    .await;
-    assert_eq!(s1, s2);
-    assert_eq!(b1, b2);
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert_eq!(body["detail"], "Not Found", "{body}");
 }
 
 #[tokio::test]
