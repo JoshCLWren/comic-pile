@@ -337,13 +337,17 @@ export function faceFacing(frame: FaceFrame, modelView: ArrayLike<number>): numb
  * Unlike a per-frame homography solve, this uses the renderer's exact pose and
  * camera matrix, including the perspective divide at every point on the face.
  *
- * The art layer root is centered via translate(-50%, -50%), so face images'
- * local origin is at the viewport center. The matrix3d must map to coordinates
- * relative to the viewport center, not absolute viewport pixels.
+ * The art layer root is centered via translate(-50% + offsetX, -50% + offsetY)
+ * with transform-origin 50% 50%, so its center is at viewport (width/2+offsetX, height/2+offsetY).
+ * Face images are positioned at left:0, top:0 within the art layer root, so their
+ * transform-origin (0,0) is at the art layer root's top-left = viewport (offsetX, offsetY).
+ * The matrix3d must map image-local coordinates to viewport coordinates relative
+ * to the face image's transform-origin, i.e., (x_correct - offsetX, y_correct - offsetY).
  */
 export function planeMatrix(
   clipMatrix: ArrayLike<number>, frame: FaceFrame, box: FaceBox,
   width: number, height: number, size: number,
+  offsetX = 0, offsetY = 0,
 ): string | null {
   if (!(frame.radius > 0 && box.width > 0 && box.height > 0)) return null
   const { center, axisU, axisV, radius } = frame
@@ -360,17 +364,11 @@ export function planeMatrix(
   if ([c[3], c[3] + box.width * a[3], c[3] + box.height * b[3],
     c[3] + box.width * a[3] + box.height * b[3]].some((w) => !(w > 1e-6))) return null
   const column = (p: number[]) => [
-    width * (p[0] + p[3]) / (2 * c[3]),
-    height * (p[3] - p[1]) / (2 * c[3]),
+    width * p[0] / (2 * c[3]) - offsetX * p[3] / c[3],
+    -height * p[1] / (2 * c[3]) - offsetY * p[3] / c[3],
     0, p[3] / c[3],
   ]
   const matrix = [...column(a), ...column(b), 0, 0, 1, 0, ...column(c)]
-  // The art layer root is centered via translate(-50%, -50%), so face images'
-  // local origin is at the viewport center. Subtract half viewport dimensions
-  // from the translation column (col3) so the matrix3d maps to center-relative
-  // coordinates instead of absolute viewport pixels.
-  matrix[12] -= width / 2
-  matrix[13] -= height / 2
   if (!matrix.every(Number.isFinite)) return null
   return `matrix3d(${matrix.map((n) => Number(n.toPrecision(12))).join(',')})`
 }

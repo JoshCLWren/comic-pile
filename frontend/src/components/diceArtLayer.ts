@@ -40,6 +40,15 @@ interface ArtFace {
   visible: boolean
 }
 
+/** Parse optical offset from transform string like `translate(calc(-50% + 12.34px), calc(-50% + 56.78px))`. */
+function parseOpticalOffset(transform: string): { x: number; y: number } {
+  const match = transform.match(/translate\s*\(\s*calc\s*\(\s*-50%\s*\+\s*([-\d.]+)px\s*\)\s*,\s*calc\s*\(\s*-50%\s*\+\s*([-\d.]+)px\s*\)\s*\)/)
+  if (match) {
+    return { x: Number(match[1]), y: Number(match[2]) }
+  }
+  return { x: 0, y: 0 }
+}
+
 /**
  * DOM layer that paints each face's cover as a plain image element projected with CSS
  * `matrix3d` (#6104). It never reads cover pixels, so cross-origin art that
@@ -52,6 +61,7 @@ export class DiceArtLayer {
   private winnerOnly = false
   private winningFace = 1
   private hidden = false
+  private opticalOffset = { x: 0, y: 0 }
 
   constructor(container: HTMLElement) {
     this.root = document.createElement('div')
@@ -72,7 +82,10 @@ export class DiceArtLayer {
   syncBox(width: number, height: number, transform: string): void {
     if (this.root.style.width !== `${width}px`) this.root.style.width = `${width}px`
     if (this.root.style.height !== `${height}px`) this.root.style.height = `${height}px`
-    if (transform && this.root.style.transform !== transform) this.root.style.transform = transform
+    if (transform && this.root.style.transform !== transform) {
+      this.root.style.transform = transform
+      this.opticalOffset = parseOpticalOffset(transform)
+    }
   }
 
   /**
