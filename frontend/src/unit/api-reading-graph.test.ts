@@ -72,7 +72,6 @@ describe('readingGraphApi prospective graph preview (#6504)', () => {
           series_name: 'Justice League International',
           issue_number: '1',
           comicvine_volume_id: '4050-1987-jli',
-          blockers: [],
         },
       ],
       rollable_issue_ids: [103],

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 
 import { createCblSourcesApi } from '../services/api-cbl-sources'
 import type {
+  CBLAdoptionPlanChoices,
   CBLAdoptionPreview,
   CBLAdoptionPreviewEntry,
 } from '../services/api-cbl-sources'
