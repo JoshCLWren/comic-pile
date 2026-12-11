@@ -238,7 +238,8 @@ describe('TagEditor (issue #3032)', () => {
 
     await user.type(screen.getByLabelText('Search tags'), 'tag')
 
-    const addButtons = await screen.findAllByRole('button', { name: 'Add' })
+    await screen.findByText('Global 2')
+    const addButtons = screen.getAllByRole('button', { name: 'Add' })
     expect(addButtons).toHaveLength(2)
     // The private tag's chip renders before the global one.
     const privateChip = screen.getByText('Private 1')
