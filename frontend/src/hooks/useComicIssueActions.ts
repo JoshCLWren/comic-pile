@@ -1,6 +1,8 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useContext, useLayoutEffect, useRef } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { applyIssueCardMutation } from '../query/cacheEffects'
+import { AuthContext } from '../contexts/AuthContext'
+import { clearRollPendingSelectionForIssue, type RollPendingUserId } from '../state/rollPendingSelection'
 import {
   issueCardsApi,
   newDirectIssueKey,
@@ -28,6 +30,12 @@ export interface ComicIssueActionInput {
  * idempotency key: a retry of the same unanswered intent replays its key so
  * the server returns the original receipt instead of writing a second event.
  *
+ * A committed read or rating of the exact issue the reader rolled also clears
+ * the browser-owned Roll pending selection (#6493), so the Roll page stops
+ * offering it and the Queue clears the same selection (#6494). Marking unread
+ * and alias corrections are not reads, so they leave the selection alone, and
+ * reading any other issue never clears it — the store compares the exact id.
+ *
  * @param issueId - Canonical owned issue id to mutate.
  * @param options.onMutated - Called after a committed mutation reconciles caches.
  * @returns Direct issue mutation helpers and state.
@@ -37,6 +45,12 @@ export function useComicIssueActions(
   options?: { onMutated?: (response: IssueReadRateResponse) => void },
 ) {
   const client = useQueryClient()
+  const auth = useContext(AuthContext)
+  // The browser-owned pending selection is partitioned by the signed-in user's
+  // id, the same identity the Roll page and the Queue read and write through.
+  // Auth is settled before any reading surface is usable, so the pre-auth
+  // fallback partition is never the one holding a real selection.
+  const pendingUserId: RollPendingUserId = auth?.user?.id ?? null
   const onMutatedRef = useRef(options?.onMutated)
   useLayoutEffect(() => {
     onMutatedRef.current = options?.onMutated
