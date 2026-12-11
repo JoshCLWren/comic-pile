@@ -230,7 +230,11 @@ describe('describeGlobalCblDefinitionEditError (#6291)', () => {
   it('falls back to the server message and finally to the provided fallback', () => {
     const messageError = apiFailure(500, { message: 'Server said so.' })
     expect(describeGlobalCblDefinitionEditError(messageError, 'fallback')).toBe('Server said so.')
-    expect(describeGlobalCblDefinitionEditError(apiFailure(500, {}), 'fallback')).toBe('fallback')
+    // No detail and no Error message left: the caller's fallback wins. A bare
+    // non-Error rejection is the only shape that reaches it.
+    expect(describeGlobalCblDefinitionEditError({ response: { status: 500, data: {} } }, 'fallback')).toBe(
+      'fallback',
+    )
   })
 })
 
@@ -316,13 +320,13 @@ describe('CblDefinitionEditor permission and revision-conflict paths (#6291)', (
       expect(mocks.detail).toHaveBeenCalledTimes(2)
     })
     await waitFor(() => {
-      expect(screen.queryByTestId('shared-definition-edit-error')).not.toBeInTheDocument()
+      expect(revisionFenceText()).toContain('fenced at revision rev-2222')
     })
+    expect(screen.queryByTestId('shared-definition-edit-error')).not.toBeInTheDocument()
     expect(
       screen.queryByRole('button', { name: 'Reload latest definition' }),
     ).not.toBeInTheDocument()
     expect(screen.getByLabelText('Shared definition name')).toHaveValue('Renamed shared order')
-    expect(revisionFenceText()).toContain('fenced at revision rev-2222')
   })
 
   it('propagates a successful shared edit to every adopter without touching personal state', async () => {
