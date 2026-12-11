@@ -120,8 +120,8 @@ impl Ctx {
             .get(0);
         client
             .execute(
-                "UPDATE threads SET next_unread_issue_id = $1, next_unread_issue_number = $2, issues_remaining = 1, total_issues = 1 WHERE id = $3",
-                &[&issue_id, &number, &thread_id],
+                "UPDATE threads SET next_unread_issue_id = $1, issues_remaining = 1, total_issues = 1 WHERE id = $2",
+                &[&issue_id, &thread_id],
             )
             .await
             .unwrap();
