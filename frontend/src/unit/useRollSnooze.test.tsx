@@ -6,9 +6,7 @@ import type { SnoozeMutationOutcome } from '../hooks/useSnooze'
 import type { RatingThread } from '../pages/RollPage/types'
 import type { RollResponse } from '../types'
 import type { RollBootstrapResponse } from '../types/rollBootstrap'
-import { cast } from '../utils/cast'
 import {
-  readRollPendingSelection,
   useRollPendingSelectionController,
 } from '../state/rollPendingSelection'
 import { queryClient } from '../query/queryClient'
@@ -260,7 +258,6 @@ describe('useRollSnooze', () => {
       code: 'ECONNABORTED',
     })
     const reroll = vi.fn().mockRejectedValue(timeout)
-    const active_thread = ratingThread(9)
     const refetchBootstrap = vi.fn().mockResolvedValue(undefined)
     const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue(undefined)
     const enterRatingView = vi.fn().mockResolvedValue(undefined)
