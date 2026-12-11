@@ -10,6 +10,22 @@ export interface GlobalCblDefinitionEntry {
   gate: string
 }
 
+/**
+ * Durable evidence attached to a pending reference.
+ *
+ * Mirrors the `evidence_json` payload the service writes for a reference it
+ * could not resolve (`scope` `adopter_participation` in
+ * `native/roll-service/src/global_cbl/participation.rs`), so callers read a
+ * concrete contract instead of an untyped dictionary.
+ */
+export interface GlobalCblUnresolvedReferenceEvidence {
+  scope: string
+  reason: string
+  definition_entry_id: number | null
+  definition_issue_id: number | null
+  external_issue_identity_id: number | null
+}
+
 export interface GlobalCblUnresolvedReference {
   id: number
   definition_id: number
@@ -21,7 +37,7 @@ export interface GlobalCblUnresolvedReference {
   issue_number: string | null
   volume_year: number | null
   publication_year: number | null
-  evidence: Record<string, unknown>
+  evidence: GlobalCblUnresolvedReferenceEvidence
 }
 
 export interface GlobalCblDefinitionSummary {
@@ -58,6 +74,12 @@ export interface GlobalCblDefinitionDetail extends GlobalCblDefinitionSummary {
 export interface GlobalCblDefinitionList {
   definitions: GlobalCblDefinitionSummary[]
   next_page_token: string | null
+}
+
+/** Query parameters for one bounded page of definition discovery. */
+export interface GlobalCblDefinitionListParams {
+  page_size?: number
+  page_token?: string
 }
 
 export interface GlobalCblAdoption {
@@ -109,13 +131,14 @@ export interface GlobalCblDefinitionEdit {
 
 export function createGlobalCblDefinitionsApi(client: HttpClient) {
   return {
-    list: (params?: { pageSize?: number; pageToken?: string | null }) =>
-      client.get<GlobalCblDefinitionList>('/v2/globalCblDefinitions', {
-        params: {
-          ...(params?.pageSize ? { page_size: params.pageSize } : {}),
-          ...(params?.pageToken ? { page_token: params.pageToken } : {}),
-        },
-      }),
+    list: (params?: { pageSize?: number; pageToken?: string | null }) => {
+      const queryParams: GlobalCblDefinitionListParams = {}
+      if (params?.pageSize) queryParams.page_size = params.pageSize
+      if (params?.pageToken) queryParams.page_token = params.pageToken
+      return client.get<GlobalCblDefinitionList>('/v2/globalCblDefinitions', {
+        params: queryParams,
+      })
+    },
     get: (definitionId: number) =>
       client.get<GlobalCblDefinitionDetail>(`/v2/globalCblDefinitions/${definitionId}`),
     adopt: (definitionId: number) =>
