@@ -1,0 +1,24 @@
+{
+  "family": "issue-identity",
+  "owned_path_patterns": [
+    "^/api/v1/issue-identity/cbl/.*/reading-graph-preview"
+  ],
+  "defaults": {
+    "runtime": "native-rust",
+    "status": "retired",
+    "owning_issue": 6506
+  },
+  "operations": [
+    {
+      "bucket": "v1_operations",
+      "method": "GET",
+      "path": "/api/v1/issue-identity/cbl/{list_id}/reading-graph-preview",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v1/issue-identity/cbl/[^/]+/reading-graph-preview",
+      "runtime": "native-rust",
+      "status": "retired",
+      "owning_issue": 6506,
+      "consumers": []
+    }
+  ]
+}
