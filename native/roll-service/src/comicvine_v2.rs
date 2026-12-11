@@ -1238,7 +1238,7 @@ async fn load_discovery_context(
                 });
             }
             if aliases.is_empty() {
-                aliases = crate::comicvine_provider::provider_alias_list(metadata.get("aliases"));
+                aliases = crate::comicvine_discovery::provider_alias_list(metadata.get("aliases"));
             }
         }
     }
@@ -1336,7 +1336,7 @@ fn rank_search_results(
 ) -> DiscoveryExplanation {
     let provider_issues: Vec<_> = provider_rows
         .iter()
-        .flat_map(crate::comicvine_provider::discovery_issues_from_search_row)
+        .flat_map(crate::comicvine_discovery::discovery_issues_from_search_row)
         .chain(extra_provider_issues)
         .collect();
     let candidates = crate::comicvine_matching::discover_volume_candidates(issue, &provider_issues);
@@ -1448,7 +1448,7 @@ pub async fn search_series(
                     {
                         results.push(result);
                     }
-                    extra_issues.extend(crate::comicvine_provider::discovery_issues_from_roster(
+                    extra_issues.extend(crate::comicvine_discovery::discovery_issues_from_roster(
                         &series_info,
                         &roster,
                         *volume_id,

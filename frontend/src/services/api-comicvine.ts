@@ -319,10 +319,15 @@ export const comicVineApi = {
     api.get<ComicVineSeriesImportStatus>(
       `/v2/comicvine/series/${volumeId}/import-status`,
     ),
-  searchSeries: (query: string, limit = 10, offset = 0, issueId?: number | null) =>
-    api.get<ComicVineSeriesSearchResponse>(`/v2/comicvine/search/series`, {
-      params: { q: query, limit, offset, ...(issueId ? { issue_id: issueId } : {}) },
-    }),
+  searchSeries: (query: string, limit = 10, offset = 0, issueId?: number | null) => {
+    const params: { q: string; limit: number; offset: number; issue_id?: number } = {
+      q: query,
+      limit,
+      offset,
+    }
+    if (issueId) params.issue_id = issueId
+    return api.get<ComicVineSeriesSearchResponse>(`/v2/comicvine/search/series`, { params })
+  },
   resolveIdentity: (input: string) =>
     // Roster-backed: a pasted volume URL resolves the roster before answering.
     api.get<ComicVineResolveResponse>(`/v2/comicvine/resolve`, { params: { input }, timeout: COMICVINE_ROSTER_TIMEOUT_MS }),
