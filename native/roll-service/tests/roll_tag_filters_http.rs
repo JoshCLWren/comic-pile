@@ -311,10 +311,18 @@ async fn another_reader_cannot_read_or_write_settings() {
 #[tokio::test]
 async fn migration_is_idempotent_on_rerun() {
     // Proves the migration applies cleanly on the schema fixture and is idempotent on rerun.
-    let _ctx = Ctx::new().await; // reset DB to schema fixture
-    let url = std::env::var("RUST_ROLL_TEST_DATABASE_URL")
-        .or_else(|_| std::env::var("DATABASE_URL"))
-        .expect("RUST_ROLL_TEST_DATABASE_URL or DATABASE_URL must be set");
+    let ctx = Ctx::new().await; // reset DB to schema fixture
+    let admin_url = std::env::var("RUST_ROLL_TEST_DATABASE_URL")
+        .expect("RUST_ROLL_TEST_DATABASE_URL must be set");
+    let client = ctx.state.pool.get().await.unwrap();
+    let db_name: String = client
+        .query_one("SELECT current_database()", &[])
+        .await
+        .unwrap()
+        .get(0);
+    drop(client);
+    let base = admin_url.rsplit_once('/').expect("db url has path");
+    let url = format!("{}/{db_name}", base.0);
     let sql = include_str!("../../migrate/migrations/V22__roll_tag_filters.sql");
     for _ in 0..2 {
         let out = std::process::Command::new("psql")
