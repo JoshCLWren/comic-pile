@@ -9,9 +9,13 @@ import { tagsApi } from '../services/api-tags'
 import { issuesApi } from '../services/api-issues'
 import { queueApi } from '../services/api-queue'
 import { issueCardsApi, type IssueCard, type IssueReadRateResponse } from '../services/issueCardsApi'
+import { globalCblDefinitionsApi } from '../services/api-global-cbl-definitions'
 import { queryKeys } from '../query/queryKeys'
 
 vi.mock('../services/api-custom-cbl', () => ({ customCBLApi: { getReader: vi.fn() } }))
+vi.mock('../services/api-global-cbl-definitions', () => ({
+  globalCblDefinitionsApi: { list: vi.fn(), get: vi.fn() },
+}))
 vi.mock('../services/api-issues', () => ({ issuesApi: { markRead: vi.fn(), markUnread: vi.fn() } }))
 vi.mock('../services/api-tags', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../services/api-tags')>()
