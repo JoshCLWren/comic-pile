@@ -1,0 +1,219 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
+import { beforeEach, expect, it, vi } from 'vitest'
+import { ReadingListReader } from '../components/ReadingListReader'
+import { customCBLApi, type ReadingListReader as ReaderView } from '../services/api-custom-cbl'
+import { tagsApi } from '../services/api-tags'
+import { issueCardsApi } from '../services/issueCardsApi'
+
+vi.mock('../services/api-custom-cbl', () => ({ customCBLApi: { getReader: vi.fn() } }))
+vi.mock('../services/api-issues', () => ({ issuesApi: { markRead: vi.fn(), markUnread: vi.fn() } }))
+vi.mock('../services/api-tags', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../services/api-tags')>()
+  return { ...actual, tagsApi: { threadIssuesEffective: vi.fn().mockResolvedValue({ issues: [] }) } }
+})
+
+type Entry = NonNullable<ReaderView['entries']>[number]
+
+const view: ReaderView = { list_id: 2, name: 'Julix', mode: 'strict', entries: [] }
+const fetchCards = vi.spyOn(issueCardsApi, 'fetchCards')
+
+function baseEntry(): Entry {
+  return {
+    id: 1,
+    position: 1,
+    issue_id: 1,
+    thread_id: 1,
+    series_name: 'Series 1',
+    issue_number: '1',
+    status: 'unread',
+    gate: 'none',
+    skipped: false,
+    is_checkpoint: false,
+    availability: 'available',
+    checkpoint_target_issue_ids: [],
+  }
+}
+
+function transitEntry(
+  issueId: number,
+  position: number,
+  overrides: Partial<Entry> = {},
+): Entry {
+  return {
+    ...baseEntry(),
+    id: issueId,
+    issue_id: issueId,
+    position,
+    thread_id: 200 + position,
+    series_name: `Series ${position}`,
+    issue_number: String(position),
+    status: 'unread',
+    availability: 'available',
+    skipped: false,
+    explanation: undefined,
+    ...overrides,
+  }
+}
+
+function mount() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <ReadingListReader listId={2} recoveryEnabled />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  fetchCards.mockResolvedValue([])
+  vi.mocked(tagsApi.threadIssuesEffective).mockResolvedValue({ thread_id: 1, issues: [] })
+  vi.mocked(customCBLApi.getReader).mockResolvedValue(structuredClone(view))
+})
+
+it('#6640 keeps the full compact list beside one bounded strict neighborhood and names the exact server blocker', async () => {
+  const strictNames = ['Justice League America', 'Justice League Europe', 'Justice League Europe', 'Justice League America', 'Justice League Europe', 'Justice League America']
+  const strictNumbers = ['33', '9', '10', '34', '11', '35']
+  const entries = Array.from({ length: 12 }, (_, index) => {
+    const position = index + 1
+    const issueId = 100 + position
+    if (position < 7) {
+      return transitEntry(issueId, position, { thread_id: 150, series_name: 'Earlier Adventures', status: 'read', availability: 'read' })
+    }
+    const crossing = position - 7
+    const threadId = crossing % 2 === 0 ? 201 : 202
+    if (position === 9) {
+      return transitEntry(issueId, position, {
+        thread_id: 202,
+        series_name: strictNames[crossing],
+        issue_number: strictNumbers[crossing],
+      })
+    }
+    if (position === 10) {
+      return transitEntry(issueId, position, {
+        thread_id: 201,
+        series_name: strictNames[crossing],
+        issue_number: strictNumbers[crossing],
+        availability: 'blocked',
+        explanation: {
+          is_blocked: true,
+          blocking_reasons: [],
+          blocking_dependencies: [{
+            issue_id: 109,
+            thread_id: 202,
+            thread_title: 'Justice League Europe',
+            issue_number: '10',
+            label: 'Strict order in Julix: waiting on Justice League Europe #10',
+          }],
+        },
+      })
+    }
+    return transitEntry(issueId, position, {
+      thread_id: threadId,
+      series_name: strictNames[crossing],
+      issue_number: strictNumbers[crossing],
+      availability: position < 9 ? 'read' : 'blocked',
+      status: position < 9 ? 'read' : 'unread',
+      explanation: {
+        is_blocked: position > 9,
+        blocking_reasons: [],
+        blocking_dependencies: [],
+      },
+    })
+  })
+  vi.mocked(customCBLApi.getReader).mockResolvedValue({ ...view, name: 'Julix / Breakdowns', mode: 'strict', entries })
+  mount()
+
+  expect(await screen.findByTestId('reading-list-transit-map')).toBeVisible()
+  expect(screen.getAllByTestId('reading-list-reader-entry')).toHaveLength(12)
+  expect(screen.getByTestId('reading-list-transit-range')).toHaveTextContent('Positions 7–12 of 12')
+  expect(screen.getAllByTestId('reading-list-transit-stop')).toHaveLength(6)
+  expect(screen.getAllByTestId('reading-list-transit-track').map((track) => track.getAttribute('data-thread-id'))).toEqual(['201', '202'])
+  expect(screen.getByRole('button', { name: 'Position 9: Justice League Europe #10' })).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByTestId('reading-list-transit-selected')).toHaveTextContent('Position 9 · Justice League Europe #10')
+
+  await userEvent.click(screen.getByRole('button', { name: 'Show Justice League America issue 34, position 10, in the bounded transit map' }))
+  const selected = screen.getByTestId('reading-list-transit-selected')
+  expect(selected).toHaveTextContent('Position 10 · Justice League America #34')
+  expect(within(selected).getByText('Strict order in Julix: waiting on Justice League Europe #10')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Position 10: Justice League America #34' })).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getAllByTestId('reading-list-reader-entry')).toHaveLength(12)
+  await waitFor(() => expect(fetchCards).toHaveBeenCalledTimes(1))
+})
+
+it('#6640 names a server-supplied loose after_previous blocker without inventing a Hold from adjacency', async () => {
+  const entries = [
+    transitEntry(201, 90, { thread_id: 301, series_name: 'Ultimate Black Panther', issue_number: '19', availability: 'available' }),
+    transitEntry(202, 91, {
+      thread_id: 302,
+      series_name: 'Ultimate Spider-Man',
+      issue_number: '20',
+      gate: 'after_previous',
+      availability: 'blocked',
+      explanation: {
+        is_blocked: true,
+        blocking_reasons: [],
+        blocking_dependencies: [{
+          issue_id: 201,
+          thread_id: 301,
+          thread_title: 'Ultimate Black Panther',
+          issue_number: '19',
+          label: 'After earlier unread issue in this list: Ultimate Black Panther #19',
+        }],
+      },
+    }),
+  ]
+  vi.mocked(customCBLApi.getReader).mockResolvedValue({ ...view, name: 'Loose long list', mode: 'loose', entries })
+  mount()
+  expect(await screen.findByTestId('reading-list-transit-map')).toBeVisible()
+
+  const selected = screen.getByTestId('reading-list-transit-selected')
+  expect(selected).toHaveTextContent('Position 90 · Ultimate Black Panther #19')
+  expect(within(selected).queryByRole('list', { name: 'Selected stop blockers' })).not.toBeInTheDocument()
+
+  await userEvent.click(screen.getByRole('button', { name: 'Show Ultimate Spider-Man issue 20, position 91, in the bounded transit map' }))
+  expect(screen.getByTestId('reading-list-transit-selected')).toHaveTextContent('After earlier unread issue in this list: Ultimate Black Panther #19')
+})
+
+it('#6640 does not manufacture a blocker when the server keeps a loose adjacent issue available', async () => {
+  const entries = [
+    transitEntry(201, 90, { thread_id: 301, series_name: 'Ultimate Black Panther', issue_number: '19' }),
+    transitEntry(202, 91, {
+      thread_id: 302,
+      series_name: 'Ultimate Spider-Man',
+      issue_number: '20',
+      gate: 'after_previous',
+      availability: 'available',
+    }),
+  ]
+  vi.mocked(customCBLApi.getReader).mockResolvedValue({ ...view, name: 'Loose long list', mode: 'loose', entries })
+  mount()
+  expect(await screen.findByTestId('reading-list-transit-map')).toBeVisible()
+
+  await userEvent.click(screen.getByRole('button', { name: 'Show Ultimate Spider-Man issue 20, position 91, in the bounded transit map' }))
+  const selected = screen.getByTestId('reading-list-transit-selected')
+  expect(selected).toHaveTextContent('Status: Available now')
+  expect(within(selected).queryByRole('list', { name: 'Selected stop blockers' })).not.toBeInTheDocument()
+  expect(screen.getByTestId('reading-list-transit-range')).toHaveTextContent('All 2 positions shown')
+})
+
+it('#6640 exposes the map affordance on narrow presentation without changing compact selection state', async () => {
+  vi.mocked(customCBLApi.getReader).mockResolvedValue({ ...view, mode: 'loose', entries: [
+    transitEntry(201, 1, { thread_id: 301, series_name: 'First Series' }),
+    transitEntry(202, 2, { thread_id: 302, series_name: 'Second Series' }),
+  ] })
+  mount()
+  const toggle = await screen.findByRole('button', { name: 'Show nearby map' })
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await userEvent.click(toggle)
+  expect(screen.getByRole('button', { name: 'Hide nearby map' })).toHaveAttribute('aria-expanded', 'true')
+  expect(screen.getByRole('button', { name: 'Position 2: Second Series #2' })).toBeEnabled()
+  await userEvent.click(screen.getByRole('button', { name: 'Position 2: Second Series #2' }))
+  expect(screen.getByTestId('reading-list-transit-selected')).toHaveTextContent('Position 2 · Second Series #2')
+  expect(screen.getAllByTestId('reading-list-reader-entry')).toHaveLength(2)
+})
