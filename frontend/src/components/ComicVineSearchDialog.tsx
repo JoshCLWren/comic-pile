@@ -279,6 +279,9 @@ export default function ComicVineSearchDialog({
 
   const handleSearch = useCallback(
     async (searchQuery: string, offset = 0, append = false) => {
+      // The guard issues no ticket until begin(), so the initial 0 is never current and a
+      // response can only be applied once this search owns the surface.
+      let requestId: RequestTicket = 0
       try {
         if (!searchQuery.trim()) {
           requestsRef.current.abandon()
@@ -291,7 +294,7 @@ export default function ComicVineSearchDialog({
           searchingRef.current = false
           return
         }
-        const requestId = requestsRef.current.begin()
+        requestId = requestsRef.current.begin()
         searchingRef.current = true
         if (!append) {
           setSeriesResults([])
@@ -348,15 +351,18 @@ export default function ComicVineSearchDialog({
         )
         setSearchPhase('ready')
       } catch {
-        if (searchingRef.current) {
-          // request may have been abandoned; only show error if still current-ish
+        if (!requestsRef.current.isCurrent(requestId)) {
+          searchingRef.current = false
+          return
         }
         setError(SEARCH_ERROR_MESSAGE)
         setSeriesResults([])
         setPagination(EMPTY_PAGINATION)
         setSearchPhase('error')
       } finally {
-        searchingRef.current = false
+        if (requestsRef.current.isCurrent(requestId)) {
+          searchingRef.current = false
+        }
       }
     },
     [handleDirectResolution, issueId],
