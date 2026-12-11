@@ -1316,6 +1316,152 @@ pub async fn search_series(
     }))
 }
 
+fn default_next_steps() -> Vec<String> {
+    vec![
+        "Search a different series name.".to_owned(),
+        "Paste a ComicVine volume or issue URL.".to_owned(),
+        "Map the issue manually.".to_owned(),
+    ]
+}
+
+fn summary_for_candidates(candidates: &[ComicVineVolumeCandidate]) -> ComicVineMappingSummary {
+    if candidates.is_empty() {
+        ComicVineMappingSummary::unresolved(1)
+    } else {
+        ComicVineMappingSummary::zero()
+    }
+}
+
+fn parse_volume_hint_id(external_id: &str) -> Option<i32> {
+    external_id.trim().parse::<i32>().ok()
+}
+
+fn extract_aliases_from_metadata(metadata: &Value) -> Vec<String> {
+    let Some(obj) = metadata.as_object() else {
+        return Vec::new();
+    };
+    match obj.get("aliases") {
+        Some(Value::Array(arr)) => arr
+            .iter()
+            .filter_map(|v| v.as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned))
+            .collect(),
+        Some(Value::String(s)) => s
+            .lines()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+async fn load_thread_match_context(
+    state: &Arc<AppState>,
+    user_id: i32,
+    thread_id: i32,
+    origin_issue_id: Option<i32>,
+) -> Result<Option<(crate::comicvine_matching::MatchIssue, bool)>, ApiError> {
+    let conn = db::checkout(state).await?;
+    let rows = conn
+        .query(
+            "SELECT i.id, i.issue_number, t.title
+             FROM issues i
+             JOIN threads t ON t.id = i.thread_id
+             WHERE t.id = $1 AND t.user_id = $2
+             ORDER BY CASE WHEN $3::int IS NOT NULL AND i.id = $3 THEN 0 ELSE 1 END,
+                      i.position, i.id",
+            &[&thread_id, &user_id, &origin_issue_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    if rows.is_empty() {
+        return Ok(None);
+    }
+    let thread_title: String = rows[0].get(2);
+    let mut issue_numbers: Vec<String> = rows.iter().map(|r| r.get::<_, String>(1)).collect();
+    issue_numbers.sort();
+    issue_numbers.dedup();
+
+    // Confirmed sibling volume (series mapping) for this thread.
+    let series_row = conn
+        .query_opt(
+            "SELECT e.external_id, e.metadata_json
+             FROM thread_external_series_mappings m
+             JOIN external_identities e ON e.id = m.external_identity_id
+             WHERE m.thread_id = $1 AND m.status = 'confirmed' AND e.provider = 'comicvine'
+             ORDER BY m.updated_at DESC, m.id DESC
+             LIMIT 1",
+            &[&thread_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let (volume_hint_ids, publisher, start_year, aliases) = if let Some(row) = series_row {
+        let external_id: String = row.get(0);
+        let metadata: Value = row.get(1);
+        let publisher = metadata
+            .get("publisher")
+            .and_then(|v| v.as_str().or_else(|| v.get("name").and_then(Value::as_str)))
+            .map(str::to_owned);
+        let start_year = coerce_provider_int(metadata.get("start_year"));
+        let mut aliases = extract_aliases_from_metadata(&metadata);
+        // Also include the mapped volume name as an alias hint when it differs.
+        if let Some(name) = metadata.get("name").and_then(Value::as_str) {
+            let name = name.trim();
+            if !name.is_empty() && !aliases.iter().any(|a| a.eq_ignore_ascii_case(name)) {
+                aliases.push(name.to_owned());
+            }
+        }
+        let hint = parse_volume_hint_id(&external_id).into_iter().collect();
+        (hint, publisher, start_year, aliases)
+    } else {
+        (Vec::new(), None, None, Vec::new())
+    };
+
+    // Source volume IDs from CBL-linked external issue identities on this thread.
+    let source_rows = conn
+        .query(
+            "SELECT DISTINCT COALESCE(
+                NULLIF(e.metadata_json ->> 'volume_id', '')::int,
+                NULLIF(e.metadata_json #>> '{volume,id}', '')::int
+             ) AS volume_id
+             FROM global_cbl_definition_entries ge
+             JOIN issue_external_identity_mappings m ON m.external_identity_id = ge.external_issue_identity_id
+             JOIN issues i ON i.id = m.issue_id
+             LEFT JOIN external_identities e ON e.id = ge.external_issue_identity_id
+             WHERE i.thread_id = $1 AND i.user_id = $2
+               AND m.status = 'confirmed'",
+            &[&thread_id, &user_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let source_volume_ids: Vec<i32> = source_rows
+        .iter()
+        .filter_map(|r| r.get::<_, Option<i32>>(0))
+        .collect();
+
+    let representative_issue_id = origin_issue_id.unwrap_or_else(|| rows[0].get::<_, i32>(0));
+    let representative_issue_number = if let Some(origin) = origin_issue_id {
+        rows.iter()
+            .find(|r| r.get::<_, i32>(0) == origin)
+            .map(|r| r.get::<_, String>(1))
+            .unwrap_or_else(|| rows[0].get::<_, String>(1))
+    } else {
+        rows[0].get::<_, String>(1)
+    };
+
+    let match_issue = crate::comicvine_matching::MatchIssue {
+        issue_id: representative_issue_id,
+        series_name: thread_title,
+        issue_number: representative_issue_number,
+        publisher,
+        start_year,
+        volume_hint_ids,
+        aliases,
+        source_volume_ids,
+    };
+    Ok(Some((match_issue, true)))
+}
+
 /// `GET /api/v2/comicvine/search/series/explainable`.
 /// Enhanced search that returns ranked candidates with explainable evidence
 /// when thread context is provided.
@@ -1325,7 +1471,6 @@ pub async fn explainable_search_series(
     query: Result<Query<ExplainableSearchQuery>, QueryRejection>,
 ) -> Result<Json<ComicVineExplainableSearchResponse>, ApiError> {
     let Query(query) = query.map_err(|_| validation_failed())?;
-    // Python `Query(min_length=1, max_length=200)`, `limit` ge=1 le=50, `offset` ge=0.
     if query.q.is_empty() || query.q.chars().count() > 200 {
         return Err(unprocessable("q length out of range"));
     }
@@ -1337,56 +1482,123 @@ pub async fn explainable_search_series(
     }
     let (limit, offset) = (query.limit, query.offset);
     let page = i64::from(offset) / i64::from(limit) + 1;
+    let trimmed_q = query.q.trim().to_owned();
     let key = match provider_key() {
-        Some(key) if !query.q.trim().is_empty() => key,
+        Some(key) if !trimmed_q.is_empty() => key,
         _ => {
-            return Ok(Json(ComicVineExplainableSearchResponse::empty(
-                query.q, offset, limit,
-            )))
+            let reason = if trimmed_q.is_empty() {
+                "Search query is empty.".to_owned()
+            } else {
+                "ComicVine is not configured.".to_owned()
+            };
+            return Ok(Json(ComicVineExplainableSearchResponse::empty_with_reason(
+                query.q,
+                offset,
+                limit,
+                false,
+                Some(reason),
+                default_next_steps(),
+                ComicVineMappingSummary::unresolved(1),
+            )));
         }
     };
 
-    // If thread context is provided, fetch local issues to build MatchIssue for explainable matching.
-    let thread_issues = if let Some(thread_id) = query.thread_id {
-        // Fetch issues in the thread to build representative MatchIssue
-        let conn = match db::checkout(&state).await {
-            Ok(c) => c,
-            Err(_) => {
-                return Ok(Json(ComicVineExplainableSearchResponse::empty(
-                    query.q, offset, limit,
-                )));
-            }
-        };
-        let rows = conn
-            .query(
-                "SELECT i.id, i.issue_number, i.thread_id, t.title as thread_title, t.publisher, t.start_year
-                 FROM issues i
-                 JOIN threads t ON t.id = i.thread_id
-                 WHERE t.id = $1 AND t.user_id = $2
-                 ORDER BY i.position, i.id",
-                &[&thread_id, &user.id()],
-            )
-            .await
-            .ok();
-        rows.map(|rows| {
-            rows.into_iter()
-                .map(|row| {
-                    let issue_number: String = row.get(1);
-                    let thread_title: String = row.get(3);
-                    let publisher: Option<String> = row.get(4);
-                    let start_year: Option<i32> = row.get(5);
-                    (issue_number, thread_title, publisher, start_year)
-                })
-                .collect::<Vec<_>>()
-        })
+    let match_context = if let Some(thread_id) = query.thread_id {
+        load_thread_match_context(&state, user.id(), thread_id, query.origin_issue_id).await?
     } else {
         None
     };
 
+    // Pasted URL path: resolve directly and return an explainable candidate.
+    if let Some(parsed) = parse_comicvine_url(&trimmed_q) {
+        let (candidate, reason) = match parsed {
+            ParsedResource::Volume(id) => {
+                match provider_volume(&state, id, &key).await.ok().and_then(|r| resolved_volume(&r, id)) {
+                    Some(volume) => (Some(ComicVineVolumeCandidate {
+                        comicvine_volume_id: volume.comicvine_volume_id,
+                        name: volume.name,
+                        publisher: volume.publisher,
+                        start_year: volume.start_year,
+                        issue_count: volume.issue_count,
+                        site_detail_url: volume.site_detail_url,
+                        image_url: volume.image_url,
+                        score: 1.0,
+                        evidence: vec![ComicVineMatchEvidence {
+                            evidence_type: "url".to_owned(),
+                            description: "Pasted ComicVine volume URL resolved to this volume.".to_owned(),
+                        }],
+                    }), None),
+                    None => (None, Some("ComicVine volume URL could not be resolved.".to_owned())),
+                }
+            }
+            ParsedResource::Issue(id) => {
+                match state
+                    .comicvine_limits
+                    .call(
+                        &state.outbound,
+                        &format!("issue/4000-{id}"),
+                        &format!("&field_list={}", crate::comicvine_provider::FIELDS),
+                        &key,
+                    )
+                    .await
+                    .ok()
+                    .and_then(|payload| resolved_issue(payload.get("results")?, id))
+                {
+                    Some(issue) => {
+                        if let Some(volume_id) = issue.volume_id {
+                            let volume = provider_volume(&state, volume_id, &key)
+                                .await
+                                .ok()
+                                .and_then(|r| resolved_volume(&r, volume_id));
+                            let (name, publisher, start_year, issue_count, site_detail_url, image_url) =
+                                if let Some(v) = volume {
+                                    (v.name, v.publisher, v.start_year, v.issue_count, v.site_detail_url, v.image_url)
+                                } else {
+                                    (issue.series_name.unwrap_or_else(|| format!("Volume {volume_id}")), None, None, None, None, None)
+                                };
+                            (Some(ComicVineVolumeCandidate {
+                                comicvine_volume_id: volume_id,
+                                name,
+                                publisher,
+                                start_year,
+                                issue_count,
+                                site_detail_url,
+                                image_url,
+                                score: 1.0,
+                                evidence: vec![ComicVineMatchEvidence {
+                                    evidence_type: "url".to_owned(),
+                                    description: format!("Pasted ComicVine issue URL resolved to volume {volume_id}."),
+                                }],
+                            }), None)
+                        } else {
+                            (None, Some("ComicVine issue URL did not include a volume.".to_owned()))
+                        }
+                    }
+                    None => (None, Some("ComicVine issue URL could not be resolved.".to_owned())),
+                }
+            }
+        };
+        let candidates = candidate.into_iter().collect::<Vec<_>>();
+        let summary = summary_for_candidates(&candidates);
+        return Ok(Json(ComicVineExplainableSearchResponse {
+            query: query.q,
+            total_available: Some(candidates.len() as i64),
+            offset,
+            limit,
+            has_more: false,
+            next_offset: None,
+            used_thread_context: match_context.is_some(),
+            reason,
+            next_steps: if candidates.is_empty() { default_next_steps() } else { Vec::new() },
+            summary,
+            candidates,
+        }));
+    }
+
     let extra = format!(
         "&query={}&resources=volume&limit={limit}&page={page}\
          &field_list=id,name,publisher,start_year,count_of_issues,site_detail_url,image,aliases",
-        encode_query(&query.q)
+        encode_query(&trimmed_q)
     );
     let payload = state
         .comicvine_limits
@@ -1397,12 +1609,17 @@ pub async fn explainable_search_series(
             ApiError::Internal("Internal server error".to_owned())
         })?;
     let Some(rows) = payload.get("results").and_then(Value::as_array) else {
-        return Ok(Json(ComicVineExplainableSearchResponse::empty(
-            query.q, offset, limit,
+        return Ok(Json(ComicVineExplainableSearchResponse::empty_with_reason(
+            query.q,
+            offset,
+            limit,
+            match_context.is_some(),
+            Some("ComicVine returned no results for this search.".to_owned()),
+            default_next_steps(),
+            ComicVineMappingSummary::unresolved(1),
         )));
     };
 
-    // Build provider issues from search results for matching
     let provider_issues: Vec<crate::comicvine_matching::ProviderIssue> = rows
         .iter()
         .filter_map(|row| {
@@ -1413,15 +1630,24 @@ pub async fn explainable_search_series(
             let start_year = crate::comicvine_v2::coerce_provider_int(obj.get("start_year"));
             let aliases: Vec<String> = obj
                 .get("aliases")
-                .and_then(|v| v.as_array())
-                .map(|arr| {
-                    arr.iter()
-                        .filter_map(|v| v.as_str().map(str::to_owned))
-                        .collect()
+                .and_then(|v| match v {
+                    Value::Array(arr) => Some(
+                        arr.iter()
+                            .filter_map(|v| v.as_str().map(str::to_owned))
+                            .collect::<Vec<_>>(),
+                    ),
+                    Value::String(s) => Some(
+                        s.lines()
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .map(str::to_owned)
+                            .collect(),
+                    ),
+                    _ => None,
                 })
                 .unwrap_or_default();
             Some(crate::comicvine_matching::ProviderIssue {
-                comicvine_issue_id: 0, // Not used for volume-level matching
+                comicvine_issue_id: 0,
                 comicvine_volume_id: id,
                 volume_name: name,
                 publisher,
@@ -1433,55 +1659,45 @@ pub async fn explainable_search_series(
         })
         .collect();
 
-    // Build MatchIssue from thread context if available
-    let match_issue = if let Some(ref issues) = thread_issues {
-        if let Some((first_issue_number, thread_title, publisher, start_year)) = issues.first() {
-            // Collect all issue numbers as aliases
-            let aliases: Vec<String> = issues.iter().map(|(num, _, _, _)| num.clone()).collect();
-            Some(crate::comicvine_matching::MatchIssue {
-                issue_id: 0, // Representative
-                series_name: thread_title.clone(),
-                issue_number: first_issue_number.clone(),
-                publisher: publisher.clone(),
-                start_year: *start_year,
-                volume_hint_ids: vec![],
-                aliases,
-                source_volume_ids: vec![],
-            })
-        } else {
-            None
-        }
-    } else {
-        None
-    };
-
-    let candidates: Vec<ComicVineVolumeCandidate> = if let Some(match_issue) = match_issue {
-        // Use explainable matching
+    let mut candidates: Vec<ComicVineVolumeCandidate> = if let Some((ref match_issue, _)) = match_context {
         let volume_candidates =
-            crate::comicvine_matching::discover_volume_candidates(&match_issue, &provider_issues);
+            crate::comicvine_matching::discover_volume_candidates(match_issue, &provider_issues);
+        // Build a lookup for provider display fields.
+        let mut by_id: std::collections::HashMap<i32, &Value> = std::collections::HashMap::new();
+        for row in rows {
+            if let Some(id) = row.as_object().and_then(|o| crate::comicvine_v2::python_int(o.get("id"))) {
+                by_id.insert(id, row);
+            }
+        }
         volume_candidates
             .into_iter()
-            .map(|vc| ComicVineVolumeCandidate {
-                comicvine_volume_id: vc.comicvine_volume_id,
-                name: vc.volume_name,
-                publisher: vc.publisher,
-                start_year: vc.start_year,
-                issue_count: None,       // Not available from matching
-                site_detail_url: None,   // Not available from matching
-                image_url: None,         // Not available from matching
-                score: vc.score / 100.0, // Normalize to 0-1 range
-                evidence: vc
-                    .evidence
-                    .into_iter()
-                    .map(|e| ComicVineMatchEvidence {
-                        evidence_type: categorize_evidence(&e),
-                        description: e,
-                    })
-                    .collect(),
+            .map(|vc| {
+                let row = by_id.get(&vc.comicvine_volume_id).copied();
+                let (issue_count, site_detail_url, image_url) = row
+                    .and_then(|r| search_result(r))
+                    .map(|sr| (sr.issue_count, sr.site_detail_url, sr.image_url))
+                    .unwrap_or((None, None, None));
+                ComicVineVolumeCandidate {
+                    comicvine_volume_id: vc.comicvine_volume_id,
+                    name: vc.volume_name,
+                    publisher: vc.publisher,
+                    start_year: vc.start_year,
+                    issue_count,
+                    site_detail_url,
+                    image_url,
+                    score: vc.score.clamp(0.0, 1.0),
+                    evidence: vc
+                        .evidence
+                        .into_iter()
+                        .map(|e| ComicVineMatchEvidence {
+                            evidence_type: categorize_evidence(&e),
+                            description: e,
+                        })
+                        .collect(),
+                }
             })
             .collect()
     } else {
-        // No thread context: return basic results without evidence
         rows.iter()
             .filter_map(|row| {
                 search_result(row).map(|r| ComicVineVolumeCandidate {
@@ -1503,6 +1719,13 @@ pub async fn explainable_search_series(
         .unwrap_or(candidates.len() as i64);
     let loaded = i64::from(offset) + candidates.len() as i64;
     let has_more = loaded < total;
+    let reason = if candidates.is_empty() {
+        Some("No matching ComicVine volumes were found.".to_owned())
+    } else {
+        None
+    };
+    let next_steps = if candidates.is_empty() { default_next_steps() } else { Vec::new() };
+    let summary = summary_for_candidates(&candidates);
     Ok(Json(ComicVineExplainableSearchResponse {
         query: query.q,
         candidates,
@@ -1511,16 +1734,14 @@ pub async fn explainable_search_series(
         limit,
         has_more,
         next_offset: has_more.then_some(loaded),
-        used_thread_context: thread_issues.is_some(),
+        used_thread_context: match_context.as_ref().map(|(_, used)| *used).unwrap_or(false),
+        reason,
+        next_steps,
+        summary,
     }))
 }
 
 /// Categorize evidence type from description.
-///
-/// This is a best-effort heuristic for the wire format. The matching module
-/// already knows the exact evidence type; this function exists only to keep
-/// the current response shape stable while the frontend is updated to consume
-/// structured evidence types directly.
 fn categorize_evidence(description: &str) -> String {
     let lower = description.to_lowercase();
     if lower.contains("sibling") {
@@ -1529,12 +1750,14 @@ fn categorize_evidence(description: &str) -> String {
         "alias".to_string()
     } else if lower.contains("cbl") || lower.contains("source volume") {
         "cbl_source".to_string()
-    } else if lower.contains("publisher matches") || lower.contains("start year") {
+    } else if lower.contains("publisher") || lower.contains("start year") || lower.contains("year") {
         "publisher_year".to_string()
     } else if lower.contains("exact title") {
         "exact_title".to_string()
     } else if lower.contains("fuzzy title") {
         "fuzzy_title".to_string()
+    } else if lower.contains("url") {
+        "url".to_string()
     } else {
         "other".to_string()
     }
