@@ -382,7 +382,7 @@ describe('QueueMapSeriesDialog', () => {
 
   it('reports a provider search failure without closing the dialog', async () => {
     const user = userEvent.setup()
-    mockedSearchSeries.mockRejectedValueOnce(new Error('boom'))
+    mockedSearchSeries.mockRejectedValue(new Error('boom'))
     const { onClose } = renderDialog()
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -543,6 +543,10 @@ describe('QueueMapSeriesDialog', () => {
     mockedSearchSeries.mockResolvedValueOnce(
       searchResponse([VOLUME], { has_more: true, next_offset: 20 }),
     )
+    // Once the origin issue resolves, the ranked search refetches the same page.
+    mockedSearchSeries.mockResolvedValueOnce(
+      searchResponse([VOLUME], { has_more: true, next_offset: 20 }),
+    )
     mockedSearchSeries.mockResolvedValueOnce(
       searchResponse([VOLUME, VOLUME_2], { offset: 20, has_more: false, next_offset: null }),
     )
@@ -554,7 +558,7 @@ describe('QueueMapSeriesDialog', () => {
 
     await user.click(screen.getByTestId('queue-map-series-load-more'))
 
-    expect(mockedSearchSeries).toHaveBeenLastCalledWith('Saga', 20, 20)
+    expect(mockedSearchSeries).toHaveBeenLastCalledWith('Saga', 20, 20, 1)
     expect(await screen.findAllByTestId('queue-map-series-result')).toHaveLength(2)
     expect(screen.getByText('Saga (Book Two)')).toBeInTheDocument()
     expect(screen.queryByTestId('queue-map-series-load-more')).not.toBeInTheDocument()
@@ -603,6 +607,8 @@ describe('QueueMapSeriesDialog', () => {
   })
 
   it('shows an empty-results message when no volumes match', async () => {
+    mockedSearchSeries.mockResolvedValueOnce(searchResponse([]))
+    // The ranked refetch after the origin issue resolves returns the same page.
     mockedSearchSeries.mockResolvedValueOnce(searchResponse([]))
     renderDialog()
 
@@ -715,9 +721,12 @@ describe('QueueMapSeriesDialog', () => {
   })
 
   it('omits meta text when the volume has no publisher, year, or issue count', async () => {
-    mockedSearchSeries.mockResolvedValueOnce(
-      searchResponse([{ ...VOLUME, publisher: null, start_year: null, issue_count: null }]),
-    )
+    const bareVolume = searchResponse([
+      { ...VOLUME, publisher: null, start_year: null, issue_count: null },
+    ])
+    mockedSearchSeries.mockResolvedValueOnce(bareVolume)
+    // The ranked refetch after the origin issue resolves returns the same page.
+    mockedSearchSeries.mockResolvedValueOnce(bareVolume)
     renderDialog()
 
     const result = await screen.findByRole('button', { name: 'Saga' })
