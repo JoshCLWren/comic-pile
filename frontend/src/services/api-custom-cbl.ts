@@ -1,5 +1,8 @@
 import type { components } from '../generated/openapi'
 export type ReadingListReader = components['schemas']['ReadingListReader']
+export type SharedDefinition = components['schemas']['GlobalCblDefinitionDetail']
+export type DefinitionWrite = components['schemas']['GlobalCblDefinitionWrite']
+export type DefinitionSummary = components['schemas']['GlobalCblDefinitionSummary']
 import {
   createNativeV2Client,
   type ReplacementCommitRequest as NativeReplacementCommitRequest,
@@ -187,7 +190,16 @@ export type ReplacementEntryIntent = components['schemas']['ReplacementEntryInte
  */
 export function createCustomCBLApi(client: HttpClient) {
   const nativeV2 = createNativeV2Client(client)
+  const definitions = '/v2/globalCblDefinitions'
   return {
+    definitions: (pageToken?: string) => client.get<components['schemas']['GlobalCblDefinitionList']>(definitions, {
+      params: { page_size: 50, page_token: pageToken },
+    }),
+    definition: (id: number) => client.get<SharedDefinition>(`${definitions}/${id}`),
+    editDefinition: (id: number, body: DefinitionWrite) =>
+      client.patch<components['schemas']['GlobalCblDefinitionEdit']>(`${definitions}/${id}`, body),
+    adopt: (id: number) => client.post<components['schemas']['GlobalCblAdoption']>(`${definitions}/${id}/adoptions`),
+    removeAdoption: (id: number, adoption: number) => client.delete<void>(`${definitions}/${id}/adoptions/${adoption}`),
     getReader: (listId: number) => client.get<ReadingListReader>(`/v2/reading-lists/${listId}/reader`),
     list: () => client.get<CustomCBLListItem[]>('/v2/reading-lists'),
     get: (listId: number) => client.get<CustomCBL>(`/v2/reading-lists/${listId}`),

@@ -13,6 +13,7 @@ import { isAmbiguousNetworkFailure } from '../hooks/rollMutationReconciliation'
 import { applyCommittedCblAdoption } from '../query/cacheEffects'
 import { queryKeys } from '../query/queryKeys'
 import { customCBLApi } from '../services/api-custom-cbl'
+import { SharedDefinitions } from '../components/readingLists/SharedDefinitions'
 import { CblSourceDetailPanel } from '../components/CblSourceDetailPanel'
 import CompactIssueCardTrigger from '../components/CompactIssueCardTrigger'
 import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'
@@ -878,11 +879,11 @@ export default function CblBrowserPage() {
           CBL Sources
         </h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--theme-text-muted)]">
-          Browse trusted reading-order sources. Selecting a source is the data entry — preview
-          what it would do, then add or update a Reading List you own in one step.
+          Browse trusted reading-order sources or adopt a shared Reading List.
         </p>
       </header>
 
+      <SharedDefinitions />
       <form onSubmit={search} className="flex flex-col gap-2 sm:flex-row">
         <label className="sr-only" htmlFor="cbl-browser-search">
           Search source lists

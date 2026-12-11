@@ -966,6 +966,7 @@ export async function applyUpdatedCustomCBL(
   saved: CustomCBL,
 ): Promise<void> {
   client.setQueryData(queryKeys.customCBLs.detail(saved.id), saved)
+  await client.invalidateQueries({ queryKey: queryKeys.customCBLs.definitions })
   await client.invalidateQueries({ queryKey: queryKeys.customCBLs.list(), exact: true })
   await client.invalidateQueries({
     queryKey: queryKeys.cblSources.readingListCandidates(saved.id),
