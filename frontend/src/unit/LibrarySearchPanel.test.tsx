@@ -5,6 +5,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import LibrarySearchPanel from '../components/LibrarySearchPanel'
 import { librarySearchApi } from '../services/api-library-search'
+import type { LibrarySearchResponse } from '../services/api-library-search'
+
+type SearchItem = LibrarySearchResponse['items'][number]
 
 vi.mock('../services/api-library-search', () => ({
   librarySearchApi: {
@@ -32,7 +35,7 @@ const facets = {
   query: null,
 }
 
-const batmanItem = {
+const batmanItem: SearchItem = {
   issue_id: 10,
   thread_id: 20,
   thread_title: 'Batman',
@@ -45,10 +48,10 @@ const batmanItem = {
 }
 
 function page(
-  items: Array<Record<string, unknown>>,
+  items: SearchItem[],
   next: string | null = null,
   scope = 'queue',
-) {
+): LibrarySearchResponse {
   return { items, next_page_token: next, scope }
 }
 
