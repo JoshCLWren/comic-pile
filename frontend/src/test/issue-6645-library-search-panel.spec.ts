@@ -290,7 +290,11 @@ test.describe('Issue #6645: owned Library search layout', () => {
   }) => {
     await page.setViewportSize(DESKTOP_VIEWPORT)
     // A real thread so the details route is a genuine round trip, not a stub.
-    const thread = await createThread(page, { title: 'Batman', issues_remaining: 1 })
+    const thread = await createThread(page, {
+      title: 'Batman',
+      issues_remaining: 1,
+      total_issues: 1,
+    })
     await installLibraryRoutes(page, thread.id)
     await openQueueWithPanel(page)
 
