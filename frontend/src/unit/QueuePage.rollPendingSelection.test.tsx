@@ -28,6 +28,8 @@ import {
 import type { RollResponse } from '../types'
 
 const PENDING_USER_ID = 1
+/** Exact owned issue the Roll offer selected, read/rated from the Queue. */
+const ROLLED_ISSUE_ID = 700
 
 vi.mock('../hooks/useCompletedThreads', () => ({
   useCompletedThreads: vi.fn(() => ({
@@ -145,7 +147,7 @@ function offerResponse(overrides: Partial<RollResponse> = {}): RollResponse {
     result: 4,
     offset: 0,
     snoozed_count: 0,
-    issue_id: 700,
+    issue_id: ROLLED_ISSUE_ID,
     issue_number: '4',
     next_issue_id: 701,
     next_issue_number: '5',
@@ -239,10 +241,8 @@ describe('Queue reads the browser-owned Roll pending selection (#6494)', () => {
 
     // A Queue read/rating commits: the store clears for the exact issue (the
     // write path itself is covered by useComicIssueActions.pending-selection).
-    const rolledIssueId = offerResponse().issue_id
-    expect(rolledIssueId).not.toBeNull()
     act(() => {
-      clearRollPendingSelectionForIssue(PENDING_USER_ID, rolledIssueId as number)
+      clearRollPendingSelectionForIssue(PENDING_USER_ID, ROLLED_ISSUE_ID)
     })
 
     // The open row menu re-derives from the store, and the store is empty.
