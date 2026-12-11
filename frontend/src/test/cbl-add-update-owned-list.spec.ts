@@ -14,6 +14,18 @@ const LIST_ID = 900
 const CONTENT_HASH = 'hash-42'
 const REVISION_SHA = 'rev-42'
 
+/**
+ * Reopen the source inside the SPA. A full `page.goto` reruns the auth init
+ * script, which clears localStorage and would erase the committed owned-list
+ * pointer this spec is asserting on reopen.
+ */
+async function reopenSource(page: Page): Promise<void> {
+  await page.evaluate((sourceId: number) => {
+    window.history.pushState({}, '', `/cbl-sources?list=${sourceId}`)
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  }, SOURCE_ID)
+}
+
 type CommitPayload = {
   content_hash: string
   revision_sha: string
@@ -279,7 +291,6 @@ test.describe('CBL add/update into an owned Reading List', () => {
     await page.getByRole('button', { name: 'Add this reading order' }).click()
     await page.getByRole('button', { name: 'Add reading order' }).click()
     await expect(page).toHaveURL(/\/reading-lists\/900$/)
-    console.log('DEBUG storage after commit', await page.evaluate(() => localStorage.getItem('comicpile.cbl-adoption-owned-lists.v1')))
     expect(commits).toHaveLength(1)
     expect(commits[0].content_hash).toBe(CONTENT_HASH)
     expect(commits[0].revision_sha).toBe(REVISION_SHA)
@@ -287,9 +298,7 @@ test.describe('CBL add/update into an owned Reading List', () => {
     expect(commits[0].list_version).toBeUndefined()
 
     // Reopen the same CBL: the linked owned list ID and saved choice return.
-    page.on('request', (r) => { if (r.url().includes('/api/v2/reading-lists')) console.log('DEBUG req', r.method(), r.url()) })
-    await page.goto('/cbl-sources?list=42')
-    console.log('DEBUG storage after reopen', await page.evaluate(() => localStorage.getItem('comicpile.cbl-adoption-owned-lists.v1')))
+    await reopenSource(page)
     await expect(page.getByTestId('cbl-owned-list')).toContainText(
       'Previously added. Linked to Reading List #900',
     )
@@ -484,7 +493,6 @@ test.describe('CBL add/update into an owned Reading List', () => {
     await graphDialog.getByRole('button', { name: 'Use these choices' }).click()
     await page.getByRole('button', { name: 'Add reading order' }).click()
     await expect(page).toHaveURL(/\/reading-lists\/900$/)
-    console.log('DEBUG storage after commit', await page.evaluate(() => localStorage.getItem('comicpile.cbl-adoption-owned-lists.v1')))
     expect(commits).toHaveLength(1)
     expect(commits[0].overlap_decisions).toEqual([
       {
@@ -494,7 +502,7 @@ test.describe('CBL add/update into an owned Reading List', () => {
     ])
 
     // Reopen with the same source fingerprint: the saved overlap decision is restored.
-    await page.goto('/cbl-sources?list=42')
+    await reopenSource(page)
     await expect(page.getByTestId('cbl-owned-list')).toContainText(
       'Previously added. Linked to Reading List #900',
     )
@@ -508,7 +516,7 @@ test.describe('CBL add/update into an owned Reading List', () => {
 
     // A changed source fingerprint must explain why the preview is stale.
     staleDetail = true
-    await page.goto('/cbl-sources?list=42')
+    await reopenSource(page)
     await expect(
       page.getByText(
         'This source or its Reading List changed after you reviewed it. Refresh the preview before adding it again.',
