@@ -9,17 +9,15 @@ import {
   applyReadingList,
   isThreadBlocked,
   previewBody,
-  mockReplacementPreview,
-  mockReplacementCommit,
-  mockReplacementUndo,
-  mockReplacementSnapshotLatest,
+  seedReplacementSource,
 } from './cblReplaceReviewSupport'
 
 /**
  * #4027/#6093: after a committed strict-list replacement is applied to the
  * Reading Plan, the replace review graph impact must agree with Roll blocking,
  * and Undoing the confirmed reorder must re-ask for the same explicit
- * confirmation instead of failing.
+ * confirmation instead of failing. Uses real v2 replacement preview/commit/undo
+ * endpoints (seeded source catalog rows); only catalog/adoption-preview stubbed.
  */
 test.describe('CBL replacement review graph impact', () => {
   test('replacement graph impact agrees with Roll blocking after the list is applied', async ({
@@ -42,6 +40,25 @@ test.describe('CBL replacement review graph impact', () => {
     const firstIssueId = await getFirstIssueId(page, first.id)
     const secondIssueId = await getFirstIssueId(page, second.id)
 
+    const sourceListId = 9401 + (suffix % 100000)
+    seedReplacementSource(
+      {
+        sourceListId,
+        name: 'Overlap Source',
+        sourcePath: `overlap-${suffix}.cbl`,
+        contentHash: 'overlap-hash',
+        revisionSha: 'overlap-revision',
+        entries: [
+          { position: 0, seriesName: secondTitle, issueNumber: '1' },
+          { position: 1, seriesName: firstTitle, issueNumber: '1' },
+        ],
+      },
+      [
+        { threadId: first.id, title: firstTitle, issueId: firstIssueId },
+        { threadId: second.id, title: secondTitle, issueId: secondIssueId },
+      ],
+    )
+
     const planId = await createReadingPlan(page, `Overlap Plan ${suffix}`)
     const listId = await createReadingList(
       page,
@@ -57,7 +74,7 @@ test.describe('CBL replacement review graph impact', () => {
       route.fulfill({
         json: catalogPage([
           {
-            id: 9401,
+            id: sourceListId,
             name: 'Overlap Source',
             source_path: `overlap-${suffix}.cbl`,
             source_repository: 'shared/cbls',
@@ -68,9 +85,9 @@ test.describe('CBL replacement review graph impact', () => {
         ]),
       }),
     )
-    await page.route('**/api/v1/issue-identity/cbl/9401/adoption-preview', (route) =>
+    await page.route(`**/api/v1/issue-identity/cbl/${sourceListId}/adoption-preview`, (route) =>
       route.fulfill({
-        json: previewBody(9401, [
+        json: previewBody(sourceListId, [
           {
             cbl_position: 0,
             cbl_entry_id: 1,
@@ -102,74 +119,6 @@ test.describe('CBL replacement review graph impact', () => {
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
-
-    // Mock the replacement preview and commit endpoints
-    const expectedUpdatedAt = new Date().toISOString()
-    await mockReplacementPreview(page, listId, 9401, [
-      {
-        issue_id: firstIssueId,
-        position: 0,
-        series_name: firstTitle,
-        issue_number: '1',
-        is_checkpoint: false,
-        checkpoint_target_issue_ids: [],
-        gate: 'none',
-        skipped: false,
-        saved: true,
-        manual: false,
-      },
-      {
-        issue_id: secondIssueId,
-        position: 1,
-        series_name: secondTitle,
-        issue_number: '1',
-        is_checkpoint: false,
-        checkpoint_target_issue_ids: [],
-        gate: 'none',
-        skipped: false,
-        saved: true,
-        manual: false,
-      },
-    ], [
-      {
-        issue_id: secondIssueId,
-        position: 0,
-        series_name: secondTitle,
-        issue_number: '1',
-        is_checkpoint: false,
-        checkpoint_target_issue_ids: [],
-        gate: 'none',
-        skipped: false,
-        saved: true,
-        manual: false,
-      },
-      {
-        issue_id: firstIssueId,
-        position: 1,
-        series_name: firstTitle,
-        issue_number: '1',
-        is_checkpoint: false,
-        checkpoint_target_issue_ids: [],
-        gate: 'none',
-        skipped: false,
-        saved: true,
-        manual: false,
-      },
-    ], {
-      expectedUpdatedAt,
-      contentHash: 'overlap-hash',
-      revisionSha: 'overlap-revision',
-      omittedManualIssueIds: [],
-      overlapDecisions: {},
-    })
-    await mockReplacementCommit(page, listId, 9401, [secondIssueId, firstIssueId], [], {
-      updatedAt: expectedUpdatedAt,
-    })
-    // Mock snapshot latest for Undo
-    await mockReplacementSnapshotLatest(page, listId, 1, expectedUpdatedAt, 'Overlap Source')
-    await mockReplacementUndo(page, listId, 1, [firstIssueId, secondIssueId], {
-      updatedAt: expectedUpdatedAt,
-    })
 
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
     await page.getByLabel('Search global CBL sources').fill('Overlap')
