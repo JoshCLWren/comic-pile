@@ -1346,7 +1346,22 @@ pub async fn explainable_search_series(
     // Thread context (real columns only; errors propagated, not swallowed).
     let mut used_thread_context = false;
     let mut match_issue: Option<crate::comicvine_matching::MatchIssue> = None;
-    if let Some(thread_id) = query.thread_id {
+    let mut thread_id = query.thread_id;
+    let origin_issue_id = query.origin_issue_id;
+    if thread_id.is_none() {
+        if let Some(oid) = origin_issue_id {
+            let conn0 = db::checkout(&state).await?;
+            let row = conn0
+                .query_opt(
+                    "SELECT t.id FROM issues i JOIN threads t ON t.id = i.thread_id WHERE i.id = $1 AND t.user_id = $2",
+                    &[&oid, &user.id()],
+                )
+                .await
+                .map_err(db::query_error)?;
+            thread_id = row.map(|r| r.get::<_, i32>(0));
+        }
+    }
+    if let Some(thread_id) = thread_id {
         let conn = db::checkout(&state).await?;
         let rows = conn
             .query(
