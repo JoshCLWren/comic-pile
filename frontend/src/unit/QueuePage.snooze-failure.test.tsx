@@ -143,12 +143,11 @@ it('does not refresh session or threads when native reroll snooze fails', async 
     isLoading: false,
     refetch: refetchThreads,
   })
+  // The browser-owned pending selection (#6493/#6494) is what makes this row's
+  // Snooze available; Bootstrap no longer names the pending series.
+  writeRollPendingSelection(1, { threadId: 1, title: 'Saga' })
   mockedUseRollBootstrap.mockReturnValue({
-    data: { snoozed_threads: [] },
-    refetch: refetchSession,
-  })
-  mockedUseRollBootstrap.mockReturnValue({
-    data: { snoozed_threads: [] },
+    data: { snoozed_threads: [], user_id: 1 },
     refetch: refetchSession,
   })
 
