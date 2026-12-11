@@ -25,7 +25,7 @@ const VIEWPORTS = [
   { name: 'desktop-1440x900', width: 1440, height: 900, mobile: false },
   { name: 'mobile-390x844', width: 390, height: 844, mobile: true },
 ] as const
-const EVIDENCE_DIR = '../docs/evidence'
+const EVIDENCE_DIR = process.env.ROLL_EVIDENCE_DIR || '../docs/evidence'
 
 interface FixtureOptions {
   die: number
@@ -36,6 +36,9 @@ interface FixtureOptions {
 function coverDataUri(face: number): string {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600" viewBox="0 0 400 600">
     <rect width="400" height="600" fill="hsl(${face * 47} 62% 38%)"/>
+    <path stroke="white" stroke-width="4" d="M10 10H390V590H10Z M100 0V600 M300 0V600 M0 150H400 M0 400H400"/>
+    <circle cx="50" cy="50" r="22" fill="yellow"/><circle cx="350" cy="50" r="22" fill="cyan"/>
+    <text x="200" y="100" text-anchor="middle" font-size="54" fill="white">TITLE ${face}</text>
     <text x="200" y="300" text-anchor="middle" font-family="sans-serif" font-size="72" fill="#fff">FACE ${face}</text>
   </svg>`
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
@@ -209,10 +212,11 @@ for (const viewport of VIEWPORTS) {
       viewport: { width: viewport.width, height: viewport.height },
       hasTouch: viewport.mobile,
       isMobile: viewport.mobile,
+      video: { mode: 'on', size: { width: viewport.width, height: viewport.height } },
     })
 
     for (const die of DICE) {
-      test(`idle rotation, full-face tour and exact d${die} settle`, async ({ page }) => {
+      test(`idle rotation, full-face tour and exact d${die} settle`, async ({ page }, testInfo) => {
         const winner = die === 2 ? 2 : die
         const { offers } = await installFixtures(page, { die, winner })
         await page.goto('/', { waitUntil: 'domcontentloaded' })
@@ -220,10 +224,36 @@ for (const viewport of VIEWPORTS) {
         const dieRoot = page.locator('.dice-3d[data-motion]')
         await expect(dieRoot).toBeVisible()
         await expect(dieRoot).toHaveAttribute('data-motion', 'idle')
+        await expect(dieRoot.locator('img[data-die-face][data-state="loaded"]')).toHaveCount(die)
+        const landmarks = await dieRoot.evaluateHandle((root) => {
+          const faces = Array.from(root.querySelectorAll<HTMLImageElement>('img[data-die-face]'), image => {
+            const seam = root.querySelector<HTMLElement>(`[data-die-seam="${image.dataset.dieFace}"]`)
+            const crop = () => [image.src, image.dataset.dieFace, image.style.clipPath, image.style.width,
+              image.style.height, image.style.objectFit, image.style.objectPosition].join('|')
+            return { image, seam, crop, original: crop() }
+          })
+          const errors = new Set<string>()
+          const samples: { time: number; phase: string; pose: string }[] = []
+          const sample = (time: number) => {
+            const phase = root.getAttribute('data-motion')
+            if (!root.isConnected || phase === 'settled') return
+            if (phase === 'idle' || phase === 'spin') {
+              samples.push({ time, phase, pose: root.getAttribute('data-die-rotation') ?? '' })
+              for (const { image, seam, crop, original } of faces) {
+                if (!image.isConnected || crop() !== original || image.dataset.state !== 'loaded') errors.add('changed face or crop')
+                if (!seam || seam.style.visibility !== image.style.visibility) errors.add('detached seam')
+              }
+            }
+            requestAnimationFrame(sample)
+          }
+          requestAnimationFrame(sample)
+          return { samples, errors }
+        })
         await recordSequence(page)
         await expectIdleMotion(page)
-        await expect.poll(async () => (await shownFaces(page)).length, { timeout: 5000, intervals: [100] })
-          .toBeGreaterThanOrEqual(2)
+        await expect.poll(async () => (await shownFaces(page)).length, { timeout: 30000, intervals: [100] })
+          .toBe(die)
+        expect(offers).toHaveLength(0)
 
         if (!viewport.mobile) {
           await page.screenshot({ path: `${EVIDENCE_DIR}/issue-6046-d${die}-idle-desktop.png` })
@@ -245,6 +275,12 @@ for (const viewport of VIEWPORTS) {
         expect(steps).toContain('spin')
         expect(steps).toContain('settled')
         expect(steps).toContain(`settled-face:${winner}`)
+        const evidence = await landmarks.evaluate(({ samples, errors }) => ({ samples, errors: [...errors] }))
+        await testInfo.attach('moving-frames', { body: JSON.stringify(evidence), contentType: 'application/json' })
+        expect(evidence.errors).toEqual([])
+        for (const phase of ['idle', 'spin']) {
+          expect(new Set(evidence.samples.filter(s => s.phase === phase).map(s => s.pose)).size).toBeGreaterThan(2)
+        }
         await expect(page.locator('#main-die-3d')).toHaveCount(0)
         await expect(page.locator('.roll-rate-stage')).toBeVisible()
 
