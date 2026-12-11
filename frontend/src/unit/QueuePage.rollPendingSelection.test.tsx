@@ -243,7 +243,10 @@ describe('Queue reads the browser-owned Roll pending selection (#6494)', () => {
       clearRollPendingSelectionForIssue(PENDING_USER_ID, offerResponse().issue_id)
     })
 
+    // The open row menu re-derives from the store, and the store is empty.
+    await waitFor(() => {
+      expect(screen.getByRole('menuitem', { name: /^snooze$/i })).toBeDisabled()
+    })
     await waitFor(() => expect(readRollPendingSelection(PENDING_USER_ID)).toBeNull())
-    expect(await openSnoozeEntry(0)).toBeDisabled()
   })
 })
