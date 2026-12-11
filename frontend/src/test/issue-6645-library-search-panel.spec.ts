@@ -151,12 +151,15 @@ test.describe('Issue #6645: owned Library search layout', () => {
       }
     })
 
+    await openQueueWithPanel(page)
+
+    // Seed Roll's browser-owned state after the page load: the authenticated
+    // fixture re-runs its init script on every navigation and that script
+    // clears localStorage, so a pre-navigation seed could never be observed.
     await page.evaluate(() => {
       sessionStorage.setItem('comicpile:roll-pending-selection:e2e', '{"threadId":99}')
       localStorage.setItem('comic_pile_last_session_id_e2e', '99')
     })
-
-    await openQueueWithPanel(page)
 
     const filters = await page.getByTestId('library-search-filters').boundingBox()
     const results = await page.getByTestId('library-search-results').boundingBox()
