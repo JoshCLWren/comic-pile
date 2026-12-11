@@ -203,3 +203,114 @@ fn sorted(mut v: Vec<i32>) -> Vec<i32> {
     v.sort();
     v
 }
+
+#[tokio::test]
+async fn roll_tag_filters_apply_in_canonical_eligibility() {
+    let ctx = Ctx::new().await;
+    let username = format!("rtp-{}", std::process::id());
+    let (token, csrf) = ctx.register(&username).await;
+    let uid = ctx.user_id(&username).await;
+
+    let tag_a = ctx.insert_global_tag("Action").await;
+    let tag_b = ctx.insert_global_tag("Drama").await;
+
+    let t1 = ctx.create_thread(uid, "Saga", 1).await;
+    let i1 = ctx.create_issue(t1, "1", 1).await;
+    let t2 = ctx.create_thread(uid, "Watchmen", 2).await;
+    let i2 = ctx.create_issue(t2, "1", 1).await;
+    let t3 = ctx.create_thread(uid, "Bone", 3).await;
+    let i3 = ctx.create_issue(t3, "1", 1).await;
+
+    // tag A on issue 1 directly, tag B on issue 2 directly
+    ctx.assign_tag(tag_a, "Issue", i1).await;
+    ctx.assign_tag(tag_b, "Issue", i2).await;
+
+    // Neutral (no filter) => all eligible
+    let (s, body) = ctx.get_json(&token, "/api/v2/roll/eligible-issue-ids").await;
+    assert_eq!(s, StatusCode::OK, "neutral eligible: {body}");
+    assert_eq!(sorted(support::ids_from_response(&body, "issue_ids")), sorted(vec![i1, i2, i3]));
+    assert_eq!(body["pool_reason"], "ready");
+
+    // ANY include [A] => only i1
+    let (s, _) = ctx.put_filters(&token, &csrf, json!({"include_mode":"any","include_tag_ids":[tag_a],"exclude_tag_ids":[]})).await;
+    assert_eq!(s, StatusCode::OK);
+    let (s, body) = ctx.get_json(&token, "/api/v2/roll/eligible-issue-ids").await;
+    assert_eq!(s, StatusCode::OK, "any: {body}");
+    assert_eq!(support::ids_from_response(&body, "issue_ids"), vec![i1]);
+    assert_eq!(body["pool_reason"], "ready");
+
+    // ALL include [A,B] => none (no issue has both) => filtered-out empty pool reason
+    let (s, _) = ctx.put_filters(&token, &csrf, json!({"include_mode":"all","include_tag_ids":[tag_a, tag_b],"exclude_tag_ids":[]})).await;
+    assert_eq!(s, StatusCode::OK);
+    let (s, body) = ctx.get_json(&token, "/api/v2/roll/eligible-issue-ids").await;
+    assert_eq!(s, StatusCode::OK, "all: {body}");
+    assert!(support::ids_from_response(&body, "issue_ids").is_empty());
+    assert_eq!(body["pool_reason"], "all_filtered_out");
+
+    // exclude wins: include ANY [A] but exclude [A] => i1 removed
+    let (s, _) = ctx.put_filters(&token, &csrf, json!({"include_mode":"any","include_tag_ids":[tag_a],"exclude_tag_ids":[tag_a]})).await;
+    assert_eq!(s, StatusCode::OK);
+    let (s, body) = ctx.get_json(&token, "/api/v2/roll/eligible-issue-ids").await;
+    assert_eq!(s, StatusCode::OK, "exclude wins: {body}");
+    assert!(support::ids_from_response(&body, "issue_ids").is_empty());
+    assert_eq!(body["pool_reason"], "all_filtered_out");
+
+    // Inherited global tag: assign tag B to thread 3 (not issue) and include ANY [B]
+    ctx.assign_tag(tag_b, "Thread", t3).await;
+    let (s, _) = ctx.put_filters(&token, &csrf, json!({"include_mode":"any","include_tag_ids":[tag_b],"exclude_tag_ids":[]})).await;
+    assert_eq!(s, StatusCode::OK);
+    let (s, body) = ctx.get_json(&token, "/api/v2/roll/eligible-issue-ids").await;
+    assert_eq!(s, StatusCode::OK, "inherited: {body}");
+    assert_eq!(sorted(support::ids_from_response(&body, "issue_ids")), sorted(vec![i2, i3]));
+
+    // eligible ids identical across eligible-issue-ids, die-state and offer
+    let (s, eligible) = ctx.get_json(&token, "/api/v2/roll/eligible-issue-ids").await;
+    assert_eq!(s, StatusCode::OK);
+    let eligible_ids = support::ids_from_response(&eligible, "issue_ids");
+    let eligible_die = eligible["die"].as_i64().unwrap() as i32;
+    let (s, die_state) = ctx.get_json(&token, "/api/v2/roll/die-state").await;
+    assert_eq!(s, StatusCode::OK, "die-state: {die_state}");
+    let die = die_state["die"].as_i64().unwrap() as i32;
+    assert_eq!(die, eligible_die);
+    let (s, offer) = ctx
+        .post_json(
+            &token,
+            &csrf,
+            "/api/v2/roll/offer",
+            json!({"idempotency_key":"pool-test-offer-1","snoozed_thread_ids":[]}),
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK, "offer: {offer}");
+    let offered_issue = offer["issue_id"].as_i64().unwrap() as i32;
+    let offer_die = offer["die_size"].as_i64().unwrap() as i32;
+    assert_eq!(offer_die, die);
+    assert!(eligible_ids.contains(&offered_issue), "offered issue {offered_issue} not in {eligible_ids:?}");
+
+    // After filter change, offered issue remains finishable (mark read succeeds).
+    // Change filter to exclude everything that would have matched before.
+    let (s, _) = ctx.put_filters(&token, &csrf, json!({"include_mode":"any","include_tag_ids":[tag_a],"exclude_tag_ids":[]})).await;
+    assert_eq!(s, StatusCode::OK);
+    // Mark the offered issue as read (manual mark read must not be restricted).
+    let (s, mark_body) = ctx
+        .post_json(
+            &token,
+            &csrf,
+            &format!("/api/v2/issues/{offered_issue}/read-markers"),
+            json!({}),
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK, "mark read offered issue after filter change: {mark_body}");
+
+    // Manual read/mark on a filtered-out issue succeeds.
+    // Under include-any [tag_a], issues without tag_a are filtered out.
+    let filtered_out = if offered_issue == i2 { i3 } else { i2 };
+    let (s, mark_body) = ctx
+        .post_json(
+            &token,
+            &csrf,
+            &format!("/api/v2/issues/{filtered_out}/read-markers"),
+            json!({}),
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK, "mark read filtered-out issue: {mark_body}");
+}
