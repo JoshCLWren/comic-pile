@@ -508,7 +508,7 @@ export default function LibrarySearchPanel({
                         }`}
                       >
                         <ComicIssueCover
-                          coverImageUrl={item.image_url}
+                          coverImageUrl={item.image_url ?? null}
                           issueId={item.issue_id}
                           threadTitle={item.thread_title}
                           issueNumber={item.issue_number}
