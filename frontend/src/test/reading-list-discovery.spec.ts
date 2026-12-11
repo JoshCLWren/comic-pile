@@ -236,6 +236,7 @@ test('Roll reading boundaries follow the exact Reading List id from a comic', as
 
   await page.getByLabel('New custom CBL name').fill(name)
   await page.getByRole('button', { name: 'Create', exact: true }).click()
+  await expect(page).not.toHaveURL(new RegExp(`/reading-lists/${firstId}$`))
   await expect(page).toHaveURL(/\/reading-lists\/\d+$/)
   const secondId = Number(page.url().split('/').pop())
   expect(secondId).not.toBe(firstId)
