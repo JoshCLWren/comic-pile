@@ -31,18 +31,20 @@ pub(crate) fn provider_alias_list(value: Option<&Value>) -> Vec<String> {
 
 fn discovery_int(value: Option<&Value>) -> Option<i32> {
     match value? {
-        Value::Number(number) => number
-            .as_i64()
-            .and_then(|n| i32::try_from(n).ok())
-            .or_else(|| {
-                number.as_f64().filter(|n| n.fract() == 0.0).and_then(|n| {
-                    if n >= f64::from(i32::MIN) && n <= f64::from(i32::MAX) {
-                        Some(n as i32)
-                    } else {
-                        None
-                    }
+        Value::Number(number) => {
+            number
+                .as_i64()
+                .and_then(|n| i32::try_from(n).ok())
+                .or_else(|| {
+                    number.as_f64().filter(|n| n.fract() == 0.0).and_then(|n| {
+                        if n >= f64::from(i32::MIN) && n <= f64::from(i32::MAX) {
+                            Some(n as i32)
+                        } else {
+                            None
+                        }
+                    })
                 })
-            }),
+        }
         Value::String(text) => text.trim().parse::<i32>().ok(),
         _ => None,
     }

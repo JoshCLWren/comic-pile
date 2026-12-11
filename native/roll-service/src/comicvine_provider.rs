@@ -814,7 +814,10 @@ pub(crate) async fn catalog_volume_roster(
 }
 
 fn has_complete_provider_payload(metadata: &Value) -> bool {
-    let Some(raw) = metadata.get("raw_provider_payload").and_then(|v| v.as_object()) else {
+    let Some(raw) = metadata
+        .get("raw_provider_payload")
+        .and_then(|v| v.as_object())
+    else {
         return false;
     };
     FIELDS.split(',').all(|key| raw.contains_key(key))
