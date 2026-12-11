@@ -874,12 +874,9 @@ export default function CblBrowserPage() {
   return (
     <section className="space-y-5" aria-labelledby="cbl-browser-heading">
       <header>
-        <h1 id="cbl-browser-heading" className="text-2xl font-black text-[var(--theme-text-primary)]">
-          CBL Sources
-        </h1>
+        <h1 id="cbl-browser-heading" className="text-2xl font-black text-[var(--theme-text-primary)]">CBL Sources</h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--theme-text-muted)]">
-          Browse trusted reading-order sources. Selecting a source is the data entry — preview
-          what it would do, then add or update a Reading List you own in one step.
+          Browse trusted reading-order sources. Selecting a source is the data entry — preview what it would do, then add or update a Reading List you own in one step.
         </p>
       </header>
       <CblSharedDefinitionsPanel />
