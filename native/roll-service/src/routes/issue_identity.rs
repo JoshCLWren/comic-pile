@@ -16,12 +16,6 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         //
         // The remaining issue-identity registrations:
         .route(
-            "/api/v1/issue-identity/cbl/{list_id}/adoption-plan",
-            post(issue_identity::cbl_adoption_plan),
-        )
-        // #6506: the v1 adoption-preview route is retired; it is handled as a
-        // 404 tombstone below in the ingress allowlist instead.
-        .route(
             "/api/v2/reading-lists/{list_id}/adoption-commits",
             post(issue_cover::cbl_adoption_commit_with_cover),
         )
@@ -51,13 +45,10 @@ where
         // #6506: the v1 issue-identity/cbl-sources routes are retired from this
         // ingress allowlist; they are pinned to the Rust JSON 404 below.
         //
-        // The remaining issue-identity ingress registrations:
-        .route(
-            "/api/v1/issue-identity/cbl/{list_id}/adoption-plan",
-            post(native_dispatch.clone()),
-        )
         // #6506: v1 adoption-preview tombstone; returns 404 until the frontend
         // is fully on v2.
+        //
+        // The remaining issue-identity ingress registrations:
         .route(
             "/api/v1/issue-identity/cbl/{list_id}/adoption-preview",
             get(native_dispatch.clone()),
