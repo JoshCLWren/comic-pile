@@ -634,6 +634,9 @@ pub struct CblReadingListInputEntry {
     pub identity_status: String,
 }
 
+/// Ranked coverage comparison shared by the canonical v2 custom method
+/// (`POST /api/v2/cblSources:compare`) and the v2 Reading List candidate
+/// collection (`GET /api/v2/reading-lists/{list_id}/cblCandidates`).
 pub(crate) async fn compute_source_comparison(
     pool: &deadpool_postgres::Object,
     input_ids: &[String],
@@ -5000,41 +5003,6 @@ pub fn get_cbl_source_list_documentation() {}
 #[allow(dead_code)]
 pub fn find_cbl_sources_by_comicvine_issue_documentation() {}
 
-/// Documentation-only operation for CBL source comparison.
-#[utoipa::path(
-    post,
-    path = "/api/v1/issue-identity/cbl-sources/compare",
-    tag = "issue-identity",
-    params(("limit" = Option<i32>, Query, description = "Maximum ranked candidates, 1-100 (default 50)")),
-    request_body = CblSourceComparisonRequest,
-    responses(
-        (status = 200, description = "Ranked coverage comparison", body = CblSourceComparisonResponse),
-        (status = 422, description = "Request or query failed validation", body = crate::cbl_catalog::ValidationErrorResponse),
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn compare_cbl_sources_documentation() {}
-
-/// Documentation-only operation for reading-list CBL candidates.
-#[utoipa::path(
-    get,
-    path = "/api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates",
-    tag = "issue-identity",
-    params(
-        ("list_id" = i32, Path, description = "Owned custom CBL list identifier"),
-        ("limit" = Option<i32>, Query, description = "Maximum ranked candidates, 1-100 (default 50)"),
-    ),
-    responses(
-        (status = 200, description = "Reading-list gaps and ranked CBL candidates", body = CblReadingListCandidatesResponse),
-        (status = 404, description = "Custom CBL not found"),
-        (status = 422, description = "Query failed validation", body = crate::cbl_catalog::ValidationErrorResponse),
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn find_cbl_candidates_for_reading_list_documentation() {}
-
 /// Documentation-only operation for the CBL adoption preview.
 #[utoipa::path(
     get,
@@ -5119,8 +5087,6 @@ pub fn cbl_targeted_adoption_commit_documentation() {}
         discover_cbl_source_lists_documentation,
         get_cbl_source_list_documentation,
         find_cbl_sources_by_comicvine_issue_documentation,
-        compare_cbl_sources_documentation,
-        find_cbl_candidates_for_reading_list_documentation,
         cbl_adoption_preview_documentation,
         cbl_adoption_plan_documentation,
     ),
@@ -5134,7 +5100,6 @@ pub fn cbl_targeted_adoption_commit_documentation() {}
         CblSourceComparisonMatch,
         CblSourceComparisonResponse,
         CblReadingListInputEntry,
-        CblReadingListCandidatesResponse,
         CblAdoptionPlanRequest,
         CblSourceFingerprintResponse,
         CblAdoptionEntryResponse,

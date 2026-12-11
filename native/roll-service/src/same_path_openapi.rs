@@ -209,11 +209,6 @@ mod tests {
                 "/api/v1/issue-identity/cbl-sources/by-comicvine-issue/{comicvine_issue_id}",
                 "get",
             ),
-            ("/api/v1/issue-identity/cbl-sources/compare", "post"),
-            (
-                "/api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates",
-                "get",
-            ),
             (
                 "/api/v1/issue-identity/cbl/{list_id}/adoption-preview",
                 "get",
@@ -229,6 +224,28 @@ mod tests {
                 operation["responses"]["200"].is_object()
                     || operation["responses"]["201"].is_object(),
                 "{method} {path} has no success response"
+            );
+        }
+    }
+
+    /// #6502: the v1 CBL comparison POST and reading-list candidate read are
+    /// retired. Their wire contracts must be gone from the same-path document
+    /// so the generated TypeScript client cannot call a removed operation; the
+    /// canonical v2 operations live in `cbl_sources_v2` / `cbl_candidates_v2`.
+    #[test]
+    fn same_path_contract_drops_retired_cbl_compare_and_candidates() {
+        let document = serde_json::to_value(same_path_openapi()).expect("OpenAPI");
+        let paths = document["paths"].as_object().expect("paths");
+        for (path, method) in [
+            ("/api/v1/issue-identity/cbl-sources/compare", "post"),
+            (
+                "/api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates",
+                "get",
+            ),
+        ] {
+            assert!(
+                paths.get(path).is_none(),
+                "retired {method} {path} must not remain in the same-path contract"
             );
         }
     }
