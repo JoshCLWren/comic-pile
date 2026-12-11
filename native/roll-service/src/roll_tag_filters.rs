@@ -319,7 +319,10 @@ mod tests {
             exclude_tag_ids: vec![],
         })
         .expect_err("bad mode");
-        assert_eq!(err.status_code(), axum::http::StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            err.status_code(),
+            axum::http::StatusCode::UNPROCESSABLE_ENTITY
+        );
     }
 
     #[test]
@@ -343,6 +346,9 @@ mod tests {
             exclude_tag_ids: vec![],
         })
         .expect_err("negative");
-        assert_eq!(err.status_code(), axum::http::StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            err.status_code(),
+            axum::http::StatusCode::UNPROCESSABLE_ENTITY
+        );
     }
 }
