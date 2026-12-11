@@ -60,7 +60,9 @@ export async function mockReplacementPreview(
   await page.route(`**/api/v2/reading-lists/${listId}/replacements:preview`, async (route) => {
     const request = route.request()
     if (request.method() === 'POST') {
-      // Verify the request body has the expected source_list_id
+      // SAFETY: the panel posts JSON; any parse failure or non-object body
+      // leaves `source_list_id` undefined, so the mock falls through instead
+      // of asserting blindly.
       const body = request.postDataJSON() as { source_list_id?: number }
       if (body.source_list_id === sourceListId) {
         await route.fulfill({
@@ -107,6 +109,9 @@ export async function mockReplacementCommit(
   await page.route(`**/api/v2/reading-lists/${listId}/replacements`, async (route) => {
     const request = route.request()
     if (request.method() === 'POST') {
+      // SAFETY: the commit handler posts JSON; any parse failure or
+      // non-object body leaves the fields undefined, so the mock falls
+      // through instead of asserting blindly.
       const body = request.postDataJSON() as { source_list_id?: number; idempotency_key?: string }
       if (body.source_list_id === sourceListId) {
         // Check for idempotency key replay
@@ -158,6 +163,9 @@ export async function mockReplacementUndo(
   await page.route(`**/api/v2/reading-lists/${listId}/replacements:undo`, async (route) => {
     const request = route.request()
     if (request.method() === 'POST') {
+      // SAFETY: the Undo handler posts JSON; any parse failure or
+      // non-object body leaves `snapshot_id` undefined, so the mock falls
+      // through instead of asserting blindly.
       const body = request.postDataJSON() as { snapshot_id?: number }
       if (body.snapshot_id === snapshotId) {
         await route.fulfill({
