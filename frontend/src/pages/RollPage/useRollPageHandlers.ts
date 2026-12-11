@@ -106,7 +106,7 @@ export function useRollPageHandlers({
       console.error('Undo failed:', error)
       showToast('Failed to undo rating. Please try again.', 'error')
     }
-  }, [rating, bootstrap, refetchUndoSnapshots, undo, queryClient, showToast])
+  }, [rating, undoSessionId, refetchUndoSnapshots, undo, queryClient, showToast])
 
   return { handleSetCurrentIssue, handleUndoRating }
 }
