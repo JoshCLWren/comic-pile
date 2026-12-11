@@ -231,9 +231,13 @@ export function readingListIdForBlocker(
   ) {
     return editor.list_id
   }
-  return issue.reading_lists.find(
+  // Only a single routable membership can be attributed without the server's
+  // editor descriptor; with several, any pick could name a list that does not
+  // own the gate, so the caller gets no list link instead.
+  const memberships = (issue.reading_lists ?? []).filter(
     (list) => Number.isSafeInteger(list.list_id) && list.list_id > 0,
-  )?.list_id ?? null
+  )
+  return memberships.length === 1 ? memberships[0].list_id : null
 }
 
 /**

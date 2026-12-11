@@ -115,7 +115,7 @@ test('standalone saved Reading Lists can be reopened by stable ID across session
  * Navigation is a plain link: it pushes history, preserves the initiating
  * Queue query/hash and mutates neither Roll's pending offer nor reading state.
  */
-test('comic reading-order references open the exact saved list by id', async ({ page, baseURL }) => {
+test('comic reading-order references open the exact saved list by id', async ({ page }) => {
   const suffix = Date.now()
   const reader = { username: `listlinker${suffix}`, email: `listlinker${suffix}@example.com`, password: 'ListLinkerTest123!' }
   const name = `Duplicate title ${suffix}`
@@ -126,7 +126,7 @@ test('comic reading-order references open the exact saved list by id', async ({ 
     threads.push(await createThread(page, { title, issues_remaining: 1, total_issues: 1 }))
   }
 
-  async function createList(issueTitles: string[]): Promise<number> {
+  async function createList(issueTitles: string[], mode?: 'strict'): Promise<number> {
     await page.goto('/reading-lists')
     await page.getByLabel('New custom CBL name').fill(name)
     await page.getByRole('button', { name: 'Create', exact: true }).click()
@@ -137,13 +137,14 @@ test('comic reading-order references open the exact saved list by id', async ({ 
       await page.getByRole('button', { name: 'Find issues' }).click()
       await page.getByRole('button', { name: `${title} #1`, exact: false }).click()
     }
+    if (mode === 'strict') await page.getByRole('radio', { name: /^Strict/ }).check()
     await page.getByRole('button', { name: 'Save custom CBL' }).click()
     await expect(page.locator('section[aria-labelledby="custom-cbl-heading"]').getByRole('status')).toContainText('Custom CBL saved.')
     return listId
   }
 
   const firstId = await createList(series)
-  const secondId = await createList([series[1]])
+  const secondId = await createList([series[1]], 'strict')
   expect(secondId).not.toBe(firstId)
 
   // Only state-changing roll/reading calls are a violation; list creation

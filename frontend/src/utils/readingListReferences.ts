@@ -17,7 +17,7 @@ export interface ReadingListReference {
 
 /** Validate a server-supplied list id before it becomes a route segment. */
 export function readingListHref(listId: number | null | undefined): string | null {
-  if (typeof listId !== 'number' || !Number.isSafeInteger(listId) || listId <= 0) return null
+  if (listId == null || !Number.isSafeInteger(listId) || listId <= 0) return null
   return `/reading-lists/${listId}`
 }
 
