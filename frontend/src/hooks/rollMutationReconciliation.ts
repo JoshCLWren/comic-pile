@@ -98,7 +98,7 @@ export function seedRollPendingSelectionFromBootstrap(
   userId?: RollPendingUserId,
 ): RollPendingSelection | null {
   if (!bootstrap) return null
-  const pendingThreadId = bootstrap.pending_thread_id ?? null
+  const pendingThreadId = rollBootstrapPendingThreadId(bootstrap)
   if (pendingThreadId === null) return null
   const active = bootstrap.active_thread && bootstrap.active_thread.id === pendingThreadId
     ? bootstrap.active_thread

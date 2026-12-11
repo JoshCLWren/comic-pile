@@ -70,7 +70,6 @@ export function useRollBootstrap(api?: RollBootstrapApi) {
     }
   }, [failureCount, isSuccess])
 
-
   const refetchBootstrap = useCallback(async (): Promise<RollBootstrapResponse> => {
     const reconciled = justReconciledRef.current
     if (reconciled) {
