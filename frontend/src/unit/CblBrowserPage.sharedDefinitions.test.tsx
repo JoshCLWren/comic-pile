@@ -73,9 +73,18 @@ describe('CblBrowserPage shared definitions', () => {
     // Reader B's session on the same shared definition: still not adopted by B.
     cleanup()
     queryClient.clear()
-    mockGlobalList.mockResolvedValue(
-      readerSession({ adopter_count: 2, entry_count: 2 }),
-    )
+    mockGlobalList
+      .mockResolvedValueOnce(
+        readerSession({ adopter_count: 2, entry_count: 2 }),
+      )
+      .mockResolvedValue(
+        readerSession({
+          adopter_count: 3,
+          my_adoption_id: 66,
+          my_custom_cbl_list_id: 901,
+          my_resolved_entry_count: 2,
+        }),
+      )
     renderPage()
     expect(screen.queryByTestId('global-cbl-adopted-77')).not.toBeInTheDocument()
     expect(await screen.findByTestId('global-cbl-definition-77')).toHaveTextContent('2 adopters')
