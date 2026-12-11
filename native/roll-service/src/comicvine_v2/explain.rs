@@ -316,7 +316,7 @@ pub async fn explainable_search_series(
         });
     }
 
-    let mut candidates: Vec<ComicVineVolumeCandidate> = match &context {
+    let candidates: Vec<ComicVineVolumeCandidate> = match &context {
         Some(context) => {
             let match_issue = MatchIssue {
                 issue_id: context
