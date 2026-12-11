@@ -5004,39 +5004,6 @@ pub fn get_cbl_source_list_documentation() {}
 #[allow(dead_code)]
 pub fn find_cbl_sources_by_comicvine_issue_documentation() {}
 
-/// Documentation-only operation for the CBL adoption preview.
-#[utoipa::path(
-    get,
-    path = "/api/v1/issue-identity/cbl/{list_id}/adoption-preview",
-    tag = "issue-identity",
-    params(("list_id" = i32, Path, description = "CBL source list identifier")),
-    responses(
-        (status = 200, description = "Adoption preview for the active CBL list", body = CblAdoptionPreviewResponse),
-        (status = 404, description = "CBL source list not found or not active"),
-        (status = 422, description = "Path failed validation", body = crate::cbl_catalog::ValidationErrorResponse),
-        (status = 503, description = "Database temporarily unavailable"),
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn cbl_adoption_preview_documentation() {}
-
-/// Documentation-only operation for the CBL adoption plan.
-#[utoipa::path(
-    post,
-    path = "/api/v1/issue-identity/cbl/{list_id}/adoption-plan",
-    tag = "issue-identity",
-    params(("list_id" = i32, Path, description = "CBL source list identifier")),
-    request_body = CblAdoptionPlanRequest,
-    responses(
-        (status = 200, description = "Adoption preview for the active CBL list", body = CblAdoptionPreviewResponse),
-        (status = 422, description = "Inactive list or invalid request", body = crate::cbl_catalog::ValidationErrorResponse),
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn cbl_adoption_plan_documentation() {}
-
 /// Documentation-only operation for committing an adoption plan.
 #[utoipa::path(
     post,
@@ -5088,8 +5055,6 @@ pub fn cbl_targeted_adoption_commit_documentation() {}
         discover_cbl_source_lists_documentation,
         get_cbl_source_list_documentation,
         find_cbl_sources_by_comicvine_issue_documentation,
-        cbl_adoption_preview_documentation,
-        cbl_adoption_plan_documentation,
     ),
     components(schemas(
         CblSourceListDiscoveryItem,

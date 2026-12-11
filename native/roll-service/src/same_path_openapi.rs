@@ -7,7 +7,9 @@ use utoipa::OpenApi;
 // #5532 moved issue read-state reads to canonical v2 (identity-inbox retired in
 // #6205), and #5528 moved continuity-plans/reading-plan-sync/undo to v2. The
 // taste discovery read/dismiss contract retired with the dead Roll taste
-// surface in #6284. Keep these removals; those operations have no live surface.
+// surface in #6284, and the v1 CBL adoption-preview / reading-graph-preview
+// contracts retired with #6506 (canonical v2 operations live in
+// `cbl_sources_v2`). Keep these removals; those operations have no live surface.
 #[openapi(paths(
     crate::dismiss_pending::dismiss_pending_documentation,
     crate::reading_mode::get_reading_mode_documentation,
