@@ -235,38 +235,12 @@ export function DirectReadIssuePanel({
                   </div>
                 )}
 
-                <section className="space-y-2" aria-label="Credits" data-testid="direct-read-issue-credits">
-                  <h3 className="text-sm font-bold text-[var(--theme-text-primary)]">Credits</h3>
-                  {intelligence.isError ? (
-                    <div role="alert" className="space-y-2 text-sm">
-                      <p className="text-[var(--theme-error)]">
-                        Could not load comic details{intelligence.error ? `: ${intelligence.error.message}` : '.'}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => void intelligence.refetch()}
-                        className="min-h-11 rounded-lg px-3 font-bold text-[var(--theme-primary-action)] hover:underline"
-                      >
-                        Retry comic details
-                      </button>
-                    </div>
-                  ) : intelligence.isLoading ? (
-                    <p role="status" className="text-sm text-[var(--theme-text-muted)]">Loading credits…</p>
-                  ) : creators.length > 0 ? (
-                    <ul className="space-y-1">
-                      {creators.map((creator) => (
-                        <li key={`${creator.creator_id ?? creator.name}-${creator.roles.join(',')}`} className="text-sm text-[var(--theme-text-primary)]">
-                          <span className="font-semibold">{creator.name}</span>
-                          {creator.roles.length > 0 && (
-                            <span className="text-[var(--theme-text-muted)]"> — <span>{creator.roles.join(', ')}</span></span>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="text-sm text-[var(--theme-text-muted)]">No credits available.</p>
-                  )}
-                </section>
+                {/* Shared provider surface (#5751): summary, story arcs,
+                    related discovery, creator links and analytics, metadata
+                    hydration status and Add-to-pile stay available inside the
+                    cover-forward layout. The panel owns the cover block, so
+                    ComicIdentity skips its own cover here. */}
+                <ComicIdentity issueId={issue.id} showCover={false} />
 
                 <section className="space-y-2" aria-label="History and ratings" data-testid="direct-read-issue-history">
                   <h3 className="text-sm font-bold text-[var(--theme-text-primary)]">History and ratings</h3>
