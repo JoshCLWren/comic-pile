@@ -95,8 +95,7 @@ export function ReadingListReader({
         </p>
         <p className="mt-1 text-xs text-[var(--theme-text-muted)]">
           The authored order, mode ({sharedDefinition.mode === 'strict' ? 'strict' : 'loose'}),
-          checkpoints and gates come from the shared definition (revision{' '}
-          <span className="font-mono">{sharedDefinition.revision.slice(0, 8)}</span>, shared with{' '}
+          checkpoints and gates come from the shared definition (revision {sharedDefinition.revision.slice(0, 8)}, shared with 
           {sharedDefinition.adopter_count} {sharedDefinition.adopter_count === 1 ? 'adopter' : 'adopters'}).
           Your skips, overlap choices and reading history stay personal.
         </p>

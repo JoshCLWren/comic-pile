@@ -185,7 +185,7 @@ export default function CblDefinitionEditor({ definitionId }: CblDefinitionEdito
     >
       <p className="text-xs text-[var(--theme-text-dim)]">
         Authored fields (name, mode, order, checkpoints, gates) are shared with every adopter. Saving is
-        fenced at revision <span className="font-mono">{revision.slice(0, 8)}</span>.
+        fenced at revision {revision.slice(0, 8)}.
       </p>
       <label className="block text-sm font-bold text-[var(--theme-text-primary)]">
         Name
@@ -193,7 +193,7 @@ export default function CblDefinitionEditor({ definitionId }: CblDefinitionEdito
           type="text"
           value={name}
           onChange={(event) => setName(event.target.value)}
-          className="mt-1 w-full rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-input)] px-3 py-2 text-sm text-[var(--theme-text-primary)]"
+          className="mt-1 w-full rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-page)] px-3 py-2 text-sm text-[var(--theme-text-primary)]"
           aria-label="Shared definition name"
         />
       </label>
@@ -203,7 +203,7 @@ export default function CblDefinitionEditor({ definitionId }: CblDefinitionEdito
           value={description}
           onChange={(event) => setDescription(event.target.value)}
           rows={2}
-          className="mt-1 w-full rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-input)] px-3 py-2 text-sm text-[var(--theme-text-primary)]"
+          className="mt-1 w-full rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-page)] px-3 py-2 text-sm text-[var(--theme-text-primary)]"
           aria-label="Shared definition description"
         />
       </label>
@@ -249,7 +249,7 @@ export default function CblDefinitionEditor({ definitionId }: CblDefinitionEdito
             key={entry.key}
             className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--theme-border)] px-2 py-2"
           >
-            <span className="w-6 text-right font-mono text-xs text-[var(--theme-text-dim)]">{index + 1}</span>
+            <span className="w-6 text-right text-[11px] font-bold text-[var(--theme-text-dim)]">{index + 1}</span>
             <label className="min-w-0 flex-1 text-xs font-bold text-[var(--theme-text-muted)]">
               Issue ID
               <input
@@ -262,7 +262,7 @@ export default function CblDefinitionEditor({ definitionId }: CblDefinitionEdito
                     ),
                   )
                 }
-                className="mt-1 w-full rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-input)] px-2 py-1 text-sm text-[var(--theme-text-primary)]"
+                className="mt-1 w-full rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-page)] px-2 py-1 text-sm text-[var(--theme-text-primary)]"
                 aria-label={`Entry ${index + 1} issue ID`}
               />
             </label>
@@ -283,7 +283,7 @@ export default function CblDefinitionEditor({ definitionId }: CblDefinitionEdito
                     ),
                   )
                 }
-                className="mt-1 ml-2 rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-input)] px-2 py-1 text-sm text-[var(--theme-text-primary)]"
+                className="mt-1 ml-2 rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-page)] px-2 py-1 text-sm text-[var(--theme-text-primary)]"
                 aria-label={`Entry ${index + 1} wait`}
               >
                 <option value="none">No extra wait</option>

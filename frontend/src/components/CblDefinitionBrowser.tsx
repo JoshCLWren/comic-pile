@@ -241,7 +241,7 @@ export default function CblDefinitionBrowser() {
                                 key={entry.id}
                                 className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--theme-border)] px-2 py-1 text-xs text-[var(--theme-text-primary)]"
                               >
-                                <span className="font-mono text-[var(--theme-text-dim)]">{entry.position + 1}</span>
+                                <span className="text-[11px] font-bold text-[var(--theme-text-dim)]">{entry.position + 1}</span>
                                 <span className="min-w-0 flex-1 truncate">
                                   {entry.issue_id != null
                                     ? `Issue #${entry.issue_id}`

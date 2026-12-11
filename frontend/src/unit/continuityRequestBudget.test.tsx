@@ -125,6 +125,9 @@ function responseFor(method: string, path: string, _query: CanonicalQuery) {
       entries: [],
     }
   }
+  if (path === '/api/v2/globalCblDefinitions') {
+    return { definitions: [], next_page_token: null, page_size: 50 }
+  }
   if (path.startsWith('/api/v2/tags/effective/')) {
     return { target_type: 'ContinuityPlan', target_id: 7, direct_tags: [], effective_tags: [] }
   }
@@ -169,6 +172,7 @@ const CUSTOM_LISTS = GET('/api/v2/reading-lists')
 const CUSTOM_LIST_SEVEN = GET('/api/v2/reading-lists/7')
 const CUSTOM_LIST_SEVEN_READER = GET('/api/v2/reading-lists/7/reader')
 const CUSTOM_LIST_SEVEN_REPLACEMENT_UNDO = GET('/api/v2/reading-lists/7/replacement-snapshots/latest')
+const GLOBAL_CBL_DEFINITIONS = GET('/api/v2/globalCblDefinitions', { page_size: 50 })
 
 beforeEach(() => {
   requests.length = 0
@@ -358,6 +362,8 @@ describe('/reading-lists/:id', () => {
     renderRoute('/reading-lists/7')
     await screen.findByRole('heading', { name: 'Edit Reading List' })
     await settle(3)
-    expectExact([CUSTOM_LISTS, CUSTOM_LIST_SEVEN, CUSTOM_LIST_SEVEN_REPLACEMENT_UNDO])
+    // The shared-definition editor (#6291) loads the caller's definition page so the
+    // builder can surface an adopted definition's authority editor when applicable.
+    expectExact([CUSTOM_LISTS, CUSTOM_LIST_SEVEN, CUSTOM_LIST_SEVEN_REPLACEMENT_UNDO, GLOBAL_CBL_DEFINITIONS])
   })
 })
