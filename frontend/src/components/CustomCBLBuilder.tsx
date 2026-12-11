@@ -180,8 +180,17 @@ export default function CustomCBLBuilder({
     cblSource?.id ?? null,
   )
   // Shared-definition participation for the selected list (#6291).
-  const definitionsQuery = useQuery({ queryKey: queryKeys.globalCblDefinitions.list(null, 50), queryFn: () => globalCblDefinitionsApi.list({ pageSize: 50 }), enabled: open && selectedId !== null })
-  const authoredDefinitionId = selectedId === null ? null : (definitionsQuery.data?.definitions.find((d) => d.my_custom_cbl_list_id === selectedId && d.is_authority)?.id ?? null)
+  const definitionsQuery = useQuery({
+    queryKey: queryKeys.globalCblDefinitions.list(null, 50),
+    queryFn: () => globalCblDefinitionsApi.list({ pageSize: 50 }),
+    enabled: open && selectedId !== null,
+  })
+  const authoredDefinitionId =
+    selectedId === null
+      ? null
+      : (definitionsQuery.data?.definitions?.find(
+          (d) => d.my_custom_cbl_list_id === selectedId && d.is_authority,
+        )?.id ?? null)
   useEffect(() => {
     const list = detailQuery.data
     if (!list) return

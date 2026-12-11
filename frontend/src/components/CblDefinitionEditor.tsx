@@ -20,6 +20,7 @@ interface CblDefinitionEditorProps {
 interface EntryDraft {
   key: string
   issueId: string
+  externalIssueIdentityId: number | null
   gate: 'none' | 'after_previous' | 'hold'
   isCheckpoint: boolean
 }
@@ -28,6 +29,7 @@ function toEntryDraft(entry: GlobalCblDefinitionDetail['entries'][number]): Entr
   return {
     key: `entry-${entry.id}`,
     issueId: entry.issue_id != null ? String(entry.issue_id) : '',
+    externalIssueIdentityId: entry.external_issue_identity_id ?? null,
     gate: entry.gate === 'hold' || entry.gate === 'after_previous' ? entry.gate : 'none',
     isCheckpoint: entry.is_checkpoint,
   }
@@ -39,6 +41,7 @@ function sameDrafts(a: readonly EntryDraft[], b: readonly EntryDraft[]): boolean
     const other = b[index]
     return (
       draft.issueId === other.issueId &&
+      draft.externalIssueIdentityId === other.externalIssueIdentityId &&
       draft.gate === other.gate &&
       draft.isCheckpoint === other.isCheckpoint
     )
@@ -146,13 +149,17 @@ export default function CblDefinitionEditor({ definitionId }: CblDefinitionEdito
     description: description.trim() ? description.trim() : null,
     mode,
     entries: entries
-      .filter((entry) => entry.issueId.trim() !== '')
-      .map((entry) => ({
-        issue_id: Number.parseInt(entry.issueId, 10),
-        gate: entry.gate,
-        is_checkpoint: entry.isCheckpoint,
-        checkpoint_target_issue_ids: [],
-      })),
+      .filter((entry) => entry.issueId.trim() !== '' || entry.externalIssueIdentityId != null)
+      .map((entry) => {
+        const parsedIssueId = Number.parseInt(entry.issueId, 10)
+        return {
+          issue_id: Number.isInteger(parsedIssueId) && parsedIssueId > 0 ? parsedIssueId : null,
+          external_issue_identity_id: entry.externalIssueIdentityId,
+          gate: entry.gate,
+          is_checkpoint: entry.isCheckpoint,
+          checkpoint_target_issue_ids: [],
+        }
+      }),
   })
 
   const onSave = () => {
@@ -314,7 +321,13 @@ export default function CblDefinitionEditor({ definitionId }: CblDefinitionEdito
         onClick={() =>
           setEntries((current) => [
             ...current,
-            { key: `new-${current.length}-${Date.now()}`, issueId: '', gate: 'none', isCheckpoint: false },
+            {
+              key: `new-${current.length}-${Date.now()}`,
+              issueId: '',
+              externalIssueIdentityId: null,
+              gate: 'none',
+              isCheckpoint: false,
+            },
           ])
         }
         className="min-h-9 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)]"
