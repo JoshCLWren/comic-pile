@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { AxiosError, AxiosHeaders } from 'axios'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import CblDefinitionEditor from '../components/CblDefinitionEditor'
 import {
@@ -26,21 +27,35 @@ vi.mock('../services/api-global-cbl-definitions', () => ({
 }))
 
 /**
- * Build a transport-shaped failure carrying the v2 `detail` body (#6288).
+ * Build the failure a rejected shared-definition edit throws (#6288/#6291).
  *
- * `decodeGlobalCblDefinitionError` reads the status through
- * `getApiErrorStatus`, which accepts any error carrying a `response`, so this
- * exercises the same decode path a rejected `globalCblDefinitionsApi.edit`
- * takes without fabricating an AxiosError instance.
+ * A real `AxiosError` so `decodeGlobalCblDefinitionError` takes its AxiosError
+ * branch and reads `response.data.detail`, exactly like the transport's
+ * rejection. The detail payloads mirror the v2 edit endpoint: a plain string
+ * for the authority 403 and the structured revision-conflict object for the
+ * stale-fence 409.
  */
-function apiFailure(status: number, detail: unknown): Error & { response: { status: number; data: { detail: unknown } } } {
-  return Object.assign(new Error(`Request failed with status code ${status}`), {
-    response: { status, data: { detail } },
-  })
+function apiFailure(status: number, detail: unknown): AxiosError<{ detail: unknown }> {
+  const error = new AxiosError(
+    `Request failed with status code ${status}`,
+    status === 403 ? 'ERR_BAD_REQUEST' : 'ERR_BAD_RESPONSE',
+    undefined,
+    {},
+    {
+      status,
+      statusText: '',
+      headers: new AxiosHeaders(),
+      config: {} as never,
+      data: { detail },
+    },
+  )
+  return error
 }
 
 /** One authored entry as served by the detail read (#6291). */
-function detailEntry(overrides: Partial<{ id: number; issue_id: number | null; gate: string; is_checkpoint: boolean }> = {}) {
+function detailEntry(
+  overrides: Partial<{ id: number; issue_id: number | null; gate: string; is_checkpoint: boolean }> = {},
+) {
   return {
     id: overrides.id ?? 101,
     position: 0,
@@ -53,7 +68,9 @@ function detailEntry(overrides: Partial<{ id: number; issue_id: number | null; g
 }
 
 /** The trusted authority's view of one shared definition. */
-function authorityDetail(overrides: { revision?: string; name?: string; entries?: unknown[] } = {}) {
+function authorityDetail(
+  overrides: { revision?: string; name?: string; entries?: unknown[] } = {},
+) {
   return {
     id: 3,
     definition_key: 'shared-definition-3',
@@ -101,6 +118,11 @@ function renderEditor() {
   )
 }
 
+/** The revision-fence sentence the editor renders, with JSX-split text joined. */
+function revisionFenceText(): string {
+  return screen.getByText(/Saving is fenced at revision/).textContent ?? ''
+}
+
 describe('decodeGlobalCblDefinitionError (#6288/#6291)', () => {
   it('decodes the 403 permission detail shape', () => {
     const error = apiFailure(403, {
@@ -118,24 +140,25 @@ describe('decodeGlobalCblDefinitionError (#6288/#6291)', () => {
   it('decodes the 409 revision-conflict detail with the server revision', () => {
     const error = apiFailure(409, {
       code: 'global_cbl_definition_revision_conflict',
-      message: 'The definition changed since it was read.',
+      message: 'The definition changed since it was read; reload it before editing',
+      definition_id: 3,
       current_revision: 'rev-222222222222',
     })
     expect(decodeGlobalCblDefinitionError(error)).toEqual({
       code: 'global_cbl_definition_revision_conflict',
-      message: 'The definition changed since it was read.',
+      message: 'The definition changed since it was read; reload it before editing',
       currentRevision: 'rev-222222222222',
       status: 409,
     })
   })
 
   it('treats a string detail as the message and keeps the status', () => {
-    const error = apiFailure(409, 'Plain string failure')
+    const error = apiFailure(403, 'Only the definition authority may edit this definition')
     expect(decodeGlobalCblDefinitionError(error)).toEqual({
       code: null,
-      message: 'Plain string failure',
+      message: 'Only the definition authority may edit this definition',
       currentRevision: null,
-      status: 409,
+      status: 403,
     })
   })
 
@@ -170,12 +193,14 @@ describe('decodeGlobalCblDefinitionError (#6288/#6291)', () => {
 })
 
 describe('describeGlobalCblDefinitionEditError (#6291)', () => {
-  it('describes a 403 with the authority message when the server provides one', () => {
-    const error = apiFailure(403, { message: 'Authority-only edit.' })
-    expect(describeGlobalCblDefinitionEditError(error, 'fallback')).toBe('Authority-only edit.')
+  it('describes a 403 with the server message when the server provides one', () => {
+    const error = apiFailure(403, 'Only the definition authority may edit this definition')
+    expect(describeGlobalCblDefinitionEditError(error, 'fallback')).toBe(
+      'Only the definition authority may edit this definition',
+    )
   })
 
-  it('describes a 403 without a message as the authority guidance', () => {
+  it('describes a 403 without a usable message as the authority guidance', () => {
     const error = apiFailure(403, { code: 'global_cbl_definition_forbidden' })
     expect(describeGlobalCblDefinitionEditError(error, 'fallback')).toBe(
       'Only this shared definition\u2019s authority can edit it. Your own Reading List and progress stay personal.',
@@ -183,7 +208,10 @@ describe('describeGlobalCblDefinitionEditError (#6291)', () => {
   })
 
   it('describes a 409 revision conflict with the reload guidance', () => {
-    const error = apiFailure(409, { code: 'global_cbl_definition_revision_conflict' })
+    const error = apiFailure(409, {
+      code: 'global_cbl_definition_revision_conflict',
+      current_revision: 'rev-2',
+    })
     expect(describeGlobalCblDefinitionEditError(error, 'fallback')).toBe(
       'This shared definition changed since it was read. Reload it before editing.',
     )
@@ -230,17 +258,14 @@ describe('CblDefinitionEditor permission and revision-conflict paths (#6291)', (
 
     expect(await screen.findByTestId('shared-definition-editor')).toBeInTheDocument()
     expect(screen.getByLabelText('Shared definition name')).toHaveValue('Shared Authority Order')
-    expect(screen.getByText(/Fenced at revision rev-1111/)).toBeInTheDocument()
+    expect(revisionFenceText()).toContain('fenced at revision rev-1111')
   })
 
   it('surfaces the 403 permission failure from a rejected shared edit', async () => {
     const user = userEvent.setup()
     mocks.detail.mockResolvedValue(authorityDetail())
     mocks.edit.mockRejectedValue(
-      apiFailure(403, {
-        code: 'global_cbl_definition_forbidden',
-        message: 'Only the definition authority can edit it.',
-      }),
+      apiFailure(403, 'Only the definition authority may edit this definition'),
     )
 
     renderEditor()
@@ -249,11 +274,13 @@ describe('CblDefinitionEditor permission and revision-conflict paths (#6291)', (
     await user.type(screen.getByLabelText('Shared definition name'), 'Usurped name')
     await user.click(screen.getByRole('button', { name: 'Save shared definition' }))
 
-    expect(
-      await screen.findByTestId('shared-definition-edit-error'),
-    ).toHaveTextContent('Only the definition authority can edit it.')
+    expect(await screen.findByTestId('shared-definition-edit-error')).toHaveTextContent(
+      'Only the definition authority may edit this definition',
+    )
     expect(mocks.edit).toHaveBeenCalledWith(3, expect.objectContaining({ name: 'Usurped name' }))
-    expect(screen.queryByRole('button', { name: 'Reload latest definition' })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Reload latest definition' }),
+    ).not.toBeInTheDocument()
   })
 
   it('shows the revision-conflict alert and reload path, then reloads the latest revision', async () => {
@@ -265,7 +292,8 @@ describe('CblDefinitionEditor permission and revision-conflict paths (#6291)', (
     mocks.edit.mockRejectedValue(
       apiFailure(409, {
         code: 'global_cbl_definition_revision_conflict',
-        message: 'The definition changed since it was read.',
+        message: 'The definition changed since it was read; reload it before editing',
+        definition_id: 3,
         current_revision: 'rev-222222222222',
       }),
     )
@@ -276,11 +304,10 @@ describe('CblDefinitionEditor permission and revision-conflict paths (#6291)', (
     await user.type(screen.getByLabelText('Shared definition name'), 'Stale edit')
     await user.click(screen.getByRole('button', { name: 'Save shared definition' }))
 
-    expect(
-      await screen.findByTestId('shared-definition-edit-error'),
-    ).toHaveTextContent('The definition changed since it was read.')
-
-    const reload = await screen.findByRole('button', { name: 'Reload latest definition' })
+    expect(await screen.findByTestId('shared-definition-edit-error')).toHaveTextContent(
+      'The definition changed since it was read',
+    )
+    const reload = screen.getByRole('button', { name: 'Reload latest definition' })
     await user.click(reload)
 
     // The refetch clears the conflict and reseeds the draft from the server's
@@ -291,9 +318,11 @@ describe('CblDefinitionEditor permission and revision-conflict paths (#6291)', (
     await waitFor(() => {
       expect(screen.queryByTestId('shared-definition-edit-error')).not.toBeInTheDocument()
     })
-    expect(screen.queryByRole('button', { name: 'Reload latest definition' })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Reload latest definition' }),
+    ).not.toBeInTheDocument()
     expect(screen.getByLabelText('Shared definition name')).toHaveValue('Renamed shared order')
-    expect(screen.getByText(/Fenced at revision rev-2222/)).toBeInTheDocument()
+    expect(revisionFenceText()).toContain('fenced at revision rev-2222')
   })
 
   it('propagates a successful shared edit to every adopter without touching personal state', async () => {
@@ -318,7 +347,7 @@ describe('CblDefinitionEditor permission and revision-conflict paths (#6291)', (
       }),
     )
     await waitFor(() => {
-      expect(screen.getByText(/Fenced at revision rev-3333/)).toBeInTheDocument()
+      expect(revisionFenceText()).toContain('fenced at revision rev-3333')
     })
     // The success copy is the contract that personal skips, overlap choices
     // and reading history were not changed by the shared edit.
