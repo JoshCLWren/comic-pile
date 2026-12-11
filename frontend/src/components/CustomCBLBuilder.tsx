@@ -922,6 +922,9 @@ export default function CustomCBLBuilder({
         <div>
           <h3 id="custom-cbl-heading" ref={customCBLHeadingRef} tabIndex={-1} className="text-sm font-black text-[var(--theme-text-primary)]">Custom CBLs</h3>
           <p className="mt-1 text-xs text-[var(--theme-text-muted)]">Build one ordered list of real comics, choose a strict or loose reading order, and add optional waits.{planId ? ' Apply it to this Reading Plan when ready.' : ''}</p>
+          {linkedGlobalDefinition && (
+            <p className="mt-1 text-xs text-[var(--theme-text-muted)]" data-testid="shared-definition-banner">Shared definition: personal skips/overlap/progress stay yours; authored edits update every adopter.</p>
+          )}
         </div>
         <button type="button" onClick={() => setOpen((value) => !value)} disabled={disabled || isPending} className="min-h-10 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)] disabled:opacity-50" aria-expanded={open}>
           {open ? 'Close custom CBLs' : 'Create or edit custom CBL'}
@@ -1350,16 +1353,20 @@ export default function CustomCBLBuilder({
                   type="button"
                   onClick={() => {
                     setGlobalDefSaveError(null)
-                    if (linkedGlobalDefinition) {
+                    if (linkedGlobalDefinition && authoredDirty) {
+                      if (!linkedGlobalDefinition.is_authority) {
+                        setGlobalDefSaveError(new Error('Only the definition authority can edit shared authored fields.'))
+                        return
+                      }
                       saveGlobalDefinitionMutation.mutate()
                       return
                     }
                     saveMutation.mutate({ confirmed: null, undo: persisted ? buildWritePayload(persisted.name, persisted.description ?? '', persisted.mode ?? DEFAULT_MODE, persisted.entries, null, checkpointTargetsFor(persisted.entries)) : null })
                   }}
-                  disabled={!dirty || !name.trim() || disabled || isPending || saveGlobalDefinitionMutation.isPending || (linkedGlobalDefinition ? !linkedGlobalDefinition.is_authority : false)}
+                  disabled={!dirty || !name.trim() || disabled || isPending || saveGlobalDefinitionMutation.isPending || (linkedGlobalDefinition ? (authoredDirty && !linkedGlobalDefinition.is_authority) : false)}
                   className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50"
                 >
-                  {saveMutation.isPending || saveGlobalDefinitionMutation.isPending ? 'Saving…' : linkedGlobalDefinition ? 'Save shared definition' : 'Save custom CBL'}
+                  {saveMutation.isPending || saveGlobalDefinitionMutation.isPending ? 'Saving…' : (linkedGlobalDefinition && authoredDirty) ? 'Save shared definition' : 'Save custom CBL'}
                 </button>
                 <button type="button" onClick={() => { saveMutation.reset(); setMessage(null); setLoadedListId(null); }} disabled={!dirty || disabled || isPending} className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-primary)] disabled:opacity-50">Cancel</button>
                 {planId && (<button type="button" onClick={() => applyMutation.mutate()} disabled={dirty || entries.length === 0 || disabled || isPending} className="min-h-11 rounded-xl border border-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-continuity-accent)] disabled:opacity-50">{applyMutation.isPending ? 'Applying…' : 'Apply to this Reading Plan'}</button>)}
