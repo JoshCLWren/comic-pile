@@ -40,7 +40,7 @@ impl Ctx {
         }
     }
 
-    async fn register(&self, username: &str) -> String {
+    async fn register(&self, username: &str) -> (String, String) {
         let response = router(self.state.clone())
             .oneshot(
                 Request::builder()
@@ -66,9 +66,19 @@ impl Ctx {
             )
             .await
             .unwrap();
+        let csrf = response
+            .headers()
+            .get_all(header::SET_COOKIE)
+            .iter()
+            .filter_map(|cookie| cookie.to_str().ok())
+            .find_map(|cookie| cookie.strip_prefix("csrf_token="))
+            .and_then(|cookie| cookie.split(';').next())
+            .expect("csrf cookie")
+            .to_owned();
         let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
         let body: Value = serde_json::from_slice(&bytes).unwrap();
-        body["access_token"].as_str().unwrap().to_owned()
+        let token = body["access_token"].as_str().unwrap().to_owned();
+        (token, csrf)
     }
 
     async fn get_filters(&self, token: &str) -> (StatusCode, Value) {
@@ -86,13 +96,15 @@ impl Ctx {
         json_body(response).await
     }
 
-    async fn put_filters(&self, token: &str, payload: Value) -> (StatusCode, Value) {
+    async fn put_filters(&self, token: &str, csrf: &str, payload: Value) -> (StatusCode, Value) {
         let response = router(self.state.clone())
             .oneshot(
                 Request::builder()
                     .method("PUT")
                     .uri("/api/v2/roll/tagFilters")
                     .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                    .header("x-csrf-token", csrf)
+                    .header(header::COOKIE, format!("csrf_token={csrf}"))
                     .header(header::CONTENT_TYPE, "application/json")
                     .body(Body::from(payload.to_string()))
                     .unwrap(),
@@ -153,7 +165,7 @@ async fn json_body(response: axum::response::Response) -> (StatusCode, Value) {
 async fn round_trips_include_any_all_and_exclude_sets() {
     let ctx = Ctx::new().await;
     let username = format!("rtf-{}", std::process::id());
-    let token = ctx.register(&username).await;
+    let (token, csrf) = ctx.register(&username).await;
     let uid = ctx.user_id(&username).await;
     let g1 = ctx.insert_global_tag("Action").await;
     let g2 = ctx.insert_global_tag("Drama").await;
@@ -169,6 +181,7 @@ async fn round_trips_include_any_all_and_exclude_sets() {
     let (status, body) = ctx
         .put_filters(
             &token,
+            &csrf,
             json!({
                 "include_mode": "all",
                 "include_tag_ids": [g1, p1],
@@ -203,6 +216,7 @@ async fn round_trips_include_any_all_and_exclude_sets() {
     let (status, body) = ctx
         .put_filters(
             &token,
+            &csrf,
             json!({
                 "include_mode": "any",
                 "include_tag_ids": [g2],
@@ -228,14 +242,15 @@ async fn another_readers_tag_id_is_rejected_with_422() {
     let ctx = Ctx::new().await;
     let a = format!("rtf-a-{}", std::process::id());
     let b = format!("rtf-b-{}", std::process::id());
-    let token_a = ctx.register(&a).await;
-    let _token_b = ctx.register(&b).await;
+    let (token_a, csrf_a) = ctx.register(&a).await;
+    let _ = ctx.register(&b).await;
     let b_id = ctx.user_id(&b).await;
     let other_private = ctx.insert_private_tag(b_id, "Secret").await;
 
     let (status, _body) = ctx
         .put_filters(
             &token_a,
+            &csrf_a,
             json!({
                 "include_mode": "any",
                 "include_tag_ids": [other_private],
@@ -250,9 +265,9 @@ async fn another_readers_tag_id_is_rejected_with_422() {
 async fn another_reader_cannot_read_or_write_settings() {
     let ctx = Ctx::new().await;
     let a = format!("rtf-iso-a-{}", std::process::id());
-    let b = format!("rtf-iso-b-{}", std::process::id());
-    let token_a = ctx.register(&a).await;
-    let token_b = ctx.register(&b).await;
+    let bname = format!("rtf-iso-b-{}", std::process::id());
+    let (token_a, csrf_a) = ctx.register(&a).await;
+    let (token_b, csrf_b) = ctx.register(&bname).await;
     let a_id = ctx.user_id(&a).await;
     let g = ctx.insert_global_tag("Shared").await;
     let p = ctx.insert_private_tag(a_id, "PrivateA").await;
@@ -260,6 +275,7 @@ async fn another_reader_cannot_read_or_write_settings() {
     let (status, _) = ctx
         .put_filters(
             &token_a,
+            &csrf_a,
             json!({
                 "include_mode": "all",
                 "include_tag_ids": [g, p],
@@ -280,6 +296,7 @@ async fn another_reader_cannot_read_or_write_settings() {
     let (status, _) = ctx
         .put_filters(
             &token_b,
+            &csrf_b,
             json!({ "include_mode": "any", "include_tag_ids": [g], "exclude_tag_ids": [] }),
         )
         .await;
