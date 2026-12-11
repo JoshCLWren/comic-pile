@@ -587,14 +587,10 @@ export const queryKeys = {
   },
   comicvine: {
     /** ComicVine series search; `offset` stays in `pageParam` so pagination is stable. */
-    search: (query: string, pageSize: number) => ['comicvine', 'series', 'search', normalizedSearch(query), { pageSize }] as const,
+    search: (query: string, pageSize: number, issueId?: number) =>
+      ['comicvine', 'series', 'search', normalizedSearch(query), { pageSize, issueId: issueId ?? null }] as const,
     page: (query: string, offset: number, pageSize: number) => 
       ['comicvine', 'series', 'search', normalizedSearch(query), { offset, pageSize }] as const,
-    /** Explainable ComicVine series search with thread context for ranked candidates with evidence. */
-    explainableSearch: (query: string, pageSize: number, threadId?: number, originIssueId?: number) =>
-      ['comicvine', 'series', 'explainable-search', normalizedSearch(query), { pageSize, threadId, originIssueId }] as const,
-    explainableSearchPage: (query: string, offset: number, pageSize: number, threadId?: number, originIssueId?: number) =>
-      ['comicvine', 'series', 'explainable-search', normalizedSearch(query), { offset, pageSize, threadId, originIssueId }] as const,
   },
   /** Collection search: `['search', <category>, normalizedTerm]`, one shared namespace. */
   search: {

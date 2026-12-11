@@ -551,6 +551,49 @@ pub fn plan_partial_series_match(
     plans
 }
 
+/// Explain a ranked discovery result for a mapping surface.
+///
+/// Returns `None` when one candidate carries clearly stronger evidence and the
+/// reader may select it. When discovery found nothing, or when the top two
+/// candidates are effectively tied, the returned [`UnmatchedIssue`] names the
+/// reason and the next steps; a tie can only be resolved by an explicit reader
+/// selection, never by auto-confirmation.
+pub fn explain_discovery(
+    issue: &MatchIssue,
+    candidates: &[VolumeCandidate],
+) -> Option<UnmatchedIssue> {
+    match candidates {
+        [] => Some(UnmatchedIssue {
+            issue_id: issue.issue_id,
+            issue_number: issue.issue_number.clone(),
+            reason: format!(
+                "no ComicVine volume was found for \"{}\" from the title, known aliases, CBL source volume IDs, publisher/start year, or a confirmed sibling volume",
+                issue.series_name
+            ),
+            next_steps: default_next_steps(&issue.series_name),
+        }),
+        [first, second, ..] if first.score - second.score < AMBIGUITY_MARGIN => {
+            Some(UnmatchedIssue {
+                issue_id: issue.issue_id,
+                issue_number: issue.issue_number.clone(),
+                reason: format!(
+                    "two equally plausible volume candidates for \"{}\": {} (volume {}) and {} (volume {}); choose one explicitly",
+                    issue.series_name,
+                    first.volume_name,
+                    first.comicvine_volume_id,
+                    second.volume_name,
+                    second.comicvine_volume_id
+                ),
+                next_steps: vec![
+                    "Select the intended volume deliberately; equally plausible candidates are never confirmed automatically".to_string(),
+                    "Search by a different name or paste a ComicVine volume URL to disambiguate".to_string(),
+                ],
+            })
+        }
+        _ => None,
+    }
+}
+
 pub fn explain_no_match(issue: &MatchIssue, provider_issues: &[ProviderIssue]) -> UnmatchedIssue {
     let volumes = discover_volume_candidates(issue, provider_issues);
     if volumes.is_empty() {
@@ -771,6 +814,130 @@ mod tests {
         assert_eq!(volumes[0].comicvine_volume_id, 501);
         let m = match_issue_in_volume(&local, 501, &providers).expect("issue match");
         assert_eq!(m.comicvine_issue_id, 9001);
+    }
+
+    #[test]
+    fn confirmed_sibling_volume_outranks_an_unrelated_title() {
+        // #6348: the local series name does not resemble the provider volume,
+        // but an already-confirmed sibling issue points at it.
+        let mut local = issue(1, "My X-Men reading run", "1");
+        local.volume_hint_ids = vec![777];
+        let providers = vec![
+            ProviderIssue {
+                comicvine_issue_id: 1,
+                comicvine_volume_id: 777,
+                volume_name: "Uncanny X-Men".to_string(),
+                publisher: Some("Marvel".to_string()),
+                start_year: Some(1981),
+                issue_number: Some("1".to_string()),
+                issue_name: None,
+                aliases: vec![],
+            },
+            provider(2, 888, "Completely Different", "1"),
+        ];
+        let candidates = discover_volume_candidates(&local, &providers);
+        assert_eq!(candidates[0].comicvine_volume_id, 777);
+        assert!(candidates[0]
+            .evidence
+            .iter()
+            .any(|e| e.contains("confirmed sibling")));
+    }
+
+    #[test]
+    fn cbl_source_volume_id_and_publisher_year_are_explainable() {
+        let mut local = issue(1, "X-Men — Legacy", "1");
+        local.source_volume_ids = vec![4050];
+        local.publisher = Some("Marvel".to_string());
+        local.start_year = Some(2008);
+        let providers = vec![ProviderIssue {
+            comicvine_issue_id: 1,
+            comicvine_volume_id: 4050,
+            volume_name: "X-Men: Legacy".to_string(),
+            publisher: Some("Marvel".to_string()),
+            start_year: Some(2008),
+            issue_number: Some("1".to_string()),
+            issue_name: None,
+            aliases: vec![],
+        }];
+        let candidates = discover_volume_candidates(&local, &providers);
+        let candidate = &candidates[0];
+        assert!(candidate
+            .evidence
+            .iter()
+            .any(|e| e.contains("CBL/source volume")));
+        assert!(candidate
+            .evidence
+            .iter()
+            .any(|e| e.contains("publisher matches")));
+        assert!(candidate
+            .evidence
+            .iter()
+            .any(|e| e.contains("start year matches")));
+        // Punctuation differences still produce fuzzy title credit.
+        assert!(candidate
+            .evidence
+            .iter()
+            .any(|e| e.contains("fuzzy title match") || e.contains("exact title")));
+    }
+
+    #[test]
+    fn fuzzy_title_credit_is_partial_and_explained() {
+        let local = issue(1, "Saga Deluxe", "1");
+        let providers = vec![provider(1, 30, "Saga", "1")];
+        let candidates = discover_volume_candidates(&local, &providers);
+        let candidate = candidates.first().expect("fuzzy candidate");
+        assert!(candidate.score > 0.0);
+        assert!(candidate.score < EXACT_TITLE_BONUS);
+        assert!(candidate
+            .evidence
+            .iter()
+            .any(|e| e.contains("fuzzy title match")));
+    }
+
+    #[test]
+    fn discovery_explanation_is_actionable_and_never_ties_silently() {
+        let local = issue(1, "Mystery", "1");
+        let empty = explain_discovery(&local, &[]).expect("no-match explanation");
+        assert!(empty.reason.contains("no ComicVine volume"));
+        assert!(empty
+            .next_steps
+            .iter()
+            .any(|step| step.to_lowercase().contains("url")));
+
+        let tie = vec![
+            VolumeCandidate {
+                comicvine_volume_id: 1,
+                volume_name: "Mystery".to_string(),
+                publisher: None,
+                start_year: None,
+                score: 0.5,
+                evidence: vec![],
+            },
+            VolumeCandidate {
+                comicvine_volume_id: 2,
+                volume_name: "Mystery".to_string(),
+                publisher: None,
+                start_year: None,
+                score: 0.45,
+                evidence: vec![],
+            },
+        ];
+        let explained = explain_discovery(&local, &tie).expect("tie explanation");
+        assert!(explained.reason.contains("equally plausible"));
+        assert!(explained
+            .next_steps
+            .iter()
+            .any(|step| step.contains("never confirmed automatically")));
+
+        let clear = vec![VolumeCandidate {
+            comicvine_volume_id: 1,
+            volume_name: "Mystery".to_string(),
+            publisher: None,
+            start_year: None,
+            score: 0.9,
+            evidence: vec![],
+        }];
+        assert!(explain_discovery(&local, &clear).is_none());
     }
 
     #[test]

@@ -177,6 +177,19 @@ export interface ComicVineSeriesResult {
   issue_count: number | null
   site_detail_url: string | null
   image_url: string | null
+  /** Evidence rank/score, present only when the search supplied an issue context (#6348). */
+  match_score?: number | null
+  evidence?: string[]
+  rank?: number | null
+}
+
+/** Explainable discovery result attached to a context-aware series search (#6348). */
+export interface ComicVineDiscoveryExplanation {
+  issue_id: number
+  series_name: string
+  ranked: boolean
+  reason?: string | null
+  next_steps: string[]
 }
 
 export interface ComicVineSeriesSearchResponse {
@@ -187,27 +200,7 @@ export interface ComicVineSeriesSearchResponse {
   limit: number
   has_more: boolean
   next_offset: number | null
-}
-
-/** Response from an explainable ComicVine series search that returns ranked candidates with matching evidence. */
-export interface ComicVineExplainableSearchResponse {
-  query: string
-  candidates: ComicVineVolumeCandidate[]
-  total_available: number | null
-  offset: number
-  limit: number
-  has_more: boolean
-  next_offset: number | null
-}
-
-/** A ranked volume candidate with explainable matching evidence. */
-export interface ComicVineVolumeCandidate {
-  comicvine_volume_id: number
-  volume_name: string
-  publisher: string | null
-  start_year: number | null
-  score: f64
-  evidence: string[]
+  discovery?: ComicVineDiscoveryExplanation | null
 }
 
 export interface ComicVineResolvedIssue {
@@ -326,18 +319,12 @@ export const comicVineApi = {
     api.get<ComicVineSeriesImportStatus>(
       `/v2/comicvine/series/${volumeId}/import-status`,
     ),
-  searchSeries: (query: string, limit = 10, offset = 0) =>
-    api.get<ComicVineSeriesSearchResponse>(`/v2/comicvine/search/series`, { params: { q: query, limit, offset } }),
-  explainableSearchSeries: (
-    query: string,
-    limit = 10,
-    offset = 0,
-    thread_id?: number,
-    origin_issue_id?: number,
-  ) => api.get<ComicVineExplainableSearchResponse>(
-    `/v2/comicvine/explainable-search/series`,
-    { params: { q: query, limit, offset, thread_id, origin_issue_id } },
-  ),
+  searchSeries: (query: string, limit = 10, offset = 0, issueId?: number | null) => {
+    const params = issueId
+      ? { q: query, limit, offset, issue_id: issueId }
+      : { q: query, limit, offset }
+    return api.get<ComicVineSeriesSearchResponse>(`/v2/comicvine/search/series`, { params })
+  },
   resolveIdentity: (input: string) =>
     // Roster-backed: a pasted volume URL resolves the roster before answering.
     api.get<ComicVineResolveResponse>(`/v2/comicvine/resolve`, { params: { input }, timeout: COMICVINE_ROSTER_TIMEOUT_MS }),

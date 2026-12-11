@@ -214,7 +214,7 @@ describe('ComicPillar cover refresh after ComicVine correction', () => {
     fireEvent.change(screen.getByPlaceholderText('Search series title or paste a ComicVine URL'), {
       target: { value: 'Stormwatch' },
     })
-    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalledWith('Stormwatch', 10, 0))
+    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalledWith('Stormwatch', 10, 0, 77))
     fireEvent.click(screen.getByText('Stormwatch'))
     await waitFor(() => expect(screen.getByText('#1')).toBeInTheDocument())
     fireEvent.click(screen.getByText('#1'))
@@ -311,7 +311,7 @@ describe('ComicPillar cover refresh after ComicVine correction', () => {
     fireEvent.change(screen.getByPlaceholderText('Search series title or paste a ComicVine URL'), {
       target: { value: 'Stormwatch' },
     })
-    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalledWith('Stormwatch', 10, 0))
+    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalledWith('Stormwatch', 10, 0, 77))
     fireEvent.click(screen.getByText('Stormwatch'))
     await waitFor(() => expect(screen.getByText('#2')).toBeInTheDocument())
     fireEvent.click(screen.getByText('#2'))
@@ -355,7 +355,7 @@ describe('ComicPillar cover refresh after ComicVine correction', () => {
     })
     // #3448: changing the query clears the previous results, so wait for the debounced
     // search for the new term to land instead of matching the auto-search call.
-    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalledWith('Stormwatch', 10, 0))
+    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalledWith('Stormwatch', 10, 0, 77))
     fireEvent.click(await screen.findByText('Stormwatch'))
     await waitFor(() => expect(screen.getByText('#1')).toBeInTheDocument())
     fireEvent.click(screen.getByText('#1'))

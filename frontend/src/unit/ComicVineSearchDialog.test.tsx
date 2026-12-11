@@ -264,7 +264,7 @@ describe('ComicVineSearchDialog issue #1695 fixes', () => {
     render(<ComicVineSearchDialog {...defaultProps({ threadTitle: 'Stormwatch Vol. 1' })} />)
 
     await waitFor(() =>
-      expect(searchSeriesSpy).toHaveBeenCalledWith('Stormwatch Vol. 1', 10, 0),
+      expect(searchSeriesSpy).toHaveBeenCalledWith('Stormwatch Vol. 1', 10, 0, 43),
     )
   })
 
@@ -689,7 +689,7 @@ describe('ComicVineSearchDialog direct URL resolution (#2803)', () => {
     fireEvent.change(input, { target: { value: 'https://fallback.test/search?q=plain' } })
 
     await waitFor(() => {
-      expect(searchSeriesSpy).toHaveBeenCalledWith('https://fallback.test/search?q=plain', 10, 0)
+      expect(searchSeriesSpy).toHaveBeenCalledWith('https://fallback.test/search?q=plain', 10, 0, 43)
     })
     expect(screen.getByPlaceholderText('Search series title or paste a ComicVine URL')).toBeInTheDocument()
     expect(confirmIdentitySpy).not.toHaveBeenCalled()
@@ -778,7 +778,7 @@ describe('ComicVineSearchDialog paginated series search (#2803)', () => {
     fireEvent.click(screen.getByTestId('comicvine-load-more'))
 
     await waitFor(() => expect(screen.getByText('Super Special')).toBeInTheDocument())
-    expect(searchSeriesSpy).toHaveBeenLastCalledWith('Super', 10, 2)
+    expect(searchSeriesSpy).toHaveBeenLastCalledWith('Super', 10, 2, 43)
 
     const superAnnualButtons = screen.getAllByText('Super Annual')
     expect(superAnnualButtons).toHaveLength(1)
@@ -788,7 +788,7 @@ describe('ComicVineSearchDialog paginated series search (#2803)', () => {
     fireEvent.change(input, { target: { value: 'X-Force' } })
 
     await waitFor(() => expect(screen.getByText('X-Force')).toBeInTheDocument())
-    expect(searchSeriesSpy).toHaveBeenLastCalledWith('X-Force', 10, 0)
+    expect(searchSeriesSpy).toHaveBeenLastCalledWith('X-Force', 10, 0, 43)
     expect(screen.queryByText('Super Series')).not.toBeInTheDocument()
     expect(screen.queryByText('Super Special')).not.toBeInTheDocument()
   })
@@ -932,7 +932,7 @@ describe('ComicVineSearchDialog branch coverage gaps', () => {
     fireEvent.change(input, { target: { value: 'X-Men' } })
     fireEvent.keyDown(input, { key: 'Enter' })
 
-    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalledWith('X-Men', 10, 0))
+    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalledWith('X-Men', 10, 0, 43))
   })
 
   it('renders series results with image_url', async () => {
@@ -1282,7 +1282,7 @@ describe('ComicVineSearchDialog single-state loading (#3448)', () => {
     fireEvent.click(screen.getByTestId('comicvine-retry'))
 
     await waitFor(() => expect(screen.getByText('Recovered Series')).toBeInTheDocument())
-    expect(searchSeriesSpy).toHaveBeenLastCalledWith('Recover Query', 10, 0)
+    expect(searchSeriesSpy).toHaveBeenLastCalledWith('Recover Query', 10, 0, 43)
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
@@ -1325,10 +1325,10 @@ describe('ComicVineSearchDialog single-state loading (#3448)', () => {
     const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
 
     fireEvent.change(input, { target: { value: 'First Query' } })
-    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalledWith('First Query', 10, 0))
+    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalledWith('First Query', 10, 0, 43))
 
     fireEvent.change(input, { target: { value: 'Second Query' } })
-    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalledWith('Second Query', 10, 0))
+    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalledWith('Second Query', 10, 0, 43))
 
     await act(async () => {
       second.resolve({
@@ -1369,7 +1369,7 @@ describe('ComicVineSearchDialog single-state loading (#3448)', () => {
     const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
 
     fireEvent.change(input, { target: { value: 'First Query' } })
-    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalledWith('First Query', 10, 0))
+    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalledWith('First Query', 10, 0, 43))
 
     fireEvent.change(input, { target: { value: 'Second Query' } })
     await act(async () => {
@@ -1395,7 +1395,7 @@ describe('ComicVineSearchDialog single-state loading (#3448)', () => {
     const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
 
     fireEvent.change(input, { target: { value: 'Abandoned Query' } })
-    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalledWith('Abandoned Query', 10, 0))
+    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalledWith('Abandoned Query', 10, 0, 43))
 
     fireEvent.change(input, { target: { value: '' } })
     await waitFor(() =>
@@ -1427,7 +1427,7 @@ describe('ComicVineSearchDialog single-state loading (#3448)', () => {
     const { rerender } = render(
       <ComicVineSearchDialog {...defaultProps({ threadTitle: 'Stormwatch Vol. 1' })} />,
     )
-    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalledWith('Stormwatch Vol. 1', 10, 0))
+    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalledWith('Stormwatch Vol. 1', 10, 0, 43))
 
     rerender(<ComicVineSearchDialog {...defaultProps({ threadTitle: 'The Authority' })} />)
     expect(
