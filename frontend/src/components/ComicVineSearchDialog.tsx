@@ -6,6 +6,7 @@ import type {
   ComicVineIssueCandidate,
   ComicVineResolveResponse,
   ComicVineResolvedIssue,
+  ComicVineVolumeCandidate,
 } from '../services/api-comicvine'
 import ImageWithLoading from './ImageWithLoading'
 import SiblingSeriesMappingOffer from './SiblingSeriesMappingOffer'
@@ -27,6 +28,7 @@ import {
 interface ComicVineSearchDialogProps {
   isOpen: boolean
   issueId: number | null
+  threadId?: number | null
   threadTitle: string
   issueNumber: string | null
   issueNumberAlias?: string | null
@@ -59,6 +61,7 @@ interface SiblingScope {
 export default function ComicVineSearchDialog({
   isOpen,
   issueId,
+  threadId,
   threadTitle,
   issueNumber,
   issueNumberAlias,
