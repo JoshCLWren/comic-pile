@@ -1,6 +1,10 @@
 import { readingBoundaryEditorHref } from './boundaryEditorRoutes'
 import { threadIssueRoutePath } from './threadRoutes'
-import type { BoundaryIssue, ReadingBoundaryExplanation } from '../services/api-reading-boundaries'
+import type {
+  BoundaryIssue,
+  ReadingBoundaryBlocker,
+  ReadingBoundaryExplanation,
+} from '../services/api-reading-boundaries'
 import type { IssueCard } from '../services/issueCardsApi'
 
 /**
@@ -207,6 +211,32 @@ export function boundaryRecoveryIssue(
 }
 
 /**
+ * The Reading List that actually owns one blocker.
+ *
+ * The server's editor descriptor is authoritative: when an issue belongs to
+ * several lists, the first membership is not necessarily the one enforcing the
+ * gate. Falling back to the first membership must never send the reader to a
+ * different list (#6629).
+ */
+export function readingListIdForBlocker(
+  blocker: ReadingBoundaryBlocker,
+  issue: BoundaryIssue,
+): number | null {
+  const editor = blocker.editor
+  if (
+    editor?.kind === 'reading_list' &&
+    editor.list_id != null &&
+    Number.isSafeInteger(editor.list_id) &&
+    editor.list_id > 0
+  ) {
+    return editor.list_id
+  }
+  return issue.reading_lists.find(
+    (list) => Number.isSafeInteger(list.list_id) && list.list_id > 0,
+  )?.list_id ?? null
+}
+
+/**
  * Derive the recovery links for one blocked row from its canonical boundary
  * plus the issue card the surface already batched for it. Both the Queue row
  * and the Thread next-issue panel call this, so a reader sees the same named
@@ -239,7 +269,7 @@ export function boundaryRecoveryLinks(
         label: blocker.reason,
         threadId: issue.thread_id,
         issueId: issue.issue_id,
-        listId: issue.reading_lists?.[0]?.list_id ?? null,
+        listId: readingListIdForBlocker(blocker, issue),
       })),
     ),
   })

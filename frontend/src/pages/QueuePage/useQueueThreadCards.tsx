@@ -140,6 +140,7 @@ export function useQueueThreadCards({
           positionActionsAvailable={positionActionsAvailable}
           sortBy={sortBy}
           recoveryLinks={recoveryLinks}
+          readingListReferences={readingListReferences}
         />
       )
     },

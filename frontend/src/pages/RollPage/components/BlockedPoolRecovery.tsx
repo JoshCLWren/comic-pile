@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { ReadingBoundaryExplanation } from '../../../components/ReadingBoundaryExplanation'
 import type { BlockedPoolRecoveryState } from '../useBlockedPoolRecovery'
-import { readingRecoveryLinks } from '../../../utils/recoveryActions'
+import { readingListIdForBlocker, readingRecoveryLinks } from '../../../utils/recoveryActions'
 
 /**
  * Names the first readable comic and its blocker inside Roll's all-blocked
@@ -13,17 +13,18 @@ export function BlockedPoolRecovery({ explanation, isPending, isError, retry }: 
   if (!isPending && !isError && !explanation) return null
   const blocker = explanation?.blockers.find((candidate) => candidate.waiting_on.length > 0)
   const waiting = blocker?.waiting_on[0]
+  const owningListId = blocker && waiting ? readingListIdForBlocker(blocker, waiting) : null
   const links = explanation && blocker && waiting
     ? readingRecoveryLinks({
         threadId: explanation.thread_id,
         issueId: waiting.issue_id,
-        listId: waiting.reading_lists[0]?.list_id ?? null,
+        listId: owningListId,
         reasons: [blocker.reason],
         blockers: [{
           label: blocker.reason,
           threadId: waiting.thread_id,
           issueId: waiting.issue_id,
-          listId: waiting.reading_lists[0]?.list_id ?? null,
+          listId: owningListId,
         }],
       })
     : []
