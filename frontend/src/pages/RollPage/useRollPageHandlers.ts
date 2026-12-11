@@ -21,7 +21,7 @@ interface RatingHandlerSource {
 
 interface UseRollPageHandlersParams {
   state: RollPageState & RollPageStateSetters
-  bootstrap: RollBootstrapResponse | null | undefined
+  undoSessionId: number | null | undefined
   rating: RatingHandlerSource
   refetchBootstrap: () => Promise<RollBootstrapResponse | undefined>
   refetchUndoSnapshots: () => Promise<{
@@ -39,7 +39,7 @@ interface UseRollPageHandlersParams {
  */
 export function useRollPageHandlers({
   state,
-  bootstrap,
+  undoSessionId,
   rating,
   refetchBootstrap,
   refetchUndoSnapshots,
@@ -75,7 +75,7 @@ export function useRollPageHandlers({
 
   const handleUndoRating = useCallback(async () => {
     const rated = rating.lastRated
-    const sessionId = bootstrap?.session_id
+    const sessionId = undoSessionId
     if (!rated || sessionId == null) return
 
     try {
