@@ -161,9 +161,7 @@ test.describe('CBL replacement review', () => {
     await expect(review.getByTestId(`saved-${firstIssueId}`)).toBeVisible()
     await expect(review.getByTestId('cbl-replace-graph-impact')).toContainText('Waits-on links')
 
-    // `removedIssueId` is a saved manual entry; dropping it needs the explicit
-    // manual-removal confirmation, otherwise the server rejects the commit 409.
-    await dropSavedEntryAndConfirm(page, removedIssueId)
+    await review.getByTestId(`toggle-${removedIssueId}`).uncheck()
     await review.getByRole('button', { name: 'Confirm replacement of this list' }).click()
 
     const ordered = builder.getByRole('list', { name: 'Custom CBL ordered issues' })
