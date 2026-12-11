@@ -670,8 +670,15 @@ pub fn pool_reason(inputs: &OptionInputs, candidates: &[EligibleFrontier]) -> Po
         if blocked.contains(issue_id) {
             blocked_frontier = true;
         } else {
-            // The eligible frontier set already covers this case; stay honest
-            // rather than claiming a blocked-only library if it ever diverges.
+            // Constraint-eligible frontier exists but the reported candidate set
+            // is empty. With an active Roll tag filter this means every
+            // constraint-eligible frontier was filtered out.
+            if let Some(filter) = inputs.roll_tag_filter.as_ref() {
+                if crate::roll_tag_filter_query::is_active(filter) {
+                    return PoolReason::AllFilteredOut;
+                }
+            }
+            // Defensive: no active filter, but candidates were empty.
             return PoolReason::Ready;
         }
     }
