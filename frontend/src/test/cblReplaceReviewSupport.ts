@@ -42,11 +42,14 @@ export async function seedCblCatalog({
   const client = new Client({ connectionString: testDatabaseUrl() })
   await client.connect()
   try {
+    // `cbl_sources.repository` is unique, so use a distinct repository per source
+    // while keeping the real `shared/cbls` catalog naming convention.
+    const repository = `shared/cbls/${sourceListId}`
     await client.query(
       `INSERT INTO public.cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
-       VALUES ($1, 'shared/cbls', $2, NOW(), NOW(), NOW())
-       ON CONFLICT (id) DO UPDATE SET revision_sha = EXCLUDED.revision_sha`,
-      [sourceListId, revisionSha],
+       VALUES ($1, $2, $3, NOW(), NOW(), NOW())
+       ON CONFLICT (id) DO UPDATE SET revision_sha = EXCLUDED.revision_sha, repository = EXCLUDED.repository`,
+      [sourceListId, repository, revisionSha],
     )
     await client.query(
       `INSERT INTO public.cbl_source_lists
