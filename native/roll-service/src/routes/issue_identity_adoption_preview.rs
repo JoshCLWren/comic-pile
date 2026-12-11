@@ -14,7 +14,7 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
 }
 
-pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
+pub fn ingress<D, T>(router: Router, _native_dispatch: D) -> Router
 where
     D: axum::handler::Handler<T, ()> + Clone + Send + Sync + 'static,
     T: 'static,
