@@ -289,8 +289,8 @@ function AuthorityPlanRecovery({
           )}
         {unresolvedAuthorities.map((list) => (
           <p key={list.list_id} className="text-xs text-[var(--theme-text-muted)]">
-            {list.name} (#{list.list_id}) is linked, but its current entries are unavailable, so it
-            cannot be chosen.
+            {list.name} is linked, but its current entries are unavailable, so it cannot be
+            chosen. (Reading List #{list.list_id})
           </p>
         ))}
         {otherOptions.length > 0 && (

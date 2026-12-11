@@ -115,4 +115,32 @@ describe('canonical Custom CBL deletion accessibility', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Custom CBLs' })).toHaveFocus()
   })
+
+  it('turns a delete authority conflict into a reachable relink link', async () => {
+    mocks.list.mockResolvedValue([{
+      id: existingList.id,
+      name: existingList.name,
+      description: existingList.description,
+      mode: existingList.mode,
+      issue_count: existingList.issue_count,
+      updated_at: existingList.updated_at,
+    }])
+    mocks.delete.mockRejectedValue(new Error(
+      'Reading List is authoritative for Reading Plan "Ultimate Universe" (#10000019). Relink that plan before deleting the list; nothing was changed.',
+    ))
+
+    renderCanonicalBuilder()
+    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
+    fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
+    expect(await screen.findByText('Starman #55')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    const dialog = screen.getByRole('dialog', { name: 'Delete custom CBL' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete custom CBL' }))
+    await waitFor(() => expect(mocks.delete).toHaveBeenCalledExactlyOnceWith(9))
+
+    const link = await within(dialog).findByRole('link', { name: 'Open Reading Plan #10000019' })
+    expect(link).toHaveAttribute('href', '/continuity-plans/10000019?relink=1')
+    expect(within(dialog).getByText(/authoritative for Reading Plan/)).toBeInTheDocument()
+  })
 })
