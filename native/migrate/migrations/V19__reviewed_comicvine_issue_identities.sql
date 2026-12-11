@@ -1,4 +1,6 @@
 SET LOCAL search_path TO pg_catalog, public;
+-- Serialize with owner ComicVine writes before reading the reviewed manifest.
+SELECT pg_advisory_xact_lock(699001,1);
 
 -- #6517. Stable owner issue, source thread, display number, expected parent,
 -- prior claim, prior global link and verified replacement. Null = unlinked.
