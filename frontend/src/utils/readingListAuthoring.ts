@@ -219,3 +219,70 @@ export function computeEntryRequirements(
   }
   return result
 }
+
+/** Decoded structured error detail returned by a shared-definition edit (#6288). */
+export interface GlobalCblDefinitionErrorDetail {
+  code: string | null
+  message: string | null
+  /** Server's current revision token, present on a revision conflict. */
+  currentRevision: string | null
+  status: number | null
+}
+
+const EMPTY_DEFINITION_ERROR_DETAIL: GlobalCblDefinitionErrorDetail = {
+  code: null,
+  message: null,
+  currentRevision: null,
+  status: null,
+}
+
+/**
+ * Decode the structured `detail` object of a failed shared-definition write.
+ *
+ * The v2 edit endpoint rejects a non-authority with 403 and a stale
+ * `expected_revision` with 409 carrying `global_cbl_definition_revision_conflict`
+ * plus the `current_revision`; both shapes are decoded here.
+ *
+ * @param error - Rejected value from the shared-definition API, usually an AxiosError.
+ * @returns Decoded detail, or an empty detail when the shape is unrecognized.
+ */
+export function decodeGlobalCblDefinitionError(error: unknown): GlobalCblDefinitionErrorDetail {
+  if (!axios.isAxiosError(error)) {
+    return { ...EMPTY_DEFINITION_ERROR_DETAIL, status: getApiErrorStatus(error) }
+  }
+  const status = getApiErrorStatus(error)
+  const detail = error.response?.data?.detail
+  if (isString(detail)) return { code: null, message: detail, currentRevision: null, status }
+  if (!isObject(detail)) return { ...EMPTY_DEFINITION_ERROR_DETAIL, status }
+  return {
+    code: isString(detail.code) ? detail.code : null,
+    message: isString(detail.message) ? detail.message : null,
+    currentRevision: isString(detail.current_revision) ? detail.current_revision : null,
+    status,
+  }
+}
+
+/**
+ * Reader-facing message for a failed shared-definition edit (#6291).
+ *
+ * Permission failures (403) say plainly that only the definition authority may
+ * edit; revision conflicts (409) say the definition changed since it was read
+ * and offer the reload path. Anything else falls back to the server message.
+ *
+ * @param error - Rejected value from the shared-definition edit call.
+ * @param fallback - Generic message when the error carries no usable detail.
+ * @returns The message to show the reader.
+ */
+export function describeGlobalCblDefinitionEditError(error: unknown, fallback: string): string {
+  const detail = decodeGlobalCblDefinitionError(error)
+  if (detail.status === 403) {
+    return detail.message
+      ?? 'Only this shared definition\u2019s authority can edit it. Your own Reading List and progress stay personal.'
+  }
+  if (detail.status === 409 || detail.code === 'global_cbl_definition_revision_conflict') {
+    return detail.message
+      ?? 'This shared definition changed since it was read. Reload it before editing.'
+  }
+  if (detail.message) return detail.message
+  return error instanceof Error && error.message ? error.message : fallback
+}
