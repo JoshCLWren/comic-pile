@@ -1,43 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { QueryClient } from '@tanstack/react-query'
 import {
   isAuthenticationMutationFailure,
   recoverProtectedRollMutation,
+  refetchRollScopedResources,
 } from '../hooks/rollMutationReconciliation'
-import type { ProtectedRollMutationApi } from '../services/apiTypes'
-import type { RollBootstrapResponse } from '../types/rollBootstrap'
-
-function makeProtectedApi(): ProtectedRollMutationApi {
-  return { rate: vi.fn(), snooze: vi.fn(), bootstrap: vi.fn() }
-}
-
-const protectedRollMutationApi = makeProtectedApi()
-const mockedProtectedApi = vi.mocked(protectedRollMutationApi)
-
-function bootstrapState(pendingThreadId: number | null): RollBootstrapResponse {
-  return {
-    session_id: 1,
-    user_id: 1,
-    pending_thread_id: pendingThreadId,
-    last_rolled_result: pendingThreadId === null ? null : 1,
-    session_mode: {
-      active_bandwidth: null,
-      predicted_bandwidth: null,
-      bandwidth_confidence: null,
-      bandwidth_source: null,
-      bandwidth_version: null,
-      active_intent: null,
-      predicted_intent: null,
-      intent_confidence: null,
-      intent_source: null,
-      intent_version: null,
-      session_mode_correction_guidance: null,
-    },
-    active_thread: null,
-    roll_pool: [],
-    snoozed_threads: [],
-    snoozed_count: 0,
-  }
-}
+import { queryKeys } from '../query/queryKeys'
 
 const authFailure = {
   response: { status: 403, data: { detail: 'Not authenticated' } },
@@ -55,41 +23,59 @@ describe('protected Roll mutation recovery', () => {
     expect(isAuthenticationMutationFailure({ response: { status: 500 } })).toBe(false)
   })
 
-  it('waits through recoverable auth failures then retries the same pending mutation once', async () => {
-    mockedProtectedApi.bootstrap
-      .mockRejectedValueOnce(authFailure)
-      .mockRejectedValueOnce(authFailure)
-      .mockResolvedValueOnce(bootstrapState(7))
-    const retry = vi.fn().mockResolvedValue(undefined)
-    const wait = vi.fn().mockResolvedValue(undefined)
+  it.each([401, 403, 503])(
+    'recovery after %s refetches scoped resources and makes no bootstrap/session requests',
+    async (status) => {
+      const queryClient = new QueryClient()
+      const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue(undefined)
+      const fetchSpy = vi.spyOn(globalThis, 'fetch')
+      const retry = vi.fn().mockResolvedValue(undefined)
+      const wait = vi.fn().mockResolvedValue(undefined)
 
-    await expect(recoverProtectedRollMutation(7, retry, wait, protectedRollMutationApi)).resolves.toEqual({
-      status: 'retried',
-      value: undefined,
+      // Seed a recoverable failure on the first scoped refetch attempt, then succeed.
+      invalidateSpy
+        .mockRejectedValueOnce({ response: { status } })
+        .mockResolvedValue(undefined)
+
+      await expect(
+        recoverProtectedRollMutation(retry, { wait, queryClient }),
+      ).resolves.toEqual({ status: 'retried', value: undefined })
+
+      expect(invalidateSpy).toHaveBeenCalledWith({
+        queryKey: queryKeys.roll.dieState(),
+        exact: true,
+      })
+      expect(invalidateSpy).toHaveBeenCalledWith({
+        queryKey: queryKeys.roll.eligibleIssueIdsAll(),
+      })
+      expect(invalidateSpy).toHaveBeenCalledWith({
+        queryKey: queryKeys.roll.issueCardsAll(),
+      })
+      expect(retry).toHaveBeenCalledTimes(1)
+      // No direct HTTP calls to bootstrap or readingSessions from recovery itself.
+      const urls = fetchSpy.mock.calls.map((c) => String(c[0]))
+      expect(urls.some((u) => u.includes('/v2/roll/bootstrap'))).toBe(false)
+      expect(urls.some((u) => u.includes('/v2/readingSessions'))).toBe(false)
+      fetchSpy.mockRestore()
+    },
+  )
+
+  it('refetchRollScopedResources targets die-state, eligible-issue-ids and cards only', async () => {
+    const queryClient = new QueryClient()
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue(undefined)
+
+    await refetchRollScopedResources(queryClient)
+
+    expect(invalidateSpy).toHaveBeenCalledTimes(3)
+    expect(invalidateSpy).toHaveBeenNthCalledWith(1, {
+      queryKey: queryKeys.roll.dieState(),
+      exact: true,
     })
-
-    expect(mockedProtectedApi.bootstrap).toHaveBeenCalledTimes(3)
-    expect(wait).toHaveBeenCalledTimes(2)
-    expect(retry).toHaveBeenCalledTimes(1)
-  })
-
-  it('refuses to replay after authoritative pending state advances', async () => {
-    mockedProtectedApi.bootstrap.mockResolvedValueOnce(bootstrapState(9))
-    const retry = vi.fn()
-
-    await expect(recoverProtectedRollMutation(7, retry, vi.fn(), protectedRollMutationApi)).resolves.toEqual({
-      status: 'stale',
+    expect(invalidateSpy).toHaveBeenNthCalledWith(2, {
+      queryKey: queryKeys.roll.eligibleIssueIdsAll(),
     })
-
-    expect(retry).not.toHaveBeenCalled()
-  })
-
-  it('surfaces a definitive recovery failure without replaying', async () => {
-    const revoked = { response: { status: 403, data: { detail: 'Revoked token' } } }
-    mockedProtectedApi.bootstrap.mockRejectedValueOnce(revoked)
-    const retry = vi.fn()
-
-    await expect(recoverProtectedRollMutation(7, retry, vi.fn(), protectedRollMutationApi)).rejects.toBe(revoked)
-    expect(retry).not.toHaveBeenCalled()
+    expect(invalidateSpy).toHaveBeenNthCalledWith(3, {
+      queryKey: queryKeys.roll.issueCardsAll(),
+    })
   })
 })
