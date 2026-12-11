@@ -335,13 +335,29 @@ async fn retired_annual_and_misplaced_mapped_issue_are_not_counted() {
     let thread = row(&all, "Retired Health");
     let health = &thread["comicvine_mapping"];
     assert_eq!(health["tracked_issue_count"].as_i64(), Some(1), "{health}");
-    assert_eq!(health["confirmed_issue_count"].as_i64(), Some(1), "{health}");
+    assert_eq!(
+        health["confirmed_issue_count"].as_i64(),
+        Some(1),
+        "{health}"
+    );
     assert_eq!(health["needs_mapping_count"].as_i64(), Some(0), "{health}");
-    assert_eq!(health["metadata_missing_count"].as_i64(), Some(0), "{health}");
-    assert_eq!(thread["maintenance"]["unmapped_issue_count"].as_i64(), Some(0));
-    assert_eq!(thread["maintenance"]["missing_cover_issue_count"].as_i64(), Some(1));
+    assert_eq!(
+        health["metadata_missing_count"].as_i64(),
+        Some(0),
+        "{health}"
+    );
+    assert_eq!(
+        thread["maintenance"]["unmapped_issue_count"].as_i64(),
+        Some(0)
+    );
+    assert_eq!(
+        thread["maintenance"]["missing_cover_issue_count"].as_i64(),
+        Some(1)
+    );
     assert!(thread["series_cover_image_url"].is_null(), "{thread}");
     let (status, unmapped) = get_json(&ctx, "/api/v2/threads?browse=unmapped").await;
     assert_eq!(status, StatusCode::OK, "{unmapped}");
-    assert!(!titles(&unmapped).iter().any(|title| title == "Retired Health"));
+    assert!(!titles(&unmapped)
+        .iter()
+        .any(|title| title == "Retired Health"));
 }
