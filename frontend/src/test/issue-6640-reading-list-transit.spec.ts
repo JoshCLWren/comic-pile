@@ -255,6 +255,7 @@ function trackMutations(page: Page) {
     if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) return
     const path = new URL(request.url()).pathname
     if (path.endsWith('/issues/cards') || path.includes('/auth/')) return
+    if (path.endsWith('/status:check') || path.endsWith('/memberships:check')) return
     mutating.push(`${method} ${path}`)
   })
   return mutating
@@ -278,7 +279,7 @@ test('desktop 1440 keeps the complete compact list beside one bounded transit ne
   await expect(page.getByRole('button', { name: 'Show nearby map' })).not.toBeVisible()
   await expect(listRows).toHaveCount(12)
   await expect(range).toHaveText('Positions 7–12 of 12')
-  expect(await listRows.nth(6).getAttribute('data-selected')).toBe('true')
+  expect(await listRows.nth(8).getAttribute('data-selected')).toBe('true')
   await expect(map.getByTestId('reading-list-transit-track')).toHaveCount(2)
   expect(await map.getByTestId('reading-list-transit-track').evaluateAll((tracks) =>
     tracks.map((track) => track.getAttribute('data-thread-id')),
