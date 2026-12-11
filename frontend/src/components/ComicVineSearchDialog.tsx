@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useExplainableComicVineSearch } from '../hooks/useComicVineSearch'
 import Modal from './Modal'
 import { comicVineApi } from '../services/api-comicvine'
 import type {
@@ -79,15 +78,6 @@ export default function ComicVineSearchDialog({
   const [searchReason, setSearchReason] = useState<string | null>(null)
   const [searchNextSteps, setSearchNextSteps] = useState<string[]>([])
   const [searchSummary, setSearchSummary] = useState<{ saved: number; unchanged: number; unresolved: number; conflict: number } | null>(null)
-
-  // Keep explainable query contract wired for this surface (disabled when dialog is closed/no context).
-  useExplainableComicVineSearch({
-    query: query.trim(),
-    pageSize: SEARCH_PAGE_SIZE,
-    threadId: threadId ?? undefined,
-    originIssueId: issueId ?? undefined,
-    enabled: false,
-  })
   const [issueCandidates, setIssueCandidates] = useState<ComicVineIssueCandidate[]>([])
   const [selectedIssue, setSelectedIssue] = useState<ComicVineIssueCandidate | null>(null)
   const [directIssue, setDirectIssue] = useState<ComicVineResolvedIssue | null>(null)
@@ -240,7 +230,7 @@ export default function ComicVineSearchDialog({
         if (resolved.volume) {
           setDirectIssue(null)
           setSelectedIssue(null)
-          setSelectedSeries(resolved.volume)
+          setSelectedSeries({ ...resolved.volume, score: 1, evidence: [{ evidence_type: 'url', description: 'Pasted ComicVine volume URL resolved to this volume.' }] })
           setIssueCandidates(resolved.issues)
           setIssuesPhase('ready')
           // A pasted volume URL is not a text search, so the search step has no
@@ -408,8 +398,11 @@ export default function ComicVineSearchDialog({
   }, [pagination, query, handleSearch])
 
   const handleSelectSeries = useCallback(
-    async (series: ComicVineSeriesResult) => {
-      setSelectedSeries(series)
+    async (series: ComicVineVolumeCandidate | ComicVineSeriesResult) => {
+      const candidate: ComicVineVolumeCandidate = 'score' in series
+        ? (series as ComicVineVolumeCandidate)
+        : { ...series, score: 0, evidence: [] }
+      setSelectedSeries(candidate)
       setStep('select-issue')
       setIssuesPhase('loading')
       setIssueCandidates([])
