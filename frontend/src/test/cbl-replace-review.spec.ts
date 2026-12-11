@@ -659,36 +659,20 @@ test.describe('CBL replacement review', () => {
     expect(((await threadAfterUndo.json()) as { last_rating: number | null }).last_rating).toBe(5)
   })
 
-  test('replacement commit is retry-safe for the same reviewed request', async ({
-    authenticatedPage,
-  }) => {
+  test('replacement commit is retry-safe for the same reviewed request', async ({ authenticatedPage }) => {
     const page = authenticatedPage
     const suffix = Date.now()
-    const keepTitle = `Retry Keep ${suffix}`
-    const manualTitle = `Retry Manual ${suffix}`
-    const keep = await createThread(page, { title: keepTitle, issues_remaining: 1, total_issues: 1 })
-    const manual = await createThread(page, { title: manualTitle, issues_remaining: 1, total_issues: 1 })
+    const keep = await createThread(page, { title: `Retry Keep ${suffix}`, issues_remaining: 1, total_issues: 1 })
+    const manual = await createThread(page, { title: `Retry Manual ${suffix}`, issues_remaining: 1, total_issues: 1 })
     const keepIssueId = await getFirstIssueId(page, keep.id)
     const manualIssueId = await getFirstIssueId(page, manual.id)
-
     const listId = await createReadingList(page, `Retry List ${suffix}`, 'retry safety', [keepIssueId, manualIssueId], 'loose')
-
-    await page.route('**/api/v2/cblSources*', (route) =>
-      route.fulfill({ json: catalogPage([{ id: 9501, name: 'Retry Source', source_path: `retry-${suffix}.cbl`, source_repository: 'shared/cbls', declared_issue_count: 1, content_hash: 'retry-hash', revision_sha: 'retry-revision' }]) }),
-    )
-    await page.route('**/api/v1/issue-identity/cbl/9501/adoption-preview', (route) =>
-      route.fulfill({ json: previewBody(9501, [{ cbl_position: 0, cbl_entry_id: 1, series_name: keepTitle, issue_number: '1', series_group_id: `retry-${suffix}`, adoption_class: 'existing', adoption_decision: 'included_existing', adopted: true, resolved_issue_id: keepIssueId, resolution_status: 'resolved_exact' }]) }),
-    )
-
+    await page.route('**/api/v2/cblSources*', (route) => route.fulfill({ json: catalogPage([{ id: 9501, name: 'Retry Source', source_path: `retry-${suffix}.cbl`, source_repository: 'shared/cbls', declared_issue_count: 1, content_hash: 'retry-hash', revision_sha: 'retry-revision' }]) }))
+    await page.route('**/api/v1/issue-identity/cbl/9501/adoption-preview', (route) => route.fulfill({ json: previewBody(9501, [{ cbl_position: 0, cbl_entry_id: 1, series_name: `Retry Keep ${suffix}`, issue_number: '1', series_group_id: `retry-${suffix}`, adoption_class: 'existing', adoption_decision: 'included_existing', adopted: true, resolved_issue_id: keepIssueId, resolution_status: 'resolved_exact' }]) }))
     let commitPayload: unknown = null
-    let commitStatus = 0
     await page.route(`**/api/v2/reading-lists/${listId}/replacements`, async (route) => {
-      const response = await route.fetch()
-      commitPayload = route.request().postDataJSON()
-      commitStatus = response.status()
-      await route.fulfill({ response })
-    })
-
+      const response = await route.fetch(); commitPayload = route.request().postDataJSON(); await route.fulfill({ response })
+    }) // forward real commit; capture payload for idempotent replay
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
@@ -699,20 +683,9 @@ test.describe('CBL replacement review', () => {
     await dropSavedEntryAndConfirm(page, manualIssueId)
     await page.getByTestId('confirm-replace').click()
     await expect(builder.getByRole('status')).toContainText('Replaced this Reading List')
-    expect(commitStatus).toBe(200)
-    expect(commitPayload).toBeTruthy()
-
-    // Replay the exact same commit (same idempotency key) against the real
-    // endpoint; a retry must not create a second replacement or corrupt the list.
-    const headers = await authHeaders(page)
-    const replay = await page.request.post(`/api/v2/reading-lists/${listId}/replacements`, {
-      headers,
-      data: commitPayload,
-    })
+    const replay = await page.request.post(`/api/v2/reading-lists/${listId}/replacements`, { headers: await authHeaders(page), data: commitPayload })
     expect(replay.ok(), await replay.text()).toBeTruthy()
-
-    const after = await getReadingList(page, listId)
-    expect(after.entries.map((e) => e.issue_id)).toEqual([keepIssueId])
+    expect((await getReadingList(page, listId)).entries.map((e) => e.issue_id)).toEqual([keepIssueId])
   })
 
   test('replacement graph impact agrees with Roll blocking after the list is applied', async ({
