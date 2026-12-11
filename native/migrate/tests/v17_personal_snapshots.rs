@@ -175,9 +175,15 @@ async fn v17_backfill_runs_under_tight_statement_timeout() {
     let has_identity_key: bool = row.get(2);
     let has_eligibility: bool = row.get(3);
     assert!(seq_len > 0, "identity sequence should not be empty");
-    assert!(has_identity_key, "identity sequence entries need identity_key");
+    assert!(
+        has_identity_key,
+        "identity sequence entries need identity_key"
+    );
     assert_eq!(state_len, seq_len, "one personal state row per entry");
-    assert!(has_eligibility, "personal state needs effective_eligibility");
+    assert!(
+        has_eligibility,
+        "personal state needs effective_eligibility"
+    );
 
     drop(client);
     db.drop_database().await;
