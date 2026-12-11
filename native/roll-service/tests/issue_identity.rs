@@ -511,13 +511,17 @@ async fn reading_list_candidates_reports_gaps_and_ranks() {
     assert_eq!(first["missing_input_ids"], json!([]));
 }
 
+// #6506: the v1 preview/plan routes are retired; these tests lock the same
+// wire shapes on the canonical v2 operations
+// (`GET /api/v2/cblSources/{id}/adoptionPreview`,
+// `POST /api/v2/cblSources/{id}:planAdoption`, #6503/#6504).
 #[tokio::test]
 async fn adoption_preview_returns_preview_shape_for_active_list() {
     let (state, token, _csrf, _guard) = setup().await;
     let (status, body) = get(
         &state,
         &token,
-        "/api/v1/issue-identity/cbl/1/adoption-preview",
+        "/api/v2/cblSources/1/adoptionPreview",
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -538,7 +542,7 @@ async fn adoption_plan_returns_preview_shape_for_active_list() {
         &state,
         &token,
         &csrf,
-        "/api/v1/issue-identity/cbl/1/adoption-plan",
+        "/api/v2/cblSources/1:planAdoption",
         json!({"series_decisions": {}, "entry_decisions": {}}),
     )
     .await;
@@ -1108,7 +1112,7 @@ async fn adoption_plan_reports_title_number_ambiguity_statuses() {
         &state,
         &token,
         &csrf,
-        "/api/v1/issue-identity/cbl/20/adoption-plan",
+        "/api/v2/cblSources/20:planAdoption",
         json!({"series_decisions": {}, "entry_decisions": {}}),
     )
     .await;
@@ -1179,7 +1183,7 @@ async fn adoption_preview_resolves_through_confirmed_series_identity() {
         &state,
         &token,
         &csrf,
-        "/api/v1/issue-identity/cbl/40/adoption-plan",
+        "/api/v2/cblSources/40:planAdoption",
         json!({"series_decisions": {}, "entry_decisions": {}}),
     )
     .await;
