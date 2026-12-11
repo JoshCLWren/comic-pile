@@ -147,10 +147,7 @@ describe('useRollBootstrap', () => {
       expect(result.current.data).toBe(bootstrapResponse)
       expect(result.current.isError).toBe(false)
       expect(result.current.error).toBeNull()
-      expect(window.localStorage.setItem).toHaveBeenCalledWith(
-        'comic_pile_last_session_id_1',
-        '1',
-      )
+      expect(window.localStorage.setItem).not.toHaveBeenCalled()
     } finally {
       Object.defineProperty(window, 'localStorage', {
         configurable: true,
@@ -189,7 +186,7 @@ describe('useRollBootstrap', () => {
     }
   })
 
-  it('records a changed session id and suppresses duplicate notifications', async () => {
+  it('does not write session greeting storage (session greeting removed)', async () => {
     localStorage.setItem('comic_pile_last_session_id_1', '99')
     mockedBootstrap.mockResolvedValue(bootstrapResponse)
 
@@ -197,19 +194,19 @@ describe('useRollBootstrap', () => {
 
     await waitFor(() => expect(result.current.isPending).toBe(false))
     expect(result.current.data).toBe(bootstrapResponse)
-    expect(localStorage.getItem('comic_pile_last_session_id_1')).toBe('1')
+    expect(localStorage.getItem('comic_pile_last_session_id_1')).toBe('99')
 
-    localStorage.setItem('comic_pile_last_session_id_1', '98')
     await act(async () => {
       await result.current.refetch()
     })
 
     expect(result.current.data).toBe(bootstrapResponse)
     expect(result.current.isError).toBe(false)
+    expect(localStorage.getItem('comic_pile_last_session_id_1')).toBe('99')
   })
 
-  it('uses the anonymous storage key when the bootstrap has no user id', async () => {
-    // SAFETY: Spreading the valid bootstrapResponse and overriding user_id to undefined preserves the RollBootstrapResponse shape for the anonymous-storage test.
+  it('loads bootstrap when the response has no user id (no session greeting side effects)', async () => {
+    // SAFETY: Spreading the valid bootstrapResponse and overriding user_id to undefined preserves the RollBootstrapResponse shape.
     const anonymousResponse = cast<RollBootstrapResponse>({
       ...bootstrapResponse,
       session_id: 7,
@@ -222,10 +219,10 @@ describe('useRollBootstrap', () => {
     await waitFor(() => expect(result.current.isPending).toBe(false))
 
     expect(result.current.data).toBe(anonymousResponse)
-    expect(localStorage.getItem('comic_pile_last_session_id_anonymous')).toBe('7')
+    expect(localStorage.getItem('comic_pile_last_session_id_anonymous')).toBeNull()
   })
 
-  it('ignores a malformed stored session id and replaces it with the current id', async () => {
+  it('does not mutate malformed stored session id (session greeting removed)', async () => {
     localStorage.setItem('comic_pile_last_session_id_1', 'not-a-number')
     mockedBootstrap.mockResolvedValue(bootstrapResponse)
 
@@ -235,7 +232,7 @@ describe('useRollBootstrap', () => {
 
     expect(result.current.data).toBe(bootstrapResponse)
     expect(result.current.isError).toBe(false)
-    expect(localStorage.getItem('comic_pile_last_session_id_1')).toBe('1')
+    expect(localStorage.getItem('comic_pile_last_session_id_1')).toBe('not-a-number')
   })
 
   it('refreshes the derived eligible pool after a reconciled bootstrap (#4719)', async () => {
