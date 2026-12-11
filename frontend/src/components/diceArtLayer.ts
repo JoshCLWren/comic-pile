@@ -8,8 +8,6 @@ import { buildFaceFrames, faceFacing, getFaceBox, multiplyMatrices, orientFaceAr
 const BOX_SIZE = 128
 /** Shrink the clip outline so a thin seam of the die body frames the art. */
 const SEAM_INSET = 0.93
-/** Faces more edge-on than this are hidden (and cannot show a stretched sliver). */
-const MIN_FACING = 0.04
 /**
  * Dice with this many faces or more draw art on the winning face only: faces on
  * a d50 or d100 are a few pixels wide, so per-face art would be unreadable.
@@ -160,7 +158,9 @@ export class DiceArtLayer {
     for (const face of this.faces) {
       const shown = !this.winnerOnly || (!this.hidden && face.frame.face === this.winningFace)
       const facing = shown ? faceFacing(face.frame, modelView) : -1
-      const matrix = facing > MIN_FACING
+      // A front-facing sliver is still part of the physical die; keep its art and seam
+      // until the same geometric facing test that culls the mesh turns it away.
+      const matrix = facing > 0
         ? planeMatrix(clipMatrix, face.frame, face.artBox, width, height, BOX_SIZE) : null
       const seamMatrix = matrix
         ? planeMatrix(clipMatrix, face.frame, face.seamBox, width, height, BOX_SIZE) : null
