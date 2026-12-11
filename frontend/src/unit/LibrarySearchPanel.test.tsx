@@ -72,18 +72,20 @@ function renderPanel() {
 }
 
 function authValue(userId: number | null): AuthContextValue {
+  const user: AuthUser | null =
+    userId == null ? null : { id: userId, username: `reader-${userId}`, is_admin: false }
   return {
     authState: {
       status: userId == null ? 'checking' : 'authenticated',
       isLoading: userId == null,
-      user: userId == null ? null : ({ id: userId, username: `reader-${userId}` } as AuthUser),
+      user,
       error: null,
       retryCount: 0,
       lastRetryAt: null,
     },
     isAuthenticated: userId != null,
     isLoading: userId == null,
-    user: userId == null ? null : ({ id: userId, username: `reader-${userId}` } as AuthUser),
+    user,
     login: async () => undefined,
     logout: () => undefined,
     revalidateSession: async () => undefined,
