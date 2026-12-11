@@ -1109,24 +1109,9 @@ pub(crate) async fn load_active_cbl_list_meta<E: DbExec>(
     })
 }
 
-#[instrument(skip(state, auth))]
-pub async fn cbl_adoption_preview(
-    State(state): State<Arc<AppState>>,
-    auth: AuthenticatedUser,
-    Path(list_id): Path<i32>,
-) -> Result<Json<CblAdoptionPreviewResponse>, IdentityError> {
-    let pool = checkout(&state).await?;
-    let list_meta = load_active_cbl_list_meta(&pool, list_id).await?;
-    // Build reconciliation entries (faithful port of core fields used by adoption plan).
-    let report_entries = reconcile_entries_for_adoption(&pool, auth.id(), &list_meta).await?;
-    let planned = calculate_adoption_plan_entries(
-        &report_entries,
-        &std::collections::HashMap::new(),
-        &std::collections::HashMap::new(),
-    );
-    Ok(Json(build_adoption_preview_response(&list_meta, &planned)))
-}
-
+/// `POST /api/v1/issue-identity/cbl/{list_id}/adoption-plan` handler, retired by
+/// #6506; it stays mounted only through the canonical
+/// `POST /api/v2/cblSources/{source_id}:planAdoption` dispatcher (#6504).
 #[instrument(skip(state, auth, request))]
 pub async fn cbl_adoption_plan(
     State(state): State<Arc<AppState>>,
