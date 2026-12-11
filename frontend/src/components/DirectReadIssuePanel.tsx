@@ -57,21 +57,17 @@ export function DirectReadIssuePanel({
   // The panel takes focus into the reading workspace when it opens (#3147),
   // so on close it must hand focus back to the control that opened it instead
   // of dropping a keyboard user on document.body (#6641 acceptance). Queue's
-  // origin toggle stays focused; Roll's origin is restored by the closing
-  // action-sheet Modal before this mount effect records it. A body-only
-  // restore keeps unrelated focus moves (Save, thread switches) untouched.
+  // origin is the row toggle; Roll's origin is the die face restored by the
+  // closing action-sheet Modal before this mount effect records it. Restoring
+  // the recorded origin on unmount covers both the body fallback and a close
+  // control (Queue's Hide toggle) that is a different element from the opener.
   const originFocusRef = useRef<HTMLElement | null>(null)
   useEffect(() => {
     const active = document.activeElement
     originFocusRef.current = active instanceof HTMLElement && active !== document.body ? active : null
-    console.log('[panel-focus] mount captured', originFocusRef.current?.tagName, originFocusRef.current?.getAttribute('data-testid'), originFocusRef.current?.textContent?.slice(0, 30))
     return () => {
       const origin = originFocusRef.current
-      const current = document.activeElement
-      console.log('[panel-focus] unmount origin', origin?.tagName, 'connected', origin?.isConnected, 'current', current?.tagName, current === document.body ? 'BODY' : current?.textContent?.slice(0, 20))
-      if (origin?.isConnected && (current == null || current === document.body)) {
-        origin.focus()
-      }
+      if (origin?.isConnected) origin.focus()
     }
   }, [])
 

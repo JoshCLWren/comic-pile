@@ -18,11 +18,30 @@ WITH auth AS (
 ), me AS (
   SELECT user_id FROM auth WHERE NOT revoked AND password_epoch <= $3
 ), owned AS (
-  SELECT i.id FROM issues i JOIN threads t ON t.id=i.thread_id
+  SELECT i.id, i.thread_id FROM issues i JOIN threads t ON t.id=i.thread_id
   JOIN me ON me.user_id=t.user_id WHERE i.id=$4 LIMIT 1
 ), mapped AS MATERIALIZED (
   SELECT ei.id, ei.external_id, ei.external_url, ei.metadata_json::jsonb AS metadata,
-         ei.provider_updated_at, ei.updated_at
+         ei.provider_updated_at, ei.updated_at,
+         -- Canonical publisher comes from the owned thread's confirmed series
+         -- identity; issue metadata may also carry a legacy top-level copy.
+         (
+           SELECT COALESCE(
+             NULLIF(CASE WHEN jsonb_typeof(series.metadata_json::jsonb->'publisher')='object'
+               THEN series.metadata_json::jsonb->'publisher'->>'name'
+               ELSE series.metadata_json::jsonb->>'publisher' END, ''),
+             NULLIF(CASE WHEN jsonb_typeof(ei.metadata_json::jsonb->'publisher')='object'
+               THEN ei.metadata_json::jsonb->'publisher'->>'name'
+               ELSE ei.metadata_json::jsonb->>'publisher' END, '')
+           )
+           FROM thread_external_series_mappings sm
+           JOIN external_identities series ON series.id=sm.external_identity_id
+           WHERE sm.thread_id=(SELECT thread_id FROM owned)
+             AND sm.status='confirmed'
+             AND series.provider='comicvine' AND series.entity_type='series'
+           ORDER BY sm.confidence DESC NULLS LAST, series.id
+           LIMIT 1
+         ) AS publisher
   FROM issue_external_identity_mappings iem
   JOIN external_identities ei ON ei.id=iem.external_identity_id
   JOIN owned ON owned.id=iem.issue_id
@@ -115,7 +134,8 @@ SELECT jsonb_build_object(
  'owned', EXISTS(SELECT 1 FROM owned),
  'mapped', (SELECT jsonb_build_object(
    'external_id',external_id,'external_url',external_url,
-   'metadata',metadata, 'needs_repair',needs_repair) FROM freshness)
+   'metadata',metadata, 'needs_repair',needs_repair,
+   'publisher',publisher) FROM freshness)
 )::text
 "#
 );
@@ -364,7 +384,8 @@ SELECT jsonb_build_object(
  'owned', EXISTS(SELECT 1 FROM owned),
  'mapped', (SELECT jsonb_build_object(
    'external_id',external_id,'external_url',external_url,
-   'metadata',metadata, 'needs_repair',needs_repair) FROM freshness),
+   'metadata',metadata, 'needs_repair',needs_repair,
+   'publisher',publisher) FROM freshness),
  'arcs', COALESCE((SELECT jsonb_agg(jsonb_build_object(
    'id',arc_id,'reference',reference,'total',(SELECT total FROM arc_totals t WHERE t.arc_id=a.arc_id))
    ORDER BY ordinality) FROM arc_refs a),'[]'::jsonb),
@@ -431,6 +452,9 @@ struct Mapped {
     external_id: String,
     external_url: Option<String>,
     metadata: Value,
+    /// Canonical publisher from the owned thread's confirmed series identity.
+    #[serde(default)]
+    publisher: Option<String>,
     /// Derived from metadata freshness only. No ledger row is read or written
     /// by this path: hydration is request-driven (explicit Retry), never queued.
     needs_repair: bool,
@@ -526,6 +550,8 @@ pub struct IssueIntelligence {
     comicvine_url: Option<String>,
     series_name: Option<String>,
     series_id: Option<i64>,
+    /// Canonical series publisher from the confirmed series identity.
+    publisher: Option<String>,
     issue_number: Option<String>,
     name: Option<String>,
     description: Option<String>,
@@ -866,6 +892,7 @@ fn response(
             .or_else(|| as_string(&mapped.metadata["site_detail_url"])),
         series_id,
         series_name,
+        publisher: mapped.publisher,
         issue_number: as_string(&mapped.metadata["issue_number"]),
         name: as_string(&mapped.metadata["name"]),
         description: plain_text(&mapped.metadata["description"]),
@@ -1160,6 +1187,7 @@ mod tests {
         let mapped = Mapped {
             external_id: "1196188".into(),
             external_url: None,
+            publisher: None,
             metadata: json!({
                 "name": "Issue 24", "volume": {"id": 1, "name": "Absolute Superman"},
                 "person_credits": seven,
@@ -1192,6 +1220,7 @@ mod tests {
         let mapped = Mapped {
             external_id: "29319".into(),
             external_url: None,
+            publisher: None,
             metadata: json!({"name":"Going For It","volume":{"id":1,"name":"Hellblazer"},
                 "creator_credits":[{"id":1,"name":"Jamie Delano"}],
                 "cover_date":"1988-03-01","store_date":"1988-03-24"}),
@@ -1239,6 +1268,7 @@ mod tests {
         let mapped = Mapped {
             external_id: "100".into(),
             external_url: None,
+            publisher: None,
             metadata: json!({
                 "name":"Issue 1","issue_number":"1",
                 "volume":{"id":1,"name":"Alpha"},
@@ -1265,6 +1295,7 @@ mod tests {
             entity_id: 10,
             external_id: "200".into(),
             external_url: Some("https://comicvine.example/issue/200".into()),
+            publisher: None,
             metadata: json!({"issue_number":"2","name":"Other","volume":{"name":"Alpha"},"cover_date":"2026-02-01"}),
             comicpile_matches: vec![ComicPileMatch {
                 issue_id: 5,
@@ -1283,6 +1314,7 @@ mod tests {
             entity_id: 20,
             external_id: "201".into(),
             external_url: None,
+            publisher: None,
             metadata: json!({"issue_number":"3","name":"Team Up","volume":{"name":"Beta"}}),
             comicpile_matches: vec![],
         }];
@@ -1295,6 +1327,7 @@ mod tests {
             entity_id: 30,
             external_id: "202".into(),
             external_url: None,
+            publisher: None,
             metadata: json!({"issue_number":"4","name":"Creator Book","volume":{"name":"Gamma"}}),
             comicpile_matches: vec![],
         }];
@@ -1343,6 +1376,7 @@ mod tests {
         let mapped = Mapped {
             external_id: "100".into(),
             external_url: None,
+            publisher: None,
             metadata: json!({}),
             needs_repair: false,
         };
