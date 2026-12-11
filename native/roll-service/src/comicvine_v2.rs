@@ -5,8 +5,10 @@
 //! resolution and a volume's issue roster. The wire contract (field names,
 //! optionality, status codes and error envelopes) mirrors the frozen Python
 //! handlers in `app/api/comicvine_resolution.py` and
-//! `app/services/comicvine_resolution.py`. None of these routes touch the
-//! database; every provider call goes through [`crate::comicvine_limits`].
+//! `app/services/comicvine_resolution.py`. The provider reads never write;
+//! every provider call goes through [`crate::comicvine_limits`]. A search that
+//! supplies `issue_id` additionally reads the owned issue's confirmed context
+//! to rank candidates with explainable evidence (#6348).
 //!
 //! Chunk B adds the owner-scoped identity and correction READ routes
 //! (`app/services/comicvine_resolution.py` `get_issue_identity_state` and
@@ -1164,10 +1166,180 @@ async fn link_confirmed(
 // Handlers.
 // ---------------------------------------------------------------------------
 
+/// Local issue context used to rank provider volumes (#6348). Loaded from the
+/// database only when the caller supplies `issue_id`, and only for the
+/// authenticated owner.
+struct DiscoveryContext {
+    issue: crate::comicvine_matching::MatchIssue,
+}
+
+/// Load the local series title, confirmed sibling volume IDs, known aliases,
+/// publisher/start year and CBL source volume IDs for one owned issue.
+///
+/// Any database failure degrades to an unranked provider search: discovery is
+/// an explanation surface, never a reason to fail an otherwise valid search.
+async fn load_discovery_context(
+    state: &Arc<AppState>,
+    user_id: i32,
+    issue_id: i32,
+) -> Option<DiscoveryContext> {
+    let connection = db::checkout(state).await.ok()?;
+    let row = connection
+        .query_opt(
+            "SELECT i.issue_number, i.thread_id, t.title
+             FROM issues i JOIN threads t ON t.id = i.thread_id
+             WHERE i.id = $1 AND t.user_id = $2",
+            &[&issue_id, &user_id],
+        )
+        .await
+        .ok()
+        .flatten()?;
+    let issue_number: String = row.get(0);
+    let thread_id: i32 = row.get(1);
+    let series_name: String = row.get(2);
+
+    let mut publisher = None;
+    let mut start_year = None;
+    let mut aliases = Vec::new();
+    let mut volume_hint_ids = Vec::new();
+    if let Ok(mappings) = connection
+        .query(
+            "SELECT e.external_id, e.metadata_json::text
+             FROM thread_external_series_mappings m
+             JOIN external_identities e ON e.id = m.external_identity_id
+             WHERE m.thread_id = $1 AND m.status = 'confirmed'
+               AND e.provider = 'comicvine' AND e.entity_type = 'series'
+             ORDER BY m.id LIMIT 20",
+            &[&thread_id],
+        )
+        .await
+    {
+        for mapping in mappings {
+            let external_id: String = mapping.get(0);
+            if let Ok(volume_id) = external_id.trim().parse::<i32>() {
+                volume_hint_ids.push(volume_id);
+            }
+            let metadata: Value = mapping
+                .get::<_, Option<String>>(1)
+                .and_then(|raw| serde_json::from_str(&raw).ok())
+                .unwrap_or(Value::Null);
+            if publisher.is_none() {
+                publisher = metadata
+                    .get("publisher")
+                    .and_then(|value| value.get("name"))
+                    .and_then(Value::as_str)
+                    .map(str::to_owned);
+            }
+            if start_year.is_none() {
+                start_year = metadata.get("start_year").and_then(|value| match value {
+                    Value::Number(number) => number.as_i64().and_then(|n| i32::try_from(n).ok()),
+                    Value::String(text) => text.trim().parse::<i32>().ok(),
+                    _ => None,
+                });
+            }
+            if aliases.is_empty() {
+                aliases = crate::comicvine_provider::provider_alias_list(metadata.get("aliases"));
+            }
+        }
+    }
+    volume_hint_ids.sort_unstable();
+    volume_hint_ids.dedup();
+
+    // CBL source entries carry provider volume hints for the same series name.
+    // Match on the normalized local title and known aliases, bounded to a small
+    // set so discovery never scans the whole catalog.
+    let mut names: Vec<String> = std::iter::once(series_name.clone())
+        .chain(aliases.iter().cloned())
+        .map(|name| name.trim().to_lowercase())
+        .filter(|name| !name.is_empty())
+        .collect();
+    names.sort();
+    names.dedup();
+    let mut source_volume_ids = Vec::new();
+    if !names.is_empty() {
+        if let Ok(entries) = connection
+            .query(
+                "SELECT DISTINCT e.external_id
+                 FROM cbl_source_entries cse
+                 JOIN external_identities e ON e.id = cse.external_series_identity_id
+                 WHERE e.provider = 'comicvine' AND e.entity_type = 'series'
+                   AND lower(btrim(cse.series_name)) = ANY($1::text[])
+                 LIMIT 20",
+                &[&names],
+            )
+            .await
+        {
+            for entry in entries {
+                if let Ok(volume_id) = entry.get::<_, String>(0).trim().parse::<i32>() {
+                    source_volume_ids.push(volume_id);
+                }
+            }
+        }
+    }
+
+    Some(DiscoveryContext {
+        issue: crate::comicvine_matching::MatchIssue {
+            issue_id,
+            series_name,
+            issue_number,
+            publisher,
+            start_year,
+            volume_hint_ids,
+            aliases,
+            source_volume_ids,
+        },
+    })
+}
+
+/// Rank provider search rows by explainable evidence (#6348). Results are
+/// ordered strongest first and each carries its score, rank and the specific
+/// tokens that produced them. A missing volume is absent from `results` only
+/// because the provider did not return it; the explanation names the next
+/// steps instead of implying the local series has no match.
+fn rank_search_results(
+    issue: &crate::comicvine_matching::MatchIssue,
+    provider_rows: &[Value],
+    results: &mut [ComicVineSeriesResult],
+) -> DiscoveryExplanation {
+    let provider_issues: Vec<_> = provider_rows
+        .iter()
+        .flat_map(crate::comicvine_provider::discovery_issues_from_search_row)
+        .collect();
+    let candidates = crate::comicvine_matching::discover_volume_candidates(issue, &provider_issues);
+    for (index, candidate) in candidates.iter().enumerate() {
+        if let Some(result) = results
+            .iter_mut()
+            .find(|result| result.comicvine_volume_id == candidate.comicvine_volume_id)
+        {
+            result.match_score = Some(candidate.score);
+            result.rank = Some(index + 1);
+            result.evidence = candidate.evidence.clone();
+        }
+    }
+    results.sort_by(|left, right| {
+        right
+            .match_score
+            .unwrap_or(0.0)
+            .partial_cmp(&left.match_score.unwrap_or(0.0))
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(left.comicvine_volume_id.cmp(&right.comicvine_volume_id))
+    });
+    let explanation = crate::comicvine_matching::explain_discovery(issue, &candidates);
+    DiscoveryExplanation {
+        issue_id: issue.issue_id,
+        series_name: issue.series_name.clone(),
+        ranked: true,
+        reason: explanation.as_ref().map(|explained| explained.reason.clone()),
+        next_steps: explanation
+            .map(|explained| explained.next_steps)
+            .unwrap_or_default(),
+    }
+}
+
 /// `GET /api/v2/comicvine/search/series`.
 pub async fn search_series(
     State(state): State<Arc<AppState>>,
-    _user: AuthenticatedUser,
+    user: AuthenticatedUser,
     query: Result<Query<SearchQuery>, QueryRejection>,
 ) -> Result<Json<ComicVineSeriesSearchResponse>, ApiError> {
     let Query(query) = query.map_err(|_| validation_failed())?;
@@ -1210,7 +1382,18 @@ pub async fn search_series(
             query.q, offset, limit,
         )));
     };
-    let results: Vec<ComicVineSeriesResult> = rows.iter().filter_map(search_result).collect();
+    let mut results: Vec<ComicVineSeriesResult> =
+        rows.iter().filter_map(search_result).collect();
+    let mut discovery = None;
+    if let Some(issue_id) = query.issue_id {
+        if let Some(context) = load_discovery_context(&state, user.id(), issue_id).await {
+            discovery = Some(rank_search_results(
+                &context.issue,
+                rows,
+                &mut results,
+            ));
+        }
+    }
     // Widened arithmetic: `offset` may be `i32::MAX` (#4636390843).
     let total =
         coerce_provider_i64(payload.get("number_of_total_results")).unwrap_or(results.len() as i64);
@@ -1224,6 +1407,7 @@ pub async fn search_series(
         limit,
         has_more,
         next_offset: has_more.then_some(loaded),
+        discovery,
     }))
 }
 

@@ -815,7 +815,7 @@ pub(crate) async fn catalog_volume_roster(
 }
 
 /// Provider aliases are either a newline-separated string or an array of names.
-fn provider_alias_list(value: Option<&Value>) -> Vec<String> {
+pub(crate) fn provider_alias_list(value: Option<&Value>) -> Vec<String> {
     match value {
         Some(Value::String(text)) => text
             .lines()
