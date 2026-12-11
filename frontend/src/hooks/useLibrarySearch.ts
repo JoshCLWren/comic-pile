@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { librarySearchApi } from '../services/api-library-search'
 import {
   librarySearchKeys,
@@ -18,19 +18,27 @@ export function useLibraryFacets(q?: string, enabled = true) {
 }
 
 /**
- * One bounded, owner-scoped library/Queue page. Filtering is display-only:
- * this hook never issues a mutation, so Roll eligibility is untouched.
+ * One bounded, owner-scoped library/Queue search (#6645).
+ *
+ * The first page loads whenever the panel is open so an unfiltered empty
+ * collection is distinguishable from a filtered no-match. Later pages follow
+ * the server's opaque keyset token through TanStack's infinite query, keeping
+ * the canonical filter key and the same 25-row request bound as before.
+ * Filtering is display-only: this hook never issues a mutation, so Roll
+ * eligibility is untouched.
  */
 export function useLibrarySearch(filters: LibrarySearchKeyOptions, enabled = true) {
-  const { pageToken, ...query } = filters
-  return useQuery({
+  const { pageToken: _pageToken, ...query } = filters
+  return useInfiniteQuery({
     queryKey: librarySearchKeys.list(filters),
-    queryFn: () =>
+    queryFn: ({ pageParam }) =>
       librarySearchApi.search({
         ...query,
-        page_token: pageToken ?? undefined,
+        page_token: pageParam ?? undefined,
         limit: 25,
       }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (lastPage) => lastPage.next_page_token ?? undefined,
     enabled,
   })
 }
