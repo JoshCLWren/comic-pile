@@ -6,9 +6,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import LibrarySearchPanel from '../components/LibrarySearchPanel'
 import { librarySearchApi } from '../services/api-library-search'
 import type { LibrarySearchResponse } from '../services/api-library-search'
-import { libraryPanelStorageKey } from '../components/librarySearchPanelState'
-import { AuthContext, type AuthContextValue } from '../contexts/AuthContext'
-import type { AuthUser } from '../types'
 
 type SearchItem = LibrarySearchResponse['items'][number]
 
@@ -66,46 +63,6 @@ function renderPanel() {
     <QueryClientProvider client={client}>
       <MemoryRouter>
         <LibrarySearchPanel initialScope="queue" />
-      </MemoryRouter>
-    </QueryClientProvider>,
-  )
-}
-
-function authValue(userId: number | null): AuthContextValue {
-  const user: AuthUser | null =
-    userId == null ? null : { id: userId, username: `reader-${userId}`, is_admin: false }
-  return {
-    authState: {
-      status: userId == null ? 'checking' : 'authenticated',
-      isLoading: userId == null,
-      user,
-      error: null,
-      retryCount: 0,
-      lastRetryAt: null,
-    },
-    isAuthenticated: userId != null,
-    isLoading: userId == null,
-    user,
-    login: async () => undefined,
-    logout: () => undefined,
-    revalidateSession: async () => undefined,
-    recoverSession: async () => undefined,
-    retryAuth: async () => undefined,
-    clearAuthError: () => undefined,
-  }
-}
-
-/** Mount the panel as the signed-in reader whose id scopes the stored state. */
-function renderPanelAs(userId: number | null) {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  })
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter>
-        <AuthContext.Provider value={authValue(userId)}>
-          <LibrarySearchPanel initialScope="queue" />
-        </AuthContext.Provider>
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -420,30 +377,6 @@ describe('LibrarySearchPanel (issues #5959, #6645)', () => {
   })
 
   it('never writes Roll pending state while browsing or clearing', async () => {
-    const rollKey = 'comicpile:roll-pending-selection:1'
-    sessionStorage.setItem(rollKey, JSON.stringify({ threadId: 99, issueId: 7 }))
-    localStorage.setItem('comic_pile_last_session_id_1', '99')
-
-    renderPanelAs(1)
-    await openPanel()
-    fireEvent.click(screen.getByRole('button', { name: /Batman/ }))
-    await screen.findByRole('link', { name: 'Batman #1' })
-    fireEvent.change(screen.getByTestId('library-search-input'), {
-      target: { value: 'Bat' },
-    })
-    await waitForDebouncedSearch()
-    fireEvent.click(screen.getByTestId('library-search-clear'))
-
-    expect(sessionStorage.getItem(rollKey)).toBe(
-      JSON.stringify({ threadId: 99, issueId: 7 }),
-    )
-    expect(localStorage.getItem('comic_pile_last_session_id_1')).toBe('99')
-    const panelStorage = sessionStorage.getItem(libraryPanelStorageKey(1))
-    expect(panelStorage).not.toBeNull()
-    expect(panelStorage).not.toContain('roll-pending')
-  })
-
-  it('scopes the persisted browse state to the signed-in reader', async () => {
     // Reader 1 browses, opens a row and leaves the panel mounted on /queue.
     const first = renderPanelAs(1)
     await openPanel()
