@@ -4,7 +4,6 @@ import { MemoryRouter } from 'react-router-dom'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import CustomCBLBuilder from '../components/CustomCBLBuilder'
-import { issueCardsApi } from '../services/issueCardsApi'
 import type { GlobalCblDefinitionDetail } from '../services/api-global-cbl-definitions'
 import { existingList } from './fixtures/customCblFixture'
 
