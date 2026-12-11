@@ -7,7 +7,6 @@
  * Postgres suite; this spec proves the browser contract and wire shape.
  */
 import { expect, test } from './fixtures'
-import type { Page } from '@playwright/test'
 
 import {
   CONTENT_HASH,
