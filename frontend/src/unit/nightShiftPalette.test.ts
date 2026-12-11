@@ -1,8 +1,9 @@
 /**
- * Night Shift is the sole visual identity (#5980). These guards replace the
- * retired multi-theme runtime/surface tests with a one-palette contract:
- * a single semantic token set, exact approved colors, legacy aliases that
- * point at that set, and WCAG AA contrast for text and status roles.
+ * Night Shift is the sole visual identity (#5980), resolved in an explicit
+ * Light or Dark mode since #6639. These guards keep the one-palette contract
+ * in both modes: exact approved Dark colors, exact owner-reference Light
+ * colors, legacy aliases that follow the active mode, die pixels unchanged
+ * across modes, and WCAG AA contrast for text and status roles.
  */
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
@@ -29,6 +30,15 @@ function rootBlock(css: string): string {
   const open = css.indexOf('{', start)
   const close = css.indexOf('\n}', open)
   expect(close, 'unterminated :root block').toBeGreaterThan(open)
+  return css.slice(open + 1, close)
+}
+
+function lightBlock(css: string): string {
+  const start = css.indexOf(":root[data-appearance-mode='light'] {")
+  expect(start, 'Light Night Shift block missing').toBeGreaterThanOrEqual(0)
+  const open = css.indexOf('{', start)
+  const close = css.indexOf('\n}', open)
+  expect(close, 'unterminated Light block').toBeGreaterThan(open)
   return css.slice(open + 1, close)
 }
 
@@ -87,12 +97,13 @@ function collectConsumedThemeTokens(): Set<string> {
 
 const styles = readFrontendFile('src/styles.css')
 const tokens = tokenMap(rootBlock(styles))
+const lightTokens = tokenMap(lightBlock(styles))
 
 // Directional border sides (border-t-*, border-r-*, border-b-*, border-l-*, plus x/y)
 // must be covered too: `border-t-amber-500` does not match a plain `border-<palette>` guard.
 const retiredUtility = /(?:bg|text|border(?:-[trblxy])?|ring|from|to|via|placeholder|divide|outline|shadow|accent|caret|fill|stroke|ring-offset)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d+/
 
-describe('Night Shift single-palette contract (#5980)', () => {
+describe('Night Shift single-palette contract (#5980, modes #6639)', () => {
   it('uses the approved prototype colors for the canonical roles', () => {
     const expected = {
       '--theme-bg-page': '#14171d',

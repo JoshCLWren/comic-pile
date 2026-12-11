@@ -36,6 +36,10 @@ describe('SettingsPage', () => {
     mockPost.mockReset()
     mockPost.mockResolvedValue({})
     authUser.current = { username: 'reader', email: 'reader@example.com' }
+    localStorage.clear()
+    document.documentElement.removeAttribute('data-appearance-preference')
+    document.documentElement.removeAttribute('data-appearance-mode')
+    document.documentElement.style.colorScheme = ''
   })
 
   it('shows supported account and preference information', () => {
@@ -43,8 +47,82 @@ describe('SettingsPage', () => {
     expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument()
     expect(screen.getByText('reader')).toBeInTheDocument()
     expect(screen.getByText('reader@example.com')).toBeInTheDocument()
-    expect(screen.getByText('Night Shift')).toBeInTheDocument()
-    expect(screen.getByText('System')).toBeInTheDocument()
+    expect(screen.getByText(/Night Shift in Light or Dark/)).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'System' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('radio', { name: 'Light' })).toHaveAttribute('aria-checked', 'false')
+    expect(screen.getByRole('radio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'false')
+    expect(screen.getByText(/System follows your device/)).toBeInTheDocument()
+  })
+
+  it('persists an explicit appearance choice and applies it immediately', async () => {
+    render(<MemoryRouter><SettingsPage /></MemoryRouter>)
+    const user = userEvent.setup()
+
+    await user.click(screen.getByRole('radio', { name: 'Light' }))
+    expect(screen.getByRole('radio', { name: 'Light' })).toHaveAttribute('aria-checked', 'true')
+    expect(JSON.parse(localStorage.getItem('comic-pile-appearance:v1') ?? '')).toEqual({
+      version: 1,
+      mode: 'light',
+    })
+    expect(document.documentElement.getAttribute('data-appearance-preference')).toBe('light')
+    expect(document.documentElement.getAttribute('data-appearance-mode')).toBe('light')
+    expect(screen.getByText(/Showing Light now\./)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('radio', { name: 'Dark' }))
+    expect(screen.getByRole('radio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'true')
+    expect(document.documentElement.getAttribute('data-appearance-mode')).toBe('dark')
+    expect(screen.getByText(/Showing Dark now\./)).toBeInTheDocument()
+  })
+
+  it('restores a stored explicit choice on mount', () => {
+    localStorage.setItem('comic-pile-appearance:v1', JSON.stringify({ version: 1, mode: 'dark' }))
+    render(<MemoryRouter><SettingsPage /></MemoryRouter>)
+    expect(screen.getByRole('radio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'true')
+  })
+
+  it('falls back to System when the stored preference is corrupt', () => {
+    localStorage.setItem('comic-pile-appearance:v1', '{corrupt')
+    render(<MemoryRouter><SettingsPage /></MemoryRouter>)
+    expect(screen.getByRole('radio', { name: 'System' })).toHaveAttribute('aria-checked', 'true')
+  })
+
+  it('moves selection with arrow keys and keeps focus on the radio group', async () => {
+    render(<MemoryRouter><SettingsPage /></MemoryRouter>)
+    const user = userEvent.setup()
+    const system = screen.getByRole('radio', { name: 'System' })
+    system.focus()
+
+    await user.keyboard('{ArrowRight}')
+    expect(screen.getByRole('radio', { name: 'Light' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('radio', { name: 'Light' })).toHaveFocus()
+
+    await user.keyboard('{ArrowRight}')
+    expect(screen.getByRole('radio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('radio', { name: 'Dark' })).toHaveFocus()
+
+    await user.keyboard('{ArrowLeft}')
+    expect(screen.getByRole('radio', { name: 'Light' })).toHaveAttribute('aria-checked', 'true')
+
+    await user.keyboard('{Home}')
+    expect(screen.getByRole('radio', { name: 'System' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('radio', { name: 'System' })).toHaveFocus()
+  })
+
+  it('keeps the choice for the visit and says so when saving is unavailable', async () => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation((key: string, value: string) => {
+      if (key === 'comic-pile-appearance:v1') throw new Error('storage disabled')
+      return undefined
+    })
+    try {
+      render(<MemoryRouter><SettingsPage /></MemoryRouter>)
+      const user = userEvent.setup()
+      await user.click(screen.getByRole('radio', { name: 'Dark' }))
+      expect(screen.getByRole('radio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'true')
+      expect(document.documentElement.getAttribute('data-appearance-mode')).toBe('dark')
+      expect(screen.getByText(/could not save the choice, so it applies for this visit only/)).toBeInTheDocument()
+    } finally {
+      setItem.mockRestore()
+    }
   })
 
   it('signs out through the supported logout action', async () => {
