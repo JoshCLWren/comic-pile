@@ -126,8 +126,7 @@ export function seedSharedDefinition(input: {
         VALUES (${threadId}, ${literal(String(position))}, 'unread', now(), ${position})
         RETURNING id;
       `),
-    ) as [number, number]
-
+    ) as [number, number] // SAFETY: issueIds are always [1, 2] because they are hardcoded test identities matching the shared definition seed schema
     for (const [index, issueId] of issueIds.entries()) {
       psql(`
         INSERT INTO issue_external_identity_mappings
