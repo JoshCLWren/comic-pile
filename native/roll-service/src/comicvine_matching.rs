@@ -551,13 +551,27 @@ pub fn plan_partial_series_match(
     plans
 }
 
+/// Evidence that makes one volume safe to present as a clear match.
+///
+/// Fuzzy title similarity, publisher/year and issue labels are partial evidence:
+/// they narrow the list but still require the reader to choose deliberately.
+fn has_strong_discovery_evidence(candidate: &VolumeCandidate) -> bool {
+    candidate.evidence.iter().any(|token| {
+        token.starts_with("exact title match")
+            || token.contains("confirmed sibling issue")
+            || token.contains("CBL/source volume")
+            || token.contains("known alias matches")
+    })
+}
+
 /// Explain a ranked discovery result for a mapping surface.
 ///
-/// Returns `None` when one candidate carries clearly stronger evidence and the
-/// reader may select it. When discovery found nothing, or when the top two
-/// candidates are effectively tied, the returned [`UnmatchedIssue`] names the
-/// reason and the next steps; a tie can only be resolved by an explicit reader
-/// selection, never by auto-confirmation.
+/// Returns `None` only when one candidate carries strong evidence and the
+/// reader may select it. When discovery found nothing, when the top two
+/// candidates are effectively tied, or when the only candidate is a partial
+/// (fuzzy title, publisher/year, or issue-label) match, the returned
+/// [`UnmatchedIssue`] names the reason and the next steps. A tie can only be
+/// resolved by an explicit reader selection, never by auto-confirmation.
 pub fn explain_discovery(
     issue: &MatchIssue,
     candidates: &[VolumeCandidate],
@@ -590,6 +604,22 @@ pub fn explain_discovery(
                 ],
             })
         }
+        [first] if !has_strong_discovery_evidence(first) => Some(UnmatchedIssue {
+            issue_id: issue.issue_id,
+            issue_number: issue.issue_number.clone(),
+            reason: format!(
+                "only a partial volume candidate was found for \"{}\": {} (volume {}) is ranked by {}; review it before confirming",
+                issue.series_name,
+                first.volume_name,
+                first.comicvine_volume_id,
+                if first.evidence.is_empty() {
+                    "weak evidence".to_string()
+                } else {
+                    first.evidence.join("; ")
+                }
+            ),
+            next_steps: default_next_steps(&issue.series_name),
+        }),
         _ => None,
     }
 }
@@ -935,9 +965,38 @@ mod tests {
             publisher: None,
             start_year: None,
             score: 0.9,
-            evidence: vec![],
+            evidence: vec!["exact title match: Mystery".to_string()],
         }];
         assert!(explain_discovery(&local, &clear).is_none());
+    }
+
+    #[test]
+    fn single_partial_candidate_is_explained_but_still_selectable() {
+        let local = issue(1, "Saga Deluxe", "1");
+        let partial = vec![VolumeCandidate {
+            comicvine_volume_id: 30,
+            volume_name: "Saga".to_string(),
+            publisher: Some("Image Comics".to_string()),
+            start_year: Some(2012),
+            score: 0.15,
+            evidence: vec!["fuzzy title match 55%: Saga".to_string()],
+        }];
+        let explained = explain_discovery(&local, &partial)
+            .expect("a fuzzy-only candidate is a partial result, not a safe match");
+        assert!(explained.reason.contains("partial volume candidate"));
+        assert!(explained.reason.contains("Saga"));
+        assert!(explained
+            .next_steps
+            .iter()
+            .any(|step| step.to_lowercase().contains("different name")));
+        assert!(explained
+            .next_steps
+            .iter()
+            .any(|step| step.to_lowercase().contains("url")));
+        assert!(explained
+            .next_steps
+            .iter()
+            .any(|step| step.to_lowercase().contains("manual")));
     }
 
     #[test]
