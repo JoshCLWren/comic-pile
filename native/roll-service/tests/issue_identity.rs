@@ -2339,12 +2339,8 @@ async fn adoption_preview_and_explicit_include_cannot_restore_excluded_volumes()
     .unwrap();
     drop(conn);
 
-    let (status, body) = get(
-        &state,
-        &token,
-        "/api/v1/issue-identity/cbl/1/adoption-preview",
-    )
-    .await;
+    let (status, body) = get(&state, &token, "/api/v2/cblSources/1/adoptionPreview")
+        .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let entries = body["entries"].as_array().unwrap();
     assert!(!entries.is_empty(), "{body}");
@@ -2386,12 +2382,7 @@ async fn adoption_preview_and_explicit_include_cannot_restore_excluded_volumes()
 async fn adoption_commit_rechecks_exclusions_added_after_preview() {
     let (state, token, csrf, _guard) = setup().await;
 
-    let (status, preview) = get(
-        &state,
-        &token,
-        "/api/v1/issue-identity/cbl/1/adoption-preview",
-    )
-    .await;
+    let (status, preview) = get(&state, &token, "/api/v2/cblSources/1/adoptionPreview").await;
     assert_eq!(status, StatusCode::OK, "{preview}");
     assert!(
         preview["summary"]["missing_would_create_count"]
@@ -2445,8 +2436,10 @@ async fn adoption_commit_rechecks_exclusions_added_after_preview() {
 }
 
 // ---------------------------------------------------------------------------
-// Review previews (#4842): adoption-preview, reading-graph-preview,
-// series-mapping preview and project-preview, against seeded PostgreSQL rows.
+// Review previews (#4842): the v2 adoptionPreview / :planAdoption /
+// :previewReadingGraph custom methods (#6503/#6504; the v1 routes were retired
+// by #6506), series-mapping preview and project-preview, against seeded
+// PostgreSQL rows.
 // ---------------------------------------------------------------------------
 
 async fn me_id(state: &Arc<AppState>, token: &str) -> i32 {
@@ -2536,18 +2529,13 @@ async fn adoption_preview_matches_adoption_plan_with_no_decisions() {
     let user_id = me_id(&state, &token).await;
     seed_overlap_scenario(&state, user_id).await;
 
-    let (status, preview) = get(
-        &state,
-        &token,
-        "/api/v1/issue-identity/cbl/40/adoption-preview",
-    )
-    .await;
+    let (status, preview) = get(&state, &token, "/api/v2/cblSources/40/adoptionPreview").await;
     assert_eq!(status, StatusCode::OK, "{preview}");
     let (status, plan) = post_json(
         &state,
         &token,
         &csrf,
-        "/api/v1/issue-identity/cbl/40/adoption-plan",
+        "/api/v2/cblSources/40:planAdoption",
         json!({"series_decisions": {}, "entry_decisions": {}}),
     )
     .await;
@@ -2582,7 +2570,7 @@ async fn adoption_preview_is_owner_scoped_and_read_only() {
     let (status, body) = get(
         &state,
         &other_token,
-        "/api/v1/issue-identity/cbl/40/adoption-preview",
+        "/api/v2/cblSources/40/adoptionPreview",
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
