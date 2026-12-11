@@ -101,8 +101,8 @@ function fromSource(preview: ReplacementPreviewResult, definition: SharedDefinit
   })
 }
 
-function issueIds(entries: Entry[]) { return entries.map(entry => entry.issue_id ?? entry.external_issue_identity_id) }
-function diffIssueIds(before: Array<number | undefined>, after: Array<number | undefined>) {
+function issueIds(entries: Entry[]): Array<number | undefined> { return entries.map((entry) => { const id = entry.issue_id ?? entry.external_issue_identity_id; return typeof id === 'number' ? id : undefined }) }
+function diffIssueIds(before: Array<number | null | undefined>, after: Array<number | null | undefined>) {
   return before.map((id, index) => ({ position: index + 1, before: id ?? null, after: after[index] ?? null }))
     .concat(after.slice(before.length).map((id, index) => ({ position: before.length + index + 1, before: null as number | null, after: id ?? null })))
     .filter(row => row.before !== row.after)
