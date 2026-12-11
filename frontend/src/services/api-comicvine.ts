@@ -189,6 +189,27 @@ export interface ComicVineSeriesSearchResponse {
   next_offset: number | null
 }
 
+/** Response from an explainable ComicVine series search that returns ranked candidates with matching evidence. */
+export interface ComicVineExplainableSearchResponse {
+  query: string
+  candidates: ComicVineVolumeCandidate[]
+  total_available: number | null
+  offset: number
+  limit: number
+  has_more: boolean
+  next_offset: number | null
+}
+
+/** A ranked volume candidate with explainable matching evidence. */
+export interface ComicVineVolumeCandidate {
+  comicvine_volume_id: number
+  volume_name: string
+  publisher: string | null
+  start_year: number | null
+  score: f64
+  evidence: string[]
+}
+
 export interface ComicVineResolvedIssue {
   comicvine_issue_id: number
   series_name: string | null
