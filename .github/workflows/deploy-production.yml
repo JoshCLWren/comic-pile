@@ -301,8 +301,10 @@ jobs:
       - name: Migrate production database before deploy
         env:
           MIGRATE_DATABASE_URL: ${{ steps.neon.outputs.db_url }}
-          MIGRATE_LOCK_TIMEOUT: 2s
-          MIGRATE_STATEMENT_TIMEOUT: 30s
+          # Let an in-flight owner write finish; still fail before statement timeout.
+          MIGRATE_LOCK_TIMEOUT: 8s
+          # A production-sized V17 backfill exceeds 30s. Keep a bounded session timeout.
+          MIGRATE_STATEMENT_TIMEOUT: 180s
         run: |
           set -euo pipefail
           if ./target/release/comicpile-migrate plan; then

@@ -704,35 +704,38 @@ describe('QueueThreadCard', () => {
     expect(screen.getByText('7 issues remaining')).toBeInTheDocument()
   })
 
-  it('hides "Up next" for blocked threads even when a next unread issue exists', () => {
+  it('does not label unblocked queue rows as Next or Queued', () => {
+    const { unmount } = renderCard(createMockThread({ queue_position: 1 }))
+    expect(screen.queryByText(/^Next$/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/^Queued$/)).not.toBeInTheDocument()
+    expect(screen.getByText('#1')).toBeInTheDocument()
+    unmount()
+
+    renderCard(createMockThread({ id: 2, title: 'Second Thread', queue_position: 2 }))
+    expect(screen.queryByText(/^Next$/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/^Queued$/)).not.toBeInTheDocument()
+    expect(screen.getByText('#2')).toBeInTheDocument()
+  })
+
+  it('labels only blocked rows', () => {
+    const { unmount } = renderCard(createMockThread())
+    expect(screen.queryByText('Blocked')).not.toBeInTheDocument()
+    unmount()
+
+    renderCard(createMockThread(), { isBlocked: true })
+    expect(screen.getByText('Blocked')).toBeInTheDocument()
+  })
+
+  it('renders the remaining issue count without next wording', () => {
     const thread = createMockThread({
       total_issues: 10,
       issues_remaining: 3,
       next_unread_issue_number: '5',
-      is_blocked: true,
     })
-    renderCard(thread, { isBlocked: true, blockingDependencies: [{ thread_id: 2, thread_title: 'Prerequisite', issue_number: '4', label: 'Blocked by a prerequisite' }] })
-    expect(screen.queryByText(/Up next/)).not.toBeInTheDocument()
+    renderCard(thread)
     expect(screen.getByText('3 issues remaining')).toBeInTheDocument()
-  })
-
-  it('renders singular "1 issue remaining" in the "Up next" line when only one issue remains', () => {
-    const thread = createMockThread({
-      total_issues: 10,
-      issues_remaining: 1,
-      next_unread_issue_number: '5',
-    })
-    renderCard(thread)
-    expect(screen.getByText('Up next: #5 · 1 issue remaining')).toBeInTheDocument()
-  })
-
-  it('renders next unread issue number when migrated and available', () => {
-    const thread = createMockThread({
-      issues_remaining: 3,
-      next_unread_issue_number: '5',
-    })
-    renderCard(thread)
-    expect(screen.getByText('Up next: #5 · 3 issues remaining')).toBeInTheDocument()
+    expect(screen.queryByText(/Up next/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/^Next$/)).not.toBeInTheDocument()
   })
 
   it('renders notes when present', () => {

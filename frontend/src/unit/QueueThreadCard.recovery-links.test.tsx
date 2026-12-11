@@ -123,4 +123,10 @@ describe('QueueThreadCard recovery links (#6158)', () => {
     renderBlocked(readingRecoveryLinks({ ...baseContext, reasons: ['Something unrelated'] }))
     expect(screen.queryByRole('link', { name: /review reading order|map exact issue|fix number alias|resolve duplicate|undo last bulk action|edit blocked prerequisite/i })).not.toBeInTheDocument()
   })
+
+  it('does not label a blocked Queue row with the shared Next pointer', () => {
+    renderBlocked()
+    expect(screen.queryByText(/^Next:/)).not.toBeInTheDocument()
+    expect(screen.getByTestId('queue-thread-blocked-detail')).toBeInTheDocument()
+  })
 })

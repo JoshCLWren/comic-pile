@@ -12,10 +12,12 @@ pub(super) fn describe_db_error(error: &(dyn std::error::Error + 'static)) -> St
     fn db_error_description(db: &tokio_postgres::Error) -> String {
         match db.as_db_error() {
             Some(db) => format!(
-                "{}: {} (SQLSTATE {})",
+                "{}: {} (SQLSTATE {}){}",
                 db.message(),
                 db.detail().unwrap_or("-"),
-                db.code().code()
+                db.code().code(),
+                db.hint()
+                    .map_or_else(String::new, |hint| format!(" HINT: {hint}"))
             ),
             None => format!("database error: {db}"),
         }

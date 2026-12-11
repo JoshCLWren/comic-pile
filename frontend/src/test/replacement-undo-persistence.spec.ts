@@ -213,7 +213,7 @@ test.describe('Replacement Undo persistence', () => {
         ]),
       }),
     )
-    await page.route(`**/api/v1/issue-identity/cbl/${sourceId}/adoption-preview`, (route) =>
+    await page.route(`**/api/v2/cblSources/${sourceId}/adoptionPreview`, (route) =>
       route.fulfill({
         json: previewBody(sourceId, entries),
       }),

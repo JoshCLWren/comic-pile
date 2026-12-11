@@ -47,6 +47,11 @@ interface Props {
   fallback?: ReactNode
   /** Queue-sized presentation: one actionable comic by default, complete reasoning on demand. */
   compact?: boolean
+  /**
+   * Queue rows already order the reader's comics, so the queue suppresses the
+   * shared "Next:" pointer and keeps only blocked-row requirements (#6622).
+   */
+  showNext?: boolean
 }
 
 const UNAVAILABLE = <p className="text-sm text-[var(--theme-text-muted)]">Reading boundaries are unavailable.</p>
@@ -80,7 +85,7 @@ function CompactReadingRequirements({
 
 /** Present the evaluator's result; only current canonical requirements are presented. */
 export function ReadingBoundaryExplanation({
-  explanation, isPending, isError, onRetry, fallback, compact = false, cardsByIssue,
+  explanation, isPending, isError, onRetry, fallback, compact = false, showNext = true, cardsByIssue,
 }: Props) {
   if (isError) return <div role="alert" className="text-sm text-[var(--theme-error)]"><p>Reading boundaries could not be loaded.</p><button type="button" className="min-h-11 underline" onClick={onRetry}>Retry reading boundaries</button></div>
   if (isPending) return <p role="status" className="text-sm text-[var(--theme-text-muted)]">Loading reading boundaries…</p>
@@ -111,7 +116,7 @@ export function ReadingBoundaryExplanation({
   return (
     <div className="min-w-0 space-y-2 break-words text-sm text-[var(--theme-text-muted)]" data-testid="canonical-reading-boundary">
       <p className={`font-semibold ${explanation.state === 'blocked' ? 'text-[var(--theme-warning)]' : 'text-[var(--theme-text-primary)]'}`}>{explanation.summary}</p>
-      {explanation.next && (
+      {showNext && explanation.next && (
         <div>
           <p>Next: <IssueLabel issue={explanation.next.issue} /></p>
           <BoundaryIssueActions issue={explanation.next.issue} card={cardsByIssue?.get(explanation.next.issue.issue_id)} />

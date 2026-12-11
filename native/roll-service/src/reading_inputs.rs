@@ -26,7 +26,7 @@ pub struct StoredThreadEligibility {
     pub is_blocked: bool,
     pub queue_position: i32,
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct CoreReadingInputs {
     pub threads: Vec<ReadingThread>,
     pub issues: Vec<ReadingIssue>,

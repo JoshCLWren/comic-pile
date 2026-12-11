@@ -246,7 +246,21 @@ fn app() -> Router {
         .route("/api/v1/threads/{thread_id}", delete(native_not_found))
         // #5972: the v1 thread detail read is retired but the POST action
         // dispatcher still owns this path; pin GET to the JSON 404.
-        .route("/api/v1/threads/{thread_id}", get(native_not_found));
+        .route("/api/v1/threads/{thread_id}", get(native_not_found))
+        // #6502: the v1 CBL comparison POST and reading-list candidate read are
+        // retired. The canonical operations are POST /api/v2/cblSources:compare
+        // (#6499) and GET /api/v2/reading-lists/{list_id}/cblCandidates (#6500).
+        // The compare POST overlaps the still-owned
+        // GET /api/v1/issue-identity/cbl-sources/{list_id} ingress route, so an
+        // explicit JSON 404 pin is required instead of axum's 405 fallback.
+        .route(
+            "/api/v1/issue-identity/cbl-sources/compare",
+            post(native_not_found),
+        )
+        .route(
+            "/api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates",
+            get(native_not_found),
+        );
     comicpile_roll_service::routes::ingress_all(router, native_dispatch)
         .fallback(native_not_found)
         .layer(axum::middleware::from_fn(
@@ -560,11 +574,11 @@ mod tests {
 
     #[tokio::test]
     async fn cbl_adoption_paths_reach_rust_ingress_and_never_hit_json_404() {
-        // Regression for #5484: this Vercel entry registers the source-detail,
-        // list-candidates and adoption-commit paths in addition to the
+        // Regression for #5484: this Vercel entry registers the source-detail
+        // and adoption-commit paths in addition to the
         // discover/browse/folders/adoption-preview siblings. Unregistered paths
         // fall through to native_not_found's "Unable to load this CBL source" /
-        // 404 on source detail, list candidates and adoption commit. An
+        // 404 on source detail and adoption commit. An
         // authenticated-rust path must reach the dispatched handler's 401/503
         // (no DB state here), never the Rust JSON 404 fallback.
         let cases = [
@@ -572,11 +586,6 @@ mod tests {
             (
                 "GET",
                 "/api/v1/issue-identity/cbl-sources/by-comicvine-issue/4000-1",
-            ),
-            ("POST", "/api/v1/issue-identity/cbl-sources/compare"),
-            (
-                "GET",
-                "/api/v1/issue-identity/reading-lists/26/cbl-candidates",
             ),
             ("POST", "/api/v1/issue-identity/cbl/26/adoption-plan"),
             ("POST", "/api/v2/reading-lists/26/adoption-commits"),
@@ -751,6 +760,15 @@ mod tests {
             ("GET", "/api/v1/threads/excluded/threads"),
             ("GET", "/api/v1/threads/stale"),
             ("GET", "/api/v1/metrics"),
+            // #6502: the v1 CBL comparison POST and the v1 reading-list
+            // candidate read are retired; their tombstones overlap the
+            // still-owned candidate/cbl-sources routes and must answer the
+            // Rust JSON 404, never dispatch to a removed handler.
+            ("POST", "/api/v1/issue-identity/cbl-sources/compare"),
+            (
+                "GET",
+                "/api/v1/issue-identity/reading-lists/26/cbl-candidates",
+            ),
             // #6284: the dead Roll taste surface is retired. Its read, dismiss
             // and verdict aliases (v1 and v2) must terminate at the Rust JSON
             // 404 rather than dispatch to a removed handler.

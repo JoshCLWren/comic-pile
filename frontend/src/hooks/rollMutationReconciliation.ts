@@ -2,7 +2,7 @@ import type { ProtectedRollMutationApi, RollBootstrapApi } from '../services/api
 import { addRollSnooze } from '../services/api-roll'
 import { protectedRollMutationApi } from '../services/protectedRollMutationApi'
 import { rollBootstrapApi } from '../services/rollBootstrapApi'
-import type { RollBootstrapResponse } from '../types/rollBootstrap'
+import { rollBootstrapPendingThreadId, type RollBootstrapResponse } from '../types/rollBootstrap'
 import { isWindowDefined, isFunction, isNonNullObject } from '../utils/runtimeChecks'
 import {
   writeRollPendingSelection,
@@ -17,14 +17,6 @@ const AUTH_RECOVERY_DELAYS_MS = [250, 500, 1000, 2000, 4000]
 export type ProtectedRollMutationRecovery<T> =
   | { status: 'retried'; value: T }
   | { status: 'stale' }
-
-function normalizePendingThreadId(
-  value: number | string | null | undefined,
-): number | null {
-  if (value === null || value === undefined) return null
-  const normalized = Number(value)
-  return Number.isFinite(normalized) ? normalized : null
-}
 
 export { isAmbiguousNetworkFailure } from './ambiguousNetworkFailure'
 
@@ -68,7 +60,7 @@ export async function reconcileAmbiguousRollMutation(
   bootstrapApi: Pick<RollBootstrapApi, 'get'> = rollBootstrapApi,
 ): Promise<AmbiguousRollMutationReconciliation> {
   const state = await fetchAndPublishRollBootstrap(bootstrapApi)
-  const pendingThreadId = normalizePendingThreadId(state.pending_thread_id)
+  const pendingThreadId = rollBootstrapPendingThreadId(state)
 
   const committed = expectedPendingThreadId === undefined
     ? pendingThreadId === null
@@ -122,7 +114,7 @@ export function seedRollPendingSelectionFromBootstrap(
   userId?: RollPendingUserId,
 ): RollPendingSelection | null {
   if (!bootstrap) return null
-  const pendingThreadId = normalizePendingThreadId(bootstrap.pending_thread_id)
+  const pendingThreadId = rollBootstrapPendingThreadId(bootstrap)
   if (pendingThreadId === null) return null
   const active = bootstrap.active_thread && bootstrap.active_thread.id === pendingThreadId
     ? bootstrap.active_thread
@@ -176,7 +168,7 @@ export async function recoverProtectedRollMutation<T>(
 
     publishRollBootstrap(state)
 
-    if (normalizePendingThreadId(state.pending_thread_id) !== expectedPendingThreadId) {
+    if (rollBootstrapPendingThreadId(state) !== expectedPendingThreadId) {
       return { status: 'stale' }
     }
 
