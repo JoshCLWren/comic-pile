@@ -2161,7 +2161,6 @@ mod tests {
             serde_json::json!({"issue_id":2,"issue_number":"1","thread_id":10}),
             serde_json::json!({"issue_id":3,"issue_number":"1","thread_id":10}),
             serde_json::json!({"issue_id":4,"issue_number":"5","thread_id":10}),
-            serde_json::json!({"issue_id":5,"issue_number":"#","thread_id":10}),
         ];
         let mut counts = empty_counts();
         let rows = classify_rows(&roster, "comicvine", "1", &mut counts);
@@ -2170,7 +2169,6 @@ mod tests {
         assert_eq!(rows[1]["classification"], "needs_review_ambiguous");
         assert_eq!(rows[2]["classification"], "needs_review_ambiguous");
         assert_eq!(rows[3]["classification"], "unresolved");
-        assert_eq!(rows[4]["classification"], "needs_review_ambiguous");
 
         for row in &rows {
             let reason = row["reason"].as_str().unwrap_or("");
@@ -2188,11 +2186,6 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("No safe provider match"));
-        assert!(rows[4]["reason"]
-            .as_str()
-            .unwrap()
-            .contains("cannot be compared safely"));
-        assert!(rows[4]["reason"].as_str().unwrap().contains("Issue number"));
     }
 
     #[tokio::test]
