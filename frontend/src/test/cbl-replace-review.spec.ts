@@ -434,6 +434,7 @@ test.describe('CBL replacement review', () => {
 
   test('Undo restores list membership without erasing a saved rating', async ({
     authenticatedPage,
+    allowExpectedBrowserFailures,
   }) => {
     const page = authenticatedPage
     const suffix = Date.now()
@@ -475,6 +476,11 @@ test.describe('CBL replacement review', () => {
     const sessionsBeforeIds = sessionsBeforeArray.map((s) => (s as { session_id?: number }).session_id).filter((id): id is number => id != null)
 
     await createReadingPlan(page, `Rated Plan ${suffix}`)
+    // The replacement snapshot 404 (no snapshot yet) is expected and handled;
+    // allow it in browser health checks.
+    allowExpectedBrowserFailures.allow(
+      { category: 'console', message: 'replacement-snapshots/latest' },
+    )
     const listId = await createReadingList(
       page,
       `Rated List ${suffix}`,
@@ -657,9 +663,11 @@ test.describe('CBL replacement review', () => {
     await expect(impact).toContainText('1 gain a wait')
     await expect(impact).toContainText('1 lose every wait')
     // The two explicit confirmation dialogs intentionally originate from 409 responses.
+    // The replacement snapshot 404 (no snapshot yet) is expected and handled too.
     allowExpectedBrowserFailures.allow(
       { category: 'console', message: 'status of 409 (Conflict)' },
       { category: 'console', message: 'AxiosError: Request failed with status code 409' },
+      { category: 'console', message: 'replacement-snapshots/latest' },
     )
     await page.getByTestId('confirm-replace').click()
 
