@@ -81,14 +81,16 @@ export default function CblDefinitionEditor({ definitionId }: CblDefinitionEdito
   // Seed the draft only when a different definition is opened or a conflict
   // reload requested a reseed, keyed on the fetched detail's identity so a
   // background refetch can update the cache without clobbering an in-progress
-  // edit. `dataUpdatedAt` changes with every fresh fetch, and clearing
-  // `seedRequested` only once the seed actually consumed the new data keeps a
-  // reload click from resetting the generation before its refetch resolves.
+  // edit. A reload click arms `seedRequested`, but the click's synchronous
+  // effect pass can still see the pre-refetch cached detail; the request is
+  // only cleared once the seed actually consumed the newer revision, so the
+  // request survives until the refetched detail renders.
   const detail = detailQuery.data
   const detailFetchedAt = detailQuery.dataUpdatedAt
   useEffect(() => {
     if (!detail) return
-    if (detail.id === loadedDefinitionId && !seedRequested) return
+    const reseedPending = seedRequested && detail.revision !== revision
+    if (detail.id === loadedDefinitionId && !reseedPending) return
     setLoadedDefinitionId(detail.id)
     setRevision(detail.revision)
     setName(detail.name)
@@ -98,7 +100,7 @@ export default function CblDefinitionEditor({ definitionId }: CblDefinitionEdito
     setEditError(null)
     setStatus(null)
     setSeedRequested(false)
-  }, [detail, detailFetchedAt, loadedDefinitionId, seedRequested])
+  }, [detail, detailFetchedAt, loadedDefinitionId, revision, seedRequested])
 
   const persisted = detail && detail.id === loadedDefinitionId ? detail : null
   const dirty = useMemo(() => {
