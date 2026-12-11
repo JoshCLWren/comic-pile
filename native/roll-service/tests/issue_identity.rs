@@ -490,7 +490,7 @@ async fn reading_list_candidates_reports_gaps_and_ranks() {
     let (status, body) = get(
         &state,
         &token,
-        "/api/v1/issue-identity/reading-lists/910/cbl-candidates",
+        "/api/v2/reading-lists/910/cblCandidates",
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -507,7 +507,7 @@ async fn reading_list_candidates_reports_gaps_and_ranks() {
     assert_eq!(entries[0]["comicvine_issue_id"], ISSUE_ID);
     assert_eq!(entries[1]["identity_status"], "missing");
     assert!(entries[1]["comicvine_issue_id"].is_null(), "{body}");
-    assert!(body["candidates_total"].as_i64().unwrap() >= 1, "{body}");
+    assert!(body["total"].as_i64().unwrap() >= 1, "{body}");
     let first = &body["candidates"][0];
     assert_eq!(first["list_id"], 1);
     assert_eq!(first["matched_input_count"], 1);
