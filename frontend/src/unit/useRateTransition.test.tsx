@@ -2,10 +2,10 @@ import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DiceFaceArt } from '../components/diceTypes'
 import {
-  REVERSE_FALLBACK_MS,
   SETTLED_PRESENTATION_MS,
   useRateTransition,
 } from '../pages/RollPage/useRateTransition'
+import { COVER_CROSSFADE_MS } from '../pages/RollPage/rateTransition'
 
 const dieRect = { left: 100, top: 200, width: 300, height: 300 }
 const rateRect = { left: 0, top: 0, width: 900, height: 700 }

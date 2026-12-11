@@ -354,6 +354,7 @@ export function useRollRating({
       setActiveRatingThread(null)
       setErrorMessage('')
     } catch (error: unknown) {
+      submitGuardRef.current = false
       setErrorMessage(getApiErrorDetail(error))
     }
   }
@@ -411,6 +412,7 @@ export function useRollRating({
     async () => {
       pendingSelection?.clear()
       suppressPendingAutoOpenRef.current = true
+      submitGuardRef.current = false
       setIsRatingView(false)
       setRolledResult(null)
       setSelectedThreadId(null)
