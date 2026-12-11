@@ -566,35 +566,10 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn v1_cbl_adoption_preview_ingress_reaches_rust_and_requires_auth() {
-        let mut router = app();
-        let response = router
-            .call(
-                Request::builder()
-                    .method("GET")
-                    .uri("/api/v1/issue-identity/cbl/1/adoption-preview")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .expect("router response");
-        assert!(
-            response.status() == StatusCode::UNAUTHORIZED
-                || response.status() == StatusCode::SERVICE_UNAVAILABLE,
-            "adoption-preview must reach Rust ingress, got {}",
-            response.status()
-        );
-        assert_eq!(
-            response.headers().get("x-comicpile-api-runtime").unwrap(),
-            "rust"
-        );
-    }
-
-    #[tokio::test]
     async fn cbl_adoption_paths_reach_rust_ingress_and_never_hit_json_404() {
         // Regression for #5484: this Vercel entry registers the source-detail
         // and adoption-commit paths in addition to the
-        // discover/browse/folders/adoption-preview siblings. Unregistered paths
+        // discover/browse/folders siblings. Unregistered paths
         // fall through to native_not_found's "Unable to load this CBL source" /
         // 404 on source detail and adoption commit. An
         // authenticated-rust path must reach the dispatched handler's 401/503
@@ -605,7 +580,6 @@ mod tests {
                 "GET",
                 "/api/v1/issue-identity/cbl-sources/by-comicvine-issue/4000-1",
             ),
-            ("POST", "/api/v1/issue-identity/cbl/26/adoption-plan"),
             ("POST", "/api/v2/reading-lists/26/adoption-commits"),
             (
                 "POST",
@@ -787,6 +761,14 @@ mod tests {
                 "GET",
                 "/api/v1/issue-identity/reading-lists/26/cbl-candidates",
             ),
+            // #6506: the three v1 CBL preview/plan routes are retired; their
+            // pins match the `retired_aliases` tombstones and must answer the
+            // Rust JSON 404, never dispatch to a removed handler. The canonical
+            // operations are the /api/v2/cblSources adoptionPreview /
+            // :planAdoption / :previewReadingGraph operations (#6504).
+            ("GET", "/api/v1/issue-identity/cbl/26/adoption-preview"),
+            ("POST", "/api/v1/issue-identity/cbl/26/adoption-plan"),
+            ("POST", "/api/v1/issue-identity/cbl/26/reading-graph-preview"),
             // #6284: the dead Roll taste surface is retired. Its read, dismiss
             // and verdict aliases (v1 and v2) must terminate at the Rust JSON
             // 404 rather than dispatch to a removed handler.
