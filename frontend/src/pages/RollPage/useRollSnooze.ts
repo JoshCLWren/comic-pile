@@ -119,19 +119,12 @@ export function useRollSnooze({
         try {
           const recovered = await reconcileAmbiguousRollOffer(
             expectedPendingThreadId,
-            {
-              get: async () => {
-                const latest = await refetchBootstrap()
-                if (!latest) throw new Error('Roll state could not be reconciled')
-                return latest
-              },
-            },
-            () => applyRecoveredRollOffer(queryClient),
+            queryClient,
+            { onCommitted: () => applyRecoveredRollOffer(queryClient) },
           )
           if (recovered.committed) {
-            // The reconciler seeded the browser selection from the
-            // authoritative payload (#6493); open it from the store instead
-            // of reading Bootstrap pending fields here.
+            // Scoped resources were refetched by reconciliation; keep/rehydrate
+            // from the browser-owned selection when present.
             const seeded = pendingSelection?.read() ?? null
             if (seeded && enterRatingView) {
               await enterRatingView(
