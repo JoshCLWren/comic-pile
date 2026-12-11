@@ -28,12 +28,13 @@ export function useLibraryFacets(q?: string, enabled = true) {
  * eligibility is untouched.
  */
 export function useLibrarySearch(filters: LibrarySearchKeyOptions, enabled = true) {
-  const { pageToken: _pageToken, ...query } = filters
+  const { pageToken: _pageToken, q, ...query } = filters
   return useInfiniteQuery({
     queryKey: librarySearchKeys.list(filters),
     queryFn: ({ pageParam }) =>
       librarySearchApi.search({
         ...query,
+        q: q?.trim() || undefined,
         page_token: pageParam ?? undefined,
         limit: 25,
       }),

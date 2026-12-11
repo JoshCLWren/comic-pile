@@ -367,7 +367,10 @@ export default function LibrarySearchPanel({
           )}
 
           <div className="grid min-w-0 gap-4 lg:grid-cols-5">
-            <div className="min-w-0 space-y-4 lg:col-span-2">
+            <div
+              className="min-w-0 space-y-4 lg:col-span-2"
+              data-testid="library-search-filters"
+            >
               <div className="flex min-h-8 flex-wrap items-center justify-between gap-2">
                 <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Filters</h2>
                 {activeCount > 0 && (
@@ -438,7 +441,10 @@ export default function LibrarySearchPanel({
               ))}
             </div>
 
-            <div className="min-w-0 space-y-2 border-t border-[var(--theme-border)] pt-3 lg:col-span-3 lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0">
+            <div
+              className="min-w-0 space-y-2 border-t border-[var(--theme-border)] pt-3 lg:col-span-3 lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0"
+              data-testid="library-search-results"
+            >
               <div className="flex min-h-8 items-center justify-between gap-2">
                 <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Matches</h2>
                 {items.length > 0 && (

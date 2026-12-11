@@ -141,10 +141,12 @@ describe('LibrarySearchPanel (issues #5959, #6645)', () => {
         expect.objectContaining({ scope: 'queue', limit: 25 }),
       ),
     )
-    const lastCall = api.search.mock.lastCall?.[0]
-    expect(lastCall?.character).toBeUndefined()
-    expect(lastCall?.tag).toBeUndefined()
-    expect(lastCall?.q).toBeUndefined()
+    await waitFor(() => {
+      const lastCall = api.search.mock.lastCall?.[0]
+      expect(lastCall?.character).toBeUndefined()
+      expect(lastCall?.tag).toBeUndefined()
+      expect(lastCall?.q).toBeUndefined()
+    })
   })
 
   it('shows a filtered no-match state distinct from an empty collection', async () => {
@@ -231,7 +233,9 @@ describe('LibrarySearchPanel (issues #5959, #6645)', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
     expect(await screen.findByRole('link', { name: 'Batman #2' })).toBeInTheDocument()
-    expect(screen.getByText(/Favourite/)).toBeInTheDocument()
+    expect(
+      within(screen.getByTestId('library-search-result')).getByText('Favourite'),
+    ).toBeInTheDocument()
     expect(screen.getByTestId('comic-issue-cover-placeholder')).toHaveTextContent('No cover')
     expect(document.querySelector('img')).toBeNull()
   })
@@ -293,7 +297,7 @@ describe('LibrarySearchPanel (issues #5959, #6645)', () => {
       target: { value: 'Bat' },
     })
     await waitForDebouncedSearch()
-    fireEvent.click(screen.getByRole('button', { name: /Batman/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Batman/ }))
     const link = await screen.findByRole('link', { name: 'Batman #1' })
     link.focus()
     fireEvent.click(link)
@@ -304,7 +308,7 @@ describe('LibrarySearchPanel (issues #5959, #6645)', () => {
     const restored = await screen.findByRole('link', { name: 'Batman #1' })
     await waitFor(() => expect(restored).toHaveFocus())
     expect(screen.getByTestId('library-search-input')).toHaveValue('Bat')
-    expect(screen.getByRole('button', { name: /Batman/ })).toHaveAttribute(
+    expect(await screen.findByRole('button', { name: /Batman/ })).toHaveAttribute(
       'aria-pressed',
       'true',
     )
@@ -404,7 +408,7 @@ describe('LibrarySearchPanel (issues #5959, #6645)', () => {
       query: 'DC',
     })
     renderPanel()
-    await openPanel()
+    fireEvent.click(screen.getByTestId('library-search-toggle'))
 
     expect(await screen.findByRole('heading', { name: 'publisher' })).toBeInTheDocument()
     expect(screen.getByText('DC')).toBeInTheDocument()
