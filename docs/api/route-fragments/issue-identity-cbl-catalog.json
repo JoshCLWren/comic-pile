@@ -1,6 +1,9 @@
 {
   "family": "issue-identity-cbl-catalog",
-  "owned_path_patterns": [],
+  "owned_path_patterns": [
+    "^/api/v1/issue\\-identity/cbl\\-sources/browse$",
+    "^/api/v1/issue\\-identity/cbl\\-sources/folders$"
+  ],
   "defaults": {
     "runtime": "native-rust",
     "status": "target",
@@ -10,5 +13,26 @@
       "frontend/src/services/api-reading-graph.ts"
     ]
   },
-  "operations": []
+  "operations": [
+    {
+      "bucket": "v1_operations",
+      "method": "GET",
+      "path": "/api/v1/issue-identity/cbl-sources/browse",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v1/issue\\-identity/cbl\\-sources/browse$",
+      "runtime": "native-rust",
+      "status": "target",
+      "exclude_from_inventory": true
+    },
+    {
+      "bucket": "v1_operations",
+      "method": "GET",
+      "path": "/api/v1/issue-identity/cbl-sources/folders",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v1/issue\\-identity/cbl\\-sources/folders$",
+      "runtime": "native-rust",
+      "status": "target",
+      "exclude_from_inventory": true
+    }
+  ]
 }

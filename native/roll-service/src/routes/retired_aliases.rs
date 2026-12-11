@@ -52,27 +52,12 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         // tombstone is required to answer 404 instead of 405. The candidates
         // read keeps its own tombstone so both retired v1 operations fail
         // identically on the inner router and the Vercel ingress.
-        // #6506: the v1 CBL sources discover, detail, and comicvine lookup
-        // endpoints are retired; explicit 404 tombstones ensure they return 404
-        // instead of 405 until the frontend is fully on v2.
         .route(
             "/api/v1/issue-identity/cbl-sources/compare",
             post(|| async { ApiError::NotFound("Not Found".to_string()) }),
         )
         .route(
             "/api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates",
-            get(|| async { ApiError::NotFound("Not Found".to_string()) }),
-        )
-        .route(
-            "/api/v1/issue-identity/cbl-sources",
-            get(|| async { ApiError::NotFound("Not Found".to_string()) }),
-        )
-        .route(
-            "/api/v1/issue-identity/cbl-sources/{list_id}",
-            get(|| async { ApiError::NotFound("Not Found".to_string()) }),
-        )
-        .route(
-            "/api/v1/issue-identity/cbl-sources/by-comicvine-issue/{comicvine_issue_id}",
             get(|| async { ApiError::NotFound("Not Found".to_string()) }),
         )
 }
