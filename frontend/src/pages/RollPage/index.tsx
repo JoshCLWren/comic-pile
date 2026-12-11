@@ -600,33 +600,14 @@ export default function RollPage() {
           className={`flex flex-col relative ${rateWorkspaceOpen ? 'shrink-0' : 'min-h-0 flex-1 md:surface-panel md:rounded-xl'}`}
         >
           {state.isRatingView && !manualReadOpen ? (
-            <div className="roll-rate-backdrop" aria-hidden="true">
-              {/* One shared rectangle for the warm cover, the original and the
-                  forward transport. Its crop is the destination crop. */}
-              <div className="roll-rate-art" data-testid="roll-rate-art">
-                {ratingFullArtUrl ? (
-                  <ImageWithLoading
-                    src={ratingFullArtUrl}
-                    alt=""
-                    loading="eager"
-                    className="roll-rate-art-image"
-                    showSpinner={transition.warmCover == null && transition.flight == null}
-                    transitionDurationMs={transition.warmCover != null ? 0 : 120}
-                    onLoad={transition.markOriginalReady}
-                  />
-                ) : null}
-                {transition.warmCover ? (
-                  <img
-                    src={transition.warmCover}
-                    alt=""
-                    draggable={false}
-                    data-testid="roll-rate-warm-cover"
-                    className={`roll-rate-art-warm${transition.originalReady ? ' roll-rate-art-warm-upgraded' : ''}`}
-                  />
-                ) : null}
-              </div>
-              <div className="roll-rate-scrim" />
-            </div>
+            <RateCoverBackdrop
+              originalUrl={ratingFullArtUrl}
+              warmUrl={transition.warmCover}
+              originalReady={transition.originalReady}
+              showSpinner={transition.warmCover == null && transition.flight == null}
+              transitionDurationMs={transition.warmCover != null ? 0 : 120}
+              onOriginalLoad={transition.markOriginalReady}
+            />
           ) : null}
           {state.isRatingView && !manualReadOpen && transition.flight ? (
             <CoverFlight
