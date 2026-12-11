@@ -270,6 +270,9 @@ beforeEach(() => {
   localStorage.clear()
   mockGraphPreview.mockResolvedValue(withoutOverlap())
   mockBrowse.mockResolvedValue(browsePage())
+  // Shared definitions default to an empty discovery page, so tests about the
+  // catalog exercise their own state instead of the definition error alert.
+  mockGlobalList.mockResolvedValue({ definitions: [], next_page_token: null })
   mockGetOwnedList.mockReset()
 })
 
