@@ -157,8 +157,12 @@ export function seedSharedDefinition(input: {
     readerA,
     readerB,
     cleanup: () => {
+      // Adoption generated one custom CBL list per reader; these users are
+      // synthetic and own nothing else, so remove their lists with the
+      // definition before tearing down the seeded graph.
       psql(`
         DELETE FROM global_cbl_definitions WHERE id = ${definitionId};
+        DELETE FROM custom_cbl_lists WHERE user_id IN (${authorityUserId}, ${otherReaderUserId});
         DELETE FROM threads WHERE id IN (${readerA.threadId}, ${readerB.threadId});
         DELETE FROM external_identities WHERE id IN (${externalIdentityIds.join(', ')});
       `)
