@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ReadingGraphProblemCard } from './ReadingGraphProblemCard'
 import { Link } from 'react-router-dom'
 import { customCBLApi } from '../services/api-custom-cbl'
+import { globalCblDefinitionsApi } from '../services/api-cbl-sources'
 import { queryKeys } from '../query/queryKeys'
 import { EligibilityExplanation } from './EligibilityExplanation'
 import { ReaderIssueActions } from './ReaderIssueActions'
@@ -41,6 +42,17 @@ export function ReadingListReader({
     queryKey: queryKeys.customCBLs.reader(listId),
     queryFn: () => customCBLApi.getReader(listId),
   })
+  // Shared-definition participation for this list (#6291): the definitions
+  // list projects the caller's adoption state, so a list that is one of this
+  // reader's adoptions resolves to its shared definition here.
+  const definitionQuery = useQuery({
+    queryKey: queryKeys.globalCblDefinitions.list(null, 50),
+    queryFn: () => globalCblDefinitionsApi.list({ pageSize: 50 }),
+    enabled: query.isSuccess,
+  })
+  const sharedDefinition = definitionQuery.data?.definitions.find(
+    (summary) => summary.my_custom_cbl_list_id === listId,
+  )
   const entries = query.data?.entries ?? []
   // One bounded batch for every visible entry — never one request per row.
   const issueCards = useIssueCards(
@@ -73,6 +85,35 @@ export function ReadingListReader({
   return <section aria-label={`Read ${view.name}`} className="space-y-3">
     <ReadingGraphProblemCard />
     <ReadingListHero view={view} cardsByIssue={cardsByIssue} />
+    {sharedDefinition && (
+      <div
+        className="rounded-xl border border-[var(--theme-continuity-accent)] bg-[var(--theme-bg-panel)] p-3"
+        data-testid="shared-definition-banner"
+      >
+        <p className="text-sm font-bold text-[var(--theme-text-primary)]">
+          Adopted shared list: {sharedDefinition.name}
+        </p>
+        <p className="mt-1 text-xs text-[var(--theme-text-muted)]">
+          The authored order, mode ({sharedDefinition.mode === 'strict' ? 'strict' : 'loose'}),
+          checkpoints and gates come from the shared definition (revision{' '}
+          <span className="font-mono">{sharedDefinition.revision.slice(0, 8)}</span>, shared with{' '}
+          {sharedDefinition.adopter_count} {sharedDefinition.adopter_count === 1 ? 'adopter' : 'adopters'}).
+          Your skips, overlap choices and reading history stay personal.
+        </p>
+        {sharedDefinition.my_unresolved_reference_count > 0 && (
+          <p role="status" className="mt-1 text-xs text-[var(--theme-warning)]">
+            {sharedDefinition.my_unresolved_reference_count}{' '}
+            {sharedDefinition.my_unresolved_reference_count === 1 ? 'entry has' : 'entries have'} no mapping to
+            your issues yet.
+          </p>
+        )}
+        <p className="mt-1 text-xs">
+          <Link to="/cbl-sources" className="font-bold text-[var(--theme-continuity-accent)] underline">
+            Manage shared reading lists
+          </Link>
+        </p>
+      </div>
+    )}
     {issueCards.isError && (
       <div role="alert" className="rounded-xl border border-[var(--theme-danger)] bg-[var(--theme-bg-panel)] p-3 text-[var(--theme-danger)]">
         <p>Unable to load issue cards.</p>
