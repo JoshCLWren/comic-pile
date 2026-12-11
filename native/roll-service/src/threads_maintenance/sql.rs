@@ -124,6 +124,7 @@ health AS (
             LEFT JOIN external_identities ei
                    ON ei.id = m.external_identity_id AND ei.provider = 'comicvine'
             WHERE i.thread_id IN (SELECT id FROM page WHERE total_issues IS NOT NULL)
+              AND i.merged_into_issue_id IS NULL
             GROUP BY i.id, i.thread_id
         ) thread_state
         GROUP BY thread_state.thread_id
@@ -142,7 +143,7 @@ issue_cover AS (
            {cover_url_expr} AS cover_url
 
     FROM page p
-    JOIN issues i ON i.thread_id = p.id
+    JOIN issues i ON i.thread_id = p.id AND i.merged_into_issue_id IS NULL
     JOIN issue_external_identity_mappings m
         ON m.issue_id = i.id AND m.status = 'confirmed'
     JOIN external_identities ei
