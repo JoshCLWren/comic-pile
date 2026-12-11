@@ -10,7 +10,7 @@ import { queryKeys } from '../query/queryKeys'
 import {
   globalCblDefinitionsApi,
   type GlobalCblDefinitionSummary,
-} from '../services/api-cbl-sources'
+} from '../services/api-global-cbl-definitions'
 import ConfirmDialog from './ConfirmDialog'
 
 /** The v2 list endpoint caps pages at 50 (#6288). */

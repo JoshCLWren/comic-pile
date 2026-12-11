@@ -8,7 +8,7 @@ import type {
   GlobalCblAdoption,
   GlobalCblDefinitionEdit,
   GlobalCblDefinitionList,
-} from '../services/api-cbl-sources'
+} from '../services/api-global-cbl-definitions'
 import type { IssueMutationSnapshot } from '../pages/thread-detail/issueMutationState'
 import type { RateResponsePayload } from '../types'
 import type { RollBootstrapResponse } from '../types/rollBootstrap'

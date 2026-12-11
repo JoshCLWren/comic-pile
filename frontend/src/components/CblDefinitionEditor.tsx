@@ -6,7 +6,7 @@ import {
   globalCblDefinitionsApi,
   type GlobalCblDefinitionDetail,
   type GlobalCblDefinitionWrite,
-} from '../services/api-cbl-sources'
+} from '../services/api-global-cbl-definitions'
 import {
   describeGlobalCblDefinitionEditError,
   type GlobalCblDefinitionErrorDetail,
