@@ -187,6 +187,11 @@ test.describe('Reading List authority relink (#6625)', () => {
       expected_list_updated_at: ORIGINAL_UPDATED_AT,
       confirm: true,
     })
+    // The reader is sent back to the list they wanted to delete, not left on
+    // an authority screen with no next step.
+    await expect(page.getByTestId('relink-return-to-delete')).toContainText(
+      `Return to Reading List #${THROWAWAY_LIST_ID}`,
+    )
     expect(writes).toEqual([`POST ${RECOVERY_PATH}`])
   })
 

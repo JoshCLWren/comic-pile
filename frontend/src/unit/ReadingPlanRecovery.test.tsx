@@ -548,6 +548,10 @@ describe('linked Reading Plan authority change', () => {
       confirm: true,
     }))
     await waitFor(() => expect(onRecovered).toHaveBeenCalledOnce())
+    expect(screen.getByRole('link', { name: 'Return to Reading List #1000109' })).toHaveAttribute(
+      'href',
+      '/reading-lists/1000109',
+    )
   })
 
   it('keeps a linked Plan untouched unless the relink surface is explicitly enabled', async () => {

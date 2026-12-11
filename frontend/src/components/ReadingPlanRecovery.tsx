@@ -190,6 +190,10 @@ function AuthorityPlanRecovery({
   onRefresh: () => void
 }) {
   const replacingSingleAuthority = variant === 'linked'
+  // After a deliberate relink, the old authority is the list the reader came
+  // from to delete. Remember it only for the confirmed write, so a selection
+  // change or cancel never turns into a navigation offer.
+  const [returnListId, setReturnListId] = useState<number | null>(null)
   const linkedIds = new Set(preview.linked_lists.map((list) => list.list_id))
   const candidateIds = new Set(preview.candidates.map((candidate) => candidate.list_id))
   const linkedOptions = preview.candidates.filter((candidate) => linkedIds.has(candidate.list_id))
@@ -347,16 +351,29 @@ function AuthorityPlanRecovery({
             type="button"
             disabled={!acknowledged || apply.isPending}
             className="min-h-11 rounded-xl bg-[var(--theme-primary-action)] px-4 font-bold text-[var(--theme-primary-action-text)] disabled:opacity-50"
-            onClick={() => void apply.mutate({
-              list_id: selected.list_id,
-              expected_plan_updated_at: preview.plan_updated_at,
-              expected_list_updated_at: selected.list_updated_at,
-              confirm: true,
-            })}
+            onClick={() => {
+              if (replacingSingleAuthority && currentAuthority) {
+                setReturnListId(currentAuthority.list_id)
+              }
+              void apply.mutate({
+                list_id: selected.list_id,
+                expected_plan_updated_at: preview.plan_updated_at,
+                expected_list_updated_at: selected.list_updated_at,
+                confirm: true,
+              })
+            }}
           >
             {apply.isPending ? 'Relinking…' : `Relink to ${selected.name}`}
           </button>
           <RelinkFailure apply={apply} onRefresh={onRefresh} />
+          {apply.isSuccess && returnListId != null && (
+            <p className="text-sm" data-testid="relink-return-to-delete">
+              <Link className="underline" to={`/reading-lists/${returnListId}`}>
+                Return to Reading List #{returnListId}
+              </Link>{' '}
+              to delete it now that it is no longer authoritative.
+            </p>
+          )}
         </>
       )}
     </section>
