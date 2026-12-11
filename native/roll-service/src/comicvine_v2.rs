@@ -24,6 +24,8 @@
 mod explain;
 mod explain_context;
 mod explain_url;
+#[cfg(test)]
+mod explain_tests;
 mod issue_import;
 
 pub use explain::{

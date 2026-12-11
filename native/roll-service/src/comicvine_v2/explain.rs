@@ -174,7 +174,7 @@ fn no_match_next_steps() -> Vec<String> {
 /// Scores are produced on a ~0..1 evidence-weighted scale; pass them through
 /// clamped at zero. They are intentionally not rescaled to 0..=100: the
 /// wire contract documents raw match weight and the UI renders it directly.
-fn candidate_score(raw: f64) -> f64 {
+pub(super) fn candidate_score(raw: f64) -> f64 {
     if raw.is_finite() {
         raw.max(0.0)
     } else {
@@ -188,7 +188,7 @@ fn candidate_score(raw: f64) -> f64 {
 /// already knows the exact evidence type; this function exists only to keep
 /// the current response shape stable while the frontend consumes structured
 /// evidence types directly.
-fn categorize_evidence(description: &str) -> String {
+pub(super) fn categorize_evidence(description: &str) -> String {
     let lower = description.to_lowercase();
     if lower.contains("sibling") {
         "sibling_volume".to_string()
