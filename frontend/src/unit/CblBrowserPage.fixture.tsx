@@ -273,6 +273,57 @@ beforeEach(() => {
   mockGetOwnedList.mockReset()
 })
 
+/** One shared definition summary, defaulting to a definition this reader has not adopted. */
+export function globalDefinition(
+  overrides: Partial<GlobalCblDefinitionSummary> = {},
+): GlobalCblDefinitionSummary {
+  return {
+    id: 77,
+    definition_key: 'def-1',
+    name: 'Shared Def',
+    description: 'A shared order',
+    mode: 'strict',
+    authority_user_id: 1,
+    is_authority: false,
+    authority_custom_cbl_list_id: null,
+    source_cbl_source_list_id: null,
+    source_revision_sha: null,
+    source_content_hash: null,
+    revision: '2026-01-01T00:00:00Z',
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+    entry_count: 2,
+    adopter_count: 1,
+    my_adoption_id: null,
+    my_custom_cbl_list_id: null,
+    my_resolved_entry_count: 0,
+    my_unresolved_reference_count: 0,
+    ...overrides,
+  }
+}
+
+/** One adoption result for the default shared definition. */
+export function globalAdoptionResult(
+  overrides: Partial<GlobalCblAdoption> = {},
+): GlobalCblAdoption {
+  return {
+    definition_id: 77,
+    adoption_id: 55,
+    custom_cbl_list_id: 900,
+    already_adopted: false,
+    participation: {
+      id: 900,
+      name: 'Shared Def',
+      description: 'A shared order',
+      mode: 'strict',
+      issue_count: 2,
+      entries: [],
+    },
+    my_unresolved_references: [],
+    ...overrides,
+  }
+}
+
 export async function searchFor(user: ReturnType<typeof userEvent.setup>, term = 'ultimate') {
   mockBrowse.mockResolvedValue(searchPage(term))
   await user.type(screen.getByLabelText('Search source lists'), term)
