@@ -465,6 +465,11 @@ export const queryKeys = {
      */
     list: (params: { search?: string; sort?: 'name' | 'ratings_count' | 'average_rating'; limit?: number; minRatings?: number }) =>
       ['creators', 'list', params] as const,
+    /**
+     * Auth-scoped creator showcase projection (#6513/#6514). Cleared on account
+     * switch with the rest of the session cache; fetched once per visit.
+     */
+    showcase: () => ['creators', 'showcase'] as const,
     summaries: (keys: string[]) =>
       ['creators', 'summaries', [...keys].sort()] as const,
     /**
