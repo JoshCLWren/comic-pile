@@ -171,7 +171,11 @@ export default function ComicVineSearchDialog({
           'candidates' in response
             ? response.candidates
             : response.results.map((r) => ({ ...r, score: 0, evidence: [] }))
-        setSeriesResults((previous) => (append ? [...previous, ...results] : results))
+        setSeriesResults((previous) => {
+          if (!append) return results
+          const seen = new Set(previous.map((s) => s.comicvine_volume_id))
+          return [...previous, ...results.filter((s) => !seen.has(s.comicvine_volume_id))]
+        })
         setPagination(paginationFromResponse(response as any))
         if ('reason' in response) {
           setSearchReason(response.reason ?? null)
@@ -325,7 +329,11 @@ export default function ComicVineSearchDialog({
           'candidates' in response
             ? (response as any).candidates
             : (response as any).results.map((r: ComicVineSeriesResult) => ({ ...r, score: 0, evidence: [] }))
-        setSeriesResults((previous) => (append ? [...previous, ...results] : results))
+        setSeriesResults((previous) => {
+          if (!append) return results
+          const seen = new Set(previous.map((s) => s.comicvine_volume_id))
+          return [...previous, ...results.filter((s) => !seen.has(s.comicvine_volume_id))]
+        })
         setPagination(paginationFromResponse(response as any))
         if ('reason' in response) {
           setSearchReason((response as any).reason ?? null)
