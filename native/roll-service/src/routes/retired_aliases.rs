@@ -43,4 +43,21 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v1/threads/{thread_id}",
             get(|| async { ApiError::NotFound("Not Found".to_string()) }),
         )
+        // #6502: the v1 CBL source comparison POST and the v1 reading-list
+        // candidate read are retired; the canonical operations are
+        // POST /api/v2/cblSources:compare (#6499) and
+        // GET /api/v2/reading-lists/{list_id}/cblCandidates (#6500).
+        // The comparison POST overlaps the still-owned
+        // GET /api/v1/issue-identity/cbl-sources/{list_id} route, so an explicit
+        // tombstone is required to answer 404 instead of 405. The candidates
+        // read keeps its own tombstone so both retired v1 operations fail
+        // identically on the inner router and the Vercel ingress.
+        .route(
+            "/api/v1/issue-identity/cbl-sources/compare",
+            post(|| async { ApiError::NotFound("Not Found".to_string()) }),
+        )
+        .route(
+            "/api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates",
+            get(|| async { ApiError::NotFound("Not Found".to_string()) }),
+        )
 }

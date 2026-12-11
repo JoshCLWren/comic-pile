@@ -49,16 +49,18 @@ export const AIP_BASELINE_PATH = 'docs/api/v2-aip-shapes-baseline.json';
 export const VERCEL_PATH = 'vercel.json';
 
 /**
- * Regression pinned by #5937: #5713 owns comparison and candidate discovery.
- * These two exact methods must not inherit the #5712 catalog-list or #4844
- * adoption-commit family dispositions. The keys are absent from the hermetic
- * fixture census, so the pins are enforced only when a route is present.
+ * Regression pinned by #5937 and retired by #6502: #5713 owned the v1 CBL
+ * comparison POST and the v1 reading-list candidate read. Both are retired
+ * tombstones now, so they must never reappear as live census rows.
  */
-export const CBL_ROUTE_OWNER = 5713;
-export const CBL_ROUTE_DISPOSITIONS = new Map([
+export const RETIRED_CBL_ROUTE_KEYS = [
+  'POST /api/v1/issue-identity/cbl-sources/compare',
+  'GET /api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates',
+];
+export const RETIRED_CBL_ROUTE_V2_REPLACEMENTS = new Map([
   ['POST /api/v1/issue-identity/cbl-sources/compare', 'POST /api/v2/cblSources:compare'],
   ['GET /api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates',
-    'GET /api/v2/readingLists/{list_id}/cblCandidates'],
+    'GET /api/v2/reading-lists/{list_id}/cblCandidates'],
 ]);
 
 export const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
@@ -685,16 +687,23 @@ export function validate(census, allowlist, dispositions, callers, aipBaseline =
   for (const key of knownDebt) {
     if (!allowKeys.has(key)) failures.push(`known baseline debt ${key} is not a live allowlisted route`);
   }
-  // Stale AIP baseline entries are pre-existing documentation debt, not new
-  // v1 drift. They are counted in the summary but do not fail the census gate.
-  for (const [key, expectedDisposition] of CBL_ROUTE_DISPOSITIONS) {
+  // Stale AIP baseline entries are counted in the summary but never fail the
+  // census gate; the CBL retirement pins below are the #5937 regression that
+  // #6502 converted from "must stay owned by #5713" to "must stay retired".
+  for (const key of RETIRED_CBL_ROUTE_KEYS) {
+    // #6502 retired both v1 CBL operations: a surviving registration is valid
+    // only as an explicit 404 tombstone owned by #6502.
     const route = census.routes.find(item => `${item.method} ${item.path}` === key);
     if (!route) continue;
-    if (route.owner_issue !== CBL_ROUTE_OWNER) {
-      failures.push(`${key}: owner should be #${CBL_ROUTE_OWNER}, got ${route.owner_issue}`);
+    if (route.owner_issue !== 6502) {
+      failures.push(`${key}: tombstone owner should be #6502, got ${route.owner_issue}`);
     }
-    if (route.disposition !== expectedDisposition) {
-      failures.push(`${key}: disposition should be '${expectedDisposition}', got '${route.disposition}'`);
+    if (route.rollout_status !== 'pinned-404') {
+      failures.push(`${key}: tombstone rollout_status should be 'pinned-404', got '${route.rollout_status}'`);
+    }
+    if (route.disposition !== 'retire-without-replacement'
+      && route.disposition !== RETIRED_CBL_ROUTE_V2_REPLACEMENTS.get(key)) {
+      failures.push(`${key}: tombstone disposition must record the v2 replacement, got '${route.disposition}'`);
     }
   }
   for (const caller of callers) {

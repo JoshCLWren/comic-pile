@@ -389,7 +389,7 @@ async fn compare_cbl_sources_ranks_and_validates() {
         &state,
         &token,
         &csrf,
-        "/api/v1/issue-identity/cbl-sources/compare",
+        "/api/v2/cblSources:compare",
         json!({"comicvine_issue_ids": [ISSUE_ID, "4000-999"]}),
     )
     .await;
@@ -406,12 +406,53 @@ async fn compare_cbl_sources_ranks_and_validates() {
         &state,
         &token,
         &csrf,
-        "/api/v1/issue-identity/cbl-sources/compare?limit=0",
+        "/api/v2/cblSources:compare?limit=0",
         json!({"comicvine_issue_ids": [ISSUE_ID]}),
     )
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
     assert_eq!(body["detail"][0]["loc"], json!(["query", "limit"]));
+}
+
+/// #6502: the v1 CBL source comparison POST is retired. Its canonical
+/// replacement is `POST /api/v2/cblSources:compare` (#6499), asserted above.
+/// The tombstone overlaps the still-owned
+/// `GET /api/v1/issue-identity/cbl-sources/{list_id}` route, so it must answer
+/// the Rust JSON 404 (never 405 and never a removed handler) for anonymous and
+/// authenticated callers alike.
+#[tokio::test]
+async fn retired_v1_cbl_compare_returns_json_404() {
+    let (state, token, csrf, _guard) = setup().await;
+    for uri in [
+        "/api/v1/issue-identity/cbl-sources/compare",
+        "/api/v1/issue-identity/cbl-sources/compare?limit=0",
+    ] {
+        let (status, body) = post_json(
+            &state,
+            &token,
+            &csrf,
+            uri,
+            json!({"comicvine_issue_ids": [ISSUE_ID, "4000-999"]}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{uri}: {body}");
+        assert_eq!(body["detail"], "Not Found", "{uri}");
+
+        let (anon_status, anon_body) = send(
+            &state,
+            Request::builder()
+                .method("POST")
+                .uri(uri)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({"comicvine_issue_ids": [ISSUE_ID]}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(anon_status, StatusCode::NOT_FOUND, "anonymous {uri}");
+        assert_eq!(anon_body["detail"], "Not Found", "anonymous {uri}");
+    }
 }
 
 #[tokio::test]
@@ -448,12 +489,7 @@ async fn reading_list_candidates_reports_gaps_and_ranks() {
     .await
     .unwrap();
 
-    let (status, body) = get(
-        &state,
-        &token,
-        "/api/v1/issue-identity/reading-lists/910/cbl-candidates",
-    )
-    .await;
+    let (status, body) = get(&state, &token, "/api/v2/reading-lists/910/cblCandidates").await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["list_id"], 910);
     assert_eq!(body["list_name"], "My List");
@@ -468,7 +504,7 @@ async fn reading_list_candidates_reports_gaps_and_ranks() {
     assert_eq!(entries[0]["comicvine_issue_id"], ISSUE_ID);
     assert_eq!(entries[1]["identity_status"], "missing");
     assert!(entries[1]["comicvine_issue_id"].is_null(), "{body}");
-    assert!(body["candidates_total"].as_i64().unwrap() >= 1, "{body}");
+    assert!(body["total"].as_i64().unwrap() >= 1, "{body}");
     let first = &body["candidates"][0];
     assert_eq!(first["list_id"], 1);
     assert_eq!(first["matched_input_count"], 1);
@@ -1646,8 +1682,13 @@ async fn register_user(
     create_test_user(state, "iid2").await
 }
 
+/// #6502: the v1 reading-list candidate read is retired. Its canonical
+/// replacement is `GET /api/v2/reading-lists/{list_id}/cblCandidates` (#6500),
+/// whose ranking, pagination, ownership and 404 contracts are covered in
+/// `reading_list_cbl_candidates_http.rs` and above. The v1 path must answer the
+/// Rust JSON 404 tombstone for every caller, including anonymously.
 #[tokio::test]
-async fn reading_list_candidates_other_user_returns_404() {
+async fn retired_v1_reading_list_candidates_returns_json_404() {
     let (state, token, _csrf, _guard) = setup().await;
     let (status, me) = get(&state, &token, "/api/v2/auth/me").await;
     assert_eq!(status, StatusCode::OK, "{me}");
@@ -1663,25 +1704,26 @@ async fn reading_list_candidates_other_user_returns_404() {
     .await
     .unwrap();
 
-    let suffix = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let (token2, _csrf2) = register_user(
-        &state,
-        &format!("issue-identity-cand-{suffix}"),
-        NEXT_CLIENT.fetch_add(1, Ordering::Relaxed),
-    )
-    .await;
-
-    let (status, body) = get(
-        &state,
-        &token2,
+    for uri in [
         "/api/v1/issue-identity/reading-lists/920/cbl-candidates",
-    )
-    .await;
-    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
-    assert_eq!(body["detail"], "Custom CBL 920 not found", "{body}");
+        "/api/v1/issue-identity/reading-lists/910/cbl-candidates",
+    ] {
+        let (status, body) = get(&state, &token, uri).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{uri}: {body}");
+        assert_eq!(body["detail"], "Not Found", "{uri}");
+
+        let (anon_status, anon_body) = send(
+            &state,
+            Request::builder()
+                .method("GET")
+                .uri(uri)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(anon_status, StatusCode::NOT_FOUND, "anonymous {uri}");
+        assert_eq!(anon_body["detail"], "Not Found", "anonymous {uri}");
+    }
 }
 
 #[tokio::test]
