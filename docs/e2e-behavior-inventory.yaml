@@ -380,6 +380,13 @@ behaviors:
     status: covered
     specs: ["replacement-undo-persistence.spec.ts"]
 
+  - id: LIST-004
+    area: order
+    behavior: "CBL replacement through the v2 preview/commit/undo endpoints replaces only the targeted Reading List (even with a same-named twin), writes nothing on cancel or a stale version, keeps saved manual extras unless explicitly opted out, replays an exact retry without a second write, rejects a concurrent stale writer, and Undo leaves read history and ratings intact"
+    priority: P1
+    status: covered
+    specs: ["cbl-replace-review.spec.ts", "cbl-replace-review-safety.spec.ts"]
+
   # ---- Secondary features (P2) ----
   - id: CONT-001
     area: feature
