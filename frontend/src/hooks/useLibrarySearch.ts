@@ -38,6 +38,8 @@ export function useLibrarySearch(filters: LibrarySearchKeyOptions, enabled = tru
         page_token: pageParam ?? undefined,
         limit: 25,
       }),
+    // SAFETY: the first page has no continuation token; every later page
+    // parameter is the server's opaque string token.
     initialPageParam: null as string | null,
     getNextPageParam: (lastPage) => lastPage.next_page_token ?? undefined,
     enabled,

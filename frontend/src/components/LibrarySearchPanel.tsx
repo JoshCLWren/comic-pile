@@ -81,6 +81,13 @@ export default function LibrarySearchPanel({
   const facets = useLibraryFacets(open ? q : undefined, open)
   const results = useLibrarySearch(filters, open)
   const pageCount = results.data?.pages.length ?? 1
+  const loadedPageCount = results.data?.pages.length ?? 0
+  const {
+    hasNextPage,
+    isFetchingNextPage,
+    isPending: searchPending,
+    fetchNextPage,
+  } = results
 
   const groups = useMemo(() => {
     const byKind = new Map<string, LibraryFacetsResponse['groups'][number]>()
@@ -129,16 +136,16 @@ export default function LibrarySearchPanel({
   useEffect(() => {
     if (focusTarget == null) return
     if (items.some((item) => item.issue_id === focusTarget)) return
-    if (!results.hasNextPage || results.isFetchingNextPage) return
-    if ((results.data?.pages.length ?? 0) >= restorePagesRef.current) return
-    void results.fetchNextPage()
+    if (!hasNextPage || isFetchingNextPage) return
+    if (loadedPageCount >= restorePagesRef.current) return
+    void fetchNextPage()
   }, [
     focusTarget,
     items,
-    results.hasNextPage,
-    results.isFetchingNextPage,
-    results.data?.pages.length,
-    results.fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+    loadedPageCount,
+    fetchNextPage,
   ])
 
   // Return keyboard focus to the exact row that opened the details view.
@@ -159,17 +166,17 @@ export default function LibrarySearchPanel({
   useEffect(() => {
     if (focusTarget == null) return
     if (items.some((item) => item.issue_id === focusTarget)) return
-    if (results.isPending || results.isFetchingNextPage) return
-    if (results.hasNextPage && (results.data?.pages.length ?? 0) < restorePagesRef.current) return
+    if (searchPending || isFetchingNextPage) return
+    if (hasNextPage && loadedPageCount < restorePagesRef.current) return
     returnFocusRef.current = null
     setFocusTarget(null)
   }, [
     focusTarget,
     items,
-    results.isPending,
-    results.isFetchingNextPage,
-    results.hasNextPage,
-    results.data?.pages.length,
+    searchPending,
+    isFetchingNextPage,
+    hasNextPage,
+    loadedPageCount,
   ])
 
   const resetReturnFocus = useCallback(() => {
