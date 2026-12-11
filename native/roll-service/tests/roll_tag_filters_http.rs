@@ -310,15 +310,25 @@ async fn another_reader_cannot_read_or_write_settings() {
 
 #[tokio::test]
 async fn migration_is_idempotent_on_rerun() {
-    let _ctx = Ctx::new().await; // reset DB to schema fixture
-    let url = test_support::database_url().await;
-    let (client, connection) = tokio_postgres::connect(&url, tokio_postgres::NoTls)
-        .await
-        .expect("connect");
-    tokio::spawn(async move {
-        let _ = connection.await;
-    });
+    // Proves the migration applies cleanly and is idempotent on rerun.
+    let url = std::env::var("RUST_ROLL_TEST_DATABASE_URL")
+        .or_else(|_| std::env::var("DATABASE_URL"))
+        .expect("RUST_ROLL_TEST_DATABASE_URL or DATABASE_URL must be set");
     let sql = include_str!("../../migrate/migrations/V22__roll_tag_filters.sql");
-    client.batch_execute(sql).await.expect("first apply");
-    client.batch_execute(sql).await.expect("second apply");
+    for _ in 0..2 {
+        let out = std::process::Command::new("psql")
+            .arg(&url)
+            .arg("-v")
+            .arg("ON_ERROR_STOP=1")
+            .arg("-c")
+            .arg(sql)
+            .output()
+            .expect("psql must be available");
+        assert!(
+            out.status.success(),
+            "migration apply failed: {}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
 }
