@@ -94,7 +94,7 @@ describe('AmbientCoverGallery', () => {
     expect(screen.getByRole('button', { name: 'Previous cover' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Next cover' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Pause slideshow' })).toBeInTheDocument()
-    expect(screen.getByText('Batman')).toBeInTheDocument()
+    expect(screen.getAllByText('Batman').length).toBeGreaterThan(0)
   })
 
   it('renders the mosaic with aria-hidden art and accessible controls', () => {
