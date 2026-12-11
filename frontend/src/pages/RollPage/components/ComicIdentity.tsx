@@ -17,13 +17,6 @@ import { useResponsive } from '../../../utils/responsive'
 interface ComicIdentityProps {
   coverUrl?: string | null
   issueId: number | null | undefined
-  /**
-   * False when the caller owns the cover block (the cover-forward direct-read
-   * layout renders its own fixed-ratio cover). The provider surface keeps its
-   * summary, credits, story arcs, discovery and metadata status without
-   * rendering a second cover.
-   */
-  showCover?: boolean
 }
 
 function formatDate(value: string | null): string | null {
@@ -72,7 +65,7 @@ function ArrowTopRightOnSquareIcon({ className }: { className?: string }) {
   )
 }
 
-export function ComicIdentity({ issueId, coverUrl, showCover = true }: ComicIdentityProps) {
+export function ComicIdentity({ issueId, coverUrl }: ComicIdentityProps) {
   const { metadata, isLoading, isError, error, refetch } = useComicVineIssueIntelligence(issueId)
   const [requestedDiscovery, setRequestedDiscovery] = useState<string | null>(null)
   const discoveryKey = metadata ? `${issueId}:${metadata.comicvine_issue_id}` : null
@@ -334,7 +327,7 @@ export function ComicIdentity({ issueId, coverUrl, showCover = true }: ComicIden
 
   if (!issueId || (!imageUrl && !metadata && !isLoading && !isError)) return null
 
-  const cover = !showCover ? null : imageUrl || metadata ? (
+  const cover = imageUrl || metadata ? (
     <div
       data-testid="comic-cover"
       data-cover-aspect-ratio={coverAspectRatio}
@@ -706,7 +699,7 @@ export function ComicIdentity({ issueId, coverUrl, showCover = true }: ComicIden
       />
     )}
 
-    {showCover && coverViewer}
+    {coverViewer}
     </>
   )
 }
