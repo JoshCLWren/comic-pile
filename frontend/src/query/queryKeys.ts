@@ -363,6 +363,22 @@ export const queryKeys = {
     ] as const,
   },
   /**
+   * Shared CBL definitions (#6288): one shared authored definition per key,
+   * with the caller's adoption state projected into every read. A shared edit
+   * invalidates this whole prefix plus the participation lists, so every
+   * adopter's authored view refreshes without touching personal state.
+   */
+  globalCblDefinitions: {
+    all: ['globalCblDefinitions'] as const,
+    lists: () => ['globalCblDefinitions', 'lists'] as const,
+    /** One bounded page; the opaque cursor is part of the key, not pageParam. */
+    list: (pageToken: string | null, pageSize: number) =>
+      ['globalCblDefinitions', 'lists', { pageToken: pageToken ?? null, pageSize }] as const,
+    detail: (definitionId: number) => ['globalCblDefinitions', 'detail', definitionId] as const,
+    reconciliation: (definitionId: number) =>
+      ['globalCblDefinitions', 'reconciliation', definitionId] as const,
+  },
+  /**
    * Read-only prospective reading graph for a CBL adoption (#4020).
    *
    * The key includes the included source positions and the reader's series

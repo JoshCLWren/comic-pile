@@ -4,6 +4,11 @@ import type { Thread, ThreadListResponse, Issue } from '../types'
 import type { IssueListResponse } from '../services/api-issues'
 import type { ContinuityPlan } from '../services/api-continuity-plans'
 import type { CustomCBL, CustomCBLListItem, ReplacementUndoSnapshot } from '../services/api-custom-cbl'
+import type {
+  GlobalCblAdoption,
+  GlobalCblDefinitionEdit,
+  GlobalCblDefinitionList,
+} from '../services/api-cbl-sources'
 import type { IssueMutationSnapshot } from '../pages/thread-detail/issueMutationState'
 import type { RateResponsePayload } from '../types'
 import type { RollBootstrapResponse } from '../types/rollBootstrap'
