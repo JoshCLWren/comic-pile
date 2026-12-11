@@ -2667,7 +2667,9 @@ async fn reading_graph_preview_projects_overlap_with_both_choice_effects() {
     let (state, token, csrf, _guard) = setup().await;
     let user_id = me_id(&state, &token).await;
     seed_overlap_scenario(&state, user_id).await;
-    let uri = "/api/v1/issue-identity/cbl/40/reading-graph-preview";
+    // #6506: the v1 reading-graph-preview route is retired; the canonical
+    // operation is POST /api/v2/cblSources/40:previewReadingGraph (#6504).
+    let uri = "/api/v2/cblSources/40:previewReadingGraph";
 
     let (status, body) = post_json(
         &state,
@@ -2801,7 +2803,7 @@ async fn reading_graph_preview_reports_cycle_against_existing_list() {
         &state,
         &token,
         &csrf,
-        "/api/v1/issue-identity/cbl/40/reading-graph-preview",
+        "/api/v2/cblSources/40:previewReadingGraph",
         json!({"included_positions": [1, 2]}),
     )
     .await;
@@ -2825,7 +2827,7 @@ async fn reading_graph_preview_errors_match_production() {
     let (state, token, csrf, _guard) = setup().await;
     let user_id = me_id(&state, &token).await;
     seed_overlap_scenario(&state, user_id).await;
-    let uri = "/api/v1/issue-identity/cbl/40/reading-graph-preview";
+    let uri = "/api/v2/cblSources/40:previewReadingGraph";
 
     let (status, _) = raw_request(&state, "POST", uri, None, &csrf, "{}").await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
@@ -2893,7 +2895,7 @@ async fn reading_graph_preview_errors_match_production() {
     assert_eq!(body["detail"]["code"], "reading_list_not_found", "{body}");
 
     for list in ["3", "999"] {
-        let uri = format!("/api/v1/issue-identity/cbl/{list}/reading-graph-preview");
+        let uri = format!("/api/v2/cblSources/{list}:previewReadingGraph");
         let (status, body) = post_json(&state, &token, &csrf, &uri, json!({})).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{list}");
         assert_eq!(body["detail"]["code"], "cbl_source_not_found", "{body}");
@@ -2918,7 +2920,7 @@ async fn reading_graph_preview_errors_match_production() {
         &state,
         &token,
         &csrf,
-        "/api/v1/issue-identity/cbl/abc/reading-graph-preview",
+        "/api/v2/cblSources/abc:previewReadingGraph",
         json!({}),
     )
     .await;
@@ -2936,7 +2938,7 @@ async fn reading_graph_preview_cannot_see_another_readers_issues() {
         &state,
         &other_token,
         &other_csrf,
-        "/api/v1/issue-identity/cbl/40/reading-graph-preview",
+        "/api/v2/cblSources/40:previewReadingGraph",
         json!({"included_positions": [1, 2]}),
     )
     .await;
@@ -2947,7 +2949,7 @@ async fn reading_graph_preview_cannot_see_another_readers_issues() {
         &state,
         &token,
         &csrf,
-        "/api/v1/issue-identity/cbl/40/reading-graph-preview",
+        "/api/v2/cblSources/40:previewReadingGraph",
         json!({"included_positions": [1, 2]}),
     )
     .await;
