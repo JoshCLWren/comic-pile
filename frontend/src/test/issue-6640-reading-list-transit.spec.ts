@@ -240,7 +240,9 @@ async function mockApis(page: Page) {
       })
     }
     if (/\/tags\/effective\/threads\/\d+\/issues$/.test(path)) return json({ issues: [] })
-    if (path.includes('/tags/effective/')) return json({ effective_tags: [] })
+    if (path.includes('/tags/effective/')) {
+      return json({ target_type: 'Issue', target_id: 0, direct_tags: [], effective_tags: [] })
+    }
     if (path.includes('/tags')) return json({ tags: [] })
     if (path.includes('/queue')) return json([])
     if (path.endsWith('/reader-context')) return json(null)
@@ -279,10 +281,6 @@ function trackMutations(page: Page) {
 test('desktop 1440 keeps the complete compact list beside one bounded transit neighborhood', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
   const page = await context.newPage()
-  page.on('pageerror', (error) => console.log('PAGEERROR', error.message, error.stack))
-  page.on('console', (message) => {
-    if (message.type() === 'error') console.log('CONSOLEERROR', message.text())
-  })
   const mutations = trackMutations(page)
   const rollRequests: string[] = []
   page.on('request', (request) => {
