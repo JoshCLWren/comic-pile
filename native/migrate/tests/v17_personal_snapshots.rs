@@ -98,7 +98,7 @@ impl Scratch {
 }
 
 #[tokio::test]
-async fn v17_backfill_runs_under_tight_statement_timeout() {
+async fn v17_backfill_reruns_under_deploy_statement_timeout() {
     let db = Scratch::create().await;
     let mut client = db.client().await;
     run(&mut client).await.unwrap();
@@ -134,9 +134,12 @@ async fn v17_backfill_runs_under_tight_statement_timeout() {
         .await
         .unwrap();
 
-    // Re-run V17 under the same tight statement timeout used by deploy.
+    // Re-run V17 under the same session-level statement_timeout the deploy
+    // migration runner applies (MIGRATE_STATEMENT_TIMEOUT=30s in
+    // .github/workflows/deploy-production.yml). Session-level SET (not SET
+    // LOCAL) so the bound persists across this batch on the same connection.
     client
-        .batch_execute("SET LOCAL statement_timeout = '2s'")
+        .batch_execute("SET statement_timeout = '30s'")
         .await
         .unwrap();
     client
