@@ -21,8 +21,15 @@
 //! (`import_comicvine_series`) under the same lock order, and the canonical
 //! v2 import-status read.
 
+mod explain;
+mod explain_context;
+mod explain_url;
 mod issue_import;
 
+pub use explain::{
+    explainable_search_series, ComicVineExplainableSearchResponse, ComicVineMatchEvidence,
+    ComicVineSearchSummary, ComicVineVolumeCandidate, ExplainableSearchQuery,
+};
 pub use issue_import::{import_issue, ImportIssueRequest, ImportIssueResponse};
 
 use crate::{
@@ -91,31 +98,6 @@ pub struct ComicVineSeriesResult {
     pub image_url: Option<String>,
 }
 
-/// Evidence item explaining why a candidate volume matches.
-#[derive(Debug, Clone, PartialEq, Serialize, utoipa::ToSchema)]
-pub struct ComicVineMatchEvidence {
-    /// Type of evidence: "sibling_volume", "alias", "cbl_source", "publisher_year", "fuzzy_title", "exact_title"
-    pub evidence_type: String,
-    /// Human-readable description of the evidence.
-    pub description: String,
-}
-
-/// A candidate volume with explainable matching evidence.
-#[derive(Debug, Clone, PartialEq, Serialize, utoipa::ToSchema)]
-pub struct ComicVineVolumeCandidate {
-    pub comicvine_volume_id: i32,
-    pub name: String,
-    pub publisher: Option<String>,
-    pub start_year: Option<i32>,
-    pub issue_count: Option<i32>,
-    pub site_detail_url: Option<String>,
-    pub image_url: Option<String>,
-    /// Match score (0.0 to 1.0+).
-    pub score: f64,
-    /// Evidence explaining why this candidate matches.
-    pub evidence: Vec<ComicVineMatchEvidence>,
-}
-
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct ComicVineSeriesSearchResponse {
     pub query: String,
@@ -129,20 +111,6 @@ pub struct ComicVineSeriesSearchResponse {
     pub next_offset: Option<i64>,
 }
 
-/// Enhanced search response with explainable candidates.
-#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
-pub struct ComicVineExplainableSearchResponse {
-    pub query: String,
-    pub candidates: Vec<ComicVineVolumeCandidate>,
-    pub total_available: Option<i64>,
-    pub offset: i32,
-    pub limit: i32,
-    pub has_more: bool,
-    pub next_offset: Option<i64>,
-    /// If true, the search used thread context for explainable matching.
-    pub used_thread_context: bool,
-}
-
 impl ComicVineSeriesSearchResponse {
     fn empty(query: String, offset: i32, limit: i32) -> Self {
         Self {
@@ -153,21 +121,6 @@ impl ComicVineSeriesSearchResponse {
             limit,
             has_more: false,
             next_offset: None,
-        }
-    }
-}
-
-impl ComicVineExplainableSearchResponse {
-    fn empty(query: String, offset: i32, limit: i32) -> Self {
-        Self {
-            query,
-            candidates: Vec::new(),
-            total_available: Some(0),
-            offset,
-            limit,
-            has_more: false,
-            next_offset: None,
-            used_thread_context: false,
         }
     }
 }
@@ -374,21 +327,7 @@ pub struct SearchQuery {
     pub offset: i32,
 }
 
-/// Enhanced search query with optional thread context for explainable matching.
-#[derive(Debug, Deserialize, utoipa::ToSchema)]
-pub struct ExplainableSearchQuery {
-    pub q: String,
-    #[serde(default = "default_limit", deserialize_with = "de_lax_i32")]
-    pub limit: i32,
-    #[serde(default, deserialize_with = "de_lax_i32")]
-    pub offset: i32,
-    #[serde(default, deserialize_with = "de_lax_opt_i32")]
-    pub thread_id: Option<i32>,
-    #[serde(default, deserialize_with = "de_lax_opt_i32")]
-    pub origin_issue_id: Option<i32>,
-}
-
-fn default_limit() -> i32 {
+pub(super) fn default_limit() -> i32 {
     10
 }
 
@@ -417,16 +356,16 @@ const RESOLVE_FAILED: &str = "We couldn't resolve that ComicVine link right now.
 /// Production `RequestValidationError` body (`app/exception_handlers.py`):
 /// every 422 is the generic `{"detail": "Validation failed"}`; the specific
 /// reason is only logged.
-fn unprocessable(reason: &'static str) -> ApiError {
+pub(super) fn unprocessable(reason: &'static str) -> ApiError {
     tracing::debug!(reason, "comicvine request validation failed");
     ApiError::Unprocessable("Validation failed".to_owned())
 }
 
-fn validation_failed() -> ApiError {
+pub(super) fn validation_failed() -> ApiError {
     unprocessable("extractor rejection")
 }
 
-fn not_found(detail: impl Into<String>) -> ApiError {
+pub(super) fn not_found(detail: impl Into<String>) -> ApiError {
     ApiError::NotFound(detail.into())
 }
 
@@ -446,7 +385,7 @@ fn lax_i32(value: &Value) -> Option<i32> {
     crate::bug_reports::pydantic_lax_int(value).and_then(|n| i32::try_from(n).ok())
 }
 
-fn de_lax_i32<'de, D>(deserializer: D) -> Result<i32, D::Error>
+pub(super) fn de_lax_i32<'de, D>(deserializer: D) -> Result<i32, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
@@ -454,7 +393,7 @@ where
     lax_i32(&value).ok_or_else(|| serde::de::Error::custom("invalid integer"))
 }
 
-fn de_lax_opt_i32<'de, D>(deserializer: D) -> Result<Option<i32>, D::Error>
+pub(super) fn de_lax_opt_i32<'de, D>(deserializer: D) -> Result<Option<i32>, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
@@ -478,7 +417,7 @@ fn path_int(raw: Result<Path<String>, PathRejection>) -> Result<i32, ApiError> {
 
 /// Python `isinstance(value, int)`: JSON integers and booleans (a Python
 /// `bool` is an `int`); never floats or numeric strings.
-fn python_int(value: Option<&Value>) -> Option<i32> {
+pub(super) fn python_int(value: Option<&Value>) -> Option<i32> {
     match value? {
         Value::Number(n) => n.as_i64().and_then(|n| i32::try_from(n).ok()),
         Value::Bool(flag) => Some(i32::from(*flag)),
@@ -489,7 +428,7 @@ fn python_int(value: Option<&Value>) -> Option<i32> {
 /// Python `_coerce_provider_int`: integers and integral floats, or strings
 /// whose stripped text is all digits; never booleans. Wide (`i64`) so a
 /// provider total past `i32` still pages correctly (#4636390843).
-fn coerce_provider_i64(value: Option<&Value>) -> Option<i64> {
+pub(super) fn coerce_provider_i64(value: Option<&Value>) -> Option<i64> {
     match value? {
         Value::Number(n) => match n.as_i64() {
             Some(n) => Some(n),
@@ -512,17 +451,17 @@ fn coerce_provider_i64(value: Option<&Value>) -> Option<i64> {
 
 /// [`coerce_provider_i64`] for the `i32` wire fields (`start_year`,
 /// `issue_count`); values outside `i32` are dropped.
-fn coerce_provider_int(value: Option<&Value>) -> Option<i32> {
+pub(super) fn coerce_provider_int(value: Option<&Value>) -> Option<i32> {
     coerce_provider_i64(value).and_then(|n| i32::try_from(n).ok())
 }
 
 /// Python `value if isinstance(value, str) else None` (empty strings kept).
-fn python_str(value: Option<&Value>) -> Option<String> {
+pub(super) fn python_str(value: Option<&Value>) -> Option<String> {
     value.and_then(Value::as_str).map(str::to_owned)
 }
 
 /// Python `_provider_string`: a non-empty string, otherwise `None`.
-fn provider_string(value: Option<&Value>) -> Option<String> {
+pub(super) fn provider_string(value: Option<&Value>) -> Option<String> {
     value
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty())
@@ -555,14 +494,14 @@ fn first_truthy(
 }
 
 /// Python `_provider_image_url`: best non-empty image URL in priority order.
-fn provider_image_url(value: Option<&Value>) -> Option<String> {
+pub(super) fn provider_image_url(value: Option<&Value>) -> Option<String> {
     let object = value?.as_object()?;
     ["medium_url", "small_url", "super_url", "thumb_url"]
         .into_iter()
         .find_map(|key| provider_string(object.get(key)))
 }
 
-fn publisher_name(value: Option<&Value>) -> Option<String> {
+pub(super) fn publisher_name(value: Option<&Value>) -> Option<String> {
     match value? {
         Value::Object(map) => python_str(map.get("name")),
         Value::String(text) => Some(text.clone()),
@@ -571,7 +510,7 @@ fn publisher_name(value: Option<&Value>) -> Option<String> {
 }
 
 /// One search row (Python `search_comicvine_series` loop body).
-fn search_result(value: &Value) -> Option<ComicVineSeriesResult> {
+pub(super) fn search_result(value: &Value) -> Option<ComicVineSeriesResult> {
     let object = value.as_object()?;
     let id = python_int(object.get("id"))?;
     let name = python_str(object.get("name"))?;
@@ -591,7 +530,7 @@ fn search_result(value: &Value) -> Option<ComicVineSeriesResult> {
 
 /// A volume resolved from a pasted URL (Python `_resolve_comicvine_volume`):
 /// the result must be an object with a non-blank name.
-fn resolved_volume(result: &Value, volume_id: i32) -> Option<ComicVineSeriesResult> {
+pub(super) fn resolved_volume(result: &Value, volume_id: i32) -> Option<ComicVineSeriesResult> {
     let object = result.as_object()?;
     let name = python_str(object.get("name")).filter(|name| !name.trim().is_empty())?;
     Some(ComicVineSeriesResult {
@@ -607,7 +546,7 @@ fn resolved_volume(result: &Value, volume_id: i32) -> Option<ComicVineSeriesResu
 
 /// An issue resolved from a pasted URL (Python `_resolve_comicvine_issue`):
 /// the result must be an object.
-fn resolved_issue(result: &Value, issue_id: i32) -> Option<ComicVineResolvedIssue> {
+pub(super) fn resolved_issue(result: &Value, issue_id: i32) -> Option<ComicVineResolvedIssue> {
     let object = result.as_object()?;
     let volume = object.get("volume").and_then(Value::as_object);
     Some(ComicVineResolvedIssue {
@@ -707,7 +646,7 @@ fn looks_like_url(raw: &str) -> bool {
 }
 
 /// Percent-encode a provider search query (form encoding: space is `+`).
-fn encode_query(value: &str) -> String {
+pub(super) fn encode_query(value: &str) -> String {
     let mut encoded = String::with_capacity(value.len());
     for byte in value.bytes() {
         match byte {
@@ -722,7 +661,7 @@ fn encode_query(value: &str) -> String {
 }
 
 /// Delegates to the one credential boundary in [`crate::comicvine_provider`].
-fn provider_key() -> Option<String> {
+pub(super) fn provider_key() -> Option<String> {
     crate::comicvine_provider::provider_api_key()
 }
 
@@ -886,7 +825,7 @@ async fn provider_roster(
 }
 
 /// Python `ComicVineClient.fetch_volume` (`payload["results"]`).
-async fn provider_volume(
+pub(super) async fn provider_volume(
     state: &AppState,
     volume_id: i32,
     key: &str,
@@ -1256,230 +1195,6 @@ pub async fn search_series(
         has_more,
         next_offset: has_more.then_some(loaded),
     }))
-}
-
-/// `GET /api/v2/comicvine/search/series/explainable`.
-/// Enhanced search that returns ranked candidates with explainable evidence
-/// when thread context is provided.
-pub async fn explainable_search_series(
-    State(state): State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    query: Result<Query<ExplainableSearchQuery>, QueryRejection>,
-) -> Result<Json<ComicVineExplainableSearchResponse>, ApiError> {
-    let Query(query) = query.map_err(|_| validation_failed())?;
-    // Python `Query(min_length=1, max_length=200)`, `limit` ge=1 le=50, `offset` ge=0.
-    if query.q.is_empty() || query.q.chars().count() > 200 {
-        return Err(unprocessable("q length out of range"));
-    }
-    if !(1..=50).contains(&query.limit) {
-        return Err(unprocessable("limit out of range"));
-    }
-    if query.offset < 0 {
-        return Err(unprocessable("offset out of range"));
-    }
-    let (limit, offset) = (query.limit, query.offset);
-    let page = i64::from(offset) / i64::from(limit) + 1;
-    let key = match provider_key() {
-        Some(key) if !query.q.trim().is_empty() => key,
-        _ => {
-            return Ok(Json(ComicVineExplainableSearchResponse::empty(
-                query.q, offset, limit,
-            )))
-        }
-    };
-
-    // If thread context is provided, fetch local issues to build MatchIssue for explainable matching.
-    let thread_issues = if let Some(thread_id) = query.thread_id {
-        // Fetch issues in the thread to build representative MatchIssue
-        let conn = match db::checkout(&state).await {
-            Ok(c) => c,
-            Err(_) => {
-                return Ok(Json(ComicVineExplainableSearchResponse::empty(
-                    query.q, offset, limit,
-                )));
-            }
-        };
-        let rows = conn
-            .query(
-                "SELECT i.id, i.issue_number, i.thread_id, t.title as thread_title, t.publisher, t.start_year
-                 FROM issues i
-                 JOIN threads t ON t.id = i.thread_id
-                 WHERE t.id = $1 AND t.user_id = $2
-                 ORDER BY i.position, i.id",
-                &[&thread_id, &user.id()],
-            )
-            .await
-            .ok();
-        rows.map(|rows| {
-            rows.into_iter()
-                .map(|row| {
-                    let issue_number: String = row.get(1);
-                    let thread_title: String = row.get(3);
-                    let publisher: Option<String> = row.get(4);
-                    let start_year: Option<i32> = row.get(5);
-                    (issue_number, thread_title, publisher, start_year)
-                })
-                .collect::<Vec<_>>()
-        })
-    } else {
-        None
-    };
-
-    let extra = format!(
-        "&query={}&resources=volume&limit={limit}&page={page}\
-         &field_list=id,name,publisher,start_year,count_of_issues,site_detail_url,image,aliases",
-        encode_query(&query.q)
-    );
-    let payload = state
-        .comicvine_limits
-        .call(&state.outbound, "search", &extra, &key)
-        .await
-        .map_err(|failure| {
-            tracing::warn!(?failure, "comicvine series search failed");
-            ApiError::Internal("Internal server error".to_owned())
-        })?;
-    let Some(rows) = payload.get("results").and_then(Value::as_array) else {
-        return Ok(Json(ComicVineExplainableSearchResponse::empty(
-            query.q, offset, limit,
-        )));
-    };
-
-    // Build provider issues from search results for matching
-    let provider_issues: Vec<crate::comicvine_matching::ProviderIssue> = rows
-        .iter()
-        .filter_map(|row| {
-            let obj = row.as_object()?;
-            let id = crate::comicvine_v2::python_int(obj.get("id"))?;
-            let name = crate::comicvine_v2::python_str(obj.get("name"))?;
-            let publisher = crate::comicvine_v2::publisher_name(obj.get("publisher"));
-            let start_year = crate::comicvine_v2::coerce_provider_int(obj.get("start_year"));
-            let aliases: Vec<String> = obj
-                .get("aliases")
-                .and_then(|v| v.as_array())
-                .map(|arr| {
-                    arr.iter()
-                        .filter_map(|v| v.as_str().map(str::to_owned))
-                        .collect()
-                })
-                .unwrap_or_default();
-            Some(crate::comicvine_matching::ProviderIssue {
-                comicvine_issue_id: 0, // Not used for volume-level matching
-                comicvine_volume_id: id,
-                volume_name: name,
-                publisher,
-                start_year,
-                issue_number: None,
-                issue_name: None,
-                aliases,
-            })
-        })
-        .collect();
-
-    // Build MatchIssue from thread context if available
-    let match_issue = if let Some(ref issues) = thread_issues {
-        if let Some((first_issue_number, thread_title, publisher, start_year)) = issues.first() {
-            // Collect all issue numbers as aliases
-            let aliases: Vec<String> = issues.iter().map(|(num, _, _, _)| num.clone()).collect();
-            Some(crate::comicvine_matching::MatchIssue {
-                issue_id: 0, // Representative
-                series_name: thread_title.clone(),
-                issue_number: first_issue_number.clone(),
-                publisher: publisher.clone(),
-                start_year: *start_year,
-                volume_hint_ids: vec![],
-                aliases,
-                source_volume_ids: vec![],
-            })
-        } else {
-            None
-        }
-    } else {
-        None
-    };
-
-    let candidates: Vec<ComicVineVolumeCandidate> = if let Some(match_issue) = match_issue {
-        // Use explainable matching
-        let volume_candidates =
-            crate::comicvine_matching::discover_volume_candidates(&match_issue, &provider_issues);
-        volume_candidates
-            .into_iter()
-            .map(|vc| ComicVineVolumeCandidate {
-                comicvine_volume_id: vc.comicvine_volume_id,
-                name: vc.volume_name,
-                publisher: vc.publisher,
-                start_year: vc.start_year,
-                issue_count: None,       // Not available from matching
-                site_detail_url: None,   // Not available from matching
-                image_url: None,         // Not available from matching
-                score: vc.score / 100.0, // Normalize to 0-1 range
-                evidence: vc
-                    .evidence
-                    .into_iter()
-                    .map(|e| ComicVineMatchEvidence {
-                        evidence_type: categorize_evidence(&e),
-                        description: e,
-                    })
-                    .collect(),
-            })
-            .collect()
-    } else {
-        // No thread context: return basic results without evidence
-        rows.iter()
-            .filter_map(|row| {
-                search_result(row).map(|r| ComicVineVolumeCandidate {
-                    comicvine_volume_id: r.comicvine_volume_id,
-                    name: r.name,
-                    publisher: r.publisher,
-                    start_year: r.start_year,
-                    issue_count: r.issue_count,
-                    site_detail_url: r.site_detail_url,
-                    image_url: r.image_url,
-                    score: 0.0,
-                    evidence: vec![],
-                })
-            })
-            .collect()
-    };
-
-    let total = coerce_provider_i64(payload.get("number_of_total_results"))
-        .unwrap_or(candidates.len() as i64);
-    let loaded = i64::from(offset) + candidates.len() as i64;
-    let has_more = loaded < total;
-    Ok(Json(ComicVineExplainableSearchResponse {
-        query: query.q,
-        candidates,
-        total_available: Some(total),
-        offset,
-        limit,
-        has_more,
-        next_offset: has_more.then_some(loaded),
-        used_thread_context: thread_issues.is_some(),
-    }))
-}
-
-/// Categorize evidence type from description.
-///
-/// This is a best-effort heuristic for the wire format. The matching module
-/// already knows the exact evidence type; this function exists only to keep
-/// the current response shape stable while the frontend is updated to consume
-/// structured evidence types directly.
-fn categorize_evidence(description: &str) -> String {
-    let lower = description.to_lowercase();
-    if lower.contains("sibling") {
-        "sibling_volume".to_string()
-    } else if lower.contains("alias") {
-        "alias".to_string()
-    } else if lower.contains("cbl") || lower.contains("source volume") {
-        "cbl_source".to_string()
-    } else if lower.contains("publisher matches") || lower.contains("start year") {
-        "publisher_year".to_string()
-    } else if lower.contains("exact title") {
-        "exact_title".to_string()
-    } else if lower.contains("fuzzy title") {
-        "fuzzy_title".to_string()
-    } else {
-        "other".to_string()
-    }
 }
 
 /// `GET /api/v2/comicvine/series/{comicvine_volume_id}/issues`.
