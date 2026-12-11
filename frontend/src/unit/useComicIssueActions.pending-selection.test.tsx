@@ -71,25 +71,23 @@ function offerResponse(): RollResponse {
 }
 
 /**
- * Two readers of the same partition: the Roll page's controller (same tab) and
- * a second tab that only hears the cross-tab storage event.
+ * The Roll page's view of the same partition: the reactive selection it renders
+ * from plus the shared direct-issue write path the Queue's panel uses.
  */
-function renderReaders() {
+function renderRollPageReader() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const Wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>
       <AuthContext.Provider value={AUTH_VALUE}>{children}</AuthContext.Provider>
     </QueryClientProvider>
   )
-  const rollPage = renderHook(
+  return renderHook(
     () => ({
       selection: useRollPendingSelection(PENDING_USER_ID),
       actions: useComicIssueActions(PENDING_ISSUE_ID),
     }),
     { wrapper: Wrapper },
   )
-  const secondTab = renderHook(() => useRollPendingSelection(PENDING_USER_ID))
-  return { rollPage, secondTab }
 }
 
 /** Simulates the browser's cross-tab notification for a same-partition write. */
@@ -109,7 +107,8 @@ describe('a Queue read/rating clears the browser-owned Roll pending selection (#
     act(() => {
       writeRollPendingSelectionFromOffer(PENDING_USER_ID, offerResponse())
     })
-    const { rollPage, secondTab } = renderReaders()
+    const rollPage = renderRollPageReader()
+    const secondTab = renderHook(() => useRollPendingSelection(PENDING_USER_ID))
     expect(rollPage.result.current.selection?.issueId).toBe(PENDING_ISSUE_ID)
     expect(secondTab.result.current?.issueId).toBe(PENDING_ISSUE_ID)
 
@@ -118,6 +117,8 @@ describe('a Queue read/rating clears the browser-owned Roll pending selection (#
       await rollPage.result.current.actions.markReadAndRate(4)
     })
 
+    // The writing tab re-derives through its own event; the other tab hears the
+    // storage event, so the Roll page and a second Queue/Roll tab both clear.
     await waitFor(() => expect(rollPage.result.current.selection).toBeNull())
     act(() => { announceToOtherTabs() })
     await waitFor(() => expect(secondTab.result.current).toBeNull())
@@ -128,7 +129,7 @@ describe('a Queue read/rating clears the browser-owned Roll pending selection (#
     act(() => {
       writeRollPendingSelectionFromOffer(PENDING_USER_ID, offerResponse())
     })
-    const { rollPage } = renderReaders()
+    const rollPage = renderRollPageReader()
 
     mockedPatchIssue.mockResolvedValue(readRateResponse(PENDING_ISSUE_ID))
     await act(async () => {
@@ -142,7 +143,7 @@ describe('a Queue read/rating clears the browser-owned Roll pending selection (#
     act(() => {
       writeRollPendingSelectionFromOffer(PENDING_USER_ID, offerResponse())
     })
-    const { rollPage } = renderReaders()
+    const rollPage = renderRollPageReader()
 
     mockedPatchIssue.mockResolvedValue(readRateResponse(OTHER_ISSUE_ID))
     await act(async () => {
@@ -157,7 +158,7 @@ describe('a Queue read/rating clears the browser-owned Roll pending selection (#
     act(() => {
       writeRollPendingSelectionFromOffer(PENDING_USER_ID, offerResponse())
     })
-    const { rollPage } = renderReaders()
+    const rollPage = renderRollPageReader()
 
     mockedPatchIssue.mockRejectedValue(new Error('network down'))
     await act(async () => {
@@ -171,7 +172,7 @@ describe('a Queue read/rating clears the browser-owned Roll pending selection (#
     act(() => {
       writeRollPendingSelectionFromOffer(PENDING_USER_ID, offerResponse())
     })
-    const { rollPage } = renderReaders()
+    const rollPage = renderRollPageReader()
 
     mockedPatchIssue.mockResolvedValue(readRateResponse(PENDING_ISSUE_ID))
     await act(async () => {
