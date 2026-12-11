@@ -255,3 +255,75 @@ export function findMatchedEntries(entries: CustomCBLEntry[], query: string): { 
     return matches ? [{ entry, index }] : []
   })
 }
+
+/**
+ * Whether the draft differs from the persisted list in the fields a shared
+ * definition owns (#6291): name, description, mode, and the authored shape of
+ * every entry (issue, position, checkpoint, targets, gate).
+ *
+ * Personal-only changes — a skipped flag on an otherwise identical list — are
+ * not authored changes, so they keep using the reader's own save path.
+ *
+ * @param name - Draft list name.
+ * @param description - Draft description.
+ * @param mode - Draft reading mode.
+ * @param entries - Draft entries in their current order.
+ * @param persisted - Server-backed list the draft started from, if loaded.
+ * @returns True when saving must go through the shared-definition edit path.
+ */
+export function hasAuthoredChanges(
+  name: string,
+  description: string,
+  mode: ReadingListMode,
+  entries: CustomCBLEntry[],
+  persisted: CustomCBL | null,
+): boolean {
+  if (!persisted) return false
+  if (
+    name.trim() !== persisted.name ||
+    (description.trim() || '') !== (persisted.description ?? '') ||
+    mode !== (persisted.mode ?? DEFAULT_MODE) ||
+    entries.length !== persisted.entries.length
+  ) {
+    return true
+  }
+  return entries.some((entry, index) => {
+    const saved = persisted.entries[index]
+    return (
+      !saved ||
+      saved.issue_id !== entry.issue_id ||
+      saved.gate !== entry.gate ||
+      Boolean(saved.is_checkpoint) !== Boolean(entry.is_checkpoint) ||
+      JSON.stringify(saved.checkpoint_target_issue_ids ?? []) !== JSON.stringify(entry.checkpoint_target_issue_ids ?? []) ||
+      saved.position !== entry.position
+    )
+  })
+}
+
+/**
+ * Reader-facing text for a failed shared-definition save (#6291).
+ *
+ * An unauthorized edit is a permission failure, a stale `expected_revision` is
+ * a revision conflict, and anything else keeps the server's message; the codes
+ * are read from the decoded CBL error so a reader never sees a raw status.
+ *
+ * @param error - Save failure, or null when the last shared save succeeded.
+ * @returns The message to show, or null when there is nothing to report.
+ */
+export function describeSharedDefinitionSaveError(error: Error | null): string | null {
+  if (!error) return null
+  if (
+    getApiErrorStatus(error) === 403 ||
+    /authority|permission|forbidden/i.test(messageFor(error, ''))
+  ) {
+    return 'You do not have permission to edit this shared CBL definition.'
+  }
+  if (
+    getApiErrorStatus(error) === 409 ||
+    decodeCustomCBLError(error).code === 'reading_list_stale_write' ||
+    /revision|stale|conflict/i.test(messageFor(error, ''))
+  ) {
+    return 'This shared definition changed since you loaded it. Reload the latest revision, then reapply your edit.'
+  }
+  return messageFor(error, 'Unable to save shared CBL definition.')
+}
