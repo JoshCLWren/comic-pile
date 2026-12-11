@@ -116,7 +116,7 @@ describe('shared participation', () => {
     fireEvent.click(screen.getAllByText('Move down')[0])
     fireEvent.click(screen.getByText('Save shared definition'))
     const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent(/before\\/after/)
+    expect(alert).toHaveTextContent(/before\/after/)
     expect(alert).toHaveTextContent('222, 111')
     expect(alert).toHaveTextContent('333, 222')
     expect(screen.getByRole('list', { name: 'Predecessor diff' })).toHaveTextContent(/before issue ID 222/)
