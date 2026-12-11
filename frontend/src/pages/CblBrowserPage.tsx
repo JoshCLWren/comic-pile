@@ -25,10 +25,6 @@ import {
   type CBLSourceListDiscoveryItem,
 } from '../services/api-cbl-sources'
 import {
-  globalCblDefinitionsApi,
-  type GlobalCblDefinitionSummary,
-} from '../services/api-global-cbl-definitions'
-import {
   canonicalListId,
   forgetOwnedCblList,
   parseCommittedOverlapDecisions,
@@ -59,6 +55,7 @@ import {
   cblEntryCheckboxLabel,
   type CblSeriesGroup,
 } from '../utils/cblAdoptionPlan'
+import SharedCblDefinitionBrowser from '../components/SharedCblDefinitionBrowser'
 import { identityResolutionReason } from '../utils/cblResolutionReason'
 import { displayCblRepository, displayCblSourceTitle } from '../utils/cblSourceDisplay'
 import { catalogTotalLabel, isStaleBrowsePosition } from '../utils/cblCatalogBrowse'

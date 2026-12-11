@@ -77,13 +77,15 @@ export default function SharedCblDefinitionBrowser() {
 
   return (
     <section aria-labelledby="shared-definitions-heading" className="space-y-3 rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-4">
-      <div>
-        <h2 id="shared-definitions-heading" className="text-base font-black text-[var(--theme-text-primary)]">
-          Shared CBL definitions
-        </h2>
-        <p className="mt-1 text-sm text-[var(--theme-text-muted)]">
-          Adopt a shared definition to get its authored reading order as your own Reading List. Your progress, skips, and overlap choices stay personal.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h2 id="shared-definitions-heading" className="text-base font-black text-[var(--theme-text-primary)]">
+            Shared CBL definitions
+          </h2>
+          <p className="mt-1 text-sm text-[var(--theme-text-muted)]">
+            Adopt a shared definition to get its authored reading order as your own Reading List. Your progress, skips, and overlap choices stay personal.
+          </p>
+        </div>
       </div>
       {definitionMessage && (
         <p role="status" className="text-sm text-[var(--theme-text-primary)]">{definitionMessage}</p>
