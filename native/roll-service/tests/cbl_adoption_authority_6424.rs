@@ -401,4 +401,40 @@ async fn untargeted_adoption_preserves_existing_authority_issue_6625() {
         json!([list_a_id]),
         "a targeted adoption still supersedes the previous authority: {targeted}"
     );
+    let replaced_list_id = targeted["custom_cbl_list_id"].as_i64().unwrap() as i32;
+
+    // After the deliberate relink the old list is deletable again, while the
+    // new authority still blocks its own delete until another relink.
+    let (old_delete, old_body) = authed_json(
+        &state,
+        "DELETE",
+        &format!("/api/v2/reading-lists/{list_a_id}"),
+        &token,
+        &csrf,
+        None,
+    )
+    .await;
+    assert_eq!(
+        old_delete,
+        StatusCode::NO_CONTENT,
+        "retired authority must be deletable: {old_body}"
+    );
+    let (new_delete, new_body) = authed_json(
+        &state,
+        "DELETE",
+        &format!("/api/v2/reading-lists/{replaced_list_id}"),
+        &token,
+        &csrf,
+        None,
+    )
+    .await;
+    assert_eq!(
+        new_delete,
+        StatusCode::CONFLICT,
+        "the current authority still blocks deletion: {new_body}"
+    );
+    assert!(
+        new_body.to_string().contains("Relink that plan"),
+        "the block names the relink instruction: {new_body}"
+    );
 }
