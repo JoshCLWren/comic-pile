@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures'
 import type { ReplacementCommitPayload } from '../services/api-custom-cbl'
 import { createThread } from './helpers'
-import { catalogPage, getFirstIssueId, createReadingList, getReadingList, previewBody, seedCblCatalog } from './cblReplaceReviewSupport'
+import { catalogPage, getFirstIssueId, createReadingList, getReadingList, previewBody, seedCblCatalog, createReadingPlan } from './cblReplaceReviewSupport'
 
 /**
  * #6093: stale-source rejection and dropped-response retry for the
@@ -34,6 +34,7 @@ test.describe('CBL replacement review safety', () => {
       'stale source target',
       [firstIssueId, secondIssueId],
     )
+    await createReadingPlan(page, `Source Stale Plan ${suffix}`)
 
     await page.route('**/api/v2/cblSources*', (route) =>
       route.fulfill({
@@ -149,6 +150,7 @@ test.describe('CBL replacement review safety', () => {
       'retry safety target',
       [firstIssueId, secondIssueId],
     )
+    await createReadingPlan(page, `Retry Plan ${suffix}`)
 
     await page.route('**/api/v2/cblSources*', (route) =>
       route.fulfill({
