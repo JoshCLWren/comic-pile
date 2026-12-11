@@ -34,7 +34,7 @@ function entry(
 }
 
 function card(issueId: number, threadId: number, cover?: string): IssueCard {
-  return {
+  const card: IssueCard = {
     issue_id: issueId,
     thread_id: threadId,
     thread_title: `Series ${threadId}`,
@@ -43,8 +43,9 @@ function card(issueId: number, threadId: number, cover?: string): IssueCard {
     rating: null,
     mapping_state: 'confirmed',
     has_confirmed_identity: true,
-    ...(cover ? { cover_image_url: cover } : {}),
   }
+  if (cover) card.cover_image_url = cover
+  return card
 }
 
 const alternating = (total: number) =>

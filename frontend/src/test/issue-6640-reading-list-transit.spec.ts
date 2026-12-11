@@ -121,7 +121,7 @@ function looseReader(): ReaderView {
 }
 
 function cardFor(entry: Entry, cover?: string): IssueCard {
-  return {
+  const card: IssueCard = {
     issue_id: entry.issue_id,
     thread_id: entry.thread_id,
     thread_title: entry.series_name,
@@ -130,8 +130,9 @@ function cardFor(entry: Entry, cover?: string): IssueCard {
     rating: null,
     mapping_state: 'confirmed',
     has_confirmed_identity: true,
-    ...(cover ? { cover_image_url: cover } : {}),
   }
+  if (cover) card.cover_image_url = cover
+  return card
 }
 
 function cardsFor(entries: Entry[]): IssueCard[] {
@@ -188,6 +189,7 @@ async function mockApis(page: Page) {
       return json({ access_token: 'issue-6640-fixture-token', refresh_token: 'fixture-refresh' })
     }
     if (request.method() === 'POST' && path.endsWith('/issues/cards')) {
+      // SAFETY: this fixture only posts the /issues/cards batch body built above, which always carries issue_ids.
       const body = request.postDataJSON() as { issue_ids: number[] }
       const all = [...readers[7].entries, ...readers[8].entries]
       const byId = new Map(all.map((row) => [row.issue_id, row]))
@@ -201,12 +203,14 @@ async function mockApis(page: Page) {
     const readerMatch = path.match(/\/reading-lists\/(\d+)\/reader$/)
     if (readerMatch) {
       const listId = Number(readerMatch[1])
+      // SAFETY: this route only responds for the two synthetic lists registered above; others return 404.
       const reader = readers[listId as 7 | 8]
       return reader ? json(reader) : json({ detail: 'Unknown list' }, 404)
     }
     const detailMatch = path.match(/\/reading-lists\/(\d+)$/)
     if (detailMatch && request.method() === 'GET') {
       const listId = Number(detailMatch[1])
+      // SAFETY: this route only responds for the two synthetic lists registered above; others return 404.
       const reader = readers[listId as 7 | 8]
       return reader ? json(detail(reader)) : json({ detail: 'Unknown list' }, 404)
     }
