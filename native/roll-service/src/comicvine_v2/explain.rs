@@ -263,6 +263,7 @@ async fn load_thread_context(
     let connection = db::checkout(state).await?;
 
     let mut origin: Option<(i32, String)> = None;
+    let mut origin_thread: Option<i32> = None;
     if let Some(origin_id) = origin_issue_id {
         let row = connection
             .query_opt(
@@ -276,31 +277,21 @@ async fn load_thread_context(
         let Some(row) = row else {
             return Err(not_found(format!("Issue {origin_id} not found")));
         };
-        let origin_thread: i32 = row.get(0);
+        let thread: i32 = row.get(0);
         if let Some(requested) = thread_id {
-            if requested != origin_thread {
+            if requested != thread {
                 return Err(unprocessable(
                     "origin issue does not belong to the requested thread",
                 ));
             }
         }
         origin = Some((origin_id, row.get(1)));
+        origin_thread = Some(thread);
     }
 
-    let effective_thread = match (thread_id, origin.as_ref().map(|_| ()).is_some()) {
-        (Some(id), _) => id,
-        (None, true) => {
-            let row = connection
-                .query_one(
-                    "SELECT thread_id FROM issues WHERE id = $1",
-                    &[&origin_issue_id.unwrap_or_default()],
-                )
-                .await
-                .map_err(db::query_error)?;
-            row.get(0)
-        }
-        (None, false) => unreachable!("checked above"),
-    };
+    let effective_thread = thread_id
+        .or(origin_thread)
+        .expect("thread_id or origin issue must be present");
 
     let thread_row = connection
         .query_opt(
