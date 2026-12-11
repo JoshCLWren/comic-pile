@@ -9,6 +9,7 @@ mod cover_persist;
 mod issue_label;
 mod metadata_merge;
 mod mismatch_evidence;
+mod sibling_rows;
 mod volume_identity;
 
 use crate::comicvine_matching::NormalizedIssueLabel;
