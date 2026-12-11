@@ -42,6 +42,21 @@ export function ReadingListReader({
     queryKey: queryKeys.customCBLs.reader(listId),
     queryFn: () => customCBLApi.getReader(listId),
   })
+  const globalDefsQuery = useQuery({
+    queryKey: queryKeys.globalCblDefinitions.list(100, null),
+    queryFn: () => globalCblDefinitionsApi.list({ pageSize: 100 }),
+    staleTime: 30_000,
+  })
+  const linkedGlobalDefinitionSummary = (globalDefsQuery.data?.definitions ?? []).find((d) => d.my_custom_cbl_list_id === listId) ?? null
+  const globalDefDetailQuery = useQuery({
+    queryKey: linkedGlobalDefinitionSummary
+      ? queryKeys.globalCblDefinitions.detail(linkedGlobalDefinitionSummary.id)
+      : ['globalCblDefinitions', 'detail', 'none'],
+    queryFn: () => globalCblDefinitionsApi.get(linkedGlobalDefinitionSummary!.id),
+    enabled: linkedGlobalDefinitionSummary !== null,
+    staleTime: 30_000,
+  })
+  const linkedGlobalDefinition = globalDefDetailQuery.data ?? null
   const entries = query.data?.entries ?? []
   // One bounded batch for every visible entry — never one request per row.
   const issueCards = useIssueCards(
@@ -74,6 +89,23 @@ export function ReadingListReader({
   return <section aria-label={`Read ${view.name}`} className="space-y-3">
     <ReadingGraphProblemCard />
     <ReadingListHero view={view} cardsByIssue={cardsByIssue} />
+    {linkedGlobalDefinition && (
+      <div className="surface-panel rounded-xl p-3 text-xs text-[var(--theme-text-muted)]" data-testid="shared-definition-reader-panel">
+        <p className="font-bold text-[var(--theme-text-primary)]">Shared CBL definition</p>
+        <p className="mt-1">Authored order, checkpoints, and gates come from the shared definition. This view shows your own mapping, unresolved entries, and personal progress.</p>
+        <p className="mt-1">Definition: {linkedGlobalDefinition.name} · revision {linkedGlobalDefinition.revision.slice(0, 19)} · {linkedGlobalDefinition.mode === 'strict' ? 'Strict order' : 'Loose order'}</p>
+        {linkedGlobalDefinition.my_unresolved_references.length > 0 && (
+          <div className="mt-2">
+            <p className="font-semibold text-[var(--theme-warning)]">Unresolved for you</p>
+            <ul className="mt-1 list-disc space-y-1 pl-4">
+              {linkedGlobalDefinition.my_unresolved_references.map((ref) => (
+                <li key={ref.id}>{ref.series_name ?? 'Unknown series'}{ref.issue_number ? ` #${ref.issue_number}` : ''}{ref.volume_year ? ` (${ref.volume_year})` : ''}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+    )}
     {issueCards.isError && (
       <div role="alert" className="rounded-xl border border-[var(--theme-danger)] bg-[var(--theme-bg-panel)] p-3 text-[var(--theme-danger)]">
         <p>Unable to load issue cards.</p>
