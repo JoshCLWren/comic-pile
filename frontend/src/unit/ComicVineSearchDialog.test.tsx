@@ -12,9 +12,14 @@ const { confirmIdentitySpy, replaceIdentitySpy, searchSeriesSpy, getSeriesIssues
   resolveIdentitySpy: vi.fn(),
 }))
 
+const { explainableSearchSeriesSpy } = vi.hoisted(() => ({
+  explainableSearchSeriesSpy: vi.fn(),
+}))
+
 vi.mock('../services/api-comicvine', () => ({
   comicVineApi: {
     searchSeries: searchSeriesSpy,
+    explainableSearchSeries: explainableSearchSeriesSpy,
     getSeriesIssues: getSeriesIssuesSpy,
     resolveIdentity: resolveIdentitySpy,
     getIssueIntelligence: vi.fn(),
@@ -26,6 +31,10 @@ vi.mock('../services/api-comicvine', () => ({
     listCorrections: vi.fn(),
     revertCorrection: vi.fn(),
   },
+}))
+
+vi.mock('../hooks/useComicVineSearch', () => ({
+  useExplainableComicVineSearch: () => ({ data: null, isLoading: false, isError: false }),
 }))
 
 vi.mock('../components/Modal', () => ({
@@ -720,6 +729,77 @@ describe('ComicVineSearchDialog direct URL resolution (#2803)', () => {
     expect(confirmIdentitySpy).not.toHaveBeenCalled()
   })
 })
+
+  it('uses explainable search and renders evidence, reason, next steps, and summary', async () => {
+    explainableSearchSeriesSpy.mockResolvedValue({
+      query: 'BPRD',
+      candidates: [
+        {
+          comicvine_volume_id: 99,
+          name: 'B.P.R.D.',
+          publisher: 'Dark Horse',
+          start_year: 2002,
+          issue_count: 123,
+          site_detail_url: null,
+          image_url: null,
+          score: 0.82,
+          evidence: [
+            { evidence_type: 'fuzzy_title', description: 'fuzzy title match 85%: B.P.R.D.' },
+            { evidence_type: 'publisher_year', description: 'publisher matches: Dark Horse' },
+          ],
+        },
+      ],
+      total_available: 1,
+      offset: 0,
+      limit: 10,
+      has_more: false,
+      next_offset: null,
+      used_thread_context: true,
+      reason: null,
+      next_steps: [],
+      summary: { saved: 0, unchanged: 0, unresolved: 0, conflict: 0 },
+    })
+
+    render(<ComicVineSearchDialog {...defaultProps({ threadId: 77, threadTitle: 'BPRD', issueId: 43 })} />)
+
+    const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
+    fireEvent.change(input, { target: { value: 'BPRD' } })
+
+    await waitFor(() => expect(explainableSearchSeriesSpy).toHaveBeenCalled())
+    expect(await screen.findByText('B.P.R.D.')).toBeInTheDocument()
+    expect(screen.getByTestId('cv-evidence-99')).toBeInTheDocument()
+    expect(screen.getByText(/fuzzy title match/i)).toBeInTheDocument()
+    expect(screen.getByText(/Match score: 0.82/)).toBeInTheDocument()
+  })
+
+  it('shows non-match reason, next steps, and summary counts when explainable search is empty', async () => {
+    explainableSearchSeriesSpy.mockResolvedValue({
+      query: 'Nope',
+      candidates: [],
+      total_available: 0,
+      offset: 0,
+      limit: 10,
+      has_more: false,
+      next_offset: null,
+      used_thread_context: true,
+      reason: 'No matching ComicVine volumes were found.',
+      next_steps: ['Search a different series name.', 'Paste a ComicVine volume or issue URL.', 'Map the issue manually.'],
+      summary: { saved: 0, unchanged: 0, unresolved: 1, conflict: 0 },
+    })
+
+    render(<ComicVineSearchDialog {...defaultProps({ threadId: 77, threadTitle: 'Nope', issueId: 43 })} />)
+    const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
+    fireEvent.change(input, { target: { value: 'Nope' } })
+
+    expect(await screen.findByTestId('comicvine-no-match')).toBeInTheDocument()
+    expect(screen.getByText('No matching ComicVine volumes were found.')).toBeInTheDocument()
+    expect(screen.getByText('Search a different series name.')).toBeInTheDocument()
+    expect(screen.getByText('Paste a ComicVine volume or issue URL.')).toBeInTheDocument()
+    expect(screen.getByTestId('comicvine-search-summary')).toHaveTextContent('Saved: 0')
+    expect(screen.getByTestId('comicvine-search-summary')).toHaveTextContent('Unresolved: 1')
+  })
+})
+
 
 describe('ComicVineSearchDialog paginated series search (#2803)', () => {
   beforeEach(() => {
