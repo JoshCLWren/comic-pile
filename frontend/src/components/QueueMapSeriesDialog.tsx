@@ -23,6 +23,7 @@ import type {
 import { getApiErrorDetail, isIndeterminateApiOutcome } from '../utils/apiError'
 import { formatIssueCount } from '../utils/formatIssueCount'
 import QueueMapSeriesOutcome from './QueueMapSeriesOutcome'
+import { ComicVineDiscoveryNotice, ComicVineSeriesEvidence } from './ComicVineSeriesResults'
 
 /**
  * Why a series could not be mapped in this pass, or why its outcome is
@@ -191,7 +192,6 @@ export default function QueueMapSeriesDialog({
 
   const originQuery = useQueueMappingOriginIssue(isOpen ? threadId : null, isOpen)
   const originIssueId = originQuery.data?.id ?? null
-
   const searchQuery = useComicVineSearch({
     query: searchTerm,
     pageSize: SEARCH_PAGE_SIZE,
@@ -275,6 +275,7 @@ export default function QueueMapSeriesDialog({
     }
     return unique
   }, [searchData])
+  const searchDiscovery = searchData?.pages?.[0]?.discovery ?? null
   const hasSearchText = query.trim().length > 0
   // While a debounced re-search is in flight, React Query keeps the previous
   // results as placeholder data but reports no next page for the *new* query.
@@ -512,11 +513,13 @@ export default function QueueMapSeriesDialog({
                 <div className="w-5 h-5 border-2 border-[var(--theme-warning)]/30 border-t-[var(--theme-warning)] rounded-full animate-spin" />
               </div>
             )}
+            <ComicVineDiscoveryNotice discovery={searchDiscovery} seriesResults={searchResults} />
             {hasSearchText &&
               !isSearchFetching &&
               !isSearchLoading &&
               searchResults.length === 0 &&
-              !searchError && (
+              !searchError &&
+              !searchDiscovery?.reason && (
                 <p className="text-sm text-[var(--theme-text-dim)]">No volumes matched that search.</p>
               )}
             {hasSearchText && (
@@ -535,6 +538,7 @@ export default function QueueMapSeriesDialog({
                       >
                         <span className="block text-sm font-bold text-[var(--theme-text-primary)]">{series.name}</span>
                         {meta && <span className="block text-xs text-[var(--theme-text-dim)]">{meta}</span>}
+                        <ComicVineSeriesEvidence series={series} />
                       </button>
                     </li>
                   )
