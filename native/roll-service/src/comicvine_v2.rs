@@ -91,6 +91,31 @@ pub struct ComicVineSeriesResult {
     pub image_url: Option<String>,
 }
 
+/// Evidence item explaining why a candidate volume matches.
+#[derive(Debug, Clone, PartialEq, Serialize, utoipa::ToSchema)]
+pub struct ComicVineMatchEvidence {
+    /// Type of evidence: "sibling_volume", "alias", "cbl_source", "publisher_year", "fuzzy_title", "exact_title"
+    pub evidence_type: String,
+    /// Human-readable description of the evidence.
+    pub description: String,
+}
+
+/// A candidate volume with explainable matching evidence.
+#[derive(Debug, Clone, PartialEq, Serialize, utoipa::ToSchema)]
+pub struct ComicVineVolumeCandidate {
+    pub comicvine_volume_id: i32,
+    pub name: String,
+    pub publisher: Option<String>,
+    pub start_year: Option<i32>,
+    pub issue_count: Option<i32>,
+    pub site_detail_url: Option<String>,
+    pub image_url: Option<String>,
+    /// Match score (0.0 to 1.0+).
+    pub score: f64,
+    /// Evidence explaining why this candidate matches.
+    pub evidence: Vec<ComicVineMatchEvidence>,
+}
+
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct ComicVineSeriesSearchResponse {
     pub query: String,
@@ -102,6 +127,49 @@ pub struct ComicVineSeriesSearchResponse {
     /// `offset + results` can exceed `i32` at the accepted offset bound, so
     /// paging arithmetic is widened (#4636390843).
     pub next_offset: Option<i64>,
+}
+
+/// Enhanced search response with explainable candidates.
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct ComicVineExplainableSearchResponse {
+    pub query: String,
+    pub candidates: Vec<ComicVineVolumeCandidate>,
+    pub total_available: Option<i64>,
+    pub offset: i32,
+    pub limit: i32,
+    pub has_more: bool,
+    pub next_offset: Option<i64>,
+    /// If true, the search used thread context for explainable matching.
+    pub used_thread_context: bool,
+}
+
+impl ComicVineSeriesSearchResponse {
+    fn empty(query: String, offset: i32, limit: i32) -> Self {
+        Self {
+            query,
+            results: Vec::new(),
+            total_available: Some(0),
+            offset,
+            limit,
+            has_more: false,
+            next_offset: None,
+        }
+    }
+}
+
+impl ComicVineExplainableSearchResponse {
+    fn empty(query: String, offset: i32, limit: i32) -> Self {
+        Self {
+            query,
+            candidates: Vec::new(),
+            total_available: Some(0),
+            offset,
+            limit,
+            has_more: false,
+            next_offset: None,
+            used_thread_context: false,
+        }
+    }
 }
 
 impl ComicVineSeriesSearchResponse {
@@ -318,6 +386,18 @@ pub struct SearchQuery {
     pub limit: i32,
     #[serde(default, deserialize_with = "de_lax_i32")]
     pub offset: i32,
+}
+
+/// Enhanced search query with optional thread context for explainable matching.
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+pub struct ExplainableSearchQuery {
+    pub q: String,
+    #[serde(default = "default_limit", deserialize_with = "de_lax_i32")]
+    pub limit: i32,
+    #[serde(default, deserialize_with = "de_lax_opt_i32")]
+    pub thread_id: Option<i32>,
+    #[serde(default, deserialize_with = "de_lax_opt_i32")]
+    pub origin_issue_id: Option<i32>,
 }
 
 fn default_limit() -> i32 {
