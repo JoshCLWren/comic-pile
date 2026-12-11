@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useInfiniteCollection } from '../pagination/useInfiniteCollection'
 import { ComicIssueCard, ComicIssueCover, ComicIssueIdentity } from './ComicIssueCard'
 import CompactIssueCardTrigger from './CompactIssueCardTrigger'
+import { ComicIdentity } from '../pages/RollPage/components/ComicIdentity'
 import { TagSection } from './Tags/TagSection'
 import ComicIssueMappingAction from './ComicIssueMappingAction'
 import { invalidateIssueCards } from '../query/cacheEffects'
@@ -104,9 +105,9 @@ export function DirectReadIssuePanel({
   const issue = selectedIssue ?? initialIssue ?? null
   const cards = useIssueCards(issue ? [issue.id] : [], { enabled: issue != null })
   const card = cards.data?.find((item) => item.issue_id === issue?.id) ?? null
-  // ComicIdentity owns the provider-art request. Share its query here only to
-  // decide whether the action card must retain a local/No Cover placeholder
-  // when provider details are absent or fail; React Query deduplicates the read.
+  // The cover-forward cover block and the provider surface share this
+  // exact-issue intelligence read. React Query deduplicates it with
+  // ComicIdentity's own request, so provider art costs no extra fetch.
   const intelligence = useComicVineIssueIntelligence(issue?.id)
   const wrongThread = issue != null && issue.thread_id !== threadId
   // A previously read issue's rating is only available in the authoritative
@@ -137,7 +138,6 @@ export function DirectReadIssuePanel({
   const coverImageUrl = card?.cover_image_url ?? metadata?.image_url ?? null
   const seriesName = metadata?.series_name || resolvedTitle
   const issueTitle = metadata?.name || null
-  const creators = metadata?.creators ?? []
   const hasPersonalActivity = resolvedStatus === 'read' || resolvedRating != null
 
   return (
@@ -200,7 +200,7 @@ export function DirectReadIssuePanel({
               </div>
 
               <div className="order-1 min-w-0 space-y-1 md:order-2">
-                <p className="text-[11px] font-bold uppercase tracking-wide text-[var(--theme-text-muted)]" data-testid="direct-read-series-publisher">
+                <p className="text-[11px] text-[var(--theme-text-muted)]" data-testid="direct-read-series-publisher">
                   {seriesName}
                   {metadata?.issue_number ? ` · #${metadata.issue_number}` : ''}
                 </p>
