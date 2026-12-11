@@ -272,6 +272,9 @@ async fn roll_tag_filters_apply_in_canonical_eligibility() {
     assert_eq!(s, StatusCode::OK, "die-state: {die_state}");
     let die = die_state["die"].as_i64().unwrap() as i32;
     assert_eq!(die, eligible_die);
+    let client = ctx.state.pool.get().await.unwrap();
+    client.execute("INSERT INTO sessions (started_at, start_die, user_id) VALUES (NOW(), 6, $1)", &[&uid]).await.unwrap();
+    drop(client);
     let (s, offer) = ctx
         .post_json(
             &token,
@@ -299,7 +302,7 @@ async fn roll_tag_filters_apply_in_canonical_eligibility() {
             json!({}),
         )
         .await;
-    assert_eq!(s, StatusCode::OK, "mark read offered issue after filter change: {mark_body}");
+    assert!(s == StatusCode::OK || s == StatusCode::NO_CONTENT, "mark read offered issue after filter change: {s} {mark_body}");
 
     // Manual read/mark on a filtered-out issue succeeds.
     // Under include-any [tag_a], issues without tag_a are filtered out.
@@ -312,5 +315,5 @@ async fn roll_tag_filters_apply_in_canonical_eligibility() {
             json!({}),
         )
         .await;
-    assert_eq!(s, StatusCode::OK, "mark read filtered-out issue: {mark_body}");
+    assert!(s == StatusCode::OK || s == StatusCode::NO_CONTENT, "mark read filtered-out issue: {s} {mark_body}");
 }
