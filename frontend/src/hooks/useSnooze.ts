@@ -12,7 +12,6 @@ import {
   isAuthenticationMutationFailure,
   reconcileAmbiguousRollOffer,
   recoverProtectedRollMutation,
-  refetchRollScopedResources,
 } from './rollMutationReconciliation'
 
 type SnoozeResult = Awaited<ReturnType<typeof protectedRollMutationApi.snooze>> | undefined
@@ -47,8 +46,8 @@ export function useSnooze(deps: RollMutationDeps = {}) {
     const request = (async (): Promise<RefreshOutcome> => {
       for (let attempt = 1; attempt <= SNOOZE_REFRESH_ATTEMPTS; attempt += 1) {
         try {
-          await refetchRollScopedResources(queryClient)
-          // Ensure die/eligible/cards are refreshed (explicit invalidate path).
+          // A committed snooze refetches the scoped die-state, eligible ids
+          // and cards; it never reads the bootstrap projection.
           await invalidateRollResources(queryClient)
           setRefreshError(null)
           return { refreshed: true, error: null }

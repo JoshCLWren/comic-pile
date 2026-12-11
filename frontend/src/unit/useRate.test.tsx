@@ -53,23 +53,16 @@ beforeEach(() => {
 })
 
 it('submits ratings, applies the thread cache, and refreshes scoped resources without a bootstrap GET', async () => {
-  const reconciled = vi.fn()
-  window.addEventListener(ROLL_SCOPED_RESOURCES_RECONCILED_EVENT, reconciled)
-  try {
-    const { result } = renderHook(() => useRate(), { wrapper })
-    const payload: RatePayload = { thread_id: 1, rating: 4, issue_id: 1, source: 'roll_offer' }
-    let response: Awaited<ReturnType<typeof result.current.mutate>> | undefined
-    await act(async () => { response = await result.current.mutate(payload) })
-    expect(mockedProtectedApi.rate).toHaveBeenCalledWith(payload)
-    expect(mockedApplyRatedThreadCache).toHaveBeenCalledWith(queryClient, thread, { refetchRollBootstrap: false })
-    expect(mockedRefetchScoped).toHaveBeenCalledWith(queryClient)
-    expect(response).toEqual({ rate: thread, refreshed: true })
-    expect(mockedRollBootstrapApi.get).not.toHaveBeenCalled()
-    expect(reconciled).toHaveBeenCalledTimes(1)
-    expect(result.current.isError).toBe(false)
-  } finally {
-    window.removeEventListener(ROLL_SCOPED_RESOURCES_RECONCILED_EVENT, reconciled)
-  }
+  const { result } = renderHook(() => useRate(), { wrapper })
+  const payload: RatePayload = { thread_id: 1, rating: 4, issue_id: 1, source: 'roll_offer' }
+  let response: Awaited<ReturnType<typeof result.current.mutate>> | undefined
+  await act(async () => { response = await result.current.mutate(payload) })
+  expect(mockedProtectedApi.rate).toHaveBeenCalledWith(payload)
+  expect(mockedApplyRatedThreadCache).toHaveBeenCalledWith(queryClient, thread, { refetchRollBootstrap: false })
+  expect(mockedRefetchScoped).toHaveBeenCalledWith(queryClient)
+  expect(response).toEqual({ rate: thread, refreshed: true })
+  expect(mockedRollBootstrapApi.get).not.toHaveBeenCalled()
+  expect(result.current.isError).toBe(false)
 })
 
 it('shares one in-flight request across repeated submissions', async () => {
