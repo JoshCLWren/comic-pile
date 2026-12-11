@@ -803,16 +803,9 @@ export default function CustomCBLBuilder({
     (structuredSaveError ? null : saveMutation.error) ??
     detailQuery.error ??
     listsQuery.error
-  const globalDefSaveErrorDetail = useMemo(() => (globalDefSaveError ? decodeCustomCBLError(globalDefSaveError) : null), [globalDefSaveError])
-  const globalDefPermissionError = globalDefSaveError && (getApiErrorStatus(globalDefSaveError) === 403 || /authority|permission|forbidden/i.test(messageFor(globalDefSaveError, '')))
-  const globalDefRevisionConflict = globalDefSaveError && (getApiErrorStatus(globalDefSaveError) === 409 || globalDefSaveErrorDetail?.code === 'reading_list_stale_write' || /revision|stale|conflict/i.test(messageFor(globalDefSaveError, '')))
-  const errorText = globalDefSaveError
-    ? (globalDefPermissionError
-        ? 'You do not have permission to edit this shared CBL definition.'
-        : globalDefRevisionConflict
-          ? 'This shared definition changed since you loaded it. Reload the latest revision, then reapply your edit.'
-          : messageFor(globalDefSaveError, 'Unable to save shared CBL definition.'))
-    : error ? messageFor(error, 'Custom CBL operation failed.') : null
+  // A failed shared-definition save reports its own permission or revision
+  // failure; otherwise the personal-save error chain decides the message.
+  const errorText = sharedDefinition.errorText ?? (error ? messageFor(error, 'Custom CBL operation failed.') : null)
   const warnings = persisted?.warnings ?? []
   const replacement = useMemo(
     () =>
@@ -868,7 +861,7 @@ export default function CustomCBLBuilder({
         <div>
           <h3 id="custom-cbl-heading" ref={customCBLHeadingRef} tabIndex={-1} className="text-sm font-black text-[var(--theme-text-primary)]">Custom CBLs</h3>
           <p className="mt-1 text-xs text-[var(--theme-text-muted)]">Build one ordered list of real comics, choose a strict or loose reading order, and add optional waits.{planId ? ' Apply it to this Reading Plan when ready.' : ''}</p>
-          {linkedGlobalDefinition && (
+          {sharedDefinition.linkedGlobalDefinition && (
             <p className="mt-1 text-xs text-[var(--theme-text-muted)]" data-testid="shared-definition-banner">Shared definition: personal skips/overlap/progress stay yours; authored edits update every adopter.</p>
           )}
         </div>
