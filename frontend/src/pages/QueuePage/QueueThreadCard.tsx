@@ -210,15 +210,11 @@ export default function QueueThreadCard({
           <span className="rounded-md border border-[var(--theme-border)] bg-[var(--theme-bg-nav)]/90 px-2 py-1 text-[11px] font-black tabular-nums text-[var(--theme-text-muted)]">
             #{thread.queue_position ?? index + 1}
           </span>
-          <span
-            className={
-              isBlocked
-                ? 'rounded-md border border-[var(--theme-continuity-accent)]/40 bg-[var(--theme-bg-nav)]/90 px-2 py-1 text-[10px] font-black uppercase tracking-wider text-[var(--theme-continuity-accent)]'
-                : 'rounded-md border border-[var(--theme-border)] bg-[var(--theme-bg-nav)]/90 px-2 py-1 text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-muted)]'
-            }
-          >
-            {isBlocked ? 'Blocked' : (thread.queue_position ?? index + 1) === 1 ? 'Next' : 'Queued'}
-          </span>
+          {isBlocked && (
+            <span className="rounded-md border border-[var(--theme-continuity-accent)]/40 bg-[var(--theme-bg-nav)]/90 px-2 py-1 text-[10px] font-black uppercase tracking-wider text-[var(--theme-continuity-accent)]">
+              Blocked
+            </span>
+          )}
         </div>
         {positionActionsAvailable && sortBy === 'position' && (
           <Tooltip content="Drag to reorder within the queue.">
@@ -320,9 +316,7 @@ export default function QueueThreadCard({
             )}
             {thread.issues_remaining !== null && (
               <span className="text-sm font-medium text-[var(--theme-text-muted)]">
-                {isMigrated && !isBlocked && thread.next_unread_issue_number
-                  ? `Up next: #${thread.next_unread_issue_number} · ${thread.issues_remaining} issue${thread.issues_remaining === 1 ? '' : 's'} remaining`
-                  : `${thread.issues_remaining} issue${thread.issues_remaining === 1 ? '' : 's'} remaining`}
+                {`${thread.issues_remaining} issue${thread.issues_remaining === 1 ? '' : 's'} remaining`}
               </span>
             )}
             {isMigrated && thread.issues_remaining != null && thread.issues_remaining > 0 && (
