@@ -190,7 +190,7 @@ async fn v17_backfill_reruns_under_deploy_statement_timeout() {
                         WHERE jsonb_typeof(elem->'mapped_issue_id') = 'number' \
                           AND t.user_id = s.user_id \
                     ) \
-             FROM public.global_cbl_personal_state_snapshots \
+             FROM public.global_cbl_personal_state_snapshots s \
              ORDER BY adoption_id LIMIT 1",
             &[],
         )
