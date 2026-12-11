@@ -58,6 +58,10 @@ import {
 import { identityResolutionReason } from '../utils/cblResolutionReason'
 import { displayCblRepository, displayCblSourceTitle } from '../utils/cblSourceDisplay'
 import { catalogTotalLabel, isStaleBrowsePosition } from '../utils/cblCatalogBrowse'
+import {
+  adoptionErrorMessage as errorMessage,
+  isAlreadyAdoptedConflict,
+} from '../utils/cblAdoptionErrors'
 import { isObject, isString } from '../utils/runtimeChecks'
 import { countPhraseWithArticle } from '../utils/countPhraseWithArticle'
 import { cblBrowseResultState } from '../utils/cblBrowseResultState'
@@ -143,17 +147,6 @@ function statusClass(entry: CBLAdoptionPreviewEntry): string {
   if (entry.adoption_decision === 'would_create_missing') return 'text-[var(--theme-text-primary)]'
   if (entry.adoption_decision === 'unresolved') return 'text-[var(--theme-warning)]'
   return 'text-[var(--theme-text-muted)]'
-}
-
-function errorMessage(error: Error, fallback: string): string {
-  if (axios.isAxiosError(error)) {
-    const detail = error.response?.data?.detail
-    if (isString(detail) && detail.trim()) return detail
-    if (detail && isObject(detail) && 'message' in detail && isString(detail.message)) {
-      return detail.message
-    }
-  }
-  return error instanceof Error && error.message ? error.message : fallback
 }
 
 /**
@@ -417,7 +410,13 @@ export default function CblBrowserPage() {
     onError: async (commitError, variables) => {
       // Only surface messages or navigate for the view that made the request:
       // Back while a commit is in flight must not hijack the new view.
-      if (axios.isAxiosError(commitError) && commitError.response?.status === 409) {
+      // A "you already have it" refusal is not a stale preview: fall through
+      // to the plain detail message instead of offering a refresh (#6634).
+      if (
+        axios.isAxiosError(commitError) &&
+        commitError.response?.status === 409 &&
+        !isAlreadyAdoptedConflict(commitError)
+      ) {
         delete idempotencyKeys.current[variables.source.id]
         if (viewedSourceIdRef.current === variables.source.id) setStaleReview(true)
         return
