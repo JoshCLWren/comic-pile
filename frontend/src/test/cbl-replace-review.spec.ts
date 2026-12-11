@@ -321,7 +321,7 @@ test.describe('CBL replacement review', () => {
     authenticatedPage,
   }) => {
     const page = authenticatedPage
-    const suffix = Date.now()
+    const suffix = String(Date.now())
     const firstTitle = `Same Name First ${suffix}`
     const secondTitle = `Same Name Second ${suffix}`
     const replacementTitle = `Same Name Replacement ${suffix}`
@@ -397,7 +397,7 @@ test.describe('CBL replacement review', () => {
     authenticatedPage,
   }) => {
     const page = authenticatedPage
-    const suffix = Date.now()
+    const suffix = String(Date.now())
     const firstTitle = `Stale First ${suffix}`
     const secondTitle = `Stale Second ${suffix}`
     const first = await createThread(page, {
@@ -477,7 +477,7 @@ test.describe('CBL replacement review', () => {
     authenticatedPage,
   }) => {
     const page = authenticatedPage
-    const suffix = Date.now()
+    const suffix = String(Date.now())
     const ratedTitle = `Rated Keep ${suffix}`
     const manualTitle = `Rated Manual ${suffix}`
     const rated = await createThread(page, {
@@ -580,7 +580,7 @@ test.describe('CBL replacement review', () => {
     authenticatedPage, allowExpectedBrowserFailures,
   }) => {
     const page = authenticatedPage
-    const suffix = Date.now()
+    const suffix = String(Date.now())
     const firstTitle = `Overlap First ${suffix}`
     const secondTitle = `Overlap Second ${suffix}`
     const first = await createThread(page, {
