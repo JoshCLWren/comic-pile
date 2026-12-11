@@ -279,6 +279,10 @@ function trackMutations(page: Page) {
 test('desktop 1440 keeps the complete compact list beside one bounded transit neighborhood', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
   const page = await context.newPage()
+  page.on('pageerror', (error) => console.log('PAGEERROR', error.message, error.stack))
+  page.on('console', (message) => {
+    if (message.type() === 'error') console.log('CONSOLEERROR', message.text())
+  })
   const mutations = trackMutations(page)
   const rollRequests: string[] = []
   page.on('request', (request) => {
