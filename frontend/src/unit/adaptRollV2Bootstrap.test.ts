@@ -17,12 +17,13 @@ const sample: RollV2BootstrapResponse = {
       }],
     },
     issue: { id: 404, number: '12' },
+    identity: { source: 'comicvine', canonical_series_id: null, state: 'unresolved', series_mapping_state: 'unresolved' },
+    reader: { latest_rating: null, average_rating: null, rating_count: null, read_count: null, issue_count: null, progress_scope: 'thread' },
     routes: [{ kind: 'group', name: 'Reading list' }],
     overflow_routes_count: 2,
   }],
   snoozed_threads: [],
   snoozed_count: 0,
-  reading_lists: [],
   last_read: null,
 }
 

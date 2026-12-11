@@ -87,7 +87,7 @@ function useRateTransportHarness() {
   return { bootstrap, rateMutation, state, rating }
 }
 
-async function enterRating(result: { current: ReturnType<typeof useRateTransportHarness> }) {
+async function enterRating(result: { current: { rating: { enterRatingView: (threadId: number | null, rolledResult?: number | null, metadata?: ThreadMetadata | null) => Promise<void> } } }) {
   await act(async () => { await result.current.rating.enterRatingView(THREAD.id, 4, METADATA) })
 }
 
