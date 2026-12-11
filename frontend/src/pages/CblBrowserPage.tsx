@@ -58,6 +58,10 @@ import {
 import { identityResolutionReason } from '../utils/cblResolutionReason'
 import { displayCblRepository, displayCblSourceTitle } from '../utils/cblSourceDisplay'
 import { catalogTotalLabel, isStaleBrowsePosition } from '../utils/cblCatalogBrowse'
+import {
+  adoptionErrorMessage as errorMessage,
+  isAlreadyAdoptedConflict,
+} from '../utils/cblAdoptionErrors'
 import { isObject, isString } from '../utils/runtimeChecks'
 import { countPhraseWithArticle } from '../utils/countPhraseWithArticle'
 import { cblBrowseResultState } from '../utils/cblBrowseResultState'
@@ -143,28 +147,6 @@ function statusClass(entry: CBLAdoptionPreviewEntry): string {
   if (entry.adoption_decision === 'would_create_missing') return 'text-[var(--theme-text-primary)]'
   if (entry.adoption_decision === 'unresolved') return 'text-[var(--theme-warning)]'
   return 'text-[var(--theme-text-muted)]'
-}
-
-function errorMessage(error: Error, fallback: string): string {
-  if (axios.isAxiosError(error)) {
-    const detail = error.response?.data?.detail
-    if (isString(detail) && detail.trim()) return detail
-    if (detail && isObject(detail) && 'message' in detail && isString(detail.message)) {
-      return detail.message
-    }
-  }
-  return error instanceof Error && error.message ? error.message : fallback
-}
-
-/**
- * A 409 that says the source was already adopted is not a stale preview (#6634).
- * Letting it fall through to the stale handler would tell the reader to refresh
- * and offer a second add, which is exactly the silent reuse this fix stops.
- */
-function isAlreadyAdoptedConflict(error: unknown): boolean {
-  if (!axios.isAxiosError(error) || error.response?.status !== 409) return false
-  const detail: unknown = error.response.data?.detail
-  return isObject(detail) && detail.code === 'already_adopted'
 }
 
 /**
