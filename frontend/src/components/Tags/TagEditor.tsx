@@ -730,6 +730,12 @@ export function TagEditor({
                   )
                 })}
               </ul>
+              {hiddenTagCount > 0 && (
+                <p className="mt-1 text-xs text-[var(--theme-text-muted)]">
+                  …and {hiddenTagCount} more — keep typing to narrow the list.
+                </p>
+              )}
+              </>
             )}
           </div>
         </section>
