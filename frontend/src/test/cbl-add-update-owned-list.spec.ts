@@ -256,7 +256,9 @@ test.describe('CBL add/update into an owned Reading List', () => {
     await installCblRoutes(page, commits)
 
     await page.goto('/cbl-sources?list=42')
-    await expect(page.getByRole('heading', { name: 'Ultimate Universe' })).toBeVisible()
+    await expect(
+      page.getByTestId('cbl-source-detail').getByRole('heading', { name: 'Ultimate Universe' }),
+    ).toBeVisible()
 
     // Explicit confirmation boundary: cancel writes nothing.
     await page.getByRole('button', { name: 'Add this reading order' }).click()
@@ -277,6 +279,7 @@ test.describe('CBL add/update into an owned Reading List', () => {
     await page.getByRole('button', { name: 'Add this reading order' }).click()
     await page.getByRole('button', { name: 'Add reading order' }).click()
     await expect(page).toHaveURL(/\/reading-lists\/900$/)
+    console.log('DEBUG storage after commit', await page.evaluate(() => localStorage.getItem('comicpile.cbl-adoption-owned-lists.v1')))
     expect(commits).toHaveLength(1)
     expect(commits[0].content_hash).toBe(CONTENT_HASH)
     expect(commits[0].revision_sha).toBe(REVISION_SHA)
@@ -284,7 +287,9 @@ test.describe('CBL add/update into an owned Reading List', () => {
     expect(commits[0].list_version).toBeUndefined()
 
     // Reopen the same CBL: the linked owned list ID and saved choice return.
+    page.on('request', (r) => { if (r.url().includes('/api/v2/reading-lists')) console.log('DEBUG req', r.method(), r.url()) })
     await page.goto('/cbl-sources?list=42')
+    console.log('DEBUG storage after reopen', await page.evaluate(() => localStorage.getItem('comicpile.cbl-adoption-owned-lists.v1')))
     await expect(page.getByTestId('cbl-owned-list')).toContainText(
       'Previously added. Linked to Reading List #900',
     )
@@ -468,7 +473,9 @@ test.describe('CBL add/update into an owned Reading List', () => {
     })
 
     await page.goto('/cbl-sources?list=42')
-    await expect(page.getByRole('heading', { name: 'Ultimate Universe' })).toBeVisible()
+    await expect(
+      page.getByTestId('cbl-source-detail').getByRole('heading', { name: 'Ultimate Universe' }),
+    ).toBeVisible()
 
     await page.getByRole('button', { name: 'Add this reading order' }).click()
     const graphDialog = page.getByTestId('reading-graph-overlap-dialog')
@@ -477,6 +484,7 @@ test.describe('CBL add/update into an owned Reading List', () => {
     await graphDialog.getByRole('button', { name: 'Use these choices' }).click()
     await page.getByRole('button', { name: 'Add reading order' }).click()
     await expect(page).toHaveURL(/\/reading-lists\/900$/)
+    console.log('DEBUG storage after commit', await page.evaluate(() => localStorage.getItem('comicpile.cbl-adoption-owned-lists.v1')))
     expect(commits).toHaveLength(1)
     expect(commits[0].overlap_decisions).toEqual([
       {
