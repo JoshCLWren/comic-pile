@@ -364,7 +364,9 @@ export function planeMatrix(
   if ([c[3], c[3] + box.width * a[3], c[3] + box.height * b[3],
     c[3] + box.width * a[3] + box.height * b[3]].some((w) => !(w > 1e-6))) return null
   const column = (p: number[]) => [
-    width * p[0] / (2 * c[3]) - offsetX * p[3] / c[3],
+    width * p[0] / (2 * c[3]) + width / 2,
+     -height * p[1] / (2 * c[3]) + height / 2,
+     0, p[3] / c[3],
     -height * p[1] / (2 * c[3]) - offsetY * p[3] / c[3],
     0, p[3] / c[3],
   ]
