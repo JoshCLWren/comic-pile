@@ -1243,15 +1243,19 @@ pub async fn search_series(
         // evidence, so keep them in the ranked list even when the literal
         // search misses them. The roster also contributes issue-presence
         // evidence. Bounded and provider failures degrade to the plain search.
-        let mut hint_ids: Vec<i32> = context
+        // Confirmed sibling volumes are the strongest hint, so they keep their
+        // order ahead of CBL source volumes when the bounded roster fetch runs.
+        let mut hint_ids: Vec<i32> = Vec::new();
+        for volume_id in context
             .issue
             .volume_hint_ids
             .iter()
             .chain(context.issue.source_volume_ids.iter())
-            .copied()
-            .collect();
-        hint_ids.sort_unstable();
-        hint_ids.dedup();
+        {
+            if !hint_ids.contains(volume_id) {
+                hint_ids.push(*volume_id);
+            }
+        }
         let mut extra_issues = Vec::new();
         for volume_id in hint_ids.into_iter().take(5) {
             if results

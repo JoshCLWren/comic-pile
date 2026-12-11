@@ -56,6 +56,44 @@ export function ComicVineDiscoveryNotice({
   )
 }
 
+/** Rank badge and evidence tokens for one ranked candidate (#6348). */
+export function ComicVineSeriesEvidence({
+  series,
+}: {
+  series: ComicVineSeriesResult
+}) {
+  if (series.rank == null && (series.evidence?.length ?? 0) === 0) return null
+  return (
+    <div className="mt-1">
+      {series.rank != null && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span
+            data-testid="comicvine-series-rank"
+            className="rounded px-1.5 py-0.5 text-xs font-bold text-[var(--theme-text-primary)] bg-[var(--theme-comic-accent)]/20"
+          >
+            #{series.rank} match
+          </span>
+          {series.match_score != null && (
+            <span className="text-xs text-[var(--theme-text-muted)]">
+              {Math.round(series.match_score * 100)}% evidence score
+            </span>
+          )}
+        </div>
+      )}
+      {(series.evidence?.length ?? 0) > 0 && (
+        <ul
+          data-testid="comicvine-series-evidence"
+          className="mt-1 space-y-0.5 text-xs text-[var(--theme-text-muted)]"
+        >
+          {series.evidence!.slice(0, 4).map((token) => (
+            <li key={token}>{token}</li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 /** Why a previously selected series was a candidate (#6348). */
 export function ComicVineSelectedSeriesEvidence({
   series,
@@ -115,31 +153,7 @@ export default function ComicVineSeriesResults({
               <p className="text-sm font-medium text-[var(--theme-text-primary)]">
                 {seriesMetaText(series)}
               </p>
-              {series.rank != null && (
-                <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                  <span
-                    data-testid="comicvine-series-rank"
-                    className="rounded px-1.5 py-0.5 text-xs font-bold text-[var(--theme-text-primary)] bg-[var(--theme-comic-accent)]/20"
-                  >
-                    #{series.rank} match
-                  </span>
-                  {series.match_score != null && (
-                    <span className="text-xs text-[var(--theme-text-muted)]">
-                      {Math.round(series.match_score * 100)}% evidence score
-                    </span>
-                  )}
-                </div>
-              )}
-              {(series.evidence?.length ?? 0) > 0 && (
-                <ul
-                  data-testid="comicvine-series-evidence"
-                  className="mt-1 space-y-0.5 text-xs text-[var(--theme-text-muted)]"
-                >
-                  {series.evidence!.slice(0, 4).map((token) => (
-                    <li key={token}>{token}</li>
-                  ))}
-                </ul>
-              )}
+              <ComicVineSeriesEvidence series={series} />
             </div>
           </div>
         </button>
