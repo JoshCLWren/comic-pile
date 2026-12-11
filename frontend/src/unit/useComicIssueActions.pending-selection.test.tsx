@@ -21,7 +21,6 @@ import {
   writeRollPendingSelectionFromOffer,
 } from '../state/rollPendingSelection'
 import type { IssueReadRateResponse } from '../services/issueCardsApi'
-import type { Issue } from '../types'
 import type { RollResponse } from '../types'
 
 const PENDING_USER_ID = 5
