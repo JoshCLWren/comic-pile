@@ -551,6 +551,49 @@ pub fn plan_partial_series_match(
     plans
 }
 
+/// Explain a ranked discovery result for a mapping surface.
+///
+/// Returns `None` when one candidate carries clearly stronger evidence and the
+/// reader may select it. When discovery found nothing, or when the top two
+/// candidates are effectively tied, the returned [`UnmatchedIssue`] names the
+/// reason and the next steps; a tie can only be resolved by an explicit reader
+/// selection, never by auto-confirmation.
+pub fn explain_discovery(
+    issue: &MatchIssue,
+    candidates: &[VolumeCandidate],
+) -> Option<UnmatchedIssue> {
+    match candidates {
+        [] => Some(UnmatchedIssue {
+            issue_id: issue.issue_id,
+            issue_number: issue.issue_number.clone(),
+            reason: format!(
+                "no ComicVine volume was found for \"{}\" from the title, known aliases, CBL source volume IDs, publisher/start year, or a confirmed sibling volume",
+                issue.series_name
+            ),
+            next_steps: default_next_steps(&issue.series_name),
+        }),
+        [first, second, ..] if first.score - second.score < AMBIGUITY_MARGIN => {
+            Some(UnmatchedIssue {
+                issue_id: issue.issue_id,
+                issue_number: issue.issue_number.clone(),
+                reason: format!(
+                    "two equally plausible volume candidates for \"{}\": {} (volume {}) and {} (volume {}); choose one explicitly",
+                    issue.series_name,
+                    first.volume_name,
+                    first.comicvine_volume_id,
+                    second.volume_name,
+                    second.comicvine_volume_id
+                ),
+                next_steps: vec![
+                    "Select the intended volume deliberately; equally plausible candidates are never confirmed automatically".to_string(),
+                    "Search by a different name or paste a ComicVine volume URL to disambiguate".to_string(),
+                ],
+            })
+        }
+        _ => None,
+    }
+}
+
 pub fn explain_no_match(issue: &MatchIssue, provider_issues: &[ProviderIssue]) -> UnmatchedIssue {
     let volumes = discover_volume_candidates(issue, provider_issues);
     if volumes.is_empty() {
