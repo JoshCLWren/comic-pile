@@ -1,8 +1,6 @@
 {
   "family": "review-previews",
-  "owned_path_patterns": [
-    "^/api/v1/issue\\-identity/cbl/[^/]+/reading\\-graph\\-preview$"
-  ],
+  "owned_path_patterns": [],
   "defaults": {
     "runtime": "native-rust",
     "status": "target",
@@ -14,13 +12,5 @@
       "frontend/src/services/api-reading-graph.ts"
     ]
   },
-  "operations": [
-    {
-      "bucket": "v1_operations",
-      "method": "POST",
-      "path": "/api/v1/issue-identity/cbl/{list_id}/reading-graph-preview",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/v1/issue\\-identity/cbl/[^/]+/reading\\-graph\\-preview$"
-    }
-  ]
+  "operations": []
 }
