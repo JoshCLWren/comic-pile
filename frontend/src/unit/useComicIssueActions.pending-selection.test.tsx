@@ -45,10 +45,12 @@ const { issueCardsApi } = await import('../services/issueCardsApi')
 const mockedPatchIssue = vi.mocked(issueCardsApi.patchIssue)
 
 function readRateResponse(id: number): IssueReadRateResponse {
-  return {
+  // The direct-write response shape this hook consumes (issue + thread ids);
+  // the full generated schema carries unrelated optional fields.
+  return cast<IssueReadRateResponse>({
     issue: { issue_id: id, thread_id: PENDING_THREAD_ID },
     thread: { thread_id: PENDING_THREAD_ID, issues_remaining: 3 },
-  } as unknown as IssueReadRateResponse
+  })
 }
 
 function offerResponse(): RollResponse {
