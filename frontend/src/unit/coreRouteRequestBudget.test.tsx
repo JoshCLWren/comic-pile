@@ -484,13 +484,13 @@ describe('core route request budgets', () => {
     await drainSettledWork()
 
     // #4719 scoped surfaces: the die header, eligible pool and visible card
-    // batch are real production reads, so the cold Roll load is one session
-    // POST, one bootstrap GET, one die-state GET, one eligible-ids GET, and
-    // one bounded cards POST. Surface rendering is covered by component tests;
-    // this budget proves the page mounts each query exactly once.
+    // batch are real production reads, so the cold Roll load is one bootstrap
+    // GET, one die-state GET, one eligible-ids GET, and one bounded cards POST.
+    // Session initialization is retired (#6497): no reading-session POST.
+    // Surface rendering is covered by component tests; this budget proves the
+    // page mounts each query exactly once.
     const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
     expect(requestCounts(calls)).toEqual({
-      'POST /v2/readingSessions': 1,
       [`GET /v2/roll/bootstrap${timezone ? `?timezone=${timezone}` : ''}`]: 1,
       'GET /v2/roll/die-state': 1,
       'GET /v2/roll/eligible-issue-ids': 1,
@@ -691,10 +691,10 @@ describe('core route request budgets', () => {
 
     // The move mutation's queue-movement invalidation refetches the active
     // bootstrap once. This probe seeds the cache instead of cold-loading, so
-    // this refresh is also the first resolution of the client-lifetime session
-    // (#4276): exactly one session POST and one bootstrap GET. The retired
-    // explicit `refetchBootstrap()` in `handleAction` used to append a second
-    // bootstrap refresh per move action.
+    // the single bootstrap GET is the only refresh. Session initialization is
+    // retired (#6497): no reading-session POST. The retired explicit
+    // `refetchBootstrap()` in `handleAction` used to append a second bootstrap
+    // refresh per move action.
     await waitFor(() =>
       expect(countRequests(calls, 'PATCH', `/v2/queue-entries/${poolThread.id}`)).toBe(1),
     )
@@ -703,7 +703,7 @@ describe('core route request budgets', () => {
 
     expect(countRequests(calls, 'PATCH', `/v2/queue-entries/${poolThread.id}`)).toBe(1)
     expect(countRequests(calls, 'GET', '/v2/roll/bootstrap')).toBe(1)
-    expect(countRequests(calls, 'POST', '/v2/readingSessions')).toBe(1)
+    expect(countRequests(calls, 'POST', '/v2/readingSessions')).toBe(0)
   })
 
   it('Queue row native reroll replaces Python snooze with one bounded refresh (#4589)', async () => {
