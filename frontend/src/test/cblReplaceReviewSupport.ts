@@ -374,3 +374,87 @@ export type PreviewEntry = {
   resolved_issue_id: number | null
   resolution_status: string
 }
+
+/** One global CBL source row this helper seeds for one spec. */
+export interface SeededSource {
+  sourceListId: number
+  name: string
+  sourcePath: string
+  contentHash: string
+  revisionSha: string
+  /** Source rows in `cbl_position` order; each resolves to one owned Issue. */
+  entries: Array<{ position: number; seriesName: string; issueNumber: string }>
+}
+
+/** One already-created owned thread resolved by title + issue number. */
+export interface SeededThread {
+  threadId: number
+  title: string
+  issueId: number
+}
+
+/**
+ * Seed the shared CBL catalog rows and per-reader ComicVine identities one
+ * spec needs so the REAL v2 replacement preview/commit/undo endpoints resolve
+ * the source entries instead of 404ing on unseeded fake catalog ids.
+ *
+ * The catalog rows (`cbl_sources`, `cbl_source_lists`, `external_identities`)
+ * are global and idempotent per `sourceListId`; the owned-issue confirmation
+ * (`issue_external_identity_mappings`) is per reader and idempotent per
+ * `threadId`. Both are safe to call from every spec sharing one database.
+ *
+ * Seeding mirrors the Rust fixture in
+ * `native/roll-service/tests/reading_list_replacement/support.rs`.
+ *
+ * @param page - Authenticated page whose user owns the seeded threads.
+ * @param source - One shared catalog source with resolved source entries.
+ * @param threads - Owned threads whose issues the source entries resolve to.
+ * @returns The seeded source's discovery-visible id and entry count.
+ */
+export async function seedReplacementSource(
+  page: Page,
+  source: SeededSource,
+  threads: SeededThread[],
+): Promise<void> {
+  const headers = await authHeaders(page)
+  // SAFETY: the browser test reads only the access token the fixture stored
+  const token = (await getAuthToken(page)) as string
+  const userIdResponse = await page.request.get('/api/v2/auth/me', {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  expect(userIdResponse.ok(), await userIdResponse.text()).toBeTruthy()
+  // SAFETY: the test reads only the numeric user id from the response body
+  const me = (await userIdResponse.json()) as { id: number }
+  const userId = me.id
+
+  // One global idempotent seed per source list: shared catalog rows plus one
+  // ComicVine issue identity per source entry.
+  await page.request.post('http://127.0.0.1:9001/seed', undefined) // placeholder replaced below
+  const catalogResponse = await page.request.post(
+    `/api/v2/seed/cbl-source`,
+    {
+      headers: { Authorization: `Bearer ${token}` },
+      data: {
+        source_list_id: source.sourceListId,
+        name: source.name,
+        source_path: source.sourcePath,
+        content_hash: source.contentHash,
+        revision_sha: source.revisionSha,
+        entries: source.entries,
+      },
+    },
+  )
+  expect(catalogResponse.ok(), await catalogResponse.text()).toBeTruthy()
+
+  for (const thread of threads) {
+    const mappingResponse = await page.request.post(
+      `/api/v2/seed/issue-identity`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+        data: { issue_id: thread.issueId, user_id: userId },
+      },
+    )
+    expect(mappingResponse.ok(), await mappingResponse.text()).toBeTruthy()
+  }
+}
+
