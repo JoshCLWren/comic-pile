@@ -239,8 +239,10 @@ describe('Queue reads the browser-owned Roll pending selection (#6494)', () => {
 
     // A Queue read/rating commits: the store clears for the exact issue (the
     // write path itself is covered by useComicIssueActions.pending-selection).
+    const rolledIssueId = offerResponse().issue_id
+    expect(rolledIssueId).not.toBeNull()
     act(() => {
-      clearRollPendingSelectionForIssue(PENDING_USER_ID, offerResponse().issue_id)
+      clearRollPendingSelectionForIssue(PENDING_USER_ID, rolledIssueId as number)
     })
 
     // The open row menu re-derives from the store, and the store is empty.

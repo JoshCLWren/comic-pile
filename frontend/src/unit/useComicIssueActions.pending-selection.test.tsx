@@ -45,16 +45,6 @@ vi.mock('../services/issueCardsApi', () => ({
 const { issueCardsApi } = await import('../services/issueCardsApi')
 const mockedPatchIssue = vi.mocked(issueCardsApi.patchIssue)
 
-function issue(id: number): Issue {
-  return {
-    id,
-    thread_id: PENDING_THREAD_ID,
-    issue_number: '4',
-    status: 'unread',
-    rating: null,
-  } as unknown as Issue
-}
-
 function readRateResponse(id: number): IssueReadRateResponse {
   return {
     issue: { issue_id: id, thread_id: PENDING_THREAD_ID },
