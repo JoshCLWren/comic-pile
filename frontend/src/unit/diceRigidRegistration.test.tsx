@@ -133,13 +133,16 @@ describe('rigid die artwork registration (#6046)', () => {
         const value = container.querySelector('.dice-3d')?.getAttribute('data-die-rotation')
         if (!value) throw new Error('Missing sampled rotation')
         const [x, y, z] = value.split(',').map(Number)
-        return new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z))
+        const [a, b, c] = [Math.cos(x / 2), Math.cos(y / 2), Math.cos(z / 2)]
+        const [d, e, f] = [Math.sin(x / 2), Math.sin(y / 2), Math.sin(z / 2)]
+        return [d * b * c + a * e * f, a * e * c - d * b * f,
+          a * b * f + d * e * c, a * b * c - d * e * f]
       })
       tick(1000 + SPIN_DURATION_MS + 1)
       expect(onSettled).toHaveBeenCalledExactlyOnceWith(1, 1)
       const separation = orientations.slice(0, 3).map((a, index) => {
         const b = orientations[orientations.length - 1 - index]
-        const dot = Math.abs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w)
+        const dot = Math.abs(a.reduce((sum, component, i) => sum + component * b[i], 0))
         return 2 * Math.acos(Math.min(1, dot))
       })
       // Quaternions avoid false positives from Euler wrap/gimbal changes.
