@@ -1592,19 +1592,18 @@ pub async fn explainable_search_series(
     }
     // Ensure URL-resolved volume is in the candidate pool.
     for uc in &url_candidates {
-        if !row_by_id.contains_key(&uc.comicvine_volume_id) {
-            row_by_id.insert(
-                uc.comicvine_volume_id,
-                ComicVineSeriesResult {
-                    comicvine_volume_id: uc.comicvine_volume_id,
-                    name: uc.name.clone(),
-                    publisher: uc.publisher.clone(),
-                    start_year: uc.start_year,
-                    issue_count: uc.issue_count,
-                    site_detail_url: uc.site_detail_url.clone(),
-                    image_url: uc.image_url.clone(),
-                },
-            );
+        if let std::collections::hash_map::Entry::Vacant(e) =
+            row_by_id.entry(uc.comicvine_volume_id)
+        {
+            e.insert(ComicVineSeriesResult {
+                comicvine_volume_id: uc.comicvine_volume_id,
+                name: uc.name.clone(),
+                publisher: uc.publisher.clone(),
+                start_year: uc.start_year,
+                issue_count: uc.issue_count,
+                site_detail_url: uc.site_detail_url.clone(),
+                image_url: uc.image_url.clone(),
+            });
             provider_issues.push(crate::comicvine_matching::ProviderIssue {
                 comicvine_issue_id: 0,
                 comicvine_volume_id: uc.comicvine_volume_id,
