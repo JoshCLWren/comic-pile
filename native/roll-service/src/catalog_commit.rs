@@ -916,7 +916,7 @@ async fn build_plan_db(
         // sibling scope for its thread (#6589).
         let origin_confirmed = origin_mapping_status.as_deref() == Some("confirmed")
             && origin_mapping_provider.as_deref() == Some(provider);
-        if let Some(thread_id) = origin_thread_id {
+        if origin_confirmed {
             if let Some(thread_id) = origin_thread_id {
                 let sibling_rows =
                     load_thread_sibling_rows(conn, user_id, thread_id, origin_issue_id).await?;
