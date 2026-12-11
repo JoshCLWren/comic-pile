@@ -49,10 +49,11 @@ function searchItem(
   issueNumber: string,
   title: string,
   imageUrl: string | null,
+  threadId = issueId * 2,
 ) {
   return {
     issue_id: issueId,
-    thread_id: issueId * 2,
+    thread_id: threadId,
     thread_title: title,
     issue_number: issueNumber,
     status: 'unread',
@@ -63,27 +64,34 @@ function searchItem(
   }
 }
 
-const PAGE_ONE = {
-  items: [
-    searchItem(10, '1', 'Batman', COVER_ART),
-    searchItem(12, '2', 'Detective Comics', null),
-  ],
-  next_page_token: 'page-2',
-  scope: 'queue',
+function buildPages(threadId: number) {
+  return {
+    one: {
+      items: [
+        searchItem(10, '1', 'Batman', COVER_ART, threadId),
+        searchItem(12, '2', 'Detective Comics', null),
+      ],
+      next_page_token: 'page-2',
+      scope: 'queue',
+    },
+    two: {
+      // Issue 12 repeats on purpose: the reader must never see it twice.
+      items: [
+        searchItem(12, '2', 'Detective Comics', null),
+        searchItem(13, '3', 'Robin', null),
+      ],
+      next_page_token: null,
+      scope: 'queue',
+    },
+  }
 }
 
-const PAGE_TWO = {
-  // Issue 12 repeats on purpose: the reader must never see it twice.
-  items: [searchItem(12, '2', 'Detective Comics', null), searchItem(13, '3', 'Robin', null)],
-  next_page_token: null,
-  scope: 'queue',
-}
-
-async function installLibraryRoutes(page: Page): Promise<void> {
+async function installLibraryRoutes(page: Page, threadId = 20): Promise<void> {
+  const pages = buildPages(threadId)
   await page.route('**/v2/library/facets*', (route) => route.fulfill({ json: FACETS }))
   await page.route('**/v2/library/issueMatches*', (route) => {
     const token = new URL(route.request().url()).searchParams.get('page_token')
-    return route.fulfill({ json: token === 'page-2' ? PAGE_TWO : PAGE_ONE })
+    return route.fulfill({ json: token === 'page-2' ? pages.two : pages.one })
   })
 }
 
