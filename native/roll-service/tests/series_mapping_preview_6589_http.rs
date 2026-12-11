@@ -37,23 +37,48 @@ async fn setup() -> Ctx {
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
     let username = format!("chew6589_{n}_{}", suffix());
     let email = format!("{username}@example.test");
-    let (status, body) = send(
-        &state,
-        Request::builder()
-            .method("POST")
-            .uri("/api/v2/auth/register")
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(
-                json!({"username": username, "email": email, "password": "password123"})
-                    .to_string(),
-            ))
-            .unwrap(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let register = router(state.clone())
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v2/auth/register")
+                .header(
+                    "x-forwarded-for",
+                    format!("2001:db8::{:x}", n.wrapping_add(0x6589)),
+                )
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({"username": username, "email": email, "password": "password123"})
+                        .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = register.status();
+    let csrf = register
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .filter_map(|cookie| cookie.to_str().ok())
+        .find_map(|cookie| cookie.strip_prefix("csrf_token="))
+        .and_then(|cookie| cookie.split(';').next())
+        .map(str::to_owned)
+        .unwrap_or_else(|| panic!("csrf cookie missing (status {status})"));
+    let bytes = to_bytes(register.into_body(), usize::MAX).await.unwrap();
+    let body: Value = serde_json::from_slice(&bytes)
+        .unwrap_or_else(|_| json!({"raw": String::from_utf8_lossy(&bytes).to_string()}));
+    assert_eq!(status, StatusCode::OK, "{body}");
     let token = body["access_token"].as_str().unwrap().to_string();
-    let csrf = body["csrf_token"].as_str().unwrap().to_string();
-    let user_id = i32::try_from(body["user"]["id"].as_i64().unwrap()).unwrap();
+    let user_id: i32 = state
+        .pool
+        .get()
+        .await
+        .expect("pool")
+        .query_one("SELECT id FROM users WHERE username = $1", &[&username])
+        .await
+        .expect("registered user row")
+        .get(0);
     Ctx {
         state,
         token,
