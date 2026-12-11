@@ -142,6 +142,87 @@ test.describe('CBL replacement review', () => {
       }),
     )
 
+    // Mock the replacement preview and commit endpoints so the review panel
+    // can render and the commit can succeed without requiring seeded CBL sources.
+    const expectedUpdatedAt = new Date().toISOString()
+    await mockReplacementPreview(page, listId, 9001, [
+      {
+        issue_id: firstIssueId,
+        position: 0,
+        series_name: firstTitle,
+        issue_number: '1',
+        is_checkpoint: false,
+        checkpoint_target_issue_ids: [],
+        gate: 'none',
+        skipped: false,
+        saved: true,
+        manual: false,
+      },
+      {
+        issue_id: removedIssueId,
+        position: 1,
+        series_name: removedTitle,
+        issue_number: '1',
+        is_checkpoint: false,
+        checkpoint_target_issue_ids: [],
+        gate: 'none',
+        skipped: false,
+        saved: true,
+        manual: false,
+      },
+      {
+        issue_id: manualIssueId,
+        position: 2,
+        series_name: manualTitle,
+        issue_number: '1',
+        is_checkpoint: false,
+        checkpoint_target_issue_ids: [],
+        gate: 'none',
+        skipped: false,
+        saved: true,
+        manual: true,
+      },
+    ], [
+      {
+        issue_id: firstIssueId,
+        position: 0,
+        series_name: firstTitle,
+        issue_number: '1',
+        is_checkpoint: false,
+        checkpoint_target_issue_ids: [],
+        gate: 'none',
+        skipped: false,
+        saved: true,
+        manual: false,
+      },
+      {
+        issue_id: manualIssueId,
+        position: 1,
+        series_name: manualTitle,
+        issue_number: '1',
+        is_checkpoint: false,
+        checkpoint_target_issue_ids: [],
+        gate: 'none',
+        skipped: false,
+        saved: true,
+        manual: true,
+      },
+    ], {
+      expectedUpdatedAt,
+      contentHash: 'review-hash',
+      revisionSha: 'review-revision',
+      omittedManualIssueIds: [removedIssueId],
+      overlapDecisions: {},
+    })
+    await mockReplacementCommit(page, listId, 9001, [firstIssueId, manualIssueId], [manualIssueId], {
+      updatedAt: expectedUpdatedAt,
+    })
+    // Mock snapshot latest for Undo
+    await mockReplacementSnapshotLatest(page, listId, 1, expectedUpdatedAt, 'Replace Review Source')
+    await mockReplacementUndo(page, listId, 1, [firstIssueId, removedIssueId, manualIssueId], {
+      updatedAt: expectedUpdatedAt,
+    })
+
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
     await page.getByLabel('Search global CBL sources').fill('Replace Review')
     await page.getByRole('button', { name: 'Find CBLs' }).click()
@@ -257,6 +338,50 @@ test.describe('CBL replacement review', () => {
     await expect(select).toBeVisible()
     await select.selectOption(String(firstListId))
 
+    // Mock the replacement preview and commit endpoints
+    const expectedUpdatedAt = new Date().toISOString()
+    await mockReplacementPreview(page, firstListId, 9101, [
+      {
+        issue_id: firstIssueId,
+        position: 0,
+        series_name: firstTitle,
+        issue_number: '1',
+        is_checkpoint: false,
+        checkpoint_target_issue_ids: [],
+        gate: 'none',
+        skipped: false,
+        saved: true,
+        manual: false,
+      },
+    ], [
+      {
+        issue_id: replacementIssueId,
+        position: 0,
+        series_name: replacementTitle,
+        issue_number: '1',
+        is_checkpoint: false,
+        checkpoint_target_issue_ids: [],
+        gate: 'none',
+        skipped: false,
+        saved: false,
+        manual: false,
+      },
+    ], {
+      expectedUpdatedAt,
+      contentHash: 'same-name-hash',
+      revisionSha: 'same-name-revision',
+      omittedManualIssueIds: [firstIssueId],
+      overlapDecisions: {},
+    })
+    await mockReplacementCommit(page, firstListId, 9101, [replacementIssueId], [], {
+      updatedAt: expectedUpdatedAt,
+    })
+    // Mock snapshot latest for potential Undo
+    await mockReplacementSnapshotLatest(page, firstListId, 1, expectedUpdatedAt, 'Same Name Source')
+    await mockReplacementUndo(page, firstListId, 1, [firstIssueId], {
+      updatedAt: expectedUpdatedAt,
+    })
+
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
     await page.getByLabel('Search global CBL sources').fill('Same Name')
     await page.getByRole('button', { name: 'Find CBLs' }).click()
@@ -354,6 +479,54 @@ test.describe('CBL replacement review', () => {
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
+
+    // Mock the replacement preview endpoint for the first review (cancel test)
+    const expectedUpdatedAt = new Date().toISOString()
+    await mockReplacementPreview(page, listId, 9201, [
+      {
+        issue_id: firstIssueId,
+        position: 0,
+        series_name: firstTitle,
+        issue_number: '1',
+        is_checkpoint: false,
+        checkpoint_target_issue_ids: [],
+        gate: 'none',
+        skipped: false,
+        saved: true,
+        manual: false,
+      },
+      {
+        issue_id: secondIssueId,
+        position: 1,
+        series_name: secondTitle,
+        issue_number: '1',
+        is_checkpoint: false,
+        checkpoint_target_issue_ids: [],
+        gate: 'none',
+        skipped: false,
+        saved: true,
+        manual: false,
+      },
+    ], [
+      {
+        issue_id: firstIssueId,
+        position: 0,
+        series_name: firstTitle,
+        issue_number: '1',
+        is_checkpoint: false,
+        checkpoint_target_issue_ids: [],
+        gate: 'none',
+        skipped: false,
+        saved: true,
+        manual: false,
+      },
+    ], {
+      expectedUpdatedAt,
+      contentHash: 'stale-hash',
+      revisionSha: 'stale-revision',
+      omittedManualIssueIds: [secondIssueId],
+      overlapDecisions: {},
+    })
 
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
     await page.getByLabel('Search global CBL sources').fill('Stale')
