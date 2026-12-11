@@ -2965,85 +2965,48 @@ async fn do_cbl_adoption_commit(
         }
     })?;
 
-    // When doing an untargeted adoption (no explicit target_plan_id), do not
-    // silently repoint an existing plan's authority to the new canonical list.
-    // If the plan already has a different authoritative list, keep the existing
-    // authority and create a new plan instead, so the reader can choose which
-    // list to adopt to without losing access to their existing plan.
-    let plan_already_has_authority = tx
-        .run_query_opt(
-            "SELECT custom_cbl_list_id FROM reading_plan_sources WHERE plan_id = $1 AND custom_cbl_list_id IS NOT NULL",
-            &[&plan_id],
-        )
-        .await
-        .map_err(|e| {
-            if crate::db::is_transport_failure(&e) {
-                CommitErr::Db(ApiError::database_unavailable())
-            } else {
-                CommitErr::Unexpected(format!("lookup reading plan source: {e}"))
-            }
-        })?
-        .map(|row| row.get::<_, Option<i32>>(0).unwrap_or_default())
-        .unwrap_or_default();
-
-    if target_plan_id.is_none() && plan_already_has_authority > 0 && plan_already_has_authority != canonical_list_id {
-        // Plan already has a different authoritative list; keep the existing
-        // authority and create a fresh plan rather than silently repointing.
-        // The new plan will be named to avoid collision with existing plans.
-        let base_name = if list_name.is_empty() {
-            format!("CBL adoption for {source_path}")
-        } else {
-            list_name.clone()
-        };
-        let existing_names: std::collections::HashSet<String> = tx
-            .run_query(
-                "SELECT name FROM continuity_plans WHERE user_id=$1",
-                &[&user_id],
+    // Link plan to authoritative reading list via reading_plan_sources.
+    // Skip this update when doing an untargeted adoption (no target_plan_id) and
+    // the plan already has a different authoritative list, to avoid silently
+    // repointing the plan's authority (issue #6625).
+    let should_repoint_authority = if target_plan_id.is_none() {
+        // Check if the plan already has a different authoritative list
+        let plan_has_authority = tx
+            .run_query_opt(
+                "SELECT custom_cbl_list_id FROM reading_plan_sources WHERE plan_id = $1 AND custom_cbl_list_id IS NOT NULL",
+                &[&plan_id],
             )
             .await
             .map_err(|e| {
                 if crate::db::is_transport_failure(&e) {
                     CommitErr::Db(ApiError::database_unavailable())
                 } else {
-                    CommitErr::Unexpected(format!("existing plan names: {e}"))
+                    CommitErr::Unexpected(format!("lookup reading plan source: {e}"))
                 }
             })?
-            .into_iter()
-            .map(|row: tokio_postgres::Row| row.get::<_, String>(0))
-            .collect();
-        let name = unique_adoption_plan_name(&base_name, &existing_names);
-        let lanes = serde_json::json!([{"id":"default","name":"Default","order":0}]);
-        let prow = tx.run_query_one(
-            "INSERT INTO continuity_plans (user_id,name,ordering_mode,lanes_json,nodes_json,created_at,updated_at) VALUES ($1,$2,'informational',$3::jsonb,'[]'::jsonb,NOW(),NOW()) RETURNING id,name,ordering_mode,lanes_json::text,nodes_json::text,created_at::text,updated_at::text",
-            &[&user_id,&name,&tokio_postgres::types::Json(&lanes)]
-        ).await.map_err(|e| if crate::db::is_transport_failure(&e) { CommitErr::Db(ApiError::database_unavailable()) } else { CommitErr::Unexpected(format!("insert plan: {e}")) })?;
-        (
-            prow.get::<_, i32>(0),
-            true,
-            prow.get::<_, String>(1),
-            prow.get::<_, String>(2),
-            serde_json::from_str::<JsonValue>(&prow.get::<_, String>(3))
-                .unwrap_or(serde_json::json!([])),
-            serde_json::from_str::<JsonValue>(&prow.get::<_, String>(4))
-                .unwrap_or(serde_json::json!([])),
-            prow.get::<_, String>(5),
-            prow.get::<_, String>(6),
-        )
+            .map(|row| row.get::<_, Option<i32>>(0).unwrap_or_default())
+            .unwrap_or_default();
+        plan_has_authority == 0 || plan_has_authority == canonical_list_id
     } else {
-    tx.run_execute(
-        "UPDATE reading_plan_sources
-         SET custom_cbl_list_id = $1, cbl_source_list_id = $4, adopted_at = COALESCE(adopted_at, NOW())
-         WHERE plan_id = $2 AND raw_source_path = $3",
-        &[&canonical_list_id, &plan_id, &canonical_source_path, &list_id],
-    )
-    .await
-    .map_err(|e| {
-        if crate::db::is_transport_failure(&e) {
-            CommitErr::Db(ApiError::database_unavailable())
-        } else {
-            CommitErr::Unexpected(format!("update reading plan source link: {e}"))
-        }
-    })?;
+        true
+    };
+
+    if should_repoint_authority {
+        tx.run_execute(
+            "UPDATE reading_plan_sources
+             SET custom_cbl_list_id = $1, cbl_source_list_id = $4, adopted_at = COALESCE(adopted_at, NOW())
+             WHERE plan_id = $2 AND raw_source_path = $3",
+            &[&canonical_list_id, &plan_id, &canonical_source_path, &list_id],
+        )
+        .await
+        .map_err(|e| {
+            if crate::db::is_transport_failure(&e) {
+                CommitErr::Db(ApiError::database_unavailable())
+            } else {
+                CommitErr::Unexpected(format!("update reading plan source link: {e}"))
+            }
+        })?;
+    }
     let updated_source = tx
         .run_query_opt(
             "SELECT id FROM reading_plan_sources WHERE plan_id = $1 AND raw_source_path = $2",
