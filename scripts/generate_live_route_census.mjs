@@ -35,7 +35,6 @@
  *   node scripts/generate_live_route_census.mjs --root DIR     # fixture root
  */
 import {readInnerRouterSource} from './route_sources.mjs';
-export {RETIRED_CBL_ADOPTION_KEYS, RETIRED_CBL_ADOPTION_V2_REPLACEMENTS, RETIRED_CBL_ADOPTION_OWNER} from "./retired_cbl_adoption.mjs";
 import {existsSync, readFileSync, readdirSync, statSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
@@ -70,6 +69,8 @@ export const RETIRED_CBL_ROUTE_V2_REPLACEMENTS = new Map([
  * reappear as live census rows. The canonical v2 operations are the
  * `cblSources` adoptionPreview singleton and the :planAdoption /
  * :previewReadingGraph custom methods (#6503, #6504).
+ */
+export const RETIRED_CBL_ADOPTION_OWNER = 6506;
 
 export const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
 const CALLER_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.py']);
