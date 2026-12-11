@@ -70,7 +70,7 @@ export const RETIRED_CBL_ROUTE_V2_REPLACEMENTS = new Map([
  * `cblSources` adoptionPreview singleton and the :planAdoption /
  * :previewReadingGraph custom methods (#6503, #6504).
  */
-export const RETIRED_CBL_ADOPTION_OWNER = 6506;
+export {RETIRED_CBL_ADOPTION_KEYS, RETIRED_CBL_ADOPTION_V2_REPLACEMENTS, RETIRED_CBL_ADOPTION_OWNER} from "./retired_cbl_adoption.mjs";
 
 export const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
 const CALLER_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.py']);
