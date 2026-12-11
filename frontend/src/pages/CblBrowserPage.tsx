@@ -14,6 +14,7 @@ import { applyCommittedCblAdoption } from '../query/cacheEffects'
 import { queryKeys } from '../query/queryKeys'
 import { customCBLApi } from '../services/api-custom-cbl'
 import { CblSourceDetailPanel } from '../components/CblSourceDetailPanel'
+import CblDefinitionBrowser from '../components/CblDefinitionBrowser'
 import CompactIssueCardTrigger from '../components/CompactIssueCardTrigger'
 import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'
 import {
@@ -882,6 +883,8 @@ export default function CblBrowserPage() {
           what it would do, then add or update a Reading List you own in one step.
         </p>
       </header>
+
+      <CblDefinitionBrowser />
 
       <form onSubmit={search} className="flex flex-col gap-2 sm:flex-row">
         <label className="sr-only" htmlFor="cbl-browser-search">
