@@ -207,6 +207,23 @@ export function DirectReadIssuePanel({
                 <h2 className="text-xl font-black leading-tight text-[var(--theme-text-primary)]" data-testid="direct-read-issue-title">
                   {issueTitle || `${resolvedTitle} #${resolvedNumber}`}
                 </h2>
+                {metadata.description && (
+                  <details
+                    className="group space-y-2"
+                    {...(isDesktop ? { open: true } : {})}
+                  >
+                    <summary className="flex items-center gap-2 cursor-pointer list-none focus:ring-2 focus:ring-[var(--theme-focus-ring)] rounded-lg p-2 hover:bg-[var(--theme-bg-hover)] transition-colors">
+                      <span className="text-sm font-semibold text-[var(--theme-text-muted)]">Summary</span>
+                      <span className="text-[var(--theme-text-dim)] group-open:rotate-180 transition-transform" aria-hidden="true">⌄</span>
+                    </summary>
+                    <div
+                      data-testid="comic-summary"
+                      className="pl-6 pr-2 pb-2 text-xs leading-relaxed text-[var(--theme-text-primary)] border-l border-[var(--theme-border)]"
+                    >
+                      {metadata.description}
+                    </div>
+                  </details>
+                )}
                 <ComicIssueIdentity
                   threadTitle={resolvedTitle}
                   issueNumber={resolvedNumber}
