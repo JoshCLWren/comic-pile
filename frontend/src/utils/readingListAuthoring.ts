@@ -12,6 +12,7 @@ import {
   isString,
   type JsonValue,
 } from './runtimeChecks'
+import { getApiErrorStatus } from './apiError'
 
 /** One editable entry projection used for local gate previews. */
 export interface ReadingListIntentEntry {

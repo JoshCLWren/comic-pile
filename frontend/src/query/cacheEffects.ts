@@ -788,7 +788,24 @@ export async function applyGlobalCblDefinitionEdit(
       ...page,
       definitions: page.definitions.map((summary) =>
         summary.id === definition.id
-          ? { ...summary, ...definition, entry_count: definition.entry_count, adopter_count: definition.adopter_count, my_adoption_id: summary.my_adoption_id, my_custom_cbl_list_id: summary.my_custom_cbl_list_id, my_resolved_entry_count: summary.my_resolved_entry_count, my_unresolved_reference_count: summary.my_unresolved_reference_count }
+          ? {
+              ...summary,
+              definition_key: definition.definition_key,
+              name: definition.name,
+              description: definition.description ?? null,
+              mode: definition.mode,
+              authority_user_id: definition.authority_user_id,
+              is_authority: definition.is_authority,
+              authority_custom_cbl_list_id: definition.authority_custom_cbl_list_id ?? null,
+              source_cbl_source_list_id: definition.source_cbl_source_list_id ?? null,
+              source_revision_sha: definition.source_revision_sha ?? null,
+              source_content_hash: definition.source_content_hash ?? null,
+              revision: definition.revision,
+              created_at: definition.created_at,
+              updated_at: definition.updated_at,
+              entry_count: definition.entry_count,
+              adopter_count: definition.adopter_count,
+            }
           : summary,
       ),
     }
