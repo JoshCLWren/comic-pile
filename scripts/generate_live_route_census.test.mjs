@@ -91,28 +91,47 @@ test('the retirement allowlist is derived in memory and never written', t => {
   assert.ok(!existsSync(path.join(tmp, 'docs/api/v1-retirement-allowlist.json')));
 });
 
-test('CBL comparison and candidate discovery stay pinned to #5713', () => {
+test('retired CBL compare and candidate discovery are tombstoned, not live', () => {
   const census = generate(repoRoot).census;
   const dispositions = JSON.parse(
     readFileSync(path.join(repoRoot, 'docs/api/v1-route-dispositions.json'), 'utf8'),
   );
-  for (const [key, expectedDisposition] of CBL_ROUTE_DISPOSITIONS) {
+  for (const key of RETIRED_CBL_ROUTE_KEYS) {
+    // The v1 operations must not carry a live override anymore: their
+    // dispositions live in retired_cross_references with retired_by_issue 6502.
     const override = dispositions.overrides[key];
-    assert.ok(override, `${key} must have an explicit disposition override`);
-    assert.equal(override.owner_issue, CBL_ROUTE_OWNER);
-    assert.equal(override.replacement, expectedDisposition);
+    assert.equal(override, undefined, `${key} must not keep a live disposition override`);
+    const crossReference = dispositions.retired_cross_references.find(
+      item => `${item.method} ${item.path}` === key,
+    );
+    assert.ok(crossReference, `${key} must record a retirement cross-reference`);
+    assert.equal(crossReference.status, 'not-live');
+    assert.equal(crossReference.retired_by_issue, 6502);
+    assert.equal(crossReference.disposition, RETIRED_CBL_ROUTE_V2_REPLACEMENTS.get(key));
+
+    // Any registration that survives is a 404 tombstone owned by #6502.
     const route = census.routes.find(item => `${item.method} ${item.path}` === key);
-    assert.ok(route, `${key} must be a live census row`);
-    assert.equal(route.owner_issue, CBL_ROUTE_OWNER);
-    assert.equal(route.disposition, expectedDisposition);
-    assert.equal(route.needs_owner_issue, false);
+    if (!route) continue;
+    assert.equal(route.owner_issue, 6502, `${key} tombstone must be owned by #6502`);
+    assert.equal(route.rollout_status, 'pinned-404', `${key} tombstone must be pinned to 404`);
   }
-  const compare = census.routes.find(route => route.path === '/api/v1/issue-identity/cbl-sources/compare');
-  assert.equal(compare.method, 'POST', 'HTTP method must be part of the cross-reference pin');
-  assert.notEqual(compare.owner_issue, 5712, 'the #5712 catalog-list family must not own the compare POST');
-  const candidates = census.routes.find(route =>
-    route.path === '/api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates');
-  assert.notEqual(candidates.owner_issue, 4844, 'the #4844 adoption family must not own candidate discovery');
+  // Neither retired operation may be reachable through a live fragment
+  // declaration: the frontend only calls the canonical v2 operations.
+  const fragment = JSON.parse(
+    readFileSync(path.join(repoRoot, 'docs/api/route-fragments/issue-identity.json'), 'utf8'),
+  );
+  const fragmentPaths = new Set(fragment.operations.map(op => `${op.method} ${op.path}`));
+  for (const key of RETIRED_CBL_ROUTE_KEYS) {
+    assert.equal(fragmentPaths.has(key), false, `${key} must be absent from the route fragment`);
+  }
+  const v2Keys = ['POST /api/v2/cblSources:compare', 'GET /api/v2/reading-lists/{list_id}/cblCandidates'];
+  for (const key of v2Keys) {
+    assert.equal(
+      fragmentPaths.has(key),
+      false,
+      `${key} is owned by another family fragment, not issue-identity`,
+    );
+  }
 });
 
 test('every current live v1 method has an owner and a disposition', () => {

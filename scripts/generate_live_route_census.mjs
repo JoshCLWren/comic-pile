@@ -49,16 +49,20 @@ export const AIP_BASELINE_PATH = 'docs/api/v2-aip-shapes-baseline.json';
 export const VERCEL_PATH = 'vercel.json';
 
 /**
- * Regression pinned by #5937: #5713 owns comparison and candidate discovery.
- * These two exact methods must not inherit the #5712 catalog-list or #4844
- * adoption-commit family dispositions. The keys are absent from the hermetic
- * fixture census, so the pins are enforced only when a route is present.
+ * Regression pinned by #5937 and retired by #6502: #5713 owned the v1 CBL
+ * comparison POST and the v1 reading-list candidate read. Both are now retired
+ * tombstones, so they must never reappear as live census rows: a reintroduced
+ * registration would silently resurrect a v1 operation that the fragments,
+ * dispositions and generated client no longer declare.
  */
-export const CBL_ROUTE_OWNER = 5713;
-export const CBL_ROUTE_DISPOSITIONS = new Map([
+export const RETIRED_CBL_ROUTE_KEYS = [
+  'POST /api/v1/issue-identity/cbl-sources/compare',
+  'GET /api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates',
+];
+export const RETIRED_CBL_ROUTE_V2_REPLACEMENTS = new Map([
   ['POST /api/v1/issue-identity/cbl-sources/compare', 'POST /api/v2/cblSources:compare'],
   ['GET /api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates',
-    'GET /api/v2/readingLists/{list_id}/cblCandidates'],
+    'GET /api/v2/reading-lists/{list_id}/cblCandidates'],
 ]);
 
 export const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
@@ -687,14 +691,18 @@ export function validate(census, allowlist, dispositions, callers, aipBaseline =
   }
   // Stale AIP baseline entries are pre-existing documentation debt, not new
   // v1 drift. They are counted in the summary but do not fail the census gate.
-  for (const [key, expectedDisposition] of CBL_ROUTE_DISPOSITIONS) {
+  for (const key of RETIRED_CBL_ROUTE_KEYS) {
+    // #6502 retired both v1 CBL operations: neither may be live again, and
+    // each must keep an explicit 404 tombstone registration so the Rust JSON
+    // 404 (never 405) is what a stale caller receives.
     const route = census.routes.find(item => `${item.method} ${item.path}` === key);
     if (!route) continue;
-    if (route.owner_issue !== CBL_ROUTE_OWNER) {
-      failures.push(`${key}: owner should be #${CBL_ROUTE_OWNER}, got ${route.owner_issue}`);
+    failures.push(`${key}: retired by #6502 but still registered in the router`);
+    if (route.owner_issue !== 6502) {
+      failures.push(`${key}: tombstone owner should be #6502, got ${route.owner_issue}`);
     }
-    if (route.disposition !== expectedDisposition) {
-      failures.push(`${key}: disposition should be '${expectedDisposition}', got '${route.disposition}'`);
+    if (route.rollout_status !== 'pinned-404') {
+      failures.push(`${key}: tombstone rollout_status should be 'pinned-404', got '${route.rollout_status}'`);
     }
   }
   for (const caller of callers) {
