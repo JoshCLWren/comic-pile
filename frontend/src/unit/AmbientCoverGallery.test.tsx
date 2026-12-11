@@ -20,6 +20,18 @@ vi.mock('../hooks/useShowcaseSlideshow', () => ({
   }),
 }))
 
+const COVERAGE = {
+  rated_issues_total: 12,
+  rated_issues_with_creator_metadata: 12,
+  ratings_complete: true,
+  read_unrated_issues_total: 0,
+  read_unrated_issues_with_creator_metadata: 0,
+  read_unrated_complete: true,
+  unread_issues_total: 0,
+  unread_issues_with_creator_metadata: 0,
+  upcoming_complete: true,
+}
+
 function makeShowcase(overrides: Partial<CreatorShowcaseResponse> = {}): CreatorShowcaseResponse {
   return {
     scenes: [
@@ -28,7 +40,7 @@ function makeShowcase(overrides: Partial<CreatorShowcaseResponse> = {}): Creator
         display_name: 'Grant Morrison',
         average_rating: 8.4,
         ratings_count: 12,
-        coverage: { status: 'complete', rated_issue_count: 12, unrated_attributed_issue_count: 0 },
+        coverage: COVERAGE,
         issues: [
           {
             issue_id: 101,
@@ -73,7 +85,7 @@ describe('AmbientCoverGallery', () => {
           display_name: 'No Covers',
           average_rating: 7,
           ratings_count: 5,
-          coverage: { status: 'complete', rated_issue_count: 5, unrated_attributed_issue_count: 0 },
+          coverage: COVERAGE,
           issues: [
             { issue_id: 1, issue_number: '1', thread_id: 1, thread_title: 'X', effective_rating: 7, cover_url: null },
           ],
