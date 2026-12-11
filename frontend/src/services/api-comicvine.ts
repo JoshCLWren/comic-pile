@@ -328,6 +328,16 @@ export const comicVineApi = {
     ),
   searchSeries: (query: string, limit = 10, offset = 0) =>
     api.get<ComicVineSeriesSearchResponse>(`/v2/comicvine/search/series`, { params: { q: query, limit, offset } }),
+  explainableSearchSeries: (
+    query: string,
+    limit = 10,
+    offset = 0,
+    thread_id?: number,
+    origin_issue_id?: number,
+  ) => api.get<ComicVineExplainableSearchResponse>(
+    `/v2/comicvine/explainable-search/series`,
+    { params: { q: query, limit, offset, thread_id, origin_issue_id } },
+  ),
   resolveIdentity: (input: string) =>
     // Roster-backed: a pasted volume URL resolves the roster before answering.
     api.get<ComicVineResolveResponse>(`/v2/comicvine/resolve`, { params: { input }, timeout: COMICVINE_ROSTER_TIMEOUT_MS }),
