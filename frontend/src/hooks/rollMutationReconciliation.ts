@@ -1,18 +1,17 @@
-import type { ProtectedRollMutationApi, RollBootstrapApi } from '../services/apiTypes'
+import type { QueryClient } from '@tanstack/react-query'
+import { queryKeys } from '../query/queryKeys'
 import { addRollSnooze } from '../services/api-roll'
-import { protectedRollMutationApi } from '../services/protectedRollMutationApi'
-import { rollBootstrapApi } from '../services/rollBootstrapApi'
-import { rollBootstrapPendingThreadId, type RollBootstrapResponse } from '../types/rollBootstrap'
-import { isWindowDefined, isFunction, isNonNullObject } from '../utils/runtimeChecks'
+import { isNonNullObject, isWindowDefined } from '../utils/runtimeChecks'
 import {
   writeRollPendingSelection,
   type RollPendingSelection,
   type RollPendingUserId,
 } from '../state/rollPendingSelection'
+import type { RollBootstrapResponse } from '../types/rollBootstrap'
 
-export const ROLL_BOOTSTRAP_RECONCILED_EVENT = 'comic-pile:roll-bootstrap-reconciled'
+export const ROLL_SCOPED_RESOURCES_RECONCILED_EVENT = 'comic-pile:roll-scoped-resources-reconciled'
 
-const AUTH_RECOVERY_DELAYS_MS = [250, 500, 1000, 2000, 4000]
+const RECOVERY_DELAYS_MS = [250, 500, 1000, 2000, 4000]
 
 export type ProtectedRollMutationRecovery<T> =
   | { status: 'retried'; value: T }
@@ -32,89 +31,75 @@ export function isAuthenticationMutationFailure(error: unknown): boolean {
   return response?.status === 403 && response.data?.detail === 'Not authenticated'
 }
 
-export function publishRollBootstrap(state: RollBootstrapResponse): void {
-  if (!isWindowDefined() || !isFunction(CustomEvent)) return
-
-  window.dispatchEvent(new CustomEvent<RollBootstrapResponse>(
-    ROLL_BOOTSTRAP_RECONCILED_EVENT,
-    { detail: state },
-  ))
+export function isRecoverableMutationFailure(error: unknown): boolean {
+  if (isAuthenticationMutationFailure(error)) return true
+  if (!error || !isNonNullObject(error)) return false
+  const response = (error as { response?: { status?: number } }).response
+  return response?.status === 503
 }
 
-export async function fetchAndPublishRollBootstrap(
-  bootstrapApi: Pick<RollBootstrapApi, 'get'> = rollBootstrapApi,
-): Promise<RollBootstrapResponse> {
-  const state = await bootstrapApi.get()
-  publishRollBootstrap(state)
-  return state
+/** Invalidate/refetch the Roll scoped resources (die-state, eligible-issue-ids, cards). */
+export async function refetchRollScopedResources(queryClient: QueryClient): Promise<void> {
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: queryKeys.roll.dieState(), exact: true }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() }),
+  ])
+}
+
+export function publishRollScopedResourcesReconciled(): void {
+  if (!isWindowDefined() || typeof CustomEvent !== 'function') return
+  window.dispatchEvent(new CustomEvent(ROLL_SCOPED_RESOURCES_RECONCILED_EVENT))
 }
 
 export interface AmbiguousRollMutationReconciliation {
   committed: boolean
-  /** Authoritative state fetched and published while reconciling. */
-  bootstrap: RollBootstrapResponse
-}
-
-export async function reconcileAmbiguousRollMutation(
-  expectedPendingThreadId?: number,
-  bootstrapApi: Pick<RollBootstrapApi, 'get'> = rollBootstrapApi,
-): Promise<AmbiguousRollMutationReconciliation> {
-  const state = await fetchAndPublishRollBootstrap(bootstrapApi)
-  const pendingThreadId = rollBootstrapPendingThreadId(state)
-
-  const committed = expectedPendingThreadId === undefined
-    ? pendingThreadId === null
-    : pendingThreadId !== expectedPendingThreadId
-
-  return { committed, bootstrap: state }
 }
 
 /**
- * Recover a committed Roll Again after both offer responses were lost.
- *
- * The first bootstrap proves whether the pending series changed. Only then is
- * the passed series written into the browser-owned snooze cookie; a second
- * bootstrap publishes a pool that already excludes it. `onCommitted` stamps
- * the write and seeds the next ladder rung before that second read.
+ * Reconcile an ambiguous Roll mutation by refetching scoped resources.
+ * The browser-owned pending selection is the source of truth for pending state;
+ * callers provide commit detection when they can.
  */
+export async function reconcileAmbiguousRollMutation(
+  queryClient: QueryClient,
+  isCommitted: () => boolean = () => true,
+): Promise<AmbiguousRollMutationReconciliation> {
+  await refetchRollScopedResources(queryClient)
+  publishRollScopedResourcesReconciled()
+  return { committed: isCommitted() }
+}
+
 export async function reconcileAmbiguousRollOffer(
   expectedPendingThreadId: number,
-  bootstrapApi: Pick<RollBootstrapApi, 'get'> = rollBootstrapApi,
-  onCommitted?: () => void,
+  queryClient: QueryClient,
+  options: {
+    onCommitted?: () => void
+    isCommitted?: () => boolean
+  } = {},
 ): Promise<AmbiguousRollMutationReconciliation> {
-  const reconciliation = await reconcileAmbiguousRollMutation(
-    expectedPendingThreadId,
-    bootstrapApi,
-  )
+  const isCommitted = options.isCommitted ?? (() => true)
+  const reconciliation = await reconcileAmbiguousRollMutation(queryClient, isCommitted)
   if (!reconciliation.committed) return reconciliation
 
   addRollSnooze(expectedPendingThreadId)
-  onCommitted?.()
-  const bootstrap = await fetchAndPublishRollBootstrap(bootstrapApi)
-  // The offer response was lost, so nothing seeded the browser selection.
-  // Recovery is the one remaining reader of the server pending pointer
-  // (#6497 replaces this reconciliation path with scoped resources); seed
-  // the browser-owned selection from the authoritative state it fetched so
-  // RollPage itself never reads the Bootstrap pending fields.
-  seedRollPendingSelectionFromBootstrap(bootstrap)
-  return {
-    committed: true,
-    bootstrap,
-  }
+  options.onCommitted?.()
+  await refetchRollScopedResources(queryClient)
+  publishRollScopedResourcesReconciled()
+  return { committed: true }
 }
 
 /**
  * Seed the browser-owned pending selection from one authoritative Bootstrap
  * payload. Recovery-only (#6493): both offer responses were lost, so there
- * is no offer response to seed from. Returns the seeded selection, or null
- * when the payload names no pending thread.
+ * is no offer response to seed from.
  */
 export function seedRollPendingSelectionFromBootstrap(
   bootstrap: RollBootstrapResponse | null | undefined,
   userId?: RollPendingUserId,
 ): RollPendingSelection | null {
   if (!bootstrap) return null
-  const pendingThreadId = rollBootstrapPendingThreadId(bootstrap)
+  const pendingThreadId = bootstrap.pending_thread_id ?? null
   if (pendingThreadId === null) return null
   const active = bootstrap.active_thread && bootstrap.active_thread.id === pendingThreadId
     ? bootstrap.active_thread
@@ -146,29 +131,31 @@ function delay(ms: number): Promise<void> {
 }
 
 export async function recoverProtectedRollMutation<T>(
-  expectedPendingThreadId: number,
   retryMutation: () => Promise<T>,
-  wait: (ms: number) => Promise<void> = delay,
-  mutationApi: ProtectedRollMutationApi = protectedRollMutationApi,
+  options: {
+    wait?: (ms: number) => Promise<void>
+    queryClient: QueryClient
+    isStale?: () => boolean
+  },
 ): Promise<ProtectedRollMutationRecovery<T>> {
-  for (let attempt = 0; attempt <= AUTH_RECOVERY_DELAYS_MS.length; attempt += 1) {
+  const wait = options.wait ?? delay
+  for (let attempt = 0; attempt <= RECOVERY_DELAYS_MS.length; attempt += 1) {
     if (attempt > 0) {
-      await wait(AUTH_RECOVERY_DELAYS_MS[attempt - 1])
+      await wait(RECOVERY_DELAYS_MS[attempt - 1])
     }
 
-    let state: RollBootstrapResponse
     try {
-      state = await mutationApi.bootstrap()
+      await refetchRollScopedResources(options.queryClient)
     } catch (error: unknown) {
-      if (isAuthenticationMutationFailure(error) && attempt < AUTH_RECOVERY_DELAYS_MS.length) {
+      if (isRecoverableMutationFailure(error) && attempt < RECOVERY_DELAYS_MS.length) {
         continue
       }
       throw error
     }
 
-    publishRollBootstrap(state)
+    publishRollScopedResourcesReconciled()
 
-    if (rollBootstrapPendingThreadId(state) !== expectedPendingThreadId) {
+    if (options.isStale?.()) {
       return { status: 'stale' }
     }
 
