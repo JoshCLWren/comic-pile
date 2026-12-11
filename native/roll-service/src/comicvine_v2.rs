@@ -1457,7 +1457,12 @@ pub async fn explainable_search_series(
     }))
 }
 
-/// Helper to categorize evidence type from description.
+/// Categorize evidence type from description.
+///
+/// This is a best-effort heuristic for the wire format. The matching module
+/// already knows the exact evidence type; this function exists only to keep
+/// the current response shape stable while the frontend is updated to consume
+/// structured evidence types directly.
 fn categorize_evidence(description: &str) -> String {
     let lower = description.to_lowercase();
     if lower.contains("sibling") {
