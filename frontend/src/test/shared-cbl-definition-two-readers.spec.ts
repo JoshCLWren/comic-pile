@@ -153,6 +153,7 @@ async function definitionDetail(
   reader: SeededReader,
   definitionId: number,
 ): Promise<{ my_adoption_id: number | null }> {
+  // SAFETY: GET /api/v2/globalCblDefinitions always returns JSON with my_adoption_id on success (API contract)
   return JSON.parse(
     await expectOk(
       await reader.request.get(`/api/v2/globalCblDefinitions/${definitionId}`, {
