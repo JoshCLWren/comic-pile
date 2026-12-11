@@ -1,54 +1,99 @@
-import { renderHook } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { protectedRollMutationApi } from '../services/protectedRollMutationApi'
-import { recoverProtectedRollMutation } from '../hooks/rollMutationReconciliation'
+import { QueryClient } from '@tanstack/react-query'
+import { describe, expect, it, vi } from 'vitest'
+import {
+  isAuthenticationMutationFailure,
+  isRecoverableMutationFailure,
+  recoverProtectedRollMutation,
+} from '../hooks/rollMutationReconciliation'
 import { queryKeys } from '../query/queryKeys'
-import { vi } from 'vitest'
-import { makeClient } from './test-utils'
 
-describe('protectedRollMutationRecovery', () => {
-  let queryClient: QueryClient
-  let wrapper: React.FC<{ children: React.ReactNode }>
-  
-  beforeEach(() => {
-    queryClient = makeClient()
-    wrapper = ({ children }) => (
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-    )
+const RECOVERABLE_STATUSES = [401, 403, 503] as const
+
+function recoverableFailure(status: number): unknown {
+  return status === 403
+    ? { response: { status, data: { detail: 'Not authenticated' } } }
+    : { response: { status } }
+}
+
+describe('protected Roll mutation recovery (#6497)', () => {
+  it('recognizes authentication-shaped mutation failures', () => {
+    expect(isAuthenticationMutationFailure({ response: { status: 401 } })).toBe(true)
+    expect(isAuthenticationMutationFailure(recoverableFailure(403))).toBe(true)
+    expect(isAuthenticationMutationFailure({ response: { status: 403, data: { detail: 'Forbidden' } } })).toBe(false)
+    expect(isAuthenticationMutationFailure({ response: { status: 500 } })).toBe(false)
   })
-  
-  it('recovers after 401/403/503 by refetching scoped resources, not bootstrap', async () => {
-    const mockMutation = vi.fn().mockResolvedValue({ success: true })
-    protectedRollMutationApi.bootstrap = vi.fn().mockRejectedValue({ response: { status: 401 } })
-    
-    const { result } = renderHook(() => recoverProtectedRollMutation(mockMutation, {
-      queryClient,
-      wait: vi.fn().mockResolvedValue(undefined),
-    }), { wrapper })
-    
-    await result.current
-    
-    // Should have called refetchRollScopedResources, NOT bootstrap API
-    expect(protectedRollMutationApi.bootstrap).not.toHaveBeenCalled()
-    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.roll.dieState(), exact: true })
-    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.roll.eligibleIssueIdsAll() })
-    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.roll.issueCardsAll() })
+
+  it('recognizes 401, 403 and 503 as recoverable, but not other statuses', () => {
+    for (const status of RECOVERABLE_STATUSES) {
+      expect(isRecoverableMutationFailure(recoverableFailure(status))).toBe(true)
+    }
+    expect(isRecoverableMutationFailure({ response: { status: 500 } })).toBe(false)
+    expect(isRecoverableMutationFailure(new Error('network'))).toBe(false)
   })
-  
-  it('returns stale when isStale predicate returns true', async () => {
-    const mockMutation = vi.fn().mockResolvedValue({ success: true })
-    
+
+  for (const status of RECOVERABLE_STATUSES) {
+    it(`recovers after ${status} by refetching scoped resources, never bootstrap or session-init`, async () => {
+      const client = new QueryClient()
+      const invalidate = vi
+        .spyOn(client, 'invalidateQueries')
+        .mockRejectedValueOnce(recoverableFailure(status))
+        .mockResolvedValue(undefined)
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response())
+      const retry = vi.fn().mockResolvedValue({ ok: true })
+      const wait = vi.fn().mockResolvedValue(undefined)
+
+      try {
+        await expect(
+          recoverProtectedRollMutation(retry, { queryClient: client, wait }),
+        ).resolves.toEqual({ status: 'retried', value: { ok: true } })
+
+        expect(wait).toHaveBeenCalledWith(250)
+        expect(retry).toHaveBeenCalledTimes(1)
+        expect(invalidate).toHaveBeenCalledWith({
+          queryKey: queryKeys.roll.dieState(),
+          exact: true,
+        })
+        expect(invalidate).toHaveBeenCalledWith({
+          queryKey: queryKeys.roll.eligibleIssueIdsAll(),
+        })
+        expect(invalidate).toHaveBeenCalledWith({
+          queryKey: queryKeys.roll.issueCardsAll(),
+        })
+
+        const urls = fetchSpy.mock.calls.map((call) => String(call[0]))
+        expect(urls.some((url) => url.includes('/v2/roll/bootstrap'))).toBe(false)
+        expect(urls.some((url) => url.includes('/v2/readingSessions'))).toBe(false)
+      } finally {
+        fetchSpy.mockRestore()
+        invalidate.mockRestore()
+      }
+    })
+  }
+
+  it('returns stale without replaying when the caller reports the mutation is stale', async () => {
+    const client = new QueryClient()
+    vi.spyOn(client, 'invalidateQueries').mockResolvedValue(undefined)
+    const retry = vi.fn()
     const isStale = vi.fn().mockReturnValue(true)
-    
-    const { result } = renderHook(() => recoverProtectedRollMutation(mockMutation, {
-      queryClient,
-      isStale,
-      wait: vi.fn().mockResolvedValue(undefined),
-    }), { wrapper })
-    
-    const recovery = await result.current
-    
-    expect(recovery.status).toBe('stale')
-    expect(isStale).toHaveBeenCalled()
+
+    await expect(
+      recoverProtectedRollMutation(retry, { queryClient: client, isStale }),
+    ).resolves.toEqual({ status: 'stale' })
+
+    expect(isStale).toHaveBeenCalledTimes(1)
+    expect(retry).not.toHaveBeenCalled()
+  })
+
+  it('surfaces a definitive scoped-resource failure without replaying', async () => {
+    const client = new QueryClient()
+    const failure = { response: { status: 500 } }
+    vi.spyOn(client, 'invalidateQueries').mockRejectedValue(failure)
+    const retry = vi.fn()
+
+    await expect(
+      recoverProtectedRollMutation(retry, { queryClient: client, wait: vi.fn() }),
+    ).rejects.toBe(failure)
+
+    expect(retry).not.toHaveBeenCalled()
   })
 })
