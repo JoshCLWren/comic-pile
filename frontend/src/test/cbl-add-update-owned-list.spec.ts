@@ -15,15 +15,13 @@ const CONTENT_HASH = 'hash-42'
 const REVISION_SHA = 'rev-42'
 
 /**
- * Reopen the source inside the SPA. A full `page.goto` reruns the auth init
- * script, which clears localStorage and would erase the committed owned-list
- * pointer this spec is asserting on reopen.
+ * Reopen the source inside the SPA with a real history navigation. A full
+ * `page.goto` reruns the auth init script, which clears localStorage and would
+ * erase the committed owned-list pointer this spec is asserting on reopen.
  */
 async function reopenSource(page: Page): Promise<void> {
-  await page.evaluate((sourceId: number) => {
-    window.history.pushState({}, '', `/cbl-sources?list=${sourceId}`)
-    window.dispatchEvent(new PopStateEvent('popstate'))
-  }, SOURCE_ID)
+  await page.goBack()
+  await expect(page).toHaveURL(new RegExp(`/cbl-sources\\?list=${SOURCE_ID}$`))
 }
 
 type CommitPayload = {
@@ -302,7 +300,6 @@ test.describe('CBL add/update into an owned Reading List', () => {
     await expect(page.getByTestId('cbl-owned-list')).toContainText(
       'Previously added. Linked to Reading List #900',
     )
-    console.log('DEBUG buttons', JSON.stringify(await page.getByRole('main').getByRole('button').allInnerTexts()))
     await page.getByRole('button', { name: 'Customize' }).click()
     await page.getByRole('button', { name: 'Show issues for Ultimate Spider-Man' }).click()
     const restored = page.getByRole('checkbox', { name: 'Include Ultimate Spider-Man #1' })
@@ -517,6 +514,7 @@ test.describe('CBL add/update into an owned Reading List', () => {
 
     // A changed source fingerprint must explain why the preview is stale.
     staleDetail = true
+    await page.goForward()
     await reopenSource(page)
     await expect(
       page.getByText(
