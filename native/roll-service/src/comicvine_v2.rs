@@ -1438,18 +1438,35 @@ pub async fn explainable_search_series(
         }
     }
 
-    // Resolve pasted URL to a volume candidate (evidence: pasted URL).
+    // Resolve pasted URL to a volume candidate (evidence: pasted URL) (F5).
     let mut url_candidates: Vec<ComicVineVolumeCandidate> = Vec::new();
     let mut search_query = trimmed.clone();
     if let Some(parsed) = parsed_url {
-        let resolved_volume: Option<(i32, ComicVineSeriesResult)> = match parsed {
-            ParsedResource::Volume(vid) => volume_detail(&state, vid, &key).await.map(|v| (vid, v)),
+        let resolved: Option<(i32, ComicVineSeriesResult)> = match parsed {
+            ParsedResource::Volume(vid) => provider_volume(&state, vid, &key)
+                .await
+                .ok()
+                .and_then(|r| resolved_volume(&r, vid))
+                .map(|v| (vid, v)),
             ParsedResource::Issue(iid) => {
-                let (_issue, volume) = resolve_issue(&state, iid, &key).await;
-                volume.and_then(|v| normalize_comicvine_volume_id(Some(v.comicvine_volume_id)).map(|id| (id, v)))
+                let issue_payload = state
+                    .comicvine_limits
+                    .call(&state.outbound, &format!("issue/4000-{iid}"), &format!("&field_list={}", crate::comicvine_provider::FIELDS), &key)
+                    .await
+                    .ok();
+                let issue = issue_payload.as_ref().and_then(|p| resolved_issue(p.get("results")?, iid));
+                if let Some(vol_id) = issue.as_ref().and_then(|i| i.volume_id) {
+                    provider_volume(&state, vol_id, &key)
+                        .await
+                        .ok()
+                        .and_then(|r| resolved_volume(&r, vol_id))
+                        .map(|v| (vol_id, v))
+                } else {
+                    None
+                }
             }
         };
-        if let Some((vid, v)) = resolved_volume {
+        if let Some((vid, v)) = resolved {
             if search_query.starts_with("http") || search_query.contains("comicvine.gamespot.com") {
                 search_query = v.name.clone();
             }
