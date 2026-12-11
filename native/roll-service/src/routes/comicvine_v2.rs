@@ -14,6 +14,10 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             get(comicvine_v2::search_series),
         )
         .route(
+            "/api/v2/comicvine/search/series/explainable",
+            get(comicvine_v2::explainable_search_series),
+        )
+        .route(
             "/api/v2/comicvine/resolve",
             get(comicvine_v2::resolve_input),
         )
@@ -78,6 +82,10 @@ where
         // Canonical native v2 ComicVine read routes (#4835, split chunk A).
         .route(
             "/api/v2/comicvine/search/series",
+            get(native_dispatch.clone()),
+        )
+        .route(
+            "/api/v2/comicvine/search/series/explainable",
             get(native_dispatch.clone()),
         )
         .route("/api/v2/comicvine/resolve", get(native_dispatch.clone()))
