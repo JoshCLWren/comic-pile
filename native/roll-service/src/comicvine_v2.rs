@@ -89,6 +89,30 @@ pub struct ComicVineSeriesResult {
     pub issue_count: Option<i32>,
     pub site_detail_url: Option<String>,
     pub image_url: Option<String>,
+    /// Evidence-based rank and score when the request supplied `issue_id`
+    /// (#6348). Plain searches omit all three fields, so the frozen wire
+    /// contract for existing callers is unchanged.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub match_score: Option<f64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub evidence: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rank: Option<usize>,
+}
+
+/// Reader-facing explanation of a ranked candidate list (#6348).
+///
+/// `reason` and `next_steps` are present only when the surface must not
+/// treat the top candidate as safe: no candidate was found, or two candidates
+/// are close enough that only an explicit reader choice can resolve them.
+#[derive(Debug, Clone, PartialEq, Serialize, utoipa::ToSchema)]
+pub struct DiscoveryExplanation {
+    pub issue_id: i32,
+    pub series_name: String,
+    pub ranked: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    pub next_steps: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
@@ -102,6 +126,8 @@ pub struct ComicVineSeriesSearchResponse {
     /// `offset + results` can exceed `i32` at the accepted offset bound, so
     /// paging arithmetic is widened (#4636390843).
     pub next_offset: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub discovery: Option<DiscoveryExplanation>,
 }
 
 impl ComicVineSeriesSearchResponse {
@@ -114,6 +140,7 @@ impl ComicVineSeriesSearchResponse {
             limit,
             has_more: false,
             next_offset: None,
+            discovery: None,
         }
     }
 }
@@ -318,6 +345,10 @@ pub struct SearchQuery {
     pub limit: i32,
     #[serde(default, deserialize_with = "de_lax_i32")]
     pub offset: i32,
+    /// Optional local issue whose confirmed context ranks the provider rows
+    /// (#6348). Without it the route stays a plain provider search.
+    #[serde(default, deserialize_with = "de_lax_opt_i32")]
+    pub issue_id: Option<i32>,
 }
 
 fn default_limit() -> i32 {
@@ -518,6 +549,9 @@ fn search_result(value: &Value) -> Option<ComicVineSeriesResult> {
             .get("image")
             .and_then(Value::as_object)
             .and_then(|image| first_truthy(image, "medium_url", "small_url")),
+        match_score: None,
+        evidence: Vec::new(),
+        rank: None,
     })
 }
 
@@ -534,6 +568,9 @@ fn resolved_volume(result: &Value, volume_id: i32) -> Option<ComicVineSeriesResu
         issue_count: coerce_provider_int(object.get("count_of_issues")),
         site_detail_url: provider_string(object.get("site_detail_url")),
         image_url: provider_image_url(object.get("image")),
+        match_score: None,
+        evidence: Vec::new(),
+        rank: None,
     })
 }
 
@@ -2975,6 +3012,9 @@ mod tests {
                 issue_count: Some(52),
                 site_detail_url: Some(String::new()),
                 image_url: Some("small.jpg".into()),
+                match_score: None,
+                evidence: Vec::new(),
+                rank: None,
             }
         );
         // A string id, a missing name or a non-object row is skipped.
