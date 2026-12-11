@@ -227,8 +227,22 @@ async function mockApis(page: Page) {
         unresolved_reference_count: 0,
       })
     }
-    if (path.includes('/tags/effective/')) return json({ issues: [] })
+    if (/\/issues\/\d+\/comicvine$/.test(path)) return json(null)
+    if (/\/comicvine\/issues\/\d+\/identity$/.test(path)) {
+      return json({
+        issue_id: 0,
+        thread_id: 0,
+        thread_title: '',
+        has_confirmed_identity: false,
+        confirmed_mappings: [],
+        candidate_mappings: [],
+        has_unresolved: false,
+      })
+    }
+    if (path.includes('/tags/effective/')) return json({ effective_tags: [] })
+    if (path.includes('/tags')) return json({ tags: [] })
     if (path.includes('/queue')) return json([])
+    if (path.endsWith('/reader-context')) return json(null)
     return json({})
   })
 }
