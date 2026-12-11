@@ -90,6 +90,7 @@ pub mod roll_reset;
 pub mod roll_resources;
 pub mod roll_switch_prerequisite;
 pub mod roll_tag_filters;
+pub(crate) mod roll_tag_filter_query;
 pub mod roll_v1_openapi;
 pub mod routes;
 pub mod same_path_openapi;

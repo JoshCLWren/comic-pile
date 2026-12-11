@@ -60,6 +60,12 @@ pub struct OptionInputs {
     pub prerequisites: Vec<Prerequisite>,
     pub excluded_issue_ids: BTreeSet<i32>,
     pub unresolved: Vec<UnresolvedReference>,
+    /// Reader-owned Roll tag filter (None = neutral / no row).
+    #[serde(skip_serializing)]
+    pub roll_tag_filter: Option<RollTagFilterRow>,
+    /// issue_id -> effective tag ids that intersect the active filter's tag set.
+    #[serde(skip_serializing)]
+    pub roll_filter_issue_tag_hits: BTreeMap<i32, BTreeSet<i32>>,
 }
 impl OptionInputs {
     /// Refuse incomplete constraints before an evaluator can use this snapshot.
@@ -353,6 +359,26 @@ fn frontier_diagnostics_statement() -> &'static str {
     })
 }
 
+#[derive(Debug, Clone, Deserialize, Default)]
+pub(crate) struct RollTagFilterRow {
+    #[serde(default = "default_any")]
+    pub include_mode: String,
+    #[serde(default)]
+    pub include_tag_ids: Vec<i32>,
+    #[serde(default)]
+    pub exclude_tag_ids: Vec<i32>,
+}
+
+fn default_any() -> String {
+    "any".to_string()
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct RollFilterIssueTagHitRow {
+    pub issue_id: i32,
+    pub tag_id: i32,
+}
+
 #[derive(Debug, Deserialize)]
 pub(crate) struct SnapshotRows {
     threads: Vec<ThreadRow>,
@@ -364,6 +390,10 @@ pub(crate) struct SnapshotRows {
     overlaps: Vec<OverlapRow>,
     exclusions: Vec<ExclusionRow>,
     issue_volumes: Vec<IssueVolumeRow>,
+    #[serde(default)]
+    roll_tag_filter: Option<RollTagFilterRow>,
+    #[serde(default)]
+    roll_filter_issue_tag_hits: Vec<RollFilterIssueTagHitRow>,
 }
 #[derive(Debug, Deserialize)]
 struct ThreadRow {
@@ -681,6 +711,13 @@ pub(crate) fn assemble_snapshot(snapshot: SnapshotRows) -> Result<OptionInputs, 
         .map(|i| i.id)
         .collect();
     unresolved.sort();
+    let mut roll_filter_issue_tag_hits: BTreeMap<i32, BTreeSet<i32>> = BTreeMap::new();
+    for hit in snapshot.roll_filter_issue_tag_hits {
+        roll_filter_issue_tag_hits
+            .entry(hit.issue_id)
+            .or_default()
+            .insert(hit.tag_id);
+    }
     Ok(OptionInputs {
         core,
         thread_volumes,
@@ -688,6 +725,8 @@ pub(crate) fn assemble_snapshot(snapshot: SnapshotRows) -> Result<OptionInputs, 
         prerequisites,
         excluded_issue_ids,
         unresolved,
+        roll_tag_filter: snapshot.roll_tag_filter,
+        roll_filter_issue_tag_hits,
     })
 }
 struct Pending(Option<Object>);
