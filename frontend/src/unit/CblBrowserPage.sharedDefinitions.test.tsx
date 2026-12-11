@@ -78,7 +78,7 @@ describe('CblBrowserPage shared definitions', () => {
     )
     renderPage()
     expect(screen.queryByTestId('global-cbl-adopted-77')).not.toBeInTheDocument()
-    expect(await screen.findByText('2 adopters')).toBeInTheDocument()
+    expect(await screen.findByTestId('global-cbl-definition-77')).toHaveTextContent('2 adopters')
     await user.click(screen.getByRole('button', { name: 'Adopt' }))
     expect(await screen.findByTestId('global-cbl-adopted-77')).toHaveTextContent('Adopted')
     expect(screen.getByRole('link', { name: 'Open my list' })).toHaveAttribute('href', '/reading-lists/901')

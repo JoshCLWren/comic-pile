@@ -94,6 +94,14 @@ function linkedSummary() {
   }
 }
 
+/** An axios-shaped rejection as a real Error, the way the HTTP client throws. */
+function apiRejection(status: number, detail: unknown): Error {
+  return Object.assign(new Error(`Request failed with status code ${status}`), {
+    isAxiosError: true,
+    response: { status, data: { detail } },
+  })
+}
+
 /** Render the editor already open on the owned list the definition is linked to. */
 function renderBuilder() {
   const client = new QueryClient({
@@ -160,13 +168,9 @@ describe('CustomCBLBuilder shared definitions (#6291)', () => {
   })
 
   it('surfaces a permission failure when the server refuses the shared edit', async () => {
-    globalDefMocks.edit.mockRejectedValue({
-      isAxiosError: true,
-      response: {
-        status: 403,
-        data: { detail: 'Only the definition authority may edit this definition' },
-      },
-    })
+    globalDefMocks.edit.mockRejectedValue(
+      apiRejection(403, 'Only the definition authority may edit this definition'),
+    )
     renderBuilder()
     expect(await screen.findByTestId('shared-definition-banner')).toBeInTheDocument()
 
@@ -181,18 +185,12 @@ describe('CustomCBLBuilder shared definitions (#6291)', () => {
   })
 
   it('surfaces a revision conflict when the shared definition changed underneath the edit', async () => {
-    globalDefMocks.edit.mockRejectedValue({
-      isAxiosError: true,
-      response: {
-        status: 409,
-        data: {
-          detail: {
-            code: 'global_cbl_definition_revision_conflict',
-            message: 'The definition changed since it was read; reload it before editing',
-          },
-        },
-      },
-    })
+    globalDefMocks.edit.mockRejectedValue(
+      apiRejection(409, {
+        code: 'global_cbl_definition_revision_conflict',
+        message: 'The definition changed since it was read; reload it before editing',
+      }),
+    )
     renderBuilder()
     expect(await screen.findByTestId('shared-definition-banner')).toBeInTheDocument()
 
