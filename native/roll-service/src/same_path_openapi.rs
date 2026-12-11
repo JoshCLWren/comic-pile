@@ -194,10 +194,11 @@ mod tests {
         }
     }
 
-    /// Every issue-identity / CBL-adoption operation routed to native Rust
-    /// must keep its wire contract in the same-path document so the generated
-    /// TypeScript client does not lose those methods when the Python handlers
-    /// retire (#4843).
+    /// Every remaining issue-identity / CBL-adoption operation routed to
+    /// native Rust must keep its wire contract in the same-path document so
+    /// the generated TypeScript client does not lose those methods when the
+    /// Python handlers retire (#4843). The three v1 CBL preview/plan routes
+    /// were retired by #6506 and are asserted absent below.
     #[test]
     fn same_path_contract_documents_all_issue_identity_operations() {
         let document = serde_json::to_value(same_path_openapi()).expect("OpenAPI");
@@ -209,11 +210,6 @@ mod tests {
                 "/api/v1/issue-identity/cbl-sources/by-comicvine-issue/{comicvine_issue_id}",
                 "get",
             ),
-            (
-                "/api/v1/issue-identity/cbl/{list_id}/adoption-preview",
-                "get",
-            ),
-            ("/api/v1/issue-identity/cbl/{list_id}/adoption-plan", "post"),
         ] {
             let operation = &paths[path][method];
             assert!(
