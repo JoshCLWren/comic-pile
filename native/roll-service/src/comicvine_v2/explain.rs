@@ -28,11 +28,10 @@ use serde_json::Value;
 
 use super::{
     coerce_provider_i64, coerce_provider_int, encode_query, parse_comicvine_url,
-    provider_image_url, provider_key, provider_string, provider_volume, python_int, python_str,
-    publisher_name, resolved_issue, resolved_volume, search_result, unprocessable, validation_failed,
-    ParsedResource,
+    provider_image_url, provider_key, provider_string, python_int, python_str, publisher_name,
+    search_result, unprocessable, validation_failed,
 };
-use super::explain_context::{load_thread_context, string_list, ThreadContext};
+use super::explain_context::{load_thread_context, string_list};
 use super::explain_url::url_candidate_response;
 use crate::{auth::AuthenticatedUser, comicvine_matching::MatchIssue, ApiError, AppState};
 
