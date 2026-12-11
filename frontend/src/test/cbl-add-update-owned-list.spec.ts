@@ -300,8 +300,11 @@ test.describe('CBL add/update into an owned Reading List', () => {
     await expect(page.getByTestId('cbl-owned-list')).toContainText(
       'Previously added. Linked to Reading List #900',
     )
-    console.log('DEBUG buttons', JSON.stringify(await page.getByRole('main').getByRole('button').allInnerTexts()))
-    await page.getByRole('button', { name: 'Customize' }).click()
+    // Reopening can restore the customization panel already expanded.
+    const customizeToggle = page.getByRole('button', { name: /^(Customize|Hide customization)$/ })
+    if ((await customizeToggle.getAttribute('aria-expanded')) !== 'true') {
+      await customizeToggle.click()
+    }
     await page.getByRole('button', { name: 'Show issues for Ultimate Spider-Man' }).click()
     const restored = page.getByRole('checkbox', { name: 'Include Ultimate Spider-Man #1' })
     await expect(restored).not.toBeChecked()
