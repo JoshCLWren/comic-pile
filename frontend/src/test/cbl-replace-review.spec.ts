@@ -2,7 +2,21 @@ import { test, expect } from './fixtures'
 import type { ReadingListPredecessorChange } from '../services/api-custom-cbl'
 import { createThread } from './helpers'
 import { dropSavedEntryAndConfirm, offerThreadAsPending } from './pendingOffer'
-import { catalogPage, authHeaders, getFirstIssueId, createReadingPlan, createReadingList, getReadingList, applyReadingList, isThreadBlocked, previewBody } from './cblReplaceReviewSupport'
+import {
+  catalogPage,
+  authHeaders,
+  getFirstIssueId,
+  createReadingPlan,
+  createReadingList,
+  getReadingList,
+  applyReadingList,
+  isThreadBlocked,
+  previewBody,
+  mockReplacementPreview,
+  mockReplacementCommit,
+  mockReplacementUndo,
+  mockReplacementSnapshotLatest,
+} from './cblReplaceReviewSupport'
 import type { PreviewEntry } from './cblReplaceReviewSupport'
 
 /**

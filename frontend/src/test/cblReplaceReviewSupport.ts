@@ -7,6 +7,202 @@ import { getAuthToken } from './helpers'
 
 export const catalogPage = (items: unknown[]) => ({ items, total: items.length, catalog_total: items.length })
 
+/**
+ * Mock the CBL replacement preview endpoint for a specific list.
+ * This allows the review panel to render without requiring seeded CBL sources in the test DB.
+ */
+export async function mockReplacementPreview(
+  page: Page,
+  listId: number,
+  sourceListId: number,
+  beforeEntries: Array<{
+    issue_id: number
+    position: number
+    series_name: string
+    issue_number: string
+    is_checkpoint: boolean
+    checkpoint_target_issue_ids: number[]
+    gate: string
+    skipped: boolean
+    saved: boolean
+    manual: boolean
+  }>,
+  afterEntries: Array<{
+    issue_id: number
+    position: number
+    series_name: string
+    issue_number: string
+    is_checkpoint: boolean
+    checkpoint_target_issue_ids: number[]
+    gate: string
+    skipped: boolean
+    saved: boolean
+    manual: boolean
+  }>,
+  options: {
+    expectedUpdatedAt?: string
+    contentHash?: string
+    revisionSha?: string
+    omittedManualIssueIds?: number[]
+    unresolvedCount?: number
+    adoptionEntries?: unknown[]
+    overlapDecisions?: unknown
+  } = {}
+) {
+  const expectedUpdatedAt = options.expectedUpdatedAt ?? new Date().toISOString()
+  const contentHash = options.contentHash ?? `mock-hash-${sourceListId}`
+  const revisionSha = options.revisionSha ?? `mock-revision-${sourceListId}`
+  const omittedManualIssueIds = options.omittedManualIssueIds ?? []
+  const unresolvedCount = options.unresolvedCount ?? 0
+  const adoptionEntries = options.adoptionEntries ?? []
+  const overlapDecisions = options.overlapDecisions ?? {}
+
+  await page.route(`**/api/v2/reading-lists/${listId}/replacements:preview`, async (route) => {
+    const request = route.request()
+    if (request.method() === 'POST') {
+      // Verify the request body has the expected source_list_id
+      const body = request.postDataJSON() as { source_list_id?: number }
+      if (body.source_list_id === sourceListId) {
+        await route.fulfill({
+          json: {
+            target_list_id: listId,
+            target_list_name: `Mock List ${listId}`,
+            source_list_id: sourceListId,
+            content_hash: contentHash,
+            revision_sha: revisionSha,
+            expected_updated_at: expectedUpdatedAt,
+            before: beforeEntries,
+            after: afterEntries,
+            omitted_manual_issue_ids: omittedManualIssueIds,
+            unresolved_count: unresolvedCount,
+            adoption_entries: adoptionEntries,
+            overlap_decisions: overlapDecisions,
+          },
+        })
+        return
+      }
+    }
+    await route.continue()
+  })
+}
+
+/**
+ * Mock the CBL replacement commit endpoint for a specific list.
+ * This allows the commit to succeed without requiring seeded CBL sources in the test DB.
+ */
+export async function mockReplacementCommit(
+  page: Page,
+  listId: number,
+  sourceListId: number,
+  appliedIssueIds: number[],
+  preservedManualIssueIds: number[] = [],
+  options: {
+    snapshotId?: number
+    updatedAt?: string
+    replayed?: boolean
+  } = {}
+) {
+  const snapshotId = options.snapshotId ?? 1
+  const updatedAt = options.updatedAt ?? new Date().toISOString()
+  const replayed = options.replayed ?? false
+
+  await page.route(`**/api/v2/reading-lists/${listId}/replacements`, async (route) => {
+    const request = route.request()
+    if (request.method() === 'POST') {
+      const body = request.postDataJSON() as { source_list_id?: number; idempotency_key?: string }
+      if (body.source_list_id === sourceListId) {
+        // Check for idempotency key replay
+        if (body.idempotency_key) {
+          // For replay, return the same snapshot
+          await route.fulfill({
+            json: {
+              target_list_id: listId,
+              snapshot_id: snapshotId,
+              updated_at: updatedAt,
+              applied_issue_ids: appliedIssueIds,
+              preserved_manual_issue_ids: preservedManualIssueIds,
+              replayed: true,
+            },
+          })
+          return
+        }
+        await route.fulfill({
+          json: {
+            target_list_id: listId,
+            snapshot_id: snapshotId,
+            updated_at: updatedAt,
+            applied_issue_ids: appliedIssueIds,
+            preserved_manual_issue_ids: preservedManualIssueIds,
+            replayed: false,
+          },
+        })
+        return
+      }
+    }
+    await route.continue()
+  })
+}
+
+/**
+ * Mock the CBL replacement undo endpoint for a specific list.
+ */
+export async function mockReplacementUndo(
+  page: Page,
+  listId: number,
+  snapshotId: number,
+  restoredIssueIds: number[],
+  options: {
+    updatedAt?: string
+  } = {}
+) {
+  const updatedAt = options.updatedAt ?? new Date().toISOString()
+
+  await page.route(`**/api/v2/reading-lists/${listId}/replacements:undo`, async (route) => {
+    const request = route.request()
+    if (request.method() === 'POST') {
+      const body = request.postDataJSON() as { snapshot_id?: number }
+      if (body.snapshot_id === snapshotId) {
+        await route.fulfill({
+          json: {
+            target_list_id: listId,
+            snapshot_id: snapshotId,
+            updated_at: updatedAt,
+            restored_issue_ids: restoredIssueIds,
+          },
+        })
+        return
+      }
+    }
+    await route.continue()
+  })
+}
+
+/**
+ * Mock the replacement snapshot latest endpoint.
+ */
+export async function mockReplacementSnapshotLatest(
+  page: Page,
+  listId: number,
+  snapshotId: number,
+  expectedUpdatedAt: string,
+  sourceLabel: string
+) {
+  await page.route(`**/api/v2/reading-lists/${listId}/replacements/snapshots/latest`, async (route) => {
+    const request = route.request()
+    if (request.method() === 'GET') {
+      await route.fulfill({
+        json: {
+          snapshot_id: snapshotId,
+          expected_updated_at: expectedUpdatedAt,
+          source_label: sourceLabel,
+        },
+      })
+      return
+    }
+    await route.continue()
+  })
+}
+
 export async function getCsrf(page: Page, token: string | null): Promise<string> {
   const response = await page.request.get('/api/v2/auth/csrf', {
     headers: token ? { Authorization: `Bearer ${token}` } : undefined,
