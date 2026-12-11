@@ -6,6 +6,7 @@ import { applyCommittedReadingPlan, applyCreatedCustomCBL, applyUpdatedCustomCBL
 import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'
 import { useReadingListsCrossTabSync } from '../hooks/useReadingListsCrossTabSync'
 import { useReplacementUndoSnapshot } from '../hooks/useReplacementUndoSnapshot'
+import { useSharedCblDefinitionEditor } from '../hooks/useSharedCblDefinitionEditor'
 import { queryKeys } from '../query/queryKeys'
 import Modal from './Modal'
 import { requestSemanticScroll } from '../scroll/scrollCoordinator'
@@ -17,7 +18,6 @@ import {
 import type { ContinuityPlan } from '../services/api-continuity-plans'
 import type { IssueReadRateResponse } from '../services/issueCardsApi'
 import { cblSourcesApi, type CBLSourceListDiscoveryItem } from '../services/api-cbl-sources'
-import { globalCblDefinitionsApi, type GlobalCblDefinitionDetail } from '../services/api-global-cbl-definitions'
 import CblReplaceReviewPanel from './CblReplaceReviewPanel'
 import ReadingListEntryCard from './ReadingListEntryCard'
 import ReadingListOrderCorrection from './ReadingListOrderCorrection'
@@ -28,11 +28,11 @@ import { buildReplacementModel } from '../utils/readingListReplacementModel'
 import { describeReplacementError } from '../utils/readingListReplacementCommit'
 import { useReplacementCommit, useReplacementPreview } from '../hooks/useReadingListReplacement'
 import { getReadingListProgressIndex } from '../utils/readingListProgress'
-import { getApiErrorStatus } from '../utils/apiError'
 
 import ConfirmDialog from './ConfirmDialog'
 import { computeEntryRequirements, decodeCustomCBLError, describeCyclePath, describePredecessorChange } from '../utils/readingListAuthoring'
 import {
+  DEFAULT_MODE,
   buildWritePayload,
   checkpointTargetsFor,
   computeSemanticPreview,
@@ -58,7 +58,6 @@ interface CustomCBLBuilderProps {
   onApplied?: (plan: ContinuityPlan) => void
   onPendingChange?: (pending: boolean) => void
 }
-const DEFAULT_MODE: ReadingListMode = 'loose'
 const DEFAULT_GATE: ReadingListGate = 'none'
 const ENTRY_PAGE_SIZE = 30
 /**
