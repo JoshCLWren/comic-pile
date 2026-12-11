@@ -130,8 +130,11 @@ test.describe('Issue #6645: owned Library search layout', () => {
     await openQueueWithPanel(page)
 
     const writes: string[] = []
+    const libraryRequests: URL[] = []
     page.on('request', (request) => {
-      const path = new URL(request.url()).pathname
+      const url = new URL(request.url())
+      const path = url.pathname
+      if (path.startsWith('/api/v2/library/')) libraryRequests.push(url)
       if (
         request.method() !== 'GET' &&
         (path.startsWith('/api/v2/roll') ||
@@ -162,6 +165,18 @@ test.describe('Issue #6645: owned Library search layout', () => {
       .getByTestId('library-search-result')
       .evaluateAll((rows) => rows.map((row) => row.getAttribute('data-issue-id')))
     expect(ids).toEqual(['10', '12', '13'])
+
+    // One bounded request per action: no per-tile provider lookup and the
+    // continuation token, not an offset or a reordered local list, drives paging.
+    const matchRequests = libraryRequests.filter((url) => url.pathname.endsWith('/issueMatches'))
+    expect(matchRequests.map((url) => url.searchParams.get('limit'))).toEqual([
+      '25',
+      '25',
+      '25',
+    ])
+    expect(matchRequests[2].searchParams.get('page_token')).toBe('page-2')
+    const facetRequests = libraryRequests.filter((url) => url.pathname.endsWith('/facets'))
+    expect(facetRequests.map((url) => url.searchParams.get('limit'))).toEqual(['12'])
 
     const overflow = await readOverflow(page)
     expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth + 1)
