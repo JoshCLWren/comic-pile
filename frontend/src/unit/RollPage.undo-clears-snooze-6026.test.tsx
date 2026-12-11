@@ -62,7 +62,7 @@ function Harness({ bootstrapApi }: { bootstrapApi: RollBootstrapApi }) {
   const { handleUndoRating } = useRollPageHandlers({
     // SAFETY: this regression only exercises the undo handler's cache effects.
     state: {} as never,
-    bootstrap: data,
+    undoSessionId: 7,
     rating: {
       lastRated: { title: 'Daredevil', issueNumber: '168', rating: 3.5, threadId: 42 },
       enterRatingView: vi.fn(),
