@@ -95,6 +95,31 @@ export interface RollPrerequisiteSwitchResponse {
   changed: boolean
 }
 
+/**
+ * Authoritative pending series id carried by one Bootstrap payload.
+ *
+ * The server still owns this pointer until #4340/#4299 retire the Bootstrap
+ * route, so the two consumers that genuinely need server truth — ambiguity
+ * recovery in `hooks/rollMutationReconciliation.ts` (#6497 rewrites them onto
+ * scoped resources) — read it through this accessor instead of naming the wire
+ * field. Rendering surfaces never call it: the browser-owned pending selection
+ * (#6493) is their pending source, and the Queue reads that store (#6494).
+ *
+ * Keeping the field access in this module is what lets the rest of the client
+ * migrate off the server pointer one issue at a time.
+ *
+ * @param state - One adapted Bootstrap payload, or nothing while it settles.
+ * @returns The normalized pending series id, or null when none is pending.
+ */
+export function rollBootstrapPendingThreadId(
+  state: RollBootstrapResponse | null | undefined,
+): number | null {
+  const value = state?.pending_thread_id
+  if (value === null || value === undefined) return null
+  const normalized = Number(value)
+  return Number.isFinite(normalized) ? normalized : null
+}
+
 /** Bounded bootstrap payload for the Roll initial render. */
 export interface RollBootstrapResponse {
   session_id: number
