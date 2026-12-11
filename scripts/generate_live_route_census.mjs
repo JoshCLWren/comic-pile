@@ -40,16 +40,13 @@ import {readInnerRouterSource} from './route_sources.mjs';
 import {existsSync, readFileSync, readdirSync, statSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
-
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT = path.resolve(HERE, '..');
-
 export const ROUTER_PATH = 'native/roll-service/src/lib.rs';
 export const DISPOSITIONS_PATH = 'docs/api/v1-route-dispositions.json';
 export const INVENTORY_PATH = 'docs/api/v2-route-inventory.json';
 export const AIP_BASELINE_PATH = 'docs/api/v2-aip-shapes-baseline.json';
 export const VERCEL_PATH = 'vercel.json';
-
 /**
  * Regression pinned by #5937 and retired by #6502: #5713 owned the v1 CBL
  * comparison POST and the v1 reading-list candidate read. Both are retired
@@ -64,7 +61,6 @@ export const RETIRED_CBL_ROUTE_V2_REPLACEMENTS = new Map([
   ['GET /api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates',
     'GET /api/v2/reading-lists/{list_id}/cblCandidates'],
 ]);
-
 /**
  * Retired by #6506: the three v1 CBL preview/plan routes under
  * `/api/v1/issue-identity/cbl/` are 404 tombstones now, so they must never
@@ -103,24 +99,20 @@ const DRIFT_PATH_PREFIXES = [
   'frontend/src/lib/',
   'scripts/ops/',
 ];
-
 class CensusError extends Error {}
 
 function isObject(value) {
   return value !== null && Object.prototype.toString.call(value) === '[object Object]';
 }
-
 /** Return whether a JSON-decoded value is a string, without runtime narrowing. */
 function isString(value) {
   return Object.prototype.toString.call(value) === '[object String]';
 }
-
 /** Read a validated string field from a decoded JSON record, with a fallback. */
 function stringField(record, key, fallback) {
   const value = isObject(record) ? record[key] : undefined;
   return isString(value) ? value : fallback;
 }
-
 /** Read a validated array-of-strings field from decoded JSON (empty when absent/malformed). */
 function stringList(value) {
   if (!Array.isArray(value)) return [];
@@ -132,7 +124,6 @@ function readJson(file) {
   if (!isObject(value)) throw new CensusError(`${file} must contain a JSON object`);
   return value;
 }
-
 /** Python-json.dumps-compatible deterministic serialization. */
 export function stableJson(value) {
   const json = JSON.stringify(value, null, 2);
@@ -151,7 +142,6 @@ export function stableJson(value) {
   }
   return `${out}\n`;
 }
-
 /** Find the closing paren of an opening paren while respecting strings/comments. */
 function matchParen(text, open) {
   let depth = 0;
@@ -202,7 +192,6 @@ function matchParen(text, open) {
   }
   throw new CensusError('unbalanced parentheses in router source');
 }
-
 /** Split a parenthesized argument list on top-level commas. */
 function splitArgs(content) {
   const args = [];
@@ -261,7 +250,6 @@ function splitArgs(content) {
     return trimmed ? [trimmed] : [];
   });
 }
-
 /**
  * Extract every METHOD/path/handler registration from the axum `router()`
  * function. Test-module route strings and OpenAPI documentation strings are
@@ -311,7 +299,6 @@ export function parseRouterRoutes(source) {
   }
   return routes;
 }
-
 /** API contract version from a registered canonical path. */
 export function routeVersion(routePath) {
   if (routePath.startsWith('/api/v1/')) return 'v1';
@@ -319,7 +306,6 @@ export function routeVersion(routePath) {
   if (routePath.startsWith('/api/')) return 'unversioned';
   return 'non-api';
 }
-
 /**
  * Normalize a first-party path literal (frontend or CLI) to a canonical route
  * pattern. `/v1/...` equals `/api/v1/...` at the deployed ingress; template
@@ -330,7 +316,6 @@ export function normalizeCallerPath(raw) {
   if (value.startsWith('/v1/') || value.startsWith('/v2/')) value = `/api${value}`;
   return value.replace(/\$\{[^}]*\}/g, '{param}');
 }
-
 /** Compile a canonical route pattern into a full-match regular expression. */
 export function pathRegex(pattern) {
   const parts = String(pattern).split(/(\{[^}]+\})/);
@@ -344,12 +329,10 @@ export function pathRegex(pattern) {
   }
   return new RegExp(`${source}$`);
 }
-
 /** Match a caller pattern to a router pattern, ignoring parameter names. */
 export function pathsMatch(callerPattern, routerPattern) {
   return pathRegex(routerPattern).test(callerPattern) || pathRegex(callerPattern).test(routerPattern);
 }
-
 /**
  * Match a scanned caller to a registered route. HTTP method is enforced when
  * the call site exposes one; method-less literals fall back to path matching.
@@ -385,7 +368,6 @@ function callerMethod(line) {
   if (explicit) return explicit[1].toUpperCase();
   return '';
 }
-
 /**
  * Scan first-party browser, CLI and test sources for live API path literals.
  * Generated OpenAPI types, fixture data and snapshots are deliberately not
@@ -429,7 +411,6 @@ export function scanCallers(root) {
     return 0;
   });
 }
-
 /** Resolve a route to the deployed Vercel ingress destination. */
 export function resolveIngress(route, vercelRoutes) {
   const concrete = route.path.replace(/\{[^}]+\}/g, '1');
@@ -493,7 +474,6 @@ function dispositionFor(dispositions, route) {
   }
   return {};
 }
-
 /**
  * Build the all-version census from primary sources.
  *
@@ -604,7 +584,6 @@ export function buildCensus(inputs) {
       : [],
   };
 }
-
 /**
  * Machine-readable retirement allowlist. Every entry carries a specific owner
  * issue or an explicit, checked-in baseline-debt marker; unowned drift fails.
@@ -651,7 +630,6 @@ export function buildAllowlist(census, dispositions, aipBaseline) {
     entries,
   };
 }
-
 /** Escape a value so it stays in one Markdown table cell. */
 /** Validate invariants that must hold before the artifacts can be committed. */
 export function validate(census, allowlist, dispositions, callers, aipBaseline = {}) {
@@ -759,7 +737,6 @@ function parseArgs(argv) {
   }
   return args;
 }
-
 /**
  * Build the census in memory (it is never committed) and return the checked-in
  * retirement allowlist text plus validation failures.
