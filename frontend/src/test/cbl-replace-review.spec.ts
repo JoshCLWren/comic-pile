@@ -479,9 +479,17 @@ test.describe('CBL replacement review', () => {
     const manualIssueId = await getFirstIssueId(page, manual.id)
     const headers = await authHeaders(page)
 
-    // Bootstrap a roll session so the pending offer can be created.
-    const bootstrap = await page.request.get('/api/v2/roll/bootstrap', { headers })
-    expect(bootstrap.ok(), await bootstrap.text()).toBeTruthy()
+    // Roll a die to establish an active roll session, then make `rated` the
+    // pending offer so it can be rated.
+    const roll = await page.request.post('/api/v2/roll/dice-command', {
+      headers,
+      data: {
+        kind: 'manual_select',
+        die: 6,
+        idempotency_key: `test-cbl-roll-${ratedIssueId}-${Date.now()}`,
+      },
+    })
+    expect(roll.ok(), await roll.text()).toBeTruthy()
     await offerThreadAsPending(page, rated.id)
     const rating = await page.request.patch(`/api/v2/issues/${ratedIssueId}`, {
       headers,
