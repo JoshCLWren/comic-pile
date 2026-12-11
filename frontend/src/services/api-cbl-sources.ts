@@ -554,3 +554,63 @@ export function createCblSourcesApi(client: HttpClient) {
 }
 
 export const cblSourcesApi = createCblSourcesApi(defaultHttpClient())
+
+/**
+ * Build the shared-definition (global CBL) service bound to an HTTP client (#6288).
+ *
+ * Definitions are shared, not cloned: adopting creates only the caller's
+ * participation Reading List, and removing an adoption deletes only that
+ * caller's participation. Authored edits are fenced by `expected_revision`.
+ *
+ * @param client - HTTP transport used for every request.
+ * @returns The shared-definition API bound to `client`.
+ */
+export function createGlobalCblDefinitionsApi(client: HttpClient) {
+  const nativeV2 = createNativeV2Client(client)
+  return {
+    /** One bounded page of shared definitions with the caller's adoption state. */
+    list: (options?: { pageSize?: number; pageToken?: string | null }) =>
+      nativeV2.listGlobalCblDefinitionsDocs({
+        query: {
+          page_size: options?.pageSize ?? undefined,
+          page_token: options?.pageToken ?? undefined,
+        },
+      }),
+    /** Full authored detail: entries, unresolved evidence, caller's pending references. */
+    detail: (definitionId: number) =>
+      nativeV2.getGlobalCblDefinitionDocs({ path: { definition_id: definitionId } }),
+    /**
+     * Trusted authored edit. `expected_revision` must match the revision last
+     * read (409 `global_cbl_definition_revision_conflict` otherwise); only the
+     * definition authority may edit (403 otherwise).
+     */
+    edit: (definitionId: number, body: GlobalCblDefinitionWrite) =>
+      nativeV2.editGlobalCblDefinitionDocs({ path: { definition_id: definitionId }, body }),
+    /** Adopt the shared definition without cloning it; idempotent per caller. */
+    adopt: (definitionId: number) =>
+      nativeV2.adoptGlobalCblDefinitionDocs({ path: { definition_id: definitionId } }),
+    /** Remove only the caller's own adoption; the definition and other readers are untouched. */
+    removeAdoption: (definitionId: number, adoptionId: number) =>
+      nativeV2.removeGlobalCblAdoptionDocs({
+        path: { definition_id: definitionId, adoption_id: adoptionId },
+      }),
+    /** Apply the caller's participation projection to one Reading Plan (#6290). */
+    applyToPlan: (
+      definitionId: number,
+      adoptionId: number,
+      planId: number,
+      body: components['schemas']['GlobalCblParticipationApplyRequest'],
+    ) =>
+      nativeV2.applyGlobalCblParticipationDocs({
+        path: { definition_id: definitionId, adoption_id: adoptionId, plan_id: planId },
+        body,
+      }),
+    /** Identity-level reconciliation and personal-state delta report (#6293). */
+    reconciliation: (definitionId: number) =>
+      client.get<GlobalCblDefinitionReconciliationReport>(
+        `/v2/globalCblDefinitions/${definitionId}/reconciliation`,
+      ),
+  }
+}
+
+export const globalCblDefinitionsApi = createGlobalCblDefinitionsApi(defaultHttpClient())
