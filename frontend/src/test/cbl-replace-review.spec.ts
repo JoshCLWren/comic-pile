@@ -611,11 +611,11 @@ test.describe('CBL replacement review', () => {
     expect(threadAfterRating.ok(), await threadAfterRating.text()).toBeTruthy()
     // SAFETY: the test reads only last_rating from the thread detail
     expect(((await threadAfterRating.json()) as { last_rating: number | null }).last_rating).toBe(4.5)
-    const sessionsBefore = await page.request.get('/api/v2/readingSessions?limit=100', { headers })
+    const sessionsBefore = await page.request.get('/api/v2/readingSessions?page_size=100', { headers })
     expect(sessionsBefore.ok(), await sessionsBefore.text()).toBeTruthy()
     // SAFETY: the test compares only the durable session count before/after Undo
-    const sessionsBeforeBody = (await sessionsBefore.json()) as { items?: unknown[]; sessions?: unknown[] }
-    const sessionsBeforeCount = sessionsBeforeBody.items?.length ?? sessionsBeforeBody.sessions?.length ?? 0
+    const sessionsBeforeBody = (await sessionsBefore.json()) as { reading_sessions?: unknown[]; next_page_token?: string }
+    const sessionsBeforeCount = sessionsBeforeBody.reading_sessions?.length ?? 0
 
     await createReadingPlan(page, `Rated Plan ${suffix}`)
     const listId = await createReadingList(
@@ -742,11 +742,11 @@ test.describe('CBL replacement review', () => {
     expect(threadAfterUndo.ok(), await threadAfterUndo.text()).toBeTruthy()
     // SAFETY: the test reads only last_rating from the thread detail
     expect(((await threadAfterUndo.json()) as { last_rating: number | null }).last_rating).toBe(4.5)
-    const sessionsAfter = await page.request.get('/api/v2/readingSessions?limit=100', { headers })
+    const sessionsAfter = await page.request.get('/api/v2/readingSessions?page_size=100', { headers })
     expect(sessionsAfter.ok(), await sessionsAfter.text()).toBeTruthy()
     // SAFETY: the test compares only the durable session count before/after Undo
-    const sessionsAfterBody = (await sessionsAfter.json()) as { items?: unknown[]; sessions?: unknown[] }
-    const sessionsAfterCount = sessionsAfterBody.items?.length ?? sessionsAfterBody.sessions?.length ?? 0
+    const sessionsAfterBody = (await sessionsAfter.json()) as { reading_sessions?: unknown[]; next_page_token?: string }
+    const sessionsAfterCount = sessionsAfterBody.reading_sessions?.length ?? 0
     expect(sessionsAfterCount).toBe(sessionsBeforeCount)
   })
 
@@ -830,6 +830,74 @@ test.describe('CBL replacement review', () => {
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
+
+    // Mock the replacement preview and commit endpoints
+    const expectedUpdatedAt = new Date().toISOString()
+    await mockReplacementPreview(page, listId, 9401, [
+      {
+        issue_id: firstIssueId,
+        position: 0,
+        series_name: firstTitle,
+        issue_number: '1',
+        is_checkpoint: false,
+        checkpoint_target_issue_ids: [],
+        gate: 'none',
+        skipped: false,
+        saved: true,
+        manual: false,
+      },
+      {
+        issue_id: secondIssueId,
+        position: 1,
+        series_name: secondTitle,
+        issue_number: '1',
+        is_checkpoint: false,
+        checkpoint_target_issue_ids: [],
+        gate: 'none',
+        skipped: false,
+        saved: true,
+        manual: false,
+      },
+    ], [
+      {
+        issue_id: secondIssueId,
+        position: 0,
+        series_name: secondTitle,
+        issue_number: '1',
+        is_checkpoint: false,
+        checkpoint_target_issue_ids: [],
+        gate: 'none',
+        skipped: false,
+        saved: true,
+        manual: false,
+      },
+      {
+        issue_id: firstIssueId,
+        position: 1,
+        series_name: firstTitle,
+        issue_number: '1',
+        is_checkpoint: false,
+        checkpoint_target_issue_ids: [],
+        gate: 'none',
+        skipped: false,
+        saved: true,
+        manual: false,
+      },
+    ], {
+      expectedUpdatedAt,
+      contentHash: 'overlap-hash',
+      revisionSha: 'overlap-revision',
+      omittedManualIssueIds: [],
+      overlapDecisions: {},
+    })
+    await mockReplacementCommit(page, listId, 9401, [secondIssueId, firstIssueId], [], {
+      updatedAt: expectedUpdatedAt,
+    })
+    // Mock snapshot latest for Undo
+    await mockReplacementSnapshotLatest(page, listId, 1, expectedUpdatedAt, 'Overlap Source')
+    await mockReplacementUndo(page, listId, 1, [firstIssueId, secondIssueId], {
+      updatedAt: expectedUpdatedAt,
+    })
 
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
     await page.getByLabel('Search global CBL sources').fill('Overlap')

@@ -91,9 +91,12 @@ test.describe('CBL replacement review safety', () => {
         const body = request.postDataJSON() as ReplacementCommitPayload
         body.content_hash = 'tampered-content-hash'
         body.revision_sha = 'tampered-revision-sha'
+        // Drop content-length from the original headers since postData is replaced
+        // with a longer body; let Playwright recompute it.
+        const { 'content-length': _unused, ...forwardHeaders } = request.headers()
         const response = await route.fetch({
           postData: JSON.stringify(body),
-          headers: { ...request.headers(), 'content-type': 'application/json' },
+          headers: { ...forwardHeaders, 'content-type': 'application/json' },
         })
         await route.fulfill({ response })
         return
