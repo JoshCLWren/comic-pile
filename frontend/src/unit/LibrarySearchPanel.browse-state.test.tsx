@@ -181,6 +181,54 @@ describe('LibrarySearchPanel persisted browse state (#6645)', () => {
     ).toHaveAttribute('aria-current', 'true')
   })
 
+  it('re-reads the reader scope when auth settles after the panel mounts', async () => {
+    // Reader 2 browsed earlier, so their own browse state is saved under their key.
+    sessionStorage.setItem(
+      libraryPanelStorageKey(2),
+      JSON.stringify({
+        open: true,
+        draft: 'Robin',
+        scope: 'library',
+        selection: { character: '11' },
+        selectedIssueId: null,
+        pagesLoaded: 1,
+        returnFocus: false,
+      }),
+    )
+
+    // Degraded auth mounts the panel before the reader is resolved.
+    const view = renderPanelAs(null)
+    await openPanel()
+    fireEvent.change(screen.getByTestId('library-search-input'), {
+      target: { value: 'Anonymous draft' },
+    })
+
+    // Auth settles: the reader's saved state must replace the sessionless state
+    // instead of the sessionless state being persisted under the reader key.
+    view.rerender(panelTree(2))
+    await waitFor(() =>
+      expect(screen.getByTestId('library-search-input')).toHaveValue('Robin'),
+    )
+    expect(screen.getByRole('button', { name: 'Library' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /Batman/ })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      ),
+    )
+    await waitFor(() => {
+      const stored = sessionStorage.getItem(libraryPanelStorageKey(2))
+      expect(stored).not.toBeNull()
+      expect(JSON.parse(stored ?? '{}')).toMatchObject({
+        draft: 'Robin',
+        scope: 'library',
+      })
+    })
+  })
+
   it('never writes Roll pending state while browsing or clearing', async () => {
     const rollKey = 'comicpile:roll-pending-selection:1'
     sessionStorage.setItem(rollKey, JSON.stringify({ threadId: 99, issueId: 7 }))
