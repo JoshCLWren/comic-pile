@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
@@ -12,6 +12,8 @@ import {
   normalizeCallerPath,
   parseRouterRoutes,
   pathsMatch,
+  RETIRED_CBL_ADOPTION_KEYS,
+  RETIRED_CBL_ADOPTION_V2_REPLACEMENTS,
   RETIRED_CBL_ROUTE_KEYS,
   RETIRED_CBL_ROUTE_V2_REPLACEMENTS,
   scanCallers,
@@ -135,6 +137,48 @@ test('retired CBL compare and candidate discovery are tombstoned, not live', () 
       false,
       `${key} is owned by another family fragment, not issue-identity`,
     );
+  }
+});
+
+test('retired v1 CBL preview/plan routes are tombstoned, not live', () => {
+  const census = generate(repoRoot).census;
+  const dispositions = JSON.parse(
+    readFileSync(path.join(repoRoot, 'docs/api/v1-route-dispositions.json'), 'utf8'),
+  );
+  const fragmentDir = path.join(repoRoot, 'docs/api/route-fragments');
+  const fragmentPaths = new Set();
+  for (const name of readdirSync(fragmentDir).sort()) {
+    if (!name.endsWith('.json') || name === 'vercel-rewrites.json') continue;
+    const fragment = JSON.parse(readFileSync(path.join(fragmentDir, name), 'utf8'));
+    for (const op of fragment.operations ?? []) fragmentPaths.add(`${op.method} ${op.path}`);
+  }
+  for (const key of RETIRED_CBL_ADOPTION_KEYS) {
+    // #6506 retired all three v1 CBL preview/plan routes: the disposition
+    // override describes a 404 tombstone owned by #6506, and the retirement is
+    // recorded in retired_cross_references.
+    const override = dispositions.overrides[key];
+    assert.ok(override, `${key} must keep a disposition override`);
+    assert.equal(override.owner_issue, 6506, `${key} override must be owned by #6506`);
+    assert.equal(override.rollout_status, 'pinned-404', `${key} override must be pinned to 404`);
+    const crossReference = dispositions.retired_cross_references.find(
+      item => `${item.method} ${item.path}` === key,
+    );
+    assert.ok(crossReference, `${key} must record a retirement cross-reference`);
+    assert.equal(crossReference.status, 'not-live');
+    assert.equal(crossReference.retired_by_issue, 6506);
+    assert.equal(crossReference.disposition, RETIRED_CBL_ADOPTION_V2_REPLACEMENTS.get(key));
+
+    // The tombstone registration survives in the inner router and is owned by
+    // #6506; it must never be a live dispatch again.
+    const route = census.routes.find(item => `${item.method} ${item.path}` === key);
+    assert.ok(route, `${key} tombstone must stay registered in the inner router`);
+    assert.equal(route.owner_issue, 6506, `${key} tombstone must be owned by #6506`);
+    assert.equal(route.rollout_status, 'pinned-404', `${key} tombstone must be pinned to 404`);
+    assert.equal(route.needs_owner_issue, false, `${key} tombstone must not be baseline debt`);
+    assert.equal(route.disposition, RETIRED_CBL_ADOPTION_V2_REPLACEMENTS.get(key));
+
+    // No live fragment declaration may keep the retired operation reachable.
+    assert.equal(fragmentPaths.has(key), false, `${key} must be absent from every route fragment`);
   }
 });
 

@@ -7,7 +7,9 @@ use utoipa::OpenApi;
 // #5532 moved issue read-state reads to canonical v2 (identity-inbox retired in
 // #6205), and #5528 moved continuity-plans/reading-plan-sync/undo to v2. The
 // taste discovery read/dismiss contract retired with the dead Roll taste
-// surface in #6284. Keep these removals; those operations have no live surface.
+// surface in #6284, and the v1 CBL adoption-preview / reading-graph-preview
+// contracts retired with #6506 (canonical v2 operations live in
+// `cbl_sources_v2`). Keep these removals; those operations have no live surface.
 #[openapi(paths(
     crate::dismiss_pending::dismiss_pending_documentation,
     crate::reading_mode::get_reading_mode_documentation,
@@ -37,8 +39,6 @@ use utoipa::OpenApi;
     crate::creators::get_summaries_documentation,
     crate::catalog_series_mapping_preview::documentation,
     crate::continuity_plans_project_preview::documentation,
-    crate::issue_identity_adoption_preview::documentation,
-    crate::issue_identity_cbl_reading_graph_preview::documentation,
     crate::issue_duplicate_reconciliation::documentation,
 ))]
 struct SamePathApi;
@@ -194,10 +194,11 @@ mod tests {
         }
     }
 
-    /// Every issue-identity / CBL-adoption operation routed to native Rust
-    /// must keep its wire contract in the same-path document so the generated
-    /// TypeScript client does not lose those methods when the Python handlers
-    /// retire (#4843).
+    /// Every remaining issue-identity / CBL-adoption operation routed to
+    /// native Rust must keep its wire contract in the same-path document so
+    /// the generated TypeScript client does not lose those methods when the
+    /// Python handlers retire (#4843). The three v1 CBL preview/plan routes
+    /// were retired by #6506 and are asserted absent below.
     #[test]
     fn same_path_contract_documents_all_issue_identity_operations() {
         let document = serde_json::to_value(same_path_openapi()).expect("OpenAPI");
@@ -209,11 +210,6 @@ mod tests {
                 "/api/v1/issue-identity/cbl-sources/by-comicvine-issue/{comicvine_issue_id}",
                 "get",
             ),
-            (
-                "/api/v1/issue-identity/cbl/{list_id}/adoption-preview",
-                "get",
-            ),
-            ("/api/v1/issue-identity/cbl/{list_id}/adoption-plan", "post"),
         ] {
             let operation = &paths[path][method];
             assert!(
@@ -232,6 +228,11 @@ mod tests {
     /// retired. Their wire contracts must be gone from the same-path document
     /// so the generated TypeScript client cannot call a removed operation; the
     /// canonical v2 operations live in `cbl_sources_v2` / `cbl_candidates_v2`.
+    /// #6506 likewise retired the v1 CBL adoption-preview, adoption-plan and
+    /// reading-graph-preview routes; the canonical v2 operations are
+    /// GET /api/v2/cblSources/{source_id}/adoptionPreview and
+    /// POST /api/v2/cblSources/{source_id}:planAdoption /
+    /// :previewReadingGraph (#6504).
     #[test]
     fn same_path_contract_drops_retired_cbl_compare_and_candidates() {
         let document = serde_json::to_value(same_path_openapi()).expect("OpenAPI");
@@ -241,6 +242,15 @@ mod tests {
             (
                 "/api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates",
                 "get",
+            ),
+            (
+                "/api/v1/issue-identity/cbl/{list_id}/adoption-preview",
+                "get",
+            ),
+            ("/api/v1/issue-identity/cbl/{list_id}/adoption-plan", "post"),
+            (
+                "/api/v1/issue-identity/cbl/{list_id}/reading-graph-preview",
+                "post",
             ),
         ] {
             assert!(
@@ -312,14 +322,6 @@ mod tests {
             (
                 "/api/v1/continuity-plans/{plan_id}/reading-orders/project-preview",
                 "preview_plan_projection_api_v1_continuity_plans__plan_id__reading_orders_project_preview_post",
-            ),
-            (
-                "/api/v1/issue-identity/cbl/{list_id}/adoption-preview",
-                "api_cbl_adoption_preview_api_v1_issue_identity_cbl__list_id__adoption_preview_get",
-            ),
-            (
-                "/api/v1/issue-identity/cbl/{list_id}/reading-graph-preview",
-                "preview_cbl_reading_graph_api_v1_issue_identity_cbl__list_id__reading_graph_preview_post",
             ),
         ];
         let mut seen = std::collections::HashSet::new();

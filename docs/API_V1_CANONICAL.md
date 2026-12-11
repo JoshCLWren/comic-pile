@@ -21,12 +21,12 @@ operation is served by the native Rust ingress `api/native_api.rs`
 (`vercel.json` routes `/api(?:/.*)?` to it). There is no Python-runtime
 exception, parity oracle, or "Python stays mounted" hold on this surface.
 
-There are 9 retained `/api/v1` operations, all served by native Rust, in two
+There are 8 retained `/api/v1` operations, all served by native Rust, in two
 groups:
 
 | Group | Retained v1 operations | Target v2 resource |
 |-------|------------------------|--------------------|
-| Stateless previews | 2 (`POST /api/v1/continuity-plans/{plan_id}/reading-orders/project-preview`, `POST /api/v1/issue-identity/cbl/{list_id}/reading-graph-preview`) | stateless v2 preview operations (#5715, #5716) |
+| Stateless previews | 1 (`POST /api/v1/continuity-plans/{plan_id}/reading-orders/project-preview`) | stateless v2 preview operations (#5715, #5716) |
 | Reading-order groups | 7 (`GET/POST /api/v1/reading-order-groups/`, `GET/PATCH/DELETE /api/v1/reading-order-groups/{group_id}`, `GET /api/v1/reading-order-groups/{group_id}/detail`, `PUT /api/v1/reading-order-groups/{group_id}/order`) | `/api/v2/readingOrderGroups…` and memberships/ranges (#5710 retired collection CRUD, #5711 retains order) |
 
 The v1 Thread exclude, restore and reactivate writers were retired by #5934
@@ -54,6 +54,14 @@ after the canonical v2 reads landed (#5970, #5971):
 detail URL is retained only as an explicit 404 tombstone in the Rust router and
 ingress because it overlaps the still-owned `POST /api/v1/threads/{thread_id}`
 action dispatcher.
+
+The v1 CBL adoption-preview, adoption-plan and reading-graph-preview routes
+were retired by #6506 after the frontend moved to the canonical v2 operations
+(#6503–#6505): `GET /api/v2/cblSources/{source_id}/adoptionPreview`,
+`POST /api/v2/cblSources/{source_id}:planAdoption` and
+`POST /api/v2/cblSources/{source_id}:previewReadingGraph`. All three v1 paths
+return the native Rust JSON 404 from explicit tombstones in the Rust router
+and ingress instead of dispatching to a removed handler.
 
 `docs/api/v2-route-inventory.json` is authoritative for the exact
 `METHOD path` list and its caller lists; it is regenerated after merge from

@@ -63,6 +63,28 @@ export const RETIRED_CBL_ROUTE_V2_REPLACEMENTS = new Map([
     'GET /api/v2/reading-lists/{list_id}/cblCandidates'],
 ]);
 
+/**
+ * #6506 retired the three v1 CBL preview/plan routes under
+ * `/api/v1/issue-identity/cbl/`. The canonical v2 operations are the
+ * `cblSources` adoptionPreview singleton and the :planAdoption /
+ * :previewReadingGraph custom methods (#6503, #6504).
+ */
+export const RETIRED_CBL_ADOPTION_OWNER = 6506;
+export const RETIRED_CBL_ADOPTION_V2_REPLACEMENTS = new Map([
+  ['GET /api/v1/issue-identity/cbl/{list_id}/adoption-preview',
+    'GET /api/v2/cblSources/{source_id}/adoptionPreview'],
+  ['POST /api/v1/issue-identity/cbl/{list_id}/adoption-plan',
+    'POST /api/v2/cblSources/{source_id}:planAdoption'],
+  ['POST /api/v1/issue-identity/cbl/{list_id}/reading-graph-preview',
+    'POST /api/v2/cblSources/{source_id}:previewReadingGraph'],
+]);
+export const RETIRED_CBL_ADOPTION_KEYS = [...RETIRED_CBL_ADOPTION_V2_REPLACEMENTS.keys()];
+
+const TOMBSTONE_GROUPS = [
+  {owner: 6502, replacements: RETIRED_CBL_ROUTE_V2_REPLACEMENTS},
+  {owner: RETIRED_CBL_ADOPTION_OWNER, replacements: RETIRED_CBL_ADOPTION_V2_REPLACEMENTS},
+];
+
 export const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
 const CALLER_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.py']);
 const SKIP_DIRS = new Set([
@@ -689,21 +711,24 @@ export function validate(census, allowlist, dispositions, callers, aipBaseline =
   }
   // Stale AIP baseline entries are counted in the summary but never fail the
   // census gate; the CBL retirement pins below are the #5937 regression that
-  // #6502 converted from "must stay owned by #5713" to "must stay retired".
-  for (const key of RETIRED_CBL_ROUTE_KEYS) {
-    // #6502 retired both v1 CBL operations: a surviving registration is valid
-    // only as an explicit 404 tombstone owned by #6502.
-    const route = census.routes.find(item => `${item.method} ${item.path}` === key);
-    if (!route) continue;
-    if (route.owner_issue !== 6502) {
-      failures.push(`${key}: tombstone owner should be #6502, got ${route.owner_issue}`);
-    }
-    if (route.rollout_status !== 'pinned-404') {
-      failures.push(`${key}: tombstone rollout_status should be 'pinned-404', got '${route.rollout_status}'`);
-    }
-    if (route.disposition !== 'retire-without-replacement'
-      && route.disposition !== RETIRED_CBL_ROUTE_V2_REPLACEMENTS.get(key)) {
-      failures.push(`${key}: tombstone disposition must record the v2 replacement, got '${route.disposition}'`);
+  // #6502 converted from "must stay owned by #5713" to "must stay retired",
+  // extended by #6506 to the three v1 CBL preview/plan routes.
+  for (const {owner, replacements} of TOMBSTONE_GROUPS) {
+    for (const [key, replacement] of replacements) {
+      // A surviving registration is valid only as an explicit 404 tombstone
+      // owned by the retiring issue.
+      const route = census.routes.find(item => `${item.method} ${item.path}` === key);
+      if (!route) continue;
+      if (route.owner_issue !== owner) {
+        failures.push(`${key}: tombstone owner should be #${owner}, got ${route.owner_issue}`);
+      }
+      if (route.rollout_status !== 'pinned-404') {
+        failures.push(`${key}: tombstone rollout_status should be 'pinned-404', got '${route.rollout_status}'`);
+      }
+      if (route.disposition !== 'retire-without-replacement'
+        && route.disposition !== replacement) {
+        failures.push(`${key}: tombstone disposition must record the v2 replacement, got '${route.disposition}'`);
+      }
     }
   }
   for (const caller of callers) {
