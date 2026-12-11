@@ -307,7 +307,11 @@ test.describe('CBL replacement review', () => {
     await expect(ordered).toContainText(manualTitle)
     await expect(ordered).not.toContainText(removedTitle)
 
-    await builder.getByRole('button', { name: 'Undo last save' }).click()
+    const [undoResponse] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/replacements:undo') && r.request().method() === 'POST'),
+      builder.getByRole('button', { name: 'Undo last save' }).click(),
+    ])
+    expect(undoResponse.ok(), await undoResponse.text()).toBeTruthy()
     await expect(ordered).toContainText(removedTitle)
     await expect(builder.getByRole('status')).toContainText('Read history and ratings were not changed')
   })
@@ -355,39 +359,9 @@ test.describe('CBL replacement review', () => {
     )
     expect(firstListId).not.toBe(secondListId)
 
-    await page.route('**/api/v2/cblSources*', (route) =>
-      route.fulfill({
-        json: catalogPage([
-          {
-            id: 9101,
-            name: 'Same Name Source',
-            source_path: `same-name-${suffix}.cbl`,
-            source_repository: 'shared/cbls',
-            declared_issue_count: 1,
-            content_hash: 'same-name-hash',
-            revision_sha: 'same-name-revision',
-          },
-        ]),
-      }),
-    )
-    await page.route('**/api/v1/issue-identity/cbl/9101/adoption-preview', (route) =>
-      route.fulfill({
-        json: previewBody(9101, [
-          {
-            cbl_position: 0,
-            cbl_entry_id: 1,
-            series_name: replacementTitle,
-            issue_number: '1',
-            series_group_id: `same-name-replacement-${suffix}`,
-            adoption_class: 'existing',
-            adoption_decision: 'included_existing',
-            adopted: true,
-            resolved_issue_id: replacementIssueId,
-            resolution_status: 'resolved_exact',
-          },
-        ]),
-      }),
-    )
+    await mockCblSource(page, { id: 9101, name: 'Same Name Source', path: `same-name-${suffix}.cbl`, hash: 'same-name-hash', revision: 'same-name-revision' }, [
+      { cbl_position: 0, cbl_entry_id: 1, series_name: replacementTitle, issue_number: '1', series_group_id: `same-name-replacement-${suffix}`, adoption_class: 'existing', adoption_decision: 'included_existing', adopted: true, resolved_issue_id: replacementIssueId, resolution_status: 'resolved_exact' },
+    ])
 
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
@@ -652,39 +626,9 @@ test.describe('CBL replacement review', () => {
       'loose',
     )
 
-    await page.route('**/api/v2/cblSources*', (route) =>
-      route.fulfill({
-        json: catalogPage([
-          {
-            id: 9301,
-            name: 'Rated Source',
-            source_path: `rated-${suffix}.cbl`,
-            source_repository: 'shared/cbls',
-            declared_issue_count: 1,
-            content_hash: 'rated-hash',
-            revision_sha: 'rated-revision',
-          },
-        ]),
-      }),
-    )
-    await page.route('**/api/v1/issue-identity/cbl/9301/adoption-preview', (route) =>
-      route.fulfill({
-        json: previewBody(9301, [
-          {
-            cbl_position: 0,
-            cbl_entry_id: 1,
-            series_name: ratedTitle,
-            issue_number: '1',
-            series_group_id: `rated-keep-${suffix}`,
-            adoption_class: 'existing',
-            adoption_decision: 'included_existing',
-            adopted: true,
-            resolved_issue_id: ratedIssueId,
-            resolution_status: 'resolved_exact',
-          },
-        ]),
-      }),
-    )
+    await mockCblSource(page, { id: 9301, name: 'Rated Source', path: `rated-${suffix}.cbl`, hash: 'rated-hash', revision: 'rated-revision' }, [
+      { cbl_position: 0, cbl_entry_id: 1, series_name: ratedTitle, issue_number: '1', series_group_id: `rated-keep-${suffix}`, adoption_class: 'existing', adoption_decision: 'included_existing', adopted: true, resolved_issue_id: ratedIssueId, resolution_status: 'resolved_exact' },
+    ])
 
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
@@ -695,16 +639,22 @@ test.describe('CBL replacement review', () => {
     await page.getByRole('button', { name: 'Find CBLs' }).click()
     await page.getByRole('button', { name: /Rated Source/ }).click()
     await dropSavedEntryAndConfirm(page, manualIssueId)
-    await page.getByTestId('confirm-replace').click()
-    await expect(
-      builder.getByRole('list', { name: 'Custom CBL ordered issues' }),
-    ).not.toContainText(manualTitle)
+    const [previewRes, commitRes] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes(`/api/v2/reading-lists/${listId}/replacements:preview`) && r.request().method() === 'POST'),
+      page.waitForResponse((r) => r.url().includes(`/api/v2/reading-lists/${listId}/replacements`) && !r.url().includes(':') && r.request().method() === 'POST'),
+      page.getByTestId('confirm-replace').click(),
+    ])
+    expect(previewRes.ok(), await previewRes.text()).toBeTruthy()
+    expect(commitRes.ok(), await commitRes.text()).toBeTruthy()
+    await expect(builder.getByRole('list', { name: 'Custom CBL ordered issues' })).not.toContainText(manualTitle)
 
-    await builder.getByRole('button', { name: 'Undo last save' }).click()
+    const [undoRes] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes(`/api/v2/reading-lists/${listId}/replacements:undo`) && r.request().method() === 'POST'),
+      builder.getByRole('button', { name: 'Undo last save' }).click(),
+    ])
+    expect(undoRes.ok(), await undoRes.text()).toBeTruthy()
     await expect(builder.getByRole('status')).toContainText('Read history and ratings were not changed')
-    await expect(
-      builder.getByRole('list', { name: 'Custom CBL ordered issues' }),
-    ).toContainText(manualTitle)
+    await expect(builder.getByRole('list', { name: 'Custom CBL ordered issues' })).toContainText(manualTitle)
 
     const threadAfterUndo = await page.request.get(`/api/v2/threads/${rated.id}`, { headers })
     expect(threadAfterUndo.ok(), await threadAfterUndo.text()).toBeTruthy()
@@ -743,51 +693,10 @@ test.describe('CBL replacement review', () => {
     await applyReadingList(page, listId, planId)
     expect(await isThreadBlocked(page, second.id)).toBe(true)
 
-    await page.route('**/api/v2/cblSources*', (route) =>
-      route.fulfill({
-        json: catalogPage([
-          {
-            id: 9401,
-            name: 'Overlap Source',
-            source_path: `overlap-${suffix}.cbl`,
-            source_repository: 'shared/cbls',
-            declared_issue_count: 2,
-            content_hash: 'overlap-hash',
-            revision_sha: 'overlap-revision',
-          },
-        ]),
-      }),
-    )
-    await page.route('**/api/v1/issue-identity/cbl/9401/adoption-preview', (route) =>
-      route.fulfill({
-        json: previewBody(9401, [
-          {
-            cbl_position: 0,
-            cbl_entry_id: 1,
-            series_name: secondTitle,
-            issue_number: '1',
-            series_group_id: `overlap-second-${suffix}`,
-            adoption_class: 'existing',
-            adoption_decision: 'included_existing',
-            adopted: true,
-            resolved_issue_id: secondIssueId,
-            resolution_status: 'resolved_exact',
-          },
-          {
-            cbl_position: 1,
-            cbl_entry_id: 2,
-            series_name: firstTitle,
-            issue_number: '1',
-            series_group_id: `overlap-first-${suffix}`,
-            adoption_class: 'existing',
-            adoption_decision: 'included_existing',
-            adopted: true,
-            resolved_issue_id: firstIssueId,
-            resolution_status: 'resolved_exact',
-          },
-        ]),
-      }),
-    )
+    await mockCblSource(page, { id: 9401, name: 'Overlap Source', path: `overlap-${suffix}.cbl`, hash: 'overlap-hash', revision: 'overlap-revision' }, [
+      { cbl_position: 0, cbl_entry_id: 1, series_name: secondTitle, issue_number: '1', series_group_id: `overlap-second-${suffix}`, adoption_class: 'existing', adoption_decision: 'included_existing', adopted: true, resolved_issue_id: secondIssueId, resolution_status: 'resolved_exact' },
+      { cbl_position: 1, cbl_entry_id: 2, series_name: firstTitle, issue_number: '1', series_group_id: `overlap-first-${suffix}`, adoption_class: 'existing', adoption_decision: 'included_existing', adopted: true, resolved_issue_id: firstIssueId, resolution_status: 'resolved_exact' },
+    ])
 
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
