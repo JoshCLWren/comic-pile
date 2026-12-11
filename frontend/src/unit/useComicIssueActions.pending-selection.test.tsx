@@ -87,15 +87,17 @@ function offerResponse(): RollResponse {
  */
 function renderReaders() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const wrapper = ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  const Wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>
+      <AuthContext.Provider value={AUTH_VALUE}>{children}</AuthContext.Provider>
+    </QueryClientProvider>
   )
   const rollPage = renderHook(
     () => ({
       selection: useRollPendingSelection(PENDING_USER_ID),
       actions: useComicIssueActions(PENDING_ISSUE_ID),
     }),
-    { wrapper },
+    { wrapper: Wrapper },
   )
   const secondTab = renderHook(() => useRollPendingSelection(PENDING_USER_ID))
   return { rollPage, secondTab }
