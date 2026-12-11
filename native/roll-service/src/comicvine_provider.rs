@@ -743,8 +743,7 @@ pub(crate) async fn catalog_volume_roster(
         "count_of_issues": volume_info.get("count_of_issues"),
         "site_detail_url": volume_info.get("site_detail_url"),
         "image": volume_info.get("image"),
-        // Candidate discovery scores known alternate names; provider_series on
-        // the preview wire ignores this internal-only field.
+        // Discovery scores alternate names; the preview wire ignores this field.
         "aliases": volume_info.get("aliases"),
     });
 
@@ -815,10 +814,7 @@ pub(crate) async fn catalog_volume_roster(
 }
 
 fn has_complete_provider_payload(metadata: &Value) -> bool {
-    let Some(raw) = metadata
-        .get("raw_provider_payload")
-        .and_then(|v| v.as_object())
-    else {
+    let Some(raw) = metadata.get("raw_provider_payload").and_then(|v| v.as_object()) else {
         return false;
     };
     FIELDS.split(',').all(|key| raw.contains_key(key))
