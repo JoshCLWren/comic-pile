@@ -324,7 +324,7 @@ test.describe('CBL add/update into an owned Reading List', () => {
     // A second update targets the same canonical list with a version guard.
     await page.getByRole('button', { name: 'Update this Reading List' }).click()
     await expect(page.getByRole('heading', { name: 'Update this Reading List?' })).toBeVisible()
-    await expect(page.getByText(/Reading List #900/)).toBeVisible()
+    await expect(page.getByRole('dialog')).toContainText('Reading List #900')
     await page.getByRole('button', { name: 'Cancel' }).click()
     expect(commits).toHaveLength(1)
 
@@ -537,6 +537,7 @@ test.describe('CBL add/update into an owned Reading List', () => {
     // A changed source fingerprint must explain why the preview is stale.
     staleDetail = true
     await page.goForward()
+    await expect(page.getByRole('heading', { name: 'Edit Reading List' })).toBeVisible()
     await reopenSource(page)
     await expect(
       page.getByText(
