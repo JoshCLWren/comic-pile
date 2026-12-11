@@ -70,18 +70,10 @@ async fn register_user(state: &Arc<AppState>, username: &str) -> (String, String
         )
         .await
         .unwrap();
-    let csrf = response
-        .headers()
-        .get_all(header::SET_COOKIE)
-        .iter()
-        .filter_map(|cookie| cookie.to_str().ok())
-        .find_map(|cookie| cookie.strip_prefix("csrf_token="))
-        .and_then(|cookie| cookie.split(';').next())
-        .expect("csrf cookie")
-        .to_owned();
+    let status = response.status();
     let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
     let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-    assert_eq!(response.status(), StatusCode::OK, "{body:?}");
+    assert_eq!(status, StatusCode::OK, "{body:?}");
     let token = body["access_token"].as_str().unwrap().to_owned();
     let client = state.pool.get().await.unwrap();
     let user_id: i32 = client

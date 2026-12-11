@@ -2,7 +2,7 @@
 //!
 //! This child only stores settings; it does not change Roll eligibility yet.
 //! The Reading List engine remains the only eligibility authority. An absent
--- row and two empty arrays are both the neutral state.
+//! row and two empty arrays are both the neutral state.
 use crate::{db, tags::Tag, ApiError};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
