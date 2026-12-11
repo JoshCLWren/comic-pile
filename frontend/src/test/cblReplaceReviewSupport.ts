@@ -1,6 +1,7 @@
 /**
  * Shared API and fixture helpers for the CBL replacement review specs.
  */
+import { execFileSync } from 'node:child_process'
 import { expect } from './fixtures'
 import type { Page } from '@playwright/test'
 import { getAuthToken } from './helpers'
