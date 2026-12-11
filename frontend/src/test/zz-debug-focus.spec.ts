@@ -34,8 +34,18 @@ test('debug origin focus on close', async ({ authenticatedPage }) => {
 
   // Roll path
   await gotoRollPage(page)
+  await page.evaluate(() => {
+    const w = window as unknown as { __focusLog?: string[] }
+    w.__focusLog = []
+    document.addEventListener('focusin', (event) => {
+      const target = event.target as HTMLElement | null
+      w.__focusLog?.push(`${target?.tagName}|${target?.getAttribute('data-testid')}|${target?.textContent?.slice(0, 25)}`)
+    })
+  })
   await openRollCandidates(page)
   await rollPoolThreadByTitle(page, 'Focus Probe').click()
+  await page.waitForTimeout(200)
+  console.log('FOCUS_LOG_MID', JSON.stringify(await page.evaluate(() => (window as unknown as { __focusLog?: string[] }).__focusLog)))
   const sheet = page.getByTestId('roll-candidate-actions-modal')
   await page.evaluate(() => {
     const w = window as unknown as { __focusLog?: string[] }
