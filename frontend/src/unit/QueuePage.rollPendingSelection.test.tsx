@@ -2,21 +2,19 @@
  * #6494 — Queue reads the browser-owned Roll pending selection.
  *
  * The pending series the Queue renders from is the selection a Roll offer wrote
- * into partitioned local storage (#6493), not the Bootstrap pending pointer.
- * A Queue read/rating of that exact issue clears the same store, so the Roll
- * page stops offering it too.
+ * into partitioned local storage (#6493), not the Bootstrap pending pointer. A
+ * Queue read/rating of that exact issue clears the same store, so the Roll page
+ * stops offering it too.
  */
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { BrowserRouter } from 'react-router-dom'
 import QueuePage from '../pages/QueuePage'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { useCompletedThreads } from '../hooks/useCompletedThreads'
-import { useCreateThread, useDeleteThread, useReactivateThread, useUpdateThread } from '../hooks/useThread'
-import { useMoveToBack, useMoveToFront, useMoveToPosition, useQueueThreads, useShuffleQueue } from '../hooks/useQueue'
+import { useQueueThreads } from '../hooks/useQueue'
 import { useRollBootstrap } from '../hooks/useRollBootstrap'
-import { useQueueBlockingInfo } from '../hooks/useQueueBlockingInfo'
 import { useReadingBoundaries } from '../hooks/useReadingBoundaries'
 import { useBugReportRestore } from '../contexts/useBugReportRestore'
 import { SNOOZE_REQUIRES_PENDING_SERIES_REASON } from '../components/snoozeAvailability'
@@ -106,30 +104,16 @@ vi.mock('../contexts/useToast', () => ({
   useToast: vi.fn(() => ({ showToast: vi.fn(), removeToast: vi.fn(), toasts: [] })),
 }))
 
-const mockedUseQueueThreads = vi.mocked(useQueueThreads) as unknown as {
-  mockReturnValue: (value: unknown) => void
-  mockImplementation: (fn: (...args: never[]) => unknown) => void
-}
-const mockedUseRollBootstrap = vi.mocked(useRollBootstrap) as unknown as {
-  mockReturnValue: (value: unknown) => void
-}
-const mockedUseReadingBoundaries = vi.mocked(useReadingBoundaries) as unknown as {
-  mockReturnValue: (value: unknown) => void
-}
-const mockedUseBugReportRestore = vi.mocked(useBugReportRestore) as unknown as {
-  mockReturnValue: (value: unknown) => void
-}
-const mockedUseCompletedThreads = vi.mocked(useCompletedThreads) as unknown as {
-  mockReturnValue: (value: unknown) => void
-}
-const mockedUseCreateThread = vi.mocked(useCreateThread) as unknown as { mockReturnValue: (value: unknown) => void }
-const mockedUseUpdateThread = vi.mocked(useUpdateThread) as unknown as { mockReturnValue: (value: unknown) => void }
-const mockedUseDeleteThread = vi.mocked(useDeleteThread) as unknown as { mockReturnValue: (value: unknown) => void }
-const mockedUseReactivateThread = vi.mocked(useReactivateThread) as unknown as { mockReturnValue: (value: unknown) => void }
-const mockedUseMoveToFront = vi.mocked(useMoveToFront) as unknown as { mockReturnValue: (value: unknown) => void }
-const mockedUseMoveToBack = vi.mocked(useMoveToBack) as unknown as { mockReturnValue: (value: unknown) => void }
-const mockedUseMoveToPosition = vi.mocked(useMoveToPosition) as unknown as { mockReturnValue: (value: unknown) => void }
-const mockedUseShuffleQueue = vi.mocked(useShuffleQueue) as unknown as { mockReturnValue: (value: unknown) => void }
+// SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
+const mockedUseQueueThreads = vi.mocked(useQueueThreads) as any
+// SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
+const mockedUseRollBootstrap = vi.mocked(useRollBootstrap) as any
+// SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
+const mockedUseReadingBoundaries = vi.mocked(useReadingBoundaries) as any
+// SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
+const mockedUseBugReportRestore = vi.mocked(useBugReportRestore) as any
+// SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
+const mockedUseCompletedThreads = vi.mocked(useCompletedThreads) as any
 
 function renderQueue() {
   return render(
@@ -141,6 +125,7 @@ function renderQueue() {
   )
 }
 
+/** One `POST /v2/roll/offer` response, exactly as the Roll page seeds from it. */
 function offerResponse(overrides: Partial<RollResponse> = {}): RollResponse {
   return {
     thread_id: 1,
@@ -161,6 +146,14 @@ function offerResponse(overrides: Partial<RollResponse> = {}): RollResponse {
   }
 }
 
+/** Opens one row's action menu; only one Queue row menu is open at a time. */
+async function openSnoozeEntry(rowIndex: number) {
+  const user = userEvent.setup()
+  const triggers = screen.getAllByRole('button', { name: /series actions/i })
+  await user.click(triggers[rowIndex])
+  return screen.getByRole('menuitem', { name: /^snooze$/i })
+}
+
 beforeEach(() => {
   localStorage.clear()
   mockedUseCompletedThreads.mockReturnValue({
@@ -175,17 +168,12 @@ beforeEach(() => {
     isPending: false,
     refetch: vi.fn(),
   })
-  mockedUseCreateThread.mockReturnValue({ mutate: vi.fn(), isPending: false })
-  mockedUseUpdateThread.mockReturnValue({ mutate: vi.fn(), isPending: false })
-  mockedUseDeleteThread.mockReturnValue({ mutate: vi.fn(), isPending: false })
-  mockedUseReactivateThread.mockReturnValue({ mutate: vi.fn(), isPending: false })
-  mockedUseMoveToFront.mockReturnValue({ mutate: vi.fn(), isPending: false })
-  mockedUseMoveToBack.mockReturnValue({ mutate: vi.fn(), isPending: false })
-  mockedUseMoveToPosition.mockReturnValue({ mutate: vi.fn(), isPending: false })
-  mockedUseShuffleQueue.mockReturnValue({ mutate: vi.fn(), isPending: false })
-  // Bootstrap still owns the snoozed list; the pending series does not come
-  // from it any more (#6494).
-  mockedUseRollBootstrap.mockReturnValue({ data: { snoozed_threads: [] }, refetch: vi.fn() })
+  // Bootstrap still owns the snoozed list and the user identity the pending
+  // store is partitioned by; the pending series no longer comes from it (#6494).
+  mockedUseRollBootstrap.mockReturnValue({
+    data: { snoozed_threads: [], user_id: PENDING_USER_ID },
+    refetch: vi.fn(),
+  })
   mockedUseReadingBoundaries.mockReturnValue({
     data: { threads: {} }, isPending: false, isError: false, refetch: vi.fn(),
   })
@@ -199,26 +187,18 @@ describe('Queue reads the browser-owned Roll pending selection (#6494)', () => {
     act(() => {
       writeRollPendingSelectionFromOffer(PENDING_USER_ID, offerResponse())
     })
-    const user = userEvent.setup()
     renderQueue()
 
-    // The pending series can be snoozed; any other series cannot.
-    const [sagaActions, descenderActions] = screen.getAllByRole('button', { name: /series actions/i })
-    await user.click(sagaActions)
-    expect(screen.getByRole('menuitem', { name: /^snooze$/i })).toBeEnabled()
-
-    await user.click(descenderActions)
-    const otherSnooze = screen.getByRole('menuitem', { name: /^snooze$/i })
-    expect(otherSnooze).toBeDisabled()
-    expect(otherSnooze).toHaveAttribute('title', SNOOZE_REQUIRES_PENDING_SERIES_REASON)
+    // The rolled series can be snoozed; any other series cannot.
+    expect(await openSnoozeEntry(0)).toBeEnabled()
+    expect(await openSnoozeEntry(1)).toBeDisabled()
+    expect(screen.getByRole('menuitem', { name: /^snooze$/i }))
+      .toHaveAttribute('title', SNOOZE_REQUIRES_PENDING_SERIES_REASON)
   })
 
-  it('sees the pending series a second tab selected, and its clearing', async () => {
+  it('sees the pending series a second tab selected, through the storage event', async () => {
     renderQueue()
-
-    const [sagaActions] = screen.getAllByRole('button', { name: /series actions/i })
-    fireEvent.click(sagaActions)
-    expect(screen.getByRole('menuitem', { name: /^snooze$/i })).toBeDisabled()
+    expect(await openSnoozeEntry(0)).toBeDisabled()
 
     // Tab A (the Roll page) selects series 2; tab B hears the storage event.
     act(() => {
@@ -232,15 +212,25 @@ describe('Queue reads the browser-owned Roll pending selection (#6494)', () => {
     })
 
     await waitFor(() => {
-      const reopened = screen.getAllByRole('button', { name: /series actions/i })
-      fireEvent.click(reopened[reopened.length - 1])
-      expect(screen.getByRole('menuitem', { name: /^snooze$/i })).toBeEnabled()
+      expect(readRollPendingSelection(PENDING_USER_ID)?.threadId).toBe(2)
     })
+    expect(await openSnoozeEntry(1)).toBeEnabled()
+  })
 
-    // A Queue read/rating of that exact issue clears the store in this tab too.
+  it('clears the pending series for both surfaces once its issue is read or rated', async () => {
+    act(() => {
+      writeRollPendingSelectionFromOffer(PENDING_USER_ID, offerResponse())
+    })
+    renderQueue()
+    expect(await openSnoozeEntry(0)).toBeEnabled()
+
+    // A Queue read/rating commits: the store clears for the exact issue (the
+    // write path itself is covered by useComicIssueActions.pending-selection).
     act(() => {
       clearRollPendingSelectionForIssue(PENDING_USER_ID, offerResponse().issue_id)
     })
+
     await waitFor(() => expect(readRollPendingSelection(PENDING_USER_ID)).toBeNull())
+    expect(await openSnoozeEntry(0)).toBeDisabled()
   })
 })
