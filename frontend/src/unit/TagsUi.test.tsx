@@ -1779,11 +1779,15 @@ describe('TagEditor inherited tags (issue #3426)', () => {
   }
 
   it('annotates a tag the issue already inherits instead of offering Add', async () => {
+    const user = userEvent.setup()
     mockedTagsApi.effectiveForIssue.mockResolvedValue(inheritedEffective())
     mockedTagsApi.list.mockResolvedValue({ tags: [mustReadTag()] })
 
     renderEditor()
 
+    // The inherited source is a global tag, which the picker hides until the
+    // viewer searches (issue #6633).
+    await user.type(screen.getByLabelText('Search tags'), 'must')
     // The picker marker carries the inheritance source; the chip list in the
     // same modal also renders its own "Inherited" marker, so the picker state
     // is keyed by that title.
@@ -1876,6 +1880,9 @@ describe('TagEditor inherited tags (issue #3426)', () => {
 
     renderEditor({ onClose })
 
+    // The inherited source is a global tag, which the picker hides until the
+    // viewer searches (issue #6633).
+    await user.type(screen.getByLabelText('Search tags'), 'must')
     // The picker used to render an inert "Inherited" label. It is now a
     // disclosure that exposes the same navigable sources as the chip.
     const marker = await screen.findByTitle('Inherited from The Ultimates')
