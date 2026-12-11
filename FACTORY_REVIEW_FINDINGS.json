@@ -1,0 +1,59 @@
+{
+  "head": "2b93d4902a38b67a0444383683b3f60cb7780b98",
+  "findings": [
+    {
+      "path": "frontend/src/hooks/rollMutationReconciliation.ts",
+      "line": 71,
+      "start_line": 66,
+      "severity": "blocking",
+      "body": "The reconciliation logic still reads `pending_thread_id` from Bootstrap instead of the browser-owned pending store. This is the 'pending half of hooks/rollMutationReconciliation.ts' explicitly listed in A1 as a non-Roll-page pending consumer to move.",
+      "fix": "Replace `normalizePendingThreadId(state.pending_thread_id)` with a read from the browser-owned pending store (e.g., using `readRollPendingSelection` or the reactive `useRollPendingSelection` hook), partitioned by user ID."
+    },
+    {
+      "path": "frontend/src/hooks/rollMutationReconciliation.ts",
+      "line": 125,
+      "start_line": 120,
+      "severity": "blocking",
+      "body": "The `seedRollPendingSelectionFromBootstrap` function reads `bootstrap.pending_thread_id` to seed the browser-owned store. While this is a one-way bridge (Bootstrap -> browser store) and acceptable for recovery, it still couples to the Bootstrap field that should be eliminated per A3.",
+      "fix": "Accept the pending thread ID as an explicit parameter from the caller that already has access to the browser-owned store, or read it from the browser-owned store directly in the recovery path."
+    },
+    {
+      "path": "frontend/src/hooks/rollMutationReconciliation.ts",
+      "line": 179,
+      "start_line": 156,
+      "severity": "blocking",
+      "body": "The `recoverProtectedRollMutation` function reads `state.pending_thread_id` from Bootstrap to verify the pending thread hasn't changed. This is a consumer of the Bootstrap pending pointer that should use the browser-owned store instead.",
+      "fix": "Read the pending thread ID from the browser-owned store (partitioned by user ID) for comparison instead of from the Bootstrap response."
+    },
+    {
+      "path": "frontend/src/services/api-roll.ts",
+      "line": 16,
+      "start_line": 16,
+      "severity": "non-blocking",
+      "body": "The `expected_pending_thread_id` request parameter in the roll API is used for server-side verification of the pending thread. This is an API contract field, not a Bootstrap consumer per se, but it appears in grep results for A3.",
+      "fix": "No fix needed if this is a required API parameter for server-side optimistic concurrency. If the server no longer needs it, remove from the API types and call sites."
+    },
+    {
+      "path": "frontend/src/services/protectedRollMutationApi.ts",
+      "line": 33,
+      "start_line": 26,
+      "severity": "non-blocking",
+      "body": "The `SnoozeSessionResponse` includes `pending_thread_id` from the server response. This is a response DTO field that may be used by Roll-page consumers.",
+      "fix": "No fix needed if this is a required response field. Consider removing if the browser-owned store is the sole source of truth for pending state."
+    }
+  ],
+  "blockers": [
+    {
+      "reason": "acceptance-unmet",
+      "body": "A1 requires moving the 'pending half of hooks/rollMutationReconciliation.ts' to the browser-owned store, but this file is not modified in the PR. Three locations in this file still read `pending_thread_id` from Bootstrap.",
+      "fix": "Update rollMutationReconciliation.ts to read pending state from the browser-owned store instead of Bootstrap, or clarify if this file is intentionally out of scope for this PR (Queue and cache effects only).",
+      "path": "frontend/src/hooks/rollMutationReconciliation.ts"
+    },
+    {
+      "reason": "acceptance-unmet",
+      "body": "A3 requires `git grep pending_thread_id frontend/src` to show no hits outside types, generated code, and tests of the Bootstrap adapter. The grep shows hits in rollMutationReconciliation.ts (source), api-roll.ts (source), and protectedRollMutationApi.ts (source) — none of which are types, generated code, or tests.",
+      "fix": "Eliminate pending_thread_id reads from rollMutationReconciliation.ts (see findings above). For api-roll.ts and protectedRollMutationApi.ts, either remove the fields if no longer needed, or confirm they are API contracts not subject to A3.",
+      "path": "frontend/src/hooks/rollMutationReconciliation.ts"
+    }
+  ]
+}
