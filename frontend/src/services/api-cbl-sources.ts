@@ -7,6 +7,92 @@ import {
   type SourceBrowseParams,
 } from './cblSourcesQuery'
 import type { ContinuityPlan } from './api-continuity-plans'
+import { createNativeV2Client } from '../generated/nativeV2Client'
+import type { components } from '../generated/openapi'
+
+/** Shared definition summary with the caller's own adoption state (#6288). */
+export type GlobalCblDefinitionSummary = components['schemas']['GlobalCblDefinitionSummary']
+/** Shared definition detail: authored entries plus unresolved evidence (#6288). */
+export type GlobalCblDefinitionDetail = components['schemas']['GlobalCblDefinitionDetail']
+/** One bounded page of shared definitions. */
+export type GlobalCblDefinitionList = components['schemas']['GlobalCblDefinitionList']
+/** Trusted authored edit body; `expected_revision` fences a stale read (#6288). */
+export type GlobalCblDefinitionWrite = components['schemas']['GlobalCblDefinitionWrite']
+/** One authored entry in a shared definition edit. */
+export type GlobalCblEntryWrite = components['schemas']['GlobalCblEntryWrite']
+/** Result of adopting (or re-adopting) a shared definition without cloning it. */
+export type GlobalCblAdoption = components['schemas']['GlobalCblAdoption']
+/** Result of a trusted authored edit and its adoption propagation (#6288). */
+export type GlobalCblDefinitionEdit = components['schemas']['GlobalCblDefinitionEdit']
+/** One unresolved comic reference with its durable evidence (#6288). */
+export type GlobalCblUnresolvedReference = components['schemas']['GlobalCblUnresolvedReference']
+
+/**
+ * Identity-level reconciliation and personal-state delta report for one shared
+ * definition (#6293). Mirrors the v2 wire shape; the reconciliation route is not
+ * part of the generated native client, so it is read through the shared client.
+ */
+export interface GlobalCblIdentitySequenceEntry {
+  position: number
+  identity_key: string
+  external_issue_identity_id: number | null
+  issue_id: number | null
+  is_checkpoint: boolean
+  checkpoint_target_issue_ids: number[]
+  gate: string
+}
+
+export interface GlobalCblPersonalStateEntry {
+  identity_key: string
+  external_issue_identity_id: number | null
+  mapped_issue_id: number | null
+  read_marker: unknown
+  rating: number | null
+  queue: unknown
+  dependencies: unknown
+  exclusion: unknown
+  effective_eligibility: string
+}
+
+export interface GlobalCblPersonalStateDelta {
+  identity_key: string
+  changed: boolean
+  snapshot: GlobalCblPersonalStateEntry | null
+  live: GlobalCblPersonalStateEntry | null
+}
+
+export interface GlobalCblDefinitionReconciliationReport {
+  definition_id: number
+  definition_key: string
+  name: string
+  mode: string
+  authority_user_id: number
+  authority_custom_cbl_list_id: number | null
+  source_cbl_source_list_id: number | null
+  source_revision_sha: string | null
+  source_content_hash: string | null
+  migrated_ordered_identity_sequence: GlobalCblIdentitySequenceEntry[]
+  live_ordered_identity_sequence: GlobalCblIdentitySequenceEntry[]
+  identity_sequence_changed: boolean
+  conflicts: Array<{
+    id: number
+    definition_id: number
+    losing_custom_cbl_list_id: number
+    winning_custom_cbl_list_id: number
+    reason: string
+    created_at: string
+  }>
+  adoption_count: number
+  unresolved_definition_entries: GlobalCblUnresolvedReference[]
+  unresolved_adopter_entries: GlobalCblUnresolvedReference[]
+  personal_state: {
+    has_snapshot: boolean
+    snapshot_id: number | null
+    captured_at: string | null
+    difference_count: number
+    deltas: GlobalCblPersonalStateDelta[]
+  }
+}
 
 export interface CBLSourceListDiscoveryItem {
   id: number
