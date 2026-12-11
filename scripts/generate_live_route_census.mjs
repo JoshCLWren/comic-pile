@@ -34,40 +34,24 @@
  *   node scripts/generate_live_route_census.mjs --check        # CI gate: census logic + caller/owner validation
  *   node scripts/generate_live_route_census.mjs --root DIR     # fixture root
  */
-import {RETIRED_CBL_ADOPTION_KEYS, RETIRED_CBL_ADOPTION_V2_REPLACEMENTS, RETIRED_CBL_ADOPTION_OWNER} from "./retired_cbl_adoption.mjs";
-export {RETIRED_CBL_ADOPTION_KEYS, RETIRED_CBL_ADOPTION_V2_REPLACEMENTS, RETIRED_CBL_ADOPTION_OWNER};
 import {readInnerRouterSource} from './route_sources.mjs';
+import {tombstoneFailures} from './retired_route_tombstones.mjs';
 import {existsSync, readFileSync, readdirSync, statSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT = path.resolve(HERE, '..');
+
 export const ROUTER_PATH = 'native/roll-service/src/lib.rs';
 export const DISPOSITIONS_PATH = 'docs/api/v1-route-dispositions.json';
 export const INVENTORY_PATH = 'docs/api/v2-route-inventory.json';
 export const AIP_BASELINE_PATH = 'docs/api/v2-aip-shapes-baseline.json';
 export const VERCEL_PATH = 'vercel.json';
-/**
- * Regression pinned by #5937 and retired by #6502: #5713 owned the v1 CBL
- * comparison POST and the v1 reading-list candidate read. Both are retired
- * tombstones now, so they must never reappear as live census rows.
- */
-export const RETIRED_CBL_ROUTE_KEYS = [
-  'POST /api/v1/issue-identity/cbl-sources/compare',
-  'GET /api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates',
-];
-export const RETIRED_CBL_ROUTE_V2_REPLACEMENTS = new Map([
-  ['POST /api/v1/issue-identity/cbl-sources/compare', 'POST /api/v2/cblSources:compare'],
-  ['GET /api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates',
-    'GET /api/v2/reading-lists/{list_id}/cblCandidates'],
-]);
-/**
- * Retired by #6506: the three v1 CBL preview/plan routes under
- * `/api/v1/issue-identity/cbl/` are 404 tombstones now, so they must never
- * reappear as live census rows. The canonical v2 operations are the
- * `cblSources` adoptionPreview singleton and the :planAdoption /
- * :previewReadingGraph custom methods (#6503, #6504).
- */
+export {
+  RETIRED_CBL_ADOPTION_KEYS, RETIRED_CBL_ADOPTION_OWNER, RETIRED_CBL_ADOPTION_V2_REPLACEMENTS,
+  RETIRED_CBL_ROUTE_KEYS, RETIRED_CBL_ROUTE_V2_REPLACEMENTS,
+} from './retired_route_tombstones.mjs';
 
 export const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
 const CALLER_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.py']);
@@ -99,20 +83,24 @@ const DRIFT_PATH_PREFIXES = [
   'frontend/src/lib/',
   'scripts/ops/',
 ];
+
 class CensusError extends Error {}
 
 function isObject(value) {
   return value !== null && Object.prototype.toString.call(value) === '[object Object]';
 }
+
 /** Return whether a JSON-decoded value is a string, without runtime narrowing. */
 function isString(value) {
   return Object.prototype.toString.call(value) === '[object String]';
 }
+
 /** Read a validated string field from a decoded JSON record, with a fallback. */
 function stringField(record, key, fallback) {
   const value = isObject(record) ? record[key] : undefined;
   return isString(value) ? value : fallback;
 }
+
 /** Read a validated array-of-strings field from decoded JSON (empty when absent/malformed). */
 function stringList(value) {
   if (!Array.isArray(value)) return [];
@@ -124,6 +112,7 @@ function readJson(file) {
   if (!isObject(value)) throw new CensusError(`${file} must contain a JSON object`);
   return value;
 }
+
 /** Python-json.dumps-compatible deterministic serialization. */
 export function stableJson(value) {
   const json = JSON.stringify(value, null, 2);
@@ -142,6 +131,7 @@ export function stableJson(value) {
   }
   return `${out}\n`;
 }
+
 /** Find the closing paren of an opening paren while respecting strings/comments. */
 function matchParen(text, open) {
   let depth = 0;
@@ -192,6 +182,7 @@ function matchParen(text, open) {
   }
   throw new CensusError('unbalanced parentheses in router source');
 }
+
 /** Split a parenthesized argument list on top-level commas. */
 function splitArgs(content) {
   const args = [];
@@ -250,6 +241,7 @@ function splitArgs(content) {
     return trimmed ? [trimmed] : [];
   });
 }
+
 /**
  * Extract every METHOD/path/handler registration from the axum `router()`
  * function. Test-module route strings and OpenAPI documentation strings are
@@ -299,6 +291,7 @@ export function parseRouterRoutes(source) {
   }
   return routes;
 }
+
 /** API contract version from a registered canonical path. */
 export function routeVersion(routePath) {
   if (routePath.startsWith('/api/v1/')) return 'v1';
@@ -306,6 +299,7 @@ export function routeVersion(routePath) {
   if (routePath.startsWith('/api/')) return 'unversioned';
   return 'non-api';
 }
+
 /**
  * Normalize a first-party path literal (frontend or CLI) to a canonical route
  * pattern. `/v1/...` equals `/api/v1/...` at the deployed ingress; template
@@ -316,6 +310,7 @@ export function normalizeCallerPath(raw) {
   if (value.startsWith('/v1/') || value.startsWith('/v2/')) value = `/api${value}`;
   return value.replace(/\$\{[^}]*\}/g, '{param}');
 }
+
 /** Compile a canonical route pattern into a full-match regular expression. */
 export function pathRegex(pattern) {
   const parts = String(pattern).split(/(\{[^}]+\})/);
@@ -329,10 +324,12 @@ export function pathRegex(pattern) {
   }
   return new RegExp(`${source}$`);
 }
+
 /** Match a caller pattern to a router pattern, ignoring parameter names. */
 export function pathsMatch(callerPattern, routerPattern) {
   return pathRegex(routerPattern).test(callerPattern) || pathRegex(callerPattern).test(routerPattern);
 }
+
 /**
  * Match a scanned caller to a registered route. HTTP method is enforced when
  * the call site exposes one; method-less literals fall back to path matching.
@@ -368,6 +365,7 @@ function callerMethod(line) {
   if (explicit) return explicit[1].toUpperCase();
   return '';
 }
+
 /**
  * Scan first-party browser, CLI and test sources for live API path literals.
  * Generated OpenAPI types, fixture data and snapshots are deliberately not
@@ -411,6 +409,7 @@ export function scanCallers(root) {
     return 0;
   });
 }
+
 /** Resolve a route to the deployed Vercel ingress destination. */
 export function resolveIngress(route, vercelRoutes) {
   const concrete = route.path.replace(/\{[^}]+\}/g, '1');
@@ -474,6 +473,7 @@ function dispositionFor(dispositions, route) {
   }
   return {};
 }
+
 /**
  * Build the all-version census from primary sources.
  *
@@ -584,6 +584,7 @@ export function buildCensus(inputs) {
       : [],
   };
 }
+
 /**
  * Machine-readable retirement allowlist. Every entry carries a specific owner
  * issue or an explicit, checked-in baseline-debt marker; unowned drift fails.
@@ -630,6 +631,7 @@ export function buildAllowlist(census, dispositions, aipBaseline) {
     entries,
   };
 }
+
 /** Escape a value so it stays in one Markdown table cell. */
 /** Validate invariants that must hold before the artifacts can be committed. */
 export function validate(census, allowlist, dispositions, callers, aipBaseline = {}) {
@@ -678,38 +680,7 @@ export function validate(census, allowlist, dispositions, callers, aipBaseline =
   // Stale AIP baseline entries are counted in the summary but never fail the
   // census gate; the CBL retirement pins below are the #5937 regression that
   // #6502 converted from "must stay owned by #5713" to "must stay retired".
-  for (const key of RETIRED_CBL_ROUTE_KEYS) {
-    // #6502 retired both v1 CBL operations: a surviving registration is valid
-    // only as an explicit 404 tombstone owned by #6502.
-    const route = census.routes.find(item => `${item.method} ${item.path}` === key);
-    if (!route) continue;
-    if (route.owner_issue !== 6502) {
-      failures.push(`${key}: tombstone owner should be #6502, got ${route.owner_issue}`);
-    }
-    if (route.rollout_status !== 'pinned-404') {
-      failures.push(`${key}: tombstone rollout_status should be 'pinned-404', got '${route.rollout_status}'`);
-    }
-    if (route.disposition !== 'retire-without-replacement'
-      && route.disposition !== RETIRED_CBL_ROUTE_V2_REPLACEMENTS.get(key)) {
-      failures.push(`${key}: tombstone disposition must record the v2 replacement, got '${route.disposition}'`);
-    }
-  }
-  for (const key of RETIRED_CBL_ADOPTION_KEYS) {
-    // #6506 retired the three v1 CBL preview/plan routes: a surviving
-    // registration is valid only as an explicit 404 tombstone owned by #6506.
-    const route = census.routes.find(item => `${item.method} ${item.path}` === key);
-    if (!route) continue;
-    if (route.owner_issue !== RETIRED_CBL_ADOPTION_OWNER) {
-      failures.push(`${key}: tombstone owner should be #${RETIRED_CBL_ADOPTION_OWNER}, got ${route.owner_issue}`);
-    }
-    if (route.rollout_status !== 'pinned-404') {
-      failures.push(`${key}: tombstone rollout_status should be 'pinned-404', got '${route.rollout_status}'`);
-    }
-    if (route.disposition !== 'retire-without-replacement'
-      && route.disposition !== RETIRED_CBL_ADOPTION_V2_REPLACEMENTS.get(key)) {
-      failures.push(`${key}: tombstone disposition must record the v2 replacement, got '${route.disposition}'`);
-    }
-  }
+  failures.push(...tombstoneFailures(census));
   for (const caller of callers) {
     if (!caller.drift_checked) continue;
     if (staleCallerPaths.has(caller.path)) continue;
@@ -737,6 +708,7 @@ function parseArgs(argv) {
   }
   return args;
 }
+
 /**
  * Build the census in memory (it is never committed) and return the checked-in
  * retirement allowlist text plus validation failures.

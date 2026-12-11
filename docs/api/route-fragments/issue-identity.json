@@ -3,10 +3,8 @@
   "owned_path_patterns": [
     "^/api/v1/issue\\-identity/cbl\\-sources$",
     "^/api/v1/issue\\-identity/cbl\\-sources/\\{list_id\\}$",
-    "^/api/v1/issue\\-identity/cbl\\-sources/by\\-comicvine\\-issue/\\{comicvine_issue_id\\}",
-    "^/api/v1/issue\\-identity/cbl/.*/reading-graph-preview",
-    "^/api/v1/issue\\-identity/cbl/[^/]+/adoption-preview",
-    "^/api/v1/issue\\-identity/cbl/[^/]+/adoption-plan"
+    "^/api/v1/issue\\-identity/cbl\\-sources/by\\-comicvine\\-issue/\\{comicvine_issue_id\\}$",
+    "^/api/v1/issue\\-identity/cbl/[^/]+/reading\\-graph\\-preview$"
   ],
   "defaults": {
     "runtime": "python-fastapi",

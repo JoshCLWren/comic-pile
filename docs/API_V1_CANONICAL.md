@@ -22,7 +22,6 @@ operation is served by the native Rust ingress `api/native_api.rs`
 exception, parity oracle, or "Python stays mounted" hold on this surface.
 
 There are 8 retained `/api/v1` operations, all served by native Rust, in two
- groups:
 groups:
 
 | Group | Retained v1 operations | Target v2 resource |
