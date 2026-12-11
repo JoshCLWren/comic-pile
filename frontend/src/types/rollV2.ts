@@ -89,6 +89,8 @@ export interface RollV2LastRead {
  * semantics; `roll_pool` is replaced by `rollable` and `last_read` is added.
  */
 export interface RollV2BootstrapResponse {
+  /** Owner of the latest rating's undo snapshots (#3194); see RollBootstrapResponse. */
+  session_id?: number
   user_id: number
   pending_thread_id: number | null
   last_rolled_result: number | null

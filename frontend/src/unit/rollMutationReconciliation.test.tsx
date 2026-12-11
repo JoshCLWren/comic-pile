@@ -25,8 +25,7 @@ function dieState(roll: LastRoll): DieStateResponse {
 }
 
 function eligible(issueIds: number[]): EligibleIssueIdsResponse {
-  // SAFETY: tests only read issue_ids; the remaining fields are irrelevant to reconciliation.
-  return { die: 6, issue_ids: issueIds, thread_ids: [] } as unknown as EligibleIssueIdsResponse
+  return { die: 6, issue_ids: issueIds, thread_ids: [], pool_reason: 'ready' }
 }
 
 /**

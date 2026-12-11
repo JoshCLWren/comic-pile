@@ -9,7 +9,9 @@ import { queryKeys } from '../query/queryKeys'
 
 const RECOVERABLE_STATUSES = [401, 403, 503] as const
 
-function recoverableFailure(status: number): unknown {
+type MutationFailure = { response: { status: number; data?: { detail: string } } }
+
+function recoverableFailure(status: number): MutationFailure {
   return status === 403
     ? { response: { status, data: { detail: 'Not authenticated' } } }
     : { response: { status } }

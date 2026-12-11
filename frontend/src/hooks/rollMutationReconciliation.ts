@@ -34,6 +34,7 @@ export function isAuthenticationMutationFailure(error: unknown): boolean {
 
 export function isRecoverableMutationFailure(error: unknown): boolean {
   if (!error || !isNonNullObject(error)) return false
+  // SAFETY: isNonNullObject(error) above guarantees a readable object; .response is an optional field.
   const response = (error as { response?: { status?: number } }).response
   const status = response?.status
   return status === 401 || status === 403 || status === 503

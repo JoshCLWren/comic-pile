@@ -118,24 +118,14 @@ export function rollBootstrapPendingThreadId(
   return Number.isFinite(normalized) ? normalized : null
 }
 
-/**
- * Session id that owns the undo snapshots of the latest rating (#3194).
- *
- * `session_id` is no longer a Roll UI field (#6497); the native payload still
- * carries it until #6498 deletes Bootstrap, so undo reads it through this one
- * runtime-checked accessor instead of widening the response type.
- */
-export function rollBootstrapUndoSessionId(
-  state: RollBootstrapResponse | null | undefined,
-): number | null {
-  if (!state) return null
-  const value: unknown = Reflect.get(state, 'session_id')
-  return typeof value === 'number' && Number.isInteger(value) ? value : null
-}
-
 /** Bounded bootstrap payload for the Roll initial render. */
 export interface RollBootstrapResponse {
   user_id: number
+  /**
+   * Owner of the latest rating's undo snapshots (#3194). Not a Roll UI or
+   * reading-session field (#6497); only rating Undo reads it, until #6498.
+   */
+  session_id?: number
   pending_thread_id: number | null
   last_rolled_result: number | null
   active_thread: SessionThread | null
