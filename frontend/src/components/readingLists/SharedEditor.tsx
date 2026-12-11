@@ -112,7 +112,7 @@ function AuthoredFields({ definition, list }: { definition: SharedDefinition; li
   const client = useQueryClient()
   const [draft, setDraft] = useState<SharedDefinition | null>(null)
   const [source, setSource] = useState<number | null>(null)
-  const [conflict, setConflict] = useState<{ latest: SharedDefinition; before: Array<number | undefined>; after: Array<number | undefined> } | null>(null)
+  const [conflict, setConflict] = useState<{ latest: SharedDefinition; draftBefore: Array<number | undefined>; latestAfter: Array<number | undefined> } | null>(null)
   const current = draft ?? definition
   const [search, setSearch] = useState('')
   const candidates = useQuery({
@@ -126,6 +126,7 @@ function AuthoredFields({ definition, list }: { definition: SharedDefinition; li
   })
   const save = useMutation({
     mutationFn: async () => {
+      const draftIds = issueIds(current.entries)
       try {
         return await customCBLApi.editDefinition(current.id, {
           expected_revision: current.revision, name: current.name, description: current.description, mode: current.mode,
@@ -134,8 +135,12 @@ function AuthoredFields({ definition, list }: { definition: SharedDefinition; li
         })
       } catch (error) {
         if (getApiErrorStatus(error) === 409) {
-          const latest = await customCBLApi.definition(definition.id)
-          setConflict({ latest, before: issueIds(definition.entries), after: issueIds(latest.entries) })
+          try {
+            const latest = await customCBLApi.definition(definition.id)
+            setConflict({ latest, draftBefore: draftIds, latestAfter: issueIds(latest.entries) })
+          } catch {
+            // Keep the 409 visible below; user can discard/reload.
+          }
         }
         throw error
       }
@@ -155,7 +160,7 @@ function AuthoredFields({ definition, list }: { definition: SharedDefinition; li
     entries.splice(to, 0, ...entries.splice(index, 1))
     update({ entries })
   }
-  const conflictRows = conflict ? diffIssueIds(conflict.before, conflict.after) : []
+  const conflictRows = conflict ? diffIssueIds(conflict.draftBefore, conflict.latestAfter) : []
   return <fieldset disabled={save.isPending} className="space-y-3">
     <legend className="font-bold">Edit for all adopters</legend>
     <div className="flex flex-wrap gap-2">
@@ -191,12 +196,13 @@ function AuthoredFields({ definition, list }: { definition: SharedDefinition; li
     <button className={action} disabled={!draft || !current.name.trim() || Boolean(conflict)} onClick={() => save.mutate()}>Save shared definition</button>
     {save.isSuccess && !draft && <p role="status">Shared definition saved.</p>}
     {save.isError && status === 409 && conflict && <div role="alert" className="space-y-2 border border-[var(--theme-border)] p-2">
-      <p>The definition changed since you loaded it. Review the latest issue-ID order before reapplying your draft.</p>
-      <p>Before (your loaded revision): {conflict.before.map(id => id ?? 'none').join(', ') || 'none'}</p>
-      <p>After (latest shared revision): {conflict.after.map(id => id ?? 'none').join(', ') || 'none'}</p>
-      <ul aria-label="Issue ID changes">{conflictRows.length ? conflictRows.map(row => <li key={row.position}>Position {row.position}: issue ID {String(row.before)} → {String(row.after)}</li>) : <li>No issue-ID order changes; other shared fields changed.</li>}</ul>
-      <p>Your draft is kept. Review the changes above, then explicitly confirm fresh consent to reapply against the latest revision.</p>
-      <button className={action} onClick={() => { setDraft({ ...current, revision: conflict.latest.revision }); setConflict(null); save.reset() }}>I reviewed latest and want to reapply</button>
+      <p>The definition changed since you loaded it. Review the exact issue-ID before/after and predecessor diff before reapplying your draft.</p>
+      <p>Before (your draft issue IDs): {conflict.draftBefore.map(id => id ?? 'none').join(', ') || 'none'}</p>
+      <p>After (latest shared issue IDs): {conflict.latestAfter.map(id => id ?? 'none').join(', ') || 'none'}</p>
+      <p className="font-bold">Predecessor diff (issue IDs)</p>
+      <ul aria-label="Predecessor diff">{conflictRows.length ? conflictRows.map(row => <li key={row.position}>Position {row.position}: before issue ID {String(row.before)} → after issue ID {String(row.after)}</li>) : <li>No issue-ID order changes; other shared fields changed.</li>}</ul>
+      <p>Your draft is kept. Review the changes above, then give fresh consent to reapply against the latest revision.</p>
+      <button className={action} onClick={() => { setDraft({ ...current, revision: conflict.latest.revision }); setConflict(null); save.reset() }}>I reviewed the diff and consent to reapply</button>
     </div>}
     {save.isError && status === 409 && !conflict && <p role="alert">The definition changed. Reload before reapplying your edits.</p>}
     {save.isError && status === 403 && <p role="alert">You do not have permission to edit this shared definition.</p>}
