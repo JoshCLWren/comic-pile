@@ -37,6 +37,20 @@ export async function invalidateAfterGlobalCblAdoptionChange(
 }
 
 /**
+ * A shared definition adoption was removed for one reader.
+ *
+ * The definition itself survives, so discovery re-reads and every personal
+ * list projection is revalidated: the removed list may no longer resolve, and
+ * another reader's view must not change.
+ */
+export async function invalidateAfterGlobalCblAdoptionRemoval(client: QueryClient): Promise<void> {
+  await Promise.all([
+    invalidateGlobalCblDefinitions(client),
+    client.invalidateQueries({ queryKey: queryKeys.customCBLs.all }),
+  ])
+}
+
+/**
  * A trusted shared-definition edit propagated to adopters (#6291).
  *
  * Invalidation refetches server state only, so every affected reader's

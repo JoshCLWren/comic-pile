@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { globalCblDefinitionsApi } from '../services/api-global-cbl-definitions'
 import {
   invalidateAfterGlobalCblAdoptionChange,
-  invalidateGlobalCblDefinitions,
+  invalidateAfterGlobalCblAdoptionRemoval,
 } from '../query/globalCblCacheEffects'
 import { queryKeys } from '../query/queryKeys'
 
@@ -64,10 +64,7 @@ export default function SharedCblDefinitionBrowser() {
     },
     onSuccess: async () => {
       setDefinitionMessage('Adoption removed for you. The shared definition and other readers were not changed.')
-      await Promise.all([
-        invalidateGlobalCblDefinitions(queryClient),
-        queryClient.invalidateQueries({ queryKey: queryKeys.customCBLs.all }),
-      ])
+      await invalidateAfterGlobalCblAdoptionRemoval(queryClient)
     },
     onError: (error: unknown) => {
       setDefinitionMessage(error instanceof Error ? error.message : 'Unable to remove this adoption.')
