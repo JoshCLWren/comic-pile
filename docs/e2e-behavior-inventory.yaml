@@ -380,6 +380,13 @@ behaviors:
     status: covered
     specs: ["replacement-undo-persistence.spec.ts"]
 
+  - id: LIST-004
+    area: order
+    behavior: "Two readers discover and adopt one shared CBL definition with independent enrollment and read progress; removing one adoption leaves the definition and the other reader's participation unchanged"
+    priority: P1
+    status: covered
+    specs: ["shared-cbl-definition-two-readers.spec.ts"]
+
   # ---- Secondary features (P2) ----
   - id: CONT-001
     area: feature
