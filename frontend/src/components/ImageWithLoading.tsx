@@ -30,6 +30,14 @@ interface ImageWithLoadingProps {
   onError?: () => void
   placeholderClassName?: string
   onLoad?: (img: HTMLImageElement) => void
+  /**
+   * Render the loading spinner. Suppress it when the caller already paints
+   * meaningful art (a warm cover) behind this image, so loading never replaces
+   * good artwork with a spinner (issue #6638).
+   */
+  showSpinner?: boolean
+  /** Opacity transition for the image itself; 0 upgrades instantly. */
+  transitionDurationMs?: number
 }
 
 /**
@@ -76,6 +84,8 @@ function ImageRequest({
   onError,
   placeholderClassName,
   onLoad,
+  showSpinner = true,
+  transitionDurationMs = 300,
 }: ImageWithLoadingProps) {
   const [isLoaded, setIsLoaded] = useState(false)
   const [hasError, setHasError] = useState(false)
@@ -129,7 +139,8 @@ function ImageRequest({
     height,
     srcSet,
     sizes,
-    className: `${className} transition-opacity duration-300 motion-reduce:transition-none ${isLoaded && !hasError ? 'opacity-100' : 'opacity-0'} ${hasError ? 'hidden' : ''}`,
+    className: `${className} transition-opacity motion-reduce:transition-none ${isLoaded && !hasError ? 'opacity-100' : 'opacity-0'} ${hasError ? 'hidden' : ''}`,
+    style: transitionDurationMs === 300 ? undefined : { transitionDuration: `${transitionDurationMs}ms` },
     onLoad: (event: React.SyntheticEvent<HTMLImageElement>) => {
       handleLoad(event.currentTarget)
     },
@@ -140,7 +151,7 @@ function ImageRequest({
 
   return (
     <div className={`relative ${className}`}>
-      {!isLoaded && !hasError && (
+      {!isLoaded && !hasError && showSpinner && (
         <div
           className={`absolute inset-0 flex items-center justify-center ${placeholderClassName ?? ''}`}
         >
