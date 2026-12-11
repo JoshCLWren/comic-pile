@@ -22,6 +22,10 @@ import type {
   CBLSourceListDiscoveryItem,
 } from '../services/api-cbl-sources'
 import { applyCommittedCblAdoption } from '../query/cacheEffects'
+import type {
+  GlobalCblAdoption,
+  GlobalCblDefinitionSummary,
+} from '../services/api-global-cbl-definitions'
 import { cast } from '../utils/cast'
 import {
   MISTER_MIRACLE_OVERLAP,
