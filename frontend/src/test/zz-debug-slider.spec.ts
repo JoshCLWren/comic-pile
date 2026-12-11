@@ -18,13 +18,12 @@ test('debug slider visibility', async ({ authenticatedPage }) => {
     const chain: string[] = []
     let node: Element | null = el
     let depth = 0
-    while (node && depth < 8) {
+    while (node && depth < 16) {
       const cs = getComputedStyle(node)
       const r = node.getBoundingClientRect()
       chain.push(
-        `${node.tagName} cls="${String((node as HTMLElement).className).slice(0, 120)}" display=${cs.display} cols=${cs.gridTemplateColumns} rect=${Math.round(r.width)}x${Math.round(r.height)}`,
+        `${depth} ${node.tagName} cls="${String((node as HTMLElement).className).slice(0, 120)}" cols=${cs.gridTemplateColumns} rect=${Math.round(r.width)}x${Math.round(r.height)}`,
       )
-      if (depth >= 4) chain.push(`HTML: ${node.outerHTML.slice(0, 600)}`)
       node = node.parentElement
       depth += 1
     }
