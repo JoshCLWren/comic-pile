@@ -108,6 +108,10 @@ test.describe('Die-face to Rate transition (#6031)', () => {
     await expect(page.locator('.roll-rate-stage')).toBeVisible({ timeout: 15000 })
     await expect(page.locator('.roll-rate-stage')).toBeVisible()
     await expect(page.locator('#rating-input')).toBeVisible()
+    await expect(page.getByTestId('roll-workspace')).toHaveAttribute(
+      'data-roll-transition-stage',
+      'rating',
+    )
     await page.screenshot({ path: testInfo.outputPath('6031-rate-1440.png') })
 
     expect(offers).toHaveLength(1)
@@ -302,7 +306,11 @@ test.describe('Winning cover stays steady while the original decodes (#6638)', (
     await expect(page.locator('.roll-rate-art-image img')).toHaveClass(/opacity-100/)
   })
 
-  test('failed original keeps the warm cover instead of blanking', async ({ page }) => {
+  test('failed original keeps the warm cover instead of blanking', async ({ page, allowExpectedBrowserFailures }) => {
+    allowExpectedBrowserFailures.allow({
+      category: 'console',
+      message: 'Failed to load resource: the server responded with a status of 500',
+    })
     await rollIntoRate(
       page,
       { die: 6, winner: 5, providerCovers: true, originalError: true },
@@ -343,7 +351,7 @@ test.describe('Winning cover stays steady while the original decodes (#6638)', (
     })
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto('/', { waitUntil: 'domcontentloaded' })
-    await expect(page.getByTestId('main-die-3d')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Pick manually', exact: true }).first()).toBeVisible()
 
     await page.getByRole('button', { name: 'Pick manually', exact: true }).first().click()
     const picker = page.getByRole('dialog', { name: 'Pick manually' })

@@ -260,6 +260,7 @@ export async function installFixtures(
       } })
     }
 
+    if (path.endsWith('/snapshots')) return route.fulfill({ json: { snapshots: [] } })
     if (path.endsWith('/reading-graph')) {
       return route.fulfill({ json: { status: 'ok', cycles: [], cyclic_issue_ids: [], repairs: [], affected_lists: [], affected_threads: [], unresolved_reference_count: 0 } })
     }
