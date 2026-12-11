@@ -139,68 +139,15 @@ export default function CustomCBLBuilder({
   }, [replacementUndoQuery.data])
   const [replaceError, setReplaceError] = useState<string | null>(null)
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
-  const globalDefsQuery = useQuery({
-    queryKey: queryKeys.globalCblDefinitions.list(100, null),
-    queryFn: () => globalCblDefinitionsApi.list({ pageSize: 100 }),
-    enabled: open && selectedId !== null,
-    staleTime: 30_000,
-  })
-  const linkedGlobalDefinitionSummary = useMemo(
-    () => (globalDefsQuery.data?.definitions ?? []).find((d) => d.my_custom_cbl_list_id === selectedId) ?? null,
-    [globalDefsQuery.data, selectedId],
-  )
-  const globalDefDetailQuery = useQuery({
-    queryKey: linkedGlobalDefinitionSummary
-      ? queryKeys.globalCblDefinitions.detail(linkedGlobalDefinitionSummary.id)
-      : ['globalCblDefinitions', 'detail', 'none'],
-    queryFn: () => globalCblDefinitionsApi.get(linkedGlobalDefinitionSummary!.id),
-    enabled: open && linkedGlobalDefinitionSummary !== null,
-    staleTime: 30_000,
-  })
-  const linkedGlobalDefinition = globalDefDetailQuery.data ?? null
-  const [globalDefSaveError, setGlobalDefSaveError] = useState<Error | null>(null)
-  const saveGlobalDefinitionMutation = useMutation({
-    mutationFn: async () => {
-      if (!linkedGlobalDefinition) throw new Error('Shared definition not loaded.')
-      if (!linkedGlobalDefinition.is_authority) throw new Error('Only the definition authority can edit shared authored fields.')
-      return globalCblDefinitionsApi.edit(linkedGlobalDefinition.id, {
-        expected_revision: linkedGlobalDefinition.revision,
-        name: name.trim(),
-        description: description.trim() ? description.trim() : null,
-        mode,
-        entries: entries.map((entry) => ({
-          issue_id: entry.issue_id,
-          is_checkpoint: Boolean(entry.is_checkpoint),
-          checkpoint_target_issue_ids: entry.checkpoint_target_issue_ids ?? [],
-          gate: entry.gate ?? 'none',
-        })),
-      })
-    },
-    onSuccess: async (result) => {
-      setGlobalDefSaveError(null)
-      // refresh shared definition and all adopter authored views; personal state remains server-side
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: queryKeys.globalCblDefinitions.all() }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.globalCblDefinitions.detail(result.definition.id) }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.customCBLs.list() }),
-        selectedId ? queryClient.invalidateQueries({ queryKey: queryKeys.customCBLs.detail(selectedId) }) : Promise.resolve(),
-        selectedId ? queryClient.invalidateQueries({ queryKey: queryKeys.customCBLs.reader(selectedId) }) : Promise.resolve(),
-      ])
-      // also refresh this adopter's list from server projection
-      if (selectedId) {
-        const refreshed = await customCBLApi.get(selectedId)
-        setDraftBaseline(refreshed)
-        setName(refreshed.name)
-        setDescription(refreshed.description ?? '')
-        setEntries(normalizePositions(refreshed.entries))
-        setMode(refreshed.mode ?? DEFAULT_MODE)
-      }
-      setMessage(
-        `Shared definition saved. Updated ${result.propagated_adoption_count} adopter ${result.propagated_adoption_count === 1 ? 'list' : 'lists'}. Personal skips, overlap choices, and reading history were not changed.`,
-      )
-    },
-    onError: (err) => setGlobalDefSaveError(err instanceof Error ? err : new Error('Unable to save shared definition.')),
-  })
+  // Re-seed this editor's draft from the server projection the shared edit
+  // returns; the reader keeps editing from freshly projected authored state.
+  const applyServerProjection = useCallback((list: CustomCBL) => {
+    setDraftBaseline(list)
+    setName(list.name)
+    setDescription(list.description ?? '')
+    setEntries(normalizePositions(list.entries))
+    setMode(list.mode ?? DEFAULT_MODE)
+  }, [])
   const listsQuery = useQuery({
     queryKey: queryKeys.customCBLs.list(),
     queryFn: customCBLApi.list,
@@ -480,20 +427,20 @@ export default function CustomCBLBuilder({
       !sameEntries(entries, persisted.entries)
     )
   }, [description, entries, mode, name, persisted])
-  const authoredDirty = useMemo(() => {
-    if (!persisted) return false
-    return (
-      name.trim() !== persisted.name ||
-      (description.trim() || '') !== (persisted.description ?? '') ||
-      mode !== (persisted.mode ?? DEFAULT_MODE) ||
-      entries.length !== persisted.entries.length ||
-      entries.some((e, i) => {
-        const p = persisted.entries[i]
-        return !p || p.issue_id !== e.issue_id || p.gate !== e.gate || Boolean(p.is_checkpoint) !== Boolean(e.is_checkpoint) || JSON.stringify(p.checkpoint_target_issue_ids ?? []) !== JSON.stringify(e.checkpoint_target_issue_ids ?? []) || e.position !== p.position
-      })
-    )
-  }, [description, entries, mode, name, persisted])
-  const personalOnlyDirty = useMemo(() => dirty && !authoredDirty, [dirty, authoredDirty])
+  // Shared-definition state for the open list: linked definition, the
+  // authored-versus-personal split, and the revision-fenced save path.
+  const sharedDefinition = useSharedCblDefinitionEditor({
+    open,
+    selectedId,
+    name,
+    description,
+    mode,
+    entries,
+    persisted,
+    queryClient,
+    onServerProjection: applyServerProjection,
+    onMessage: setMessage,
+  })
   const entryNames = useMemo(() => {
     const names = new Map<number, string>()
     for (const entry of entries) names.set(entry.issue_id, `${entry.series_name} #${entry.issue_number}`)
