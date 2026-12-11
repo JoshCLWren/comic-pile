@@ -17,7 +17,6 @@ import {
   SEARCH_ERROR_MESSAGE,
   SEARCH_PAGE_SIZE,
   isComicVineUrlLike,
-  mergeSeriesResults,
   paginationFromResponse,
   seriesAccessibleName,
   seriesMetaText,
