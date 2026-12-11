@@ -35,6 +35,7 @@ export function isAuthenticationMutationFailure(error: unknown): boolean {
 
 export function isRecoverableMutationFailure(error: unknown): boolean {
   if (!error || !isNonNullObject(error)) return false
+  // SAFETY: isNonNullObject(error) above guarantees a readable object; .response is an optional field.
   const response = (error as { response?: { status?: number } }).response
   const status = response?.status
   return status === 401 || status === 403 || status === 503
@@ -46,7 +47,8 @@ export async function refetchRollScopedResources(queryClient: QueryClient): Prom
 }
 
 export function publishRollScopedResourcesReconciled(): void {
-  if (!isWindowDefined() || typeof CustomEvent !== 'function') return
+  if (!isWindowDefined()) return
+  if (!('CustomEvent' in window)) return
   window.dispatchEvent(new CustomEvent(ROLL_SCOPED_RESOURCES_RECONCILED_EVENT))
 }
 
