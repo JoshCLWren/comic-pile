@@ -1289,10 +1289,11 @@ pub async fn explainable_search_series(
     };
 
     // If thread context is provided, fetch local issues to build MatchIssue for explainable matching.
-    let thread_issues = if let Some(thread_id) = query.thread_id.or(query.origin_issue_id.and_then(|_id| {
-        // If origin_issue_id is provided, we need to fetch its thread_id
-        None // Will be handled below if needed
-    })) {
+    let thread_issues = if let Some(thread_id) =
+        query.thread_id.or(query.origin_issue_id.and_then(|_id| {
+            // If origin_issue_id is provided, we need to fetch its thread_id
+            None // Will be handled below if needed
+        })) {
         // Fetch issues in the thread to build representative MatchIssue
         let conn = match db::checkout(&state).await {
             Ok(c) => c,
@@ -1402,7 +1403,8 @@ pub async fn explainable_search_series(
 
     let candidates: Vec<ComicVineVolumeCandidate> = if let Some(match_issue) = match_issue {
         // Use explainable matching
-        let volume_candidates = crate::comicvine_matching::discover_volume_candidates(&match_issue, &provider_issues);
+        let volume_candidates =
+            crate::comicvine_matching::discover_volume_candidates(&match_issue, &provider_issues);
         volume_candidates
             .into_iter()
             .map(|vc| ComicVineVolumeCandidate {
@@ -1410,34 +1412,41 @@ pub async fn explainable_search_series(
                 name: vc.volume_name,
                 publisher: vc.publisher,
                 start_year: vc.start_year,
-                issue_count: None, // Not available from matching
-                site_detail_url: None, // Not available from matching
-                image_url: None, // Not available from matching
+                issue_count: None,       // Not available from matching
+                site_detail_url: None,   // Not available from matching
+                image_url: None,         // Not available from matching
                 score: vc.score / 100.0, // Normalize to 0-1 range
-                evidence: vc.evidence.into_iter().map(|e| ComicVineMatchEvidence {
-                    evidence_type: categorize_evidence(&e),
-                    description: e,
-                }).collect(),
+                evidence: vc
+                    .evidence
+                    .into_iter()
+                    .map(|e| ComicVineMatchEvidence {
+                        evidence_type: categorize_evidence(&e),
+                        description: e,
+                    })
+                    .collect(),
             })
             .collect()
     } else {
         // No thread context: return basic results without evidence
         rows.iter()
-            .filter_map(|row| search_result(row).map(|r| ComicVineVolumeCandidate {
-                comicvine_volume_id: r.comicvine_volume_id,
-                name: r.name,
-                publisher: r.publisher,
-                start_year: r.start_year,
-                issue_count: r.issue_count,
-                site_detail_url: r.site_detail_url,
-                image_url: r.image_url,
-                score: 0.0,
-                evidence: vec![],
-            }))
+            .filter_map(|row| {
+                search_result(row).map(|r| ComicVineVolumeCandidate {
+                    comicvine_volume_id: r.comicvine_volume_id,
+                    name: r.name,
+                    publisher: r.publisher,
+                    start_year: r.start_year,
+                    issue_count: r.issue_count,
+                    site_detail_url: r.site_detail_url,
+                    image_url: r.image_url,
+                    score: 0.0,
+                    evidence: vec![],
+                })
+            })
             .collect()
     };
 
-    let total = coerce_provider_i64(payload.get("number_of_total_results")).unwrap_or(candidates.len() as i64);
+    let total = coerce_provider_i64(payload.get("number_of_total_results"))
+        .unwrap_or(candidates.len() as i64);
     let loaded = i64::from(offset) + candidates.len() as i64;
     let has_more = loaded < total;
     Ok(Json(ComicVineExplainableSearchResponse {
