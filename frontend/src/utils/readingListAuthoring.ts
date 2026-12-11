@@ -236,6 +236,17 @@ const EMPTY_DEFINITION_ERROR_DETAIL: GlobalCblDefinitionErrorDetail = {
   status: null,
 }
 
+/** Whether a value is an already-decoded shared-definition error detail. */
+function isGlobalCblDefinitionErrorDetail(value: unknown): value is GlobalCblDefinitionErrorDetail {
+  return (
+    isObject(value) &&
+    (isString(value.code) || value.code == null) &&
+    (isString(value.message) || value.message == null) &&
+    (isString(value.currentRevision) || value.currentRevision == null) &&
+    (typeof value.status === 'number' || value.status == null)
+  )
+}
+
 /**
  * Decode the structured `detail` object of a failed shared-definition write.
  *
@@ -269,12 +280,20 @@ export function decodeGlobalCblDefinitionError(error: unknown): GlobalCblDefinit
  * edit; revision conflicts (409) say the definition changed since it was read
  * and offer the reload path. Anything else falls back to the server message.
  *
- * @param error - Rejected value from the shared-definition edit call.
+ * @param errorOrDetail - Rejected value from the shared-definition edit call,
+ *   or an already-decoded {@link GlobalCblDefinitionErrorDetail}. The editor
+ *   stores the decoded detail in state, so it must not re-encode the detail
+ *   back into a synthetic error just to be decoded again.
  * @param fallback - Generic message when the error carries no usable detail.
  * @returns The message to show the reader.
  */
-export function describeGlobalCblDefinitionEditError(error: unknown, fallback: string): string {
-  const detail = decodeGlobalCblDefinitionError(error)
+export function describeGlobalCblDefinitionEditError(
+  errorOrDetail: unknown,
+  fallback: string,
+): string {
+  const detail = isGlobalCblDefinitionErrorDetail(errorOrDetail)
+    ? errorOrDetail
+    : decodeGlobalCblDefinitionError(errorOrDetail)
   if (detail.status === 403) {
     return detail.message
       ?? 'Only this shared definition\u2019s authority can edit it. Your own Reading List and progress stay personal.'
@@ -284,5 +303,7 @@ export function describeGlobalCblDefinitionEditError(error: unknown, fallback: s
       ?? 'This shared definition changed since it was read. Reload it before editing.'
   }
   if (detail.message) return detail.message
-  return error instanceof Error && error.message ? error.message : fallback
+  const rawError = isGlobalCblDefinitionErrorDetail(errorOrDetail) ? null : errorOrDetail
+  return rawError instanceof Error && rawError.message ? rawError.message : fallback
 }
+
