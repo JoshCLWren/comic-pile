@@ -31,7 +31,7 @@ export function useCatalog(enabled = true) {
  * opened list resolves its adoption from that cache instead of issuing a
  * cold-load catalog request (#4503 route request budgets).
  */
-export function useCatalogRead(): boolean {
+function useCatalogRead(): boolean {
   const client = useQueryClient()
   const cached = client.getQueryData<InfiniteData<DefinitionSummaryPage, string | null>>(queryKeys.customCBLs.definitions)
   return (cached?.pages.length ?? 0) > 0
