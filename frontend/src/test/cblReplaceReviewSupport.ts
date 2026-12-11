@@ -99,12 +99,10 @@ export async function mockReplacementCommit(
   options: {
     snapshotId?: number
     updatedAt?: string
-    replayed?: boolean
   } = {}
 ) {
   const snapshotId = options.snapshotId ?? 1
   const updatedAt = options.updatedAt ?? new Date().toISOString()
-  const replayed = options.replayed ?? false
 
   await page.route(`**/api/v2/reading-lists/${listId}/replacements`, async (route) => {
     const request = route.request()
