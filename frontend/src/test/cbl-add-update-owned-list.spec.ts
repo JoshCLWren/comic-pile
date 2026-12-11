@@ -296,6 +296,9 @@ test.describe('CBL add/update into an owned Reading List', () => {
     await page.getByRole('button', { name: 'Add this reading order' }).click()
     await page.getByRole('button', { name: 'Add reading order' }).click()
     await expect(page).toHaveURL(/\/reading-lists\/900$/)
+    // Let the Reading List page commit before reopening: a same-tick goBack
+    // would keep the CBL page mounted and its local customization state alive.
+    await expect(page.getByRole('heading', { name: 'Edit Reading List' })).toBeVisible()
     expect(commits).toHaveLength(1)
     expect(commits[0].content_hash).toBe(CONTENT_HASH)
     expect(commits[0].revision_sha).toBe(REVISION_SHA)
@@ -507,6 +510,9 @@ test.describe('CBL add/update into an owned Reading List', () => {
     await graphDialog.getByRole('button', { name: 'Use these choices' }).click()
     await page.getByRole('button', { name: 'Add reading order' }).click()
     await expect(page).toHaveURL(/\/reading-lists\/900$/)
+    // Let the Reading List page commit before reopening: a same-tick goBack
+    // would keep the CBL page mounted and its local customization state alive.
+    await expect(page.getByRole('heading', { name: 'Edit Reading List' })).toBeVisible()
     expect(commits).toHaveLength(1)
     expect(commits[0].overlap_decisions).toEqual([
       {
