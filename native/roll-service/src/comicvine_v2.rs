@@ -1363,7 +1363,9 @@ fn rank_search_results(
         issue_id: issue.issue_id,
         series_name: issue.series_name.clone(),
         ranked: true,
-        reason: explanation.as_ref().map(|explained| explained.reason.clone()),
+        reason: explanation
+            .as_ref()
+            .map(|explained| explained.reason.clone()),
         next_steps: explanation
             .map(|explained| explained.next_steps)
             .unwrap_or_default(),
@@ -1416,8 +1418,7 @@ pub async fn search_series(
             query.q, offset, limit,
         )));
     };
-    let mut results: Vec<ComicVineSeriesResult> =
-        rows.iter().filter_map(search_result).collect();
+    let mut results: Vec<ComicVineSeriesResult> = rows.iter().filter_map(search_result).collect();
     let provider_result_count = results.len() as i64;
     let mut discovery = None;
     if let Some(issue_id) = query.issue_id {
@@ -1447,13 +1448,11 @@ pub async fn search_series(
                     {
                         results.push(result);
                     }
-                    extra_issues.extend(
-                        crate::comicvine_provider::discovery_issues_from_roster(
-                            &series_info,
-                            &roster,
-                            *volume_id,
-                        ),
-                    );
+                    extra_issues.extend(crate::comicvine_provider::discovery_issues_from_roster(
+                        &series_info,
+                        &roster,
+                        *volume_id,
+                    ));
                 }
             }
             discovery = Some(rank_search_results(
@@ -1465,8 +1464,8 @@ pub async fn search_series(
         }
     }
     // Widened arithmetic: `offset` may be `i32::MAX` (#4636390843).
-    let total =
-        coerce_provider_i64(payload.get("number_of_total_results")).unwrap_or(provider_result_count);
+    let total = coerce_provider_i64(payload.get("number_of_total_results"))
+        .unwrap_or(provider_result_count);
     let loaded = i64::from(offset) + provider_result_count;
     let has_more = loaded < total;
     Ok(Json(ComicVineSeriesSearchResponse {
