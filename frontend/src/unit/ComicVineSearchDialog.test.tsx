@@ -1619,5 +1619,28 @@ describe('ComicVineSearchDialog single-state loading (#3448)', () => {
     expect(searchSeriesSpy).not.toHaveBeenCalled()
     expect(screen.queryByText('Abandoned Series')).not.toBeInTheDocument()
   })
+
+  it('renders explainable evidence for candidates', async () => {
+    explainableSearchSeriesSpy.mockResolvedValueOnce({
+      query: 'Stormwatch',
+      candidates: [{
+        ...mockSeries,
+        score: 0.42,
+        evidence: [
+          { evidence_type: 'publisher_year', description: 'publisher matches: WildStorm' },
+          { evidence_type: 'fuzzy_title', description: 'fuzzy title match 85%: Stormwatch' },
+        ],
+      }],
+      total_available: 1, offset: 0, limit: 10, has_more: false, next_offset: null,
+      used_thread_context: true, reason: null, next_steps: [],
+      summary: { saved: 0, unchanged: 0, unresolved: 0, conflict: 0 },
+    })
+    render(<ComicVineSearchDialog {...defaultProps()} />)
+    const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
+    fireEvent.change(input, { target: { value: 'Stormwatch' } })
+    await waitFor(() => expect(screen.getByText('Stormwatch')).toBeInTheDocument())
+    expect(screen.getByTestId('cv-evidence-42')).toBeInTheDocument()
+    expect(screen.getByText(/publisher matches: WildStorm/)).toBeInTheDocument()
+  })
 })
 
