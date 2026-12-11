@@ -1,5 +1,5 @@
 /**
- * Issue #6031 — forward/reverse die-face to Rate transition.
+ * Issue #6031 / #6638 — forward/reverse die-face to Rate transition.
  *
  * The winner comes from one deterministic `/v2/roll/offer` fixture and is
  * reported by the renderer's own settle signal. These specs observe the
@@ -9,7 +9,12 @@
  */
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures'
-import { installFixtures } from './rollTransitionFixtures'
+import {
+  installFixtures,
+  providerCoverUrl,
+  VIEWPORTS,
+  type FixtureOptions,
+} from './rollTransitionFixtures'
 
 declare global {
   interface Window {
@@ -40,7 +45,6 @@ async function recordStages(page: Page): Promise<void> {
         window.iss6031FlightSrc = forward.querySelector('img')?.getAttribute('src') ?? null
       }
       if (reverse) window.iss6031Stages?.push('flight-reverse')
-      if (document.querySelector('[data-testid="roll-reverse-fade"]')) window.iss6031Stages?.push('fade')
     }
     sample()
     new MutationObserver(sample).observe(workspace, {
@@ -64,6 +68,28 @@ async function rollOnce(page: Page, viewport?: { width: number; height: number }
   await expect(page.locator('.dice-3d[data-motion]')).toBeVisible()
   await recordStages(page)
   await page.getByTestId('main-die-3d').click()
+}
+
+/** Install fixtures, roll, and wait for the canonical Rate workspace. */
+async function rollIntoRate(
+  page: Page,
+  options: FixtureOptions,
+  viewport?: { width: number; height: number },
+): Promise<{ offers: Array<{ thread_id: number; result: number }>; rateWrites: string[] }> {
+  const fixtures = await installFixtures(page, options)
+  await rollOnce(page, viewport)
+  await expect(page.locator('.roll-rate-stage')).toBeVisible({ timeout: 15000 })
+  return fixtures
+}
+
+function rounded(rect: { x: number; y: number; width: number; height: number } | null) {
+  if (rect == null) return null
+  return {
+    x: Math.round(rect.x),
+    y: Math.round(rect.y),
+    width: Math.round(rect.width),
+    height: Math.round(rect.height),
+  }
 }
 
 test.describe('Die-face to Rate transition (#6031)', () => {
@@ -131,6 +157,24 @@ test.describe('Die-face to Rate transition (#6031)', () => {
     expect(offers).toHaveLength(1)
   })
 
+  test('reverse returns directly without artwork instead of fading', async ({ page }) => {
+    const { offers } = await installFixtures(page, { die: 6, winner: 2, missingArt: true })
+    await rollOnce(page, { width: 390, height: 844 })
+    await expect(page.getByTestId('roll-workspace')).toHaveAttribute(
+      'data-roll-transition-stage',
+      'rating',
+    )
+    await page.getByTestId('cancel-roll').click()
+    await expect(page.getByTestId('roll-workspace')).toHaveAttribute(
+      'data-roll-transition-stage',
+      'idle',
+    )
+    const sequence = await stages(page)
+    expect(sequence).not.toContain('flight-reverse')
+    expect(sequence).not.toContain('fade')
+    expect(offers).toHaveLength(1)
+  })
+
   test('reduced motion skips both decorative flights but keeps the winner', async ({ page }) => {
     const winner = 3
     const { offers } = await installFixtures(page, { die: 6, winner })
@@ -155,6 +199,9 @@ test.describe('Die-face to Rate transition (#6031)', () => {
     await expect(workspace).toHaveAttribute('data-roll-settled-face', String(winner))
     await expect(workspace).toHaveAttribute('data-roll-transition-stage', 'rating')
     await expect(page.getByTestId('roll-cover-flight')).toHaveCount(0)
+    await expect(page.getByTestId('roll-rate-art')).toBeVisible()
+    await expect(page.getByTestId('roll-rate-warm-cover')).toHaveCount(0)
+    await expect(page.locator('#rating-input')).toBeVisible()
     expect(offers).toHaveLength(1)
   })
 
@@ -174,5 +221,143 @@ test.describe('Die-face to Rate transition (#6031)', () => {
     await page.keyboard.press('Enter')
     await page.keyboard.press('Space')
     expect(offers).toHaveLength(1)
+  })
+})
+
+test.describe('Winning cover stays steady while the original decodes (#6638)', () => {
+  for (const viewport of VIEWPORTS) {
+    test(`delayed original keeps the medium cover at ${viewport.name}`, async ({ page }) => {
+      const winner = 4
+      const { offers } = await rollIntoRate(
+        page,
+        { die: 6, winner, providerCovers: true, originalDelayMs: 1250 },
+        viewport,
+      )
+
+      const rateArt = page.getByTestId('roll-rate-art')
+      const warm = page.getByTestId('roll-rate-warm-cover')
+      const original = page.locator('.roll-rate-art-image img')
+      await expect(warm).toBeVisible()
+      await expect(original).toHaveAttribute('src', /\/original\//)
+
+      const artBox = rounded(await rateArt.boundingBox())
+      expect(artBox).not.toBeNull()
+      expect(rounded(await warm.boundingBox())).toEqual(artBox)
+      expect(rounded(await original.boundingBox())).toEqual(artBox)
+
+      const warmStyle = await warm.evaluate((element) => {
+        const style = getComputedStyle(element)
+        return { fit: style.objectFit, position: style.objectPosition }
+      })
+      expect(warmStyle).toEqual({ fit: 'cover', position: '50% 38%' })
+      const originalStyle = await original.evaluate((element) => {
+        const style = getComputedStyle(element)
+        return { fit: style.objectFit, position: style.objectPosition }
+      })
+      expect(originalStyle).toEqual({ fit: 'cover', position: '50% 38%' })
+
+      // Controls are usable immediately; they never wait for the artwork.
+      await expect(page.locator('#rating-input')).toBeEnabled()
+      await expect(page.getByTestId('save-and-continue')).toBeEnabled()
+      await page.locator('#rating-input').press('ArrowRight')
+
+      // No spinner may replace the warm cover while the original decodes.
+      await expect(page.locator('.roll-rate-art [role="status"]')).toHaveCount(0)
+      await expect(warm).toBeVisible()
+      await expect(rateArt).toHaveAttribute('data-testid', 'roll-rate-art')
+      expect(rounded(await warm.boundingBox())).toEqual(artBox)
+
+      // Once decoded, the original upgrades through opacity only and the warm
+      // layer retires; the shared rectangle never moves.
+      await expect(warm).toHaveCount(0, { timeout: 10000 })
+      await expect(original).toHaveClass(/opacity-100/)
+      expect(rounded(await rateArt.boundingBox())).toEqual(artBox)
+      expect(offers).toHaveLength(1)
+    })
+  }
+
+  test('cache-hot original upgrades without waiting on the held request', async ({ page }) => {
+    const winner = 2
+    const options: FixtureOptions = { die: 6, winner, providerCovers: true }
+    await installFixtures(page, options)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/', { waitUntil: 'domcontentloaded' })
+    await expect(page.locator('.dice-3d[data-motion]')).toBeVisible()
+
+    // Warm the exact original while responses are fast, then hold any later
+    // original request. A cache-hot Rate must not wait for it.
+    await page.evaluate(async (src) => {
+      await new Promise<void>((resolve) => {
+        const image = new Image()
+        image.onload = () => resolve()
+        image.onerror = () => resolve()
+        image.src = src
+      })
+    }, providerCoverUrl(winner, 'original'))
+    options.originalDelayMs = 5000
+
+    await page.getByTestId('main-die-3d').click()
+    await expect(page.locator('.roll-rate-stage')).toBeVisible({ timeout: 15000 })
+    await expect(page.getByTestId('roll-rate-warm-cover')).toHaveCount(0, { timeout: 3000 })
+    await expect(page.locator('.roll-rate-art-image img')).toHaveClass(/opacity-100/)
+  })
+
+  test('failed original keeps the warm cover instead of blanking', async ({ page }) => {
+    await rollIntoRate(
+      page,
+      { die: 6, winner: 5, providerCovers: true, originalError: true },
+      { width: 390, height: 844 },
+    )
+    const warm = page.getByTestId('roll-rate-warm-cover')
+    await expect(warm).toBeVisible()
+    await page.waitForTimeout(500)
+    await expect(warm).toBeVisible()
+    await expect(page.locator('.roll-rate-art [role="status"]')).toHaveCount(0)
+    await expect(page.locator('.roll-rate-art-image img')).toHaveClass(/hidden/)
+  })
+
+  test('repeated save activation writes once', async ({ page }) => {
+    const { rateWrites } = await rollIntoRate(
+      page,
+      { die: 6, winner: 1, rateDelayMs: 400 },
+      { width: 1440, height: 900 },
+    )
+    const save = page.getByTestId('save-and-continue')
+    await save.focus()
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Enter')
+    await expect.poll(() => rateWrites.length).toBe(1)
+    await expect(page.locator('.roll-rate-stage')).toHaveCount(0, { timeout: 10000 })
+    expect(rateWrites).toHaveLength(1)
+  })
+
+  test('manual exact read issues no random offer even with missing eligibility, identity and cover', async ({
+    page,
+  }) => {
+    const { offers } = await installFixtures(page, {
+      die: 6,
+      winner: 1,
+      emptyEligibility: true,
+      missingArt: true,
+      manualThread: { id: 31, title: 'Manual Only Comic' },
+    })
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/', { waitUntil: 'domcontentloaded' })
+    await expect(page.getByTestId('main-die-3d')).toBeVisible()
+
+    await page.getByRole('button', { name: 'Pick manually', exact: true }).first().click()
+    const picker = page.getByRole('dialog', { name: 'Pick manually' })
+    await picker.getByRole('combobox', { name: 'Series' }).fill('Manual Only Comic')
+    await picker.getByRole('option', { name: /Manual Only Comic/ }).click()
+    await picker.getByRole('button', { name: 'Open issue card' }).click()
+
+    const sheet = page.getByTestId('roll-candidate-actions-modal')
+    await expect(sheet).toBeVisible()
+    await sheet.getByRole('button', { name: 'Read in the reader' }).click()
+    const panel = page.getByTestId('direct-read-issue-panel')
+    await expect(panel).toBeVisible()
+    await expect(page.getByTestId('roll-workspace').getByTestId('rating-pillars-grid')).toBeVisible()
+    // The exact owned read never enters the random offer lifecycle.
+    expect(offers).toHaveLength(0)
   })
 })
