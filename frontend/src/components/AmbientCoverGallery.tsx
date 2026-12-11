@@ -13,12 +13,14 @@ interface AmbientCoverGalleryProps {
   className?: string
 }
 
+type ShowcaseIssueWithCover = CreatorShowcaseIssue & { cover_url: string }
+
 interface DisplayScene {
   key: string
   title: string
   averageRating: number | null
   ratingsCount: number | null
-  issues: CreatorShowcaseIssue[]
+  issues: ShowcaseIssueWithCover[]
 }
 
 const DESKTOP_LIMIT = 12
@@ -46,7 +48,7 @@ function useMediaMinWidth(query: string): boolean {
   return matches
 }
 
-function hasCover(issue: CreatorShowcaseIssue): issue is CreatorShowcaseIssue & { cover_url: string } {
+function hasCover(issue: CreatorShowcaseIssue): issue is ShowcaseIssueWithCover {
   return typeof issue.cover_url === 'string' && issue.cover_url.length > 0
 }
 
