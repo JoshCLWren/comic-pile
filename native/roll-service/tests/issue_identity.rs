@@ -514,12 +514,7 @@ async fn reading_list_candidates_reports_gaps_and_ranks() {
 #[tokio::test]
 async fn adoption_preview_returns_preview_shape_for_active_list() {
     let (state, token, _csrf, _guard) = setup().await;
-    let (status, body) = get(
-        &state,
-        &token,
-        "/api/v1/issue-identity/cbl/1/adoption-preview",
-    )
-    .await;
+    let (status, body) = get(&state, &token, "/api/v2/cblSources/1/adoptionPreview").await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["source"]["source_list_id"], 1);
     assert_eq!(
@@ -538,7 +533,7 @@ async fn adoption_plan_returns_preview_shape_for_active_list() {
         &state,
         &token,
         &csrf,
-        "/api/v1/issue-identity/cbl/1/adoption-plan",
+        "/api/v2/cblSources/1:planAdoption",
         json!({"series_decisions": {}, "entry_decisions": {}}),
     )
     .await;
@@ -1108,7 +1103,7 @@ async fn adoption_plan_reports_title_number_ambiguity_statuses() {
         &state,
         &token,
         &csrf,
-        "/api/v1/issue-identity/cbl/20/adoption-plan",
+        "/api/v2/cblSources/20:planAdoption",
         json!({"series_decisions": {}, "entry_decisions": {}}),
     )
     .await;
@@ -1179,7 +1174,7 @@ async fn adoption_preview_resolves_through_confirmed_series_identity() {
         &state,
         &token,
         &csrf,
-        "/api/v1/issue-identity/cbl/40/adoption-plan",
+        "/api/v2/cblSources/40:planAdoption",
         json!({"series_decisions": {}, "entry_decisions": {}}),
     )
     .await;
@@ -2335,12 +2330,7 @@ async fn adoption_preview_and_explicit_include_cannot_restore_excluded_volumes()
     .unwrap();
     drop(conn);
 
-    let (status, body) = get(
-        &state,
-        &token,
-        "/api/v1/issue-identity/cbl/1/adoption-preview",
-    )
-    .await;
+    let (status, body) = get(&state, &token, "/api/v2/cblSources/1/adoptionPreview").await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let entries = body["entries"].as_array().unwrap();
     assert!(!entries.is_empty(), "{body}");
@@ -2382,12 +2372,7 @@ async fn adoption_preview_and_explicit_include_cannot_restore_excluded_volumes()
 async fn adoption_commit_rechecks_exclusions_added_after_preview() {
     let (state, token, csrf, _guard) = setup().await;
 
-    let (status, preview) = get(
-        &state,
-        &token,
-        "/api/v1/issue-identity/cbl/1/adoption-preview",
-    )
-    .await;
+    let (status, preview) = get(&state, &token, "/api/v2/cblSources/1/adoptionPreview").await;
     assert_eq!(status, StatusCode::OK, "{preview}");
     assert!(
         preview["summary"]["missing_would_create_count"]
@@ -2441,8 +2426,10 @@ async fn adoption_commit_rechecks_exclusions_added_after_preview() {
 }
 
 // ---------------------------------------------------------------------------
-// Review previews (#4842): adoption-preview, reading-graph-preview,
-// series-mapping preview and project-preview, against seeded PostgreSQL rows.
+// Review previews (#4842): the v2 adoptionPreview / :planAdoption /
+// :previewReadingGraph custom methods (#6503/#6504; the v1 routes were retired
+// by #6506), series-mapping preview and project-preview, against seeded
+// PostgreSQL rows.
 // ---------------------------------------------------------------------------
 
 async fn me_id(state: &Arc<AppState>, token: &str) -> i32 {
@@ -2532,18 +2519,13 @@ async fn adoption_preview_matches_adoption_plan_with_no_decisions() {
     let user_id = me_id(&state, &token).await;
     seed_overlap_scenario(&state, user_id).await;
 
-    let (status, preview) = get(
-        &state,
-        &token,
-        "/api/v1/issue-identity/cbl/40/adoption-preview",
-    )
-    .await;
+    let (status, preview) = get(&state, &token, "/api/v2/cblSources/40/adoptionPreview").await;
     assert_eq!(status, StatusCode::OK, "{preview}");
     let (status, plan) = post_json(
         &state,
         &token,
         &csrf,
-        "/api/v1/issue-identity/cbl/40/adoption-plan",
+        "/api/v2/cblSources/40:planAdoption",
         json!({"series_decisions": {}, "entry_decisions": {}}),
     )
     .await;
@@ -2578,7 +2560,7 @@ async fn adoption_preview_is_owner_scoped_and_read_only() {
     let (status, body) = get(
         &state,
         &other_token,
-        "/api/v1/issue-identity/cbl/40/adoption-preview",
+        "/api/v2/cblSources/40/adoptionPreview",
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -2597,22 +2579,78 @@ async fn adoption_preview_is_owner_scoped_and_read_only() {
     assert_eq!(issues, 2, "preview must not create issues");
 }
 
+// #6506: the v1 preview route was retired, so these error shapes are locked on
+// the canonical `GET /api/v2/cblSources/{source_id}/adoptionPreview` (#6503).
 #[tokio::test]
 async fn adoption_preview_errors_match_production() {
     let (state, token, _csrf, _guard) = setup().await;
-    let (status, _) = get(&state, "", "/api/v1/issue-identity/cbl/1/adoption-preview").await;
+    let (status, _) = get(&state, "", "/api/v2/cblSources/1/adoptionPreview").await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     // Inactive (3), missing, and beyond-int4 lists are one 404.
     for id in ["3", "999", "99999999999"] {
-        let uri = format!("/api/v1/issue-identity/cbl/{id}/adoption-preview");
+        let uri = format!("/api/v2/cblSources/{id}/adoptionPreview");
         let (status, body) = get(&state, &token, &uri).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{id}: {body}");
     }
     for bad in ["abc", "1.5"] {
-        let uri = format!("/api/v1/issue-identity/cbl/{bad}/adoption-preview");
+        let uri = format!("/api/v2/cblSources/{bad}/adoptionPreview");
         let (status, body) = get(&state, &token, &uri).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{bad}");
         assert_eq!(body, validation_failed(), "{bad}");
+    }
+}
+
+/// #6506: all three v1 CBL preview/plan routes are retired. Their canonical
+/// replacements are:
+///   GET /api/v2/cblSources/{source_id}/adoptionPreview (#6503)
+///   POST /api/v2/cblSources/{source_id}:planAdoption
+///   POST /api/v2/cblSources/{source_id}:previewReadingGraph (#6504).
+/// Each v1 path must answer the Rust JSON 404 tombstone (`retired_aliases`
+/// mount, mirrored by the `native_not_found` ingress pins) for every caller,
+/// including anonymously, and must never dispatch to a removed handler.
+#[tokio::test]
+async fn retired_v1_cbl_preview_plan_routes_return_json_404() {
+    let (state, token, csrf, _guard) = setup().await;
+    let cases: [(&str, &str); 3] = [
+        ("GET", "/api/v1/issue-identity/cbl/1/adoption-preview"),
+        ("POST", "/api/v1/issue-identity/cbl/1/adoption-plan"),
+        ("POST", "/api/v1/issue-identity/cbl/1/reading-graph-preview"),
+    ];
+    for (method, uri) in cases {
+        // Anonymous callers get the same 404, not a 401 from a live handler.
+        let (anon_status, anon_body) = raw_request(&state, method, uri, None, &csrf, "{}").await;
+        assert_eq!(
+            anon_status,
+            StatusCode::NOT_FOUND,
+            "anonymous {method} {uri}"
+        );
+        assert_eq!(anon_body["detail"], "Not Found", "anonymous {method} {uri}");
+
+        let (status, body) = match method {
+            "GET" => get(&state, &token, uri).await,
+            _ => post_json(
+                &state,
+                &token,
+                &csrf,
+                uri,
+                json!({"series_decisions": {}, "entry_decisions": {}, "included_positions": [1]}),
+            )
+            .await,
+        };
+        assert_eq!(status, StatusCode::NOT_FOUND, "{method} {uri}: {body}");
+        assert_eq!(body["detail"], "Not Found", "{method} {uri}");
+    }
+    // Query-string variants stay on the tombstone.
+    for uri in [
+        "/api/v1/issue-identity/cbl/1/adoption-preview?limit=0",
+        "/api/v1/issue-identity/cbl/40/reading-graph-preview?source=x",
+    ] {
+        let (status, body) = match uri.contains("adoption-preview") {
+            true => get(&state, &token, uri).await,
+            false => post_json(&state, &token, &csrf, uri, json!({})).await,
+        };
+        assert_eq!(status, StatusCode::NOT_FOUND, "{uri}: {body}");
+        assert_eq!(body["detail"], "Not Found", "{uri}");
     }
 }
 
@@ -2621,7 +2659,7 @@ async fn reading_graph_preview_projects_overlap_with_both_choice_effects() {
     let (state, token, csrf, _guard) = setup().await;
     let user_id = me_id(&state, &token).await;
     seed_overlap_scenario(&state, user_id).await;
-    let uri = "/api/v1/issue-identity/cbl/40/reading-graph-preview";
+    let uri = "/api/v2/cblSources/40:previewReadingGraph";
 
     let (status, body) = post_json(
         &state,
@@ -2755,7 +2793,7 @@ async fn reading_graph_preview_reports_cycle_against_existing_list() {
         &state,
         &token,
         &csrf,
-        "/api/v1/issue-identity/cbl/40/reading-graph-preview",
+        "/api/v2/cblSources/40:previewReadingGraph",
         json!({"included_positions": [1, 2]}),
     )
     .await;
@@ -2779,7 +2817,7 @@ async fn reading_graph_preview_errors_match_production() {
     let (state, token, csrf, _guard) = setup().await;
     let user_id = me_id(&state, &token).await;
     seed_overlap_scenario(&state, user_id).await;
-    let uri = "/api/v1/issue-identity/cbl/40/reading-graph-preview";
+    let uri = "/api/v2/cblSources/40:previewReadingGraph";
 
     let (status, _) = raw_request(&state, "POST", uri, None, &csrf, "{}").await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
@@ -2847,7 +2885,7 @@ async fn reading_graph_preview_errors_match_production() {
     assert_eq!(body["detail"]["code"], "reading_list_not_found", "{body}");
 
     for list in ["3", "999"] {
-        let uri = format!("/api/v1/issue-identity/cbl/{list}/reading-graph-preview");
+        let uri = format!("/api/v2/cblSources/{list}:previewReadingGraph");
         let (status, body) = post_json(&state, &token, &csrf, &uri, json!({})).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{list}");
         assert_eq!(body["detail"]["code"], "cbl_source_not_found", "{body}");
@@ -2872,7 +2910,7 @@ async fn reading_graph_preview_errors_match_production() {
         &state,
         &token,
         &csrf,
-        "/api/v1/issue-identity/cbl/abc/reading-graph-preview",
+        "/api/v2/cblSources/abc:previewReadingGraph",
         json!({}),
     )
     .await;
@@ -2890,7 +2928,7 @@ async fn reading_graph_preview_cannot_see_another_readers_issues() {
         &state,
         &other_token,
         &other_csrf,
-        "/api/v1/issue-identity/cbl/40/reading-graph-preview",
+        "/api/v2/cblSources/40:previewReadingGraph",
         json!({"included_positions": [1, 2]}),
     )
     .await;
@@ -2901,7 +2939,7 @@ async fn reading_graph_preview_cannot_see_another_readers_issues() {
         &state,
         &token,
         &csrf,
-        "/api/v1/issue-identity/cbl/40/reading-graph-preview",
+        "/api/v2/cblSources/40:previewReadingGraph",
         json!({"included_positions": [1, 2]}),
     )
     .await;
