@@ -101,6 +101,7 @@ describe('LibrarySearchPanel (issues #5959, #6645)', () => {
     expect(screen.getByText('Your tags')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Batman/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Favourite/ })).toBeInTheDocument()
+    expect(api.facets).toHaveBeenCalledWith(expect.objectContaining({ limit: 12 }))
 
     fireEvent.click(screen.getByRole('button', { name: /Batman/ }))
     await waitFor(() =>
