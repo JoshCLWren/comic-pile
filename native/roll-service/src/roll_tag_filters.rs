@@ -232,8 +232,8 @@ pub async fn get_tag_filters(
     Ok(Json(response_for(&conn, user_id, selection).await?))
 }
 
-/// PATCH /api/v2/roll/tagFilters
-pub async fn patch_tag_filters(
+/// PUT /api/v2/roll/tagFilters
+pub async fn put_tag_filters(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
     Json(request): Json<UpdateRollTagFiltersRequest>,
@@ -282,7 +282,7 @@ pub fn get_tag_filters_documentation() {}
 
 /// Documentation-only operation for the mounted v2 Roll tag-filter write.
 #[utoipa::path(
-    patch,
+    put,
     path = "/api/v2/roll/tagFilters",
     tag = "roll",
     description = "Replace the reader's persistent Roll include/exclude tag constraint. Inclusion is ANY or ALL and exclusion always wins.",
@@ -297,12 +297,12 @@ pub fn get_tag_filters_documentation() {}
     security(("HTTPBearer" = []))
 )]
 #[allow(dead_code)]
-pub fn patch_tag_filters_documentation() {}
+pub fn put_tag_filters_documentation() {}
 
 /// The two v2 Roll tag-filter operations, merged into the canonical contract.
 #[derive(utoipa::OpenApi)]
 #[openapi(
-    paths(get_tag_filters_documentation, patch_tag_filters_documentation),
+    paths(get_tag_filters_documentation, put_tag_filters_documentation),
     components(schemas(RollTagFiltersResponse, UpdateRollTagFiltersRequest))
 )]
 pub struct RollTagFiltersApi;
@@ -319,23 +319,31 @@ mod tests {
             exclude_tag_ids: vec![],
         })
         .expect_err("bad mode");
-        assert_eq!(
-            err.status_code(),
-            axum::http::StatusCode::UNPROCESSABLE_ENTITY
-        );
+        assert_eq!(err.status(), axum::http::StatusCode::UNPROCESSABLE_ENTITY);
     }
 
     #[test]
-    fn validate_request_normalizes_mode_and_dedupes_ids() {
+    fn validate_request_normalizes_mode_and_sorts_ids() {
         let selection = validate_request(&UpdateRollTagFiltersRequest {
             include_mode: " ALL ".to_string(),
-            include_tag_ids: vec![2, 1, 2],
+            include_tag_ids: vec![2, 1],
             exclude_tag_ids: vec![5],
         })
         .expect("valid");
         assert_eq!(selection.include_mode, "all");
         assert_eq!(selection.include_tag_ids, vec![1, 2]);
         assert_eq!(selection.exclude_tag_ids, vec![5]);
+    }
+
+    #[test]
+    fn validate_request_rejects_duplicate_ids() {
+        let err = validate_request(&UpdateRollTagFiltersRequest {
+            include_mode: "any".to_string(),
+            include_tag_ids: vec![1, 1],
+            exclude_tag_ids: vec![],
+        })
+        .expect_err("duplicate");
+        assert_eq!(err.status(), axum::http::StatusCode::UNPROCESSABLE_ENTITY);
     }
 
     #[test]
@@ -346,9 +354,6 @@ mod tests {
             exclude_tag_ids: vec![],
         })
         .expect_err("negative");
-        assert_eq!(
-            err.status_code(),
-            axum::http::StatusCode::UNPROCESSABLE_ENTITY
-        );
+        assert_eq!(err.status(), axum::http::StatusCode::UNPROCESSABLE_ENTITY);
     }
 }

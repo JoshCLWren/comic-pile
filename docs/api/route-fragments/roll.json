@@ -62,7 +62,7 @@
     },
     {
       "bucket": "operations",
-      "method": "PATCH",
+      "method": "PUT",
       "path": "/api/v2/roll/tagFilters",
       "dest": "/api/native_api.rs",
       "src": "^/api/v2/roll/tagFilters$",

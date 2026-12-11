@@ -55,7 +55,7 @@ use utoipa::OpenApi;
         crate::roll_switch_prerequisite::switch_prerequisite_documentation,
         crate::dismiss_pending::dismiss_pending_documentation,
         crate::roll_tag_filters::get_tag_filters_documentation,
-        crate::roll_tag_filters::patch_tag_filters_documentation,
+        crate::roll_tag_filters::put_tag_filters_documentation,
         crate::session_history::list_session_snapshots_documentation,
         crate::session_details::get_session_details_documentation,
         crate::session_list::list_reading_sessions_documentation,
