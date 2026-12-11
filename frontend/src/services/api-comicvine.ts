@@ -189,6 +189,34 @@ export interface ComicVineSeriesSearchResponse {
   next_offset: number | null
 }
 
+export interface ComicVineMatchEvidence {
+  evidence_type: string
+  description: string
+}
+
+export interface ComicVineVolumeCandidate {
+  comicvine_volume_id: number
+  name: string
+  publisher: string | null
+  start_year: number | null
+  issue_count: number | null
+  site_detail_url: string | null
+  image_url: string | null
+  score: number
+  evidence: ComicVineMatchEvidence[]
+}
+
+export interface ComicVineExplainableSearchResponse {
+  query: string
+  candidates: ComicVineVolumeCandidate[]
+  total_available: number | null
+  offset: number
+  limit: number
+  has_more: boolean
+  next_offset: number | null
+  used_thread_context: boolean
+}
+
 export interface ComicVineResolvedIssue {
   comicvine_issue_id: number
   series_name: string | null
@@ -307,6 +335,10 @@ export const comicVineApi = {
     ),
   searchSeries: (query: string, limit = 10, offset = 0) =>
     api.get<ComicVineSeriesSearchResponse>(`/v2/comicvine/search/series`, { params: { q: query, limit, offset } }),
+  explainableSearchSeries: (query: string, limit = 10, offset = 0, threadId?: number, originIssueId?: number) =>
+    api.get<ComicVineExplainableSearchResponse>(`/v2/comicvine/search/series/explainable`, {
+      params: { q: query, limit, offset, thread_id: threadId, origin_issue_id: originIssueId },
+    }),
   resolveIdentity: (input: string) =>
     // Roster-backed: a pasted volume URL resolves the roster before answering.
     api.get<ComicVineResolveResponse>(`/v2/comicvine/resolve`, { params: { input }, timeout: COMICVINE_ROSTER_TIMEOUT_MS }),
