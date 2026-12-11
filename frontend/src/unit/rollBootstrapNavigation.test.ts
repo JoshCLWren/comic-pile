@@ -22,9 +22,10 @@ it('invalidates roll bootstrap query without refetching on navigation', async ()
 
 it('marks the query stale but does not trigger immediate refetch', async () => {
   // The helper uses refetchType: 'none' to avoid an eager HTTP request on
-  // navigation, preserving the pending-roll correctness guarantee (#3761).
-  // The query will refetch on the next active use (returning to Roll) instead
-  // of replaying a stale snapshot with pending_thread_id: null.
+  // navigation, preserving the #3761 correctness guarantee. The query refetches
+  // on the next active use (returning to Roll) instead of replaying a stale
+  // snapshot; the browser-owned Roll pending selection (#6493) lives in local
+  // storage and is unaffected either way.
   vi.mocked(queryClient.invalidateQueries).mockImplementation(async (options) => {
     if (options?.refetchType !== 'none') {
       throw new Error('Refetch should not be triggered')

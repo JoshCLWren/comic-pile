@@ -35,7 +35,9 @@ interface UseQueueThreadActionsParams {
    * Partition key for the browser-owned Roll pending selection (#6493). When
    * omitted, the hook resolves the signed-in user's id from AuthContext, so a
    * Queue snooze seeds the announced replacement roll so the Roll page (and a
-   * reload) reopens that pick instead of the snoozed series.
+   * reload) reopens that pick instead of the snoozed series. QueuePage passes
+   * the same key its pending sync reads, so the row writes and the row reads
+   * always share one partition (#6494).
    */
   userId?: RollPendingUserId
 }
@@ -352,8 +354,8 @@ export function useQueueThreadActions(
         } else {
           // The canonical Rust offer atomically records the pending reroll
           // snooze, advances the die, and selects the replacement. The legacy
-          // v1 snooze clears session.pending_thread_id without selecting a new
-          // offer, which loses a native pending roll (#4589).
+          // v1 snooze cleared the server's pending pointer without selecting a
+          // new offer, which lost a native pending roll (#4589).
           const offer = await reroll(thread.id)
           seedReplacement(offer)
           showToast(`Snoozed "${thread.title}" and rolled "${offer.title}". Open Roll to read it.`, 'success')

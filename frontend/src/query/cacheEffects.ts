@@ -386,31 +386,6 @@ export async function invalidateAfterResumeRecovery(client: QueryClient): Promis
   ])
 }
 
-/**
- * Drop the cached roll bootstrap after a manual thread selection
- * (the retired manual thread-pick route, #2153) so the next Roll mount fetches the new
- * pending thread instead of replaying a still-fresh snapshot with no pending
- * selection (#2153). `resetQueries` (not `invalidateQueries`) is deliberate:
- * an invalidated-but-cached bootstrap would still be handed to Roll on mount
- * and briefly render the empty dice view before the refetch settles.
- */
-export async function resetRollBootstrapAfterManualSelection(
-  client: QueryClient,
-): Promise<void> {
-  await Promise.all([
-    client.resetQueries({
-      queryKey: queryKeys.roll.bootstrap(),
-      exact: true,
-    }),
-    client.resetQueries({
-      queryKey: queryKeys.roll.eligibleIssueIdsAll(),
-    }),
-    client.resetQueries({
-      queryKey: queryKeys.roll.issueCardsAll(),
-    }),
-  ])
-}
-
 export async function invalidateAfterQueueMovement(client: QueryClient): Promise<void> {
   // The queue list reset, active-count, bootstrap, and excluded-view refreshes
   // are issued together so callers can await one settled pass.
@@ -1202,10 +1177,12 @@ export async function invalidateAfterRollDieModeUpdate(
 
 /**
  * Mark the roll bootstrap query stale when navigating away from Roll
- * (e.g., Roll -> Queue). This avoids an eager HTTP request on navigation
- * while preserving the #3761 pending-roll correctness guarantee: the query
- * will refetch on the next active use (returning to Roll) instead of
- * replaying a stale snapshot with `pending_thread_id: null`.
+ * (e.g., Roll -> Queue). This avoids an eager HTTP request on navigation: the
+ * query refetches on the next active use (returning to Roll) instead of
+ * replaying a snapshot captured before the reader left. The Roll pending
+ * selection is browser-owned (#6493) and lives in local storage, so navigation
+ * never affects it; what this protects is the Bootstrap-owned snoozed list and
+ * pool projection.
  */
 export async function invalidateRollBootstrapOnNavigation(
   client: QueryClient,
