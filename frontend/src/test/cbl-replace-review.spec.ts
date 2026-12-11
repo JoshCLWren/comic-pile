@@ -179,15 +179,8 @@ type PreviewEntry = {
 test.describe('CBL replacement review', () => {
   test('replaces one owned Reading List and undoes list membership only', async ({
     authenticatedPage,
-    allowExpectedBrowserFailures,
   }) => {
     const page = authenticatedPage
-    // A list with no reversible replacement answers 404; the app treats that
-    // as "no Undo available" and the browser health check sees the response.
-    allowExpectedBrowserFailures.allow({
-      category: 'console',
-      message: 'replacement-snapshots/latest',
-    })
     const suffix = Date.now()
     const firstTitle = `Replace First ${suffix}`
     const removedTitle = `Replace Removed ${suffix}`
@@ -327,15 +320,8 @@ test.describe('CBL replacement review', () => {
 
   test('replaces one of two identically named Reading Lists without changing the other', async ({
     authenticatedPage,
-    allowExpectedBrowserFailures,
   }) => {
     const page = authenticatedPage
-    // A list with no reversible replacement answers 404; the app treats that
-    // as "no Undo available" and the browser health check sees the response.
-    allowExpectedBrowserFailures.allow({
-      category: 'console',
-      message: 'replacement-snapshots/latest',
-    })
     const suffix = Date.now()
     const firstTitle = `Same Name First ${suffix}`
     const secondTitle = `Same Name Second ${suffix}`
@@ -449,15 +435,8 @@ test.describe('CBL replacement review', () => {
 
   test('cancel and stale confirmation leave the owned list untouched', async ({
     authenticatedPage,
-    allowExpectedBrowserFailures,
   }) => {
     const page = authenticatedPage
-    // A list with no reversible replacement answers 404; the app treats that
-    // as "no Undo available" and the browser health check sees the response.
-    allowExpectedBrowserFailures.allow({
-      category: 'console',
-      message: 'replacement-snapshots/latest',
-    })
     const suffix = Date.now()
     const firstTitle = `Stale First ${suffix}`
     const secondTitle = `Stale Second ${suffix}`
@@ -574,15 +553,8 @@ test.describe('CBL replacement review', () => {
 
   test('Undo restores list membership without erasing a saved rating', async ({
     authenticatedPage,
-    allowExpectedBrowserFailures,
   }) => {
     const page = authenticatedPage
-    // A list with no reversible replacement answers 404; the app treats that
-    // as "no Undo available" and the browser health check sees the response.
-    allowExpectedBrowserFailures.allow({
-      category: 'console',
-      message: 'replacement-snapshots/latest',
-    })
     const suffix = Date.now()
     const ratedTitle = `Rated Keep ${suffix}`
     const manualTitle = `Rated Manual ${suffix}`
@@ -684,12 +656,6 @@ test.describe('CBL replacement review', () => {
     authenticatedPage, allowExpectedBrowserFailures,
   }) => {
     const page = authenticatedPage
-    // A list with no reversible replacement answers 404; the app treats that
-    // as "no Undo available" and the browser health check sees the response.
-    allowExpectedBrowserFailures.allow({
-      category: 'console',
-      message: 'replacement-snapshots/latest',
-    })
     const suffix = Date.now()
     const firstTitle = `Overlap First ${suffix}`
     const secondTitle = `Overlap Second ${suffix}`
