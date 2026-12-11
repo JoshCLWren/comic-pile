@@ -365,6 +365,11 @@ test('desktop 1440 names a loose after_previous blocker only when the server sup
   await expect(selected).toContainText('Status: Available now')
   await expect(selected.getByRole('list', { name: 'Selected issue blockers' })).toHaveCount(0)
 
+  await page.getByRole('button', { name: 'Show Loose Backlog issue 46, position 46, in the bounded transit map' }).click()
+  await expect(range).toHaveText('Positions 44–49 of 91')
+  await expect(selected).toContainText('Position 46 · Loose Backlog #46')
+  await expect(map.getByTestId('reading-list-transit-stop')).toHaveCount(6)
+
   await page.getByRole('button', { name: 'Show Ultimate Spider-Man issue 20, position 91, in the bounded transit map' }).click()
   await expect(selected).toContainText('Position 91 · Ultimate Spider-Man #20')
   await expect(selected).toContainText('After earlier unread issue in this list: Ultimate Black Panther #19')
