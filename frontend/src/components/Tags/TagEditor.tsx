@@ -23,7 +23,10 @@ import {
   type Tag,
   type TagTargetType,
 } from '../../services/api-tags'
-import { TagChips, InheritanceSources } from './TagChips'
+import { TagChips } from './TagChips'
+import { TagPicker } from './TagPicker'
+import { SectionTitle } from './SectionTitle'
+import { formatSourceNames } from './sourceLabels'
 import { tagErrorMessage } from './tagErrors'
 
 export interface TagEditorProps {
@@ -38,19 +41,6 @@ export interface TagEditorProps {
 }
 
 /**
- * Cap on chips rendered in the picker at once. The catalog can hold every
- * global tag on the server, so an uncapped render buries the viewer's own
- * private tags (issue #6633); typing narrows the list instead.
- */
-const MAX_VISIBLE_TAGS = 24
-
-function SectionTitle({ children }: { children: React.ReactNode }) {
-  return (
-    <h3 className="text-sm font-bold text-[var(--theme-text-primary)]">{children}</h3>
-  )
-}
-
-/**
  * Normalize a typed tag name the same way the API's stored `normalized_name`
  * key does (issue #4182): trim the ends, collapse internal whitespace runs,
  * and lowercase. The duplicate warning, the draft-identity guard, and the
@@ -59,17 +49,6 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
  */
 function normalizeTagName(name: string): string {
   return name.trim().replace(/\s+/g, ' ').toLowerCase()
-}
-
-/**
- * Human-readable source list for inherited-tag explanations (issue #3426):
- * "The Ultimates", or "The Ultimates and Mignolaverse".
- */
-function formatSourceNames(sources: InheritanceSource[]): string {
-  const names = [...new Set(sources.map((source) => source.display_name))]
-  if (names.length === 0) return 'inheritance'
-  if (names.length === 1) return names[0]
-  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
 }
 
 /**
@@ -99,11 +78,6 @@ export function TagEditor({
   isAdmin,
 }: TagEditorProps) {
   const effective = useEffectiveTags(targetType, targetId)
-  const [search, setSearch] = useState('')
-  const debouncedSearch = useDebounce(search, 250)
-  // The closed editor is still mounted on detail surfaces, so the catalog
-  // reads wait for the reader to open it (#4501).
-  const usable = useTags(debouncedSearch, isOpen)
   const [newName, setNewName] = useState('')
   // Latest typed name outside render state. An in-flight creation resolves
   // against a stale closure of `newName`, so it can only notice that the
