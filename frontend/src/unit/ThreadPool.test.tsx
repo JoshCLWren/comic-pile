@@ -224,6 +224,15 @@ describe('ThreadPool Component', () => {
     expect(screen.queryByText(/series waiting for earlier issues/i)).not.toBeInTheDocument()
   })
 
+  it('explains a library filtered out by Roll tag filters without claiming it is empty', () => {
+    renderPool({ pool: [], emptyPoolReason: 'all_filtered_out' })
+
+    expect(screen.getByText(/every series is filtered out/i)).toBeInTheDocument()
+    expect(screen.getByText(/roll tag filters hide every in-play issue/i)).toBeInTheDocument()
+    expect(screen.queryByText(/Nothing to roll yet/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/reading queue is empty/i)).not.toBeInTheDocument()
+  })
+
   it('keeps the true empty queue state for a library with no series', () => {
     renderPool({ pool: [], emptyPoolReason: 'no_series' })
 

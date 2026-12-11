@@ -183,10 +183,31 @@ impl Ctx {
         uri: &str,
         payload: Value,
     ) -> (StatusCode, Value) {
+        self.write_json("POST", token, csrf, uri, payload).await
+    }
+
+    async fn patch_json(
+        &self,
+        token: &str,
+        csrf: &str,
+        uri: &str,
+        payload: Value,
+    ) -> (StatusCode, Value) {
+        self.write_json("PATCH", token, csrf, uri, payload).await
+    }
+
+    async fn write_json(
+        &self,
+        method: &str,
+        token: &str,
+        csrf: &str,
+        uri: &str,
+        payload: Value,
+    ) -> (StatusCode, Value) {
         let response = router(self.state.clone())
             .oneshot(
                 Request::builder()
-                    .method("POST")
+                    .method(method)
                     .uri(uri)
                     .header(header::AUTHORIZATION, format!("Bearer {token}"))
                     .header("x-csrf-token", csrf)

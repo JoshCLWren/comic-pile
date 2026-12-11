@@ -18,6 +18,7 @@ export type RollPoolReason =
   | 'all_blocked'
   | 'all_completed'
   | 'all_out_of_pool'
+  | 'all_filtered_out'
 
 /** Lightweight thread summary returned by the Roll bootstrap endpoint. */
 export interface RollBootstrapThread {
