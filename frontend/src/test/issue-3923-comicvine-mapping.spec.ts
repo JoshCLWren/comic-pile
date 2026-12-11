@@ -117,4 +117,3 @@ test('Queue series search carries the origin issue context for ranking', async (
     .poll(() => searchUrls.some((url) => /[?&]issue_id=\d+/.test(url)))
     .toBe(true)
 })
-
