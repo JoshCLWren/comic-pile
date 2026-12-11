@@ -144,7 +144,7 @@ describe('CustomCBLBuilder shared definitions (#6291)', () => {
     expect(await screen.findByTestId('shared-definition-banner')).toBeInTheDocument()
     expect(await screen.findByText('All-Star Comics #1')).toBeInTheDocument()
 
-    fireEvent.change(screen.getByRole('textbox', { name: 'Name', exact: true }), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), {
       target: { value: 'Starman revised order' },
     })
     fireEvent.click(await screen.findByRole('button', { name: 'Save shared definition' }))
@@ -174,7 +174,7 @@ describe('CustomCBLBuilder shared definitions (#6291)', () => {
     renderBuilder()
     expect(await screen.findByTestId('shared-definition-banner')).toBeInTheDocument()
 
-    fireEvent.change(screen.getByRole('textbox', { name: 'Name', exact: true }), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), {
       target: { value: 'Starman revised order' },
     })
     fireEvent.click(await screen.findByRole('button', { name: 'Save shared definition' }))
@@ -194,7 +194,7 @@ describe('CustomCBLBuilder shared definitions (#6291)', () => {
     renderBuilder()
     expect(await screen.findByTestId('shared-definition-banner')).toBeInTheDocument()
 
-    fireEvent.change(screen.getByRole('textbox', { name: 'Name', exact: true }), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), {
       target: { value: 'Starman revised order' },
     })
     fireEvent.click(await screen.findByRole('button', { name: 'Save shared definition' }))
