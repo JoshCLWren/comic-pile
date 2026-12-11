@@ -11,6 +11,8 @@ interface UseComicVineSearchOptions {
   query: string
   pageSize?: number
   enabled?: boolean
+  /** Local issue whose confirmed context ranks candidates (#6348). */
+  issueId?: number | null
 }
 
 const DEFAULT_PAGE_SIZE = 20
@@ -19,10 +21,12 @@ export function useComicVineSearch({
   query,
   pageSize = DEFAULT_PAGE_SIZE,
   enabled = true,
+  issueId = null,
 }: UseComicVineSearchOptions) {
   return useInfiniteCollection<ComicVineSeriesResult, ComicVineSeriesSearchResponse, number>({
-    queryKey: queryKeys.comicvine.search(query, pageSize),
-    queryFn: ({ pageParam = 0 }) => comicVineApi.searchSeries(query, pageSize, pageParam || 0),
+    queryKey: queryKeys.comicvine.search(query, pageSize, issueId ?? undefined),
+    queryFn: ({ pageParam = 0 }) =>
+      comicVineApi.searchSeries(query, pageSize, pageParam || 0, issueId),
     enabled: enabled && !!query.trim(),
     // Keep the reader's current results visible while a new query settles so the
     // list and its load-more control do not flash empty on every keystroke.

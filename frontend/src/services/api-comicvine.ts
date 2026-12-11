@@ -177,6 +177,19 @@ export interface ComicVineSeriesResult {
   issue_count: number | null
   site_detail_url: string | null
   image_url: string | null
+  /** Evidence rank/score, present only when the search supplied an issue context (#6348). */
+  match_score?: number | null
+  evidence?: string[]
+  rank?: number | null
+}
+
+/** Explainable discovery result attached to a context-aware series search (#6348). */
+export interface ComicVineDiscoveryExplanation {
+  issue_id: number
+  series_name: string
+  ranked: boolean
+  reason?: string | null
+  next_steps: string[]
 }
 
 export interface ComicVineSeriesSearchResponse {
@@ -187,6 +200,7 @@ export interface ComicVineSeriesSearchResponse {
   limit: number
   has_more: boolean
   next_offset: number | null
+  discovery?: ComicVineDiscoveryExplanation | null
 }
 
 export interface ComicVineResolvedIssue {
@@ -305,8 +319,10 @@ export const comicVineApi = {
     api.get<ComicVineSeriesImportStatus>(
       `/v2/comicvine/series/${volumeId}/import-status`,
     ),
-  searchSeries: (query: string, limit = 10, offset = 0) =>
-    api.get<ComicVineSeriesSearchResponse>(`/v2/comicvine/search/series`, { params: { q: query, limit, offset } }),
+  searchSeries: (query: string, limit = 10, offset = 0, issueId?: number | null) =>
+    api.get<ComicVineSeriesSearchResponse>(`/v2/comicvine/search/series`, {
+      params: { q: query, limit, offset, ...(issueId ? { issue_id: issueId } : {}) },
+    }),
   resolveIdentity: (input: string) =>
     // Roster-backed: a pasted volume URL resolves the roster before answering.
     api.get<ComicVineResolveResponse>(`/v2/comicvine/resolve`, { params: { input }, timeout: COMICVINE_ROSTER_TIMEOUT_MS }),
