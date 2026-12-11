@@ -87,22 +87,23 @@ describe('direct face projection', () => {
     const projected = projectFace(frame, view)
     expect(projected).not.toBeNull()
     if (!projected) return
-    const direct = planeMatrix(multiplyMatrices(projection, modelView), frame, getFaceBox(frame, 1, 128), 640, 480, 128)
+    const clip = multiplyMatrices(projection, modelView)
+    const box = getFaceBox(frame, 1, 128)
     const reference = quadToMatrix3d(projected.corners, 128)
-    expect(direct).not.toBeNull()
     expect(reference).not.toBeNull()
-    // The art layer root is centered via translate(-50%, -50%), so face images'
-    // local origin is at the viewport center. planeMatrix now returns center-relative
-    // coordinates, while quadToMatrix3d returns absolute viewport coordinates.
-    // Convert the reference matrix result to center-relative for comparison.
-    const centerX = 640 / 2
-    const centerY = 480 / 2
-    for (const [x, y] of [[0, 0], [128, 0], [128, 128], [0, 128], [64, 64], [17, 93]]) {
-      const actual = applyMatrix3d(direct ?? '', x, y)
-      const expectedAbs = applyMatrix3d(reference ?? '', x, y)
-      const expected = [expectedAbs[0] - centerX, expectedAbs[1] - centerY]
-      expect(actual[0]).toBeCloseTo(expected[0], 4)
-      expect(actual[1]).toBeCloseTo(expected[1], 4)
+    // The art-layer root is centered at (width/2 + offsetX, height/2 + offsetY) and sized
+    // to the viewport, so its top-left origin is at (offsetX, offsetY) in viewport coords.
+    // planeMatrix must return image-local coordinates relative to that root origin:
+    // absolute projected viewport coords minus the root's top-left offset.
+    for (const [offsetX, offsetY] of [[0, 0], [12.34, -56.78]]) {
+      const direct = planeMatrix(clip, frame, box, 640, 480, 128, offsetX, offsetY)
+      expect(direct).not.toBeNull()
+      for (const [x, y] of [[0, 0], [128, 0], [128, 128], [0, 128], [64, 64], [17, 93]]) {
+        const actual = applyMatrix3d(direct ?? '', x, y)
+        const expectedAbs = applyMatrix3d(reference ?? '', x, y)
+        expect(actual[0]).toBeCloseTo(expectedAbs[0] - offsetX, 4)
+        expect(actual[1]).toBeCloseTo(expectedAbs[1] - offsetY, 4)
+      }
     }
   })
 

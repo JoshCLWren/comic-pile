@@ -41,7 +41,7 @@ interface ArtFace {
 }
 
 /** Parse optical offset from transform string like `translate(calc(-50% + 12.34px), calc(-50% + 56.78px))`. */
-function parseOpticalOffset(transform: string): { x: number; y: number } {
+function parseOpticalOffset(transform: string) {
   const match = transform.match(/translate\s*\(\s*calc\s*\(\s*-50%\s*\+\s*([-\d.]+)px\s*\)\s*,\s*calc\s*\(\s*-50%\s*\+\s*([-\d.]+)px\s*\)\s*\)/)
   if (match) {
     return { x: Number(match[1]), y: Number(match[2]) }
