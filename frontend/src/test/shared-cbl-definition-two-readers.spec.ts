@@ -30,10 +30,10 @@ type SeededReader = {
 
 let readerCounter = 0
 
-async function expectOk(response: APIResponse): Promise<unknown> {
+async function expectOk(response: APIResponse): Promise<string | null> {
   const body = await response.text()
   expect(response.ok(), `${response.url()} -> ${response.status()} ${body}`).toBeTruthy()
-  return body ? JSON.parse(body) : null
+  return body ? body : null
 }
 
 function bearer(reader: Pick<SeededReader, 'token'>): Record<string, string> {
@@ -73,12 +73,15 @@ async function registerReader(
       data: { username, email: `${username}@example.com`, password },
     }),
   )
-  const tokens = (await expectOk(
-    await request.post('/api/v2/auth/login', {
-      headers: { 'X-Forwarded-For': clientIp },
-      data: { username, password },
-    }),
-  )) as { access_token: string }
+  // SAFETY: login always returns JSON with access_token on success (auth endpoint contract)
+  const tokens = JSON.parse(
+    await expectOk(
+      await request.post('/api/v2/auth/login', {
+        headers: { 'X-Forwarded-For': clientIp },
+        data: { username, password },
+      }),
+    ),
+  ) as { access_token: string }
   const me = (await expectOk(
     await request.get('/api/v2/auth/me', {
       headers: bearer({ token: tokens.access_token }),
