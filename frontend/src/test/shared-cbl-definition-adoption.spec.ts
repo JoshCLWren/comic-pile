@@ -90,7 +90,7 @@ test('two synthetic readers adopt one shared definition independently (Chromium,
     await expect(cardA).toBeVisible()
     await expect(cardA).toContainText(definitionName)
     await expect(cardA.getByRole('button', { name: 'Adopt' })).toBeVisible()
-    await pageA.getByRole('button', { name: 'Adopt' }).click()
+    await cardA.getByRole('button', { name: 'Adopt' }).click()
     await expect(cardA.getByTestId(`global-cbl-adopted-${definitionId}`)).toHaveTextContent('Adopted')
     await expect(cardA.getByRole('link', { name: 'Open my list' })).toBeVisible()
     const readerAListHref = await cardA.getByRole('link', { name: 'Open my list' }).getAttribute('href')
@@ -123,6 +123,10 @@ test('two synthetic readers adopt one shared definition independently (Chromium,
     await expect(cardBAfter).toContainText(definitionName)
     await expect(cardBAfter.getByTestId(`global-cbl-adopted-${definitionId}`)).toHaveTextContent('Adopted')
     await expect(cardBAfter.getByRole('link', { name: 'Open my list' })).toHaveAttribute('href', readerBListHref!)
+
+    // Reader B's personal list is still their own adopted list (independent enrollment/progress).
+    await cardBAfter.getByRole('link', { name: 'Open my list' }).click()
+    await expect(pageB).toHaveURL(new RegExp(`${readerBListHref!}$`))
 
     // Reader A can see the definition still exists after removing their own adoption.
     await pageA.reload()
