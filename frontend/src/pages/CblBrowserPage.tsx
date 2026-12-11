@@ -53,6 +53,7 @@ import {
   applyCblAdoptionChoices,
   buildCblSeriesGroups,
   cblEntryCheckboxLabel,
+  groupSelectionLabel,
   type CblSeriesGroup,
 } from '../utils/cblAdoptionPlan'
 import SharedCblDefinitionBrowser from '../components/SharedCblDefinitionBrowser'
@@ -158,17 +159,6 @@ function errorMessage(error: Error, fallback: string): string {
 }
 
 /**
- * Describe how many of a volume's issues are currently included.
- *
- * @param group - The Comic Vine volume group shown in the checklist.
- * @returns A short reader-facing count.
- */
-function groupSelectionLabel(group: CblSeriesGroup): string {
-  if (group.selectableEntries.length === 0) return 'Needs resolution'
-  return `${group.selectedCount} of ${group.selectableEntries.length} selected`
-}
-
-/**
  * Standalone CBL browser: find a trusted reading-order source, preview its
  * consequences without mutation, then commit it into the reader's own
  * source-linked Reading List with one explicit decision. The first add creates
@@ -176,70 +166,11 @@ function groupSelectionLabel(group: CblSeriesGroup): string {
  * Selecting the source is the data entry — the reader never re-types titles,
  * issue numbers, or source order, and no legacy Reading Plan is involved.
  */
-type DefinitionAction =
-  | { kind: 'adopt'; definitionId: number }
-  | { kind: 'remove'; definitionId: number; adoptionId: number }
-
 export default function CblBrowserPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const queryClient = useQueryClient()
   const [searchParams, setSearchParams] = useSearchParams()
-  const [definitionAction, setDefinitionAction] = useState<DefinitionAction | null>(null)
-  const [definitionMessage, setDefinitionMessage] = useState<string | null>(null)
-
-  const globalDefsQuery = useQuery({
-    queryKey: queryKeys.globalCblDefinitions.list(20, null),
-    queryFn: () => globalCblDefinitionsApi.list({ pageSize: 20 }),
-    staleTime: 30_000,
-  })
-
-  const adoptDefinition = useMutation({
-    mutationFn: (definitionId: number) => globalCblDefinitionsApi.adopt(definitionId),
-    onMutate: (definitionId) => {
-      setDefinitionAction({ kind: 'adopt', definitionId })
-      setDefinitionMessage(null)
-    },
-    onSuccess: async (result) => {
-      setDefinitionMessage(
-        result.already_adopted
-          ? 'You already adopted this shared definition. Your personal Reading List is unchanged.'
-          : 'Shared definition adopted. Your personal Reading List was created from the shared definition.',
-      )
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: queryKeys.globalCblDefinitions.all() }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.customCBLs.list() }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.customCBLs.detail(result.custom_cbl_list_id) }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.customCBLs.reader(result.custom_cbl_list_id) }),
-      ])
-    },
-    onError: (error) => {
-      setDefinitionMessage(error instanceof Error ? error.message : 'Unable to adopt this shared definition.')
-    },
-    onSettled: () => setDefinitionAction(null),
-  })
-
-  const removeDefinitionAdoption = useMutation({
-    mutationFn: ({ definitionId, adoptionId }: { definitionId: number; adoptionId: number }) =>
-      globalCblDefinitionsApi.removeAdoption(definitionId, adoptionId),
-    onMutate: ({ definitionId, adoptionId }) => {
-      setDefinitionAction({ kind: 'remove', definitionId, adoptionId })
-      setDefinitionMessage(null)
-    },
-    onSuccess: async (_void, variables) => {
-      setDefinitionMessage('Adoption removed for you. The shared definition and other readers were not changed.')
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: queryKeys.globalCblDefinitions.all() }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.customCBLs.all }),
-      ])
-      // also refresh any personal list that may have been removed
-      void variables
-    },
-    onError: (error) => {
-      setDefinitionMessage(error instanceof Error ? error.message : 'Unable to remove this adoption.')
-    },
-    onSettled: () => setDefinitionAction(null),
-  })
 
   // The browse position lives in the URL so preview opens in place and Back
   // restores the same folder, search, and page.
