@@ -226,7 +226,6 @@ function renderCreatorDetail(entry: string) {
     </MemoryRouter>,
   )
 }
-
 afterEach(() => {
   expect(ledger.unhandled).toEqual([])
 })
@@ -258,7 +257,6 @@ describe('crossovers request budget', () => {
     groupsApi.list.mockResolvedValue([annihilation])
     threadsApi.list.mockResolvedValue({ threads: [], next_page_token: null, active_count: 0 })
   })
-
   function renderCrossovers(entry: string) {
     return render(
       <MemoryRouter initialEntries={[entry]}>
@@ -493,7 +491,6 @@ describe('creator request lifecycle', () => {
     expect(ledger.requests).toHaveLength(1)
   })
 })
-
 describe('comparison and CBL discovery request budgets', () => {
   it('requests the deduped, sorted comparison key set exactly once', async () => {
     installDomainLedger(creatorHandlers, 'cold creator comparison')
