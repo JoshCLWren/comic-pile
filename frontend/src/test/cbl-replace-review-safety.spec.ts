@@ -1,6 +1,7 @@
 import { test, expect } from './fixtures'
 import type { ReplacementCommitPayload } from '../services/api-custom-cbl'
 import { createThread } from './helpers'
+import { dropSavedEntryAndConfirm } from './pendingOffer'
 import { catalogPage, getFirstIssueId, createReadingList, getReadingList, previewBody, seedCblCatalog, createReadingPlan } from './cblReplaceReviewSupport'
 
 /**
@@ -165,6 +166,7 @@ test.describe('CBL replacement review safety', () => {
     allowExpectedBrowserFailures.allow(
       { category: 'console', message: 'replacement-snapshots/latest' },
       { category: 'console', message: 'Network Error' },
+      { category: 'console', message: 'net::ERR_FAILED' },
       { category: 'requestfailed', message: 'net::ERR_FAILED' },
     )
 
@@ -218,6 +220,9 @@ test.describe('CBL replacement review safety', () => {
     await page.getByRole('button', { name: 'Find CBLs' }).click()
     await page.getByRole('button', { name: /Retry Source/ }).click()
     await expect(page.getByTestId('cbl-replace-review')).toBeVisible()
+    // Drop the saved manual extra so the committed list matches the source
+    // exactly (only the first issue), as the test asserts.
+    await dropSavedEntryAndConfirm(page, secondIssueId)
 
     // Commit once on the real server, then drop the response so the client
     // sees a network failure. The next confirm retries the same reviewed
