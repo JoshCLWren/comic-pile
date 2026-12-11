@@ -332,4 +332,35 @@ mod tests {
             .iter()
             .any(|step| step.to_lowercase().contains("url")));
     }
+
+    #[test]
+    fn discovery_ranking_explains_a_single_fuzzy_partial() {
+        let issue = MatchIssue {
+            issue_id: 7,
+            series_name: "Saga Deluxe".to_string(),
+            issue_number: "1".to_string(),
+            publisher: None,
+            start_year: None,
+            volume_hint_ids: Vec::new(),
+            aliases: Vec::new(),
+            source_volume_ids: Vec::new(),
+        };
+        let rows = vec![json!({"id": 30, "name": "Saga"})];
+        let mut results: Vec<ComicVineSeriesResult> =
+            rows.iter().filter_map(search_result).collect();
+        let explanation = rank_search_results(&issue, &rows, Vec::new(), &mut results);
+
+        assert_eq!(results[0].comicvine_volume_id, 30);
+        assert_eq!(results[0].rank, Some(1));
+        // Fuzzy title credit is partial, so the surface explains it instead of
+        // presenting it as a safe exact match.
+        assert!(explanation
+            .reason
+            .as_deref()
+            .is_some_and(|reason| reason.contains("partial volume candidate")));
+        assert!(explanation
+            .next_steps
+            .iter()
+            .any(|step| step.to_lowercase().contains("different name")));
+    }
 }

@@ -1186,18 +1186,36 @@ pub async fn search_series(
     if query.offset < 0 {
         return Err(unprocessable("offset out of range"));
     }
-    let (limit, offset) = (query.limit, query.offset);
-    let page = i64::from(offset) / i64::from(limit) + 1;
+    let (requested_limit, requested_offset) = (query.limit, query.offset);
+    let discovery_context = match query.issue_id {
+        Some(issue_id) => load_discovery_context(&state, user.id(), issue_id).await,
+        None => None,
+    };
+    // A ranked search must rank the whole provider result set, not one page:
+    // the client appends pages in provider order, which would put a weaker
+    // page-one candidate above stronger evidence on a later page. Fetch the
+    // bounded provider maximum once and return it as one complete ranked page.
+    let ranked = discovery_context.is_some();
+    let (provider_limit, page) = if ranked {
+        (50, 1)
+    } else {
+        (
+            requested_limit,
+            i64::from(requested_offset) / i64::from(requested_limit) + 1,
+        )
+    };
     let key = match provider_key() {
         Some(key) if !query.q.trim().is_empty() => key,
         _ => {
             return Ok(Json(ComicVineSeriesSearchResponse::empty(
-                query.q, offset, limit,
+                query.q,
+                requested_offset,
+                requested_limit,
             )))
         }
     };
     let extra = format!(
-        "&query={}&resources=volume&limit={limit}&page={page}\
+        "&query={}&resources=volume&limit={provider_limit}&page={page}\
          &field_list=id,name,publisher,start_year,count_of_issues,site_detail_url,image",
         encode_query(&query.q)
     );
@@ -1212,59 +1230,76 @@ pub async fn search_series(
         })?;
     let Some(rows) = payload.get("results").and_then(Value::as_array) else {
         return Ok(Json(ComicVineSeriesSearchResponse::empty(
-            query.q, offset, limit,
+            query.q,
+            requested_offset,
+            requested_limit,
         )));
     };
     let mut results: Vec<ComicVineSeriesResult> = rows.iter().filter_map(search_result).collect();
     let provider_result_count = results.len() as i64;
     let mut discovery = None;
-    if let Some(issue_id) = query.issue_id {
-        if let Some(context) = load_discovery_context(&state, user.id(), issue_id).await {
-            // A confirmed sibling volume is the strongest evidence, so keep it
-            // in the ranked list even when the literal search misses it. The
-            // roster also contributes issue-presence evidence. Bounded to three
-            // volumes and provider failures degrade to the plain search.
-            let mut extra_issues = Vec::new();
-            for volume_id in context.issue.volume_hint_ids.iter().take(3) {
-                if results
-                    .iter()
-                    .any(|result| result.comicvine_volume_id == *volume_id)
-                {
-                    continue;
-                }
-                let external_id = volume_id.to_string();
-                if let Ok((series_info, roster)) = crate::comicvine_provider::catalog_volume_roster(
-                    &state.comicvine_limits,
-                    &state.outbound,
-                    &external_id,
-                )
-                .await
-                {
-                    if let Some(result) =
-                        discovery_result_from_series_info(&series_info, *volume_id)
-                    {
-                        results.push(result);
-                    }
-                    extra_issues.extend(crate::comicvine_discovery::discovery_issues_from_roster(
-                        &series_info,
-                        &roster,
-                        *volume_id,
-                    ));
-                }
+    if let Some(context) = discovery_context {
+        // A confirmed sibling volume and a CBL source volume are strong
+        // evidence, so keep them in the ranked list even when the literal
+        // search misses them. The roster also contributes issue-presence
+        // evidence. Bounded and provider failures degrade to the plain search.
+        let mut hint_ids: Vec<i32> = context
+            .issue
+            .volume_hint_ids
+            .iter()
+            .chain(context.issue.source_volume_ids.iter())
+            .copied()
+            .collect();
+        hint_ids.sort_unstable();
+        hint_ids.dedup();
+        let mut extra_issues = Vec::new();
+        for volume_id in hint_ids.into_iter().take(5) {
+            if results
+                .iter()
+                .any(|result| result.comicvine_volume_id == volume_id)
+            {
+                continue;
             }
-            discovery = Some(rank_search_results(
-                &context.issue,
-                rows,
-                extra_issues,
-                &mut results,
-            ));
+            let external_id = volume_id.to_string();
+            if let Ok((series_info, roster)) = crate::comicvine_provider::catalog_volume_roster(
+                &state.comicvine_limits,
+                &state.outbound,
+                &external_id,
+            )
+            .await
+            {
+                if let Some(result) = discovery_result_from_series_info(&series_info, volume_id) {
+                    results.push(result);
+                }
+                extra_issues.extend(crate::comicvine_discovery::discovery_issues_from_roster(
+                    &series_info,
+                    &roster,
+                    volume_id,
+                ));
+            }
         }
+        discovery = Some(rank_search_results(
+            &context.issue,
+            rows,
+            extra_issues,
+            &mut results,
+        ));
     }
     // Widened arithmetic: `offset` may be `i32::MAX` (#4636390843).
     let total = coerce_provider_i64(payload.get("number_of_total_results"))
         .unwrap_or(provider_result_count);
-    let loaded = i64::from(offset) + provider_result_count;
-    let has_more = loaded < total;
+    let (offset, limit, has_more, next_offset) = if ranked {
+        (0, 50, false, None)
+    } else {
+        let loaded = i64::from(requested_offset) + provider_result_count;
+        let has_more = loaded < total;
+        (
+            requested_offset,
+            requested_limit,
+            has_more,
+            has_more.then_some(loaded),
+        )
+    };
     Ok(Json(ComicVineSeriesSearchResponse {
         query: query.q,
         results,
@@ -1272,7 +1307,7 @@ pub async fn search_series(
         offset,
         limit,
         has_more,
-        next_offset: has_more.then_some(loaded),
+        next_offset,
         discovery,
     }))
 }
