@@ -130,6 +130,18 @@ export function DirectReadIssuePanel({
     () => indexIssueCards(browseCards.data),
     [browseCards.data],
   )
+  const queryClient = useQueryClient()
+  const metadata = intelligence.metadata
+  const resolvedTitle = card?.thread_title || threadTitle
+  const resolvedNumber = issue ? (card?.issue_number || String(issue.issue_number)) : ''
+  const resolvedAlias = card?.issue_number_alias ?? null
+  const resolvedStatus = (card?.status ?? issue?.status ?? 'unread') === 'read' ? 'read' : 'unread'
+  const resolvedRating = card?.rating ?? null
+  const coverImageUrl = card?.cover_image_url ?? metadata?.image_url ?? null
+  const seriesName = metadata?.series_name || resolvedTitle
+  const issueTitle = metadata?.name || null
+  const creators = metadata?.creators ?? []
+  const hasPersonalActivity = resolvedStatus === 'read' || resolvedRating != null
 
   return (
     <section className="relative space-y-3" data-testid="direct-read-issue-panel">
@@ -172,29 +184,151 @@ export function DirectReadIssuePanel({
           )}
           {renderEditor ? (canShowEditor && renderEditor(issue, card, setEditorBusy)) : (
           <div className="space-y-4" data-testid="direct-read-comic-details">
-            {/* Roll parity (#5751): provider details and tags are independent
-                of the saved-rating projection, so a card failure cannot hide
-                the creators or tags the reader opened this panel to inspect. */}
-            <ComicIdentity issueId={issue.id} />
-            <div className="min-w-0" data-testid="direct-read-issue-tags">
-              <TagSection
-                targetType="Issue"
-                targetId={issue.id}
-                targetLabel={`${threadTitle} #${issue.issue_number}`}
-              />
+            {/* Cover-forward exact-issue detail: title first on mobile, fixed-ratio
+                cover left on desktop, actions/details right. Provider details and
+                tags remain independent of the saved-rating projection (#5751). */}
+            <div className="grid gap-4 md:grid-cols-[minmax(10rem,14rem)_minmax(0,1fr)] md:items-start">
+              <div className="order-2 md:order-1">
+                <div className="mx-auto w-full max-w-[14rem] md:max-w-none" data-testid="direct-read-issue-cover">
+                  <ComicIssueCover
+                    coverImageUrl={coverImageUrl}
+                    issueId={issue.id}
+                    threadTitle={resolvedTitle}
+                    issueNumber={resolvedNumber}
+                    variant="featured"
+                    frameClassName="w-full"
+                    frameStyle={{ aspectRatio: '2 / 3' }}
+                  />
+                </div>
+              </div>
+
+              <div className="order-1 min-w-0 space-y-4 md:order-2">
+                <div className="space-y-1">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-[var(--theme-text-muted)]" data-testid="direct-read-series-publisher">
+                    {seriesName}
+                    {metadata?.issue_number ? ` · #${metadata.issue_number}` : ''}
+                  </p>
+                  <h2 className="text-xl font-black leading-tight text-[var(--theme-text-primary)]" data-testid="direct-read-issue-title">
+                    {issueTitle || `${resolvedTitle} #${resolvedNumber}`}
+                  </h2>
+                  <ComicIssueIdentity
+                    threadTitle={resolvedTitle}
+                    issueNumber={resolvedNumber}
+                    issueNumberAlias={resolvedAlias}
+                    status={resolvedStatus}
+                    rating={resolvedRating}
+                    variant="standard"
+                  />
+                </div>
+
+                {canShowEditor && (
+                  <div className="min-w-0" data-testid="direct-read-issue-actions">
+                    <ComicIssueCard
+                      key={issue.id}
+                      issueId={issue.id}
+                      card={card}
+                      threadTitle={threadTitle}
+                      issueNumber={String(issue.issue_number)}
+                      status={issue.status}
+                      variant="compact"
+                      showCover={false}
+                      showMapping={false}
+                    />
+                  </div>
+                )}
+
+                <section className="space-y-2" aria-label="Credits" data-testid="direct-read-issue-credits">
+                  <h3 className="text-sm font-bold text-[var(--theme-text-primary)]">Credits</h3>
+                  {intelligence.isError ? (
+                    <div role="alert" className="space-y-2 text-sm">
+                      <p className="text-[var(--theme-error)]">
+                        Could not load comic details{intelligence.error ? `: ${intelligence.error.message}` : '.'}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => void intelligence.refetch()}
+                        className="min-h-11 rounded-lg px-3 font-bold text-[var(--theme-primary-action)] hover:underline"
+                      >
+                        Retry comic details
+                      </button>
+                    </div>
+                  ) : intelligence.isLoading ? (
+                    <p role="status" className="text-sm text-[var(--theme-text-muted)]">Loading credits…</p>
+                  ) : creators.length > 0 ? (
+                    <ul className="space-y-1">
+                      {creators.map((creator) => (
+                        <li key={`${creator.creator_id ?? creator.name}-${creator.roles.join(',')}`} className="text-sm text-[var(--theme-text-primary)]">
+                          <span className="font-semibold">{creator.name}</span>
+                          {creator.roles.length > 0 && (
+                            <span className="text-[var(--theme-text-muted)]"> — {creator.roles.join(', ')}</span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-sm text-[var(--theme-text-muted)]">No credits available.</p>
+                  )}
+                </section>
+
+                <section className="space-y-2" aria-label="History and ratings" data-testid="direct-read-issue-history">
+                  <h3 className="text-sm font-bold text-[var(--theme-text-primary)]">History and ratings</h3>
+                  {cards.isError ? (
+                    <p className="text-sm text-[var(--theme-text-muted)]">
+                      History unavailable: {getApiErrorDetail(cards.error)}
+                    </p>
+                  ) : cards.isPending && issue.status === 'read' ? (
+                    <p className="text-sm text-[var(--theme-text-muted)]">Loading personal history…</p>
+                  ) : hasPersonalActivity ? (
+                    <dl className="space-y-1 text-sm">
+                      <div className="flex gap-2">
+                        <dt className="text-[var(--theme-text-muted)]">Status</dt>
+                        <dd className="font-semibold text-[var(--theme-text-primary)]">{resolvedStatus === 'read' ? 'Read' : 'Unread'}</dd>
+                      </div>
+                      <div className="flex gap-2">
+                        <dt className="text-[var(--theme-text-muted)]">Rating</dt>
+                        <dd className="font-semibold text-[var(--theme-text-primary)]">{resolvedRating != null ? String(resolvedRating) : 'Not rated'}</dd>
+                      </div>
+                    </dl>
+                  ) : (
+                    <p className="text-sm text-[var(--theme-text-muted)]">No personal reading activity yet.</p>
+                  )}
+                </section>
+
+                <section className="space-y-2" aria-label="Mapping" data-testid="direct-read-issue-mapping">
+                  <h3 className="text-sm font-bold text-[var(--theme-text-primary)]">Mapping</h3>
+                  <ComicIssueMappingAction
+                    issueId={issue.id}
+                    threadTitle={resolvedTitle}
+                    issueNumber={resolvedNumber}
+                    issueNumberAlias={resolvedAlias}
+                    providerIssueNumber={card?.provider_issue_number ?? null}
+                    initialIdentity={card ? {
+                      issue_id: card.issue_id,
+                      thread_id: card.thread_id,
+                      thread_title: card.thread_title || threadTitle,
+                      has_confirmed_identity: card.has_confirmed_identity,
+                      comicvine_issue_id: card.comicvine_issue_id ?? null,
+                      confirmed_mappings: [],
+                      candidate_mappings: [],
+                      has_unresolved: !card.has_confirmed_identity && !['unmapped', 'none'].includes(card.mapping_state.trim().toLowerCase()),
+                    } : undefined}
+                    fetchEnabled={card != null}
+                    isOwned
+                    compact={false}
+                    coverMissing={card != null ? card.has_confirmed_identity && !card.cover_image_url : undefined}
+                    onMapped={() => invalidateIssueCards(queryClient)}
+                  />
+                </section>
+
+                <div className="min-w-0" data-testid="direct-read-issue-tags">
+                  <TagSection
+                    targetType="Issue"
+                    targetId={issue.id}
+                    targetLabel={`${threadTitle} #${issue.issue_number}`}
+                  />
+                </div>
+              </div>
             </div>
-            {canShowEditor && (
-              <ComicIssueCard
-                key={issue.id}
-                issueId={issue.id}
-                card={card}
-                threadTitle={threadTitle}
-                issueNumber={String(issue.issue_number)}
-                status={issue.status}
-                variant="compact"
-                showCover={showLocalCover}
-              />
-            )}
           </div>
           )}
         </>
