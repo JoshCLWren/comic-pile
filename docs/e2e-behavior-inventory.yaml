@@ -264,6 +264,13 @@ behaviors:
     specs: ["issue-5998-creator-roll-analytics.spec.ts"]
     mobile: "The same compact creator metrics and lazy examples render on phone widths without horizontal overflow."
 
+  - id: ROLL-013
+    area: roll
+    behavior: "Saved Roll tag filters stay visible, an exclude filter removes tagged faces from the pool and the roll, one save refetches die-state and eligible ids exactly once, and Clear restores the full pool"
+    priority: P1
+    status: covered
+    specs: ["issue-5962-roll-tag-filters.spec.ts"]
+
   - id: REG-001
     area: regression
     behavior: "Fixed chrome and the app shell never overlap page content across supported viewports"
