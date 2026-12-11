@@ -156,11 +156,29 @@ describe('Rate transition (#6031)', () => {
     expect(hook.result.current.originalReady).toBe(false)
   })
 
-  it('cancels an in-flight transition on resize', () => {
-    const { hook } = setup()
+  it('keeps the settle handoff alive across a resize', () => {
+    const { hook, onSettledEnter } = setup()
     act(() => { hook.result.current.beginSettledPresentation(5, 4, identity) })
     act(() => { window.dispatchEvent(new Event('resize')) })
+    expect(hook.result.current.stage).toBe('settled')
+    act(() => { vi.advanceTimersByTime(SETTLED_PRESENTATION_MS) })
+    expect(onSettledEnter).toHaveBeenCalledTimes(1)
+  })
+
+  it('cancels a reverse flight on resize', () => {
+    const { hook } = setup()
+    act(() => {
+      hook.result.current.beginSettledPresentation(9, 4, identity)
+      vi.advanceTimersByTime(SETTLED_PRESENTATION_MS)
+      hook.result.current.finishFlight()
+    })
+    act(() => { hook.result.current.noteRatingExit(identity) })
+    hook.rerender({ isRatingView: true })
+    hook.rerender({ isRatingView: false })
+    act(() => { vi.advanceTimersByTime(20) })
+    expect(hook.result.current.stage).toBe('reversing')
+    act(() => { window.dispatchEvent(new Event('resize')) })
     expect(hook.result.current.stage).toBe('idle')
-    expect(hook.result.current.flight).toBeNull()
+    expect(hook.result.current.reverseFlight).toBeNull()
   })
 })

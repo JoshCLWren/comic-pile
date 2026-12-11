@@ -201,7 +201,10 @@ export function useRateTransition({
   }, [isRatingView, reset])
 
   useEffect(() => {
-    if (stage === 'idle') return
+    // A forward transport is already cancelable by its own resize listener and
+    // must keep the warm Rate art; only the reverse flight is invalidated by a
+    // viewport change (the destination face may no longer be where it was).
+    if (stage !== 'reversing') return
     const onResize = () => reset()
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
