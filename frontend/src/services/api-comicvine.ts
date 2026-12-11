@@ -154,6 +154,8 @@ export interface ComicVineIssueIntelligence {
   comicvine_url: string | null
   series_name: string | null
   series_id: number | null
+  /** Canonical series publisher from the confirmed series identity. */
+  publisher?: string | null
   issue_number: string | null
   name: string | null
   description: string | null

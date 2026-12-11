@@ -60,6 +60,7 @@ const metadata: ComicVineIssueIntelligence = {
   comicvine_url: null,
   series_name: 'Saga',
   series_id: 12,
+  publisher: 'Image Comics',
   issue_number: '3',
   name: 'Chapter Three',
   description: null,
@@ -123,6 +124,10 @@ describe('manual read surface roll parity', () => {
     expect(await screen.findByText('Fiona Staples')).toBeVisible()
     expect(screen.getByText('artist, cover')).toBeVisible()
     expect(await screen.findByText('Physical')).toBeVisible()
+
+    // The series line carries the canonical series, publisher and exact issue
+    // number promised by the detail layout (#6641 / R2).
+    expect(screen.getByTestId('direct-read-series-publisher')).toHaveTextContent('Saga · Image Comics · #3')
 
     // Both detail reads are scoped to the exact selected issue, once each.
     expect(intelligence).toHaveBeenCalledExactlyOnceWith(91)

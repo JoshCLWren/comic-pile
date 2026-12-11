@@ -154,6 +154,7 @@ export function DirectReadIssuePanel({
   const resolvedRating = card?.rating ?? null
   const coverImageUrl = card?.cover_image_url ?? metadata?.image_url ?? null
   const seriesName = metadata?.series_name || resolvedTitle
+  const publisher = metadata?.publisher || null
   const issueTitle = metadata?.name || null
   const hasPersonalActivity = resolvedStatus === 'read' || resolvedRating != null
 
@@ -225,6 +226,7 @@ export function DirectReadIssuePanel({
               <div className="order-1 min-w-0 space-y-1 @md:order-2">
                 <p className="text-[11px] text-[var(--theme-text-muted)]" data-testid="direct-read-series-publisher">
                   {seriesName}
+                  {publisher ? ` · ${publisher}` : ''}
                   {metadata?.issue_number ? ` · #${metadata.issue_number}` : ''}
                 </p>
                 <h2 className="text-xl font-black leading-tight text-[var(--theme-text-primary)]" data-testid="direct-read-issue-title">

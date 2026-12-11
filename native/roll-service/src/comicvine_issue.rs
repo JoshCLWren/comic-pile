@@ -1064,11 +1064,15 @@ mod tests {
     fn default_metadata_query_has_no_related_issue_scans() {
         assert!(CORE_READ_SQL.contains("JOIN me ON me.user_id=t.user_id"));
         assert!(CORE_READ_SQL.contains("'metadata',metadata, 'needs_repair',needs_repair"));
-        assert_eq!(CORE_READ_SQL.matches("FROM external_identities").count(), 0);
-        assert_eq!(CORE_READ_SQL.matches("JOIN external_identities").count(), 1);
+        assert!(CORE_READ_SQL.contains("'publisher',publisher"));
+        // Issue identity plus the owned thread's confirmed series identity for
+        // the canonical publisher; there is still no per-related-issue scan.
+        assert_eq!(CORE_READ_SQL.matches("JOIN external_identities").count(), 2);
+        assert!(CORE_READ_SQL.contains("thread_external_series_mappings"));
         assert!(!CORE_READ_SQL.contains("LATERAL"));
         assert!(!CORE_READ_SQL.contains("count(DISTINCT"));
         assert!(READ_SQL.contains("JOIN LATERAL"));
+        assert!(READ_SQL.contains("'publisher',publisher"));
         assert!(!IntelligenceQuery::default().include_related);
     }
 
@@ -1220,7 +1224,7 @@ mod tests {
         let mapped = Mapped {
             external_id: "29319".into(),
             external_url: None,
-            publisher: None,
+            publisher: Some("DC Comics".into()),
             metadata: json!({"name":"Going For It","volume":{"id":1,"name":"Hellblazer"},
                 "creator_credits":[{"id":1,"name":"Jamie Delano"}],
                 "cover_date":"1988-03-01","store_date":"1988-03-24"}),
@@ -1245,6 +1249,7 @@ mod tests {
         assert!(wire["related_teams"].is_array());
         assert!(wire["related_creators"].is_array());
         assert_eq!(wire["series_name"], "Hellblazer");
+        assert_eq!(wire["publisher"], "DC Comics");
     }
 
     #[test]
@@ -1295,7 +1300,6 @@ mod tests {
             entity_id: 10,
             external_id: "200".into(),
             external_url: Some("https://comicvine.example/issue/200".into()),
-            publisher: None,
             metadata: json!({"issue_number":"2","name":"Other","volume":{"name":"Alpha"},"cover_date":"2026-02-01"}),
             comicpile_matches: vec![ComicPileMatch {
                 issue_id: 5,
@@ -1314,7 +1318,6 @@ mod tests {
             entity_id: 20,
             external_id: "201".into(),
             external_url: None,
-            publisher: None,
             metadata: json!({"issue_number":"3","name":"Team Up","volume":{"name":"Beta"}}),
             comicpile_matches: vec![],
         }];
@@ -1327,7 +1330,6 @@ mod tests {
             entity_id: 30,
             external_id: "202".into(),
             external_url: None,
-            publisher: None,
             metadata: json!({"issue_number":"4","name":"Creator Book","volume":{"name":"Gamma"}}),
             comicpile_matches: vec![],
         }];
