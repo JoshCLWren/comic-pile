@@ -42,7 +42,11 @@ async fn setup_user(prefix: &str) -> Session {
         .unwrap(),
     ));
     let guard = comicpile_roll_service::test_support::reset_for_test(&state).await;
-    let username = format!("{prefix}-{}-{}", std::process::id(), NEXT_TEST_CLIENT.fetch_add(1, Ordering::Relaxed));
+    let username = format!(
+        "{prefix}-{}-{}",
+        std::process::id(),
+        NEXT_TEST_CLIENT.fetch_add(1, Ordering::Relaxed)
+    );
     let (token, csrf, user_id) = register_user(&state, &username).await;
     (state, token, csrf, user_id, guard)
 }
@@ -55,7 +59,10 @@ async fn register_user(state: &Arc<AppState>, username: &str) -> (String, String
                 .uri("/api/v2/auth/register")
                 .header(
                     "x-forwarded-for",
-                    format!("2001:db8::{:x}", NEXT_TEST_CLIENT.fetch_add(1, Ordering::Relaxed)),
+                    format!(
+                        "2001:db8::{:x}",
+                        NEXT_TEST_CLIENT.fetch_add(1, Ordering::Relaxed)
+                    ),
                 )
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(
@@ -70,6 +77,15 @@ async fn register_user(state: &Arc<AppState>, username: &str) -> (String, String
         )
         .await
         .unwrap();
+    let csrf = response
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .filter_map(|cookie| cookie.to_str().ok())
+        .find_map(|cookie| cookie.strip_prefix("csrf_token="))
+        .and_then(|cookie| cookie.split(';').next())
+        .expect("csrf cookie")
+        .to_owned();
     let status = response.status();
     let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
     let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
@@ -84,7 +100,7 @@ async fn register_user(state: &Arc<AppState>, username: &str) -> (String, String
     (token, csrf, user_id)
 }
 
-pub(crate) struct Reader {
+struct Reader {
     pub state: Arc<AppState>,
     pub token: String,
     pub csrf: String,
@@ -116,7 +132,8 @@ impl Reader {
     }
 
     async fn put_filters(&self, body: Value) -> (StatusCode, Value) {
-        self.send("PUT", "/api/v2/roll/tagFilters", Some(body)).await
+        self.send("PUT", "/api/v2/roll/tagFilters", Some(body))
+            .await
     }
 
     async fn get_filters(&self) -> (StatusCode, Value) {
@@ -137,24 +154,34 @@ impl Reader {
 }
 
 /// A reader against a fresh reset database.
-pub async fn reader(prefix: &str) -> (Reader, tokio::sync::MutexGuard<'static, ()>) {
+async fn reader(prefix: &str) -> (Reader, tokio::sync::MutexGuard<'static, ()>) {
     let (state, token, csrf, user_id, guard) = setup_user(prefix).await;
     (
-        Reader { state, token, csrf, user_id },
+        Reader {
+            state,
+            token,
+            csrf,
+            user_id,
+        },
         guard,
     )
 }
 
 /// Register another owner against an already-reset database, without
 /// truncating the first owner's rows.
-pub async fn add_reader(state: &Arc<AppState>) -> Reader {
+async fn add_reader(state: &Arc<AppState>) -> Reader {
     let username = format!(
         "tag-filter-other-{}-{}",
         std::process::id(),
         NEXT_TEST_CLIENT.fetch_add(1, Ordering::Relaxed)
     );
     let (token, csrf, user_id) = register_user(state, &username).await;
-    Reader { state: state.clone(), token, csrf, user_id }
+    Reader {
+        state: state.clone(),
+        token,
+        csrf,
+        user_id,
+    }
 }
 
 #[tokio::test]
@@ -183,7 +210,7 @@ async fn put_any_inclusion_round_trips() {
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(body["active"], true);
     assert_eq!(body["include_mode"], "any");
-    assert_eq!(body["include_tags"].len(), 1);
+    assert_eq!(body["include_tags"].as_array().unwrap().len(), 1);
     assert_eq!(body["include_tags"][0]["id"], tag);
     assert_eq!(body["exclude_tags"], json!([]));
 
