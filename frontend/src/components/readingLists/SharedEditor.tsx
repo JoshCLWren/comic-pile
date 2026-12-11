@@ -101,10 +101,18 @@ function fromSource(preview: ReplacementPreviewResult, definition: SharedDefinit
   })
 }
 
+function issueIds(entries: Entry[]) { return entries.map(entry => entry.issue_id) }
+function diffIssueIds(before: Array<number | undefined>, after: Array<number | undefined>) {
+  return before.map((id, index) => ({ position: index + 1, before: id ?? null, after: after[index] ?? null }))
+    .concat(after.slice(before.length).map((id, index) => ({ position: before.length + index + 1, before: null as number | null, after: id ?? null })))
+    .filter(row => row.before !== row.after)
+}
+
 function AuthoredFields({ definition, list }: { definition: SharedDefinition; list: CustomCBL }) {
   const client = useQueryClient()
   const [draft, setDraft] = useState<SharedDefinition | null>(null)
   const [source, setSource] = useState<number | null>(null)
+  const [conflict, setConflict] = useState<{ latest: SharedDefinition; before: Array<number | undefined>; after: Array<number | undefined> } | null>(null)
   const current = draft ?? definition
   const [search, setSearch] = useState('')
   const candidates = useQuery({
@@ -117,25 +125,37 @@ function AuthoredFields({ definition, list }: { definition: SharedDefinition; li
     enabled: Boolean(source), staleTime: 0, gcTime: 0,
   })
   const save = useMutation({
-    mutationFn: () => customCBLApi.editDefinition(current.id, {
-      expected_revision: current.revision, name: current.name, description: current.description, mode: current.mode,
-      entries: current.entries === definition.entries ? undefined : current.entries.map(({ issue_id, external_issue_identity_id, gate, is_checkpoint, checkpoint_target_issue_ids }) =>
-        ({ issue_id, external_issue_identity_id, gate, is_checkpoint, checkpoint_target_issue_ids })),
-    }),
+    mutationFn: async () => {
+      try {
+        return await customCBLApi.editDefinition(current.id, {
+          expected_revision: current.revision, name: current.name, description: current.description, mode: current.mode,
+          entries: current.entries === definition.entries ? undefined : current.entries.map(({ issue_id, external_issue_identity_id, gate, is_checkpoint, checkpoint_target_issue_ids }) =>
+            ({ issue_id, external_issue_identity_id, gate, is_checkpoint, checkpoint_target_issue_ids })),
+        })
+      } catch (error) {
+        if (getApiErrorStatus(error) === 409) {
+          const latest = await customCBLApi.definition(definition.id)
+          setConflict({ latest, before: issueIds(definition.entries), after: issueIds(latest.entries) })
+        }
+        throw error
+      }
+    },
     onSuccess: async () => {
       await invalidateAfterReaderProgress(client)
       setDraft(null)
       setSource(null)
+      setConflict(null)
     },
   })
   const status = getApiErrorStatus(save.error)
-  const update = (changes: Partial<SharedDefinition>) => setDraft({ ...current, ...changes })
+  const update = (changes: Partial<SharedDefinition>) => { setDraft({ ...current, ...changes }); setConflict(null); save.reset() }
   const edit = (index: number, changes: Partial<Entry>) => update({ entries: current.entries.map((item, i) => index === i ? { ...item, ...changes } : item) })
   const move = (index: number, to: number) => {
     const entries = [...current.entries]
     entries.splice(to, 0, ...entries.splice(index, 1))
     update({ entries })
   }
+  const conflictRows = conflict ? diffIssueIds(conflict.before, conflict.after) : []
   return <fieldset disabled={save.isPending} className="space-y-3">
     <legend className="font-bold">Edit for all adopters</legend>
     <div className="flex flex-wrap gap-2">
@@ -168,12 +188,23 @@ function AuthoredFields({ definition, list }: { definition: SharedDefinition; li
       <button className={action} disabled={!!preview.data.unresolved_count || !preview.data.after.length || !!definition.my_unresolved_references.length} onClick={() => {
         if (preview.data) update({ entries: fromSource(preview.data, definition, list) })
       }}>Use reviewed order</button></div>}
-    <button className={action} disabled={!draft || !current.name.trim()} onClick={() => save.mutate()}>Save shared definition</button>
+    <button className={action} disabled={!draft || !current.name.trim() || Boolean(conflict)} onClick={() => save.mutate()}>Save shared definition</button>
     {save.isSuccess && !draft && <p role="status">Shared definition saved.</p>}
-    {save.isError && <p role="alert">{status === 403 ? 'You do not have permission to edit this shared definition.' : status === 409 ? 'The definition changed. Reload before reapplying your edits.' : 'Unable to save the shared definition.'}</p>}
+    {save.isError && status === 409 && conflict && <div role="alert" className="space-y-2 border border-[var(--theme-border)] p-2">
+      <p>The definition changed since you loaded it. Review the latest issue-ID order before reapplying your draft.</p>
+      <p>Before (your loaded revision): {conflict.before.map(id => id ?? 'none').join(', ') || 'none'}</p>
+      <p>After (latest shared revision): {conflict.after.map(id => id ?? 'none').join(', ') || 'none'}</p>
+      <ul aria-label="Issue ID changes">{conflictRows.length ? conflictRows.map(row => <li key={row.position}>Position {row.position}: issue ID {String(row.before)} → {String(row.after)}</li>) : <li>No issue-ID order changes; other shared fields changed.</li>}</ul>
+      <p>Your draft is kept. Review the changes above, then explicitly confirm fresh consent to reapply against the latest revision.</p>
+      <button className={action} onClick={() => { setDraft({ ...current, revision: conflict.latest.revision }); setConflict(null); save.reset() }}>I reviewed latest and want to reapply</button>
+    </div>}
+    {save.isError && status === 409 && !conflict && <p role="alert">The definition changed. Reload before reapplying your edits.</p>}
+    {save.isError && status === 403 && <p role="alert">You do not have permission to edit this shared definition.</p>}
+    {save.isError && status !== 403 && status !== 409 && <p role="alert">Unable to save the shared definition.</p>}
     {draft && <button className={action} onClick={async () => {
       await invalidateAfterReaderProgress(client)
       setDraft(null)
+      setConflict(null)
       save.reset()
     }}>Discard edits and reload</button>}
   </fieldset>
