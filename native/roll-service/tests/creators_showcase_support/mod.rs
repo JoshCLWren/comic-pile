@@ -1,0 +1,333 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+//! Shared harness for the PostgreSQL-backed creator-showcase HTTP suites
+//! (#6513): `creators_showcase_http.rs` (authentication, the 4x6/24 bound,
+//! summary parity, reader isolation) and `creators_showcase_scenes_http.rs`
+//! (cover dedupe, all-unrated fallback, partial coverage, insufficient
+//! sample, ties).
+//!
+//! Every test binary that drives `GET /api/v2/creators/showcase` with a real
+//! reader needs the same authenticated session, request builders and seeded
+//! thread/issue rows, so those helpers live here once instead of being
+//! duplicated per file. `#[allow(dead_code)]` on the `mod` declaration in each
+//! consumer keeps the items a particular binary does not exercise quiet.
+//! Requires `RUST_ROLL_TEST_DATABASE_URL` (a disposable local database, used
+//! for the authenticated user) and hard-fails without it.
+
+use axum::{
+    body::{to_bytes, Body},
+    http::{header, Request, StatusCode},
+};
+use comicpile_roll_service::{config::Config, router, test_support, AppState};
+use serde_json::{json, Value};
+use std::sync::{
+    atomic::{AtomicUsize, Ordering},
+    Arc,
+};
+use tower::ServiceExt;
+
+static NEXT_TEST_CLIENT: AtomicUsize = AtomicUsize::new(1);
+
+/// `(state, bearer token, csrf token, user id, reset guard)`.
+pub type Session = (
+    Arc<AppState>,
+    String,
+    String,
+    i32,
+    tokio::sync::MutexGuard<'static, ()>,
+);
+
+pub fn unique_suffix() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos()
+}
+
+pub async fn setup_user(prefix: &str) -> Session {
+    let url = comicpile_roll_service::test_support::database_url().await;
+    let state = Arc::new(test_support::test_app_state(
+        Config::from_lookup(|key| match key {
+            "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
+            "RUST_ROLL_JWT_SECRET" => Some("synthetic-roll-routes-secret".into()),
+            "RUST_ROLL_POOL_SIZE" => Some("2".into()),
+            _ => None,
+        })
+        .unwrap(),
+    ));
+    let guard = comicpile_roll_service::test_support::reset_for_test(&state).await;
+    let username = format!("{prefix}-{}-{}", std::process::id(), unique_suffix());
+    let (token, csrf, user_id) = register_user(&state, &username).await;
+    (state, token, csrf, user_id, guard)
+}
+
+pub async fn register_user(state: &Arc<AppState>, username: &str) -> (String, String, i32) {
+    let response = router(state.clone())
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v2/auth/register")
+                .header(
+                    "x-forwarded-for",
+                    format!(
+                        "2001:db8::{:x}",
+                        NEXT_TEST_CLIENT.fetch_add(1, Ordering::Relaxed)
+                    ),
+                )
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({
+                        "username": username,
+                        "email": format!("{username}@example.com"),
+                        "password": "correct-horse-battery"
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let csrf = response
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .filter_map(|cookie| cookie.to_str().ok())
+        .find_map(|cookie| cookie.strip_prefix("csrf_token="))
+        .and_then(|cookie| cookie.split(';').next())
+        .expect("csrf cookie")
+        .to_owned();
+    let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+    let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    let token = body["access_token"].as_str().unwrap().to_owned();
+    let user_id: i32 = state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one("SELECT id FROM users WHERE username = $1", &[&username])
+        .await
+        .unwrap()
+        .get(0);
+    (token, csrf, user_id)
+}
+
+pub async fn register_extra_user(state: &Arc<AppState>, prefix: &str) -> (String, String, i32) {
+    let username = format!("{prefix}-{}-{}", std::process::id(), unique_suffix());
+    register_user(state, &username).await
+}
+
+pub async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Value) {
+    let response = router(state.clone()).oneshot(request).await.unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+pub fn authed(
+    method: &str,
+    path: &str,
+    token: &str,
+    csrf: &str,
+    body: Option<Value>,
+) -> Request<Body> {
+    let builder = Request::builder()
+        .method(method)
+        .uri(path)
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .header("x-csrf-token", csrf)
+        .header(header::COOKIE, format!("csrf_token={csrf}"));
+    if let Some(body) = body {
+        builder
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap()
+    } else {
+        builder.body(Body::empty()).unwrap()
+    }
+}
+
+pub type Conn = deadpool_postgres::Object;
+
+pub async fn thread(conn: &Conn, user_id: i32, title: &str, manual: Option<Value>) -> i32 {
+    let manual = manual.unwrap_or_else(|| json!([]));
+    conn.query_one(
+        "INSERT INTO threads (title, issues_remaining, queue_position, status, user_id, \
+         manual_creator_credits) VALUES ($1, 0, 1, 'active', $2, $3) RETURNING id",
+        &[&title, &user_id, &manual],
+    )
+    .await
+    .unwrap()
+    .get(0)
+}
+
+pub async fn issue(conn: &Conn, thread_id: i32, number: &str, position: i32, status: &str) -> i32 {
+    conn.query_one(
+        "INSERT INTO issues (thread_id, issue_number, status, created_at, position) \
+         VALUES ($1, $2, $3, NOW(), $4) RETURNING id",
+        &[&thread_id, &number, &status, &position],
+    )
+    .await
+    .unwrap()
+    .get(0)
+}
+
+pub async fn credit_identity(conn: &Conn, issue_id: i32, external_id: &str, credits: Value) {
+    let identity: i32 = conn
+        .query_one(
+            "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, \
+             created_at, updated_at) VALUES ('comicvine', 'issue', $1, $2, NOW(), NOW()) RETURNING id",
+            &[&external_id, &json!({"creator_credits": credits})],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, \
+         created_at, updated_at, evidence_json) VALUES ($1, $2, 'confirmed', NOW(), NOW(), '{}'::json)",
+        &[&issue_id, &identity],
+    )
+    .await
+    .unwrap();
+}
+
+pub async fn credit_identity_with_cover(
+    conn: &Conn,
+    issue_id: i32,
+    external_id: &str,
+    credits: Value,
+    cover_url: &str,
+) {
+    let identity: i32 = conn
+        .query_one(
+            "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, \
+             created_at, updated_at) VALUES ('comicvine', 'issue', $1, $2, NOW(), NOW()) RETURNING id",
+            &[
+                &external_id,
+                &json!({"creator_credits": credits, "cover_image_url": cover_url}),
+            ],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, \
+         created_at, updated_at, evidence_json) VALUES ($1, $2, 'confirmed', NOW(), NOW(), '{}'::json)",
+        &[&issue_id, &identity],
+    )
+    .await
+    .unwrap();
+}
+
+pub async fn rate(conn: &Conn, user_id: i32, thread_id: i32, issue_id: i32, rating: f64) {
+    conn.execute(
+        "INSERT INTO events (type, timestamp, thread_id, issue_id, rating, user_id) \
+         VALUES ('rate', NOW(), $1, $2, $3, $4)",
+        &[&thread_id, &issue_id, &rating, &user_id],
+    )
+    .await
+    .unwrap();
+}
+
+pub fn get(path: &str, token: &str, csrf: &str) -> Request<Body> {
+    authed("GET", path, token, csrf, None)
+}
+
+pub fn writer(id: i64, name: &str) -> Value {
+    json!({"id": id, "name": name, "role": "writer"})
+}
+
+/// One rated headline series: a thread with one read issue per rating, each
+/// credited to `creator_id` and carrying that personal rating.
+pub async fn seed_rated_series(
+    conn: &Conn,
+    user_id: i32,
+    title: &str,
+    creator_id: i64,
+    creator_name: &str,
+    ratings: &[f64],
+) {
+    let thread_id = thread(conn, user_id, title, None).await;
+    for (index, rating) in ratings.iter().enumerate() {
+        let issue_id = issue(
+            conn,
+            thread_id,
+            &(index + 1).to_string(),
+            index as i32 + 1,
+            "read",
+        )
+        .await;
+        credit_identity(
+            conn,
+            issue_id,
+            &format!("cv-{title}-{}", index + 1),
+            json!([writer(creator_id, creator_name)]),
+        )
+        .await;
+        rate(conn, user_id, thread_id, issue_id, *rating).await;
+    }
+}
+
+/// Like [`seed_rated_series`], but every issue also stores the same cover URL.
+pub async fn seed_cover_series(
+    conn: &Conn,
+    user_id: i32,
+    title: &str,
+    creator_id: i64,
+    creator_name: &str,
+    ratings: &[f64],
+    cover_url: &str,
+) {
+    let thread_id = thread(conn, user_id, title, None).await;
+    for (index, rating) in ratings.iter().enumerate() {
+        let issue_id = issue(
+            conn,
+            thread_id,
+            &(index + 1).to_string(),
+            index as i32 + 1,
+            "read",
+        )
+        .await;
+        credit_identity_with_cover(
+            conn,
+            issue_id,
+            &format!("cv-{title}-{index}-cover", index = index + 1),
+            json!([writer(creator_id, creator_name)]),
+            cover_url,
+        )
+        .await;
+        rate(conn, user_id, thread_id, issue_id, *rating).await;
+    }
+}
+
+/// Parity library: creator 100 has six headline ratings averaging 4.5, creator
+/// 200 has five at 4.5 (an average tie broken deterministically by creator
+/// key), and creator 300 has a single unrated issue that only the unranked
+/// mixed fallback may carry.
+pub async fn seed_showcase(conn: &Conn, user_id: i32) {
+    seed_rated_series(
+        conn,
+        user_id,
+        "Series A",
+        100,
+        "Writer One",
+        &[5.0, 5.0, 4.5, 4.5, 4.0, 4.0],
+    )
+    .await;
+    seed_rated_series(
+        conn,
+        user_id,
+        "Series B",
+        200,
+        "Writer Two",
+        &[4.5, 4.5, 4.5, 4.5, 4.5],
+    )
+    .await;
+    let thread_c = thread(conn, user_id, "Series C", None).await;
+    let c1 = issue(conn, thread_c, "1", 1, "read").await;
+    credit_identity(conn, c1, "cv-c1", json!([writer(300, "Writer Three")])).await;
+    // C#1 is read but unrated: no rate event.
+}

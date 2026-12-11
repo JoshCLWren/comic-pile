@@ -205,17 +205,23 @@ function liveOperation(fragment, method, route) {
   return op;
 }
 
-test('real creator source retains all eleven native v2 browser routes', () => {
+test('real creator source retains all twelve native v2 browser routes', () => {
   const fragment = liveFragment('creators');
   const routes = fragment.operations.filter(op => op.path.startsWith('/api/v2/creators'));
-  assert.equal(routes.length, 11);
-  assert.equal(new Set(routes.map(op => op.method + ' ' + op.path)).size, 11);
+  assert.equal(routes.length, 12);
+  assert.equal(new Set(routes.map(op => op.method + ' ' + op.path)).size, 12);
   for (const op of routes) {
     assert.equal(op.bucket, 'operations', op.path);
     assert.equal(op.method, 'GET', op.path);
     assert.equal(op.dest, '/api/native_api.rs', op.path);
     assert.equal(op.runtime, 'native-rust', op.path);
     assert.equal(op.status, 'target', op.path);
+  }
+  // #6513 owns the added showcase projection; every other creator route
+  // stays with the original #4836 slice.
+  assert.equal(liveOperation(fragment, 'GET', '/api/v2/creators/showcase').owning_issue, 6513);
+  for (const op of routes) {
+    if (op.path === '/api/v2/creators/showcase') continue;
     assert.equal(op.owning_issue, 4836, op.path);
   }
   for (const route of [
