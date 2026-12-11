@@ -172,20 +172,6 @@ impl ComicVineExplainableSearchResponse {
     }
 }
 
-impl ComicVineSeriesSearchResponse {
-    fn empty(query: String, offset: i32, limit: i32) -> Self {
-        Self {
-            query,
-            results: Vec::new(),
-            total_available: Some(0),
-            offset,
-            limit,
-            has_more: false,
-            next_offset: None,
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize, utoipa::ToSchema)]
 pub struct ComicVineResolvedIssue {
     pub comicvine_issue_id: i32,
@@ -1308,36 +1294,36 @@ pub async fn explainable_search_series(
         None // Will be handled below if needed
     })) {
         // Fetch issues in the thread to build representative MatchIssue
-        let mut conn = match db::checkout(&state).await {
+        let conn = match db::checkout(&state).await {
             Ok(c) => c,
-            Err(_) => None,
+            Err(_) => {
+                return Ok(Json(ComicVineExplainableSearchResponse::empty(
+                    query.q, offset, limit,
+                )));
+            }
         };
-        if let Some(conn) = &mut conn {
-            let rows = conn
-                .query(
-                    "SELECT i.id, i.issue_number, i.thread_id, t.title as thread_title, t.publisher, t.start_year
-                     FROM issues i
-                     JOIN threads t ON t.id = i.thread_id
-                     WHERE t.id = $1 AND t.user_id = $2
-                     ORDER BY i.position, i.id",
-                    &[&thread_id, &user.id()],
-                )
-                .await
-                .ok();
-            rows.map(|rows| {
-                rows.into_iter()
-                    .map(|row| {
-                        let issue_number: String = row.get(1);
-                        let thread_title: String = row.get(3);
-                        let publisher: Option<String> = row.get(4);
-                        let start_year: Option<i32> = row.get(5);
-                        (issue_number, thread_title, publisher, start_year)
-                    })
-                    .collect::<Vec<_>>()
-            })
-        } else {
-            None
-        }
+        let rows = conn
+            .query(
+                "SELECT i.id, i.issue_number, i.thread_id, t.title as thread_title, t.publisher, t.start_year
+                 FROM issues i
+                 JOIN threads t ON t.id = i.thread_id
+                 WHERE t.id = $1 AND t.user_id = $2
+                 ORDER BY i.position, i.id",
+                &[&thread_id, &user.id()],
+            )
+            .await
+            .ok();
+        rows.map(|rows| {
+            rows.into_iter()
+                .map(|row| {
+                    let issue_number: String = row.get(1);
+                    let thread_title: String = row.get(3);
+                    let publisher: Option<String> = row.get(4);
+                    let start_year: Option<i32> = row.get(5);
+                    (issue_number, thread_title, publisher, start_year)
+                })
+                .collect::<Vec<_>>()
+        })
     } else {
         None
     };
