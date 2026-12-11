@@ -180,6 +180,7 @@ export function DirectReadIssuePanel({
             </p>
           )}
           {renderEditor ? (canShowEditor && renderEditor(issue, card, setEditorBusy)) : (
+          <div className="@container space-y-4" data-testid="direct-read-comic-details">
             {/* Cover-forward exact-issue detail: title first on mobile, fixed-ratio
                 cover left when the panel itself is wide, actions/details right.
                 The switch is container-driven, not viewport-driven: Queue renders
@@ -189,7 +190,6 @@ export function DirectReadIssuePanel({
                 own this transition; narrow containers stack and scroll). Provider
                 details and tags remain independent of the saved-rating projection
                 (#5751). */}
-            <div className="@container space-y-4" data-testid="direct-read-comic-details">
             <div className="grid gap-4 @md:grid-cols-[minmax(10rem,14rem)_minmax(0,1fr)] @md:items-start">
               <div className="order-2 @md:order-1 @md:row-span-2">
                 <div className="mx-auto w-full max-w-[14rem] @md:max-w-none" data-testid="direct-read-issue-cover">
