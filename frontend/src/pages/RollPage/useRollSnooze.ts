@@ -3,6 +3,7 @@ import { applyRecoveredRollOffer } from '../../query/cacheEffects'
 import {
   isAmbiguousNetworkFailure,
   reconcileAmbiguousRollOffer,
+  seedRollPendingSelectionFromLastRoll,
 } from '../../hooks/rollMutationReconciliation'
 import { getApiErrorDetail } from '../../utils/apiError'
 import type { RollBootstrapResponse } from '../../types/rollBootstrap'
@@ -11,8 +12,8 @@ import type { RollUnsnoozeResponse } from '../../services/apiTypes'
 import type { ThreadMetadata } from './types'
 import type { SnoozeMutationOutcome } from '../../hooks/useSnooze'
 import type { RollPendingSelectionController } from '../../state/rollPendingSelection'
-import { ratingThreadFromPendingSelection } from './useRollPendingSession'
 import type { RollPageState, RollPageStateSetters } from './useRollPageState'
+import { ratingThreadFromPendingSelection } from './useRollPendingSession'
 
 interface UseRollSnoozeParams {
   state: RollPageState & RollPageStateSetters
@@ -119,20 +120,18 @@ export function useRollSnooze({
         try {
           const recovered = await reconcileAmbiguousRollOffer(
             expectedPendingThreadId,
-            {
-              get: async () => {
-                const latest = await refetchBootstrap()
-                if (!latest) throw new Error('Roll state could not be reconciled')
-                return latest
-              },
-            },
-            () => applyRecoveredRollOffer(queryClient),
+            queryClient,
+            { onCommitted: () => applyRecoveredRollOffer(queryClient) },
           )
           if (recovered.committed) {
-            // The reconciler seeded the browser selection from the
-            // authoritative payload (#6493); open it from the store instead
-            // of reading Bootstrap pending fields here.
-            const seeded = pendingSelection?.read() ?? null
+            // The lost offer moved the pending series, so the stored browser
+            // selection still names the passed one. Replace it with the winner
+            // the newest roll event names; without one, return to the
+            // refreshed Roll faces instead of reopening the passed series.
+            pendingSelection?.clearForThread(expectedPendingThreadId)
+            const seeded = pendingSelection
+              ? seedRollPendingSelectionFromLastRoll(queryClient, pendingSelection.userId)
+              : null
             if (seeded && enterRatingView) {
               await enterRatingView(
                 seeded.threadId,
