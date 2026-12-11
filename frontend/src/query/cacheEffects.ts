@@ -710,6 +710,8 @@ export async function applyCommittedCblAdoption(
   await client.invalidateQueries({ queryKey: queryKeys.readingPlans.all })
   await invalidateAfterQueueMovement(client)
 }
+
+/**
  * @deprecated Use `applyCommittedReadingPlan` instead.
  */
 export async function applyCommittedReadingPlanUpdate(
