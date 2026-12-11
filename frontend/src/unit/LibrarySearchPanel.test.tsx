@@ -71,6 +71,44 @@ function renderPanel() {
   )
 }
 
+function authValue(userId: number | null): AuthContextValue {
+  return {
+    authState: {
+      status: userId == null ? 'checking' : 'authenticated',
+      isLoading: userId == null,
+      user: userId == null ? null : ({ id: userId, username: `reader-${userId}` } as AuthUser),
+      error: null,
+      retryCount: 0,
+      lastRetryAt: null,
+    },
+    isAuthenticated: userId != null,
+    isLoading: userId == null,
+    user: userId == null ? null : ({ id: userId, username: `reader-${userId}` } as AuthUser),
+    login: async () => undefined,
+    logout: () => undefined,
+    revalidateSession: async () => undefined,
+    recoverSession: async () => undefined,
+    retryAuth: async () => undefined,
+    clearAuthError: () => undefined,
+  }
+}
+
+/** Mount the panel as the signed-in reader whose id scopes the stored state. */
+function renderPanelAs(userId: number | null) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <AuthContext.Provider value={authValue(userId)}>
+          <LibrarySearchPanel initialScope="queue" />
+        </AuthContext.Provider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
 async function openPanel() {
   fireEvent.click(screen.getByTestId('library-search-toggle'))
   await screen.findByRole('heading', { name: 'Characters' })
@@ -384,7 +422,7 @@ describe('LibrarySearchPanel (issues #5959, #6645)', () => {
     sessionStorage.setItem(rollKey, JSON.stringify({ threadId: 99, issueId: 7 }))
     localStorage.setItem('comic_pile_last_session_id_1', '99')
 
-    renderPanel()
+    renderPanelAs(1)
     await openPanel()
     fireEvent.click(screen.getByRole('button', { name: /Batman/ }))
     await screen.findByRole('link', { name: 'Batman #1' })
@@ -398,9 +436,43 @@ describe('LibrarySearchPanel (issues #5959, #6645)', () => {
       JSON.stringify({ threadId: 99, issueId: 7 }),
     )
     expect(localStorage.getItem('comic_pile_last_session_id_1')).toBe('99')
-    const panelStorage = sessionStorage.getItem('comic-pile:library-search:v1')
+    const panelStorage = sessionStorage.getItem(libraryPanelStorageKey(1))
     expect(panelStorage).not.toBeNull()
     expect(panelStorage).not.toContain('roll-pending')
+  })
+
+  it('scopes the persisted browse state to the signed-in reader', async () => {
+    // Reader 1 browses, opens a row and leaves the panel mounted on /queue.
+    const first = renderPanelAs(1)
+    await openPanel()
+    fireEvent.change(screen.getByTestId('library-search-input'), {
+      target: { value: 'Bat' },
+    })
+    await waitForDebouncedSearch()
+    fireEvent.click(await screen.findByRole('button', { name: /Batman/ }))
+    const link = await screen.findByRole('link', { name: 'Batman #1' })
+    link.focus()
+    fireEvent.click(link)
+    first.unmount()
+
+    const readerOneState = sessionStorage.getItem(libraryPanelStorageKey(1))
+    expect(readerOneState).not.toBeNull()
+    expect(readerOneState).toContain('"draft":"Bat"')
+
+    // A different reader signs in on the same tab: the previous reader's query,
+    // facet selection and selected row must not reappear.
+    renderPanelAs(2)
+    await openPanel()
+    expect(screen.getByTestId('library-search-input')).toHaveValue('')
+    expect(screen.getByRole('button', { name: /Batman/ })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    )
+    expect(screen.queryByRole('link', { name: 'Batman #1' })).not.toBeInTheDocument()
+    expect(sessionStorage.getItem(libraryPanelStorageKey(2))).not.toContain('Batman')
+
+    // Reader 1's own browse state is untouched by the other reader's session.
+    expect(sessionStorage.getItem(libraryPanelStorageKey(1))).toBe(readerOneState)
   })
 
   it('keeps an unknown server facet kind visible but read-only', async () => {
