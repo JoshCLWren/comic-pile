@@ -205,6 +205,7 @@ async function expectIdleMotion(page: Page): Promise<string> {
 }
 
 mkdirSync(EVIDENCE_DIR, { recursive: true })
+test.use({ video: 'on' })
 
 for (const viewport of VIEWPORTS) {
   test.describe(`Roll motion at ${viewport.name}`, () => {
@@ -212,7 +213,6 @@ for (const viewport of VIEWPORTS) {
       viewport: { width: viewport.width, height: viewport.height },
       hasTouch: viewport.mobile,
       isMobile: viewport.mobile,
-      video: { mode: 'on', size: { width: viewport.width, height: viewport.height } },
     })
 
     for (const die of DICE) {
