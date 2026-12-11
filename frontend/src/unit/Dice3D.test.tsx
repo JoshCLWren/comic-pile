@@ -176,14 +176,19 @@ it('runs rolling, locked, frozen, and idle animation branches', () => {
   nextFrame?.(0)
   expect(diceMock.lastMesh?.rotation.x).toBeGreaterThan(0)
   const rollingX = diceMock.lastMesh?.rotation.x
-  rerender(<Dice3D sides={6} value={3} freeze />)
+  expect(rollingX).toBeGreaterThan(0)
+  rerender(<Dice3D sides={6} value={3} freeze onRollComplete={onRollComplete} />)
   for (let frame = 1; frame < 25; frame += 1) nextFrame?.(frame)
+  // The frozen die eases onto value 3 and snaps exactly onto that face, so the
+  // resumed tumble starts from the settled pose rather than the rolling one.
+  expect(onRollComplete).toHaveBeenCalledTimes(1)
+  expect(diceMock.lastMesh?.rotation.set).toHaveBeenCalled()
   rerender(<Dice3D sides={6} value={4} isRolling />)
-  const resumedX = diceMock.lastMesh?.rotation.x
+  const resumedX = diceMock.lastMesh?.rotation.x ?? 0
   // RAF timestamps must advance beyond the last frozen frame (24ms).
   nextFrame?.(40)
-  expect(diceMock.lastMesh?.rotation.x).toBeGreaterThan(rollingX ?? 0)
-  expect(diceMock.lastMesh?.rotation.x).toBeGreaterThan(resumedX ?? 0)
+  expect(diceMock.lastMesh?.rotation.x).toBeGreaterThan(resumedX)
+  expect(diceMock.lastMesh?.rotation.y).toBeGreaterThan(0)
   rerender(<Dice3D sides={6} value={5} />)
   nextFrame?.(56)
   expect(document.querySelector('.dice-3d')).toBeInTheDocument()
