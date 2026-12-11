@@ -416,4 +416,23 @@ describe('browser pending selection lifetime through rating (#6493)', () => {
     expect(readRollPendingSelection(1)).toBeNull()
     expect(getController().selection).toBeNull()
   })
+
+  it('a repeated submit activation writes once until a retryable failure releases it', async () => {
+    let resolveMutate: ((value: { rate: undefined; bootstrap: null }) => void) | null = null
+    const rateMutate = vi.fn(() => new Promise<{ rate: undefined; bootstrap: null }>((resolve) => {
+      resolveMutate = resolve
+    }))
+    const { result } = renderUseRollRating(
+      {},
+      { rateMutation: { mutate: rateMutate, isPending: false } },
+    )
+
+    act(() => {
+      void result.current.handleSubmitRating()
+      void result.current.handleSubmitRating()
+    })
+    expect(rateMutate).toHaveBeenCalledTimes(1)
+
+    await act(async () => { resolveMutate?.({ rate: undefined, bootstrap: null }) })
+  })
 })
