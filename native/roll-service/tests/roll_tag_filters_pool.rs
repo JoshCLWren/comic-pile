@@ -36,7 +36,10 @@ impl Ctx {
             .unwrap(),
         ));
         let guard = test_support::reset_for_test(&state).await;
-        Self { state, _guard: guard }
+        Self {
+            state,
+            _guard: guard,
+        }
     }
 
     async fn register(&self, username: &str) -> (String, String) {
@@ -173,7 +176,13 @@ impl Ctx {
         json_body(response).await
     }
 
-    async fn post_json(&self, token: &str, csrf: &str, uri: &str, payload: Value) -> (StatusCode, Value) {
+    async fn post_json(
+        &self,
+        token: &str,
+        csrf: &str,
+        uri: &str,
+        payload: Value,
+    ) -> (StatusCode, Value) {
         let response = router(self.state.clone())
             .oneshot(
                 Request::builder()
@@ -195,7 +204,8 @@ impl Ctx {
 async fn json_body(response: axum::response::Response) -> (StatusCode, Value) {
     let status = response.status();
     let bytes = to_bytes(response.into_body(), 256 * 1024).await.unwrap();
-    let body: Value = serde_json::from_slice(&bytes).unwrap_or(json!({"_raw": String::from_utf8_lossy(&bytes).to_string()}));
+    let body: Value = serde_json::from_slice(&bytes)
+        .unwrap_or(json!({"_raw": String::from_utf8_lossy(&bytes).to_string()}));
     (status, body)
 }
 
@@ -226,45 +236,87 @@ async fn roll_tag_filters_apply_in_canonical_eligibility() {
     ctx.assign_tag(tag_b, "Issue", i2).await;
 
     // Neutral (no filter) => all eligible
-    let (s, body) = ctx.get_json(&token, "/api/v2/roll/eligible-issue-ids").await;
+    let (s, body) = ctx
+        .get_json(&token, "/api/v2/roll/eligible-issue-ids")
+        .await;
     assert_eq!(s, StatusCode::OK, "neutral eligible: {body}");
-    assert_eq!(sorted(support::ids_from_response(&body, "issue_ids")), sorted(vec![i1, i2, i3]));
+    assert_eq!(
+        sorted(support::ids_from_response(&body, "issue_ids")),
+        sorted(vec![i1, i2, i3])
+    );
     assert_eq!(body["pool_reason"], "ready");
 
     // ANY include [A] => only i1
-    let (s, _) = ctx.put_filters(&token, &csrf, json!({"include_mode":"any","include_tag_ids":[tag_a],"exclude_tag_ids":[]})).await;
+    let (s, _) = ctx
+        .put_filters(
+            &token,
+            &csrf,
+            json!({"include_mode":"any","include_tag_ids":[tag_a],"exclude_tag_ids":[]}),
+        )
+        .await;
     assert_eq!(s, StatusCode::OK);
-    let (s, body) = ctx.get_json(&token, "/api/v2/roll/eligible-issue-ids").await;
+    let (s, body) = ctx
+        .get_json(&token, "/api/v2/roll/eligible-issue-ids")
+        .await;
     assert_eq!(s, StatusCode::OK, "any: {body}");
     assert_eq!(support::ids_from_response(&body, "issue_ids"), vec![i1]);
     assert_eq!(body["pool_reason"], "ready");
 
     // ALL include [A,B] => none (no issue has both) => filtered-out empty pool reason
-    let (s, _) = ctx.put_filters(&token, &csrf, json!({"include_mode":"all","include_tag_ids":[tag_a, tag_b],"exclude_tag_ids":[]})).await;
+    let (s, _) = ctx
+        .put_filters(
+            &token,
+            &csrf,
+            json!({"include_mode":"all","include_tag_ids":[tag_a, tag_b],"exclude_tag_ids":[]}),
+        )
+        .await;
     assert_eq!(s, StatusCode::OK);
-    let (s, body) = ctx.get_json(&token, "/api/v2/roll/eligible-issue-ids").await;
+    let (s, body) = ctx
+        .get_json(&token, "/api/v2/roll/eligible-issue-ids")
+        .await;
     assert_eq!(s, StatusCode::OK, "all: {body}");
     assert!(support::ids_from_response(&body, "issue_ids").is_empty());
     assert_eq!(body["pool_reason"], "all_filtered_out");
 
     // exclude wins: include ANY [A] but exclude [A] => i1 removed
-    let (s, _) = ctx.put_filters(&token, &csrf, json!({"include_mode":"any","include_tag_ids":[tag_a],"exclude_tag_ids":[tag_a]})).await;
+    let (s, _) = ctx
+        .put_filters(
+            &token,
+            &csrf,
+            json!({"include_mode":"any","include_tag_ids":[tag_a],"exclude_tag_ids":[tag_a]}),
+        )
+        .await;
     assert_eq!(s, StatusCode::OK);
-    let (s, body) = ctx.get_json(&token, "/api/v2/roll/eligible-issue-ids").await;
+    let (s, body) = ctx
+        .get_json(&token, "/api/v2/roll/eligible-issue-ids")
+        .await;
     assert_eq!(s, StatusCode::OK, "exclude wins: {body}");
     assert!(support::ids_from_response(&body, "issue_ids").is_empty());
     assert_eq!(body["pool_reason"], "all_filtered_out");
 
     // Inherited global tag: assign tag B to thread 3 (not issue) and include ANY [B]
     ctx.assign_tag(tag_b, "Thread", t3).await;
-    let (s, _) = ctx.put_filters(&token, &csrf, json!({"include_mode":"any","include_tag_ids":[tag_b],"exclude_tag_ids":[]})).await;
+    let (s, _) = ctx
+        .put_filters(
+            &token,
+            &csrf,
+            json!({"include_mode":"any","include_tag_ids":[tag_b],"exclude_tag_ids":[]}),
+        )
+        .await;
     assert_eq!(s, StatusCode::OK);
-    let (s, body) = ctx.get_json(&token, "/api/v2/roll/eligible-issue-ids").await;
+    let (s, body) = ctx
+        .get_json(&token, "/api/v2/roll/eligible-issue-ids")
+        .await;
     assert_eq!(s, StatusCode::OK, "inherited: {body}");
-    assert_eq!(sorted(support::ids_from_response(&body, "issue_ids")), sorted(vec![i2, i3]));
+    assert_eq!(
+        sorted(support::ids_from_response(&body, "issue_ids")),
+        sorted(vec![i2, i3])
+    );
 
     // eligible ids identical across eligible-issue-ids, die-state and offer
-    let (s, eligible) = ctx.get_json(&token, "/api/v2/roll/eligible-issue-ids").await;
+    let (s, eligible) = ctx
+        .get_json(&token, "/api/v2/roll/eligible-issue-ids")
+        .await;
     assert_eq!(s, StatusCode::OK);
     let eligible_ids = support::ids_from_response(&eligible, "issue_ids");
     let eligible_die = eligible["die"].as_i64().unwrap() as i32;
@@ -273,7 +325,13 @@ async fn roll_tag_filters_apply_in_canonical_eligibility() {
     let die = die_state["die"].as_i64().unwrap() as i32;
     assert_eq!(die, eligible_die);
     let client = ctx.state.pool.get().await.unwrap();
-    client.execute("INSERT INTO sessions (started_at, start_die, user_id) VALUES (NOW(), 6, $1)", &[&uid]).await.unwrap();
+    client
+        .execute(
+            "INSERT INTO sessions (started_at, start_die, user_id) VALUES (NOW(), 6, $1)",
+            &[&uid],
+        )
+        .await
+        .unwrap();
     drop(client);
     let (s, offer) = ctx
         .post_json(
@@ -287,11 +345,20 @@ async fn roll_tag_filters_apply_in_canonical_eligibility() {
     let offered_issue = offer["issue_id"].as_i64().unwrap() as i32;
     let offer_die = offer["die_size"].as_i64().unwrap() as i32;
     assert_eq!(offer_die, die);
-    assert!(eligible_ids.contains(&offered_issue), "offered issue {offered_issue} not in {eligible_ids:?}");
+    assert!(
+        eligible_ids.contains(&offered_issue),
+        "offered issue {offered_issue} not in {eligible_ids:?}"
+    );
 
     // After filter change, offered issue remains finishable (mark read succeeds).
     // Change filter to exclude everything that would have matched before.
-    let (s, _) = ctx.put_filters(&token, &csrf, json!({"include_mode":"any","include_tag_ids":[tag_a],"exclude_tag_ids":[]})).await;
+    let (s, _) = ctx
+        .put_filters(
+            &token,
+            &csrf,
+            json!({"include_mode":"any","include_tag_ids":[tag_a],"exclude_tag_ids":[]}),
+        )
+        .await;
     assert_eq!(s, StatusCode::OK);
     // Mark the offered issue as read (manual mark read must not be restricted).
     let (s, mark_body) = ctx
@@ -302,7 +369,10 @@ async fn roll_tag_filters_apply_in_canonical_eligibility() {
             json!({}),
         )
         .await;
-    assert!(s == StatusCode::OK || s == StatusCode::NO_CONTENT, "mark read offered issue after filter change: {s} {mark_body}");
+    assert!(
+        s == StatusCode::OK || s == StatusCode::NO_CONTENT,
+        "mark read offered issue after filter change: {s} {mark_body}"
+    );
 
     // Manual read/mark on a filtered-out issue succeeds.
     // Under include-any [tag_a], issues without tag_a are filtered out.
@@ -315,5 +385,8 @@ async fn roll_tag_filters_apply_in_canonical_eligibility() {
             json!({}),
         )
         .await;
-    assert!(s == StatusCode::OK || s == StatusCode::NO_CONTENT, "mark read filtered-out issue: {s} {mark_body}");
+    assert!(
+        s == StatusCode::OK || s == StatusCode::NO_CONTENT,
+        "mark read filtered-out issue: {s} {mark_body}"
+    );
 }

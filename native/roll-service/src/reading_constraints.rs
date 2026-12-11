@@ -1194,7 +1194,9 @@ impl ValidatedReadingInputs {
     }
 
     /// Constraint-eligible frontiers before reader-owned Roll tag filters.
-    fn eligible_frontiers_unfiltered_by_tags(&self) -> Result<Vec<EligibleFrontier>, ValidationError> {
+    fn eligible_frontiers_unfiltered_by_tags(
+        &self,
+    ) -> Result<Vec<EligibleFrontier>, ValidationError> {
         Ok(self
             .frontier_blockers()?
             .into_iter()
