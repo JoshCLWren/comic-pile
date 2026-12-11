@@ -68,6 +68,32 @@ function sharedDefinition(overrides: Partial<GlobalCblDefinitionDetail> = {}): G
   }
 }
 
+/** Discovery summary for the definition linked to the open list (list 9). */
+function linkedSummary() {
+  return {
+    id: 77,
+    definition_key: 'def-1',
+    name: existingList.name,
+    description: existingList.description,
+    mode: existingList.mode,
+    authority_user_id: 1,
+    is_authority: true,
+    authority_custom_cbl_list_id: null,
+    source_cbl_source_list_id: null,
+    source_revision_sha: null,
+    source_content_hash: null,
+    revision: existingList.updated_at,
+    created_at: existingList.created_at,
+    updated_at: existingList.updated_at,
+    entry_count: existingList.entries.length,
+    adopter_count: 2,
+    my_adoption_id: 55,
+    my_custom_cbl_list_id: existingList.id,
+    my_resolved_entry_count: existingList.entries.length,
+    my_unresolved_reference_count: 0,
+  }
+}
+
 /** Render the editor already open on the owned list the definition is linked to. */
 function renderBuilder() {
   const client = new QueryClient({
@@ -98,44 +124,13 @@ beforeEach(() => {
   ])
   mocks.get.mockResolvedValue(existingList)
   mocks.update.mockResolvedValue(existingList)
-  globalDefMocks.list.mockResolvedValue({ definitions: [], next_page_token: null })
+  globalDefMocks.list.mockResolvedValue({ definitions: [linkedSummary()], next_page_token: null })
   globalDefMocks.get.mockResolvedValue(sharedDefinition())
   globalDefMocks.edit.mockResolvedValue({ definition: sharedDefinition(), propagated_adoption_count: 3 })
 })
 
 describe('CustomCBLBuilder shared definitions (#6291)', () => {
   it('saves an authored edit through the shared definition with revision fencing', async () => {
-    globalDefMocks.list.mockResolvedValue({
-      definitions: [{ ...sharedDefinition(), entries: undefined } as unknown as GlobalCblDefinitionDetail],
-      next_page_token: null,
-    })
-    globalDefMocks.list.mockResolvedValue({
-      definitions: [
-        {
-          id: 77,
-          definition_key: 'def-1',
-          name: existingList.name,
-          description: existingList.description,
-          mode: existingList.mode,
-          authority_user_id: 1,
-          is_authority: true,
-          authority_custom_cbl_list_id: null,
-          source_cbl_source_list_id: null,
-          source_revision_sha: null,
-          source_content_hash: null,
-          revision: existingList.updated_at,
-          created_at: existingList.created_at,
-          updated_at: existingList.updated_at,
-          entry_count: existingList.entries.length,
-          adopter_count: 2,
-          my_adoption_id: 55,
-          my_custom_cbl_list_id: existingList.id,
-          my_resolved_entry_count: existingList.entries.length,
-          my_unresolved_reference_count: 0,
-        },
-      ],
-      next_page_token: null,
-    })
     renderBuilder()
     // The editor links the open list to its shared definition.
     expect(await screen.findByTestId('shared-definition-banner')).toBeInTheDocument()
@@ -165,33 +160,6 @@ describe('CustomCBLBuilder shared definitions (#6291)', () => {
   })
 
   it('surfaces a permission failure when the server refuses the shared edit', async () => {
-    globalDefMocks.list.mockResolvedValue({
-      definitions: [
-        {
-          id: 77,
-          definition_key: 'def-1',
-          name: existingList.name,
-          description: existingList.description,
-          mode: existingList.mode,
-          authority_user_id: 1,
-          is_authority: true,
-          authority_custom_cbl_list_id: null,
-          source_cbl_source_list_id: null,
-          source_revision_sha: null,
-          source_content_hash: null,
-          revision: existingList.updated_at,
-          created_at: existingList.created_at,
-          updated_at: existingList.updated_at,
-          entry_count: existingList.entries.length,
-          adopter_count: 2,
-          my_adoption_id: 55,
-          my_custom_cbl_list_id: existingList.id,
-          my_resolved_entry_count: existingList.entries.length,
-          my_unresolved_reference_count: 0,
-        },
-      ],
-      next_page_token: null,
-    })
     globalDefMocks.edit.mockRejectedValue({
       isAxiosError: true,
       response: {
@@ -213,33 +181,6 @@ describe('CustomCBLBuilder shared definitions (#6291)', () => {
   })
 
   it('surfaces a revision conflict when the shared definition changed underneath the edit', async () => {
-    globalDefMocks.list.mockResolvedValue({
-      definitions: [
-        {
-          id: 77,
-          definition_key: 'def-1',
-          name: existingList.name,
-          description: existingList.description,
-          mode: existingList.mode,
-          authority_user_id: 1,
-          is_authority: true,
-          authority_custom_cbl_list_id: null,
-          source_cbl_source_list_id: null,
-          source_revision_sha: null,
-          source_content_hash: null,
-          revision: existingList.updated_at,
-          created_at: existingList.created_at,
-          updated_at: existingList.updated_at,
-          entry_count: existingList.entries.length,
-          adopter_count: 2,
-          my_adoption_id: 55,
-          my_custom_cbl_list_id: existingList.id,
-          my_resolved_entry_count: existingList.entries.length,
-          my_unresolved_reference_count: 0,
-        },
-      ],
-      next_page_token: null,
-    })
     globalDefMocks.edit.mockRejectedValue({
       isAxiosError: true,
       response: {
@@ -268,33 +209,6 @@ describe('CustomCBLBuilder shared definitions (#6291)', () => {
 
   it('keeps a personal-only skip change on the personal save path', async () => {
     const user = userEvent.setup()
-    globalDefMocks.list.mockResolvedValue({
-      definitions: [
-        {
-          id: 77,
-          definition_key: 'def-1',
-          name: existingList.name,
-          description: existingList.description,
-          mode: existingList.mode,
-          authority_user_id: 1,
-          is_authority: true,
-          authority_custom_cbl_list_id: null,
-          source_cbl_source_list_id: null,
-          source_revision_sha: null,
-          source_content_hash: null,
-          revision: existingList.updated_at,
-          created_at: existingList.created_at,
-          updated_at: existingList.updated_at,
-          entry_count: existingList.entries.length,
-          adopter_count: 2,
-          my_adoption_id: 55,
-          my_custom_cbl_list_id: existingList.id,
-          my_resolved_entry_count: existingList.entries.length,
-          my_unresolved_reference_count: 0,
-        },
-      ],
-      next_page_token: null,
-    })
     renderBuilder()
     expect(await screen.findByTestId('shared-definition-banner')).toBeInTheDocument()
     expect(await screen.findByText('All-Star Comics #1')).toBeInTheDocument()
