@@ -239,6 +239,7 @@ async function mockApis(page: Page) {
         has_unresolved: false,
       })
     }
+    if (/\/tags\/effective\/threads\/\d+\/issues$/.test(path)) return json({ issues: [] })
     if (path.includes('/tags/effective/')) return json({ effective_tags: [] })
     if (path.includes('/tags')) return json({ tags: [] })
     if (path.includes('/queue')) return json([])
