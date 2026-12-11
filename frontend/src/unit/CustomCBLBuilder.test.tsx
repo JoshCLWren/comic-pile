@@ -16,6 +16,8 @@ const mocks = vi.hoisted(() => ({
   searchIssues: vi.fn(),
   apply: vi.fn(),
   exportXml: vi.fn(),
+  definitions: vi.fn(),
+  definition: vi.fn(),
 }))
 vi.mock('../services/api-custom-cbl', async () => {
   const actual = await vi.importActual<typeof import('../services/api-custom-cbl')>(
@@ -126,6 +128,31 @@ describe('CustomCBLBuilder', () => {
         status: 'unread',
       },
     ])
+  })
+  it('keeps the shared-definition check reader-initiated and says when the scan finds nothing', async () => {
+    mocks.definitions.mockResolvedValue({ definitions: [] })
+    renderBuilder()
+    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
+    fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
+
+    // A cold editor load reads no catalog page (#4503 route request budgets).
+    expect(await screen.findByRole('button', { name: 'Check for a shared definition' })).toBeInTheDocument()
+    expect(mocks.definitions).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Check for a shared definition' }))
+    await waitFor(() => expect(mocks.definitions).toHaveBeenCalled())
+    expect(await screen.findByText(/No shared definition matched this list/)).toBeInTheDocument()
+  })
+
+  it('hides the shared-definition check while the personal editor holds unsaved edits', async () => {
+    renderBuilder()
+    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
+    fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
+    expect(await screen.findByRole('button', { name: 'Check for a shared definition' })).toBeInTheDocument()
+
+    // Swapping in the shared editor must never silently discard a personal draft.
+    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Renamed list' } })
+    expect(screen.queryByRole('button', { name: 'Check for a shared definition' })).not.toBeInTheDocument()
+    expect(mocks.definitions).not.toHaveBeenCalled()
   })
   it('navigates 65 strict-list issues in pages, jumps and moves an issue without discarding the others', async () => {
     const entries = Array.from({ length: 65 }, (_, index) => ({

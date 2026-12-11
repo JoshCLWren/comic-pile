@@ -81,8 +81,8 @@ export function useSharedList(listId: number | null, scan = true) {
     lastRevision.current = revision
   }, [client, revision])
   return { summary, definition: detail.data, reload: detail.refetch, failed: detail.isError,
-    /** The bounded catalog window was scanned without a match, so say so instead of silently falling back. */
-    exhausted: active && !summary && searchExhausted,
+    /** The reader-initiated scan finished without a match, so say so instead of silently falling back. */
+    exhausted: active && !summary && (searchExhausted || (!hasNextPage && !isFetching && !isError)),
     pending: Boolean(active && !isError && !summary && (catalog.isPending || (hasNextPage && !searchExhausted))) }
 }
 
