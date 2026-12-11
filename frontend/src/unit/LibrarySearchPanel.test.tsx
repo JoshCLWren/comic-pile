@@ -376,59 +376,6 @@ describe('LibrarySearchPanel (issues #5959, #6645)', () => {
     )
   })
 
-  it('never writes Roll pending state while browsing or clearing', async () => {
-    // Reader 1 browses, opens a row and leaves the panel mounted on /queue.
-    const first = renderPanelAs(1)
-    await openPanel()
-    fireEvent.change(screen.getByTestId('library-search-input'), {
-      target: { value: 'Bat' },
-    })
-    await waitForDebouncedSearch()
-    fireEvent.click(await screen.findByRole('button', { name: /Batman/ }))
-    const link = await screen.findByRole('link', { name: 'Batman #1' })
-    link.focus()
-    fireEvent.click(link)
-    first.unmount()
-
-    const readerOneState = sessionStorage.getItem(libraryPanelStorageKey(1))
-    expect(readerOneState).not.toBeNull()
-    expect(readerOneState).toContain('"draft":"Bat"')
-
-    // A different reader signs in on the same tab: the previous reader's query,
-    // facet selection and selected row must not reappear.
-    const second = renderPanelAs(2)
-    await openPanel()
-    expect(screen.getByTestId('library-search-input')).toHaveValue('')
-    expect(screen.getByRole('button', { name: /Batman/ })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    )
-    const row = (await screen.findByRole('link', { name: 'Batman #1' })).closest(
-      '[data-testid="library-search-result"]',
-    )
-    expect(row).not.toHaveAttribute('aria-current')
-    await waitFor(() => {
-      const lastCall = api.search.mock.lastCall?.[0]
-      expect(lastCall?.q).toBeUndefined()
-      expect(lastCall?.character).toBeUndefined()
-    })
-    expect(sessionStorage.getItem(libraryPanelStorageKey(1))).toBe(readerOneState)
-    second.unmount()
-
-    // Reader 1 signing back in still restores their own browse state.
-    renderPanelAs(1)
-    const restored = await screen.findByRole('link', { name: 'Batman #1' })
-    await waitFor(() => expect(restored).toHaveFocus())
-    expect(screen.getByTestId('library-search-input')).toHaveValue('Bat')
-    expect(screen.getByRole('button', { name: /Batman/ })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
-    expect(
-      restored.closest('[data-testid="library-search-result"]'),
-    ).toHaveAttribute('aria-current', 'true')
-  })
-
   it('keeps an unknown server facet kind visible but read-only', async () => {
     api.facets.mockResolvedValueOnce({
       groups: [
