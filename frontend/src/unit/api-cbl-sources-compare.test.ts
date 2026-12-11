@@ -6,6 +6,62 @@ import { createHttpClientStub } from './httpClientStub'
 const client = createHttpClientStub()
 const cblSourcesApi = createCblSourcesApi(client)
 
+/** One native v2 comparison candidate, matching the generated contract. */
+function nativeCandidate() {
+  return {
+    list_id: 7,
+    list_name: 'Infinity Gauntlet',
+    source_path: 'Marvel Events/Infinity Gauntlet.cbl',
+    source_repository: 'JoshCLWren/CBL-ReadingLists',
+    source_ref: 'JoshCLWren/CBL-ReadingLists:Marvel Events/Infinity Gauntlet.cbl',
+    revision_sha: 'abcdef1234567890',
+    declared_issue_count: undefined,
+    entries_total: 12,
+    distinct_source_issues: 7,
+    matched_input_count: 2,
+    input_total: 2,
+    matched_occurrence_count: 3,
+    duplicate_match_count: 1,
+    source_only_issue_count: 5,
+    input_coverage_percentage: 100,
+    source_coverage_percentage: 29,
+    order_status: 'unexpected',
+    order_pair_count: 1,
+    order_disagreement_count: 0,
+    matched_input_ids: ['4000-1', '4000-2'],
+    missing_input_ids: [],
+    score: 93,
+  }
+}
+
+/** The UI contract `CBLSourceComparisonMatch` the CBL components consume. */
+function uiCandidate() {
+  return {
+    list_id: 7,
+    list_name: 'Infinity Gauntlet',
+    source_path: 'Marvel Events/Infinity Gauntlet.cbl',
+    source_repository: 'JoshCLWren/CBL-ReadingLists',
+    source_ref: 'JoshCLWren/CBL-ReadingLists:Marvel Events/Infinity Gauntlet.cbl',
+    revision_sha: 'abcdef1234567890',
+    declared_issue_count: null,
+    entries_total: 12,
+    distinct_source_issues: 7,
+    matched_input_count: 2,
+    input_total: 2,
+    matched_occurrence_count: 3,
+    duplicate_match_count: 1,
+    source_only_issue_count: 5,
+    input_coverage_percentage: 100,
+    source_coverage_percentage: 29,
+    order_status: 'not_comparable',
+    order_pair_count: 1,
+    order_disagreement_count: 0,
+    matched_input_ids: ['4000-1', '4000-2'],
+    missing_input_ids: [],
+    score: 93,
+  }
+}
+
 describe('cblSourcesApi compare/candidates v2 (#6501)', () => {
   beforeEach(() => {
     client.get.mockReset()
@@ -17,23 +73,7 @@ describe('cblSourcesApi compare/candidates v2 (#6501)', () => {
       comicvine_issue_ids: ['4000-1', '4000-2'],
       input_total: 2,
       candidates_total: 1,
-      candidates: [
-        {
-          source_list_id: 7,
-          name: 'Infinity Gauntlet',
-          source_path: 'Marvel Events/Infinity Gauntlet.cbl',
-          source_repository: 'JoshCLWren/CBL-ReadingLists',
-          declared_issue_count: undefined,
-          matched_count: 2,
-          missing_count: 0,
-          extra_count: 5,
-          coverage_ratio: 1,
-          order_match_ratio: 1,
-          order_status: 'unexpected',
-          matched_issue_ids: ['4000-1', '4000-2'],
-          missing_issue_ids: [],
-        },
-      ],
+      candidates: [nativeCandidate()],
     })
 
     const result = await cblSourcesApi.compare(['4000-1', '4000-2'], 25)
@@ -47,24 +87,10 @@ describe('cblSourcesApi compare/candidates v2 (#6501)', () => {
       comicvine_issue_ids: ['4000-1', '4000-2'],
       input_total: 2,
       candidates_total: 1,
-      candidates: [
-        {
-          source_list_id: 7,
-          name: 'Infinity Gauntlet',
-          source_path: 'Marvel Events/Infinity Gauntlet.cbl',
-          source_repository: 'JoshCLWren/CBL-ReadingLists',
-          declared_issue_count: null,
-          matched_count: 2,
-          missing_count: 0,
-          extra_count: 5,
-          coverage_ratio: 1,
-          order_match_ratio: 1,
-          order_status: 'not_comparable',
-          matched_issue_ids: ['4000-1', '4000-2'],
-          missing_issue_ids: [],
-        },
-      ],
+      candidates: [uiCandidate()],
     })
+    expect(result.candidates[0]).not.toHaveProperty('name')
+    expect(result.candidates[0]).not.toHaveProperty('matched_count')
   })
 
   it('reads reading-list candidates from the v2 endpoint and maps to UI types', async () => {
@@ -88,37 +114,23 @@ describe('cblSourcesApi compare/candidates v2 (#6501)', () => {
         {
           position: 1,
           issue_id: 10,
-          series: 'X-Men',
+          series_name: 'X-Men',
           issue_number: '1',
           identity_status: 'confirmed',
           comicvine_issue_id: '4000-1',
+          comicvine_issue_ids: ['4000-1'],
         },
         {
           position: 2,
           issue_id: 11,
-          series: 'X-Men',
+          series_name: 'X-Men',
           issue_number: '2',
           identity_status: 'weird',
           comicvine_issue_id: undefined,
+          comicvine_issue_ids: [],
         },
       ],
-      candidates: [
-        {
-          source_list_id: 7,
-          name: 'Infinity Gauntlet',
-          source_path: 'Marvel Events/Infinity Gauntlet.cbl',
-          source_repository: 'JoshCLWren/CBL-ReadingLists',
-          declared_issue_count: 12,
-          matched_count: 1,
-          missing_count: 0,
-          extra_count: 11,
-          coverage_ratio: 1,
-          order_match_ratio: 1,
-          order_status: 'same_order',
-          matched_issue_ids: ['4000-1'],
-          missing_issue_ids: [],
-        },
-      ],
+      candidates: [nativeCandidate()],
     })
 
     const result = await cblSourcesApi.readingListCandidates(9, 50)
@@ -137,28 +149,28 @@ describe('cblSourcesApi compare/candidates v2 (#6501)', () => {
       candidates_total: 1,
     })
     expect(result).not.toHaveProperty('total')
+    expect(result).not.toHaveProperty('page')
     expect(result.entries).toEqual([
       {
         position: 1,
         issue_id: 10,
-        series: 'X-Men',
+        series_name: 'X-Men',
         issue_number: '1',
         identity_status: 'confirmed',
         comicvine_issue_id: '4000-1',
+        comicvine_issue_ids: ['4000-1'],
       },
       {
         position: 2,
         issue_id: 11,
-        series: 'X-Men',
+        series_name: 'X-Men',
         issue_number: '2',
         identity_status: 'missing',
         comicvine_issue_id: null,
+        comicvine_issue_ids: [],
       },
     ])
-    expect(result.candidates[0]).toMatchObject({
-      source_list_id: 7,
-      declared_issue_count: 12,
-      order_status: 'same_order',
-    })
+    expect(result.entries[0]).not.toHaveProperty('series')
+    expect(result.candidates[0]).toEqual(uiCandidate())
   })
 })
