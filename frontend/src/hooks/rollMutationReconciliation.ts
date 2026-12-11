@@ -10,6 +10,8 @@ import {
 import type { RollBootstrapResponse } from '../types/rollBootstrap'
 
 export const ROLL_SCOPED_RESOURCES_RECONCILED_EVENT = 'comic-pile:roll-scoped-resources-reconciled'
+/** Back-compat alias: bootstrap reconciliation event name retained. */
+export const ROLL_BOOTSTRAP_RECONCILED_EVENT = ROLL_SCOPED_RESOURCES_RECONCILED_EVENT
 
 const RECOVERY_DELAYS_MS = [250, 500, 1000, 2000, 4000]
 
