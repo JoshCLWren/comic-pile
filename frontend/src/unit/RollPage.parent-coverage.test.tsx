@@ -45,7 +45,7 @@ interface BootstrapData {
   pending_thread_id?: number | null
   active_thread?: PendingSeedThread | null
   snoozed_count: number
-  pool_reason?: 'ready' | 'no_series' | 'all_blocked' | 'all_completed' | 'all_out_of_pool'
+  pool_reason?: 'ready' | 'no_series' | 'all_blocked' | 'all_completed' | 'all_out_of_pool' | 'all_filtered_out'
 }
 
 const sessionHook = vi.hoisted((): HoistedMockValue => ({ value: null }))

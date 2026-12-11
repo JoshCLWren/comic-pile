@@ -359,7 +359,9 @@ fn strict_covers(
     covers
 }
 /// Exact Python ordering rules with iterative topological sort and cycle traversal.
-fn constraint_edges(snapshot: &Snapshot) -> Result<BTreeSet<ConstraintEdge>, ValidationError> {
+pub(crate) fn constraint_edges(
+    snapshot: &Snapshot,
+) -> Result<BTreeSet<ConstraintEdge>, ValidationError> {
     snapshot.check_references()?;
     let mut edges = BTreeSet::new();
     let threads: HashMap<_, _> = snapshot.threads.iter().map(|t| (t.thread_id, t)).collect();
@@ -592,99 +594,7 @@ pub struct FrontierBlockers {
     pub unsatisfied: Vec<ConstraintEdge>,
 }
 
-/// Why the Roll pool has no in-play faces.
-///
-/// Derived from the already-loaded Reading List inputs and the eligible frontier
-/// set. This is a single reason, never a list or a whole-library report, and it
-/// adds no database work: it exists so a genuinely non-empty library does not
-/// render the false "reading queue is empty" state (#4441).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum PoolReason {
-    /// At least one next-unread frontier is eligible for the dice pool.
-    Ready,
-    /// The reader owns no series at all.
-    NoSeries,
-    /// In-play series exist, but every next-unread frontier waits on a prerequisite.
-    AllBlocked,
-    /// Every owned issue is read.
-    AllCompleted,
-    /// Unread issues exist, but none is in the active queue or all are excluded.
-    AllOutOfPool,
-}
-
-/// Classify an empty Roll pool without materializing any diagnostic rows.
-pub fn pool_reason(inputs: &OptionInputs, candidates: &[EligibleFrontier]) -> PoolReason {
-    if !candidates.is_empty() {
-        return PoolReason::Ready;
-    }
-    if inputs.core.threads.is_empty() {
-        return PoolReason::NoSeries;
-    }
-    let snapshot = Snapshot::from_inputs(inputs, &BTreeMap::new());
-    let Ok(edges) = constraint_edges(&snapshot) else {
-        return PoolReason::AllBlocked;
-    };
-    let excluded = &inputs.excluded_issue_ids;
-    let incomplete: HashSet<i32> = inputs
-        .core
-        .issues
-        .iter()
-        .filter(|issue| issue.status != "read" && !excluded.contains(&issue.id))
-        .map(|issue| issue.id)
-        .collect();
-    let blocked: HashSet<i32> = edges
-        .iter()
-        .filter(|edge| incomplete.contains(&edge.source_issue_id))
-        .map(|edge| edge.target_issue_id)
-        .collect();
-    let mut next_unread: HashMap<i32, (i32, i32)> = HashMap::new();
-    for issue in &inputs.core.issues {
-        if issue.status != "unread" || excluded.contains(&issue.id) {
-            continue;
-        }
-        let key = (issue.position, issue.id);
-        let first = next_unread.entry(issue.thread_id).or_insert(key);
-        if key < *first {
-            *first = key;
-        }
-    }
-    let active: HashSet<i32> = inputs
-        .core
-        .threads
-        .iter()
-        .filter(|thread| thread.status == "active")
-        .map(|thread| thread.id)
-        .collect();
-    let mut blocked_frontier = false;
-    for stored in &inputs.core.stored {
-        if !active.contains(&stored.thread_id) || stored.queue_position < 1 {
-            continue;
-        }
-        let Some((_, issue_id)) = next_unread.get(&stored.thread_id) else {
-            continue;
-        };
-        if blocked.contains(issue_id) {
-            blocked_frontier = true;
-        } else {
-            // The eligible frontier set already covers this case; stay honest
-            // rather than claiming a blocked-only library if it ever diverges.
-            return PoolReason::Ready;
-        }
-    }
-    if blocked_frontier {
-        return PoolReason::AllBlocked;
-    }
-    if inputs
-        .core
-        .issues
-        .iter()
-        .any(|issue| issue.status == "unread")
-    {
-        return PoolReason::AllOutOfPool;
-    }
-    PoolReason::AllCompleted
-}
+pub use crate::pool_reason::{pool_reason, PoolReason};
 
 /// One concrete cycle, with the edges that close it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -1163,7 +1073,30 @@ impl ValidatedReadingInputs {
     /// Live Reading List frontiers. Ignore stale stored blocked/frontier fields:
     /// the validated dependency graph and issue statuses are authoritative.
     /// Exactly one next unread issue per active queue thread can be eligible.
+    /// Reader-owned Roll tag filters are applied here as part of the single
+    /// canonical eligibility evaluator (no second evaluator / no flag).
     pub fn eligible_frontiers(&self) -> Result<Vec<EligibleFrontier>, ValidationError> {
+        let mut frontiers = self.eligible_frontiers_unfiltered_by_tags()?;
+        if let Some(filter) = self.inputs.roll_tag_filter.as_ref() {
+            if crate::roll_tag_filter_query::is_active(filter) {
+                let empty = std::collections::BTreeSet::new();
+                frontiers.retain(|frontier| {
+                    let tags = self
+                        .inputs
+                        .roll_filter_issue_tag_hits
+                        .get(&frontier.issue_id)
+                        .unwrap_or(&empty);
+                    crate::roll_tag_filter_query::matches(filter, tags)
+                });
+            }
+        }
+        Ok(frontiers)
+    }
+
+    /// Constraint-eligible frontiers before reader-owned Roll tag filters.
+    fn eligible_frontiers_unfiltered_by_tags(
+        &self,
+    ) -> Result<Vec<EligibleFrontier>, ValidationError> {
         Ok(self
             .frontier_blockers()?
             .into_iter()
@@ -1278,6 +1211,8 @@ mod tests {
             prerequisites: vec![],
             excluded_issue_ids: BTreeSet::from([12]),
             unresolved: vec![],
+            roll_tag_filter: None,
+            roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
         }
     }
     #[test]
@@ -1543,6 +1478,8 @@ mod tests {
             prerequisites: vec![],
             excluded_issue_ids: BTreeSet::new(),
             unresolved: vec![],
+            roll_tag_filter: None,
+            roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
         };
         if excluded {
             source.excluded_issue_ids.insert(13);
@@ -1708,6 +1645,8 @@ mod tests {
             prerequisites: vec![],
             excluded_issue_ids: BTreeSet::new(),
             unresolved: vec![],
+            roll_tag_filter: None,
+            roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
         }
     }
 
@@ -1831,6 +1770,8 @@ mod tests {
             prerequisites: vec![],
             excluded_issue_ids: BTreeSet::new(),
             unresolved: vec![],
+            roll_tag_filter: None,
+            roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
         }
     }
 
@@ -1932,6 +1873,8 @@ mod tests {
             prerequisites: vec![],
             excluded_issue_ids: BTreeSet::new(),
             unresolved: vec![],
+            roll_tag_filter: None,
+            roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
         }
     }
 
@@ -2206,6 +2149,8 @@ mod tests {
             prerequisites: vec![],
             excluded_issue_ids: BTreeSet::new(),
             unresolved: vec![],
+            roll_tag_filter: None,
+            roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
         };
 
         // Before BP #19 is read: SM #20 blocked by after_previous on BP #19.
