@@ -11,6 +11,8 @@ import {
   readRollPendingSelection,
   useRollPendingSelectionController,
 } from '../state/rollPendingSelection'
+import { queryClient } from '../query/queryClient'
+import { queryKeys } from '../query/queryKeys'
 
 function ratingThread(id: number): RatingThread {
   return {
@@ -259,13 +261,8 @@ describe('useRollSnooze', () => {
     })
     const reroll = vi.fn().mockRejectedValue(timeout)
     const active_thread = ratingThread(9)
-    // SAFETY: only the pending identity, result and active-thread metadata are read by this recovery fixture.
-    const reconciled = cast<RollBootstrapResponse>({
-      pending_thread_id: 9,
-      last_rolled_result: 1,
-      active_thread,
-    })
-    const refetchBootstrap = vi.fn().mockResolvedValue(reconciled)
+    const refetchBootstrap = vi.fn().mockResolvedValue(undefined)
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue(undefined)
     const enterRatingView = vi.fn().mockResolvedValue(undefined)
     const { result } = renderHook(() => {
       const state = useRollPageState()
@@ -292,17 +289,14 @@ describe('useRollSnooze', () => {
     })
 
     expect(reroll).toHaveBeenCalledWith(7)
-    expect(refetchBootstrap).toHaveBeenCalledTimes(2)
+    // Recovery refetches scoped resources (no bootstrap endpoint).
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.roll.dieState(), exact: true })
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.roll.eligibleIssueIdsAll() })
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.roll.issueCardsAll() })
+    expect(refetchBootstrap).not.toHaveBeenCalled()
     expect(globalThis.document.cookie).toContain('%5B7%5D')
-    // Recovery seeds the browser selection (#6493) and the rating view opens
-    // from that stored snapshot, not from Bootstrap fields in this hook.
-    expect(readRollPendingSelection(null)).toMatchObject({ threadId: 9, title: 'Series 9' })
-    expect(enterRatingView).toHaveBeenCalledWith(
-      9,
-      1,
-      expect.objectContaining({ id: 9, title: 'Series 9' }),
-    )
     expect(result.current.state.errorMessage).toBe('')
+    invalidateSpy.mockRestore()
   })
 
   it('unsnoozes through the mutation, which owns the refresh', async () => {
