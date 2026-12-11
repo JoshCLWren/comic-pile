@@ -91,9 +91,16 @@ export function useComicIssueActions(
         idempotencyKey: key,
       })
     },
-    onSuccess: async (response) => {
+    onSuccess: async (response: IssueReadRateResponse, variables: ComicIssueActionInput) => {
       unresolvedRef.current = null
       await applyIssueCardMutation(client, response)
+      // Only a committed read or rating clears the browser-owned pending
+      // selection, and only when the reader read the exact issue they rolled
+      // (#6493). A failed write never reaches this callback, so it keeps the
+      // selection; mark-unread and alias corrections are not reads either.
+      if (variables.status === 'read' || variables.rating != null) {
+        clearRollPendingSelectionForIssue(pendingUserId, response.issue.id)
+      }
       onMutatedRef.current?.(response)
     },
     onError: () => {
