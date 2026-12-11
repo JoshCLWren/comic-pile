@@ -1014,6 +1014,8 @@ mod tests {
             }],
             excluded_issue_ids: BTreeSet::new(),
             unresolved: vec![],
+            roll_tag_filter: None,
+            roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
         }
     }
 
