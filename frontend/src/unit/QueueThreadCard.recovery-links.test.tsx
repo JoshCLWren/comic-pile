@@ -130,3 +130,52 @@ describe('QueueThreadCard recovery links (#6158)', () => {
     expect(screen.getByTestId('queue-thread-blocked-detail')).toBeInTheDocument()
   })
 })
+
+describe('QueueThreadCard reading-order deep links (#6629)', () => {
+  it('follows each referenced Reading List id from an available row without opening the thread', async () => {
+    const user = userEvent.setup()
+    const { props } = renderCard(createMockThread(), {
+      readingListReferences: [
+        { listId: 12, name: 'Shared name' },
+        { listId: 99, name: 'Shared name' },
+      ],
+    })
+
+    const links = screen.getAllByTestId('reading-order-reference-link')
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/reading-lists/12',
+      '/reading-lists/99',
+    ])
+    await user.click(links[0])
+    expect(props.onCardClick).not.toHaveBeenCalled()
+  })
+
+  it('follows each referenced Reading List id from a blocked row', () => {
+    renderCard(createMockThread({ is_blocked: true }), {
+      isBlocked: true,
+      readingBoundary: {
+        ...blockedBoundary(),
+        next: {
+          issue: {
+            issue_id: 56,
+            thread_id: 34,
+            issue_number: '105',
+            thread_title: 'Saga',
+            label: 'Saga #105',
+            reading_lists: [
+              { list_id: 12, name: 'Shared name', mode: 'strict' },
+              { list_id: 99, name: 'Shared name', mode: 'loose' },
+            ],
+          },
+        },
+      },
+    })
+
+    const links = screen.getAllByTestId('reading-order-reference-link')
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/reading-lists/12',
+      '/reading-lists/99',
+    ])
+    expect(screen.queryByTestId('reading-order-reference-link')).not.toBeNull()
+  })
+})
