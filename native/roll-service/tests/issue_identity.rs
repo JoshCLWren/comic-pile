@@ -2589,59 +2589,74 @@ async fn adoption_preview_is_owner_scoped_and_read_only() {
     assert_eq!(issues, 2, "preview must not create issues");
 }
 
+// #6506: the v1 preview route was retired, so these error shapes are locked on
+// the canonical `GET /api/v2/cblSources/{source_id}/adoptionPreview` (#6503).
 #[tokio::test]
 async fn adoption_preview_errors_match_production() {
     let (state, token, _csrf, _guard) = setup().await;
-    let (status, _) = get(&state, "", "/api/v1/issue-identity/cbl/1/adoption-preview").await;
+    let (status, _) = get(&state, "", "/api/v2/cblSources/1/adoptionPreview").await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     // Inactive (3), missing, and beyond-int4 lists are one 404.
     for id in ["3", "999", "99999999999"] {
-        let uri = format!("/api/v1/issue-identity/cbl/{id}/adoption-preview");
+        let uri = format!("/api/v2/cblSources/{id}/adoptionPreview");
         let (status, body) = get(&state, &token, &uri).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{id}: {body}");
     }
     for bad in ["abc", "1.5"] {
-        let uri = format!("/api/v1/issue-identity/cbl/{bad}/adoption-preview");
+        let uri = format!("/api/v2/cblSources/{bad}/adoptionPreview");
         let (status, body) = get(&state, &token, &uri).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{bad}");
         assert_eq!(body, validation_failed(), "{bad}");
     }
 }
 
+/// #6506: all three v1 CBL preview/plan routes are retired. Their canonical
+/// replacements are:
+///   GET /api/v2/cblSources/{source_id}/adoptionPreview (#6503)
+///   POST /api/v2/cblSources/{source_id}:planAdoption
+///   POST /api/v2/cblSources/{source_id}:previewReadingGraph (#6504).
+/// Each v1 path must answer the Rust JSON 404 tombstone (`retired_aliases`
+/// mount, mirrored by the `native_not_found` ingress pins) for every caller,
+/// including anonymously, and must never dispatch to a removed handler.
 #[tokio::test]
-async fn retired_v1_adoption_preview_returns_json_404() {
-    // #6506: the v1 adoption-preview route is retired. Its canonical
-    // replacements are:
-    //   GET /api/v2/cblSources/{source_id}/adoptionPreview
-    //   POST /api/v2/cblSources/{source_id}:planAdoption
-    //   POST /api/v2/cblSources/{source_id}:previewReadingGraph (#6504).
-    // The v1 path must answer the Rust JSON 404 tombstone for every caller,
-    // including anonymously, since the route is pinned to the 404 dispatcher
-    // in the ingress allowlist.
-    let (state, token, _csrf, _guard) = setup().await;
-    let (status, _) = get(&state, "", "/api/v1/issue-identity/cbl/1/adoption-preview").await;
-    assert_eq!(status, StatusCode::NOT_FOUND, "unauthenticated");
-    let user_id = 9001;
-    let conn = state.pool.get().await.unwrap();
-    conn.batch_execute(&format!(
-        r#"
-        INSERT INTO users (id, username) VALUES ({user_id}, 'test-reader');
-        INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
-        VALUES (1, 'cbl-test', 'rev', now(), now(), now());
-        INSERT INTO cbl_source_lists
-            (id, source_id, source_path, name, declared_issue_count,
-             content_hash, revision_sha, active, created_at, updated_at)
-        VALUES (1, 1, 'lists/test.json', 'Test list', 3,
-                'hash', 'rev', true, now(), now());
-        "#
-    ))
-    .await
-    .expect("seed CBL source list");
+async fn retired_v1_cbl_preview_plan_routes_return_json_404() {
+    let (state, token, csrf, _guard) = setup().await;
+    let cases: [(&str, &str); 3] = [
+        ("GET", "/api/v1/issue-identity/cbl/1/adoption-preview"),
+        ("POST", "/api/v1/issue-identity/cbl/1/adoption-plan"),
+        ("POST", "/api/v1/issue-identity/cbl/1/reading-graph-preview"),
+    ];
+    for (method, uri) in cases {
+        // Anonymous callers get the same 404, not a 401 from a live handler.
+        let (anon_status, anon_body) = raw_request(&state, method, uri, None, &csrf, "{}").await;
+        assert_eq!(anon_status, StatusCode::NOT_FOUND, "anonymous {method} {uri}");
+        assert_eq!(anon_body["detail"], "Not Found", "anonymous {method} {uri}");
+
+        let (status, body) = match method {
+            "GET" => get(&state, &token, uri).await,
+            _ => {
+                post_json(
+                    &state,
+                    &token,
+                    &csrf,
+                    uri,
+                    json!({"series_decisions": {}, "entry_decisions": {}, "included_positions": [1]}),
+                )
+                .await
+            }
+        };
+        assert_eq!(status, StatusCode::NOT_FOUND, "{method} {uri}: {body}");
+        assert_eq!(body["detail"], "Not Found", "{method} {uri}");
+    }
+    // Query-string and trailing variants stay on the tombstone.
     for uri in [
-        "/api/v1/issue-identity/cbl/1/adoption-preview",
         "/api/v1/issue-identity/cbl/1/adoption-preview?limit=0",
+        "/api/v1/issue-identity/cbl/40/reading-graph-preview?source=x",
     ] {
-        let (status, body) = get(&state, &token, uri).await;
+        let (status, body) = match uri.contains("adoption-preview") {
+            true => get(&state, &token, uri).await,
+            false => post_json(&state, &token, &csrf, uri, json!({})).await,
+        };
         assert_eq!(status, StatusCode::NOT_FOUND, "{uri}: {body}");
         assert_eq!(body["detail"], "Not Found", "{uri}");
     }
