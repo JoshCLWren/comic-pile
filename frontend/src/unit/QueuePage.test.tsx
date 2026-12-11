@@ -155,6 +155,9 @@ const mockedDependenciesApi = vi.mocked(dependenciesApi) as any
 const mockedIssuesApi = vi.mocked(issuesApi) as any
 
 beforeEach(() => {
+  // The browser-owned Roll pending selection (#6493) is the Queue's pending
+  // source; every test starts from an empty partition unless it seeds one.
+  localStorage.clear()
   // Completed rows come from the independent Rust collection, never the active Queue response.
   // SAFETY: The test-only hook mock supplies a bounded completed-series fixture with required display and paging fields.
   mockedUseCompletedThreads.mockReturnValue({
@@ -327,8 +330,10 @@ describe('Visible action Snooze/Unsnooze', () => {
   })
 
   it('uses native reroll when the pending comic Snooze action is clicked', async () => {
+    // The Roll page selected Saga, so the browser store names it as pending.
+    writeRollPendingSelection(PENDING_USER_ID, { threadId: 1, title: 'Saga' })
     mockedUseRollBootstrap.mockReturnValue({
-      data: { snoozed_threads: [], pending_thread_id: 1 },
+      data: { snoozed_threads: [] },
       refetch: vi.fn(),
     })
 
@@ -350,11 +355,10 @@ describe('Visible action Snooze/Unsnooze', () => {
   })
 
   it('explains why Snooze is unavailable for a series the reader did not roll (#3260)', async () => {
+    // The reader rolled series 2, not the first row.
+    writeRollPendingSelection(PENDING_USER_ID, { threadId: 2, title: 'Descender' })
     mockedUseRollBootstrap.mockReturnValue({
-      data: {
-        snoozed_threads: [],
-        pending_thread_id: 2,
-      },
+      data: { snoozed_threads: [] },
       refetch: vi.fn(),
     })
 
