@@ -349,3 +349,97 @@ async fn cross_volume_confirm_on_a_distinct_issue_keeps_sibling_identities() {
         "no provider-driven reorganisation or queue change"
     );
 }
+
+/// Explainable search uses thread context and returns a sane score scale (#6348).
+#[tokio::test]
+async fn explainable_search_uses_thread_context_and_scores() {
+    let (state, token, csrf, user_id, _guard) = setup_user("cvv2-explainable-context").await;
+    set_key(true);
+    let conn = state.pool.get().await.unwrap();
+
+    let thread_id: i32 = conn
+        .query_one(
+            "INSERT INTO threads (title, format, issues_remaining, queue_position, status, user_id, total_issues, reading_progress)
+             VALUES ('BPRD', 'issue', 1, 0, 'active', $1, 1, 'in_progress') RETURNING id",
+            &[&user_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "INSERT INTO issues (thread_id, issue_number, status, created_at, position)
+         VALUES ($1, '1', 'unread', now(), 1)",
+        &[&thread_id],
+    )
+    .await
+    .unwrap();
+
+    provider_ok(
+        &state,
+        json!({"number_of_total_results": 1, "results": [
+            {"id": 9001, "name": "B.P.R.D.", "publisher": {"name": "Dark Horse"}, "start_year": 2002,
+             "count_of_issues": 10, "site_detail_url": "https://comicvine.gamespot.com/volume/4050-9001/",
+             "image": {"medium_url": "https://img.example/9001.jpg"}, "aliases": ["BPRD"]}
+        ]}),
+    );
+
+    let (status, body) = send(
+        &state,
+        call(
+            "GET",
+            &format!("/api/v2/comicvine/search/series/explainable?q=BPRD&thread_id={thread_id}&limit=10&offset=0"),
+            &token,
+            &csrf,
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["used_thread_context"], json!(true));
+    assert_eq!(body["candidates"][0]["comicvine_volume_id"], json!(9001));
+    let score = body["candidates"][0]["score"].as_f64().unwrap();
+    assert!(score > 0.1, "score should be on 0-1 scale, got {score}");
+    assert!(
+        score <= 1.0,
+        "score should be clamped to <= 1.0, got {score}"
+    );
+    let evidence = body["candidates"][0]["evidence"].as_array().unwrap();
+    assert!(!evidence.is_empty(), "expected evidence");
+    assert!(body["summary"]["saved"].is_number());
+    assert!(body["summary"]["unchanged"].is_number());
+    assert!(body["summary"]["unresolved"].is_number());
+    assert!(body["summary"]["conflict"].is_number());
+}
+
+/// Non-match returns reason, next steps and summary counts (#6348).
+#[tokio::test]
+async fn explainable_search_non_match_returns_reason_and_summary() {
+    let (state, token, csrf, _user_id, _guard) = setup_user("cvv2-explainable-nomatch").await;
+    set_key(true);
+
+    provider_ok(&state, json!({"number_of_total_results": 0, "results": []}));
+
+    let (status, body) = send(
+        &state,
+        call(
+            "GET",
+            "/api/v2/comicvine/search/series/explainable?q=zzzzzz-nope&limit=10&offset=0",
+            &token,
+            &csrf,
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["candidates"].as_array().unwrap().len(), 0);
+    assert!(body["reason"].as_str().unwrap().contains("No matching"));
+    let steps = body["next_steps"].as_array().unwrap();
+    assert!(steps
+        .iter()
+        .any(|s| s.as_str().unwrap().contains("different series name")));
+    assert!(steps.iter().any(|s| s.as_str().unwrap().contains("URL")));
+    assert_eq!(body["summary"]["saved"], json!(0));
+    assert_eq!(body["summary"]["unchanged"], json!(0));
+    assert_eq!(body["summary"]["unresolved"], json!(1));
+    assert_eq!(body["summary"]["conflict"], json!(0));
+}
