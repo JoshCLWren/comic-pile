@@ -2524,11 +2524,12 @@ async fn do_cbl_adoption_commit(
         return Ok((status, replayed));
     }
 
-    // #6634: an exact retry above still replays its receipt, but a *new* add
-    // for a source this reader already has must fail before any write. The old
-    // path silently reused an existing plan and re-pointed its authority at a
-    // fresh list, which then could not be deleted. An update carries the
-    // version of the list it is updating, so it stays a legitimate upsert.
+    // #6634: an exact retry above still replays its receipt, but an untargeted
+    // *new* add for a source this reader already has must fail before any
+    // write. That is the path that silently reused an existing plan and
+    // re-pointed its authority at a fresh list, which then could not be
+    // deleted. A targeted commit names its plan explicitly, and an update
+    // carries the version of the list it is updating; both stay upserts.
     let orphaned_plan_ids = orphaned_plan_ids_tx(&tx, user_id).await.map_err(|e| {
         if e.is_database_unavailable() {
             CommitErr::Db(e)
@@ -2536,7 +2537,7 @@ async fn do_cbl_adoption_commit(
             CommitErr::Unexpected(e.to_string())
         }
     })?;
-    if request.list_version.is_none() {
+    if target_plan_id.is_none() && request.list_version.is_none() {
         let already_adopted = source_already_adopted_tx(&tx, user_id, list_id)
             .await
             .map_err(|e| {
