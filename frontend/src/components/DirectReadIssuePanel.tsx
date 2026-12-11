@@ -259,7 +259,7 @@ export function DirectReadIssuePanel({
                         <li key={`${creator.creator_id ?? creator.name}-${creator.roles.join(',')}`} className="text-sm text-[var(--theme-text-primary)]">
                           <span className="font-semibold">{creator.name}</span>
                           {creator.roles.length > 0 && (
-                            <span className="text-[var(--theme-text-muted)]"> — {creator.roles.join(', ')}</span>
+                            <span className="text-[var(--theme-text-muted)]"> — <span>{creator.roles.join(', ')}</span></span>
                           )}
                         </li>
                       ))}
