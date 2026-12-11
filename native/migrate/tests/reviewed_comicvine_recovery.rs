@@ -10,6 +10,7 @@ const REVIEWED: &str = include_str!("../migrations/V19__reviewed_comicvine_issue
 async fn authority_issues_keep_their_personal_ids_and_link_to_three_runs() {
     let db = support::Scratch::create().await;
     let client = db.client().await;
+    let sibling_writer = db.client().await;
     for sql in [
         include_str!("../migrations/V1__baseline.sql"),
         "RESET ALL",
@@ -64,6 +65,13 @@ async fn authority_issues_keep_their_personal_ids_and_link_to_three_runs() {
             .unwrap()
             .get(0);
         assert_eq!(matched, 178);
+        let sibling_can_write: bool = sibling_writer
+            .query_one("SELECT pg_try_advisory_xact_lock(699001,1)", &[])
+            .await
+            .unwrap()
+            .get(0);
+        assert!(!sibling_can_write, "owner mapping writer must wait for V19");
+
         client.batch_execute("COMMIT").await.unwrap();
         let rows = client
             .query(
@@ -93,6 +101,7 @@ async fn authority_issues_keep_their_personal_ids_and_link_to_three_runs() {
             assert_eq!(before, actual);
         }
     }
+    drop(sibling_writer);
     drop(client);
     db.drop_database().await;
 }
