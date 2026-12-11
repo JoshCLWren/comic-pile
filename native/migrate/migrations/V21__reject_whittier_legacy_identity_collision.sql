@@ -20,6 +20,8 @@ BEGIN
              AND e.entity_type='issue' AND e.external_id='934763') THEN
         RETURN;
     END IF;
+    -- Stable reviewed owner/issue/thread pairs and the exact provider claim
+    -- are the proof; the user may rename either thread.
     PERFORM 1 FROM public.issues WHERE id IN (99851,117674) ORDER BY id FOR UPDATE;
     SELECT id INTO bad_identity FROM public.external_identities
     WHERE provider='comicvine' AND entity_type='issue' AND external_id='934763'
@@ -29,13 +31,12 @@ BEGIN
         SELECT FROM public.issues i JOIN public.issue_external_identity_mappings m ON m.issue_id=i.id
         JOIN public.threads t ON t.id=i.thread_id
         WHERE i.id=99851 AND i.thread_id=16752 AND i.issue_number='1' AND i.status='read'
-          AND t.user_id=1 AND t.title='Hellboy: The Whittier Legacy (2010)'
+          AND t.user_id=1
           AND m.external_identity_id=bad_identity AND m.status IN ('confirmed','rejected')
     ) OR NOT EXISTS (
         SELECT FROM public.issues i JOIN public.issue_external_identity_mappings m ON m.issue_id=i.id
         JOIN public.threads t ON t.id=i.thread_id
         WHERE i.id=117674 AND i.thread_id=18997 AND i.issue_number='1' AND t.user_id=1
-          AND t.title='Hellboy and the B.P.R.D.: Old Man Whittier'
           AND m.external_identity_id=bad_identity AND m.status='confirmed'
     ) THEN
         RAISE EXCEPTION 'Whittier #6517 identity preflight failed';

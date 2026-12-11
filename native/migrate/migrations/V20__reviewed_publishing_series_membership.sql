@@ -320,17 +320,31 @@ FROM candidates c WHERE competing=1;
 -- with the exact provider link. A newly occupied number is not an approved duplicate.
 CREATE TEMP TABLE cv_move_disposition ON COMMIT DROP AS
 SELECT r.issue_id, CASE
+    WHEN EXISTS (
+        SELECT FROM threads target
+        LEFT JOIN global_comicvine_series_mappings g ON g.id=target.global_series_mapping_id
+        LEFT JOIN external_identities p ON p.id=g.external_identity_id
+        WHERE target.id=d.target_id AND target.global_series_mapping_id IS NOT NULL
+          AND (g.identity_key, p.provider, p.entity_type, p.external_id)
+              IS DISTINCT FROM ('identity:comicvine:series:'||r.volume,'comicvine','series',r.volume)
+    ) THEN NULL
     WHEN r.retain_duplicate AND e.issue_id IS NOT NULL AND EXISTS (
+        SELECT FROM threads target WHERE target.id=d.target_id
+          AND target.global_series_mapping_id IS NOT NULL
+    ) AND EXISTS (
         SELECT FROM issues sibling
         JOIN issue_external_identity_mappings claim ON claim.issue_id=sibling.id AND claim.status='confirmed'
         WHERE sibling.thread_id=d.target_id AND sibling.id<>r.issue_id
-          AND sibling.merged_into_issue_id IS NULL AND claim.external_identity_id=e.identity_id
+          AND sibling.status='read' AND sibling.merged_into_issue_id IS NULL
+          AND claim.external_identity_id=e.identity_id
     ) THEN 'retained_duplicate'
     WHEN NOT r.retain_duplicate AND m.issue_id IS NOT NULL THEN 'move'
     WHEN NOT r.retain_duplicate AND i.thread_id=d.target_id AND i.status='read'
          AND i.merged_into_issue_id IS NULL AND i.issue_number=provider.metadata_json->>'issue_number'
          AND g.identity_key='identity:comicvine:issue:'||r.cv
          AND parent.identity_key='identity:comicvine:series:'||r.volume
+         AND EXISTS (SELECT FROM threads target WHERE target.id=d.target_id
+                     AND target.global_series_mapping_id=parent.id)
          AND public.cached_comicvine_volume(provider.metadata_json)=r.volume
          AND EXISTS (
              SELECT FROM issue_external_identity_mappings claim
@@ -377,7 +391,7 @@ BEGIN
     IF matched <> expected THEN
         RAISE EXCEPTION 'Reviewed ComicVine series moves matched % of % issues; first unmatched issue %',
             matched, expected, missing
-            USING HINT = 'Reconcile missing evidence, changed destinations and newly occupied slots before retrying.';
+            USING HINT = 'Reconcile missing read evidence, conflicting canonical destinations or newly occupied slots before retrying.';
     END IF;
 END $$;
 
@@ -421,6 +435,7 @@ BEGIN
         SELECT FROM issues i
         JOIN global_comicvine_issue_mappings g ON g.id=i.global_issue_mapping_id
         JOIN global_comicvine_series_mappings p ON p.id=g.series_mapping_id
+        JOIN threads t ON t.id=i.thread_id AND t.global_series_mapping_id=p.id
         WHERE i.id=m.issue_id AND i.thread_id=m.target_id AND i.issue_number=m.number
           AND i.status='read' AND g.external_identity_id=m.identity_id
           AND p.identity_key='identity:comicvine:series:'||m.volume

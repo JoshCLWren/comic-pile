@@ -61,6 +61,13 @@ async fn rejects_only_legacy_collision_preserving_both_reading_records() {
         .message()
         .contains("preflight failed"));
     client.batch_execute("ROLLBACK").await.unwrap();
+    client
+        .batch_execute(
+            "UPDATE threads SET title='My renamed Legacy' WHERE id=16752;
+         UPDATE threads SET title='My renamed Whittier' WHERE id=18997",
+        )
+        .await
+        .unwrap();
     let mut previous = None;
     for _ in 0..2 {
         client

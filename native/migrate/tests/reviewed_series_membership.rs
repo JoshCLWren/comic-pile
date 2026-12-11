@@ -51,6 +51,21 @@ async fn annual_and_fractional_issue_moves_keep_history_and_unread_progress() {
             "UPDATE issue_external_identity_mappings SET status='rejected' WHERE issue_id=1999990",
             101797,
         ),
+        ("UPDATE issues SET status='unread',read_at=NULL WHERE id=1999990", 101797),
+        ("UPDATE threads SET global_series_mapping_id=NULL WHERE id=1021198", 101797),
+        (
+            "UPDATE threads SET global_series_mapping_id=(SELECT id FROM global_comicvine_series_mappings
+             WHERE identity_key='identity:comicvine:series:5765') WHERE id=1021194",
+            22873,
+        ),
+        (
+            "INSERT INTO global_comicvine_series_mappings(identity_key,external_identity_id,edition_key,publisher_key,volume_key)
+             SELECT 'identity:comicvine:series:3623',id,'test-parent','', '3623'
+             FROM external_identities WHERE provider='comicvine' AND entity_type='series' AND external_id='3623';
+             UPDATE threads SET global_series_mapping_id=(SELECT id FROM global_comicvine_series_mappings
+             WHERE identity_key='identity:comicvine:series:3623') WHERE id=1021198",
+            101797,
+        ),
     ] {
         client.batch_execute("BEGIN").await.unwrap();
         client.batch_execute(drift).await.unwrap();
@@ -176,6 +191,46 @@ async fn annual_and_fractional_issue_moves_keep_history_and_unread_progress() {
         assert_eq!(titles.len(), 1);
         assert_eq!(titles[0].get::<_, String>(0), "Wizard Presents: The Maxx");
     }
+    client
+        .batch_execute("BEGIN; UPDATE threads SET global_series_mapping_id=NULL WHERE id=1021194")
+        .await
+        .unwrap();
+    let error = client.batch_execute(&migration).await.unwrap_err();
+    assert!(error
+        .as_db_error()
+        .unwrap()
+        .message()
+        .contains("first unmatched issue 22873"));
+    client.batch_execute("ROLLBACK").await.unwrap();
+    drop(client);
+    db.drop_database().await;
+}
+
+#[tokio::test]
+async fn checked_in_series_move_manifest_matches_reviewed_counts() {
+    let db = support::Scratch::create().await;
+    let client = db.client().await;
+    let (manifest, _) =
+        include_str!("../migrations/V20__reviewed_publishing_series_membership.sql")
+            .split_once("-- Build reviewed source evidence")
+            .unwrap();
+    client.batch_execute("BEGIN").await.unwrap();
+    client.batch_execute(manifest).await.unwrap();
+    let row = client
+        .query_one(
+            "SELECT count(*),count(DISTINCT issue_id),
+                count(*) FILTER (WHERE retain_duplicate),
+                count(*) FILTER (WHERE NOT retain_duplicate),
+                count(DISTINCT (r.volume,cv)) FILTER (WHERE NOT retain_duplicate),
+                count(*) FILTER (WHERE d.volume IS NULL)
+         FROM cv_move_manifest r LEFT JOIN cv_destinations d USING(volume)",
+            &[],
+        )
+        .await
+        .unwrap();
+    let counts: Vec<i64> = (0..6).map(|index| row.get(index)).collect();
+    assert_eq!(counts, [195, 195, 95, 100, 100, 0]);
+    client.batch_execute("ROLLBACK").await.unwrap();
     drop(client);
     db.drop_database().await;
 }
