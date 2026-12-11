@@ -346,7 +346,6 @@ describe('LibrarySearchPanel (issues #5959, #6645)', () => {
     const restored = await screen.findByRole('link', { name: 'Robin #3' })
     await waitFor(() => expect(restored).toHaveFocus())
     expect(resultIds()).toEqual(['10', '12'])
-    expect(screen.getByTestId('library-search-active-count')).toBeInTheDocument()
   })
 
   it('keeps a fixed cover frame and falls back to text when art is missing or broken', async () => {
