@@ -1,0 +1,109 @@
+import { render, screen } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+import { AmbientCoverGallery } from '../components/AmbientCoverGallery'
+import type { CreatorShowcaseResponse } from '../services/api-creators'
+
+vi.mock('../hooks/useCreatorShowcase', () => ({
+  useCreatorShowcase: () => ({ data: undefined, isError: false, isPending: false }),
+}))
+
+vi.mock('../hooks/useShowcaseSlideshow', () => ({
+  useShowcaseSlideshow: ({ count }: { count: number }) => ({
+    index: 0,
+    isPlaying: count > 1,
+    isExplicitlyPaused: false,
+    next: vi.fn(),
+    previous: vi.fn(),
+    togglePlayPause: vi.fn(),
+    onInteractionStart: vi.fn(),
+    onInteractionEnd: vi.fn(),
+  }),
+}))
+
+function makeShowcase(overrides: Partial<CreatorShowcaseResponse> = {}): CreatorShowcaseResponse {
+  return {
+    scenes: [
+      {
+        canonical_creator_key: 'creator:1',
+        display_name: 'Grant Morrison',
+        average_rating: 8.4,
+        ratings_count: 12,
+        coverage: { status: 'complete', rated_issue_count: 12, unrated_attributed_issue_count: 0 },
+        issues: [
+          {
+            issue_id: 101,
+            issue_number: '1',
+            thread_id: 10,
+            thread_title: 'Batman',
+            effective_rating: 9,
+            cover_url: 'https://comicvine.gamespot.com/a/uploads/original/1/cover-a.jpg',
+          },
+          {
+            issue_id: 102,
+            issue_number: '2',
+            thread_id: 10,
+            thread_title: 'Batman',
+            effective_rating: 8,
+            cover_url: 'https://comicvine.gamespot.com/a/uploads/original/1/cover-b.jpg',
+          },
+        ],
+      },
+    ],
+    fallback: { issues: [] },
+    ...overrides,
+  }
+}
+
+describe('AmbientCoverGallery', () => {
+  it('renders nothing when there is no showcase sample', () => {
+    const { container } = render(<AmbientCoverGallery variant="strip" showcase={{ scenes: [], fallback: { issues: [] } }} />)
+    expect(container.firstChild).toBeNull()
+  })
+
+  it('renders nothing when the showcase is missing/failed (no data)', () => {
+    const { container } = render(<AmbientCoverGallery variant="strip" showcase={null} />)
+    expect(container.firstChild).toBeNull()
+  })
+
+  it('omits issues without cover URLs and falls back quietly when none remain', () => {
+    const showcase = makeShowcase({
+      scenes: [
+        {
+          canonical_creator_key: 'creator:1',
+          display_name: 'No Covers',
+          average_rating: 7,
+          ratings_count: 5,
+          coverage: { status: 'complete', rated_issue_count: 5, unrated_attributed_issue_count: 0 },
+          issues: [
+            { issue_id: 1, issue_number: '1', thread_id: 1, thread_title: 'X', effective_rating: 7, cover_url: null },
+          ],
+        },
+      ],
+      fallback: { issues: [] },
+    })
+    const { container } = render(<AmbientCoverGallery variant="strip" showcase={showcase} />)
+    expect(container.firstChild).toBeNull()
+  })
+
+  it('renders the strip foreground with scene title, average, count and controls', () => {
+    render(<AmbientCoverGallery variant="strip" showcase={makeShowcase()} />)
+
+    expect(screen.getByText('Grant Morrison')).toBeInTheDocument()
+    expect(screen.getByText(/Avg 8.4/)).toBeInTheDocument()
+    expect(screen.getByText(/12 rated/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Previous cover' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Next cover' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Pause slideshow' })).toBeInTheDocument()
+    expect(screen.getByText('Batman')).toBeInTheDocument()
+  })
+
+  it('renders the mosaic with aria-hidden art and accessible controls', () => {
+    render(<AmbientCoverGallery variant="mosaic" showcase={makeShowcase()} />)
+
+    expect(screen.getByLabelText('Creator showcase')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Previous cover' })).toBeInTheDocument()
+    // art grid is aria-hidden
+    const hidden = document.querySelectorAll('[aria-hidden="true"]')
+    expect(hidden.length).toBeGreaterThan(0)
+  })
+})
