@@ -170,13 +170,14 @@ export class DiceArtLayer {
     camera.updateMatrixWorld(true)
     const modelView = multiplyMatrices(camera.matrixWorldInverse.elements, mesh.matrixWorld.elements)
     const clipMatrix = multiplyMatrices(camera.projectionMatrix.elements, modelView)
+    const { x: offsetX, y: offsetY } = this.opticalOffset
     for (const face of this.faces) {
       const shown = !this.winnerOnly || (!this.hidden && face.frame.face === this.winningFace)
       const facing = shown ? faceFacing(face.frame, modelView) : -1
       const matrix = facing > MIN_FACING
-        ? planeMatrix(clipMatrix, face.frame, face.artBox, width, height, BOX_SIZE) : null
+        ? planeMatrix(clipMatrix, face.frame, face.artBox, width, height, BOX_SIZE, offsetX, offsetY) : null
       const seamMatrix = matrix
-        ? planeMatrix(clipMatrix, face.frame, face.seamBox, width, height, BOX_SIZE) : null
+        ? planeMatrix(clipMatrix, face.frame, face.seamBox, width, height, BOX_SIZE, offsetX, offsetY) : null
       const style = face.image.style
       if (!matrix || !seamMatrix) {
         if (face.visible) style.visibility = 'hidden'
