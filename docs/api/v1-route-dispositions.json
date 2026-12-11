@@ -568,6 +568,24 @@
       "disposition": "GET /api/v2/threads?collection=stale&days=<days>",
       "notes": "#5972: retired the v1 stale-threads read after the v2 stale collection landed (#5971); absent from the Rust router, ingress and route fragment.",
       "retired_by_issue": 5972
+    },
+    {
+      "issue": 5713,
+      "method": "POST",
+      "path": "/api/v1/issue-identity/cbl-sources/compare",
+      "status": "not-live",
+      "disposition": "POST /api/v2/cblSources:compare",
+      "notes": "#6502: retired the v1 CBL comparison POST after the frontend moved to the v2 AIP-136 custom method (#6499, #6501). The v1 path survives only as an explicit 404 tombstone in the Rust router and ingress, and is absent from the route fragment; the tombstone is required because the still-owned GET /api/v1/issue-identity/cbl-sources/{list_id} route would otherwise answer 405.",
+      "retired_by_issue": 6502
+    },
+    {
+      "issue": 5713,
+      "method": "GET",
+      "path": "/api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates",
+      "status": "not-live",
+      "disposition": "GET /api/v2/reading-lists/{list_id}/cblCandidates",
+      "notes": "#6502: retired the v1 reading-list candidate read after the frontend moved to the v2 AIP-132 collection (#6500, #6501). The v1 path survives only as an explicit 404 tombstone in the Rust router and ingress, and is absent from the route fragment.",
+      "retired_by_issue": 6502
     }
   ],
   "families": [
@@ -660,16 +678,16 @@
       "rollout_status": "slice-blocked-on-p0"
     },
     "POST /api/v1/issue-identity/cbl-sources/compare": {
-      "owner_issue": 5713,
+      "owner_issue": 6502,
       "replacement": "POST /api/v2/cblSources:compare",
-      "rollout_status": "slice-open",
-      "notes": "AIP-136 stateless bulk ranking is owned by #5713, not the #5712 catalog-list family; do not fold this live POST into GET /api/v2/cblSources."
+      "rollout_status": "pinned-404",
+      "notes": "#6502: the v1 compare POST is retired; the canonical AIP-136 custom method is POST /api/v2/cblSources:compare (#6499). The explicit 404 tombstone overlaps the still-owned GET /api/v1/issue-identity/cbl-sources/{list_id} route and must not answer 405. AIP-136 stateless bulk ranking stays owned by #5713, not the #5712 catalog-list family."
     },
     "GET /api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates": {
-      "owner_issue": 5713,
-      "replacement": "GET /api/v2/readingLists/{list_id}/cblCandidates",
-      "rollout_status": "slice-open",
-      "notes": "AIP-132 bounded owned collection is owned by #5713, not the #4844 adoption-commit/overlap-decision family; do not fold candidate discovery into the export route."
+      "owner_issue": 6502,
+      "replacement": "GET /api/v2/reading-lists/{list_id}/cblCandidates",
+      "rollout_status": "pinned-404",
+      "notes": "#6502: the v1 candidate read is retired; the canonical AIP-132 bounded owned collection is GET /api/v2/reading-lists/{list_id}/cblCandidates (#6500). The collection stays owned by #5713, not the #4844 adoption-commit/overlap-decision family."
     },
     "GET /api/v2/roll/bootstrap": {
       "owner_issue": 4299,
