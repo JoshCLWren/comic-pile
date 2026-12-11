@@ -146,13 +146,6 @@ test('two readers adopt one shared definition independently and removal is scope
         body: JSON.stringify({ csrf_token: 'test-csrf' }),
       }),
     )
-    await page.route(/\/api\/v2\/auth\/me$/, (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ user: { id: 1, username: 'testuser' } }),
-      }),
-    )
     await page.route(/\/api\/v2\/globalCblDefinitions/, (route) => {
       const url = route.request().url()
       if (/\/api\/v2\/globalCblDefinitions\/77\/adoptions$/.test(url) && route.request().method() === 'POST') {

@@ -28,7 +28,7 @@ function SharedDefinitionEditor({ listId }: { listId: number }) {
   const match = (defsQuery.data?.definitions ?? []).find((d) => d.my_custom_cbl_list_id === listId) ?? null
   const detailQuery = useQuery({
     queryKey: queryKeys.globalCblDefinitions.detail(match?.id ?? -1),
-    queryFn: () => globalCblApi.get(match?.id ?? -1),
+    queryFn: () => globalCblApi.get(match!.id),
     enabled: match != null,
   })
   const definition = detailQuery.data ?? match

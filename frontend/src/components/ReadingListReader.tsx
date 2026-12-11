@@ -62,7 +62,7 @@ export function ReadingListReader({
   const matchedDef = (defsQuery.data?.definitions ?? []).find((d) => d.my_custom_cbl_list_id === listId) ?? null
   const defDetailQuery = useQuery({
     queryKey: queryKeys.globalCblDefinitions.detail(matchedDef?.id ?? -1),
-    queryFn: () => globalCblApi.get(matchedDef?.id ?? -1),
+    queryFn: () => globalCblApi.get(matchedDef!.id),
     enabled: matchedDef != null,
   })
   const sharedDef = defDetailQuery.data
