@@ -13,7 +13,7 @@ import { isAmbiguousNetworkFailure } from '../hooks/rollMutationReconciliation'
 import { applyCommittedCblAdoption } from '../query/cacheEffects'
 import { queryKeys } from '../query/queryKeys'
 import { customCBLApi } from '../services/api-custom-cbl'
-import { SharedDefinitions } from '../components/readingLists/SharedDefinitions'
+import { SharedDefinitions, useSharedList } from '../components/readingLists/SharedDefinitions'
 import { CblSourceDetailPanel } from '../components/CblSourceDetailPanel'
 import CompactIssueCardTrigger from '../components/CompactIssueCardTrigger'
 import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'
@@ -806,7 +806,8 @@ export default function CblBrowserPage() {
   // would undercount the remaining attention entries.
   const needsAttentionCount =
     (summary?.unresolved_count ?? 0) + (summary?.awaiting_opt_in_count ?? 0)
-  const commitBlockedReason = isPreviewing
+  const shared = useSharedList(ownedLink?.listId ?? null)
+  const commitBlockedReason = shared.summary ? 'Open your shared list to review changes for all adopters.' : shared.pending || isPreviewing
     ? 'Wait for the preview to finish.'
     : !preview
       ? 'Preview this source before adding it.'
@@ -875,12 +876,8 @@ export default function CblBrowserPage() {
   return (
     <section className="space-y-5" aria-labelledby="cbl-browser-heading">
       <header>
-        <h1 id="cbl-browser-heading" className="text-2xl font-black text-[var(--theme-text-primary)]">
-          CBL Sources
-        </h1>
-        <p className="mt-2 max-w-2xl text-sm text-[var(--theme-text-muted)]">
-          Browse trusted reading-order sources or adopt a shared Reading List.
-        </p>
+        <h1 id="cbl-browser-heading" className="text-2xl font-black text-[var(--theme-text-primary)]">CBL Sources</h1>
+        <p className="mt-2 max-w-2xl text-sm text-[var(--theme-text-muted)]">Browse trusted reading-order sources or adopt a shared Reading List.</p>
       </header>
       <SharedDefinitions />
       <form onSubmit={search} className="flex flex-col gap-2 sm:flex-row">

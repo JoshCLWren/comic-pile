@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { customCBLApi, type DefinitionSummary } from '../../services/api-custom-cbl'
@@ -22,7 +22,7 @@ function useCatalog(enabled = true) {
 /** List IDs are participation IDs, never definition IDs. Follow opaque cursors until matched. */
 export function useSharedList(listId: number | null) {
   const catalog = useCatalog(listId != null)
-  const summary = catalog.data?.pages.flatMap(page => page.definitions).find(item => item.my_custom_cbl_list_id === listId)
+  const summary = listId ? catalog.data?.pages.flatMap(page => page.definitions).find(item => item.my_custom_cbl_list_id === listId) : undefined
   const { fetchNextPage, hasNextPage, isFetching, isError } = catalog
   useEffect(() => {
     if (listId && !summary && hasNextPage && !isFetching && !isError) void fetchNextPage()
@@ -35,6 +35,13 @@ export function useSharedList(listId: number | null) {
     refetchInterval: 15000,
     refetchOnWindowFocus: 'always',
   })
+  const client = useQueryClient()
+  const lastRevision = useRef<string | undefined>(undefined)
+  const revision = detail.data?.revision
+  useEffect(() => {
+    if (revision && lastRevision.current && revision !== lastRevision.current) void invalidateAfterReaderProgress(client)
+    lastRevision.current = revision
+  }, [client, revision])
   return { summary, definition: detail.data, reload: detail.refetch, failed: detail.isError,
     pending: Boolean(listId && !isError && !summary && (catalog.isPending || hasNextPage)) }
 }
