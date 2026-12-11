@@ -139,6 +139,10 @@ test.describe('CBL replacement review', () => {
       contentHash: 'review-hash',
       revisionSha: 'review-revision',
       name: 'Replace Review Source',
+      entries: [
+        { externalId: `first-${suffix}`, issueId: firstIssueId, seriesName: firstTitle, issueNumber: '1', position: 0 },
+        { externalId: `removed-${suffix}`, issueId: removedIssueId, seriesName: removedTitle, issueNumber: '1', position: 1 },
+      ],
     })
 
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
@@ -263,6 +267,15 @@ test.describe('CBL replacement review', () => {
       contentHash: 'same-name-hash',
       revisionSha: 'same-name-revision',
       name: 'Same Name Source',
+      entries: [
+        {
+          externalId: `same-name-replacement-${suffix}`,
+          issueId: replacementIssueId,
+          seriesName: replacementTitle,
+          issueNumber: '1',
+          position: 0,
+        },
+      ],
     })
 
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
