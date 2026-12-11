@@ -317,7 +317,12 @@ test('desktop 1440 keeps the complete compact list beside one bounded transit ne
 
   const nextRequiredRow = listRows.nth(8)
   await nextRequiredRow.getByRole('button', { name: 'Read now' }).click()
-  await expect(nextRequiredRow.getByRole('button', { name: 'Close issue card' })).toBeVisible()
+  const directRead = nextRequiredRow.getByTestId('comic-issue-rating-editor')
+  await expect(directRead).toBeVisible()
+  await expect(directRead).toContainText('Rate Justice League Europe #10')
+  await expect(directRead).toContainText('Direct read only — no die or queue change.')
+  await expect(nextRequiredRow.getByRole('button', { name: 'Mark read & save' })).toBeVisible()
+  await expect(listRows).toHaveCount(12)
 
   await expectNoHorizontalOverflow(page)
   expect(mutations).toEqual([])
