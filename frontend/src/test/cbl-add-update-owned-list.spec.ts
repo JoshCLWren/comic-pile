@@ -302,6 +302,7 @@ test.describe('CBL add/update into an owned Reading List', () => {
     await expect(page.getByTestId('cbl-owned-list')).toContainText(
       'Previously added. Linked to Reading List #900',
     )
+    console.log('DEBUG main text', (await page.getByRole('main').innerText()).slice(0, 1500))
     await page.getByRole('button', { name: 'Customize' }).click()
     await page.getByRole('button', { name: 'Show issues for Ultimate Spider-Man' }).click()
     const restored = page.getByRole('checkbox', { name: 'Include Ultimate Spider-Man #1' })
