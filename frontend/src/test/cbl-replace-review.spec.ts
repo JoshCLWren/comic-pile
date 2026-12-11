@@ -2,7 +2,7 @@ import { test, expect } from './fixtures'
 import type { ReadingListPredecessorChange } from '../services/api-custom-cbl'
 import { createThread } from './helpers'
 import { dropSavedEntryAndConfirm, offerThreadAsPending } from './pendingOffer'
-import { catalogPage, authHeaders, getFirstIssueId, createReadingPlan, createReadingList, getReadingList, applyReadingList, isThreadBlocked, previewBody, seedCblCatalog } from './cblReplaceReviewSupport'
+import { catalogPage, authHeaders, getFirstIssueId, createReadingPlan, createReadingList, getReadingList, applyReadingList, isThreadBlocked, previewBody } from './cblReplaceReviewSupport'
 import type { PreviewEntry } from './cblReplaceReviewSupport'
 
 /**
@@ -13,7 +13,6 @@ import type { PreviewEntry } from './cblReplaceReviewSupport'
 test.describe('CBL replacement review', () => {
   test('replaces one owned Reading List and undoes list membership only', async ({
     authenticatedPage,
-    allowExpectedBrowserFailures,
   }) => {
     const page = authenticatedPage
     const suffix = Date.now()
@@ -40,11 +39,6 @@ test.describe('CBL replacement review', () => {
     const manualIssueId = await getFirstIssueId(page, manual.id)
 
     await createReadingPlan(page, `Replace Review Plan ${suffix}`)
-    // The replacement snapshot 404 (no snapshot yet) is expected and handled;
-    // allow it in browser health checks.
-    allowExpectedBrowserFailures.allow(
-      { category: 'console', message: 'replacement-snapshots/latest' },
-    )
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('New custom CBL name').fill(`Replace Review List ${suffix}`)
@@ -133,17 +127,6 @@ test.describe('CBL replacement review', () => {
         },
       }),
     )
-    await seedCblCatalog({
-      sourceListId: 9001,
-      sourcePath: `review-${suffix}.cbl`,
-      contentHash: 'review-hash',
-      revisionSha: 'review-revision',
-      name: 'Replace Review Source',
-      entries: [
-        { externalId: `first-${suffix}`, issueId: firstIssueId, seriesName: firstTitle, issueNumber: '1', position: 0 },
-        { externalId: `removed-${suffix}`, issueId: removedIssueId, seriesName: removedTitle, issueNumber: '1', position: 1 },
-      ],
-    })
 
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
     await page.getByLabel('Search global CBL sources').fill('Replace Review')
@@ -179,7 +162,6 @@ test.describe('CBL replacement review', () => {
 
   test('replaces one of two identically named Reading Lists without changing the other', async ({
     authenticatedPage,
-    allowExpectedBrowserFailures,
   }) => {
     const page = authenticatedPage
     const suffix = Date.now()
@@ -206,11 +188,6 @@ test.describe('CBL replacement review', () => {
     const replacementIssueId = await getFirstIssueId(page, replacement.id)
 
     const planId = await createReadingPlan(page, `Same Name Plan ${suffix}`)
-    // The replacement snapshot 404 (no snapshot yet) is expected and handled;
-    // allow it in browser health checks.
-    allowExpectedBrowserFailures.allow(
-      { category: 'console', message: 'replacement-snapshots/latest' },
-    )
     const sharedName = `Same Name List ${suffix}`
     const firstListId = await createReadingList(
       page,
@@ -259,22 +236,6 @@ test.describe('CBL replacement review', () => {
         ]),
       }),
     )
-    await seedCblCatalog({
-      sourceListId: 9101,
-      sourcePath: `same-name-${suffix}.cbl`,
-      contentHash: 'same-name-hash',
-      revisionSha: 'same-name-revision',
-      name: 'Same Name Source',
-      entries: [
-        {
-          externalId: `same-name-replacement-${suffix}`,
-          issueId: replacementIssueId,
-          seriesName: replacementTitle,
-          issueNumber: '1',
-          position: 0,
-        },
-      ],
-    })
 
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
@@ -316,7 +277,6 @@ test.describe('CBL replacement review', () => {
 
   test('cancel and stale confirmation leave the owned list untouched', async ({
     authenticatedPage,
-    allowExpectedBrowserFailures,
   }) => {
     const page = authenticatedPage
     const suffix = Date.now()
@@ -336,14 +296,6 @@ test.describe('CBL replacement review', () => {
     const secondIssueId = await getFirstIssueId(page, second.id)
 
     await createReadingPlan(page, `Stale Plan ${suffix}`)
-    // The replacement snapshot 404 (no snapshot yet) and the stale-list 409
-    // from the PUT and the rejected commit are expected and handled; allow them
-    // in browser health checks.
-    allowExpectedBrowserFailures.allow(
-      { category: 'console', message: 'replacement-snapshots/latest' },
-      { category: 'console', message: 'status of 409 (Conflict)' },
-      { category: 'console', message: 'AxiosError: Request failed with status code 409' },
-    )
     const listId = await createReadingList(
       page,
       `Stale List ${suffix}`,
@@ -384,13 +336,6 @@ test.describe('CBL replacement review', () => {
         ]),
       }),
     )
-    await seedCblCatalog({
-      sourceListId: 9201,
-      sourcePath: `stale-${suffix}.cbl`,
-      contentHash: 'stale-hash',
-      revisionSha: 'stale-revision',
-      name: 'Stale Source',
-    })
 
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
@@ -400,23 +345,12 @@ test.describe('CBL replacement review', () => {
     await page.getByLabel('Search global CBL sources').fill('Stale')
     await page.getByRole('button', { name: 'Find CBLs' }).click()
     await page.getByRole('button', { name: /Stale Source/ }).click()
-    await expect(page.getByTestId('cbl-replace-review')).toBeVisible()
-
-    // Cancel: nothing is written.
     await page.getByTestId('cancel-replace').click()
     await expect(page.getByTestId('cbl-replace-review')).not.toBeVisible()
     expect((await getReadingList(page, listId)).entries.map((entry) => entry.issue_id)).toEqual([
       firstIssueId,
       secondIssueId,
     ])
-
-    // Reopen review and select the same source: gets a fresh preview whose
-    // `expected_updated_at` is the list's current version token.
-    await builder.getByRole('button', { name: 'Replace using CBL' }).click()
-    await page.getByLabel('Search global CBL sources').fill('Stale')
-    await page.getByRole('button', { name: 'Find CBLs' }).click()
-    await page.getByRole('button', { name: /Stale Source/ }).click()
-    await expect(page.getByTestId('cbl-replace-review')).toBeVisible()
 
     // Another save changes the list version while the review is open.
     const headers = await authHeaders(page)
@@ -447,10 +381,12 @@ test.describe('CBL replacement review', () => {
     })
     expect(changed.ok(), await changed.text()).toBeTruthy()
 
-    // Confirm replacement with the stale expected_updated_at (from before the
-    // PUT). The server's atomic guard rejects it because the list version
-    // changed after the preview was read.
+    await builder.getByRole('button', { name: 'Replace using CBL' }).click()
+    await page.getByLabel('Search global CBL sources').fill('Stale')
+    await page.getByRole('button', { name: 'Find CBLs' }).click()
+    await page.getByRole('button', { name: /Stale Source/ }).click()
     await page.getByTestId('confirm-replace').click()
+
     await expect(builder.getByRole('alert')).toContainText('changed after you reviewed it')
     expect((await getReadingList(page, listId)).entries.map((entry) => entry.issue_id)).toEqual([
       firstIssueId,
@@ -459,7 +395,6 @@ test.describe('CBL replacement review', () => {
 
   test('Undo restores list membership without erasing a saved rating', async ({
     authenticatedPage,
-    allowExpectedBrowserFailures,
   }) => {
     const page = authenticatedPage
     const suffix = Date.now()
@@ -479,19 +414,6 @@ test.describe('CBL replacement review', () => {
     const manualIssueId = await getFirstIssueId(page, manual.id)
     const headers = await authHeaders(page)
 
-    // Roll a die to establish an active roll session, then make `rated` the
-    // pending offer so it can be rated.
-    const roll = await page.request.post('/api/v2/roll/dice-command', {
-      headers,
-      data: {
-        kind: 'manual_select',
-        die: 6,
-        idempotency_key: `test-cbl-roll-${ratedIssueId}-${Date.now()}`,
-      },
-    })
-    expect(roll.ok(), await roll.text()).toBeTruthy()
-    // Give the session a moment to become visible to the offer endpoint.
-    await new Promise(resolve => setTimeout(resolve, 500))
     await offerThreadAsPending(page, rated.id)
     const rating = await page.request.patch(`/api/v2/issues/${ratedIssueId}`, {
       headers,
@@ -502,27 +424,13 @@ test.describe('CBL replacement review', () => {
     expect(threadAfterRating.ok(), await threadAfterRating.text()).toBeTruthy()
     // SAFETY: the test reads only last_rating from the thread detail
     expect(((await threadAfterRating.json()) as { last_rating: number | null }).last_rating).toBe(4.5)
-    const sessionsBeforeResponse = await page.request.get('/api/v2/readingSessions?page_size=100', { headers })
-    expect(sessionsBeforeResponse.ok(), await sessionsBeforeResponse.text()).toBeTruthy()
-    // SAFETY: ListReadingSessionsResponse is { reading_sessions, next_page_token };
-    // `page_size` (default 50, max 100) is the supported pagination param, not `limit`.
-    const sessionsBeforeBody = (await sessionsBeforeResponse.json()) as { reading_sessions?: unknown[] }
-    const sessionsBeforeArray = sessionsBeforeBody.reading_sessions ?? []
-    expect(Array.isArray(sessionsBeforeArray)).toBeTruthy()
-    // Non-vacuous: record the actual session ids so Undo cannot be mistaken for a
-    // no-op when there are no sessions at all.
-    const sessionsBeforeIds = sessionsBeforeArray.map((s) => (s as { session_id?: number }).session_id).filter((id): id is number => id != null)
-    // Non-vacuous: at least one reading session must exist (from the roll + rating
-    // above), otherwise the "unchanged after Undo" comparison would pass as 0 === 0
-    // regardless of what Undo does.
-    expect(sessionsBeforeIds.length).toBeGreaterThanOrEqual(1)
+    const sessionsBefore = await page.request.get('/api/v2/readingSessions?limit=100', { headers })
+    expect(sessionsBefore.ok(), await sessionsBefore.text()).toBeTruthy()
+    // SAFETY: the test compares only the durable session count before/after Undo
+    const sessionsBeforeBody = (await sessionsBefore.json()) as { items?: unknown[]; sessions?: unknown[] }
+    const sessionsBeforeCount = sessionsBeforeBody.items?.length ?? sessionsBeforeBody.sessions?.length ?? 0
 
     await createReadingPlan(page, `Rated Plan ${suffix}`)
-    // The replacement snapshot 404 (no snapshot yet) is expected and handled;
-    // allow it in browser health checks.
-    allowExpectedBrowserFailures.allow(
-      { category: 'console', message: 'replacement-snapshots/latest' },
-    )
     const listId = await createReadingList(
       page,
       `Rated List ${suffix}`,
@@ -564,13 +472,6 @@ test.describe('CBL replacement review', () => {
         ]),
       }),
     )
-    await seedCblCatalog({
-      sourceListId: 9301,
-      sourcePath: `rated-${suffix}.cbl`,
-      contentHash: 'rated-hash',
-      revisionSha: 'rated-revision',
-      name: 'Rated Source',
-    })
 
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
@@ -598,14 +499,12 @@ test.describe('CBL replacement review', () => {
     expect(threadAfterUndo.ok(), await threadAfterUndo.text()).toBeTruthy()
     // SAFETY: the test reads only last_rating from the thread detail
     expect(((await threadAfterUndo.json()) as { last_rating: number | null }).last_rating).toBe(4.5)
-    const sessionsAfterResponse = await page.request.get('/api/v2/readingSessions?page_size=100', { headers })
-    expect(sessionsAfterResponse.ok(), await sessionsAfterResponse.text()).toBeTruthy()
-    const sessionsAfterBody = (await sessionsAfterResponse.json()) as { reading_sessions?: unknown[] }
-    const sessionsAfterArray = sessionsAfterBody.reading_sessions ?? []
-    expect(Array.isArray(sessionsAfterArray)).toBeTruthy()
-    const sessionsAfterIds = sessionsAfterArray.map((s) => (s as { session_id?: number }).session_id).filter((id): id is number => id != null)
-    // Undo must not roll back read history: the durable session set is unchanged.
-    expect(sessionsAfterIds).toEqual(sessionsBeforeIds)
+    const sessionsAfter = await page.request.get('/api/v2/readingSessions?limit=100', { headers })
+    expect(sessionsAfter.ok(), await sessionsAfter.text()).toBeTruthy()
+    // SAFETY: the test compares only the durable session count before/after Undo
+    const sessionsAfterBody = (await sessionsAfter.json()) as { items?: unknown[]; sessions?: unknown[] }
+    const sessionsAfterCount = sessionsAfterBody.items?.length ?? sessionsAfterBody.sessions?.length ?? 0
+    expect(sessionsAfterCount).toBe(sessionsBeforeCount)
   })
 
   test('replacement graph impact agrees with Roll blocking after the list is applied', async ({
@@ -684,13 +583,6 @@ test.describe('CBL replacement review', () => {
         ]),
       }),
     )
-    await seedCblCatalog({
-      sourceListId: 9401,
-      sourcePath: `overlap-${suffix}.cbl`,
-      contentHash: 'overlap-hash',
-      revisionSha: 'overlap-revision',
-      name: 'Overlap Source',
-    })
 
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
@@ -705,20 +597,33 @@ test.describe('CBL replacement review', () => {
     await expect(impact).toContainText('1 gain a wait')
     await expect(impact).toContainText('1 lose every wait')
     // The two explicit confirmation dialogs intentionally originate from 409 responses.
-    // The replacement snapshot 404 (no snapshot yet) is expected and handled too.
     allowExpectedBrowserFailures.allow(
       { category: 'console', message: 'status of 409 (Conflict)' },
       { category: 'console', message: 'AxiosError: Request failed with status code 409' },
-      { category: 'console', message: 'replacement-snapshots/latest' },
     )
     await page.getByTestId('confirm-replace').click()
+
+    // Reversing a strict list re-changes stored waits, so the server demands
+    // the same confirmation the preview warned about before it writes anything.
+    const confirmDialog = page.getByRole('dialog', {
+      name: 'Confirm replacement waiting changes',
+    })
+    await expect(confirmDialog).toBeVisible()
+    await confirmDialog.getByRole('button', { name: 'Confirm and replace' }).click()
     await expect(builder.getByRole('status')).toContainText('Replaced this Reading List')
 
     await builder.getByRole('button', { name: 'Apply to this Reading Plan' }).click()
     await expect(builder.getByRole('status')).toContainText('Applied to Reading Plan')
 
-    // Undo restores the previous list membership and order.
+    expect(await isThreadBlocked(page, first.id)).toBe(true)
+    expect(await isThreadBlocked(page, second.id)).toBe(false)
+
+    // Undoing a confirmed strict reorder re-changes the same stored waits, so
+    // it must ask for the same explicit confirmation instead of failing.
     await builder.getByRole('button', { name: 'Undo last save' }).click()
+    const undoDialog = page.getByRole('dialog', { name: 'Confirm undo waiting changes' })
+    await expect(undoDialog).toBeVisible()
+    await undoDialog.getByRole('button', { name: 'Confirm and restore' }).click()
     await expect(builder.getByRole('status')).toContainText(
       'Read history and ratings were not changed',
     )

@@ -1,8 +1,7 @@
 import { test, expect } from './fixtures'
 import type { ReplacementCommitPayload } from '../services/api-custom-cbl'
 import { createThread } from './helpers'
-import { dropSavedEntryAndConfirm } from './pendingOffer'
-import { catalogPage, getFirstIssueId, createReadingList, getReadingList, previewBody, seedCblCatalog, createReadingPlan } from './cblReplaceReviewSupport'
+import { catalogPage, getFirstIssueId, createReadingList, getReadingList, previewBody } from './cblReplaceReviewSupport'
 
 /**
  * #6093: stale-source rejection and dropped-response retry for the
@@ -11,7 +10,6 @@ import { catalogPage, getFirstIssueId, createReadingList, getReadingList, previe
 test.describe('CBL replacement review safety', () => {
   test('stale source rejection leaves the owned list untouched', async ({
     authenticatedPage,
-    allowExpectedBrowserFailures,
   }) => {
     const page = authenticatedPage
     const suffix = Date.now()
@@ -35,14 +33,6 @@ test.describe('CBL replacement review safety', () => {
       `Source Stale List ${suffix}`,
       'stale source target',
       [firstIssueId, secondIssueId],
-    )
-    await createReadingPlan(page, `Source Stale Plan ${suffix}`)
-    // The replacement snapshot 404 (no snapshot yet) and the stale-source 409
-    // are both expected and handled by the app; allow them in browser health.
-    allowExpectedBrowserFailures.allow(
-      { category: 'console', message: 'replacement-snapshots/latest' },
-      { category: 'console', message: 'status of 409 (Conflict)' },
-      { category: 'console', message: 'AxiosError: Request failed with status code 409' },
     )
 
     await page.route('**/api/v2/cblSources*', (route) =>
@@ -78,13 +68,6 @@ test.describe('CBL replacement review safety', () => {
         ]),
       }),
     )
-    await seedCblCatalog({
-      sourceListId: 9251,
-      sourcePath: `source-stale-${suffix}.cbl`,
-      contentHash: 'source-stale-hash',
-      revisionSha: 'source-stale-revision',
-      name: 'Source Stale CBL',
-    })
 
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
@@ -110,14 +93,7 @@ test.describe('CBL replacement review safety', () => {
         body.revision_sha = 'tampered-revision-sha'
         const response = await route.fetch({
           postData: JSON.stringify(body),
-          headers: {
-            ...Object.fromEntries(
-              Object.entries(request.headers()).filter(
-                ([key]) => key.toLowerCase() !== 'content-length',
-              ),
-            ),
-            'content-type': 'application/json',
-          },
+          headers: { ...request.headers(), 'content-type': 'application/json' },
         })
         await route.fulfill({ response })
         return
@@ -135,7 +111,6 @@ test.describe('CBL replacement review safety', () => {
 
   test('retry after a dropped commit response replays safely without double-writing', async ({
     authenticatedPage,
-    allowExpectedBrowserFailures,
   }) => {
     const page = authenticatedPage
     const suffix = Date.now()
@@ -159,15 +134,6 @@ test.describe('CBL replacement review safety', () => {
       `Retry List ${suffix}`,
       'retry safety target',
       [firstIssueId, secondIssueId],
-    )
-    await createReadingPlan(page, `Retry Plan ${suffix}`)
-    // The replacement snapshot 404 (no snapshot yet) and the dropped-response
-    // request failure are expected; allow them in browser health.
-    allowExpectedBrowserFailures.allow(
-      { category: 'console', message: 'replacement-snapshots/latest' },
-      { category: 'console', message: 'Network Error' },
-      { category: 'console', message: 'net::ERR_FAILED' },
-      { category: 'requestfailed', message: 'net::ERR_FAILED' },
     )
 
     await page.route('**/api/v2/cblSources*', (route) =>
@@ -203,13 +169,6 @@ test.describe('CBL replacement review safety', () => {
         ]),
       }),
     )
-    await seedCblCatalog({
-      sourceListId: 9261,
-      sourcePath: `retry-${suffix}.cbl`,
-      contentHash: 'retry-hash',
-      revisionSha: 'retry-revision',
-      name: 'Retry Source',
-    })
 
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
@@ -220,9 +179,6 @@ test.describe('CBL replacement review safety', () => {
     await page.getByRole('button', { name: 'Find CBLs' }).click()
     await page.getByRole('button', { name: /Retry Source/ }).click()
     await expect(page.getByTestId('cbl-replace-review')).toBeVisible()
-    // Drop the saved manual extra so the committed list matches the source
-    // exactly (only the first issue), as the test asserts.
-    await dropSavedEntryAndConfirm(page, secondIssueId)
 
     // Commit once on the real server, then drop the response so the client
     // sees a network failure. The next confirm retries the same reviewed
@@ -242,9 +198,7 @@ test.describe('CBL replacement review safety', () => {
     })
 
     await page.getByTestId('confirm-replace').click()
-    // The first commit is dropped: the client sees a network failure, then the
-    // retry replays the same idempotent commit safely.
-    await expect(builder.getByRole('alert')).toContainText(/Unable to replace this Reading List|Network Error/i)
+    await expect(builder.getByRole('alert')).toContainText(/Unable to replace this Reading List/i)
 
     await page.getByTestId('confirm-replace').click()
     await expect(builder.getByRole('status')).toContainText('Replaced this Reading List')
