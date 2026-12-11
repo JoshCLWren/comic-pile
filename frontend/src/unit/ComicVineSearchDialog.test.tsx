@@ -1636,8 +1636,9 @@ describe('ComicVineSearchDialog single-state loading (#3448)', () => {
       summary: { saved: 0, unchanged: 0, unresolved: 0, conflict: 0 },
     })
     render(<ComicVineSearchDialog {...defaultProps()} />)
-    await waitFor(() => expect(screen.getByText('Stormwatch')).toBeInTheDocument())
-    expect(screen.getByTestId('cv-evidence-42')).toBeInTheDocument()
+    const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
+    fireEvent.change(input, { target: { value: 'Stormwatch' } })
+    await waitFor(() => expect(screen.getByTestId('cv-evidence-42')).toBeInTheDocument())
     expect(screen.getByText(/publisher matches: WildStorm/)).toBeInTheDocument()
   })
 })
