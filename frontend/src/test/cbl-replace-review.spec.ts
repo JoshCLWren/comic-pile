@@ -139,7 +139,7 @@ function previewBody(sourceListId: number, entries: PreviewBodyEntry[]) {
   }
 }
 
-async function mockCblSource(page: Page, sourceId: number, name: string, suffix: string, entries: PreviewBodyEntry[]) {
+async function mockCblSource(page: Page, sourceId: number, name: string, suffix: number, entries: PreviewBodyEntry[]) {
   await page.route('**/api/v2/cblSources*', (route) => route.fulfill({ json: catalogPage([{ id: sourceId, name, source_path: `${name.toLowerCase().replace(/\s+/g, '-')}-${suffix}.cbl`, source_repository: 'shared/cbls', declared_issue_count: entries.length, content_hash: `${name}-hash-${suffix}`, revision_sha: `${name}-rev-${suffix}` }]) }))
   await page.route(`**/api/v2/cblSources/${sourceId}/adoptionPreview`, (route) => route.fulfill({ json: previewBody(sourceId, entries) }))
 }
