@@ -65,7 +65,14 @@ async fn showcase_is_bounded_to_4x6_and_deduplicated() {
     for scene in scenes {
         let issues = scene["issues"].as_array().expect("issues array");
         assert!(issues.len() <= 6, "at most 6 issues per scene: {scene:?}");
-        collect_issues(&scene["issues"], &body, true, &mut total_issues, &mut seen_ids, &mut seen_covers);
+        collect_issues(
+            &scene["issues"],
+            &body,
+            true,
+            &mut total_issues,
+            &mut seen_ids,
+            &mut seen_covers,
+        );
     }
     collect_issues(
         &body["fallback"]["issues"],
@@ -126,7 +133,11 @@ async fn showcase_averages_match_summary_endpoint() {
     let (status, showcase) = send(&state, get("/api/v2/creators/showcase", &token, &csrf)).await;
     assert_eq!(status, StatusCode::OK, "{showcase:?}");
     let scenes = showcase["scenes"].as_array().expect("scenes array");
-    assert_eq!(scenes.len(), 2, "creator 300 is below the reliability threshold: {scenes:?}");
+    assert_eq!(
+        scenes.len(),
+        2,
+        "creator 300 is below the reliability threshold: {scenes:?}"
+    );
 
     // Creators 100 and 200 tie at average 4.5; the deterministic tie-break is
     // the stable creator key (100 < 200).
@@ -190,7 +201,10 @@ async fn showcase_second_reader_library_never_appears() {
         "B's scenes must be empty: {body_b:?}"
     );
     assert_eq!(
-        body_b["fallback"]["issues"].as_array().expect("fallback issues").len(),
+        body_b["fallback"]["issues"]
+            .as_array()
+            .expect("fallback issues")
+            .len(),
         0,
         "B's fallback must be empty: {body_b:?}"
     );
@@ -201,6 +215,8 @@ async fn showcase_second_reader_library_never_appears() {
     assert_eq!(status, StatusCode::OK, "{body_a:?}");
     let scenes_a = body_a["scenes"].as_array().expect("scenes array");
     assert_eq!(scenes_a.len(), 2, "A's scenes: {scenes_a:?}");
-    let fallback_a = body_a["fallback"]["issues"].as_array().expect("fallback issues");
+    let fallback_a = body_a["fallback"]["issues"]
+        .as_array()
+        .expect("fallback issues");
     assert_eq!(fallback_a.len(), 1, "A's fallback: {fallback_a:?}");
 }

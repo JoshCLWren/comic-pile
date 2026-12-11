@@ -116,12 +116,16 @@ async fn showcase_dedupes_cover_urls_across_scenes_and_fallback() {
     // The shared cover survives exactly once (in creator 100's scene) and the
     // unique fallback cover survives exactly once.
     assert_eq!(
-        seen.iter().filter(|c| c.as_str() == "https://img/shared.jpg").count(),
+        seen.iter()
+            .filter(|c| c.as_str() == "https://img/shared.jpg")
+            .count(),
         1,
         "shared cover must appear exactly once: {seen:?}"
     );
     assert_eq!(
-        seen.iter().filter(|c| c.as_str() == "https://img/unique.jpg").count(),
+        seen.iter()
+            .filter(|c| c.as_str() == "https://img/unique.jpg")
+            .count(),
         1,
         "unique cover must appear exactly once: {seen:?}"
     );
@@ -171,7 +175,15 @@ async fn showcase_all_unrated_library_returns_mixed_fallback_without_rating_fiel
 async fn showcase_reports_partial_coverage() {
     let (state, token, csrf, user_id, _guard) = setup_user("showcase-partial").await;
     let conn = state.pool.get().await.unwrap();
-    seed_rated_series(&conn, user_id, "Partial Series", 100, "Partial Writer", &[4.0; 5]).await;
+    seed_rated_series(
+        &conn,
+        user_id,
+        "Partial Series",
+        100,
+        "Partial Writer",
+        &[4.0; 5],
+    )
+    .await;
     // A second rated issue with no creator metadata at all.
     let thread_x = thread(&conn, user_id, "Partial Extra", None).await;
     let extra = issue(&conn, thread_x, "1", 1, "read").await;
@@ -211,7 +223,11 @@ async fn showcase_insufficient_sample_is_not_ranked_and_ties_break_by_key() {
 
     // Only the two reliable creators are ranked; the average tie breaks
     // deterministically by stable creator key (300 < 400).
-    assert_eq!(scenes.len(), 2, "insufficient samples must not be ranked: {scenes:?}");
+    assert_eq!(
+        scenes.len(),
+        2,
+        "insufficient samples must not be ranked: {scenes:?}"
+    );
     assert_eq!(scenes[0]["canonical_creator_key"], "creator:300");
     assert_eq!(scenes[1]["canonical_creator_key"], "creator:400");
     assert_eq!(scenes[0]["average_rating"], 5.0);
@@ -244,8 +260,15 @@ async fn showcase_insufficient_sample_is_not_ranked_and_ties_break_by_key() {
     let fallback = body["fallback"]["issues"]
         .as_array()
         .expect("fallback issues array");
-    assert_eq!(fallback.len(), 2, "insufficient-sample issues land in the fallback: {fallback:?}");
+    assert_eq!(
+        fallback.len(),
+        2,
+        "insufficient-sample issues land in the fallback: {fallback:?}"
+    );
     for issue in fallback {
-        assert_eq!(issue["effective_rating"], 5.0, "rated fallback issues keep their rating: {issue:?}");
+        assert_eq!(
+            issue["effective_rating"], 5.0,
+            "rated fallback issues keep their rating: {issue:?}"
+        );
     }
 }
