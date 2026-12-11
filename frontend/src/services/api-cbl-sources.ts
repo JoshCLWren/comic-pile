@@ -386,9 +386,9 @@ export function createCblSourcesApi(client: HttpClient) {
       return mapCandidatesResponse(response)
     },
     preview: (listId: number) =>
-      client.get<CBLAdoptionPreview>(`/v1/issue-identity/cbl/${listId}/adoption-preview`),
+      client.get<CBLAdoptionPreview>(`/v2/cblSources/${listId}/adoption-preview`),
     plan: (listId: number, choices: CBLAdoptionPlanChoices) =>
-      client.post<CBLAdoptionPreview>(`/v1/issue-identity/cbl/${listId}/adoption-plan`, choices),
+      client.post<CBLAdoptionPreview>(`/v2/cblSources/${listId}/adoption-plan`, choices),
     /**
      * Targeted adoption into an existing plan, used only by the "add material"
      * surface of a plan the reader already owns (#4023 keeps that surface; the
