@@ -1,0 +1,1 @@
+{"head":"6f3230cc1440bbf953b75156daaad7ccc0dfa42a","findings":[{"path":"src/app.py","line":42,"start_line":40,"severity":"blocking","body":"what is wrong","fix":"the change that fixes it"}]}
