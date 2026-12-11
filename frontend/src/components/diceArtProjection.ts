@@ -336,6 +336,10 @@ export function faceFacing(frame: FaceFrame, modelView: ArrayLike<number>): numb
 /** Direct homogeneous projection of a fixed local face box onto the viewport.
  * Unlike a per-frame homography solve, this uses the renderer's exact pose and
  * camera matrix, including the perspective divide at every point on the face.
+ *
+ * The art layer root is centered via translate(-50%, -50%), so face images'
+ * local origin is at the viewport center. The matrix3d must map to coordinates
+ * relative to the viewport center, not absolute viewport pixels.
  */
 export function planeMatrix(
   clipMatrix: ArrayLike<number>, frame: FaceFrame, box: FaceBox,
@@ -361,6 +365,12 @@ export function planeMatrix(
     0, p[3] / c[3],
   ]
   const matrix = [...column(a), ...column(b), 0, 0, 1, 0, ...column(c)]
+  // The art layer root is centered via translate(-50%, -50%), so face images'
+  // local origin is at the viewport center. Subtract half viewport dimensions
+  // from the translation column (col3) so the matrix3d maps to center-relative
+  // coordinates instead of absolute viewport pixels.
+  matrix[12] -= width / 2
+  matrix[13] -= height / 2
   if (!matrix.every(Number.isFinite)) return null
   return `matrix3d(${matrix.map((n) => Number(n.toPrecision(12))).join(',')})`
 }
