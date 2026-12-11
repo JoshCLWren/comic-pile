@@ -187,7 +187,7 @@ beforeEach(() => {
   mockedUseMoveToPosition.mockReturnValue({ mutate: vi.fn(), isPending: false })
   mockedUseShuffleQueue.mockReturnValue({ mutate: vi.fn(), isPending: false })
   mockedUseRollBootstrap.mockReturnValue({
-    data: { snoozed_threads: [] },
+    data: { snoozed_threads: [], user_id: PENDING_USER_ID },
     refetch: vi.fn(),
   })
   mockedUseSnooze.mockReturnValue({ mutate: vi.fn(), isPending: false })
@@ -333,7 +333,7 @@ describe('Visible action Snooze/Unsnooze', () => {
     // The Roll page selected Saga, so the browser store names it as pending.
     writeRollPendingSelection(PENDING_USER_ID, { threadId: 1, title: 'Saga' })
     mockedUseRollBootstrap.mockReturnValue({
-      data: { snoozed_threads: [] },
+      data: { snoozed_threads: [], user_id: PENDING_USER_ID },
       refetch: vi.fn(),
     })
 
@@ -358,7 +358,7 @@ describe('Visible action Snooze/Unsnooze', () => {
     // The reader rolled series 2, not the first row.
     writeRollPendingSelection(PENDING_USER_ID, { threadId: 2, title: 'Descender' })
     mockedUseRollBootstrap.mockReturnValue({
-      data: { snoozed_threads: [] },
+      data: { snoozed_threads: [], user_id: PENDING_USER_ID },
       refetch: vi.fn(),
     })
 
@@ -412,7 +412,7 @@ describe('Visible action Snooze/Unsnooze', () => {
     const mockRefetch = vi.fn()
     writeRollPendingSelection(PENDING_USER_ID, { threadId: 1, title: 'Saga' })
     mockedUseRollBootstrap.mockReturnValue({
-      data: { snoozed_threads: [] },
+      data: { snoozed_threads: [], user_id: PENDING_USER_ID },
       refetch: mockRefetchSession,
     })
     mockedUseQueueThreads.mockReturnValue({

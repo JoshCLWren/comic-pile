@@ -16,6 +16,7 @@ import {
 } from '../hooks/useThread'
 import QueuePage from '../pages/QueuePage'
 import { rollApi } from '../services/api-roll'
+import { writeRollPendingSelection } from '../state/rollPendingSelection'
 
 vi.mock('../hooks/useCompletedThreads', () => ({
   useCompletedThreads: vi.fn(() => ({
@@ -88,6 +89,9 @@ const mockedUseRollBootstrap = vi.mocked(useRollBootstrap) as any
 const mockedUseSnooze = vi.mocked(useSnooze) as any
 
 beforeEach(() => {
+  // The browser-owned Roll pending selection (#6493) starts empty; tests that
+  // need a pending series seed it themselves (#6494).
+  localStorage.clear()
   // SAFETY: mockReturnValue accepts partial hook returns; cast to any for test flexibility
   vi.mocked(useCreateThread).mockReturnValue({ mutate: vi.fn(), isPending: false } as any)
   // SAFETY: mockReturnValue accepts partial hook returns; cast to any for test flexibility
