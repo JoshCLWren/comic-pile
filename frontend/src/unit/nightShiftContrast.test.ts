@@ -13,9 +13,22 @@ import { describe, expect, it } from 'vitest'
 
 const CSS = readFileSync(resolve(__dirname, '../styles.css'), 'utf8')
 
+const LIGHT_START = CSS.indexOf(":root[data-appearance-mode='light'] {")
+if (LIGHT_START < 0) throw new Error('Light Night Shift block missing in styles.css')
+const LIGHT_OPEN = CSS.indexOf('{', LIGHT_START)
+const LIGHT_CLOSE = CSS.indexOf('\n}', LIGHT_OPEN)
+if (LIGHT_CLOSE <= LIGHT_OPEN) throw new Error('unterminated Light Night Shift block')
+const LIGHT_CSS = CSS.slice(LIGHT_OPEN + 1, LIGHT_CLOSE)
+
 function token(name: string): string {
   const match = CSS.match(new RegExp(`${name}\\s*:\\s*(#[0-9a-fA-F]{6})\\b`))
   if (!match) throw new Error(`missing ${name} hex token in styles.css`)
+  return match[1]
+}
+
+function lightToken(name: string): string {
+  const match = LIGHT_CSS.match(new RegExp(`${name}\\s*:\\s*(#[0-9a-fA-F]{6})\\b`))
+  if (!match) throw new Error(`missing Light ${name} hex token in styles.css`)
   return match[1]
 }
 
@@ -79,6 +92,66 @@ describe('Night Shift text contrast (#6366 pattern 16)', () => {
     expect(
       ratio,
       `lock color --theme-warning on blocked node fill ${blockedFill} is ${ratio.toFixed(2)}:1, below 3:1`,
+    ).toBeGreaterThanOrEqual(3)
+  })
+})
+
+describe('Light Night Shift contrast (#6639)', () => {
+  it.each(TEXT_ROLES)('%s keeps >= 4.5:1 on every Light surface role', (role) => {
+    const fg = lightToken(role)
+    for (const surface of SURFACES) {
+      const ratio = contrast(fg, lightToken(surface))
+      expect(
+        ratio,
+        `${role} (${fg}) on Light ${surface} (${lightToken(surface)}) is ${ratio.toFixed(2)}:1, below 4.5:1`,
+      ).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  it('Light accents and status roles keep >= 4.5:1 on every Light surface', () => {
+    const roles = [
+      '--theme-comic-accent',
+      '--theme-continuity-accent',
+      '--theme-personal-accent',
+      '--theme-warning',
+      '--theme-success',
+      '--theme-error',
+      '--theme-danger',
+    ] as const
+    for (const role of roles) {
+      for (const surface of SURFACES) {
+        const ratio = contrast(lightToken(role), lightToken(surface))
+        expect(ratio, `${role} on Light ${surface} is ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5)
+      }
+    }
+  })
+
+  it('Light primary action foreground keeps >= 4.5:1 on action surfaces', () => {
+    const fg = lightToken('--theme-primary-action-text')
+    for (const surface of [
+      '--theme-primary-action',
+      '--theme-primary-action-hover',
+      '--theme-continuity-accent',
+      '--theme-danger',
+      '--theme-danger-hover',
+    ] as const) {
+      const ratio = contrast(fg, lightToken(surface))
+      expect(ratio, `${surface} contrast ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  it('Light focus ring stays visible (>= 3:1) on every Light surface', () => {
+    for (const surface of SURFACES) {
+      expect(contrast(lightToken('--theme-focus-ring'), lightToken(surface))).toBeGreaterThanOrEqual(3)
+    }
+  })
+
+  it('DependencyFlowchart blocked-node lock stays visible in Light mode', () => {
+    const blockedFill = mixOver(lightToken('--theme-danger'), 30, lightToken('--theme-bg-page'))
+    const ratio = contrast(lightToken('--theme-warning'), blockedFill)
+    expect(
+      ratio,
+      `lock color --theme-warning on Light blocked node fill ${blockedFill} is ${ratio.toFixed(2)}:1, below 3:1`,
     ).toBeGreaterThanOrEqual(3)
   })
 })

@@ -51,7 +51,7 @@ describe('SettingsPage', () => {
     expect(screen.getByRole('radio', { name: 'System' })).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByRole('radio', { name: 'Light' })).toHaveAttribute('aria-checked', 'false')
     expect(screen.getByRole('radio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'false')
-    expect(screen.getByText(/System follows your device/)).toBeInTheDocument()
+    expect(screen.getByText(/Showing Light now\. System follows your device\./)).toBeInTheDocument()
   })
 
   it('persists an explicit appearance choice and applies it immediately', async () => {

@@ -125,6 +125,92 @@ describe('Night Shift single-palette contract (#5980, modes #6639)', () => {
     }
   })
 
+  it('uses the owner-reference Light colors for the same canonical roles', () => {
+    const expected = {
+      '--theme-bg-page': '#eaf3f3',
+      '--theme-bg-nav': '#e0ecec',
+      '--theme-bg-panel': '#f5fafa',
+      '--theme-bg-hover': '#dde9e9',
+      '--theme-text-primary': '#14272b',
+      '--theme-text-muted': '#42575c',
+      '--theme-text-dim': '#4a6066',
+      '--theme-comic-accent': '#176775',
+      '--theme-continuity-accent': '#5e487d',
+      '--theme-personal-accent': '#8a2f5e',
+      '--theme-primary-action': '#176775',
+      '--theme-primary-action-hover': '#0e4a56',
+      '--theme-primary-action-text': '#ffffff',
+      '--theme-danger': '#a12727',
+      '--theme-danger-hover': '#8c1f1f',
+      '--theme-focus-ring': '#176775',
+      '--theme-warning': '#7a4d00',
+      '--theme-success': '#146c43',
+      '--theme-error': '#b42318',
+      '--theme-border': '#afc1c4',
+    } satisfies Record<string, string>
+    for (const [token, value] of Object.entries(expected)) {
+      expect(resolveToken(lightTokens, token).toLowerCase(), token).toBe(value)
+    }
+    // The Light block redefines the same roles only: no new role appears in
+    // one mode and vanishes in the other. The --theme-text alias stays
+    // inherited from :root because it resolves through --theme-text-primary,
+    // which Light does redefine.
+    const darkRoles = [...tokens.keys()]
+      .filter((token) => token.startsWith('--theme-') && token !== '--theme-text')
+      .sort()
+    const lightRoles = [...lightTokens.keys()].sort()
+    expect(lightRoles).toEqual(darkRoles)
+  })
+
+  it('keeps die pixels identical across modes by not redefining die roles in Light', () => {
+    for (const dieRole of ['--die-light', '--die-dark', '--die-edge']) {
+      expect(lightTokens.has(dieRole), `${dieRole} must not change with mode`).toBe(false)
+    }
+  })
+
+  it('renders Light text and status colors at WCAG AA contrast on every light surface', () => {
+    const surfaces = [
+      resolveToken(lightTokens, '--theme-bg-page'),
+      resolveToken(lightTokens, '--theme-bg-nav'),
+      resolveToken(lightTokens, '--theme-bg-panel'),
+      resolveToken(lightTokens, '--theme-bg-hover'),
+    ]
+    const textRoles = [
+      '--theme-text-primary',
+      '--theme-text-muted',
+      '--theme-text-dim',
+      '--theme-comic-accent',
+      '--theme-continuity-accent',
+      '--theme-personal-accent',
+      '--theme-warning',
+      '--theme-success',
+      '--theme-error',
+      '--theme-danger',
+    ]
+    for (const token of textRoles) {
+      const color = resolveToken(lightTokens, token)
+      for (const surface of surfaces) {
+        expect(contrastRatio(color, surface), `${token} on ${surface}`).toBeGreaterThanOrEqual(4.5)
+      }
+    }
+    const foreground = resolveToken(lightTokens, '--theme-primary-action-text')
+    for (const token of [
+      '--theme-primary-action',
+      '--theme-primary-action-hover',
+      '--theme-continuity-accent',
+      '--theme-danger',
+      '--theme-danger-hover',
+    ]) {
+      expect(contrastRatio(foreground, resolveToken(lightTokens, token)), token).toBeGreaterThanOrEqual(4.5)
+    }
+    for (const surface of surfaces) {
+      expect(
+        contrastRatio(resolveToken(lightTokens, '--theme-focus-ring'), surface),
+        `focus ring on ${surface}`,
+      ).toBeGreaterThanOrEqual(3)
+    }
+  })
+
   it('declares every consumed --theme-* role in the one canonical set', () => {
     const consumed = collectConsumedThemeTokens()
     expect(consumed.size).toBeGreaterThan(0)
@@ -240,15 +326,18 @@ describe('Night Shift single-palette contract (#5980, modes #6639)', () => {
 
   it('documents every canonical role in the visual grammar', () => {
     const grammar = readVisualGrammar()
-    for (const [token] of tokens) {
+    for (const [token] of [...tokens, ...lightTokens]) {
       if (token.startsWith('--theme-')) {
         expect(grammar, `${token} must be documented`).toContain(token)
       }
     }
   })
 
-  it('has no selectable theme, data-theme switch, or legacy palette literals', () => {
+  it('has no retired palette or data-theme switch; Light is the one appearance-mode block', () => {
     expect(styles).not.toMatch(/\[data-theme\s*=/)
+    expect(styles.match(/:root\[data-appearance-mode='light'\] \{/g)).toHaveLength(1)
+    expect(rootBlock(styles)).toContain('color-scheme: dark')
+    expect(lightBlock(styles)).toContain('color-scheme: light')
     for (const retired of ['classic', 'ink-gold', 'command-center']) {
       expect(styles).not.toContain(retired)
     }
@@ -258,7 +347,7 @@ describe('Night Shift single-palette contract (#5980, modes #6639)', () => {
   })
 })
 
-describe('Night Shift boot and storage contract (#5980)', () => {
+describe('Night Shift boot and storage contract (#5980, modes #6639)', () => {
   const sourceRoot = resolve(process.cwd(), 'src')
 
   it('includes the exact owner-approved prototype artifact', () => {
@@ -283,7 +372,7 @@ describe('Night Shift boot and storage contract (#5980)', () => {
     )
   })
 
-  it('never restores or writes an appearance preference', () => {
+  it('reads only the versioned appearance preference and legacy dark ids, never writing the retired theme key', () => {
     const visit = (directory: string): string[] => {
       const files: string[] = []
       for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -300,9 +389,21 @@ describe('Night Shift boot and storage contract (#5980)', () => {
     }
     for (const path of visit(sourceRoot)) {
       const source = readFileSync(path, 'utf8')
-      expect(source, `${path} must not read or write theme storage`).not.toContain('comic-pile-theme')
       expect(source, `${path} must not set data-theme`).not.toContain("setAttribute('data-theme'")
+      expect(source, `${path} must not write the retired theme key`).not.toMatch(
+        /setItem\(\s*['"]comic-pile-theme/,
+      )
+      expect(source, `${path} must not restore a retired palette id`).not.toMatch(
+        /setAttribute\([^)]*(?:classic|ink-gold|command-center)/,
+      )
     }
+    const appearance = readFrontendFile('src/appearance.ts')
+    expect(appearance).toContain("'comic-pile-appearance:v1'")
+    expect(appearance).toContain('record.version !== APPEARANCE_STORAGE_VERSION')
+    expect(appearance).toContain('LEGACY_THEME_STORAGE_KEY')
+    const settings = readFrontendFile('src/pages/SettingsPage.tsx')
+    expect(settings, 'Settings appearance is per-browser only').not.toContain('users/me/preferences')
+    expect(settings, 'Settings appearance is per-browser only').not.toContain('preferencesApi')
   })
 
   it('keeps shared shell components on semantic tokens', () => {
@@ -336,7 +437,7 @@ describe('Night Shift boot and storage contract (#5980)', () => {
     expect(styles).toContain('background: var(--theme-bg-nav);')
   })
 
-  it('applies Night Shift colors in the inline bootstrap shell', () => {
+  it('applies Night Shift colors in both modes in the inline bootstrap shell', () => {
     const shell = readFrontendFile('index.html')
     for (const color of [
       '#14171d',
@@ -346,6 +447,14 @@ describe('Night Shift boot and storage contract (#5980)', () => {
       '#b2bdcb',
       '#9cdbe9',
       '#363e4c',
+      // Light resolved roles (#6639).
+      '#eaf3f3',
+      '#e0ecec',
+      '#f5fafa',
+      '#14272b',
+      '#42575c',
+      '#176775',
+      '#afc1c4',
     ]) {
       expect(shell.toLowerCase(), `bootstrap shell needs ${color}`).toContain(color)
     }
@@ -353,7 +462,19 @@ describe('Night Shift boot and storage contract (#5980)', () => {
     expect(shell.toLowerCase()).not.toContain('#303644')
     expect(shell).not.toContain('#2b2118')
     expect(shell).not.toContain('#d4a35f')
-    expect(shell).not.toMatch(/data-theme|localStorage/)
+    expect(shell).not.toContain("setAttribute('data-theme'")
+    expect(shell).not.toMatch(/\[data-theme\s*=/)
+    // Pre-paint resolution: read-only, guarded, and ahead of the shell style
+    // and body so the first paint already carries the resolved mode.
+    expect(shell).toContain("localStorage.getItem('comic-pile-appearance:v1')")
+    expect(shell).toContain("localStorage.getItem('comic-pile-theme')")
+    expect(shell).toContain("setAttribute('data-appearance-mode'")
+    expect(shell).toContain("matchMedia('(prefers-color-scheme: dark)')")
+    expect(shell).not.toContain('localStorage.setItem')
+    const scriptIndex = shell.indexOf('comic-pile-appearance:v1')
+    expect(scriptIndex).toBeGreaterThanOrEqual(0)
+    expect(scriptIndex).toBeLessThan(shell.indexOf('<style>'))
+    expect(scriptIndex).toBeLessThan(shell.indexOf('id="bootstrap-shell"'))
   })
 
   it('matches directional retired border utilities in the palette guard', () => {

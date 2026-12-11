@@ -60,13 +60,23 @@ function mockSystemColorScheme(initial: boolean): SystemMock {
       listeners.delete(listener)
     },
   }
-  const spy = vi.spyOn(window, 'matchMedia').mockImplementation(() => cast<MediaQueryList>(query))
+  // jsdom in this suite has no window.matchMedia at all, so install and
+  // remove a plain stub instead of spying on an existing function.
+  const original = Object.getOwnPropertyDescriptor(window, 'matchMedia')
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    writable: true,
+    value: vi.fn(() => cast<MediaQueryList>(query)),
+  })
   return {
     setPrefersDark: (value) => {
       matches = value
       for (const listener of listeners) listener(cast<MediaQueryListEvent>({ matches: value }))
     },
-    restore: () => spy.mockRestore(),
+    restore: () => {
+      if (original) Object.defineProperty(window, 'matchMedia', original)
+      else delete cast<Record<string, unknown>>(window).matchMedia
+    },
   }
 }
 
