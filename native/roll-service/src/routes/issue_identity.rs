@@ -66,10 +66,10 @@ where
         )
         // Issue Identity / CBL Adoption ingress (#5484). These native-rust
         // paths are registered explicitly in this Vercel entry alongside the
-        // discover/browse/folders/adoption-preview siblings, so source detail
-        // and adoption commit reach the dispatched handler instead of falling
-        // through to native_not_found's 404. Keep this route table in sync
-        // with the inner comicpile_roll_service::router() table.
+        // discover/browse/folders siblings, so source detail and adoption
+        // commit reach the dispatched handler instead of falling through to
+        // native_not_found's 404. Keep this route table in sync with the inner
+        // comicpile_roll_service::router() table.
         .route(
             "/api/v1/issue-identity/cbl-sources/{list_id}",
             get(native_dispatch.clone()),
