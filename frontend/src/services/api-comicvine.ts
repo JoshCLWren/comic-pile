@@ -320,12 +320,9 @@ export const comicVineApi = {
       `/v2/comicvine/series/${volumeId}/import-status`,
     ),
   searchSeries: (query: string, limit = 10, offset = 0, issueId?: number | null) => {
-    const params: { q: string; limit: number; offset: number; issue_id?: number } = {
-      q: query,
-      limit,
-      offset,
-    }
-    if (issueId) params.issue_id = issueId
+    const params = issueId
+      ? { q: query, limit, offset, issue_id: issueId }
+      : { q: query, limit, offset }
     return api.get<ComicVineSeriesSearchResponse>(`/v2/comicvine/search/series`, { params })
   },
   resolveIdentity: (input: string) =>
