@@ -389,7 +389,7 @@ async fn compare_cbl_sources_ranks_and_validates() {
         &state,
         &token,
         &csrf,
-        "/api/v1/issue-identity/cbl-sources/compare",
+        "/api/v2/cblSources:compare",
         json!({"comicvine_issue_ids": [ISSUE_ID, "4000-999"]}),
     )
     .await;
@@ -406,12 +406,51 @@ async fn compare_cbl_sources_ranks_and_validates() {
         &state,
         &token,
         &csrf,
-        "/api/v1/issue-identity/cbl-sources/compare?limit=0",
+        "/api/v2/cblSources:compare?limit=0",
         json!({"comicvine_issue_ids": [ISSUE_ID]}),
     )
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
     assert_eq!(body["detail"][0]["loc"], json!(["query", "limit"]));
+}
+
+/// #6502: the v1 CBL source comparison POST is retired. Its canonical
+/// replacement is `POST /api/v2/cblSources:compare` (#6499), asserted above.
+/// The tombstone overlaps the still-owned
+/// `GET /api/v1/issue-identity/cbl-sources/{list_id}` route, so it must answer
+/// the Rust JSON 404 (never 405 and never a removed handler) for anonymous and
+/// authenticated callers alike.
+#[tokio::test]
+async fn retired_v1_cbl_compare_returns_json_404() {
+    let (state, token, csrf, _guard) = setup().await;
+    for uri in [
+        "/api/v1/issue-identity/cbl-sources/compare",
+        "/api/v1/issue-identity/cbl-sources/compare?limit=0",
+    ] {
+        let (status, body) = post_json(
+            &state,
+            &token,
+            &csrf,
+            uri,
+            json!({"comicvine_issue_ids": [ISSUE_ID, "4000-999"]}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{uri}: {body}");
+        assert_eq!(body["detail"], "Not Found", "{uri}");
+
+        let (anon_status, anon_body) = send(
+            &state,
+            Request::builder()
+                .method("POST")
+                .uri(uri)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({"comicvine_issue_ids": [ISSUE_ID]}).to_string()))
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(anon_status, StatusCode::NOT_FOUND, "anonymous {uri}");
+        assert_eq!(anon_body["detail"], "Not Found", "anonymous {uri}");
+    }
 }
 
 #[tokio::test]
