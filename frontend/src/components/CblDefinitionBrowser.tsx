@@ -5,7 +5,7 @@ import {
   applyAdoptedGlobalCblDefinition,
   applyRemovedGlobalCblAdoption,
   invalidateGlobalCblDefinitions,
-} from '../query/cacheEffects'
+} from '../query/globalCblCacheEffects'
 import { queryKeys } from '../query/queryKeys'
 import {
   globalCblDefinitionsApi,

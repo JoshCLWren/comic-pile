@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
-import { applyGlobalCblDefinitionEdit } from '../query/cacheEffects'
+import { applyGlobalCblDefinitionEdit } from '../query/globalCblCacheEffects'
 import { queryKeys } from '../query/queryKeys'
 import {
   globalCblDefinitionsApi,
