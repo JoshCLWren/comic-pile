@@ -35,6 +35,7 @@
  *   node scripts/generate_live_route_census.mjs --root DIR     # fixture root
  */
 import {readInnerRouterSource} from './route_sources.mjs';
+import {tombstoneFailures} from './retired_route_tombstones.mjs';
 import {existsSync, readFileSync, readdirSync, statSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
@@ -48,42 +49,12 @@ export const INVENTORY_PATH = 'docs/api/v2-route-inventory.json';
 export const AIP_BASELINE_PATH = 'docs/api/v2-aip-shapes-baseline.json';
 export const VERCEL_PATH = 'vercel.json';
 
-/**
- * Regression pinned by #5937 and retired by #6502: #5713 owned the v1 CBL
- * comparison POST and the v1 reading-list candidate read. Both are retired
- * tombstones now, so they must never reappear as live census rows.
- */
-export const RETIRED_CBL_ROUTE_KEYS = [
-  'POST /api/v1/issue-identity/cbl-sources/compare',
-  'GET /api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates',
-];
-export const RETIRED_CBL_ROUTE_V2_REPLACEMENTS = new Map([
-  ['POST /api/v1/issue-identity/cbl-sources/compare', 'POST /api/v2/cblSources:compare'],
-  ['GET /api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates',
-    'GET /api/v2/reading-lists/{list_id}/cblCandidates'],
-]);
-
-/**
- * #6506 retired the three v1 CBL preview/plan routes under
- * `/api/v1/issue-identity/cbl/`. The canonical v2 operations are the
- * `cblSources` adoptionPreview singleton and the :planAdoption /
- * :previewReadingGraph custom methods (#6503, #6504).
- */
-export const RETIRED_CBL_ADOPTION_OWNER = 6506;
-export const RETIRED_CBL_ADOPTION_V2_REPLACEMENTS = new Map([
-  ['GET /api/v1/issue-identity/cbl/{list_id}/adoption-preview',
-    'GET /api/v2/cblSources/{source_id}/adoptionPreview'],
-  ['POST /api/v1/issue-identity/cbl/{list_id}/adoption-plan',
-    'POST /api/v2/cblSources/{source_id}:planAdoption'],
-  ['POST /api/v1/issue-identity/cbl/{list_id}/reading-graph-preview',
-    'POST /api/v2/cblSources/{source_id}:previewReadingGraph'],
-]);
-export const RETIRED_CBL_ADOPTION_KEYS = [...RETIRED_CBL_ADOPTION_V2_REPLACEMENTS.keys()];
-
-const TOMBSTONE_GROUPS = [
-  {owner: 6502, replacements: RETIRED_CBL_ROUTE_V2_REPLACEMENTS},
-  {owner: RETIRED_CBL_ADOPTION_OWNER, replacements: RETIRED_CBL_ADOPTION_V2_REPLACEMENTS},
-];
+// Retired CBL tombstone pins (#6502, #6506) live in their own module so this
+// generator stays under its file-size ratchet; re-exported for callers/tests.
+export {
+  RETIRED_CBL_ADOPTION_KEYS, RETIRED_CBL_ADOPTION_OWNER, RETIRED_CBL_ADOPTION_V2_REPLACEMENTS,
+  RETIRED_CBL_ROUTE_KEYS, RETIRED_CBL_ROUTE_V2_REPLACEMENTS,
+} from './retired_route_tombstones.mjs';
 
 export const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
 const CALLER_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.py']);
@@ -713,24 +684,7 @@ export function validate(census, allowlist, dispositions, callers, aipBaseline =
   // census gate; the CBL retirement pins below are the #5937 regression that
   // #6502 converted from "must stay owned by #5713" to "must stay retired",
   // extended by #6506 to the three v1 CBL preview/plan routes.
-  for (const {owner, replacements} of TOMBSTONE_GROUPS) {
-    for (const [key, replacement] of replacements) {
-      // A surviving registration is valid only as an explicit 404 tombstone
-      // owned by the retiring issue.
-      const route = census.routes.find(item => `${item.method} ${item.path}` === key);
-      if (!route) continue;
-      if (route.owner_issue !== owner) {
-        failures.push(`${key}: tombstone owner should be #${owner}, got ${route.owner_issue}`);
-      }
-      if (route.rollout_status !== 'pinned-404') {
-        failures.push(`${key}: tombstone rollout_status should be 'pinned-404', got '${route.rollout_status}'`);
-      }
-      if (route.disposition !== 'retire-without-replacement'
-        && route.disposition !== replacement) {
-        failures.push(`${key}: tombstone disposition must record the v2 replacement, got '${route.disposition}'`);
-      }
-    }
-  }
+  failures.push(...tombstoneFailures(census));
   for (const caller of callers) {
     if (!caller.drift_checked) continue;
     if (staleCallerPaths.has(caller.path)) continue;
