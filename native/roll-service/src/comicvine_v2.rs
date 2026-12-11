@@ -1289,7 +1289,7 @@ pub async fn explainable_search_series(
     };
 
     // If thread context is provided, fetch local issues to build MatchIssue for explainable matching.
-    let thread_issues = if let Some(thread_id) = query.thread_id.or(query.origin_issue_id.and_then(|id| {
+    let thread_issues = if let Some(thread_id) = query.thread_id.or(query.origin_issue_id.and_then(|_id| {
         // If origin_issue_id is provided, we need to fetch its thread_id
         None // Will be handled below if needed
     })) {
@@ -1379,7 +1379,7 @@ pub async fn explainable_search_series(
         .collect();
 
     // Build MatchIssue from thread context if available
-    let match_issue = if let Some(issues) = thread_issues {
+    let match_issue = if let Some(ref issues) = thread_issues {
         if let Some((first_issue_number, thread_title, publisher, start_year)) = issues.first() {
             // Collect all issue numbers as aliases
             let aliases: Vec<String> = issues.iter().map(|(num, _, _, _)| num.clone()).collect();
