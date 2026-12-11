@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useExplainableComicVineSearch } from '../hooks/useComicVineSearch'
 import Modal from './Modal'
 import { comicVineApi } from '../services/api-comicvine'
 import type {
@@ -78,6 +79,15 @@ export default function ComicVineSearchDialog({
   const [searchReason, setSearchReason] = useState<string | null>(null)
   const [searchNextSteps, setSearchNextSteps] = useState<string[]>([])
   const [searchSummary, setSearchSummary] = useState<{ saved: number; unchanged: number; unresolved: number; conflict: number } | null>(null)
+
+  // Keep explainable query contract wired for this surface (disabled when dialog is closed/no context).
+  useExplainableComicVineSearch({
+    query: query.trim(),
+    pageSize: SEARCH_PAGE_SIZE,
+    threadId: threadId ?? undefined,
+    originIssueId: issueId ?? undefined,
+    enabled: false,
+  })
   const [issueCandidates, setIssueCandidates] = useState<ComicVineIssueCandidate[]>([])
   const [selectedIssue, setSelectedIssue] = useState<ComicVineIssueCandidate | null>(null)
   const [directIssue, setDirectIssue] = useState<ComicVineResolvedIssue | null>(null)
