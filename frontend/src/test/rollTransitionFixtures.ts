@@ -239,15 +239,24 @@ export async function installFixtures(
         await new Promise((resolve) => setTimeout(resolve, options.rateDelayMs))
       }
       const issueId = Number(issueById[1])
+      const threadId = Math.floor(issueId / 10)
       return route.fulfill({ json: {
-        issue: issuePayload(issueId, Math.floor(issueId / 10), '4'),
-        issues_remaining: 1,
-        queue_position: 1,
-        total_issues: 1,
-        reading_progress: null,
-        next_unread_issue_id: null,
-        next_unread_issue_number: null,
+        thread: {
+          thread_id: threadId,
+          issues_remaining: 1,
+          status: 'active',
+          last_rating: 3,
+          reading_progress: null,
+          next_unread_issue_id: null,
+        },
+        issue: {
+          issue_id: issueId,
+          issue_number: '4',
+          thread_title: `Manual Only Comic ${threadId}`,
+          read_at: '2026-01-01T00:00:00Z',
+        },
         die_after: options.die,
+        read_event_created: true,
       } })
     }
 
