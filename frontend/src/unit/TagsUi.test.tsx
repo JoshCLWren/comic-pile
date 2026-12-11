@@ -99,41 +99,6 @@ function emptyEffective(): EffectiveTagsResponse {
   return { target_type: 'Issue', target_id: 11, direct_tags: [], effective_tags: [] }
 }
 
-function mustReadTag(): Tag {
-  return {
-    id: 5,
-    name: 'Must Read',
-    normalized_name: 'must read',
-    scope: 'global',
-    owner_user_id: null,
-    color: '#DC2626',
-    created_at: '',
-    updated_at: '',
-  }
-}
-
-/**
- * "Must Read" reaches issue #11 only through its thread The Ultimates
- * (issue #3426), so the picker must never offer a plain add for it.
- */
-function inheritedEffective(): EffectiveTagsResponse {
-  const tag = mustReadTag()
-  return {
-    target_type: 'Issue',
-    target_id: 11,
-    direct_tags: [],
-    effective_tags: [
-      {
-        tag,
-        direct: false,
-        sources: [
-          { target_type: 'Thread', target_id: 5, display_name: 'The Ultimates' },
-        ],
-      },
-    ],
-  }
-}
-
 beforeEach(() => {
   vi.clearAllMocks()
   mockedAdminFlag.mockReturnValue(false)
