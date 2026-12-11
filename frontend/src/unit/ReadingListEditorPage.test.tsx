@@ -113,7 +113,12 @@ describe('shared participation', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false, refetchInterval: false } } })
     vi.spyOn(customCBLApi, 'definitions').mockResolvedValue({ definitions: [shared] })
     const getDefinition = vi.spyOn(customCBLApi, 'definition')
-    getDefinition.mockImplementation(async () => (getDefinition.mock.calls.length <= 1 ? shared : latest))
+    // Mock call history is not reset between tests, so key off a per-test
+    // counter: first detail fetch in this test is the loaded `shared`
+    // revision; the 409 handler's refetch must return `latest`.
+    let definitionCalls = 0
+    getDefinition.mockClear()
+    getDefinition.mockImplementation(async () => (definitionCalls++ === 0 ? shared : latest))
     vi.spyOn(customCBLApi, 'overlaps').mockResolvedValue({ list_id: 7, updated_at: 'personal', decisions: [], candidate_volumes: [] })
     render(<QueryClientProvider client={client}><MemoryRouter><Editor /></MemoryRouter></QueryClientProvider>)
 

@@ -151,20 +151,23 @@ function AuthoredFields({ definition, list }: { definition: SharedDefinition; li
         throw error
       }
     },
-    onSuccess: async () => {
-      await invalidateAfterReaderProgress(client)
+    onSuccess: () => {
+      // Drop the stale draft at once so the saved status shows immediately;
+      // the broad reader-progress refetch then reconciles in the background.
       setDraft(null)
       setSource(null)
       setConflict(null)
+      void invalidateAfterReaderProgress(client)
     },
   })
   const status = getApiErrorStatus(save.error)
   const update = (changes: Partial<SharedDefinition>) => { setDraft({ ...current, ...changes }); setConflict(null); save.reset() }
   const edit = (index: number, changes: Partial<Entry>) => update({ entries: current.entries.map((item, i) => index === i ? { ...item, ...changes } : item) })
+  const renumber = (entries: Entry[]) => entries.map((entry, position) => ({ ...entry, position }))
   const move = (index: number, to: number) => {
     const entries = [...current.entries]
     entries.splice(to, 0, ...entries.splice(index, 1))
-    update({ entries })
+    update({ entries: renumber(entries) })
   }
   const conflictRows = conflict ? diffIssueIds(conflict.draftBefore, conflict.latestAfter) : []
   return <fieldset disabled={save.isPending} className="space-y-3">
@@ -178,7 +181,7 @@ function AuthoredFields({ definition, list }: { definition: SharedDefinition; li
       {labels.get(item.id) ?? `Issue ${item.issue_id}`}
       <button className={action} disabled={!index} onClick={() => move(index, index - 1)}>Move up</button>
       <button className={action} disabled={index === current.entries.length - 1} onClick={() => move(index, index + 1)}>Move down</button>
-      <button className={action} disabled={current.entries.length === 1} onClick={() => update({ entries: current.entries.filter(entry => entry.id !== item.id).map(entry => ({ ...entry, checkpoint_target_issue_ids: entry.checkpoint_target_issue_ids.filter(id => id !== item.issue_id) })) })}>Remove entry</button>
+      <button className={action} disabled={current.entries.length === 1} onClick={() => update({ entries: renumber(current.entries.filter(entry => entry.id !== item.id).map(entry => ({ ...entry, checkpoint_target_issue_ids: entry.checkpoint_target_issue_ids.filter(id => id !== item.issue_id) }))) })}>Remove entry</button>
       <label>Gate <select className={field} value={item.gate} onChange={e => edit(index, { gate: e.target.value })}>
         <option value="none">None</option><option value="hold">Hold</option><option value="after_previous">After previous</option>
       </select></label>
@@ -196,7 +199,7 @@ function AuthoredFields({ definition, list }: { definition: SharedDefinition; li
     {preview.isError && <p role="alert">Unable to preview replacement.</p>}
     {preview.data && <div><p>Replace shared order for all adopters. {preview.data.unresolved_count} unresolved; {preview.data.omitted_manual_issue_ids.length} manual entries omitted.</p>
       {preview.data.after.map(item => <p key={item.issue_id}>{item.series_name} #{item.issue_number}</p>)}
-      <button className={action} disabled={!!preview.data.unresolved_count || !preview.data.after.length || !!definition.my_unresolved_references.length} onClick={() => {
+      <button className={action} disabled={!!preview.data.unresolved_count || !preview.data.after.length} onClick={() => {
         if (preview.data) update({ entries: fromSource(preview.data, definition, list) })
       }}>Use reviewed order</button></div>}
     <button className={action} disabled={!draft || !current.name.trim() || Boolean(conflict)} onClick={() => save.mutate()}>Save shared definition</button>
