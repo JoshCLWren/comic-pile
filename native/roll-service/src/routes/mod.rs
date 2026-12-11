@@ -34,8 +34,6 @@ mod health;
 mod issue_duplicate_reconciliation;
 mod issue_handler;
 mod issue_identity;
-mod issue_identity_adoption_preview;
-mod issue_identity_cbl_reading_graph_preview;
 mod issue_mutation;
 mod issue_read;
 mod issue_read_state;
@@ -105,8 +103,6 @@ pub(crate) fn mount_all(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> 
     let router = issue_duplicate_reconciliation::mount(router);
     let router = issue_handler::mount(router);
     let router = issue_identity::mount(router);
-    let router = issue_identity_adoption_preview::mount(router);
-    let router = issue_identity_cbl_reading_graph_preview::mount(router);
     let router = issue_mutation::mount(router);
     let router = issue_read::mount(router);
     let router = issue_read_state::mount(router);
@@ -179,8 +175,6 @@ where
     let router = issue_duplicate_reconciliation::ingress(router, native_dispatch.clone());
     let router = issue_handler::ingress(router, native_dispatch.clone());
     let router = issue_identity::ingress(router, native_dispatch.clone());
-    let router = issue_identity_adoption_preview::ingress(router, native_dispatch.clone());
-    let router = issue_identity_cbl_reading_graph_preview::ingress(router, native_dispatch.clone());
     let router = issue_mutation::ingress(router, native_dispatch.clone());
     let router = issue_read::ingress(router, native_dispatch.clone());
     let router = issue_read_state::ingress(router, native_dispatch.clone());

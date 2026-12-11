@@ -26,12 +26,14 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         // tombstones in `retired_aliases`. The canonical operations are
         // POST /api/v2/cblSources:compare (#6499) and
         // GET /api/v2/reading-lists/{list_id}/cblCandidates (#6500).
+        // #6506: all three v1 CBL preview/plan routes (adoption-preview,
+        // adoption-plan, reading-graph-preview) were retired here; they remain
+        // only as explicit 404 tombstones in `retired_aliases`. The canonical
+        // operations are GET /api/v2/cblSources/{source_id}/adoptionPreview
+        // (#6503) and POST /api/v2/cblSources/{source_id}:planAdoption /
+        // :previewReadingGraph (#6504).
         //
         // The remaining issue-identity registrations:
-        .route(
-            "/api/v1/issue-identity/cbl/{list_id}/adoption-plan",
-            post(issue_identity::cbl_adoption_plan),
-        )
         .route(
             "/api/v2/reading-lists/{list_id}/adoption-commits",
             post(issue_cover::cbl_adoption_commit_with_cover),
@@ -64,10 +66,10 @@ where
         )
         // Issue Identity / CBL Adoption ingress (#5484). These native-rust
         // paths are registered explicitly in this Vercel entry alongside the
-        // discover/browse/folders/adoption-preview siblings, so source detail
-        // and adoption commit reach the dispatched handler instead of falling
-        // through to native_not_found's 404. Keep this route table in sync
-        // with the inner comicpile_roll_service::router() table.
+        // discover/browse/folders siblings, so source detail and adoption
+        // commit reach the dispatched handler instead of falling through to
+        // native_not_found's 404. Keep this route table in sync with the inner
+        // comicpile_roll_service::router() table.
         .route(
             "/api/v1/issue-identity/cbl-sources/{list_id}",
             get(native_dispatch.clone()),
@@ -81,10 +83,10 @@ where
         // collection are mounted by the cbl_sources_v2 / cbl_candidates_v2
         // families, and both v1 paths are pinned to the Rust JSON 404 in
         // `api/native_api.rs`.
+        // #6506: the three v1 CBL preview/plan routes (adoption-preview,
+        // adoption-plan, reading-graph-preview) are also retired from this
+        // ingress allowlist; they are pinned to the Rust JSON 404 in
+        // `api/native_api.rs` alongside their `retired_aliases` tombstones.
         //
         // The remaining issue-identity ingress registrations:
-        .route(
-            "/api/v1/issue-identity/cbl/{list_id}/adoption-plan",
-            post(native_dispatch.clone()),
-        )
 }

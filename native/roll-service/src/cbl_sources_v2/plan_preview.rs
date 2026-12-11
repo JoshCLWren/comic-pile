@@ -1,6 +1,7 @@
 //! Read-only AIP-136 adoption planning and reading-graph calculations (#6504).
 //!
-//! Both custom methods delegate to the canonical v1 handlers. Axum cannot put a
+//! Both custom methods delegate to the canonical handlers (the v1 routes were
+//! retired by #6506). Axum cannot put a
 //! parameter and a colon action in one path segment, so the family dispatcher
 //! receives `{source_id}` and preserves the external `:{action}` URI contract.
 
