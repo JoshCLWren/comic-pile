@@ -119,7 +119,12 @@ async fn load_covers(
 }
 
 /// Build the ranked creator pools from the library, mirroring the summary
-/// endpoint's headline-rated average so averages and counts agree.
+/// endpoint's headline-rated average so averages and counts agree. Only
+/// creators meeting the canonical five-rated-issue reliability threshold
+/// (`creators_v2::MIN_RATED_FOR_RELIABLE`) are ranked: a smaller sample is
+/// insufficient (the compare endpoint flags it `insufficient_data` while the
+/// summary contract still reports the raw average/count), so its issues
+/// surface unranked in the mixed fallback instead of a ranked scene.
 fn build_pools(library: &super::CreatorLibrary) -> Vec<CreatorPool> {
     let mut pools: Vec<CreatorPool> = Vec::new();
     for creator_id in super::all_creator_ids(library) {
@@ -127,10 +132,10 @@ fn build_pools(library: &super::CreatorLibrary) -> Vec<CreatorPool> {
             continue;
         };
         let ratings = super::creator_headline_ratings(library, creator_id, &attr.issue_ids);
-        if ratings.is_empty() {
+        if ratings.len() < super::MIN_RATED_FOR_RELIABLE {
             continue;
         }
-        let average = (!ratings.is_empty()).then(|| super::round2(super::mean(&ratings)));
+        let average = Some(super::round2(super::mean(&ratings)));
         let mut rated_ids: Vec<i64> = attr
             .issue_ids
             .iter()
