@@ -16,8 +16,9 @@ export async function invalidateGlobalCblDefinitions(client: QueryClient): Promi
  * the affected personal lists.
  *
  * Adoption never clones the definition: it links the reader's own list to it,
- * so the reader's list, reader and export projections for that exact list are
- * refreshed alongside the discovery key.
+ * so that list's detail and reader projections are refreshed alongside the
+ * discovery keys. The `.cbl` export is a reader-triggered download, not a
+ * cached query, so it needs no invalidation here.
  */
 export async function invalidateAfterGlobalCblAdoptionChange(
   client: QueryClient,
@@ -30,7 +31,6 @@ export async function invalidateAfterGlobalCblAdoptionChange(
       ? [
           client.invalidateQueries({ queryKey: queryKeys.customCBLs.detail(customCblListId) }),
           client.invalidateQueries({ queryKey: queryKeys.customCBLs.reader(customCblListId) }),
-          client.invalidateQueries({ queryKey: queryKeys.customCBLs.export(customCblListId) }),
         ]
       : []),
   ])
