@@ -68,8 +68,7 @@ async fn fixture_state() -> (
         AppState::with_outbound(config, fake.clone()).expect("state with fake outbound"),
     );
     let guard = test_support::reset_for_test(&state).await;
-    let admin = test_support::required_test_admin_url().clone();
-    let (client, connection) = tokio_postgres::connect(&admin, tokio_postgres::NoTls)
+    let (client, connection) = tokio_postgres::connect(&url, tokio_postgres::NoTls)
         .await
         .expect("seed connection");
     tokio::spawn(async move {
