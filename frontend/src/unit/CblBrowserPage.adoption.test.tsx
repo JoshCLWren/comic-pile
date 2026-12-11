@@ -658,6 +658,40 @@ describe('CblBrowserPage adoption', () => {
     })
   })
 
+  it('reports an already adopted source plainly and stops after one attempt (#6634)', async () => {
+    const user = userEvent.setup()
+    const conflict = Object.assign(new Error('Conflict'), {
+      isAxiosError: true,
+      response: {
+        status: 409,
+        data: {
+          detail: {
+            code: 'already_adopted',
+            message:
+              'You already have this source in a Reading List. Open that list to update it.',
+          },
+        },
+      },
+    })
+    mockCommitSource.mockRejectedValueOnce(conflict)
+    renderPage()
+    await searchFor(user)
+    await selectSource(user)
+    await confirmAdd(user)
+
+    expect(
+      await screen.findByText(
+        'You already have this source in a Reading List. Open that list to update it.',
+      ),
+    ).toBeInTheDocument()
+    // A "you already have it" refusal is not a stale preview: no refresh
+    // prompt, no second add, no cache rewrite.
+    expect(screen.queryByText(/changed after you reviewed it/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Refresh preview' })).not.toBeInTheDocument()
+    expect(mockCommitSource).toHaveBeenCalledTimes(1)
+    expect(mockApplyCommitted).not.toHaveBeenCalled()
+  })
+
   it('recovers a timed-out commit by replaying its idempotency key, not a second save', async () => {
     const user = userEvent.setup()
     const timeout = Object.assign(new Error('timeout of 10000ms exceeded'), {

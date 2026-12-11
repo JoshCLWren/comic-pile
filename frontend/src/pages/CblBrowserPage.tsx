@@ -885,6 +885,7 @@ export default function CblBrowserPage() {
     if (!selectedSource || !preview || commitBlocked || pendingOverlaps.length > 0) return
     setConfirmOpen(false)
     setCommitMissingListId(false)
+    setAlreadyAdopted(false)
     setCommitSourceId(selectedSource.id)
     const key =
       idempotencyKeys.current[selectedSource.id]
