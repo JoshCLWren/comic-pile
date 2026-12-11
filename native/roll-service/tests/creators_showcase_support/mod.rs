@@ -122,7 +122,13 @@ pub async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode,
     )
 }
 
-pub fn authed(method: &str, path: &str, token: &str, csrf: &str, body: Option<Value>) -> Request<Body> {
+pub fn authed(
+    method: &str,
+    path: &str,
+    token: &str,
+    csrf: &str,
+    body: Option<Value>,
+) -> Request<Body> {
     let builder = Request::builder()
         .method(method)
         .uri(path)
@@ -239,7 +245,14 @@ pub async fn seed_showcase(conn: &Conn, user_id: i32) {
     let thread_a = thread(conn, user_id, "Series A", None).await;
     let ratings_a = ["4.5", "5.0", "4.0", "4.5", "4.5"];
     for (index, rating) in ratings_a.iter().enumerate() {
-        let issue_id = issue(conn, thread_a, &format!("{}", index + 1), index as i32 + 1, "read").await;
+        let issue_id = issue(
+            conn,
+            thread_a,
+            &format!("{}", index + 1),
+            index as i32 + 1,
+            "read",
+        )
+        .await;
         credit_identity(
             conn,
             issue_id,
@@ -252,7 +265,14 @@ pub async fn seed_showcase(conn: &Conn, user_id: i32) {
 
     let thread_b = thread(conn, user_id, "Series B", None).await;
     for index in 0..5 {
-        let issue_id = issue(conn, thread_b, &format!("{}", index + 1), index as i32 + 1, "read").await;
+        let issue_id = issue(
+            conn,
+            thread_b,
+            &format!("{}", index + 1),
+            index as i32 + 1,
+            "read",
+        )
+        .await;
         credit_identity(
             conn,
             issue_id,

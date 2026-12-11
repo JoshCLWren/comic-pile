@@ -32,7 +32,14 @@ async fn seed_rated_series(
     let thread_id = thread(conn, user_id, title, None).await;
     let mut ids = Vec::new();
     for index in 0..count {
-        let issue_id = issue(conn, thread_id, &format!("{}", index + 1), index as i32 + 1, "read").await;
+        let issue_id = issue(
+            conn,
+            thread_id,
+            &format!("{}", index + 1),
+            index as i32 + 1,
+            "read",
+        )
+        .await;
         credit_identity(
             conn,
             issue_id,
@@ -283,16 +290,50 @@ async fn showcase_insufficient_sample_and_ties() {
     let conn = state.pool.get().await.unwrap();
 
     // Creator 100: five rated issues at 5.0 (reliable sample).
-    seed_rated_series(&conn, user_id, "Tie Series A", 100, "Tie Writer A", "ta", 5, 5.0).await;
+    seed_rated_series(
+        &conn,
+        user_id,
+        "Tie Series A",
+        100,
+        "Tie Writer A",
+        "ta",
+        5,
+        5.0,
+    )
+    .await;
     // Creator 200: five rated issues at 5.0 (tie average with 100).
-    seed_rated_series(&conn, user_id, "Tie Series B", 200, "Tie Writer B", "tb", 5, 5.0).await;
+    seed_rated_series(
+        &conn,
+        user_id,
+        "Tie Series B",
+        200,
+        "Tie Writer B",
+        "tb",
+        5,
+        5.0,
+    )
+    .await;
     // Creator 300: one rated issue at 4.0 (insufficient sample of 1 < 5).
-    seed_rated_series(&conn, user_id, "Tie Series C", 300, "Tie Writer C", "tc", 1, 4.0).await;
+    seed_rated_series(
+        &conn,
+        user_id,
+        "Tie Series C",
+        300,
+        "Tie Writer C",
+        "tc",
+        1,
+        4.0,
+    )
+    .await;
 
     let (status, body) = send(&state, get(SHOWCASE, &token, &csrf)).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     let scenes = body["scenes"].as_array().expect("scenes array");
-    assert_eq!(scenes.len(), 2, "only reliable creators get scenes: {scenes:?}");
+    assert_eq!(
+        scenes.len(),
+        2,
+        "only reliable creators get scenes: {scenes:?}"
+    );
     // Same average (5.0); tie broken by creator key (100 < 200).
     assert_eq!(scenes[0]["canonical_creator_key"], "creator:100");
     assert_eq!(scenes[0]["average_rating"], 5.0);

@@ -11,9 +11,7 @@ use axum::{
     body::Body,
     http::{Request, StatusCode},
 };
-use creators_showcase_support::{
-    get, register_extra_user, seed_showcase, send, setup_user,
-};
+use creators_showcase_support::{get, register_extra_user, seed_showcase, send, setup_user};
 use serde_json::{json, Value};
 
 const SHOWCASE: &str = "/api/v2/creators/showcase";
