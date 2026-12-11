@@ -1,6 +1,7 @@
 import Modal from '../../components/Modal'
 import type { IssueEditPreviewResponse } from '../../services/api-issues'
 import { AliasOfferList, PreviewIssueRow } from './IssueEditPreviewParts'
+import { acceptedAliasOffers } from './issueUtils'
 
 export type IssueCreatePreviewState = {
   range: string
@@ -33,6 +34,17 @@ export function IssueCreatePreviewModal({
   const { response } = state
   const hasUnacceptedAlias = (response.alias_offers ?? []).some(
     (offer) => !acceptedAliasNumbers.includes(offer.requested_issue_number),
+  )
+  const selectedOutcome = state.selectedStrategy === 'numeric_resort'
+    ? response.numeric_resort_outcome
+    : response.default_outcome
+  // Every requested number was accepted as an alias, so the server projects an
+  // empty add set: the numbers stay in their own series (#6596). The confirm
+  // control must not promise an add that cannot appear in this series.
+  const addsNothing = selectedOutcome?.can_commit === true
+    && (selectedOutcome?.added_issue_numbers?.length ?? 0) === 0
+  const skippedNumbers = acceptedAliasOffers(response, acceptedAliasNumbers).map(
+    (offer) => `#${offer.requested_issue_number}`,
   )
 
   return (
@@ -134,6 +146,20 @@ export function IssueCreatePreviewModal({
           onToggle={onToggleAlias}
         />
 
+        {addsNothing && (
+          <p
+            className="rounded-lg border border-[var(--theme-border)] p-3 text-xs text-[var(--theme-text-muted)]"
+            role="status"
+            data-testid="preview-adds-nothing"
+          >
+            Nothing will be added to {response.thread_title}
+            {skippedNumbers.length > 0 ? ` (${skippedNumbers.join(', ')} skipped)` : ''}. The
+            accepted {skippedNumbers.length === 1 ? 'alias stays' : 'aliases stay'} in the
+            series that already holds the identity mapping, so no issue is created here and
+            there is nothing to undo or remove.
+          </p>
+        )}
+
         <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2" data-testid="preview-before-after">
           <div>
             <div className="font-bold text-[var(--theme-text-muted)] mb-1">Before</div>
@@ -172,7 +198,7 @@ export function IssueCreatePreviewModal({
             className="min-h-11 sm:min-h-9 rounded-lg bg-[var(--theme-primary-action)] px-4 py-2 text-xs font-black text-[var(--theme-primary-action-text)] hover:bg-[var(--theme-primary-action-hover)] disabled:opacity-60 transition-colors"
             data-testid="confirm-preview-add"
           >
-            Add issues
+            {addsNothing ? 'Skip accepted aliases' : 'Add issues'}
           </button>
         </div>
       </div>

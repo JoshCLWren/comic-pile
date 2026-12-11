@@ -1,4 +1,5 @@
 import type { Issue } from '../../types'
+import type { IssueEditAliasOffer, IssueEditPreviewResponse } from '../../services/api-issues'
 import type { IssueMutation } from './types'
 
 export function reorderIssuesForDrop(
@@ -117,4 +118,45 @@ export function getPendingCreates(mutations: IssueMutation[]): string[] {
     }
   }
   return ranges
+}
+
+/** Requested numbers the server offered as aliases and the reader accepted. */
+export function acceptedAliasOffers(
+  response: IssueEditPreviewResponse,
+  accepted: string[],
+): IssueEditAliasOffer[] {
+  return (response.alias_offers ?? []).filter(
+    (offer) => accepted.includes(offer.requested_issue_number),
+  )
+}
+
+/**
+ * Explanation for a confirmed preview whose only requested numbers were
+ * accepted aliases, or `null` when something is still created (#6596).
+ *
+ * Accepting an alias is a source-preserving no-op: the number keeps its
+ * identity mapping in the series that already holds it, so no issue is created
+ * here. Queueing the create anyway staged a "+1 (pending)" chip for an issue
+ * Save could never produce, which left the accepted alias invisible in the
+ * thread and missing from Edit Series. Report what actually happened instead.
+ */
+export function acceptedAliasSkipNotice(
+  response: IssueEditPreviewResponse,
+  accepted: string[],
+  addedIssueNumbers: string[],
+): string | null {
+  const offers = acceptedAliasOffers(response, accepted)
+  if (offers.length === 0 || addedIssueNumbers.length > 0) {
+    return null
+  }
+  const detail = offers
+    .map(
+      (offer) =>
+        `#${offer.requested_issue_number} stays in ${offer.series_title} #${offer.existing_issue_number}`,
+    )
+    .join('; ')
+  return (
+    `Nothing was added to this series. ${detail}. The accepted alias skips the number ` +
+    'instead of creating a hidden issue, so there is nothing to save or remove here.'
+  )
 }

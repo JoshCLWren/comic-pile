@@ -21,7 +21,7 @@ import { validateIssueRangeForStaging } from '../../utils/issueParser'
 import { isWindowDefined, isFunction } from '../../utils/runtimeChecks'
 import Modal from '../../components/Modal'
 import DeleteIssueDialog from './DeleteIssueDialog'
-import { PostCreateUndoBar } from './IssueEditPreviewParts'
+import { AliasSkipNotice, PostCreateUndoBar } from './IssueEditPreviewParts'
 import { IssueCreatePreviewModal } from './IssueCreatePreviewModal'
 import { IssuePreviewErrorModal } from './IssuePreviewErrorModal'
 import { IssueStructurePreviewModal } from './IssueStructurePreviewModal'
@@ -42,6 +42,7 @@ import {
   applyIssueMutations,
   getPendingIssueIds,
   getPendingCreates,
+  acceptedAliasSkipNotice,
 } from './issueUtils'
 import type { IssueMutation, QueuedIssueMutation } from './types'
 
@@ -123,6 +124,8 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
   const [previewError, setPreviewError] = useState<string | null>(null)
   /** Numbers the reader explicitly accepted as aliases, not duplicates (#4654). */
   const [acceptedAliasNumbers, setAcceptedAliasNumbers] = useState<string[]>([])
+  /** Shown when every accepted alias was a no-op, so nothing is pending (#6596). */
+  const [aliasSkipNotice, setAliasSkipNotice] = useState<string | null>(null)
   /**
    * Undo points from committed creates and reorders (#4654, #5852). The array
    * mirrors the ref so parents reading hasUndoPoint() synchronously after
@@ -643,6 +646,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
     }
     setAddError(null)
     setPreviewError(null)
+    setAliasSkipNotice(null)
     if (deferred) {
       setIsPreviewing(true)
       try {
@@ -683,11 +687,25 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
       ? previewState.response.numeric_resort_outcome
       : previewState.response.default_outcome
     if (!outcome?.can_commit) return
+    const response = previewState.response
+    // An alias-only add creates nothing (#6596): queue no create.
+    const skipNotice = acceptedAliasSkipNotice(
+      response,
+      acceptedAliasNumbers,
+      outcome.added_issue_numbers,
+    )
+    if (skipNotice) {
+      setAliasSkipNotice(skipNotice)
+      setAddRange('')
+      setPreviewState(null)
+      setAcceptedAliasNumbers([])
+      return
+    }
     enqueueIssueMutation({
       type: 'create',
       issueRange: previewState.range,
       strategy: previewState.selectedStrategy,
-      expectedIssueIds: previewState.response.expected_issue_ids,
+      expectedIssueIds: response.expected_issue_ids,
       acceptedAliasNumbers,
     })
     setAddRange('')
@@ -1240,6 +1258,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
           ))}
         </div>
       )}
+      {aliasSkipNotice && <AliasSkipNotice message={aliasSkipNotice} />}
       {actionError && (
         <p className="text-xs text-[var(--theme-danger)]" data-testid="issue-action-error">{actionError}</p>
       )}
