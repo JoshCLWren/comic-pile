@@ -284,3 +284,64 @@ async fn non_comicvine_confirmed_mapping_is_mapped_but_still_needs_a_cover() {
         "health must agree with maintenance.unmapped_issue_count: {health}"
     );
 }
+
+#[tokio::test]
+async fn retired_annual_and_misplaced_mapped_issue_are_not_counted() {
+    // Production thread 102 retained a merged annual; thread 305 retained
+    // confirmed duplicates with incomplete metadata from an older volume.
+    let ctx = support::setup_mapping("retiredhealth", "Retired Health", &["1", "2", "3"]).await;
+    confirm_identity(&ctx, ctx.issue_ids[0], "comicvine", "active-health-1", None).await;
+    confirm_identity(
+        &ctx,
+        ctx.issue_ids[2],
+        "comicvine",
+        "retired-health-3",
+        Some("https://cv.example/retired.jpg"),
+    )
+    .await;
+    {
+        let connection = ctx.state.pool.get().await.unwrap();
+        connection
+            .execute(
+                "UPDATE external_identities SET metadata_json = $2
+                 WHERE provider = 'comicvine' AND external_id = $1",
+                &[
+                    &"active-health-1",
+                    &json!({"issue_number":"1","volume":{"name":"Retired Health"}}),
+                ],
+            )
+            .await
+            .unwrap();
+        connection
+            .execute(
+                "UPDATE issues SET merged_into_issue_id = $1, merged_at = now()
+                 WHERE id = ANY($2::int[])",
+                &[&ctx.issue_ids[0], &&ctx.issue_ids[1..]],
+            )
+            .await
+            .unwrap();
+        connection
+            .execute(
+                "UPDATE threads SET total_issues = 1, issues_remaining = 1,
+                     next_unread_issue_id = $2 WHERE id = $1",
+                &[&ctx.thread_id, &ctx.issue_ids[0]],
+            )
+            .await
+            .unwrap();
+    }
+
+    let (status, all) = get_json(&ctx, "/api/v2/threads").await;
+    assert_eq!(status, StatusCode::OK, "{all}");
+    let thread = row(&all, "Retired Health");
+    let health = &thread["comicvine_mapping"];
+    assert_eq!(health["tracked_issue_count"].as_i64(), Some(1), "{health}");
+    assert_eq!(health["confirmed_issue_count"].as_i64(), Some(1), "{health}");
+    assert_eq!(health["needs_mapping_count"].as_i64(), Some(0), "{health}");
+    assert_eq!(health["metadata_missing_count"].as_i64(), Some(0), "{health}");
+    assert_eq!(thread["maintenance"]["unmapped_issue_count"].as_i64(), Some(0));
+    assert_eq!(thread["maintenance"]["missing_cover_issue_count"].as_i64(), Some(1));
+    assert!(thread["series_cover_image_url"].is_null(), "{thread}");
+    let (status, unmapped) = get_json(&ctx, "/api/v2/threads?browse=unmapped").await;
+    assert_eq!(status, StatusCode::OK, "{unmapped}");
+    assert!(!titles(&unmapped).iter().any(|title| title == "Retired Health"));
+}
