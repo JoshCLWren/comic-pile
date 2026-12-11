@@ -6,6 +6,8 @@
  */
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
+import { installCblRoutes, preview, source, SOURCE_ID } from './cbl-add-update-owned-list.fixtures'
+import { MISTER_MIRACLE_OVERLAP, readingGraphPreview } from '../unit/readingGraphFixture'
 
 const PLAN_ID = 10000019
 const THROWAWAY_LIST_ID = 1000183
@@ -85,7 +87,19 @@ const recovery = {
 }
 
 /** Install the exact-head synthetic plan surface; returns captured relink bodies. */
-async function installPlanRoutes(page: Page): Promise<unknown[]> {
+const listPath = `/api/v2/reading-lists/${THROWAWAY_LIST_ID}`
+const list = {
+  id: THROWAWAY_LIST_ID, name: recovery.candidates[0].name, mode: 'loose', user_id: 1,
+  issue_count: steps.length, list_version: 1, updated_at: THROWAWAY_UPDATED_AT,
+  entries: steps.map(({ issue_id }, position) => ({
+    issue_id, position, series_name: 'Ultimate Spider-Man', issue_number: String(position + 1),
+    status: 'unread', thread_id: 4, skipped: false, is_checkpoint: false,
+  })),
+}
+
+async function installPlanRoutes(page: Page, initialAuthority = THROWAWAY_LIST_ID): Promise<unknown[]> {
+  let authority = initialAuthority
+  let deleted = false
   const relinkBodies: unknown[] = []
   await page.addInitScript(() => localStorage.setItem('auth_token', 'issue-6625-token'))
   // Playwright matches the most recently registered route first: catch-all
@@ -97,12 +111,25 @@ async function installPlanRoutes(page: Page): Promise<unknown[]> {
     status: 200, contentType: 'application/json',
     body: JSON.stringify({ id: 1, username: 'synthetic', email: 's@example.com', is_admin: false }),
   }))
+  await page.route('**/api/v2/auth/csrf', route => route.fulfill({ json: { csrf_token: 'synthetic' } }))
+  await page.route('**/api/v2/reading-lists', route => route.fulfill({ json: deleted ? [] : [list] }))
+  await page.route(`**${listPath}`, route => {
+    if (route.request().method() !== 'DELETE') return route.fulfill({ json: list })
+    if (authority === THROWAWAY_LIST_ID) {
+      return route.fulfill({ status: 409, json: {
+        detail: `Reading List is authoritative for Reading Plan 'Ultimate Universe' (#${PLAN_ID}). Relink that plan before deleting the list; nothing was changed.`,
+      } })
+    }
+    deleted = true
+    return route.fulfill({ status: 204 })
+  })
   await page.route(new RegExp(`${READER_PATH}(?:\\?|$)`), (route) => route.fulfill({
-    status: 200, contentType: 'application/json', body: JSON.stringify(reader),
+    json: { ...reader, reading_list_id: authority, sources: [{ ...reader.sources[0], raw_source_path: `custom-cbl:${authority}` }] },
   }))
   await page.route(new RegExp(`${RECOVERY_PATH}(?:\\?|$)`), async (route) => {
     if (route.request().method() === 'POST') {
       relinkBodies.push(route.request().postDataJSON())
+      authority = route.request().postDataJSON().list_id
       await route.fulfill({
         status: 200, contentType: 'application/json',
         body: JSON.stringify({ plan_id: PLAN_ID, list_id: ORIGINAL_LIST_ID, status: 'relinked' }),
@@ -110,7 +137,10 @@ async function installPlanRoutes(page: Page): Promise<unknown[]> {
       return
     }
     await route.fulfill({
-      status: 200, contentType: 'application/json', body: JSON.stringify(recovery),
+      json: { ...recovery, linked_list_id: authority,
+        linked_lists: recovery.candidates.filter(candidate => candidate.list_id === authority),
+        candidates: recovery.candidates.map(candidate => ({ ...candidate, is_linked: candidate.list_id === authority })),
+      },
     })
   })
   await page.route(new RegExp(`/api/v2/tags/effective/plans/${PLAN_ID}(?:\\?|$)`), (route) => route.fulfill({
@@ -139,18 +169,82 @@ function captureWrites(page: Page): string[] {
     if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) return
     const path = new URL(request.url()).pathname
     if (!path.startsWith('/api/')) return
+    if (path.endsWith(':previewReadingGraph') || path.endsWith(':planAdoption')) return
     if (path.endsWith('/queue-exclusions/status:check') || path.endsWith('/issues/cards')) return
     writes.push(`${method} ${path}`)
   })
   return writes
 }
 
+async function confirmDelete(page: Page) {
+  await page.getByRole('button', { name: 'Delete', exact: true }).click()
+  await page.getByRole('dialog', { name: 'Delete custom CBL' })
+    .getByRole('button', { name: 'Delete custom CBL' }).click()
+}
+
 test.describe('Reading List authority relink (#6625)', () => {
-  test('relinks the single existing authority only after acknowledgement', async ({ page }) => {
+  test('Add-new keeps the existing authority and the new list can be deleted', async ({ page }) => {
+    const writes = captureWrites(page)
+    await installPlanRoutes(page, ORIGINAL_LIST_ID)
+    await installCblRoutes(page, [])
+    const positions = steps.map((_, i) => i + 1)
+    const entries = steps.map(({ issue_id }, i) => ({
+      ...preview.entries[0], cbl_position: i + 1, cbl_entry_id: 101 + i, issue_number: String(i + 1),
+      resolved_issue_id: issue_id, canonical_issue_id: issue_id, comicvine_issue_id: `4000-${i + 1}`,
+    }))
+    const overlaps = Array.from({ length: 28 }, (_, i) => ({
+      ...MISTER_MIRACLE_OVERLAP, overlap_id: `ultimate-${i}`, blocked_issue_ids: [steps[i].issue_id],
+    }))
+    await page.route(/\/cblSources\/42(?:\?|$)/, route => route.fulfill({ json: {
+      ...source, name: list.name, declared_issue_count: entries.length, entries_total: entries.length,
+      entries: entries.map(entry => ({ ...entry, position: entry.cbl_position })),
+    } }))
+    await page.route(/\/42\/adoptionPreview/, route => route.fulfill({ json: {
+      ...preview, total_positions: entries.length, entries, summary: { ...preview.summary,
+        reused_existing_count: entries.length, final_adopted_count: entries.length,
+        reused_existing_positions: positions, final_adopted_order: positions },
+    } }))
+    await page.route('**/42:previewReadingGraph', route => route.fulfill({ json: readingGraphPreview({
+      source_list_id: SOURCE_ID, content_hash: source.content_hash, revision_sha: source.revision_sha, overlaps,
+    }) }))
+    const commitPath = `/api/v2/reading-lists/${SOURCE_ID}/adoption-commits`
+    const commits: unknown[] = []
+    await page.route(`**${commitPath}`, route => {
+      commits.push(route.request().postDataJSON())
+      return route.fulfill({ status: 201, json: { ...list, id: PLAN_ID, custom_cbl_list_id: list.id } })
+    })
+    await page.goto(`/cbl-sources?list=${SOURCE_ID}`)
+    await page.getByRole('button', { name: 'Add this reading order' }).click()
+    for (let i = 0; i < overlaps.length; i++) {
+      await expect(page.getByText(`Overlap ${i + 1} of 28`, { exact: true })).toBeVisible()
+      await page.getByRole('radio', { name: /Keep the full chosen order/ }).click()
+      await page.getByRole('button', { name: i === 27 ? 'Use these choices' : 'Next series' }).click()
+    }
+    await expect(page.getByRole('dialog')).toContainText('a new Reading List you own')
+    expect(writes).toEqual([])
+    await page.getByRole('button', { name: 'Add reading order' }).click()
+    await expect(page).toHaveURL(new RegExp(`/reading-lists/${list.id}$`))
+    expect(commits).toEqual([expect.objectContaining({
+      content_hash: source.content_hash, revision_sha: source.revision_sha, entry_decisions: {},
+      overlap_decisions: overlaps.map(({ overlap_id }) => ({ overlap_id, choice: 'protect_order' })),
+    })])
+    expect(commits[0]).not.toHaveProperty('list_version')
+    await confirmDelete(page)
+    await expect(page.getByText('Custom CBL deleted.')).toBeVisible()
+    await page.goto(`/continuity-plans/${PLAN_ID}?relink=1`)
+    await expect(page.getByTestId('current-plan-authority')).toContainText(`list #${ORIGINAL_LIST_ID}`)
+    expect(writes).toEqual([`POST ${commitPath}`, `DELETE ${listPath}`])
+  })
+
+  test('relinks the single existing authority only after acknowledgement', async ({ page, allowExpectedBrowserFailures }) => {
     const writes = captureWrites(page)
     const relinkBodies = await installPlanRoutes(page)
 
-    await page.goto(`/continuity-plans/${PLAN_ID}?relink=1`)
+    allowExpectedBrowserFailures.allow({ category: 'console', message: listPath })
+    await page.goto(`/reading-lists/${list.id}`)
+    await confirmDelete(page)
+    await page.getByRole('link', { name: `Open Reading Plan #${PLAN_ID}` }).click()
+    expect(writes.splice(0)).toEqual([`DELETE ${listPath}`])
     await expect(
       page.getByRole('heading', { name: "Change this Plan's reading-order source" }),
     ).toBeVisible()
@@ -193,6 +287,12 @@ test.describe('Reading List authority relink (#6625)', () => {
       `Return to Reading List #${THROWAWAY_LIST_ID}`,
     )
     expect(writes).toEqual([`POST ${RECOVERY_PATH}`])
+    await page.getByTestId('relink-return-to-delete').getByRole('link').click()
+    await expect(page).toHaveURL(new RegExp(`/reading-lists/${list.id}$`))
+    expect(writes).toEqual([`POST ${RECOVERY_PATH}`])
+    await confirmDelete(page)
+    await expect(page.getByText('Custom CBL deleted.')).toBeVisible()
+    expect(writes).toEqual([`POST ${RECOVERY_PATH}`, `DELETE ${listPath}`])
   })
 
   test('canceling the source change writes nothing', async ({ page }) => {
