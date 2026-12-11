@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ComicIssueCover } from './ComicIssueCard'
 import { hasLibraryFilters, useLibraryFacets, useLibrarySearch } from '../hooks/useLibrarySearch'
@@ -7,6 +7,7 @@ import type {
   LibraryFacetsResponse,
   LibrarySearchResponse,
 } from '../services/api-library-search'
+import { AuthContext } from '../contexts/AuthContext'
 import {
   GROUP_ORDER,
   countActiveFilters,
@@ -17,6 +18,7 @@ import {
   toggleValue,
   writeStoredState,
   type LibrarySelection,
+  type LibraryPanelScope,
 } from './librarySearchPanelState'
 
 type Selection = LibrarySelection
@@ -46,7 +48,17 @@ interface LibrarySearchPanelProps {
 export default function LibrarySearchPanel({
   initialScope = 'library',
 }: LibrarySearchPanelProps) {
-  const restored = useMemo(readStoredState, [])
+  const auth = useContext(AuthContext)
+  const authUserId: LibraryPanelScope = auth?.user?.id ?? null
+  // `ProtectedRoute` mounts the panel only after auth settles, so the reader is
+  // normally resolved on first render. If it settles later (a degraded-auth
+  // mount), the resolved id replaces the sessionless scope and the persisted
+  // state moves with it instead of staying readable by the next reader.
+  const [scopeUserId, setScopeUserId] = useState<LibraryPanelScope>(authUserId)
+  useEffect(() => {
+    if (authUserId != null && authUserId !== scopeUserId) setScopeUserId(authUserId)
+  }, [authUserId, scopeUserId])
+  const restored = useMemo(() => readStoredState(scopeUserId), [scopeUserId])
   const [open, setOpen] = useState(restored?.open ?? false)
   const [draft, setDraft] = useState(restored?.draft ?? '')
   const [q, setQ] = useState(restored?.draft.trim() ?? '')
@@ -105,18 +117,7 @@ export default function LibrarySearchPanel({
   }, [facets.data])
 
   /** One stable, server-ordered result list across every loaded page. */
-  const items = useMemo(() => {
-    const seen = new Set<number>()
-    const ordered: SearchItem[] = []
-    for (const page of results.data?.pages ?? []) {
-      for (const item of page.items) {
-        if (seen.has(item.issue_id)) continue
-        seen.add(item.issue_id)
-        ordered.push(item)
-      }
-    }
-    return ordered
-  }, [results.data])
+  const items = results.items
 
   // Persist only browse inputs and the row the reader last opened. Roll's own
   // browser state lives under different keys and is never read or written here.
