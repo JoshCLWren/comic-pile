@@ -4,6 +4,7 @@
  * source-file size ratchet.
  */
 import type { Page } from '@playwright/test'
+import { expect } from './fixtures'
 
 export const SOURCE_ID = 42
 export const LIST_ID = 900
