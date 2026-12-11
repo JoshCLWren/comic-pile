@@ -165,26 +165,6 @@ async fn reads_without_a_provider_key_answer_empty_like_python() {
         body,
         json!({"query": "saga", "results": [], "total_available": 0, "offset": 10, "limit": 5, "has_more": false, "next_offset": null})
     );
-
-    let (status, body) = send(
-        &state,
-        get(
-            "/api/v2/comicvine/search/series/explainable?q=saga&limit=5&offset=10",
-            &token,
-            &csrf,
-        ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["query"], json!("saga"));
-    assert_eq!(body["candidates"], json!([]));
-    assert_eq!(body["total_available"], json!(0));
-    assert_eq!(
-        body["summary"],
-        json!({"saved": 0, "unchanged": 0, "unresolved": 0, "conflict": 0})
-    );
-    assert!(body["reason"].as_str().unwrap().contains("not configured"));
-    assert!(body["next_steps"].as_array().unwrap().len() >= 2);
     let (status, body) = send(
         &state,
         get("/api/v2/comicvine/series/9/issues", &token, &csrf),

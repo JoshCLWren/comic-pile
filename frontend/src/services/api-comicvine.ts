@@ -206,13 +206,6 @@ export interface ComicVineVolumeCandidate {
   evidence: ComicVineMatchEvidence[]
 }
 
-export interface ComicVineMatchSummary {
-  saved: number
-  unchanged: number
-  unresolved: number
-  conflict: number
-}
-
 export interface ComicVineExplainableSearchResponse {
   query: string
   candidates: ComicVineVolumeCandidate[]
@@ -222,9 +215,6 @@ export interface ComicVineExplainableSearchResponse {
   has_more: boolean
   next_offset: number | null
   used_thread_context: boolean
-  reason?: string | null
-  next_steps: string[]
-  summary: ComicVineMatchSummary
 }
 
 export interface ComicVineResolvedIssue {

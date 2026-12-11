@@ -2,13 +2,12 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 
-const { confirmIdentitySpy, replaceIdentitySpy, searchSeriesSpy, explainableSearchSeriesSpy, getSeriesIssuesSpy, resolveIdentitySpy } = vi.hoisted(() => ({
+const { confirmIdentitySpy, replaceIdentitySpy, searchSeriesSpy, getSeriesIssuesSpy, resolveIdentitySpy } = vi.hoisted(() => ({
   // SAFETY: mock payload supplies only the fields this test asserts
   confirmIdentitySpy: vi.fn().mockResolvedValue({} as never),
   // SAFETY: mock payload supplies only the fields this test asserts
   replaceIdentitySpy: vi.fn().mockResolvedValue({} as never),
   searchSeriesSpy: vi.fn(),
-  explainableSearchSeriesSpy: vi.fn(),
   getSeriesIssuesSpy: vi.fn(),
   resolveIdentitySpy: vi.fn(),
 }))
@@ -16,7 +15,6 @@ const { confirmIdentitySpy, replaceIdentitySpy, searchSeriesSpy, explainableSear
 vi.mock('../services/api-comicvine', () => ({
   comicVineApi: {
     searchSeries: searchSeriesSpy,
-    explainableSearchSeries: explainableSearchSeriesSpy,
     getSeriesIssues: getSeriesIssuesSpy,
     resolveIdentity: resolveIdentitySpy,
     getIssueIntelligence: vi.fn(),
@@ -142,22 +140,6 @@ const SEARCH_DEBOUNCE_MS = 350
 describe('ComicVineSearchDialog mode branching', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    explainableSearchSeriesSpy.mockImplementation(async (q: string, limit: number, offset: number) => {
-      const r = await searchSeriesSpy(q, limit, offset)
-      return {
-        query: r.query ?? q,
-        candidates: (r.results ?? []).map((s: Record<string, unknown>) => ({ ...s, score: 0, evidence: [] })),
-        total_available: r.total_available ?? (r.results?.length ?? 0),
-        offset: r.offset ?? offset ?? 0,
-        limit: r.limit ?? limit ?? 10,
-        has_more: r.has_more ?? false,
-        next_offset: r.next_offset ?? null,
-        used_thread_context: false,
-        reason: (r.results ?? []).length === 0 ? 'No matching ComicVine volumes were found for this search.' : null,
-        next_steps: (r.results ?? []).length === 0 ? ['Search a different name', 'Paste a ComicVine volume or issue URL', 'Map the issue manually'] : [],
-        summary: { saved: 0, unchanged: 0, unresolved: 0, conflict: 0 },
-      }
-    })
     searchSeriesSpy.mockResolvedValue({ query: '', results: [mockSeries], total_available: 1, offset: 0, limit: 10, has_more: false, next_offset: null })
     getSeriesIssuesSpy.mockResolvedValue({ comicvine_volume_id: 42, series_name: 'Stormwatch', issues: [mockIssue] })
   })
@@ -274,22 +256,6 @@ describe('ComicVineSearchDialog mode branching', () => {
 describe('ComicVineSearchDialog issue #1695 fixes', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    explainableSearchSeriesSpy.mockImplementation(async (q: string, limit: number, offset: number) => {
-      const r = await searchSeriesSpy(q, limit, offset)
-      return {
-        query: r.query ?? q,
-        candidates: (r.results ?? []).map((s: Record<string, unknown>) => ({ ...s, score: 0, evidence: [] })),
-        total_available: r.total_available ?? (r.results?.length ?? 0),
-        offset: r.offset ?? offset ?? 0,
-        limit: r.limit ?? limit ?? 10,
-        has_more: r.has_more ?? false,
-        next_offset: r.next_offset ?? null,
-        used_thread_context: false,
-        reason: (r.results ?? []).length === 0 ? 'No matching ComicVine volumes were found for this search.' : null,
-        next_steps: (r.results ?? []).length === 0 ? ['Search a different name', 'Paste a ComicVine volume or issue URL', 'Map the issue manually'] : [],
-        summary: { saved: 0, unchanged: 0, unresolved: 0, conflict: 0 },
-      }
-    })
     searchSeriesSpy.mockResolvedValue({ query: '', results: [mockSeries], total_available: 1, offset: 0, limit: 10, has_more: false, next_offset: null })
     getSeriesIssuesSpy.mockResolvedValue({ comicvine_volume_id: 42, series_name: 'Stormwatch', issues: [mockIssue] })
   })
@@ -320,9 +286,8 @@ describe('ComicVineSearchDialog issue #1695 fixes', () => {
     fireEvent.change(input, { target: { value: 'Nonexistent' } })
 
     await waitFor(() =>
-      expect(screen.getByText('No matching ComicVine volumes were found for this search.')).toBeInTheDocument(),
+      expect(screen.getByText('No series found. Try a different search term.')).toBeInTheDocument(),
     )
-    expect(screen.getByText('Search a different name')).toBeInTheDocument()
   })
 
   it('shows error message when search fails', async () => {
@@ -1255,22 +1220,6 @@ describe('ComicVineSearchDialog exact-issue scope (#6203)', () => {
 describe('ComicVineSearchDialog single-state loading (#3448)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    explainableSearchSeriesSpy.mockImplementation(async (q: string, limit: number, offset: number) => {
-      const r = await searchSeriesSpy(q, limit, offset)
-      return {
-        query: r.query ?? q,
-        candidates: (r.results ?? []).map((s: Record<string, unknown>) => ({ ...s, score: 0, evidence: [] })),
-        total_available: r.total_available ?? (r.results?.length ?? 0),
-        offset: r.offset ?? offset ?? 0,
-        limit: r.limit ?? limit ?? 10,
-        has_more: r.has_more ?? false,
-        next_offset: r.next_offset ?? null,
-        used_thread_context: false,
-        reason: (r.results ?? []).length === 0 ? 'No matching ComicVine volumes were found for this search.' : null,
-        next_steps: (r.results ?? []).length === 0 ? ['Search a different name', 'Paste a ComicVine volume or issue URL', 'Map the issue manually'] : [],
-        summary: { saved: 0, unchanged: 0, unresolved: 0, conflict: 0 },
-      }
-    })
     searchSeriesSpy.mockResolvedValue({ query: '', results: [mockSeries], total_available: 1, offset: 0, limit: 10, has_more: false, next_offset: null })
     getSeriesIssuesSpy.mockResolvedValue({ comicvine_volume_id: 42, series_name: 'Stormwatch', issues: [mockIssue] })
   })
@@ -1619,28 +1568,6 @@ describe('ComicVineSearchDialog single-state loading (#3448)', () => {
 
     expect(searchSeriesSpy).not.toHaveBeenCalled()
     expect(screen.queryByText('Abandoned Series')).not.toBeInTheDocument()
-  })
-
-  it('renders explainable evidence for candidates', async () => {
-    explainableSearchSeriesSpy.mockResolvedValue({
-      query: 'Stormwatch',
-      candidates: [{
-        ...mockSeries,
-        score: 0.42,
-        evidence: [
-          { evidence_type: 'publisher_year', description: 'publisher matches: WildStorm' },
-          { evidence_type: 'fuzzy_title', description: 'fuzzy title match 85%: Stormwatch' },
-        ],
-      }],
-      total_available: 1, offset: 0, limit: 10, has_more: false, next_offset: null,
-      used_thread_context: true, reason: null, next_steps: [],
-      summary: { saved: 0, unchanged: 0, unresolved: 0, conflict: 0 },
-    })
-    render(<ComicVineSearchDialog {...defaultProps()} />)
-    const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
-    fireEvent.change(input, { target: { value: 'Stormwatch' } })
-    await waitFor(() => expect(screen.getByTestId('cv-evidence-42')).toBeInTheDocument())
-    expect(screen.getByText(/publisher matches: WildStorm/)).toBeInTheDocument()
   })
 })
 
