@@ -1,0 +1,183 @@
+/**
+ * #6494 — a Queue read/rating clears the browser-owned Roll pending selection.
+ *
+ * `useComicIssueActions` is the single direct-issue write path behind every
+ * manual reading surface, including the Queue's "Read & Rate" panel. A
+ * committed read or rating of the exact issue the reader rolled clears the
+ * browser-owned selection (#6493), so the Roll page and a second tab stop
+ * offering it too. Every other direct write leaves the selection alone.
+ */
+import { act, renderHook, waitFor } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
+import { useComicIssueActions } from '../hooks/useComicIssueActions'
+import {
+  readRollPendingSelection,
+  rollPendingSelectionStorageKey,
+  useRollPendingSelection,
+  writeRollPendingSelectionFromOffer,
+} from '../state/rollPendingSelection'
+import type { IssueReadRateResponse } from '../services/issueCardsApi'
+import type { Issue } from '../types'
+import type { RollResponse } from '../types'
+
+const PENDING_USER_ID = 5
+const PENDING_THREAD_ID = 7
+const PENDING_ISSUE_ID = 700
+const OTHER_ISSUE_ID = 999
+
+vi.mock('../services/issueCardsApi', () => ({
+  issueCardsApi: { patchIssue: vi.fn() },
+  newDirectIssueKey: vi.fn(() => 'direct-test-key'),
+}))
+
+const { issueCardsApi } = await import('../services/issueCardsApi')
+const mockedPatchIssue = vi.mocked(issueCardsApi.patchIssue)
+
+function issue(id: number): Issue {
+  return {
+    id,
+    thread_id: PENDING_THREAD_ID,
+    issue_number: '4',
+    status: 'unread',
+    rating: null,
+  } as unknown as Issue
+}
+
+function readRateResponse(id: number): IssueReadRateResponse {
+  return {
+    issue: { id, issue_id: id, thread_id: PENDING_THREAD_ID },
+    thread: { thread_id: PENDING_THREAD_ID, issues_remaining: 3 },
+  } as unknown as IssueReadRateResponse
+}
+
+function offerResponse(): RollResponse {
+  return {
+    thread_id: PENDING_THREAD_ID,
+    title: 'Saga',
+    issues_remaining: 3,
+    queue_position: 2,
+    die_size: 6,
+    result: 4,
+    offset: 0,
+    snoozed_count: 0,
+    issue_id: PENDING_ISSUE_ID,
+    issue_number: '4',
+    next_issue_id: 701,
+    next_issue_number: '5',
+    total_issues: 12,
+    reading_progress: '25.0%',
+  }
+}
+
+/**
+ * Two readers of the same partition: the Roll page's controller (same tab) and
+ * a second tab that only hears the cross-tab storage event.
+ */
+function renderReaders() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  )
+  const rollPage = renderHook(
+    () => ({
+      selection: useRollPendingSelection(PENDING_USER_ID),
+      actions: useComicIssueActions(PENDING_ISSUE_ID),
+    }),
+    { wrapper },
+  )
+  const secondTab = renderHook(() => useRollPendingSelection(PENDING_USER_ID))
+  return { rollPage, secondTab }
+}
+
+/** Simulates the browser's cross-tab notification for a same-partition write. */
+function announceToOtherTabs() {
+  window.dispatchEvent(
+    new StorageEvent('storage', { key: rollPendingSelectionStorageKey(PENDING_USER_ID) }),
+  )
+}
+
+beforeEach(() => {
+  localStorage.clear()
+  vi.clearAllMocks()
+})
+
+describe('a Queue read/rating clears the browser-owned Roll pending selection (#6494)', () => {
+  it('clears it for the Roll page and a second tab when the exact issue is read and rated', async () => {
+    act(() => {
+      writeRollPendingSelectionFromOffer(PENDING_USER_ID, offerResponse())
+    })
+    const { rollPage, secondTab } = renderReaders()
+    expect(rollPage.result.current.selection?.issueId).toBe(PENDING_ISSUE_ID)
+    expect(secondTab.result.current?.issueId).toBe(PENDING_ISSUE_ID)
+
+    mockedPatchIssue.mockResolvedValue(readRateResponse(PENDING_ISSUE_ID))
+    await act(async () => {
+      await rollPage.result.current.actions.markReadAndRate(4)
+    })
+
+    await waitFor(() => expect(rollPage.result.current.selection).toBeNull())
+    act(() => { announceToOtherTabs() })
+    await waitFor(() => expect(secondTab.result.current).toBeNull())
+    expect(readRollPendingSelection(PENDING_USER_ID)).toBeNull()
+  })
+
+  it('clears it for a rating-only correction of the same issue', async () => {
+    act(() => {
+      writeRollPendingSelectionFromOffer(PENDING_USER_ID, offerResponse())
+    })
+    const { rollPage } = renderReaders()
+
+    mockedPatchIssue.mockResolvedValue(readRateResponse(PENDING_ISSUE_ID))
+    await act(async () => {
+      await rollPage.result.current.actions.updateRating(3.5)
+    })
+
+    await waitFor(() => expect(rollPage.result.current.selection).toBeNull())
+  })
+
+  it('keeps it when a different issue is read or rated', async () => {
+    act(() => {
+      writeRollPendingSelectionFromOffer(PENDING_USER_ID, offerResponse())
+    })
+    const { rollPage } = renderReaders()
+
+    mockedPatchIssue.mockResolvedValue(readRateResponse(OTHER_ISSUE_ID))
+    await act(async () => {
+      await rollPage.result.current.actions.markReadAndRate(4)
+    })
+
+    await waitFor(() => expect(mockedPatchIssue).toHaveBeenCalledTimes(1))
+    expect(rollPage.result.current.selection?.issueId).toBe(PENDING_ISSUE_ID)
+  })
+
+  it('keeps it when the read/rating write fails', async () => {
+    act(() => {
+      writeRollPendingSelectionFromOffer(PENDING_USER_ID, offerResponse())
+    })
+    const { rollPage } = renderReaders()
+
+    mockedPatchIssue.mockRejectedValue(new Error('network down'))
+    await act(async () => {
+      await expect(rollPage.result.current.actions.markReadAndRate(4)).rejects.toThrow('network down')
+    })
+
+    expect(rollPage.result.current.selection?.issueId).toBe(PENDING_ISSUE_ID)
+  })
+
+  it('keeps it for a mark-unread correction, which is not a read', async () => {
+    act(() => {
+      writeRollPendingSelectionFromOffer(PENDING_USER_ID, offerResponse())
+    })
+    const { rollPage } = renderReaders()
+
+    mockedPatchIssue.mockResolvedValue(readRateResponse(PENDING_ISSUE_ID))
+    await act(async () => {
+      await rollPage.result.current.actions.markUnread()
+    })
+
+    await waitFor(() => expect(mockedPatchIssue).toHaveBeenCalledTimes(1))
+    expect(rollPage.result.current.selection?.issueId).toBe(PENDING_ISSUE_ID)
+  })
+})
