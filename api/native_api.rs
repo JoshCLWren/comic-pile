@@ -260,6 +260,24 @@ fn app() -> Router {
         .route(
             "/api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates",
             get(native_not_found),
+        )
+        // #6506: the three v1 CBL preview/plan routes are retired. The canonical
+        // operations are GET /api/v2/cblSources/{source_id}/adoptionPreview and
+        // POST /api/v2/cblSources/{source_id}:planAdoption /
+        // :previewReadingGraph (#6504). They match the `retired_aliases`
+        // tombstones on the inner router, so both surfaces answer the Rust
+        // JSON 404 instead of dispatching to a removed handler.
+        .route(
+            "/api/v1/issue-identity/cbl/{list_id}/adoption-preview",
+            get(native_not_found),
+        )
+        .route(
+            "/api/v1/issue-identity/cbl/{list_id}/adoption-plan",
+            post(native_not_found),
+        )
+        .route(
+            "/api/v1/issue-identity/cbl/{list_id}/reading-graph-preview",
+            post(native_not_found),
         );
     comicpile_roll_service::routes::ingress_all(router, native_dispatch)
         .fallback(native_not_found)

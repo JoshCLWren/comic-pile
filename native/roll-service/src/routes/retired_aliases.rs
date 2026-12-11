@@ -60,4 +60,24 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates",
             get(|| async { ApiError::NotFound("Not Found".to_string()) }),
         )
+        // #6506: the three v1 CBL preview/plan routes are retired; the canonical
+        // operations are GET /api/v2/cblSources/{source_id}/adoptionPreview,
+        // POST /api/v2/cblSources/{source_id}:planAdoption and
+        // POST /api/v2/cblSources/{source_id}:previewReadingGraph (#6504).
+        // All three are gone from the `/api/v1/issue-identity/cbl/` prefix, so
+        // the fallback would already answer 404; the explicit tombstones keep
+        // both retired operations failing identically on the inner router and
+        // the Vercel ingress even if a future route claims that prefix.
+        .route(
+            "/api/v1/issue-identity/cbl/{list_id}/adoption-preview",
+            get(|| async { ApiError::NotFound("Not Found".to_string()) }),
+        )
+        .route(
+            "/api/v1/issue-identity/cbl/{list_id}/adoption-plan",
+            post(|| async { ApiError::NotFound("Not Found".to_string()) }),
+        )
+        .route(
+            "/api/v1/issue-identity/cbl/{list_id}/reading-graph-preview",
+            post(|| async { ApiError::NotFound("Not Found".to_string()) }),
+        )
 }
