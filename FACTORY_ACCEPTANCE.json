@@ -1,0 +1,35 @@
+{
+  "issue": 6494,
+  "head": "2b93d4902a38b67a0444383683b3f60cb7780b98",
+  "issue_digest": "918a3e7bb59a38e4d6b4737f71a6e098476e33366c5060cf4e5c57b206b4dfcc",
+  "items": [
+    {
+      "id": "A1",
+      "status": "unverified",
+      "file": "frontend/src/pages/QueuePage/useRollPendingSync.ts,frontend/src/pages/QueuePage/useQueueThreadActions.ts,frontend/src/pages/QueuePage/useQueueThreadCards.tsx,frontend/src/query/cacheEffects.ts",
+      "evidence": "useRollPendingSync now reads pendingThreadId from browser-owned store via useRollPendingSelection hook; useQueueThreadActions passes userId through to useRollPendingSync; useQueueThreadCards passes onIssueSaved callback through to QueueNextIssueCard; cacheEffects.ts comment updated to note browser-owned store lives in localStorage. However, the 'pending half of hooks/rollMutationReconciliation.ts' explicitly listed in A1 is NOT modified — it still reads pending_thread_id from Bootstrap at lines 71, 125, 179.",
+      "test": "git diff main...2b93d4902a38b67a0444383683b3f60cb7780b98 -- frontend/src/hooks/rollMutationReconciliation.ts (shows no changes)"
+    },
+    {
+      "id": "A2",
+      "status": "verified",
+      "file": "frontend/src/unit/QueuePage.test.tsx,frontend/src/unit/useRollPendingSync.test.tsx",
+      "evidence": "QueuePage.test.tsx adds test 'clears the browser-owned pending selection when the pending issue is rated from Queue' (lines 381-429) which seeds the browser store, opens the pending issue via Read & Rate, and verifies readRollPendingSelection returns null after save. useRollPendingSync.test.tsx adds test 'follows a pending selection written by another tab' (lines 83-107) simulating cross-tab storage event and verifying rollState.pendingThreadId updates. Also adds 'reads the pending thread from the browser-owned store, not Bootstrap' (lines 56-69).",
+      "test": "New Vitest tests in QueuePage.test.tsx and useRollPendingSync.test.tsx"
+    },
+    {
+      "id": "A3",
+      "status": "unverified",
+      "file": "frontend/src/hooks/rollMutationReconciliation.ts,frontend/src/services/api-roll.ts,frontend/src/services/protectedRollMutationApi.ts",
+      "evidence": "git grep pending_thread_id frontend/src shows hits in: (1) rollMutationReconciliation.ts lines 71, 125, 179 — source file, not types/tests/generated; (2) api-roll.ts lines 16, 198 — source file, API parameter expected_pending_thread_id; (3) protectedRollMutationApi.ts line 33 — source file, response field pending_thread_id. Types in types/rollBootstrap.ts, types/rollV2.ts, types/index.ts are allowed. Test files are allowed per 'tests of the Bootstrap adapter'. The rollMutationReconciliation.ts is explicitly the 'Bootstrap adapter' referenced in A3 but the criterion says 'tests OF the Bootstrap adapter' are allowed, not the adapter itself.",
+      "test": "git grep pending_thread_id frontend/src"
+    },
+    {
+      "id": "A4",
+      "status": "verified",
+      "file": "frontend/src/unit/QueuePage.test.tsx,frontend/src/unit/QueuePage.snooze-failure.test.tsx,frontend/src/unit/QueuePage.result-count.test.tsx,frontend/src/unit/QueuePage.search-incomplete-data.test.tsx,frontend/src/unit/QueuePage.search-pending.test.tsx,frontend/src/unit/useRollPendingSync.test.tsx",
+      "evidence": "All QueuePage unit test files updated: Bootstrap mock return values changed from { pending_thread_id: 1, snoozed_threads: [] } to { snoozed_threads: [] }. Tests now seed browser-owned store via writeRollPendingSelection(null, { threadId: 1, title: 'Saga' }) instead. New test file useRollPendingSync.test.tsx comprehensively tests the browser store integration.",
+      "test": "git diff main...2b93d4902a38b67a0444383683b3f60cb7780b98 -- frontend/src/unit/QueuePage*.test.tsx frontend/src/unit/useRollPendingSync.test.tsx"
+    }
+  ]
+}
