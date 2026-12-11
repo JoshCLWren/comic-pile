@@ -353,6 +353,7 @@ export default function QueueThreadCard({
             >
               <ReadingBoundaryExplanation
                 compact
+                showNext={false}
                 explanation={readingBoundary}
                 isPending={boundaryPending}
                 fallback={
