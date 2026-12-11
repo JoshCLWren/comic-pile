@@ -6,7 +6,6 @@ import type {
   ComicVineIssueCandidate,
   ComicVineResolveResponse,
   ComicVineResolvedIssue,
-  ComicVineVolumeCandidate,
 } from '../services/api-comicvine'
 import ImageWithLoading from './ImageWithLoading'
 import SiblingSeriesMappingOffer from './SiblingSeriesMappingOffer'
@@ -17,6 +16,7 @@ import {
   SEARCH_ERROR_MESSAGE,
   SEARCH_PAGE_SIZE,
   isComicVineUrlLike,
+  mergeSeriesResults,
   paginationFromResponse,
   seriesAccessibleName,
   seriesMetaText,
@@ -27,7 +27,6 @@ import {
 interface ComicVineSearchDialogProps {
   isOpen: boolean
   issueId: number | null
-  threadId?: number | null
   threadTitle: string
   issueNumber: string | null
   issueNumberAlias?: string | null
@@ -60,7 +59,6 @@ interface SiblingScope {
 export default function ComicVineSearchDialog({
   isOpen,
   issueId,
-  threadId,
   threadTitle,
   issueNumber,
   issueNumberAlias,
@@ -72,11 +70,8 @@ export default function ComicVineSearchDialog({
 }: ComicVineSearchDialogProps) {
   const [step, setStep] = useState<DialogStep>('search')
   const [query, setQuery] = useState(threadTitle)
-  const [seriesResults, setSeriesResults] = useState<ComicVineVolumeCandidate[]>([])
-  const [selectedSeries, setSelectedSeries] = useState<ComicVineVolumeCandidate | null>(null)
-  const [searchReason, setSearchReason] = useState<string | null>(null)
-  const [searchNextSteps, setSearchNextSteps] = useState<string[]>([])
-  const [searchSummary, setSearchSummary] = useState<{ saved: number; unchanged: number; unresolved: number; conflict: number } | null>(null)
+  const [seriesResults, setSeriesResults] = useState<ComicVineSeriesResult[]>([])
+  const [selectedSeries, setSelectedSeries] = useState<ComicVineSeriesResult | null>(null)
   const [issueCandidates, setIssueCandidates] = useState<ComicVineIssueCandidate[]>([])
   const [selectedIssue, setSelectedIssue] = useState<ComicVineIssueCandidate | null>(null)
   const [directIssue, setDirectIssue] = useState<ComicVineResolvedIssue | null>(null)
@@ -141,9 +136,6 @@ export default function ComicVineSearchDialog({
       setIssuesPhase('idle')
       setError(null)
       setSiblingScope(null)
-      setSearchReason(null)
-      setSearchNextSteps([])
-      setSearchSummary(null)
     }
   }, [isOpen, threadTitle])
 
@@ -158,43 +150,20 @@ export default function ComicVineSearchDialog({
       if (!append) {
         setSeriesResults([])
         setPagination(EMPTY_PAGINATION)
-        setSearchReason(null)
-        setSearchNextSteps([])
-        setSearchSummary(null)
       }
       try {
-        const response = (issueId && threadId)
-          ? await comicVineApi.explainableSearchSeries(searchQuery, SEARCH_PAGE_SIZE, offset, threadId ?? undefined, issueId ?? undefined)
-          : await comicVineApi.searchSeries(searchQuery, SEARCH_PAGE_SIZE, offset)
+        const response = await comicVineApi.searchSeries(searchQuery, SEARCH_PAGE_SIZE, offset)
         if (!requestsRef.current.isCurrent(requestId)) return
-        const results: ComicVineVolumeCandidate[] =
-          'candidates' in response
-            ? response.candidates
-            : response.results.map((r) => ({ ...r, score: 0, evidence: [] }))
-        setSeriesResults((previous) => {
-          if (!append) return results
-          const seen = new Set(previous.map((s) => s.comicvine_volume_id))
-          return [...previous, ...results.filter((s) => !seen.has(s.comicvine_volume_id))]
-        })
-        setPagination(paginationFromResponse(response as any))
-        if ('reason' in response) {
-          setSearchReason(response.reason ?? null)
-          setSearchNextSteps(response.next_steps ?? [])
-          setSearchSummary(response.summary ?? null)
-        } else {
-          setSearchReason(null)
-          setSearchNextSteps([])
-          setSearchSummary(null)
-        }
+        setSeriesResults((previous) =>
+          append ? mergeSeriesResults(previous, response.results) : response.results,
+        )
+        setPagination(paginationFromResponse(response))
         setSearchPhase('ready')
       } catch {
         if (!requestsRef.current.isCurrent(requestId)) return
         setError(SEARCH_ERROR_MESSAGE)
         setSeriesResults([])
         setPagination(EMPTY_PAGINATION)
-        setSearchReason(null)
-        setSearchNextSteps([])
-        setSearchSummary(null)
         setSearchPhase('error')
       } finally {
         if (requestsRef.current.isCurrent(requestId)) {
@@ -202,7 +171,7 @@ export default function ComicVineSearchDialog({
         }
       }
     },
-    [issueId, threadId],
+    [],
   )
 
   const handleDirectResolution = useCallback(
@@ -234,7 +203,7 @@ export default function ComicVineSearchDialog({
         if (resolved.volume) {
           setDirectIssue(null)
           setSelectedIssue(null)
-          setSelectedSeries({ ...resolved.volume, score: 1, evidence: [{ evidence_type: 'url', description: 'Pasted ComicVine volume URL resolved to this volume.' }] })
+          setSelectedSeries(resolved.volume)
           setIssueCandidates(resolved.issues)
           setIssuesPhase('ready')
           // A pasted volume URL is not a text search, so the search step has no
@@ -281,9 +250,6 @@ export default function ComicVineSearchDialog({
           setPagination(EMPTY_PAGINATION)
           setSearchPhase('idle')
           setError(null)
-          setSearchReason(null)
-          setSearchNextSteps([])
-          setSearchSummary(null)
           searchingRef.current = false
           return
         }
@@ -311,9 +277,7 @@ export default function ComicVineSearchDialog({
           searchingRef.current = false
           return
         }
-        const response = (issueId && threadId)
-          ? await comicVineApi.explainableSearchSeries(trimmed, SEARCH_PAGE_SIZE, offset, threadId ?? undefined, issueId ?? undefined)
-          : await comicVineApi.searchSeries(trimmed, SEARCH_PAGE_SIZE, offset)
+        const response = await comicVineApi.searchSeries(trimmed, SEARCH_PAGE_SIZE, offset)
         if (!requestsRef.current.isCurrent(requestId)) {
           searchingRef.current = false
           return
@@ -321,29 +285,11 @@ export default function ComicVineSearchDialog({
         if (!append) {
           setSeriesResults([])
           setPagination(EMPTY_PAGINATION)
-          setSearchReason(null)
-          setSearchNextSteps([])
-          setSearchSummary(null)
         }
-        const results: ComicVineVolumeCandidate[] =
-          'candidates' in response
-            ? (response as any).candidates
-            : (response as any).results.map((r: ComicVineSeriesResult) => ({ ...r, score: 0, evidence: [] }))
-        setSeriesResults((previous) => {
-          if (!append) return results
-          const seen = new Set(previous.map((s) => s.comicvine_volume_id))
-          return [...previous, ...results.filter((s) => !seen.has(s.comicvine_volume_id))]
-        })
-        setPagination(paginationFromResponse(response as any))
-        if ('reason' in response) {
-          setSearchReason((response as any).reason ?? null)
-          setSearchNextSteps((response as any).next_steps ?? [])
-          setSearchSummary((response as any).summary ?? null)
-        } else {
-          setSearchReason(null)
-          setSearchNextSteps([])
-          setSearchSummary(null)
-        }
+        setSeriesResults((previous) =>
+          append ? mergeSeriesResults(previous, response.results) : response.results,
+        )
+        setPagination(paginationFromResponse(response))
         setSearchPhase('ready')
       } catch {
         if (!requestsRef.current.isCurrent(requestId)) {
@@ -360,7 +306,7 @@ export default function ComicVineSearchDialog({
         }
       }
     },
-    [handleDirectResolution, issueId, threadId],
+    [handleDirectResolution],
   )
 
   useEffect(() => {
@@ -407,11 +353,8 @@ export default function ComicVineSearchDialog({
   }, [pagination, query, handleSearch])
 
   const handleSelectSeries = useCallback(
-    async (series: ComicVineVolumeCandidate | ComicVineSeriesResult) => {
-      const candidate: ComicVineVolumeCandidate = 'score' in series
-        ? (series as ComicVineVolumeCandidate)
-        : { ...series, score: 0, evidence: [] }
-      setSelectedSeries(candidate)
+    async (series: ComicVineSeriesResult) => {
+      setSelectedSeries(series)
       setStep('select-issue')
       setIssuesPhase('loading')
       setIssueCandidates([])
@@ -622,18 +565,6 @@ export default function ComicVineSearchDialog({
                         <p className="text-sm font-medium text-[var(--theme-text-primary)]">
                           {seriesMetaText(series)}
                         </p>
-                        {Array.isArray((series as any).evidence) && (series as any).evidence.length > 0 && (
-                          <ul className="mt-1 space-y-0.5" data-testid={`cv-evidence-${series.comicvine_volume_id}`}>
-                            {(series as any).evidence.map((ev: any, idx: number) => (
-                              <li key={idx} className="text-xs text-[var(--theme-text-muted)]">
-                                <span className="font-semibold">{ev.evidence_type}:</span> {ev.description}
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                        {typeof (series as any).score === 'number' && (series as any).score > 0 && (
-                          <p className="text-[11px] text-[var(--theme-text-dim)] mt-1">Match score: {(series as any).score.toFixed(2)}</p>
-                        )}
                       </div>
                     </div>
                   </button>
@@ -662,19 +593,9 @@ export default function ComicVineSearchDialog({
               </p>
             )}
             {query.trim() && seriesResults.length === 0 && searchPhase === 'ready' && (
-              <div className="text-sm text-[var(--theme-text-primary)] text-center py-4 space-y-2" data-testid="comicvine-no-match">
-                <p>{searchReason || 'No series found. Try a different search term.'}</p>
-                {searchNextSteps.length > 0 && (
-                  <ul className="text-xs text-[var(--theme-text-muted)] space-y-1">
-                    {searchNextSteps.map((step, i) => <li key={i}>{step}</li>)}
-                  </ul>
-                )}
-                {searchSummary && (
-                  <p className="text-xs text-[var(--theme-text-muted)]" data-testid="comicvine-search-summary">
-                    Saved: {searchSummary.saved} · Unchanged: {searchSummary.unchanged} · Unresolved: {searchSummary.unresolved} · Conflict: {searchSummary.conflict}
-                  </p>
-                )}
-              </div>
+              <p className="text-sm text-[var(--theme-text-primary)] text-center py-4">
+                No series found. Try a different search term.
+              </p>
             )}
           </>
         )}

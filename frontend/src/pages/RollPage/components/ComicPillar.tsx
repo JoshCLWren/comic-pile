@@ -289,7 +289,6 @@ export function ComicPillar({
         <ComicVineSearchDialog
           isOpen
           issueId={issueId}
-          threadId={activeRatingThread?.id ?? null}
           threadTitle={threadTitle}
           issueNumber={issueNumber}
           mode={mapping.searchMode}
