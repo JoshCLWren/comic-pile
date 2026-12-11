@@ -238,6 +238,40 @@ async fn round_trips_include_any_all_and_exclude_sets() {
 }
 
 #[tokio::test]
+async fn concurrent_writes_serialize_to_one_complete_setting() {
+    let ctx = Ctx::new().await;
+    let username = format!("rtf-conc-{}", std::process::id());
+    let (token, csrf) = ctx.register(&username).await;
+    let g1 = ctx.insert_global_tag("Action").await;
+    let g2 = ctx.insert_global_tag("Drama").await;
+
+    let first = ctx.put_filters(
+        &token,
+        &csrf,
+        json!({ "include_mode": "all", "include_tag_ids": [g1], "exclude_tag_ids": [g2] }),
+    );
+    let second = ctx.put_filters(
+        &token,
+        &csrf,
+        json!({ "include_mode": "any", "include_tag_ids": [g2], "exclude_tag_ids": [g1] }),
+    );
+    let ((first_status, first_body), (second_status, second_body)) = tokio::join!(first, second);
+    assert_eq!(first_status, StatusCode::OK);
+    assert_eq!(second_status, StatusCode::OK);
+
+    // The row-level upsert serializes both writers; the stored setting must be
+    // exactly one of the two complete requests, never a mixed pair.
+    let (status, body) = ctx.get_filters(&token).await;
+    assert_eq!(status, StatusCode::OK);
+    let matches_first = body == first_body;
+    let matches_second = body == second_body;
+    assert!(
+        matches_first || matches_second,
+        "stored setting must equal one complete write: {body}"
+    );
+}
+
+#[tokio::test]
 async fn another_readers_tag_id_is_rejected_with_422() {
     let ctx = Ctx::new().await;
     let a = format!("rtf-a-{}", std::process::id());
