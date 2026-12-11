@@ -284,19 +284,41 @@ FROM cv_targets t WHERE m.issue_id=t.issue_id AND m.external_identity_id=t.targe
 
 -- Bind the approved publishing runs through verified issue evidence. Other
 -- threads of the same title (including Wolverine thread 86) keep their history.
+CREATE TEMP TABLE cv_run_manifest (
+    thread_id int PRIMARY KEY, volume int NOT NULL, prior int, year int
+) ON COMMIT DROP;
+INSERT INTO cv_run_manifest VALUES
+    (3532,7499,7499,1999),(1019076,11205,11205,2003),(1019088,22539,22539,2008),
+    (89,6625,22470,NULL),(16955,4250,10809,NULL),(16882,5536,NULL,NULL);
+
 CREATE TEMP TABLE cv_runs ON COMMIT DROP AS
 SELECT t.id AS thread_id, s.id AS series_id, s.external_identity_id, r.volume, r.prior, r.year
-FROM (VALUES (3532,7499,7499,1999),(1019076,11205,11205,2003),(1019088,22539,22539,2008),
-             (89,6625,22470,NULL),(16955,4250,10809,NULL),(16882,5536,NULL,NULL)
-) AS r(thread_id,volume,prior,year)
+FROM cv_run_manifest r
 JOIN threads t ON t.id=r.thread_id AND t.user_id=1
 JOIN global_comicvine_series_mappings s ON s.identity_key='identity:comicvine:series:' || r.volume
+JOIN external_identities p ON p.id=s.external_identity_id AND p.provider='comicvine'
+ AND p.entity_type='series' AND p.external_id=r.volume::text
 WHERE EXISTS (SELECT FROM cv_targets v WHERE v.thread_id=t.id AND v.volume=r.volume)
-   OR (t.id=3532 AND t.title IN ('The Authority','The Authority (1999)')
-       AND EXISTS (SELECT FROM cv_targets)
+   OR (t.id=3532 AND EXISTS (SELECT FROM cv_targets)
        AND EXISTS (
            SELECT FROM thread_external_series_mappings m WHERE m.thread_id=t.id
            AND m.external_identity_id=s.external_identity_id AND m.status='confirmed'));
+
+DO $$
+DECLARE
+    missing_thread int;
+    missing_volume int;
+BEGIN
+    IF NOT EXISTS (SELECT FROM cv_targets) THEN RETURN; END IF;
+    SELECT r.thread_id,r.volume INTO missing_thread,missing_volume
+    FROM cv_run_manifest r
+    WHERE NOT EXISTS (SELECT FROM cv_runs c WHERE c.thread_id=r.thread_id AND c.volume=r.volume)
+    ORDER BY r.thread_id LIMIT 1;
+    IF missing_thread IS NOT NULL THEN
+        RAISE EXCEPTION 'Reviewed ComicVine series binding missing for thread % (volume %)', missing_thread, missing_volume
+            USING HINT = 'Verify the approved series evidence before retrying.';
+    END IF;
+END $$;
 
 UPDATE thread_external_series_mappings m SET status='rejected', updated_at=now()
 FROM cv_runs r JOIN external_identities e ON e.provider='comicvine' AND e.entity_type='series'

@@ -19,8 +19,8 @@ RETURNS text LANGUAGE sql IMMUTABLE STRICT AS $$
     WHERE value <> ''
 $$;
 
--- Materialize cached parent identities for catalogued issues. A verified
--- provider relationship establishes a catalog record, never library ownership.
+-- Fill missing catalog parents from matching cached evidence. Never replace an
+-- existing parent or resolve a conflict without a reviewed provider identity.
 WITH parents AS (
     SELECT DISTINCT public.cached_comicvine_volume(e.metadata_json) AS external_id
     FROM global_comicvine_issue_mappings m
@@ -46,16 +46,7 @@ JOIN external_identities volume ON volume.provider = 'comicvine' AND volume.enti
  AND volume.external_id = public.cached_comicvine_volume(issue.metadata_json)
 JOIN global_comicvine_series_mappings parent ON parent.external_identity_id = volume.id
 WHERE issue.provider = 'comicvine' AND issue.entity_type = 'issue'
-  AND m.external_identity_id = issue.id AND m.series_mapping_id IS DISTINCT FROM parent.id;
-
--- Keep the competing claim, original reason and timestamps as evidence.
-UPDATE global_comicvine_mapping_conflicts c SET resolved_at = now()
-WHERE c.resolved_at IS NULL AND (
-    EXISTS (SELECT FROM global_comicvine_series_mappings s WHERE s.id = c.winning_series_mapping_id
-            AND s.external_identity_id = c.competing_external_identity_id)
- OR EXISTS (SELECT FROM global_comicvine_issue_mappings i WHERE i.id = c.winning_issue_mapping_id
-            AND i.external_identity_id = c.competing_external_identity_id)
-);
+  AND m.external_identity_id = issue.id AND m.series_mapping_id IS NULL;
 
 -- Aggregate provenance by the provider identity it actually supports. The
 -- descriptive edition key is no longer a unique join key.
