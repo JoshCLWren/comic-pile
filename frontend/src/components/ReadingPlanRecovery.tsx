@@ -158,14 +158,15 @@ function AuthorityOption({
 }
 
 /**
- * An ambiguous Plan has more than one linked authority, so the reader must name
- * the single source explicitly (#6428). Every linked authority is listed, the
- * surviving Plan references stay visible, the chosen list's added, removed and
+ * A Plan whose authority is ambiguous (more than one linked list, #6428) or
+ * whose single authority the reader deliberately wants to replace (#6625).
+ * Every linked authority is listed, the chosen list's added, removed and
  * reordered steps are previewed, and the optimistic tokens only move after
  * confirmation. The losing authorities are retired to history by the server.
  */
-function AmbiguousPlanRecovery({
+function AuthorityPlanRecovery({
   preview,
+  variant,
   selectedId,
   onSelect,
   acknowledged,
@@ -177,6 +178,7 @@ function AmbiguousPlanRecovery({
   onRefresh,
 }: {
   preview: PlanRecoveryPreview
+  variant: 'ambiguous' | 'linked'
   selectedId: number | null
   onSelect: (listId: number | null) => void
   acknowledged: boolean
@@ -187,6 +189,7 @@ function AmbiguousPlanRecovery({
   apply: RelinkMutation
   onRefresh: () => void
 }) {
+  const replacingSingleAuthority = variant === 'linked'
   const linkedIds = new Set(preview.linked_lists.map((list) => list.list_id))
   const candidateIds = new Set(preview.candidates.map((candidate) => candidate.list_id))
   const linkedOptions = preview.candidates.filter((candidate) => linkedIds.has(candidate.list_id))
@@ -202,48 +205,93 @@ function AmbiguousPlanRecovery({
   const retiredAuthorities: LinkedList[] = selected
     ? preview.linked_lists.filter((list) => list.list_id !== selected.list_id)
     : []
+  const currentAuthority = preview.linked_lists[0] ?? null
 
   return (
     <section
       className="mt-4 space-y-4 rounded-xl border border-[var(--theme-warning)] p-4 text-[var(--theme-text-primary)]"
-      aria-label="Choose a Reading Plan source"
-      data-testid="ambiguous-plan-recovery"
+      aria-label={replacingSingleAuthority ? 'Change the Reading Plan source' : 'Choose a Reading Plan source'}
+      data-testid={replacingSingleAuthority ? 'linked-plan-recovery' : 'ambiguous-plan-recovery'}
     >
-      <h2 className="text-lg font-bold">Choose this Plan&apos;s reading-order source</h2>
+      <h2 className="text-lg font-bold">
+        {replacingSingleAuthority
+          ? "Change this Plan's reading-order source"
+          : "Choose this Plan's reading-order source"}
+      </h2>
       <p>
-        More than one Reading List claims authority over <strong>{preview.plan_name}</strong>, so
-        no single source can be assumed. Choose the one list whose issues and order this Plan must
-        follow. Nothing changes until you confirm.
+        {replacingSingleAuthority ? (
+          <>
+            This Plan currently follows <strong>{currentAuthority?.name}</strong>{' '}
+            (Reading List <strong>#{currentAuthority?.list_id}</strong>). Choose a different owned
+            Reading List to make authoritative. Only that link changes, and nothing changes until
+            you confirm.
+          </>
+        ) : (
+          <>
+            More than one Reading List claims authority over <strong>{preview.plan_name}</strong>,
+            so no single source can be assumed. Choose the one list whose issues and order this
+            Plan must follow. Nothing changes until you confirm.
+          </>
+        )}
       </p>
 
-      <div>
-        <h3 className="text-sm font-semibold">
-          Surviving Plan references ({preview.retained_steps.length})
-        </h3>
-        {preview.retained_steps.length > 0 ? (
-          <StepNames steps={preview.retained_steps} cardsByIssue={cardsByIssue} />
-        ) : (
-          <p className="text-sm text-[var(--theme-text-muted)]">
-            This Plan has no surviving issue references.
-          </p>
-        )}
-      </div>
+      {!replacingSingleAuthority && (
+        <div>
+          <h3 className="text-sm font-semibold">
+            Surviving Plan references ({preview.retained_steps.length})
+          </h3>
+          {preview.retained_steps.length > 0 ? (
+            <StepNames steps={preview.retained_steps} cardsByIssue={cardsByIssue} />
+          ) : (
+            <p className="text-sm text-[var(--theme-text-muted)]">
+              This Plan has no surviving issue references.
+            </p>
+          )}
+        </div>
+      )}
 
       <fieldset className="space-y-2">
-        <legend className="text-sm font-semibold">Authoritative Reading List</legend>
-        {linkedOptions.length > 0 && (
-          <p className="text-xs text-[var(--theme-text-muted)]">
-            Currently linked authorities ({linkedOptions.length})
+        <legend className="text-sm font-semibold">
+          {replacingSingleAuthority ? 'Replace the authoritative Reading List' : 'Authoritative Reading List'}
+        </legend>
+        {replacingSingleAuthority
+          ? linkedOptions.map((candidate) => (
+              <div
+                key={candidate.list_id}
+                className="rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-3"
+                data-testid="current-plan-authority"
+              >
+                <p className="font-semibold">
+                  {candidate.name} <span className="text-xs">(list #{candidate.list_id})</span>
+                </p>
+                <p className="text-xs text-[var(--theme-text-muted)]">
+                  Current authority · {candidate.steps.length} entries · {candidate.mode} mode
+                </p>
+              </div>
+            ))
+          : (
+            <>
+              {linkedOptions.length > 0 && (
+                <p className="text-xs text-[var(--theme-text-muted)]">
+                  Currently linked authorities ({linkedOptions.length})
+                </p>
+              )}
+              {linkedOptions.map((candidate) => (
+                <AuthorityOption
+                  key={candidate.list_id}
+                  candidate={candidate}
+                  isLinked
+                  checked={selectedId === candidate.list_id}
+                  onSelect={onSelect}
+                />
+              ))}
+            </>
+          )}
+        {unresolvedAuthorities.map((list) => (
+          <p key={list.list_id} className="text-xs text-[var(--theme-text-muted)]">
+            {list.name} (#{list.list_id}) is linked, but its current entries are unavailable, so it
+            cannot be chosen.
           </p>
-        )}
-        {linkedOptions.map((candidate) => (
-          <AuthorityOption
-            key={candidate.list_id}
-            candidate={candidate}
-            isLinked
-            checked={selectedId === candidate.list_id}
-            onSelect={onSelect}
-          />
         ))}
         {otherOptions.length > 0 && (
           <p className="text-xs text-[var(--theme-text-muted)]">
@@ -259,15 +307,17 @@ function AmbiguousPlanRecovery({
             onSelect={onSelect}
           />
         ))}
-        {unresolvedAuthorities.map((list) => (
-          <p key={list.list_id} className="text-xs text-[var(--theme-text-muted)]">
-            {list.name} is linked, but its current entries are unavailable, so it cannot be chosen.
-          </p>
-        ))}
       </fieldset>
 
       {selected && (
         <>
+          {replacingSingleAuthority && currentAuthority && (
+            <p className="text-sm" data-testid="authority-change-summary">
+              Current authority: <strong>#{currentAuthority.list_id}</strong>{' '}
+              {currentAuthority.name} → New authority: <strong>#{selected.list_id}</strong>{' '}
+              {selected.name}
+            </p>
+          )}
           <CandidateChanges
             candidate={selected}
             cardsByIssue={cardsByIssue}
@@ -316,13 +366,20 @@ function AmbiguousPlanRecovery({
 /**
  * Plan A's original list primary key was deleted. Recovery never infers authority
  * from a matching title or copies old Plan steps into a new Reading List.
+ *
+ * `allowLinkedRelink` also exposes the deliberate "change the source" flow for a
+ * Plan that already has exactly one authority. Without it, a healthy Plan stays
+ * untouched; the flag exists so a delete-blocked Reading List can send the
+ * reader here instead of naming an unreachable relink control (#6625).
  */
 export function ReadingPlanRecovery({
   planId,
   onRecovered,
+  allowLinkedRelink = false,
 }: {
   planId: number
   onRecovered: () => void
+  allowLinkedRelink?: boolean
 }) {
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [acknowledged, setAcknowledged] = useState(false)
