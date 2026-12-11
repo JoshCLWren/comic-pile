@@ -553,9 +553,12 @@ test.describe('CBL replacement review', () => {
     const listId = await createReadingList(page, `Retry List ${suffix}`, 'retry safety', [keepIssueId, manualIssueId], 'loose')
     await page.route('**/api/v2/cblSources*', (route) => route.fulfill({ json: catalogPage([{ id: 9501, name: 'Retry Source', source_path: `retry-${suffix}.cbl`, source_repository: 'shared/cbls', declared_issue_count: 1, content_hash: 'retry-hash', revision_sha: 'retry-revision' }]) }))
     await page.route('**/api/v1/issue-identity/cbl/9501/adoption-preview', (route) => route.fulfill({ json: previewBody(9501, [{ cbl_position: 0, cbl_entry_id: 1, series_name: `Retry Keep ${suffix}`, issue_number: '1', series_group_id: `retry-${suffix}`, adoption_class: 'existing', adoption_decision: 'included_existing', adopted: true, resolved_issue_id: keepIssueId, resolution_status: 'resolved_exact' }]) }))
-    let commitPayload: unknown = null
+    let commitPayload: Record<string, unknown> | null = null
     await page.route(`**/api/v2/reading-lists/${listId}/replacements`, async (route) => {
-      const response = await route.fetch(); commitPayload = route.request().postDataJSON(); await route.fulfill({ response })
+      const response = await route.fetch()
+      const parsed: unknown = route.request().postDataJSON()
+      commitPayload = typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : null
+      await route.fulfill({ response })
     }) // forward real commit; capture payload for idempotent replay
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
