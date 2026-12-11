@@ -21,14 +21,11 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v1/issue-identity/cbl-sources/by-comicvine-issue/{comicvine_issue_id}",
             get(issue_identity::find_cbl_sources_by_comicvine_issue),
         )
-        .route(
-            "/api/v1/issue-identity/cbl-sources/compare",
-            post(issue_identity::compare_cbl_sources),
-        )
-        .route(
-            "/api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates",
-            get(issue_identity::find_cbl_candidates_for_reading_list),
-        )
+        // #6502: the v1 CBL source comparison POST and the v1 reading-list
+        // candidate read are retired. The canonical operations are
+        // POST /api/v2/cblSources:compare (#6499) and
+        // GET /api/v2/reading-lists/{list_id}/cblCandidates (#6500); their
+        // explicit 404 tombstones live in `retired_aliases`.
         .route(
             "/api/v1/issue-identity/cbl/{list_id}/adoption-plan",
             post(issue_identity::cbl_adoption_plan),
@@ -65,11 +62,10 @@ where
         )
         // Issue Identity / CBL Adoption ingress (#5484). These native-rust
         // paths are registered explicitly in this Vercel entry alongside the
-        // discover/browse/folders/adoption-preview siblings, so source detail,
-        // list candidates and adoption commit reach the dispatched handler
-        // instead of falling through to native_not_found's 404. Keep this
-        // route table in sync with the inner
-        // comicpile_roll_service::router() table.
+        // discover/browse/folders/adoption-preview siblings, so source detail
+        // and adoption commit reach the dispatched handler instead of falling
+        // through to native_not_found's 404. Keep this route table in sync
+        // with the inner comicpile_roll_service::router() table.
         .route(
             "/api/v1/issue-identity/cbl-sources/{list_id}",
             get(native_dispatch.clone()),
@@ -78,14 +74,9 @@ where
             "/api/v1/issue-identity/cbl-sources/by-comicvine-issue/{comicvine_issue_id}",
             get(native_dispatch.clone()),
         )
-        .route(
-            "/api/v1/issue-identity/cbl-sources/compare",
-            post(native_dispatch.clone()),
-        )
-        .route(
-            "/api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates",
-            get(native_dispatch.clone()),
-        )
+        // #6502: the v1 compare POST and reading-list candidate read are
+        // retired; the canonical v2 custom method and collection are mounted
+        // by the cbl_sources_v2 / cbl_candidates_v2 families.
         .route(
             "/api/v1/issue-identity/cbl/{list_id}/adoption-plan",
             post(native_dispatch.clone()),
