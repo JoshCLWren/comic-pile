@@ -293,6 +293,19 @@ async fn another_readers_tag_id_is_rejected_with_422() {
         )
         .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let (status, _body) = ctx
+        .put_filters(
+            &token_a,
+            &csrf_a,
+            json!({
+                "include_mode": "any",
+                "include_tag_ids": [],
+                "exclude_tag_ids": [other_private]
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 }
 
 #[tokio::test]
