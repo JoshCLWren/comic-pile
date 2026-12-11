@@ -1327,6 +1327,11 @@ async function invalidateReadingEligibility(
 }
 
 /** Refresh global read state without refetching a just-saved authoring draft. */
+/** Refetch one shared Reading List definition, e.g. after discarding a stale draft (#6291). */
+export async function refreshSharedDefinition(client: QueryClient, definitionId: number): Promise<void> {
+  await client.invalidateQueries({ queryKey: queryKeys.customCBLs.definition(definitionId), exact: true })
+}
+
 export async function invalidateAfterReaderProgress(
   client: QueryClient,
   options: { refetchRollBootstrap?: boolean; resetQueue?: boolean } = {},

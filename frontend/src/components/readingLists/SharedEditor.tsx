@@ -3,10 +3,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { customCBLApi, type CustomCBL, type SharedDefinition, type ReplacementPreviewResult } from '../../services/api-custom-cbl'
 import { getApiErrorStatus } from '../../utils/apiError'
 import { queryKeys } from '../../query/queryKeys'
-import { invalidateAfterReaderProgress } from '../../query/cacheEffects'
+import { invalidateAfterReaderProgress, refreshSharedDefinition } from '../../query/cacheEffects'
 import { buildWritePayload } from '../customCBLBuilderHelpers'
 import { ReadingListReader } from '../ReadingListReader'
-import { action, type useSharedList } from './SharedDefinitions'
+import { action, type useSharedList } from './sharedDefinitionQueries'
 
 const field = 'min-h-11 max-w-full rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-2 text-base'
 type Entry = SharedDefinition['entries'][number]
@@ -101,11 +101,17 @@ function fromSource(preview: ReplacementPreviewResult, definition: SharedDefinit
   })
 }
 
-function issueIds(entries: Entry[]): Array<number | undefined> { return entries.map((entry) => { const id = entry.issue_id ?? entry.external_issue_identity_id; return typeof id === 'number' ? id : undefined }) }
-function diffIssueIds(before: Array<number | null | undefined>, after: Array<number | null | undefined>) {
-  return before.map((id, index) => ({ position: index + 1, before: id ?? null, after: after[index] ?? null }))
-    .concat(after.slice(before.length).map((id, index) => ({ position: before.length + index + 1, before: null as number | null, after: id ?? null })))
-    .filter(row => row.before !== row.after)
+function issueIds(entries: Entry[]): Array<number | undefined> {
+  return entries.map(entry => entry.issue_id ?? entry.external_issue_identity_id ?? undefined)
+}
+interface IssueIdChange { position: number; before: number | null; after: number | null }
+function diffIssueIds(before: Array<number | null | undefined>, after: Array<number | null | undefined>): IssueIdChange[] {
+  const rows: IssueIdChange[] = []
+  for (let index = 0; index < Math.max(before.length, after.length); index += 1) {
+    const row: IssueIdChange = { position: index + 1, before: before[index] ?? null, after: after[index] ?? null }
+    if (row.before !== row.after) rows.push(row)
+  }
+  return rows
 }
 
 function AuthoredFields({ definition, list }: { definition: SharedDefinition; list: CustomCBL }) {
@@ -164,9 +170,9 @@ function AuthoredFields({ definition, list }: { definition: SharedDefinition; li
   return <fieldset disabled={save.isPending} className="space-y-3">
     <legend className="font-bold">Edit for all adopters</legend>
     <div className="flex flex-wrap gap-2">
-      <label>Name <input className={field} maxLength={200} value={current.name} onChange={e => update({ name: e.target.value })} /></label>
-      <label>Description <textarea className={field} value={current.description ?? ''} onChange={e => update({ description: e.target.value })} /></label>
-      <label>Mode <select className={field} value={current.mode} onChange={e => update({ mode: e.target.value })}><option value="strict">Strict</option><option value="loose">Loose</option></select></label>
+      <label>Name <input className={field} aria-label="Name" maxLength={200} value={current.name} onChange={e => update({ name: e.target.value })} /></label>
+      <label>Description <textarea className={field} aria-label="Description" value={current.description ?? ''} onChange={e => update({ description: e.target.value })} /></label>
+      <label>Mode <select className={field} aria-label="Mode" value={current.mode} onChange={e => update({ mode: e.target.value })}><option value="strict">Strict</option><option value="loose">Loose</option></select></label>
     </div>
     {current.entries.map((item, index) => <div key={item.id} className="flex flex-wrap items-center gap-2">
       {labels.get(item.id) ?? `Issue ${item.issue_id}`}
@@ -207,11 +213,12 @@ function AuthoredFields({ definition, list }: { definition: SharedDefinition; li
     {save.isError && status === 409 && !conflict && <p role="alert">The definition changed. Reload before reapplying your edits.</p>}
     {save.isError && status === 403 && <p role="alert">You do not have permission to edit this shared definition.</p>}
     {save.isError && status !== 403 && status !== 409 && <p role="alert">Unable to save the shared definition.</p>}
-    {draft && <button className={action} onClick={async () => {
-      await invalidateAfterReaderProgress(client)
+    {draft && <button className={action} onClick={() => {
+      // Drop the stale draft at once, then refresh only this definition.
       setDraft(null)
       setConflict(null)
       save.reset()
+      void refreshSharedDefinition(client, definition.id)
     }}>Discard edits and reload</button>}
   </fieldset>
 }

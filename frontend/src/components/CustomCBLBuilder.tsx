@@ -1,5 +1,5 @@
 import { ReadingListReader } from './ReadingListReader'
-import { useSharedList } from './readingLists/SharedDefinitions'
+import { useSharedList } from './readingLists/sharedDefinitionQueries'
 import { SharedEditor } from './readingLists/SharedEditor'
 import { FormEvent, KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'

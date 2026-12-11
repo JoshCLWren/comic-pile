@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { customCBLApi, type CustomCBL, type SharedDefinition } from '../services/api-custom-cbl'
-import { SharedDefinitions, useSharedList } from '../components/readingLists/SharedDefinitions'
+import { SharedDefinitions } from '../components/readingLists/SharedDefinitions'
+import { useSharedList } from '../components/readingLists/sharedDefinitionQueries'
 import { SharedEditor } from '../components/readingLists/SharedEditor'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
@@ -131,7 +132,7 @@ describe('shared participation', () => {
     fireEvent.click(screen.getByRole('button', { name: /reviewed the diff and consent to reapply/i }))
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(screen.getByText('Save shared definition')).not.toBeDisabled()
-    edit.mockResolvedValueOnce({ definition: { ...latest, revision: 'r3' } } as never)
+    edit.mockResolvedValueOnce({ definition: { ...latest, revision: 'r3' }, propagated_adoption_count: 1 })
     fireEvent.click(screen.getByText('Save shared definition'))
     await waitFor(() => expect(edit).toHaveBeenLastCalledWith(42, expect.objectContaining({ expected_revision: 'r2', name: 'Revised' })))
     expect(getDefinition).toHaveBeenCalledWith(42)

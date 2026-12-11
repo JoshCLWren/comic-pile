@@ -380,6 +380,13 @@ behaviors:
     status: covered
     specs: ["replacement-undo-persistence.spec.ts"]
 
+  - id: LIST-006
+    area: order
+    behavior: "Two readers adopt one shared Reading List definition with independent progress and personal skips; author edits reach every adopter, stale and unauthorized edits surface conflict and permission feedback, and removing one adoption leaves the definition and the other reader intact"
+    priority: P1
+    status: covered
+    specs: ["reading-list-discovery.spec.ts"]
+
   # ---- Secondary features (P2) ----
   - id: CONT-001
     area: feature

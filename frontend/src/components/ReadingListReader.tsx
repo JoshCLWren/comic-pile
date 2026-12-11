@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useSharedList } from './readingLists/SharedDefinitions'
+import { useSharedList } from './readingLists/sharedDefinitionQueries'
 import { SharedOrder } from './readingLists/SharedEditor'
 import { ReadingGraphProblemCard } from './ReadingGraphProblemCard'
 import { Link } from 'react-router-dom'
