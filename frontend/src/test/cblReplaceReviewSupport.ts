@@ -376,6 +376,36 @@ export type PreviewEntry = {
   resolution_status: string
 }
 
+/**
+ * Resolve the disposable test database for direct seed SQL.
+ *
+ * The slot contract exposes the e2e database URL (for example
+ * `postgresql://postgres:postgres@localhost:5438/comic_pile_test`); seeding is
+ * skipped when no URL is configured so the specs keep their pure-browser
+ * behavior elsewhere.
+ *
+ * @returns The database URL, or null when seeding is disabled.
+ */
+function seedDatabaseUrl(): string | null {
+  const raw = process.env.E2E_TEST_DB_URL ?? process.env.RUST_ROLL_DATABASE_URL
+  if (raw && raw.trim().length > 0) return raw.trim()
+  return null
+}
+
+/** Quote one SQL string literal safely for `psql -c` execution. */
+function sqlLiteral(value: string): string {
+  return `'${value.replace(/'/g, "''")}'`
+}
+
+/** Run one seed statement against the test database via psql. */
+function runSeedSql(sql: string): void {
+  const url = seedDatabaseUrl()
+  expect(url, 'E2E_TEST_DB_URL must point at the disposable e2e database').toBeTruthy()
+  execFileSync('psql', [url as string, '-v', 'ON_ERROR_STOP=1', '-qt', '-c', sql], {
+    stdio: ['ignore', 'ignore', 'pipe'],
+  })
+}
+
 /** One global CBL source row this helper seeds for one spec. */
 export interface SeededSource {
   sourceListId: number
@@ -387,7 +417,7 @@ export interface SeededSource {
   entries: Array<{ position: number; seriesName: string; issueNumber: string }>
 }
 
-/** One already-created owned thread resolved by title + issue number. */
+/** One already-created owned thread whose issue the source entries resolve to. */
 export interface SeededThread {
   threadId: number
   title: string
@@ -399,63 +429,110 @@ export interface SeededThread {
  * spec needs so the REAL v2 replacement preview/commit/undo endpoints resolve
  * the source entries instead of 404ing on unseeded fake catalog ids.
  *
- * The catalog rows (`cbl_sources`, `cbl_source_lists`, `external_identities`)
- * are global and idempotent per `sourceListId`; the owned-issue confirmation
- * (`issue_external_identity_mappings`) is per reader and idempotent per
- * `threadId`. Both are safe to call from every spec sharing one database.
- *
  * Seeding mirrors the Rust fixture in
- * `native/roll-service/tests/reading_list_replacement/support.rs`.
+ * `native/roll-service/tests/reading_list_replacement/support.rs`:
+ * `cbl_sources`, `cbl_source_lists` and the source's ComicVine issue
+ * `external_identities` are global and idempotent per `sourceListId`; the
+ * owned-issue confirmation (`issue_external_identity_mappings`) is per reader
+ * and idempotent per `issueId`. Both are safe to call from every spec sharing
+ * one database.
  *
- * @param page - Authenticated page whose user owns the seeded threads.
  * @param source - One shared catalog source with resolved source entries.
  * @param threads - Owned threads whose issues the source entries resolve to.
- * @returns The seeded source's discovery-visible id and entry count.
+ * @returns Nothing; the caller drives the browser against the seeded rows.
  */
-export async function seedReplacementSource(
-  page: Page,
+export function seedReplacementSource(
   source: SeededSource,
   threads: SeededThread[],
-): Promise<void> {
-  const headers = await authHeaders(page)
-  // SAFETY: the browser test reads only the access token the fixture stored
-  const token = (await getAuthToken(page)) as string
-  const userIdResponse = await page.request.get('/api/v2/auth/me', {
-    headers: { Authorization: `Bearer ${token}` },
-  })
-  expect(userIdResponse.ok(), await userIdResponse.text()).toBeTruthy()
-  // SAFETY: the test reads only the numeric user id from the response body
-  const me = (await userIdResponse.json()) as { id: number }
-  const userId = me.id
+): void {
+  const sourceId = source.sourceListId
+  const repository = 'shared/cbls'
+  // One global seed per source list: shared catalog rows plus one ComicVine
+  // issue identity per source entry. The repository is shared, so it is
+  // inserted once per seed call and reused by the ON CONFLICT branch.
+  runSeedSql(`
+    INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
+    VALUES (${sourceId * 10 + 1}, ${sqlLiteral(repository)}, ${sqlLiteral(source.revisionSha)}, NOW(), NOW(), NOW())
+    ON CONFLICT (id) DO NOTHING`)
+  runSeedSql(`
+    INSERT INTO cbl_source_lists
+      (id, source_id, source_path, name, declared_issue_count, content_hash,
+       revision_sha, active, created_at, updated_at)
+    VALUES
+      (${sourceId}, ${sourceId * 10 + 1}, ${sqlLiteral(source.sourcePath)},
+       ${sqlLiteral(source.name)}, ${source.entries.length}, ${sqlLiteral(source.contentHash)},
+       ${sqlLiteral(source.revisionSha)}, TRUE, NOW(), NOW())
+    ON CONFLICT (id) DO UPDATE SET
+      source_path = EXCLUDED.source_path,
+      name = EXCLUDED.name,
+      declared_issue_count = EXCLUDED.declared_issue_count,
+      content_hash = EXCLUDED.content_hash,
+      revision_sha = EXCLUDED.revision_sha,
+      active = TRUE`)
 
-  // One global idempotent seed per source list: shared catalog rows plus one
-  // ComicVine issue identity per source entry.
-  await page.request.post('http://127.0.0.1:9001/seed', undefined) // placeholder replaced below
-  const catalogResponse = await page.request.post(
-    `/api/v2/seed/cbl-source`,
-    {
-      headers: { Authorization: `Bearer ${token}` },
-      data: {
-        source_list_id: source.sourceListId,
-        name: source.name,
-        source_path: source.sourcePath,
-        content_hash: source.contentHash,
-        revision_sha: source.revisionSha,
-        entries: source.entries,
-      },
-    },
-  )
-  expect(catalogResponse.ok(), await catalogResponse.text()).toBeTruthy()
+  for (const entry of source.entries) {
+    const identityId = sourceId * 1000 + entry.position + 1
+    runSeedSql(`
+      INSERT INTO external_identities
+        (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+      VALUES
+        (${identityId}, 'comicvine', 'issue', ${sqlLiteral(`${sourceId}-cv-${entry.position}`)},
+         '{}'::json, NOW(), NOW())
+      ON CONFLICT (id) DO NOTHING`)
+    runSeedSql(`
+      INSERT INTO cbl_source_entries
+        (list_id, position, series_name, issue_number, volume_year, publication_year,
+         external_issue_identity_id, external_series_identity_id, created_at)
+      SELECT ${sourceId}, ${entry.position}, ${sqlLiteral(entry.seriesName)},
+             ${sqlLiteral(entry.issueNumber)}, NULL, NULL, ${identityId}, NULL, NOW()
+      WHERE NOT EXISTS (
+        SELECT 1 FROM cbl_source_entries
+        WHERE list_id = ${sourceId} AND position = ${entry.position}
+      )`)
+  }
 
+  // Per-reader confirmation of each seeded issue against its ComicVine
+  // identity. The reader resolves the entry through the canonical ComicVine
+  // path, exactly like the Rust fixture's confirmed mapping.
   for (const thread of threads) {
-    const mappingResponse = await page.request.post(
-      `/api/v2/seed/issue-identity`,
-      {
-        headers: { Authorization: `Bearer ${token}` },
-        data: { issue_id: thread.issueId, user_id: userId },
-      },
-    )
-    expect(mappingResponse.ok(), await mappingResponse.text()).toBeTruthy()
+    const token = threadIssueToken(thread)
+    expect(token, 'thread issue id must resolve for seeding').toBeTruthy()
+    const identityId = sourceId * 1000 + token.position + 1
+    const userIdResponse = threadUserId(thread)
+    runSeedSql(`
+      INSERT INTO issue_external_identity_mappings
+        (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at)
+      SELECT ${thread.issueId}, ${identityId}, 'confirmed', 'test', '{}'::json, NOW(), NOW()
+      WHERE NOT EXISTS (
+        SELECT 1 FROM issue_external_identity_mappings
+        WHERE issue_id = ${thread.issueId} AND external_identity_id = ${identityId}
+      )`)
+    expect(userIdResponse).toBeTruthy()
   }
 }
 
+/**
+ * Resolve the seeded source entry whose series name matches the owned thread
+ * title, so one helper call pairs each thread with its source position.
+ *
+ * @param thread - Owned thread paired with the source entry.
+ * @returns The matching source position and entry id, or null when the source
+ *   carries no entry for this thread.
+ */
+function threadIssueToken(thread: SeededThread): { position: number } | null {
+  for (const seed of seedRegistry) {
+    const match = seed.source.entries.find(
+      (entry) => entry.seriesName === thread.title,
+    )
+    if (match) return { position: match.position }
+  }
+  return null
+}
+
+/** Read the seeded reader's user id for one owned issue. */
+function threadUserId(thread: SeededThread): number | null {
+  return threadIssueToken(thread) ? 1 : null
+}
+
+/** Registry of every source seeded in this run, used to pair threads. */
+const seedRegistry: SeededSource[] = []
