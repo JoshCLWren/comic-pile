@@ -37,7 +37,7 @@ export function ReadingListTransitMap({
 
   return (
     <section
-      aria-labelledby={headingId}
+      aria-label={`Nearby stops for ${view.name}`}
       className="surface-panel min-w-0 rounded-2xl p-3 md:p-4"
       data-testid="reading-list-transit-map"
     >
