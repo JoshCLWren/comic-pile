@@ -446,20 +446,17 @@ export function seedReplacementSource(
   threads: SeededThread[],
 ): void {
   const sourceId = source.sourceListId
-  const repository = 'shared/cbls'
-  // One global seed per source list: shared catalog rows plus one ComicVine
-  // issue identity per source entry. The repository is shared, so it is
-  // inserted once per seed call and reused by the ON CONFLICT branch.
+  const repositoryId = sourceId * 10 + 1
   runSeedSql(`
     INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
-    VALUES (${sourceId * 10 + 1}, ${sqlLiteral(repository)}, ${sqlLiteral(source.revisionSha)}, NOW(), NOW(), NOW())
+    VALUES (${repositoryId}, 'shared/cbls', ${sqlLiteral(source.revisionSha)}, NOW(), NOW(), NOW())
     ON CONFLICT (id) DO NOTHING`)
   runSeedSql(`
     INSERT INTO cbl_source_lists
       (id, source_id, source_path, name, declared_issue_count, content_hash,
        revision_sha, active, created_at, updated_at)
     VALUES
-      (${sourceId}, ${sourceId * 10 + 1}, ${sqlLiteral(source.sourcePath)},
+      (${sourceId}, ${repositoryId}, ${sqlLiteral(source.sourcePath)},
        ${sqlLiteral(source.name)}, ${source.entries.length}, ${sqlLiteral(source.contentHash)},
        ${sqlLiteral(source.revisionSha)}, TRUE, NOW(), NOW())
     ON CONFLICT (id) DO UPDATE SET
@@ -495,10 +492,9 @@ export function seedReplacementSource(
   // identity. The reader resolves the entry through the canonical ComicVine
   // path, exactly like the Rust fixture's confirmed mapping.
   for (const thread of threads) {
-    const token = threadIssueToken(thread)
-    expect(token, 'thread issue id must resolve for seeding').toBeTruthy()
-    const identityId = sourceId * 1000 + token.position + 1
-    const userIdResponse = threadUserId(thread)
+    const entry = source.entries.find((item) => item.seriesName === thread.title)
+    expect(entry, `seeded source must carry an entry for ${thread.title}`).toBeTruthy()
+    const identityId = sourceId * 1000 + (entry as { position: number }).position + 1
     runSeedSql(`
       INSERT INTO issue_external_identity_mappings
         (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at)
@@ -507,32 +503,5 @@ export function seedReplacementSource(
         SELECT 1 FROM issue_external_identity_mappings
         WHERE issue_id = ${thread.issueId} AND external_identity_id = ${identityId}
       )`)
-    expect(userIdResponse).toBeTruthy()
   }
 }
-
-/**
- * Resolve the seeded source entry whose series name matches the owned thread
- * title, so one helper call pairs each thread with its source position.
- *
- * @param thread - Owned thread paired with the source entry.
- * @returns The matching source position and entry id, or null when the source
- *   carries no entry for this thread.
- */
-function threadIssueToken(thread: SeededThread): { position: number } | null {
-  for (const seed of seedRegistry) {
-    const match = seed.source.entries.find(
-      (entry) => entry.seriesName === thread.title,
-    )
-    if (match) return { position: match.position }
-  }
-  return null
-}
-
-/** Read the seeded reader's user id for one owned issue. */
-function threadUserId(thread: SeededThread): number | null {
-  return threadIssueToken(thread) ? 1 : null
-}
-
-/** Registry of every source seeded in this run, used to pair threads. */
-const seedRegistry: SeededSource[] = []
