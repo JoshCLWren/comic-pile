@@ -11,14 +11,13 @@ use super::explain::{
     ComicVineVolumeCandidate, ExplainableSearchQuery,
 };
 use super::{
-    parse_comicvine_url, provider_key, provider_volume, resolved_issue, resolved_volume,
-    ParsedResource,
+    provider_key, provider_volume, resolved_issue, resolved_volume, ParsedResource,
 };
 use crate::{ApiError, AppState};
 
 /// A pasted ComicVine URL short-circuits text search: resolve the link to its
 /// volume and return it as the single candidate with URL evidence.
-async fn url_candidate_response(
+pub(super) async fn url_candidate_response(
     state: &std::sync::Arc<AppState>,
     query: ExplainableSearchQuery,
     parsed: ParsedResource,

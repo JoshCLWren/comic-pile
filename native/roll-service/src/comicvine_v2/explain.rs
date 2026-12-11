@@ -33,6 +33,7 @@ use super::{
     ParsedResource,
 };
 use super::explain_context::{load_thread_context, string_list};
+use super::explain_url::url_candidate_response;
 use crate::{auth::AuthenticatedUser, comicvine_matching::MatchIssue, ApiError, AppState};
 
 /// Evidence item explaining why a candidate volume matches.
@@ -81,7 +82,7 @@ pub struct ComicVineSearchSummary {
 }
 
 impl ComicVineSearchSummary {
-    fn for_candidates(candidates: &[ComicVineVolumeCandidate]) -> Self {
+    pub(super) fn for_candidates(candidates: &[ComicVineVolumeCandidate]) -> Self {
         let conflict = candidates
             .iter()
             .filter(|candidate| {
@@ -123,7 +124,7 @@ pub struct ComicVineExplainableSearchResponse {
 }
 
 impl ComicVineExplainableSearchResponse {
-    fn empty(
+    pub(super) fn empty(
         query: String,
         offset: i32,
         limit: i32,
