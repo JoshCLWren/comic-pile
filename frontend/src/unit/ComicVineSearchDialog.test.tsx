@@ -301,7 +301,7 @@ describe('ComicVineSearchDialog explainable candidate discovery (#6348)', () => 
     getSeriesIssuesSpy.mockResolvedValue({
       comicvine_volume_id: 99,
       series_name: 'Stormwatch: Team Achilles',
-      issues: [{ ...mockIssue, comicvine_issue_id: 777, issue_number: '1' }],
+      issues: [{ ...mockIssue, comicvine_issue_id: 777, issue_number: '2' }],
     })
 
     render(<ComicVineSearchDialog {...defaultProps()} />)
