@@ -183,8 +183,7 @@ async fn v17_backfill_reruns_under_deploy_statement_timeout() {
                     ), \
                     EXISTS ( \
                         SELECT 1 \
-                        FROM public.global_cbl_personal_state_snapshots s, \
-                             jsonb_array_elements(s.personal_state_json) elem \
+                        FROM jsonb_array_elements(s.personal_state_json) elem \
                         JOIN public.issues i \
                           ON i.id = (elem->>'mapped_issue_id')::int \
                         JOIN public.threads t ON t.id = i.thread_id \
