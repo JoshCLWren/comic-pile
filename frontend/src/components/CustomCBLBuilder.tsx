@@ -1324,6 +1324,17 @@ export default function CustomCBLBuilder({
           Permanently delete <span className="font-bold text-[var(--theme-text-primary)]">{persisted?.name}</span>?
         </p>
         <p className="text-sm text-[var(--theme-text-muted)]">This removes the Reading List together with its entries and reading order. Read history and ratings for those comics are not changed.</p>
+        {deleteAuthorityPlanId != null && (
+          <p className="text-sm text-[var(--theme-text-muted)]">
+            <Link
+              className="font-bold text-[var(--theme-continuity-accent)] underline"
+              to={`/continuity-plans/${deleteAuthorityPlanId}?relink=1`}
+            >
+              Open Reading Plan #{deleteAuthorityPlanId}
+            </Link>{' '}
+            to change its authoritative Reading List, then delete this list again.
+          </p>
+        )}
       </ConfirmDialog>
       <Modal
         isOpen={confirmationChanges !== null}
