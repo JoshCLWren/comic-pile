@@ -114,14 +114,15 @@ describe('Queue exact-issue shared actions', () => {
   it('opens the same provider details and tags a roll would show for the exact issue (#5751)', async () => {
     setup()
     expect(await screen.findByTestId('shared-queue-card')).toHaveAttribute('data-issue-id', '37')
-    // The read surface reuses the post-roll provider identity (cover, summary,
-    // creators, story arcs) and that exact issue's tag editor so a reader can
-    // map or inspect credits without rolling first.
-    expect(screen.getByTestId('direct-read-comic-identity')).toHaveTextContent('37')
+    // The read surface shows a cover-forward detail layout with credits and
+    // the exact issue's tag editor so a reader can inspect or act without rolling first.
+    expect(screen.getByTestId('direct-read-comic-details')).toBeInTheDocument()
+    expect(screen.getByTestId('direct-read-issue-cover')).toBeInTheDocument()
+    expect(screen.getByTestId('direct-read-issue-credits')).toBeInTheDocument()
     const tags = screen.getByTestId('direct-read-tag-section')
     expect(tags).toHaveAttribute('data-target', 'Issue:37')
     expect(tags).toHaveTextContent('Hellboy #9')
-    expect(within(screen.getByTestId('direct-read-comic-details')).getAllByTestId('direct-read-comic-identity')).toHaveLength(1)
+    expect(within(screen.getByTestId('direct-read-comic-details')).getByTestId('direct-read-issue-title')).toHaveTextContent('Hellboy #9')
   })
 
   it('chooses an alternate owned issue without altering the pending automatic Roll offer', async () => {
