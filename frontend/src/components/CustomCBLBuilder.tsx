@@ -1,4 +1,6 @@
 import { ReadingListReader } from './ReadingListReader'
+import { useSharedList } from './readingLists/SharedDefinitions'
+import { SharedEditor } from './readingLists/SharedEditor'
 import { FormEvent, KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -408,6 +410,7 @@ export default function CustomCBLBuilder({
   // The draft and its concurrency token must describe the same revision. A
   // background refetch can update the cache without reseeding the draft.
   const persisted = draftBaseline?.id === selectedId ? draftBaseline : null
+  const shared = useSharedList(open ? selectedId : null)
   const dirty = useMemo(() => {
     if (!persisted) return false
     return (
@@ -864,7 +867,8 @@ export default function CustomCBLBuilder({
             </label>
           )}
 
-          {selectedId && persisted && (
+          {shared.summary && detailQuery.data && <SharedEditor key={shared.summary.id} shared={shared} list={detailQuery.data} disabled={disabled} />}
+          {selectedId && persisted && !shared.summary && !shared.pending && (
             <div className="space-y-4 rounded-xl border border-[var(--theme-border)] p-3">
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="text-sm font-medium text-[var(--theme-text-primary)]">Name<input value={name} onChange={(event) => setName(event.target.value)} maxLength={200} disabled={disabled || isPending} className="mt-1 min-h-11 w-full rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-sm normal-case tracking-normal text-[var(--theme-text-primary)] disabled:opacity-50" /></label>

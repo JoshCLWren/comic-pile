@@ -882,7 +882,6 @@ export default function CblBrowserPage() {
           Browse trusted reading-order sources or adopt a shared Reading List.
         </p>
       </header>
-
       <SharedDefinitions />
       <form onSubmit={search} className="flex flex-col gap-2 sm:flex-row">
         <label className="sr-only" htmlFor="cbl-browser-search">

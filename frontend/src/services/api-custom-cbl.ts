@@ -3,6 +3,7 @@ export type ReadingListReader = components['schemas']['ReadingListReader']
 export type SharedDefinition = components['schemas']['GlobalCblDefinitionDetail']
 export type DefinitionWrite = components['schemas']['GlobalCblDefinitionWrite']
 export type DefinitionSummary = components['schemas']['GlobalCblDefinitionSummary']
+type Overlaps = components['schemas']['OverlapDecisionSetResponse']
 import {
   createNativeV2Client,
   type ReplacementCommitRequest as NativeReplacementCommitRequest,
@@ -191,7 +192,11 @@ export type ReplacementEntryIntent = components['schemas']['ReplacementEntryInte
 export function createCustomCBLApi(client: HttpClient) {
   const nativeV2 = createNativeV2Client(client)
   const definitions = '/v2/globalCblDefinitions'
+  const overlaps = (id: number) => `/v2/reading-lists/${id}/overlap-decisions`
   return {
+    overlaps: (id: number) => client.get<Overlaps>(overlaps(id)),
+    saveOverlap: (id: number, data: components['schemas']['OverlapDecisionWrite']) => client.put<Overlaps>(overlaps(id), data),
+    removeOverlap: (id: number, decision: number, version: string) => client.delete<Overlaps>(`${overlaps(id)}/${decision}`, { params: { expected_updated_at: version } }),
     definitions: (pageToken?: string) => client.get<components['schemas']['GlobalCblDefinitionList']>(definitions, {
       params: { page_size: 50, page_token: pageToken },
     }),
