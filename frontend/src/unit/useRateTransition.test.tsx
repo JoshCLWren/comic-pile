@@ -117,7 +117,7 @@ describe('Rate transition (#6031)', () => {
     expect(hook.result.current.reverseTargetFace).toBeNull()
   })
 
-  it('fades cleanly when the winner left the authoritative pool', () => {
+  it('returns directly when the winner left the authoritative pool', () => {
     const { hook } = setup({ entries: [] })
     act(() => {
       hook.result.current.beginSettledPresentation(6, 4, identity)
@@ -127,10 +127,33 @@ describe('Rate transition (#6031)', () => {
     act(() => { hook.result.current.noteRatingExit(identity) })
     hook.rerender({ isRatingView: true })
     hook.rerender({ isRatingView: false })
-    expect(hook.result.current.stage).toBe('reversing')
-    expect(hook.result.current.reverseFlight).toBeNull()
-    act(() => { vi.advanceTimersByTime(REVERSE_FALLBACK_MS) })
+    // No face to animate toward: no fade, no reverse flight, no timer.
     expect(hook.result.current.stage).toBe('idle')
+    expect(hook.result.current.reverseFlight).toBeNull()
+    expect(hook.result.current.reverseTargetFace).toBeNull()
+  })
+
+  it('keeps the medium cover until the original decodes, then retires it', () => {
+    const { hook } = setup()
+    act(() => { hook.result.current.beginSettledPresentation(7, 4, identity) })
+    expect(hook.result.current.warmCover).toBe('https://covers.test/winner.jpg')
+    expect(hook.result.current.originalReady).toBe(false)
+
+    act(() => { hook.result.current.markOriginalReady() })
+    expect(hook.result.current.originalReady).toBe(true)
+    // Still painted during the opacity-only crossfade.
+    expect(hook.result.current.warmCover).toBe('https://covers.test/winner.jpg')
+
+    act(() => { vi.advanceTimersByTime(COVER_CROSSFADE_MS) })
+    expect(hook.result.current.warmCover).toBeNull()
+  })
+
+  it('keeps warm art when the original never becomes ready', () => {
+    const { hook } = setup()
+    act(() => { hook.result.current.beginSettledPresentation(8, 4, identity) })
+    act(() => { vi.advanceTimersByTime(5000) })
+    expect(hook.result.current.warmCover).toBe('https://covers.test/winner.jpg')
+    expect(hook.result.current.originalReady).toBe(false)
   })
 
   it('cancels an in-flight transition on resize', () => {
