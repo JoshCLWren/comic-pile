@@ -14,6 +14,7 @@ import QueuePage from '../pages/QueuePage'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { useCompletedThreads } from '../hooks/useCompletedThreads'
 import { useQueueThreads } from '../hooks/useQueue'
+import { useMoveToBack, useMoveToFront, useMoveToPosition, useShuffleQueue } from '../hooks/useQueue'
 import { useRollBootstrap } from '../hooks/useRollBootstrap'
 import { useReadingBoundaries } from '../hooks/useReadingBoundaries'
 import { useBugReportRestore } from '../contexts/useBugReportRestore'
@@ -106,6 +107,14 @@ vi.mock('../contexts/useToast', () => ({
 
 // SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
 const mockedUseQueueThreads = vi.mocked(useQueueThreads) as any
+// SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
+const mockedUseMoveToFront = vi.mocked(useMoveToFront) as any
+// SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
+const mockedUseMoveToBack = vi.mocked(useMoveToBack) as any
+// SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
+const mockedUseMoveToPosition = vi.mocked(useMoveToPosition) as any
+// SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
+const mockedUseShuffleQueue = vi.mocked(useShuffleQueue) as any
 // SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
 const mockedUseRollBootstrap = vi.mocked(useRollBootstrap) as any
 // SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
