@@ -119,7 +119,7 @@ export function ReadingListTransitMap({
                         {card?.cover_image_url && (
                           <ImageWithLoading
                             src={card.cover_image_url}
-                            alt={`Cover for ${entry.series_name} #${entry.issue_number}`}
+                            alt={`Transit stop cover for ${entry.series_name} #${entry.issue_number}`}
                             width={44}
                             height={66}
                             loading="lazy"

@@ -117,22 +117,22 @@ describe('ReadingListTransitMap', () => {
       />,
     )
 
-    expect(screen.getByTestId('reading-list-transit-range')).toHaveTextContent('Positions 7–12 of 12')
+    expect(screen.getByTestId('reading-list-transit-range')).toHaveTextContent('All 6 positions shown')
     expect(screen.getByRole('heading', { name: 'Julix' })).toBeVisible()
     expect(screen.getByText(/Strict order · 6 included issues/)).toBeVisible()
     expect(screen.getAllByTestId('reading-list-transit-track')).toHaveLength(2)
     const stops = screen.getAllByTestId('reading-list-transit-stop')
     expect(stops).toHaveLength(6)
     expect(stops[0]).toHaveAccessibleName('Position 7: Series 501 #7')
-    expect(stops[2]).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Position 9: Series 501 #9' })).toHaveAttribute('aria-pressed', 'true')
     expect(stops[0]).toHaveTextContent('Series 501 #7')
     expect(stops[0].querySelector('img')).toBeNull()
-    expect(within(stops[2]).getByRole('img', { name: 'Cover for Series 501 #9' })).toHaveAttribute(
+    expect(within(screen.getByRole('button', { name: 'Position 9: Series 501 #9' })).getByRole('img', { name: 'Transit stop cover for Series 501 #9' })).toHaveAttribute(
       'src',
       'https://comicvine.gamespot.com/issue-30.jpg',
     )
 
-    await userEvent.click(stops[3])
+    await userEvent.click(screen.getByRole('button', { name: 'Position 10: Series 502 #10' }))
     expect(onSelect).toHaveBeenCalledExactlyOnceWith(40)
   })
 
