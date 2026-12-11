@@ -479,6 +479,9 @@ test.describe('CBL replacement review', () => {
     const manualIssueId = await getFirstIssueId(page, manual.id)
     const headers = await authHeaders(page)
 
+    // Bootstrap a roll session so the pending offer can be created.
+    const bootstrap = await page.request.post('/api/v2/roll/bootstrap', { headers })
+    expect(bootstrap.ok(), await bootstrap.text()).toBeTruthy()
     await offerThreadAsPending(page, rated.id)
     const rating = await page.request.patch(`/api/v2/issues/${ratedIssueId}`, {
       headers,
