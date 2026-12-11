@@ -50,7 +50,7 @@ async fn setup() -> Ctx {
             .unwrap(),
     )
     .await;
-    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(status, StatusCode::OK, "{body}");
     let token = body["access_token"].as_str().unwrap().to_string();
     let csrf = body["csrf_token"].as_str().unwrap().to_string();
     let user_id = i32::try_from(body["user"]["id"].as_i64().unwrap()).unwrap();
