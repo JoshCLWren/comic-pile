@@ -290,6 +290,8 @@ describe('TagEditor (issue #3032)', () => {
 
     renderEditor()
 
+    // Global tags stay hidden until the viewer searches (issue #6633).
+    await user.type(screen.getByLabelText('Search tags'), 'glo')
     await user.click(await screen.findByRole('button', { name: 'Add' }))
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Only administrators can assign global tags',
@@ -1056,6 +1058,7 @@ describe('TagEditor (issue #3032)', () => {
 
     renderEditor({ isAdmin: true })
 
+    await user.type(screen.getByLabelText('Search tags'), 'glo')
     await user.click(await screen.findByRole('button', { name: 'Manage tag Global 2' }))
     const manage = screen.getByRole('region', { name: 'Manage tag Global 2' })
     expect(within(manage).queryByText('Global tags are managed by admins.')).toBeNull()
@@ -1067,6 +1070,7 @@ describe('TagEditor (issue #3032)', () => {
     mockedTagsApi.list.mockResolvedValue({ tags: [makeTag(2, 'global')] })
 
     const { rerender } = renderEditor({ isAdmin: true })
+    await user.type(screen.getByLabelText('Search tags'), 'glo')
     await user.click(await screen.findByRole('button', { name: 'Manage tag Global 2' }))
 
     rerender(
@@ -1281,9 +1285,19 @@ describe('TagEditor (issue #3032)', () => {
   })
 
   it('says when the tag search has no matches', async () => {
+    const user = userEvent.setup()
     mockedTagsApi.list.mockResolvedValue({ tags: [] })
     renderEditor()
+    await user.type(screen.getByLabelText('Search tags'), 'zzz')
     expect(await screen.findByText('No matching tags.')).toBeInTheDocument()
+  })
+
+  it('points at tag creation when the viewer has no tags at all', async () => {
+    mockedTagsApi.list.mockResolvedValue({ tags: [] })
+    renderEditor()
+    expect(
+      await screen.findByText('No tags yet — create your first private tag below.'),
+    ).toBeInTheDocument()
   })
 
   it('offers a retry when the tag search fails', async () => {
