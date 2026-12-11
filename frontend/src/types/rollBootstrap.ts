@@ -18,6 +18,8 @@ export type RollPoolReason =
   | 'all_blocked'
   | 'all_completed'
   | 'all_out_of_pool'
+  /** Reader-owned Roll tag filters removed every constraint-eligible frontier (#6511). */
+  | 'all_filtered_out'
 
 /** Lightweight thread summary returned by the Roll bootstrap endpoint. */
 export interface RollBootstrapThread {
