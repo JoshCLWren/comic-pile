@@ -139,7 +139,7 @@ function ImageRequest({
     height,
     srcSet,
     sizes,
-    className: `${className} transition-opacity motion-reduce:transition-none ${isLoaded && !hasError ? 'opacity-100' : 'opacity-0'} ${hasError ? 'hidden' : ''}`,
+    className: `${className} transition-opacity duration-300 motion-reduce:transition-none ${isLoaded && !hasError ? 'opacity-100' : 'opacity-0'} ${hasError ? 'hidden' : ''}`,
     style: transitionDurationMs === 300 ? undefined : { transitionDuration: `${transitionDurationMs}ms` },
     onLoad: (event: React.SyntheticEvent<HTMLImageElement>) => {
       handleLoad(event.currentTarget)
