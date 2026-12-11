@@ -227,14 +227,17 @@ async fn plan_adoption_matches_canonical_plan_and_is_repeatable_read_only() {
     assert_eq!(first, second, "identical plans must be repeatable");
 
     let choices = json!({"series_decisions": {}, "entry_decisions": {"40": false}});
-    let (status, planned) = post_json(&state, &token, &csrf, PLAN_URI, choices).await;
+    let (status, planned) = post_json(&state, &token, &csrf, PLAN_URI, choices.clone()).await;
     assert_eq!(status, StatusCode::OK, "{planned}");
     // The decision evaluator is deterministic: the same decisions recompute the
     // same plan (the v1 adoption-plan route that used to provide the second
     // copy was retired by #6506).
     let (status, again) = post_json(&state, &token, &csrf, PLAN_URI, choices).await;
     assert_eq!(status, StatusCode::OK, "{again}");
-    assert_eq!(planned, again, "identical decisions must recompute identically");
+    assert_eq!(
+        planned, again,
+        "identical decisions must recompute identically"
+    );
     assert_eq!(planned["entries"][0]["adoption_decision"], "excluded");
     assert_eq!(planned["summary"]["excluded_positions"], json!([1]));
     assert_eq!(before, row_counts(&state).await);

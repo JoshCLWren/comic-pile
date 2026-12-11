@@ -78,15 +78,15 @@ where
             "/api/v1/issue-identity/cbl-sources/by-comicvine-issue/{comicvine_issue_id}",
             get(native_dispatch.clone()),
         )
-        // #6502: the v1 compare POST and reading-list candidate read were retired
-        // from this ingress allowlist; the canonical v2 custom method and
-        // collection are mounted by the cbl_sources_v2 / cbl_candidates_v2
-        // families, and both v1 paths are pinned to the Rust JSON 404 in
-        // `api/native_api.rs`.
-        // #6506: the three v1 CBL preview/plan routes (adoption-preview,
-        // adoption-plan, reading-graph-preview) are also retired from this
-        // ingress allowlist; they are pinned to the Rust JSON 404 in
-        // `api/native_api.rs` alongside their `retired_aliases` tombstones.
-        //
-        // The remaining issue-identity ingress registrations:
+    // #6502: the v1 compare POST and reading-list candidate read were retired
+    // from this ingress allowlist; the canonical v2 custom method and
+    // collection are mounted by the cbl_sources_v2 / cbl_candidates_v2
+    // families, and both v1 paths are pinned to the Rust JSON 404 in
+    // `api/native_api.rs`.
+    // #6506: the three v1 CBL preview/plan routes (adoption-preview,
+    // adoption-plan, reading-graph-preview) are also retired from this
+    // ingress allowlist; they are pinned to the Rust JSON 404 in
+    // `api/native_api.rs` alongside their `retired_aliases` tombstones.
+    //
+    // The remaining issue-identity ingress registrations:
 }

@@ -518,12 +518,7 @@ async fn reading_list_candidates_reports_gaps_and_ranks() {
 #[tokio::test]
 async fn adoption_preview_returns_preview_shape_for_active_list() {
     let (state, token, _csrf, _guard) = setup().await;
-    let (status, body) = get(
-        &state,
-        &token,
-        "/api/v2/cblSources/1/adoptionPreview",
-    )
-    .await;
+    let (status, body) = get(&state, &token, "/api/v2/cblSources/1/adoptionPreview").await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["source"]["source_list_id"], 1);
     assert_eq!(
@@ -2339,8 +2334,7 @@ async fn adoption_preview_and_explicit_include_cannot_restore_excluded_volumes()
     .unwrap();
     drop(conn);
 
-    let (status, body) = get(&state, &token, "/api/v2/cblSources/1/adoptionPreview")
-        .await;
+    let (status, body) = get(&state, &token, "/api/v2/cblSources/1/adoptionPreview").await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let entries = body["entries"].as_array().unwrap();
     assert!(!entries.is_empty(), "{body}");
@@ -2629,21 +2623,23 @@ async fn retired_v1_cbl_preview_plan_routes_return_json_404() {
     for (method, uri) in cases {
         // Anonymous callers get the same 404, not a 401 from a live handler.
         let (anon_status, anon_body) = raw_request(&state, method, uri, None, &csrf, "{}").await;
-        assert_eq!(anon_status, StatusCode::NOT_FOUND, "anonymous {method} {uri}");
+        assert_eq!(
+            anon_status,
+            StatusCode::NOT_FOUND,
+            "anonymous {method} {uri}"
+        );
         assert_eq!(anon_body["detail"], "Not Found", "anonymous {method} {uri}");
 
         let (status, body) = match method {
             "GET" => get(&state, &token, uri).await,
-            _ => {
-                post_json(
-                    &state,
-                    &token,
-                    &csrf,
-                    uri,
-                    json!({"series_decisions": {}, "entry_decisions": {}, "included_positions": [1]}),
-                )
-                .await
-            }
+            _ => post_json(
+                &state,
+                &token,
+                &csrf,
+                uri,
+                json!({"series_decisions": {}, "entry_decisions": {}, "included_positions": [1]}),
+            )
+            .await,
         };
         assert_eq!(status, StatusCode::NOT_FOUND, "{method} {uri}: {body}");
         assert_eq!(body["detail"], "Not Found", "{method} {uri}");

@@ -768,7 +768,10 @@ mod tests {
             // :planAdoption / :previewReadingGraph operations (#6504).
             ("GET", "/api/v1/issue-identity/cbl/26/adoption-preview"),
             ("POST", "/api/v1/issue-identity/cbl/26/adoption-plan"),
-            ("POST", "/api/v1/issue-identity/cbl/26/reading-graph-preview"),
+            (
+                "POST",
+                "/api/v1/issue-identity/cbl/26/reading-graph-preview",
+            ),
             // #6284: the dead Roll taste surface is retired. Its read, dismiss
             // and verdict aliases (v1 and v2) must terminate at the Rust JSON
             // 404 rather than dispatch to a removed handler.
