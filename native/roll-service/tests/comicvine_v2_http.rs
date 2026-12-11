@@ -371,6 +371,16 @@ async fn search_series_with_issue_id_ranks_and_explains_discovery() {
     // stronger later candidate below a weaker earlier one.
     assert_eq!(body["has_more"], false);
     assert!(body["next_offset"].is_null());
+    let search_call = fake(&state)
+        .calls()
+        .into_iter()
+        .find(|call| call.path.contains("resources=volume"))
+        .expect("ranked search asked the provider");
+    assert!(
+        search_call.path.contains("limit=50") && search_call.path.contains("page=1"),
+        "{}",
+        search_call.path
+    );
 
     // The plain search keeps the provider order and omits discovery entirely.
     provider_ok(&state, provider_rows);
