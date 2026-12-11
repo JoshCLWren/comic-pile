@@ -81,6 +81,9 @@ async function registerReader(
       data: { username, email: `${username}@example.com`, password },
     }),
   )
+  // SAFETY: expectOk guarantees valid JSON from the API boundary; the logging
+  // in of a synthetic reader always succeeds with an access_token per the
+  // auth contract, and the response is parsed at the HTTP boundary.
   const tokens = (await expectOk(
     await request.post('/api/v2/auth/login', {
       headers: { 'X-Forwarded-For': clientIp },
@@ -91,11 +94,15 @@ async function registerReader(
     await request.get('/api/v2/auth/me', {
       headers: bearer({ token: tokens.access_token }),
     }),
+  // SAFETY: expectOk guarantees valid JSON from the API boundary; the me
+  // endpoint always returns a user id per the session contract.
   )) as { id: number }
   const csrf = (await expectOk(
     await request.get('/api/v2/auth/csrf', {
       headers: bearer({ token: tokens.access_token }),
     }),
+  // SAFETY: expectOk guarantees valid JSON from the API boundary; the csrf
+  // endpoint always returns a csrf_token per the double-submit cookie contract.
   )) as { csrf_token: string }
 
   return { id: me.id, token: tokens.access_token, csrf: csrf.csrf_token, request }
@@ -156,6 +163,9 @@ async function definitionDetail(
     await reader.request.get(`/api/v2/globalCblDefinitions/${definitionId}`, {
       headers: bearer(reader),
     }),
+  // SAFETY: expectOk guarantees valid JSON from the API boundary; the
+  // globalCblDefinitions lookup always returns my_adoption_id null or a
+  // numeric adoption id per the per-reader state contract.
   )) as { my_adoption_id: number | null }
 }
 
