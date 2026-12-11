@@ -664,6 +664,62 @@ test.describe('CBL replacement review', () => {
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
 
+    // Mock the replacement preview and commit endpoints
+    const expectedUpdatedAt = new Date().toISOString()
+    await mockReplacementPreview(page, listId, 9301, [
+      {
+        issue_id: ratedIssueId,
+        position: 0,
+        series_name: ratedTitle,
+        issue_number: '1',
+        is_checkpoint: false,
+        checkpoint_target_issue_ids: [],
+        gate: 'none',
+        skipped: false,
+        saved: true,
+        manual: false,
+      },
+      {
+        issue_id: manualIssueId,
+        position: 1,
+        series_name: manualTitle,
+        issue_number: '1',
+        is_checkpoint: false,
+        checkpoint_target_issue_ids: [],
+        gate: 'none',
+        skipped: false,
+        saved: true,
+        manual: true,
+      },
+    ], [
+      {
+        issue_id: ratedIssueId,
+        position: 0,
+        series_name: ratedTitle,
+        issue_number: '1',
+        is_checkpoint: false,
+        checkpoint_target_issue_ids: [],
+        gate: 'none',
+        skipped: false,
+        saved: true,
+        manual: false,
+      },
+    ], {
+      expectedUpdatedAt,
+      contentHash: 'rated-hash',
+      revisionSha: 'rated-revision',
+      omittedManualIssueIds: [manualIssueId],
+      overlapDecisions: {},
+    })
+    await mockReplacementCommit(page, listId, 9301, [ratedIssueId], [], {
+      updatedAt: expectedUpdatedAt,
+    })
+    // Mock snapshot latest for Undo
+    await mockReplacementSnapshotLatest(page, listId, 1, expectedUpdatedAt, 'Rated Source')
+    await mockReplacementUndo(page, listId, 1, [ratedIssueId, manualIssueId], {
+      updatedAt: expectedUpdatedAt,
+    })
+
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
     await page.getByLabel('Search global CBL sources').fill('Rated')
     await page.getByRole('button', { name: 'Find CBLs' }).click()
