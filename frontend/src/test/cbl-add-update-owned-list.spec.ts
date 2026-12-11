@@ -535,10 +535,15 @@ test.describe('CBL add/update into an owned Reading List', () => {
     await restoredDialog.getByRole('button', { name: 'Cancel' }).click()
 
     // A changed source fingerprint must explain why the preview is stale.
+    // The first round trip refetches the detail; the restore effect still sees
+    // the cached matching fingerprint, so a second round trip surfaces the
+    // stale review from the refreshed cache.
     staleDetail = true
-    await page.goForward()
-    await expect(page.getByRole('heading', { name: 'Edit Reading List' })).toBeVisible()
-    await reopenSource(page)
+    for (let roundTrip = 0; roundTrip < 2; roundTrip += 1) {
+      await page.goForward()
+      await expect(page.getByRole('heading', { name: 'Edit Reading List' })).toBeVisible()
+      await reopenSource(page)
+    }
     await expect(
       page.getByText(
         'This source or its Reading List changed after you reviewed it. Refresh the preview before adding it again.',
