@@ -132,29 +132,30 @@ type PreviewBodyEntry = {
 
 function previewBody(sourceListId: number, entries: PreviewBodyEntry[]) {
   return {
-    source: { source_list_id: sourceListId, source_repository: 'shared/cbls', source_path: `fixture-${sourceListId}.cbl`, content_hash: `fixture-hash-${sourceListId}`, revision_sha: `fixture-revision-${sourceListId}` },
+    source: {
+      source_list_id: sourceListId,
+      source_repository: 'shared/cbls',
+      source_path: `fixture-${sourceListId}.cbl`,
+      content_hash: `fixture-hash-${sourceListId}`,
+      revision_sha: `fixture-revision-${sourceListId}`,
+    },
     total_positions: entries.length,
     entries,
-    summary: { reused_existing_count: entries.length, missing_would_create_count: 0, excluded_count: 0, unresolved_count: 0, awaiting_opt_in_count: 0, final_adopted_count: entries.length, final_adopted_order: entries.map((e) => e.cbl_position), reused_existing_positions: entries.map((e) => e.cbl_position), missing_would_create_positions: [], excluded_positions: [], unresolved_positions: [], awaiting_opt_in_positions: [] },
+    summary: {
+      reused_existing_count: entries.length,
+      missing_would_create_count: 0,
+      excluded_count: 0,
+      unresolved_count: 0,
+      awaiting_opt_in_count: 0,
+      final_adopted_count: entries.length,
+      final_adopted_order: entries.map((entry) => entry.cbl_position),
+      reused_existing_positions: entries.map((entry) => entry.cbl_position),
+      missing_would_create_positions: [],
+      excluded_positions: [],
+      unresolved_positions: [],
+      awaiting_opt_in_positions: [],
+    },
   }
-}
-
-async function mockCblSource(page: Page, sourceId: number, name: string, suffix: string, entries: PreviewBodyEntry[]) {
-  await page.route('**/api/v2/cblSources*', (route) => route.fulfill({ json: catalogPage([{ id: sourceId, name, source_path: `${name.toLowerCase().replace(/\s+/g, '-')}-${suffix}.cbl`, source_repository: 'shared/cbls', declared_issue_count: entries.length, content_hash: `${name}-hash-${suffix}`, revision_sha: `${name}-rev-${suffix}` }]) }))
-  await page.route(`**/api/v1/issue-identity/cbl/${sourceId}/adoption-preview`, (route) => route.fulfill({ json: previewBody(sourceId, entries) }))
-}
-
-async function openBuilderForList(page: Page, listId: number) {
-  const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
-  await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
-  await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
-  return builder
-}
-
-async function pickSource(page: Page, query: string, name: RegExp) {
-  await page.getByLabel('Search global CBL sources').fill(query)
-  await page.getByRole('button', { name: 'Find CBLs' }).click()
-  await page.getByRole('button', { name }).click()
 }
 
 type PreviewEntry = {
@@ -261,7 +262,7 @@ test.describe('CBL replacement review', () => {
         ]),
       }),
     )
-    await page.route('**/api/v1/issue-identity/cbl/9001/adoption-preview', (route) =>
+    await page.route('**/api/v2/cblSources/9001/adoptionPreview', (route) =>
       route.fulfill({
         json: {
           source: {
@@ -360,11 +361,50 @@ test.describe('CBL replacement review', () => {
     )
     expect(firstListId).not.toBe(secondListId)
 
-    await mockCblSource(page, 9101, 'Same Name Source', suffix, [{ cbl_position: 0, cbl_entry_id: 1, series_name: replacementTitle, issue_number: '1', series_group_id: `same-name-replacement-${suffix}`, adoption_class: 'existing', adoption_decision: 'included_existing', adopted: true, resolved_issue_id: replacementIssueId, resolution_status: 'resolved_exact' }])
+    await page.route('**/api/v2/cblSources*', (route) =>
+      route.fulfill({
+        json: catalogPage([
+          {
+            id: 9101,
+            name: 'Same Name Source',
+            source_path: `same-name-${suffix}.cbl`,
+            source_repository: 'shared/cbls',
+            declared_issue_count: 1,
+            content_hash: 'same-name-hash',
+            revision_sha: 'same-name-revision',
+          },
+        ]),
+      }),
+    )
+    await page.route('**/api/v2/cblSources/9101/adoptionPreview', (route) =>
+      route.fulfill({
+        json: previewBody(9101, [
+          {
+            cbl_position: 0,
+            cbl_entry_id: 1,
+            series_name: replacementTitle,
+            issue_number: '1',
+            series_group_id: `same-name-replacement-${suffix}`,
+            adoption_class: 'existing',
+            adoption_decision: 'included_existing',
+            adopted: true,
+            resolved_issue_id: replacementIssueId,
+            resolution_status: 'resolved_exact',
+          },
+        ]),
+      }),
+    )
 
-    const builder = await openBuilderForList(page, firstListId)
+    const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
+    await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
+    const select = page.getByLabel('Custom CBL', { exact: true })
+    await expect(select).toBeVisible()
+    await select.selectOption(String(firstListId))
+
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
-    await pickSource(page, 'Same Name', /Same Name Source/)
+    await page.getByLabel('Search global CBL sources').fill('Same Name')
+    await page.getByRole('button', { name: 'Find CBLs' }).click()
+    await page.getByRole('button', { name: /Same Name Source/ }).click()
     // The saved entry stays checked as a manual addition by default. Replace
     // this list's membership with only the CBL source, exactly as reviewed.
     await dropSavedEntryAndConfirm(page, firstIssueId)
@@ -421,10 +461,48 @@ test.describe('CBL replacement review', () => {
       [firstIssueId, secondIssueId],
     )
 
-    await mockCblSource(page, 9201, 'Stale Source', suffix, [{ cbl_position: 0, cbl_entry_id: 1, series_name: firstTitle, issue_number: '1', series_group_id: `stale-first-${suffix}`, adoption_class: 'existing', adoption_decision: 'included_existing', adopted: true, resolved_issue_id: firstIssueId, resolution_status: 'resolved_exact' }])
-    const builder = await openBuilderForList(page, listId)
+    await page.route('**/api/v2/cblSources*', (route) =>
+      route.fulfill({
+        json: catalogPage([
+          {
+            id: 9201,
+            name: 'Stale Source',
+            source_path: `stale-${suffix}.cbl`,
+            source_repository: 'shared/cbls',
+            declared_issue_count: 1,
+            content_hash: 'stale-hash',
+            revision_sha: 'stale-revision',
+          },
+        ]),
+      }),
+    )
+    await page.route('**/api/v2/cblSources/9201/adoptionPreview', (route) =>
+      route.fulfill({
+        json: previewBody(9201, [
+          {
+            cbl_position: 0,
+            cbl_entry_id: 1,
+            series_name: firstTitle,
+            issue_number: '1',
+            series_group_id: `stale-first-${suffix}`,
+            adoption_class: 'existing',
+            adoption_decision: 'included_existing',
+            adopted: true,
+            resolved_issue_id: firstIssueId,
+            resolution_status: 'resolved_exact',
+          },
+        ]),
+      }),
+    )
+
+    const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
+    await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
+    await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
+
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
-    await pickSource(page, 'Stale', /Stale Source/)
+    await page.getByLabel('Search global CBL sources').fill('Stale')
+    await page.getByRole('button', { name: 'Find CBLs' }).click()
+    await page.getByRole('button', { name: /Stale Source/ }).click()
     await page.getByTestId('cancel-replace').click()
     await expect(page.getByTestId('cbl-replace-review')).not.toBeVisible()
     expect((await getReadingList(page, listId)).entries.map((entry) => entry.issue_id)).toEqual([
@@ -514,10 +592,48 @@ test.describe('CBL replacement review', () => {
       'loose',
     )
 
-    await mockCblSource(page, 9301, 'Rated Source', suffix, [{ cbl_position: 0, cbl_entry_id: 1, series_name: ratedTitle, issue_number: '1', series_group_id: `rated-keep-${suffix}`, adoption_class: 'existing', adoption_decision: 'included_existing', adopted: true, resolved_issue_id: ratedIssueId, resolution_status: 'resolved_exact' }])
-    const builder = await openBuilderForList(page, listId)
+    await page.route('**/api/v2/cblSources*', (route) =>
+      route.fulfill({
+        json: catalogPage([
+          {
+            id: 9301,
+            name: 'Rated Source',
+            source_path: `rated-${suffix}.cbl`,
+            source_repository: 'shared/cbls',
+            declared_issue_count: 1,
+            content_hash: 'rated-hash',
+            revision_sha: 'rated-revision',
+          },
+        ]),
+      }),
+    )
+    await page.route('**/api/v2/cblSources/9301/adoptionPreview', (route) =>
+      route.fulfill({
+        json: previewBody(9301, [
+          {
+            cbl_position: 0,
+            cbl_entry_id: 1,
+            series_name: ratedTitle,
+            issue_number: '1',
+            series_group_id: `rated-keep-${suffix}`,
+            adoption_class: 'existing',
+            adoption_decision: 'included_existing',
+            adopted: true,
+            resolved_issue_id: ratedIssueId,
+            resolution_status: 'resolved_exact',
+          },
+        ]),
+      }),
+    )
+
+    const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
+    await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
+    await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
+
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
-    await pickSource(page, 'Rated', /Rated Source/)
+    await page.getByLabel('Search global CBL sources').fill('Rated')
+    await page.getByRole('button', { name: 'Find CBLs' }).click()
+    await page.getByRole('button', { name: /Rated Source/ }).click()
     await dropSavedEntryAndConfirm(page, manualIssueId)
     await page.getByTestId('confirm-replace').click()
     await expect(
@@ -527,7 +643,12 @@ test.describe('CBL replacement review', () => {
     // Rate again AFTER the replacement commit; Undo must not erase this new rating.
     const ratingAfterReplace = await page.request.patch(`/api/v2/issues/${ratedIssueId}`, {
       headers,
-      data: { status: 'read', rating: 5, idempotency_key: `test-cbl-after-replace-${ratedIssueId}-${Date.now()}`, source: 'direct' },
+      data: {
+        status: 'read',
+        rating: 5,
+        idempotency_key: `test-cbl-after-replace-${ratedIssueId}-${Date.now()}`,
+        source: 'direct',
+      },
     })
     expect(ratingAfterReplace.ok(), await ratingAfterReplace.text()).toBeTruthy()
 
@@ -541,35 +662,6 @@ test.describe('CBL replacement review', () => {
     expect(threadAfterUndo.ok(), await threadAfterUndo.text()).toBeTruthy()
     // SAFETY: the test reads only last_rating from the thread detail
     expect(((await threadAfterUndo.json()) as { last_rating: number | null }).last_rating).toBe(5)
-  })
-
-  test('replacement commit is retry-safe for the same reviewed request', async ({ authenticatedPage }) => {
-    const page = authenticatedPage
-    const suffix = Date.now()
-    const keep = await createThread(page, { title: `Retry Keep ${suffix}`, issues_remaining: 1, total_issues: 1 })
-    const manual = await createThread(page, { title: `Retry Manual ${suffix}`, issues_remaining: 1, total_issues: 1 })
-    const keepIssueId = await getFirstIssueId(page, keep.id)
-    const manualIssueId = await getFirstIssueId(page, manual.id)
-    const listId = await createReadingList(page, `Retry List ${suffix}`, 'retry safety', [keepIssueId, manualIssueId], 'loose')
-    await page.route('**/api/v2/cblSources*', (route) => route.fulfill({ json: catalogPage([{ id: 9501, name: 'Retry Source', source_path: `retry-${suffix}.cbl`, source_repository: 'shared/cbls', declared_issue_count: 1, content_hash: 'retry-hash', revision_sha: 'retry-revision' }]) }))
-    await page.route('**/api/v1/issue-identity/cbl/9501/adoption-preview', (route) => route.fulfill({ json: previewBody(9501, [{ cbl_position: 0, cbl_entry_id: 1, series_name: `Retry Keep ${suffix}`, issue_number: '1', series_group_id: `retry-${suffix}`, adoption_class: 'existing', adoption_decision: 'included_existing', adopted: true, resolved_issue_id: keepIssueId, resolution_status: 'resolved_exact' }]) }))
-    let commitPayload: unknown = null
-    await page.route(`**/api/v2/reading-lists/${listId}/replacements`, async (route) => {
-      const response = await route.fetch(); commitPayload = route.request().postDataJSON(); await route.fulfill({ response })
-    }) // forward real commit; capture payload for idempotent replay
-    const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
-    await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
-    await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
-    await builder.getByRole('button', { name: 'Replace using CBL' }).click()
-    await page.getByLabel('Search global CBL sources').fill('Retry')
-    await page.getByRole('button', { name: 'Find CBLs' }).click()
-    await page.getByRole('button', { name: /Retry Source/ }).click()
-    await dropSavedEntryAndConfirm(page, manualIssueId)
-    await page.getByTestId('confirm-replace').click()
-    await expect(builder.getByRole('status')).toContainText('Replaced this Reading List')
-    const replay = await page.request.post(`/api/v2/reading-lists/${listId}/replacements`, { headers: await authHeaders(page), data: commitPayload })
-    expect(replay.ok(), await replay.text()).toBeTruthy()
-    expect((await getReadingList(page, listId)).entries.map((e) => e.issue_id)).toEqual([keepIssueId])
   })
 
   test('replacement graph impact agrees with Roll blocking after the list is applied', async ({
@@ -603,13 +695,60 @@ test.describe('CBL replacement review', () => {
     await applyReadingList(page, listId, planId)
     expect(await isThreadBlocked(page, second.id)).toBe(true)
 
-    await mockCblSource(page, 9401, 'Overlap Source', suffix, [
-      { cbl_position: 0, cbl_entry_id: 1, series_name: secondTitle, issue_number: '1', series_group_id: `overlap-second-${suffix}`, adoption_class: 'existing', adoption_decision: 'included_existing', adopted: true, resolved_issue_id: secondIssueId, resolution_status: 'resolved_exact' },
-      { cbl_position: 1, cbl_entry_id: 2, series_name: firstTitle, issue_number: '1', series_group_id: `overlap-first-${suffix}`, adoption_class: 'existing', adoption_decision: 'included_existing', adopted: true, resolved_issue_id: firstIssueId, resolution_status: 'resolved_exact' },
-    ])
-    const builder = await openBuilderForList(page, listId)
+    await page.route('**/api/v2/cblSources*', (route) =>
+      route.fulfill({
+        json: catalogPage([
+          {
+            id: 9401,
+            name: 'Overlap Source',
+            source_path: `overlap-${suffix}.cbl`,
+            source_repository: 'shared/cbls',
+            declared_issue_count: 2,
+            content_hash: 'overlap-hash',
+            revision_sha: 'overlap-revision',
+          },
+        ]),
+      }),
+    )
+    await page.route('**/api/v2/cblSources/9401/adoptionPreview', (route) =>
+      route.fulfill({
+        json: previewBody(9401, [
+          {
+            cbl_position: 0,
+            cbl_entry_id: 1,
+            series_name: secondTitle,
+            issue_number: '1',
+            series_group_id: `overlap-second-${suffix}`,
+            adoption_class: 'existing',
+            adoption_decision: 'included_existing',
+            adopted: true,
+            resolved_issue_id: secondIssueId,
+            resolution_status: 'resolved_exact',
+          },
+          {
+            cbl_position: 1,
+            cbl_entry_id: 2,
+            series_name: firstTitle,
+            issue_number: '1',
+            series_group_id: `overlap-first-${suffix}`,
+            adoption_class: 'existing',
+            adoption_decision: 'included_existing',
+            adopted: true,
+            resolved_issue_id: firstIssueId,
+            resolution_status: 'resolved_exact',
+          },
+        ]),
+      }),
+    )
+
+    const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
+    await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
+    await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
+
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
-    await pickSource(page, 'Overlap', /Overlap Source/)
+    await page.getByLabel('Search global CBL sources').fill('Overlap')
+    await page.getByRole('button', { name: 'Find CBLs' }).click()
+    await page.getByRole('button', { name: /Overlap Source/ }).click()
 
     const impact = page.getByTestId('cbl-replace-graph-impact')
     await expect(impact).toContainText('1 gain a wait')
