@@ -16,6 +16,7 @@
  */
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures'
+import { createThread } from './helpers'
 
 const DESKTOP_VIEWPORT = { width: 1280, height: 900 }
 const PHONE_WIDTHS = [320, 390]
@@ -273,7 +274,9 @@ test.describe('Issue #6645: owned Library search layout', () => {
     authenticatedPage: page,
   }) => {
     await page.setViewportSize(DESKTOP_VIEWPORT)
-    await installLibraryRoutes(page)
+    // A real thread so the details route is a genuine round trip, not a stub.
+    const thread = await createThread(page, { title: 'Batman', issues_remaining: 1 })
+    await installLibraryRoutes(page, thread.id)
     await openQueueWithPanel(page)
 
     await page.getByTestId('library-search-input').fill('Bat')
@@ -283,7 +286,7 @@ test.describe('Issue #6645: owned Library search layout', () => {
     await expect(link).toBeVisible()
     await link.focus()
     await page.keyboard.press('Enter')
-    await page.waitForURL('**/thread/20')
+    await page.waitForURL(`**/thread/${thread.id}`)
 
     await page.goBack({ waitUntil: 'domcontentloaded' })
     await expect(page.getByTestId('library-search-input')).toHaveValue('Bat')
