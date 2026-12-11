@@ -179,21 +179,9 @@ export default function CustomCBLBuilder({
     open && replaceOpen ? selectedId : null,
     cblSource?.id ?? null,
   )
-  // Shared-definition participation for the selected list (#6291): the
-  // definitions list carries `my_custom_cbl_list_id`, so a selected list that
-  // is one of this reader's adoptions resolves to its shared definition here.
-  const definitionsQuery = useQuery({
-    queryKey: queryKeys.globalCblDefinitions.list(null, 50),
-    queryFn: () => globalCblDefinitionsApi.list({ pageSize: 50 }),
-    enabled: open && selectedId !== null,
-  })
-  const authoredDefinitionId = useMemo(() => {
-    if (selectedId === null) return null
-    const summary = definitionsQuery.data?.definitions.find(
-      (item) => item.my_custom_cbl_list_id === selectedId,
-    )
-    return summary?.is_authority ? summary.id : null
-  }, [definitionsQuery.data, selectedId])
+  // Shared-definition participation for the selected list (#6291).
+  const definitionsQuery = useQuery({ queryKey: queryKeys.globalCblDefinitions.list(null, 50), queryFn: () => globalCblDefinitionsApi.list({ pageSize: 50 }), enabled: open && selectedId !== null })
+  const authoredDefinitionId = selectedId === null ? null : (definitionsQuery.data?.definitions.find((d) => d.my_custom_cbl_list_id === selectedId && d.is_authority)?.id ?? null)
   useEffect(() => {
     const list = detailQuery.data
     if (!list) return
@@ -912,14 +900,8 @@ export default function CustomCBLBuilder({
               </fieldset>
 
               {authoredDefinitionId !== null && (
-                <section
-                  className="space-y-2 rounded-xl border border-[var(--theme-comic-accent)] p-3"
-                  aria-labelledby="shared-definition-editor-heading"
-                  data-testid="shared-definition-editor-section"
-                >
-                  <h3 id="shared-definition-editor-heading" className="text-sm font-black text-[var(--theme-text-primary)]">
-                    Shared definition (you are the authority)
-                  </h3>
+                <section className="space-y-2 rounded-xl border border-[var(--theme-comic-accent)] p-3" aria-labelledby="shared-definition-editor-heading" data-testid="shared-definition-editor-section">
+                  <h3 id="shared-definition-editor-heading" className="text-sm font-black text-[var(--theme-text-primary)]">Shared definition (you are the authority)</h3>
                   <CblDefinitionEditor key={authoredDefinitionId} definitionId={authoredDefinitionId} />
                 </section>
               )}
