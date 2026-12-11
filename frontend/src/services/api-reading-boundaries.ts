@@ -5,6 +5,7 @@ import type { components } from '../generated/openapi'
 export type ReadingBoundaryExplanation = components['schemas']['ReadingBoundaryExplanationV2']
 export type BoundaryEditorTarget = components['schemas']['BoundaryEditorTarget']
 export type BoundaryIssue = components['schemas']['BoundaryIssue']
+export type ReadingBoundaryBlocker = components['schemas']['ReadingBoundaryBlocker']
 type Batch = components['schemas']['ReadingBoundaryBatchResponseV2']
 
 /** Read canonical explanations in bounded batches, never one request per Queue row. */
