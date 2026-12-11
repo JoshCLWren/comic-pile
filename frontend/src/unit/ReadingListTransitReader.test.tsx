@@ -174,7 +174,7 @@ it('#6640 names a server-supplied loose after_previous blocker without inventing
 
   const selected = screen.getByTestId('reading-list-transit-selected')
   expect(selected).toHaveTextContent('Position 90 · Ultimate Black Panther #19')
-  expect(within(selected).queryByRole('list', { name: 'Selected stop blockers' })).not.toBeInTheDocument()
+  expect(within(selected).queryByRole('list', { name: 'Selected issue blockers' })).not.toBeInTheDocument()
 
   await userEvent.click(screen.getByRole('button', { name: 'Show Ultimate Spider-Man issue 20, position 91, in the bounded transit map' }))
   expect(screen.getByTestId('reading-list-transit-selected')).toHaveTextContent('After earlier unread issue in this list: Ultimate Black Panther #19')
@@ -198,7 +198,7 @@ it('#6640 does not manufacture a blocker when the server keeps a loose adjacent 
   await userEvent.click(screen.getByRole('button', { name: 'Show Ultimate Spider-Man issue 20, position 91, in the bounded transit map' }))
   const selected = screen.getByTestId('reading-list-transit-selected')
   expect(selected).toHaveTextContent('Status: Available now')
-  expect(within(selected).queryByRole('list', { name: 'Selected stop blockers' })).not.toBeInTheDocument()
+  expect(within(selected).queryByRole('list', { name: 'Selected issue blockers' })).not.toBeInTheDocument()
   expect(screen.getByTestId('reading-list-transit-range')).toHaveTextContent('All 2 positions shown')
 })
 

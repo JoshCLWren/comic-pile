@@ -240,12 +240,12 @@ export function ReadingListReader({
         </div>
         {selectedEntry && (
           <section
-            aria-label="Selected transit stop"
+            aria-label="Selected issue"
             className="surface-panel rounded-xl p-3"
             data-testid="reading-list-transit-selected"
           >
             <p className="text-[11px] font-black uppercase tracking-wider text-[var(--theme-continuity-accent)]">
-              Selected stop
+              Selected issue
             </p>
             <p className="mt-1 text-sm font-bold text-[var(--theme-text-primary)]">
               Position {selectedEntry.position} · {selectedEntry.series_name} #{selectedEntry.issue_number}
@@ -254,7 +254,7 @@ export function ReadingListReader({
               Status: {availabilityLabel(selectedEntry.availability)}
             </p>
             {selectedBlockers.length > 0 && (
-              <ul aria-label="Selected stop blockers" className="mt-2 space-y-1 text-xs text-[var(--theme-text-muted)]">
+              <ul aria-label="Selected issue blockers" className="mt-2 space-y-1 text-xs text-[var(--theme-text-muted)]">
                 {selectedBlockers.map((label) => <li key={label}>{label}</li>)}
               </ul>
             )}

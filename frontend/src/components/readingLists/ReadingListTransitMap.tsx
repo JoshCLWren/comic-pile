@@ -44,7 +44,7 @@ export function ReadingListTransitMap({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="text-[11px] font-black uppercase tracking-wider text-[var(--theme-continuity-accent)]">
-            Bounded transit view
+            Nearby stops
           </p>
           <h6 id={headingId} className="mt-1 break-words text-base font-black text-[var(--theme-text-primary)]">
             {view.name}
@@ -60,7 +60,7 @@ export function ReadingListTransitMap({
 
       <p className="mt-2 text-xs text-[var(--theme-text-muted)]">
         {neighborhood.bounded
-          ? 'Nearby saved stops only. Select any issue in the compact list to move this bounded preview.'
+          ? 'Nearby saved stops only. Select any stop here or in the compact list to move this preview.'
           : 'Every saved stop fits in this preview.'}{' '}
         Tracks group issues by publishing series; the saved list order is the reading sequence, not an extra prerequisite.
       </p>
