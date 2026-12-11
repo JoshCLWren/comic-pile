@@ -260,9 +260,7 @@ export default function RollPage() {
   // disabled until a just-rated notice is on screen so Roll costs nothing at
   // rest, and the click path re-reads it before acting so a second rating inside
   // the snapshot query's stale window cannot undo two ratings at once.
-  // Roll bootstrap no longer carries session_id (#6497); undo-on-roll has no
-  // session context on the Roll surface, so the snapshot query stays disabled.
-  const undoSessionId: number | null = null
+  const undoSessionId = rating.lastRated ? ((bootstrap as unknown as { session_id?: number } | null)?.session_id ?? null) : null
   const { data: undoSnapshots, refetch: refetchUndoSnapshots } = useSnapshots(undoSessionId)
   const latestUndoSnapshot = undoSnapshots?.snapshots[0]
   const canUndoLastRating =

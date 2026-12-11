@@ -86,9 +86,16 @@ function renderActions(
       state,
       pendingSelection,
       bootstrap: {
+        session_id: 1,
         user_id: 1,
         pending_thread_id: null,
         last_rolled_result: null,
+        session_mode: {
+          active_bandwidth: 'balanced', predicted_bandwidth: 'balanced', bandwidth_confidence: 0.6,
+          bandwidth_source: 'inferred', bandwidth_version: null, active_intent: 'momentum',
+          predicted_intent: 'momentum', intent_confidence: 0.6, intent_source: 'inferred',
+          intent_version: null, session_mode_correction_guidance: null,
+        },
         active_thread: null,
         roll_pool: [],
         snoozed_threads: [],

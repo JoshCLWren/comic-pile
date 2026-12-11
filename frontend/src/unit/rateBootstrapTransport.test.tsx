@@ -4,6 +4,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useRate } from '../hooks/useRate'
 import type { RateMutationOutcome } from '../hooks/useRate'
+import { publishRollBootstrap } from '../hooks/rollMutationReconciliation'
 import { useRollBootstrap } from '../hooks/useRollBootstrap'
 import { queryClient } from '../query/queryClient'
 import { protectedRollMutationApi } from '../services/protectedRollMutationApi'
@@ -24,31 +25,67 @@ vi.mock('../services/rollBootstrapApi', () => ({
 vi.mock('../query/cacheEffects', () => ({
   applyRatedThreadCache: vi.fn().mockResolvedValue(undefined),
   applyCommittedRollDie: vi.fn(),
-  refetchRollScopedResources: vi.fn().mockResolvedValue(undefined),
 }))
 
 const mockedProtectedApi = vi.mocked(protectedRollMutationApi)
 const mockedBootstrapApi = vi.mocked(rollBootstrapApi)
 
 const THREAD: Thread = {
-  id: 1, title: 'Saga', issues_remaining: 4, total_issues: 10, queue_position: 2,
-  status: 'active', is_blocked: false, blocking_reasons: [], last_activity_at: null,
-  last_rating: null, notes: null, is_test: false, created_at: '2026-08-03T00:00:00Z',
+  id: 1,
+  title: 'Saga',
+  issues_remaining: 4,
+  total_issues: 10,
+  queue_position: 2,
+  status: 'active',
+  is_blocked: false,
+  blocking_reasons: [],
+  last_activity_at: null,
+  last_rating: null,
+  notes: null,
+  is_test: false,
+  created_at: '2026-08-03T00:00:00Z',
 }
 
 const METADATA: ThreadMetadata = {
-  id: 1, thread_id: 1, title: 'Saga', issues_remaining: 5, queue_position: 1,
-  total_issues: 10, issue_id: 11, issue_number: '5', next_issue_id: 12, next_issue_number: '6',
+  id: 1,
+  thread_id: 1,
+  title: 'Saga',
+  issues_remaining: 5,
+  queue_position: 1,
+  total_issues: 10,
+  issue_id: 11,
+  issue_number: '5',
+  next_issue_id: 12,
+  next_issue_number: '6',
 }
 
 function bootstrapState(overrides: Partial<RollBootstrapResponse> = {}): RollBootstrapResponse {
   return {
+    session_id: 1,
     user_id: 1,
     pending_thread_id: 1,
     last_rolled_result: 4,
+    session_mode: {
+      active_bandwidth: null,
+      predicted_bandwidth: null,
+      bandwidth_confidence: null,
+      bandwidth_source: null,
+      bandwidth_version: null,
+      active_intent: null,
+      predicted_intent: null,
+      intent_confidence: null,
+      intent_source: null,
+      intent_version: null,
+      session_mode_correction_guidance: null,
+    },
     active_thread: {
-      id: 1, title: 'Saga', issues_remaining: 5, total_issues: 10,
-      queue_position: 1, issue_number: '5', last_rolled_result: 4,
+      id: 1,
+      title: 'Saga',
+      issues_remaining: 5,
+      total_issues: 10,
+      queue_position: 1,
+      issue_number: '5',
+      last_rolled_result: 4,
     },
     roll_pool: [{ id: 1, title: 'Saga' }],
     snoozed_threads: [],
@@ -57,6 +94,12 @@ function bootstrapState(overrides: Partial<RollBootstrapResponse> = {}): RollBoo
     ...overrides,
   }
 }
+
+const authoritativeState = () => bootstrapState({
+  pending_thread_id: null,
+  last_rolled_result: null,
+  active_thread: null,
+})
 
 function wrap() {
   return function Wrapper({ children }: { children: ReactNode }) {
@@ -72,7 +115,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   queryClient.clear()
   mockedProtectedApi.rate.mockResolvedValue(THREAD)
-  mockedBootstrapApi.get.mockResolvedValue(bootstrapState())
+  mockedBootstrapApi.get.mockResolvedValue(authoritativeState())
 })
 
 function useRateTransportHarness() {
@@ -87,39 +130,77 @@ function useRateTransportHarness() {
   return { bootstrap, rateMutation, state, rating }
 }
 
-async function enterRating(result: { current: { rating: { enterRatingView: (threadId: number | null, rolledResult?: number | null, metadata?: ThreadMetadata | null) => Promise<void> } } }) {
-  await act(async () => { await result.current.rating.enterRatingView(THREAD.id, 4, METADATA) })
+async function enterRating(result: { current: ReturnType<typeof useRateTransportHarness> }) {
+  await act(async () => {
+    await result.current.rating.enterRatingView(THREAD.id, 4, METADATA)
+  })
 }
 
-describe('Rate uses scoped-resource reconciliation (no bootstrap refetch)', () => {
-  it('does not refetch bootstrap after a rating and makes no bootstrap transport call from rate', async () => {
-    mockedBootstrapApi.get.mockResolvedValueOnce(bootstrapState())
+describe('Rate publishes one authoritative Roll bootstrap', () => {
+  it('fetches bootstrap exactly once after a stale-eligible rating and applies stale state', async () => {
+    mockedBootstrapApi.get
+      .mockResolvedValueOnce(bootstrapState())
+      .mockResolvedValueOnce(authoritativeState())
 
     const { result } = renderHook(() => useRateTransportHarness(), { wrapper: wrap() })
     await waitFor(() => expect(result.current.bootstrap.data).not.toBeNull())
     const initialFetches = mockedBootstrapApi.get.mock.calls.length
 
     await enterRating(result)
-    await act(async () => { await result.current.rating.handleSubmitRating(false) })
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 25)) })
+    await act(async () => {
+      await result.current.rating.handleSubmitRating(false)
+    })
 
     expect(mockedProtectedApi.rate).toHaveBeenCalledTimes(1)
-    // No post-rate bootstrap refetch (scoped resources are reconciled instead).
-    expect(mockedBootstrapApi.get.mock.calls.length - initialFetches).toBe(0)
+    expect(mockedBootstrapApi.get.mock.calls.length - initialFetches).toBe(1)
+    await waitFor(() => expect(result.current.bootstrap.data?.pending_thread_id).toBeNull())
+    expect(result.current.bootstrap.data?.last_rolled_result).toBeNull()
     expect(result.current.state.errorMessage).toBe('')
   })
 
-  it('rates a simple-migration thread without refetching bootstrap', async () => {
-    mockedBootstrapApi.get.mockResolvedValueOnce(bootstrapState({ active_thread: null }))
+  it('keeps the transport count at one when the page callback settles after the zero-delay window', async () => {
+    mockedBootstrapApi.get
+      .mockResolvedValueOnce(bootstrapState())
+      .mockResolvedValueOnce(authoritativeState())
+
+    const { result } = renderHook(() => useRateTransportHarness(), { wrapper: wrap() })
+    await waitFor(() => expect(result.current.bootstrap.data).not.toBeNull())
+    const initialFetches = mockedBootstrapApi.get.mock.calls.length
+
+    await enterRating(result)
+    await act(async () => {
+      await result.current.rating.handleSubmitRating(false)
+    })
+    // The page no longer depends on the zero-delay reconciliation window: drain
+    // every scheduled callback and assert no late follow-up request appears.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    })
+
+    expect(mockedProtectedApi.rate).toHaveBeenCalledTimes(1)
+    expect(mockedBootstrapApi.get.mock.calls.length - initialFetches).toBe(1)
+    await waitFor(() => expect(result.current.bootstrap.data?.pending_thread_id).toBeNull())
+  })
+
+  it('rates a simple-migration thread with the same single post-rate fetch', async () => {
+    mockedBootstrapApi.get
+      .mockResolvedValueOnce(bootstrapState({ active_thread: null }))
+      .mockResolvedValueOnce(authoritativeState())
 
     const { result } = renderHook(() => useRateTransportHarness(), { wrapper: wrap() })
     await waitFor(() => expect(result.current.bootstrap.data).not.toBeNull())
     const initialFetches = mockedBootstrapApi.get.mock.calls.length
 
     await act(async () => {
-      await result.current.rating.enterRatingView(THREAD.id, 4, { ...METADATA, issues_remaining: 0, total_issues: null })
+      await result.current.rating.enterRatingView(THREAD.id, 4, {
+        ...METADATA,
+        issues_remaining: 0,
+        total_issues: null,
+      })
     })
-    await act(async () => { await result.current.rating.handleSubmitRating(false) })
+    await act(async () => {
+      await result.current.rating.handleSubmitRating(false)
+    })
     expect(result.current.state.showSimpleMigration).toBe(true)
     expect(mockedProtectedApi.rate).not.toHaveBeenCalled()
 
@@ -129,14 +210,15 @@ describe('Rate uses scoped-resource reconciliation (no bootstrap refetch)', () =
     })
 
     expect(mockedProtectedApi.rate).toHaveBeenCalledTimes(1)
-    expect(mockedBootstrapApi.get.mock.calls.length - initialFetches).toBe(0)
+    expect(mockedBootstrapApi.get.mock.calls.length - initialFetches).toBe(1)
+    await waitFor(() => expect(result.current.bootstrap.data?.pending_thread_id).toBeNull())
     expect(result.current.state.errorMessage).toBe('')
   })
 
-  it('keeps the rating when scoped-resource refresh fails without repeating the mutation', async () => {
-    const { refetchRollScopedResources } = await import('../query/cacheEffects')
-    vi.mocked(refetchRollScopedResources).mockRejectedValueOnce(new Error('refresh unavailable'))
-    mockedBootstrapApi.get.mockResolvedValueOnce(bootstrapState())
+  it('keeps the rating when the authoritative snapshot is unavailable without repeating the mutation', async () => {
+    mockedBootstrapApi.get
+      .mockResolvedValueOnce(bootstrapState())
+      .mockRejectedValue(new Error('bootstrap unavailable'))
 
     const { result } = renderHook(() => useRateTransportHarness(), { wrapper: wrap() })
     await waitFor(() => expect(result.current.bootstrap.data).not.toBeNull())
@@ -149,7 +231,7 @@ describe('Rate uses scoped-resource reconciliation (no bootstrap refetch)', () =
     })
 
     expect(mockedProtectedApi.rate).toHaveBeenCalledTimes(1)
-    expect(mockedBootstrapApi.get.mock.calls.length - initialFetches).toBe(0)
+    expect(mockedBootstrapApi.get.mock.calls.length - initialFetches).toBe(1)
     expect(result.current.state.errorMessage).toBe('')
   })
 })
@@ -159,21 +241,77 @@ interface DirectRateMutation {
   isPending: boolean
 }
 
-function useDirectRatingHarness(rateMutation: DirectRateMutation, refetchBootstrap: () => Promise<RollBootstrapResponse | undefined>) {
+function useDirectRatingHarness(
+  rateMutation: DirectRateMutation,
+  refetchBootstrap: () => Promise<RollBootstrapResponse | undefined>,
+) {
   const state = useRollPageState()
-  const rating = useRollRating({ state, rateMutation, refetchBootstrap })
+  const rating = useRollRating({
+    state,
+    rateMutation,
+    refetchBootstrap,
+  })
   return { state, rating }
 }
 
-describe('useRollRating consumes rate outcome without bootstrap refetch', () => {
-  it('does not refetch bootstrap when rate returns refreshed outcome', async () => {
+describe('useRollRating consumes the published authoritative snapshot', () => {
+  it('never refetches when publication happens after the reconciliation window', async () => {
+    const authoritative = authoritativeState()
     const mutate = vi.fn<(payload: RatePayload) => Promise<RateMutationOutcome>>()
-      .mockResolvedValue({ rate: THREAD, refreshed: true })
-    const refetchBootstrap = vi.fn().mockResolvedValue(bootstrapState())
+    const rateMutation: DirectRateMutation = { mutate, isPending: false }
+    const refetchBootstrap = vi.fn().mockResolvedValue(undefined)
+    const { result } = renderHook(
+      () => useDirectRatingHarness(rateMutation, refetchBootstrap),
+      { wrapper: wrap() },
+    )
 
-    const { result } = renderHook(() => useDirectRatingHarness({ mutate, isPending: false }, refetchBootstrap), { wrapper: wrap() })
-    await enterRating(result)
-    await act(async () => { await result.current.rating.handleSubmitRating(false) })
+    await act(async () => {
+      await result.current.rating.enterRatingView(THREAD.id, 4, METADATA)
+    })
+    mutate.mockImplementation(async () => {
+      // Mirrors useRate: publish the authoritative snapshot, then let the
+      // event-loop reconciliation window expire before the page callback runs.
+      publishRollBootstrap(authoritative)
+      await new Promise((resolve) => setTimeout(resolve, 25))
+      return { rate: THREAD, bootstrap: authoritative }
+    })
+
+    await act(async () => {
+      await result.current.rating.handleSubmitRating(false)
+    })
+
+    expect(mockedProtectedApi.rate).not.toHaveBeenCalled()
+    expect(mutate).toHaveBeenCalledTimes(1)
+    expect(refetchBootstrap).not.toHaveBeenCalled()
+    expect(result.current.state.errorMessage).toBe('')
+  })
+
+  it('keeps the simple-migration rating when the authoritative snapshot is unavailable', async () => {
+    const mutate = vi.fn<(payload: RatePayload) => Promise<RateMutationOutcome>>()
+      .mockResolvedValue({ rate: THREAD, bootstrap: null })
+    const rateMutation: DirectRateMutation = { mutate, isPending: false }
+    const refetchBootstrap = vi.fn().mockResolvedValue(undefined)
+    const { result } = renderHook(
+      () => useDirectRatingHarness(rateMutation, refetchBootstrap),
+      { wrapper: wrap() },
+    )
+
+    await act(async () => {
+      await result.current.rating.enterRatingView(THREAD.id, 4, {
+        ...METADATA,
+        issues_remaining: 0,
+        total_issues: null,
+      })
+    })
+    await act(async () => {
+      await result.current.rating.handleSubmitRating(false)
+    })
+    expect(result.current.state.showSimpleMigration).toBe(true)
+
+    await act(async () => {
+      result.current.rating.handleSimpleMigrationComplete('5')
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    })
 
     expect(mutate).toHaveBeenCalledTimes(1)
     expect(refetchBootstrap).not.toHaveBeenCalled()

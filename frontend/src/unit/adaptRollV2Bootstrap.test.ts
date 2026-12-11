@@ -2,30 +2,27 @@ import { describe, expect, it } from 'vitest'
 import { adaptRollV2Bootstrap } from '../services/adaptRollV2Bootstrap'
 import type { RollV2BootstrapResponse } from '../types/rollV2'
 
-const sample: RollV2BootstrapResponse = {
+// SAFETY: The adapter accesses only the populated fields in this partial
+// fixture; omitted fields are not involved in the assertions below.
+const sample = {
+  session_id: 17,
   user_id: 1,
-  pending_thread_id: null,
-  last_rolled_result: null,
-  active_thread: null,
   pool_reason: 'ready',
   rollable: [{
     thread: {
-      id: 101, title: 'Tagged comic', tags: [{
+      id: 101, title: 'Tagged comic',       tags: [{
         id: 1, name: 'Favorites', normalized_name: 'favorites',
         scope: 'global', owner_user_id: null, color: '#336699',
         created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
       }],
     },
     issue: { id: 404, number: '12' },
-    identity: { source: 'comicvine', canonical_series_id: null, state: 'unresolved', series_mapping_state: 'unresolved' },
-    reader: { latest_rating: null, average_rating: null, rating_count: null, read_count: null, issue_count: null, progress_scope: 'thread' },
     routes: [{ kind: 'group', name: 'Reading list' }],
     overflow_routes_count: 2,
   }],
-  snoozed_threads: [],
-  snoozed_count: 0,
-  last_read: null,
-}
+// SAFETY: This intentionally partial v2 fixture covers only the adapter's
+// relevant runtime invariants; unused session fields are never inspected.
+} as RollV2BootstrapResponse
 
 describe('native v2 Roll bootstrap compatibility', () => {
   it('retains die-face tags, exact issue and route labels without diagnostic reports', () => {
