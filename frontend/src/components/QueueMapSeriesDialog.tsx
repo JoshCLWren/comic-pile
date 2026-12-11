@@ -189,18 +189,14 @@ export default function QueueMapSeriesDialog({
   )
   const queryDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const originQuery = useQueueMappingOriginIssue(isOpen ? threadId : null, isOpen)
-  const originIssueId = originQuery.data?.id ?? null
-
   const searchQuery = useComicVineSearch({
     query: searchTerm,
     pageSize: SEARCH_PAGE_SIZE,
     enabled: isOpen && step === 'search',
-    // Rank the Queue's thread-level series search by the same owned issue
-    // context the per-issue dialog uses, once the origin issue is known.
-    issueId: originIssueId,
   })
 
+  const originQuery = useQueueMappingOriginIssue(isOpen ? threadId : null, isOpen)
+  const originIssueId = originQuery.data?.id ?? null
   // The preview anchors on one owned issue. While the anchor is unknown the
   // volume list stays disabled so the reader can never reach a preview step
   // that cannot load.

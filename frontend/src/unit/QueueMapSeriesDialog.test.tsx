@@ -878,7 +878,7 @@ describe('QueueMapSeriesDialog', () => {
     await user.click(await screen.findByTestId('queue-map-series-approve'))
 
     expect(await screen.findByRole('status')).toHaveTextContent('2 issues mapped to Saga')
-    expect(screen.getByRole('status')).toHaveTextContent('2 still need review.')
+    expect(screen.getByRole('status')).toHaveTextContent('2 unresolved and left for review.')
     expect(screen.getByTestId('queue-map-series-dismiss')).toHaveTextContent('Done')
     expect(screen.queryByTestId('queue-map-series-approve')).not.toBeInTheDocument()
   })
