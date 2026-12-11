@@ -9,8 +9,6 @@ import {
   createReadingPlan,
   createReadingList,
   getReadingList,
-  applyReadingList,
-  isThreadBlocked,
   previewBody,
   mockReplacementPreview,
   mockReplacementCommit,
@@ -749,5 +747,4 @@ test.describe('CBL replacement review', () => {
     const sessionsAfterCount = sessionsAfterBody.reading_sessions?.length ?? 0
     expect(sessionsAfterCount).toBe(sessionsBeforeCount)
   })
-
 })
