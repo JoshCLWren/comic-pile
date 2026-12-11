@@ -689,8 +689,9 @@ export function validate(census, allowlist, dispositions, callers, aipBaseline =
   for (const key of knownDebt) {
     if (!allowKeys.has(key)) failures.push(`known baseline debt ${key} is not a live allowlisted route`);
   }
-  // Stale AIP baseline entries are pre-existing documentation debt, not new
-  // v1 drift. They are counted in the summary but do not fail the census gate.
+  // Stale AIP baseline entries are counted in the summary but never fail the
+  // census gate; the CBL retirement pins below are the #5937 regression that
+  // #6502 converted from "must stay owned by #5713" to "must stay retired".
   for (const key of RETIRED_CBL_ROUTE_KEYS) {
     // #6502 retired both v1 CBL operations. A registration may survive only as
     // an explicit 404 tombstone: owned by #6502 and pinned to 404. A live
