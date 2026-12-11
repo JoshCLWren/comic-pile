@@ -8,7 +8,7 @@ It is a decision guide, not a mandate to rewrite every historical class. Existin
 
 Comic Pile is a dense personal reading cockpit, not a generic SaaS dashboard. The interface should feel dark, tactile, comic-adjacent, and information-rich without becoming visually noisy. Visual identity comes from one approved semantic palette, while layout and interaction behavior remain consistent across every surface.
 
-**Night Shift is the single application-wide visual identity (#5980).** Classic, Ink Gold, and Command Center are retired. There is no selectable theme, appearance control, compatibility palette, feature flag, `data-theme` attribute, or stored appearance preference. Fresh loads, reloads, stale saved values and navigation all render the same Night Shift palette. New feature code consumes semantic roles rather than reproducing literal colors.
+**Night Shift is the single application-wide visual identity (#5980), rendered in an explicit Light or Dark mode (#6639).** Classic, Ink Gold, and Command Center palettes remain retired, and there is no built-in palette picker, editable palette, compatibility palette, feature flag, or `data-theme` attribute. Settings > Appearance offers **System, Light, or Dark** (System follows OS changes; explicit Light/Dark stay stable). The choice is a versioned per-browser preference (`comic-pile-appearance:v1`, applied before first paint); it is never sent to or synced from the server. Resolved mode is exposed as `data-appearance-mode` with the matching `color-scheme`.
 
 The approved [Night Shift prototype](../docs/design/comicpile-night-shift.html) defines the palette. Preview controls and sample comic data in that prototype are design tools, not product features.
 
@@ -42,7 +42,7 @@ The approved [Night Shift prototype](../docs/design/comicpile-night-shift.html) 
 | Dice shadow | `--die-dark` | Shaded faces of the die |
 | Dice edge | `--die-edge` | Charcoal die rim material sampled from the texture margin |
 
-The original owner-approved prototype in `docs/design/comicpile-night-shift.html` remains the historical evidence for the Night Shift identity and is intentionally unchanged. Issue #6042 is the latest owner-approved foundation override: it darkens only the page, navigation, panel, hover, border and die-edge roles below. Accents, text, action foreground and derived status meanings keep their approved values.
+The original owner-approved prototype in `docs/design/comicpile-night-shift.html` remains the historical evidence for the Night Shift identity and is intentionally unchanged. Issue #6042 is the latest owner-approved foundation override: it darkens only the page, navigation, panel, hover, border and die-edge roles below. Accents, text, action foreground and derived status meanings keep their approved values. The table below is the **Dark** resolved set (the default `:root` block); Light mode redefines the same roles under `:root[data-appearance-mode='light']`.
 
 | Role | Value |
 | --- | --- |
@@ -60,6 +60,10 @@ The original owner-approved prototype in `docs/design/comicpile-night-shift.html
 | Dice edge | `#161C24` |
 
 Hover, dim, focus, personal, warning, error, danger and success roles are derived from this palette. Text roles must retain WCAG AA contrast (4.5:1 for normal text) on page, navigation and panel surfaces, and status must never be carried by color alone.
+
+Light resolved values (#6639, owner-reference swatches for canvas/nav/panel/border/ink/muted/action/continuity; remaining roles derived and verified in the palette and contrast tests): page `#EAF3F3`, navigation `#E0ECEC`, panel `#F5FAFA`, hover `#DDE9E9`, border `#AFC1C4`, primary text `#14272B`, muted `#42575C`, dim `#4A6066`, comic/primary action `#176775`, action hover `#0E4A56`, action text `#FFFFFF`, continuity `#5E487D`, personal `#8A2F5E`, danger `#A12727`, danger hover `#8C1F1F`, focus `#176775`, warning `#7A4D00`, success `#146C43`, error `#B42318`. The die roles are intentionally not redefined in Light mode, so cover and die pixels are identical in both modes; a mode change never refetches art or mutates Roll state.
+
+Mode resolution is deliberately small: a valid versioned record wins; an identified pre-#5980 legacy dark palette (`classic`, `ink-gold`, or `command-center` under the retired key) keeps that browser on explicit Dark; everything else — fresh browsers, browsers left unmarked by the fixed-Night-Shift era (indistinguishable from fresh, so they share this documented fallback), corrupt records, and unavailable storage — resolves as **System**. Loads never write storage; only an explicit Settings choice persists, and if saving fails the choice still applies for that visit. Built-in palette selection (#6647) and editable palettes (#6642) are separate later work and must not appear as inert controls.
 
 The older `--bg-*`, `--text-*`, `--accent-*`, and `--glass-*` variables are compatibility aliases that resolve to the same Night Shift roles. The `--glass-*` variables are deprecated and new work should prefer the `--theme-*` semantic vocabulary. The short `--theme-text` alias resolves to `--theme-text-primary`. New surface styling should use semantic classes like `.surface-panel`, `.surface-glass`, and `.surface-modal` instead of effect-based approaches.
 
@@ -311,7 +315,7 @@ When changing frontend visuals, ask in review:
 - Does optional content disappear cleanly without leaving geometry behind?
 - Does the layout reflow rather than overlap or horizontally escape?
 - Are important actions reachable at the supported viewport sizes?
-- Does the change use Night Shift semantic roles (not a new palette or a theme switch) and preserve keyboard/focus behavior?
+- Does the change use Night Shift semantic roles in both resolved modes (not a new palette, and no palette control beyond the shipped System/Light/Dark mode) and preserve keyboard/focus behavior?
 
 ## Migration policy
 

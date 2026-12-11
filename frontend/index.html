@@ -4,6 +4,55 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      // Appearance pre-paint (#6639): resolve the versioned per-browser
+      // preference before first paint so the bootstrap shell and app CSS
+      // render the correct Night Shift mode with no flash. Read-only: an
+      // explicit Settings choice is the only writer. Mirrors
+      // frontend/src/appearance.ts — keep the two in sync.
+      (function () {
+        function resolvePreference() {
+          try {
+            var storedMode = null;
+            var raw = window.localStorage.getItem('comic-pile-appearance:v1');
+            if (raw !== null) {
+              var parsed = JSON.parse(raw);
+              if (
+                parsed !== null &&
+                typeof parsed === 'object' &&
+                !Array.isArray(parsed) &&
+                parsed.version === 1 &&
+                (parsed.mode === 'system' || parsed.mode === 'light' || parsed.mode === 'dark')
+              ) {
+                storedMode = parsed.mode;
+              }
+            }
+            if (storedMode !== null) return storedMode;
+            // Identified existing choices: every pre-#5980 palette was a dark
+            // scheme, so a legacy value keeps this browser on Dark.
+            var legacy = window.localStorage.getItem('comic-pile-theme');
+            if (legacy === 'classic' || legacy === 'ink-gold' || legacy === 'command-center') {
+              return 'dark';
+            }
+          } catch (error) {
+            // Corrupt or unavailable storage falls back to System below.
+          }
+          return 'system';
+        }
+        var preference = resolvePreference();
+        var prefersDark = false;
+        try {
+          prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        } catch (error) {
+          prefersDark = false;
+        }
+        var resolved = preference === 'system' ? (prefersDark ? 'dark' : 'light') : preference;
+        document.documentElement.setAttribute('data-appearance-preference', preference);
+        document.documentElement.setAttribute('data-appearance-mode', resolved);
+        document.documentElement.style.colorScheme = resolved;
+      })();
+    </script>
     <title>ComicPile — A dice-driven reading queue for your comic collection</title>
     <meta
       name="description"
@@ -159,6 +208,47 @@
 
       @media (prefers-reduced-motion: reduce) {
         .bootstrap-shell__pulse::after { animation: none; }
+      }
+
+      /* Light Night Shift bootstrap shell (#6639): same geometry, light roles. */
+      :root[data-appearance-mode="light"] #bootstrap-shell {
+        background: #eaf3f3;
+        color: #14272b;
+      }
+
+      :root[data-appearance-mode="light"] .bootstrap-shell__mark {
+        border-color: #afc1c4;
+        background: #f5fafa;
+        box-shadow: 0 1.5rem 4rem rgba(20, 39, 43, 0.14);
+        color: #176775;
+      }
+
+      :root[data-appearance-mode="light"] .bootstrap-shell__status,
+      :root[data-appearance-mode="light"] .bootstrap-shell__maintainer,
+      :root[data-appearance-mode="light"] .bootstrap-shell__points,
+      :root[data-appearance-mode="light"] .bootstrap-shell__nav span {
+        color: #42575c;
+      }
+
+      :root[data-appearance-mode="light"] .bootstrap-shell__maintainer a {
+        color: #176775;
+      }
+
+      :root[data-appearance-mode="light"] .bootstrap-shell__lede {
+        color: #14272b;
+      }
+
+      :root[data-appearance-mode="light"] .bootstrap-shell__pulse {
+        background: rgba(23, 103, 117, 0.18);
+      }
+
+      :root[data-appearance-mode="light"] .bootstrap-shell__pulse::after {
+        background: #176775;
+      }
+
+      :root[data-appearance-mode="light"] .bootstrap-shell__nav {
+        border-top-color: #afc1c4;
+        background: #e0ecec;
       }
     </style>
   </head>

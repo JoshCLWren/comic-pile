@@ -21,9 +21,14 @@ body {
 }
 
 /* Night Shift is the single application-wide visual identity (#5980). These
-   semantic roles are the only palette source; there is no selectable theme,
-   no `data-theme` switch, and no stored appearance preference to restore.
-   The legacy aliases below point at the same roles for older surfaces. */
+   semantic roles are the only palette source. Since #6639 the reader can pick
+   System, Light, or Dark in Settings: the dark values below are the default
+   `:root` set, and the light block right after it redefines the same roles
+   under `[data-appearance-mode='light']` (set before first paint from the
+   versioned per-browser preference). There is still no built-in/editable
+   palette selection (#6647/#6642) and no `data-theme` switch. The legacy
+   aliases below point at the same roles for older surfaces and follow the
+   active mode through the role variables. */
 :root {
   color-scheme: dark;
 
@@ -70,6 +75,38 @@ body {
 
   /* Charcoal die rim material coordinated with #6041. */
   --die-edge: #161c24;
+}
+
+/* Light Night Shift (#6639): owner-reference swatches for canvas, navigation,
+   panel, border, ink, muted text, action and continuity; the remaining roles
+   are derived darker counterparts verified at >= 4.5:1 text contrast (and
+   >= 3:1 for the focus ring) against every light surface in
+   nightShiftPalette.test.ts / nightShiftContrast.test.ts. The die roles are
+   deliberately NOT redefined here: cover and die pixels stay identical in
+   both modes. */
+:root[data-appearance-mode='light'] {
+  color-scheme: light;
+
+  --theme-bg-page: #eaf3f3;
+  --theme-bg-nav: #e0ecec;
+  --theme-bg-panel: #f5fafa;
+  --theme-bg-hover: #dde9e9;
+  --theme-border: #afc1c4;
+  --theme-text-primary: #14272b;
+  --theme-text-muted: #42575c;
+  --theme-text-dim: #4a6066;
+  --theme-comic-accent: #176775;
+  --theme-continuity-accent: #5e487d;
+  --theme-personal-accent: #8a2f5e;
+  --theme-primary-action: #176775;
+  --theme-primary-action-hover: #0e4a56;
+  --theme-primary-action-text: #ffffff;
+  --theme-danger: #a12727;
+  --theme-danger-hover: #8c1f1f;
+  --theme-focus-ring: #176775;
+  --theme-warning: #7a4d00;
+  --theme-success: #146c43;
+  --theme-error: #b42318;
 }
 
 /* Keep mobile form controls inside their containers and at the iOS no-zoom font threshold. */
