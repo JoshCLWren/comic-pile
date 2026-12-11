@@ -299,17 +299,26 @@ pub fn get_tag_filters_documentation() {}
 #[allow(dead_code)]
 pub fn put_tag_filters_documentation() {}
 
-/// The two v2 Roll tag-filter operations, merged into the canonical contract.
-#[derive(utoipa::OpenApi)]
-#[openapi(
-    paths(get_tag_filters_documentation, put_tag_filters_documentation),
-    components(schemas(RollTagFiltersResponse, UpdateRollTagFiltersRequest))
-)]
-pub struct RollTagFiltersApi;
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn openapi_publishes_tag_filter_paths_and_schemas() {
+        let document = serde_json::to_value(crate::openapi::canonical_openapi())
+            .expect("canonical OpenAPI document");
+        let operation = &document["paths"]["/api/v2/roll/tagFilters"];
+        assert!(operation["get"].is_object(), "missing GET documentation");
+        assert!(operation["put"].is_object(), "missing PUT documentation");
+        assert!(
+            document["components"]["schemas"]["RollTagFiltersResponse"].is_object(),
+            "missing RollTagFiltersResponse schema"
+        );
+        assert!(
+            document["components"]["schemas"]["UpdateRollTagFiltersRequest"].is_object(),
+            "missing UpdateRollTagFiltersRequest schema"
+        );
+    }
 
     #[test]
     fn validate_request_rejects_unknown_mode() {
