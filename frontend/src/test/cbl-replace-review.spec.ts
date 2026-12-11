@@ -490,6 +490,8 @@ test.describe('CBL replacement review', () => {
       },
     })
     expect(roll.ok(), await roll.text()).toBeTruthy()
+    // Give the session a moment to become visible to the offer endpoint.
+    await new Promise(resolve => setTimeout(resolve, 500))
     await offerThreadAsPending(page, rated.id)
     const rating = await page.request.patch(`/api/v2/issues/${ratedIssueId}`, {
       headers,
