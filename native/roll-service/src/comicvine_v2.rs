@@ -3245,6 +3245,114 @@ mod tests {
     }
 
     #[test]
+    fn discovery_ranking_explains_a_confirmed_sibling_volume() {
+        use crate::comicvine_matching::MatchIssue;
+
+        let issue = MatchIssue {
+            issue_id: 7,
+            series_name: "My X-Men reading run".to_string(),
+            issue_number: "1".to_string(),
+            publisher: Some("Marvel".to_string()),
+            start_year: Some(1981),
+            volume_hint_ids: vec![777],
+            aliases: Vec::new(),
+            source_volume_ids: Vec::new(),
+        };
+        let rows = vec![
+            json!({"id": 888, "name": "Completely Different", "publisher": {"name": "Image"},
+                   "start_year": "2012"}),
+            json!({"id": 777, "name": "Uncanny X-Men", "publisher": {"name": "Marvel"},
+                   "start_year": "1981"}),
+        ];
+        let mut results: Vec<ComicVineSeriesResult> =
+            rows.iter().filter_map(search_result).collect();
+        let explanation = rank_search_results(&issue, &rows, Vec::new(), &mut results);
+
+        assert_eq!(results[0].comicvine_volume_id, 777);
+        assert_eq!(results[0].rank, Some(1));
+        assert_eq!(results[1].rank, None);
+        assert!(results[0]
+            .evidence
+            .iter()
+            .any(|token| token.contains("confirmed sibling issue is in this volume")));
+        assert!(results[0]
+            .evidence
+            .iter()
+            .any(|token| token.contains("publisher matches")));
+        assert!(explanation.reason.is_none());
+        assert!(explanation.next_steps.is_empty());
+    }
+
+    #[test]
+    fn discovery_ranking_never_chooses_between_equally_plausible_volumes() {
+        use crate::comicvine_matching::MatchIssue;
+
+        let issue = MatchIssue {
+            issue_id: 7,
+            series_name: "Mystery".to_string(),
+            issue_number: "1".to_string(),
+            publisher: None,
+            start_year: None,
+            volume_hint_ids: Vec::new(),
+            aliases: Vec::new(),
+            source_volume_ids: Vec::new(),
+        };
+        let rows = vec![
+            json!({"id": 2, "name": "Mystery"}),
+            json!({"id": 1, "name": "Mystery"}),
+        ];
+        let mut results: Vec<ComicVineSeriesResult> =
+            rows.iter().filter_map(search_result).collect();
+        let explanation = rank_search_results(&issue, &rows, Vec::new(), &mut results);
+
+        assert!(explanation
+            .reason
+            .as_deref()
+            .is_some_and(|reason| reason.contains("equally plausible")));
+        assert!(explanation
+            .next_steps
+            .iter()
+            .any(|step| step.contains("never confirmed automatically")));
+        assert!(explanation
+            .next_steps
+            .iter()
+            .any(|step| step.contains("paste a ComicVine volume URL")));
+        // The tie is explained, never silently collapsed to one candidate.
+        assert_eq!(results[0].rank, Some(1));
+        assert_eq!(results[1].rank, Some(2));
+    }
+
+    #[test]
+    fn discovery_ranking_names_next_steps_when_nothing_matches() {
+        use crate::comicvine_matching::MatchIssue;
+
+        let issue = MatchIssue {
+            issue_id: 7,
+            series_name: "Absolutely Unrelated".to_string(),
+            issue_number: "1".to_string(),
+            publisher: None,
+            start_year: None,
+            volume_hint_ids: Vec::new(),
+            aliases: Vec::new(),
+            source_volume_ids: Vec::new(),
+        };
+        let rows = vec![json!({"id": 9, "name": "Saga"})];
+        let mut results: Vec<ComicVineSeriesResult> =
+            rows.iter().filter_map(search_result).collect();
+        let explanation = rank_search_results(&issue, &rows, Vec::new(), &mut results);
+
+        assert_eq!(results[0].match_score, None);
+        assert!(explanation
+            .reason
+            .as_deref()
+            .is_some_and(|reason| reason.contains("no ComicVine volume")));
+        assert!(explanation
+            .next_steps
+            .iter()
+            .any(|step| step.to_lowercase().contains("url")));
+    }
+
+    #[test]
     fn search_rows_match_the_python_loop() {
         let row = search_result(&json!({
             "id": 7,

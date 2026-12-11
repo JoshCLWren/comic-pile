@@ -253,6 +253,126 @@ describe('ComicVineSearchDialog mode branching', () => {
   })
 })
 
+describe('ComicVineSearchDialog explainable candidate discovery (#6348)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('ranks candidates, shows evidence, and still allows a lower-ranked choice', async () => {
+    const top = {
+      ...mockSeries,
+      comicvine_volume_id: 42,
+      name: 'Stormwatch',
+      rank: 1,
+      match_score: 0.67,
+      evidence: [
+        'confirmed sibling issue is in this volume',
+        'publisher matches: WildStorm',
+      ],
+    }
+    const lower = {
+      comicvine_volume_id: 99,
+      name: 'Stormwatch: Team Achilles',
+      publisher: 'WildStorm',
+      start_year: 2002,
+      issue_count: 23,
+      site_detail_url: null,
+      image_url: null,
+      rank: 2,
+      match_score: 0.31,
+      evidence: ['fuzzy title match 55%: Stormwatch: Team Achilles'],
+    }
+    searchSeriesSpy.mockResolvedValue({
+      query: 'Stormwatch Vol. 1',
+      results: [top, lower],
+      total_available: 2,
+      offset: 0,
+      limit: 10,
+      has_more: false,
+      next_offset: null,
+      discovery: {
+        issue_id: 43,
+        series_name: 'Stormwatch Vol. 1',
+        ranked: true,
+        reason: null,
+        next_steps: [],
+      },
+    })
+    getSeriesIssuesSpy.mockResolvedValue({
+      comicvine_volume_id: 99,
+      series_name: 'Stormwatch: Team Achilles',
+      issues: [{ ...mockIssue, comicvine_issue_id: 777, issue_number: '1' }],
+    })
+
+    render(<ComicVineSearchDialog {...defaultProps()} />)
+
+    await waitFor(() => expect(screen.getByText('Stormwatch')).toBeInTheDocument())
+    expect(screen.getByTestId('comicvine-discovery-ranked')).toHaveTextContent(
+      'You can still choose a lower-ranked series deliberately',
+    )
+    expect(
+      screen.getAllByTestId('comicvine-series-rank').map((element) => element.textContent),
+    ).toEqual(['#1 match', '#2 match'])
+    expect(screen.getAllByTestId('comicvine-series-evidence')[0]).toHaveTextContent(
+      'confirmed sibling issue is in this volume',
+    )
+    // The first page request carried the local issue context so the backend
+    // could rank it by confirmed evidence.
+    expect(searchSeriesSpy).toHaveBeenCalledWith('Stormwatch Vol. 1', 10, 0, 43)
+
+    fireEvent.click(screen.getByText('Stormwatch: Team Achilles'))
+
+    await waitFor(() =>
+      expect(getSeriesIssuesSpy).toHaveBeenCalledWith(99, 'Stormwatch: Team Achilles'),
+    )
+    expect(screen.getByTestId('comicvine-selected-series-evidence')).toHaveTextContent(
+      'fuzzy title match 55%',
+    )
+  })
+
+  it('explains an ambiguous result with concrete next steps instead of preselecting', async () => {
+    searchSeriesSpy.mockResolvedValue({
+      query: 'Stormwatch Vol. 1',
+      results: [
+        {
+          ...mockSeries,
+          rank: 1,
+          match_score: 0.44,
+          evidence: ['exact title match: Stormwatch'],
+        },
+      ],
+      total_available: 1,
+      offset: 0,
+      limit: 10,
+      has_more: false,
+      next_offset: null,
+      discovery: {
+        issue_id: 43,
+        series_name: 'Stormwatch Vol. 1',
+        ranked: true,
+        reason:
+          'two equally plausible volume candidates for "Stormwatch Vol. 1": Stormwatch (volume 42) and Stormwatch (volume 77); choose one explicitly',
+        next_steps: [
+          'Select the intended volume deliberately; equally plausible candidates are never confirmed automatically',
+          'Search by a different name or paste a ComicVine volume URL to disambiguate',
+        ],
+      },
+    })
+
+    render(<ComicVineSearchDialog {...defaultProps()} />)
+
+    await waitFor(() =>
+      expect(screen.getByTestId('comicvine-discovery-explanation')).toHaveTextContent(
+        'two equally plausible volume candidates',
+      ),
+    )
+    const explanation = screen.getByTestId('comicvine-discovery-explanation')
+    expect(explanation).toHaveTextContent('paste a ComicVine volume URL')
+    expect(explanation).toHaveTextContent('never confirmed automatically')
+    expect(confirmIdentitySpy).not.toHaveBeenCalled()
+  })
+})
+
 describe('ComicVineSearchDialog issue #1695 fixes', () => {
   beforeEach(() => {
     vi.clearAllMocks()
