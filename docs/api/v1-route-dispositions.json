@@ -683,6 +683,24 @@
       "rollout_status": "pinned-404",
       "notes": "#6502: the v1 compare POST is retired; the canonical AIP-136 custom method is POST /api/v2/cblSources:compare (#6499). The explicit 404 tombstone overlaps the still-owned GET /api/v1/issue-identity/cbl-sources/{list_id} route and must not answer 405. AIP-136 stateless bulk ranking stays owned by #5713, not the #5712 catalog-list family."
     },
+    "GET /api/v1/issue-identity/cbl-sources": {
+      "owner_issue": 6506,
+      "replacement": "GET /api/v2/cblSources",
+      "rollout_status": "pinned-404",
+      "notes": "#6506: the v1 CBL sources discover endpoint is retired; the canonical v2 collection is GET /api/v2/cblSources. The path returns JSON 404 until the frontend is fully on v2."
+    },
+    "GET /api/v1/issue-identity/cbl-sources/{list_id}": {
+      "owner_issue": 6506,
+      "replacement": "GET /api/v2/cblSources/{source_id}",
+      "rollout_status": "pinned-404",
+      "notes": "#6506: the v1 CBL sources detail endpoint is retired; the canonical v2 detail is GET /api/v2/cblSources/{source_id}. The path returns JSON 404 until the frontend is fully on v2."
+    },
+    "GET /api/v1/issue-identity/cbl-sources/by-comicvine-issue/{comicvine_issue_id}": {
+      "owner_issue": 6506,
+      "replacement": "GET /api/v2/cblSources/{source_id}/adoptionPreview",
+      "rollout_status": "pinned-404",
+      "notes": "#6506: the v1 CBL sources comicvine lookup endpoint is retired; the canonical v2 operation is GET /api/v2/cblSources/{source_id}/adoptionPreview. The path returns JSON 404 until the frontend is fully on v2."
+    },
     "GET /api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates": {
       "owner_issue": 6502,
       "replacement": "GET /api/v2/reading-lists/{list_id}/cblCandidates",
