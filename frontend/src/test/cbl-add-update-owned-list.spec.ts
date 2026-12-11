@@ -198,10 +198,10 @@ test.describe('CBL add/update into an owned Reading List', () => {
         }),
       }),
     )
-    await page.route(/\/api\/v1\/issue-identity\/cbl\/42\/adoption-preview(?:\?|$)/, (route) =>
+    await page.route(/\/api\/v2\/cblSources\/42\/adoptionPreview(?:\?|$)/, (route) =>
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(preview) }),
     )
-    await page.route(/\/api\/v1\/issue-identity\/cbl\/42\/reading-graph-preview(?:\?|$)/, (route) =>
+    await page.route(/\/api\/v2\/cblSources\/42:previewReadingGraph(?:\?|$)/, (route) =>
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(graphPreview) }),
     )
     await page.route(/\/api\/v2\/reading-lists\/42\/adoption-commits(?:\?|$)/, async (route) => {
