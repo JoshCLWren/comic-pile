@@ -65,10 +65,6 @@ import { cblBrowseResultState } from '../utils/cblBrowseResultState'
 /** Shown when a source list declares neither a readable title nor a usable path. */
 const FALLBACK_SOURCE_TITLE = 'CBL source'
 
-/** Plain refusal when the reader already adopted this source (#6634). */
-const ALREADY_ADOPTED_MESSAGE =
-  'You already have this source in a Reading List. Open that list to update it.'
-
 /**
  * One catalog page. The API caps pages at 100; 50 keeps a folder's folders and
  * sources above the fold on a phone without hiding the total result count.
@@ -235,8 +231,6 @@ export default function CblBrowserPage() {
   const sourceDecisionsRef = useRef(sourceDecisions)
   sourceDecisionsRef.current = sourceDecisions
   const [staleReview, setStaleReview] = useState(false)
-  /** A new add was refused because this reader already owns the source (#6634). */
-  const [alreadyAdopted, setAlreadyAdopted] = useState(false)
   const [ambiguousCommit, setAmbiguousCommit] = useState(false)
   /** The commit response omitted a canonical list ID; never fall back to a plan. */
   const [commitMissingListId, setCommitMissingListId] = useState(false)
@@ -288,7 +282,6 @@ export default function CblBrowserPage() {
     setEntryDecisions({})
     setExpandedGroups({})
     setStaleReview(false)
-    setAlreadyAdopted(false)
     setAmbiguousCommit(false)
     setCommitMissingListId(false)
     setOverlapChoices({})
@@ -435,13 +428,13 @@ export default function CblBrowserPage() {
     onError: async (commitError, variables) => {
       // Only surface messages or navigate for the view that made the request:
       // Back while a commit is in flight must not hijack the new view.
-      if (isAlreadyAdoptedConflict(commitError)) {
-        // The server stopped before writing. Say so plainly; this is not a
-        // stale preview and there is nothing to refresh or add again (#6634).
-        if (viewedSourceIdRef.current === variables.source.id) setAlreadyAdopted(true)
-        return
-      }
-      if (axios.isAxiosError(commitError) && commitError.response?.status === 409) {
+      // A "you already have it" refusal is not a stale preview: fall through
+      // to the plain detail message instead of offering a refresh (#6634).
+      if (
+        axios.isAxiosError(commitError) &&
+        commitError.response?.status === 409 &&
+        !isAlreadyAdoptedConflict(commitError)
+      ) {
         delete idempotencyKeys.current[variables.source.id]
         if (viewedSourceIdRef.current === variables.source.id) setStaleReview(true)
         return
@@ -660,19 +653,17 @@ export default function CblBrowserPage() {
     .map((overlap) => readingGraphSeriesLabel(overlap.waiting_series))
     .join(', ')
   const catalogError = browseQuery.isError ? catalogErrorState(browseQuery.error) : null
-  const commitError = alreadyAdopted
-    ? ALREADY_ADOPTED_MESSAGE
-    : staleReview
-      ? 'This source or its Reading List changed after you reviewed it. Refresh the preview before adding it again.'
-      : ambiguousCommit
-        ? 'ComicPile did not confirm the saved Reading List in time. Reopen this source to check its linked list before trying again.'
-        : commitMissingListId
-          ? 'ComicPile completed the save but did not return the Reading List ID. Find it under Reading Lists before trying again.'
-          : commitMutation.error &&
-            commitSourceId === deepLinkedListId &&
-            !isAmbiguousNetworkFailure(commitMutation.error)
-            ? errorMessage(commitMutation.error, 'Unable to complete the CBL workflow.')
-            : null
+  const commitError = staleReview
+    ? 'This source or its Reading List changed after you reviewed it. Refresh the preview before adding it again.'
+    : ambiguousCommit
+      ? 'ComicPile did not confirm the saved Reading List in time. Reopen this source to check its linked list before trying again.'
+      : commitMissingListId
+        ? 'ComicPile completed the save but did not return the Reading List ID. Find it under Reading Lists before trying again.'
+        : commitMutation.error &&
+          commitSourceId === deepLinkedListId &&
+          !isAmbiguousNetworkFailure(commitMutation.error)
+        ? errorMessage(commitMutation.error, 'Unable to complete the CBL workflow.')
+        : null
   const previewError = previewQuery.error
     ? errorMessage(previewQuery.error, 'Unable to load this CBL source.')
     : null
@@ -700,7 +691,6 @@ export default function CblBrowserPage() {
     setEntryDecisions({})
     setExpandedGroups({})
     setStaleReview(false)
-    setAlreadyAdopted(false)
     setAmbiguousCommit(false)
     setCommitMissingListId(false)
     setOverlapChoices({})
