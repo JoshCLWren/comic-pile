@@ -160,21 +160,24 @@ async fn v17_backfill_runs_under_tight_statement_timeout() {
     // captures mapped issue/read state for a known adoption.
     let row = client
         .query_one(
-            "SELECT definition_identity_sequence, personal_state_json \
+            "SELECT jsonb_array_length(definition_identity_sequence), \
+                    jsonb_array_length(personal_state_json), \
+                    (definition_identity_sequence->0 ? 'identity_key'), \
+                    (personal_state_json->0 ? 'effective_eligibility') \
              FROM public.global_cbl_personal_state_snapshots \
              ORDER BY adoption_id LIMIT 1",
             &[],
         )
         .await
         .unwrap();
-    let identity_sequence: serde_json::Value = row.get(0);
-    let personal_state: serde_json::Value = row.get(1);
-    let seq = identity_sequence.as_array().expect("sequence array");
-    assert!(!seq.is_empty(), "identity sequence should not be empty");
-    assert!(seq[0].get("identity_key").is_some());
-    let state = personal_state.as_array().expect("personal state array");
-    assert_eq!(state.len(), seq.len(), "one personal state row per entry");
-    assert!(state[0].get("effective_eligibility").is_some());
+    let seq_len: i32 = row.get(0);
+    let state_len: i32 = row.get(1);
+    let has_identity_key: bool = row.get(2);
+    let has_eligibility: bool = row.get(3);
+    assert!(seq_len > 0, "identity sequence should not be empty");
+    assert!(has_identity_key, "identity sequence entries need identity_key");
+    assert_eq!(state_len, seq_len, "one personal state row per entry");
+    assert!(has_eligibility, "personal state needs effective_eligibility");
 
     drop(client);
     db.drop_database().await;
