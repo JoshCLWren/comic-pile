@@ -267,7 +267,11 @@ export default function CblDefinitionEditor({ definitionId }: CblDefinitionEdito
                   setEntries((current) =>
                     current.map((item, itemIndex) =>
                       itemIndex === index
-                        ? { ...item, gate: event.target.value as EntryDraft['gate'] }
+                        ? {
+                            ...item,
+                            // SAFETY: select options are the only EntryDraft['gate'] literals.
+                            gate: event.target.value as EntryDraft['gate'],
+                          }
                         : item,
                     ),
                   )

@@ -899,12 +899,7 @@ export default function CustomCBLBuilder({
                 )}
               </fieldset>
 
-              {authoredDefinitionId !== null && (
-                <section className="space-y-2 rounded-xl border border-[var(--theme-comic-accent)] p-3" aria-labelledby="shared-definition-editor-heading" data-testid="shared-definition-editor-section">
-                  <h3 id="shared-definition-editor-heading" className="text-sm font-black text-[var(--theme-text-primary)]">Shared definition (you are the authority)</h3>
-                  <CblDefinitionEditor key={authoredDefinitionId} definitionId={authoredDefinitionId} />
-                </section>
-              )}
+              {authoredDefinitionId !== null && (<section className="space-y-2 rounded-xl border border-[var(--theme-comic-accent)] p-3" aria-labelledby="shared-definition-editor-heading" data-testid="shared-definition-editor-section"><h3 id="shared-definition-editor-heading" className="text-sm font-black text-[var(--theme-text-primary)]">Shared definition (you are the authority)</h3><CblDefinitionEditor key={authoredDefinitionId} definitionId={authoredDefinitionId} /></section>)}
 
               {planId === undefined && (
                 <ReadingListOrderCorrection
