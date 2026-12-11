@@ -169,13 +169,28 @@ async fn v17_backfill_reruns_under_deploy_statement_timeout() {
     assert_eq!(snapshot_count, adoption_count, "one snapshot per adoption");
 
     // Spot-check snapshot shape: identity keys are present and personal state
-    // captures mapped issue/read state for a known adoption.
+    // captures mapped issue/read state for a known adoption (not just a
+    // no_issue row that happens to have the effective_eligibility key).
     let row = client
         .query_one(
             "SELECT jsonb_array_length(definition_identity_sequence), \
                     jsonb_array_length(personal_state_json), \
                     (definition_identity_sequence->0 ? 'identity_key'), \
-                    (personal_state_json->0 ? 'effective_eligibility') \
+                    EXISTS ( \
+                        SELECT 1 \
+                        FROM jsonb_array_elements(personal_state_json) elem \
+                        WHERE jsonb_typeof(elem->'mapped_issue_id') = 'number' \
+                    ), \
+                    EXISTS ( \
+                        SELECT 1 \
+                        FROM public.global_cbl_personal_state_snapshots s, \
+                             jsonb_array_elements(s.personal_state_json) elem \
+                        JOIN public.issues i \
+                          ON i.id = (elem->>'mapped_issue_id')::int \
+                        JOIN public.threads t ON t.id = i.thread_id \
+                        WHERE jsonb_typeof(elem->'mapped_issue_id') = 'number' \
+                          AND t.user_id = s.user_id \
+                    ) \
              FROM public.global_cbl_personal_state_snapshots \
              ORDER BY adoption_id LIMIT 1",
             &[],
@@ -185,7 +200,8 @@ async fn v17_backfill_reruns_under_deploy_statement_timeout() {
     let seq_len: i32 = row.get(0);
     let state_len: i32 = row.get(1);
     let has_identity_key: bool = row.get(2);
-    let has_eligibility: bool = row.get(3);
+    let has_mapped_issue: bool = row.get(3);
+    let mapped_issue_owned_by_adoption_user: bool = row.get(4);
     assert!(seq_len > 0, "identity sequence should not be empty");
     assert!(
         has_identity_key,
@@ -193,8 +209,12 @@ async fn v17_backfill_reruns_under_deploy_statement_timeout() {
     );
     assert_eq!(state_len, seq_len, "one personal state row per entry");
     assert!(
-        has_eligibility,
-        "personal state needs effective_eligibility"
+        has_mapped_issue,
+        "personal state should capture at least one mapped issue, not only no_issue rows"
+    );
+    assert!(
+        mapped_issue_owned_by_adoption_user,
+        "mapped issue in snapshot must belong to the adoption's user"
     );
 
     drop(client);
