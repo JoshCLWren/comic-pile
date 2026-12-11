@@ -70,20 +70,6 @@ export const RETIRED_CBL_ROUTE_V2_REPLACEMENTS = new Map([
  * `cblSources` adoptionPreview singleton and the :planAdoption /
  * :previewReadingGraph custom methods (#6503, #6504).
  */
-export const RETIRED_CBL_ADOPTION_KEYS = [
-  'GET /api/v1/issue-identity/cbl/{list_id}/adoption-preview',
-  'POST /api/v1/issue-identity/cbl/{list_id}/adoption-plan',
-  'POST /api/v1/issue-identity/cbl/{list_id}/reading-graph-preview',
-];
-export const RETIRED_CBL_ADOPTION_V2_REPLACEMENTS = new Map([
-  ['GET /api/v1/issue-identity/cbl/{list_id}/adoption-preview',
-    'GET /api/v2/cblSources/{source_id}/adoptionPreview'],
-  ['POST /api/v1/issue-identity/cbl/{list_id}/adoption-plan',
-    'POST /api/v2/cblSources/{source_id}:planAdoption'],
-  ['POST /api/v1/issue-identity/cbl/{list_id}/reading-graph-preview',
-    'POST /api/v2/cblSources/{source_id}:previewReadingGraph'],
-]);
-export const RETIRED_CBL_ADOPTION_OWNER = 6506;
 
 export const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
 const CALLER_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.py']);
