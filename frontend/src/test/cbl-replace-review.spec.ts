@@ -105,6 +105,43 @@ async function applyReadingList(
   expect(response.ok(), await response.text()).toBeTruthy()
 }
 
+async function mockCblSource(
+  page: Page,
+  source: { id: number; name: string; path: string; hash: string; revision: string; declared?: number },
+  entries: PreviewBodyEntry[],
+) {
+  await page.route('**/api/v2/cblSources*', (route) =>
+    route.fulfill({
+      json: catalogPage([
+        {
+          id: source.id,
+          name: source.name,
+          source_path: source.path,
+          source_repository: 'shared/cbls',
+          declared_issue_count: source.declared ?? entries.length,
+          content_hash: source.hash,
+          revision_sha: source.revision,
+        },
+      ]),
+    }),
+  )
+  await page.route(`**/api/v1/issue-identity/cbl/${source.id}/adoption-preview`, (route) =>
+    route.fulfill({ json: previewBody(source.id, entries) }),
+  )
+}
+
+async function openReplaceReview(page: Page, listId: number, sourceName: string) {
+  const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
+  await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
+  await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
+  await builder.getByRole('button', { name: 'Replace using CBL' }).click()
+  await page.getByLabel('Search global CBL sources').fill(sourceName.split(' ')[0])
+  await page.getByRole('button', { name: 'Find CBLs' }).click()
+  await page.getByRole('button', { name: new RegExp(sourceName) }).click()
+  return builder
+}
+
+
 async function isThreadBlocked(page: Page, threadId: number): Promise<boolean> {
   const headers = await authHeaders(page)
   const response = await page.request.get(
@@ -467,48 +504,10 @@ test.describe('CBL replacement review', () => {
       [firstIssueId, secondIssueId],
     )
 
-    await page.route('**/api/v2/cblSources*', (route) =>
-      route.fulfill({
-        json: catalogPage([
-          {
-            id: 9201,
-            name: 'Stale Source',
-            source_path: `stale-${suffix}.cbl`,
-            source_repository: 'shared/cbls',
-            declared_issue_count: 1,
-            content_hash: 'stale-hash',
-            revision_sha: 'stale-revision',
-          },
-        ]),
-      }),
-    )
-    await page.route('**/api/v1/issue-identity/cbl/9201/adoption-preview', (route) =>
-      route.fulfill({
-        json: previewBody(9201, [
-          {
-            cbl_position: 0,
-            cbl_entry_id: 1,
-            series_name: firstTitle,
-            issue_number: '1',
-            series_group_id: `stale-first-${suffix}`,
-            adoption_class: 'existing',
-            adoption_decision: 'included_existing',
-            adopted: true,
-            resolved_issue_id: firstIssueId,
-            resolution_status: 'resolved_exact',
-          },
-        ]),
-      }),
-    )
-
-    const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
-    await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
-    await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
-
-    await builder.getByRole('button', { name: 'Replace using CBL' }).click()
-    await page.getByLabel('Search global CBL sources').fill('Stale')
-    await page.getByRole('button', { name: 'Find CBLs' }).click()
-    await page.getByRole('button', { name: /Stale Source/ }).click()
+    await mockCblSource(page, { id: 9201, name: 'Stale Source', path: `stale-${suffix}.cbl`, hash: 'stale-hash', revision: 'stale-revision' }, [
+      { cbl_position: 0, cbl_entry_id: 1, series_name: firstTitle, issue_number: '1', series_group_id: `stale-first-${suffix}`, adoption_class: 'existing', adoption_decision: 'included_existing', adopted: true, resolved_issue_id: firstIssueId, resolution_status: 'resolved_exact' },
+    ])
+    const builder = await openReplaceReview(page, listId, 'Stale Source')
     await page.getByTestId('cancel-replace').click()
     await expect(page.getByTestId('cbl-replace-review')).not.toBeVisible()
     expect((await getReadingList(page, listId)).entries.map((entry) => entry.issue_id)).toEqual([
@@ -573,40 +572,9 @@ test.describe('CBL replacement review', () => {
     await createReadingPlan(page, `Retry Plan ${suffix}`)
     const listId = await createReadingList(page, `Retry List ${suffix}`, 'retry target', [firstIssueId, secondIssueId])
 
-    await page.route('**/api/v2/cblSources*', (route) =>
-      route.fulfill({
-        json: catalogPage([
-          {
-            id: 9501,
-            name: 'Retry Source',
-            source_path: `retry-${suffix}.cbl`,
-            source_repository: 'shared/cbls',
-            declared_issue_count: 1,
-            content_hash: 'retry-hash',
-            revision_sha: 'retry-revision',
-          },
-        ]),
-      }),
-    )
-    await page.route('**/api/v1/issue-identity/cbl/9501/adoption-preview', (route) =>
-      route.fulfill({
-        json: previewBody(9501, [
-          {
-            cbl_position: 0,
-            cbl_entry_id: 1,
-            series_name: firstTitle,
-            issue_number: '1',
-            series_group_id: `retry-first-${suffix}`,
-            adoption_class: 'existing',
-            adoption_decision: 'included_existing',
-            adopted: true,
-            resolved_issue_id: firstIssueId,
-            resolution_status: 'resolved_exact',
-          },
-        ]),
-      }),
-    )
-
+    await mockCblSource(page, { id: 9501, name: 'Retry Source', path: `retry-${suffix}.cbl`, hash: 'retry-hash', revision: 'retry-revision' }, [
+      { cbl_position: 0, cbl_entry_id: 1, series_name: firstTitle, issue_number: '1', series_group_id: `retry-first-${suffix}`, adoption_class: 'existing', adoption_decision: 'included_existing', adopted: true, resolved_issue_id: firstIssueId, resolution_status: 'resolved_exact' },
+    ])
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
