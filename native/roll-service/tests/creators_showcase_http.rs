@@ -62,34 +62,19 @@ async fn showcase_is_bounded_to_4x6_and_deduplicated() {
     let mut total_issues = 0usize;
     let mut seen_ids: Vec<Value> = Vec::new();
     let mut seen_covers: Vec<String> = Vec::new();
-    let mut collect = |issues: &Value, scene_issues: bool| {
-        for issue in issues.as_array().expect("issues array") {
-            if scene_issues {
-                total_issues += 1;
-            }
-            let id = issue["issue_id"].clone();
-            assert!(
-                !seen_ids.contains(&id),
-                "duplicate issue id across the response: {id} in {body:?}"
-            );
-            seen_ids.push(id);
-            if let Some(cover) = issue["cover_url"].as_str() {
-                if !cover.is_empty() {
-                    assert!(
-                        !seen_covers.contains(&cover.to_owned()),
-                        "duplicate cover URL across the response: {cover} in {body:?}"
-                    );
-                    seen_covers.push(cover.to_owned());
-                }
-            }
-        }
-    };
     for scene in scenes {
         let issues = scene["issues"].as_array().expect("issues array");
         assert!(issues.len() <= 6, "at most 6 issues per scene: {scene:?}");
-        collect(&scene["issues"], true);
+        collect_issues(&scene["issues"], &body, true, &mut total_issues, &mut seen_ids, &mut seen_covers);
     }
-    collect(&body["fallback"]["issues"], false);
+    collect_issues(
+        &body["fallback"]["issues"],
+        &body,
+        false,
+        &mut total_issues,
+        &mut seen_ids,
+        &mut seen_covers,
+    );
     assert!(
         total_issues <= 24,
         "at most 24 distinct scene issues: {total_issues}"
@@ -99,6 +84,37 @@ async fn showcase_is_bounded_to_4x6_and_deduplicated() {
         "at most 24 distinct issues overall: {}",
         seen_ids.len()
     );
+}
+
+/// Fold one issue list into the response-wide dedupe/bound accumulators.
+fn collect_issues(
+    issues: &Value,
+    body: &Value,
+    scene_issues: bool,
+    total_issues: &mut usize,
+    seen_ids: &mut Vec<Value>,
+    seen_covers: &mut Vec<String>,
+) {
+    for issue in issues.as_array().expect("issues array") {
+        if scene_issues {
+            *total_issues += 1;
+        }
+        let id = issue["issue_id"].clone();
+        assert!(
+            !seen_ids.contains(&id),
+            "duplicate issue id across the response: {id} in {body:?}"
+        );
+        seen_ids.push(id);
+        if let Some(cover) = issue["cover_url"].as_str() {
+            if !cover.is_empty() {
+                assert!(
+                    !seen_covers.contains(&cover.to_owned()),
+                    "duplicate cover URL across the response: {cover} in {body:?}"
+                );
+                seen_covers.push(cover.to_owned());
+            }
+        }
+    }
 }
 
 #[tokio::test]
