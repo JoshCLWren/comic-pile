@@ -13,6 +13,7 @@ import type { PreviewEntry } from './cblReplaceReviewSupport'
 test.describe('CBL replacement review', () => {
   test('replaces one owned Reading List and undoes list membership only', async ({
     authenticatedPage,
+    allowExpectedBrowserFailures,
   }) => {
     const page = authenticatedPage
     const suffix = Date.now()
@@ -39,6 +40,11 @@ test.describe('CBL replacement review', () => {
     const manualIssueId = await getFirstIssueId(page, manual.id)
 
     await createReadingPlan(page, `Replace Review Plan ${suffix}`)
+    // The replacement snapshot 404 (no snapshot yet) is expected and handled;
+    // allow it in browser health checks.
+    allowExpectedBrowserFailures.allow(
+      { category: 'console', message: 'replacement-snapshots/latest' },
+    )
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('New custom CBL name').fill(`Replace Review List ${suffix}`)
@@ -169,6 +175,7 @@ test.describe('CBL replacement review', () => {
 
   test('replaces one of two identically named Reading Lists without changing the other', async ({
     authenticatedPage,
+    allowExpectedBrowserFailures,
   }) => {
     const page = authenticatedPage
     const suffix = Date.now()
@@ -195,6 +202,11 @@ test.describe('CBL replacement review', () => {
     const replacementIssueId = await getFirstIssueId(page, replacement.id)
 
     const planId = await createReadingPlan(page, `Same Name Plan ${suffix}`)
+    // The replacement snapshot 404 (no snapshot yet) is expected and handled;
+    // allow it in browser health checks.
+    allowExpectedBrowserFailures.allow(
+      { category: 'console', message: 'replacement-snapshots/latest' },
+    )
     const sharedName = `Same Name List ${suffix}`
     const firstListId = await createReadingList(
       page,
@@ -291,6 +303,7 @@ test.describe('CBL replacement review', () => {
 
   test('cancel and stale confirmation leave the owned list untouched', async ({
     authenticatedPage,
+    allowExpectedBrowserFailures,
   }) => {
     const page = authenticatedPage
     const suffix = Date.now()
@@ -310,6 +323,11 @@ test.describe('CBL replacement review', () => {
     const secondIssueId = await getFirstIssueId(page, second.id)
 
     await createReadingPlan(page, `Stale Plan ${suffix}`)
+    // The replacement snapshot 404 (no snapshot yet) is expected and handled;
+    // allow it in browser health checks.
+    allowExpectedBrowserFailures.allow(
+      { category: 'console', message: 'replacement-snapshots/latest' },
+    )
     const listId = await createReadingList(
       page,
       `Stale List ${suffix}`,
