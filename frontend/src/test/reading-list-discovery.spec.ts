@@ -147,11 +147,14 @@ test('comic reading-order references open the exact saved list by id', async ({ 
   const secondId = await createList([series[1]], 'strict')
   expect(secondId).not.toBe(firstId)
 
-  // Only state-changing roll/reading calls are a violation; list creation
-  // happened above and is not part of the navigation under test.
+  // Only state-changing roll/reading calls caused by following a reference are
+  // a violation; list creation and the Queue's own per-load reading-session
+  // bootstrap happen outside the navigation under test.
   const mutatingNavigationCalls: string[] = []
+  let followingReference = false
   page.on('request', (request) => {
     if (
+      followingReference &&
       request.method() !== 'GET' &&
       /\/api\/v2\/(?:roll|reading-sessions|readingSessions)\b/.test(request.url())
     ) {
@@ -175,6 +178,7 @@ test('comic reading-order references open the exact saved list by id', async ({ 
 
     // Keyboard and touch both reach the link; activation follows the exact id.
     const exactLink = page.locator(`[data-testid="reading-order-reference-link"][href="/reading-lists/${secondId}"]`)
+    followingReference = true
     await exactLink.focus()
     await page.keyboard.press('Enter')
     await expect(page).toHaveURL(new RegExp(`/reading-lists/${secondId}$`))
@@ -188,6 +192,7 @@ test('comic reading-order references open the exact saved list by id', async ({ 
 
     await page.goForward()
     await expect(page).toHaveURL(new RegExp(`/reading-lists/${secondId}$`))
+    followingReference = false
   }
 
   // A direct URL load uses the exact id, not a title or source lookup.
@@ -220,7 +225,9 @@ test('Roll reading boundaries follow the exact Reading List id from a comic', as
   await page.goto('/reading-lists')
   await page.getByLabel('New custom CBL name').fill(name)
   await page.getByRole('button', { name: 'Create', exact: true }).click()
+  await expect(page).toHaveURL(/\/reading-lists\/\d+$/)
   const firstId = Number(page.url().split('/').pop())
+  expect(firstId).toBeGreaterThan(0)
   await page.getByLabel('Search issues for custom CBL').fill(title)
   await page.getByRole('button', { name: 'Find issues' }).click()
   await page.getByRole('button', { name: `${title} #1`, exact: false }).click()
@@ -229,7 +236,9 @@ test('Roll reading boundaries follow the exact Reading List id from a comic', as
 
   await page.getByLabel('New custom CBL name').fill(name)
   await page.getByRole('button', { name: 'Create', exact: true }).click()
+  await expect(page).toHaveURL(/\/reading-lists\/\d+$/)
   const secondId = Number(page.url().split('/').pop())
+  expect(secondId).not.toBe(firstId)
   await page.getByLabel('Search issues for custom CBL').fill(title)
   await page.getByRole('button', { name: 'Find issues' }).click()
   await page.getByRole('button', { name: `${title} #1`, exact: false }).click()
