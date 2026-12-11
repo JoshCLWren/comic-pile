@@ -290,7 +290,6 @@ describe('targeted cache effects', () => {
       },
     }
     client.setQueryData<Partial<RollBootstrapResponse>>(queryKeys.roll.bootstrap(), {
-      session_id: 12,
       last_read: null,
     })
 
