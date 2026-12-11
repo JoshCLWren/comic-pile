@@ -310,8 +310,14 @@ async fn another_reader_cannot_read_or_write_settings() {
 
 #[tokio::test]
 async fn migration_is_idempotent_on_rerun() {
-    let ctx = Ctx::new().await;
-    let client = ctx.state.pool.get().await.unwrap();
+    let _ctx = Ctx::new().await; // reset DB to schema fixture
+    let url = test_support::database_url().await;
+    let (client, connection) = tokio_postgres::connect(&url, tokio_postgres::NoTls)
+        .await
+        .expect("connect");
+    tokio::spawn(async move {
+        let _ = connection.await;
+    });
     let sql = include_str!("../../migrate/migrations/V22__roll_tag_filters.sql");
     client.batch_execute(sql).await.expect("first apply");
     client.batch_execute(sql).await.expect("second apply");
