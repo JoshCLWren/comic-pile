@@ -84,7 +84,7 @@ for (const viewport of [
     // Text over the stage keeps AA contrast against the panel surface.
     const contrast = await page.evaluate(() => {
       const stage = document.querySelector('[data-testid="roll-stage"]')!
-      const panel = getComputedStyle(document.querySelector('[data-roll-pool]')!)
+      const panel = getComputedStyle(document.querySelector('[data-testid="roll-workspace"]')!)
       const titleColor = getComputedStyle(document.querySelector('.roll-dice-caption-title') ?? stage).color
       const hintColor = getComputedStyle(document.querySelector('.roll-dice-hint') ?? stage).color
       return {
