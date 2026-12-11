@@ -394,6 +394,8 @@ pub struct ExplainableSearchQuery {
     pub q: String,
     #[serde(default = "default_limit", deserialize_with = "de_lax_i32")]
     pub limit: i32,
+    #[serde(default, deserialize_with = "de_lax_i32")]
+    pub offset: i32,
     #[serde(default, deserialize_with = "de_lax_opt_i32")]
     pub thread_id: Option<i32>,
     #[serde(default, deserialize_with = "de_lax_opt_i32")]
