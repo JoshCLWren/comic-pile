@@ -67,6 +67,9 @@ export default function CblDefinitionEditor({ definitionId }: CblDefinitionEdito
   })
 
   const [loadedDefinitionId, setLoadedDefinitionId] = useState<number | null>(null)
+  // Bumped when the reader explicitly reloads after a revision conflict, so
+  // the same definition id reseeds the draft even though the id is unchanged.
+  const [seedGeneration, setSeedGeneration] = useState(0)
   const [revision, setRevision] = useState('')
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
@@ -75,11 +78,13 @@ export default function CblDefinitionEditor({ definitionId }: CblDefinitionEdito
   const [editError, setEditError] = useState<GlobalCblDefinitionErrorDetail | null>(null)
   const [status, setStatus] = useState<string | null>(null)
 
-  // Seed the draft only when a different definition is opened, so a background
-  // refetch can update the cache without clobbering an in-progress edit.
+  // Seed the draft only when a different definition is opened or an explicit
+  // conflict reload requests it, so a background refetch can update the cache
+  // without clobbering an in-progress edit.
   const detail = detailQuery.data
   useEffect(() => {
-    if (!detail || detail.id === loadedDefinitionId) return
+    if (!detail) return
+    if (detail.id === loadedDefinitionId && seedGeneration === 0) return
     setLoadedDefinitionId(detail.id)
     setRevision(detail.revision)
     setName(detail.name)
@@ -88,7 +93,8 @@ export default function CblDefinitionEditor({ definitionId }: CblDefinitionEdito
     setEntries(detail.entries.map(toEntryDraft))
     setEditError(null)
     setStatus(null)
-  }, [detail, loadedDefinitionId])
+    setSeedGeneration(0)
+  }, [detail, loadedDefinitionId, seedGeneration])
 
   const persisted = detail && detail.id === loadedDefinitionId ? detail : null
   const dirty = useMemo(() => {
@@ -346,7 +352,9 @@ export default function CblDefinitionEditor({ definitionId }: CblDefinitionEdito
             onClick={() => {
               setEditError(null)
               setStatus(null)
-              setLoadedDefinitionId(null)
+              // Request a reseed of the draft from the refetched revision even
+              // though the definition id is unchanged.
+              setSeedGeneration((generation) => generation + 1)
               void detailQuery.refetch()
             }}
             className="min-h-9 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)]"
