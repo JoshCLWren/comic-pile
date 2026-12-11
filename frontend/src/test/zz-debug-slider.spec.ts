@@ -17,13 +17,16 @@ test('debug slider visibility', async ({ authenticatedPage }) => {
   const info = await slider.evaluate((el) => {
     const chain: string[] = []
     let node: Element | null = el
-    while (node) {
+    let depth = 0
+    while (node && depth < 8) {
       const cs = getComputedStyle(node)
       const r = node.getBoundingClientRect()
       chain.push(
-        `${node.tagName} cls="${String((node as HTMLElement).className).slice(0, 70)}" display=${cs.display} vis=${cs.visibility} op=${cs.opacity} rect=${Math.round(r.width)}x${Math.round(r.height)}@${Math.round(r.x)},${Math.round(r.y)}`,
+        `${node.tagName} cls="${String((node as HTMLElement).className).slice(0, 120)}" display=${cs.display} cols=${cs.gridTemplateColumns} rect=${Math.round(r.width)}x${Math.round(r.height)}`,
       )
+      if (depth >= 4) chain.push(`HTML: ${node.outerHTML.slice(0, 600)}`)
       node = node.parentElement
+      depth += 1
     }
     return chain.join('\n')
   })
