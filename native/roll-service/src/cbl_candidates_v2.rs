@@ -1,9 +1,10 @@
 //! GET /api/v2/reading-lists/{list_id}/cblCandidates — bounded, paginated
 //! collection of ranked CBL source candidates for an owned Reading List (#6500).
 //!
-//! Reuses the v1 comparison logic from `issue_identity` so the ranking,
-//! validation and wire response stay identical to the v1
-//! `find_cbl_candidates_for_reading_list` handler.
+//! Reuses the shared comparison logic in `issue_identity` so the ranking and
+//! validation stay identical to `POST /api/v2/cblSources:compare`. The v1
+//! `GET /api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates`
+//! alias was retired in #6502; this collection is its canonical replacement.
 
 use crate::{auth::AuthenticatedUser, db, issue_identity, ApiError, AppState};
 use axum::{

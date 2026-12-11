@@ -98,7 +98,7 @@ export function useQueueThreadCards({
       const snoozeDisabled = !canSnoozeSeries({
         threadId: thread.id,
         isSnoozed,
-        pendingThreadId: rollState?.pending_thread_id,
+        pendingThreadId: rollState?.pendingThreadId,
       })
 
       const recoveryLinks = boundaryRecoveryLinks(canonicalBoundary, blockedCardsByIssue)

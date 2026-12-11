@@ -38,6 +38,11 @@ describe('native v2 Roll bootstrap compatibility', () => {
     expect(state.pool_reason).toBe('ready')
   })
 
+  it('accepts the filtered-out empty-pool reason from the canonical filter evaluator', () => {
+    const state = adaptRollV2Bootstrap({ ...sample, pool_reason: 'all_filtered_out' })
+    expect(state.pool_reason).toBe('all_filtered_out')
+  })
+
   it('fails closed when the native response omits rollable candidates', () => {
     const { rollable: _ignored, ...incomplete } = sample
     // SAFETY: deliberately incomplete fixture exercises the adapter's runtime guard.

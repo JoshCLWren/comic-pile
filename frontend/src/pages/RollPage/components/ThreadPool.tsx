@@ -10,6 +10,7 @@ import {
   BookOpenIcon,
   ChevronRightIcon,
   CubeIcon,
+  FunnelIcon,
   LockClosedIcon,
   XMarkIcon,
 } from '@heroicons/react/24/outline'
@@ -244,6 +245,18 @@ export function ThreadPool({
             >
               Go to Queue
             </button>
+          </div>
+        ) : displayPool.length === 0 && emptyPoolReason === 'all_filtered_out' ? (
+          <div className="text-center py-6 space-y-4">
+            <FunnelIcon className="mx-auto h-12 w-12 text-[var(--theme-text-muted)]" aria-hidden="true" />
+            <div>
+              <p className="text-sm font-bold text-[var(--theme-text-primary)]">
+                Every series is filtered out
+              </p>
+              <p className="text-xs text-[var(--theme-text-muted)] mt-1">
+                Your Roll tag filters hide every in-play issue. Change or clear them to roll again.
+              </p>
+            </div>
           </div>
         ) : displayPool.length === 0 && !hasSnoozes ? (
           <div className="text-center py-6 space-y-4">

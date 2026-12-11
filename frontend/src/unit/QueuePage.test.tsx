@@ -29,6 +29,10 @@ import { rollApi } from '../services/api-roll'
 import type { ThreadListItem } from '../types'
 import { SNOOZE_REQUIRES_PENDING_SERIES_REASON } from '../components/snoozeAvailability'
 import { useBugReportRestore } from '../contexts/useBugReportRestore'
+import { writeRollPendingSelection } from '../state/rollPendingSelection'
+
+/** Partition the browser-owned Roll pending selection is seeded into (#6493/#6494). */
+const PENDING_USER_ID = 1
 
 vi.mock('../hooks/useCompletedThreads', () => ({
   useCompletedThreads: vi.fn(() => ({
@@ -151,6 +155,9 @@ const mockedDependenciesApi = vi.mocked(dependenciesApi) as any
 const mockedIssuesApi = vi.mocked(issuesApi) as any
 
 beforeEach(() => {
+  // The browser-owned Roll pending selection (#6493) is the Queue's pending
+  // source; every test starts from an empty partition unless it seeds one.
+  localStorage.clear()
   // Completed rows come from the independent Rust collection, never the active Queue response.
   // SAFETY: The test-only hook mock supplies a bounded completed-series fixture with required display and paging fields.
   mockedUseCompletedThreads.mockReturnValue({
@@ -180,7 +187,7 @@ beforeEach(() => {
   mockedUseMoveToPosition.mockReturnValue({ mutate: vi.fn(), isPending: false })
   mockedUseShuffleQueue.mockReturnValue({ mutate: vi.fn(), isPending: false })
   mockedUseRollBootstrap.mockReturnValue({
-    data: { snoozed_threads: [] },
+    data: { snoozed_threads: [], user_id: PENDING_USER_ID },
     refetch: vi.fn(),
   })
   mockedUseSnooze.mockReturnValue({ mutate: vi.fn(), isPending: false })
@@ -323,8 +330,10 @@ describe('Visible action Snooze/Unsnooze', () => {
   })
 
   it('uses native reroll when the pending comic Snooze action is clicked', async () => {
+    // The Roll page selected Saga, so the browser store names it as pending.
+    writeRollPendingSelection(PENDING_USER_ID, { threadId: 1, title: 'Saga' })
     mockedUseRollBootstrap.mockReturnValue({
-      data: { snoozed_threads: [], pending_thread_id: 1 },
+      data: { snoozed_threads: [], user_id: PENDING_USER_ID },
       refetch: vi.fn(),
     })
 
@@ -346,11 +355,10 @@ describe('Visible action Snooze/Unsnooze', () => {
   })
 
   it('explains why Snooze is unavailable for a series the reader did not roll (#3260)', async () => {
+    // The reader rolled series 2, not the first row.
+    writeRollPendingSelection(PENDING_USER_ID, { threadId: 2, title: 'Descender' })
     mockedUseRollBootstrap.mockReturnValue({
-      data: {
-        snoozed_threads: [],
-        pending_thread_id: 2,
-      },
+      data: { snoozed_threads: [], user_id: PENDING_USER_ID },
       refetch: vi.fn(),
     })
 
@@ -402,8 +410,9 @@ describe('Visible action Snooze/Unsnooze', () => {
   it('does not run a second session fetch after the snooze action', async () => {
     const mockRefetchSession = vi.fn()
     const mockRefetch = vi.fn()
+    writeRollPendingSelection(PENDING_USER_ID, { threadId: 1, title: 'Saga' })
     mockedUseRollBootstrap.mockReturnValue({
-      data: { snoozed_threads: [], pending_thread_id: 1 },
+      data: { snoozed_threads: [], user_id: PENDING_USER_ID },
       refetch: mockRefetchSession,
     })
     mockedUseQueueThreads.mockReturnValue({
