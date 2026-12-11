@@ -1,11 +1,21 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { customCBLApi, type DefinitionSummary } from '../../services/api-custom-cbl'
 import { invalidateAfterReaderProgress } from '../../query/cacheEffects'
 import { action, useCatalog } from './sharedDefinitionQueries'
 
+/**
+ * Discovery of shared Reading List definitions.
+ *
+ * The catalog read is reader-initiated: browsing a page must not issue the
+ * shared-definitions request on cold load (#4503 route request budgets), so
+ * the section starts collapsed and reads the catalog on the first explicit
+ * reveal.
+ */
 export function SharedDefinitions() {
-  const catalog = useCatalog()
+  const [open, setOpen] = useState(false)
+  const catalog = useCatalog(open)
   const client = useQueryClient()
   const change = useMutation({
     mutationFn: async (item: DefinitionSummary) => {
@@ -14,20 +24,25 @@ export function SharedDefinitions() {
     },
     onSuccess: () => invalidateAfterReaderProgress(client),
   })
-  const items = catalog.data?.pages.flatMap(page => page.definitions) ?? []
+  const items = catalog.items
   return <section aria-label="Shared Reading Lists" className="surface-panel space-y-2 rounded-xl p-3">
-    <h2 className="font-bold">Shared Reading Lists</h2>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h2 className="font-bold">Shared Reading Lists</h2>
+      <button className={action} type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+        {open ? 'Hide shared lists' : 'Show shared lists'}
+      </button>
+    </div>
     <p className="text-sm text-[var(--theme-text-muted)]">Adopt a shared order with your own progress. Removing your adoption leaves the definition and other readers intact.</p>
-    {catalog.isError && <button className={action} onClick={() => void catalog.refetch()}>Retry shared lists</button>}
-    {catalog.isSuccess && !items.length && <p>No shared lists yet.</p>}
-    {change.isError && <p role="alert">Could not change your adoption. Try again.</p>}
-    {items.map(item => <article key={item.id} aria-label={item.name} className="flex flex-wrap items-center gap-3 border-t border-[var(--theme-border)] py-2">
+    {open && catalog.isError && <button className={action} onClick={() => void catalog.refetch()}>Retry shared lists</button>}
+    {open && catalog.isSuccess && !items.length && <p>No shared lists yet.</p>}
+    {open && change.isError && <p role="alert">Could not change your adoption. Try again.</p>}
+    {open && items.map(item => <article key={item.id} aria-label={item.name} className="flex flex-wrap items-center gap-3 border-t border-[var(--theme-border)] py-2">
       <div className="min-w-0 flex-1 break-words"><h3 className="font-bold">{item.name}</h3>
         <p className="text-sm">{item.mode} · {item.entry_count} entries · {item.my_adoption_id == null ? 'Not adopted' : `Adopted · ${item.my_resolved_entry_count} mapped · ${item.my_unresolved_reference_count} unresolved`}</p>
       </div>
       {item.my_custom_cbl_list_id != null && <Link className="underline" to={`/reading-lists/${item.my_custom_cbl_list_id}`}>Open my list</Link>}
       <button className={action} disabled={change.isPending} onClick={() => change.mutate(item)}>{item.my_adoption_id == null ? 'Adopt' : 'Remove my adoption'}</button>
     </article>)}
-    {catalog.hasNextPage && <button className={action} disabled={catalog.isFetching} onClick={() => void catalog.fetchNextPage()}>More shared lists</button>}
+    {open && catalog.hasNextPage && <button className={action} disabled={catalog.isFetching} onClick={() => void catalog.fetchNextPage()}>More shared lists</button>}
   </section>
 }
