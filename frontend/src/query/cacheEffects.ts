@@ -1022,48 +1022,6 @@ export async function applyDeletedCustomCBL(
   await invalidateReadingEligibility(client)
 }
 
-/** Shared global CBL definition discovery/adoption changed. */
-export async function invalidateGlobalCblDefinitions(client: QueryClient): Promise<void> {
-  await client.invalidateQueries({ queryKey: queryKeys.globalCblDefinitions.all() })
-}
-
-/** A shared definition was adopted/removed; refresh definition discovery and personal lists. */
-export async function invalidateAfterGlobalCblAdoptionChange(
-  client: QueryClient,
-  customCblListId?: number | null,
-): Promise<void> {
-  await Promise.all([
-    invalidateGlobalCblDefinitions(client),
-    client.invalidateQueries({ queryKey: queryKeys.customCBLs.list() }),
-    ...(customCblListId
-      ? [
-          client.invalidateQueries({ queryKey: queryKeys.customCBLs.detail(customCblListId) }),
-          client.invalidateQueries({ queryKey: queryKeys.customCBLs.reader(customCblListId) }),
-          client.invalidateQueries({ queryKey: queryKeys.customCBLs.export(customCblListId) }),
-        ]
-      : []),
-  ])
-}
-
-/** A trusted shared-definition edit propagated to adopters; refresh authored views without discarding personal UI state. */
-export async function invalidateAfterGlobalCblDefinitionEdit(
-  client: QueryClient,
-  definitionId: number,
-  affectedCustomCblListIds: number[],
-): Promise<void> {
-  await Promise.all([
-    client.invalidateQueries({ queryKey: queryKeys.globalCblDefinitions.all() }),
-    client.invalidateQueries({ queryKey: queryKeys.globalCblDefinitions.detail(definitionId) }),
-    client.invalidateQueries({ queryKey: queryKeys.customCBLs.list() }),
-    ...affectedCustomCblListIds.flatMap((listId) => [
-      client.invalidateQueries({ queryKey: queryKeys.customCBLs.detail(listId) }),
-      client.invalidateQueries({ queryKey: queryKeys.customCBLs.reader(listId) }),
-      client.invalidateQueries({ queryKey: queryKeys.customCBLs.export(listId) }),
-    ]),
-  ])
-}
-
-
 /**
  * Invalidate all queries affected by session recovery in ResumeRecovery.
  * Replaces the blanket `invalidateQueries()` call with targeted invalidation.

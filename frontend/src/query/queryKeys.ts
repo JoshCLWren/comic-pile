@@ -363,13 +363,6 @@ export const queryKeys = {
     ] as const,
   },
   /**
-   * Read-only prospective reading graph for a CBL adoption (#4020).
-   *
-   * The key includes the included source positions and the reader's series
-   * answers, so each choice asks the server for the graph that answer produces
-   * instead of re-deriving eligibility in the browser.
-   */
-  /**
    * Shared, globally discoverable CBL definitions (#6291). Authored fields are
    * shared; personal progress/adoption state is per reader.
    */
@@ -379,6 +372,13 @@ export const queryKeys = {
       ['globalCblDefinitions', 'list', { pageSize, pageToken }] as const,
     detail: (definitionId: number) => ['globalCblDefinitions', 'detail', definitionId] as const,
   },
+  /**
+   * Read-only prospective reading graph for a CBL adoption (#4020).
+   *
+   * The key includes the included source positions and the reader's series
+   * answers, so each choice asks the server for the graph that answer produces
+   * instead of re-deriving eligibility in the browser.
+   */
   readingGraph: {
     all: ['readingGraph'] as const,
     status: () => ['readingGraph', 'status'] as const,

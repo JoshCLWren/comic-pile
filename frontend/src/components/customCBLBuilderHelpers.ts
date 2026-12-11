@@ -9,8 +9,11 @@ import type {
   ReadingListPredecessorChange,
 } from '../services/api-custom-cbl'
 import { decodeCustomCBLError } from '../utils/readingListAuthoring'
+import { getApiErrorStatus } from '../utils/apiError'
 
 const DEFAULT_GATE: ReadingListGate = 'none'
+/** Default reading mode a new or mode-less persisted list is treated as. */
+export const DEFAULT_MODE: ReadingListMode = 'loose'
 
 export function normalizePositions(entries: CustomCBLEntry[]): CustomCBLEntry[] {
   return entries.map((entry, position) => ({
