@@ -345,7 +345,11 @@ async fn search_series_with_issue_id_ranks_and_explains_discovery() {
     provider_ok(&state, provider_rows);
     let (status, body) = send(
         &state,
-        get("/api/v2/comicvine/search/series?q=my+x-men+reading+run", &token, &csrf),
+        get(
+            "/api/v2/comicvine/search/series?q=my+x-men+reading+run",
+            &token,
+            &csrf,
+        ),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
