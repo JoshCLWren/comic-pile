@@ -277,6 +277,83 @@ async fn search_pages_through_the_provider_like_python() {
     );
 }
 
+/// `issue_id` turns the plain provider search into explainable discovery:
+/// the owned issue's confirmed sibling volume ranks first, carries evidence,
+/// and the response explains the ranking. Without `issue_id` the frozen wire
+/// contract is unchanged.
+#[tokio::test]
+async fn search_series_with_issue_id_ranks_and_explains_discovery() {
+    let (state, token, csrf, user_id, _guard) = setup_user("cvv2-discovery").await;
+    set_key(true);
+    let conn = state.pool.get().await.unwrap();
+    let t = thread(&conn, user_id, "My X-Men reading run").await;
+    let i = issue(&conn, t, "1", 1).await;
+    let metadata = json!({
+        "publisher": {"name": "Marvel"},
+        "start_year": 1981,
+        "aliases": "Uncanny X-Men\nX-Men",
+    });
+    let series_identity: i32 = conn
+        .query_one(
+            "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, \
+             created_at, updated_at) VALUES ('comicvine', 'series', '777', $1, NOW(), NOW()) \
+             RETURNING id",
+            &[&metadata],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "INSERT INTO thread_external_series_mappings (thread_id, external_identity_id, status, \
+         confidence, created_at, updated_at) VALUES ($1, $2, 'confirmed', 1.0, NOW(), NOW())",
+        &[&t, &series_identity],
+    )
+    .await
+    .unwrap();
+
+    let provider_rows = json!({"number_of_total_results": 2, "results": [
+        {"id": 888, "name": "Completely Different", "publisher": {"name": "Image"}, "start_year": "2012"},
+        {"id": 777, "name": "Uncanny X-Men", "publisher": {"name": "Marvel"}, "start_year": "1981"}
+    ]});
+    provider_ok(&state, provider_rows.clone());
+    let (status, body) = send(
+        &state,
+        get(
+            &format!("/api/v2/comicvine/search/series?q=my+x-men+reading+run&issue_id={i}"),
+            &token,
+            &csrf,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["results"][0]["comicvine_volume_id"], 777);
+    assert_eq!(body["results"][0]["rank"], 1);
+    assert!(body["results"][0]["match_score"].is_number());
+    let evidence = body["results"][0]["evidence"].as_array().unwrap();
+    assert!(
+        evidence.iter().any(|token| token
+            .as_str()
+            .unwrap()
+            .contains("confirmed sibling issue is in this volume")),
+        "{evidence:?}"
+    );
+    assert_eq!(body["discovery"]["issue_id"], i);
+    assert_eq!(body["discovery"]["series_name"], "My X-Men reading run");
+    assert_eq!(body["discovery"]["ranked"], true);
+
+    // The plain search keeps the provider order and omits discovery entirely.
+    provider_ok(&state, provider_rows);
+    let (status, body) = send(
+        &state,
+        get("/api/v2/comicvine/search/series?q=my+x-men+reading+run", &token, &csrf),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["results"][0]["comicvine_volume_id"], 888);
+    assert!(body.get("discovery").is_none(), "{body:?}");
+    assert!(body["results"][0].get("rank").is_none(), "{body:?}");
+}
+
 /// The largest accepted offset must not overflow the provider page or the
 /// next offset (#4636390843): Python's unbounded ints give page 2^31 and
 /// next_offset 2^31.
