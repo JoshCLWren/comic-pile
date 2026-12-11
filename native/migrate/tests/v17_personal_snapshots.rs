@@ -142,6 +142,15 @@ async fn v17_backfill_reruns_under_deploy_statement_timeout() {
         .batch_execute("SET statement_timeout = '30s'")
         .await
         .unwrap();
+    let effective_timeout: String = client
+        .query_one("SHOW statement_timeout", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        effective_timeout, "30s",
+        "statement_timeout must be enforced on this session, not silently discarded"
+    );
     client
         .batch_execute(include_str!(
             "../migrations/V17__global_cbl_personal_snapshots.sql"
