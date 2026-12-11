@@ -1,0 +1,181 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+//! Regression test for #6601: V17 personal-state snapshot backfill must run
+//! under a tight statement timeout and produce correct snapshots.
+
+use comicpile_migrate::{connect, run};
+use std::sync::atomic::{AtomicU32, Ordering};
+use tokio_postgres::Client;
+
+static NEXT: AtomicU32 = AtomicU32::new(0);
+
+fn assert_local_server(url: &str) {
+    let rest = url
+        .strip_prefix("postgresql://")
+        .or_else(|| url.strip_prefix("postgres://"))
+        .unwrap_or_else(|| panic!("MIGRATE_TEST_DATABASE_URL must be a postgres:// URL"));
+    let (main, query) = rest.split_once('?').unwrap_or((rest, ""));
+    let authority = main.split('/').next().unwrap_or("");
+    let hostport = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+    let mut hosts: Vec<String> = hostport
+        .split(',')
+        .map(|h| match h.strip_prefix('[') {
+            Some(v6) => v6.split(']').next().unwrap_or("").to_string(),
+            None => h.rsplit_once(':').map_or(h, |(h, _)| h).to_string(),
+        })
+        .collect();
+    for pair in query.split('&') {
+        assert!(
+            !pair.split('=').next().unwrap_or("").contains('%'),
+            "REFUSING to run destructive migration tests: percent-encoded URL query keys are not allowed"
+        );
+        if let Some((key, value)) = pair.split_once('=') {
+            if key == "host" || key == "hostaddr" {
+                hosts = value.split(',').map(str::to_string).collect();
+            }
+        }
+    }
+    let local = |h: &String| {
+        matches!(h.as_str(), "localhost" | "127.0.0.1" | "::1")
+            || h.starts_with('/')
+            || h.starts_with("%2F")
+    };
+    assert!(
+        !hosts.is_empty() && hosts.iter().all(local),
+        "REFUSING to run destructive migration tests: MIGRATE_TEST_DATABASE_URL must point at a \
+         local disposable Postgres (localhost/127.0.0.1/::1/unix socket)"
+    );
+}
+
+fn admin_url() -> String {
+    let url = std::env::var("MIGRATE_TEST_DATABASE_URL")
+        .expect("MIGRATE_TEST_DATABASE_URL is required for migration runner tests");
+    assert_local_server(&url);
+    url
+}
+
+fn with_database(url: &str, database: &str) -> String {
+    let (head, tail) = url.rsplit_once('/').expect("URL has a database path");
+    format!(
+        "{head}/{database}{}",
+        tail.find('?').map_or("", |index| &tail[index..])
+    )
+}
+
+struct Scratch {
+    name: String,
+    url: String,
+}
+
+impl Scratch {
+    async fn create() -> Scratch {
+        let name = format!(
+            "migrate_test_{}_{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::SeqCst)
+        );
+        let admin = connect(&admin_url()).await.unwrap();
+        admin
+            .batch_execute(&format!("CREATE DATABASE {name}"))
+            .await
+            .unwrap();
+        Scratch {
+            url: with_database(&admin_url(), &name),
+            name,
+        }
+    }
+
+    async fn client(&self) -> Client {
+        connect(&self.url).await.unwrap()
+    }
+
+    async fn drop_database(self) {
+        let admin = connect(&admin_url()).await.unwrap();
+        admin
+            .batch_execute(&format!("DROP DATABASE {} WITH (FORCE)", self.name))
+            .await
+            .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn v17_backfill_runs_under_tight_statement_timeout() {
+    let db = Scratch::create().await;
+    let mut client = db.client().await;
+    run(&mut client).await.unwrap();
+
+    // Load fixture data that V12/V13 can turn into global definitions/adoptions.
+    client
+        .batch_execute(include_str!(
+            "../../roll-service/tests/fixtures/global_cbl/equivalent_user2_first.sql"
+        ))
+        .await
+        .unwrap();
+    client
+        .batch_execute(include_str!(
+            "../migrations/V13__global_cbl_backfill_identity_keys.sql"
+        ))
+        .await
+        .unwrap();
+
+    let adoption_count: i64 = client
+        .query_one(
+            "SELECT count(*) FROM public.global_cbl_definition_adoptions",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert!(adoption_count > 0, "fixture should produce adoptions");
+
+    // Simulate the production condition: V17 backfill already ran during run()
+    // before adoptions existed, so no snapshots exist yet.
+    client
+        .batch_execute("DELETE FROM public.global_cbl_personal_state_snapshots")
+        .await
+        .unwrap();
+
+    // Re-run V17 under the same tight statement timeout used by deploy.
+    client
+        .batch_execute("SET LOCAL statement_timeout = '2s'")
+        .await
+        .unwrap();
+    client
+        .batch_execute(include_str!(
+            "../migrations/V17__global_cbl_personal_snapshots.sql"
+        ))
+        .await
+        .unwrap();
+
+    let snapshot_count: i64 = client
+        .query_one(
+            "SELECT count(*) FROM public.global_cbl_personal_state_snapshots",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(snapshot_count, adoption_count, "one snapshot per adoption");
+
+    // Spot-check snapshot shape: identity keys are present and personal state
+    // captures mapped issue/read state for a known adoption.
+    let row = client
+        .query_one(
+            "SELECT definition_identity_sequence, personal_state_json \
+             FROM public.global_cbl_personal_state_snapshots \
+             ORDER BY adoption_id LIMIT 1",
+            &[],
+        )
+        .await
+        .unwrap();
+    let identity_sequence: serde_json::Value = row.get(0);
+    let personal_state: serde_json::Value = row.get(1);
+    let seq = identity_sequence.as_array().expect("sequence array");
+    assert!(!seq.is_empty(), "identity sequence should not be empty");
+    assert!(seq[0].get("identity_key").is_some());
+    let state = personal_state.as_array().expect("personal state array");
+    assert_eq!(state.len(), seq.len(), "one personal state row per entry");
+    assert!(state[0].get("effective_eligibility").is_some());
+
+    drop(client);
+    db.drop_database().await;
+}
