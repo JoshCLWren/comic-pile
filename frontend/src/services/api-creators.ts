@@ -57,6 +57,38 @@ export interface CreatorListParams {
   min_ratings?: number
 }
 
+/** One rated issue sample in a creator showcase scene (#6513/#6514). */
+export interface CreatorShowcaseIssue {
+  issue_id: number
+  issue_number: string
+  thread_id: number
+  thread_title: string
+  /** Omitted by the server when the issue is unrated. */
+  effective_rating?: number | null
+  cover_url: string | null
+}
+
+/** A ranked creator scene with bounded sampled issues (#6513/#6514). */
+export interface CreatorShowcaseScene {
+  canonical_creator_key: string
+  display_name: string
+  average_rating: number | null
+  ratings_count: number
+  coverage: CreatorSummaryCoverage
+  issues: CreatorShowcaseIssue[]
+}
+
+/** Unranked mixed-collection fallback when no ranked scene applies. */
+export interface CreatorShowcaseFallback {
+  issues: CreatorShowcaseIssue[]
+}
+
+/** Bounded creator showcase projection (`GET /api/v2/creators/showcase`). */
+export interface CreatorShowcaseResponse {
+  scenes: CreatorShowcaseScene[]
+  fallback: CreatorShowcaseFallback
+}
+
 /**
  * Build the creator service bound to an HTTP client.
  *
@@ -121,6 +153,10 @@ export function createCreatorsApi(client: HttpClient) {
       }
       return client.get<CreatorListResponse>('/v2/creators', config)
     },
+
+    /** Bounded creator showcase projection (one request per visit). */
+    getShowcase: () =>
+      client.get<CreatorShowcaseResponse>('/v2/creators/showcase', { ...RECOVERY_CONFIG }),
   }
 }
 
