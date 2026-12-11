@@ -94,8 +94,9 @@ describe('auxiliary route network budgets', () => {
 
     expect(app.currentPath()).toBe('/')
     const ownRows = app.rows().filter(row => !isPeerRollRow(row))
+    // Roll no longer creates a reading session on load (#6497), so landing on
+    // `/` performs no write and therefore fetches no CSRF token.
     expect(ownRows).toEqual([
-      'GET /api/v2/auth/csrf x1',
       'GET /api/v2/auth/me x1',
     ])
   })
