@@ -28,7 +28,13 @@ function SharedDefinitionEditor({ listId }: { listId: number }) {
   const match = (defsQuery.data?.definitions ?? []).find((d) => d.my_custom_cbl_list_id === listId) ?? null
   const detailQuery = useQuery({
     queryKey: queryKeys.globalCblDefinitions.detail(match?.id ?? -1),
-    queryFn: () => globalCblApi.get(match!.id),
+    queryFn: () => {
+      // The id comes from the same list lookup that populates the query key; the
+      // explicit guard makes the disabled/sentinel case fail instead of fetching
+      // the sentinel id if the key and enabled logic ever drift apart.
+      if (match == null) throw new Error('No shared definition matches this Reading List.')
+      return globalCblApi.get(match.id)
+    },
     enabled: match != null,
   })
   const definition = detailQuery.data ?? match

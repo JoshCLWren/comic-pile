@@ -137,6 +137,19 @@ test('two readers adopt one shared definition independently and removal is scope
     const context = await browser.newContext({ baseURL })
     const page = await context.newPage()
     const state = { adopted: false, adoptionId: listId + 1000 }
+    // The spec is stubbed end to end, so it must also answer the auth bootstrap:
+    // /cbl-sources sits behind ProtectedRoute, and an unstubbed /auth/me would 401
+    // against a reachable API, rotate the refresh session, and redirect to /login
+    // before the shared-definition panel ever renders. Seed a per-reader token and
+    // stub /auth/me with a synthetic user so every lane (stubbed or API-backed)
+    // keeps the reader authenticated.
+    const token = `shared-cbl-reader-${listId}`
+    await page.addInitScript((seed: string) => {
+      localStorage.setItem('auth_token', seed)
+      // SAFETY: the api client reads this explicit test token slot on Window.
+      const tokenHost = window as Window & { __COMIC_PILE_ACCESS_TOKEN?: string }
+      tokenHost.__COMIC_PILE_ACCESS_TOKEN = seed
+    }, token)
     // The real client attaches a CSRF token to mutating requests; stub the check so the
     // adopt POST is allowed to reach the stubbed definition endpoints.
     await page.route(/\/api\/v2\/auth\/csrf$/, (route) =>
@@ -144,6 +157,18 @@ test('two readers adopt one shared definition independently and removal is scope
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({ csrf_token: 'test-csrf' }),
+      }),
+    )
+    await page.route(/\/api\/v2\/auth\/me(?:\?|$)/, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          id: listId,
+          username: `shared-cbl-reader-${listId}`,
+          email: `shared-cbl-reader-${listId}@example.com`,
+          is_admin: false,
+        }),
       }),
     )
     await page.route(/\/api\/v2\/globalCblDefinitions/, (route) => {

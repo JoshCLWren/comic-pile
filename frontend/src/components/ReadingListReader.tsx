@@ -62,7 +62,13 @@ export function ReadingListReader({
   const matchedDef = (defsQuery.data?.definitions ?? []).find((d) => d.my_custom_cbl_list_id === listId) ?? null
   const defDetailQuery = useQuery({
     queryKey: queryKeys.globalCblDefinitions.detail(matchedDef?.id ?? -1),
-    queryFn: () => globalCblApi.get(matchedDef!.id),
+    queryFn: () => {
+      // The id comes from the same list lookup that populates the query key; the
+      // explicit guard makes the disabled/sentinel case fail instead of fetching
+      // the sentinel id if the key and enabled logic ever drift apart.
+      if (matchedDef == null) throw new Error('No shared definition matches this Reading List.')
+      return globalCblApi.get(matchedDef.id)
+    },
     enabled: matchedDef != null,
   })
   const sharedDef = defDetailQuery.data
