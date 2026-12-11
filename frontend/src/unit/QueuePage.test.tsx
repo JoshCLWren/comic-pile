@@ -410,8 +410,9 @@ describe('Visible action Snooze/Unsnooze', () => {
   it('does not run a second session fetch after the snooze action', async () => {
     const mockRefetchSession = vi.fn()
     const mockRefetch = vi.fn()
+    writeRollPendingSelection(PENDING_USER_ID, { threadId: 1, title: 'Saga' })
     mockedUseRollBootstrap.mockReturnValue({
-      data: { snoozed_threads: [], pending_thread_id: 1 },
+      data: { snoozed_threads: [] },
       refetch: mockRefetchSession,
     })
     mockedUseQueueThreads.mockReturnValue({

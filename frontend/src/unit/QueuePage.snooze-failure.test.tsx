@@ -144,11 +144,11 @@ it('does not refresh session or threads when native reroll snooze fails', async 
     refetch: refetchThreads,
   })
   mockedUseRollBootstrap.mockReturnValue({
-    data: { pending_thread_id: 1, snoozed_threads: [] },
+    data: { snoozed_threads: [] },
     refetch: refetchSession,
   })
   mockedUseRollBootstrap.mockReturnValue({
-    data: { pending_thread_id: 1, snoozed_threads: [] },
+    data: { snoozed_threads: [] },
     refetch: refetchSession,
   })
 
