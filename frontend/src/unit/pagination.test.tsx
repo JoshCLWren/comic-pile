@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useInfiniteCollection, collectAllPages } from '../pagination'
 
@@ -313,7 +313,7 @@ describe('useInfiniteCollection', () => {
       { wrapper: createWrapper() }
     )
 
-    await waitFor(() => expect(firstPage.current.isError).toBe(true)
+    await waitFor(() => expect(firstPage.current.isError).toBe(true))
     expect(firstPage.current.isFetchNextPageError).toBe(false)
   })
 

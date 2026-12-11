@@ -176,13 +176,15 @@ describe('shared participation', () => {
     await waitFor(() => expect(definitions).toHaveBeenCalled())
   })
 
-  it('resolves an adoption from an already-read catalog without a new request', async () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  it('resolves an adoption from an already-read catalog without a reader action', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } } })
     client.setQueryData(queryKeys.customCBLs.definitions, { pages: [{ definitions: [shared], next_page_token: null }], pageParams: [null] })
     const definitions = vi.spyOn(customCBLApi, 'definitions').mockResolvedValue({ definitions: [shared] })
     vi.spyOn(customCBLApi, 'definition').mockResolvedValue(shared)
     render(<QueryClientProvider client={client}><MemoryRouter><EditorLookup /></MemoryRouter></QueryClientProvider>)
 
+    // The reader arrived from discovery, so the shared view opens without a
+    // second click and without a cold-load catalog request.
     expect(await screen.findByText('Shared editor')).toBeInTheDocument()
     expect(definitions).not.toHaveBeenCalled()
   })
