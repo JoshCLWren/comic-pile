@@ -177,6 +177,10 @@ beforeEach(() => {
     isPending: false,
     refetch: vi.fn(),
   })
+  mockedUseMoveToFront.mockReturnValue({ mutate: vi.fn(), isPending: false })
+  mockedUseMoveToBack.mockReturnValue({ mutate: vi.fn(), isPending: false })
+  mockedUseMoveToPosition.mockReturnValue({ mutate: vi.fn(), isPending: false })
+  mockedUseShuffleQueue.mockReturnValue({ mutate: vi.fn(), isPending: false })
   // Bootstrap still owns the snoozed list and the user identity the pending
   // store is partitioned by; the pending series no longer comes from it (#6494).
   mockedUseRollBootstrap.mockReturnValue({
