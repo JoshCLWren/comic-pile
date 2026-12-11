@@ -65,6 +65,12 @@ test('two readers adopt one order, keep personal choices through edits and leave
       SELECT * FROM custom_cbl_overlap_decisions WHERE list_id=${second};`)
     const before = snapshot()
     const headers = await authHeaders(page)
+    const history = async (reader: Page) => {
+      const response = await reader.request.get('/api/v2/readingSessions', { headers: await authHeaders(reader) })
+      expect(response.ok()).toBe(true)
+      return response.json()
+    }
+    const histories = await Promise.all([history(page), history(other)])
     const definition = await (await page.request.get(path, { headers })).json()
     expect(definition.adopter_count).toBe(2)
     const data = { expected_revision: definition.revision, description: 'Another edit' }
@@ -84,6 +90,7 @@ test('two readers adopt one order, keep personal choices through edits and leave
     await expect(skip).toBeChecked()
     await expect(other.getByText(`comicvine:a-${stamp}`, { exact: false })).toBeVisible()
     expect(snapshot()).toBe(before)
+    expect(await Promise.all([history(page), history(other)])).toEqual(histories)
     await other.goto('/reading-lists')
     const card = other.getByRole('article', { name: `${name} revised` })
     await card.getByText('Remove my adoption').click()

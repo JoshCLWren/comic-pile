@@ -868,6 +868,8 @@ export default function CustomCBLBuilder({
           )}
 
           {shared.summary && detailQuery.data && <SharedEditor key={shared.summary.id} shared={shared} list={detailQuery.data} disabled={disabled} />}
+          {shared.summary && planId && <button type="button" className="min-h-11 rounded-lg border border-[var(--theme-border)] px-3" disabled={disabled || isPending || !detailQuery.data?.entries.length} onClick={() => applyMutation.mutate()}>Apply to this Reading Plan</button>}
+          {shared.summary && <button type="button" className="min-h-11 rounded-lg border border-[var(--theme-border)] px-3" disabled={disabled || isPending || !detailQuery.data?.entries.length} onClick={() => void exportList()}>Export .cbl (mapped issues)</button>}
           {selectedId && persisted && !shared.summary && !shared.pending && (
             <div className="space-y-4 rounded-xl border border-[var(--theme-border)] p-3">
               <div className="grid gap-3 sm:grid-cols-2">

@@ -10,12 +10,13 @@ export const action = 'min-h-11 rounded-lg border border-[var(--theme-border)] p
 function useCatalog(enabled = true) {
   return useInfiniteQuery({
     queryKey: queryKeys.customCBLs.definitions,
-    queryFn: ({ pageParam }) => customCBLApi.definitions(pageParam),
-    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) => customCBLApi.definitions(pageParam || undefined),
+    initialPageParam: '',
     getNextPageParam: page => page.next_page_token ?? undefined,
     enabled,
     retry: false,
     refetchOnWindowFocus: 'always',
+    refetchInterval: 30000,
   })
 }
 

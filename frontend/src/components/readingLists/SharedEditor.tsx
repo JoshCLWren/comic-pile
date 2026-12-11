@@ -11,7 +11,7 @@ import { action, type useSharedList } from './SharedDefinitions'
 const field = 'min-h-11 max-w-full rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-2 text-base'
 type Entry = SharedDefinition['entries'][number]
 
-export function sharedRows(definition: SharedDefinition, list: Pick<CustomCBL, 'entries'>) {
+function sharedRows(definition: SharedDefinition, list: Pick<CustomCBL, 'entries'>) {
   // A personal skip save may compact participation positions. Unresolved slots
   // belong to the authored sequence and never consume a mapped issue.
   const missing = new Map(definition.my_unresolved_references.map(ref => [ref.position, ref]))
@@ -98,6 +98,10 @@ function AuthoredFields({ definition, list }: { definition: SharedDefinition; li
   const [draft, setDraft] = useState<SharedDefinition | null>(null)
   const [source, setSource] = useState<number | null>(null)
   const current = draft ?? definition
+  const [search, setSearch] = useState('')
+  const candidates = useQuery({
+    queryKey: queryKeys.customCBLs.issueSearch(search), queryFn: () => customCBLApi.searchIssues(search), enabled: search.length >= 2,
+  })
   const labels = new Map(sharedRows(definition, list).map(row => [row.entry.id, row.label]))
   const preview = useQuery({
     queryKey: queryKeys.customCBLs.replacementPreview(list.id, source ?? 0),
@@ -107,7 +111,7 @@ function AuthoredFields({ definition, list }: { definition: SharedDefinition; li
   const save = useMutation({
     mutationFn: () => customCBLApi.editDefinition(current.id, {
       expected_revision: current.revision, name: current.name, description: current.description, mode: current.mode,
-      entries: current.entries.map(({ issue_id, external_issue_identity_id, gate, is_checkpoint, checkpoint_target_issue_ids }) =>
+      entries: current.entries === definition.entries ? undefined : current.entries.map(({ issue_id, external_issue_identity_id, gate, is_checkpoint, checkpoint_target_issue_ids }) =>
         ({ issue_id, external_issue_identity_id, gate, is_checkpoint, checkpoint_target_issue_ids })),
     }),
     onSuccess: async () => {
@@ -135,6 +139,7 @@ function AuthoredFields({ definition, list }: { definition: SharedDefinition; li
       {labels.get(item.id) ?? `Issue ${item.issue_id}`}
       <button className={action} disabled={!index} onClick={() => move(index, index - 1)}>Move up</button>
       <button className={action} disabled={index === current.entries.length - 1} onClick={() => move(index, index + 1)}>Move down</button>
+      <button className={action} disabled={current.entries.length === 1} onClick={() => update({ entries: current.entries.filter(entry => entry.id !== item.id).map(entry => ({ ...entry, checkpoint_target_issue_ids: entry.checkpoint_target_issue_ids.filter(id => id !== item.issue_id) })) })}>Remove entry</button>
       <label>Gate <select className={field} value={item.gate} onChange={e => edit(index, { gate: e.target.value })}>
         <option value="none">None</option><option value="hold">Hold</option><option value="after_previous">After previous</option>
       </select></label>
@@ -143,6 +148,11 @@ function AuthoredFields({ definition, list }: { definition: SharedDefinition; li
         {current.entries.map(target => target.issue_id && target.id !== item.id && <option key={target.id} value={target.issue_id}>{labels.get(target.id) ?? target.issue_id}</option>)}
       </select>}
     </div>)}
+    <label>Find issues to add <input className={field} value={search} onChange={e => setSearch(e.target.value)} /></label>
+    {candidates.data?.map(issue => <button key={issue.issue_id} className={action} disabled={current.entries.some(entry => entry.issue_id === issue.issue_id)} onClick={() => {
+      update({ entries: [...current.entries, { id: -issue.issue_id, issue_id: issue.issue_id, position: current.entries.length, gate: 'none', is_checkpoint: false, checkpoint_target_issue_ids: [] }] })
+      setSearch('')
+    }}>Add {issue.series_name} #{issue.issue_number}</button>)}
     {definition.source_cbl_source_list_id && <button className={action} onClick={() => setSource(definition.source_cbl_source_list_id ?? null)}>Preview replacement from linked source</button>}
     {preview.isError && <p role="alert">Unable to preview replacement.</p>}
     {preview.data && <div><p>Replace shared order for all adopters. {preview.data.unresolved_count} unresolved; {preview.data.omitted_manual_issue_ids.length} manual entries omitted.</p>
