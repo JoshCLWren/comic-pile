@@ -88,6 +88,8 @@ impl OptionInputs {
             Ok(())
         }
     }
+    roll_tag_filter: None,
+    roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
 }
 // Numeric strings need not fit a machine integer (Python uses arbitrary precision).
 pub(crate) fn normalize_volume(provider: &str, external_id: &str) -> (String, String) {
@@ -931,6 +933,8 @@ mod tests {
             prerequisites: vec![],
             excluded_issue_ids: BTreeSet::new(),
             unresolved: vec![],
+            roll_tag_filter: None,
+            roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
         };
         assert!(inputs.require_resolved().is_ok());
         inputs.lists.push(ReadingList {

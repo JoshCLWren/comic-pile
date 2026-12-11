@@ -1026,6 +1026,8 @@ impl ValidatedReadingInputs {
     }
     pub fn inputs(&self) -> &OptionInputs {
         &self.inputs
+        roll_tag_filter: None,
+        roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
     }
     pub fn topological_order(&self) -> &[i32] {
         &self.topological_order
@@ -1310,6 +1312,8 @@ mod tests {
             excluded_issue_ids: BTreeSet::from([12]),
             unresolved: vec![],
         }
+        roll_tag_filter: None,
+        roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
     }
     #[test]
     fn reading_frontier_uses_live_graph_and_next_unread_not_stale_stored_flags() {
@@ -1367,6 +1371,8 @@ mod tests {
                 source.excluded_issue_ids.insert(22);
             }
             source
+            roll_tag_filter: None,
+            roll_filter_issue_tag_hits: std::collections::BTreeMap::new(),
         }
         let frontiers = |source: OptionInputs| {
             ValidatedReadingInputs::new(source, &BTreeMap::new())
