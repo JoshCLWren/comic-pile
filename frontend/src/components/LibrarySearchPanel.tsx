@@ -153,6 +153,25 @@ export default function LibrarySearchPanel({
     setFocusTarget(null)
   }, [focusTarget, items])
 
+  // The row may have left the collection while the reader was away. Once the
+  // requested pages are exhausted, drop the pending focus so it cannot stick
+  // to every later mount.
+  useEffect(() => {
+    if (focusTarget == null) return
+    if (items.some((item) => item.issue_id === focusTarget)) return
+    if (results.isPending || results.isFetchingNextPage) return
+    if (results.hasNextPage && (results.data?.pages.length ?? 0) < restorePagesRef.current) return
+    returnFocusRef.current = null
+    setFocusTarget(null)
+  }, [
+    focusTarget,
+    items,
+    results.isPending,
+    results.isFetchingNextPage,
+    results.hasNextPage,
+    results.data?.pages.length,
+  ])
+
   const resetReturnFocus = useCallback(() => {
     returnFocusRef.current = null
     restorePagesRef.current = 1
