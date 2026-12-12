@@ -294,21 +294,11 @@ test('retired taste fragment stays deleted and bug-report fragment cannot regres
   const bugs = liveFragment('bug-reports');
   assert.deepEqual(
     new Set(bugs.operations.map(op => op.method + ' ' + op.path)),
-    new Set([
-      'POST /api/bug-reports/',
-      'POST /api/v1/bug-reports/',
-      'POST /api/v2/bugReports',
-    ]),
+    // #5956 retired the `/api/bug-reports/` and `/api/v1/bug-reports/` aliases.
+    new Set(['POST /api/v2/bugReports']),
   );
   for (const op of bugs.operations) {
     assert.equal(op.dest, '/api/native_api.rs', op.path);
-  }
-  // Retained same-path aliases stay excluded from the live inventory until
-  // production proof allows their retirement (#5718). The canonical v2 Create
-  // is an inventoried native-rust target.
-  for (const op of bugs.operations.filter(op => op.path !== '/api/v2/bugReports')) {
-    assert.equal(op.exclude_from_inventory, true, op.path);
-    assert.equal(op.owning_issue, 4852, op.path);
   }
   const v2 = liveOperation(bugs, 'POST', '/api/v2/bugReports');
   assert.equal(v2.runtime, 'native-rust');
