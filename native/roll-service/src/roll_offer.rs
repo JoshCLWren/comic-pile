@@ -1225,7 +1225,10 @@ mod tests {
             .get(0);
         assert_eq!(sessions, 1);
         let pending: Option<i32> = client
-            .query_one("SELECT pending_thread_id FROM sessions WHERE user_id = 1", &[])
+            .query_one(
+                "SELECT pending_thread_id FROM sessions WHERE user_id = 1",
+                &[],
+            )
             .await
             .unwrap()
             .get(0);
