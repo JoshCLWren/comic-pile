@@ -324,31 +324,6 @@ pub async fn cbl_adoption_commit_with_cover(
     result
 }
 
-/// Targeted adoption commit with the same shared cover hydration.
-pub async fn cbl_targeted_adoption_commit_with_cover(
-    State(state): State<Arc<AppState>>,
-    auth: AuthenticatedUser,
-    Path((list_id, plan_id)): Path<(i32, i32)>,
-    Json(request): Json<CblAdoptionCommitRequest>,
-) -> CommitResult {
-    let result = cbl_targeted_adoption_commit(
-        State(state.clone()),
-        auth,
-        Path((list_id, plan_id)),
-        Json(request),
-    )
-    .await;
-    if let Ok((_, response)) = &result {
-        hydrate_adopted_covers(
-            &state,
-            auth.id(),
-            &adopted_issue_ids(response.selections.as_ref()),
-        )
-        .await;
-    }
-    result
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
