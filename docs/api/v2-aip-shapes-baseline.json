@@ -113,6 +113,8 @@
     {"method":"GET","path":"/api/v2/threads/{thread_id}/reading-order-group-memberships","owning_issue":4841,"reason":"non-lowercamelcase-segment"},
     {"method":"GET","path":"/api/v2/undo/{session_id}/snapshots","owning_issue":4839,"reason":"action-shaped-subpath"},
     {"method":"POST","path":"/api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore","owning_issue":4839,"reason":"action-shaped-subpath"},
-    {"method":"GET","path":"/api/v2/reading-lists/{list_id}/cblCandidates","owning_issue":6500,"reason":"non-lowercamelcase-segment"}
+    {"method":"GET","path":"/api/v2/reading-lists/{list_id}/cblCandidates","owning_issue":6500,"reason":"non-lowercamelcase-segment"},
+    {"method":"GET","path":"/api/v2/releases:syncStatus","owning_issue":4851,"reason":"action-shaped-subpath"},
+    {"method":"POST","path":"/api/v2/releases:sync","owning_issue":4851,"reason":"action-shaped-subpath"}
   ]
 }
