@@ -7,6 +7,7 @@
     "catalog",
     "cbl-sources",
     "comicvine",
+    "continuity-plans",
     "creators",
     "custom-cbl",
     "demo",
@@ -24,7 +25,7 @@
     "reading-mode",
     "reading-order-groups",
     "reading-orders",
-    "release-sync",
+    "reading-plan-sync",
     "releases",
     "roll",
     "sessions",
@@ -35,9 +36,17 @@
   ],
   "routes": [
     {
-      "src": "/api/v2/roll/bootstrap",
+      "src": "^/api/v2/continuity-plans/[0-9]+/reader$",
       "methods": [
         "GET"
+      ],
+      "dest": "/api/native_api.rs"
+    },
+    {
+      "src": "^/api/v2/continuity-plans/[0-9]+/recovery$",
+      "methods": [
+        "GET",
+        "POST"
       ],
       "dest": "/api/native_api.rs"
     }

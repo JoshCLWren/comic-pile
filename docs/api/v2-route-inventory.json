@@ -639,6 +639,34 @@
       "runtime": "native-rust",
       "status": "target",
       "owning_issue": 4838,
+      "method": "DELETE",
+      "path": "/api/v2/continuity-plans/{plan_id}/dependencies/{dependency_id}",
+      "consumers": [
+        "frontend/src/services/api-continuity-plans.ts",
+        "frontend/src/services/api-reading-orders.ts"
+      ],
+      "ingress_destination": "/api/native_api.rs",
+      "burndown_status": "native Rust",
+      "verified_against": "vercel.json"
+    },
+    {
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 4838,
+      "method": "POST",
+      "path": "/api/v2/continuity-plans/{plan_id}/dependencies/{dependency_id}",
+      "consumers": [
+        "frontend/src/services/api-continuity-plans.ts",
+        "frontend/src/services/api-reading-orders.ts"
+      ],
+      "ingress_destination": "/api/native_api.rs",
+      "burndown_status": "native Rust",
+      "verified_against": "vercel.json"
+    },
+    {
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 4838,
       "method": "GET",
       "path": "/api/v2/continuity-plans/{plan_id}/membership",
       "consumers": [
@@ -1160,6 +1188,17 @@
       "consumers": [],
       "method": "DELETE",
       "path": "/api/v2/globalCblDefinitions/{definition_id}/adoptions/{adoption_id}",
+      "ingress_destination": "/api/native_api.rs",
+      "burndown_status": "native Rust",
+      "verified_against": "vercel.json"
+    },
+    {
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 6290,
+      "consumers": [],
+      "method": "POST",
+      "path": "/api/v2/globalCblDefinitions/{definition_id}/adoptions/{adoption_id}/readingPlans/{plan_id}/applications",
       "ingress_destination": "/api/native_api.rs",
       "burndown_status": "native Rust",
       "verified_against": "vercel.json"
@@ -2010,6 +2049,32 @@
     {
       "runtime": "native-rust",
       "status": "target",
+      "owning_issue": 4844,
+      "consumers": [
+        "frontend/src/services/api-cbl-sources.ts"
+      ],
+      "method": "POST",
+      "path": "/api/v2/reading-lists/{list_id}/reading-plans/{plan_id}/adoption-commits",
+      "ingress_destination": "/api/native_api.rs",
+      "burndown_status": "native Rust",
+      "verified_against": "vercel.json"
+    },
+    {
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 4844,
+      "consumers": [
+        "frontend/src/services/api-custom-cbl.ts"
+      ],
+      "method": "POST",
+      "path": "/api/v2/reading-lists/{list_id}/reading-plans/{plan_id}/applications",
+      "ingress_destination": "/api/native_api.rs",
+      "burndown_status": "native Rust",
+      "verified_against": "vercel.json"
+    },
+    {
+      "runtime": "native-rust",
+      "status": "target",
       "owning_issue": 4335,
       "consumers": [
         "frontend/src/services/readingMode.ts"
@@ -2094,6 +2159,19 @@
       ],
       "method": "DELETE",
       "path": "/api/v2/reading-order-groups/{group_id}/members/{member_id}",
+      "ingress_destination": "/api/native_api.rs",
+      "burndown_status": "native Rust",
+      "verified_against": "vercel.json"
+    },
+    {
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 4841,
+      "consumers": [
+        "frontend/src/services/api-dependency-groups.ts"
+      ],
+      "method": "GET",
+      "path": "/api/v2/reading-order-groups/{group_id}/reading-plans",
       "ingress_destination": "/api/native_api.rs",
       "burndown_status": "native Rust",
       "verified_against": "vercel.json"
@@ -2294,7 +2372,9 @@
       "owning_issue": 5708,
       "runtime": "native-rust",
       "status": "target",
-      "consumers": [],
+      "consumers": [
+        "frontend/src/services/rollBootstrapApi.ts"
+      ],
       "method": "POST",
       "path": "/api/v2/readingSessions",
       "sql_budget": {
@@ -2370,103 +2450,18 @@
       "verified_against": "vercel.json"
     },
     {
-      "owning_issue": 3678,
-      "runtime": "native-rust",
-      "status": "target",
-      "consumers": [
-        "frontend/src/services/api-release-subscriptions.ts"
-      ],
-      "method": "GET",
-      "path": "/api/v2/releases/sources",
-      "ingress_destination": "/api/native_api.rs",
-      "burndown_status": "native Rust",
-      "verified_against": "vercel.json"
-    },
-    {
-      "owning_issue": 3678,
-      "runtime": "native-rust",
-      "status": "target",
-      "consumers": [
-        "frontend/src/services/api-release-subscriptions.ts"
-      ],
-      "method": "POST",
-      "path": "/api/v2/releases/sources",
-      "ingress_destination": "/api/native_api.rs",
-      "burndown_status": "native Rust",
-      "verified_against": "vercel.json"
-    },
-    {
-      "owning_issue": 3678,
-      "runtime": "native-rust",
-      "status": "target",
-      "consumers": [
-        "frontend/src/services/api-release-subscriptions.ts"
-      ],
-      "method": "GET",
-      "path": "/api/v2/releases/sources/candidates",
-      "ingress_destination": "/api/native_api.rs",
-      "burndown_status": "native Rust",
-      "verified_against": "vercel.json"
-    },
-    {
-      "owning_issue": 3678,
-      "runtime": "native-rust",
-      "status": "target",
-      "consumers": [
-        "frontend/src/services/api-release-subscriptions.ts"
-      ],
-      "method": "DELETE",
-      "path": "/api/v2/releases/sources/{source_id}",
-      "ingress_destination": "/api/native_api.rs",
-      "burndown_status": "native Rust",
-      "verified_against": "vercel.json"
-    },
-    {
-      "owning_issue": 3678,
-      "runtime": "native-rust",
-      "status": "target",
-      "consumers": [
-        "frontend/src/services/api-release-subscriptions.ts"
-      ],
-      "method": "PATCH",
-      "path": "/api/v2/releases/sources/{source_id}",
-      "ingress_destination": "/api/native_api.rs",
-      "burndown_status": "native Rust",
-      "verified_against": "vercel.json"
-    },
-    {
-      "owning_issue": 4851,
-      "runtime": "native-rust",
-      "status": "target",
-      "consumers": [
-        "frontend/src/services/api-release-subscriptions.ts"
-      ],
-      "method": "POST",
-      "path": "/api/v2/releases/sync/runs",
-      "ingress_destination": "/api/native_api.rs",
-      "burndown_status": "native Rust",
-      "verified_against": "vercel.json"
-    },
-    {
-      "owning_issue": 4851,
-      "runtime": "native-rust",
-      "status": "target",
-      "consumers": [
-        "frontend/src/services/api-release-subscriptions.ts"
-      ],
-      "method": "GET",
-      "path": "/api/v2/releases/sync/status",
-      "ingress_destination": "/api/native_api.rs",
-      "burndown_status": "native Rust",
-      "verified_against": "vercel.json"
-    },
-    {
-      "runtime": "native-rust",
-      "status": "transitional",
-      "owning_issue": 4299,
-      "consumers": [],
       "method": "GET",
       "path": "/api/v2/roll/bootstrap",
+      "runtime": "native-rust",
+      "status": "transitional",
+      "owning_issue": 4335,
+      "consumers": [
+        "frontend/src/services/rollBootstrapApi.ts",
+        "frontend/src/services/protectedRollMutationApi.ts"
+      ],
+      "ingress_destination": "/api/native_api.rs",
+      "burndown_status": "native Rust",
+      "verified_against": "vercel.json",
       "sql_budget": {
         "application_statements": 11,
         "transaction_control_statements": 5,
@@ -2478,10 +2473,7 @@
         "measurement_status": "measured",
         "measured_test_reference": "native/roll-service/parity/test_http_bootstrap_n1.py",
         "runtime_overhead_statements": 4
-      },
-      "ingress_destination": "/api/native_api.rs",
-      "burndown_status": "native Rust",
-      "verified_against": "vercel.json"
+      }
     },
     {
       "method": "POST",
@@ -2620,7 +2612,7 @@
       "status": "target",
       "owning_issue": 4850,
       "consumers": [
-        "frontend/src/services/rollResourcesApi.ts"
+        "frontend/src/services/rollBootstrapApi.ts"
       ],
       "method": "POST",
       "path": "/api/v2/roll/switch-prerequisite",
@@ -2754,6 +2746,19 @@
       ],
       "method": "GET",
       "path": "/api/v2/tags/effective/issues/{issue_id}",
+      "ingress_destination": "/api/native_api.rs",
+      "burndown_status": "native Rust",
+      "verified_against": "vercel.json"
+    },
+    {
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 4335,
+      "consumers": [
+        "frontend/src/services/api-tags.ts"
+      ],
+      "method": "GET",
+      "path": "/api/v2/tags/effective/plans/{plan_id}",
       "ingress_destination": "/api/native_api.rs",
       "burndown_status": "native Rust",
       "verified_against": "vercel.json"
