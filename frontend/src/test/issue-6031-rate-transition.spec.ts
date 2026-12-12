@@ -271,6 +271,8 @@ test.describe('Winning cover stays steady while the original decodes (#6638)', (
         const mobileNav = page.getByRole('navigation', { name: 'Mobile navigation' })
         await expect(save).toBeVisible()
         await expect(mobileNav).toBeVisible()
+        await save.scrollIntoViewIfNeeded()
+        await expect(save).toBeInViewport()
         const saveBox = await save.boundingBox()
         const navBox = await mobileNav.boundingBox()
         expect(saveBox).not.toBeNull()
