@@ -7,6 +7,7 @@ import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
 
 import {
+  NATIVE_OPERATIONS_EXTENSION,
   clientOpenapiSchema,
   isClientSchemaPath,
   mergeNativeRuntimeContract,
@@ -19,9 +20,10 @@ import {
   NativeClientGenerationError,
   main as clientMain,
   methodName,
+  operationsFromMembership,
   renderNativeClient,
   tsType,
-} from './generate_native_client.mjs';
+} from '../frontend/scripts/generate-native-client.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
@@ -172,10 +174,7 @@ test('native client --check fails on a stale client without rewriting it, and pa
     assert.equal(quiet(() => clientMain(['--output', out, ...clientArgs])), 0);
     assert.equal(
       fs.readFileSync(out, 'utf8'),
-      renderNativeClient(
-        parseJsonPreservingFloats(fs.readFileSync(schemaOut, 'utf8')),
-        parseJsonPreservingFloats(read('native/contracts/v2-runtime.openapi.json')),
-      ),
+      renderNativeClient(parseJsonPreservingFloats(fs.readFileSync(schemaOut, 'utf8'))),
     );
     assert.equal(quiet(() => clientMain(['--check', '--output', out, ...clientArgs])), 0);
   } finally {
@@ -184,9 +183,9 @@ test('native client --check fails on a stale client without rewriting it, and pa
 });
 
 test('combined type-generator --check rejects stale types and native client without rewriting either', needsContracts, (t) => {
-  // Exercise the actual CI entrypoint, not just the two exporters in isolation.
-  // Use a temporary repository and fake pnpm so failures are deterministic and
-  // do not mutate committed generated artifacts or download npm packages.
+  // Exercise the actual Node-only entrypoint, not just the exporters in
+  // isolation. A temporary repository plus a fake pnpm keeps the test
+  // deterministic and avoids mutating generated artifacts or downloading npm.
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'comic-pile-types-check-'));
   t.after(() => fs.rmSync(tmp, {recursive: true, force: true}));
   const staged = (rel) => path.join(tmp, rel);
@@ -196,12 +195,15 @@ test('combined type-generator --check rejects stale types and native client with
   };
   for (const rel of [
     'scripts/export_openapi_schema.mjs',
-    'scripts/generate_native_client.mjs',
-    'scripts/generate_openapi_types.mjs',
+    'frontend/scripts/generate-api-types.mjs',
+    'frontend/scripts/generate-native-client.mjs',
+    'frontend/scripts/openapi-json.mjs',
     'native/contracts/python-legacy.openapi.json',
     'native/contracts/same-path-runtime.openapi.json',
     'native/contracts/v2-runtime.openapi.json',
   ]) copy(rel);
+  // The committed snapshot is the only input to the Node-only generator.
+  execFileSync(process.execPath, [staged('scripts/export_openapi_schema.mjs')], {cwd: tmp, encoding: 'utf8'});
 
   const reference = staged('types-reference.ts');
   fs.writeFileSync(reference, '// fake openapi-typescript output\n');
@@ -211,7 +213,8 @@ test('combined type-generator --check rejects stale types and native client with
   fs.writeFileSync(pnpm, [
     '#!/bin/sh',
     'set -eu',
-    '[ "$1" = "dlx" ]',
+    '[ "$1" = "exec" ]',
+    '[ "$2" = "openapi-typescript" ]',
     '[ "$4" = "--output" ]',
     'cp "$COMICPILE_TYPES_REFERENCE" "$5"',
     '',
@@ -219,7 +222,7 @@ test('combined type-generator --check rejects stale types and native client with
   fs.chmodSync(pnpm, 0o755);
   const run = (flags) => {
     try {
-      execFileSync(process.execPath, [staged('scripts/generate_openapi_types.mjs'), ...flags], {
+      execFileSync(process.execPath, [staged('frontend/scripts/generate-api-types.mjs'), ...flags], {
         cwd: tmp,
         env: {
           ...process.env,
@@ -236,7 +239,7 @@ test('combined type-generator --check rejects stale types and native client with
 
   const runGenerate = () => run([]);
   const runCheck = () => run(['--check']);
-  assert.equal(runGenerate(), 0, 'generation from the contracts must succeed');
+  assert.equal(runGenerate(), 0, 'generation from the committed snapshot must succeed');
   assert.equal(runCheck(), 0, 'current generated artifacts must pass');
   for (const rel of [
     'frontend/src/generated/openapi.ts',
@@ -249,4 +252,15 @@ test('combined type-generator --check rejects stale types and native client with
     fs.writeFileSync(staged(rel), before);
     assert.equal(runCheck(), 0, rel + ' restored to current must pass');
   }
+});
+
+test('snapshot operation membership preserves the native client surface', needsContracts, () => {
+  const snapshot = clientOpenapiSchema();
+  const native = parseJsonPreservingFloats(read('native/contracts/v2-runtime.openapi.json'));
+  const expected = Object.entries(native.paths)
+    .flatMap(([p, item]) => Object.keys(item).map((method) => `${method.toLowerCase()} ${p}`))
+    .sort();
+  assert.deepEqual(snapshot[NATIVE_OPERATIONS_EXTENSION], expected);
+  assert.deepEqual(operationsFromMembership(snapshot), expected.map((entry) => entry.split(' ')));
+  assert.throws(() => operationsFromMembership({paths: {}}), NativeClientGenerationError);
 });

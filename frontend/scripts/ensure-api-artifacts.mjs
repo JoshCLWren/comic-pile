@@ -1,29 +1,86 @@
 #!/usr/bin/env node
 /**
  * pnpm pre-hook: make sure the generated API files exist before the frontend
- * builds, typechecks or tests. They are gitignored build outputs.
+ * builds, typechecks or tests.
  *
- * Normal checkout: delegate to scripts/generate_api_artifacts.mjs --ensure.
- * Vercel upload: root scripts/ is excluded by .vercelignore, so the deploy
- * workflow pre-generates the files and this hook only verifies them.
+ * This hook is Node-only. The canonical OpenAPI snapshot is committed, so a
+ * clean checkout never needs Cargo, a running backend, a database or a
+ * downloaded CI artifact. Generation is skipped when the snapshot, generator
+ * scripts and lockfile are unchanged since the last successful run.
  */
-import {existsSync} from 'node:fs';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const generator = path.join(root, 'scripts/generate_api_artifacts.mjs');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const GENERATED = path.join(ROOT, 'frontend/src/generated');
+const SNAPSHOT = path.join(GENERATED, 'openapi.json');
+const STAMP = path.join(GENERATED, '.api-types.stamp');
+const GENERATOR = path.join(ROOT, 'frontend/scripts/generate-api-types.mjs');
+const OUTPUTS = [
+  path.join(GENERATED, 'openapi.ts'),
+  path.join(GENERATED, 'nativeV2Client.ts'),
+];
+const INPUTS = [
+  SNAPSHOT,
+  GENERATOR,
+  path.join(ROOT, 'frontend/scripts/generate-native-client.mjs'),
+  path.join(ROOT, 'frontend/scripts/openapi-json.mjs'),
+  path.join(ROOT, 'frontend/package.json'),
+  path.join(ROOT, 'package.json'),
+  path.join(ROOT, 'pnpm-lock.yaml'),
+];
 
-if (existsSync(generator)) {
-  const result = spawnSync(process.execPath, [generator, '--ensure'], {cwd: root, stdio: 'inherit'});
-  process.exit(result.status ?? 1);
+/**
+ * Hash every input that changes generated API output.
+ *
+ * @returns {string} Hex digest.
+ */
+export function inputHash() {
+  const hash = crypto.createHash('sha256');
+  for (const file of INPUTS) {
+    hash.update(path.relative(ROOT, file));
+    hash.update('\0');
+    if (fs.existsSync(file)) hash.update(fs.readFileSync(file));
+    hash.update('\0');
+  }
+  return hash.digest('hex');
 }
 
-const required = ['openapi.json', 'openapi.ts', 'nativeV2Client.ts'].map((f) => path.join(root, 'frontend/src/generated', f));
-const missing = required.filter((f) => !existsSync(f));
-if (missing.length > 0) {
-  console.error(`Generated API files are missing and the generator is not uploaded:\n  ${missing.join('\n  ')}`);
-  process.exit(1);
+/**
+ * Whether every output exists and was produced from the current inputs.
+ *
+ * @returns {boolean} True when generation can be skipped.
+ */
+export function artifactsCurrent() {
+  if (!OUTPUTS.every((file) => fs.existsSync(file)) || !fs.existsSync(STAMP)) return false;
+  return fs.readFileSync(STAMP, 'utf8').trim() === inputHash();
 }
-console.log('Using pre-generated API files (generator not present in this upload).');
+
+export function main(argv = process.argv.slice(2)) {
+  if (!fs.existsSync(SNAPSHOT)) {
+    console.error(`Committed OpenAPI snapshot is missing:\n  ${path.relative(ROOT, SNAPSHOT)}`);
+    console.error('pnpm run generate:api-contract');
+    return 1;
+  }
+  const check = argv.includes('--check');
+  if (!check && artifactsCurrent()) {
+    console.log('Using cached generated API files (inputs unchanged).');
+    return 0;
+  }
+  const args = [GENERATOR];
+  if (check) args.push('--check');
+  const result = spawnSync(process.execPath, args, {cwd: ROOT, stdio: 'inherit'});
+  if (result.status !== 0) return result.status ?? 1;
+  if (!check) {
+    fs.mkdirSync(GENERATED, {recursive: true});
+    fs.writeFileSync(STAMP, `${inputHash()}\n`, 'utf8');
+  }
+  return 0;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  process.exit(main());
+}
