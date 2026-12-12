@@ -58,6 +58,8 @@ pub struct AbandonmentSeriesPreview {
     pub unread_issue_count: i32,
     pub off_list_issue_count: i32,
     pub issue_ids: Vec<i32>,
+    /// Shared issues kept readable for another commitment.
+    pub protected_issue_ids: Vec<i32>,
     pub list_entry_ids: Vec<i32>,
     pub shared_commitments: Vec<SharedCommitment>,
     pub protected: bool,
@@ -75,6 +77,8 @@ pub struct AbandonmentPreview {
     pub whole_series_count: i32,
     pub issue_scoped_count: i32,
     pub protected_series_count: i32,
+    /// Shared unread issues intentionally kept readable for another commitment.
+    pub protected_issue_count: i32,
     /// Downstream obligations reachable through dependency edges that are
     /// protected rather than abandoned because they belong to another series.
     pub reachable_issue_count: i32,
@@ -119,6 +123,7 @@ fn preview_from_scope(
         whole_series_count: scope.whole_series_count(),
         issue_scoped_count: scope.issue_scoped_count(),
         protected_series_count: scope.protected_series_count(),
+        protected_issue_count: scope.protected_issue_count(),
         reachable_issue_count: scope.reachable_issue_ids.len() as i32,
         affected_personal_lists: scope
             .affected_lists
@@ -150,6 +155,7 @@ fn preview_from_scope(
                 unread_issue_count: series.issue_ids.len() as i32,
                 off_list_issue_count: series.off_list_issue_count,
                 issue_ids: series.issue_ids,
+                protected_issue_ids: series.protected_issue_ids,
                 list_entry_ids: series.list_entry_ids,
                 shared_commitments: series
                     .shared_commitments

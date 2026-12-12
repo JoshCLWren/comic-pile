@@ -331,6 +331,22 @@ pub(crate) fn compute(
         } else {
             unread_all.clone()
         };
+        let protected_issue_ids = if protected {
+            selected_unread
+                .iter()
+                .copied()
+                .filter(|issue_id| {
+                    input.commitments.iter().any(|commitment| {
+                        commitment.thread_id == thread_id
+                            && commitment.issue_id == *issue_id
+                            && !(commitment.kind == "reading_list"
+                                && commitment.id == input.list_id)
+                    })
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         let off_list_issue_count = issue_ids
             .iter()
             .filter(|issue_id| {
@@ -375,6 +391,7 @@ pub(crate) fn compute(
                 .unwrap_or_else(|| "Series".to_string()),
             scope: scope.to_string(),
             issue_ids,
+            protected_issue_ids,
             off_list_issue_count,
             list_entry_ids,
             shared_commitments,
