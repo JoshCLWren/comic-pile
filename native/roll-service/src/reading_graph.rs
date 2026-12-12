@@ -22,6 +22,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use tokio_postgres::Transaction;
 
+mod status;
+pub use status::ReadingGraphStatus;
+
 const MAX_REPORTED_CYCLES: usize = 8;
 const MAX_REPORTED_EDGES: usize = 40;
 const MAX_REPAIR_OPTIONS: usize = 16;
@@ -83,7 +86,7 @@ pub struct ReadingGraphRepairOption {
 /// Complete graph state. `status` is `ok`, `cycle`, or `invalid`.
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct ReadingGraphResponse {
-    pub status: String,
+    pub status: ReadingGraphStatus,
     pub cycles: Vec<ReadingGraphCycle>,
     pub cyclic_issue_ids: Vec<i32>,
     pub affected_lists: Vec<ReadingGraphList>,
