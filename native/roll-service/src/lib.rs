@@ -107,6 +107,8 @@ pub mod session_history;
 pub mod session_list;
 pub mod story_arc_groups;
 pub mod tags;
+/// Test scaffolding shared by unit and integration tests; nothing runs unless called.
+pub mod test_support;
 pub mod thread_eligibility;
 pub mod thread_issues;
 pub mod thread_lifecycle;
@@ -119,8 +121,6 @@ pub mod threads_v1_openapi;
 pub mod threads_v2;
 pub mod undo_apply;
 pub mod undo_snapshots;
-/// Test scaffolding shared by unit and integration tests; nothing runs unless called.
-pub mod test_support;
 use axum::{
     extract::{Request, State},
     http::StatusCode,
