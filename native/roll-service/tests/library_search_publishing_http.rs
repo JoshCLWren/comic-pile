@@ -303,6 +303,38 @@ async fn search_projects_only_verified_publisher_and_cover_year_per_issue() {
     mapping(&conn, candidate, candidate_identity, "candidate").await;
     series_identity(&conn, "777", json!({"publisher": "Issue Candidate"})).await;
 
+    // 8: impossible calendar dates are malformed evidence, not a cover year.
+    let impossible_date = issue(&conn, thread_id, "8", "unread", 8).await;
+    let impossible_date_identity = issue_identity(
+        &conn,
+        "cv-issue-impossible-date",
+        json!({"volume": {"id": "333"}, "cover_date": "2004-02-31"}),
+    )
+    .await;
+    mapping(
+        &conn,
+        impossible_date,
+        impossible_date_identity,
+        "confirmed",
+    )
+    .await;
+
+    // 9: Feb 29 is only valid on a real leap year.
+    let non_leap_feb_29 = issue(&conn, thread_id, "9", "unread", 9).await;
+    let non_leap_feb_29_identity = issue_identity(
+        &conn,
+        "cv-issue-non-leap-feb29",
+        json!({"volume": {"id": "333"}, "cover_date": "2001-02-29"}),
+    )
+    .await;
+    mapping(
+        &conn,
+        non_leap_feb_29,
+        non_leap_feb_29_identity,
+        "confirmed",
+    )
+    .await;
+
     // Another reader's identically configured issue never appears.
     let foreign_thread = thread(&conn, stranger_id, "Foreign Series", 1).await;
     let foreign_issue = issue(&conn, foreign_thread, "1", "unread", 1).await;
@@ -319,8 +351,8 @@ async fn search_projects_only_verified_publisher_and_cover_year_per_issue() {
         .iter()
         .map(|item| (item["issue_id"].as_i64().unwrap(), item))
         .collect();
-    assert_eq!(items.len(), 7, "every owned issue is returned exactly once");
-    assert_eq!(by_id.len(), 7, "pagination must not repeat an issue");
+    assert_eq!(items.len(), 9, "every owned issue is returned exactly once");
+    assert_eq!(by_id.len(), 9, "pagination must not repeat an issue");
     assert!(!by_id.contains_key(&(foreign_issue as i64)));
 
     let display = |issue_id: i32| {
@@ -339,6 +371,9 @@ async fn search_projects_only_verified_publisher_and_cover_year_per_issue() {
     assert_eq!(display(contradictory), (None, Some(2001)));
     assert_eq!(display(empty), (None, None));
     assert_eq!(display(candidate), (None, None));
+    // Publisher resolves independently; impossible dates do not yield a year.
+    assert_eq!(display(impossible_date), (Some("Marvel".into()), None));
+    assert_eq!(display(non_leap_feb_29), (Some("Marvel".into()), None));
 
     for item in &items {
         assert_eq!(item["thread_title"], "Mixed Volume Series");
