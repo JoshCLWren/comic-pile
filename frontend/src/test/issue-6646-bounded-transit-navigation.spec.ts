@@ -279,10 +279,10 @@ test('desktop 1440: range jump, prev/next, full route and exact map/list transcr
   await expect(listRows).toHaveCount(69)
 
   // The actual server blocker shows underneath the selected issue.
-  await page.getByRole('button', { name: 'Show Justice League America issue 41, position 20, in the bounded transit map' }).click()
-  await expect(selected).toContainText('Position 20 · Justice League America #41')
+  await page.getByRole('button', { name: 'Show Justice League Europe issue 14, position 20, in the bounded transit map' }).click()
+  await expect(selected).toContainText('Position 20 · Justice League Europe #14')
   await expect(selected).toContainText(
-    'Strict order in Justice League International / Breakdowns: waiting on Justice League Europe #14',
+    'Strict order in Justice League International / Breakdowns: waiting on Justice League Europe #13',
   )
 
   // Full route: every position reachable, stable thread colors, exact transcript.
