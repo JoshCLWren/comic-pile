@@ -363,6 +363,6 @@ pub async fn seed_authority(ctx: &Ctx) -> AuthorityFixture {
         planetary_read_issues,
         shared_issue,
         unread_issue_count: 147,
-        unread_entry_count: 127,
+        unread_entry_count,
     }
 }
