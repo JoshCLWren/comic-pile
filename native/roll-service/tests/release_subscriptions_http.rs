@@ -130,10 +130,7 @@ async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Val
     let response = router(state.clone()).oneshot(request).await.unwrap();
     let status = response.status();
     let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
-    (
-        status,
-        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
-    )
+    (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
 }
 
 async fn get(state: &Arc<AppState>, token: &str, uri: &str) -> (StatusCode, Value) {
@@ -194,14 +191,8 @@ async fn release_subscriptions_are_owned_by_reading_lists() {
         "thread_id": THREAD_ID,
         "external_identity_id": SERIES_IDENTITY,
     });
-    let (status, created) = send_json(
-        &state,
-        &token,
-        "POST",
-        "/api/v2/releases/sources",
-        follow.clone(),
-    )
-    .await;
+    let (status, created) =
+        send_json(&state, &token, "POST", "/api/v2/releases/sources", follow.clone()).await;
     assert_eq!(status, StatusCode::CREATED, "{created}");
     let source_id = created["source_id"].as_i64().unwrap() as i32;
     assert_eq!(created["list_id"], LIST_ID);

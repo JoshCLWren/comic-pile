@@ -2,8 +2,8 @@
 //!
 //! The public operations are owned by Reading Lists:
 //!
-//! * `GET /api/v2/releases:syncStatus`
-//! * `POST /api/v2/releases:sync`
+//! * `GET /api/v2/releases/sync/status`
+//! * `POST /api/v2/releases/sync/runs`
 //!
 //! Status is a direct read of persisted release-source state. The sync POST
 //! mirrors the user-triggered `sync_released_issues` behavior: evaluate only
@@ -1501,7 +1501,7 @@ pub fn scheduled_release_sync_documentation() {}
 
 #[utoipa::path(
     post,
-    path = "/api/v2/releases:sync",
+    path = "/api/v2/releases/sync/runs",
     tag = "release-subscriptions",
     operation_id = "release_sync",
     request_body = SyncRequest,
@@ -1518,7 +1518,7 @@ pub fn sync_released_issues_documentation() {}
 
 #[utoipa::path(
     get,
-    path = "/api/v2/releases:syncStatus",
+    path = "/api/v2/releases/sync/status",
     tag = "release-subscriptions",
     operation_id = "release_sync_status",
     responses(

@@ -14,7 +14,8 @@ use crate::{
     comicvine_limits::ComicVineLimits,
     comicvine_provider,
     issue_identity::{
-        cbl_adoption_commit, CblAdoptionCommitRequest, CblAdoptionCommitResponseWire,
+        cbl_adoption_commit, CblAdoptionCommitRequest,
+        CblAdoptionCommitResponseWire,
     },
     outbound::OutboundHttp,
     AppState,

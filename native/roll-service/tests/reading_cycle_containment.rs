@@ -21,7 +21,7 @@ use reading_plan_test_support::{
     bprd_list_order, cycle_edges, mark_read_and_rate, position_order, register, seed_list,
     seed_plan, seed_thread, send,
 };
-use serde_json::json;
+use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -1140,6 +1140,10 @@ async fn reading_list_create_rejects_predecessor_confirmation_like_python() {
         .get(0);
     assert_eq!(count, 0);
 }
+
+
+
+
 
 #[tokio::test]
 async fn list_update_requires_exact_predecessor_review_and_preserves_plan_reference() {

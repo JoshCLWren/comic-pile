@@ -89,9 +89,9 @@ export function createReleaseSubscriptionsApi(client: HttpClient) {
     setEnabled: (sourceId: number, enabled: boolean) =>
       client.patch<ReadingListReleaseSource>(`/v2/releases/sources/${sourceId}`, { enabled }),
     remove: (sourceId: number) => client.delete<void>(`/v2/releases/sources/${sourceId}`),
-    syncStatus: () => client.get<ReleaseSyncStatus>('/v2/releases:syncStatus'),
+    syncStatus: () => client.get<ReleaseSyncStatus>('/v2/releases/sync/status'),
     runSync: (asOf: string) =>
-      client.post<ReleaseSyncResponse>('/v2/releases:sync', { as_of: asOf, refresh: true }),
+      client.post<ReleaseSyncResponse>('/v2/releases/sync/runs', { as_of: asOf, refresh: true }),
   }
 }
 

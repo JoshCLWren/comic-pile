@@ -1,4 +1,4 @@
-#![allow(clippy::unwrap_used, clippy::expect_used, dead_code)]
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 //! Native HTTP regressions for Custom CBL apply membership semantics.
 
 use axum::{
@@ -6,7 +6,7 @@ use axum::{
     http::{header, Request, StatusCode},
 };
 use comicpile_roll_service::{config::Config, router, test_support, AppState};
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::sync::{
     atomic::{AtomicUsize, Ordering},
     Arc,
@@ -151,3 +151,6 @@ async fn post(
     )
     .await
 }
+
+
+

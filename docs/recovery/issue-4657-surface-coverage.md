@@ -103,7 +103,7 @@ This audit reads mounted code only. It does not verify that Roll, Queue, Reading
 
 ## Excluded: legacy continuity-plan reader
 
-The legacy continuity-plan reader (route `/continuity-plans/:id`, removed in #3678) rendered the old Reading Plan product. It is out of scope because the UI was retired; no sibling child targets it.
+`pages/ReadingPlanDetailPage.tsx` (route `/continuity-plans/:id`) and `components/ReadingPlanRecovery.tsx` render the legacy continuity-plan reader. Its empty copy ("This plan has no issues yet. Add material from a source reading order or edit the plan.") and its blocked-next section are recorded as out of scope. The UI is being retired, so it must not gain new recovery affordances, and no sibling child targets it.
 
 ## Gap summary
 

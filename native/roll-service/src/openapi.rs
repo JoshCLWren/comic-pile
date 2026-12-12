@@ -559,7 +559,8 @@ mod tests {
             "the retired Plan projection preview must not be published"
         );
         assert!(
-            doc["paths"]["/api/v2/continuity-plans/{plan_id}/reading-orders/project"].is_null(),
+            doc["paths"]["/api/v2/continuity-plans/{plan_id}/reading-orders/project"]
+                .is_null(),
             "the retired Plan projection commit must not be published"
         );
     }
@@ -588,8 +589,8 @@ mod tests {
             "/api/v2/releases/sources",
             "/api/v2/releases/sources/candidates",
             "/api/v2/releases/sources/{source_id}",
-            "/api/v2/releases:syncStatus",
-            "/api/v2/releases:sync",
+            "/api/v2/releases/sync/status",
+            "/api/v2/releases/sync/runs",
         ] {
             assert!(
                 document["paths"].get(path).is_some(),

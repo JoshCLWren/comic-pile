@@ -5,8 +5,8 @@
     "^/api/v2/releases/sources$",
     "^/api/v2/releases/sources/candidates$",
     "^/api/v2/releases/sources/[^/]+$",
-    "^/api/v2/releases:syncStatus$",
-    "^/api/v2/releases:sync$"
+    "^/api/v2/releases/sync/status$",
+    "^/api/v2/releases/sync/runs$"
   ],
   "defaults": {
     "owning_issue": 4849,
@@ -99,9 +99,9 @@
     {
       "bucket": "operations",
       "method": "GET",
-      "path": "/api/v2/releases:syncStatus",
+      "path": "/api/v2/releases/sync/status",
       "dest": "/api/native_api.rs",
-      "src": "^/api/v2/releases:syncStatus$",
+      "src": "^/api/v2/releases/sync/status$",
       "runtime": "native-rust",
       "status": "target",
       "owning_issue": 4851,
@@ -112,9 +112,9 @@
     {
       "bucket": "operations",
       "method": "POST",
-      "path": "/api/v2/releases:sync",
+      "path": "/api/v2/releases/sync/runs",
       "dest": "/api/native_api.rs",
-      "src": "^/api/v2/releases:sync$",
+      "src": "^/api/v2/releases/sync/runs$",
       "runtime": "native-rust",
       "status": "target",
       "owning_issue": 4851,
