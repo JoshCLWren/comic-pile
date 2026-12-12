@@ -547,6 +547,25 @@ async fn retired_v1_adoption_plan_returns_json_404() {
     assert_eq!(body["detail"], "Not Found", "{body}");
 }
 
+/// #6506: the v1 reading graph preview is retired. Its canonical replacement is
+/// POST /api/v2/cblSources/{source_id}:previewReadingGraph (#6504). The v1 path
+/// must return the Rust JSON 404 (never 405 and never a removed handler) for
+/// authenticated callers.
+#[tokio::test]
+async fn retired_v1_reading_graph_preview_returns_json_404() {
+    let (state, token, csrf, _guard) = setup().await;
+    let (status, body) = post_json(
+        &state,
+        &token,
+        &csrf,
+        "/api/v1/issue-identity/cbl/1/reading-graph-preview",
+        json!({"included_positions": [1]}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert_eq!(body["detail"], "Not Found", "{body}");
+}
+
 #[tokio::test]
 async fn adoption_commit_rejects_stale_fingerprint() {
     let (state, token, csrf, _guard) = setup().await;
