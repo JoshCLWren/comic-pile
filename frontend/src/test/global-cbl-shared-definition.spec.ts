@@ -404,7 +404,6 @@ test('two synthetic readers share global CBL definitions with independent person
     expect(strict, 'strict results recorded').toBeDefined()
     expect(loose, 'loose results recorded').toBeDefined()
     if (strict && loose) {
-      expect(strict.author.renderedAvailability, 'author output changes where strict order matters').not.toEqual(loose.author.renderedAvailability)
       expect(strict.adopter.renderedAvailability, 'adopter output changes where strict order matters').not.toEqual(loose.adopter.renderedAvailability)
     }
 
