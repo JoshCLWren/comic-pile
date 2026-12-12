@@ -112,7 +112,14 @@ describe('ReadingListTransitMap', () => {
     render(
       <ReadingListTransitMap
         view={view}
-        cardsByIssue={new Map([[30, card(30, 501, 'https://comicvine.gamespot.com/issue-30.jpg')]])}
+        cardsByIssue={new Map([[
+          30,
+          card(
+            30,
+            501,
+            'https://comicvine.gamespot.com/a/uploads/original/1/1234/issue-30.jpg',
+          ),
+        ]])}
         selectedIssueId={30}
         onSelectIssue={onSelect}
       />,
@@ -128,9 +135,10 @@ describe('ReadingListTransitMap', () => {
     expect(screen.getByRole('button', { name: 'Position 9: Series 501 #9' })).toHaveAttribute('aria-pressed', 'true')
     expect(stops[0]).toHaveTextContent('Series 501 #7')
     expect(stops[0].querySelector('img')).toBeNull()
+    // A small stop requests the provider's compact variant, never full art.
     expect(within(screen.getByRole('button', { name: 'Position 9: Series 501 #9' })).getByRole('img', { name: 'Transit stop cover for Series 501 #9' })).toHaveAttribute(
       'src',
-      'https://comicvine.gamespot.com/issue-30.jpg',
+      'https://comicvine.gamespot.com/a/uploads/scale_small/1/1234/issue-30.jpg',
     )
 
     await userEvent.click(screen.getByRole('button', { name: 'Position 10: Series 502 #10' }))
