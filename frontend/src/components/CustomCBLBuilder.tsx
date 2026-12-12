@@ -694,9 +694,12 @@ export default function CustomCBLBuilder({
     setEntrySearch('')
     // Skipped entries are hidden but keep their saved positions; land on the
     // first visible entry whose saved position is at or after the requested one.
-    const targetIndex = position - 1
-    const nextActive = activeEntries.findIndex((entry) => entries.indexOf(entry) >= targetIndex)
-    setEntryPage(Math.floor((nextActive === -1 ? Math.max(activeEntries.length - 1, 0) : nextActive) / ENTRY_PAGE_SIZE))
+    const landing = entries.findIndex((entry, i) => i + 1 >= position && !entry.skipped)
+    const activeBefore = landing === -1
+      ? activeEntries.length
+      : entries.slice(0, landing + 1).filter((entry) => !entry.skipped).length
+    const activeOrdinal = landing === -1 ? Math.max(0, activeEntries.length - 1) : activeBefore - 1
+    setEntryPage(Math.floor(activeOrdinal / ENTRY_PAGE_SIZE))
     focusListStart()
   }
   const updateGate = (issueId: number, gate: ReadingListGate) => {

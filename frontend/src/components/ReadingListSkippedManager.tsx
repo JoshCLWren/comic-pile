@@ -28,6 +28,7 @@ export default function ReadingListSkippedManager({
 }: Props) {
   const [open, setOpen] = useState(false)
   const panelId = useId()
+  const savedPosition = new Map(entries.map((entry, index) => [entry.issue_id, index + 1]))
   const groups = groupEntriesBySeries(entries).filter((group) => group.skippedCount > 0)
   const skippedCount = groups.reduce((total, group) => total + group.skippedCount, 0)
   if (skippedCount === 0) return null
@@ -87,7 +88,7 @@ export default function ReadingListSkippedManager({
                   {group.entries.filter((entry) => entry.skipped).map((entry) => (
                     <li key={entry.issue_id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                       <span className="text-xs text-[var(--theme-text-muted)]">
-                        Position {entry.position} · {entry.series_name} #{entry.issue_number} · {entry.status === 'read' ? 'Read' : 'Unread'}
+                        Position {savedPosition.get(entry.issue_id) ?? '?'} · {entry.series_name} #{entry.issue_number} · {entry.status === 'read' ? 'Read' : 'Unread'}
                       </span>
                       <button
                         type="button"
