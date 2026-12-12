@@ -6,7 +6,7 @@ This directory contains reusable development/operations tooling, Python reposito
 
 - PostgreSQL backup/loopback-only restore: `backup_postgres.sh`, `restore_postgres.sh`
 - OpenAPI/client generation (Node): `export_openapi_schema.mjs`, `generate_openapi_types.mjs`, `generate_native_client.mjs`
-- Static Vercel routing and derived catalogue (Node): `check_static_vercel_routing.mjs`, `route_inventory.mjs`
+- Static Vercel routing and derived catalogue (Node): `scripts/check_static_vercel_routing.mjs`, `scripts/route_inventory.mjs`
 - Local/browser-test ingress and inventory selection: `e2e_native_ingress.py`, `e2e_regression_select.py`
 - Native E2E/CI, lint, monitoring, and repository-contract helpers
 

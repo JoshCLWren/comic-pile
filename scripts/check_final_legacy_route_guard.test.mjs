@@ -43,7 +43,6 @@ function makeRoot(t) {
   writeFileSync(
     path.join(root, 'vercel.json'),
     JSON.stringify({routes: [
-      {src: '/api/v2/creators', methods: ['GET'], dest: '/api/native_api.rs'},
       {src: '/api(?:/.*)?', dest: '/api/native_api.rs'},
       {src: '/(.*)', dest: 'static/404.html'},
     ]}),

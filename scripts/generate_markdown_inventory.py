@@ -273,13 +273,6 @@ def default_disposition(path: str) -> tuple[str, str, str, str]:
             "keep",
             "—",
         )
-    if path.startswith("scripts/__fixtures__/route-burndown/"):
-        return (
-            "Generated route-generator test fixture.",
-            "Regenerate with the owning script; not active documentation.",
-            "generated — test fixture",
-            "scripts/generate_route_burndown.mjs",
-        )
     if path.startswith(("docs/manual-qa/", "docs/testing/")):
         return (
             "Active QA or test-maintenance contract.",
