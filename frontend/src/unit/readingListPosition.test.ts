@@ -43,7 +43,8 @@ describe('reading list position derivation', () => {
 
   it('summarizes the current position, eligible entries, and real blockers', () => {
     // Strict order over this shape: entry 3 waits on every earlier entry,
-    // entry 5 waits on every earlier entry; completed ones are not live.
+    // entry 5 waits on every earlier entry; completed requirements are
+    // not live waits.
     const requirements = new Map<number, number[]>([
       [3, [1, 2]],
       [5, [1, 2, 3]],
@@ -52,10 +53,9 @@ describe('reading list position derivation', () => {
     expect(summary.index).toBe(2)
     expect(summary.total).toBe(5)
     expect(summary.entry).toMatchObject({ issue_id: 3 })
-    // Entry 3 only has unmet waits on entry 5? No: 5 is later, so its
-    // requirements (1, 2) are all completed.
     expect(summary.unmetBlockers).toEqual([])
-    // Entry 5 has an unmet wait on entry 3 (unread).
-    expect(summary.eligibleIndices).toEqual([0, 1])
+    // Entries 0, 1, and 2 have no unmet waits; entry 4 is skipped and
+    // entry 5 still waits on the unread entry 3.
+    expect(summary.eligibleIndices).toEqual([0, 1, 2])
   })
 })
