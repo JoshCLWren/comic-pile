@@ -66,7 +66,7 @@ function CardUnderTest() {
           mode="strict"
           waitingOn={[]}
           nameOf={() => 'Saga #3'}
-          expanded={false}
+          expanded={expanded}
           moveDestination="1"
           moveTarget="1"
           disabled={false}
@@ -75,7 +75,7 @@ function CardUnderTest() {
           onMoveEarlier={vi.fn()}
           onMoveLater={vi.fn()}
           onRemove={vi.fn()}
-          onToggleOptions={vi.fn()}
+          onToggleOptions={() => setExpanded((value) => !value)}
           onGate={vi.fn()}
           onSkip={vi.fn()}
           onDestinationChange={vi.fn()}
@@ -86,7 +86,16 @@ function CardUnderTest() {
           onInsertBefore={vi.fn()}
           onInsertAfter={vi.fn()}
         />
-      </ul>
+  )
+}
+
+function renderCard() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+  return render(
+    <QueryClientProvider client={client}>
+      <ul><CardUnderTest /></ul>
     </QueryClientProvider>,
   )
 }
@@ -103,6 +112,8 @@ describe('ReadingListEntryCard read-now details parity (#5751)', () => {
     renderCard()
 
     expect(screen.queryByText('Fiona Staples')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Read now' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Show settings for Saga #3' }))
     await userEvent.click(screen.getByRole('button', { name: 'Read now' }))
 
     expect(await screen.findByText('Fiona Staples')).toBeVisible()
