@@ -2,11 +2,9 @@
 //! Reading List, with a reversible list-only snapshot for Undo.
 //!
 //! A replacement always targets the authenticated reader's canonical
-//! `custom_cbl_lists` row named by the URL path. It never resolves a target by
-//! display name, so two identically named lists (or two readers with the same
-//! name) can never collide. Source identity, reconciliation, checkbox selection
-//! and collection-exclusion evaluation are reused from the adoption engine;
-//! this module only projects those decisions onto an already-owned list.
+//! `custom_cbl_lists` row named by the URL path, never a display name, so two
+//! identically named lists can never collide. Source identity, reconciliation,
+//! checkbox selection and collection exclusions come from the adoption engine.
 //!
 //! The commit guard is atomic: reader row lock + `FOR UPDATE` on the target
 //! list + `expected_updated_at` + source revision/hash are all checked in one
@@ -497,14 +495,21 @@ async fn write_overlap_decisions(
 fn project_after(
     source_ids: &[i32],
     old: &[EntryRow],
-    kept_manual: &[i32],
+    requested: Option<&HashSet<i32>>,
     requested_intents: &Option<BTreeMap<i32, ReplacementEntryIntent>>,
     series_names: &HashMap<i32, (String, String)>,
 ) -> Vec<EntryRow> {
     let mut ordered = source_ids.to_vec();
-    for id in kept_manual {
-        if !ordered.contains(id) {
-            ordered.push(*id);
+    // Saved entries the source did not adopt (manual extras and
+    // collection-excluded rows that still resolve) are kept; a commit keeps
+    // only the requested (checked) ones.
+    let source_set: HashSet<i32> = source_ids.iter().copied().collect();
+    for entry in old {
+        if !source_set.contains(&entry.issue_id)
+            && requested.map_or(true, |set| set.contains(&entry.issue_id))
+            && !ordered.contains(&entry.issue_id)
+        {
+            ordered.push(entry.issue_id);
         }
     }
     let old_by_id: BTreeMap<i32, &EntryRow> =
@@ -616,9 +621,7 @@ async fn adoption_projection(
 
 /// `POST /api/v2/reading-lists/{list_id}/replacements:preview`
 ///
-/// Read-only. Shows the exact owned list, the source-evaluated after state,
-/// manual extras that would be dropped, and overlap choices. No rows are
-/// written, so canceling the review cannot change the list.
+/// Read-only before/after review; canceling it cannot change the list.
 #[utoipa::path(
     post,
     path = "/api/v2/reading-lists/{list_id}/replacements:preview",
@@ -734,9 +737,8 @@ pub async fn commit_replacement(
     Path(list_id): Path<i32>,
     Json(request): Json<ReplacementCommitRequest>,
 ) -> Result<Json<ReplacementCommitResponse>, ApiError> {
-    // Reuse the canonical evaluator before opening the write transaction. The
-    // source hash/revision and list version are re-checked inside it, so a
-    // concurrent source refresh cannot leak into a committed replacement.
+    // Reuse the canonical evaluator before the write transaction; source
+    // hash/revision and list version are re-checked inside it.
     let projection = adoption_projection(
         &state,
         user.id(),
@@ -1249,7 +1251,7 @@ mod tests {
                 skipped: false,
             },
         ];
-        let projected = project_after(&[3], &old, &[2], &None, &HashMap::new());
+        let projected = project_after(&[3], &old, &None, &None, &HashMap::new());
         assert_eq!(
             projected
                 .iter()
