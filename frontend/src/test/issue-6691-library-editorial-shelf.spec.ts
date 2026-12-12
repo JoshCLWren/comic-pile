@@ -33,11 +33,7 @@ function allowSessionlessRollBootstrap(
 ) {
   allowExpectedBrowserFailures.allow({
     category: 'console',
-    message: '/api/v2/roll/bootstrap',
-  })
-  allowExpectedBrowserFailures.allow({
-    category: 'console',
-    message: 'status code 404',
+    message: '/v2/roll/bootstrap',
   })
 }
 
