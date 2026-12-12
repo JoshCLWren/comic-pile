@@ -162,9 +162,21 @@ test.describe('cross-page visual and geometry audit (#2043)', () => {
   })
 
   for (const viewport of VIEWPORTS) {
-    test(`${viewport.name} ${viewport.width}x${viewport.height}`, async ({ authenticatedWithThreadsPage }) => {
+    test(`${viewport.name} ${viewport.width}x${viewport.height}`, async ({ authenticatedWithThreadsPage, allowExpectedBrowserFailures }) => {
       const page = authenticatedWithThreadsPage
       const viewportResults: AuditPageResult[] = []
+
+      // A fresh audit reader has no reading session yet. GET
+      // /v2/roll/bootstrap is a read-only projection and answers 404 until the
+      // first Roll write initializes the session server-side, while the page
+      // still renders Roll from the scoped resources (#4490, #6497). Allow
+      // exactly that expected empty-state response pair; every other console
+      // error, including a bootstrap failure with another status, still fails.
+      const auditOrigin = (process.env.BASE_URL || 'http://127.0.0.1:8002').replace(/\/$/, '')
+      allowExpectedBrowserFailures.allow(
+        { category: 'console', message: `404 (Not Found) @ ${auditOrigin}/api/v2/roll/bootstrap` },
+        { category: 'console', message: 'API Error: /v2/roll/bootstrap AxiosError: Request failed with status code 404' },
+      )
 
       await installStableAuditResponses(page)
       await page.addInitScript({
