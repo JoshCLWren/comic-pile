@@ -1,0 +1,160 @@
+import { test, expect } from './fixtures'
+import { createThread } from './helpers'
+import { getFirstIssueId, openReadingListEditor } from './cbl-replace-review.fixtures'
+
+/**
+ * #3668: the Reading List editor exposes strict/loose mode, hold/after-previous
+ * gates, and list-local skips, and requires explicit confirmation of changed
+ * waits before a gate edit persists.
+ */
+test.describe('Reading List gate authoring', () => {
+  test('saves mode, gate, and skip intent and preserves them across reload', async ({
+    authenticatedPage,
+    allowExpectedBrowserFailures,
+  }) => {
+    const page = authenticatedPage
+    // The first gate save deliberately receives a 409 confirmation-required
+    // response; the browser logs that handled response as a console error.
+    allowExpectedBrowserFailures.allow({ category: 'console', message: '409' })
+    const first = await createThread(page, {
+      title: 'Gate First Series',
+      issues_remaining: 1,
+      total_issues: 1,
+    })
+    const skipped = await createThread(page, {
+      title: 'Gate Skipped Series',
+      issues_remaining: 1,
+      total_issues: 1,
+    })
+    const last = await createThread(page, {
+      title: 'Gate Last Series',
+      issues_remaining: 1,
+      total_issues: 1,
+    })
+    await getFirstIssueId(page, first.id)
+    await getFirstIssueId(page, last.id)
+
+    const fixtureSuffix = `${skipped.id}-${Date.now()}`
+    const listName = `Gate Regression ${fixtureSuffix}`
+    await openReadingListEditor(page)
+
+    const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
+    await page.getByLabel('New custom CBL name').fill(listName)
+    await page.getByRole('button', { name: 'Create' }).click()
+    await expect(page).toHaveURL(/\/reading-lists\/\d+$/)
+
+    const seriesNames = ['Gate First Series', 'Gate Skipped Series', 'Gate Last Series']
+    for (const [index, series] of seriesNames.entries()) {
+      await page.setViewportSize(index === 0 ? { width: 390, height: 844 } : { width: 820, height: 1180 })
+      await page.getByLabel('Search issues for custom CBL').fill(series)
+      await page.getByRole('button', { name: 'Find issues' }).click()
+      const result = page.getByRole('button', { name: new RegExp(`${series} #1`) })
+      await expect(result).toBeVisible()
+      if (index < 2) {
+        const search = page.getByLabel('Search issues for custom CBL')
+        await search.focus()
+        await search.press(index === 0 ? 'ArrowDown' : 'ArrowUp')
+        await expect(result).toBeFocused()
+        await result.press('Escape')
+        await expect(search).toBeFocused()
+        await search.press('Enter')
+        await expect(result).toBeFocused()
+        await result.press('Enter')
+        await expect(search).toBeFocused()
+      } else {
+        await result.click()
+      }
+      await expect(builder.getByRole('list', { name: 'Custom CBL ordered issues' })).toContainText(`${series} #1`)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    }
+
+    // Collapsed rows are compact foregrounds at this width too (#6736): the
+    // ordinary first row fits well under the old always-expanded height.
+    const firstCardBox = await builder.getByTestId('reading-list-entry').first().boundingBox()
+    expect(firstCardBox).not.toBeNull()
+    expect(firstCardBox!.height).toBeLessThanOrEqual(110)
+
+    await builder.getByRole('radio', { name: /^Strict/ }).check()
+    const skippedCard = builder.getByTestId('reading-list-entry').filter({ hasText: 'Gate Skipped Series #1' })
+    await skippedCard.getByRole('button', { name: 'Show settings for Gate Skipped Series #1' }).click()
+    await skippedCard.getByLabel('Skip Gate Skipped Series #1 in this list').check()
+    const lastCard = builder.getByTestId('reading-list-entry').filter({ hasText: 'Gate Last Series #1' })
+    await lastCard.getByRole('button', { name: 'Show settings for Gate Last Series #1' }).click()
+    await lastCard.getByLabel('Wait behavior for Gate Last Series #1').selectOption('hold')
+
+    await expect(builder.getByText('Skipped in this list', { exact: true })).toBeVisible()
+    await expect(
+      builder.getByText('Waits on Gate First Series #1.').first(),
+    ).toBeVisible()
+
+    await page.getByRole('button', { name: 'Save custom CBL' }).click()
+
+    const confirmation = page.getByRole('dialog', { name: 'Confirm waiting changes' })
+    await expect(confirmation).toBeVisible()
+    await expect(confirmation).toContainText('Gate Last Series #1')
+    await expect(confirmation).toContainText('now waits on Gate First Series #1')
+    await confirmation.getByRole('button', { name: 'Confirm and save' }).click()
+
+    await expect(builder.getByRole('status')).toContainText('Custom CBL saved.')
+
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    const reloadedBuilder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
+
+    await expect(reloadedBuilder.getByRole('list', { name: 'Custom CBL ordered issues' })).toContainText('Gate First Series #1')
+    await expect(reloadedBuilder.getByRole('list', { name: 'Custom CBL ordered issues' })).toContainText('Gate Last Series #1')
+    await expect(reloadedBuilder.getByRole('radio', { name: /^Strict/ })).toBeChecked()
+    const reloadedLastCard = reloadedBuilder.getByTestId('reading-list-entry').filter({ hasText: 'Gate Last Series #1' })
+    await reloadedLastCard.getByRole('button', { name: 'Show settings for Gate Last Series #1' }).click()
+    await expect(
+      reloadedLastCard.getByLabel('Wait behavior for Gate Last Series #1'),
+    ).toHaveValue('hold')
+    const reloadedSkippedCard = reloadedBuilder.getByTestId('reading-list-entry').filter({ hasText: 'Gate Skipped Series #1' })
+    await reloadedSkippedCard.getByRole('button', { name: 'Show settings for Gate Skipped Series #1' }).click()
+    await expect(
+      reloadedSkippedCard.getByLabel('Skip Gate Skipped Series #1 in this list'),
+    ).toBeChecked()
+  })
+  test('wraps a long comic title and keeps advanced options collapsed on a phone', async ({ authenticatedPage }) => {
+    const page = authenticatedPage
+    await page.setViewportSize({ width: 390, height: 844 })
+    const longName = 'Hellboy and the B.P.R.D.: The Very Long and Unforgettable Midnight Investigation'
+    const created = await createThread(page, {
+      title: longName,
+      issues_remaining: 1,
+      total_issues: 1,
+    })
+    const fixtureSuffix = `${created.id}-${Date.now()}`
+    await openReadingListEditor(page)
+    const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
+    await page.getByLabel('New custom CBL name').fill(`Phone Long Title ${fixtureSuffix}`)
+    await page.getByRole('button', { name: 'Create' }).click()
+    await expect(page).toHaveURL(/\/reading-lists\/\d+$/)
+    await page.getByLabel('Search issues for custom CBL').fill(longName)
+    await page.getByRole('button', { name: 'Find issues' }).click()
+    await page.getByRole('button', { name: /Hellboy and the B\.P\.R\.D\.: The Very Long/ }).click()
+
+    const titleText = `${longName} #1`
+    const card = builder.getByTestId('reading-list-entry').filter({ hasText: titleText })
+    const title = card.getByTestId('reading-list-entry-title')
+    await expect(title).toBeVisible()
+    const [cardBox, titleBox] = await Promise.all([card.boundingBox(), title.boundingBox()])
+    expect(cardBox).not.toBeNull()
+    expect(titleBox).not.toBeNull()
+    // At phone width this title takes multiple lines without overflowing its
+    // card, and the collapsed row stays compact (#6736).
+    expect(titleBox!.height).toBeGreaterThan(32)
+    expect(cardBox!.height).toBeLessThanOrEqual(120)
+    expect(titleBox!.x + titleBox!.width).toBeLessThanOrEqual(cardBox!.x + cardBox!.width + 1)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+
+    const wait = card.getByLabel(`Wait behavior for ${titleText}`)
+    await expect(wait).toHaveCount(0)
+    const show = card.getByRole('button', { name: `Show settings for ${titleText}` })
+    await expect(show).toBeVisible()
+    await show.click()
+    await expect(wait).toBeVisible()
+    await card.getByRole('button', { name: `Hide settings for ${titleText}` }).click()
+    await expect(wait).toHaveCount(0)
+  })
+
+})
