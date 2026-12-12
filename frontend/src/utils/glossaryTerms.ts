@@ -94,7 +94,6 @@ const DEFINITIONS: GlossaryTermDefinition[] = [
   {
     term: 'Reading List',
     def: 'Your named reading project: ordered comics, a strict or loose reading mode, optional waits, gates, and exclusions. Prerequisites already on the comics still apply. Progress comes from each comic’s read state everywhere it appears.',
-    aliases: ['reading-list'],
   },
   {
     term: 'Reading Order',
