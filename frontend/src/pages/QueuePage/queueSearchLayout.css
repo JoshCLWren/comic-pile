@@ -1,0 +1,18 @@
+.queue-compact-results .queue-thread-card {
+  flex-direction: row;
+}
+
+.queue-compact-results .queue-series-art {
+  width: clamp(4.5rem, 8vw, 6rem);
+  flex: none;
+  align-self: flex-start;
+}
+
+.queue-compact-results .queue-compact-status {
+  display: inline;
+  text-transform: capitalize;
+}
+
+.queue-compact-results .queue-art-badges {
+  flex-wrap: wrap;
+}
