@@ -118,11 +118,6 @@ export interface CustomCBLWrite {
   expected_updated_at?: string | null
 }
 
-export interface CustomCBLApplyResult extends ContinuityPlan {
-  added_issue_ids: number[]
-  skipped_existing_issue_ids: number[]
-}
-
 /**
  * Body for `POST /api/v2/reading-lists/{list_id}/replacements:preview`.
  *
@@ -229,11 +224,6 @@ export function createCustomCBLApi(client: HttpClient) {
       client.get<CustomCBLIssueSearchResult[]>('/v2/reading-lists/issue-candidates', {
         params: { q: query, limit },
       }),
-    apply: (listId: number, planId: number, laneId?: string | null) =>
-      client.post<CustomCBLApplyResult>(
-        `/v2/reading-lists/${listId}/reading-plans/${planId}/applications`,
-        { lane_id: laneId ?? null },
-      ),
     exportXml: (listId: number) =>
       client.get<string>(`/v2/reading-lists/${listId}/export`, { responseType: 'text' }),
 
