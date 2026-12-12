@@ -175,5 +175,3 @@ describe('cover resolution selection across surfaces (#6722)', () => {
     expect(placeholder).toHaveTextContent('No cover')
   })
 })
-
-vi.mock('../components/ComicIssueMappingAction', () => ({ default: () => null }))

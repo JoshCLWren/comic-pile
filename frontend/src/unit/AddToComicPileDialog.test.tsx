@@ -68,6 +68,23 @@ describe('AddToComicPileDialog', () => {
     expect(title.value).not.toContain('#1')
   })
 
+  it('requests the compact variant for provider art at thumbnail size (#6722)', () => {
+    const { container } = render(
+      <AddToComicPileDialog
+        isOpen
+        seriesName="Astonishing X-Men"
+        issueNumber="1"
+        comicvineIssueId="12345"
+        imageUrl="https://comicvine.gamespot.com/a/uploads/original/11/117763/2403520-cover.jpg"
+        onClose={vi.fn()}
+        onAdded={vi.fn()}
+      />,
+    )
+    expect(container.querySelector('img')?.getAttribute('src')).toBe(
+      'https://comicvine.gamespot.com/a/uploads/scale_small/11/117763/2403520-cover.jpg',
+    )
+  })
+
   it('keeps the prefilled title editable', async () => {
     const user = userEvent.setup()
     render(
