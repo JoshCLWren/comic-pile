@@ -125,6 +125,19 @@ mod tests {
         }
     }
 
+    fn issue(id: i32, status: &str) -> Issue {
+        Issue {
+            issue_id: id,
+            thread_id: 1,
+            position: id,
+            status: status.into(),
+        }
+    }
+
+    fn unread(ids: &[i32]) -> Vec<Issue> {
+        ids.iter().map(|id| issue(*id, "unread")).collect()
+    }
+
     fn pairs(edges: &BTreeSet<ConstraintEdge>) -> Vec<(i32, i32)> {
         edges
             .iter()
@@ -146,7 +159,8 @@ mod tests {
             provenance: vec!["historical classification unknown".into()],
             ..edge(11, 2, "prerequisite 42 (unknown)")
         });
-        let contracted = bypass_excluded_edges(edges, &BTreeSet::from([10, 11]));
+        let contracted =
+            bypass_excluded_edges(edges, &unread(&[1, 2, 10, 11]), &BTreeSet::from([10, 11]));
         assert_eq!(pairs(&contracted), vec![(1, 2)]);
         let bypass = contracted.iter().next().expect("one bypass edge");
         assert!(bypass
@@ -163,7 +177,7 @@ mod tests {
     fn abandoned_prerequisite_without_incoming_edge_no_longer_blocks() {
         let mut edges = BTreeSet::new();
         edges.insert(edge(10, 2, "prerequisite 7 (reader)"));
-        let contracted = bypass_excluded_edges(edges, &BTreeSet::from([10]));
+        let contracted = bypass_excluded_edges(edges, &unread(&[1, 2, 10]), &BTreeSet::from([10]));
         assert!(contracted.is_empty());
     }
 
@@ -173,7 +187,7 @@ mod tests {
         edges.insert(edge(1, 2, "list X strict order"));
         edges.insert(edge(1, 10, "list X strict order"));
         edges.insert(edge(10, 2, "list X strict order"));
-        let contracted = bypass_excluded_edges(edges, &BTreeSet::from([10]));
+        let contracted = bypass_excluded_edges(edges, &unread(&[1, 2, 10]), &BTreeSet::from([10]));
         assert_eq!(pairs(&contracted), vec![(1, 2)]);
         assert_eq!(
             contracted.iter().next().expect("direct").origin,
@@ -189,7 +203,19 @@ mod tests {
         edges.insert(edge(1, 10, "prerequisite 1 (reader)"));
         edges.insert(edge(10, 2, "prerequisite 2 (reader)"));
         edges.insert(edge(2, 1, "prerequisite 3 (reader)"));
-        let contracted = bypass_excluded_edges(edges, &BTreeSet::from([10]));
+        let contracted = bypass_excluded_edges(edges, &unread(&[1, 2, 10]), &BTreeSet::from([10]));
         assert_eq!(pairs(&contracted), vec![(1, 2), (2, 1)]);
+    }
+    #[test]
+    fn read_excluded_issue_keeps_its_edges_verbatim() {
+        // A read issue inside an excluded volume is history, not abandoned:
+        // contracting it would erase a genuine cycle through it.
+        let issues = vec![issue(1, "unread"), issue(10, "read"), issue(2, "unread")];
+        let mut edges = BTreeSet::new();
+        edges.insert(edge(1, 10, "prerequisite 1 (reader)"));
+        edges.insert(edge(10, 2, "Thread X series order"));
+        edges.insert(edge(2, 1, "prerequisite 2 (reader)"));
+        let contracted = bypass_excluded_edges(edges, &issues, &BTreeSet::from([10]));
+        assert_eq!(pairs(&contracted), vec![(1, 10), (2, 1), (10, 2)]);
     }
 }
