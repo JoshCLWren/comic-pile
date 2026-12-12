@@ -194,6 +194,7 @@ test.describe('Reading List authority relink (#6625)', () => {
     // After the delete lands, the editor's refetch of the removed list is a
     // mocked 404; the delete itself is asserted below.
     allowExpectedBrowserFailures.allow({ category: 'console', message: `API Error: /v2/reading-lists/${THROWAWAY_LIST_ID} AxiosError: Request failed with status code 404` })
+    allowExpectedBrowserFailures.allow({ category: 'console', message: `Failed to load resource: the server responded with a status of 404 (Not Found) @ http://localhost:9000/api/v2/reading-lists/${THROWAWAY_LIST_ID}` })
     const writes = captureWrites(page)
     const { addList } = await installPlanRoutes(page, ORIGINAL_LIST_ID)
     await installCblRoutes(page, [])
