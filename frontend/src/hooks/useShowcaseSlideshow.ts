@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { matchesMediaQuery, subscribeMediaQuery } from '../utils/mediaQuery'
 
 export interface UseShowcaseSlideshowOptions {
-  /** Number of items in the active scene. */
+  /** Number of eligible creator exhibits. A single exhibit never advances. */
   count: number
   /** Auto-advance interval in milliseconds (12-15s recommended). */
   intervalMs?: number
@@ -39,9 +39,10 @@ function prefersReducedMotion(): boolean {
 /**
  * Slideshow controller for the creator showcase.
  *
- * Auto-advances every 12-15s when allowed. Pauses on hover/focus, hidden
- * document, unmount, and prefers-reduced-motion. An explicit pause is never
- * auto-resumed by visibility or interaction changes.
+ * One step is one creator exhibit: the index advances the creator scene, never
+ * an individual cover inside it. Auto-advances every 12-15s when allowed.
+ * Pauses on hover/focus, hidden document, unmount, and prefers-reduced-motion.
+ * An explicit pause is never auto-resumed by visibility or interaction changes.
  */
 export function useShowcaseSlideshow({
   count,

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FocusEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { ChevronLeftIcon, ChevronRightIcon, PauseIcon, PlayIcon } from '@heroicons/react/24/outline'
 import ImageWithLoading from './ImageWithLoading'
 import { useCreatorShowcase } from '../hooks/useCreatorShowcase'
@@ -18,12 +19,23 @@ interface AmbientCoverGalleryProps {
 
 type ShowcaseIssueWithCover = CreatorShowcaseIssue & { cover_url: string }
 
+/**
+ * One creator exhibit. A slideshow step is a whole creator scene: the creator
+ * link, canonical average/rated count, ranked covers, issue labels and scores
+ * all change together. The fallback is not a creator and never rotates.
+ */
 interface DisplayScene {
   key: string
+  creatorKey: string | null
   title: string
   averageRating: number | null
   ratingsCount: number | null
   issues: ShowcaseIssueWithCover[]
+}
+
+interface DisplayScenes {
+  creators: DisplayScene[]
+  fallback: DisplayScene | null
 }
 
 const DESKTOP_LIMIT = 12
@@ -39,31 +51,45 @@ function hasCover(issue: CreatorShowcaseIssue): issue is ShowcaseIssueWithCover 
   return (issue.cover_url ?? '').length > 0
 }
 
-function pickScene(data: CreatorShowcaseResponse | null | undefined): DisplayScene | null {
-  if (!data) return null
+function displayScenes(
+  data: CreatorShowcaseResponse | null | undefined,
+  brokenIds: ReadonlySet<number>,
+  limit: number,
+): DisplayScenes {
+  if (!data) return { creators: [], fallback: null }
+  const usable = (issue: CreatorShowcaseIssue): issue is ShowcaseIssueWithCover =>
+    hasCover(issue) && !brokenIds.has(issue.issue_id)
+
+  const creators: DisplayScene[] = []
   for (const scene of data.scenes) {
-    const issues = scene.issues.filter(hasCover)
-    if (issues.length > 0) {
-      return {
-        key: scene.canonical_creator_key,
-        title: scene.display_name,
-        averageRating: scene.average_rating,
-        ratingsCount: scene.ratings_count,
-        issues,
-      }
-    }
+    const issues = scene.issues.filter(usable).slice(0, limit)
+    if (issues.length === 0) continue
+    creators.push({
+      key: scene.canonical_creator_key,
+      creatorKey: scene.canonical_creator_key,
+      title: scene.display_name,
+      averageRating: scene.average_rating,
+      ratingsCount: scene.ratings_count,
+      issues,
+    })
   }
-  const fallbackIssues = data.fallback.issues.filter(hasCover)
-  if (fallbackIssues.length > 0) {
-    return {
-      key: 'fallback',
-      title: 'From your collection',
-      averageRating: null,
-      ratingsCount: null,
-      issues: fallbackIssues,
-    }
+  if (creators.length > 0) return { creators, fallback: null }
+
+  const fallbackIssues = data.fallback.issues.filter(usable).slice(0, limit)
+  return {
+    creators,
+    fallback:
+      fallbackIssues.length > 0
+        ? {
+            key: 'fallback',
+            creatorKey: null,
+            title: 'From your collection',
+            averageRating: null,
+            ratingsCount: null,
+            issues: fallbackIssues,
+          }
+        : null,
   }
-  return null
 }
 
 function formatAverage(value: number | null): string | null {
@@ -104,17 +130,33 @@ function CoverImage({
 
 function SceneMeta({ scene, index, total }: { scene: DisplayScene; index: number; total: number }) {
   const avg = formatAverage(scene.averageRating)
+  const parts: string[] = []
+  if (avg) parts.push(`Avg ${avg}/5`)
+  if (scene.ratingsCount != null) parts.push(`${scene.ratingsCount} rated`)
+  if (scene.creatorKey) {
+    parts.push(`${total} ${total === 1 ? 'creator' : 'creators'}`)
+    if (total > 1) parts.push(`${index + 1}/${total}`)
+  } else {
+    parts.push('Unranked')
+  }
   return (
     <div className="min-w-0">
-      <p className="truncate text-sm font-semibold text-[var(--theme-text-primary)]">{scene.title}</p>
-      <p className="mt-0.5 text-xs text-[var(--theme-text-muted)]">
-        {avg ? `Avg ${avg}/5` : null}
-        {avg && scene.ratingsCount != null ? ' · ' : null}
-        {scene.ratingsCount != null ? `${scene.ratingsCount} rated` : null}
-        {(avg || scene.ratingsCount != null) ? ' · ' : null}
-        {total} {total === 1 ? 'cover' : 'covers'}
-        {total > 1 ? ` · ${index + 1}/${total}` : null}
+      <p className="truncate text-sm font-semibold text-[var(--theme-text-primary)]">
+        {scene.creatorKey ? (
+          <Link
+            to={`/creators/${encodeURIComponent(scene.creatorKey)}`}
+            aria-label={`View creator ${scene.title}`}
+            className="rounded-sm underline decoration-dotted underline-offset-2 hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
+          >
+            {scene.title}
+          </Link>
+        ) : (
+          scene.title
+        )}
       </p>
+      {parts.length > 0 ? (
+        <p className="mt-0.5 text-xs text-[var(--theme-text-muted)]">{parts.join(' · ')}</p>
+      ) : null}
     </div>
   )
 }
@@ -141,7 +183,7 @@ function Controls({
         type="button"
         onClick={onPrev}
         className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-[var(--theme-border)] bg-transparent px-2 text-sm text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
-        aria-label="Previous cover"
+        aria-label="Previous creator"
       >
         <ChevronLeftIcon className="h-5 w-5" aria-hidden="true" />
       </button>
@@ -162,7 +204,7 @@ function Controls({
         type="button"
         onClick={onNext}
         className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-[var(--theme-border)] bg-transparent px-2 text-sm text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
-        aria-label="Next cover"
+        aria-label="Next creator"
       >
         <ChevronRightIcon className="h-5 w-5" aria-hidden="true" />
       </button>
@@ -170,19 +212,49 @@ function Controls({
   )
 }
 
+function IssueCard({
+  issue,
+  sizes,
+  onBroken,
+}: {
+  issue: ShowcaseIssueWithCover
+  sizes: string
+  onBroken: (issueId: number) => void
+}) {
+  return (
+    <figure className="min-w-0">
+      <div className="aspect-[2/3] overflow-hidden rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-hover)]">
+        <CoverImage issue={issue} sizes={sizes} className="h-full w-full object-cover" onBroken={onBroken} />
+      </div>
+      <figcaption className="mt-1 min-w-0">
+        <p
+          data-testid="showcase-issue-title"
+          className="line-clamp-2 text-xs font-semibold text-[var(--theme-text-primary)]"
+        >
+          {issue.thread_title}
+        </p>
+        <p data-testid="showcase-issue-score" className="mt-0.5 text-[11px] text-[var(--theme-text-muted)]">
+          #{issue.issue_number}
+          {issue.effective_rating != null ? ` · ${issue.effective_rating.toFixed(1)}/5` : ''}
+        </p>
+      </figcaption>
+    </figure>
+  )
+}
+
 export function AmbientCoverGallery({ variant, showcase, className = '' }: AmbientCoverGalleryProps) {
   const query = useCreatorShowcase()
   const data = showcase !== undefined ? showcase : query.data
-  const scene = useMemo(() => pickScene(data), [data])
   const isDesktop = useMediaMinWidth('(min-width: 768px)')
   const limit = isDesktop ? DESKTOP_LIMIT : MOBILE_LIMIT
   const [brokenIds, setBrokenIds] = useState<Set<number>>(() => new Set())
 
-  const visibleIssues = useMemo(
-    () => (scene?.issues ?? []).filter((issue) => !brokenIds.has(issue.issue_id)).slice(0, limit),
-    [scene, limit, brokenIds],
-  )
-  const slideshow = useShowcaseSlideshow({ count: visibleIssues.length })
+  const scenes = useMemo(() => displayScenes(data, brokenIds, limit), [data, brokenIds, limit])
+  const slideshow = useShowcaseSlideshow({ count: scenes.creators.length })
+  const active: DisplayScene | null =
+    scenes.creators[slideshow.index] ?? scenes.creators[0] ?? scenes.fallback
+  const canRotate = scenes.creators.length > 1
+
   const markBroken = (issueId: number) => {
     setBrokenIds((prev) => {
       if (prev.has(issueId)) return prev
@@ -192,11 +264,10 @@ export function AmbientCoverGallery({ variant, showcase, className = '' }: Ambie
     })
   }
 
-  if (!scene || visibleIssues.length === 0) {
+  if (!active) {
     return null
   }
 
-  const active = visibleIssues[slideshow.index] ?? visibleIssues[0]
   const onFocus = (event: FocusEvent<HTMLElement>) => {
     // React maps onFocus to focusin, which also fires for focus transfers
     // between descendants. Only count focus entering from outside so the
@@ -212,6 +283,16 @@ export function AmbientCoverGallery({ variant, showcase, className = '' }: Ambie
       slideshow.onInteractionEnd()
     }
   }
+  const controls = canRotate ? (
+    <Controls
+      isPlaying={slideshow.isPlaying}
+      isExplicitlyPaused={slideshow.isExplicitlyPaused}
+      onPrev={slideshow.previous}
+      onNext={slideshow.next}
+      onToggle={slideshow.togglePlayPause}
+      controlsId={`showcase-controls-${active.key}`}
+    />
+  ) : null
 
   if (variant === 'mosaic') {
     return (
@@ -224,10 +305,10 @@ export function AmbientCoverGallery({ variant, showcase, className = '' }: Ambie
         onBlur={onBlur}
       >
         <div className="pointer-events-none grid grid-cols-4 gap-1 p-2 opacity-40 md:grid-cols-6" aria-hidden="true">
-          {visibleIssues.map((issue, i) => (
+          {active.issues.map((issue) => (
             <div
-              key={`${issue.issue_id}-${i}`}
-              className={`aspect-[2/3] overflow-hidden rounded-md bg-[var(--theme-bg-hover)] ${i === slideshow.index ? 'ring-1 ring-[var(--theme-border)]' : ''}`}
+              key={issue.issue_id}
+              className="aspect-[2/3] overflow-hidden rounded-md bg-[var(--theme-bg-hover)]"
             >
               <CoverImage
                 issue={issue}
@@ -239,18 +320,11 @@ export function AmbientCoverGallery({ variant, showcase, className = '' }: Ambie
           ))}
         </div>
         <div className="relative flex flex-wrap items-end justify-between gap-3 border-t border-[var(--theme-border)] bg-[var(--theme-bg-panel)]/95 px-4 py-3">
-          <SceneMeta scene={scene} index={slideshow.index} total={visibleIssues.length} />
-          <Controls
-            isPlaying={slideshow.isPlaying}
-            isExplicitlyPaused={slideshow.isExplicitlyPaused}
-            onPrev={slideshow.previous}
-            onNext={slideshow.next}
-            onToggle={slideshow.togglePlayPause}
-            controlsId={`showcase-controls-${scene.key}`}
-          />
+          <SceneMeta scene={active} index={slideshow.index} total={scenes.creators.length} />
+          {controls}
         </div>
         <p className="sr-only" aria-live={slideshow.isPlaying ? 'off' : 'polite'}>
-          Showing {issueLabel(active)}.
+          Showing {active.title}.
         </p>
       </section>
     )
@@ -267,58 +341,24 @@ export function AmbientCoverGallery({ variant, showcase, className = '' }: Ambie
       onBlur={onBlur}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <SceneMeta scene={scene} index={slideshow.index} total={visibleIssues.length} />
-        <Controls
-          isPlaying={slideshow.isPlaying}
-          isExplicitlyPaused={slideshow.isExplicitlyPaused}
-          onPrev={slideshow.previous}
-          onNext={slideshow.next}
-          onToggle={slideshow.togglePlayPause}
-          controlsId={`showcase-controls-${scene.key}`}
-        />
+        <SceneMeta scene={active} index={slideshow.index} total={scenes.creators.length} />
+        {controls}
       </div>
 
-      <div className="mt-3 overflow-hidden rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-page)]">
-        <div className="relative aspect-[16/7] w-full max-h-56">
-          {visibleIssues.map((issue, i) => (
-            <div
-              key={`${issue.issue_id}-${i}`}
-              className="absolute inset-0 flex items-center justify-center p-3 transition-opacity duration-500 motion-reduce:transition-none"
-              style={{ opacity: i === slideshow.index ? 1 : 0 }}
-              aria-hidden={i === slideshow.index ? undefined : true}
-            >
-              <div className="flex h-full w-full max-w-md items-center gap-4">
-                <div className="h-full aspect-[2/3] shrink-0 overflow-hidden rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-hover)]">
-                  <CoverImage
-                    issue={issue}
-                    sizes="(min-width: 768px) 160px, 28vw"
-                    className="h-full w-full object-cover pointer-events-none"
-                    onBroken={markBroken}
-                  />
-                </div>
-                <div className={`min-w-0 ${i === slideshow.index ? '' : 'invisible'}`}>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-[var(--theme-text-dim)]">
-                    Showcase
-                  </p>
-                  <p
-                    data-testid="showcase-issue-title"
-                    className="mt-1 line-clamp-2 text-sm font-bold text-[var(--theme-text-primary)]"
-                  >
-                    {issue.thread_title}
-                  </p>
-                  <p data-testid="showcase-issue-score" className="mt-1 text-xs text-[var(--theme-text-muted)]">
-                    Issue #{issue.issue_number}
-                    {issue.effective_rating != null ? ` · Rated ${issue.effective_rating.toFixed(1)}` : ''}
-                  </p>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
+      <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">
+        {active.issues.map((issue) => (
+          <IssueCard
+            key={issue.issue_id}
+            issue={issue}
+            sizes="(min-width: 768px) 120px, 28vw"
+            onBroken={markBroken}
+          />
+        ))}
       </div>
 
       <p className="sr-only" aria-live={slideshow.isPlaying ? 'off' : 'polite'}>
-        Showing {issueLabel(active)}.
+        Showing {active.title}.
+        {active.issues.length > 0 ? ` ${issueLabel(active.issues[0])}.` : ''}
       </p>
     </section>
   )
