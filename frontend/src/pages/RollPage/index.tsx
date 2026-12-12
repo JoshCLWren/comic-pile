@@ -458,7 +458,11 @@ export default function RollPage() {
   // Session Error is for a page with no Roll state at all, or an expired
   // session. A failed refetch over cached state stays on the page; a 404 keeps
   // the scoped-resource Roll page alive (see `RollSessionError`).
-  if ((eligibleRead.isError || isDieStateError) && rollLoadStatus !== 404) {
+  const hasRollState = scopedEligibleIssueIds != null || scopedDieState != null
+  if (
+    rollLoadStatus === 401 ||
+    (!hasRollState && (eligibleRead.isError || isDieStateError) && rollLoadStatus !== 404)
+  ) {
     return (
       <RollSessionError
         errorDetail={getApiErrorDetail(rollLoadError)}

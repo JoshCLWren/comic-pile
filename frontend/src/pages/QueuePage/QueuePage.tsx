@@ -96,10 +96,7 @@ export default function QueuePage() {
   )
 
   const rollNudge = useRollNudge()
-  const rollPendingSync = useRollPendingSync({
-    snoozedThreadIds: readRollSnoozes(),
-    refetchQueue: queueLoader.refetch,
-  })
+  const rollPendingSync = useRollPendingSync({ snoozedThreadIds: readRollSnoozes(), refetchQueue: queueLoader.refetch })
   // Row actions write the same browser-owned pending partition this page reads (#6494).
   const actions = useQueueThreadActions({ userId: rollPendingSync.pendingUserId })
   const modals = useQueueModalsHook({

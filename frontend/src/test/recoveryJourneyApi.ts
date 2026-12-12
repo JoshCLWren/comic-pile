@@ -312,44 +312,6 @@ function rollPoolResponse(
       },
     }
   }
-  if (path.endsWith('/v2/roll/bootstrap') && method === 'GET') {
-    return {
-      status: 200,
-      body: {
-        session_id: 1,
-        user_id: 1,
-        current_die: 6,
-        manual_die: null,
-        pending_thread_id: null,
-        last_rolled_result: null,
-        session_mode: 'warm',
-        active_thread: null,
-        bandwidth: null,
-        pool_reason: faces.length > 0 ? 'ready' : 'empty',
-        last_read: null,
-        snoozed_threads: [],
-        snoozed_count: 0,
-        rollable: faces.map((face, index) => ({
-          thread: {
-            id: face.threadId,
-            title: face.threadTitle,
-            issues_remaining: 1,
-            queue_position: index + 1,
-            issue_id: face.issueId,
-            issue_number: face.issueNumber,
-            next_issue_id: face.issueId,
-            next_issue_number: face.issueNumber,
-            total_issues: 1,
-            reading_progress: null,
-            tags: [],
-          },
-          issue: { id: face.issueId, number: face.issueNumber },
-          routes: [],
-          overflow_routes_count: 0,
-        })),
-      },
-    }
-  }
   return null
 }
 

@@ -7,6 +7,7 @@
  * saw the click "succeed" and nothing was recorded.
  */
 import type { RollUnsnoozeResponse } from '../services/apiTypes'
+import { writeRollSnoozes } from '../services/api-roll'
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NavigateFunction } from 'react-router-dom'
@@ -14,7 +15,6 @@ import { useRollActions } from '../pages/RollPage/useRollActions'
 import { useRollPageState } from '../pages/RollPage/useRollPageState'
 import { SNOOZE_REQUIRES_PENDING_SERIES_REASON } from '../components/snoozeAvailability'
 import type { SnoozeSessionResponse } from '../types'
-import type { RollBootstrapResponse } from '../types/rollBootstrap'
 import type { RollPoolThread } from '../types/roll'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
@@ -24,30 +24,13 @@ import {
   writeRollPendingSelection,
 } from '../state/rollPendingSelection'
 
-function bootstrapWith(overrides: Partial<RollBootstrapResponse> = {}): RollBootstrapResponse {
-  // SAFETY: the literal supplies every required bootstrap field; the spread only narrows them
-  return {
-    session_id: 1,
-    user_id: 1,
-    current_die: 6,
-    manual_die: null,
-    pending_thread_id: null,
-    last_rolled_result: null,
-    session_mode: null,
-    active_thread: null,
-    roll_pool: [],
-    snoozed_threads: [],
-    snoozed_count: 0,
-    ...overrides,
-  } as RollBootstrapResponse
-}
-
 function pooledThread(id: number): RollPoolThread {
   return { id, title: `Series ${id}` }
 }
 
 interface HarnessOptions {
-  bootstrap?: RollBootstrapResponse
+  /** Browser-owned snoozed series ids seeding the shelf and the snooze toggle. */
+  snoozedThreadIds?: number[]
   /** Browser-owned pending thread seeding the snooze guard (#6493). */
   pendingThreadId?: number | null
   selectedThreadId?: number
@@ -57,8 +40,9 @@ interface HarnessOptions {
 }
 
 function renderActionSheet(options: HarnessOptions = {}) {
-  const { bootstrap = bootstrapWith(), snoozeImpl, refreshed = true, refreshError = null } = options
+  const { snoozeImpl, refreshed = true, refreshError = null } = options
   localStorage.clear()
+  writeRollSnoozes(options.snoozedThreadIds ?? [])
   if (options.pendingThreadId != null) {
     writeRollPendingSelection(1, {
       threadId: options.pendingThreadId,
@@ -75,7 +59,7 @@ function renderActionSheet(options: HarnessOptions = {}) {
     refreshError,
   }))
   const onSnoozeRefreshFailed = vi.fn()
-  const refetchBootstrap = vi.fn(() => Promise.resolve(bootstrap))
+  const refetchRollPool = vi.fn(() => Promise.resolve())
   // SAFETY: the hook discards the unsnooze response body; an empty stub suffices
   const unsnoozeMutate = vi.fn((_threadId: number) => Promise.resolve({} as RollUnsnoozeResponse))
 
@@ -85,7 +69,6 @@ function renderActionSheet(options: HarnessOptions = {}) {
 
     const actions = useRollActions({
       state,
-      bootstrap,
       pendingSelection,
       // SAFETY: the hook only calls navigate in routing flows this test never triggers
       navigate: vi.fn() as NavigateFunction,
@@ -98,7 +81,7 @@ function renderActionSheet(options: HarnessOptions = {}) {
         shuffleQueueMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },
         unsnoozeMutation: { mutate: unsnoozeMutate, isPending: false },
       },
-      refetchBootstrap,
+      refetchRollPool,
       enterRatingView: vi.fn(() => Promise.resolve()),
       onSnoozeRefreshFailed,
     })
@@ -107,7 +90,7 @@ function renderActionSheet(options: HarnessOptions = {}) {
   })
 
   // `result` stays live so every assertion reads the latest render's closure.
-  return { result, snoozeMutate, snoozeResponse, refetchBootstrap, onSnoozeRefreshFailed, unsnoozeMutate }
+  return { result, snoozeMutate, snoozeResponse, refetchRollPool, onSnoozeRefreshFailed, unsnoozeMutate }
 }
 
 /** Select the pooled series whose action sheet the reader opened. */
@@ -122,7 +105,7 @@ function selectThread(
 
 describe('Roll pool action sheet snooze (issue #3260)', () => {
   it('snoozes the rolled series and passes it as the expected pending thread', async () => {
-    const { result, snoozeMutate, refetchBootstrap } = renderActionSheet({
+    const { result, snoozeMutate, refetchRollPool } = renderActionSheet({
       pendingThreadId: 8,
     })
     selectThread(result, 8)
@@ -134,14 +117,14 @@ describe('Roll pool action sheet snooze (issue #3260)', () => {
     // The id doubles as `expectedPendingThreadId`; dropping it would disable the
     // hook's auth-failure recovery and ambiguous-failure reconciliation.
     expect(snoozeMutate).toHaveBeenCalledWith(8)
-    // Successful snooze must not trigger a second bootstrap refresh.
-    expect(refetchBootstrap).not.toHaveBeenCalled()
+    // Successful snooze must not trigger a second pool refresh.
+    expect(refetchRollPool).not.toHaveBeenCalled()
     // The snoozed series' browser pending selection is cleared (#6493).
     expect(readRollPendingSelection(1)).toBeNull()
   })
 
   it('reports an exhausted authoritative refresh after a committed snooze', async () => {
-    const refreshFailure = new Error('bootstrap unavailable')
+    const refreshFailure = new Error('pool unavailable')
     const { result, onSnoozeRefreshFailed } = renderActionSheet({
       pendingThreadId: 8,
       refreshed: false,
@@ -171,9 +154,7 @@ describe('Roll pool action sheet snooze (issue #3260)', () => {
   })
 
   it('explains the restriction instead of failing when nothing is rolled', async () => {
-    const { result, snoozeMutate } = renderActionSheet({
-      bootstrap: bootstrapWith(),
-    })
+    const { result, snoozeMutate } = renderActionSheet()
     selectThread(result, 8)
 
     await act(async () => {
@@ -185,8 +166,8 @@ describe('Roll pool action sheet snooze (issue #3260)', () => {
   })
 
   it('unsnoozes the selected series regardless of the pending thread', async () => {
-    const { result, snoozeMutate, refetchBootstrap, unsnoozeMutate } = renderActionSheet({
-      bootstrap: bootstrapWith({ snoozed_threads: [pooledThread(8)] }),
+    const { result, snoozeMutate, refetchRollPool, unsnoozeMutate } = renderActionSheet({
+      snoozedThreadIds: [8],
     })
     selectThread(result, 8)
 
@@ -197,8 +178,8 @@ describe('Roll pool action sheet snooze (issue #3260)', () => {
     // Roll unsnooze calls the native v2 endpoint (restores the pending roll and
     // reverts the die, #4589) and refreshes, with no legacy v1 unsnooze call.
     expect(unsnoozeMutate).toHaveBeenCalledWith(8)
-    // The unsnooze mutation owns the bootstrap refresh in onSuccess; no second refetch.
-    expect(refetchBootstrap).not.toHaveBeenCalled()
+    // The unsnooze mutation owns the pool refresh in onSuccess; no second refetch.
+    expect(refetchRollPool).not.toHaveBeenCalled()
     expect(snoozeMutate).not.toHaveBeenCalled()
   })
 
@@ -233,12 +214,12 @@ describe('Roll move/shuffle single-refresh feedback (#4276)', () => {
     queryClient.clear()
   })
 
-  async function seedBootstrapRefreshError(): Promise<void> {
+  async function seedPoolRefreshError(): Promise<void> {
     try {
       await queryClient.fetchQuery<string>({
-        queryKey: queryKeys.roll.bootstrap(),
+        queryKey: queryKeys.roll.eligibleIssueIds([]),
         queryFn: async () => {
-          throw new Error('bootstrap refresh failed')
+          throw new Error('pool refresh failed')
         },
         retry: false,
       })
@@ -250,7 +231,7 @@ describe('Roll move/shuffle single-refresh feedback (#4276)', () => {
   it('reports a committed move whose authoritative refresh failed, without a second request', async () => {
     const { result } = renderActionSheet()
     selectThread(result, 8)
-    await seedBootstrapRefreshError()
+    await seedPoolRefreshError()
 
     await act(async () => {
       await result.current.actions.handleAction('move-front')

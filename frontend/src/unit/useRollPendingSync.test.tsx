@@ -1,39 +1,20 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useRollPendingSync } from '../pages/QueuePage/useRollPendingSync'
-import type { RollBootstrapResponse } from '../types/rollBootstrap'
 import {
   clearRollPendingSelection,
   rollPendingSelectionStorageKey,
   writeRollPendingSelectionFromOffer,
 } from '../state/rollPendingSelection'
-import { cast } from '../utils/cast'
+import { queryClient } from '../query/queryClient'
+import { queryKeys } from '../query/queryKeys'
 import type { RollResponse } from '../types'
 
 /**
- * #6494 — the Queue reads the browser-owned Roll pending selection.
- *
- * The pending series the Queue renders from is the selection a Roll offer wrote
- * into partitioned local storage (#6493), not the Bootstrap pending pointer.
- * Only the snoozed id list still comes from Bootstrap, because #6498 retires
- * that client.
+ * #6494/#6498 — the Queue reads the browser-owned Roll pending selection and
+ * the browser-owned snooze cookie. No server bootstrap is involved.
  */
 const USER_ID = 7
-
-/**
- * The Queue reads only the Bootstrap-owned snoozed list (#6494), so this
- * fixture deliberately carries no Bootstrap pending pointer at all: the pending
- * series is browser-owned and each test seeds it from a Roll offer instead.
- */
-function bootstrap(overrides: Partial<RollBootstrapResponse> = {}): RollBootstrapResponse {
-  return cast<RollBootstrapResponse>({
-    session_id: 1,
-    user_id: USER_ID,
-    snoozed_threads: [],
-    snoozed_count: 0,
-    ...overrides,
-  })
-}
 
 /** One `POST /v2/roll/offer` response, exactly as the Roll page seeds from it. */
 function offerResponse(overrides: Partial<RollResponse> = {}): RollResponse {
@@ -57,58 +38,45 @@ function offerResponse(overrides: Partial<RollResponse> = {}): RollResponse {
 }
 
 function renderPendingSync(
-  rollBootstrap: RollBootstrapResponse | null | undefined,
+  snoozedThreadIds: readonly number[] = [],
   refetchQueue: () => Promise<void> = vi.fn().mockResolvedValue(undefined),
 ) {
-  return renderHook(() => useRollPendingSync({ rollBootstrap, refetchQueue, userId: USER_ID }))
+  return renderHook(() => useRollPendingSync({ snoozedThreadIds, refetchQueue, userId: USER_ID }))
 }
 
 beforeEach(() => {
   localStorage.clear()
+  vi.restoreAllMocks()
 })
 
 describe('useRollPendingSync', () => {
-  it('has no Roll state until the bootstrap resolves', () => {
-    const { result: absent } = renderPendingSync(null)
-    const { result: undef } = renderPendingSync(undefined)
-
-    expect(absent.current.rollState).toBeUndefined()
-    expect(undef.current.rollState).toBeUndefined()
-  })
-
   it('derives the pending series from the browser-owned selection the Roll page seeded', () => {
     act(() => {
       writeRollPendingSelectionFromOffer(USER_ID, offerResponse())
     })
 
-    const { result } = renderPendingSync(bootstrap({ snoozed_threads: [{ id: 5, title: 'Descender' }] }))
+    const { result } = renderPendingSync([5])
 
-    expect(result.current.rollState?.pendingThreadId).toBe(9)
-    expect(result.current.rollState?.snoozed_thread_ids).toEqual([5])
+    expect(result.current.rollState.pendingThreadId).toBe(9)
+    expect(result.current.rollState.snoozed_thread_ids).toEqual([5])
   })
 
-  it('uses the complete snoozed id list rather than the 20-row display summary', () => {
-    const displayed = Array.from({ length: 20 }, (_, index) => ({
-      id: index + 1,
-      title: `Series ${index + 1}`,
-    }))
+  it('uses the complete snoozed id list it is given', () => {
     const allIds = Array.from({ length: 25 }, (_, index) => index + 1)
-    const { result } = renderPendingSync(
-      bootstrap({ snoozed_threads: displayed, snoozed_thread_ids: allIds, snoozed_count: 25 }),
-    )
+    const { result } = renderPendingSync(allIds)
 
-    expect(result.current.rollState?.snoozed_thread_ids).toEqual(allIds)
+    expect(result.current.rollState.snoozed_thread_ids).toEqual(allIds)
   })
 
   it('treats an empty browser selection as authoritative (post-rate scenario)', () => {
-    const { result } = renderPendingSync(bootstrap())
+    const { result } = renderPendingSync()
 
-    expect(result.current.rollState?.pendingThreadId).toBeNull()
+    expect(result.current.rollState.pendingThreadId).toBeNull()
   })
 
   it('shows the pending series a second tab selected, through the storage event', async () => {
-    const { result } = renderPendingSync(bootstrap())
-    expect(result.current.rollState?.pendingThreadId).toBeNull()
+    const { result } = renderPendingSync()
+    expect(result.current.rollState.pendingThreadId).toBeNull()
 
     // Tab A (the Roll page) writes the selection; tab B hears the storage event.
     act(() => {
@@ -120,7 +88,7 @@ describe('useRollPendingSync', () => {
         }),
       )
     })
-    await waitFor(() => expect(result.current.rollState?.pendingThreadId).toBe(9))
+    await waitFor(() => expect(result.current.rollState.pendingThreadId).toBe(9))
 
     // Rating that issue from either tab clears the store; the other tab follows.
     act(() => {
@@ -129,28 +97,21 @@ describe('useRollPendingSync', () => {
         new StorageEvent('storage', { key: rollPendingSelectionStorageKey(USER_ID) }),
       )
     })
-    await waitFor(() => expect(result.current.rollState?.pendingThreadId).toBeNull())
+    await waitFor(() => expect(result.current.rollState.pendingThreadId).toBeNull())
   })
 
-  it('resolves the pending partition from Bootstrap user id when no override is given', () => {
-    // No `userId` override and no AuthContext here: the hook falls back to the
-    // Bootstrap user id, which is the same partition the Roll page reads while
-    // auth settles (#6493). An unknown id would fall back to the anonymous
-    // partition, which never holds a signed-in reader's selection.
-    const { result } = renderHook(() =>
-      useRollPendingSync({ rollBootstrap: bootstrap(), refetchQueue: vi.fn() }),
-    )
-
-    expect(result.current.pendingUserId).toBe(USER_ID)
-  })
-
-  it('refetches the queue on update without any session call', async () => {
+  it('refetches the queue on update and the scoped pool on roll-state refresh', async () => {
     const refetchQueue = vi.fn().mockResolvedValue(undefined)
-    const { result } = renderPendingSync(bootstrap(), refetchQueue)
+    const invalidateQueries = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue()
+    const { result } = renderPendingSync([], refetchQueue)
 
     await result.current.onUpdated()
     await result.current.onRefetchRollState()
 
     expect(refetchQueue).toHaveBeenCalledTimes(1)
+    expect(invalidateQueries).toHaveBeenCalledWith(
+      { queryKey: queryKeys.roll.eligibleIssueIdsAll() },
+      { throwOnError: true },
+    )
   })
 })

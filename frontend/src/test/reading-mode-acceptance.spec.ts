@@ -33,42 +33,6 @@ async function mockRustRollReadApi(page: Page): Promise<void> {
     if (path === '/api/v2/readingSessions') {
       return route.fulfill({ json: { session_id: 1, created: false } })
     }
-    if (path === '/api/v2/roll/bootstrap') {
-      return route.fulfill({ json: {
-      session_id: 1,
-      user_id: 1,
-      current_die: 6,
-      manual_die: null,
-      pending_thread_id: null,
-      last_rolled_result: null,
-      session_mode: {
-        active_bandwidth: 'balanced',
-        active_intent: 'explore',
-        predicted_bandwidth: null,
-        bandwidth_confidence: null,
-        bandwidth_source: null,
-        bandwidth_version: null,
-        predicted_intent: null,
-        intent_confidence: null,
-        intent_source: null,
-        intent_version: null,
-        session_mode_correction_guidance: null,
-      },
-      active_thread: null,
-      bandwidth: {
-        predicted_bandwidth: null,
-        active_bandwidth: 'balanced',
-        confidence: null,
-        source: null,
-        mode_version: null,
-      },
-      pool_reason: 'no_series',
-      rollable: [],
-      snoozed_threads: [],
-      snoozed_count: 0,
-      last_read: null,
-      } })
-    }
     if (path === '/api/v2/threads') {
       return route.fulfill({ json: { threads: [], next_page_token: null, active_count: 0 } })
     }

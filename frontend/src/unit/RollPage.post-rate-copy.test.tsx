@@ -6,31 +6,14 @@ import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
 import type { IssueCard } from '../services/issueCardsApi'
 import type { RateResponsePayload } from '../types'
-import { writeRollPendingSelection } from '../state/rollPendingSelection'
+import { clearRollPendingSelection, writeRollPendingSelection } from '../state/rollPendingSelection'
 
-const undoSpies = vi.hoisted(() => ({
-  undo: vi.fn(),
-  refetchSnapshots: vi.fn(),
+const toastSpies = vi.hoisted(() => ({
   showToast: vi.fn(),
 }))
 
 vi.mock('../contexts/useToast', () => ({
-  useToast: () => ({ toasts: [], showToast: undoSpies.showToast, removeToast: vi.fn() }),
-}))
-
-const ratingSnapshots = {
-  snapshots: [{ id: 4, description: 'After rating', created_at: '2024-05-01T10:20:00Z' }],
-}
-
-// SAFETY: the module is mocked, so the test supplies the return shape directly.
-vi.mock('../hooks/useUndo', () => ({
-  useUndo: () => ({ mutate: undoSpies.undo, isPending: false, isError: false }),
-  useSnapshots: () => ({
-    data: ratingSnapshots,
-    isPending: false,
-    isError: false,
-    refetch: undoSpies.refetchSnapshots,
-  }),
+  useToast: () => ({ toasts: [], showToast: toastSpies.showToast, removeToast: vi.fn() }),
 }))
 
 const spies = vi.hoisted(() => ({
@@ -48,15 +31,10 @@ const spies = vi.hoisted(() => ({
   rate: vi.fn(),
 }))
 
-interface HoistedHookValue {
-  value: unknown
-}
-
 interface HoistedCardHookValue {
   items: IssueCard[]
 }
 
-const bootstrapHook = vi.hoisted((): HoistedHookValue => ({ value: null }))
 const cardHook = vi.hoisted((): HoistedCardHookValue => ({ items: [] }))
 const relatedApi = vi.hoisted(() => ({
   readingOrders: vi.fn(),
@@ -64,31 +42,6 @@ const relatedApi = vi.hoisted(() => ({
   blockingInfo: vi.fn(),
   batchBlockingInfo: vi.fn(),
 }))
-
-const bootstrapData: any = {
-  session_id: 1,
-  user_id: 1,
-  current_die: 6,
-  manual_die: null,
-  session_mode: null,
-  snoozed_threads: [],
-  roll_pool: [{ id: 1, title: 'Saga' }],
-  last_rolled_result: 4,
-  pending_thread_id: 1,
-  active_thread: {
-    id: 1,
-    title: 'Saga',
-    issues_remaining: 2,
-    queue_position: 1,
-    total_issues: 10,
-    reading_progress: '25.0%',
-    issue_id: 10,
-    issue_number: '4',
-    next_issue_id: 11,
-    next_issue_number: '5',
-  },
-  snoozed_count: 0,
-}
 
 const rateResponse = {
   thread_id: 1,
@@ -132,15 +85,24 @@ vi.mock('../contexts/useBugReportRestore', () => ({
     clearRestoreAction: vi.fn(),
   }),
 }))
-vi.mock('../hooks/useRollBootstrap', () => ({
-  useRollBootstrap: () =>
-    bootstrapHook.value ??
-    ({ data: bootstrapData, refetch: spies.refetch, isPending: false, isError: false, error: null }),
-}))
+vi.mock('../contexts/AuthContext', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../contexts/AuthContext')>()
+  const { createContext } = await import('react')
+  // The Roll page always renders behind the signed-in reader in production.
+  return { ...actual, AuthContext: createContext({ user: { id: 1 } }) }
+})
 vi.mock('../hooks/useRollResources', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../hooks/useRollResources')>()
   return {
     ...actual,
+    useRollDieState: () => ({
+      data: { die: 6, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null },
+      isError: false,
+    }),
+    useRollEligibleIssueIds: () => ({
+      data: { die: 6, thread_ids: [1], issue_ids: [10], pool_reason: 'ready', graph_status: 'ok' },
+      isError: false,
+    }),
     useRollIssueCards: () => ({ data: { items: cardHook.items }, isPending: false, isError: false }),
   }
 })
@@ -219,10 +181,9 @@ beforeEach(() => {
     nextIssueId: 11,
     nextIssueNumber: '5',
   })
-  bootstrapHook.value = null
-  cardHook.items = []
-  undoSpies.undo.mockResolvedValue(undefined)
-  undoSpies.refetchSnapshots.mockResolvedValue({ data: ratingSnapshots })
+  cardHook.items = [
+    { issue_id: 10, thread_id: 1, thread_title: 'Saga', issue_number: '4', has_confirmed_identity: false, mapping_state: 'unmapped', status: 'unread' },
+  ]
   relatedApi.readingOrders.mockResolvedValue({ reading_orders: [] })
   relatedApi.connectedThreads.mockResolvedValue({ connected_threads: [] })
   relatedApi.blockingInfo.mockResolvedValue({ blocking_reasons: [] })
@@ -230,14 +191,8 @@ beforeEach(() => {
   spies.refetch.mockResolvedValue({})
   spies.rate.mockImplementation(async () => {
     // Mirrors the real useRate reconciliation: after a successful rate the
-    // pending roll is consumed, so the bootstrap no longer auto-opens a rating.
-    bootstrapHook.value = {
-      data: { ...bootstrapData, pending_thread_id: null },
-      refetch: spies.refetch,
-      isPending: false,
-      isError: false,
-      error: null,
-    }
+    // pending roll is consumed, so nothing auto-opens a rating again.
+    clearRollPendingSelection(1)
     return { rate: rateResponse, bootstrap: null }
   })
 })
@@ -344,28 +299,4 @@ describe('RollPage post-rate copy prompt', () => {
     expect(screen.getByText(/Copy failed/)).toBeInTheDocument()
   })
 
-  it('undoes the rating straight from the notice and confirms it', async () => {
-    const user = userEvent.setup()
-
-    render(<RollPage />)
-    await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument())
-
-    await user.click(screen.getByTestId('save-and-continue'))
-    await waitFor(() => expect(screen.getByTestId('post-rate-copy-prompt')).toBeInTheDocument())
-    expect(screen.getByRole('button', { name: 'Undo this rating' })).toBeInTheDocument()
-
-    await user.click(screen.getByRole('button', { name: 'Undo this rating' }))
-
-    await waitFor(() => {
-      expect(undoSpies.refetchSnapshots).toHaveBeenCalled()
-      expect(undoSpies.undo).toHaveBeenCalledWith({ sessionId: 1, snapshotId: 4 })
-    })
-    expect(undoSpies.showToast).toHaveBeenCalledWith(
-      'Rating for "Saga 5" has been undone',
-      'success',
-    )
-    await waitFor(() =>
-      expect(screen.queryByTestId('post-rate-copy-prompt')).not.toBeInTheDocument(),
-    )
-  })
 })

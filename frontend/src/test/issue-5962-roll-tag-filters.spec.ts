@@ -92,7 +92,6 @@ test.describe('Roll tag filters', () => {
     // One save refetches each scoped Roll resource exactly once (request spy).
     expect(ledger.count('GET', '/api/v2/roll/die-state')).toBe(1)
     expect(ledger.count('GET', '/api/v2/roll/eligible-issue-ids')).toBe(1)
-    expect(ledger.count('GET', '/api/v2/roll/bootstrap')).toBe(0)
 
     // Every roll under the saved filter lands on an unfiltered series.
     await page.locator('#main-die-3d').click()

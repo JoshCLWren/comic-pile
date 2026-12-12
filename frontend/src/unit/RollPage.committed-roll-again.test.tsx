@@ -1,18 +1,17 @@
 /**
  * #6029 review P1: the real RollPage after a committed Roll Again whose
- * bootstrap refetch fails. The page must stay on Roll (no Session Error), keep
- * the committed winner in the rating view (a stale bootstrap must not reopen
+ * scoped pool refetch fails. The page must stay on Roll (no Session Error),
+ * keep the committed winner in the rating view (a stale read must not reopen
  * the passed series), show exactly B-I after dismissing, withhold the pool when
- * both reads fail, and recover through a refresh-only retry.
+ * the read fails, and recover through a refresh-only retry.
  *
  * The Roll writes (useRoll, useSetDie, useDismissPending, useResetDice,
- * useUnsnooze), the bootstrap hook and the scoped die/eligible/card hooks are
- * the real implementations over a fake server; unrelated surfaces stay mocked.
+ * useUnsnooze) and the scoped die/eligible/card hooks are the real
+ * implementations over a fake server; unrelated surfaces stay mocked.
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import RollPage from '../pages/RollPage'
-import { useRollBootstrap } from '../hooks/useRollBootstrap'
 import {
   useRollDieState,
   useRollEligibleIssueIds,
@@ -31,10 +30,8 @@ import { useSnooze } from '../hooks/useSnooze'
 import { useMoveToBack, useMoveToFront, useShuffleQueue } from '../hooks/useQueue'
 import { useRate } from '../hooks'
 import { createRollApi, readRollSnoozes, writeRollSnoozes } from '../services/api-roll'
-import type { RollBootstrapApi } from '../services/apiTypes'
 import type { HttpClient } from '../services/httpClient'
 import type { RollResourcesApi } from '../services/rollResourcesApi'
-import type { RollBootstrapResponse } from '../types/rollBootstrap'
 import { hasProperty, isNumber, isObject } from '../utils/runtimeChecks'
 import { cast } from '../utils/cast'
 import { readRollPendingSelection } from '../state/rollPendingSelection'
@@ -52,7 +49,6 @@ vi.mock('../components/GlossaryLink', () => ({
   default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }))
 
-vi.mock('../hooks/useRollBootstrap', () => ({ useRollBootstrap: vi.fn() }))
 vi.mock('../hooks/useRollResources', () => ({
   useRollDieState: vi.fn(),
   useRollEligibleIssueIds: vi.fn(),
@@ -100,7 +96,6 @@ vi.mock('../services/api', async (importOriginal) => {
 })
 
 // SAFETY: vi.mocked returns a typed mock whose mockReturnValue surface matches the hook; cast preserves the mock call API.
-const mockedUseRollBootstrap = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollBootstrap))
 // SAFETY: Same mock-shape widening for the scoped resource hooks; safe because the test only reads their return objects.
 const mockedUseRollEligibleIssueIds = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollEligibleIssueIds))
 const mockedUseRollIssueCards = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollIssueCards))
@@ -119,7 +114,6 @@ interface FakeServerState {
   /** Committed roll events; the native die-state reports the newest as `last_roll`. */
   rolls: number
   lastRollThread: number | null
-  failBootstrap: boolean
   failEligible: boolean
 }
 
@@ -140,7 +134,7 @@ function threadView(id: number) {
 }
 
 function fakeServer() {
-  const state: FakeServerState = { die: 6, pending: null, rolls: 0, lastRollThread: null, failBootstrap: false, failEligible: false }
+  const state: FakeServerState = { die: 6, pending: null, rolls: 0, lastRollThread: null, failEligible: false }
   const committedPool = (snoozed: readonly number[]) =>
     Array.from({ length: 12 }, (_, index) => index + 1)
       .filter((id) => !snoozed.includes(id))
@@ -203,27 +197,10 @@ function fakeServer() {
         issue_number: '1',
       })),
     })),
-  }
-
-  const bootstrapApi: RollBootstrapApi = {
-    get: vi.fn(async (): Promise<RollBootstrapResponse> => {
-      if (state.failBootstrap) throw new Error('bootstrap unavailable')
-      const ids = committedPool(readRollSnoozes())
-      return cast<RollBootstrapResponse>({
-        session_id: 1,
-        user_id: 1,
-        pending_thread_id: state.pending,
-        last_rolled_result: state.pending == null ? null : 1,
-        active_thread: state.pending == null ? null : { ...threadView(state.pending), last_rolled_result: 1 },
-        roll_pool: ids.map((id) => ({ id, title: title(id), issue_id: id * 100, issue_number: '1' })),
-        snoozed_threads: [],
-        snoozed_count: 0,
-        pool_reason: 'ready',
-      })
-    }),
     switchPrerequisite: vi.fn(),
   }
-  return { state, post, rollApi, resources, bootstrapApi }
+
+  return { state, post, rollApi, resources }
 }
 
 function faces(): string[] {
@@ -256,14 +233,12 @@ beforeEach(async () => {
   server = fakeServer()
   const realRoll = await vi.importActual<typeof import('../hooks/useRoll')>('../hooks/useRoll')
   const realResources = await vi.importActual<typeof import('../hooks/useRollResources')>('../hooks/useRollResources')
-  const realBootstrap = await vi.importActual<typeof import('../hooks/useRollBootstrap')>('../hooks/useRollBootstrap')
   vi.mocked(useRoll).mockImplementation(() => realRoll.useRoll(server.rollApi))
   vi.mocked(useSetDie).mockImplementation(() => realRoll.useSetDie(server.rollApi))
   vi.mocked(useDismissPending).mockImplementation(() => realRoll.useDismissPending(server.rollApi))
   vi.mocked(useResetDice).mockImplementation(() => realRoll.useResetDice(server.rollApi))
   vi.mocked(useUnsnooze).mockImplementation(() => realRoll.useUnsnooze(server.rollApi))
-  mockedUseRollBootstrap.mockImplementation(() => realBootstrap.useRollBootstrap(server.bootstrapApi))
-  mockedUseRollDieState.mockImplementation(() => realResources.useRollDieState(server.resources))
+    mockedUseRollDieState.mockImplementation(() => realResources.useRollDieState(server.resources))
   mockedUseRollEligibleIssueIds.mockImplementation((snoozed?: readonly number[]) =>
     realResources.useRollEligibleIssueIds(snoozed, server.resources),
   )
@@ -323,10 +298,9 @@ describe('RollPage through a committed Roll Again with failing reads (#6029)', (
     await waitFor(() => expect(screen.getByTestId('reroll-offer')).toBeInTheDocument(), { timeout: 4000 })
     expect(server.state.pending).toBe(1)
 
-    // Roll Again commits d8 with series 2 as the winner, but the bootstrap
-    // refetch fails. The page stays on Roll and keeps series 2: the cached
-    // bootstrap still names series 1 pending and must not reopen it.
-    server.state.failBootstrap = true
+    // Roll Again commits d8 with series 2 as the winner, but the pool refetch
+    // fails. The page stays on Roll and keeps series 2: the stale read still
+    // names series 1 pending and must not reopen it.
     fireEvent.click(screen.getByTestId('reroll-offer'))
     await waitFor(() => expect(server.state.pending).toBe(2))
     await waitFor(() => expect(readRollSnoozes()).toEqual([1]))
@@ -344,7 +318,7 @@ describe('RollPage through a committed Roll Again with failing reads (#6029)', (
     expect(screen.queryByText('Session Error')).not.toBeInTheDocument()
     // Cancel is a local browser-selection clear (#6493): it left the rating
     // view with no dismiss-pending request and no follow-up refresh report,
-    // even though Bootstrap reads are failing. The server pointer is now
+    // even though the pool read is failing. The server pointer is now
     // orphaned by design; its deletion is owned by #4340.
     expect(server.post.mock.calls.filter(([path]) => path === '/v2/roll/dismiss-pending')).toHaveLength(0)
     expect(screen.queryByText(/Roll cancelled, but the page did not refresh/)).not.toBeInTheDocument()
@@ -362,7 +336,6 @@ describe('RollPage through a committed Roll Again with failing reads (#6029)', (
 
     // Refresh-only recovery: no write is repeated.
     const writes = server.post.mock.calls.length
-    server.state.failBootstrap = false
     server.state.failEligible = false
     fireEvent.click(within(screen.getByTestId('roll-pool-unavailable')).getByRole('button', { name: 'Retry refresh' }))
     await waitFor(() => expect(faces()).toEqual(series(2, 3, 4, 5, 6, 7, 8, 9, 10, 11)))

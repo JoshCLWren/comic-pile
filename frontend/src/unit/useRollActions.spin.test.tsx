@@ -21,7 +21,6 @@ import {
 } from '../state/rollPendingSelection'
 import type { DiceFaceArt } from '../components/diceTypes'
 import type { RollResponse } from '../types'
-import type { RollBootstrapResponse } from '../types/rollBootstrap'
 import { cast } from '../utils/cast'
 
 const faceArt: DiceFaceArt[] = Array.from({ length: 6 }, (_, index) => ({
@@ -85,15 +84,6 @@ function renderActions(
     const actions = useRollActions({
       state,
       pendingSelection,
-      bootstrap: {
-        user_id: 1,
-        pending_thread_id: null,
-        last_rolled_result: null,
-        active_thread: null,
-        roll_pool: [],
-        snoozed_threads: [],
-        snoozed_count: 0,
-      },
       // SAFETY: routing is never invoked by the activation paths exercised here.
       navigate: vi.fn() as NavigateFunction,
       mutations: {
@@ -108,7 +98,7 @@ function renderActions(
         shuffleQueueMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },
         unsnoozeMutation: { mutate: vi.fn((_threadId: number) => Promise.resolve({ ...rollResponse(1, 1), restored: true })), isPending: false },
       },
-      refetchBootstrap: vi.fn(() => Promise.resolve(undefined)),
+      refetchRollPool: vi.fn(() => Promise.resolve()),
       enterRatingView,
       getFaceArt: () => faceArt,
       getDieSides: () => 6,

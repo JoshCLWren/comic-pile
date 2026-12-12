@@ -6,7 +6,6 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { useBugReportRestore } from '../contexts/useBugReportRestore'
 import { useMoveToBack, useMoveToFront, useMoveToPosition, useQueueThreads, useShuffleQueue } from '../hooks/useQueue'
-import { useRollBootstrap } from '../hooks/useRollBootstrap'
 import { useSnooze } from '../hooks/useSnooze'
 import {
   useCreateThread,
@@ -18,6 +17,15 @@ import QueuePage from '../pages/QueuePage'
 import { rollApi } from '../services/api-roll'
 import { writeRollPendingSelection } from '../state/rollPendingSelection'
 
+vi.mock('../contexts/AuthContext', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../contexts/AuthContext')>()
+  const { createContext } = await import('react')
+  return {
+    ...actual,
+    // The Queue always renders behind the signed-in reader in production.
+    AuthContext: createContext({ user: { id: 1 } }),
+  }
+})
 vi.mock('../hooks/useCompletedThreads', () => ({
   useCompletedThreads: vi.fn(() => ({
     threads: [], hasNextPage: false, isLoadingMore: false, isError: false,
@@ -44,7 +52,6 @@ vi.mock('../hooks/useQueue', () => ({
   useShuffleQueue: vi.fn(),
 }))
 
-vi.mock('../hooks/useRollBootstrap', () => ({ useRollBootstrap: vi.fn() }))
 vi.mock('../hooks/useSnooze', () => ({ useSnooze: vi.fn() }))
 vi.mock('../hooks/useQueueBlockingInfo', () => ({ useQueueBlockingInfo: vi.fn(() => ({})) }))
 vi.mock('../contexts/useBugReportRestore', () => ({ useBugReportRestore: vi.fn() }))
@@ -84,7 +91,6 @@ vi.mock('../contexts/useToast', () => ({
 // SAFETY: vi.mocked returns mocked type; cast to any for flexible test stubs
 const mockedUseQueueThreads = vi.mocked(useQueueThreads) as any
 // SAFETY: vi.mocked returns mocked type; cast to any for flexible test stubs
-const mockedUseRollBootstrap = vi.mocked(useRollBootstrap) as any
 // SAFETY: vi.mocked returns mocked type; cast to any for flexible test stubs
 const mockedUseSnooze = vi.mocked(useSnooze) as any
 
@@ -150,11 +156,7 @@ it('does not refresh session or threads when native reroll snooze fails', async 
   // The browser-owned pending selection (#6493/#6494) is what makes this row's
   // Snooze available; Bootstrap no longer names the pending series.
   writeRollPendingSelection(1, { threadId: 1, title: 'Saga' })
-  mockedUseRollBootstrap.mockReturnValue({
-    data: { snoozed_threads: [], user_id: 1 },
-    refetch: refetchSession,
-  })
-
+  
   const user = userEvent.setup()
   renderQueue()
 
@@ -187,11 +189,7 @@ it('keeps snooze disabled before session data has loaded', async () => {
     isLoading: false,
     refetch: refetchThreads,
   })
-  mockedUseRollBootstrap.mockReturnValue({
-    data: undefined,
-    refetch: refetchSession,
-  })
-  mockedUseSnooze.mockReturnValue({ mutate: snooze, isPending: false })
+    mockedUseSnooze.mockReturnValue({ mutate: snooze, isPending: false })
 
   const user = userEvent.setup()
   renderQueue()

@@ -10,7 +10,7 @@ import {
   type RollPendingSelection,
 } from '../state/rollPendingSelection'
 import { dependenciesApi } from '../services/api-dependencies'
-import { rollBootstrapApi } from '../services/rollBootstrapApi'
+import { rollResourcesApi } from '../services/rollResourcesApi'
 import { issueCardsApi } from '../services/issueCardsApi'
 import { isAmbiguousNetworkFailure } from '../hooks/rollMutationReconciliation'
 import { queryClient } from '../query/queryClient'
@@ -23,16 +23,14 @@ vi.mock('../state/rollPendingSelection', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../state/rollPendingSelection')>()
   return { ...actual, useRollPendingSelection: vi.fn() }
 })
+vi.mock('../services/rollResourcesApi', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../services/rollResourcesApi')>()
+  return { ...actual, rollResourcesApi: { ...actual.rollResourcesApi, switchPrerequisite: vi.fn() } }
+})
 vi.mock('../services/api-dependencies', () => ({
   dependenciesApi: {
     getIssueDependencies: vi.fn(),
     listBlockedThreadIds: vi.fn(),
-  },
-}))
-vi.mock('../services/rollBootstrapApi', () => ({
-  rollBootstrapApi: {
-    get: vi.fn(),
-    switchPrerequisite: vi.fn(),
   },
 }))
 vi.mock('../hooks/rollMutationReconciliation', async (importOriginal) => {
@@ -44,8 +42,7 @@ const mockedUseDependencyGroups = vi.mocked(useDependencyGroups)
 const mockedUseRollPendingSelection = vi.mocked(useRollPendingSelection)
 const mockedGetIssueDependencies = vi.mocked(dependenciesApi.getIssueDependencies)
 const mockedListBlockedThreadIds = vi.mocked(dependenciesApi.listBlockedThreadIds)
-const mockedSwitchPrerequisite = vi.mocked(rollBootstrapApi.switchPrerequisite)
-const mockedBootstrapGet = vi.mocked(rollBootstrapApi.get)
+const mockedSwitchPrerequisite = vi.mocked(rollResourcesApi.switchPrerequisite)
 const mockedIsAmbiguousNetworkFailure = vi.mocked(isAmbiguousNetworkFailure)
 const fetchCardsSpy = vi.spyOn(issueCardsApi, 'fetchCards')
 
@@ -170,7 +167,7 @@ describe('ReadingOrderGroups', () => {
     ).toHaveClass('break-words')
   })
 
-  it('renders direct blockers and readable prerequisites from dependency diagnostics with no Bootstrap request', async () => {
+  it('renders direct blockers and readable prerequisites from dependency diagnostics', async () => {
     mockedUseRollPendingSelection.mockReturnValue(makePendingSelection())
     mockUnreadCards([90])
     mockedGetIssueDependencies.mockResolvedValue({
@@ -184,7 +181,6 @@ describe('ReadingOrderGroups', () => {
     expect(await screen.findByRole('button', { name: /Earlier Series #3.*Read now/i })).toBeInTheDocument()
     expect(screen.getAllByText('Original Roll').length).toBeGreaterThan(0)
     expect(mockedGetIssueDependencies).toHaveBeenCalledWith(55)
-    expect(mockedBootstrapGet).not.toHaveBeenCalled()
   })
 
   it('renders no recovery card for an unblocked pending issue', async () => {
@@ -194,7 +190,6 @@ describe('ReadingOrderGroups', () => {
 
     await waitFor(() => expect(mockedGetIssueDependencies).toHaveBeenCalledWith(55))
     await waitFor(() => expect(container).toBeEmptyDOMElement())
-    expect(mockedBootstrapGet).not.toHaveBeenCalled()
   })
 
   it('renders no recovery card when every incoming prerequisite is already read', async () => {
@@ -301,7 +296,6 @@ describe('ReadingOrderGroups', () => {
 
     expect(mockedSwitchPrerequisite).toHaveBeenCalledWith({ node_type: 'issue', node_id: 90 })
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.dependencies.all })
-    expect(mockedBootstrapGet).not.toHaveBeenCalled()
     expect(readRollPendingSelection(null)).toMatchObject({ threadId: 9, issueId: 90 })
     invalidateSpy.mockRestore()
   })

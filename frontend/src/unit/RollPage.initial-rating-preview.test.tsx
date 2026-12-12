@@ -1,7 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import RollPage from '../pages/RollPage'
-import { useRollBootstrap } from '../hooks/useRollBootstrap'
 import { useRollDieState } from '../hooks/useRollResources'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { cast } from '../utils/cast'
@@ -15,7 +14,12 @@ vi.mock('react-router-dom', () => ({ useNavigate: () => spies.navigate }))
 vi.mock('../contexts/useBugReportRestore', () => ({
   useBugReportRestore: () => ({ setRestoreAction: vi.fn(), clearRestoreAction: vi.fn() }),
 }))
-vi.mock('../hooks/useRollBootstrap', () => ({ useRollBootstrap: vi.fn() }))
+vi.mock('../contexts/AuthContext', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../contexts/AuthContext')>()
+  const { createContext } = await import('react')
+  // The Roll page always renders behind the signed-in reader in production.
+  return { ...actual, AuthContext: createContext({ user: { id: 1 } }) }
+})
 vi.mock('../hooks/useRollResources', () => ({
   useRollDieState: vi.fn(),
   useRollEligibleIssueIds: () => ({ data: undefined }),
@@ -69,34 +73,6 @@ vi.mock('../pages/RollPage/components/ThreadPool', () => ({ ThreadPool: () => <d
 // selection (seeded in beforeEach, #6493) hydrates the rating view with the
 // default 3.0 rating on first paint, before the slider is touched
 // (issue #2533 repro).
-const pendingBootstrap = {
-  session_id: 1,
-  user_id: 1,
-  current_die: 8,
-  manual_die: null,
-  pending_thread_id: 1,
-  last_rolled_result: null,
-  active_thread: {
-    id: 1,
-    title: 'Annihilation: Super-Skrull',
-    issues_remaining: 6,
-    queue_position: 2,
-    total_issues: 12,
-    reading_progress: 'in_progress',
-    issue_id: null,
-    issue_number: '1',
-    next_issue_id: null,
-    next_issue_number: '2',
-    last_rolled_result: null,
-  },
-  roll_pool: [],
-  snoozed_threads: [],
-  snoozed_count: 0,
-}
-
-// SAFETY: The mocked useRollBootstrap return value is read by the page hooks;
-// the cast reuses the same widening used across the RollPage test suite.
-const mockedUseRollBootstrap = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollBootstrap))
 // SAFETY: Same mock-shape widening for the scoped die-state hook; the test only reads its return object.
 const mockedUseRollDieState = cast<ReturnType<typeof vi.fn>>(vi.mocked(useRollDieState))
 
@@ -125,14 +101,7 @@ describe('RollPage initial rating preview (issue #2533 regression)', () => {
     })
     spies.list.mockResolvedValue({ threads: [], next_page_token: null })
     spies.refetch.mockResolvedValue({})
-    mockedUseRollBootstrap.mockReturnValue({
-      data: pendingBootstrap,
-      refetch: spies.refetch,
-      isPending: false,
-      isError: false,
-      error: null,
-    })
-    // Selected die is scoped-only (#4352): drive d8 from die-state, not the
+        // Selected die is scoped-only (#4352): drive d8 from die-state, not the
     // bootstrap fixture's current_die field.
     mockedUseRollDieState.mockReturnValue({
       data: { die: 8, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null },

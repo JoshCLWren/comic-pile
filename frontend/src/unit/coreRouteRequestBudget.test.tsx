@@ -11,7 +11,7 @@
  * appearance-preference read, and the retired identity inbox adds no badge
  * probe to an authenticated shell mount.
  */
-import { StrictMode, useEffect, type ReactNode } from 'react'
+import { StrictMode, useCallback, useEffect, type ReactNode } from 'react'
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
 import type { InternalAxiosRequestConfig } from 'axios'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -26,7 +26,7 @@ import { dependencyGroupsApi } from '../services/api-dependency-groups'
 import { dependenciesApi } from '../services/api-dependencies'
 import { createAppQueryClient, queryClient as sharedQueryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
-import { adaptRollV2Bootstrap } from '../services/adaptRollV2Bootstrap'
+import { refetchRollScopedResources } from '../query/cacheEffects'
 import api from '../services/api'
 import { AuthContext } from '../contexts/AuthContext'
 import { NavCollapseProvider } from '../contexts/NavCollapseContext'
@@ -39,16 +39,15 @@ import { useQueueBlockingInfo } from '../hooks/useQueueBlockingInfo'
 import { useReadingBoundaries } from '../hooks/useReadingBoundaries'
 import type { SnoozeMutationOutcome } from '../hooks/useSnooze'
 import { useQueueThreadActions } from '../pages/QueuePage/useQueueThreadActions'
-import { useRollBootstrap } from '../hooks/useRollBootstrap'
 import { useRollPageState } from '../pages/RollPage/useRollPageState'
 import { useRollActions } from '../pages/RollPage/useRollActions'
+import { useRollEligibleIssueIds } from '../hooks/useRollResources'
 import RollPage from '../pages/RollPage'
 import HistoryPage from '../pages/HistoryPage'
 import SessionPage from '../pages/SessionPage'
 import QueuePage from '../pages/QueuePage/QueuePage'
 import type { RollPoolThread } from '../types/roll'
 import type { ThreadListItem, RollResponse } from '../types'
-import { rollV2Bootstrap, rollV2BootstrapIdle } from './rollPageBudgetFixtures'
 import {
   createRequestRecorder,
   requestCounts,
@@ -185,11 +184,15 @@ let rollMoveHandle: {
  */
 function RollMoveBudgetProbe() {
   const state = useRollPageState()
-  const { data: bootstrapState, refetch: refetchBootstrap } = useRollBootstrap()
+  // Keep the scoped pool active so the move invalidation actually refetches it.
+  useRollEligibleIssueIds([])
   const moveToFrontMutation = useMoveToFront()
+  const refetchRollPool = useCallback(
+    () => refetchRollScopedResources(sharedQueryClient),
+    [],
+  )
   const actions = useRollActions({
     state,
-    bootstrap: bootstrapState ?? undefined,
     navigate: budgetNavigate,
     mutations: {
       setDieMutation: { mutate: () => Promise.resolve(undefined), isPending: false },
@@ -203,7 +206,7 @@ function RollMoveBudgetProbe() {
       unsnoozeMutation: { mutate: vi.fn().mockResolvedValue({}), isPending: false },
       shuffleQueueMutation: { mutate: () => Promise.resolve(undefined), isPending: false },
     },
-    refetchBootstrap,
+    refetchRollPool,
     enterRatingView: budgetEnterRatingView,
   })
 
@@ -380,9 +383,8 @@ describe('core route request budgets', () => {
     expect(requestCounts(adapterCalls)).toEqual({})
   })
 
-  it('Roll initializes once, reads bootstrap once, and mounts the scoped header and pool', async () => {
+  it('Roll reads the scoped header and pool once and never initializes a session', async () => {
     const { calls, client } = createRequestRecorder((call) => {
-      if (call.url === '/v2/roll/bootstrap') return rollV2Bootstrap
       if (call.url === '/v2/roll/die-state') {
         return { die: 20, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 20, last_roll: null }
       }
@@ -401,11 +403,9 @@ describe('core route request budgets', () => {
 
     render(renderAt('/', <RollPage />, true))
 
-    await waitFor(() => expect(calls.some((call) => call.url === '/v2/roll/bootstrap')).toBe(true))
-    // The cards batch is downstream of the eligible-ids read, not of
-    // bootstrap, so synchronize on that observable request itself. The
-    // retired session POST (#6497) used to delay the bootstrap GET past it,
-    // which masked this ordering under load.
+    await waitFor(() => expect(calls.some((call) => call.url === '/v2/roll/die-state')).toBe(true))
+    // The cards batch is downstream of the eligible-ids read. Synchronize on
+    // that observable request itself.
     await waitFor(() => expect(calls.some((call) => call.url === '/v2/issues/cards')).toBe(true))
     // The card only exists once the page leaves its loading branch; wait for
     // the real workspace before proving the healthy startup read is absent.
@@ -415,23 +415,17 @@ describe('core route request budgets', () => {
     expect(calls.filter((call) => call.url === '/v2/reading-graph')).toEqual([])
 
     // #4719 scoped surfaces: the die header, eligible pool and visible card
-    // batch are real production reads, so the cold Roll load is one bootstrap
-    // GET, one die-state GET, one eligible-ids GET, and one bounded cards
-    // POST. The retired session-initialization write (#6497) must never
+    // batch are real production reads, so the cold Roll load is one die-state
+    // GET, one eligible-ids GET, and one bounded cards POST. The retired
+    // bootstrap read and session-initialization write (#6497/#6498) must never
     // appear. Surface rendering is covered by component tests; this budget
     // proves the page mounts each query exactly once.
-    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
     expect(requestCounts(calls)).toEqual({
-      [`GET /v2/roll/bootstrap${timezone ? `?timezone=${timezone}` : ''}`]: 1,
       'GET /v2/roll/die-state': 1,
       'GET /v2/roll/eligible-issue-ids': 1,
       'GET /v2/roll/tagFilters': 1,
       'POST /v2/issues/cards': 1,
     })
-    const bootstrapCall = calls.find((call) => call.url === '/v2/roll/bootstrap')
-    expect(bootstrapCall?.params?.timezone).toBe(
-      Intl.DateTimeFormat().resolvedOptions().timeZone || undefined,
-    )
   })
 
   it('Queue cold-loads each bounded batch once and reuses the cache on warm remount', async () => {
@@ -524,7 +518,7 @@ describe('core route request budgets', () => {
     expect(requestCounts(calls)).toEqual({ 'GET /v2/activity?limit=50': 1 })
   })
 
-  it('Queue page reads pending-roll state from the Roll bootstrap and never calls sessions/current (#4343)', async () => {
+  it('Queue page reads pending-roll state from the browser-owned selection and never calls sessions/current (#4343)', async () => {
     const { calls, client } = createRequestRecorder((call) => {
       if (call.url === '/v2/threads' && call.params?.collection === 'excluded') {
         return { threads: [], next_page_token: null, active_count: 0 }
@@ -536,18 +530,16 @@ describe('core route request budgets', () => {
         return { threads: queueThreads, next_page_token: null, active_count: 2 }
       }
       if (call.url === '/v2/reading-graph') return { status: 'ok' }
-      if (call.url === '/v2/roll/bootstrap') return rollV2BootstrapIdle
       return {}
     })
     setDefaultHttpClient(client)
 
     render(renderAt('/queue', <QueuePage />))
 
-    await waitFor(() => expect(calls.some((call) => call.url === '/v2/roll/bootstrap')).toBe(true))
     await drainSettledWork()
 
     expect(calls.filter((call) => call.url.includes('/sessions/current'))).toEqual([])
-    expect(countRequests(calls, 'GET', '/v2/roll/bootstrap')).toBe(1)
+    expect(countRequests(calls, 'GET', '/v2/roll/bootstrap')).toBe(0)
   })
 
   it('Session detail cold-loads details and snapshots exactly once', async () => {
@@ -591,23 +583,35 @@ describe('core route request budgets', () => {
     expect(calls.filter((call) => call.url.includes('restore-session-start'))).toEqual([])
   })
 
-  it('Roll move-front refreshes the bootstrap exactly once (#4276)', async () => {
+  it('Roll move-front refreshes the scoped pool exactly once (#4276)', async () => {
+    const eligible = {
+      die: 6, thread_ids: [44], issue_ids: [440], pool_reason: 'ready' as const, graph_status: 'ok' as const,
+    }
+    const card = {
+      issue_id: 440, thread_id: 44, thread_title: 'Series 44', issue_number: '1',
+      status: 'unread', mapping_state: 'unmapped', has_confirmed_identity: false, cover_image_url: null,
+    }
     // SAFETY: the move mutation only observes the PATCH status; the empty body
     // satisfies the v2 queue-entry patch contract for this probe.
     const { calls, client } = createRequestRecorder((call) => {
-      if (call.url === '/v2/roll/bootstrap') return rollV2Bootstrap
+      if (call.url === '/v2/roll/eligible-issue-ids') return eligible
+      if (call.url === '/v2/issues/cards') return { items: [card] }
+      if (call.url === '/v2/roll/die-state') {
+        return { die: 6, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null }
+      }
       return {}
     })
     setDefaultHttpClient(client)
 
-    // SAFETY: the fixture is a faithful native-v2 payload; the adapter turns
-    // it into the retained projection the Roll page holds (pool row id 44).
-    const poolThread = adaptRollV2Bootstrap(rollV2Bootstrap).roll_pool[0]
-    if (!poolThread) throw new Error('fixture adapter produced no pool row')
+    const poolThread: RollPoolThread = { id: 44, title: 'Series 44', issue_id: 440, issue_number: '1' }
 
     // Seed the shared client as a roll:active page would hold it, so this
     // budget counts only the refresh the move action owns.
-    sharedQueryClient.setQueryData(queryKeys.roll.bootstrap(), adaptRollV2Bootstrap(rollV2Bootstrap))
+    sharedQueryClient.setQueryData(queryKeys.roll.eligibleIssueIds([]), eligible)
+    sharedQueryClient.setQueryData(queryKeys.roll.issueCards([440]), { items: [card] })
+    sharedQueryClient.setQueryData(queryKeys.roll.dieState(), {
+      die: 6, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null,
+    })
 
     render(renderSharedProbe(<RollMoveBudgetProbe />))
     await waitFor(() => expect(rollMoveHandle).not.toBeNull())
@@ -620,17 +624,18 @@ describe('core route request budgets', () => {
     })
 
     // The move mutation's queue-movement invalidation refetches the active
-    // bootstrap once; the retired explicit `refetchBootstrap()` in
-    // `handleAction` used to append a second bootstrap refresh per move
-    // action. The retired session-initialization write (#6497) never fires.
+    // scoped eligible pool once; the retired explicit bootstrap refetch in
+    // `handleAction` used to append a second refresh per move action. The
+    // retired session-initialization write (#6497) never fires.
     await waitFor(() =>
       expect(countRequests(calls, 'PATCH', `/v2/queue-entries/${poolThread.id}`)).toBe(1),
     )
-    await waitFor(() => expect(countRequests(calls, 'GET', '/v2/roll/bootstrap')).toBe(1))
+    await waitFor(() => expect(countRequests(calls, 'GET', '/v2/roll/eligible-issue-ids')).toBe(1))
     await drainSettledWork()
 
     expect(countRequests(calls, 'PATCH', `/v2/queue-entries/${poolThread.id}`)).toBe(1)
-    expect(countRequests(calls, 'GET', '/v2/roll/bootstrap')).toBe(1)
+    expect(countRequests(calls, 'GET', '/v2/roll/eligible-issue-ids')).toBe(1)
+    expect(countRequests(calls, 'GET', '/v2/roll/bootstrap')).toBe(0)
     expect(countRequests(calls, 'POST', '/v2/readingSessions')).toBe(0)
   })
 
@@ -643,7 +648,6 @@ describe('core route request budgets', () => {
         return { threads: queueThreads, next_page_token: null, active_count: 2 }
       }
       if (call.url === '/v2/roll/offer') return { ...stubRollResponse }
-      if (call.url === '/v2/roll/bootstrap') return rollV2BootstrapIdle
       return {}
     })
     setDefaultHttpClient(client)

@@ -4,7 +4,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useSnooze } from '../hooks/useSnooze'
 import { queryKeys } from '../query/queryKeys'
-import type { RollBootstrapResponse } from '../types/rollBootstrap'
 
 let client: QueryClient
 
@@ -17,40 +16,21 @@ function makeSnoozeApi() {
 }
 
 function makeProtectedApi() {
-  return { rate: vi.fn(), snooze: vi.fn(), skip: vi.fn(), bootstrap: vi.fn() }
-}
-
-function makeBootstrapApi() {
-  return { get: vi.fn(), switchPrerequisite: vi.fn() }
+  return { rate: vi.fn(), snooze: vi.fn(), skip: vi.fn() }
 }
 
 const snoozeApi = makeSnoozeApi()
 const protectedRollMutationApi = makeProtectedApi()
-const rollBootstrapApi = makeBootstrapApi()
 const invalidateRollResourcesAfterSnooze = vi.fn()
 const cacheEffects = {
   applyRatedThreadCache: vi.fn(),
   invalidateRollResourcesAfterSnooze,
 }
-const deps = { snoozeApi, protectedApi: protectedRollMutationApi, bootstrapApi: rollBootstrapApi, cacheEffects }
+const deps = { snoozeApi, protectedApi: protectedRollMutationApi, cacheEffects }
 
 function renderSnooze() {
   return renderHook(() => useSnooze(deps), { wrapper })
 }
-
-const bootstrapState = (
-  pendingThreadId: number | null,
-): RollBootstrapResponse => ({
-  user_id: 1,
-  pending_thread_id: pendingThreadId,
-  last_rolled_result: pendingThreadId === null ? null : 1,
-  active_thread: null,
-  roll_pool: [],
-  snoozed_threads: pendingThreadId === null
-    ? [{ id: 7, title: 'Doom Patrol' }]
-    : [],
-  snoozed_count: pendingThreadId === null ? 1 : 0,
-})
 
 /** The committed Roll Again: d6 -> d8 with series 9 as the new offer. */
 const committedSnooze = {
@@ -67,16 +47,14 @@ describe('snooze hooks', () => {
     globalThis.document.cookie = 'comicpile_roll_snoozes=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/'
     invalidateRollResourcesAfterSnooze.mockReset()
     protectedRollMutationApi.snooze.mockResolvedValue(committedSnooze)
-    rollBootstrapApi.get.mockResolvedValue(bootstrapState(null))
   })
 
-  it('snoozes once and refreshes scoped resources without a bootstrap GET', async () => {
+  it('snoozes once and refreshes scoped resources', async () => {
     const snooze = renderSnooze()
     await act(async () => await snooze.result.current.mutate(7))
 
     expect(protectedRollMutationApi.snooze).toHaveBeenCalledTimes(1)
     expect(protectedRollMutationApi.snooze).toHaveBeenCalledWith(7)
-    expect(rollBootstrapApi.get).not.toHaveBeenCalled()
     expect(invalidateRollResourcesAfterSnooze).toHaveBeenCalledWith(client)
     expect(snooze.result.current.isError).toBe(false)
   })
@@ -104,7 +82,6 @@ describe('snooze hooks', () => {
       await Promise.all([firstRequest, secondRequest])
     })
 
-    expect(rollBootstrapApi.get).not.toHaveBeenCalled()
     expect(invalidateRollResourcesAfterSnooze).toHaveBeenCalledTimes(1)
     expect(snooze.result.current.isPending).toBe(false)
     expect(snooze.result.current.isError).toBe(false)
@@ -121,7 +98,6 @@ describe('snooze hooks', () => {
 
     expect(protectedRollMutationApi.snooze).toHaveBeenCalledTimes(1)
     expect(invalidateRollResourcesAfterSnooze).toHaveBeenCalledTimes(2)
-    expect(rollBootstrapApi.get).not.toHaveBeenCalled()
     expect(snooze.result.current.isError).toBe(false)
     expect(snooze.result.current.hasRefreshError).toBe(false)
   })
@@ -201,7 +177,6 @@ describe('snooze hooks', () => {
     expect(protectedRollMutationApi.snooze).toHaveBeenCalledTimes(2)
     expect(outcome?.response).toEqual(committedSnooze)
     expect(outcome?.refreshed).toBe(true)
-    expect(rollBootstrapApi.get).not.toHaveBeenCalled()
     expect(invalidateRollResourcesAfterSnooze).toHaveBeenCalledTimes(1)
     expect(client.getQueryData(queryKeys.roll.dieState())).toMatchObject({ die: 8 })
     expect(snooze.result.current.isError).toBe(false)
@@ -227,7 +202,7 @@ describe('snooze hooks', () => {
     return timeout
   }
 
-  it('reconciles a doubly-lost snooze from scoped resources, never bootstrap (#6029)', async () => {
+  it('reconciles a doubly-lost snooze from scoped resources (#6029)', async () => {
     loseBothSnoozeResponses(9)
 
     const snooze = renderSnooze()
@@ -237,7 +212,6 @@ describe('snooze hooks', () => {
     })
 
     expect(protectedRollMutationApi.snooze).toHaveBeenCalledTimes(2)
-    expect(rollBootstrapApi.get).not.toHaveBeenCalled()
     expect(globalThis.document.cookie).toContain('%5B7%5D')
     expect(outcome).toEqual({ response: undefined, refreshed: true, refreshError: null })
     expect(snooze.result.current.isError).toBe(false)
@@ -251,7 +225,6 @@ describe('snooze hooks', () => {
       await expect(snooze.result.current.mutate(7)).rejects.toBe(timeout)
     })
 
-    expect(rollBootstrapApi.get).not.toHaveBeenCalled()
     expect(globalThis.document.cookie).not.toContain('%5B7%5D')
     expect(snooze.result.current.isError).toBe(true)
   })
@@ -301,7 +274,6 @@ describe('snooze hooks', () => {
     })
 
     expect(protectedRollMutationApi.snooze).toHaveBeenCalledTimes(1)
-    expect(rollBootstrapApi.get).not.toHaveBeenCalled()
     expect(snooze.result.current.isError).toBe(true)
   })
 })

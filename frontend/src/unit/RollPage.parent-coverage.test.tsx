@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import RollPage from '../pages/RollPage'
 import { threadsApi } from '../services/api-threads'
+import { writeRollSnoozes } from '../services/api-roll'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
 import {
@@ -39,7 +40,7 @@ interface SessionData {
 interface BootstrapData {
   current_die: number
   snoozed_threads: Array<{ id: number; title: string }>
-  roll_pool: Array<{ id: number; title: string }>
+  roll_pool: Array<{ id: number; title: string; issue_id?: number | null; issue_number?: string | null }>
   manual_die?: number | null
   last_rolled_result?: number | null
   pending_thread_id?: number | null
@@ -54,7 +55,7 @@ const eligibleHook = vi.hoisted((): HoistedMockValue => ({ value: null }))
 const dieStateHook = vi.hoisted((): HoistedMockValue => ({ value: null }))
 const relatedApi = vi.hoisted(() => ({ readingOrders: vi.fn(), connectedThreads: vi.fn(), blockingInfo: vi.fn(), batchBlockingInfo: vi.fn() }))
 const sessionData: SessionData = { current_die: 6, snoozed_threads: [] }
-const bootstrapData: BootstrapData = { current_die: 6, snoozed_threads: [], roll_pool: [{ id: 1, title: 'Saga' }], manual_die: null, last_rolled_result: null, pending_thread_id: null, active_thread: null, snoozed_count: 0 }
+const rollFixture: BootstrapData = { current_die: 6, snoozed_threads: [], roll_pool: [{ id: 1, title: 'Saga' }], manual_die: null, last_rolled_result: null, pending_thread_id: null, active_thread: null, snoozed_count: 0 }
 const threadData: Array<{ id: number; title: string; status: string; is_blocked?: boolean }> = [{ id: 1, title: 'Saga', status: 'active' }]
 interface StaleTestThread {
   id: number
@@ -76,12 +77,21 @@ vi.mock('../contexts/useBugReportRestore', () => ({
   }),
 }))
 vi.mock('../hooks/useSession', () => ({ useSession: () => sessionHook.value ?? ({ data: sessionData, refetch: spies.refetch }) }))
-vi.mock('../hooks/useRollBootstrap', () => ({ useRollBootstrap: () => bootstrapHook.value ?? ({ data: bootstrapData, refetch: spies.refetch, isPending: false, isError: false, error: null }) }))
-vi.mock('../hooks/useRollResources', () => ({
-  useRollDieState: () => dieStateHook.value ?? ({ data: undefined, isError: false }),
-  useRollEligibleIssueIds: () => eligibleHook.value ?? ({ data: undefined }),
-  useRollIssueCards: () => ({ data: undefined }),
-}))
+vi.mock('../hooks/useRollResources', () => {
+  const o = () => bootstrapHook.value as { data?: BootstrapData; isPending?: boolean; isError?: boolean; error?: unknown } | null
+  const f = () => o()?.data ?? rollFixture
+  const pool = () => f().roll_pool
+  const st = () => ({ isPending: o()?.isPending ?? false, isError: o()?.isError ?? false, error: o()?.error ?? null })
+  const noData = () => o() != null && o()?.data === undefined
+  return {
+    useRollDieState: () => dieStateHook.value ?? { data: noData() ? undefined : { die: f().current_die ?? 6, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null }, ...st() },
+    useRollEligibleIssueIds: () => eligibleHook.value ?? { data: noData() ? undefined : { die: f().current_die ?? 6, thread_ids: pool().map((t) => t.id), issue_ids: pool().map((t) => t.issue_id ?? t.id * 100), pool_reason: f().pool_reason ?? 'ready', graph_status: 'ok' }, ...st() },
+    useRollIssueCards: (ids: readonly number[] = []) => ({
+      data: { items: ids.map((issueId) => { const t = pool().find((c) => (c.issue_id ?? c.id * 100) === issueId); return { issue_id: issueId, thread_id: t?.id ?? issueId / 100, thread_title: t?.title ?? 'Saga', issue_number: t?.issue_number ?? '1' } }) },
+      isFetching: false,
+    }),
+  }
+})
 vi.mock('../hooks/useIssueCards', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../hooks/useIssueCards')>()),
   useIssueCards: spies.fetchRatingCard,
@@ -162,7 +172,7 @@ type PendingSeedThread = { id: number; title: string; issues_remaining?: number 
 function seedPendingSelection(thread: PendingSeedThread) {
   writeRollPendingSelection(null, {
     threadId: thread.id, issueId: thread.issue_id ?? null, title: thread.title,
-    result: thread.last_rolled_result ?? thread.result ?? bootstrapData.last_rolled_result ?? null,
+    result: thread.last_rolled_result ?? thread.result ?? rollFixture.last_rolled_result ?? null,
     issuesRemaining: thread.issues_remaining ?? 0, queuePosition: thread.queue_position ?? 0,
     totalIssues: thread.total_issues ?? null, readingProgress: thread.reading_progress ?? null,
     issueNumber: thread.issue_number ?? null, issueNumberAlias: thread.issue_number_alias ?? null,
@@ -172,24 +182,24 @@ function seedPendingSelection(thread: PendingSeedThread) {
 }
 
 /** Seed from the mutable Bootstrap fixture after a test stages pending fields. */
-function seedPendingFromBootstrapData() {
-  const pendingId = bootstrapData.pending_thread_id
+function seedPendingFromRollFixture() {
+  const pendingId = rollFixture.pending_thread_id
   if (pendingId == null) return
-  const active = bootstrapData.active_thread
+  const active = rollFixture.active_thread
   if (active && active.id === pendingId) seedPendingSelection(active)
-  else seedPendingSelection({ id: pendingId, title: bootstrapData.roll_pool.find((t) => t.id === pendingId)?.title ?? 'Saga' })
+  else seedPendingSelection({ id: pendingId, title: rollFixture.roll_pool.find((t) => t.id === pendingId)?.title ?? 'Saga' })
 }
 
 /** A rating workspace is reachable from a real pending random Roll offer (#5525); seeding the browser selection hydrates it directly (#6493). */
 function enterPendingRollRating() {
-  bootstrapData.pending_thread_id = 1
-  bootstrapData.active_thread ??= {
+  rollFixture.pending_thread_id = 1
+  rollFixture.active_thread ??= {
     id: 1, title: 'Saga', issues_remaining: 2,
     queue_position: 1, total_issues: 10, issue_id: 11,
     issue_number: '2', next_issue_id: 12, next_issue_number: '3',
     result: 3,
   }
-  seedPendingSelection(bootstrapData.active_thread)
+  seedPendingSelection(rollFixture.active_thread)
 }
 
 vi.mock('../components/DirectReadIssuePanel', () => ({
@@ -221,25 +231,23 @@ describe('RollPage parent handlers', () => {
     staleData = []
     threadsValue = threadData
     sessionData.current_die = 6
-    sessionData.snoozed_threads = []
     sessionData.manual_die = undefined
     sessionData.last_rolled_result = undefined
     threadData.splice(1)
-    bootstrapData.current_die = sessionData.current_die
-    bootstrapData.manual_die = sessionData.manual_die ?? null
-    bootstrapData.pending_thread_id = null
-    bootstrapData.last_rolled_result = sessionData.last_rolled_result ?? null
-    bootstrapData.active_thread = null
-    bootstrapData.roll_pool = (threadsValue ? threadsValue.flatMap((t) => t.status === 'active' && !t.is_blocked ? [{ id: t.id, title: t.title }] : []) : threadData.flatMap((t) => t.status === 'active' && !t.is_blocked ? [{ id: t.id, title: t.title }] : []))
-    bootstrapData.snoozed_threads = sessionData.snoozed_threads
-    bootstrapData.snoozed_count = 0
-    bootstrapData.pool_reason = 'ready'
+    rollFixture.current_die = sessionData.current_die
+    rollFixture.manual_die = sessionData.manual_die ?? null
+    rollFixture.pending_thread_id = null
+    rollFixture.last_rolled_result = sessionData.last_rolled_result ?? null
+    rollFixture.active_thread = null
+    rollFixture.roll_pool = (threadsValue ? threadsValue.flatMap((t) => t.status === 'active' && !t.is_blocked ? [{ id: t.id, title: t.title }] : []) : threadData.flatMap((t) => t.status === 'active' && !t.is_blocked ? [{ id: t.id, title: t.title }] : []))
+    rollFixture.snoozed_threads = sessionData.snoozed_threads
+    rollFixture.snoozed_count = 0
+    rollFixture.pool_reason = 'ready'
     for (const mutation of [spies.setDie, spies.roll, spies.dismissPending, spies.snooze, spies.unsnooze, spies.moveFront, spies.moveBack, spies.shuffle]) mutation.mockResolvedValue({ thread_id: 1, title: 'Saga', issues_remaining: 2, queue_position: 1, total_issues: 10, result: 3 })
     // Rate publishes its authoritative bootstrap snapshot to the page; the mock
     // mirrors that contract so no page-level bootstrap refetch is expected.
     spies.rate.mockImplementation(async () => ({
       rate: { thread_id: 1, title: 'Saga', issues_remaining: 2, queue_position: 1, total_issues: 10, result: 3 },
-      bootstrap: { ...bootstrapData },
     }))
   })
 
@@ -298,13 +306,15 @@ describe('RollPage parent handlers', () => {
     expect(screen.queryByRole('button', { name: 'save rating' })).not.toBeInTheDocument()
   })
 
-  it('allows a visible snoozed manual pick when the whole-series list fails', async () => {
+  it('allows a visible snoozed manual pick', async () => {
     const user = userEvent.setup()
-    bootstrapData.snoozed_threads = [
-      { id: 99, title: 'Snoozed Saga' },
-    ]
-    bootstrapData.snoozed_count = 1
-    vi.mocked(threadsApi.list).mockRejectedValueOnce(new Error('series list offline'))
+    writeRollSnoozes([99])
+    queryClient.setQueryData(queryKeys.thread.list(), [{ id: 99, title: 'Snoozed Saga' }])
+    // SAFETY: the picker reads only the thread list fields.
+    vi.mocked(threadsApi.list).mockResolvedValueOnce({
+      threads: [{ id: 99, title: 'Snoozed Saga', status: 'active' }],
+      next_page_token: null,
+    } as never)
     render(<RollPage />)
     await user.click(screen.getByRole('button', { name: /^Pick manually$/ }))
     const picker = screen.getAllByRole('combobox').at(-1)!
@@ -417,10 +427,10 @@ describe('RollPage parent handlers', () => {
 
   it('returns from an unrelated manual pick to the existing pending rating without a Roll mutation', async () => {
     const user = userEvent.setup()
-    bootstrapData.pending_thread_id = 2
-    bootstrapData.last_rolled_result = 4
-    bootstrapData.active_thread = { id: 2, title: 'Pending Comic', issues_remaining: 2, queue_position: 1, total_issues: 8, issue_id: 21, issue_number: '4', next_issue_id: 22 }
-    seedPendingFromBootstrapData()
+    rollFixture.pending_thread_id = 2
+    rollFixture.last_rolled_result = 4
+    rollFixture.active_thread = { id: 2, title: 'Pending Comic', issues_remaining: 2, queue_position: 1, total_issues: 8, issue_id: 21, issue_number: '4', next_issue_id: 22 }
+    seedPendingFromRollFixture()
     render(<RollPage />)
     await waitFor(() => expect(screen.getByTestId('rating-thread-metadata')).toHaveTextContent('Pending Comic:4'))
     await user.click(screen.getByRole('button', { name: /^Pick manually$/ }))
@@ -449,12 +459,9 @@ describe('RollPage parent handlers', () => {
     await user.click(screen.getByTestId('roll-back-to-queue'))
 
     // "Back to queue" is navigation, not resolution (issue #3761): the pending
-    // read must survive, so the header action never dismisses it. It marks
-    // the bootstrap cache stale instead of eagerly refetching, which avoids
-    // an extra HTTP request on navigation while preserving the no-stale-pending
-    // guarantee (issue #4140). The reader still lands on /queue (issue #3107).
+    // read must survive, so the header action never dismisses it, and the
+    // reader lands on /queue (issue #3107).
     expect(spies.dismissPending).not.toHaveBeenCalled()
-    await waitFor(() => expect(spies.invalidateRollBootstrapOnNavigation).toHaveBeenCalled())
     await waitFor(() => expect(spies.navigate).toHaveBeenCalledWith('/queue'))
 
     // navigate is mocked here, so the page is still mounted. The preserved
@@ -478,8 +485,8 @@ describe('RollPage parent handlers', () => {
     // "Back to queue" never dismissed the read, the server still reports the
     // same pending thread and the rating view comes back for that series
     // (issue #3761) instead of falling through to the empty die view.
-    bootstrapData.pending_thread_id = 1
-    bootstrapData.active_thread = {
+    rollFixture.pending_thread_id = 1
+    rollFixture.active_thread = {
       id: 1,
       title: 'Saga',
       issues_remaining: 2,
@@ -590,7 +597,6 @@ describe('RollPage parent handlers', () => {
 
     vi.useFakeTimers()
     spies.roll.mockRejectedValue(Object.assign(new Error('pending'), { response: { status: 409, data: { detail: 'pending already exists' } } }))
-    spies.refetch.mockResolvedValue({ pending_thread_id: null })
     render(<RollPage />)
     fireEvent.click(screen.getByRole('button', { name: 'Roll the dice' }))
     await act(async () => { await vi.advanceTimersByTimeAsync(1300) })
@@ -600,7 +606,9 @@ describe('RollPage parent handlers', () => {
     cleanup()
     vi.useFakeTimers()
     spies.roll.mockRejectedValue(Object.assign(new Error('pending'), { response: { status: 409, data: { detail: 'pending already exists' } } }))
-    spies.refetch.mockResolvedValue({ pending_thread_id: 1, last_rolled_result: 4, active_thread: { id: 1, title: 'Recovered', issues_remaining: 1, queue_position: 1, total_issues: 4 } })
+    const recoveredDieState = { die: 6, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: { thread_id: 1, issue_id: 10, issue_number: '1', result: 4, die: 6, rolled_at: '2026-12-12T00:00:00Z' } }
+    dieStateHook.value = { data: recoveredDieState, isError: false }; queryClient.setQueryData(queryKeys.roll.dieState(), recoveredDieState)
+    queryClient.setQueryData(queryKeys.roll.issueCards([10]), { items: [{ issue_id: 10, thread_id: 1, thread_title: 'Recovered', issue_number: '1' }] })
     render(<RollPage />)
     fireEvent.click(screen.getByRole('button', { name: 'Roll the dice' }))
     await act(async () => { await vi.advanceTimersByTimeAsync(1300) })
@@ -610,32 +618,31 @@ describe('RollPage parent handlers', () => {
   })
 
   it('renders snoozed and mobile die states without diagnostic reports', async () => {
-    sessionData.snoozed_threads = Array.from({ length: 6 }, (_, index) => ({ id: index + 9, title: `Snoozed ${index}` }))
-    bootstrapData.snoozed_threads = sessionData.snoozed_threads
-    bootstrapData.snoozed_count = 6
+    const snoozedRows = Array.from({ length: 6 }, (_, index) => ({ id: index + 9, title: `Snoozed ${index}` }))
+    writeRollSnoozes(snoozedRows.map((thread) => thread.id)); queryClient.setQueryData(queryKeys.thread.list(), snoozedRows)
     render(<RollPage />)
-    expect(screen.getByText('offset active')).toBeInTheDocument()
+    expect(await screen.findByText('offset active')).toBeInTheDocument()
     await userEvent.setup().click(screen.getByRole('button', { name: /^current die d6$/i }))
     expect(screen.getByRole('heading', { name: 'Select Die' })).toBeInTheDocument()
     await userEvent.setup().click(screen.getByRole('button', { name: 'close modal' }))
     expect(screen.getByRole('button', { name: 'toggle snoozed' })).toBeInTheDocument()
     expect(screen.queryByText(/out of the roll pool/i)).not.toBeInTheDocument()
-    sessionData.snoozed_threads = []
   })
 
-  it('shows the maximum-die snooze guidance', () => {
-    sessionData.current_die = 20
-    bootstrapData.current_die = 20
+  it('shows the maximum-die snooze guidance', async () => {
+    rollFixture.current_die = 20
     dieStateHook.value = {
       // Selected die is scoped-only (#4352): drive d20 from die-state.
       data: { die: 20, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null },
       isError: false,
     }
-    sessionData.snoozed_threads = [{ id: 9, title: 'Snoozed' }]
-    bootstrapData.snoozed_threads = [{ id: 9, title: 'Snoozed' }]
-    bootstrapData.snoozed_count = 1
+    writeRollSnoozes([9]); queryClient.setQueryData(queryKeys.thread.list(), [{ id: 9, title: 'Snoozed' }])
+    eligibleHook.value = {
+      data: { die: 20, thread_ids: Array.from({ length: 20 }, (_, index) => index + 1), issue_ids: Array.from({ length: 20 }, (_, index) => (index + 1) * 100), pool_reason: 'ready', graph_status: 'ok' },
+      isError: false,
+    }
     render(<RollPage />)
-    expect(screen.getByText(/pool at max size/)).toBeInTheDocument()
+    expect(await screen.findByText(/pool at max size/)).toBeInTheDocument()
   })
 
   it('falls back to the standard die display for an unsupported session die', () => {
@@ -646,13 +653,12 @@ describe('RollPage parent handlers', () => {
 
   it('separates snoozed threads from the active pool', () => {
     sessionData.snoozed_threads = [{ id: 1, title: 'Saga' }]
-    bootstrapData.snoozed_threads = [{ id: 1, title: 'Saga' }]
-    bootstrapData.snoozed_count = 1
-    bootstrapData.roll_pool = [{ id: 1, title: 'Saga' }]
+    rollFixture.snoozed_threads = [{ id: 1, title: 'Saga' }]
+    rollFixture.snoozed_count = 1
+    rollFixture.roll_pool = [{ id: 1, title: 'Saga' }]
     render(<RollPage />)
     expect(screen.getByRole('button', { name: 'toggle snoozed' })).toBeInTheDocument()
     expect(screen.queryByText(/waiting for earlier issues/i)).not.toBeInTheDocument()
-    sessionData.snoozed_threads = []
   })
 
   it('covers low ratings, finish-session ratings, unsnooze, and snooze failure', async () => {
@@ -665,8 +671,8 @@ describe('RollPage parent handlers', () => {
     // A successful server snooze retires the pending offer in the refreshed
     // bootstrap. The previous inert mock incorrectly kept it pending forever.
     spies.snooze.mockImplementationOnce(async () => {
-      bootstrapData.pending_thread_id = null
-      bootstrapData.active_thread = null
+      rollFixture.pending_thread_id = null
+      rollFixture.active_thread = null
       return { refreshed: true }
     })
     await user.click(screen.getByRole('button', { name: 'snooze rating' }))
@@ -682,10 +688,9 @@ describe('RollPage parent handlers', () => {
   it('covers dice-ladder boundary prediction and selected-thread unsnooze action', async () => {
     const user = userEvent.setup()
     sessionData.current_die = 4
-    bootstrapData.current_die = 4
-    sessionData.snoozed_threads = [{ id: 1, title: 'Saga' }]
-    bootstrapData.snoozed_threads = [{ id: 1, title: 'Saga' }]
-    bootstrapData.snoozed_count = 1
+    rollFixture.current_die = 4
+    writeRollSnoozes([1])
+    queryClient.setQueryData(queryKeys.thread.list(), [{ id: 1, title: 'Saga' }])
     render(<RollPage />)
     await user.click(screen.getByRole('button', { name: 'thread' }))
     const action = screen.getAllByRole('button', { name: /unsnooze/i })
@@ -698,14 +703,11 @@ describe('RollPage parent handlers', () => {
     await user.click(screen.getByRole('button', { name: 'update rating' }))
     cleanup()
     sessionData.current_die = 20
-    bootstrapData.current_die = 20
-    sessionData.snoozed_threads = []
-    bootstrapData.snoozed_threads = []
-    bootstrapData.snoozed_count = 0
+    rollFixture.current_die = 20
     // The first pending offer belongs to the previous unmounted component.
     // The second render starts with an idle Roll die, as a fresh server state.
-    bootstrapData.pending_thread_id = null
-    bootstrapData.active_thread = null
+    rollFixture.pending_thread_id = null
+    rollFixture.active_thread = null
     clearRollPendingSelection(null)
     render(<RollPage />)
     await user.click(screen.getAllByRole('button', { name: 'd20' })[0]!)
@@ -761,11 +763,11 @@ describe('RollPage parent handlers', () => {
       },
       refetch: spies.refetch,
     }
-    bootstrapData.pending_thread_id = 1
-    bootstrapData.last_rolled_result = null
-    bootstrapData.active_thread = { id: 2, title: 'Other', issues_remaining: 1, queue_position: 2, total_issues: 2, last_rolled_result: null, issue_id: 21, next_issue_id: 22 }
-    bootstrapData.roll_pool = [{ id: 1, title: 'Saga' }]
-    seedPendingFromBootstrapData()
+    rollFixture.pending_thread_id = 1
+    rollFixture.last_rolled_result = null
+    rollFixture.active_thread = { id: 2, title: 'Other', issues_remaining: 1, queue_position: 2, total_issues: 2, last_rolled_result: null, issue_id: 21, next_issue_id: 22 }
+    rollFixture.roll_pool = [{ id: 1, title: 'Saga' }]
+    seedPendingFromRollFixture()
     render(<RollPage />)
     await waitFor(() => expect(screen.getByTestId('rating-thread-metadata')).toHaveTextContent('Saga'))
   })
@@ -795,11 +797,11 @@ describe('RollPage parent handlers', () => {
       },
       refetch: spies.refetch,
     }
-    bootstrapData.current_die = 0
-    bootstrapData.pending_thread_id = 1
-    bootstrapData.last_rolled_result = null
-    bootstrapData.active_thread = { id: 1, title: 'Pending Saga', issues_remaining: 2, queue_position: 1, total_issues: 8, last_rolled_result: null, issue_id: 11, next_issue_id: 12 }
-    seedPendingFromBootstrapData()
+    rollFixture.current_die = 0
+    rollFixture.pending_thread_id = 1
+    rollFixture.last_rolled_result = null
+    rollFixture.active_thread = { id: 1, title: 'Pending Saga', issues_remaining: 2, queue_position: 1, total_issues: 8, last_rolled_result: null, issue_id: 11, next_issue_id: 12 }
+    seedPendingFromRollFixture()
     render(<RollPage />)
     await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
   })
@@ -829,7 +831,7 @@ describe('RollPage parent handlers', () => {
     const user = userEvent.setup()
     // The real pending Roll response, not a retired manual-override endpoint,
     // marks a series without a known total and triggers simple migration.
-    bootstrapData.active_thread = {
+    rollFixture.active_thread = {
       id: 1, title: 'Saga', issues_remaining: 2,
       queue_position: 1, total_issues: null, issue_id: 11,
       issue_number: '2', next_issue_id: 12, next_issue_number: '3',
@@ -898,11 +900,11 @@ describe('RollPage parent handlers', () => {
       },
       refetch: spies.refetch,
     }
-    bootstrapData.current_die = 8
-    bootstrapData.pending_thread_id = 1
-    bootstrapData.last_rolled_result = 4
-    bootstrapData.active_thread = { id: 1, title: 'Pending Saga', issues_remaining: 2, queue_position: 1, total_issues: 8, last_rolled_result: 4, issue_id: 11, next_issue_id: 12 }
-    seedPendingFromBootstrapData()
+    rollFixture.current_die = 8
+    rollFixture.pending_thread_id = 1
+    rollFixture.last_rolled_result = 4
+    rollFixture.active_thread = { id: 1, title: 'Pending Saga', issues_remaining: 2, queue_position: 1, total_issues: 8, last_rolled_result: 4, issue_id: 11, next_issue_id: 12 }
+    seedPendingFromRollFixture()
     render(<RollPage />)
     await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
     await userEvent.setup().click(screen.getByRole('button', { name: 'save rating' }))
@@ -1007,8 +1009,8 @@ describe('RollPage parent handlers', () => {
   })
 
   it('uses the active pending Roll metadata without a retired manual override', async () => {
-    bootstrapData.active_thread = { id: 1, title: 'Session fallback', issues_remaining: 2, queue_position: 1, total_issues: 5, issue_id: 11, issue_number: '2' }
-    bootstrapData.roll_pool = [{ id: 1, title: 'Session fallback' }]
+    rollFixture.active_thread = { id: 1, title: 'Session fallback', issues_remaining: 2, queue_position: 1, total_issues: 5, issue_id: 11, issue_number: '2' }
+    rollFixture.roll_pool = [{ id: 1, title: 'Session fallback' }]
     render(<RollPage />)
     enterPendingRollRating()
     await waitFor(() => expect(screen.getByTestId('rating-thread-metadata')).toHaveTextContent('Session fallback:2'))
@@ -1028,7 +1030,7 @@ describe('RollPage parent handlers', () => {
 
   it('manual Read Now avoids all migration and automatic Roll eligibility prerequisites', async () => {
     const user = userEvent.setup()
-    bootstrapData.roll_pool = [{ id: 1, title: 'Saga' }]
+    rollFixture.roll_pool = [{ id: 1, title: 'Saga' }]
     render(<RollPage />)
     await user.click(screen.getByRole('button', { name: 'thread' }))
     await user.click(await screen.findByRole('button', { name: 'Read in the reader' }))
@@ -1089,8 +1091,8 @@ describe('RollPage parent handlers', () => {
     // bootstrap. Without this response transition the pending-session hook
     // correctly reopens the supposedly dismissed rating view.
     spies.snooze.mockImplementationOnce(async () => {
-      bootstrapData.pending_thread_id = null
-      bootstrapData.active_thread = null
+      rollFixture.pending_thread_id = null
+      rollFixture.active_thread = null
       return { refreshed: true }
     })
     await user.click(screen.getByRole('button', { name: 'snooze rating' }))
@@ -1106,8 +1108,8 @@ describe('RollPage parent handlers', () => {
     enterPendingRollRating()
     await waitFor(() => expect(screen.getByRole('button', { name: 'cancel rating' })).toBeInTheDocument())
     spies.dismissPending.mockImplementationOnce(async () => {
-      bootstrapData.pending_thread_id = null
-      bootstrapData.active_thread = null
+      rollFixture.pending_thread_id = null
+      rollFixture.active_thread = null
     })
     await user.click(screen.getByRole('button', { name: 'cancel rating' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument())
@@ -1225,10 +1227,12 @@ describe('RollPage parent handlers', () => {
       error: Object.assign(new Error('boom'), { response: { status: 500, data: { detail: 'server down' } } }),
       refetch: spies.refetch,
     }
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
     render(<RollPage />)
     expect(screen.getByText('Session Error')).toBeInTheDocument()
     await userEvent.setup().click(screen.getByRole('button', { name: /retry/i }))
-    expect(spies.refetch).toHaveBeenCalled()
+    expect(invalidate).toHaveBeenCalled()
+    invalidate.mockRestore()
   })
 
   it('does not query blocking info for the retired Roll exclusion sections', async () => {
@@ -1256,13 +1260,10 @@ describe('RollPage parent handlers', () => {
 
   it('recovers a roll conflict from roll-pool metadata when active thread does not match', async () => {
     bootstrapHook.value = null
+    const conflictDieState = { die: 6, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: { thread_id: 3, issue_id: 30, issue_number: '2', result: 5, die: 6, rolled_at: '2026-12-12T00:00:00Z' } }
+    dieStateHook.value = { data: conflictDieState, isError: false }; queryClient.setQueryData(queryKeys.roll.dieState(), conflictDieState)
+    queryClient.setQueryData(queryKeys.roll.issueCards([30]), { items: [{ issue_id: 30, thread_id: 3, thread_title: 'Pool Thread', issue_number: '2' }] })
     render(<RollPage />)
-    spies.refetch.mockResolvedValueOnce({
-      pending_thread_id: 3,
-      last_rolled_result: 5,
-      active_thread: { id: 9, title: 'Other', issues_remaining: 1, queue_position: 1, total_issues: 4 },
-      roll_pool: [{ id: 3, title: 'Pool Thread' }],
-    })
     spies.roll.mockRejectedValueOnce(Object.assign(new Error('pending'), { response: { status: 409, data: { detail: 'pending' } } }))
     vi.useFakeTimers()
     fireEvent.click(screen.getByRole('button', { name: 'Roll the dice' }))
@@ -1273,7 +1274,7 @@ describe('RollPage parent handlers', () => {
   })
 
   it('renders a manual die choice and a failed die change in the modal', async () => {
-    bootstrapData.manual_die = 4
+    rollFixture.manual_die = 4
     dieStateHook.value = {
       // Selected die is scoped-only (#4352): drive d4 from die-state.
       data: { die: 4, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null },
@@ -1288,6 +1289,6 @@ describe('RollPage parent handlers', () => {
     await userEvent.setup().click(within(modal).getByRole('button', { name: 'd4' }))
     expect(spies.setDie).toHaveBeenCalledWith(4)
     expect(screen.getByRole('heading', { name: 'Select Die' })).toBeInTheDocument()
-    bootstrapData.manual_die = null
+    rollFixture.manual_die = null
   })
 })
