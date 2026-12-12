@@ -132,6 +132,30 @@ describe('summarizeWaitConfirmation', () => {
     )
   })
 
+  it('surfaces unrelated list edits alongside the skip summary', () => {
+    const list = makeUltimateUniverseList()
+    const skipped = skipSeries(list.entries)
+    const reordered = [...skipped]
+    const first = reordered[0]!
+    const second = reordered[1]!
+    reordered[0] = second
+    reordered[1] = first
+    const gateChanged = reordered.map((entry, index) =>
+      index === 5 ? { ...entry, gate: 'hold' as const } : entry,
+    )
+    const summary = summarizeWaitConfirmation({
+      changes: makeSeriesSkipChanges(list),
+      entries: gateChanged,
+      previousEntries: list.entries,
+      listName: list.name,
+      modeChanged: true,
+    })
+
+    const intent = summary.intentLines.join(' ')
+    expect(intent).toContain('This save also reorders the list, changes the wait mode, and changes wait settings for 1 entry.')
+    expect(intent).not.toContain('keep their order')
+  })
+
   it('uses a compact wait headline when no skip intent changed', () => {
     const list = makeUltimateUniverseList()
     const target = list.entries[30]!
