@@ -61,7 +61,7 @@ export function ReadingGraphProblemCard({ enabled = true }: { enabled?: boolean 
   const current = enabled ? graph.data : undefined
   const cycleIssueIds = useMemo(
     () => {
-      if (!current || current.status === 'ok') return []
+      if (!current || current.status === 'ok' || !Array.isArray(current.cycles)) return []
       const ids = new Set<number>()
       for (const cycle of current.cycles) {
         for (const edge of cycle.edges) {
@@ -77,7 +77,14 @@ export function ReadingGraphProblemCard({ enabled = true }: { enabled?: boolean 
   const cardsByIssue = useMemo(() => indexIssueCards(cardsQuery.data), [cardsQuery.data])
 
   const problem = current
-  if (!problem || problem.status === 'ok') {
+  // A malformed or older payload must never crash the page that hosts the
+  // recovery card; the server contract requires both collections.
+  if (
+    !problem ||
+    problem.status === 'ok' ||
+    !Array.isArray(problem.cycles) ||
+    !Array.isArray(problem.repairs)
+  ) {
     return null
   }
 
