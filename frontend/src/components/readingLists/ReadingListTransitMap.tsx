@@ -55,8 +55,8 @@ export function ReadingListTransitMap({
     : bounded
   const modeLabel = view.mode === 'strict' ? 'Strict order' : 'Loose order'
   const rangeLabel = neighborhood.bounded
-    ? `Positions ${neighborhood.startPosition}–${neighborhood.endPosition} of ${neighborhood.total}`
-    : `All ${neighborhood.total} positions shown`
+    ? `Positions ${neighborhood.startPosition}–${neighborhood.endPosition} · ${neighborhood.total} shown`
+    : `All ${neighborhood.total} shown`
 
   if (neighborhood.stops.length === 0) return null
 
