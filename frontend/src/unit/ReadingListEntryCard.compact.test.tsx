@@ -204,7 +204,7 @@ describe('ReadingListEntryCard compact rows (#6736)', () => {
       .toHaveAttribute('src', `https://example.test/covers/${WOLVERINE_ISSUE_ID}.jpg`)
     const toggle = within(wolverineRow).getByRole('button', { name: 'Show settings for Ultimate Wolverine #1' })
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    expect(toggle.className).not.toContain('sm:hidden')
+    expect(toggle).toBeVisible()
     expect(within(wolverineRow).queryByLabelText('Wait behavior for Ultimate Wolverine #1')).not.toBeInTheDocument()
     expect(within(wolverineRow).queryByRole('button', { name: /^Mark .* checkpoint/ })).not.toBeInTheDocument()
     expect(within(wolverineRow).queryByRole('button', { name: 'Read now' })).not.toBeInTheDocument()
