@@ -1,7 +1,14 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { customCBLApi, type CustomCBL, type SharedDefinition } from '../services/api-custom-cbl'
+import { SharedDefinitions } from '../components/readingLists/SharedDefinitions'
+import { useSharedList, useSharedListLookup } from '../components/readingLists/sharedDefinitionQueries'
+import { SharedDefinitionCheck } from '../components/readingLists/SharedDefinitionCheck'
+import { SharedEditor } from '../components/readingLists/SharedEditor'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import ReadingListEditorPage from '../pages/ReadingListEditorPage'
+import { queryKeys } from '../query/queryKeys'
 
 vi.mock('../components/CustomCBLBuilder', () => ({
   default: ({ initialListId }: { initialListId?: number }) => (
@@ -37,5 +44,148 @@ describe('ReadingListEditorPage', () => {
 
     expect(screen.getByRole('alert')).toHaveTextContent('Reading List not found.')
     expect(screen.queryByTestId('mock-cbl-builder')).not.toBeInTheDocument()
+  })
+})
+
+const shared: SharedDefinition = {
+  id: 42, name: 'Shared adventure', mode: 'loose', revision: 'r1', is_authority: true, authority_user_id: 1,
+  definition_key: 'adventure', my_adoption_id: 11, my_custom_cbl_list_id: 7, adopter_count: 2, entry_count: 2,
+  my_resolved_entry_count: 1, my_unresolved_reference_count: 1, updated_at: 'v1', created_at: 'v1',
+  personal_fields: ['skipped'], authored_fields: ['mode'], unresolved_references: [],
+  my_unresolved_references: [{ id: 5, definition_id: 42, position: 0, series_name: 'Lost', issue_number: '8', evidence: {} }],
+  entries: [111, 222].map((external_issue_identity_id, position) => ({
+    id: position + 1, position, external_issue_identity_id, gate: 'hold', is_checkpoint: true, checkpoint_target_issue_ids: [],
+  })),
+}
+const list: CustomCBL = {
+  id: 7, name: shared.name, description: null, mode: 'loose', issue_count: 1, updated_at: 'v1', created_at: 'v1', user_id: 1,
+  entries: [{ id: 22, position: 1, issue_id: 55, thread_id: 6, series_name: 'Mapped', issue_number: '9', status: 'read', gate: 'hold', skipped: true }],
+}
+
+function Editor() {
+  const result = useSharedList(7)
+  return <SharedEditor shared={result} list={list} disabled={false} />
+}
+
+/** Mirrors how CustomCBLBuilder gates the shared view for an open list. */
+function EditorLookup() {
+  const lookup = useSharedListLookup(7)
+  return lookup.shared.summary
+    ? <p>Shared editor</p>
+    : <SharedDefinitionCheck lookup={lookup} disabled={false} />
+}
+
+describe('shared participation', () => {
+  function setup(definition = shared, browser = false) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const definitions = vi.spyOn(customCBLApi, 'definitions').mockResolvedValue({ definitions: [definition] })
+    vi.spyOn(customCBLApi, 'definition').mockResolvedValue(definition)
+    vi.spyOn(customCBLApi, 'overlaps').mockResolvedValue({ list_id: 7, updated_at: 'personal', decisions: [], candidate_volumes: [] })
+    render(<QueryClientProvider client={client}><MemoryRouter>{browser ? <SharedDefinitions /> : <Editor />}</MemoryRouter></QueryClientProvider>)
+    return { client, definitions }
+  }
+
+  it('reads the shared catalog only after the reader reveals it', async () => {
+    const { definitions } = setup(shared, true)
+    // Cold mount must stay inside the route request budgets (#4503): no catalog read.
+    expect(definitions).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Show shared lists' }))
+    expect(await screen.findByRole('link', { name: 'Open my list' })).toHaveAttribute('href', '/reading-lists/7')
+    await waitFor(() => expect(definitions).toHaveBeenCalled())
+  })
+
+  it('uses the adoption id rather than deleting the list or definition', async () => {
+    const remove = vi.spyOn(customCBLApi, 'removeAdoption').mockResolvedValue(undefined)
+    setup(shared, true)
+    fireEvent.click(screen.getByRole('button', { name: 'Show shared lists' }))
+    expect(await screen.findByRole('link', { name: 'Open my list' })).toHaveAttribute('href', '/reading-lists/7')
+    fireEvent.click(screen.getByText('Remove my adoption'))
+    await waitFor(() => expect(remove).toHaveBeenCalledWith(42, 11))
+  })
+
+  it('keeps unmapped positions, personal progress and permission boundaries visible', async () => {
+    setup({ ...shared, is_authority: false })
+    const order = await screen.findByRole('list', { name: 'Shared order' })
+    expect(order.children[0]).toHaveTextContent('Unresolved: Lost #8')
+    expect(order.children[1]).toHaveTextContent('Mapped #9 · read · Skipped · Gate: hold · Checkpoint')
+    expect(screen.getByLabelText('Skip Mapped #9')).toBeChecked()
+    expect(screen.queryByText('Save shared definition')).not.toBeInTheDocument()
+  })
+
+  it('fences authored drafts and explains HTTP 403', async () => {
+    const edit = vi.spyOn(customCBLApi, 'editDefinition').mockRejectedValue({ response: { status: 403 } })
+    setup()
+    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Revised' } })
+    fireEvent.click(screen.getAllByText('Move down')[0])
+    fireEvent.click(screen.getByText('Save shared definition'))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/permission/)
+    expect(edit).toHaveBeenCalledWith(42, { expected_revision: 'r1', name: 'Revised', mode: 'loose', description: undefined,
+      entries: [222, 111].map(external_issue_identity_id => ({ external_issue_identity_id, gate: 'hold', is_checkpoint: true, checkpoint_target_issue_ids: [] })) })
+    expect(screen.getByLabelText('Name')).toHaveValue('Revised')
+  })
+
+  it('keeps draft and shows exact issue-ID before/after diff on HTTP 409 before fresh consent', async () => {
+    const latest: SharedDefinition = { ...shared, revision: 'r2', entries: [
+      { id: 1, position: 0, external_issue_identity_id: 333, gate: 'hold', is_checkpoint: true, checkpoint_target_issue_ids: [] },
+      { id: 2, position: 1, external_issue_identity_id: 222, gate: 'hold', is_checkpoint: true, checkpoint_target_issue_ids: [] },
+    ] }
+    const edit = vi.spyOn(customCBLApi, 'editDefinition').mockRejectedValue({ response: { status: 409 } })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false, refetchInterval: false } } })
+    vi.spyOn(customCBLApi, 'definitions').mockResolvedValue({ definitions: [shared] })
+    const getDefinition = vi.spyOn(customCBLApi, 'definition')
+    // Mock call history is not reset between tests, so key off a per-test
+    // counter: first detail fetch in this test is the loaded `shared`
+    // revision; the 409 handler's refetch must return `latest`.
+    let definitionCalls = 0
+    getDefinition.mockClear()
+    getDefinition.mockImplementation(async () => (definitionCalls++ === 0 ? shared : latest))
+    vi.spyOn(customCBLApi, 'overlaps').mockResolvedValue({ list_id: 7, updated_at: 'personal', decisions: [], candidate_volumes: [] })
+    render(<QueryClientProvider client={client}><MemoryRouter><Editor /></MemoryRouter></QueryClientProvider>)
+
+    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Revised' } })
+    fireEvent.click(screen.getAllByText('Move down')[0])
+    fireEvent.click(screen.getByText('Save shared definition'))
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('before/after')
+    expect(alert).toHaveTextContent('222, 111')
+    expect(alert).toHaveTextContent('333, 222')
+    expect(screen.getByRole('list', { name: 'Predecessor diff' })).toHaveTextContent(/before issue ID 222/)
+    expect(edit).toHaveBeenCalledWith(42, { expected_revision: 'r1', name: 'Revised', mode: 'loose', description: undefined,
+      entries: [222, 111].map(external_issue_identity_id => ({ external_issue_identity_id, gate: 'hold', is_checkpoint: true, checkpoint_target_issue_ids: [] })) })
+    expect(screen.getByLabelText('Name')).toHaveValue('Revised')
+    expect(screen.getByText('Save shared definition')).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: /reviewed the diff and consent to reapply/i }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByText('Save shared definition')).not.toBeDisabled()
+    edit.mockResolvedValueOnce({ definition: { ...latest, revision: 'r3' }, propagated_adoption_count: 1 })
+    fireEvent.click(screen.getByText('Save shared definition'))
+    await waitFor(() => expect(edit).toHaveBeenLastCalledWith(42, expect.objectContaining({ expected_revision: 'r2', name: 'Revised' })))
+    expect(getDefinition).toHaveBeenCalledWith(42)
+  })
+
+  it('reads no catalog page for the shared view until the reader asks', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const definitions = vi.spyOn(customCBLApi, 'definitions').mockResolvedValue({ definitions: [shared] })
+    vi.spyOn(customCBLApi, 'definition').mockResolvedValue(shared)
+    render(<QueryClientProvider client={client}><MemoryRouter><EditorLookup /></MemoryRouter></QueryClientProvider>)
+
+    expect(screen.getByRole('button', { name: 'Check for a shared definition' })).toBeInTheDocument()
+    expect(definitions).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Check for a shared definition' }))
+    expect(await screen.findByText('Shared editor')).toBeInTheDocument()
+    await waitFor(() => expect(definitions).toHaveBeenCalled())
+  })
+
+  it('resolves an adoption from an already-read catalog without a reader action', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } } })
+    client.setQueryData(queryKeys.customCBLs.definitions, { pages: [{ definitions: [shared], next_page_token: null }], pageParams: [null] })
+    const definitions = vi.spyOn(customCBLApi, 'definitions').mockResolvedValue({ definitions: [shared] })
+    vi.spyOn(customCBLApi, 'definition').mockResolvedValue(shared)
+    render(<QueryClientProvider client={client}><MemoryRouter><EditorLookup /></MemoryRouter></QueryClientProvider>)
+
+    // The reader arrived from discovery, so the shared view opens without a
+    // second click and without a cold-load catalog request.
+    expect(await screen.findByText('Shared editor')).toBeInTheDocument()
+    expect(definitions).not.toHaveBeenCalled()
   })
 })

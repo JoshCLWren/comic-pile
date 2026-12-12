@@ -981,6 +981,7 @@ export async function applyUpdatedCustomCBL(
   saved: CustomCBL,
 ): Promise<void> {
   client.setQueryData(queryKeys.customCBLs.detail(saved.id), saved)
+  await client.invalidateQueries({ queryKey: queryKeys.customCBLs.definitions })
   await client.invalidateQueries({ queryKey: queryKeys.customCBLs.list(), exact: true })
   await client.invalidateQueries({
     queryKey: queryKeys.cblSources.readingListCandidates(saved.id),
@@ -1340,7 +1341,11 @@ async function invalidateReadingEligibility(
   ])
 }
 
-/** Refresh global read state without refetching a just-saved authoring draft. */
+/** Refetch one shared Reading List definition, e.g. after discarding a stale draft (#6291). */
+export async function refreshSharedDefinition(client: QueryClient, definitionId: number): Promise<void> {
+  await client.invalidateQueries({ queryKey: queryKeys.customCBLs.definition(definitionId), exact: true })
+}
+
 export async function invalidateAfterReaderProgress(
   client: QueryClient,
   options: { refetchRollBootstrap?: boolean; resetQueue?: boolean } = {},

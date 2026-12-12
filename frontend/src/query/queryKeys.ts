@@ -385,6 +385,9 @@ export const queryKeys = {
     ] as const,
   },
   customCBLs: {
+    definitions: ['customCBLs', 'definitions'] as const,
+    overlaps: (id: number) => ['customCBLs', 'overlaps', id] as const,
+    definition: (id: number) => ['customCBLs', 'definitions', id] as const,
     readers: () => ['customCBLs', 'reader'] as const,
     reader: (id: number) => ['customCBLs', 'reader', id] as const,
     all: ['customCBLs'] as const,
