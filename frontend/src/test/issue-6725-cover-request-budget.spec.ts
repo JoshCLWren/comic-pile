@@ -168,6 +168,12 @@ async function mockReadingListApis(page: Page): Promise<ReadingListApiLog> {
     }
     if (path.endsWith('/reader-context')) return json(null)
     if (path.endsWith('/comicvine')) return json(null)
+    if (/\/tags\/effective\/threads\/\d+\/issues$/.test(path)) return json({ issues: [] })
+    if (path.includes('/tags/effective/')) {
+      return json({ target_type: 'Issue', target_id: 0, direct_tags: [], effective_tags: [] })
+    }
+    if (path.includes('/tags')) return json({ tags: [] })
+    if (path.includes('/queue')) return json([])
     return json({})
   })
   return log
@@ -316,7 +322,7 @@ test.describe('Issue #6725: integrated cover request budgets', () => {
     // preload distance: no request may exist before scrolling there.
     expect(ledger.requests.filter((request) => (request.issueId ?? 0) >= 7000 + 50)).toEqual([])
     expect(ledger.requests.length).toBeLessThan(PAGE_SIZE * PAGES)
-    for (const request of ledger.requests) expect(request.variant).toBe('scale_medium')
+    for (const request of ledger.requests) expect(request.variant).toBe('scale_small')
 
     const lastResult = page.getByTestId('library-search-result').last()
     await lastResult.scrollIntoViewIfNeeded()
