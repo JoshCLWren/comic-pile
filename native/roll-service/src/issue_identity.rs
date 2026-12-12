@@ -2530,6 +2530,10 @@ async fn do_cbl_adoption_commit(
     // re-pointed its authority at a fresh list, which then could not be
     // deleted. A targeted commit names its plan explicitly, and an update
     // carries the version of the list it is updating; both stay upserts.
+    // The durable source link is the duplicate test: a preserved Plan whose
+    // authority predates source links (#6625) has none, so its first adoption
+    // here is legitimate. That add creates a distinct list and preserves the
+    // existing authority below instead of re-pointing it.
     let orphaned_plan_ids = orphaned_plan_ids_tx(&tx, user_id).await.map_err(|e| {
         if e.is_database_unavailable() {
             CommitErr::Db(e)
@@ -2546,17 +2550,7 @@ async fn do_cbl_adoption_commit(
                 } else {
                     CommitErr::Unexpected(e.to_string())
                 }
-            })?
-            || find_existing_adopted_plan_tx(&tx, user_id, &source_path, &orphaned_plan_ids)
-                .await
-                .map_err(|e| {
-                    if e.is_database_unavailable() {
-                        CommitErr::Db(e)
-                    } else {
-                        CommitErr::Unexpected(e.to_string())
-                    }
-                })?
-                .is_some();
+            })?;
         if already_adopted {
             return Err(CommitErr::AlreadyAdopted(
                 "You already have this source in a Reading List. Open that list to update it."
