@@ -1,8 +1,9 @@
-import { useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api from '../services/api'
 import { useAuth } from '../contexts/AuthContext'
 import {
+  APPEARANCE_STORAGE_KEY,
   DEFAULT_APPEARANCE_PALETTE,
   getAppliedAppearance,
   readStoredAppearancePreference,
@@ -22,8 +23,8 @@ const APPEARANCE_OPTIONS = [
 ] as const satisfies ReadonlyArray<{ value: AppearanceMode; label: string }>
 
 const PALETTE_OPTIONS = [
-  { value: 'night-shift', label: 'Night Shift' },
-  { value: 'monokai-pro', label: 'Monokai Pro' },
+  { value: 'night-shift', label: 'Monokai Pro' },
+  { value: 'newsprint', label: 'Newsprint' },
 ] as const satisfies ReadonlyArray<{ value: AppearancePalette; label: string }>
 
 interface ChoiceOption<T extends string> {
@@ -111,14 +112,33 @@ export default function SettingsPage() {
   const modeOptionRefs = useRef<Array<HTMLButtonElement | null>>([])
   const paletteOptionRefs = useRef<Array<HTMLButtonElement | null>>([])
 
+  // Another tab's choice is applied to the document and storage by
+  // initializeAppearance; mirror it here so this mounted page cannot merge a
+  // later selection into stale state and overwrite it.
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === APPEARANCE_STORAGE_KEY || event.key === null) {
+        setAppearance(readStoredAppearancePreference())
+      }
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
+
   const resolvedAppearance = resolveAppearanceMode(appearance.mode, systemPrefersDark)
   const resolvedLabel = resolvedAppearance === 'light' ? 'Light' : 'Dark'
   const paletteLabel =
-    PALETTE_OPTIONS.find((option) => option.value === appearance.palette)?.label ?? 'Night Shift'
+    PALETTE_OPTIONS.find((option) => option.value === appearance.palette)?.label ?? 'Monokai Pro'
 
-  // Mode and palette are independent: choosing one keeps the other.
+  // Mode and palette are independent: choosing one keeps the other. Merge
+  // against the preference currently applied to the document (not the state
+  // captured when this page mounted) so an external change is never undone.
   const chooseAppearance = (next: Partial<AppearancePreference>) => {
-    const preference = { ...appearance, ...next }
+    const applied = getAppliedAppearance()
+    const current: AppearancePreference = applied.preference
+      ? { mode: applied.preference, palette: applied.palette ?? DEFAULT_APPEARANCE_PALETTE }
+      : appearance
+    const preference = { ...current, ...next }
     const { persisted } = selectAppearancePreference(preference)
     setAppearance(preference)
     setAppearanceSaveFailed(!persisted)
