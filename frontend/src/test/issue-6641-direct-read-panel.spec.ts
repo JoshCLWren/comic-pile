@@ -46,14 +46,14 @@ async function installProviderRoutes(page: Page): Promise<void> {
   await page.route('**/v2/issues/*/comicvine*', (route) => route.fulfill({ json: INTELLIGENCE }))
 }
 
-async function openRollManualRead(page: Page, title: string): Promise<void> {
-  await gotoRollPage(page)
-  await openRollCandidates(page)
-  await rollPoolThreadByTitle(page, title).click()
-  const sheet = page.getByTestId('roll-candidate-actions-modal')
-  await expect(sheet).toBeVisible()
-  await sheet.getByRole('button', { name: 'Read in the reader' }).first().click()
-  await expect(page.getByTestId('direct-read-issue-panel')).toBeVisible()
+async function openQueueManualRead(page: Page, title: string) {
+  await page.goto('/queue', { waitUntil: 'domcontentloaded' })
+  await waitForQueueReady(page)
+  const row = page.locator(SELECTORS.threadList.threadItem).filter({ hasText: title })
+  await row.getByRole('button', { name: 'Read & Rate', exact: true }).click()
+  const panel = page.getByTestId('direct-read-issue-panel')
+  await expect(panel).toBeVisible()
+  return panel
 }
 
 async function readBoxes(page: Page, testIds: readonly string[]) {
@@ -91,16 +91,17 @@ test.describe('#6641 direct-read origin focus', () => {
     await expect(open).toBeFocused()
   })
 
-  test('Roll cancel returns focus to the die face that opened the reader', async ({
+  test('Roll cancel returns focus to the candidates trigger that opened the reader', async ({
     authenticatedPage,
   }) => {
     const page = authenticatedPage
     await createThread(page, { title: 'Roll Focus Origin', issues_remaining: 2, total_issues: 2 })
     await gotoRollPage(page)
     await openRollCandidates(page)
-    const dieFace = rollPoolThreadByTitle(page, 'Roll Focus Origin')
-    await dieFace.focus()
-    await page.keyboard.press('Enter')
+    // Selecting a face closes the picker; the trigger is the stable control the
+    // reader returns to once the action sheet and reading stage are gone.
+    const trigger = page.getByTestId('roll-candidates-trigger')
+    await rollPoolThreadByTitle(page, 'Roll Focus Origin').click()
 
     const sheet = page.getByTestId('roll-candidate-actions-modal')
     await expect(sheet).toBeVisible()
@@ -113,7 +114,7 @@ test.describe('#6641 direct-read origin focus', () => {
     await cancel.click()
     await expect(panel).toHaveCount(0)
 
-    await expect(dieFace).toBeFocused()
+    await expect(trigger).toBeFocused()
   })
 })
 
@@ -125,13 +126,14 @@ test.describe('#6641 cover-forward composition', () => {
     await page.setViewportSize({ width: 1280, height: 900 })
     await createThread(page, { title: 'Layout Origin', issues_remaining: 2, total_issues: 2 })
     await installProviderRoutes(page)
-    await openRollManualRead(page, 'Layout Origin')
+    const panel = await openQueueManualRead(page, 'Layout Origin')
 
-    await expect(page.getByTestId('direct-read-series-publisher')).toContainText(
+    await expect(panel.getByTestId('direct-read-issue-title')).toBeVisible()
+    await expect(panel.getByTestId('direct-read-series-publisher')).toContainText(
       'Saga · Image Comics · #3',
     )
-    await expect(page.getByTestId('comic-summary')).toContainText('A marriage under fire.')
-    await expect(page.getByText('Fiona Staples')).toBeVisible()
+    await expect(panel.getByTestId('comic-summary')).toContainText('A marriage under fire.')
+    await expect(panel.getByText('Fiona Staples')).toBeVisible()
 
     const boxes = await readBoxes(page, [
       'direct-read-issue-cover',
@@ -165,7 +167,8 @@ test.describe('#6641 cover-forward composition', () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await createThread(page, { title: 'Stacked Origin', issues_remaining: 2, total_issues: 2 })
     await installProviderRoutes(page)
-    await openRollManualRead(page, 'Stacked Origin')
+    const panel = await openQueueManualRead(page, 'Stacked Origin')
+    await expect(panel.getByTestId('direct-read-issue-title')).toBeVisible()
 
     const boxes = await readBoxes(page, [
       'direct-read-issue-title',
