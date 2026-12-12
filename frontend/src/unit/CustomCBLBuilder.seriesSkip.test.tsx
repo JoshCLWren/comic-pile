@@ -108,18 +108,23 @@ describe('saved-list editor series skip controls', () => {
     expect(screen.getByLabelText('Skip All-Star Comics series in this list')).not.toBeChecked()
     expect(screen.getByText('0 of 1 skipped in this list')).toBeInTheDocument()
 
-    // Skipping one issue leaves the series control mixed, like the creation flow.
+    // Skipping one issue hides its row and leaves the series control mixed.
     fireEvent.click(screen.getByLabelText('Skip Starman #56 in this list'))
+    expect(screen.queryByLabelText('Skip Starman #56 in this list')).not.toBeInTheDocument()
     expect(starmanSeries).toHaveProperty('indeterminate', true)
     expect(screen.getByText('1 of 2 skipped in this list')).toBeInTheDocument()
+    // The All-Star series is untouched and its row stays visible.
+    expect(screen.getByLabelText('Skip All-Star Comics series in this list')).not.toBeChecked()
+    expect(screen.getByText('All-Star Comics #1')).toBeInTheDocument()
 
     // Clicking the mixed series control skips the rest of that volume only.
     fireEvent.click(starmanSeries)
-    expect(screen.getByLabelText('Skip Starman #55 in this list')).toBeChecked()
-    expect(screen.getByLabelText('Skip Starman #56 in this list')).toBeChecked()
+    expect(screen.queryByLabelText('Skip Starman #55 in this list')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Skip Starman #56 in this list')).not.toBeInTheDocument()
     expect(starmanSeries).toBeChecked()
     expect(starmanSeries).toHaveProperty('indeterminate', false)
     expect(screen.getByText('2 of 2 skipped in this list')).toBeInTheDocument()
+    expect(screen.getByText(/All 2 issues skipped in this list/)).toBeInTheDocument()
     expect(screen.getByLabelText('Skip All-Star Comics series in this list')).not.toBeChecked()
 
     // Clearing the series control restores every issue in that volume.
