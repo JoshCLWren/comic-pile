@@ -80,7 +80,6 @@
         "frontend/src/unit/CblSourceFinder.test.tsx",
         "frontend/src/unit/ComicIdentity.creatorAnalytics.test.tsx",
         "frontend/src/unit/ComicIdentity.related-discovery.test.tsx",
-        "frontend/src/unit/ComicIdentity.remapPolling.test.tsx",
         "frontend/src/unit/ComicIdentity.test.tsx",
         "frontend/src/unit/ComicIssueCard.coverRepair.test.tsx",
         "frontend/src/unit/ComicIssueCard.provider-number.test.tsx",
