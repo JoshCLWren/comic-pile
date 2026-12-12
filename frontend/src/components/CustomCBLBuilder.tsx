@@ -21,6 +21,7 @@ import type { ContinuityPlan } from '../services/api-continuity-plans'
 import type { IssueReadRateResponse } from '../services/issueCardsApi'
 import { cblSourcesApi, type CBLSourceListDiscoveryItem } from '../services/api-cbl-sources'
 import CblReplaceReviewPanel from './CblReplaceReviewPanel'
+import { ReadingListDeleteAuthorityLink } from './ReadingListDeleteAuthorityLink'
 import ReadingListEntryCard from './ReadingListEntryCard'
 import ReadingListOrderCorrection from './ReadingListOrderCorrection'
 import CustomCBLChangePreview from './CustomCBLChangePreview'
@@ -1324,6 +1325,7 @@ export default function CustomCBLBuilder({
           Permanently delete <span className="font-bold text-[var(--theme-text-primary)]">{persisted?.name}</span>?
         </p>
         <p className="text-sm text-[var(--theme-text-muted)]">This removes the Reading List together with its entries and reading order. Read history and ratings for those comics are not changed.</p>
+        <ReadingListDeleteAuthorityLink error={deleteMutation.error} />
       </ConfirmDialog>
       <Modal
         isOpen={confirmationChanges !== null}

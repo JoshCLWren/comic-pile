@@ -2963,12 +2963,10 @@ async fn do_cbl_adoption_commit(
         })?;
     }
 
-    // Retire any previous authoritative Reading List for this plan so that
-    // exactly one custom-cbl authority remains. The old row keeps its raw
-    // source path as history; only the FK to the canonical list is cleared.
-    // Collect the retired IDs first because RETURNING yields the post-update
-    // (NULL) value, not the old one.
-    let retired_source_list_ids: Vec<i32> = tx
+    // Existing authorities for this Plan other than the list being adopted.
+    // Read them before retiring anything: an untargeted adoption must keep
+    // them, while a targeted adoption explicitly supersedes them (#6625).
+    let competing_authority_ids: Vec<i32> = tx
         .run_query(
             "SELECT custom_cbl_list_id FROM reading_plan_sources
              WHERE plan_id = $1
@@ -2981,71 +2979,88 @@ async fn do_cbl_adoption_commit(
             if crate::db::is_transport_failure(&e) {
                 CommitErr::Db(ApiError::database_unavailable())
             } else {
-                CommitErr::Unexpected(format!("retire previous authority: {e}"))
+                CommitErr::Unexpected(format!("lookup previous authority: {e}"))
             }
         })?
         .into_iter()
         .map(|row| row.get::<_, Option<i32>>(0).unwrap_or_default())
         .collect();
-    tx.run_execute(
-        "UPDATE reading_plan_sources
-         SET custom_cbl_list_id = NULL
-         WHERE plan_id = $1
-           AND custom_cbl_list_id IS NOT NULL
-           AND custom_cbl_list_id <> $2",
-        &[&plan_id, &canonical_list_id],
-    )
-    .await
-    .map_err(|e| {
-        if crate::db::is_transport_failure(&e) {
-            CommitErr::Db(ApiError::database_unavailable())
-        } else {
-            CommitErr::Unexpected(format!("retire previous authority: {e}"))
-        }
-    })?;
+    // "Add this reading order" (no explicit Plan) must not silently move an
+    // existing Plan's authority to the newly created list. The reader relinks
+    // deliberately from the Plan's recovery surface instead. An explicitly
+    // targeted adoption is that deliberate choice, so it still supersedes.
+    let preserve_existing_authority =
+        target_plan_id.is_none() && !competing_authority_ids.is_empty();
 
-    // Link plan to authoritative reading list via reading_plan_sources.
-    tx.run_execute(
-        "UPDATE reading_plan_sources
-         SET custom_cbl_list_id = $1, cbl_source_list_id = $4, adopted_at = COALESCE(adopted_at, NOW())
-         WHERE plan_id = $2 AND raw_source_path = $3",
-        &[&canonical_list_id, &plan_id, &canonical_source_path, &list_id],
-    )
-    .await
-    .map_err(|e| {
-        if crate::db::is_transport_failure(&e) {
-            CommitErr::Db(ApiError::database_unavailable())
-        } else {
-            CommitErr::Unexpected(format!("update reading plan source link: {e}"))
-        }
-    })?;
-    let updated_source = tx
-        .run_query_opt(
-            "SELECT id FROM reading_plan_sources WHERE plan_id = $1 AND raw_source_path = $2",
-            &[&plan_id, &canonical_source_path],
-        )
-        .await
-        .map_err(|e| {
-            if crate::db::is_transport_failure(&e) {
-                CommitErr::Db(ApiError::database_unavailable())
-            } else {
-                CommitErr::Unexpected(format!("lookup reading plan source: {e}"))
-            }
-        })?;
-    if updated_source.is_none() {
+    // Retire any previous authoritative Reading List for this plan so that
+    // exactly one custom-cbl authority remains. The old row keeps its raw
+    // source path as history; only the FK to the canonical list is cleared.
+    let retired_source_list_ids: Vec<i32> = if preserve_existing_authority {
+        Vec::new()
+    } else {
         tx.run_execute(
-            "INSERT INTO reading_plan_sources (plan_id, raw_source_path, custom_cbl_list_id, cbl_source_list_id, adopted_at, recorded_at)
-             VALUES ($1, $2, $3, $4, NOW(), NOW())",
-            &[&plan_id, &canonical_source_path, &canonical_list_id, &list_id],
+            "UPDATE reading_plan_sources
+             SET custom_cbl_list_id = NULL
+             WHERE plan_id = $1
+               AND custom_cbl_list_id IS NOT NULL
+               AND custom_cbl_list_id <> $2",
+            &[&plan_id, &canonical_list_id],
         )
         .await
         .map_err(|e| {
             if crate::db::is_transport_failure(&e) {
                 CommitErr::Db(ApiError::database_unavailable())
             } else {
-                CommitErr::Unexpected(format!("insert reading plan source: {e}"))
+                CommitErr::Unexpected(format!("retire previous authority: {e}"))
             }
         })?;
+        competing_authority_ids
+    };
+
+    if !preserve_existing_authority {
+        // Link plan to authoritative reading list via reading_plan_sources.
+        tx.run_execute(
+            "UPDATE reading_plan_sources
+             SET custom_cbl_list_id = $1, cbl_source_list_id = $4, adopted_at = COALESCE(adopted_at, NOW())
+             WHERE plan_id = $2 AND raw_source_path = $3",
+            &[&canonical_list_id, &plan_id, &canonical_source_path, &list_id],
+        )
+        .await
+        .map_err(|e| {
+            if crate::db::is_transport_failure(&e) {
+                CommitErr::Db(ApiError::database_unavailable())
+            } else {
+                CommitErr::Unexpected(format!("update reading plan source link: {e}"))
+            }
+        })?;
+        let updated_source = tx
+            .run_query_opt(
+                "SELECT id FROM reading_plan_sources WHERE plan_id = $1 AND raw_source_path = $2",
+                &[&plan_id, &canonical_source_path],
+            )
+            .await
+            .map_err(|e| {
+                if crate::db::is_transport_failure(&e) {
+                    CommitErr::Db(ApiError::database_unavailable())
+                } else {
+                    CommitErr::Unexpected(format!("lookup reading plan source: {e}"))
+                }
+            })?;
+        if updated_source.is_none() {
+            tx.run_execute(
+                "INSERT INTO reading_plan_sources (plan_id, raw_source_path, custom_cbl_list_id, cbl_source_list_id, adopted_at, recorded_at)
+                 VALUES ($1, $2, $3, $4, NOW(), NOW())",
+                &[&plan_id, &canonical_source_path, &canonical_list_id, &list_id],
+            )
+            .await
+            .map_err(|e| {
+                if crate::db::is_transport_failure(&e) {
+                    CommitErr::Db(ApiError::database_unavailable())
+                } else {
+                    CommitErr::Unexpected(format!("insert reading plan source: {e}"))
+                }
+            })?;
+        }
     }
 
     // Persist the committed source identity, checkbox decisions and approved
