@@ -113,9 +113,19 @@ test.describe('Reading List gate authoring', () => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     }
 
+    // Collapsed rows are compact foregrounds at this width too (#6736): the
+    // ordinary first row fits well under the old always-expanded height.
+    const firstCardBox = await builder.getByTestId('reading-list-entry').first().boundingBox()
+    expect(firstCardBox).not.toBeNull()
+    expect(firstCardBox!.height).toBeLessThanOrEqual(110)
+
     await builder.getByRole('radio', { name: /^Strict/ }).check()
-    await builder.getByLabel('Skip Gate Skipped Series #1 in this list').check()
-    await builder.getByLabel('Wait behavior for Gate Last Series #1').selectOption('hold')
+    const skippedCard = builder.getByTestId('reading-list-entry').filter({ hasText: 'Gate Skipped Series #1' })
+    await skippedCard.getByRole('button', { name: 'Show settings for Gate Skipped Series #1' }).click()
+    await skippedCard.getByLabel('Skip Gate Skipped Series #1 in this list').check()
+    const lastCard = builder.getByTestId('reading-list-entry').filter({ hasText: 'Gate Last Series #1' })
+    await lastCard.getByRole('button', { name: 'Show settings for Gate Last Series #1' }).click()
+    await lastCard.getByLabel('Wait behavior for Gate Last Series #1').selectOption('hold')
 
     await expect(builder.getByText('Skipped in this list', { exact: true })).toBeVisible()
     await expect(
