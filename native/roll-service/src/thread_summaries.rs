@@ -13,7 +13,10 @@
 use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
 use axum::{extract::State, Json};
 use serde::{Deserialize, Serialize};
-use std::{collections::{HashMap, HashSet}, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 use utoipa::OpenApi;
 
 /// Maximum distinct thread IDs accepted in one batch summary request. Matches
@@ -58,14 +61,16 @@ fn normalize_thread_ids(ids: Vec<i32>) -> Result<Vec<i32>, ApiError> {
     let mut normalized = Vec::with_capacity(MAX_BATCH_SUMMARY_IDS);
     let mut seen = HashSet::with_capacity(MAX_BATCH_SUMMARY_IDS);
     for id in ids.into_iter().filter(|id| *id > 0) {
-        if seen.insert(id) {
-            if normalized.len() == MAX_BATCH_SUMMARY_IDS {
-                return Err(bad_request(format!(
-                    "thread_ids must contain at most {MAX_BATCH_SUMMARY_IDS} ids"
-                )));
-            }
-            normalized.push(id);
+        if seen.contains(&id) {
+            continue;
         }
+        if normalized.len() == MAX_BATCH_SUMMARY_IDS {
+            return Err(bad_request(format!(
+                "thread_ids must contain at most {MAX_BATCH_SUMMARY_IDS} ids"
+            )));
+        }
+        seen.insert(id);
+        normalized.push(id);
     }
     if normalized.is_empty() {
         return Err(bad_request(
@@ -229,6 +234,8 @@ mod tests {
         assert!(normalize_thread_ids(vec![0, -1]).is_err());
         let over_bound: Vec<i32> = (1..=201).collect();
         assert!(normalize_thread_ids(over_bound).is_err());
+        let large_over_bound: Vec<i32> = (1..=100_000).collect();
+        assert!(normalize_thread_ids(large_over_bound).is_err());
         let at_bound: Vec<i32> = (1..=200).collect();
         assert_eq!(
             normalize_thread_ids(at_bound.clone()).expect("at bound"),
