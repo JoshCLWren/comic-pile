@@ -6,6 +6,7 @@ import { ReadingGraphProblemCard } from '../components/ReadingGraphProblemCard'
 import { readingGraphProblemApi } from '../services/api-reading-graph'
 import { issueCardsApi } from '../services/issueCardsApi'
 import { queryKeys } from '../query/queryKeys'
+import { cast } from '../utils/cast'
 vi.spyOn(issueCardsApi, 'fetchCards').mockResolvedValue([])
 
 vi.mock('../services/api-reading-graph', () => ({
@@ -200,25 +201,23 @@ describe('ReadingGraphProblemCard', () => {
   })
 
   it('renders nothing for a partial payload without a problem status instead of crashing', async () => {
-    // SAFETY: the empty cast models the partial graph payload (`{}`) that
+    // The empty payload models the partial graph response (`{}`) that
     // crashed the card with "current.cycles is not iterable" in CI; the
     // component only reads status/cycles from it.
-    vi.mocked(readingGraphProblemApi.getGraph).mockResolvedValue(
-      {} as unknown as typeof healthyGraph,
-    )
+    vi.mocked(readingGraphProblemApi.getGraph).mockResolvedValue(cast<typeof healthyGraph>({}))
     renderCard()
     await waitFor(() => expect(readingGraphProblemApi.getGraph).toHaveBeenCalledTimes(1))
     expect(screen.queryByText('Reading order needs repair')).not.toBeInTheDocument()
   })
 
   it('renders an invalid reference payload that omits cycles', async () => {
-    // SAFETY: the cast drops only the cycles field; repairs and the other
+    // The payload drops only the cycles field; repairs and the other
     // fields keep the healthy-graph shape the invalid branch reads.
-    const invalidWithoutCycles = {
+    const invalidWithoutCycles = cast<typeof healthyGraph>({
       ...healthyGraph,
       status: 'invalid' as const,
       cycles: undefined,
-    } as unknown as typeof healthyGraph
+    })
     vi.mocked(readingGraphProblemApi.getGraph).mockResolvedValue(invalidWithoutCycles)
     renderCard()
 
