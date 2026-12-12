@@ -524,11 +524,7 @@ pub(crate) fn project(
         .map(|problem| problem.cyclic_issue_ids.iter().copied().collect())
         .unwrap_or_default();
     ReadingGraphResponse {
-        status: if validated.graph_problem().is_some() {
-            "cycle".to_string()
-        } else {
-            "ok".to_string()
-        },
+        status: ReadingGraphStatus::of(inputs, Some(validated)),
         cycles,
         cyclic_issue_ids,
         affected_lists,
@@ -628,7 +624,7 @@ fn repair_is_offered(
 
 fn invalid_response(inputs: &OptionInputs) -> ReadingGraphResponse {
     ReadingGraphResponse {
-        status: "invalid".to_string(),
+        status: ReadingGraphStatus::Invalid,
         cycles: vec![],
         cyclic_issue_ids: vec![],
         affected_lists: vec![],
@@ -654,7 +650,7 @@ pub async fn reading_graph(
         &validated,
         Some(&diagnostics.legacy_dependencies),
     );
-    if response.status != "ok" {
+    if response.status != ReadingGraphStatus::Ok {
         tracing::warn!(
             user_id = user.id(),
             status = response.status.as_str(),
@@ -808,11 +804,7 @@ pub async fn repair(
     }
     let validated = option_inputs::validated_contained(inputs.clone())?;
     let allowed = project(&inputs, &validated, None).repairs;
-    let status_before = if validated.graph_problem().is_some() {
-        "cycle"
-    } else {
-        "ok"
-    };
+    let status_before = ReadingGraphStatus::of(&inputs, Some(&validated)).as_str();
     let action = request.action()?;
     if !repair_target_exists(&inputs, &action) {
         if request.confirm {
@@ -878,11 +870,7 @@ pub async fn repair(
         // pre-transaction snapshot with an in-memory deletion applied.
         let fresh = option_inputs::load_option_diagnostics(&state, user).await?;
         let after = option_inputs::validated_contained(fresh)?;
-        let status_after = if after.graph_problem().is_some() {
-            "cycle"
-        } else {
-            "ok"
-        };
+        let status_after = ReadingGraphStatus::of(after.inputs(), Some(&after)).as_str();
         tracing::info!(
             user_id = user.id(),
             action = request.action.as_str(),
@@ -902,11 +890,9 @@ pub async fn repair(
     Ok(Json(ReadingGraphRepairResponse {
         applied: false,
         status_before: status_before.to_string(),
-        status_after: if after.graph_problem().is_some() {
-            "cycle".to_string()
-        } else {
-            "ok".to_string()
-        },
+        status_after: ReadingGraphStatus::of(after.inputs(), Some(&after))
+            .as_str()
+            .to_string(),
         removed,
         graph: project(after.inputs(), &after, None),
     }))
@@ -1031,7 +1017,7 @@ mod tests {
         )
         .unwrap();
         let graph = project(&source, &validated, None);
-        assert_eq!(graph.status, "cycle");
+        assert_eq!(graph.status, ReadingGraphStatus::Cycle);
         assert!(!graph.cycles.is_empty());
         assert_eq!(graph.cycles[0].edges[0].source.series_title, "B.P.R.D.");
         assert_eq!(graph.affected_lists[0].name, "Julix");
@@ -1206,7 +1192,7 @@ mod tests {
         let Json(response) = reading_graph(State(state.clone()), AuthenticatedUser::for_test(9101))
             .await
             .expect("reading graph for reader A");
-        assert_eq!(response.status, "ok");
+        assert_eq!(response.status, ReadingGraphStatus::Ok);
         let audit = response.frontier_audit.as_ref().expect("audit present");
         assert_eq!(audit.frontiers_examined, 2);
         // dep 9901 is origin NULL (unknown historical): it stays enforced
@@ -1230,7 +1216,7 @@ mod tests {
         let Json(other) = reading_graph(State(state.clone()), AuthenticatedUser::for_test(9102))
             .await
             .expect("reading graph for reader B");
-        assert_eq!(other.status, "ok");
+        assert_eq!(other.status, ReadingGraphStatus::Ok);
         let other_audit = other.frontier_audit.as_ref().expect("audit present");
         assert_eq!(other_audit.frontiers_examined, 1);
         assert_eq!(other_audit.frontiers_protected, 0);
