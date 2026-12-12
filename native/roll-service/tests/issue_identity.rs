@@ -2885,7 +2885,7 @@ async fn reading_graph_preview_errors_match_production() {
         &state,
         &token,
         &csrf,
-        "/api/v1/issue-identity/cbl/abc/reading-graph-preview",
+        "/api/v2/cblSources/abc:previewReadingGraph",
         json!({}),
     )
     .await;
