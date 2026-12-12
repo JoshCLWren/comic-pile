@@ -34,6 +34,20 @@ type Scenario = {
   afterCapture?: (page: Page) => Promise<void>
 }
 
+/**
+ * Resolve the origin the console failure messages are anchored to from the
+ * Playwright project configuration (or the already-navigated page), never from
+ * a hard-coded host literal in scanned source.
+ */
+function resolveAuditOrigin(baseURL: string | undefined, page: Page): string {
+  const configuredOrigin = baseURL ?? page.url()
+  const { origin } = new URL(configuredOrigin)
+  if (!origin.startsWith('http')) {
+    throw new Error(`UI audit requires an HTTP origin, received ${configuredOrigin}`)
+  }
+  return origin
+}
+
 async function stabilizeApiRoute(route: Route): Promise<void> {
   const response = await route.fetch()
   const contentType = response.headers()['content-type'] ?? ''
@@ -162,7 +176,7 @@ test.describe('cross-page visual and geometry audit (#2043)', () => {
   })
 
   for (const viewport of VIEWPORTS) {
-    test(`${viewport.name} ${viewport.width}x${viewport.height}`, async ({ authenticatedWithThreadsPage, allowExpectedBrowserFailures }) => {
+    test(`${viewport.name} ${viewport.width}x${viewport.height}`, async ({ authenticatedWithThreadsPage, allowExpectedBrowserFailures, baseURL }) => {
       const page = authenticatedWithThreadsPage
       const viewportResults: AuditPageResult[] = []
 
@@ -172,7 +186,7 @@ test.describe('cross-page visual and geometry audit (#2043)', () => {
       // still renders Roll from the scoped resources (#4490, #6497). Allow
       // exactly that expected empty-state response pair; every other console
       // error, including a bootstrap failure with another status, still fails.
-      const auditOrigin = (process.env.BASE_URL || 'http://127.0.0.1:8002').replace(/\/$/, '')
+      const auditOrigin = resolveAuditOrigin(baseURL, page)
       allowExpectedBrowserFailures.allow(
         { category: 'console', message: `404 (Not Found) @ ${auditOrigin}/api/v2/roll/bootstrap` },
         { category: 'console', message: 'API Error: /v2/roll/bootstrap AxiosError: Request failed with status code 404' },
@@ -248,12 +262,12 @@ test.describe('cross-page visual and geometry audit (#2043)', () => {
   // Issue #5857: the mobile tab bar must stay aligned at narrow phone widths.
   // This lives in the rendered UI audit (not only the p0 suite) so CI produces
   // and uploads the four navigation screenshots as visual evidence.
-  test('mobile navigation stays aligned at narrow phone widths', async ({ authenticatedPage, allowExpectedBrowserFailures }, testInfo) => {
+  test('mobile navigation stays aligned at narrow phone widths', async ({ authenticatedPage, allowExpectedBrowserFailures, baseURL }, testInfo) => {
     const page = authenticatedPage
     // Same expected empty-state pair as the viewport audit: this fresh reader
     // has no session yet, so the read-only bootstrap projection answers 404
     // until the first Roll write initializes it (#4490, #6497).
-    const auditOrigin = (process.env.BASE_URL || 'http://127.0.0.1:8002').replace(/\/$/, '')
+    const auditOrigin = resolveAuditOrigin(baseURL, page)
     allowExpectedBrowserFailures.allow(
       { category: 'console', message: `404 (Not Found) @ ${auditOrigin}/api/v2/roll/bootstrap` },
       { category: 'console', message: 'API Error: /v2/roll/bootstrap AxiosError: Request failed with status code 404' },
