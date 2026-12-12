@@ -254,6 +254,10 @@ export interface ComicIssueCardProps {
   onReadingDetailsRequest?: () => void
   /** Hide the mapping control (provider-only entries use Add to ComicPile instead). */
   showMapping?: boolean
+  /** Host already renders the single visible title/status for this exact issue. */
+  hideIdentity?: boolean
+  /** Host retired the alias-number editor for this surface (it still shows an existing alias). */
+  hideAliasControl?: boolean
   /**
    * Hide the local cover when the host already renders the provider art for
    * this exact issue (the manual read view mirrors the post-roll pillar).
@@ -311,6 +315,8 @@ export function ComicIssueCard({
   onMutated,
   onReadingDetailsRequest,
   showMapping = true,
+  hideIdentity = false,
+  hideAliasControl = false,
   showCover = true,
   onAddToLibrary,
   isOwned = true,
@@ -415,14 +421,16 @@ export function ComicIssueCard({
             />
           )}
           <div className="min-w-0 flex-1 space-y-1">
-            <ComicIssueIdentity
-              threadTitle={resolvedTitle}
-              issueNumber={resolvedNumber}
-              issueNumberAlias={resolvedAlias}
-              status={resolvedStatus}
-              rating={resolvedRating}
-              variant={variant}
-            />
+            {!hideIdentity && (
+              <ComicIssueIdentity
+                threadTitle={resolvedTitle}
+                issueNumber={resolvedNumber}
+                issueNumberAlias={resolvedAlias}
+                status={resolvedStatus}
+                rating={resolvedRating}
+                variant={variant}
+              />
+            )}
             <ComicIssueAvailability advisory={advisory} />
             {card?.has_confirmed_identity && card.comicvine_issue_id && (
               <p className="text-[11px] text-[var(--theme-text-muted)]" data-testid="comic-issue-provider-identity">
@@ -500,7 +508,7 @@ export function ComicIssueCard({
               </button>
             </>
           )}
-          {isOwned && (
+          {isOwned && !hideAliasControl && (
             <button
               type="button"
               onClick={() => {
