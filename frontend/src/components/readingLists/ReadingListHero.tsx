@@ -73,9 +73,19 @@ export function ReadingListHero({ view, cardsByIssue, hiddenSkippedCount = 0, to
         </p>
       </div>
 
-      {isEmpty && (
+      {isEmpty && savedTotal > 0 && (
+        <p className="mt-4 text-sm text-[var(--theme-text-muted)]">
+          All {savedTotal} saved entries are skipped in this list. Restore them from the list editor to keep reading.
+        </p>
+      )}
+      {isEmpty && savedTotal === 0 && (
         <p className="mt-4 text-sm text-[var(--theme-text-muted)]">
           This list is empty. Add issues below to start a reading order.
+        </p>
+      )}
+      {hiddenSkippedCount > 0 && (
+        <p className="mt-4 text-xs text-[var(--theme-text-muted)]" data-testid="reading-list-skipped-note">
+          {hiddenSkippedCount} skipped {hiddenSkippedCount === 1 ? 'entry is' : 'entries are'} hidden. Skipping is list-local: those issues keep their saved order, reading history and ratings, stay in your collection and in other lists, and are not removed.
         </p>
       )}
 
