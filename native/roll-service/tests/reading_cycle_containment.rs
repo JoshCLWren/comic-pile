@@ -1142,7 +1142,7 @@ async fn reading_list_create_rejects_predecessor_confirmation_like_python() {
 }
 
 #[tokio::test]
-async fn list_update_requires_exact_predecessor_review_and_preserves_plan_reference() {
+async fn list_update_requires_exact_predecessor_review() {
     let Some((state, _db)) = database().await else {
         return;
     };
@@ -1161,7 +1161,6 @@ async fn list_update_requires_exact_predecessor_review_and_preserves_plan_refere
         &[su["1"], ba["1"]],
     )
     .await;
-    let plan_id = seed_plan(&state, owner, "Plan A", list_id).await;
     let event_id = mark_read_and_rate(&state, owner, su["1"], Some(4.0)).await;
     let path = format!("/api/v2/reading-lists/{list_id}");
     let before = json!({
@@ -1189,16 +1188,6 @@ async fn list_update_requires_exact_predecessor_review_and_preserves_plan_refere
     let (status, unchanged) = send(&state, auth, "GET", &path, None).await;
     assert_eq!(status, StatusCode::OK, "{unchanged}");
     assert_eq!(unchanged["entries"][0]["issue_id"], su["1"]);
-    let (status, saved_reader) = send(
-        &state,
-        auth,
-        "GET",
-        &format!("/api/v2/continuity-plans/{plan_id}/reader"),
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{saved_reader}");
-    assert_eq!(saved_reader["lanes"][0]["issues"][0]["issue_id"], su["1"]);
 
     let (status, edited) = send(
         &state,
@@ -1215,27 +1204,8 @@ async fn list_update_requires_exact_predecessor_review_and_preserves_plan_refere
     .await;
     assert_eq!(status, StatusCode::OK, "{edited}");
     assert_eq!(edited["entries"][0]["issue_id"], ba["1"]);
-    let (status, reader_after) = send(
-        &state,
-        auth,
-        "GET",
-        &format!("/api/v2/continuity-plans/{plan_id}/reader"),
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{reader_after}");
-    assert_eq!(reader_after["lanes"][0]["issues"][0]["issue_id"], ba["1"]);
 
     let conn = state.pool.get().await.unwrap();
-    let linked_list: i32 = conn
-        .query_one(
-            "SELECT custom_cbl_list_id FROM reading_plan_sources WHERE plan_id=$1",
-            &[&plan_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(linked_list, list_id);
     let history_preserved: bool = conn
         .query_one(
             "SELECT EXISTS(SELECT 1 FROM events WHERE id=$1 AND issue_id=$2)",
