@@ -24,15 +24,16 @@ use tower::ServiceExt;
 
 static NEXT_CLIENT: AtomicUsize = AtomicUsize::new(1);
 
-struct Ctx {
-    state: Arc<AppState>,
-    token: String,
-    csrf: String,
-    user_id: i32,
-    _guard: tokio::sync::MutexGuard<'static, ()>,
+#[allow(dead_code)]
+pub pub struct Ctx {
+    pub state: Arc<AppState>,
+    pub token: String,
+    pub csrf: String,
+    pub user_id: i32,
+    pub _guard: tokio::sync::MutexGuard<'static, ()>,
 }
 
-async fn setup(prefix: &str) -> Ctx {
+pub async fn setup(prefix: &str) -> Ctx {
     let url = test_support::database_url().await;
     let state = Arc::new(test_support::test_app_state(
         Config::from_lookup(|key| match key {
@@ -63,7 +64,7 @@ async fn setup(prefix: &str) -> Ctx {
     }
 }
 
-async fn register_user(state: &Arc<AppState>, username: &str) -> (String, String, i32) {
+pub async fn register_user(state: &Arc<AppState>, username: &str) -> (String, String, i32) {
     let response = router(state.clone())
         .oneshot(
             Request::builder()
@@ -108,7 +109,7 @@ async fn register_user(state: &Arc<AppState>, username: &str) -> (String, String
     (token, csrf, user_id)
 }
 
-async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Value) {
+pub async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Value) {
     let response = router(state.clone()).oneshot(request).await.unwrap();
     let status = response.status();
     let bytes = to_bytes(response.into_body(), 256 * 1024).await.unwrap();
@@ -118,7 +119,7 @@ async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Val
     )
 }
 
-fn authed(method: &str, path: &str, token: &str, csrf: &str, body: Option<Value>) -> Request<Body> {
+pub fn authed(method: &str, path: &str, token: &str, csrf: &str, body: Option<Value>) -> Request<Body> {
     let mut builder = Request::builder()
         .method(method)
         .uri(path)
@@ -133,7 +134,7 @@ fn authed(method: &str, path: &str, token: &str, csrf: &str, body: Option<Value>
     }
 }
 
-async fn exec(state: &AppState, sql: &str) {
+pub async fn exec(state: &AppState, sql: &str) {
     state
         .pool
         .get()
@@ -144,7 +145,7 @@ async fn exec(state: &AppState, sql: &str) {
         .unwrap();
 }
 
-async fn texts(state: &AppState, sql: &str) -> Vec<String> {
+pub async fn texts(state: &AppState, sql: &str) -> Vec<String> {
     state
         .pool
         .get()
@@ -158,35 +159,35 @@ async fn texts(state: &AppState, sql: &str) -> Vec<String> {
         .collect()
 }
 
-const BP: i32 = 674401;
-const UXM: i32 = 674402;
-const USM: i32 = 674403;
-const ULT: i32 = 674404;
-const UW: i32 = 674405;
-const END: i32 = 674406;
-const TWO: i32 = 674407;
-const PRIEST: i32 = 674408;
-const HIST: i32 = 674409;
-const B_BP: i32 = 674410;
-const LIST: i32 = 6745301;
+pub const BP: i32 = 674401;
+pub const UXM: i32 = 674402;
+pub const USM: i32 = 674403;
+pub const ULT: i32 = 674404;
+pub const UW: i32 = 674405;
+pub const END: i32 = 674406;
+pub const TWO: i32 = 674407;
+pub const PRIEST: i32 = 674408;
+pub const HIST: i32 = 674409;
+pub const B_BP: i32 = 674410;
+pub const LIST: i32 = 6745301;
 
-fn bp_issue(number: i32) -> i32 {
+pub fn bp_issue(number: i32) -> i32 {
     6744300 + number
 }
-fn uxm_issue(number: i32) -> i32 {
+pub fn uxm_issue(number: i32) -> i32 {
     6744400 + number
 }
-fn usm_issue(number: i32) -> i32 {
+pub fn usm_issue(number: i32) -> i32 {
     6744500 + number
 }
-fn ult_issue(number: i32) -> i32 {
+pub fn ult_issue(number: i32) -> i32 {
     6744600 + number
 }
-fn uw_issue(number: i32) -> i32 {
+pub fn uw_issue(number: i32) -> i32 {
     6744700 + number
 }
 
-async fn seed_ultimate_fixture(ctx: &Ctx, other: i32) {
+pub async fn seed_ultimate_fixture(ctx: &Ctx, other: i32) {
     let user = ctx.user_id;
     exec(
         &ctx.state,
@@ -444,7 +445,7 @@ async fn seed_ultimate_fixture(ctx: &Ctx, other: i32) {
     exec(&ctx.state, &sql).await;
 }
 
-fn ids(body: &Value, field: &str) -> Vec<i32> {
+pub fn ids(body: &Value, field: &str) -> Vec<i32> {
     body[field]
         .as_array()
         .unwrap()
