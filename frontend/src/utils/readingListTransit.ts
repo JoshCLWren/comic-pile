@@ -72,11 +72,13 @@ export function buildTransitNeighborhood(
   entries: readonly TransitEntry[],
   selectedIssueId: number | null,
   windowSize = TRANSIT_STOP_WINDOW,
+  anchorIssueId: number | null = null,
 ): TransitNeighborhood {
   const total = entries.length
   const rawSelectedIndex = entries.findIndex((entry) => entry.issue_id === selectedIssueId)
   const selectedIndex = rawSelectedIndex >= 0 ? rawSelectedIndex : 0
-  const startIndex = boundedTransitStart(total, selectedIndex, windowSize)
+  const anchor = entries.findIndex((entry) => entry.issue_id === anchorIssueId)
+  const startIndex = anchor >= 0 ? anchor : boundedTransitStart(total, selectedIndex, windowSize)
   const endIndex = Math.min(total, startIndex + Math.min(windowSize, total))
   const stops = entries.slice(startIndex, endIndex).map((entry, offset) => ({
     entry,
@@ -137,7 +139,7 @@ export interface TransitWindowOption {
   endIndex: number
   startPosition: number
   endPosition: number
-  /** Exact issue id selected when jumping to this window. */
+  /** Exact issue id anchoring this window, independent of selection. */
   issueId: number
 }
 
@@ -145,8 +147,7 @@ export interface TransitWindowOption {
  * Non-overlapping jump windows covering the whole saved order.
  *
  * The range control offers these so a reader can jump to any part of a long
- * list; every option selects the exact first issue of its chunk, so the jump
- * preserves list and issue identity instead of inventing a new route.
+ * list without changing the selected issue.
  */
 export function transitWindowOptions(
   entries: readonly TransitEntry[],
