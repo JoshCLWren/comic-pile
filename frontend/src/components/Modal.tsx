@@ -8,6 +8,8 @@ interface ModalProps {
   onClose: () => void
   children: React.ReactNode
   'data-testid'?: string
+  /** Optional DOM id on the dialog panel, for an opener's `aria-controls`. */
+  id?: string
   overlayClassName?: string
   autoFocus?: boolean
   size?: 'default' | 'large'
@@ -63,6 +65,7 @@ export default function Modal({
   onClose,
   children,
   'data-testid': testId,
+  id,
   overlayClassName,
   autoFocus = true,
   size = 'default',
@@ -238,6 +241,7 @@ export default function Modal({
         ></div>
         <div
           ref={modalRef}
+          id={id}
           data-testid={testId}
           tabIndex={-1}
           className={panelClassName}

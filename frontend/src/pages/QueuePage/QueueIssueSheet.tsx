@@ -46,17 +46,16 @@ export default function QueueIssueSheet({
       title="Issue details"
       onClose={onClose}
       data-testid="queue-issue-sheet"
+      id={`queue-issue-sheet-${threadId}`}
       returnFocusRef={returnFocusRef}
       presentation={presentation === 'drawer' ? 'drawer' : 'dialog'}
     >
-      <div id={`queue-issue-sheet-${threadId}`}>
-        <QueueNextIssueCard
-          threadId={threadId}
-          threadTitle={threadTitle}
-          issuesRemaining={issuesRemaining}
-          onMigrate={onMigrate}
-        />
-      </div>
+      <QueueNextIssueCard
+        threadId={threadId}
+        threadTitle={threadTitle}
+        issuesRemaining={issuesRemaining}
+        onMigrate={onMigrate}
+      />
     </Modal>
   )
 }
