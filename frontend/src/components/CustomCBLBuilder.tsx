@@ -32,10 +32,7 @@ import { buildReplacementModel } from '../utils/readingListReplacementModel'
 import { describeReplacementError } from '../utils/readingListReplacementCommit'
 import { useReplacementCommit, useReplacementPreview } from '../hooks/useReadingListReplacement'
 import { getReadingListProgressIndex } from '../utils/readingListProgress'
-import {
-  getCompletedIssueIdSet,
-  getUnmetRequirementIds,
-} from '../utils/readingListPosition'
+import { computeLiveWaits } from '../utils/readingListPosition'
 
 import ConfirmDialog from './ConfirmDialog'
 import { computeEntryRequirements, decodeCustomCBLError, describeCyclePath, describePredecessorChange } from '../utils/readingListAuthoring'
@@ -438,18 +435,9 @@ export default function CustomCBLBuilder({
     () => (persisted ? computeEntryRequirements(persisted.mode ?? DEFAULT_MODE, persisted.entries) : new Map<number, number[]>()),
     [persisted],
   )
-  // Read statuses decide which requirements are still live waits. A
-  // requirement on an already-read entry is satisfied and is not a wait.
-  const completedIssueIds = useMemo(() => getCompletedIssueIdSet(entries), [entries])
-  // Live (unmet) waits per entry: completed requirements are filtered out so
-  // the row wait text only reports real blockers.
-  const liveWaits = useMemo(() => {
-    const waits = new Map<number, number[]>()
-    for (const entry of entries) {
-      waits.set(entry.issue_id, getUnmetRequirementIds(entry.issue_id, requirements, completedIssueIds))
-    }
-    return waits
-  }, [entries, requirements, completedIssueIds])
+  // Live (unmet) waits per entry: completed requirements are filtered out
+  // so the row wait text only reports real blockers.
+  const liveWaits = useMemo(() => computeLiveWaits(entries, requirements), [entries, requirements])
   const semanticPreview = useMemo(
     () => computeSemanticPreview(entries, persisted, dirty, requirements, persistedRequirements),
     [dirty, entries, persisted, persistedRequirements, requirements],

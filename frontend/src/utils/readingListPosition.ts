@@ -92,6 +92,22 @@ export function summarizeReadingListPosition(
   return { index, total: entries.length, entry, unmetBlockers, eligibleIndices }
 }
 
+/**
+ * Live (unmet) waits per entry. Completed requirements are filtered out so
+ * row wait text only reports real blockers.
+ */
+export function computeLiveWaits(
+  entries: readonly PositionEntry[],
+  requirements: ReadonlyMap<number, readonly number[]>,
+): Map<number, number[]> {
+  const completed = getCompletedIssueIdSet(entries)
+  const waits = new Map<number, number[]>()
+  for (const entry of entries) {
+    waits.set(entry.issue_id, getUnmetRequirementIds(entry.issue_id, requirements, completed))
+  }
+  return waits
+}
+
 /** Whether one entry has no unmet (not yet completed) requirement. */
 export function isEntryActuallyEligible(
   entry: PositionEntry,
