@@ -66,7 +66,7 @@ function renderElement(client: QueryClient, element: ReactElement) {
 }
 function renderBuilder(onApplied = vi.fn()) {
   const client = makeQueryClient()
-  renderElement(client, <CustomCBLBuilder planId={18} onApplied={onApplied} />)
+  renderElement(client, <CustomCBLBuilder />)
   return { client, onApplied }
 }
 import {
@@ -836,7 +836,7 @@ describe('CustomCBLBuilder replacement flows', () => {
     const client = makeQueryClient()
     const replaced = { ...existingList, updated_at: commitResult.updated_at }
     mocks.get.mockResolvedValueOnce(existingList).mockResolvedValue(replaced)
-    const view = renderElement(client, <CustomCBLBuilder planId={18} />)
+    const view = renderElement(client, <CustomCBLBuilder />)
     await openReplacementReview(false, () => {})
     fireEvent.click(screen.getByTestId('confirm-replace'))
     await screen.findByText(/Replaced this Reading List/)

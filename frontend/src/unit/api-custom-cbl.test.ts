@@ -80,36 +80,6 @@ describe('customCBLApi', () => {
     })
   })
 
-  it('applies to a Reading Plan with or without an explicit lane', async () => {
-    const result = {
-      id: 18,
-      user_id: 1,
-      name: 'Starman + JSA',
-      ordering_mode: 'strict_sequential' as const,
-      lanes: [{ id: 'main', name: 'Main', order: 0 }],
-      nodes: [],
-      created_at: '2026-09-14T03:00:00Z',
-      updated_at: '2026-09-14T03:05:00Z',
-      added_issue_ids: [30001, 30002],
-      skipped_existing_issue_ids: [26360],
-    }
-    client.post.mockResolvedValue(result)
-
-    await expect(customCBLApi.apply(9, 18)).resolves.toEqual(result)
-    await expect(customCBLApi.apply(9, 18, 'main')).resolves.toEqual(result)
-
-    expect(client.post).toHaveBeenNthCalledWith(
-      1,
-      '/v2/reading-lists/9/reading-plans/18/applications',
-      { lane_id: null },
-    )
-    expect(client.post).toHaveBeenNthCalledWith(
-      2,
-      '/v2/reading-lists/9/reading-plans/18/applications',
-      { lane_id: 'main' },
-    )
-  })
-
   it('exports the list as text XML', async () => {
     const xml = '<ReadingList><Name>Starman into JSA</Name></ReadingList>'
     client.get.mockResolvedValueOnce(xml)

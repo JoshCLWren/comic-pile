@@ -55,7 +55,7 @@ function renderBuilder(onApplied = vi.fn()) {
   })
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter><CustomCBLBuilder planId={18} onApplied={onApplied} /></MemoryRouter>
+      <MemoryRouter><CustomCBLBuilder /></MemoryRouter>
     </QueryClientProvider>,
   )
   return { client, onApplied }

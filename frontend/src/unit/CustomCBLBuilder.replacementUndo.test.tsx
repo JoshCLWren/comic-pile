@@ -44,7 +44,7 @@ function renderEditor(client: QueryClient, initialListId = 9) {
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <CustomCBLBuilder planId={18} initialListId={initialListId} />
+        <CustomCBLBuilder initialListId={initialListId} />
       </MemoryRouter>
     </QueryClientProvider>,
   )

@@ -95,7 +95,6 @@ vi.mock('../query/cacheEffects', () => ({
 export const mockBrowse = cast<ReturnType<typeof vi.fn>>(cblSourcesApi.browse)
 export const mockPreview = cast<ReturnType<typeof vi.fn>>(cblSourcesApi.preview)
 export const mockPlan = cast<ReturnType<typeof vi.fn>>(cblSourcesApi.plan)
-export const mockCommit = cast<ReturnType<typeof vi.fn>>(cblSourcesApi.commit)
 export const mockCommitSource = cast<ReturnType<typeof vi.fn>>(adoptionCommitMock)
 export const mockCommitNew = cast<ReturnType<typeof vi.fn>>(adoptionCommitMock)
 export const mockGraphPreview = cast<ReturnType<typeof vi.fn>>(readingGraphApi.preview)

@@ -18,7 +18,6 @@ import {
   applyCreatedCustomCBL,
   applyUpdatedCustomCBL,
   applyDeletedCustomCBL,
-  applyCommittedReadingPlan,
   invalidateSessionRecoveryCache,
   clearComicVineIssueIntelligence,
   clearComicVineIssueIntelligenceMany,
