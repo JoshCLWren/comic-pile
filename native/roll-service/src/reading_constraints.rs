@@ -305,13 +305,11 @@ impl Snapshot {
                 "Snapshot is missing referenced issues: {missing:?}"
             )));
         }
-        if authoritative_prerequisites(self)
-            .any(|p| self.excluded_issue_ids.contains(&p.source_issue_id))
-        {
-            return Err(invalid(
-                "Collection exclusion strands an explicit prerequisite",
-            ));
-        }
+        // A collection-excluded prerequisite source is not a stranded graph:
+        // `constraint_edges` bypasses the abandoned node and retains the
+        // ordering constraint through its own prerequisites (#6744/#6746).
+        // The excluded issue remains a known snapshot identity above, so
+        // references still resolve; only its blocking role is bypassed.
         Ok(())
     }
 }
@@ -461,6 +459,41 @@ pub(crate) fn constraint_edges(
             }
         }
     }
+    // Ancestor map for bypassing collection-excluded prerequisite sources:
+    // an excluded source no longer blocks its target directly, but the
+    // target inherits every nearest non-excluded ancestor of the source, so
+    // genuine ordering constraints survive the abandonment (#6744/#6746).
+    // Original prerequisite rows are never mutated; this is a read-time
+    // substitution over the same authoritative provenance.
+    let mut ancestors_of: HashMap<i32, Vec<i32>> = HashMap::new();
+    for p in authoritative_prerequisites(snapshot) {
+        ancestors_of
+            .entry(p.target_issue_id)
+            .or_default()
+            .push(p.source_issue_id);
+    }
+    fn bypass_sources(
+        snapshot: &Snapshot,
+        ancestors_of: &HashMap<i32, Vec<i32>>,
+        source: i32,
+        target: i32,
+        visited: &mut HashSet<i32>,
+        out: &mut Vec<i32>,
+    ) {
+        let Some(parents) = ancestors_of.get(&source) else {
+            return;
+        };
+        for parent in parents {
+            if *parent == target || !visited.insert(*parent) {
+                continue;
+            }
+            if snapshot.excluded_issue_ids.contains(parent) {
+                bypass_sources(snapshot, ancestors_of, *parent, target, visited, out);
+            } else {
+                out.push(*parent);
+            }
+        }
+    }
     for p in authoritative_prerequisites(snapshot) {
         let suffix = if p
             .provenance
@@ -471,14 +504,38 @@ pub(crate) fn constraint_edges(
         } else {
             ""
         };
-        edges.insert(ConstraintEdge {
-            source_issue_id: p.source_issue_id,
-            target_issue_id: p.target_issue_id,
-            origin: format!("prerequisite {} ({}{suffix})", p.prerequisite_id, p.origin),
-            prerequisite_origin: Some(p.origin.clone()),
-            provenance: p.provenance.clone(),
-            list_id: None,
-        });
+        let origin = format!("prerequisite {} ({}{suffix})", p.prerequisite_id, p.origin);
+        if snapshot.excluded_issue_ids.contains(&p.source_issue_id) {
+            let mut visited = HashSet::from([p.source_issue_id]);
+            let mut bypassed = Vec::new();
+            bypass_sources(
+                snapshot,
+                ancestors_of,
+                p.source_issue_id,
+                p.target_issue_id,
+                &mut visited,
+                &mut bypassed,
+            );
+            for source_issue_id in bypassed {
+                edges.insert(ConstraintEdge {
+                    source_issue_id,
+                    target_issue_id: p.target_issue_id,
+                    origin: origin.clone(),
+                    prerequisite_origin: Some(p.origin.clone()),
+                    provenance: p.provenance.clone(),
+                    list_id: None,
+                });
+            }
+        } else {
+            edges.insert(ConstraintEdge {
+                source_issue_id: p.source_issue_id,
+                target_issue_id: p.target_issue_id,
+                origin,
+                prerequisite_origin: Some(p.origin.clone()),
+                provenance: p.provenance.clone(),
+                list_id: None,
+            });
+        }
     }
     Ok(edges)
 }
