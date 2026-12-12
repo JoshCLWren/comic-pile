@@ -34,18 +34,16 @@ than treated as free-form strings.
 
 The guard merges two sources and de-duplicates by `METHOD path`:
 
-1. `docs/api/route-fragments/*.json` — the only contributor-editable route
-   source. `vercel-rewrites.json` is the generated rewrite artifact and is
-   skipped, as are generated `vercel.json` rewrites and the generated
-   [v2-route-inventory.json](v2-route-inventory.json) contract.
-2. [v2-route-inventory.json](v2-route-inventory.json) — the generated live
-   inventory. A small number of historical ingress routes (for example the auth
-   operations) are declared directly in `vercel.json` and therefore exist only
-   here; they are still live v2 operations, so they are covered.
+1. `docs/api/route-fragments/*.json` — the contributor-editable route
+   catalogue. `vercel.json` holds no per-route rewrites to lint (#6752): one
+   static catch-all forwards every `/api` request to Rust.
+2. [route-catalogue-baseline.json](route-catalogue-baseline.json) — the
+   residual reviewed catalogue for operations not yet declared in a
+   fragment. They are still live v2 operations, so they are covered.
 
 ## Measured state at introduction
 
-Checked against the fragment and inventory sources on the introducing branch's
+Checked against the fragment and catalogue sources on the introducing branch's
 base commit (main `083133bd`):
 
 - 158 distinct live `/api/v2` method/path pairs (137 declared by route
@@ -103,7 +101,7 @@ node --test scripts/check_v2_aip_shapes.test.mjs
 
 - **Adding an operation**: conform, or add a baseline entry naming the issue that
   will retire it. A deliberate exception is a reviewed decision, never a silent
-  exemption. The fragment-only CI guard
+  exemption. The resource-route CI guard
   (`scripts/check_route_fragment_guard.py`) compares changed fragments with the
   merge base and rejects a newly introduced action-shaped v2 route—including a
   colon custom method or a verb-suffixed operation—unless the same baseline
