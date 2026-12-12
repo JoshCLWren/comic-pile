@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -123,9 +123,11 @@ describe('SettingsPage', () => {
     // reaches both initializeAppearance and this mounted Settings page.
     const external = JSON.stringify({ version: 1, mode: 'system', palette: 'newsprint' })
     localStorage.setItem(APPEARANCE_STORAGE_KEY, external)
-    window.dispatchEvent(
-      new StorageEvent('storage', { key: APPEARANCE_STORAGE_KEY, newValue: external }),
-    )
+    act(() => {
+      window.dispatchEvent(
+        new StorageEvent('storage', { key: APPEARANCE_STORAGE_KEY, newValue: external }),
+      )
+    })
     expect(screen.getByRole('radio', { name: 'Newsprint' })).toHaveAttribute('aria-checked', 'true')
     expect(document.documentElement.getAttribute('data-appearance-palette')).toBe('newsprint')
 
