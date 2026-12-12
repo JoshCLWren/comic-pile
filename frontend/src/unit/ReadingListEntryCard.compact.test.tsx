@@ -2,38 +2,16 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import CustomCBLBuilder from '../components/CustomCBLBuilder'
+import api from '../services/api'
 import { comicVineApi } from '../services/api-comicvine'
 import { tagsApi } from '../services/api-tags'
 import { issueCardsApi, type IssueCard } from '../services/issueCardsApi'
 
-const mocks = vi.hoisted(() => ({
-  list: vi.fn(),
-  get: vi.fn(),
-  create: vi.fn(),
-  update: vi.fn(),
-  delete: vi.fn(),
-  searchIssues: vi.fn(),
-  apply: vi.fn(),
-  exportXml: vi.fn(),
-}))
+import { installNetworkLedger } from '../test/network-budget/requestLedger'
 
-vi.mock('../services/api-custom-cbl', async () => {
-  const actual = await vi.importActual<typeof import('../services/api-custom-cbl')>(
-    '../services/api-custom-cbl',
-  )
-  return { ...actual, customCBLApi: mocks }
-})
-
-const cblMocks = vi.hoisted(() => ({ discover: vi.fn(), preview: vi.fn() }))
-
-vi.mock('../services/api-cbl-sources', async () => {
-  const actual = await vi.importActual<typeof import('../services/api-cbl-sources')>(
-    '../services/api-cbl-sources',
-  )
-  return { ...actual, cblSourcesApi: cblMocks }
-})
+const originalAdapter = api.defaults.adapter
 
 const fetchCards = vi.spyOn(issueCardsApi, 'fetchCards')
 const intelligence = vi.spyOn(comicVineApi, 'getIssueIntelligence')
@@ -150,10 +128,7 @@ beforeEach(() => {
     candidate_mappings: [],
     has_unresolved: false,
   })
-  mocks.list.mockResolvedValue([
-    { id: 9, name: 'Ultimate Universe', description: '', mode: 'loose', issue_count: 130, updated_at: '2026-09-14T03:00:00Z' },
-  ])
-  mocks.get.mockResolvedValue({
+  const servedList = {
     id: 9,
     user_id: 1,
     name: 'Ultimate Universe',
@@ -163,10 +138,21 @@ beforeEach(() => {
     entries,
     created_at: '2026-09-14T03:00:00Z',
     updated_at: '2026-09-14T03:00:00Z',
+  }
+  installNetworkLedger(api, {
+    handlers: {
+      'GET /api/v2/reading-lists': () => ({ data: [
+        { id: 9, name: 'Ultimate Universe', description: '', mode: 'loose', issue_count: 130, updated_at: '2026-09-14T03:00:00Z' },
+      ] }),
+      'GET /api/v2/reading-lists/9': () => ({ data: servedList }),
+      'GET /api/v2/reading-lists/issue-candidates': () => ({ data: [] }),
+      'GET /api/v2/cblSources': () => ({ data: { items: [] } }),
+    },
   })
-  mocks.searchIssues.mockResolvedValue([])
-  cblMocks.discover.mockResolvedValue([])
-  cblMocks.preview.mockResolvedValue(null)
+})
+
+afterEach(() => {
+  api.defaults.adapter = originalAdapter
 })
 
 describe('ReadingListEntryCard compact rows (#6736)', () => {
