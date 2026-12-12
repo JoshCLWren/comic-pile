@@ -211,7 +211,6 @@ export function DirectReadIssuePanel({
                 : 'Saved rating details are unavailable. Retry details before editing.'}
             </p>
           )}
-          {renderEditor ? (canShowEditor && renderEditor(issue, card, setEditorBusy)) : (
           <div className="@container space-y-4" data-testid="direct-read-comic-details">
             {/* Cover-forward exact-issue detail: title first on mobile, fixed-ratio
                 cover left when the panel itself is wide, actions/details right.
@@ -259,17 +258,20 @@ export function DirectReadIssuePanel({
 
                 {canShowEditor && (
                   <div className="min-w-0" data-testid="direct-read-issue-actions">
-                    <ComicIssueCard
-                      key={issue.id}
-                      issueId={issue.id}
-                      card={card}
-                      threadTitle={threadTitle}
-                      issueNumber={String(issue.issue_number)}
-                      status={issue.status}
-                      variant="compact"
-                      showCover={false}
-                      showMapping={false}
-                    />
+                    {renderEditor ? renderEditor(issue, card, setEditorBusy) : (
+                      <ComicIssueCard
+                        key={issue.id}
+                        issueId={issue.id}
+                        card={card}
+                        threadTitle={threadTitle}
+                        issueNumber={String(issue.issue_number)}
+                        status={issue.status}
+                        variant="compact"
+                        showCover={false}
+                        showMapping={false}
+                        actionsFullWidth
+                      />
+                    )}
                   </div>
                 )}
 
@@ -286,8 +288,20 @@ export function DirectReadIssuePanel({
                     <p className="text-sm text-[var(--theme-text-muted)]">
                       History unavailable: {getApiErrorDetail(cards.error)}
                     </p>
-                  ) : cards.isPending && issue.status === 'read' ? (
+                  ) : cards.isPending || cards.isPlaceholderData ? (
+                    // The card batch is the authoritative read/rating
+                    // projection. An unread issue can still carry a saved
+                    // rating (a rating-only update preserves read state), so
+                    // pending history is unknown for every status. The hook
+                    // keeps a memoized placeholder while a batch loads, which
+                    // TanStack reports as success, hence the explicit flag.
                     <p className="text-sm text-[var(--theme-text-muted)]">Loading personal history…</p>
+                  ) : card == null ? (
+                    // A successful response that omits this issue is not proof
+                    // of no activity; it is missing authoritative data.
+                    <p className="text-sm text-[var(--theme-text-muted)]">
+                      Saved history details are unavailable. Retry details.
+                    </p>
                   ) : hasPersonalActivity ? (
                     <dl className="space-y-1 text-sm">
                       <div className="flex gap-2">
@@ -340,7 +354,6 @@ export function DirectReadIssuePanel({
               </div>
             </div>
           </div>
-          )}
         </>
       )}
       {!lookup.isPending && !lookup.isError && !issue && (

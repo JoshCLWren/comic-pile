@@ -13,9 +13,14 @@ interface RatingViewProps {
   coverUrl?: string | null
   manual?: boolean
   alreadyRead?: boolean
+  /**
+   * The host shell already owns the comic pillar (cover, identity, mapping,
+   * tags); render only the decision and optional reading regions.
+   */
+  embedded?: boolean
 }
 
-export function RatingView({ data, coverUrl, manual = false, alreadyRead = false }: RatingViewProps) {
+export function RatingView({ data, coverUrl, manual = false, alreadyRead = false, embedded = false }: RatingViewProps) {
   const {
     activeRatingThread,
     currentDie,
@@ -46,18 +51,20 @@ export function RatingView({ data, coverUrl, manual = false, alreadyRead = false
         className="relative z-10 space-y-4 p-3 md:p-4 focus:outline-none"
       >
       <div
-        className={`grid items-start ${ROLL_WORKSPACE_GUTTER} ${ROLL_WORKSPACE_MAX_WIDTH} lg:justify-center ${ROLL_WORKSPACE_TRACKS}`}
+        className={`grid items-start ${ROLL_WORKSPACE_GUTTER} ${ROLL_WORKSPACE_MAX_WIDTH} lg:justify-center ${embedded ? '' : ROLL_WORKSPACE_TRACKS}`}
         data-testid="rating-pillars-grid"
       >
-        <div className="min-w-0" data-testid="rating-region-comic">
-          <ComicPillar
-            activeRatingThread={activeRatingThread}
-            coverUrl={coverUrl}
-            currentDie={currentDie}
-            manual={manual}
-            onRefreshThread={onRefreshThread}
-          />
-        </div>
+        {!embedded && (
+          <div className="min-w-0" data-testid="rating-region-comic">
+            <ComicPillar
+              activeRatingThread={activeRatingThread}
+              coverUrl={coverUrl}
+              currentDie={currentDie}
+              manual={manual}
+              onRefreshThread={onRefreshThread}
+            />
+          </div>
+        )}
 
         <div className="min-w-0 space-y-4 w-full lg:w-auto lg:sticky lg:top-4" data-testid="rating-region-decision">
           <DecisionCard

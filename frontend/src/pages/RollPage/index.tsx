@@ -634,7 +634,7 @@ export default function RollPage() {
                       threadTitle={state.selectedThread?.title ?? ''}
                       currentDie={selectedDie}
                       onClose={() => state.setIsDirectReadOpen(false)}
-                      onBusy={setBusy}
+                      onBusy={setBusy} embedded
                       onSaved={(savedIssueId) => {
                         // A direct read clears the pending selection only for
                         // the exact pending issue (#6493); unrelated saves keep it.

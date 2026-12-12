@@ -24,23 +24,30 @@ WITH auth AS (
   SELECT ei.id, ei.external_id, ei.external_url, ei.metadata_json::jsonb AS metadata,
          ei.provider_updated_at, ei.updated_at,
          -- Canonical publisher comes from the owned thread's confirmed series
-         -- identity; issue metadata may also carry a legacy top-level copy.
-         (
-           SELECT COALESCE(
-             NULLIF(CASE WHEN jsonb_typeof(series.metadata_json::jsonb->'publisher')='object'
+         -- identity, but only when that series is the exact issue's provider
+         -- volume: a corrected issue from another run keeps its own series
+         -- name and must not inherit an unrelated thread publisher. The issue
+         -- metadata fallback is a sibling of that lookup, not nested inside
+         -- it, so an issue-only mapping still resolves a publisher.
+         COALESCE(
+           (
+             SELECT NULLIF(CASE WHEN jsonb_typeof(series.metadata_json::jsonb->'publisher')='object'
                THEN series.metadata_json::jsonb->'publisher'->>'name'
-               ELSE series.metadata_json::jsonb->>'publisher' END, ''),
-             NULLIF(CASE WHEN jsonb_typeof(ei.metadata_json::jsonb->'publisher')='object'
-               THEN ei.metadata_json::jsonb->'publisher'->>'name'
-               ELSE ei.metadata_json::jsonb->>'publisher' END, '')
-           )
-           FROM thread_external_series_mappings sm
-           JOIN external_identities series ON series.id=sm.external_identity_id
-           WHERE sm.thread_id=(SELECT thread_id FROM owned)
-             AND sm.status='confirmed'
-             AND series.provider='comicvine' AND series.entity_type='series'
-           ORDER BY sm.confidence DESC NULLS LAST, series.id
-           LIMIT 1
+               ELSE series.metadata_json::jsonb->>'publisher' END, '')
+             FROM thread_external_series_mappings sm
+             JOIN external_identities series ON series.id=sm.external_identity_id
+             WHERE sm.thread_id=(SELECT thread_id FROM owned)
+               AND sm.status='confirmed'
+               AND series.provider='comicvine' AND series.entity_type='series'
+               AND series.external_id=(
+                 CASE WHEN jsonb_typeof(ei.metadata_json::jsonb->'volume')='object'
+                   THEN ei.metadata_json::jsonb->'volume'->>'id' END)
+             ORDER BY sm.confidence DESC NULLS LAST, series.id
+             LIMIT 1
+           ),
+           NULLIF(CASE WHEN jsonb_typeof(ei.metadata_json::jsonb->'publisher')='object'
+             THEN ei.metadata_json::jsonb->'publisher'->>'name'
+             ELSE ei.metadata_json::jsonb->>'publisher' END, '')
          ) AS publisher
   FROM issue_external_identity_mappings iem
   JOIN external_identities ei ON ei.id=iem.external_identity_id

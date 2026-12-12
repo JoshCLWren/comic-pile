@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import type { ReactNode } from 'react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type { ComponentProps, ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DirectReadIssuePanel } from '../components/DirectReadIssuePanel'
 import { issuesApi } from '../services/api-issues'
@@ -92,7 +92,7 @@ const tags: EffectiveTagsResponse = {
   effective_tags: [{ tag, direct: true, sources: [] }],
 }
 
-function setup() {
+function setup(overrides: Partial<ComponentProps<typeof DirectReadIssuePanel>> = {}) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
@@ -100,7 +100,12 @@ function setup() {
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   )
   return render(
-    <DirectReadIssuePanel threadId={7} threadTitle="Saga" preferredIssueId={91} />,
+    <DirectReadIssuePanel
+      threadId={7}
+      threadTitle="Saga"
+      preferredIssueId={91}
+      {...overrides}
+    />,
     { wrapper },
   )
 }
@@ -248,6 +253,58 @@ describe('manual read surface roll parity', () => {
     expect(await screen.findByText('No tags yet.')).toBeVisible()
     expect(screen.queryByText('Fiona Staples')).not.toBeInTheDocument()
     expect(intelligence).toHaveBeenCalledExactlyOnceWith(91)
+  })
+
+  it('keeps the cover-forward shell when a renderEditor is supplied (#6641 R1)', async () => {
+    setup({
+      renderEditor: (editorIssue) => (
+        <div data-testid="injected-editor">Editor for {editorIssue.id}</div>
+      ),
+    })
+
+    // Roll supplies renderEditor; it is injected into the action slot of the
+    // same shell instead of replacing the title, provider surface, history
+    // and mapping regions.
+    expect(await screen.findByTestId('direct-read-comic-details')).toBeInTheDocument()
+    expect(await screen.findByText('Fiona Staples')).toBeVisible()
+    expect(screen.getByTestId('direct-read-issue-title')).toBeInTheDocument()
+    expect(screen.getByTestId('direct-read-issue-history')).toBeInTheDocument()
+    expect(screen.getByTestId('direct-read-issue-mapping')).toBeInTheDocument()
+    const actions = screen.getByTestId('direct-read-issue-actions')
+    expect(within(actions).getByTestId('injected-editor')).toHaveTextContent('Editor for 91')
+    expect(screen.queryByTestId('direct-read-action-card')).not.toBeInTheDocument()
+  })
+
+  it('reports unread history as loading until the authoritative card resolves', async () => {
+    // A rating-only update preserves read state, so an unread issue can still
+    // have a saved rating. Pending history is unknown for every status.
+    let resolveCards!: (cards: IssueCard[]) => void
+    fetchCards.mockImplementation(() => new Promise<IssueCard[]>((resolve) => {
+      resolveCards = resolve
+    }))
+    setup()
+
+    expect(await screen.findByText('Loading personal history…')).toBeVisible()
+    expect(screen.queryByText('No personal reading activity yet.')).not.toBeInTheDocument()
+
+    await act(async () => {
+      resolveCards([{ ...card, rating: 4.5 }])
+    })
+    expect(await screen.findByText('4.5')).toBeVisible()
+  })
+
+  it('distinguishes an omitted authoritative card from confirmed empty activity', async () => {
+    fetchCards.mockResolvedValue([])
+    setup()
+
+    expect(await screen.findByText('Saved history details are unavailable. Retry details.')).toBeVisible()
+    expect(screen.queryByText('No personal reading activity yet.')).not.toBeInTheDocument()
+  })
+
+  it('reports confirmed empty activity when the card is present', async () => {
+    setup()
+
+    expect(await screen.findByText('No personal reading activity yet.')).toBeVisible()
   })
 
   it('exposes the shared covered card for each owned issue in the browse picker (#5904)', async () => {

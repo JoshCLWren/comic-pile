@@ -262,6 +262,12 @@ export interface ComicIssueCardProps {
   /** Opens the Add-to-ComicPile flow for provider-only entries. */
   onAddToLibrary?: () => void
   isOwned?: boolean
+  /**
+   * Stack the direct actions full-width in a narrow container (the
+   * cover-forward direct-read panel on mobile). Intrinsic-width buttons return
+   * once the surrounding `@container` is wide enough.
+   */
+  actionsFullWidth?: boolean
 }
 
 /** Build a minimal identity projection for the mapping action from the card batch. */
@@ -308,6 +314,7 @@ export function ComicIssueCard({
   showCover = true,
   onAddToLibrary,
   isOwned = true,
+  actionsFullWidth = false,
 }: ComicIssueCardProps) {
   const queryClient = useQueryClient()
   // Each card instance owns stable, unique ids for its slider controls so
@@ -377,6 +384,14 @@ export function ComicIssueCard({
     'inline-flex min-h-11 items-center justify-center rounded-xl bg-[var(--theme-primary-action)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] transition-colors hover:bg-[var(--theme-primary-action-hover)] disabled:opacity-50'
   const secondaryClass =
     'inline-flex min-h-11 items-center justify-center rounded-lg px-3 text-sm font-bold text-[var(--theme-primary-action)] transition-colors hover:underline disabled:opacity-50'
+  // The direct-read panel is one column on a phone: stack its actions so each
+  // target spans the card instead of wrapping at intrinsic width. The
+  // surrounding `@container` restores the inline row once it is wide enough.
+  const actionRowClass = actionsFullWidth
+    ? 'mt-2 grid grid-cols-1 gap-2 @md:flex @md:flex-wrap @md:items-start @md:gap-1'
+    : 'mt-2 flex flex-wrap items-start gap-1'
+  const actionButtonClass = (base: string) =>
+    actionsFullWidth ? `${base} w-full @md:w-auto` : base
 
   const identityForMapping = buildIdentity(card, resolvedTitle)
   const horizontal = variant !== 'featured'
@@ -445,14 +460,14 @@ export function ComicIssueCard({
           </div>
         </div>
       ) : !editor ? (
-        <div className="mt-2 flex flex-wrap items-start gap-1" data-testid="comic-issue-actions">
+        <div className={actionRowClass} data-testid="comic-issue-actions">
           {!isOwned ? null : resolvedStatus !== 'read' ? (
             <>
               <button
                 type="button"
                 onClick={() => openEditor('read')}
                 disabled={actions.isPending}
-                className={primaryClass}
+                className={actionButtonClass(primaryClass)}
               >
                 Read now
               </button>
@@ -460,7 +475,7 @@ export function ComicIssueCard({
                 type="button"
                 onClick={() => openEditor('read')}
                 disabled={actions.isPending}
-                className={secondaryClass}
+                className={actionButtonClass(secondaryClass)}
               >
                 Rate / Mark read
               </button>
@@ -471,7 +486,7 @@ export function ComicIssueCard({
                 type="button"
                 onClick={() => openEditor('edit')}
                 disabled={actions.isPending}
-                className={secondaryClass}
+                className={actionButtonClass(secondaryClass)}
               >
                 Edit rating
               </button>
@@ -479,7 +494,7 @@ export function ComicIssueCard({
                 type="button"
                 onClick={() => void handleMarkUnread()}
                 disabled={actions.isPending}
-                className={secondaryClass}
+                className={actionButtonClass(secondaryClass)}
               >
                 {actions.isPending ? 'Saving…' : 'Mark unread'}
               </button>
@@ -494,7 +509,7 @@ export function ComicIssueCard({
                 setEditor(null)
               }}
               disabled={actions.isPending}
-              className={secondaryClass}
+              className={actionButtonClass(secondaryClass)}
               data-testid="comic-issue-edit-alias"
             >
               {resolvedAlias ? 'Edit alias' : 'Add alias'}
@@ -518,12 +533,12 @@ export function ComicIssueCard({
               disabled={actions.isPending}
             />
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className={actionsFullWidth ? 'grid grid-cols-1 gap-2 @md:flex @md:flex-wrap @md:items-center' : 'flex flex-wrap items-center gap-2'}>
             <button
               type="button"
               onClick={() => void handleSave()}
               disabled={actions.isPending}
-              className={primaryClass}
+              className={actionButtonClass(primaryClass)}
             >
               {actions.isPending ? 'Saving…' : editor.mode === 'edit' ? 'Save rating' : 'Mark read & save'}
             </button>
@@ -531,7 +546,7 @@ export function ComicIssueCard({
               type="button"
               onClick={() => setEditor(null)}
               disabled={actions.isPending}
-              className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-muted)] transition-colors hover:text-[var(--theme-text-primary)] disabled:opacity-50"
+              className={actionButtonClass('inline-flex min-h-11 items-center justify-center rounded-lg border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-muted)] transition-colors hover:text-[var(--theme-text-primary)] disabled:opacity-50')}
             >
               Cancel
             </button>

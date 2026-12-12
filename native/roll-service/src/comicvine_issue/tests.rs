@@ -21,6 +21,22 @@ fn default_metadata_query_has_no_related_issue_scans() {
     // the canonical publisher; there is still no per-related-issue scan.
     assert_eq!(CORE_READ_SQL.matches("JOIN external_identities").count(), 2);
     assert!(CORE_READ_SQL.contains("thread_external_series_mappings"));
+    // The thread series lookup only applies to the exact issue's provider
+    // volume; a corrected issue from another run keeps its own series.
+    assert!(CORE_READ_SQL.contains("series.external_id=("));
+    assert!(CORE_READ_SQL.contains("ei.metadata_json::jsonb->'volume'->>'id'"));
+    // The issue publisher fallback is a sibling of the series lookup (after
+    // its closing subquery), so an issue-only mapping still resolves it.
+    let series_lookup = CORE_READ_SQL
+        .find("FROM thread_external_series_mappings")
+        .expect("series lookup");
+    let issue_fallback = CORE_READ_SQL
+        .find("NULLIF(CASE WHEN jsonb_typeof(ei.metadata_json::jsonb->'publisher')")
+        .expect("issue publisher fallback");
+    assert!(
+        issue_fallback > series_lookup,
+        "the issue publisher fallback must not be nested inside the series lookup"
+    );
     assert!(!CORE_READ_SQL.contains("LATERAL"));
     assert!(!CORE_READ_SQL.contains("count(DISTINCT"));
     assert!(READ_SQL.contains("JOIN LATERAL"));

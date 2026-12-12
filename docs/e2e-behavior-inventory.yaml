@@ -491,3 +491,12 @@ behaviors:
     priority: P1
     status: covered
     specs: ["issue-5962-roll-tag-filters.spec.ts"]
+
+  # Direct-read exact issue detail (#6641).
+  - id: DIRECT-READ-001
+    area: feature
+    behavior: "One exact owned issue opens in the same cover-forward detail from Queue and Roll: origin focus returns on close, missing art/identity/credits/history degrade with scoped retry, blocked direct actions still write, cancelling a mapping or rating draft leaves evidence unchanged, and an exact rating survives reload without touching unrelated read or queue state"
+    priority: P1
+    status: covered
+    specs: ["issue-6641-direct-read-panel.spec.ts"]
+    mobile: "Title first, stable 2:3 cover, then stacked full-width exact actions without horizontal overflow"
