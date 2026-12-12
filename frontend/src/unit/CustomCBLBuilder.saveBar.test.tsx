@@ -242,7 +242,9 @@ describe('saved-list editor persistent save bar', () => {
       'Confirm the waiting changes to save',
     )
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
-    expect(screen.getByTestId('reading-list-save-status')).toHaveTextContent('Unsaved changes')
+    await waitFor(() =>
+      expect(screen.getByTestId('reading-list-save-status')).toHaveTextContent('Unsaved changes'),
+    )
 
     fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Confirm and save' }))
