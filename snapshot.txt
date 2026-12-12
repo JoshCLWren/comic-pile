@@ -1,38 +1,38 @@
-utc: 2026-12-12T06:47:29Z
-uptime: 549.53s load: 9.58 6.87 3.07
-processes: 208
+utc: 2026-12-12T06:47:46Z
+uptime: 566.28s load: 7.65 6.60 3.07
+processes: 205
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15700        3257        1054          22       11746       12443
-Swap:           3071         297        2774
+Mem:           15700        3556         702          22       11800       12144
+Swap:           3071         253        2818
 --- disk
 Filesystem            Size  Used Avail Use% Mounted on
 /dev/mapper/cow-root  145G   91G   55G  63% /
 /dev/mapper/cow-root  145G   91G   55G  63% /
 --- top rss (KiB, name only)
-2107900 clippy-driver
-323564 clippy-driver
-258044 opencode.exe
-149304 clippy-driver
-97392 provjobd3648221
-52364 Runner.Worker
-49344 Runner.Listener
-44948 cargo
+1431364 rustc
+1385036 rustc
+255752 opencode.exe
+96344 provjobd3648221
+86592 cargo
+52756 Runner.Worker
+49572 Runner.Listener
 32728 opencode
 23984 php-fpm8.5
-20400 cargo-clippy
 17904 snapd
 17804 networkd-dispat
 17268 dockerd
 14204 containerd
+13392 udisksd
+12912 systemd-resolve
 --- top cpu (name only)
-90.0 corepack
-90.0 clippy-driver
-75.8 clippy-driver
-60.0 clippy-driver
- 2.4 opencode.exe
+99.6 rustc
+97.8 rustc
+92.1 corepack
  2.3 provjobd3648221
- 1.9 kworker/u16:0-events_power_efficient
+ 2.3 opencode.exe
+ 1.8 kworker/u16:0-events_power_efficient
+ 1.7 cargo
  1.2 Runner.Worker
 --- kernel oom/kill
 --- shutdown/session signals
