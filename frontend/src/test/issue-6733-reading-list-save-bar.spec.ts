@@ -147,6 +147,7 @@ async function installReadingListRoutes(
 
 for (const viewport of [
   { name: 'desktop', width: 1280, height: 800 },
+  { name: 'tablet', width: 820, height: 1180 },
   { name: 'mobile', width: 390, height: 844 },
 ]) {
   test(`keeps Save changes in the viewport while editing page 2 of a long list (${viewport.name})`, async ({
@@ -179,6 +180,15 @@ for (const viewport of [
     const save = builder.getByRole('button', { name: 'Save custom CBL' })
     await expect(save).toBeInViewport()
     await expect(save).toBeEnabled()
+    const barBox = await builder.getByTestId('reading-list-save-bar').boundingBox()
+    expect(barBox).not.toBeNull()
+    expect(barBox!.x).toBeGreaterThanOrEqual(0)
+    expect(barBox!.x + barBox!.width).toBeLessThanOrEqual(viewport.width + 1)
+    if (viewport.name === 'mobile') {
+      const navBox = await page.getByRole('navigation', { name: 'Mobile navigation' }).boundingBox()
+      expect(navBox).not.toBeNull()
+      expect(barBox!.y + barBox!.height).toBeLessThanOrEqual(navBox!.y + 1)
+    }
     await save.click()
     await expect(builder.getByTestId('reading-list-save-status')).toHaveText('Saved')
 
