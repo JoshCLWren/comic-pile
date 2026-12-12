@@ -123,7 +123,6 @@
         "frontend/src/unit/DirectReadIssuePanel.readingDetails.test.tsx",
         "frontend/src/unit/DuplicateReconciliationPage.test.tsx",
         "frontend/src/unit/DuplicateReconciliationRequestBudget.test.tsx",
-        "frontend/src/unit/HistoryPage.activity.test.tsx",
         "frontend/src/unit/HistoryPage.bulk-read-operations.test.tsx",
         "frontend/src/unit/HistoryPage.issue-card.test.tsx",
         "frontend/src/unit/HistoryPage.test.tsx",
