@@ -1,4 +1,4 @@
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+#![allow(clippy::unwrap_used, clippy::expect_used, dead_code)]
 //! Native HTTP regressions for Custom CBL apply membership semantics.
 
 use axum::{
