@@ -151,9 +151,8 @@ describe('Rate transition (#6031)', () => {
   it('presents the original when decode throws synchronously', () => {
     const { hook } = setup()
     act(() => { hook.result.current.beginSettledPresentation(10, 4, identity) })
-    const img = {
-      decode: () => { throw new TypeError('decode is not supported') },
-    } as unknown as HTMLImageElement
+    const img = document.createElement('img')
+    img.decode = () => { throw new TypeError('decode is not supported') }
     act(() => { hook.result.current.markOriginalReady(img) })
     expect(hook.result.current.originalReady).toBe(true)
     act(() => { vi.advanceTimersByTime(COVER_CROSSFADE_MS) })
