@@ -5150,7 +5150,7 @@ CREATE TABLE public.reading_plan_issues (
 
 CREATE TABLE public.reading_plan_release_sources (
     id integer NOT NULL,
-    plan_id integer NOT NULL,
+    plan_id integer,
     thread_id integer NOT NULL,
     external_identity_id integer NOT NULL,
     enabled boolean DEFAULT true NOT NULL,
