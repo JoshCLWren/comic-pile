@@ -276,3 +276,93 @@ pub async fn entry_skipped(ctx: &Ctx, entry_id: i32) -> bool {
         .unwrap()
         .get(0)
 }
+
+pub struct AuthorityFixture {
+    pub list_id: i32,
+    pub shared_list_id: i32,
+    pub authority_thread: i32,
+    pub shared_thread: i32,
+    pub planetary_thread: i32,
+    pub authority_read_issues: Vec<i32>,
+    pub planetary_read_issues: Vec<i32>,
+    pub shared_issue: i32,
+    pub unread_issue_count: i32,
+    pub unread_entry_count: i32,
+}
+
+/// Seed the synthetic Authority shape: 18 threads, 147 unread issues, 127
+/// unread list entries, 20 historical Authority reads and completed Planetary.
+pub async fn seed_authority(ctx: &Ctx) -> AuthorityFixture {
+    let authority_thread = insert_thread(ctx, ctx.user_id, "The Authority", "active", 1).await;
+    let mut associated = Vec::new();
+    for index in 0..16 {
+        associated.push(
+            insert_thread(
+                ctx,
+                ctx.user_id,
+                &format!("Associated {index:02}"),
+                "active",
+                index + 2,
+            )
+            .await,
+        );
+    }
+    let planetary_thread =
+        insert_thread(ctx, ctx.user_id, "Planetary", "completed", 0).await;
+    let list_id = insert_list(ctx, ctx.user_id, "Authority personal list", "strict").await;
+    let shared_list_id = insert_list(ctx, ctx.user_id, "Shared commitment", "loose").await;
+
+    let mut position = 1;
+    let mut authority_read_issues = Vec::new();
+    for number in 1..=20 {
+        authority_read_issues.push(insert_issue(ctx, authority_thread, number, "read").await);
+    }
+    let mut unread_entry_count = 0;
+    for number in 21..=27 {
+        let issue = insert_issue(ctx, authority_thread, number, "unread").await;
+        insert_entry(ctx, list_id, issue, position, false, "none").await;
+        position += 1;
+        unread_entry_count += 1;
+    }
+
+    let mut associated_unread = Vec::new();
+    for (index, thread) in associated.iter().enumerate() {
+        let count = if index < 12 { 9 } else { 8 };
+        for offset in 0..count {
+            associated_unread.push(
+                insert_issue(ctx, *thread, offset + 1, "unread").await,
+            );
+        }
+    }
+    // 120 of the 140 associated unread issues are list entries; 20 stay
+    // outside the list to exercise whole-series expansion.
+    let shared_issue = associated_unread[0];
+    for issue in associated_unread.iter().take(120) {
+        insert_entry(ctx, list_id, *issue, position, false, "none").await;
+        position += 1;
+        unread_entry_count += 1;
+    }
+    let planetary_read_issues = vec![
+        insert_issue(ctx, planetary_thread, 1, "read").await,
+        insert_issue(ctx, planetary_thread, 2, "read").await,
+        insert_issue(ctx, planetary_thread, 3, "read").await,
+    ];
+    for issue in &planetary_read_issues {
+        insert_entry(ctx, list_id, *issue, position, false, "none").await;
+        position += 1;
+    }
+    insert_entry(ctx, shared_list_id, shared_issue, 1, false, "none").await;
+
+    AuthorityFixture {
+        list_id,
+        shared_list_id,
+        authority_thread,
+        shared_thread: associated[0],
+        planetary_thread,
+        authority_read_issues,
+        planetary_read_issues,
+        shared_issue,
+        unread_issue_count: 147,
+        unread_entry_count: 127,
+    }
+}
