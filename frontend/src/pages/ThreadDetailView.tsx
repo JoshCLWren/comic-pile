@@ -10,8 +10,6 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import Modal from '../components/Modal'
 import LoadingSpinner from '../components/LoadingSpinner'
-import { CrossoverTags } from '../components/CrossoverTags'
-import { useCrossoverGroups } from '../hooks/useCrossoverGroups'
 import { useThread, useUpdateThread } from '../hooks/useThread'
 import { useConnectedThreads } from '../hooks/useReaderContext'
 import { useThreadIssuePages } from '../hooks/useThreadIssues'
@@ -130,15 +128,6 @@ export default function ThreadDetailView() {
     isPending: connectedPending,
     isError: connectedError,
   } = useConnectedThreads(threadId)
-  // Key the crossover batch on the route-declared thread id, not the loaded
-  // thread record. The id is already validated above, so the batch can run in
-  // parallel with the thread-detail read instead of waiting behind a
-  // waterfall (#4501).
-  const {
-    groupsByThreadId: crossoverGroupsByThreadId,
-    isPending: crossoversPending,
-    error: crossoversError,
-  } = useCrossoverGroups(threadId != null ? [threadId] : [])
 
   const [isEditOpen, setIsEditOpen] = useState(false)
   const [editForm, setEditForm] = useState<QueueFormState>(DEFAULT_CREATE_STATE)
@@ -537,7 +526,6 @@ export default function ThreadDetailView() {
   // series; keep the legacy panel only for the inconsistent counters, whose
   // explanation has no hero equivalent (#6033 review).
   const showLegacyProgressPanel = progress.status === 'inconsistent'
-  const crossoverGroups = crossoverGroupsByThreadId[thread.id] ?? []
   const seriesCreatorCredits = getManualCreatorCreditList(thread)
   const issueCreatorsByIssueId = issueCreatorsQuery.creatorsByIssueId
 
@@ -725,19 +713,6 @@ export default function ThreadDetailView() {
           )}
         </div>
 
-        <div className="surface-panel p-3 md:p-4 space-y-2">
-          <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Crossovers</h2>
-          {crossoversPending && <p className="text-xs text-[var(--theme-text-dim)]">Loading crossovers...</p>}
-          {!crossoversPending && crossoversError && (
-            <p className="text-xs text-[var(--theme-error)]">Unable to load crossover memberships.</p>
-          )}
-          {!crossoversPending && !crossoversError && crossoverGroups.length === 0 && (
-            <p className="text-xs text-[var(--theme-text-dim)]">No crossover memberships</p>
-          )}
-          {!crossoversPending && !crossoversError && (
-            <CrossoverTags groups={crossoverGroups} label={`${thread.title} crossovers`} />
-          )}
-        </div>
 
         <div className="surface-panel p-3 md:p-4 space-y-2">
           <TagSection

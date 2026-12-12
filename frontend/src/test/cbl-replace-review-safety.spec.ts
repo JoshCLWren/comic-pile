@@ -6,7 +6,7 @@ import {
   authHeaders,
   confirmComicVineIssue,
   createReadingList,
-  createReadingPlan,
+  openReadingListEditor,
   getFirstIssueId,
   getReadingList,
 } from './cbl-replace-review.fixtures'
@@ -32,8 +32,6 @@ test.describe('CBL replacement review safety', () => {
     const keptIssueId = await getFirstIssueId(page, kept.id)
     const manualIssueId = await getFirstIssueId(page, manual.id)
 
-    const planId = await createReadingPlan(page, `Optout Plan ${suffix}`)
-    expect(planId).toBeGreaterThan(0)
     const listId = await createReadingList(
       page,
       `Optout List ${suffix}`,
@@ -53,8 +51,8 @@ test.describe('CBL replacement review safety', () => {
       }
     })
 
+    await openReadingListEditor(page)
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
-    await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
     await page.getByLabel('Search global CBL sources').fill('E2E Replace Review Optout')
@@ -135,8 +133,6 @@ test.describe('CBL replacement review safety', () => {
     const first = await createThread(page, { title: firstTitle, issues_remaining: 1, total_issues: 1 })
     const firstIssueId = await getFirstIssueId(page, first.id)
 
-    const planId = await createReadingPlan(page, `Stale Source Plan ${suffix}`)
-    expect(planId).toBeGreaterThan(0)
     const listId = await createReadingList(
       page,
       `Stale Source List ${suffix}`,
@@ -148,8 +144,8 @@ test.describe('CBL replacement review safety', () => {
     // real v2 replacement preview resolves it.
     await confirmComicVineIssue(page, firstIssueId, 99600301)
 
+    await openReadingListEditor(page)
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
-    await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
 
     // Capture the guard tokens from the real UI preview, then commit against

@@ -4,7 +4,7 @@ import type { InheritanceSource } from '../../services/api-tags'
  * Reader-facing label for one inherited-tag source (issues #3431, #3557).
  *
  * The backend polymorphic target type is an internal identifier, so it never
- * reaches the reader: `ContinuityPlan` renders as "Reading plan", threads and
+ * reaches the reader: legacy `ContinuityPlan` rows render as a legacy source, threads and
  * issues get their own human nouns, and any unmapped type falls back to a
  * neutral "Source" label that still carries the display name. The fallback is
  * deliberately independent of the raw type string so a future backend type
@@ -22,7 +22,9 @@ export function sourceLabel(source: InheritanceSource): string {
     case 'Thread':
       return `Thread: ${name}`
     case 'ContinuityPlan':
-      return `Reading plan: ${name}`
+      // Legacy Plan tags are historical data. They keep a truthful label but
+      // never advertise a retired Plan product surface.
+      return `Legacy source: ${name}`
     case 'Issue':
       return name.startsWith('#') ? `Issue ${name}` : `Issue #${name}`
     default:

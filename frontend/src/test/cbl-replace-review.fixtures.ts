@@ -40,15 +40,10 @@ export async function getFirstIssueId(page: Page, threadId: number): Promise<num
   return data.issues[0].id
 }
 
-export async function createReadingPlan(page: Page, name: string): Promise<number> {
-  await page.goto('/continuity-plans', { waitUntil: 'domcontentloaded' })
-  await page.getByRole('button', { name: 'New Reading Plan' }).click()
-  await expect(page.getByRole('heading', { name: 'New Reading Plan' })).toBeVisible()
-  await page.getByLabel('Plan name').fill(name)
-  await page.getByRole('radio', { name: /^Strict/i }).check()
-  await page.getByRole('button', { name: 'Save plan' }).click()
-  await expect(page).toHaveURL(/\/continuity-plans\/\d+/)
-  return Number(page.url().match(/\/continuity-plans\/(\d+)/)?.[1])
+/** Open the Reading Lists editor, which hosts the custom CBL builder (#3678). */
+export async function openReadingListEditor(page: Page): Promise<void> {
+  await page.goto('/reading-lists', { waitUntil: 'domcontentloaded' })
+  await expect(page.getByRole('heading', { name: /^Reading Lists$/ })).toBeVisible()
 }
 
 export type ReadingListResponse = {
@@ -93,31 +88,6 @@ export async function getReadingList(page: Page, listId: number): Promise<Readin
   expect(response.ok(), await response.text()).toBeTruthy()
   // SAFETY: the test reads only the response fields listed in this type
   return (await response.json()) as ReadingListResponse
-}
-
-export async function applyReadingList(
-  page: Page,
-  listId: number,
-  planId: number,
-): Promise<void> {
-  const headers = await authHeaders(page)
-  const response = await page.request.post(
-    `/api/v2/reading-lists/${listId}/reading-plans/${planId}/applications`,
-    { headers, data: { lane_id: null } },
-  )
-  expect(response.ok(), await response.text()).toBeTruthy()
-}
-
-export async function isThreadBlocked(page: Page, threadId: number): Promise<boolean> {
-  const headers = await authHeaders(page)
-  const response = await page.request.get(
-    `/api/v2/threads/${threadId}/eligibility`,
-    { headers },
-  )
-  expect(response.ok(), await response.text()).toBeTruthy()
-  // SAFETY: the test reads only is_blocked from the response body
-  const payload = (await response.json()) as { is_blocked: boolean }
-  return payload.is_blocked
 }
 
 /**
@@ -282,4 +252,14 @@ export function allowSessionlessRollBootstrap(allowExpectedBrowserFailures: {
   allow: (...failures: Array<{ category: 'console'; message: string }>) => void
 }): void {
   allowExpectedBrowserFailures.allow({ category: 'console', message: '/v2/roll/bootstrap' })
+}
+
+/** Read the same canonical eligibility projection used by Roll, without a Plan. */
+export async function isThreadBlocked(page: Page, threadId: number): Promise<boolean> {
+  const headers = await authHeaders(page)
+  const response = await page.request.get(`/api/v2/threads/${threadId}/eligibility`, { headers })
+  expect(response.ok(), await response.text()).toBeTruthy()
+  // SAFETY: the test reads only is_blocked from the response body.
+  const payload = (await response.json()) as { is_blocked: boolean }
+  return payload.is_blocked
 }

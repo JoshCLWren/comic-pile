@@ -89,7 +89,6 @@ it('reconciles Roll, Queue, list reader and History after another tab commits pr
   for (const key of [
     queryKeys.queue.all,
     queryKeys.customCBLs.all,
-    queryKeys.readingPlans.all,
     queryKeys.activity.all,
     queryKeys.readerStats.all,
     queryKeys.issueCards.all,

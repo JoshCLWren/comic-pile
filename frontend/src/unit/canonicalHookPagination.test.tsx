@@ -2,17 +2,10 @@ import { renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { PropsWithChildren } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { useAllThreads, useCrossoverIssuesForRange } from '../hooks/useCrossovers'
 import { useThreadIssuesForDependency } from '../hooks/useDependencies'
-import {
-  useAllThreads as usePlannerThreads,
-  useThreadIssues as usePlannerThreadIssues,
-} from '../hooks/useContinuityPlannerData'
 import { useThreadIssuePages } from '../hooks/useThreadIssues'
 import { issuesApi } from '../services/api-issues'
-import { threadsApi } from '../services/api-threads'
-import { COLLECT_ALL_DEFAULT_MAX_PAGES } from '../pagination/collectAllPages'
-import type { Issue, IssueListResponse, ThreadListItem } from '../types'
+import type { Issue, IssueListResponse } from '../types'
 
 const SUPPORTED_ISSUE_PAGES = 100
 
@@ -28,17 +21,6 @@ const firstIssue: Issue = {
   read_at: null, created_at: '2026-01-01T00:00:00Z',
 }
 const secondIssue: Issue = { ...firstIssue, id: 2, issue_number: '2', position: 2 }
-const thread: ThreadListItem = {
-  id: 1,
-  title: 'Series',
-  issues_remaining: 0,
-  queue_position: 1,
-  status: 'active',
-  is_blocked: false,
-  blocking_reasons: [],
-  last_activity_at: null,
-  created_at: '2026-01-01T00:00:00Z',
-}
 
 function issuePage(
   issues: Issue[],
@@ -101,29 +83,6 @@ describe('canonical hook pagination', () => {
     expect(list).toHaveBeenCalledTimes(SUPPORTED_ISSUE_PAGES)
   })
 
-  it('loads the full supported 10,000-issue crossover range across 100 pages', async () => {
-    let count = 0
-    const list = vi.fn(async () => {
-      count += 1
-      const issues = Array.from({ length: 100 }, (_, index) => ({
-        ...firstIssue,
-        id: (count - 1) * 100 + index + 1,
-        position: (count - 1) * 100 + index + 1,
-      }))
-      return issuePage(
-        issues,
-        count < SUPPORTED_ISSUE_PAGES ? String(count) : null,
-        10_000,
-      )
-    })
-    const { result } = renderHook(
-      () => useCrossoverIssuesForRange(7, { issues: { list } }),
-      { wrapper: createWrapper() },
-    )
-    await waitFor(() => expect(result.current.data).toHaveLength(10_000))
-    expect(result.current.isError).toBe(false)
-    expect(list).toHaveBeenCalledTimes(SUPPORTED_ISSUE_PAGES)
-  })
 
   it('fails a capped unread issue collection instead of exposing incomplete data', async () => {
     let count = 0
@@ -137,95 +96,6 @@ describe('canonical hook pagination', () => {
     expect(list).toHaveBeenCalledTimes(SUPPORTED_ISSUE_PAGES)
   })
 
-  it('fails a capped crossover issue range instead of exposing incomplete data', async () => {
-    let count = 0
-    const list = vi.fn(async () => issuePage([firstIssue], String(++count)))
-    const { result } = renderHook(
-      () => useCrossoverIssuesForRange(7, { issues: { list } }),
-      { wrapper: createWrapper() },
-    )
-    await waitFor(() => expect(result.current.isError).toBe(true))
-    expect(result.current.data).toBeUndefined()
-    expect(list).toHaveBeenCalledTimes(SUPPORTED_ISSUE_PAGES)
-  })
-
-  it('sizes the thread collection bound from the authoritative active count', async () => {
-    const threadCount = COLLECT_ALL_DEFAULT_MAX_PAGES * 100 + 1
-    let count = 0
-    const list = vi.fn(async () => {
-      count += 1
-      const remaining = threadCount - (count - 1) * 100
-      return {
-        threads: Array.from(
-          { length: Math.min(100, remaining) },
-          (_, index) => ({ ...thread, id: (count - 1) * 100 + index + 1 }),
-        ),
-        active_count: threadCount,
-        filtered_count: threadCount,
-        next_page_token: remaining > 100 ? String(count) : null,
-      }
-    })
-    const { result } = renderHook(
-      () => useAllThreads({ threads: { list } }),
-      { wrapper: createWrapper() },
-    )
-    await waitFor(() => expect(result.current.data).toHaveLength(threadCount))
-    expect(result.current.isError).toBe(false)
-    expect(list).toHaveBeenCalledTimes(COLLECT_ALL_DEFAULT_MAX_PAGES + 1)
-  })
-
-  it('fails a capped crossover thread selection instead of exposing incomplete data', async () => {
-    let count = 0
-    const list = vi.fn().mockImplementation(async () => ({
-      threads: [], active_count: 0, next_page_token: String(++count),
-    }))
-    const { result } = renderHook(
-      () => useAllThreads({ threads: { list } }),
-      { wrapper: createWrapper() },
-    )
-    await waitFor(() => expect(result.current.isError).toBe(true))
-    expect(result.current.data).toBeUndefined()
-    expect(list).toHaveBeenCalledTimes(COLLECT_ALL_DEFAULT_MAX_PAGES)
-    expect(list).toHaveBeenNthCalledWith(1, { page_size: 100 }, null)
-    expect(list).toHaveBeenNthCalledWith(2, { page_size: 100 }, '1')
-  })
-
-  it('drains planner threads through the shared collector with the original first-call shape', async () => {
-    const list = vi.spyOn(threadsApi, 'list')
-      .mockResolvedValueOnce({ threads: [thread], active_count: 2, next_page_token: 'planner-2' })
-      .mockResolvedValueOnce({
-        threads: [{ ...thread, id: 2 }],
-        active_count: 2,
-        next_page_token: null,
-      })
-    const { result } = renderHook(() => usePlannerThreads(), { wrapper: createWrapper() })
-    await waitFor(() => expect(result.current.data).toHaveLength(2))
-    expect(list).toHaveBeenNthCalledWith(1, { page_size: 100 }, null)
-    expect(list).toHaveBeenNthCalledWith(2, { page_size: 100 }, 'planner-2')
-  })
-
-  it('stops planner thread draining when the API repeats a token', async () => {
-    const list = vi.spyOn(threadsApi, 'list')
-      .mockResolvedValueOnce({ threads: [thread], active_count: 2, next_page_token: 'same' })
-      .mockResolvedValueOnce({
-        threads: [{ ...thread, id: 2 }],
-        active_count: 2,
-        next_page_token: 'same',
-      })
-    const { result } = renderHook(() => usePlannerThreads(), { wrapper: createWrapper() })
-    await waitFor(() => expect(result.current.data).toHaveLength(2))
-    expect(list).toHaveBeenCalledTimes(2)
-  })
-
-  it('drains planner issues with unchanged page size and cursor arguments', async () => {
-    const list = vi.spyOn(issuesApi, 'list')
-      .mockResolvedValueOnce(issuePage([firstIssue], 'planner-issues-2'))
-      .mockResolvedValueOnce(issuePage([secondIssue], null))
-    const { result } = renderHook(() => usePlannerThreadIssues(7), { wrapper: createWrapper() })
-    await waitFor(() => expect(result.current.data).toEqual([firstIssue, secondIssue]))
-    expect(list).toHaveBeenNthCalledWith(1, 7, { page_size: 100 })
-    expect(list).toHaveBeenNthCalledWith(2, 7, { page_size: 100, page_token: 'planner-issues-2' })
-  })
 
   it('pages thread issues through the shared paginator with repeated-token protection', async () => {
     const list = vi.spyOn(issuesApi, 'list')

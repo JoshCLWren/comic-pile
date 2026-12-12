@@ -8,13 +8,11 @@ import { fireEvent, render, renderHook, screen, waitFor } from '@testing-library
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import CrossoversPage from '../pages/CrossoversPage'
 import CreatorsPage from '../pages/CreatorsPage'
 import CreatorDetailPage from '../pages/CreatorDetailPage'
 import CreatorComparisonPage from '../pages/CreatorComparisonPage'
 import CblBrowserPage from '../pages/CblBrowserPage'
 import api from '../services/api'
-import type { CrossoverApiDeps } from '../hooks/useCrossovers'
 import { useCreatorsList, CREATOR_LIST_PAGE_SIZE } from '../hooks/useCreatorsList'
 import type { CreatorListParams, CreatorListResponse } from '../services/api-creators'
 
@@ -228,76 +226,6 @@ afterEach(() => {
   expect(ledger.unhandled).toEqual([])
 })
 
-describe('crossovers request budget', () => {
-  const groupsApi = {
-    list: vi.fn(),
-    get: vi.fn(),
-    create: vi.fn(),
-    rename: vi.fn(),
-    delete: vi.fn(),
-    addMember: vi.fn(),
-    addIssueRange: vi.fn(),
-    removeMember: vi.fn(),
-  }
-  const threadsApi = { list: vi.fn() }
-  const issuesApi = { list: vi.fn() }
-  const crossoverApi: CrossoverApiDeps = { groups: groupsApi, threads: threadsApi, issues: issuesApi }
-
-  const annihilation = {
-    id: 7,
-    name: 'Annihilation',
-    created_at: '2026-08-06T00:00:00Z',
-    memberships: [{ id: 1, issue_id: 11, thread_id: null, series_title: 'Nova', issue_number: '4' }],
-  }
-
-  beforeEach(() => {
-    vi.clearAllMocks()
-    groupsApi.list.mockResolvedValue([annihilation])
-    threadsApi.list.mockResolvedValue({ threads: [], next_page_token: null, active_count: 0 })
-  })
-
-  function renderCrossovers(entry: string) {
-    return render(
-      <MemoryRouter initialEntries={[entry]}>
-        <CrossoversPage api={crossoverApi} />
-      </MemoryRouter>,
-    )
-  }
-
-  it('does not enumerate every thread on initial open', async () => {
-    renderCrossovers('/continuity-plans/events')
-
-    expect(await screen.findByRole('button', { name: /Annihilation/ })).toBeInTheDocument()
-    expect(threadsApi.list).not.toHaveBeenCalled()
-
-    fireEvent.click(screen.getByRole('button', { name: /Annihilation/ }))
-
-    await waitFor(() => expect(threadsApi.list).toHaveBeenCalledTimes(1))
-    expect(threadsApi.list).toHaveBeenCalledWith({ page_size: 100 }, null)
-  })
-
-  it('enumerates threads once when a deep link opens a crossover', async () => {
-    renderCrossovers('/continuity-plans/events?group=7')
-
-    expect(await screen.findByText('Nova #4')).toBeInTheDocument()
-    await waitFor(() => expect(threadsApi.list).toHaveBeenCalledTimes(1))
-    expect(groupsApi.list).toHaveBeenCalledTimes(1)
-  })
-
-  it('keeps the cold read single under StrictMode', async () => {
-    render(
-      <StrictMode>
-        <MemoryRouter initialEntries={['/continuity-plans/events']}>
-          <CrossoversPage api={crossoverApi} />
-        </MemoryRouter>
-      </StrictMode>,
-    )
-
-    expect(await screen.findByRole('button', { name: /Annihilation/ })).toBeInTheDocument()
-    await waitFor(() => expect(groupsApi.list).toHaveBeenCalledTimes(1))
-    expect(threadsApi.list).not.toHaveBeenCalled()
-  })
-})
 
 describe('creator detail request budget', () => {
   beforeEach(() => {
@@ -525,56 +453,4 @@ describe('comparison and CBL discovery request budgets', () => {
     )
   })
 
-  it('records the actual axios crossover rows before and after expansion', async () => {
-    installDomainLedger(
-      {
-        'GET /api/v2/readingOrderGroups': () => ({
-          data: [
-            {
-              id: 7,
-              name: 'Annihilation',
-              created_at: '2026-08-06T00:00:00Z',
-              memberships: [
-                { id: 1, issue_id: 11, thread_id: null, series_title: 'Nova', issue_number: '4' },
-              ],
-            },
-          ],
-        }),
-        'GET /api/v2/threads': () => ({
-          data: { threads: [], next_page_token: null, active_count: 0 },
-        }),
-        'GET /api/v2/auth/csrf': () => ({ data: { csrf_token: 'test-csrf' } }),
-        'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
-      },
-      'cold crossovers',
-    )
-    render(
-      <MemoryRouter initialEntries={['/continuity-plans/events']}>
-        <Routes>
-          <Route path="/continuity-plans/events" element={<CrossoversPage />} />
-        </Routes>
-      </MemoryRouter>,
-    )
-
-    expect(await screen.findByRole('button', { name: /Annihilation/ })).toBeInTheDocument()
-    // Cold load fetches only the group list: collapsed groups render no issue
-    // cards, so their ids must not trigger metadata fetches (#4445).
-    await waitFor(() => expect(ledger.requests).toHaveLength(1))
-    expect(ledger.requests.map((request) => request.url)).toEqual([
-      'GET /api/v2/readingOrderGroups',
-    ])
-
-    ledger.beginAction('expand crossover')
-    fireEvent.click(screen.getByRole('button', { name: /Annihilation/ }))
-
-    // Expansion starts the bounded all-series read and exactly one bounded
-    // issue-card batch for the visible rows (CSRF precedes the POST); never
-    // one request per member row.
-    await waitFor(() => expect(ledger.requests).toHaveLength(4))
-    expect(ledger.requests.slice(1).map((request) => request.url).sort()).toEqual([
-      'GET /api/v2/auth/csrf',
-      'GET /api/v2/threads?page_size=100',
-      'POST /api/v2/issues/cards',
-    ].sort())
-  })
 })

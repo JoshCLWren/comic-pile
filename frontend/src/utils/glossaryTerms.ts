@@ -92,25 +92,14 @@ const DEFINITIONS: GlossaryTermDefinition[] = [
     def: 'A named group of comics or issues that share one story. Membership labels the group so its continuity is easy to recognize across ComicPile — it does not create a reading block by itself.',
   },
   {
-    term: 'Reading Plan',
-    def: 'Your named reading project: membership, presentation order, optionality, and source reading order. Prerequisites already on the comics still apply; compiling selected hard prerequisites from plan order is not active yet. Progress comes from each comic’s read state everywhere it appears.',
-    aliases: ['continuity-plan'],
-  },
-  {
-    term: 'Ordering mode',
-    def: 'Informational plans keep source reading order as a reference and add no hard blockers. Strict records the intent to compile selected hard prerequisites from plan order — that compilation is not active yet. Existing prerequisites on the comics still apply. Source reading order is not a blocker by itself.',
-  },
-  {
-    term: 'Lane',
-    def: 'One ordered column of steps inside a continuity plan. Multiple lanes let parallel storylines read side by side.',
+    term: 'Reading List',
+    def: 'Your named reading project: ordered comics, a strict or loose reading mode, optional waits, gates, and exclusions. Prerequisites already on the comics still apply. Progress comes from each comic’s read state everywhere it appears.',
+    // Retired Reading Plan deep links land on the List that replaced it (#3678).
+    aliases: ['reading-plan', 'continuity-plan', 'ordering-mode'],
   },
   {
     term: 'Reading Order',
     def: 'The saved sequence used to pick what you read. Issues join it as soon as everything before them has been read.',
-  },
-  {
-    term: 'Projection',
-    def: 'Applying a continuity plan to a saved reading order. You preview the result first and confirm before it is applied — your plan is never modified.',
   },
   {
     term: 'Dependency Builder',

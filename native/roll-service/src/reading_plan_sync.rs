@@ -1,11 +1,9 @@
-//! Same-path Rust cutover for browser-called reading-plan-sync operations
-//! (#4851, parent #4335).
+//! Release subscription sync (#4851, parent #4335).
 //!
-//! Preserves the Python `app/api/reading_plan_sync.py` wire contract at the
-//! same HTTP method and exact path:
+//! The public operations are owned by Reading Lists:
 //!
-//! * `GET /api/v2/reading-plan-sync/status`
-//! * `POST /api/v2/reading-plan-sync/runs`
+//! * `GET /api/v2/releases/sync/status`
+//! * `POST /api/v2/releases/sync/runs`
 //!
 //! Status is a direct read of persisted release-source state. The sync POST
 //! mirrors the user-triggered `sync_released_issues` behavior: evaluate only
@@ -57,7 +55,7 @@ fn default_refresh() -> bool {
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct SourceSyncFailure {
     pub source_id: i32,
-    pub plan_id: i32,
+    pub reading_list_id: Option<i32>,
     pub thread_id: i32,
     pub volume_id: i32,
     pub error: String,
@@ -93,18 +91,18 @@ pub struct SyncResponse {
     pub result: SyncReport,
 }
 
-const STATUS_SQL: &str = "SELECT rps.id, rps.plan_id, rps.thread_id, \
+const STATUS_SQL: &str = "SELECT rps.id, rps.custom_cbl_list_id, rps.thread_id, \
      rps.external_identity_id, ei.external_id, rps.enabled, rps.last_synced_at \
      FROM reading_plan_release_sources rps \
-     JOIN continuity_plans cp ON cp.id = rps.plan_id \
+     JOIN custom_cbl_lists l ON l.id = rps.custom_cbl_list_id \
      JOIN external_identities ei ON ei.id = rps.external_identity_id \
-     WHERE cp.user_id = $1 \
+     WHERE l.user_id = $1 \
      ORDER BY rps.created_at";
 
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct SyncStatusSource {
     pub id: i32,
-    pub reading_plan_id: i32,
+    pub reading_list_id: Option<i32>,
     pub thread_id: i32,
     pub external_identity_id: i32,
     pub provider_volume_id: String,
@@ -150,7 +148,7 @@ pub async fn get_sync_status(
         }
         sources.push(SyncStatusSource {
             id: row.get(0),
-            reading_plan_id: row.get(1),
+            reading_list_id: row.get(1),
             thread_id: row.get(2),
             external_identity_id: row.get(3),
             provider_volume_id: row.get(4),
@@ -231,8 +229,6 @@ fn parse_store_date(value: Option<&Value>) -> Option<DateTime<Utc>> {
 #[derive(Debug, Clone)]
 struct EnabledSourceRow {
     source_id: i32,
-    plan_id: i32,
-    #[allow(dead_code)]
     custom_cbl_list_id: Option<i32>,
     thread_id: i32,
     external_identity_id: i32,
@@ -746,33 +742,22 @@ async fn extend_adopted_issues_to_following_plans(
         .collect();
     let issue_ids = issue_ids.as_slice();
 
-    // Extend enabled sibling sources following the same thread+volume for this user.
-    // Linked sources append to authoritative Reading Lists; unlinked legacy sources
-    // retain the Plan-JSON append. All reads and writes below are set-based so a
-    // roster with many released issues does not multiply source/list/graph queries.
+    // Only canonical owned Reading Lists receive released issues.
     let source_rows = tx
         .query(
-            "SELECT DISTINCT rps.plan_id, rps.custom_cbl_list_id \
+            "SELECT DISTINCT rps.custom_cbl_list_id \
              FROM reading_plan_release_sources rps \
-             JOIN continuity_plans cp ON cp.id = rps.plan_id \
+             JOIN custom_cbl_lists l ON l.id = rps.custom_cbl_list_id \
              WHERE rps.thread_id = $1 AND rps.external_identity_id = $2 \
-               AND rps.enabled = TRUE AND cp.user_id = $3 \
-             ORDER BY rps.plan_id",
+               AND rps.enabled = TRUE AND l.user_id = $3 \
+             ORDER BY rps.custom_cbl_list_id",
             &[&thread_id, &external_identity_id, &user_id],
         )
         .await
         .map_err(db::query_error)?;
 
-    let mut list_ids = std::collections::BTreeSet::new();
-    let mut plan_ids = std::collections::BTreeSet::new();
-    for row in &source_rows {
-        let plan_id: i32 = row.get(0);
-        if let Some(list_id) = row.get::<_, Option<i32>>(1) {
-            list_ids.insert(list_id);
-        } else {
-            plan_ids.insert(plan_id);
-        }
-    }
+    let list_ids: std::collections::BTreeSet<i32> =
+        source_rows.iter().map(|row| row.get(0)).collect();
 
     if !list_ids.is_empty() {
         let candidate_list_ids: Vec<i32> = list_ids.into_iter().collect();
@@ -870,108 +855,6 @@ async fn extend_adopted_issues_to_following_plans(
         }
     }
 
-    if !plan_ids.is_empty() {
-        let plan_ids: Vec<i32> = plan_ids.into_iter().collect();
-        let plan_rows = tx
-            .query(
-                "SELECT id, nodes_json FROM continuity_plans \
-                 WHERE id = ANY($1) AND user_id = $2 ORDER BY id FOR UPDATE",
-                &[&plan_ids, &user_id],
-            )
-            .await
-            .map_err(db::query_error)?;
-        let membership_rows = tx
-            .query(
-                "SELECT plan_id, issue_id FROM reading_plan_issues \
-                 WHERE plan_id = ANY($1) AND issue_id = ANY($2)",
-                &[&plan_ids, &issue_ids],
-            )
-            .await
-            .map_err(db::query_error)?;
-        let existing_membership: std::collections::HashSet<(i32, i32)> = membership_rows
-            .iter()
-            .map(|row| (row.get(0), row.get(1)))
-            .collect();
-
-        let mut changed_plans = Vec::new();
-        let mut rebuild_plan_ids = std::collections::BTreeSet::new();
-        for row in &plan_rows {
-            let plan_id: i32 = row.get(0);
-            let nodes_json: Value = row
-                .try_get::<_, Value>(1)
-                .unwrap_or(Value::Array(Vec::new()));
-            let mut nodes = nodes_json.as_array().cloned().unwrap_or_default();
-            let mut issue_nodes = std::collections::HashSet::new();
-            let mut max_position = -1_i64;
-            for node in &nodes {
-                if let Some(position) = node.get("position").and_then(Value::as_i64) {
-                    max_position = max_position.max(position);
-                }
-                if node.get("node_type").and_then(Value::as_str) == Some("issue") {
-                    if let Some(issue_id) = node.get("ref_id").and_then(Value::as_i64) {
-                        issue_nodes.insert(issue_id);
-                    }
-                }
-            }
-
-            let mut next_position = i32::try_from(max_position)
-                .ok()
-                .and_then(|position| position.checked_add(1));
-            let mut changed = false;
-            let mut needs_rebuild = false;
-            for issue_id in issue_ids {
-                if existing_membership.contains(&(plan_id, *issue_id)) {
-                    continue;
-                }
-                needs_rebuild = true;
-                if issue_nodes.contains(&i64::from(*issue_id)) {
-                    continue;
-                }
-                let position = next_position.ok_or_else(|| {
-                    ApiError::Unprocessable(format!(
-                        "Reading Plan {plan_id} has no append position"
-                    ))
-                })?;
-                nodes.push(serde_json::json!({
-                    "id": format!("release-{issue_id}"),
-                    "node_type": "issue",
-                    "ref_id": issue_id,
-                    "lane_id": "unread-tail",
-                    "position": position,
-                    "label": Value::Null,
-                    "is_checkpoint": false
-                }));
-                next_position = position.checked_add(1);
-                changed = true;
-            }
-
-            if changed {
-                changed_plans.push(serde_json::json!({
-                    "id": plan_id,
-                    "nodes_json": Value::Array(nodes),
-                }));
-            }
-            if needs_rebuild {
-                rebuild_plan_ids.insert(plan_id);
-            }
-        }
-
-        if !changed_plans.is_empty() {
-            tx.execute(
-                "UPDATE continuity_plans cp \
-                 SET nodes_json = changed.nodes_json, updated_at = NOW() \
-                 FROM jsonb_to_recordset($1::jsonb) AS changed(id integer, nodes_json jsonb) \
-                 WHERE cp.id = changed.id AND cp.user_id = $2",
-                &[&Value::Array(changed_plans), &user_id],
-            )
-            .await
-            .map_err(db::query_error)?;
-        }
-        let _rebuild_plan_ids: Vec<i32> = rebuild_plan_ids.into_iter().collect();
-        // Legacy Plan membership (reading_plan_issues) is no longer maintained.
-        // Canonical Reading List membership is the sole authority.
-    }
-
     Ok(())
 }
 
@@ -1017,11 +900,11 @@ async fn sync_released_issues_for_user_with_rosters(
 
     let all_rows = connection
         .query(
-            "SELECT rps.id, rps.plan_id, rps.custom_cbl_list_id, rps.thread_id, rps.external_identity_id, ei.external_id, rps.enabled \
+            "SELECT rps.id, rps.custom_cbl_list_id, rps.thread_id, rps.external_identity_id, ei.external_id, rps.enabled \
              FROM reading_plan_release_sources rps \
-             JOIN continuity_plans cp ON cp.id = rps.plan_id \
+             JOIN custom_cbl_lists l ON l.id = rps.custom_cbl_list_id \
              JOIN external_identities ei ON ei.id = rps.external_identity_id \
-             WHERE cp.user_id = $1 \
+             WHERE l.user_id = $1 \
              ORDER BY rps.created_at",
             &[&user_id],
         )
@@ -1031,15 +914,14 @@ async fn sync_released_issues_for_user_with_rosters(
 
     let mut enabled_rows = Vec::new();
     for row in &all_rows {
-        let enabled: bool = row.get(6);
+        let enabled: bool = row.get(5);
         if enabled {
             enabled_rows.push(EnabledSourceRow {
                 source_id: row.get(0),
-                plan_id: row.get(1),
-                custom_cbl_list_id: row.get(2),
-                thread_id: row.get(3),
-                external_identity_id: row.get(4),
-                provider_volume_id: row.get(5),
+                custom_cbl_list_id: row.get(1),
+                thread_id: row.get(2),
+                external_identity_id: row.get(3),
+                provider_volume_id: row.get(4),
             });
         }
     }
@@ -1082,7 +964,7 @@ async fn sync_released_issues_for_user_with_rosters(
                     parse_volume_id(&source.provider_volume_id, source.source_id).unwrap_or(-1);
                 failures.push(SourceSyncFailure {
                     source_id: source.source_id,
-                    plan_id: source.plan_id,
+                    reading_list_id: source.custom_cbl_list_id,
                     thread_id: source.thread_id,
                     volume_id,
                     error: error.clone(),
@@ -1138,7 +1020,7 @@ async fn sync_released_issues_for_user_with_rosters(
                 report.failed_sources += 1;
                 report.failures.push(SourceSyncFailure {
                     source_id: source.source_id,
-                    plan_id: source.plan_id,
+                    reading_list_id: source.custom_cbl_list_id,
                     thread_id: source.thread_id,
                     volume_id: -1,
                     error,
@@ -1174,7 +1056,7 @@ async fn sync_released_issues_for_user_with_rosters(
                     report.failed_sources += 1;
                     report.failures.push(SourceSyncFailure {
                         source_id: source.source_id,
-                        plan_id: source.plan_id,
+                        reading_list_id: source.custom_cbl_list_id,
                         thread_id: source.thread_id,
                         volume_id,
                         error: message.clone(),
@@ -1238,27 +1120,40 @@ async fn sync_released_issues_for_user_with_rosters(
                     )));
                 }
 
-                let thread_ok = tx
-                    .query_opt(
-                        "SELECT 1 FROM threads t JOIN continuity_plans cp ON cp.id = $2 \
-                         WHERE t.id = $1 AND t.user_id = $3 AND cp.user_id = $3 FOR UPDATE OF t",
-                        &[&source.thread_id, &source.plan_id, &user_id],
+                let thread_ok = if let Some(list_id) = source.custom_cbl_list_id {
+                    tx.query_opt(
+                        "SELECT 1 FROM threads t JOIN custom_cbl_lists l ON l.id = $2 \
+                         WHERE t.id = $1 AND t.user_id = $3 AND l.user_id = $3 FOR UPDATE OF t",
+                        &[&source.thread_id, &list_id, &user_id],
                     )
                     .await
                     .map_err(db::query_error)?
-                    .is_some();
+                    .is_some()
+                } else {
+                    false
+                };
                 if !thread_ok {
                     return Err(ApiError::Unprocessable(format!(
-                        "Thread {} is not owned by plan {}'s user",
-                        source.thread_id, source.plan_id
+                        "Thread {} is not owned by the source's user",
+                        source.thread_id
                     )));
                 }
 
                 // Re-check source is still enabled/current.
                 let source_current = tx
                     .query_opt(
-                        "SELECT enabled FROM reading_plan_release_sources WHERE id = $1",
-                        &[&source.source_id],
+                        "SELECT rps.enabled FROM reading_plan_release_sources rps \
+                         JOIN custom_cbl_lists l ON l.id = rps.custom_cbl_list_id \
+                         WHERE rps.id = $1 AND rps.custom_cbl_list_id = $2 \
+                           AND rps.thread_id = $3 AND rps.external_identity_id = $4 \
+                           AND l.user_id = $5",
+                        &[
+                            &source.source_id,
+                            &source.custom_cbl_list_id,
+                            &source.thread_id,
+                            &source.external_identity_id,
+                            &user_id,
+                        ],
                     )
                     .await
                     .map_err(db::query_error)?
@@ -1444,7 +1339,7 @@ async fn sync_released_issues_for_user_with_rosters(
                     report.failed_sources += 1;
                     report.failures.push(SourceSyncFailure {
                         source_id: source.source_id,
-                        plan_id: source.plan_id,
+                        reading_list_id: source.custom_cbl_list_id,
                         thread_id: source.thread_id,
                         volume_id,
                         error: msg,
@@ -1476,7 +1371,7 @@ async fn sync_released_issues_for_user_with_rosters(
 #[utoipa::path(
     get,
     path = "/api/v2/cron/release-sync",
-    tag = "reading-plan-sync",
+    tag = "release-subscriptions",
     operation_id = "scheduled_release_sync_cron",
     responses(
         (status = 200, description = "Multi-owner release sync report"),
@@ -1490,9 +1385,9 @@ pub fn scheduled_release_sync_documentation() {}
 
 #[utoipa::path(
     post,
-    path = "/api/v2/reading-plan-sync/runs",
-    tag = "reading-plan-sync",
-    operation_id = "reading_plan_sync",
+    path = "/api/v2/releases/sync/runs",
+    tag = "release-subscriptions",
+    operation_id = "release_sync",
     request_body = SyncRequest,
     responses(
         (status = 200, description = "User-triggered sync report", body = SyncResponse),
@@ -1507,9 +1402,9 @@ pub fn sync_released_issues_documentation() {}
 
 #[utoipa::path(
     get,
-    path = "/api/v2/reading-plan-sync/status",
-    tag = "reading-plan-sync",
-    operation_id = "reading_plan_sync_status",
+    path = "/api/v2/releases/sync/status",
+    tag = "release-subscriptions",
+    operation_id = "release_sync_status",
     responses(
         (status = 200, description = "Sync state for every release source owned by the caller", body = SyncStatusResponse),
         (status = 401, description = "Not authenticated"),
@@ -1752,9 +1647,10 @@ async fn run_scheduled_release_sync(
 
     let owner_rows = lock_transaction
         .query(
-            "SELECT DISTINCT cp.user_id FROM continuity_plans cp \
-             JOIN reading_plan_release_sources rps ON rps.plan_id = cp.id \
-             WHERE rps.enabled = TRUE ORDER BY cp.user_id",
+            "SELECT DISTINCT l.user_id \
+             FROM reading_plan_release_sources rps \
+             JOIN custom_cbl_lists l ON l.id = rps.custom_cbl_list_id \
+             WHERE rps.enabled = TRUE ORDER BY l.user_id",
             &[],
         )
         .await
@@ -1957,7 +1853,7 @@ mod tests {
     }
 
     async fn seed_cron_owner(connection: &deadpool_postgres::Client, user_id: i32) {
-        let plan_id = 1_000 + user_id;
+        let list_id = 1_000 + user_id;
         let thread_id = 2_000 + user_id;
         let identity_id = 3_000 + user_id;
         let source_id = 4_000 + user_id;
@@ -1967,15 +1863,15 @@ mod tests {
                 "INSERT INTO users (id, username) VALUES ({user_id}, 'cron-owner-{user_id}');
                  INSERT INTO threads (id, title, issues_remaining, queue_position, status, user_id, created_at)
                  VALUES ({thread_id}, 'Cron thread', 0, 1, 'active', {user_id}, NOW());
-                 INSERT INTO continuity_plans
-                   (id, user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at)
-                 VALUES ({plan_id}, {user_id}, 'Cron plan', 'informational', '[]'::json, '[]'::json, NOW(), NOW());
+                 INSERT INTO custom_cbl_lists
+                   (id, user_id, name, mode, created_at, updated_at)
+                 VALUES ({list_id}, {user_id}, 'Cron list', 'loose', NOW(), NOW());
                  INSERT INTO external_identities
                    (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
                  VALUES ({identity_id}, 'comicvine', 'series', '4050-{external_id}', '{{}}'::json, NOW(), NOW());
                  INSERT INTO reading_plan_release_sources
-                   (id, plan_id, thread_id, external_identity_id, enabled, created_at, updated_at)
-                 VALUES ({source_id}, {plan_id}, {thread_id}, {identity_id}, TRUE, NOW(), NOW());"
+                   (id, custom_cbl_list_id, thread_id, external_identity_id, enabled, created_at, updated_at)
+                 VALUES ({source_id}, {list_id}, {thread_id}, {identity_id}, TRUE, NOW(), NOW());"
             ))
             .await
             .expect("seed cron owner");
@@ -2200,7 +2096,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn legacy_release_sync_appends_multiple_issues_without_rewriting_existing_nodes() {
+    async fn detached_legacy_release_source_cannot_execute_or_mutate_plan() {
         let _guard = DB_LOCK.lock().await;
         let state = test_state().await;
         crate::test_support::reset(&state).await;
@@ -2212,7 +2108,15 @@ mod tests {
                 &[&LIST_SYNC_SOURCE_ID],
             )
             .await
-            .expect("use legacy unlinked source");
+            .expect("detach legacy source");
+        let before: Value = connection
+            .query_one(
+                "SELECT nodes_json FROM continuity_plans WHERE id = $1",
+                &[&LIST_SYNC_PLAN_ID],
+            )
+            .await
+            .expect("legacy plan JSON")
+            .get(0);
         drop(connection);
 
         let report = sync_released_issues_for_user_with_rosters(
@@ -2222,15 +2126,15 @@ mod tests {
             Some(list_sync_rosters()),
         )
         .await
-        .expect("legacy release sync");
-        assert_eq!(report.failed_sources, 0);
-        assert_eq!(report.created_issues, 2);
-        assert_eq!(report.reused_issues, 1);
-
+        .expect("detached sources are ignored");
+        assert_eq!(report.total_sources, 0);
+        assert_eq!(report.enabled_sources, 0);
+        assert_eq!(report.created_issues, 0);
+        assert_eq!(report.reused_issues, 0);
         let connection = crate::db::checkout(&state)
             .await
             .expect("verify connection");
-        let nodes_json: Value = connection
+        let after: Value = connection
             .query_one(
                 "SELECT nodes_json FROM continuity_plans WHERE id = $1",
                 &[&LIST_SYNC_PLAN_ID],
@@ -2238,83 +2142,34 @@ mod tests {
             .await
             .expect("legacy plan JSON")
             .get(0);
-        let nodes = nodes_json.as_array().expect("plan nodes");
-        assert_eq!(nodes.len(), 4);
-        assert_eq!(nodes[0]["id"], "legacy-sentinel");
-        assert_eq!(nodes[0]["position"], 0);
-        let second_issue_id: i32 = connection
+        assert_eq!(before, after);
+        let issue_count: i64 = connection
             .query_one(
-                "SELECT id FROM issues WHERE thread_id = $1 AND issue_number = '2'",
+                "SELECT count(*) FROM issues WHERE thread_id = $1",
                 &[&LIST_SYNC_THREAD_ID],
             )
             .await
-            .expect("second issue")
+            .expect("issue count")
             .get(0);
-        let third_issue_id: i32 = connection
-            .query_one(
-                "SELECT id FROM issues WHERE thread_id = $1 AND issue_number = '3'",
-                &[&LIST_SYNC_THREAD_ID],
-            )
-            .await
-            .expect("third issue")
-            .get(0);
-        let expected_refs = [
-            i64::from(LIST_SYNC_THREAD_ID),
-            i64::from(LIST_SYNC_FIRST_ISSUE_ID),
-            i64::from(second_issue_id),
-            i64::from(third_issue_id),
-        ];
-        for (index, node) in nodes.iter().enumerate() {
-            assert_eq!(node["position"], index as i64);
-            assert_eq!(node["ref_id"], expected_refs[index]);
-        }
-        // Legacy reading_plan_issues table is no longer maintained.
-        // Canonical Reading List membership is the sole authority.
-        let membership_count: i64 = connection
-            .query_one(
-                "SELECT count(*) FROM reading_plan_issues WHERE plan_id = $1",
-                &[&LIST_SYNC_PLAN_ID],
-            )
-            .await
-            .expect("legacy membership should be empty")
-            .get(0);
-        assert_eq!(
-            membership_count, 0,
-            "reading_plan_issues must not be populated"
-        );
-        let list_entry_count: i64 = connection
+        assert_eq!(issue_count, 1);
+        let entry_count: i64 = connection
             .query_one(
                 "SELECT count(*) FROM custom_cbl_entries WHERE list_id = $1",
                 &[&LIST_SYNC_LIST_ID],
             )
             .await
-            .expect("unlinked source does not append to list")
+            .expect("list entries")
             .get(0);
-        assert_eq!(
-            list_entry_count, 1,
-            "unlinked source must not append to canonical list"
-        );
-        drop(connection);
-
-        let retry = sync_released_issues_for_user_with_rosters(
-            &state,
-            LIST_SYNC_USER_ID,
-            list_sync_as_of(),
-            Some(list_sync_rosters()),
-        )
-        .await
-        .expect("legacy retry");
-        assert_eq!(retry.created_issues, 0);
-        let connection = crate::db::checkout(&state).await.expect("retry connection");
-        let retry_nodes: Value = connection
+        assert_eq!(entry_count, 1);
+        let unsynced: bool = connection
             .query_one(
-                "SELECT nodes_json FROM continuity_plans WHERE id = $1",
-                &[&LIST_SYNC_PLAN_ID],
+                "SELECT last_synced_at IS NULL FROM reading_plan_release_sources WHERE id = $1",
+                &[&LIST_SYNC_SOURCE_ID],
             )
             .await
-            .expect("retry plan JSON")
+            .expect("untouched source")
             .get(0);
-        assert_eq!(retry_nodes, nodes_json);
+        assert!(unsynced);
     }
 
     #[tokio::test]

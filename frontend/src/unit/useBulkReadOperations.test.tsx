@@ -204,7 +204,6 @@ describe('useBulkReadOperations', () => {
     for (const key of [
       queryKeys.activity.all,
       queryKeys.customCBLs.all,
-      queryKeys.readingPlans.all,
       queryKeys.readerStats.all,
       queryKeys.completed.pages(),
       queryKeys.readerContext.all,

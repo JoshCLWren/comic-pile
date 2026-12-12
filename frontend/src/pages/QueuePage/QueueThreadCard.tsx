@@ -9,9 +9,7 @@ import { Fragment, useRef, useState } from 'react'
 import Tooltip from '../../components/Tooltip'
 import { MarqueeTitle } from '../../components/MarqueeTitle'
 import PositionMenu from '../../components/PositionMenu'
-import { CrossoverTags } from '../../components/CrossoverTags'
 import { ThreadTagChips } from '../../components/Tags/ThreadTagChips'
-import type { DependencyGroupSummary } from '../../services/api-dependency-groups'
 import type { BlockingDependency, ThreadListItem } from '../../types'
 import QueueThreadActions from './QueueThreadActions'
 import QueueMappingHealthIndicator from './QueueMappingHealthIndicator'
@@ -33,17 +31,6 @@ interface QueueThreadCardProps {
   blockingDependencies: BlockingDependency[]
   readingBoundary?: BoundaryExplanation
   boundaryPending?: boolean
-  /**
-   * Crossover memberships resolved by the owning list view.
-   *
-   * The card is deliberately presentational: it never fetches. QueuePage owns
-   * one batched crossover request for the whole visible thread set and hands the
-   * per-thread slice down, because a self-fetching card turns every rendered
-   * row into its own request (issue #2979).
-   */
-  crossoverGroups: DependencyGroupSummary[]
-  crossoverGroupsLoading: boolean
-  crossoverGroupsError: boolean
   isDragOver: boolean
   snoozeLabel: string
   snoozeDisabled: boolean
@@ -85,9 +72,6 @@ export default function QueueThreadCard({
   blockingDependencies,
   readingBoundary,
   boundaryPending,
-  crossoverGroups,
-  crossoverGroupsLoading,
-  crossoverGroupsError,
   isDragOver,
   snoozeLabel,
   snoozeDisabled,
@@ -366,15 +350,6 @@ export default function QueueThreadCard({
             className="mt-1.5"
           />
           {thread.notes && <p className="mt-1.5 text-xs text-[var(--theme-text-muted)] [overflow-wrap:anywhere] break-words">{thread.notes}</p>}
-          <div className="mt-1.5">
-            {crossoverGroupsLoading ? (
-              <p className="text-xs text-[var(--theme-text-dim)]">Loading crossovers…</p>
-            ) : crossoverGroupsError ? (
-              <p className="text-xs text-[var(--theme-error)]">Crossovers unavailable</p>
-            ) : (
-              <CrossoverTags groups={crossoverGroups} label={`Crossovers for ${thread.title}`} />
-            )}
-          </div>
           {!isBlocked && (
             <div className="mt-1.5">
               <ReadingListReferenceLinks

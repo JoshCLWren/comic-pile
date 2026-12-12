@@ -618,7 +618,7 @@ async fn adoption_commit_creates_plan_with_valid_fingerprint() {
 }
 
 #[tokio::test]
-async fn adoption_commit_persists_canonical_reading_list_and_plan_projection_issue_5523() {
+async fn adoption_commit_persists_canonical_reading_list_issue_5523() {
     let (state, token, csrf, _guard) = setup().await;
     let (status, body) = post_json(
         &state,
@@ -671,22 +671,6 @@ async fn adoption_commit_persists_canonical_reading_list_and_plan_projection_iss
         "exactly the approved entry should be persisted: {entries:?}"
     );
 
-    let (reader_status, reader_body) = get(
-        &state,
-        &token,
-        &format!("/api/v2/continuity-plans/{plan_id}/reader"),
-    )
-    .await;
-    assert_eq!(reader_status, StatusCode::OK, "{reader_body}");
-    assert_eq!(reader_body["progress"]["total_issues"], 1, "{reader_body}");
-    assert_eq!(reader_body["progress"]["read_issues"], 0, "{reader_body}");
-    let lanes = reader_body["lanes"].as_array().unwrap();
-    let issue_count: usize = lanes
-        .iter()
-        .map(|lane| lane["issues"].as_array().map(|a| a.len()).unwrap_or(0))
-        .sum();
-    assert_eq!(issue_count, 1, "{reader_body}");
-
     // Canonical list is discoverable/reopenable by stable ID.
     let (list_status, list_body) =
         get(&state, &token, &format!("/api/v2/reading-lists/{list_id}")).await;
@@ -694,209 +678,6 @@ async fn adoption_commit_persists_canonical_reading_list_and_plan_projection_iss
     assert_eq!(list_body["id"], list_id, "{list_body}");
     let list_entries = list_body["entries"].as_array().unwrap();
     assert_eq!(list_entries.len(), 1, "{list_body}");
-
-    // Repeat Add/Update keeps same source-linked list ID and no duplicate unrelated legacy plan.
-    let plans_before: i64 = conn
-        .query_one("SELECT COUNT(*)::bigint FROM continuity_plans WHERE user_id = (SELECT id FROM users WHERE username LIKE 'issue-identity-%' ORDER BY id DESC LIMIT 1)", &[])
-        .await
-        .unwrap()
-        .get(0);
-    let (status2, body2) = post_json(
-        &state,
-        &token,
-        &csrf,
-        &format!("/api/v2/reading-lists/1/reading-plans/{plan_id}/adoption-commits"),
-        json!({
-            "entry_decisions": {},
-            "series_decisions": [],
-            "series_overrides": [
-                {"cbl_position": 0, "decision": "include"},
-                {"cbl_position": 1, "decision": "exclude"}
-            ],
-            "content_hash": "h-mm",
-            "revision_sha": "rev-1"
-        }),
-    )
-    .await;
-    assert_eq!(status2, StatusCode::OK, "{status2} {body2}");
-    let source_row2 = conn
-        .query_one(
-            "SELECT custom_cbl_list_id FROM reading_plan_sources
-             WHERE plan_id = $1 AND custom_cbl_list_id IS NOT NULL
-             ORDER BY id DESC LIMIT 1",
-            &[&plan_id],
-        )
-        .await
-        .unwrap();
-    let list_id2: i32 = source_row2.get(0);
-    assert_eq!(
-        list_id2, list_id,
-        "repeat add/update must keep same source-linked list ID"
-    );
-    let plans_after: i64 = conn
-        .query_one("SELECT COUNT(*)::bigint FROM continuity_plans WHERE user_id = (SELECT id FROM users WHERE username LIKE 'issue-identity-%' ORDER BY id DESC LIMIT 1)", &[])
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(
-        plans_after, plans_before,
-        "repeat add/update must not create duplicate unrelated legacy plan"
-    );
-}
-
-#[tokio::test]
-async fn targeted_adoption_commit_uses_plan_lane_and_reconciles_exclusions_issue_5523() {
-    let (state, token, csrf, _guard) = setup().await;
-    let (status, me) = get(&state, &token, "/api/v2/auth/me").await;
-    assert_eq!(status, StatusCode::OK, "{me}");
-    let user_id = me["id"].as_i64().unwrap() as i32;
-    let conn = state.pool.get().await.unwrap();
-    conn.execute(
-        "INSERT INTO continuity_plans
-           (id, user_id, name, ordering_mode, lanes_json, nodes_json, created_at, updated_at)
-         VALUES
-           (552310, $1, 'Custom lane plan', 'informational',
-            '[{\"id\":\"custom-lane\",\"name\":\"Custom\",\"order\":0}]'::jsonb,
-            '[]'::jsonb, NOW(), NOW())",
-        &[&user_id],
-    )
-    .await
-    .unwrap();
-    drop(conn);
-
-    // The plan has a single non-default lane; the committed step must inherit
-    // that lane id instead of the hard-coded "default" from the repro.
-    let (status, body) = post_json(
-        &state,
-        &token,
-        &csrf,
-        "/api/v2/reading-lists/1/reading-plans/552310/adoption-commits",
-        json!({
-            "entry_decisions": {},
-            "series_decisions": [],
-            "series_overrides": [
-                {"cbl_position": 0, "decision": "include"},
-                {"cbl_position": 1, "decision": "exclude"}
-            ],
-            "content_hash": "h-mm",
-            "revision_sha": "rev-1"
-        }),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{status} {body}");
-    let nodes = body["nodes"].as_array().unwrap();
-    let issue_nodes: Vec<&Value> = nodes
-        .iter()
-        .filter(|node| node["node_type"] == "issue")
-        .collect();
-    assert_eq!(issue_nodes.len(), 1, "{body}");
-    assert_eq!(issue_nodes[0]["lane_id"], "custom-lane", "{body}");
-    let issue_id = issue_nodes[0]["ref_id"].as_i64().unwrap() as i32;
-
-    // The edit-lane projection shows the step too (not just "No steps in lane").
-    let (edit_status, edit_body) = get(&state, &token, "/api/v2/continuity-plans/552310").await;
-    assert_eq!(edit_status, StatusCode::OK, "{edit_body}");
-    let edit_nodes = edit_body["nodes"].as_array().unwrap();
-    let lane_nodes: Vec<&Value> = edit_nodes
-        .iter()
-        .filter(|node| node["node_type"] == "issue" && node["lane_id"] == "custom-lane")
-        .collect();
-    assert_eq!(lane_nodes.len(), 1, "{edit_body}");
-
-    let (reader_status, reader_body) =
-        get(&state, &token, "/api/v2/continuity-plans/552310/reader").await;
-    assert_eq!(reader_status, StatusCode::OK, "{reader_body}");
-    assert_eq!(reader_body["progress"]["total_issues"], 1, "{reader_body}");
-
-    let conn = state.pool.get().await.unwrap();
-    let list_id: i32 = conn
-        .query_one(
-            "SELECT custom_cbl_list_id FROM reading_plan_sources
-             WHERE plan_id = 552310 AND custom_cbl_list_id IS NOT NULL
-             ORDER BY id DESC LIMIT 1",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    let entry_count: i64 = conn
-        .query_one(
-            "SELECT COUNT(*)::bigint FROM custom_cbl_entries WHERE list_id = $1",
-            &[&list_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(entry_count, 1, "only the approved entry may be persisted");
-
-    // A later explicit commit that excludes every source issue must remove the
-    // previously adopted entry from the canonical list and its reader projection.
-    let (status2, body2) = post_json(
-        &state,
-        &token,
-        &csrf,
-        "/api/v2/reading-lists/1/reading-plans/552310/adoption-commits",
-        json!({
-            "entry_decisions": {},
-            "series_decisions": [],
-            "series_overrides": [
-                {"cbl_position": 0, "decision": "exclude"},
-                {"cbl_position": 1, "decision": "exclude"}
-            ],
-            "content_hash": "h-mm",
-            "revision_sha": "rev-1"
-        }),
-    )
-    .await;
-    assert_eq!(status2, StatusCode::OK, "{status2} {body2}");
-    let entry_count2: i64 = conn
-        .query_one(
-            "SELECT COUNT(*)::bigint FROM custom_cbl_entries WHERE list_id = $1",
-            &[&list_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(
-        entry_count2, 0,
-        "excluded issue must not survive in the canonical list: {body2}"
-    );
-    let (reader_status2, reader_body2) =
-        get(&state, &token, "/api/v2/continuity-plans/552310/reader").await;
-    assert_eq!(reader_status2, StatusCode::OK, "{reader_body2}");
-    assert_eq!(
-        reader_body2["progress"]["total_issues"], 0,
-        "{reader_body2}"
-    );
-
-    // Reconciliation only removes list membership: the issue and any reading
-    // history survive, and the source-linked list ID stays stable.
-    let issue_rows: i64 = conn
-        .query_one(
-            "SELECT COUNT(*)::bigint FROM issues WHERE id = $1",
-            &[&issue_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(
-        issue_rows, 1,
-        "adoption must not delete issues or reading history"
-    );
-    let list_id2: i32 = conn
-        .query_one(
-            "SELECT custom_cbl_list_id FROM reading_plan_sources
-             WHERE plan_id = 552310 AND custom_cbl_list_id IS NOT NULL
-             ORDER BY id DESC LIMIT 1",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(
-        list_id2, list_id,
-        "the source-linked list ID must stay stable"
-    );
 }
 
 async fn crossover_snapshot(
@@ -1021,51 +802,6 @@ async fn adoption_commit_does_not_create_crossover_event_label_issue_3517() {
         crossover_snapshot(&state).await,
         before,
         "CBL adoption must neither create event labels nor change their memberships (issue #3517): {body}"
-    );
-}
-
-#[tokio::test]
-async fn targeted_adoption_commit_does_not_create_crossover_event_label_issue_3517() {
-    let (state, token, csrf, _guard) = setup().await;
-    let (status, me) = get(&state, &token, "/api/v2/auth/me").await;
-    assert_eq!(status, StatusCode::OK, "{me}");
-    let user_id = me["id"].as_i64().unwrap() as i32;
-    seed_crossover_sentinel(&state, user_id).await;
-    let conn = state.pool.get().await.unwrap();
-    conn.execute(
-        "INSERT INTO continuity_plans
-           (id, user_id, name, ordering_mode, lanes_json, nodes_json, created_at, updated_at)
-         VALUES
-           (351710, $1, 'Fresh target plan', 'informational',
-            '[{\"id\":\"default\",\"name\":\"Default\",\"order\":0}]'::jsonb,
-            '[]'::jsonb, NOW(), NOW())",
-        &[&user_id],
-    )
-    .await
-    .unwrap();
-    drop(conn);
-    let before = crossover_snapshot(&state).await;
-    assert_eq!(
-        before.len(),
-        1,
-        "the sentinel must make this a non-empty check"
-    );
-
-    let (status, body) = post_json(
-        &state,
-        &token,
-        &csrf,
-        "/api/v2/reading-lists/1/reading-plans/351710/adoption-commits",
-        one_selected_adoption_payload(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{status} {body}");
-    assert_one_selected_adoption(&body, 351710);
-
-    assert_eq!(
-        crossover_snapshot(&state).await,
-        before,
-        "Targeted CBL adoption must neither create event labels nor change their memberships (issue #3517): {body}"
     );
 }
 
@@ -1261,7 +997,7 @@ async fn adoption_commit_materializes_missing_importable_issue() {
 
 /// #5522: the QA repro (Alpha Flight, 228 entries) must commit atomically
 /// within the client's 60s timeout and replay the authoritative receipt when
-/// the response is lost. No partial plan or dropped entry may be returned.
+/// the response is lost. No partial list or dropped entry may be returned.
 #[tokio::test]
 async fn adoption_commit_large_source_commits_and_replays_receipt_5522() {
     let (state, token, csrf, _guard) = setup().await;
@@ -1322,18 +1058,6 @@ async fn adoption_commit_large_source_commits_and_replays_receipt_5522() {
     assert_eq!(body["unresolved_positions"], json!([]), "{body}");
 
     let plan_id = body["id"].as_i64().unwrap() as i32;
-    let (reader_status, reader_body) = get(
-        &state,
-        &token,
-        &format!("/api/v2/continuity-plans/{plan_id}/reader"),
-    )
-    .await;
-    assert_eq!(reader_status, StatusCode::OK, "{reader_body}");
-    assert_eq!(
-        reader_body["progress"]["total_issues"], 228,
-        "{reader_body}"
-    );
-
     let list_id: i32 = conn
         .query_one(
             "SELECT custom_cbl_list_id FROM reading_plan_sources
@@ -1373,15 +1097,6 @@ async fn adoption_commit_large_source_commits_and_replays_receipt_5522() {
         "{replay_status} {replay_body}"
     );
     assert_eq!(replay_body, body, "receipt replay must be byte-identical");
-    let plan_count: i64 = conn
-        .query_one(
-            "SELECT COUNT(*)::bigint FROM continuity_plans WHERE user_id = (SELECT id FROM users WHERE username LIKE 'issue-identity-%' ORDER BY id DESC LIMIT 1)",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(plan_count, 1, "replay must not create a duplicate plan");
 }
 
 #[tokio::test]
@@ -1489,47 +1204,6 @@ async fn adoption_commit_seats_missing_low_issues_in_natural_order_3483() {
 }
 
 #[tokio::test]
-async fn targeted_adoption_commit_route_returns_200() {
-    let (state, token, csrf, _guard) = setup().await;
-    let (status, body) = post_json(
-        &state,
-        &token,
-        &csrf,
-        "/api/v2/reading-lists/1/adoption-commits",
-        json!({
-            "entry_decisions": {},
-            "series_decisions": [],
-            "series_overrides": [],
-            "content_hash": "h-mm",
-            "revision_sha": "rev-1"
-        }),
-    )
-    .await;
-    assert!(
-        status == StatusCode::CREATED || status == StatusCode::OK,
-        "{status} {body}"
-    );
-    let plan_id = body["id"].as_i64().expect("plan id");
-
-    let (status, body) = post_json(
-        &state,
-        &token,
-        &csrf,
-        &format!("/api/v2/reading-lists/1/reading-plans/{plan_id}/adoption-commits"),
-        json!({
-            "entry_decisions": {},
-            "series_decisions": [],
-            "series_overrides": [],
-            "content_hash": "h-mm",
-            "revision_sha": "rev-1"
-        }),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["id"], plan_id, "{body}");
-}
-
-#[tokio::test]
 async fn adoption_commit_invalid_decision_returns_422_enum() {
     let (state, token, csrf, _guard) = setup().await;
     let (status, body) = post_json(
@@ -1553,24 +1227,6 @@ async fn adoption_commit_invalid_decision_returns_422_enum() {
         json!(["body", "entry_decisions", "0"]),
         "{body}"
     );
-
-    let (status, body) = post_json(
-        &state,
-        &token,
-        &csrf,
-        "/api/v2/reading-lists/1/reading-plans/1/adoption-commits",
-        json!({
-            "series_decisions": [{"series_name": "S", "decision": "nope"}],
-            "entry_decisions": {},
-            "series_overrides": [],
-            "content_hash": "h-mm",
-            "revision_sha": "rev-1"
-        }),
-    )
-    .await;
-    // plan 1 may not exist for this user; validation happens before lookup, so still 422 enum
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
-    assert_eq!(body["detail"][0]["type"], "enum", "{body}");
 }
 
 #[tokio::test]
@@ -1601,10 +1257,7 @@ async fn adoption_commit_unauthenticated_returns_401() {
 #[tokio::test]
 async fn adoption_commit_routes_require_double_submit_csrf() {
     let (state, token, _csrf, _guard) = setup().await;
-    for uri in [
-        "/api/v2/reading-lists/1/adoption-commits",
-        "/api/v2/reading-lists/1/reading-plans/1/adoption-commits",
-    ] {
+    for uri in ["/api/v2/reading-lists/1/adoption-commits"] {
         // A valid bearer token is not enough: the double-submit CSRF pair is
         // checked before authentication, so a missing pair must be rejected
         // with the same 403 envelope as every other protected mutation.
@@ -1634,53 +1287,6 @@ async fn adoption_commit_routes_require_double_submit_csrf() {
             "{uri} -> {body}"
         );
     }
-}
-
-#[tokio::test]
-async fn targeted_adoption_commit_other_users_plan_returns_422() {
-    let (state, token, csrf, _guard) = setup().await;
-    let (status, body) = post_json(
-        &state,
-        &token,
-        &csrf,
-        "/api/v2/reading-lists/1/adoption-commits",
-        json!({
-            "entry_decisions": {},
-            "series_decisions": [],
-            "series_overrides": [],
-            "content_hash": "h-mm",
-            "revision_sha": "rev-1"
-        }),
-    )
-    .await;
-    assert!(
-        status == StatusCode::CREATED || status == StatusCode::OK,
-        "{status} {body}"
-    );
-    let plan_id = body["id"].as_i64().expect("plan id");
-
-    // A distinct reader must not be able to reach the first reader's plan.
-    let (token2, csrf2) = create_test_user(&state, "issue-identity-other").await;
-
-    let (status, body) = post_json(
-        &state,
-        &token2,
-        &csrf2,
-        &format!("/api/v2/reading-lists/1/reading-plans/{plan_id}/adoption-commits"),
-        json!({
-            "entry_decisions": {},
-            "series_decisions": [],
-            "series_overrides": [],
-            "content_hash": "h-mm",
-            "revision_sha": "rev-1"
-        }),
-    )
-    .await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
-    assert_eq!(
-        body["detail"]["message"], "Reading Plan not found",
-        "{body}"
-    );
 }
 
 async fn register_user(
@@ -2209,44 +1815,6 @@ async fn adoption_commit_creates_fresh_plan_instead_of_reusing_orphan() {
         assert_plan_nodes(&state, 960).await,
         original_nodes,
         "the orphaned Plan's retained history must remain untouched"
-    );
-}
-
-/// The collision UI uses the targeted route when it finds the source receipt.
-/// That route must apply the same orphan safeguard instead of returning 200
-/// for a write that leaves the reader on a persistent 409 recovery screen.
-#[tokio::test]
-async fn targeted_adoption_commit_creates_fresh_plan_instead_of_updating_orphan() {
-    let (state, token, csrf, _guard) = setup().await;
-    let (status, me) = get(&state, &token, "/api/v2/auth/me").await;
-    assert_eq!(status, StatusCode::OK, "{me}");
-    let user_id = me["id"].as_i64().unwrap() as i32;
-    let original_nodes = seed_orphaned_adopted_plan(&state, user_id, 961).await;
-
-    let (status, body) = post_json(
-        &state,
-        &token,
-        &csrf,
-        "/api/v2/reading-lists/1/reading-plans/961/adoption-commits",
-        json!({
-            "entry_decisions": {},
-            "series_decisions": [],
-            "series_overrides": [],
-            "content_hash": "h-mm",
-            "revision_sha": "rev-1"
-        }),
-    )
-    .await;
-
-    // Keep the targeted route's established 200 wire contract even though the
-    // response identifies the fresh Plan that replaced the unusable target.
-    assert_eq!(status, StatusCode::OK, "{status} {body}");
-    assert_ne!(body["id"], 961, "orphan must not be updated: {body}");
-    assert_eq!(body["name"], "Mister Miracle 1989 (2)", "{body}");
-    assert_eq!(
-        assert_plan_nodes(&state, 961).await,
-        original_nodes,
-        "the explicitly selected orphan must remain preserved for recovery"
     );
 }
 
@@ -3542,320 +3110,6 @@ async fn series_mapping_v2_commit_rejects_unsafe_and_foreign_requests_without_wr
     fixture.clear();
 }
 
-#[tokio::test]
-async fn project_preview_projects_plan_and_enforces_ownership() {
-    let (state, token, csrf, _guard) = setup().await;
-    let user_id = me_id(&state, &token).await;
-    seed_overlap_scenario(&state, user_id).await;
-    let conn = state.pool.get().await.unwrap();
-    conn.batch_execute(&format!(
-        r#"
-        INSERT INTO continuity_plans (id, user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at)
-        VALUES
-          (700, {user_id}, 'Event plan', 'informational',
-           '[{{"id":"n1","node_type":"thread","ref_id":941,"lane_id":"main","position":0}},
-             {{"id":"n2","node_type":"thread","ref_id":940,"lane_id":"main","position":1}}]'::json,
-           '[{{"id":"main","order":0}}]'::json, NOW(), NOW()),
-          (701, {user_id}, 'Bad plan', 'informational',
-           '[{{"id":"n1","node_type":"thread","ref_id":941,"lane_id":"main","position":0}},
-             {{"id":"n2","node_type":"thread","ref_id":941,"lane_id":"main","position":1}},
-             {{"id":"n3","node_type":"series","ref_id":5,"lane_id":"main","position":2}}]'::json,
-           '[{{"id":"main","order":0}}]'::json, NOW(), NOW());
-        INSERT INTO reading_orders (id, name, user_id) VALUES (800, 'My order', {user_id});
-        INSERT INTO reading_order_items (reading_order_id, thread_id, "position") VALUES (800, 940, 1);
-        "#
-    ))
-    .await
-    .unwrap();
-    drop(conn);
-    let uri = "/api/v2/continuityPlans/700:previewReadingOrderProjection";
-
-    let (status, _) = raw_request(&state, "POST", uri, None, &csrf, "{}").await;
-    assert_eq!(status, StatusCode::UNAUTHORIZED);
-
-    let (status, body) =
-        post_json(&state, &token, &csrf, uri, json!({"reading_order_id": 800})).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["plan_name"], "Event plan");
-    assert_eq!(body["reading_order_name"], "My order");
-    assert_eq!(body["conflicts"], json!([]));
-    let entries = body["entries"].as_array().unwrap();
-    assert_eq!(entries[0]["thread_id"], 941);
-    assert_eq!(entries[0]["source"], "added");
-    assert_eq!(entries[0]["thread_title"], "Beta");
-    assert_eq!(entries[1]["thread_id"], 940);
-    assert_eq!(
-        entries[1]["source"], "updated",
-        "moved from position 1 to 2"
-    );
-    assert_eq!(body["total_positions"], 2);
-
-    let (status, body) = post_json(
-        &state,
-        &token,
-        &csrf,
-        "/api/v2/continuityPlans/701:previewReadingOrderProjection",
-        json!({"reading_order_id": 800}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    let codes: Vec<&str> = body["conflicts"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|c| c["code"].as_str().unwrap())
-        .collect();
-    assert_eq!(codes, vec!["duplicate_thread", "non_thread_node"]);
-    assert_eq!(body["entries"], json!([]));
-    assert_eq!(body["total_positions"], 1);
-
-    // Another reader gets the same 404 as a missing plan or reading order.
-    let (other_token, other_csrf) = create_test_user(&state, "other-reader").await;
-    let (status, _) = post_json(
-        &state,
-        &other_token,
-        &other_csrf,
-        uri,
-        json!({"reading_order_id": 800}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-    let (status, _) = post_json(
-        &state,
-        &token,
-        &csrf,
-        uri,
-        json!({"reading_order_id": 9999}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-    let (status, _) = post_json(
-        &state,
-        &token,
-        &csrf,
-        "/api/v2/continuityPlans/9999:previewReadingOrderProjection",
-        json!({"reading_order_id": 800}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-
-    for bad in [
-        json!({}),
-        json!({"reading_order_id": 0}),
-        json!({"reading_order_id": "x"}),
-    ] {
-        let (status, body) = post_json(&state, &token, &csrf, uri, bad.clone()).await;
-        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{bad}");
-        assert_eq!(body, validation_failed(), "{bad}");
-    }
-    let (status, body) = post_json(
-        &state,
-        &token,
-        &csrf,
-        "/api/v2/continuityPlans/abc:previewReadingOrderProjection",
-        json!({"reading_order_id": 800}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert_eq!(body, validation_failed());
-}
-
-/// #5715: the canonical AIP-136 resource custom method has the same read-only
-/// wire contract as the retained v1 preview. It must not write a plan, reading
-/// order or item; the durable v2 commit remains the only writer and revalidates
-/// the current plan with conflict/idempotency semantics.
-#[tokio::test]
-async fn v2_reading_order_projection_preview_is_read_only_and_commit_is_idempotent() {
-    let (state, token, csrf, _guard) = setup().await;
-    let user_id = me_id(&state, &token).await;
-    seed_overlap_scenario(&state, user_id).await;
-    {
-        let conn = state.pool.get().await.unwrap();
-        conn.batch_execute(&format!(
-            r#"
-            INSERT INTO continuity_plans (id, user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at)
-            VALUES
-              (710, {user_id}, 'Event plan', 'informational',
-               '[{{"id":"n1","node_type":"thread","ref_id":941,"lane_id":"main","position":0}},
-                 {{"id":"n2","node_type":"thread","ref_id":940,"lane_id":"main","position":1}}]'::json,
-               '[{{"id":"main","order":0}}]'::json, NOW(), NOW()),
-              (711, {user_id}, 'Bad plan', 'informational',
-               '[{{"id":"n1","node_type":"thread","ref_id":941,"lane_id":"main","position":0}},
-                 {{"id":"n2","node_type":"thread","ref_id":941,"lane_id":"main","position":1}},
-                 {{"id":"n3","node_type":"series","ref_id":5,"lane_id":"main","position":2}}]'::json,
-               '[{{"id":"main","order":0}}]'::json, NOW(), NOW());
-            INSERT INTO reading_orders (id, name, user_id) VALUES (810, 'My order', {user_id});
-            INSERT INTO reading_order_items (reading_order_id, thread_id, "position") VALUES (810, 940, 1);
-            "#
-        ))
-        .await
-        .unwrap();
-    }
-    let preview_uri = "/api/v2/continuityPlans/710:previewReadingOrderProjection";
-    let commit_uri = "/api/v2/continuity-plans/710/reading-orders/project";
-
-    let (status, _) = raw_request(&state, "POST", preview_uri, None, &csrf, "{}").await;
-    assert_eq!(status, StatusCode::UNAUTHORIZED);
-
-    for bad in [
-        json!({}),
-        json!({"reading_order_id": 0}),
-        json!({"reading_order_id": "x"}),
-    ] {
-        let (status, body) = post_json(&state, &token, &csrf, preview_uri, bad.clone()).await;
-        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{bad}");
-        assert_eq!(body, validation_failed(), "{bad}");
-    }
-
-    let (other_token, other_csrf) = create_test_user(&state, "v2-projection-other-reader").await;
-    let (status, _) = post_json(
-        &state,
-        &other_token,
-        &other_csrf,
-        preview_uri,
-        json!({"reading_order_id": 810}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-    let (status, _) = post_json(
-        &state,
-        &token,
-        &csrf,
-        preview_uri,
-        json!({"reading_order_id": 9999}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-    let (status, body) = post_json(
-        &state,
-        &token,
-        &csrf,
-        "/api/v2/continuityPlans/abc:previewReadingOrderProjection",
-        json!({"reading_order_id": 810}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert_eq!(body, validation_failed());
-    // A different custom-method suffix is never silently treated as a preview.
-    let (status, _) = post_json(
-        &state,
-        &token,
-        &csrf,
-        "/api/v2/continuityPlans/710:someOtherMethod",
-        json!({"reading_order_id": 810}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-
-    let (status, body) = post_json(
-        &state,
-        &token,
-        &csrf,
-        preview_uri,
-        json!({"reading_order_id": 810}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["plan_name"], "Event plan");
-    assert_eq!(body["reading_order_name"], "My order");
-    assert_eq!(body["conflicts"], json!([]));
-    let entries = body["entries"].as_array().unwrap();
-    assert_eq!(entries[0]["thread_id"], 941);
-    assert_eq!(entries[0]["source"], "added");
-    assert_eq!(entries[1]["thread_id"], 940);
-    assert_eq!(entries[1]["source"], "updated");
-
-    let (status, body) = post_json(
-        &state,
-        &token,
-        &csrf,
-        "/api/v2/continuityPlans/711:previewReadingOrderProjection",
-        json!({"reading_order_id": 810}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    let codes: Vec<&str> = body["conflicts"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|c| c["code"].as_str().unwrap())
-        .collect();
-    assert_eq!(codes, vec!["duplicate_thread", "non_thread_node"]);
-    assert_eq!(body["entries"], json!([]));
-
-    // Preview never writes, including when the plan has conflicts.
-    {
-        let conn = state.pool.get().await.unwrap();
-        let rows: Vec<(i32, i32)> = conn
-            .query(
-                "SELECT thread_id, position FROM reading_order_items
-                 WHERE reading_order_id = 810 ORDER BY position",
-                &[],
-            )
-            .await
-            .unwrap()
-            .iter()
-            .map(|row| (row.get(0), row.get(1)))
-            .collect();
-        assert_eq!(rows, vec![(940, 1)], "preview must not write items");
-    }
-
-    // The durable confirmation is the only writer. Replaying it with the same
-    // plan keeps every position, proving the commit is idempotent.
-    let (status, body) = post_json(
-        &state,
-        &token,
-        &csrf,
-        commit_uri,
-        json!({"reading_order_id": 810}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["added_count"], 1);
-    assert_eq!(body["updated_count"], 1);
-    assert_eq!(body["kept_count"], 0);
-    assert_eq!(body["total_positions"], 2);
-    let (status, replay) = post_json(
-        &state,
-        &token,
-        &csrf,
-        commit_uri,
-        json!({"reading_order_id": 810}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{replay}");
-    assert_eq!(replay["added_count"], 0);
-    assert_eq!(replay["updated_count"], 0);
-    assert_eq!(replay["kept_count"], 2);
-
-    // A conflicting plan cannot confirm: 409 projection_conflicts and no write.
-    let (status, body) = post_json(
-        &state,
-        &token,
-        &csrf,
-        "/api/v2/continuity-plans/711/reading-orders/project",
-        json!({"reading_order_id": 810}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CONFLICT, "{body}");
-    assert_eq!(body["detail"]["code"], "projection_conflicts");
-    {
-        let conn = state.pool.get().await.unwrap();
-        let rows: Vec<(i32, i32)> = conn
-            .query(
-                "SELECT thread_id, position FROM reading_order_items
-                 WHERE reading_order_id = 810 ORDER BY position",
-                &[],
-            )
-            .await
-            .unwrap()
-            .iter()
-            .map(|row| (row.get(0), row.get(1)))
-            .collect();
-        assert_eq!(rows, vec![(941, 1), (940, 2)]);
-    }
-}
-
 // ---------------------------------------------------------------------------
 // #4022: source-linked, owner-scoped canonical Reading List adoption.
 // Every assertion below runs against real PostgreSQL through the mounted
@@ -4114,50 +3368,6 @@ async fn adoption_commit_isolates_readers_and_same_name_sources_issue_4022() {
     assert!(owners
         .iter()
         .any(|(uid, lid)| *uid == user_b && *lid == list_b));
-}
-
-#[tokio::test]
-async fn adoption_commit_rejects_cross_owner_plan_and_leaves_no_rows_issue_4022() {
-    let (state, token, csrf, _guard) = setup().await;
-    let (_, _, user_b) = second_reader(&state, "issue-identity-owner").await;
-    let conn = state.pool.get().await.unwrap();
-    conn.execute(
-        "INSERT INTO continuity_plans
-           (id, user_id, name, ordering_mode, lanes_json, nodes_json, created_at, updated_at)
-         VALUES (40220, $1, 'Other reader plan', 'informational',
-                 '[{\"id\":\"default\",\"name\":\"Default\",\"order\":0}]'::jsonb,
-                 '[]'::jsonb, NOW(), NOW())",
-        &[&user_b],
-    )
-    .await
-    .unwrap();
-    drop(conn);
-
-    let (status, body) = post_json(
-        &state,
-        &token,
-        &csrf,
-        "/api/v2/reading-lists/1/reading-plans/40220/adoption-commits",
-        adoption_body(&[0], &[1], "rev-1", "h-mm"),
-    )
-    .await;
-    assert!(
-        status == StatusCode::NOT_FOUND || status == StatusCode::UNPROCESSABLE_ENTITY,
-        "{status} {body}"
-    );
-    let conn = state.pool.get().await.unwrap();
-    let links: i64 = conn
-        .query_one(
-            "SELECT COUNT(*)::bigint FROM custom_cbl_source_links WHERE cbl_source_list_id = 1",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(
-        links, 0,
-        "cross-owner adoption must not create a source link"
-    );
 }
 
 #[tokio::test]

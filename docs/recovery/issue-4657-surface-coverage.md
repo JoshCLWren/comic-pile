@@ -101,9 +101,12 @@ Legend: **M** mounted, **-** not mounted. "Link" means a `RecoveryActionLinks` r
 
 This audit reads mounted code only. It does not verify that Roll, Queue, Reading List and History stay consistent after a recovery dialog is cancelled, fails, is retried, the page reloads, or another tab changes state. That is owned by #6159. Browser coverage of the full recovery journeys is owned by #6160.
 
-## Excluded: legacy continuity-plan reader
+## Excluded: legacy continuity-plan reader (retired)
 
-`pages/ReadingPlanDetailPage.tsx` (route `/continuity-plans/:id`) and `components/ReadingPlanRecovery.tsx` render the legacy continuity-plan reader. Its empty copy ("This plan has no issues yet. Add material from a source reading order or edit the plan.") and its blocked-next section are recorded as out of scope. The UI is being retired, so it must not gain new recovery affordances, and no sibling child targets it.
+The legacy continuity-plan reader and its recovery component are retired with
+the Reading Plan product; canonical Reading Lists own that surface now. Their
+empty copy and blocked-next section are recorded as out of scope, and no
+sibling child targets them.
 
 ## Gap summary
 

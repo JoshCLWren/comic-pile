@@ -241,9 +241,12 @@ test('real creator source retains all twelve native v2 browser routes', () => {
 
 test('real custom CBL source retains native reading-list route ownership', () => {
   const fragment = liveFragment('custom-cbl');
-  assert.equal(fragment.operations.length, 16);
+  assert.equal(fragment.operations.length, 14);
   assert.deepEqual(new Set(fragment.operations.map(op => op.bucket)), new Set(['operations']));
   assert.ok(!fragment.operations.some(op => op.method === 'OPTIONS'));
+  // #3678 retired the Reading Plan product: no canonical list operation may
+  // route through a reading-plans subpath again.
+  assert.ok(!fragment.operations.some(op => op.path.includes('reading-plans')));
   for (const op of fragment.operations) {
     assert.equal(op.dest, '/api/native_api.rs', op.path);
     assert.equal(op.runtime, 'native-rust', op.path);
@@ -259,7 +262,6 @@ test('real custom CBL source retains native reading-list route ownership', () =>
     ['GET', '/api/v2/reading-lists/{list_id}/reader', 4684],
     ['GET', '/api/v2/reading-lists/issue-candidates', 4844],
     ['GET', '/api/v2/reading-lists/{list_id}/export', 4844],
-    ['POST', '/api/v2/reading-lists/{list_id}/reading-plans/{plan_id}/applications', 4844],
     ['GET', '/api/v2/reading-lists/{list_id}/overlap-decisions', 4844],
     ['PUT', '/api/v2/reading-lists/{list_id}/overlap-decisions', 4844],
     ['DELETE', '/api/v2/reading-lists/{list_id}/overlap-decisions/{decision_id}', 4844],
@@ -268,13 +270,8 @@ test('real custom CBL source retains native reading-list route ownership', () =>
     const op = liveOperation(fragment, method, route);
     assert.equal(op.owning_issue, owningIssue, route);
   }
-  for (const [method, route] of [
-    ['POST', '/api/v2/reading-lists/{list_id}/adoption-commits'],
-    ['POST', '/api/v2/reading-lists/{list_id}/reading-plans/{plan_id}/adoption-commits'],
-  ]) {
-    const op = liveOperation(fragment, method, route);
-    assert.equal(op.owning_issue, 4844, route);
-  }
+  const adoption = liveOperation(fragment, 'POST', '/api/v2/reading-lists/{list_id}/adoption-commits');
+  assert.equal(adoption.owning_issue, 4844);
 });
 
 test('retired taste fragment stays deleted and bug-report fragment cannot regress to Python ingress', () => {
@@ -372,21 +369,29 @@ test('real session and undo fragments retain native-only supported operations', 
 
 test('real releases and dependency fragments retain only canonical v2 browser routes', () => {
   const releases = liveFragment('releases');
-  // #5958 retired the four release-writer v1 aliases; the v2 list is the only
-  // live release surface in the source fragment.
+  // #5958 retired the four release-writer v1 aliases. #3678 moved release
+  // subscriptions from the retired Reading Plan API onto the canonical List
+  // source surface, so the v2 release family is the only live release surface.
+  assert.ok(
+    !existsSync(path.join(repoRoot, 'docs/api/route-fragments', 'reading-plan-sync.json')),
+    'retired reading-plan-sync fragment must not be reintroduced',
+  );
   const expectedReleases = [
-    ['GET', '/api/v2/releases'],
+    ['GET', '/api/v2/releases', 'frontend/src/services/api-releases.ts'],
+    ['GET', '/api/v2/releases/sources', 'frontend/src/services/api-release-subscriptions.ts'],
+    ['POST', '/api/v2/releases/sources', 'frontend/src/services/api-release-subscriptions.ts'],
+    ['GET', '/api/v2/releases/sources/candidates', 'frontend/src/services/api-release-subscriptions.ts'],
+    ['PATCH', '/api/v2/releases/sources/{source_id}', 'frontend/src/services/api-release-subscriptions.ts'],
+    ['DELETE', '/api/v2/releases/sources/{source_id}', 'frontend/src/services/api-release-subscriptions.ts'],
+    ['GET', '/api/v2/releases/sync/status', 'frontend/src/services/api-release-subscriptions.ts'],
+    ['POST', '/api/v2/releases/sync/runs', 'frontend/src/services/api-release-subscriptions.ts'],
   ];
   assert.equal(releases.operations.length, expectedReleases.length);
-  for (const [method, route] of expectedReleases) {
+  for (const [method, route, consumer] of expectedReleases) {
     const op = liveOperation(releases, method, route);
     assert.equal(op.dest, '/api/native_api.rs', route);
-    if (route === '/api/v2/releases') {
-      assert.equal(op.bucket, 'operations', route);
-      assert.ok(op.consumers.includes('frontend/src/services/api-releases.ts'), route);
-    } else {
-      assert.equal(op.exclude_from_inventory, true, route);
-    }
+    assert.equal(op.bucket, 'operations', route);
+    assert.ok(op.consumers.includes(consumer), route);
   }
   const dependencies = liveFragment('dependencies');
   assert.deepEqual(new Set(dependencies.operations.map(op => op.bucket)), new Set(['operations']));

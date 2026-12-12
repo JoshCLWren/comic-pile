@@ -97,6 +97,8 @@
     {"method":"POST","path":"/api/v2/reading-sessions","owning_issue":4335,"reason":"non-lowercamelcase-segment"},
     {"method":"GET","path":"/api/v2/reading-sessions/{session_id}/details","owning_issue":4839,"reason":"non-lowercamelcase-segment"},
     {"method":"GET","path":"/api/v2/reading-sessions/{session_id}/snapshots","owning_issue":4839,"reason":"non-lowercamelcase-segment"},
+    {"method":"POST","path":"/api/v2/releases/sync/runs","owning_issue":4851,"reason":"action-shaped-subpath"},
+    {"method":"GET","path":"/api/v2/releases/sync/status","owning_issue":4851,"reason":"action-shaped-subpath"},
     {"method":"POST","path":"/api/v2/roll/dice-command","owning_issue":4335,"reason":"non-lowercamelcase-segment"},
     {"method":"GET","path":"/api/v2/roll/die-state","owning_issue":4595,"reason":"non-lowercamelcase-segment"},
     {"method":"POST","path":"/api/v2/roll/dismiss-pending","owning_issue":4850,"reason":"non-lowercamelcase-segment"},

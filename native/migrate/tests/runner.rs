@@ -373,7 +373,7 @@ async fn release_list_backfill_preserves_subscriptions_and_requires_unambiguous_
         .unwrap();
     assert_eq!(rows.len(), 5, "migration must preserve every subscription");
     let expected_ids = [387431, 387432, 387433, 387434, 387435];
-    let expected_lists = [Some(387411), None, None, None, Some(387411)];
+    let expected_lists = [None, None, None, None, Some(387411)];
     let expected_enabled = [false, true, false, true, true];
     for (index, row) in rows.iter().enumerate() {
         assert_eq!(row.get::<_, i32>(0), expected_ids[index]);

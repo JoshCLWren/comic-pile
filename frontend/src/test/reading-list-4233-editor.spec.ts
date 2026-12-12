@@ -1,19 +1,6 @@
 import { test, expect } from './fixtures'
-import type { Page } from '@playwright/test'
 import { createThread } from './helpers'
-
-async function createReadingPlan(page: Page, name: string): Promise<number> {
-  await page.goto('/continuity-plans', { waitUntil: 'domcontentloaded' })
-  await page.getByRole('button', { name: 'New Reading Plan' }).click()
-  await expect(page.getByRole('heading', { name: 'New Reading Plan' })).toBeVisible()
-  await page.getByLabel('Plan name').fill(name)
-  await page.getByRole('radio', { name: /^Strict/i }).check()
-  await page.getByRole('button', { name: 'Save plan' }).click()
-  await expect(page).toHaveURL(/\/continuity-plans\/\d+/)
-  const planId = Number(page.url().match(/\/continuity-plans\/(\d+)/)?.[1])
-  expect(planId).toBeGreaterThan(0)
-  return planId
-}
+import { openReadingListEditor } from './cbl-replace-review.fixtures'
 
 test.describe('Reading List editor 4233', () => {
   test('inserts before a position, moves by position, supports keyboard and mobile/tablet layouts', async ({
@@ -30,11 +17,11 @@ test.describe('Reading List editor 4233', () => {
     for (const title of names) {
       await createThread(page, { title, issues_remaining: 1, total_issues: 1 })
     }
-    await createReadingPlan(page, `RL4233 Plan ${suffix}`)
+    await openReadingListEditor(page)
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
-    await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('New custom CBL name').fill(`RL4233 List ${suffix}`)
     await page.getByRole('button', { name: 'Create' }).click()
+    await expect(page).toHaveURL(/\/reading-lists\/\d+$/)
 
     for (const [i, title] of names.entries()) {
       await page.setViewportSize(i % 2 === 0 ? { width: 390, height: 844 } : { width: 820, height: 1180 })
@@ -116,13 +103,6 @@ test.describe('Reading List editor 4233', () => {
 
     // Reload only after Undo, to verify the restored order was persisted.
     await page.reload({ waitUntil: 'domcontentloaded' })
-    await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
-    const listSelector = builder.getByLabel('Custom CBL', { exact: true })
-    const savedOption = listSelector.getByRole('option', { name: new RegExp(`RL4233 List ${suffix}`) })
-    await expect(savedOption).toHaveCount(1)
-    const listId = await savedOption.getAttribute('value')
-    expect(listId).toBeTruthy()
-    await listSelector.selectOption(listId!)
     await expect(titles).toHaveCount(originalOrder.length)
     await expect(titles).toContainText(originalOrder)
   })

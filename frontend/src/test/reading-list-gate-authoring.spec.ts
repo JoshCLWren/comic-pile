@@ -1,51 +1,6 @@
 import { test, expect } from './fixtures'
-import type { Page } from '@playwright/test'
-import { createThread, getAuthToken } from './helpers'
-
-async function getCsrf(page: Page, token: string | null): Promise<string> {
-  const response = await page.request.get('/api/v2/auth/csrf', {
-    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-  })
-  expect(response.ok()).toBeTruthy()
-  // SAFETY: the test reads only csrf_token from the response body
-  const data = await response.json() as { csrf_token?: string }
-  expect(data.csrf_token).toBeDefined()
-  return data.csrf_token!
-}
-
-async function authHeaders(page: Page) {
-  const token = await getAuthToken(page)
-  expect(token).toBeTruthy()
-  const csrf = await getCsrf(page, token)
-  return {
-    'Content-Type': 'application/json',
-    'X-CSRF-Token': csrf,
-    Authorization: `Bearer ${token}`,
-  }
-}
-
-async function getFirstIssueId(page: Page, threadId: number): Promise<number> {
-  const headers = await authHeaders(page)
-  const response = await page.request.get(`/api/v2/threads/${threadId}/issues`, { headers })
-  expect(response.ok(), await response.text()).toBeTruthy()
-  // SAFETY: the test reads only the response fields listed in this type
-  const data = await response.json() as { issues: Array<{ id: number }> }
-  expect(data.issues.length).toBeGreaterThan(0)
-  return data.issues[0].id
-}
-
-async function createReadingPlan(page: Page, name: string): Promise<number> {
-  await page.goto('/continuity-plans', { waitUntil: 'domcontentloaded' })
-  await page.getByRole('button', { name: 'New Reading Plan' }).click()
-  await expect(page.getByRole('heading', { name: 'New Reading Plan' })).toBeVisible()
-  await page.getByLabel('Plan name').fill(name)
-  await page.getByRole('radio', { name: /^Strict/i }).check()
-  await page.getByRole('button', { name: 'Save plan' }).click()
-  await expect(page).toHaveURL(/\/continuity-plans\/\d+/)
-  const planId = Number(page.url().match(/\/continuity-plans\/(\d+)/)?.[1])
-  expect(planId).toBeGreaterThan(0)
-  return planId
-}
+import { createThread } from './helpers'
+import { getFirstIssueId, openReadingListEditor } from './cbl-replace-review.fixtures'
 
 /**
  * #3668: the Reading List editor exposes strict/loose mode, hold/after-previous
@@ -81,12 +36,12 @@ test.describe('Reading List gate authoring', () => {
 
     const fixtureSuffix = `${skipped.id}-${Date.now()}`
     const listName = `Gate Regression ${fixtureSuffix}`
-    await createReadingPlan(page, `Gate Regression Plan ${fixtureSuffix}`)
+    await openReadingListEditor(page)
 
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
-    await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('New custom CBL name').fill(listName)
     await page.getByRole('button', { name: 'Create' }).click()
+    await expect(page).toHaveURL(/\/reading-lists\/\d+$/)
 
     const seriesNames = ['Gate First Series', 'Gate Skipped Series', 'Gate Last Series']
     for (const [index, series] of seriesNames.entries()) {
@@ -144,8 +99,6 @@ test.describe('Reading List gate authoring', () => {
 
     await page.reload({ waitUntil: 'domcontentloaded' })
     const reloadedBuilder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
-    await reloadedBuilder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
-    await page.getByLabel('Custom CBL', { exact: true }).selectOption({ index: 1 })
 
     await expect(reloadedBuilder.getByRole('list', { name: 'Custom CBL ordered issues' })).toContainText('Gate First Series #1')
     await expect(reloadedBuilder.getByRole('list', { name: 'Custom CBL ordered issues' })).toContainText('Gate Last Series #1')
@@ -171,11 +124,11 @@ test.describe('Reading List gate authoring', () => {
       total_issues: 1,
     })
     const fixtureSuffix = `${created.id}-${Date.now()}`
-    await createReadingPlan(page, `Phone Reading List Test ${fixtureSuffix}`)
+    await openReadingListEditor(page)
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
-    await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('New custom CBL name').fill(`Phone Long Title ${fixtureSuffix}`)
     await page.getByRole('button', { name: 'Create' }).click()
+    await expect(page).toHaveURL(/\/reading-lists\/\d+$/)
     await page.getByLabel('Search issues for custom CBL').fill(longName)
     await page.getByRole('button', { name: 'Find issues' }).click()
     await page.getByRole('button', { name: /Hellboy and the B\.P\.R\.D\.: The Very Long/ }).click()

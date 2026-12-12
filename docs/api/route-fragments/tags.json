@@ -45,16 +45,6 @@
     {
       "bucket": "operations",
       "method": "GET",
-      "path": "/api/v2/tags/effective/plans/{plan_id}",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/v2/tags/effective/plans/[^/]+$",
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 4335
-    },
-    {
-      "bucket": "operations",
-      "method": "GET",
       "path": "/api/v2/tags/effective/threads/{thread_id}",
       "dest": "/api/native_api.rs",
       "src": "^/api/v2/tags/effective/threads/[^/]+$",

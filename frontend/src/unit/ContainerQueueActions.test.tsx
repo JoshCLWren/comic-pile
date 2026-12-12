@@ -10,9 +10,7 @@ const mocks = vi.hoisted(() => ({
   bulkExclude: vi.fn(),
   bulkRestore: vi.fn(),
   checkThreadMemberships: vi.fn(),
-  useCrossoverGroups: vi.fn(),
   invalidateAfterQueueMutation: vi.fn(),
-  invalidateCrossoverGroupsForThreads: vi.fn(),
 }))
 
 vi.mock('../services/api-threads', () => ({
@@ -29,14 +27,9 @@ vi.mock('../services/api-custom-cbl', () => ({
   },
 }))
 
-vi.mock('../hooks/useCrossoverGroups', () => ({
-  useCrossoverGroups: (ids: number[]) => mocks.useCrossoverGroups(ids),
-}))
 
 vi.mock('../query/cacheEffects', () => ({
   invalidateAfterQueueMutation: (...args: unknown[]) => mocks.invalidateAfterQueueMutation(...args),
-  invalidateCrossoverGroupsForThreads: (...args: unknown[]) =>
-    mocks.invalidateCrossoverGroupsForThreads(...args),
 }))
 
 function renderActions(props?: Partial<Parameters<typeof ContainerQueueActions>[0]>) {
@@ -64,11 +57,9 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.checkExcludedStatus.mockResolvedValue({ excluded_thread_ids: [0, 3], active_thread_ids: [1, 2] })
   mocks.checkThreadMemberships.mockResolvedValue({ thread_ids: [2] })
-  mocks.useCrossoverGroups.mockReturnValue({ groupsByThreadId: {}, isPending: false, error: null })
   mocks.bulkExclude.mockResolvedValue({ group: { id: 11 }, excluded_thread_ids: [1] })
   mocks.bulkRestore.mockResolvedValue({ restored_thread_ids: [3] })
   mocks.invalidateAfterQueueMutation.mockResolvedValue(undefined)
-  mocks.invalidateCrossoverGroupsForThreads.mockResolvedValue(undefined)
 })
 
 describe('ContainerQueueActions', () => {
@@ -285,57 +276,20 @@ describe('ContainerQueueActions', () => {
     expect(await screen.findByText(/Restore every excluded series from this collection/)).toBeInTheDocument()
   })
 
-  it('supports reading plan sources and crossover overlap keep toggles', async () => {
+  it('uses only canonical list overlap and excludes the current list by stable id', async () => {
     mocks.checkExcludedStatus.mockResolvedValue({ excluded_thread_ids: [], active_thread_ids: [1, 2, 3] })
-    mocks.checkThreadMemberships.mockResolvedValue({ thread_ids: [] })
-    mocks.useCrossoverGroups.mockReturnValue({
-      groupsByThreadId: { 2: [{ id: 99, name: 'Other' }] },
-      isPending: false,
-      error: null,
-    })
+    mocks.checkThreadMemberships.mockResolvedValue({ thread_ids: [2] })
     const user = userEvent.setup()
-    renderActions({ sourceKind: 'reading_plan', sourceId: 5, sourceName: 'Plan X' })
-
-    await waitFor(() => expect(mocks.checkExcludedStatus).toHaveBeenCalled())
+    renderActions({ sourceId: 15, sourceName: 'Canonical list' })
     await user.click(await screen.findByRole('button', { name: 'Remove all series from Queue' }))
-    const removeConfirm = await screen.findByRole('button', { name: 'Remove from Queue' })
-    await waitFor(() => expect(removeConfirm).not.toBeDisabled())
-    expect(mocks.checkThreadMemberships).toHaveBeenCalledWith([1, 2, 3], undefined)
-    const keep = await screen.findByLabelText('Keep in Queue')
-    await user.click(keep)
-    await user.click(keep)
-    await user.click(removeConfirm)
-    await waitFor(() => {
-      expect(mocks.bulkExclude).toHaveBeenCalledWith({
-        thread_ids: [1, 2, 3],
-        source: { kind: 'reading_plan', id: 5, name: 'Plan X' },
-      })
-    })
-  })
-
-  it('does not treat the current crossover group as an external overlap', async () => {
-    mocks.checkExcludedStatus.mockResolvedValue({ excluded_thread_ids: [], active_thread_ids: [1, 2, 3] })
-    mocks.checkThreadMemberships.mockResolvedValue({ thread_ids: [] })
-    mocks.useCrossoverGroups.mockReturnValue({
-      groupsByThreadId: { 1: [{ id: 7, name: 'Same crossover' }] },
-      isPending: false,
-      error: null,
-    })
-    const user = userEvent.setup()
-    renderActions({ sourceKind: 'crossover', sourceId: 7, sourceName: 'Same crossover' })
-
-    await waitFor(() => expect(mocks.checkExcludedStatus).toHaveBeenCalled())
-    await user.click(await screen.findByRole('button', { name: 'Remove all series from Queue' }))
-    const removeConfirm = await screen.findByRole('button', { name: 'Remove from Queue' })
-    await waitFor(() => expect(removeConfirm).not.toBeDisabled())
-    expect(screen.queryByLabelText('Keep in Queue')).not.toBeInTheDocument()
-    await user.click(removeConfirm)
-    await waitFor(() => {
-      expect(mocks.bulkExclude).toHaveBeenCalledWith({
-        thread_ids: [1, 2, 3],
-        source: { kind: 'crossover', id: 7, name: 'Same crossover' },
-      })
-    })
+    const confirm = await screen.findByRole('button', { name: 'Remove from Queue' })
+    await waitFor(() => expect(confirm).toBeEnabled())
+    expect(mocks.checkThreadMemberships).toHaveBeenCalledWith([1, 2, 3], 15)
+    await user.click(await screen.findByLabelText('Keep in Queue'))
+    await user.click(confirm)
+    await waitFor(() => expect(mocks.bulkExclude).toHaveBeenCalledWith({
+      thread_ids: [1, 3], source: { kind: 'reading_list', id: 15, name: 'Canonical list' },
+    }))
   })
 
   it('does not offer completed non-excluded series for removal', async () => {

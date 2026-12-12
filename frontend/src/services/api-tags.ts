@@ -34,6 +34,8 @@ export interface UpdateTagPayload {
   color?: string
 }
 
+// `ContinuityPlan` remains a wire value for historical rows only; it has no
+// current product surface.
 export type TagTargetType = 'Issue' | 'Thread' | 'ContinuityPlan'
 
 export interface AssignTagPayload {

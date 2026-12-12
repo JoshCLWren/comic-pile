@@ -21,9 +21,6 @@ vi.mock('../pages/RollPage/components/ReadingPathPanel', () => ({
 vi.mock('../pages/RollPage/components/ReadingRouteExplanation', () => ({
   ReadingRouteExplanation: () => null,
 }))
-vi.mock('../components/ContinuityCorrectionDialog', () => ({
-  default: () => null,
-}))
 
 const ratingThread = {
   id: 7,
@@ -69,13 +66,13 @@ const baseContext: ReaderContextResponse = {
   },
 }
 
-function renderPillar(context: ReaderContextResponse) {
+function renderPillar(context: ReaderContextResponse, connectedThreads: Parameters<typeof ReadingContextPillar>[0]['connectedThreads'] = []) {
   return render(
     <MemoryRouter>
       <ReadingContextPillar
         activeRatingThread={ratingThread}
         readingOrders={[]}
-        connectedThreads={[]}
+        connectedThreads={connectedThreads}
         onRefreshThread={vi.fn()}
         rolledResult={null}
         currentDie={6}
@@ -437,8 +434,8 @@ describe('ReadingContextPillar relation label variants', () => {
   })
 })
 
-describe('ReadingContextPillar crossover membership chips', () => {
-  it('renders crossover membership chips and navigates on click', async () => {
+describe('ReadingContextPillar retired crossover memberships', () => {
+  it('does not present a legacy crossover link', async () => {
     const context: ReaderContextResponse = {
       ...baseContext,
       series: {
@@ -466,9 +463,15 @@ describe('ReadingContextPillar crossover membership chips', () => {
     const button = await screen.findByRole('button', { name: /Show context for Animal Man issue 2/ })
     await userEvent.setup().click(button)
 
-    const chip = screen.getByRole('button', { name: 'Open Annihilation crossover' })
-    expect(chip).toBeVisible()
-    await userEvent.setup().click(chip)
-    expect(navigateSpy).toHaveBeenCalledWith('/crossovers/3')
+    expect(screen.queryByRole('button', { name: 'Open Annihilation crossover' })).not.toBeInTheDocument()
+    expect(navigateSpy).not.toHaveBeenCalledWith('/crossovers/3')
   })
+})
+
+it('does not offer legacy crossover authoring even with connected series', () => {
+  // SAFETY: only the connected thread fields consumed by this display are needed.
+  const connectedThreads = [{ id: 9, title: 'Swamp Thing', connection_type: 'dependency' }] as Parameters<typeof ReadingContextPillar>[0]['connectedThreads']
+  renderPillar(baseContext, connectedThreads)
+  expect(screen.queryByRole('button', { name: /correct continuity/i })).not.toBeInTheDocument()
+  expect(screen.queryByText('Continuity Correction')).not.toBeInTheDocument()
 })

@@ -17,7 +17,6 @@ use utoipa::OpenApi;
     crate::tags::list_tags_documentation,
     crate::tags::create_tag_documentation,
     crate::tags::effective_issue_documentation,
-    crate::tags::effective_plan_documentation,
     crate::tags::effective_thread_documentation,
     crate::tags::effective_thread_issues_documentation,
     crate::tags::get_tag_documentation,
@@ -36,7 +35,6 @@ use utoipa::OpenApi;
     crate::creators::list_creators_documentation,
     crate::creators::get_summaries_documentation,
     crate::catalog_series_mapping_preview::documentation,
-    crate::continuity_plans_project_preview::documentation,
     crate::issue_duplicate_reconciliation::documentation,
 ))]
 struct SamePathApi;
@@ -296,17 +294,24 @@ mod tests {
     }
 
     #[test]
-    fn same_path_contract_claims_reading_plan_sync_status() {
+    fn same_path_contract_claims_release_sync_status() {
         let document = same_path_openapi();
         let item = document
             .paths
             .paths
-            .get("/api/v2/reading-plan-sync/status")
-            .expect("native reading-plan-sync status operation in same-path contract");
+            .get("/api/v2/releases/sync/status")
+            .expect("canonical release-sync status operation");
         let operation = item.get.as_ref().expect("GET status operation");
         assert_eq!(
             operation.operation_id.as_deref(),
-            Some("reading_plan_sync_status")
+            Some("release_sync_status")
+        );
+        assert!(
+            !document
+                .paths
+                .paths
+                .contains_key("/api/v2/reading-plan-sync/status"),
+            "retired Plan sync status must not be published"
         );
     }
 
@@ -317,16 +322,10 @@ mod tests {
     #[test]
     fn preview_operations_keep_unique_python_operation_ids() {
         let document = same_path_openapi();
-        let expected = [
-            (
-                "/api/v1/catalog/series-mappings/preview",
-                "preview_series_mapping_api_v1_catalog_series_mappings_preview_post",
-            ),
-            (
-                "/api/v1/continuity-plans/{plan_id}/reading-orders/project-preview",
-                "preview_plan_projection_api_v1_continuity_plans__plan_id__reading_orders_project_preview_post",
-            ),
-        ];
+        let expected = [(
+            "/api/v1/catalog/series-mappings/preview",
+            "preview_series_mapping_api_v1_catalog_series_mappings_preview_post",
+        )];
         let mut seen = std::collections::HashSet::new();
         for (path, operation_id) in expected {
             let item = document

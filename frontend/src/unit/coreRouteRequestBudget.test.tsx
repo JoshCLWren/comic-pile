@@ -33,7 +33,6 @@ import { NavCollapseProvider } from '../contexts/NavCollapseContext'
 import type { AuthState } from '../services/authState'
 import Navigation from '../components/Navigation'
 import { QueueControls } from '../pages/QueuePage/QueueControls'
-import { useQueueCrossovers } from '../pages/QueuePage/useQueueCrossovers'
 import { useExcludedThreads, useMoveToFront, useQueueThreads } from '../hooks/useQueue'
 import { useQueueBlockingInfo } from '../hooks/useQueueBlockingInfo'
 import { useReadingBoundaries } from '../hooks/useReadingBoundaries'
@@ -135,7 +134,6 @@ function QueueBudgetProbe() {
   useExcludedThreads(true)
   const threadIds = (queue.data ?? []).flatMap((thread) => (thread ? [thread.id] : []))
   const boundaries = useReadingBoundaries(threadIds)
-  useQueueCrossovers(queue.data ?? [])
   const boundariesUnavailable =
     !boundaries.isPending &&
     (boundaries.isError ||
@@ -445,7 +443,7 @@ describe('core route request budgets', () => {
     const batchBoundaries = vi.spyOn(readingBoundariesApi, 'batch').mockResolvedValue({
       threads: { 1: { state: 'unavailable' }, 2: { state: 'unavailable' } },
     } as never)
-    vi.spyOn(dependencyGroupsApi, 'listForThreads').mockResolvedValue({})
+    const legacyMembershipRead = vi.spyOn(dependencyGroupsApi, 'listForThreads').mockResolvedValue({})
     // SAFETY: the blocking fixture supplies the batch map shape read by the hook.
     const batchBlocking = vi.spyOn(dependenciesApi, 'getBatchBlockingInfo').mockResolvedValue({
       threads: {
@@ -473,6 +471,7 @@ describe('core route request budgets', () => {
     expect(listExcluded).toHaveBeenCalledTimes(1)
     expect(batchBoundaries).toHaveBeenCalledTimes(1)
     expect(batchBlocking).toHaveBeenCalledTimes(1)
+    expect(legacyMembershipRead).not.toHaveBeenCalled()
   })
 
   it('Queue search commits one value for the final debounced input', async () => {

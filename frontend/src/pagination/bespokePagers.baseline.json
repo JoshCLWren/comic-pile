@@ -9,7 +9,6 @@
     "components/IssueCorrectionDialog.tsx": "loadAllIssues uses collectAllPages",
     "components/IssueToggleList.tsx": "fetchAllIssues uses collectAllPages and keeps the total_count completeness guard",
     "hooks/useContinuityPlannerData.ts": "thread and issue drains use collectAllPages",
-    "hooks/useCrossovers.ts": "issue range and thread selectors use collectAllPages",
     "hooks/useDependencies.ts": "unread issue selector uses collectAllPages",
     "hooks/useThreadIssueCreators.ts": "creator credit projection uses collectAllPages",
     "hooks/useThreadIssues.ts": "useThreadIssuePages uses useInfiniteCollection for IssueList/ThreadDetailView paging; the test-only all-issues drain was deleted upstream",

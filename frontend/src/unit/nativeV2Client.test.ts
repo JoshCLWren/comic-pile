@@ -278,12 +278,6 @@ const clientCases: ClientCase[] = [
     expectedArgs: ['/v2/tags/effective/issues/12'],
   },
   {
-    name: 'reads effective plan tags',
-    invoke: (client) => client.effectivePlan({ path: { plan_id: 13 } }),
-    method: 'get',
-    expectedArgs: ['/v2/tags/effective/plans/13'],
-  },
-  {
     name: 'reads effective thread tags',
     invoke: (client) => client.effectiveThread({ path: { thread_id: 14 } }),
     method: 'get',

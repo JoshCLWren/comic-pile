@@ -59,7 +59,7 @@ async function openReview() {
   })
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter><CustomCBLBuilder planId={18} /></MemoryRouter>
+      <MemoryRouter><CustomCBLBuilder /></MemoryRouter>
     </QueryClientProvider>,
   )
   fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))

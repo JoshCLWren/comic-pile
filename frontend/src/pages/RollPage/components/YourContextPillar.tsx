@@ -3,7 +3,6 @@ import type { ReaderContextResponse } from '../../../services/api-reader-context
 import { RATING_THRESHOLD, getRatingColorClass } from '../utils'
 import type { RatingThread } from '../types'
 import { SeriesPanel } from './SeriesPanel'
-import { CrossoverAnalytics } from './CrossoverAnalytics'
 
 interface YourContextPillarProps {
   activeRatingThread: RatingThread | null
@@ -50,7 +49,6 @@ export function YourContextPillar({
       {readerContext ? (
         <>
           <SeriesPanel series={readerContext.series} />
-          <CrossoverAnalytics crossovers={readerContext.crossovers} />
         </>
       ) : null}
 

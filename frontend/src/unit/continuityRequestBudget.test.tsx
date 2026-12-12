@@ -1,28 +1,21 @@
 import { StrictMode } from 'react'
 import { act, render, screen, waitFor } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AxiosHeaders, type AxiosAdapter } from 'axios'
 import api from '../services/api'
-import ContinuityPlansIndexPage from '../pages/ContinuityPlansIndexPage'
-import ContinuityPlannerPage from '../pages/ContinuityPlannerPage'
-import CrossoversPage from '../pages/CrossoversPage'
 import ReadingListEditorPage from '../pages/ReadingListEditorPage'
-import ReadingPlanDetailPage from '../pages/ReadingPlanDetailPage'
-import ReadingPlanEditRoute from '../pages/ReadingPlanEditRoute'
 
 /**
- * Route request budgets for the reading/continuity surfaces
- * (issue #4503, parent #4499). The retired identity inbox has no route or
+ * Route request budgets for the Reading List and crossover surfaces
+ * (issue #4503, parent #4499; Reading Plan routes retired by #3678). The retired identity inbox has no route or
  * shell probe to budget here.
  *
  * Every assertion is an actual HTTP method + path + sorted query captured at
  * the axios transport adapter, after the app's real request interceptors. The
  * budgets below are the required requests for each route and UI action, so a
- * newly introduced needless call fails the test. Shared tag components still
- * issue one premature catalog read on plan views; that known cross-domain
- * waste is bounded to at most one occurrence here so it can be removed by its
+ * newly introduced needless call fails the test. Shared tag catalog reads are
+ * bounded to at most one occurrence here so it can be removed by its
  * owning change without rewriting these budgets.
  */
 
@@ -60,47 +53,14 @@ function canonicalUrl(method: string, path: string, query: CanonicalQuery): stri
   return `${method} ${path}${pairs.length ? `?${pairs.join('&')}` : ''}`
 }
 
-function planReader(planId: number) {
-  return {
-    plan_id: planId,
-    name: 'Plan Seven',
-    ordering_mode: 'informational',
-    progress: { total_issues: 0, read_issues: 0 },
-    available_now: [],
-    blocked_next: [],
-    lanes: [],
-    sources: [],
-    release_sources: [],
-    release_candidates: [],
-  }
-}
-
-function planDetail(planId: number) {
-  return {
-    id: planId,
-    user_id: 1,
-    name: 'Plan Seven',
-    ordering_mode: 'informational',
-    lanes: [],
-    nodes: [],
-    created_at: '2026-08-12T00:00:00Z',
-    updated_at: '2026-08-12T00:00:00Z',
-  }
-}
-
 function responseFor(method: string, path: string, _query: CanonicalQuery) {
   if (method !== 'GET') return undefined
-  if (path === '/api/v2/continuity-plans/') return []
-  if (/^\/api\/v2\/continuity-plans\/\d+\/reader$/.test(path)) {
-    return planReader(Number(path.split('/')[4]))
-  }
-  if (/^\/api\/v1\/continuity-plans\/\d+$/.test(path)) {
-    return planDetail(Number(path.split('/')[4]))
-  }
   if (path === '/api/v2/threads') {
     return { threads: [], next_page_token: null, total: 0 }
   }
   if (path === '/api/v2/readingOrderGroups') return []
+  if (path === '/api/v2/releases/sources') return []
+  if (path === '/api/v2/releases/sources/candidates') return { candidates: [] }
   if (path === '/api/v2/reading-lists') {
     return [{ id: 7, name: 'List Seven', description: null, mode: 'strict', issue_count: 0, updated_at: '2026-08-12T00:00:00Z' }]
   }
@@ -124,9 +84,6 @@ function responseFor(method: string, path: string, _query: CanonicalQuery) {
       created_at: '2026-08-12T00:00:00Z',
       entries: [],
     }
-  }
-  if (path.startsWith('/api/v2/tags/effective/')) {
-    return { target_type: 'ContinuityPlan', target_id: 7, direct_tags: [], effective_tags: [] }
   }
   if (path === '/api/v2/tags') return { tags: [] }
   return []
@@ -158,16 +115,12 @@ const recorder: AxiosAdapter = async (config) => {
 const GET = (path: string, params: Record<string, string | number> = {}) =>
   canonicalUrl('GET', path, canonicalQuery(params))
 
-const CONTINUITY_INDEX = GET('/api/v2/continuity-plans/')
-const THREADS_PAGE = GET('/api/v2/threads', { page_size: 100 })
-const DEPENDENCY_GROUPS = GET('/api/v2/readingOrderGroups')
-const PLAN_READER = GET('/api/v2/continuity-plans/7/reader')
-const PLAN_DETAIL = GET('/api/v2/continuity-plans/7')
-const PLAN_TAGS = GET('/api/v2/tags/effective/plans/7')
 const TAGS_CATALOG = GET('/api/v2/tags')
 const CUSTOM_LISTS = GET('/api/v2/reading-lists')
 const CUSTOM_LIST_SEVEN = GET('/api/v2/reading-lists/7')
 const CUSTOM_LIST_SEVEN_REPLACEMENT_UNDO = GET('/api/v2/reading-lists/7/replacement-snapshots/latest')
+const CUSTOM_LIST_SEVEN_RELEASE_SOURCES = GET('/api/v2/releases/sources', { list_id: 7 })
+const CUSTOM_LIST_SEVEN_RELEASE_CANDIDATES = GET('/api/v2/releases/sources/candidates', { list_id: 7 })
 
 beforeEach(() => {
   requests.length = 0
@@ -206,11 +159,6 @@ function renderRoute(entry: string, { strict = false } = {}) {
   const tree = (
     <MemoryRouter initialEntries={[entry]}>
       <Routes>
-        <Route path="/continuity-plans" element={<ContinuityPlansIndexPage />} />
-        <Route path="/continuity-plans/new" element={<ContinuityPlannerPage />} />
-        <Route path="/continuity-plans/events" element={<CrossoversPage />} />
-        <Route path="/continuity-plans/:id" element={<ReadingPlanDetailPage />} />
-        <Route path="/continuity-plans/:id/edit" element={<ReadingPlanEditRoute legacyEditor={<ContinuityPlannerPage />} />} />
         <Route path="/reading-lists" element={<ReadingListEditorPage />} />
         <Route path="/reading-lists/:id" element={<ReadingListEditorPage />} />
       </Routes>
@@ -229,117 +177,6 @@ async function settle(minRequests: number) {
   })
 }
 
-describe('/continuity-plans', () => {
-  it('cold load issues one plans list request', async () => {
-    renderRoute('/continuity-plans')
-    await screen.findByRole('heading', { name: 'Reading Plans' })
-    await settle(1)
-    expectExact([CONTINUITY_INDEX])
-  })
-
-  it('warm remount reuses the cached list without another request', async () => {
-    const first = renderRoute('/continuity-plans')
-    await screen.findByRole('heading', { name: 'Reading Plans' })
-    await settle(1)
-    first.unmount()
-    requests.length = 0
-
-    renderRoute('/continuity-plans')
-    await screen.findByRole('heading', { name: 'Reading Plans' })
-    await act(async () => {
-      await Promise.resolve()
-    })
-    expectExact([])
-  })
-
-  it('StrictMode double mount does not duplicate the list request', async () => {
-    renderRoute('/continuity-plans', { strict: true })
-    await screen.findByRole('heading', { name: 'Reading Plans' })
-    await settle(1)
-    expectExact([CONTINUITY_INDEX])
-  })
-})
-
-describe('/continuity-plans/new', () => {
-  it('cold load requests threads and dependency groups once', async () => {
-    renderRoute('/continuity-plans/new')
-    await settle(2)
-    expectExact([THREADS_PAGE, DEPENDENCY_GROUPS])
-  })
-
-  it('StrictMode double mount does not duplicate planner collections', async () => {
-    renderRoute('/continuity-plans/new', { strict: true })
-    await settle(2)
-    expectExact([THREADS_PAGE, DEPENDENCY_GROUPS])
-  })
-})
-
-describe('/continuity-plans/events', () => {
-  it('cold load requests crossover groups only until expanded', async () => {
-    renderRoute('/continuity-plans/events')
-    await screen.findByRole('heading', { name: 'Crossover events' })
-    await settle(1)
-    expectExact([DEPENDENCY_GROUPS])
-  })
-})
-
-describe('/continuity-plans/:id', () => {
-  it('cold load requests the reader and plan tags once', async () => {
-    renderRoute('/continuity-plans/7')
-    await screen.findByRole('heading', { name: 'Plan Seven' })
-    await settle(2)
-    expectExact([PLAN_READER, PLAN_TAGS])
-  })
-
-  it('opening the closed tag editor does not add a duplicate catalog read', async () => {
-    renderRoute('/continuity-plans/7')
-    await screen.findByRole('heading', { name: 'Plan Seven' })
-    await settle(2)
-    requests.length = 0
-
-    await userEvent.click(screen.getByRole('button', { name: 'Edit tags' }))
-    await act(async () => {
-      await Promise.resolve()
-    })
-    expectExact([])
-  })
-
-  it('focus and visibility restore do not refetch the plan', async () => {
-    renderRoute('/continuity-plans/7')
-    await screen.findByRole('heading', { name: 'Plan Seven' })
-    await settle(2)
-    requests.length = 0
-
-    await act(async () => {
-      window.dispatchEvent(new Event('focus'))
-      document.dispatchEvent(new Event('visibilitychange'))
-    })
-    expectExact([])
-  })
-
-  it('warm remount reuses both reader and tag caches', async () => {
-    const first = renderRoute('/continuity-plans/7')
-    await screen.findByRole('heading', { name: 'Plan Seven' })
-    await settle(2)
-    first.unmount()
-    requests.length = 0
-
-    renderRoute('/continuity-plans/7')
-    await screen.findByRole('heading', { name: 'Plan Seven' })
-    await act(async () => {
-      await Promise.resolve()
-    })
-    expectExact([])
-  })
-})
-
-describe('/continuity-plans/:id/edit', () => {
-  it('cold legacy edit requests the plan, planner collections, and tags once', async () => {
-    renderRoute('/continuity-plans/7/edit')
-    await settle(5)
-    expectExact([PLAN_READER, PLAN_DETAIL, THREADS_PAGE, DEPENDENCY_GROUPS, PLAN_TAGS])
-  })
-})
 
 describe('/reading-lists', () => {
   it('loads the owned list index without fetching an arbitrary list', async () => {
@@ -354,10 +191,15 @@ describe('/reading-lists', () => {
 })
 
 describe('/reading-lists/:id', () => {
-  it('cold load requests the list index, selected list, and replacement undo lookup once', async () => {
+  it('cold load requests the list index, selected list, replacement undo lookup and release sources once', async () => {
     renderRoute('/reading-lists/7')
     await screen.findByRole('heading', { name: 'Edit Reading List' })
-    await settle(3)
-    expectExact([CUSTOM_LISTS, CUSTOM_LIST_SEVEN, CUSTOM_LIST_SEVEN_REPLACEMENT_UNDO])
+    await settle(5)
+    // Release subscriptions now live on the canonical List (#3678), so the
+    // editor reads its sources and follow candidates once each.
+    expectExact([
+      CUSTOM_LISTS, CUSTOM_LIST_SEVEN, CUSTOM_LIST_SEVEN_REPLACEMENT_UNDO,
+      CUSTOM_LIST_SEVEN_RELEASE_SOURCES, CUSTOM_LIST_SEVEN_RELEASE_CANDIDATES,
+    ])
   })
 })

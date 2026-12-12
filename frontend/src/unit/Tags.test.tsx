@@ -223,10 +223,10 @@ describe('tag chips (issue #3032)', () => {
       'href',
       '/thread/3?tagEditor=thread',
     )
-    expect(within(sources).getByRole('link', { name: /mignolaverse/i })).toHaveAttribute(
-      'href',
-      '/continuity-plans/9?tagEditor=plan',
-    )
+    // Reading Plans are retired (#3678): a legacy Plan source stays labeled but
+    // never links to a removed Plan route.
+    expect(within(sources).getByText('Legacy source: Mignolaverse')).toBeInTheDocument()
+    expect(within(sources).queryByRole('link', { name: /mignolaverse/i })).toBeNull()
   })
 
   it('offers removal only for direct tags the viewer may mutate', async () => {
@@ -366,13 +366,13 @@ describe('tag chip duplicates (issue #3426)', () => {
 })
 
 describe('inheritance source navigation (issue #3032)', () => {
-  it('links threads and Reading Plans to their detail routes', () => {
+  it('links threads to their detail routes and retired Reading Plans nowhere', () => {
     expect(sourceRoute({ target_type: 'Thread', target_id: 3, display_name: 'Saga' })).toBe(
       '/thread/3',
     )
     expect(
       sourceRoute({ target_type: 'ContinuityPlan', target_id: 9, display_name: 'Plan' }),
-    ).toBe('/continuity-plans/9')
+    ).toBeNull()
   })
 
   it('renders issue-typed sources as text because v1 never inherits across issues', () => {
@@ -391,7 +391,7 @@ describe('inheritance source labels (issues #3431, #3557)', () => {
         target_id: 9,
         display_name: 'Mignolaverse',
       }),
-    ).toBe('Reading plan: Mignolaverse')
+    ).toBe('Legacy source: Mignolaverse')
     expect(
       sourceLabel({ target_type: 'Issue', target_id: 11, display_name: '#11' }),
     ).toBe('Issue #11')
@@ -404,7 +404,7 @@ describe('inheritance source labels (issues #3431, #3557)', () => {
     ).toBe('Source: Mystery box')
     expect(
       sourceLabel({ target_type: 'ContinuityPlan', target_id: 4, display_name: '   ' }),
-    ).toBe('Reading plan: #4')
+    ).toBe('Legacy source: #4')
   })
 
   it('renders Reading Plan sources with a human label instead of the backend type', async () => {
@@ -421,7 +421,7 @@ describe('inheritance source labels (issues #3431, #3557)', () => {
 
     const sources = screen.getByRole('list', { name: /sources for horror/i })
     expect(within(sources).getByText('Thread: B.P.R.D.')).toBeInTheDocument()
-    expect(within(sources).getByText('Reading plan: Mignolaverse')).toBeInTheDocument()
+    expect(within(sources).getByText('Legacy source: Mignolaverse')).toBeInTheDocument()
     expect(within(sources).queryByText(/ContinuityPlan/)).toBeNull()
   })
 })
@@ -446,10 +446,8 @@ describe('inheritance source self-links (issue #3428, #3557, #4332)', () => {
     expect(
       within(sources).getByRole('link', { name: /edit tags on thread: b\.p\.r\.d\./i }),
     ).toHaveAttribute('href', '/thread/3?tagEditor=thread')
-    // Genuine other-object sources navigate too, with their own editor open.
-    expect(
-      within(sources).getByRole('link', { name: /open reading plan: mignolaverse/i }),
-    ).toHaveAttribute('href', '/continuity-plans/9?tagEditor=plan')
+    // A retired Reading Plan source has no destination, so it is not a link.
+    expect(within(sources).queryByRole('link', { name: /mignolaverse/i })).toBeNull()
   })
 
   it('keeps the thread source a link off that thread page', async () => {

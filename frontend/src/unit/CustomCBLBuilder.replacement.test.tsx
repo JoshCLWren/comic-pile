@@ -66,7 +66,7 @@ function renderElement(client: QueryClient, element: ReactElement) {
 }
 function renderBuilder(onApplied = vi.fn()) {
   const client = makeQueryClient()
-  renderElement(client, <CustomCBLBuilder planId={18} onApplied={onApplied} />)
+  renderElement(client, <CustomCBLBuilder />)
   return { client, onApplied }
 }
 import {
@@ -778,15 +778,12 @@ describe('CustomCBLBuilder replacement flows', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Custom CBL operation failed.')
     expect(screen.getByLabelText('New custom CBL name')).toHaveValue('Retry me')
   })
-  it('keeps a list editable after apply and delete requests fail', async () => {
-    mocks.apply.mockRejectedValue(new Error('Apply unavailable'))
+  it('keeps a list editable after a delete request fails', async () => {
     mocks.delete.mockRejectedValue(new Error('Delete unavailable'))
     renderBuilder()
     fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
     fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
     await screen.findByText('Starman #55')
-    fireEvent.click(screen.getByRole('button', { name: 'Apply to this Reading Plan' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Apply unavailable')
     // The delete failure keeps the in-page confirmation open with the error
     // visible, so the list stays editable and retryable without a reload.
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
@@ -837,7 +834,7 @@ describe('CustomCBLBuilder replacement flows', () => {
     const client = makeQueryClient()
     const replaced = { ...existingList, updated_at: commitResult.updated_at }
     mocks.get.mockResolvedValueOnce(existingList).mockResolvedValue(replaced)
-    const view = renderElement(client, <CustomCBLBuilder planId={18} />)
+    const view = renderElement(client, <CustomCBLBuilder />)
     await openReplacementReview(false, () => {})
     fireEvent.click(screen.getByTestId('confirm-replace'))
     await screen.findByText(/Replaced this Reading List/)

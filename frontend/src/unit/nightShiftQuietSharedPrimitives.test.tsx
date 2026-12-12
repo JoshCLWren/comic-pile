@@ -129,11 +129,4 @@ describe('quiet secondary controls outside dialogs (#6043)', () => {
     expect(button).toBeDisabled()
   })
 
-  it('does not reintroduce filled or panel-hover secondary links on Crossover detail', () => {
-    const crossover = readSource('src/pages/CrossoverDetailPage.tsx')
-    expect(crossover.match(/action-quiet rounded-lg px-4 py-2 text-sm font-medium/g)).toHaveLength(2)
-    expect(crossover).not.toContain(
-      'bg-[var(--theme-bg-panel)] px-4 py-2 text-sm font-medium text-[var(--theme-text-muted)]',
-    )
-  })
 })

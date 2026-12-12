@@ -156,8 +156,8 @@ export function ReadingListReader({
     <CblReadingListFinder
       listId={listId}
       listName={view.name}
-      backTo={backTo ?? '/continuity-plans'}
-      backLabel="Reading Plans"
+      backTo={backTo ?? '/reading-lists'}
+      backLabel="Reading Lists"
       testIdPrefix="cbl-reading-list"
     />
     {recoveryEnabled && available.length === 0 && firstActionable && (

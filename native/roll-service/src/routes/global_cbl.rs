@@ -30,10 +30,6 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/globalCblDefinitions/{definition_id}/adoptions/{adoption_id}",
             delete(global_cbl_api::remove_global_cbl_adoption),
         )
-        .route(
-            "/api/v2/globalCblDefinitions/{definition_id}/adoptions/{adoption_id}/readingPlans/{plan_id}/applications",
-            post(global_cbl_api::apply_global_cbl_participation),
-        )
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
@@ -59,10 +55,6 @@ where
             "/api/v2/globalCblDefinitions/{definition_id}/adoptions/{adoption_id}",
             delete(native_dispatch.clone()),
         )
-        .route(
-            "/api/v2/globalCblDefinitions/{definition_id}/adoptions/{adoption_id}/readingPlans/{plan_id}/applications",
-            post(native_dispatch),
-        )
 }
 
 #[cfg(test)]
@@ -86,10 +78,6 @@ mod tests {
             ("GET", "/api/v2/globalCblDefinitions/7/reconciliation"),
             ("POST", "/api/v2/globalCblDefinitions/7/adoptions"),
             ("DELETE", "/api/v2/globalCblDefinitions/7/adoptions/11"),
-            (
-                "POST",
-                "/api/v2/globalCblDefinitions/7/adoptions/11/readingPlans/13/applications",
-            ),
         ] {
             let response = router
                 .clone()

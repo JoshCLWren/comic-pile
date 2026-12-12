@@ -14,14 +14,6 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/cron/release-sync",
             get(reading_plan_sync::scheduled_release_sync_cron),
         )
-        .route(
-            "/api/v2/reading-plan-sync/status",
-            get(reading_plan_sync::get_sync_status),
-        )
-        .route(
-            "/api/v2/reading-plan-sync/runs",
-            post(reading_plan_sync::sync_released_issues_endpoint),
-        )
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
@@ -32,12 +24,4 @@ where
     router
         // #5958: the real Vercel Cron now targets the canonical v2 path.
         .route("/api/v2/cron/release-sync", get(native_dispatch.clone()))
-        .route(
-            "/api/v2/reading-plan-sync/status",
-            get(native_dispatch.clone()),
-        )
-        .route(
-            "/api/v2/reading-plan-sync/runs",
-            post(native_dispatch.clone()),
-        )
 }

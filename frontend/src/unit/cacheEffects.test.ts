@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { QueryClient } from '@tanstack/react-query'
-import { invalidateReadingPlanReader, applyIssueCardMutation, invalidateAfterReadingGraphRepair } from '../query/cacheEffects'
+import { applyIssueCardMutation, invalidateAfterReadingGraphRepair } from '../query/cacheEffects'
 import {
   invalidateAfterBulkReadCommit,
   invalidateAfterDuplicateReconciliation,
@@ -20,19 +20,6 @@ function spiedClient() {
   }
 }
 
-describe('invalidateReadingPlanReader', () => {
-  it('invalidates the requested reading plan reader query', async () => {
-    const client = new QueryClient()
-    const invalidateQueries = vi.spyOn(client, 'invalidateQueries').mockResolvedValue()
-
-    await invalidateReadingPlanReader(client, 42)
-
-    expect(invalidateQueries).toHaveBeenCalledWith({
-      queryKey: queryKeys.readingPlans.reader(42),
-    })
-  })
-})
-
 describe('recovery cache effects (#6159)', () => {
   it('reconciles Roll, Queue, list reader and History after a mapping change', async () => {
     const { client, invalidateQueries, resetQueries } = spiedClient()
@@ -46,7 +33,6 @@ describe('recovery cache effects (#6159)', () => {
       queryKeys.roll.lastRead(),
       queryKeys.queue.all,
       queryKeys.customCBLs.all,
-      queryKeys.readingPlans.all,
       queryKeys.activity.all,
       queryKeys.readerStats.all,
       queryKeys.issueCards.all,
@@ -86,7 +72,6 @@ describe('recovery cache effects (#6159)', () => {
       queryKeys.thread.all,
       queryKeys.issueCards.all,
       queryKeys.dependencies.all,
-      queryKeys.readingPlans.all,
       queryKeys.customCBLs.all,
       queryKeys.completed.pages(),
       queryKeys.readerContext.all,
@@ -164,7 +149,6 @@ describe('recovery cache effects (#6159)', () => {
     for (const key of [
       queryKeys.queue.all,
       queryKeys.customCBLs.all,
-      queryKeys.readingPlans.all,
       queryKeys.activity.all,
       queryKeys.readerContext.all,
       queryKeys.completed.pages(),
@@ -180,7 +164,6 @@ describe('recovery cache effects (#6159)', () => {
     const invalidated = [
       queryKeys.activity.all,
       queryKeys.customCBLs.readers(),
-      queryKeys.readingPlans.all,
       queryKeys.queue.pages(),
     ]
     for (const queryKey of invalidated) client.setQueryData(queryKey, {})
@@ -197,7 +180,6 @@ describe('recovery cache effects (#6159)', () => {
     const invalidated = [
       queryKeys.activity.all,
       queryKeys.customCBLs.readers(),
-      queryKeys.readingPlans.all,
       queryKeys.readerContext.all,
       queryKeys.completed.pages(),
     ]

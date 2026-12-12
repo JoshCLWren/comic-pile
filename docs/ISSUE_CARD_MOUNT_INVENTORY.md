@@ -29,9 +29,9 @@ Live render-path audit for [#4445](https://github.com/JoshCLWren/comic-pile/issu
 | History | `pages/HistoryPage.tsx` | Exact owned issues when `issue_id` present | `CompactIssueCardTrigger` | Sessionless activity; items without canonical issue ID render no issue action. |
 | Session detail | `pages/SessionPage.tsx` | Legacy events | **Exception: text only** | Legacy events carry no trustworthy canonical issue ID; no fabricated cover. |
 | Crossovers list/detail | `pages/CrossoversPage.tsx`, `pages/CrossoverDetailPage.tsx` | Exact owned issue members | `CompactIssueCardTrigger` | Batched per visible member IDs. |
-| Continuity planner lanes | `pages/continuity-planner/PlannerLanes.tsx` | Owned issue nodes + series/thread nodes | `ComicIssueCover` | Issue nodes use batched issue cards; thread nodes use representative `series_cover_image_url`; crossover/synthetic nodes get no fabricated cover. |
-| Continuity plans index | `pages/ContinuityPlansIndexPage.tsx` | Reading plans, not comics | N/A (no comic rows) | Plan cards show plan metadata; no individual comic cover expected. |
-| Reading plan detail/reader | `pages/ReadingPlanDetailPage.tsx`, `components/ReaderIssueActions.tsx`, `components/ComicIssueReadingCard.tsx` | Exact owned issues | `CompactIssueCardTrigger` / `ComicIssueReadingCard` | Bounded batch; direct read/rate preserves plan semantics. |
+| Continuity planner lanes | Retired with the Reading Plan product; continuity planning now lives in canonical Reading Lists | N/A | No mounted planner lane surface remains. |
+| Continuity plans index | Retired with the Reading Plan product | N/A | No mounted plan index remains. |
+| Reading plan detail/reader | Retired; the canonical Reading List reader is the only reader | N/A | No mounted plan reader remains. |
 | Reading list editor saved entries | `components/CustomCBLBuilder.tsx`, `components/ReadingListEntryCard.tsx` | Exact owned issues | `ComicIssueCard` | Existing paged `useIssueCards`. |
 | Reading list editor search results | `components/CustomCBLBuilder.tsx` | Exact owned issue candidates | `ComicIssueCover` | Batched by visible candidate issue IDs; no draft commit on render. |
 | Reading list reader | `components/ReadingListReader.tsx`, `components/ReaderIssueActions.tsx` | Exact owned issues | `CompactIssueCardTrigger` / `ComicIssueReadingCard` | Covered by existing reader components. |
@@ -41,7 +41,7 @@ Live render-path audit for [#4445](https://github.com/JoshCLWren/comic-pile/issu
 | Creator team chemistry | `components/CreatorTeamChemistrySection.tsx` | Exact owned issue refs | `CompactIssueCardTrigger` | Batched rendered match refs. |
 | Creators list | `pages/CreatorsPage.tsx` | People, not comics | N/A (no comic rows) | No individual comic cover expected. |
 | Dependency builder | `components/DependencyBuilder.tsx`, `components/ReadingOrderTimeline.tsx` | Exact owned issue dependencies / timeline gates | `CompactIssueCardTrigger` (timeline) | Form `<select>` options remain text-only (native control limitation); timeline gates use shared trigger. |
-| Reading plan recovery / graph problems | `components/ReadingPlanRecovery.tsx`, `components/ReadingGraphProblemCard.tsx` | Exact owned issues | `CompactIssueCardTrigger` | Batched by visible IDs. |
+| Reading plan recovery / graph problems | `components/ReadingGraphProblemCard.tsx` | Exact owned issues | `CompactIssueCardTrigger` | Batched by visible IDs. |
 | Exclusions / eligibility / boundaries | `components/ExclusionExplanation.tsx`, `components/EligibilityExplanation.tsx`, `components/ReadingBoundaryExplanation.tsx` | Exact owned issues when ID present | `CompactIssueCardTrigger` | Fallback named link when no owner card exists. |
 | ComicVine search/confirm dialog | `components/ComicVineSearchDialog.tsx` | Provider search results/candidates | `ImageWithLoading` | Provider images are not owned confirmed identities; shared image component prevents bespoke img. |
 | Direct read issue picker | `components/DirectReadIssuePanel.tsx` | Exact owned issues | `ComicIssueReadingCard` / `ComicIssueCover` via shared card | Bounded paginated browse; no per-row provider call. |
@@ -51,7 +51,7 @@ Live render-path audit for [#4445](https://github.com/JoshCLWren/comic-pile/issu
 | Surface | Reason |
 |---|---|
 | `pages/SessionPage.tsx` legacy events | No trustworthy canonical issue ID; showing guessed cover would be wrong. |
-| `pages/ContinuityPlansIndexPage.tsx` | Plan records, not comic/series rows. |
+| Canonical Reading List index/editor/reader | List records and ordered entries, not a separate comic/series surface; entries render through the shared issue card. |
 | `pages/CreatorsPage.tsx` | Creator people records, not comic/series rows. |
 | Native `<select>` option text in `DependencyBuilder` / `continuity/ComicSelectors` | Browser-native controls cannot render images. |
 | Transient copy prompt `pages/RollPage/components/PostRateCopyPrompt.tsx` | Text-only confirmation/copy affordance; no cover data in prompt contract. |

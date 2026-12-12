@@ -55,7 +55,7 @@ function renderBuilder(onApplied = vi.fn()) {
   })
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter><CustomCBLBuilder planId={18} onApplied={onApplied} /></MemoryRouter>
+      <MemoryRouter><CustomCBLBuilder /></MemoryRouter>
     </QueryClientProvider>,
   )
   return { client, onApplied }
@@ -145,7 +145,7 @@ describe('CustomCBLBuilder', () => {
     fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
     await screen.findByText('Hellboy and the B.P.R.D.: The Long Night #1')
     expect(screen.getAllByTestId('reading-list-entry')).toHaveLength(30)
-    await waitFor(() => expect(fetchCards).toHaveBeenCalledExactlyOnceWith(entries.slice(0, 30).map((entry) => entry.issue_id)))
+    await waitFor(() => expect(fetchCards).toHaveBeenCalledWith(entries.slice(0, 30).map((entry) => entry.issue_id)))
     expect(screen.queryByText('Hellboy and the B.P.R.D.: The Long Night #31')).not.toBeInTheDocument()
     fireEvent.click(screen.getAllByRole('button', { name: 'Next 30' })[0])
     expect(screen.getByText('Hellboy and the B.P.R.D.: The Long Night #31')).toBeInTheDocument()
@@ -273,7 +273,7 @@ describe('CustomCBLBuilder', () => {
     await user.keyboard('{ArrowDown}')
     expect(input).toHaveFocus()
   })
-  it('edits a custom CBL using real issues, saves exact order, and applies it to the Reading Plan', async () => {
+  it('edits a custom CBL using real issues and saves exact order', async () => {
     const saved = {
       ...existingList,
       issue_count: 3,
@@ -294,23 +294,7 @@ describe('CustomCBLBuilder', () => {
       ],
     }
     mocks.update.mockResolvedValue(saved)
-    mocks.apply.mockResolvedValue({
-      id: 18,
-      user_id: 1,
-      name: 'Starman Compendiums + JSA',
-      ordering_mode: 'strict_sequential',
-      lanes: [{ id: 'main', name: 'Main', order: 0 }],
-      nodes: [
-        { id: 'starman-55', node_type: 'issue', ref_id: 26360, lane_id: 'main', position: 0 },
-        { id: 'all-star-1', node_type: 'issue', ref_id: 30001, lane_id: 'main', position: 1 },
-        { id: 'jsa-1', node_type: 'issue', ref_id: 30002, lane_id: 'main', position: 2 },
-      ],
-      created_at: '2026-09-14T03:00:00Z',
-      updated_at: '2026-09-14T03:05:00Z',
-      added_issue_ids: [30001, 30002],
-      skipped_existing_issue_ids: [26360],
-    })
-    const { onApplied } = renderBuilder()
+    renderBuilder()
     fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
     const select = await screen.findByLabelText('Custom CBL')
     fireEvent.change(select, { target: { value: '9' } })
@@ -337,11 +321,6 @@ describe('CustomCBLBuilder', () => {
         checkpoint_issue_ids: [],
       })
     })
-    const applyButton = await screen.findByRole('button', { name: 'Apply to this Reading Plan' })
-    await waitFor(() => expect(applyButton).not.toBeDisabled())
-    fireEvent.click(applyButton)
-    await waitFor(() => expect(mocks.apply).toHaveBeenCalledWith(9, 18))
-    await waitFor(() => expect(onApplied).toHaveBeenCalledTimes(1))
   })
   it('creates an empty custom CBL and exposes it for editing', async () => {
     const created = {

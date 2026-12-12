@@ -8,7 +8,7 @@ import { ComicIssueReadingCard } from './ComicIssueReadingCard'
 import type { IssueCard } from '../services/issueCardsApi'
 
 /**
- * Direct-read entry point shared by Reading Plans and Reading Lists (#4444).
+ * Direct-read entry point shared by every Reading List surface (#4444).
  *
  * This is the same exact-issue featured experience the header "Read next issue"
  * button opens: cover, identity and rating without an intermediate Roll
@@ -102,7 +102,7 @@ export function ReadNowIssueButton({
 }
 
 /**
- * Issue-level progress and queue actions shared by Reading Plans and Reading
+ * Issue-level progress and queue actions shared by Reading Lists and other
  * Lists. The availability prop is advisory only: blocked, later, excluded or
  * inactive issues keep their full direct controls.
  */

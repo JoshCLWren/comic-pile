@@ -53,27 +53,6 @@ vi.mock('../hooks/useReaderContext', async (importOriginal) => {
     }),
   }
 })
-vi.mock('../components/ContinuityCorrectionDialog', () => ({
-  default: ({
-    isOpen,
-    onClose,
-    onSuccess,
-  }: {
-    isOpen: boolean
-    onClose: () => void
-    onSuccess: () => void
-  }) =>
-    isOpen ? (
-      <div data-testid="continuity-correction-dialog">
-        <button type="button" onClick={onClose}>
-          Close continuity
-        </button>
-        <button type="button" onClick={onSuccess}>
-          Save continuity
-        </button>
-      </div>
-    ) : null,
-}))
 
 function makeRatingViewData(overrides: Partial<RatingViewData> = {}): RatingViewData {
   return {

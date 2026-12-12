@@ -6,7 +6,7 @@ import {
   sourceFilter,
   type SourceBrowseParams,
 } from './cblSourcesQuery'
-import type { ContinuityPlan } from './api-continuity-plans'
+
 import type {
   CompareCblSourcesV2Request,
   CompareCblSourcesV2Response,
@@ -200,11 +200,10 @@ export interface CBLAdoptionPreview {
 /**
  * Result of a source-linked CBL adoption commit (#4022).
  *
- * `id`/`name` are the compatibility plan projection and must never be used as
- * the destination or identity of an adopted list. `custom_cbl_list_id` is the
- * stable reader-owned Reading List ID returned by the v2 commit endpoint.
+ * `custom_cbl_list_id` is the stable reader-owned Reading List ID returned by
+ * the v2 commit endpoint and the only destination identity callers may use.
  */
-export interface CBLAdoptionCommitResult extends ContinuityPlan {
+export interface CBLAdoptionCommitResult {
   custom_cbl_list_id?: number | null
   list_version?: number | null
   selections?: unknown | null
@@ -399,22 +398,6 @@ export function createCblSourcesApi(client: HttpClient) {
      */
     plan: (listId: number, choices: CBLAdoptionPlanChoices) =>
       client.post<CBLAdoptionPreview>(`${CBL_SOURCES_PATH}/${listId}:planAdoption`, choices),
-    /**
-     * Targeted adoption into an existing plan, used only by the "add material"
-     * surface of a plan the reader already owns (#4023 keeps that surface; the
-     * standalone CBL browser uses source-linked `commitSource` instead).
-     */
-    commit: (
-      listId: number,
-      planId: number,
-      preview: CBLAdoptionPreview,
-      choices: CBLAdoptionPlanChoices,
-    ) =>
-      client.post<CBLAdoptionCommitResult>(
-        `/v2/reading-lists/${listId}/reading-plans/${planId}/adoption-commits`,
-        commitPayload(preview, choices),
-        { timeout: 60_000 },
-      ),
     /**
      * Source-linked, owner-scoped upsert into the reader's canonical Reading
      * List (#4022). The first add creates the owned list; an exact repeat or a

@@ -76,7 +76,7 @@ test.describe('Issue #3068: SEO route cleanup', () => {
       '/thread/1',
       '/creators/x-men',
       '/history',
-      '/crossovers',
+      '/reading-lists',
     ]
 
     for (const path of privatePaths) {

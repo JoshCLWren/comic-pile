@@ -1,7 +1,12 @@
 {
   "family": "releases",
   "owned_path_patterns": [
-    "^/api/v2/releases$"
+    "^/api/v2/releases$",
+    "^/api/v2/releases/sources$",
+    "^/api/v2/releases/sources/candidates$",
+    "^/api/v2/releases/sources/[^/]+$",
+    "^/api/v2/releases/sync/status$",
+    "^/api/v2/releases/sync/runs$"
   ],
   "defaults": {
     "owning_issue": 4849,
@@ -24,6 +29,97 @@
       },
       "consumers": [
         "frontend/src/services/api-releases.ts"
+      ]
+    },
+    {
+      "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/releases/sources",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/releases/sources$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 3678,
+      "consumers": [
+        "frontend/src/services/api-release-subscriptions.ts"
+      ]
+    },
+    {
+      "bucket": "operations",
+      "method": "POST",
+      "path": "/api/v2/releases/sources",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/releases/sources$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 3678,
+      "consumers": [
+        "frontend/src/services/api-release-subscriptions.ts"
+      ]
+    },
+    {
+      "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/releases/sources/candidates",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/releases/sources/candidates$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 3678,
+      "consumers": [
+        "frontend/src/services/api-release-subscriptions.ts"
+      ]
+    },
+    {
+      "bucket": "operations",
+      "method": "PATCH",
+      "path": "/api/v2/releases/sources/{source_id}",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/releases/sources/[^/]+$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 3678,
+      "consumers": [
+        "frontend/src/services/api-release-subscriptions.ts"
+      ]
+    },
+    {
+      "bucket": "operations",
+      "method": "DELETE",
+      "path": "/api/v2/releases/sources/{source_id}",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/releases/sources/[^/]+$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 3678,
+      "consumers": [
+        "frontend/src/services/api-release-subscriptions.ts"
+      ]
+    },
+    {
+      "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/releases/sync/status",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/releases/sync/status$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 4851,
+      "consumers": [
+        "frontend/src/services/api-release-subscriptions.ts"
+      ]
+    },
+    {
+      "bucket": "operations",
+      "method": "POST",
+      "path": "/api/v2/releases/sync/runs",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/releases/sync/runs$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 4851,
+      "consumers": [
+        "frontend/src/services/api-release-subscriptions.ts"
       ]
     }
   ]

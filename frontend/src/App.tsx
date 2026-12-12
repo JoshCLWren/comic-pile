@@ -29,7 +29,6 @@ import type { AuthUser } from './types'
 import { useBugReport } from './hooks/useBugReport'
 import { useScrollRestoration } from './hooks/useScrollRestoration'
 import { useReaderProgressCrossTabSync } from './hooks/useReaderProgressCrossTabSync'
-import ReadingPlanEditRoute from './pages/ReadingPlanEditRoute'
 import { useAuthDegradedState, ServiceUnavailableWrapper } from './hooks/useAuthDegradedState'
 import type { DiagnosticData } from './hooks/useDiagnostics'
 import { ToastProvider } from './contexts/ToastProvider'
@@ -64,11 +63,6 @@ const CreatorsPage = lazyRoute('creators')
 const HistoryPage = lazyRoute('history')
 const ReaderStatsPage = lazyRoute('readerStats')
 const SessionPage = lazyRoute('session')
-const CrossoversPage = lazyRoute('crossovers')
-const CrossoverDetailPage = lazyRoute('crossoverDetail')
-const ContinuityPlannerPage = lazyRoute('continuityPlanner')
-const ContinuityPlansIndexPage = lazyRoute('continuityPlansIndex')
-const ReadingPlanDetailPage = lazyRoute('readingPlanDetail')
 const ReadingListEditorPage = lazyRoute('readingListEditor')
 const CblBrowserPage = lazyRoute('cblBrowser')
 const HelpPage = lazyRoute('glossary')
@@ -495,14 +489,6 @@ function LegacyThreadsRedirect() {
   return <Navigate to={`/thread/${id ?? ''}`} replace />
 }
 
-function CrossoversListRedirect() {
-  const { search } = useLocation()
-  const group = new URLSearchParams(search).get('group')
-  if (group) {
-    return <Navigate to={`/continuity-plans/events${search}`} replace />
-  }
-  return <Navigate to="/continuity-plans" replace />
-}
 
 function RootRoute({ onBugReportSubmit }: { onBugReportSubmit: BugReportSubmit }) {
   const { authState } = useAuth()
@@ -648,65 +634,6 @@ function AppRoutes() {
             <ServiceUnavailableWrapper>
               <AuthenticatedLayout onBugReportSubmit={submit}>
                 <CreatorsPage />
-              </AuthenticatedLayout>
-            </ServiceUnavailableWrapper>
-          </ProtectedRoute>
-        } />
-        <Route path="/crossovers" element={
-          <ProtectedRoute>
-            <CrossoversListRedirect />
-          </ProtectedRoute>
-        } />
-        <Route path="/crossovers/:group" element={
-          <ProtectedRoute>
-            <ServiceUnavailableWrapper>
-              <AuthenticatedLayout onBugReportSubmit={submit}>
-                <CrossoverDetailPage />
-              </AuthenticatedLayout>
-            </ServiceUnavailableWrapper>
-          </ProtectedRoute>
-        } />
-        <Route path="/continuity-plans" element={
-          <ProtectedRoute>
-            <ServiceUnavailableWrapper>
-              <AuthenticatedLayout onBugReportSubmit={submit}>
-                <ContinuityPlansIndexPage />
-              </AuthenticatedLayout>
-            </ServiceUnavailableWrapper>
-          </ProtectedRoute>
-        } />
-        <Route path="/continuity-plans/new" element={
-          <ProtectedRoute>
-            <ServiceUnavailableWrapper>
-              <AuthenticatedLayout onBugReportSubmit={submit}>
-                <ContinuityPlannerPage />
-              </AuthenticatedLayout>
-            </ServiceUnavailableWrapper>
-          </ProtectedRoute>
-        } />
-        <Route path="/continuity-plans/events" element={
-          <ProtectedRoute>
-            <ServiceUnavailableWrapper>
-              <AuthenticatedLayout onBugReportSubmit={submit}>
-                <CrossoversPage />
-              </AuthenticatedLayout>
-            </ServiceUnavailableWrapper>
-          </ProtectedRoute>
-        } />
-        <Route path="/continuity-plans/:id/edit" element={
-          <ProtectedRoute>
-            <ServiceUnavailableWrapper>
-              <AuthenticatedLayout onBugReportSubmit={submit}>
-                <ReadingPlanEditRoute legacyEditor={<ContinuityPlannerPage />} />
-              </AuthenticatedLayout>
-            </ServiceUnavailableWrapper>
-          </ProtectedRoute>
-        } />
-        <Route path="/continuity-plans/:id" element={
-          <ProtectedRoute>
-            <ServiceUnavailableWrapper>
-              <AuthenticatedLayout onBugReportSubmit={submit}>
-                <ReadingPlanDetailPage />
               </AuthenticatedLayout>
             </ServiceUnavailableWrapper>
           </ProtectedRoute>
