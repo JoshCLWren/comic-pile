@@ -144,7 +144,7 @@ test('standalone saved Reading Lists can be reopened by stable ID across session
     await page.getByRole('button', { name: 'Find issues' }).click()
     await page.getByRole('button', { name: `${title} #1`, exact: false }).click()
   }
-  await page.getByRole('button', { name: 'Save custom CBL' }).click()
+  await page.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.locator('section[aria-labelledby="custom-cbl-heading"]').getByRole('status')).toContainText('Custom CBL saved.')
   const ordered = page.getByRole('list', { name: 'Custom CBL ordered issues' })
   await expect(ordered.getByTestId('reading-list-entry')).toHaveCount(2)
@@ -163,7 +163,7 @@ test('standalone saved Reading Lists can be reopened by stable ID across session
   await page.getByRole('button', { name: 'Find issues' }).click()
   await page.getByRole('button', { name: `${series[1]} #1`, exact: false }).click()
   await page.getByRole('radio', { name: /^Strict/ }).check()
-  await page.getByRole('button', { name: 'Save custom CBL' }).click()
+  await page.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.locator('section[aria-labelledby="custom-cbl-heading"]').getByRole('status')).toContainText('Custom CBL saved.')
 
   await page.goto('/queue')
@@ -194,7 +194,7 @@ test('standalone saved Reading Lists can be reopened by stable ID across session
     await expect(restored.getByTestId('reading-list-entry').nth(0)).toContainText(series[0])
     await expect(restored.getByTestId('reading-list-entry').nth(1)).toContainText(series[1])
     await freshPage.getByRole('textbox', { name: 'Description', exact: true }).fill('Updated after signing in again')
-    await freshPage.getByRole('button', { name: 'Save custom CBL' }).click()
+    await freshPage.getByRole('button', { name: 'Save changes' }).click()
     await expect(freshPage.locator('section[aria-labelledby="custom-cbl-heading"]').getByRole('status')).toContainText('Custom CBL saved.')
     await freshPage.reload()
     await expect(freshPage.getByRole('textbox', { name: 'Description', exact: true })).toHaveValue('Updated after signing in again')
@@ -255,7 +255,7 @@ test('comic reading-order references open the exact saved list by id', async ({ 
       await page.getByRole('button', { name: `${title} #1`, exact: false }).click()
     }
     if (mode === 'strict') await page.getByRole('radio', { name: /^Strict/ }).check()
-    await page.getByRole('button', { name: 'Save custom CBL' }).click()
+    await page.getByRole('button', { name: 'Save changes' }).click()
     await expect(page.locator('section[aria-labelledby="custom-cbl-heading"]').getByRole('status')).toContainText('Custom CBL saved.')
     // The saved mode is the one selected above: the second list is strict, so
     // the Strict assertion after following its Queue link can distinguish it
@@ -373,7 +373,7 @@ test('Roll reading boundaries follow the exact Reading List id from a comic', as
   await page.getByLabel('Search issues for custom CBL').fill(title)
   await page.getByRole('button', { name: 'Find issues' }).click()
   await page.getByRole('button', { name: `${title} #1`, exact: false }).click()
-  await page.getByRole('button', { name: 'Save custom CBL' }).click()
+  await page.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.locator('section[aria-labelledby="custom-cbl-heading"]').getByRole('status')).toContainText('Custom CBL saved.')
 
   await page.getByLabel('New custom CBL name').fill(name)
@@ -386,7 +386,7 @@ test('Roll reading boundaries follow the exact Reading List id from a comic', as
   await page.getByRole('button', { name: 'Find issues' }).click()
   await page.getByRole('button', { name: `${title} #1`, exact: false }).click()
   await page.getByRole('radio', { name: /^Strict/ }).check()
-  await page.getByRole('button', { name: 'Save custom CBL' }).click()
+  await page.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.locator('section[aria-labelledby="custom-cbl-heading"]').getByRole('status')).toContainText('Custom CBL saved.')
 
   const boundary = {

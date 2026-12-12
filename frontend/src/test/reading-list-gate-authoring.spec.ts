@@ -122,7 +122,7 @@ test.describe('Reading List gate authoring', () => {
       builder.getByText('Waits on Gate First Series #1.').first(),
     ).toBeVisible()
 
-    await page.getByRole('button', { name: 'Save custom CBL' }).click()
+    await page.getByRole('button', { name: 'Save changes' }).click()
 
     const confirmation = page.getByRole('dialog', { name: 'Confirm waiting changes' })
     await expect(confirmation).toBeVisible()

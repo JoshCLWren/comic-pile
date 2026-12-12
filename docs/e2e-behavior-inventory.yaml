@@ -462,6 +462,13 @@ behaviors:
     status: covered
     specs: ["issue-6721-reading-list-index-summary.spec.ts"]
 
+  - id: LIST-008
+    area: order
+    behavior: "The Reading List editor keeps its save surface in the viewport while editing any page of a long list, reports unsaved, saving, saved and failure states, and saves the whole draft exactly once"
+    priority: P1
+    status: covered
+    specs: ["issue-6733-reading-list-save-bar.spec.ts"]
+
   # ---- Secondary features (P2) ----
   - id: CONT-001
     area: feature

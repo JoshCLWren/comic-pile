@@ -74,7 +74,7 @@ test.describe('CBL replacement review', () => {
     await expect(builder.getByRole('list', { name: 'Custom CBL ordered issues' })).toContainText(
       manualTitle,
     )
-    await page.getByRole('button', { name: 'Save custom CBL' }).click()
+    await page.getByRole('button', { name: 'Save changes' }).click()
     await expect(builder.getByRole('status')).toContainText('Custom CBL saved.')
 
     // The ingested fixture source (fixtures/cbl-mirror) names these issues by

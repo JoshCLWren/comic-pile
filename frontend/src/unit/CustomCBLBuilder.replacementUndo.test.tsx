@@ -129,7 +129,7 @@ describe('CustomCBLBuilder replacement undo', () => {
 
     mocks.replacementUndoSnapshot.mockResolvedValue(null)
     fireEvent.click(screen.getByLabelText(/Strict/))
-    fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
 
     await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(client.getQueryData(queryKeys.customCBLs.replacementUndo(9))).toBeNull())

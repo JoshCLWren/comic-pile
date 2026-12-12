@@ -130,7 +130,7 @@ describe('saved-list editor series skip controls', () => {
 
     // Skip the volume again and save: the existing per-issue intents carry it.
     fireEvent.click(starmanSeries)
-    fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     await waitFor(() => {
       expect(mocks.update).toHaveBeenCalledWith(9, {
         name: 'Starman into JSA',
