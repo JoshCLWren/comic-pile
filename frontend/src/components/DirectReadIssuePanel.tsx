@@ -57,22 +57,18 @@ export function DirectReadIssuePanel({
   // The panel takes focus into the reading workspace when it opens (#3147),
   // so on close it must hand focus back to the control that opened it instead
   // of dropping a keyboard user on document.body (#6641 acceptance). Queue's
-  // origin is the row toggle; Roll's origin is the die face restored by the
-  // closing action-sheet Modal before this mount effect records it. Restoring
-  // the recorded origin on unmount covers both the body fallback and a close
-  // control (Queue's Hide toggle) that is a different element from the opener.
+  // origin is the row toggle, which stays mounted while this panel is open.
+  // Restoring the recorded origin on unmount covers a close control (Queue's
+  // Hide toggle) that is a different element from the opener. Roll's opener
+  // unmounts with its action sheet, so RollPage restores its own persistent
+  // candidates trigger instead of relying on a captured element here.
   const originFocusRef = useRef<HTMLElement | null>(null)
-  // A layout effect captures after the closing action-sheet Modal has restored
-  // its trigger but before Roll's parent effect focuses the reading workspace.
-  // There the persistent candidates trigger is the origin, not the stage node
-  // that unmounts with the panel.
   useLayoutEffect(() => {
     const active = document.activeElement
-    originFocusRef.current = active instanceof HTMLElement && active !== document.body ? active : null
-    console.log('PANEL CAPTURE', active?.tagName, active?.getAttribute('data-testid'), active?.textContent?.slice(0, 30))
+    originFocusRef.current =
+      active instanceof HTMLElement && active !== document.body ? active : null
     return () => {
       const origin = originFocusRef.current
-      console.log('PANEL CLEANUP', origin?.tagName, origin?.getAttribute('data-testid'), origin?.isConnected, document.activeElement?.tagName)
       if (origin?.isConnected) origin.focus()
     }
   }, [])

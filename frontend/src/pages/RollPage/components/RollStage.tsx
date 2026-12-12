@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import Modal from '../../../components/Modal'
 import { ComicIssueCover } from '../../../components/ComicIssueCard'
 import type { IssueCard } from '../../../services/issueCardsApi'
@@ -14,6 +14,8 @@ interface RollStageProps {
   selectedThreadId: number | null
   isRolling: boolean
   onThreadClick: (thread: RollBootstrapThread) => void
+  /** Stable control the page restores focus to after a direct read closes. */
+  candidatesTriggerRef?: RefObject<HTMLButtonElement | null>
 }
 
 function candidateLabel(thread: RollBootstrapThread, face: number, card: IssueCard | undefined): string {
@@ -44,9 +46,9 @@ export function RollStage({
   selectedThreadId,
   isRolling,
   onThreadClick,
+  candidatesTriggerRef,
 }: RollStageProps) {
   const stageRef = useRef<HTMLDivElement>(null)
-  const candidatesTriggerRef = useRef<HTMLButtonElement>(null)
   const [size, setSize] = useState(0)
   const [candidatesOpen, setCandidatesOpen] = useState(false)
 
@@ -78,6 +80,7 @@ export function RollStage({
       <div className="roll-stage-meta">
         <button
           type="button"
+          ref={candidatesTriggerRef}
           data-testid="roll-candidates-trigger"
           aria-haspopup="dialog"
           onClick={() => setCandidatesOpen(true)}
