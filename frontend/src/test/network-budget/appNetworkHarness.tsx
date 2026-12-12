@@ -122,7 +122,8 @@ function unauthenticated(): LedgerResponse {
  * Default stubs for the public/auth surfaces this harness audits.
  *
  * Feature pages keep their own service doubles from peer-owned tests; this map
- * only answers the shared bootstrap, preferences, releases, and demo reads.
+ * only answers the shared bootstrap, preferences, releases, demo reads, and
+ * the Roll home reads that redirect targets mount.
  */
 export function defaultHandlers(auth: AuthMode, user: HarnessUser): HandlerMap {
   return {
@@ -133,6 +134,34 @@ export function defaultHandlers(auth: AuthMode, user: HarnessUser): HandlerMap {
     'GET /api/v2/releases': () => ({ data: { releases: [], total: 0 } }),
     'GET /api/v2/demo-roll': () => ({ data: DEMO_ROLL }),
     'POST /api/v2/readingSessions': () => ({ data: { session_id: 1, created: false } }),
+    // The "/" route mounts RollPage. Return its scoped resources so redirect
+    // targets see healthy compact graph state and do not request the detailed
+    // reading-graph audit.
+    'GET /api/v2/roll/die-state': () => ({
+      data: {
+        die: 20,
+        ladder: [2, 4, 6, 8, 10, 12, 20],
+        default_die: 20,
+        last_roll: null,
+      },
+    }),
+    'GET /api/v2/roll/eligible-issue-ids': () => ({
+      data: {
+        die: 20,
+        issue_ids: [],
+        thread_ids: [],
+        pool_reason: 'ready',
+        graph_status: 'ok',
+      },
+    }),
+    'GET /api/v2/roll/tagFilters': () => ({
+      data: {
+        active: false,
+        include_tags: [],
+        exclude_tags: [],
+        include_mode: 'any',
+      },
+    }),
   }
 }
 
