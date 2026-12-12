@@ -1,5 +1,6 @@
 import ImageWithLoading from '../ImageWithLoading'
 import type { IssueCard } from '../../services/issueCardsApi'
+import { coverUrlForDisplay } from '../../utils/coverImageSource'
 
 interface ReadingListCoverStripProps {
   /** Canonical issue ids in authored order. */
@@ -38,7 +39,7 @@ export function ReadingListCoverStrip({
       {covers.map((card) => (
         <li key={card.issue_id} className="overflow-hidden rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-page)]">
           <ImageWithLoading
-            src={card.cover_image_url ?? ''}
+            src={coverUrlForDisplay(card.cover_image_url, 'compact') ?? ''}
             alt={`${altPrefix} ${card.thread_title} #${card.issue_number}`}
             width={44}
             height={66}

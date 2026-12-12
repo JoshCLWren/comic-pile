@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 import ImageWithLoading from '../ImageWithLoading'
 import type { IssueCard } from '../../services/issueCardsApi'
 import type { ReadingListReader as ReadingListView } from '../../services/api-custom-cbl'
+import { coverUrlForDisplay } from '../../utils/coverImageSource'
 import {
   buildTransitNeighborhood,
   transitStepIssueId,
@@ -231,7 +232,7 @@ export function ReadingListTransitMap({
                   </span>
                   {card?.cover_image_url && (
                     <ImageWithLoading
-                      src={card.cover_image_url}
+                      src={coverUrlForDisplay(card.cover_image_url, 'compact') ?? ''}
                       alt={`Transit stop cover for ${entry.series_name} #${entry.issue_number}`}
                       width={44}
                       height={66}
