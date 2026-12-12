@@ -392,6 +392,7 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         )
         .merge_from(crate::reading_orders::ReadingOrdersApi::openapi())
         .merge_from(crate::reading_plan_sync::ReadingPlanSyncApi::openapi())
+        .merge_from(crate::release_subscriptions::ReleaseSubscriptionsApi::openapi())
         .merge_from(crate::undo_snapshots::UndoSnapshotsApi::openapi())
         .merge_from(crate::undo_apply::UndoApplyApi::openapi())
         // #5711: the six crossover-membership operations are v2-only because

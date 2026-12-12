@@ -1,11 +1,9 @@
-//! Same-path Rust cutover for browser-called reading-plan-sync operations
-//! (#4851, parent #4335).
+//! Release subscription sync (#4851, parent #4335).
 //!
-//! Preserves the Python `app/api/reading_plan_sync.py` wire contract at the
-//! same HTTP method and exact path:
+//! The public operations are owned by Reading Lists:
 //!
-//! * `GET /api/v2/reading-plan-sync/status`
-//! * `POST /api/v2/reading-plan-sync/runs`
+//! * `GET /api/v2/releases/sync/status`
+//! * `POST /api/v2/releases/sync/runs`
 //!
 //! Status is a direct read of persisted release-source state. The sync POST
 //! mirrors the user-triggered `sync_released_issues` behavior: evaluate only
@@ -1239,19 +1237,31 @@ async fn sync_released_issues_for_user_with_rosters(
                     )));
                 }
 
-                let thread_ok = tx
-                    .query_opt(
-                        "SELECT 1 FROM threads t JOIN continuity_plans cp ON cp.id = $2 \
-                         WHERE t.id = $1 AND t.user_id = $3 AND cp.user_id = $3 FOR UPDATE OF t",
-                        &[&source.thread_id, &source.plan_id, &user_id],
+                let thread_ok = if let Some(list_id) = source.custom_cbl_list_id {
+                    tx.query_opt(
+                        "SELECT 1 FROM threads t JOIN custom_cbl_lists l ON l.id = $2 \
+                         WHERE t.id = $1 AND t.user_id = $3 AND l.user_id = $3 FOR UPDATE OF t",
+                        &[&source.thread_id, &list_id, &user_id],
                     )
                     .await
                     .map_err(db::query_error)?
-                    .is_some();
+                    .is_some()
+                } else if let Some(plan_id) = source.plan_id {
+                    tx.query_opt(
+                        "SELECT 1 FROM threads t JOIN continuity_plans cp ON cp.id = $2 \
+                         WHERE t.id = $1 AND t.user_id = $3 AND cp.user_id = $3 FOR UPDATE OF t",
+                        &[&source.thread_id, &plan_id, &user_id],
+                    )
+                    .await
+                    .map_err(db::query_error)?
+                    .is_some()
+                } else {
+                    false
+                };
                 if !thread_ok {
                     return Err(ApiError::Unprocessable(format!(
-                        "Thread {} is not owned by plan {}'s user",
-                        source.thread_id, source.plan_id
+                        "Thread {} is not owned by the source's user",
+                        source.thread_id
                     )));
                 }
 
@@ -1477,7 +1487,7 @@ async fn sync_released_issues_for_user_with_rosters(
 #[utoipa::path(
     get,
     path = "/api/v2/cron/release-sync",
-    tag = "reading-plan-sync",
+    tag = "release-subscriptions",
     operation_id = "scheduled_release_sync_cron",
     responses(
         (status = 200, description = "Multi-owner release sync report"),
@@ -1491,9 +1501,9 @@ pub fn scheduled_release_sync_documentation() {}
 
 #[utoipa::path(
     post,
-    path = "/api/v2/reading-plan-sync/runs",
-    tag = "reading-plan-sync",
-    operation_id = "reading_plan_sync",
+    path = "/api/v2/releases/sync/runs",
+    tag = "release-subscriptions",
+    operation_id = "release_sync",
     request_body = SyncRequest,
     responses(
         (status = 200, description = "User-triggered sync report", body = SyncResponse),
@@ -1508,9 +1518,9 @@ pub fn sync_released_issues_documentation() {}
 
 #[utoipa::path(
     get,
-    path = "/api/v2/reading-plan-sync/status",
-    tag = "reading-plan-sync",
-    operation_id = "reading_plan_sync_status",
+    path = "/api/v2/releases/sync/status",
+    tag = "release-subscriptions",
+    operation_id = "release_sync_status",
     responses(
         (status = 200, description = "Sync state for every release source owned by the caller", body = SyncStatusResponse),
         (status = 401, description = "Not authenticated"),
