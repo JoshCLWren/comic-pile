@@ -11,6 +11,7 @@ import { ReaderIssueActions } from './ReaderIssueActions'
 import { CblReadingListFinder } from './CblSourceFinder'
 import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'
 import { RecoveryActionLinks } from './RecoveryActionLinks'
+import StopReadingAction from './StopReadingAction'
 import { readingRecoveryLinks } from '../utils/recoveryActions'
 import { AuthoredOrderExplanation } from './AuthoredOrderExplanation'
 import { threadIssueRoutePath } from '../utils/threadRoutes'
@@ -160,6 +161,31 @@ export function ReadingListReader({
       backLabel="Reading Plans"
       testIdPrefix="cbl-reading-list"
     />
+    {recoveryEnabled && (
+      <section
+        aria-label="Stop reading this list"
+        className="surface-panel rounded-xl p-3"
+        data-testid="reading-list-stop-reading"
+      >
+        <p className="text-sm font-bold text-[var(--theme-text-primary)]">Stop reading</p>
+        <p className="mt-1 text-sm text-[var(--theme-text-muted)]">
+          Abandon the rest of this list, or everything from the selected issue onward.
+          Stopping one series keeps the others in order — use its card for that.
+        </p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <StopReadingAction intent="whole_list" listId={listId} listName={view.name} />
+          {selectedEntry && (
+            <StopReadingAction
+              intent="branch"
+              listId={listId}
+              listName={view.name}
+              anchorIssueId={selectedEntry.issue_id}
+              anchorLabel={`${selectedEntry.series_name} #${selectedEntry.issue_number}`}
+            />
+          )}
+        </div>
+      </section>
+    )}
     {recoveryEnabled && available.length === 0 && firstActionable && (
       <div className="surface-panel rounded-xl p-3" data-testid="reading-list-first-actionable">
         <p className="text-sm font-bold text-[var(--theme-text-primary)]">

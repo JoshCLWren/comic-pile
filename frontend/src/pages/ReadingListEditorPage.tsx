@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import ContainerQueueActions from '../components/ContainerQueueActions'
+import StopReadingAction from '../components/StopReadingAction'
 import CustomCBLBuilder from '../components/CustomCBLBuilder'
 import { customCBLApi } from '../services/api-custom-cbl'
 import { queryKeys } from '../query/queryKeys'
@@ -58,6 +59,18 @@ export default function ReadingListEditorPage() {
           sourceName={listQuery.data.name}
           memberThreads={memberThreads}
         />
+      )}
+      {listQuery.data && (
+        <section aria-label="Stop reading this list" className="surface-panel rounded-xl p-4">
+          <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Stop reading</h2>
+          <p className="mt-1 text-sm text-[var(--theme-text-muted)]">
+            Abandon the remaining list in one action. To stop just one series, use Stop
+            reading on its card instead.
+          </p>
+          <div className="mt-2">
+            <StopReadingAction intent="whole_list" listId={listId} listName={listQuery.data.name} />
+          </div>
+        </section>
       )}
       <CustomCBLBuilder key={listId} initialListId={listId} lockListSelection onListSelected={openList} />
     </div>

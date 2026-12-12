@@ -14,6 +14,7 @@ import { ThreadTagChips } from '../../components/Tags/ThreadTagChips'
 import type { DependencyGroupSummary } from '../../services/api-dependency-groups'
 import type { BlockingDependency, ThreadListItem } from '../../types'
 import QueueThreadActions from './QueueThreadActions'
+import StopReadingAction from '../../components/StopReadingAction'
 import QueueMappingHealthIndicator from './QueueMappingHealthIndicator'
 import QueueMapSeriesDialog from '../../components/QueueMapSeriesDialog'
 import QueueIssueSheet from './QueueIssueSheet'
@@ -436,6 +437,7 @@ export default function QueueThreadCard({
               title={thread.title}
               onRead={(origin) => openIssuePanel(origin)}
             />
+            <StopReadingAction intent="series" threadId={thread.id} title={thread.title} />
             <PositionMenu
               thread={thread}
               onMoveToFront={() => onMoveToFront()}

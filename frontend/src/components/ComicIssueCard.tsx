@@ -11,6 +11,7 @@ import { getApiErrorDetail } from '../utils/apiError'
 import { coverUrlForDisplay, type CoverDisplaySize } from '../utils/coverImageSource'
 import { DIRECT_RATING_DEFAULT } from './comicIssueRatingScale'
 import { ComicIssueRatingSlider } from './ComicIssueRatingSlider'
+import StopReadingAction from './StopReadingAction'
 
 export { ComicIssueRatingSlider } from './ComicIssueRatingSlider'
 
@@ -514,6 +515,14 @@ export function ComicIssueCard({
             >
               {resolvedAlias ? 'Edit alias' : 'Add alias'}
             </button>
+          )}
+          {isOwned && card?.thread_id != null && (
+            <StopReadingAction
+              intent="series"
+              threadId={card.thread_id}
+              title={resolvedTitle}
+              className={actionButtonClass(secondaryClass)}
+            />
           )}
         </div>
       ) : (
