@@ -101,13 +101,13 @@ async function mockSurfaceApis(
         threads: [
           {
             id: 1, title: 'Queue Standard Frame', format: 'Comic', issues_remaining: 2,
-            queue_position: 1, next_unread_issue_number: '1', total_issues: 2,
+            status: 'active', queue_position: 1, next_unread_issue_number: '1', total_issues: 2,
             reading_progress: null, tags: [], comicvine_mapping: null,
             series_cover_image_url: coverUrl(ISSUE_A, 'scale_medium'),
           },
           {
             id: 2, title: 'Queue Missing Art', format: 'Comic', issues_remaining: 1,
-            queue_position: 2, next_unread_issue_number: '1', total_issues: 1,
+            status: 'active', queue_position: 2, next_unread_issue_number: '1', total_issues: 1,
             reading_progress: null, tags: [], comicvine_mapping: null,
             series_cover_image_url: null,
           },
