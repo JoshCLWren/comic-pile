@@ -2,11 +2,9 @@
 //! Reading List, with a reversible list-only snapshot for Undo.
 //!
 //! A replacement always targets the authenticated reader's canonical
-//! `custom_cbl_lists` row named by the URL path. It never resolves a target by
-//! display name, so two identically named lists (or two readers with the same
-//! name) can never collide. Source identity, reconciliation, checkbox selection
-//! and collection-exclusion evaluation are reused from the adoption engine;
-//! this module only projects those decisions onto an already-owned list.
+//! `custom_cbl_lists` row named by the URL path, never a display name, so two
+//! identically named lists can never collide. Source identity, reconciliation,
+//! checkbox selection and collection exclusions come from the adoption engine.
 //!
 //! The commit guard is atomic: reader row lock + `FOR UPDATE` on the target
 //! list + `expected_updated_at` + source revision/hash are all checked in one
@@ -497,14 +495,21 @@ async fn write_overlap_decisions(
 fn project_after(
     source_ids: &[i32],
     old: &[EntryRow],
-    kept_manual: &[i32],
+    requested: Option<&HashSet<i32>>,
     requested_intents: &Option<BTreeMap<i32, ReplacementEntryIntent>>,
     series_names: &HashMap<i32, (String, String)>,
 ) -> Vec<EntryRow> {
     let mut ordered = source_ids.to_vec();
-    for id in kept_manual {
-        if !ordered.contains(id) {
-            ordered.push(*id);
+    // Saved entries the source did not adopt (manual extras and
+    // collection-excluded rows that still resolve) are kept; a commit keeps
+    // only the requested (checked) ones.
+    let source_set: HashSet<i32> = source_ids.iter().copied().collect();
+    for entry in old {
+        if !source_set.contains(&entry.issue_id)
+            && requested.is_none_or(|set| set.contains(&entry.issue_id))
+            && !ordered.contains(&entry.issue_id)
+        {
+            ordered.push(entry.issue_id);
         }
     }
     let old_by_id: BTreeMap<i32, &EntryRow> =
@@ -616,9 +621,7 @@ async fn adoption_projection(
 
 /// `POST /api/v2/reading-lists/{list_id}/replacements:preview`
 ///
-/// Read-only. Shows the exact owned list, the source-evaluated after state,
-/// manual extras that would be dropped, and overlap choices. No rows are
-/// written, so canceling the review cannot change the list.
+/// Read-only before/after review; canceling it cannot change the list.
 #[utoipa::path(
     post,
     path = "/api/v2/reading-lists/{list_id}/replacements:preview",
@@ -675,21 +678,20 @@ pub async fn preview_replacement(
     let source_set: HashSet<i32> = source_ids.iter().copied().collect();
     let omitted_manual_issue_ids = old
         .iter()
-        .filter(|entry| !source_set.contains(&entry.issue_id))
+        .filter(|entry| !series_names.contains_key(&entry.issue_id))
         .map(|entry| entry.issue_id)
         .collect::<Vec<_>>();
-    let kept_manual = omitted_manual_issue_ids.clone();
-    let after = project_after(source_ids, &old, &kept_manual, &None, series_names);
+    let after = project_after(source_ids, &old, None, &None, series_names);
     let before = old
         .iter()
-        .map(|entry| entry.view(true, !source_set.contains(&entry.issue_id)))
+        .map(|entry| entry.view(true, !series_names.contains_key(&entry.issue_id)))
         .collect();
     let after_views = after
         .iter()
         .map(|entry| {
             entry.view(
                 source_set.contains(&entry.issue_id),
-                !source_set.contains(&entry.issue_id),
+                !series_names.contains_key(&entry.issue_id),
             )
         })
         .collect();
@@ -735,9 +737,8 @@ pub async fn commit_replacement(
     Path(list_id): Path<i32>,
     Json(request): Json<ReplacementCommitRequest>,
 ) -> Result<Json<ReplacementCommitResponse>, ApiError> {
-    // Reuse the canonical evaluator before opening the write transaction. The
-    // source hash/revision and list version are re-checked inside it, so a
-    // concurrent source refresh cannot leak into a committed replacement.
+    // Reuse the canonical evaluator before the write transaction; source
+    // hash/revision and list version are re-checked inside it.
     let projection = adoption_projection(
         &state,
         user.id(),
@@ -836,10 +837,10 @@ pub async fn commit_replacement(
 
     let old = load_entries(&tx, list_id).await?;
     let overlaps = load_overlap_decisions(&tx, user.id(), list_id).await?;
-    let source_set: HashSet<i32> = source_ids.iter().copied().collect();
+    // Manual = absent from the CBL; a deselected source entry is not a manual removal.
     let manual_issue_ids: Vec<i32> = old
         .iter()
-        .filter(|entry| !source_set.contains(&entry.issue_id))
+        .filter(|entry| !series_names.contains_key(&entry.issue_id))
         .map(|entry| entry.issue_id)
         .collect();
     let requested: HashSet<i32> = request.issue_ids.iter().copied().collect();
@@ -882,8 +883,7 @@ pub async fn commit_replacement(
         return Err(ApiError::NotFound("Issue not found".to_string()));
     }
 
-    // The reviewed `issue_ids` are authoritative: a source occurrence the
-    // reader unchecked must not be re-added by the evaluator projection.
+    // The reviewed issue_ids are authoritative: unchecked source rows are not re-added.
     let selected_source_ids: Vec<i32> = source_ids
         .into_iter()
         .filter(|id| requested.contains(id))
@@ -891,7 +891,7 @@ pub async fn commit_replacement(
     let after_entries = project_after(
         &selected_source_ids,
         &old,
-        &kept_manual,
+        Some(&requested),
         &request.entry_intents,
         &series_names,
     );
@@ -1251,14 +1251,14 @@ mod tests {
                 skipped: false,
             },
         ];
-        let projected = project_after(&[3], &old, &[2], &None, &HashMap::new());
-        assert_eq!(
-            projected
-                .iter()
-                .map(|entry| entry.issue_id)
-                .collect::<Vec<_>>(),
-            vec![3, 2]
-        );
+        let ids = |p: &[EntryRow]| p.iter().map(|e| e.issue_id).collect::<Vec<_>>();
+        // Preview (no requested set) keeps every saved entry the source lacks.
+        let all = project_after(&[3], &old, None, &None, &HashMap::new());
+        assert_eq!(ids(&all), vec![3, 1, 2]);
+        // A commit keeps only the requested (checked) saved entries.
+        let requested: HashSet<i32> = [2].into_iter().collect();
+        let projected = project_after(&[3], &old, Some(&requested), &None, &HashMap::new());
+        assert_eq!(ids(&projected), vec![3, 2]);
         assert_eq!(projected[1].series_name, "B");
         assert_eq!(projected[1].position, 1);
     }
