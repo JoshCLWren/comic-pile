@@ -223,7 +223,7 @@ export function DirectReadIssuePanel({
                   />
                 </div>
               </div>
-              <div className="order-1 min-w-0 space-y-1 @md:order-2">
+              <div className="order-2 min-w-0 space-y-1">
                 <p className="text-[11px] text-[var(--theme-text-muted)]" data-testid="direct-read-series-publisher">
                   {seriesName}
                   {publisher ? ` · ${publisher}` : ''}
@@ -241,7 +241,7 @@ export function DirectReadIssuePanel({
                   variant="standard"
                 />
               </div>
-              <div className="order-3 min-w-0 space-y-4 @md:order-3">
+              <div className="w-full space-y-4" data-testid="direct-read-issue-actions">
                 {renderEditor ? (
                   <div className="min-w-0 w-full @md:min-w-0" data-testid="direct-read-issue-actions">
                     <ComicIssueCard
