@@ -420,7 +420,7 @@ mod tests {
     use crate::{db, router, test_support};
     use axum::{
         body::{to_bytes, Body},
-        http::{Request, StatusCode},
+        http::{header, HeaderMap, Request, StatusCode},
         Router,
     };
     use deadpool_postgres::Object;
@@ -550,8 +550,8 @@ mod tests {
             .expect("signed access token")
         }
 
-        /// Drive one mounted request and decode its JSON body.
-        async fn get(&self, uri: &str, token: Option<&str>) -> (StatusCode, Value) {
+        /// Drive one mounted request and return the status, headers and JSON body.
+        async fn get_raw(&self, uri: &str, token: Option<&str>) -> (StatusCode, HeaderMap, Value) {
             let mut builder = Request::builder().method("GET").uri(uri);
             if let Some(token) = token {
                 builder = builder.header("authorization", format!("Bearer {token}"));
@@ -563,8 +563,15 @@ mod tests {
                 .await
                 .unwrap();
             let status = response.status();
+            let headers = response.headers().clone();
             let bytes = to_bytes(response.into_body(), 4096).await.unwrap();
             let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+            (status, headers, body)
+        }
+
+        /// Drive one mounted request and decode its JSON body.
+        async fn get(&self, uri: &str, token: Option<&str>) -> (StatusCode, Value) {
+            let (status, _, body) = self.get_raw(uri, token).await;
             (status, body)
         }
     }
