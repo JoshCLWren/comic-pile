@@ -1,6 +1,3 @@
-import type { CustomCBLEntry } from '../services/api-custom-cbl'
-import type { ReadingListIntentEntry } from './readingListAuthoring'
-
 /**
  * Minimal entry projection used by position and eligibility derivation.
  * Only the fields the derivation reads are required.
@@ -104,5 +101,3 @@ export function isEntryActuallyEligible(
   if (entry.skipped) return false
   return getUnmetRequirementIds(entry.issue_id, requirements, completed).length === 0
 }
-
-export type { CustomCBLEntry, ReadingListIntentEntry }
