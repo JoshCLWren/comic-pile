@@ -7,7 +7,7 @@ use crate::reading_constraints::{ConstraintEdge, Snapshot};
 use serde::Serialize;
 use std::{
     cmp::Reverse,
-    collections::{BTreeMap, BTreeSet, BinaryHeap, HashSet},
+    collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap, HashSet},
 };
 
 /// One concrete cycle, with the edges that close it.
@@ -42,7 +42,10 @@ impl GraphProblem {
 }
 
 /// Strongly connected components, including single-node self-loops.
-pub(crate) fn cyclic_components(issue_ids: &BTreeSet<i32>, edges: &BTreeSet<ConstraintEdge>) -> Vec<Vec<i32>> {
+pub(crate) fn cyclic_components(
+    issue_ids: &BTreeSet<i32>,
+    edges: &BTreeSet<ConstraintEdge>,
+) -> Vec<Vec<i32>> {
     let mut adjacency: BTreeMap<i32, Vec<i32>> = issue_ids.iter().map(|id| (*id, vec![])).collect();
     let mut reverse: BTreeMap<i32, Vec<i32>> = issue_ids.iter().map(|id| (*id, vec![])).collect();
     let mut self_loops = HashSet::new();

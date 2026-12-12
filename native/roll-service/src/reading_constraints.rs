@@ -653,9 +653,8 @@ pub struct FrontierBlockers {
 
 pub use crate::pool_reason::{pool_reason, PoolReason};
 
-pub use crate::reading_cycle_analysis::{GraphCycle, GraphProblem};
 use crate::reading_cycle_analysis::{analyze_cycles, topological_order};
-
+pub use crate::reading_cycle_analysis::{GraphCycle, GraphProblem};
 
 /// Only this type may be consumed by future native eligible-candidate projection.
 /// Private fields prevent raw/incomplete loader data from masquerading as validated.
