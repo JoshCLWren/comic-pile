@@ -539,43 +539,6 @@ async fn load_boundary_labels(
         }
     }
 
-    // Load owned list memberships for each issue
-    let mut issue_reading_lists: HashMap<i32, Vec<BoundaryReadingListMembership>> = HashMap::new();
-    if !active_list_ids.is_empty() {
-        let entry_rows = db
-            .query(
-                "SELECT list_id, issue_id FROM custom_cbl_entries WHERE list_id = ANY($1)",
-                &[&active_list_ids.iter().copied().collect::<Vec<i32>>()],
-            )
-            .await
-            .map_err(db::query_error)?;
-
-        for entry in entry_rows {
-            let issue_id: i32 = entry.get(1);
-            if !issue_labels.contains_key(&issue_id) {
-                continue;
-            }
-            let list_id: i32 = entry.get(0);
-            if let Some(list_row) = lists.get(&list_id) {
-                issue_reading_lists.entry(issue_id).or_default().push(
-                    BoundaryReadingListMembership {
-                        list_id: list_row.list_id,
-                        name: list_row.name.clone(),
-                        mode: list_row.mode.clone(),
-                    },
-                );
-            }
-        }
-    }
-
-    // Attach memberships to issue labels
-    for (issue_id, lists) in issue_reading_lists {
-        if let Some(mut label) = issue_labels.remove(&issue_id) {
-            label.reading_lists = lists;
-            issue_labels.insert(issue_id, label);
-        }
-    }
-
     // Load enforced prerequisites (reader-authored and unknown-historical).
     // Known-inert archival rows (cbl-order, canonical:rule) are not
     // unknown-historical prerequisites and stay out of enforcement (#5993).
@@ -803,7 +766,7 @@ async fn get_reading_boundary_explanations(
         Ok::<_, ApiError>((labels, validated))
     })
     .await;
-    let (labels, validated) = match result {
+    let (mut labels, validated) = match result {
         Err(error) => {
             tracing::debug!(
                 error_kind = crate::error_kind(&error),
@@ -817,6 +780,23 @@ async fn get_reading_boundary_explanations(
             values
         }
     };
+    // Project memberships from the same owner-scoped, validated inputs as eligibility.
+    // Retain authored entries in storage; skip and collection exclusion are reader state.
+    let inputs = validated.inputs();
+    for list in &inputs.lists {
+        for entry in &list.entries {
+            if entry.skipped || inputs.excluded_issue_ids.contains(&entry.issue_id) {
+                continue;
+            }
+            if let Some(issue) = labels.issues.get_mut(&entry.issue_id) {
+                issue.reading_lists.push(BoundaryReadingListMembership {
+                    list_id: list.list_id,
+                    name: list.name.clone(),
+                    mode: list.mode.clone(),
+                });
+            }
+        }
+    }
     let snapshot = build_eligibility_snapshot(&validated, &labels, &requested)?;
 
     let mut threads = HashMap::new();
