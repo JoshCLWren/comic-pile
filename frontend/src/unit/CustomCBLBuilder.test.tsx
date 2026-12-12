@@ -557,7 +557,9 @@ describe('CustomCBLBuilder', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
     const dialog = await screen.findByRole('dialog', { name: 'Confirm waiting changes' })
-    expect(dialog).toHaveTextContent('All-Star Comics #1 now waits on Starman #55.')
+    expect(dialog).toHaveTextContent('Review new waits in Starman into JSA?')
+    expect(dialog).toHaveTextContent('1 other issue will gain new waits.')
+    expect(dialog).not.toHaveTextContent('All-Star Comics #1 now waits on Starman #55.')
     fireEvent.click(screen.getByRole('button', { name: 'Confirm and save' }))
     await waitFor(() => {
       expect(mocks.update).toHaveBeenNthCalledWith(2, 9, {
