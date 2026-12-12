@@ -156,6 +156,19 @@ function reader(listId: number, mode: 'strict' | 'loose') {
   return { list_id: listId, name: list.name, mode, entries: [] }
 }
 
+function summary(listId: number) {
+  const list = OVERFLOW_LISTS.find((candidate) => candidate.id === listId)
+  if (!list) throw new Error(`unexpected Reading List ${listId}`)
+  const view = reader(listId, list.mode)
+  const active = view.entries.filter((entry) => !entry.skipped)
+  return {
+    issue_count: view.entries.length,
+    active_issue_count: active.length,
+    read_issue_count: active.filter((entry) => entry.status === 'read').length,
+    cover_issue_ids: view.entries.slice(0, 5).map((entry) => entry.issue_id),
+  }
+}
+
 function detail(listId: number) {
   const list = OVERFLOW_LISTS.find((candidate) => candidate.id === listId)
   if (!list) throw new Error(`unexpected Reading List ${listId}`)
@@ -216,7 +229,7 @@ async function mockReadingLists(page: Page) {
       return json(OVERFLOW_LISTS.map((list) => ({
         ...list,
         description: null,
-        issue_count: list.id === 307 || list.id === 308 ? 2 : list.id === 309 ? 1 : 0,
+        ...summary(list.id),
         updated_at: '2026-12-03T00:00:00Z',
       })))
     }
@@ -247,6 +260,18 @@ test('toolbar Reading Lists reaches saved CBLs beyond the first six with truthfu
     const context = await browser.newContext({ viewport })
     const page = await context.newPage()
     await mockReadingLists(page)
+    const readerRequests: string[] = []
+    const cardRequests: number[][] = []
+    let listRequests = 0
+    page.on('request', (request) => {
+      const path = new URL(request.url()).pathname
+      if (/\/reading-lists\/\d+\/reader$/.test(path)) readerRequests.push(path)
+      if (path.endsWith('/issues/cards') && request.method() === 'POST') {
+        const body = request.postDataJSON() as { issue_ids?: number[] } | null
+        cardRequests.push(body?.issue_ids ?? [])
+      }
+      if (path.endsWith('/reading-lists') && request.method() === 'GET') listRequests += 1
+    })
 
     // Enter through the real toolbar destination, not a deep link.
     await page.goto('/cbl-sources', { waitUntil: 'domcontentloaded' })
@@ -286,10 +311,20 @@ test('toolbar Reading Lists reaches saved CBLs beyond the first six with truthfu
     await gallery.getByRole('button', { name: 'Previous' }).click()
     await expect(gallery.getByText('Showing 7–12 of 13')).toBeVisible()
 
+    // #6721 network contract: the index never opens a full reader, uses the
+    // existing one-shot list summary, and sends at most one bounded card batch.
+    expect(readerRequests).toHaveLength(0)
+    expect(listRequests).toBe(1)
+    expect(cardRequests).toHaveLength(1)
+    expect(cardRequests[0]).toHaveLength(5)
+    expect(new Set(cardRequests[0]).size).toBe(cardRequests[0].length)
+
     // Open the exact strict CBL id and read its canonical reader contents.
     await gotham.click()
     await expect(page).toHaveURL(/\/reading-lists\/307$/)
     await page.getByRole('button', { name: 'Read this list' }).click()
+    await expect.poll(() => readerRequests.length).toBe(1)
+    expect(readerRequests[0]).toMatch(/\/reading-lists\/307\/reader$/)
     const hero = page.getByTestId('reading-list-night-shift-hero')
     await expect(hero).toBeVisible()
     await expect(hero.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1')

@@ -220,6 +220,17 @@ function reader(listId: number, mode: 'strict' | 'loose') {
   return { list_id: listId, name: mode === 'strict' ? 'Justice League International / Europe' : 'Fantastic Four · Early Years', mode, entries }
 }
 
+function summary(listId: number, mode: 'strict' | 'loose') {
+  const view = reader(listId, mode)
+  const active = view.entries.filter((entry) => !entry.skipped)
+  return {
+    issue_count: view.entries.length,
+    active_issue_count: active.length,
+    read_issue_count: active.filter((entry) => entry.status === 'read').length,
+    cover_issue_ids: view.entries.slice(0, 5).map((entry) => entry.issue_id),
+  }
+}
+
 async function mockApis(page: Page, scenario: Scenario) {
   await page.addInitScript(() => localStorage.setItem('auth_token', 'issue-6034-fixture-token'))
   // Deterministic, network-free delivery of real Comic Vine cover bytes. The
@@ -265,8 +276,16 @@ async function mockApis(page: Page, scenario: Scenario) {
     }
     if (path.endsWith('/reading-lists')) {
       return json(scenario === 'empty' ? [] : [
-        { id: 7, name: 'Justice League International / Europe', description: 'Strict Justice League sequence', mode: 'strict', issue_count: 3, updated_at: '2026-11-29T00:00:00Z' },
-        { id: 8, name: 'Fantastic Four · Early Years', description: null, mode: 'loose', issue_count: 3, updated_at: '2026-11-29T00:00:00Z' },
+        {
+          id: 7, name: 'Justice League International / Europe',
+          description: 'Strict Justice League sequence', mode: 'strict',
+          ...summary(7, 'strict'), updated_at: '2026-11-29T00:00:00Z',
+        },
+        {
+          id: 8, name: 'Fantastic Four · Early Years',
+          description: null, mode: 'loose',
+          ...summary(8, 'loose'), updated_at: '2026-11-29T00:00:00Z',
+        },
       ])
     }
     if (path.endsWith('/reading-graph')) {

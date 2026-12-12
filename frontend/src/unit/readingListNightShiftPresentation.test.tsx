@@ -231,36 +231,17 @@ function thirteenLists(): CustomCBLListItem[] {
   })
 }
 
-it('pages and searches the whole saved collection beyond the bounded first reader page', async () => {
+it('pages and searches the whole saved collection beyond the bounded first summary page', async () => {
   const lists = thirteenLists()
   vi.mocked(customCBLApi.list).mockResolvedValue(lists)
-  vi.mocked(customCBLApi.getReader).mockImplementation(async (id) => {
-    const list = lists.find((candidate) => candidate.id === id)
-    if (!list) throw new Error(`unexpected list ${id}`)
-    if (id === 307) {
-      return reader({
-        list_id: id,
-        name: list.name,
-        mode: 'strict',
-        entries: [entry(10, 1, { status: 'read', availability: 'read' }), entry(20, 2)],
-      })
-    }
-    if (id === 308) {
-      return reader({
-        list_id: id,
-        name: list.name,
-        mode: 'loose',
-        entries: [entry(30, 1, { status: 'read', availability: 'read' }), entry(40, 2)],
-      })
-    }
-    return reader({ list_id: id, name: list.name, mode: list.mode, entries: [] })
-  })
   const user = userEvent.setup()
   mount(<ReadingListIndexGallery />)
 
   expect(await screen.findByText('13 saved lists')).toBeVisible()
   expect(screen.queryByRole('link', { name: /Gotham Noir CBL/ })).not.toBeInTheDocument()
-  expect(customCBLApi.getReader).toHaveBeenCalledTimes(6)
+  expect(customCBLApi.list).toHaveBeenCalledTimes(1)
+  expect(customCBLApi.getReader).not.toHaveBeenCalled()
+  expect(issueCardsApi.fetchCards).not.toHaveBeenCalled()
 
   await user.click(screen.getByRole('button', { name: 'Next' }))
   const gotham = await screen.findByRole('link', { name: /Gotham Noir CBL/ })
@@ -269,7 +250,8 @@ it('pages and searches the whole saved collection beyond the bounded first reade
   const hellboy = screen.getByRole('link', { name: /Hellboy Omnibus CBL/ })
   expect(within(hellboy).getByText('1 / 2 read')).toBeVisible()
   expect(screen.getByText('Showing 7–12 of 13')).toBeVisible()
-  expect(customCBLApi.getReader).toHaveBeenCalledTimes(12)
+  await waitFor(() => expect(issueCardsApi.fetchCards).toHaveBeenCalledExactlyOnceWith([10, 20, 30, 40]))
+  expect(customCBLApi.getReader).not.toHaveBeenCalled()
 
   const search = screen.getByLabelText('Search saved Reading Lists by name')
   await user.type(search, 'hellboy')
@@ -277,44 +259,52 @@ it('pages and searches the whole saved collection beyond the bounded first reade
   expect(screen.queryByRole('link', { name: /Gotham Noir CBL/ })).not.toBeInTheDocument()
   expect(screen.getByRole('link', { name: /Hellboy Omnibus CBL/ })).toBeVisible()
   expect(screen.getByText('Showing 1–1 of 1')).toBeVisible()
+  expect(customCBLApi.list).toHaveBeenCalledTimes(1)
+  expect(customCBLApi.getReader).not.toHaveBeenCalled()
 
   await user.click(screen.getByRole('button', { name: 'Clear search' }))
   expect(await screen.findByText('13 saved lists')).toBeVisible()
   expect(screen.queryByRole('link', { name: /Hellboy Omnibus CBL/ })).not.toBeInTheDocument()
   expect(screen.getAllByRole('link')).toHaveLength(6)
+  expect(customCBLApi.getReader).not.toHaveBeenCalled()
 })
 
-it('distinguishes a failed per-list progress read from an actual zero-read list', async () => {
+it('distinguishes a missing summary from all-skipped, empty, and exact progress states', async () => {
   const lists: CustomCBLListItem[] = [
-    { id: 7, name: 'Readable progress', description: null, mode: 'strict', issue_count: 2, updated_at: '2026-12-03T00:00:00Z' },
-    { id: 8, name: 'Unavailable progress', description: null, mode: 'loose', issue_count: 2, updated_at: '2026-12-03T00:00:00Z' },
-    { id: 9, name: 'Genuine zero reads', description: null, mode: 'loose', issue_count: 1, updated_at: '2026-12-03T00:00:00Z' },
+    {
+      id: 7, name: 'Legacy payload', description: null, mode: 'strict',
+      issue_count: 2, updated_at: '2026-12-03T00:00:00Z',
+    },
+    {
+      id: 8, name: 'All skipped entries', description: null, mode: 'loose',
+      issue_count: 2, active_issue_count: 0, read_issue_count: 0,
+      cover_issue_ids: [10, 20], updated_at: '2026-12-03T00:00:00Z',
+    },
+    {
+      id: 9, name: 'No issues', description: null, mode: 'loose',
+      issue_count: 0, active_issue_count: 0, read_issue_count: 0,
+      cover_issue_ids: [], updated_at: '2026-12-03T00:00:00Z',
+    },
+    {
+      id: 10, name: 'Exact progress', description: null, mode: 'loose',
+      issue_count: 5, active_issue_count: 3, read_issue_count: 1,
+      cover_issue_ids: [10, 20, 30, 40, 50], updated_at: '2026-12-03T00:00:00Z',
+    },
   ]
   vi.mocked(customCBLApi.list).mockResolvedValue(lists)
-  vi.mocked(customCBLApi.getReader).mockImplementation(async (id) => {
-    if (id === 8) throw new Error('reader failed')
-    if (id === 9) {
-      return reader({
-        list_id: id,
-        name: 'Genuine zero reads',
-        mode: 'loose',
-        entries: [entry(50, 1)],
-      })
-    }
-    return reader({
-      list_id: id,
-      name: 'Readable progress',
-      mode: 'strict',
-      entries: [entry(10, 1, { status: 'read', availability: 'read' }), entry(20, 2)],
-    })
-  })
   mount(<ReadingListIndexGallery />)
 
-  const readable = await screen.findByRole('link', { name: /Readable progress/ })
-  expect(within(readable).getByText('1 / 2 read')).toBeVisible()
-  const unavailable = screen.getByRole('link', { name: /Unavailable progress/ })
+  const unavailable = await screen.findByRole('link', { name: /Legacy payload/ })
   expect(within(unavailable).getByText('Progress unavailable')).toBeVisible()
   expect(within(unavailable).queryByRole('progressbar')).not.toBeInTheDocument()
-  const zeroReads = screen.getByRole('link', { name: /Genuine zero reads/ })
-  expect(within(zeroReads).getByText('0 / 1 read')).toBeVisible()
+  const skipped = screen.getByRole('link', { name: /All skipped entries/ })
+  expect(within(skipped).getByText('No active issues')).toBeVisible()
+  expect(within(skipped).queryByRole('progressbar')).not.toBeInTheDocument()
+  const empty = screen.getByRole('link', { name: /No issues/ })
+  expect(within(empty).getByText('No issues yet')).toBeVisible()
+  const exact = screen.getByRole('link', { name: /Exact progress/ })
+  expect(within(exact).getByText('1 / 3 read')).toBeVisible()
+  expect(within(exact).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1')
+  expect(within(exact).getByRole('progressbar')).toHaveAttribute('aria-valuemax', '3')
+  expect(customCBLApi.getReader).not.toHaveBeenCalled()
 })
