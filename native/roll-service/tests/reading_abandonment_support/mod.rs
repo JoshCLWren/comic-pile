@@ -32,8 +32,7 @@ fn unique_suffix() -> u128 {
         .as_nanos()
 }
 
-pub async fn setup(prefix: &str) -> Ctx {
-    let url = test_support::database_url().await;
+pub async fn setup_with_url(prefix: &str, url: String) -> Ctx {
     let state = Arc::new(test_support::test_app_state(
         Config::from_lookup(|key| match key {
             "RUST_ROLL_DATABASE_URL" => Some(url.clone()),

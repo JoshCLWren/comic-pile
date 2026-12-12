@@ -10,6 +10,11 @@ mod reading_abandonment_support;
 use reading_abandonment_support::*;
 use serde_json::{json, Value};
 
+async fn setup(prefix: &str) -> Ctx {
+    let url = comicpile_roll_service::test_support::database_url().await;
+    setup_with_url(prefix, url).await
+}
+
 fn series_for(preview: &Value, thread_id: i32) -> Option<&Value> {
     preview["series"]
         .as_array()
