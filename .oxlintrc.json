@@ -103,7 +103,6 @@
         "frontend/src/unit/ContinuityPlansIndexPage.test.tsx",
         "frontend/src/unit/CreatorComparisonPage.test.tsx",
         "frontend/src/unit/CreatorDetailPage.test.tsx",
-        "frontend/src/unit/CreatorMetricDrilldownModal.test.tsx",
         "frontend/src/unit/CreatorsPage.test.tsx",
         "frontend/src/unit/CreatorsPageDiscovery.test.tsx",
         "frontend/src/unit/CrossoverDetailPage.test.tsx",
@@ -286,13 +285,10 @@
         "frontend/src/unit/useRoll.test.tsx",
         "frontend/src/unit/useRollRating.request-scopes.test.tsx",
         "frontend/src/unit/useSession.test.tsx",
-        "frontend/src/unit/useSiblingSeriesMapping.test.tsx",
         "frontend/src/unit/useTags.test.tsx",
         "frontend/src/unit/useThread.test.tsx",
         "frontend/src/unit/useThreadIssueCreators.test.tsx",
-        "frontend/src/unit/useThreadIssues.test.tsx",
-        "frontend/src/unit/useUndo.test.tsx",
-        "frontend/src/unit/whatsNewPageDeslopify.test.tsx"
+        "frontend/src/unit/useThreadIssues.test.tsx"
       ],
       "rules": { "anti-slop/no-module-mocking": "off" }
     }

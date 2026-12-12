@@ -1,37 +1,44 @@
 import { type ReactNode } from 'react'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it } from 'vitest'
 import { useSnapshots, useUndo } from '../hooks/useUndo'
-import { undoApi } from '../services/api-undo'
+import api from '../services/api'
+import { installNetworkLedger, type LedgerResponse, type NetworkLedger } from '../test/network-budget/requestLedger'
 
 function wrapper({ children }: { children: ReactNode }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>
 }
 
-vi.mock('../services/api-undo', () => ({
-  undoApi: {
-    listSnapshots: vi.fn(),
-    undo: vi.fn(),
-  },
-}))
+const RESTORE = 'POST /api/v2/undo/5/snapshots/2/restore'
+const originalAdapter = api.defaults.adapter
+let ledger: NetworkLedger
+let restoreAnswer: () => LedgerResponse | Promise<LedgerResponse>
 
-const mockedUndoApi = vi.mocked(undoApi)
+/** Undo restore requests the hook sent. */
+const restores = () => ledger.requests().filter(request => `${request.method} ${request.path}` === RESTORE)
 
 beforeEach(() => {
-  // SAFETY: mock payload supplies only the fields this test asserts
-  mockedUndoApi.listSnapshots.mockResolvedValue([{ id: 1 }] as never)
-  // SAFETY: the endpoint returns no body, so the mock resolves to undefined
-  mockedUndoApi.undo.mockResolvedValue(undefined as never)
-  mockedUndoApi.undo.mockClear()
+  restoreAnswer = () => ({ status: 204 })
+  ledger = installNetworkLedger(api, {
+    handlers: {
+      // The snapshot list fixture carries only the field this test asserts.
+      'GET /api/v2/undo/5/snapshots': () => ({ data: [{ id: 1 }] }),
+      [RESTORE]: () => restoreAnswer(),
+    },
+  })
+})
+
+afterEach(() => {
+  api.defaults.adapter = originalAdapter
 })
 
 it('loads undo snapshots', async () => {
   const { result } = renderHook(() => useSnapshots(5), { wrapper })
 
   await waitFor(() => expect(result.current.data).toEqual([{ id: 1 }]))
-  expect(mockedUndoApi.listSnapshots).toHaveBeenCalledWith(5)
+  expect(ledger.requests().map(request => `${request.method} ${request.path}`)).toEqual(['GET /api/v2/undo/5/snapshots'])
 })
 
 it('undoes snapshot', async () => {
@@ -41,17 +48,15 @@ it('undoes snapshot', async () => {
     await result.current.mutate({ sessionId: 5, snapshotId: 2 })
   })
 
-  expect(mockedUndoApi.undo).toHaveBeenCalledWith(5, 2)
+  expect(restores()).toHaveLength(1)
 })
 
 // #3265: two clicks in the same frame must not log duplicate undo events.
 it('ignores a second undo while one is already in flight', async () => {
   let release!: () => void
-  const gate = new Promise<void>((resolve) => {
-    release = resolve
+  restoreAnswer = () => new Promise<LedgerResponse>((resolve) => {
+    release = () => resolve({ status: 204 })
   })
-  // SAFETY: the gate promise is only held, never resolved with a body
-  mockedUndoApi.undo.mockReturnValueOnce(gate as never)
 
   const { result } = renderHook(() => useUndo(), { wrapper })
 
@@ -61,12 +66,12 @@ it('ignores a second undo while one is already in flight', async () => {
     first = result.current.mutate({ sessionId: 5, snapshotId: 2 })
     second = result.current.mutate({ sessionId: 5, snapshotId: 2 })
   })
+  await waitFor(() => expect(restores()).toHaveLength(1))
   await act(async () => {
     release()
     await first
     await second
   })
 
-  expect(mockedUndoApi.undo).toHaveBeenCalledTimes(1)
-  expect(mockedUndoApi.undo).toHaveBeenCalledWith(5, 2)
+  expect(restores()).toHaveLength(1)
 })
