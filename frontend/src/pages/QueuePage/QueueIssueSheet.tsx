@@ -43,6 +43,7 @@ export default function QueueIssueSheet({
         threadTitle={threadTitle}
         issuesRemaining={issuesRemaining}
         onMigrate={onMigrate}
+        seriesNavigation
       />
     </Modal>
   )
