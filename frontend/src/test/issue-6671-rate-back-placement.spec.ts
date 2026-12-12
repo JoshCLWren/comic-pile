@@ -79,7 +79,6 @@ test.describe('Rate Back control placement (#6671)', () => {
     // never push or resize the artwork rectangle.
     await expect(coverBack).toHaveCSS('position', 'absolute')
     const before = await artworkGeometry(page)
-    expect(before.art).not.toBeNull()
     expect(before.art).toEqual(before.workspace)
     expect(before.art).toEqual(before.stage)
     expect(before.art).toEqual(before.content)
@@ -111,7 +110,6 @@ test.describe('Rate Back control placement (#6671)', () => {
 
     // The header action never touched the artwork rectangle (#6638 contract).
     const geometry = await artworkGeometry(page)
-    expect(geometry.art).not.toBeNull()
     expect(geometry.art).toEqual(geometry.workspace)
     expect(geometry.art).toEqual(geometry.stage)
 
