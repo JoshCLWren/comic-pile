@@ -65,7 +65,6 @@
       "files": [
         "frontend/src/test/network-budget/publicRoutes.network.test.tsx",
         "frontend/src/unit/AddSeriesFromComicVineDialog.test.tsx",
-        "frontend/src/unit/AddSeriesFromComicVineDialogReadd.test.tsx",
         "frontend/src/unit/AddToComicPileDialog.test.tsx",
         "frontend/src/unit/AmbientCoverGallery.creatorRotation.test.tsx",
         "frontend/src/unit/AmbientCoverGallery.test.tsx",
@@ -150,7 +149,6 @@
         "frontend/src/unit/QueueMapSeriesDialog.test.tsx",
         "frontend/src/unit/QueueModals.create-discard-confirm.test.tsx",
         "frontend/src/unit/QueueModals.creator-input.test.tsx",
-        "frontend/src/unit/QueueModals.edit-failure.test.tsx",
         "frontend/src/unit/QueueModals.edit-save-flush.test.tsx",
         "frontend/src/unit/QueueModals.issue-preview.test.tsx",
         "frontend/src/unit/QueueModals.staged-removal-discard.test.tsx",
