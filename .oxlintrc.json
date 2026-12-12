@@ -280,7 +280,6 @@
         "frontend/src/unit/useCreatorTeamChemistry.test.tsx",
         "frontend/src/unit/useCreatorsList.test.tsx",
         "frontend/src/unit/useQueueCompletedSearch.test.tsx",
-        "frontend/src/unit/useQueueExclusion.test.tsx",
         "frontend/src/unit/useQueueRestore.test.tsx",
         "frontend/src/unit/useQueueThreadActions.test.tsx",
         "frontend/src/unit/useQueueThreadCards.recovery-batch.test.tsx",
