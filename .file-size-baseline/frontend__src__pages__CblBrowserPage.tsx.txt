@@ -1,2 +1,2 @@
 frontend/src/pages/CblBrowserPage.tsx
-1432
+1435

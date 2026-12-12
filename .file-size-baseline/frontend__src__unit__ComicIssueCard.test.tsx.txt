@@ -1,2 +1,2 @@
 frontend/src/unit/ComicIssueCard.test.tsx
-705
+709
