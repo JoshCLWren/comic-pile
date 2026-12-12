@@ -7,6 +7,9 @@ import {
 } from '../utils/coverImageSource'
 
 const ORIGINAL = 'https://comicvine.gamespot.com/a/uploads/original/11/117763/2403520-cover.jpg'
+const SCALE_LARGE = 'https://comicvine.gamespot.com/a/uploads/scale_large/11/117763/2403520-cover.jpg'
+const SCALE_SMALL = 'https://comicvine.gamespot.com/a/uploads/scale_small/11/117763/2403520-cover.jpg'
+const SCALE_MEDIUM = 'https://comicvine.gamespot.com/a/uploads/scale_medium/11/117763/2403520-cover.jpg'
 
 interface ImageSpy {
   created: HTMLImageElement[]
@@ -55,6 +58,43 @@ describe('Comic Vine cover display variants', () => {
     expect(coverUrlForDisplay(other, 'compact')).toBe(other)
     expect(coverUrlForDisplay(avatar, 'compact')).toBe(avatar)
     expect(coverUrlForDisplay(null, 'compact')).toBeNull()
+  })
+
+  it('resolves original and scale_large fixtures to the same stable variant per size (#6722)', () => {
+    for (const source of [ORIGINAL, SCALE_LARGE, SCALE_MEDIUM, SCALE_SMALL]) {
+      expect(coverUrlForDisplay(source, 'compact')).toBe(SCALE_SMALL)
+      expect(coverUrlForDisplay(source, 'standard')).toBe(SCALE_MEDIUM)
+      expect(coverUrlForDisplay(source, 'featured')).toBe(SCALE_MEDIUM)
+      expect(coverUrlForDisplay(source, 'full')).toBe(ORIGINAL)
+    }
+    // The same issue at comparable rendered dimensions yields one exact URL
+    // on every surface, whichever variant the projection happened to carry.
+    expect(coverUrlForDisplay(SCALE_LARGE, 'compact')).toBe(coverUrlForDisplay(ORIGINAL, 'compact'))
+    expect(coverUrlForDisplay(SCALE_LARGE, 'standard')).toBe(coverUrlForDisplay(ORIGINAL, 'standard'))
+  })
+
+  it('keeps non-provider, unrecognised and avatar URLs byte-identical at every size (#6722)', () => {
+    const urls = [
+      'https://images.example.test/a/uploads/original/11/117763/cover.jpg',
+      'https://comicvine.gamespot.com/a/uploads/square_small/11/117763/cover.jpg',
+      'https://comicvine.gamespot.com/a/uploads/square_avatar/11/117763/cover.jpg',
+      'https://comicvine.gamespot.com/a/uploads/weird_size/11/117763/cover.jpg',
+      'https://comicvine.gamespot.com/a/11/117763/cover.jpg',
+      'not a url',
+    ]
+    for (const url of urls) {
+      for (const size of ['compact', 'standard', 'featured', 'full'] as const) {
+        expect(coverUrlForDisplay(url, size)).toBe(url)
+      }
+    }
+    expect(coverUrlForDisplay(undefined, 'compact')).toBeNull()
+    expect(coverUrlForDisplay('', 'compact')).toBeNull()
+  })
+
+  it('preserves the query string when rewriting the provider variant (#6722)', () => {
+    const withQuery = `${SCALE_LARGE}?token=abc&max=1`
+    expect(coverUrlForDisplay(withQuery, 'compact')).toBe(`${SCALE_SMALL}?token=abc&max=1`)
+    expect(coverUrlForDisplay(withQuery, 'full')).toBe(`${ORIGINAL}?token=abc&max=1`)
   })
 })
 
