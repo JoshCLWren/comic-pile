@@ -19,6 +19,57 @@ const SOURCE_ROOT = join(import.meta.dirname, '..')
  */
 const RAW_IMG_ALLOWLIST = new Set(['components/ImageWithLoading.tsx'])
 
+/**
+ * #6722 sizing inventory. Every mounted cover must request the Comic Vine
+ * variant for its actual rendered size via `coverUrlForDisplay` at the
+ * consumer/helper boundary (never inside `ImageWithLoading`'s preload
+ * lifecycle): tiny thumbnails ask for `compact`, ordinary cards for
+ * `standard`/`featured`, and only a genuine full-size viewer/Rate surface
+ * asks for `full` (`original`). A new cover surface must be added here with
+ * its intended size(s); changing a surface's size must update its entry.
+ * `ComicIssueCard` is `dynamic` because the size flows from its typed
+ * `variant` prop (`compact` | `standard` | `featured`).
+ */
+const COVER_DISPLAY_SIZE_BY_FILE = new Map<string, ReadonlySet<string>>([
+  ['components/AddSeriesFromComicVineDialog.tsx', new Set(['compact', 'standard'])],
+  ['components/AddToComicPileDialog.tsx', new Set(['compact'])],
+  ['components/AmbientCoverGallery.tsx', new Set(['compact'])],
+  ['components/ComicIssueCard.tsx', new Set(['compact', 'standard', 'featured', 'dynamic'])],
+  ['components/ComicVineSearchDialog.tsx', new Set(['compact', 'standard'])],
+  ['components/ComicVineSeriesResults.tsx', new Set(['compact'])],
+  ['components/DiceFallbackSurface.tsx', new Set(['compact'])],
+  ['components/readingLists/ReadingListCoverStrip.tsx', new Set(['compact'])],
+  ['components/readingLists/ReadingListTransitMap.tsx', new Set(['compact'])],
+  ['pages/RollPage/components/ComicIdentity.tsx', new Set(['full'])],
+  ['pages/RollPage/components/ManualRatingView.tsx', new Set(['full'])],
+])
+
+/**
+ * Sources already sized by their caller (or not provider art at all), so the
+ * consuming component legitimately binds them directly:
+ * - `CoverFlight`: the flight URL is the warm `featured` (or already-painted
+ *   die-face `compact`) art from `useRateTransition`.
+ * - `RateCoverBackdrop`: `originalUrl` is sized `full` by `RollPage/index`
+ *   and `warmUrl` is the warm `featured` art from the rate transition.
+ * - `AppearanceCustomizer`: a bundled local SVG sample, never provider art.
+ */
+const PRESIZED_COVER_SRCS = new Map<string, ReadonlySet<string>>([
+  ['components/AppearanceCustomizer.tsx', new Set(['previewCoverSrc'])],
+  ['pages/RollPage/components/CoverFlight.tsx', new Set(['flight.url'])],
+  ['pages/RollPage/components/RateCoverBackdrop.tsx', new Set(['originalUrl', 'warmUrl'])],
+])
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+/** The literal (or `dynamic`) display size of a `coverUrlForDisplay` call, if any. */
+function displaySizeOfCall(call: string): string | null {
+  const literal = /,\\s*'([A-Za-z]+)'\\s*\\)/.exec(call)
+  if (literal) return literal[1]
+  return /,\\s*[A-Za-z_$][\\w$]*\\s*\\)/.test(call) ? 'dynamic' : null
+}
+
 function collectSourceFiles(dir: string): string[] {
   const files: string[] = []
   for (const entry of readdirSync(dir)) {
