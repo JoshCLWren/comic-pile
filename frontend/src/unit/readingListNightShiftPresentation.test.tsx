@@ -148,21 +148,30 @@ it('shows every eligible loose-list entry and distinct empty/complete states', (
 
 it('renders saved unattached lists with real covers and one bounded card batch', async () => {
   const lists: CustomCBLListItem[] = [
-    { id: 7, name: 'Strict saved list', description: 'Held sequence', mode: 'strict', issue_count: 2, updated_at: '2026-11-29T00:00:00Z' },
-    { id: 8, name: 'Loose unattached list', description: null, mode: 'loose', issue_count: 1, updated_at: '2026-11-29T00:00:00Z' },
+    {
+      id: 7,
+      name: 'Strict saved list',
+      description: 'Held sequence',
+      mode: 'strict',
+      issue_count: 2,
+      active_count: 2,
+      read_count: 1,
+      preview_issue_ids: [10, 20],
+      updated_at: '2026-11-29T00:00:00Z',
+    },
+    {
+      id: 8,
+      name: 'Loose unattached list',
+      description: null,
+      mode: 'loose',
+      issue_count: 1,
+      active_count: 1,
+      read_count: 0,
+      preview_issue_ids: [30],
+      updated_at: '2026-11-29T00:00:00Z',
+    },
   ]
   vi.mocked(customCBLApi.list).mockResolvedValue(lists)
-  vi.mocked(customCBLApi.getReader).mockImplementation(async (id) =>
-    reader({
-      list_id: id,
-      name: id === 7 ? 'Strict saved list' : 'Loose unattached list',
-      mode: id === 7 ? 'strict' : 'loose',
-      entries:
-        id === 7
-          ? [entry(10, 1, { status: 'read', availability: 'read' }), entry(20, 2)]
-          : [entry(30, 1)],
-    }),
-  )
   mount(<ReadingListIndexGallery />)
 
   expect(await screen.findByRole('link', { name: /Loose unattached list/ })).toBeVisible()
@@ -172,7 +181,32 @@ it('renders saved unattached lists with real covers and one bounded card batch',
   expect(screen.getByAltText('Cover for Series 10 #10')).toHaveAttribute('src', coverUrl(10))
   expect(screen.getAllByRole('progressbar')[0]).toHaveAttribute('aria-valuenow', '1')
   expect(screen.getAllByRole('progressbar')[0]).toHaveAttribute('aria-valuemax', '2')
-  expect(customCBLApi.getReader).toHaveBeenCalledTimes(2)
+  // The index never opens full readers; summaries own progress and previews.
+  expect(customCBLApi.getReader).not.toHaveBeenCalled()
+})
+
+it('caps each list preview at five ids before the shared card batch', async () => {
+  const overlong = Array.from({ length: 12 }, (_, index) => 100 + index)
+  vi.mocked(customCBLApi.list).mockResolvedValue([
+    {
+      id: 7,
+      name: 'Overlong preview',
+      description: null,
+      mode: 'loose',
+      issue_count: 12,
+      active_count: 12,
+      read_count: 0,
+      preview_issue_ids: overlong,
+      updated_at: '2026-12-12T00:00:00Z',
+    },
+  ])
+  mount(<ReadingListIndexGallery />)
+
+  await screen.findByRole('link', { name: /Overlong preview/ })
+  await waitFor(() =>
+    expect(issueCardsApi.fetchCards).toHaveBeenCalledExactlyOnceWith(overlong.slice(0, 5)),
+  )
+  expect(screen.getAllByTestId('reading-list-cover-strip')[0].querySelectorAll('li')).toHaveLength(5)
 })
 
 it('shows a useful empty state when no saved Reading Lists exist', async () => {
@@ -191,47 +225,32 @@ function thirteenLists(): CustomCBLListItem[] {
         : position === 8
           ? 'Hellboy Omnibus CBL'
           : `Archive List ${String(position).padStart(2, '0')}`
+    const filled = position === 7 || position === 8
     return {
       id: 300 + position,
       name,
       description: null,
       mode: position === 7 ? 'strict' : 'loose',
-      issue_count: position === 7 || position === 8 ? 2 : 0,
+      issue_count: filled ? 2 : 0,
+      active_count: filled ? 2 : 0,
+      read_count: filled ? 1 : 0,
+      preview_issue_ids: position === 7 ? [10, 20] : position === 8 ? [30, 40] : [],
       updated_at: '2026-12-03T00:00:00Z',
     }
   })
 }
 
-it('pages and searches the whole saved collection beyond the bounded first reader page', async () => {
+it('pages and searches the whole saved collection beyond the bounded first summary page', async () => {
   const lists = thirteenLists()
   vi.mocked(customCBLApi.list).mockResolvedValue(lists)
-  vi.mocked(customCBLApi.getReader).mockImplementation(async (id) => {
-    const list = lists.find((candidate) => candidate.id === id)
-    if (!list) throw new Error(`unexpected list ${id}`)
-    if (id === 307) {
-      return reader({
-        list_id: id,
-        name: list.name,
-        mode: 'strict',
-        entries: [entry(10, 1, { status: 'read', availability: 'read' }), entry(20, 2)],
-      })
-    }
-    if (id === 308) {
-      return reader({
-        list_id: id,
-        name: list.name,
-        mode: 'loose',
-        entries: [entry(30, 1, { status: 'read', availability: 'read' }), entry(40, 2)],
-      })
-    }
-    return reader({ list_id: id, name: list.name, mode: list.mode, entries: [] })
-  })
   const user = userEvent.setup()
   mount(<ReadingListIndexGallery />)
 
   expect(await screen.findByText('13 saved lists')).toBeVisible()
   expect(screen.queryByRole('link', { name: /Gotham Noir CBL/ })).not.toBeInTheDocument()
-  expect(customCBLApi.getReader).toHaveBeenCalledTimes(6)
+  expect(customCBLApi.getReader).not.toHaveBeenCalled()
+  // The first page has no preview covers, so no card batch is issued.
+  expect(issueCardsApi.fetchCards).not.toHaveBeenCalled()
 
   await user.click(screen.getByRole('button', { name: 'Next' }))
   const gotham = await screen.findByRole('link', { name: /Gotham Noir CBL/ })
@@ -240,7 +259,8 @@ it('pages and searches the whole saved collection beyond the bounded first reade
   const hellboy = screen.getByRole('link', { name: /Hellboy Omnibus CBL/ })
   expect(within(hellboy).getByText('1 / 2 read')).toBeVisible()
   expect(screen.getByText('Showing 7–12 of 13')).toBeVisible()
-  expect(customCBLApi.getReader).toHaveBeenCalledTimes(12)
+  expect(customCBLApi.getReader).not.toHaveBeenCalled()
+  await waitFor(() => expect(issueCardsApi.fetchCards).toHaveBeenCalledExactlyOnceWith([10, 20, 30, 40]))
 
   const search = screen.getByLabelText('Search saved Reading Lists by name')
   await user.type(search, 'hellboy')
@@ -255,30 +275,39 @@ it('pages and searches the whole saved collection beyond the bounded first reade
   expect(screen.getAllByRole('link')).toHaveLength(6)
 })
 
-it('distinguishes a failed per-list progress read from an actual zero-read list', async () => {
+it('distinguishes an unavailable summary from an actual zero-read list', async () => {
   const lists: CustomCBLListItem[] = [
-    { id: 7, name: 'Readable progress', description: null, mode: 'strict', issue_count: 2, updated_at: '2026-12-03T00:00:00Z' },
-    { id: 8, name: 'Unavailable progress', description: null, mode: 'loose', issue_count: 2, updated_at: '2026-12-03T00:00:00Z' },
-    { id: 9, name: 'Genuine zero reads', description: null, mode: 'loose', issue_count: 1, updated_at: '2026-12-03T00:00:00Z' },
+    {
+      id: 7,
+      name: 'Readable progress',
+      description: null,
+      mode: 'strict',
+      issue_count: 2,
+      active_count: 2,
+      read_count: 1,
+      updated_at: '2026-12-03T00:00:00Z',
+    },
+    // A response without summary fields must not claim zero reads.
+    {
+      id: 8,
+      name: 'Unavailable progress',
+      description: null,
+      mode: 'loose',
+      issue_count: 2,
+      updated_at: '2026-12-03T00:00:00Z',
+    },
+    {
+      id: 9,
+      name: 'Genuine zero reads',
+      description: null,
+      mode: 'loose',
+      issue_count: 1,
+      active_count: 1,
+      read_count: 0,
+      updated_at: '2026-12-03T00:00:00Z',
+    },
   ]
   vi.mocked(customCBLApi.list).mockResolvedValue(lists)
-  vi.mocked(customCBLApi.getReader).mockImplementation(async (id) => {
-    if (id === 8) throw new Error('reader failed')
-    if (id === 9) {
-      return reader({
-        list_id: id,
-        name: 'Genuine zero reads',
-        mode: 'loose',
-        entries: [entry(50, 1)],
-      })
-    }
-    return reader({
-      list_id: id,
-      name: 'Readable progress',
-      mode: 'strict',
-      entries: [entry(10, 1, { status: 'read', availability: 'read' }), entry(20, 2)],
-    })
-  })
   mount(<ReadingListIndexGallery />)
 
   const readable = await screen.findByRole('link', { name: /Readable progress/ })

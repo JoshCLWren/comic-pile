@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ReadingGraphProblemCard } from '../components/ReadingGraphProblemCard'
 import { readingGraphProblemApi } from '../services/api-reading-graph'
+import type { ReadingGraphResponse } from '../services/api-reading-graph'
 import { issueCardsApi } from '../services/issueCardsApi'
 import { queryKeys } from '../query/queryKeys'
 vi.spyOn(issueCardsApi, 'fetchCards').mockResolvedValue([])
@@ -150,6 +151,15 @@ describe('ReadingGraphProblemCard', () => {
     renderCard()
     await waitFor(() => expect(readingGraphProblemApi.getGraph).toHaveBeenCalledTimes(1))
     expect(screen.queryByText('Reading order needs repair')).not.toBeInTheDocument()
+  })
+
+  it('stays hidden for a malformed graph response instead of crashing the page', async () => {
+    // SAFETY: the mock deliberately omits every server field to model the
+    // malformed payload the guard under test must survive; no field is read.
+    vi.mocked(readingGraphProblemApi.getGraph).mockResolvedValue({} as ReadingGraphResponse)
+    renderCard()
+    await waitFor(() => expect(readingGraphProblemApi.getGraph).toHaveBeenCalledTimes(1))
+    expect(screen.queryByTestId('reading-graph-problem')).not.toBeInTheDocument()
   })
 
   it('reads nothing and renders no cached problem when its caller withholds the detailed read', async () => {
