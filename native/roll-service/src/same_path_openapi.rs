@@ -302,7 +302,10 @@ mod tests {
             .get("/api/v2/releases/sync/status")
             .expect("canonical release-sync status operation");
         let operation = item.get.as_ref().expect("GET status operation");
-        assert_eq!(operation.operation_id.as_deref(), Some("release_sync_status"));
+        assert_eq!(
+            operation.operation_id.as_deref(),
+            Some("release_sync_status")
+        );
         assert!(
             document
                 .paths
@@ -320,12 +323,10 @@ mod tests {
     #[test]
     fn preview_operations_keep_unique_python_operation_ids() {
         let document = same_path_openapi();
-        let expected = [
-            (
-                "/api/v1/catalog/series-mappings/preview",
-                "preview_series_mapping_api_v1_catalog_series_mappings_preview_post",
-            ),
-        ];
+        let expected = [(
+            "/api/v1/catalog/series-mappings/preview",
+            "preview_series_mapping_api_v1_catalog_series_mappings_preview_post",
+        )];
         let mut seen = std::collections::HashSet::new();
         for (path, operation_id) in expected {
             let item = document

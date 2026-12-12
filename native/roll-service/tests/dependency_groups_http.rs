@@ -120,7 +120,6 @@ async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Val
     )
 }
 
-
 #[tokio::test]
 async fn reading_order_group_validation_uses_python_422_body() {
     let (state, token, csrf, user_id, _guard) = setup_user("rog-val").await;

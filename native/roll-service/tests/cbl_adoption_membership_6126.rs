@@ -273,4 +273,3 @@ async fn cbl_adoption_commit_writes_only_canonical_list_membership_6509() {
         "reader must project both adopted issues: {reader_body}"
     );
 }
-

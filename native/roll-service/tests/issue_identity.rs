@@ -744,7 +744,6 @@ async fn adoption_commit_persists_canonical_reading_list_and_plan_projection_iss
     );
 }
 
-
 async fn crossover_snapshot(
     state: &Arc<AppState>,
 ) -> Vec<(
@@ -869,7 +868,6 @@ async fn adoption_commit_does_not_create_crossover_event_label_issue_3517() {
         "CBL adoption must neither create event labels nor change their memberships (issue #3517): {body}"
     );
 }
-
 
 #[tokio::test]
 async fn adoption_plan_reports_title_number_ambiguity_statuses() {
@@ -1290,7 +1288,6 @@ async fn adoption_commit_seats_missing_low_issues_in_natural_order_3483() {
     );
 }
 
-
 #[tokio::test]
 async fn adoption_commit_invalid_decision_returns_422_enum() {
     let (state, token, csrf, _guard) = setup().await;
@@ -1397,7 +1394,6 @@ async fn adoption_commit_routes_require_double_submit_csrf() {
         );
     }
 }
-
 
 async fn register_user(
     state: &Arc<AppState>,
@@ -1927,7 +1923,6 @@ async fn adoption_commit_creates_fresh_plan_instead_of_reusing_orphan() {
         "the orphaned Plan's retained history must remain untouched"
     );
 }
-
 
 #[tokio::test]
 async fn adoption_commit_inactive_list_returns_422() {
@@ -3339,7 +3334,6 @@ async fn project_preview_projects_plan_and_enforces_ownership() {
     assert_eq!(body, validation_failed());
 }
 
-
 // ---------------------------------------------------------------------------
 // #4022: source-linked, owner-scoped canonical Reading List adoption.
 // Every assertion below runs against real PostgreSQL through the mounted
@@ -3599,7 +3593,6 @@ async fn adoption_commit_isolates_readers_and_same_name_sources_issue_4022() {
         .iter()
         .any(|(uid, lid)| *uid == user_b && *lid == list_b));
 }
-
 
 #[tokio::test]
 async fn adoption_commit_restores_committed_choices_on_reopen_issue_4022() {

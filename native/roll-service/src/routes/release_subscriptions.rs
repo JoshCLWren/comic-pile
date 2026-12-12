@@ -56,9 +56,6 @@ where
             "/api/v2/releases/sources/{source_id}",
             patch(native_dispatch.clone()).delete(native_dispatch.clone()),
         )
-        .route(
-            "/api/v2/releases/sync/status",
-            get(native_dispatch.clone()),
-        )
+        .route("/api/v2/releases/sync/status", get(native_dispatch.clone()))
         .route("/api/v2/releases/sync/runs", post(native_dispatch))
 }

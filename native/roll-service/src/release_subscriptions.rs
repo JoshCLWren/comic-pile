@@ -17,6 +17,9 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use utoipa::ToSchema;
 
+mod metadata;
+use metadata::provider_fields;
+
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct ReleaseSourceListQuery {
     pub list_id: i32,
@@ -72,10 +75,7 @@ fn not_found(detail: impl Into<String>) -> ApiError {
 }
 
 fn unprocessable(detail: impl Into<String>) -> ApiError {
-    ApiError::with_status(
-        axum::http::StatusCode::UNPROCESSABLE_ENTITY,
-        detail.into(),
-    )
+    ApiError::with_status(axum::http::StatusCode::UNPROCESSABLE_ENTITY, detail.into())
 }
 
 /// Verify that the Reading List belongs to the caller.
@@ -129,13 +129,11 @@ fn display_value(metadata: Option<&serde_json::Value>) -> serde_json::Value {
             }
         }
     }
-    let start_year = metadata
-        .get("start_year")
-        .and_then(|value| {
-            value
-                .as_i64()
-                .or_else(|| value.as_str().and_then(|text| text.trim().parse().ok()))
-        });
+    let start_year = metadata.get("start_year").and_then(|value| {
+        value
+            .as_i64()
+            .or_else(|| value.as_str().and_then(|text| text.trim().parse().ok()))
+    });
     if let Some(year) = start_year.and_then(|year| i32::try_from(year).ok()) {
         display.insert("start_year".to_string(), serde_json::json!(year));
     }
@@ -536,23 +534,3 @@ pub fn candidates_documentation() {}
     ))
 )]
 pub struct ReleaseSubscriptionsApi;
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn provider_fields_reads_known_metadata_shapes() {
-        let metadata = serde_json::json!({
-            "name": "Saga",
-            "publisher": { "name": "Image" },
-            "start_year": "2012",
-            "count_of_issues": 54
-        });
-        let (title, publisher, year, count) = provider_fields(Some(&metadata));
-        assert_eq!(title.as_deref(), Some("Saga"));
-        assert_eq!(publisher.as_deref(), Some("Image"));
-        assert_eq!(year, Some(2012));
-        assert_eq!(count, Some(54));
-    }
-}

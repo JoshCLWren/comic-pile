@@ -1141,10 +1141,6 @@ async fn reading_list_create_rejects_predecessor_confirmation_like_python() {
     assert_eq!(count, 0);
 }
 
-
-
-
-
 #[tokio::test]
 async fn list_update_requires_exact_predecessor_review_and_preserves_plan_reference() {
     let Some((state, _db)) = database().await else {
