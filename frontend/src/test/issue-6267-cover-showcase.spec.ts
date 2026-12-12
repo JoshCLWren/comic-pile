@@ -132,11 +132,13 @@ test.describe('Creator showcase strip (#6514)', () => {
     await expect(page.getByTestId('creator-showcase-strip')).toBeVisible()
     await assertNoHorizontalOverflow(page)
     await assertOnlyControlsFocusable(page)
+    await assertCompactLayout(page)
 
     await page.goto('/reader-stats')
     await expect(page.getByTestId('creator-showcase-strip')).toBeVisible()
     await assertNoHorizontalOverflow(page)
     await assertOnlyControlsFocusable(page)
+    await assertCompactLayout(page)
 
     // No polling / no ComicVine API requests.
     await page.waitForTimeout(1500)
