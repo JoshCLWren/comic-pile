@@ -36,6 +36,13 @@
   ],
   "routes": [
     {
+      "src": "/api/v2/roll/bootstrap",
+      "methods": [
+        "GET"
+      ],
+      "dest": "/api/native_api.rs"
+    },
+    {
       "src": "^/api/v2/continuity-plans/[0-9]+/reader$",
       "methods": [
         "GET"
