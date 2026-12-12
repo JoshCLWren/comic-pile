@@ -101,6 +101,7 @@ export async function installFixtures(
         thread_ids: Array.from({ length: count }, (_, index) => index + 1),
         issue_ids: Array.from({ length: count }, (_, index) => (index + 1) * 10),
         pool_reason: count === 0 ? poolReason : 'ready',
+        graph_status: 'ok',
       } })
     }
     if (path.endsWith('/issues/cards')) {

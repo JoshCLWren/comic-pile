@@ -291,6 +291,7 @@ function rollPoolResponse(
         thread_ids: faces.map((face) => face.threadId),
         issue_ids: faces.map((face) => face.issueId),
         pool_reason: faces.length > 0 ? 'ready' : 'empty',
+        graph_status: 'ok',
       },
     }
   }

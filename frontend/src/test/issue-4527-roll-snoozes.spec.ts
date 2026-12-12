@@ -56,6 +56,7 @@ for (const count of [1, 25]) {
           thread_ids: ids,
           issue_ids: ids.map(id => id * 10),
           pool_reason: 'ready',
+          graph_status: 'ok',
         } })
       }
       if (path.endsWith('/issues/cards')) {

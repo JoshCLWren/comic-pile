@@ -99,7 +99,7 @@ test.describe('Auth Outage Recovery', () => {
       default_die: 6,
       last_roll: null,
     })
-    mockApi.get('/api/v2/roll/eligible-issue-ids').as('eligibleIssueIds').replyAlways(200, { die: 6, thread_ids: [], issue_ids: [] })
+    mockApi.get('/api/v2/roll/eligible-issue-ids').as('eligibleIssueIds').replyAlways(200, { die: 6, thread_ids: [], issue_ids: [], graph_status: 'ok' })
     mockApi.post('/api/v2/issues/cards').as('issueCards').replyAlways(200, { cards: [] })
     mockApi.get('/api/v2/users/me/preferences').as('preferences').replyAlways(200, { theme: 'classic', user_id: 1 })
     mockApi.get('/api/v2/reading-mode').as('readingMode').replyAlways(200, {

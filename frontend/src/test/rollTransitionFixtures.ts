@@ -140,6 +140,7 @@ export async function installFixtures(
         issue_ids: Array.from({ length: count }, (_, index) => (index + 1) * 10)
           .filter((_, index) => !options.excludeWinner || index + 1 !== options.winner),
         pool_reason: 'ready',
+        graph_status: 'ok',
       } })
     }
     if (path.endsWith('/issues/cards')) {

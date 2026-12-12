@@ -73,6 +73,7 @@ async function installFixtures(
         thread_ids: Array.from({ length: options.die }, (_, index) => index + 1),
         issue_ids: Array.from({ length: options.die }, (_, index) => (index + 1) * 10),
         pool_reason: 'ready',
+        graph_status: 'ok',
       } })
     }
     if (path.endsWith('/issues/cards')) {
