@@ -159,7 +159,8 @@ for (const viewport of [
       message: `/v2/reading-lists/${LIST_ID}/replacement-snapshots/latest`,
     })
     await page.setViewportSize({ width: viewport.width, height: viewport.height })
-    const state = { list: buildList(), saves: [] as SavePayload[] }
+    const saves: SavePayload[] = []
+    const state = { list: buildList(), saves }
     await installReadingListRoutes(page, state)
 
     await page.goto(`/reading-lists/${LIST_ID}`)

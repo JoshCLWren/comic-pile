@@ -156,6 +156,7 @@ describe('saved-list editor persistent save bar', () => {
 
     fireEvent.click(save)
     await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(1))
+    // SAFETY: the mocked update is called with (id, CustomCBLWrite), so the second argument is the save payload.
     const payload = mocks.update.mock.calls[0]![1] as CustomCBLWrite
     expect(payload.issue_ids).toEqual(longList.entries.map((entry) => entry.issue_id))
     expect(payload.issue_ids).toHaveLength(130)
