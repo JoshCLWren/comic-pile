@@ -712,6 +712,14 @@ export default function CustomCBLBuilder({
     )
     setMessage(null)
   }
+  const setEntrySkipped = (issueId: number, skipped: boolean) => {
+    setEntries((current) =>
+      current.map((entry) =>
+        entry.issue_id === issueId ? { ...entry, skipped } : entry,
+      ),
+    )
+    setMessage(null)
+  }
   /**
    * Apply one include/exclude decision to every entry in a series.
    *
