@@ -7,9 +7,8 @@ ComicPile's maintained production deployment runs on Vercel from the `main` bran
 - Vercel serves the built React/Vite frontend as static output.
 - A single native Rust function (`api/native_api.rs`) serves every deployed
   `/api/*` route; unknown API paths get a Rust JSON 404.
-- The OpenAPI contract is generated and checked in
-  (`native/contracts/v2-runtime.openapi.json`, merged into
-  `frontend/src/generated/openapi.json`). There is no runtime `/docs`,
+- The merged OpenAPI snapshot is generated from Rust and checked in at
+  `frontend/src/generated/openapi.json`. There is no runtime `/docs`,
   `/redoc` or `/openapi.json` endpoint.
 - Neon provides PostgreSQL.
 

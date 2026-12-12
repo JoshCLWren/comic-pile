@@ -16,8 +16,9 @@ shipping a fake field):
   `frontend/src/generated/openapi.ts` and
   `frontend/src/generated/nativeV2Client.ts` (up to 5 files, all untracked).
 - Generated after: the same 5 files are still produced locally, but only
-  `frontend/src/generated/openapi.json` is committed (1 file). The contracts
-  and TypeScript artifacts stay untracked build outputs.
+  `frontend/src/generated/openapi.json` is committed (1 file). The contracts,
+  `frontend/src/generated/openapi.ts` and
+  `frontend/src/generated/nativeV2Client.ts` stay untracked build outputs.
 
 The committed snapshot contains 220 paths and preserves all 208 native v2
 client operations through `x-comic-pile-native-operations`.
@@ -27,9 +28,10 @@ client operations through `x-comic-pile-native-operations`.
 Removed every untracked generated API file and ran the frontend ensure hook
 with `~/.cargo/bin` removed from `PATH` (`cargo` and `rustc` both absent):
 
-- First run: generated `openapi.ts` and `nativeV2Client.ts` in about 1.0s.
+- First run: generated `frontend/src/generated/openapi.ts` and
+  `frontend/src/generated/nativeV2Client.ts` in about 1.0s.
 - Second run: cached, no regeneration.
-- `ensure-api-artifacts.mjs --check`: passed.
+- `frontend/scripts/ensure-api-artifacts.mjs --check`: passed.
 - Frontend lint, typecheck and build: passed without invoking Cargo.
 
 ## Timing
