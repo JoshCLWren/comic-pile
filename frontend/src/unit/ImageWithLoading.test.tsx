@@ -276,6 +276,62 @@ describe('ImageWithLoading', () => {
   })
 })
 
+describe('ImageWithLoading network ownership (issue #6720)', () => {
+  function trackDetachedImageRequests() {
+    const OriginalImage = globalThis.Image
+    const created: HTMLImageElement[] = []
+    class TrackingImage extends OriginalImage {
+      constructor() {
+        super()
+        created.push(this)
+      }
+    }
+    globalThis.Image = TrackingImage
+    return {
+      created,
+      restore: () => {
+        globalThis.Image = OriginalImage
+      },
+    }
+  }
+
+  it('never starts a detached image request for an ordinary lazy mount', () => {
+    const tracker = trackDetachedImageRequests()
+    try {
+      render(<ImageWithLoading src="https://example.com/offscreen-cover.jpg" alt="Cover" />)
+      expect(tracker.created).toHaveLength(0)
+    } finally {
+      tracker.restore()
+    }
+  })
+
+  it('lets an eager mount own its single request without a fallback preload', () => {
+    const tracker = trackDetachedImageRequests()
+    try {
+      const { container } = render(
+        <ImageWithLoading src="https://example.com/hero-cover.jpg" alt="Hero cover" loading="eager" />,
+      )
+      expect(container.querySelectorAll('img')).toHaveLength(1)
+      expect(tracker.created).toHaveLength(0)
+    } finally {
+      tracker.restore()
+    }
+  })
+
+  it('does not start a detached request after a render cycle or a source change', () => {
+    const tracker = trackDetachedImageRequests()
+    try {
+      const { rerender } = render(
+        <ImageWithLoading src="https://example.com/first-cover.jpg" alt="Cover" />,
+      )
+      rerender(<ImageWithLoading src="https://example.com/second-cover.jpg" alt="Cover" />)
+      expect(tracker.created).toHaveLength(0)
+    } finally {
+      tracker.restore()
+    }
+  })
+})
+
 describe('ImageWithLoading accessibility (issue #3069)', () => {
   it('requires an explicit alt decision and reflects meaningful alt text', () => {
     const { getByAltText } = render(
