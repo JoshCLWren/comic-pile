@@ -1,35 +1,32 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { PositionMenuProvider } from '../contexts/PositionMenuProvider'
 import QueueIssueSheet from '../pages/QueuePage/QueueIssueSheet'
 import QueueThreadCard from '../pages/QueuePage/QueueThreadCard'
 import { useQueueIssueSheet } from '../pages/QueuePage/useQueueIssueSheet'
+import api from '../services/api'
+import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
 import { createMockThread } from './queueThreadCardTestUtils'
 
-const responsive = { isMobile: true, isTablet: false, isDesktop: false }
-
-vi.mock('../utils/responsive', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../utils/responsive')>()
-  return {
-    ...actual,
-    useResponsive: () => responsive,
-  }
-})
-
-vi.mock('../pages/QueuePage/QueueNextIssueCard', () => ({
-  default: ({ threadId }: { threadId: number }) => (
-    <div data-testid="mock-queue-next-issue">Exact issue lookup for {threadId}</div>
-  ),
-}))
-
-vi.mock('../components/MarqueeTitle', () => ({
-  MarqueeTitle: ({ title }: { title: string }) => <span>{title}</span>,
-}))
-
-vi.mock('../components/PositionMenu', () => ({
-  default: () => <div data-testid="mock-position-menu" />,
-}))
+/**
+ * Phone viewport through the real `useResponsive` media queries, so the
+ * sheet opens in its mobile presentation without replacing the module.
+ */
+function usePhoneViewport(): void {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query.includes('max-width'),
+    media: query,
+    onchange: null,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+    dispatchEvent: () => false,
+  }))
+}
 
 const THREADS = [
   createMockThread({ id: 1, title: 'Before Row' }),
@@ -37,7 +34,19 @@ const THREADS = [
   createMockThread({ id: 3, title: 'After Row' }),
 ]
 
+const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+
 function Harness({ removedIds }: { removedIds: number[] }) {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <PositionMenuProvider>
+        <QueueRows removedIds={removedIds} />
+      </PositionMenuProvider>
+    </QueryClientProvider>
+  )
+}
+
+function QueueRows({ removedIds }: { removedIds: number[] }) {
   const issueSheet = useQueueIssueSheet()
   const visibleThreads = THREADS.filter((thread) => !removedIds.includes(thread.id))
   return (
@@ -110,10 +119,19 @@ describe('page-owned Queue sheet neighbour restore (#6666)', () => {
   let frames: FrameRequestCallback[]
   let root: HTMLDivElement
 
+  const originalAdapter = api.defaults.adapter
+  let ledger: NetworkLedger
+
   beforeEach(() => {
-    responsive.isMobile = true
-    responsive.isTablet = false
-    responsive.isDesktop = false
+    usePhoneViewport()
+    // The sheet's real issue panel reads through the app transport. Each
+    // series answers with no unread issue: this suite covers focus and
+    // scroll, not the panel's contents.
+    ledger = installNetworkLedger(api, {
+      handlers: Object.fromEntries(
+        THREADS.map(thread => [`GET /api/v2/threads/${thread.id}/issues`, () => ({ data: { issues: [] } })]),
+      ),
+    })
     vi.spyOn(window.history, 'pushState')
     vi.spyOn(window.history, 'back').mockImplementation(() => {})
     frames = []
@@ -128,6 +146,8 @@ describe('page-owned Queue sheet neighbour restore (#6666)', () => {
   })
 
   afterEach(() => {
+    api.defaults.adapter = originalAdapter
+    queryClient.clear()
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
     root.remove()
@@ -151,7 +171,9 @@ describe('page-owned Queue sheet neighbour restore (#6666)', () => {
 
     await user.click(readRateButton(2))
     expect(screen.getByTestId('queue-issue-sheet')).toBeInTheDocument()
-    expect(screen.getByTestId('mock-queue-next-issue')).toHaveTextContent('Exact issue lookup for 2')
+    // The sheet opened on the middle row's series: its real issue panel asked for that series.
+    expect(ledger.requests().map(request => request.path)).toContain('/api/v2/threads/2/issues')
+    expect(ledger.requests().length).toBeGreaterThan(0)
 
     // The covered repair lands: the middle row leaves the filtered list
     // while the page-owned sheet stays open and closable.
