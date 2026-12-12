@@ -818,13 +818,15 @@ function _renderAgentsBlock(enriched, fullSummary = null) {
     const unversionedShadowed = fullSummary.unversioned_shadowed_by_rust;
     const unversionedLive = fullSummary.unversioned_live_python;
     const pythonSurface = fullSummary.total_python_surface;
-    lines.push(
-      `- Python surface: ${pythonSurface} ops (v1 ${v1Total} + unversioned ${unversionedTotal}); ` +
+    // Kept on the live-operations bullet rather than its own line so the
+    // generated block stays within the AGENTS.md agent-context line budget as
+    // cutover owners and the route census grow.
+    lines[lines.length - 1] +=
+      ` Python surface: ${pythonSurface} ops (v1 ${v1Total} + unversioned ${unversionedTotal}); ` +
       `v1: ${v1Live} live / ${v1Shadowed} migrated (shadowed); ` +
       `unversioned: ${unversionedLive} live / ${unversionedShadowed} migrated (shadowed); ` +
       'remaining methods use explicit Python exceptions. ' +
-      `Catch-all: \`/api(?:/.*)? -> ${RUST_DEST}\` (Rust JSON 404).`,
-    );
+      `Catch-all: \`/api(?:/.*)? -> ${RUST_DEST}\` (Rust JSON 404).`;
   }
   for (const item of orphanOps) {
     const method = _string(item.method, 'method');
