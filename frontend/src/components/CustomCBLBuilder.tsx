@@ -35,7 +35,6 @@ import {
   getCompletedIssueIdSet,
   getUnmetRequirementIds,
   summarizeReadingListPosition,
-  type PositionEntry,
 } from '../utils/readingListPosition'
 
 import ConfirmDialog from './ConfirmDialog'
@@ -461,16 +460,17 @@ export default function CustomCBLBuilder({
     () => (persisted ? summarizeReadingListPosition(persisted.entries, persistedRequirements) : null),
     [persisted, persistedRequirements],
   )
-  const positionEntryLabel = (entry: PositionEntry) => `${entry.series_name} #${entry.issue_number}`
+  const positionEntryLabel = (entry: { series_name: string; issue_number: string }) => `${entry.series_name} #${entry.issue_number}`
   const eligibleNowLabels = positionSummary.eligibleIndices
     .filter((index) => (entries[index]?.status ?? 'read') === 'unread')
     .map((index) => positionEntryLabel(entries[index]!))
   const positionBlockerLabels = positionSummary.unmetBlockers.map((issueId) => nameFor(issueId))
-  const draftNextUnreadText = positionSummary.entry
-    ? `Next unread: #${positionSummary.index + 1} · ${positionEntryLabel(positionSummary.entry)} (${positionSummary.entry.status}).`
+  const draftNextUnreadText = positionSummary.index >= 0 && positionSummary.index < entries.length
+    ? `Next unread: #${positionSummary.index + 1} · ${positionEntryLabel(entries[positionSummary.index]!)} (${entries[positionSummary.index]!.status}).`
     : 'Next unread: none; all entries are read or skipped.'
-  const savedNextUnreadText = persistedPositionSummary?.entry
-    ? `Next unread: #${persistedPositionSummary.index + 1} · ${positionEntryLabel(persistedPositionSummary.entry)} (${persistedPositionSummary.entry.status}).`
+  const savedList = persisted
+  const savedNextUnreadText = savedList && persistedPositionSummary && persistedPositionSummary.index >= 0 && persistedPositionSummary.index < savedList.entries.length
+    ? `Next unread: #${persistedPositionSummary.index + 1} · ${positionEntryLabel(savedList.entries[persistedPositionSummary.index]!)} (${savedList.entries[persistedPositionSummary.index]!.status}).`
     : null
   const semanticPreview = useMemo(
     () => computeSemanticPreview(entries, persisted, dirty, requirements, persistedRequirements),
