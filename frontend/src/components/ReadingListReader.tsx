@@ -55,6 +55,9 @@ export function ReadingListReader({
     { enabled: query.isSuccess },
   )
   const [saved] = useState(() => {
+    // SAFETY: `transit` is only ever written by this reader's own remember() below through
+    // history.replaceState with a ReaderSnapshot, and the next line rejects any snapshot whose
+    // listId is not this list before its fields are trusted.
     const snapshot = window.history.state?.transit as ReaderSnapshot | undefined
     return snapshot?.listId === listId ? snapshot : undefined
   })
