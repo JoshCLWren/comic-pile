@@ -242,11 +242,18 @@ export function moveEntryRelativeToEntry(
   return { entries: normalizePositions(next), finalIndex }
 }
 
+/**
+ * Match the entries a list author can see. Skipped entries are omitted from the
+ * editor's displayed sequence, so search only returns the entries that render.
+ * The returned `index` stays the full-array draft index so move/reorder
+ * operations keep addressing the real entry.
+ */
 export function findMatchedEntries(entries: CustomCBLEntry[], query: string): { entry: CustomCBLEntry; index: number }[] {
   const normalized = query.trim()
   const position = Number(normalized)
   const positionMatchEnabled = Number.isSafeInteger(position)
   return entries.flatMap((entry, index) => {
+    if (entry.skipped) return []
     const label = `${entry.series_name} #${entry.issue_number}`
     const matches = !normalized || (positionMatchEnabled && position === index + 1) || label.toLocaleLowerCase().includes(normalized.toLocaleLowerCase())
     return matches ? [{ entry, index }] : []
