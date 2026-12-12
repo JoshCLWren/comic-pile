@@ -1,0 +1,124 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import CustomCBLBuilder from '../components/CustomCBLBuilder'
+import { issueCardsApi } from '../services/issueCardsApi'
+
+const mocks = vi.hoisted(() => ({
+  list: vi.fn(),
+  get: vi.fn(),
+  create: vi.fn(),
+  update: vi.fn(),
+  delete: vi.fn(),
+  searchIssues: vi.fn(),
+  apply: vi.fn(),
+  exportXml: vi.fn(),
+}))
+
+vi.mock('../services/api-custom-cbl', async () => {
+  const actual = await vi.importActual<typeof import('../services/api-custom-cbl')>('../services/api-custom-cbl')
+  return { ...actual, customCBLApi: mocks }
+})
+
+const fetchCards = vi.spyOn(issueCardsApi, 'fetchCards')
+
+/**
+ * Synthetic 130-entry fixture for #6737:
+ * - positions 1-49 are already read,
+ * - position 50 is the first unread (Ultimate Wolverine #1),
+ * - positions 51-53 are already read successors,
+ * - position 58 (Black Panther #13) is skipped,
+ * - positions 59-130 are unread.
+ */
+function positionFixture() {
+  return Array.from({ length: 130 }, (_, index) => {
+    const skipped = index === 57
+    let status: 'read' | 'unread' = 'unread'
+    if (index < 49 || (index > 49 && index < 53)) status = 'read'
+    return {
+      id: index + 1,
+      position: index,
+      issue_id: 70000 + index,
+      thread_id: 30000 + index,
+      series_name: index === 49 ? 'Ultimate Wolverine' : index === 57 ? 'Black Panther' : 'Other Series',
+      issue_number: String(index + 1),
+      status,
+      is_checkpoint: false,
+      gate: 'none' as const,
+      skipped,
+    }
+  })
+}
+
+function renderEditor(entries: ReturnType<typeof positionFixture>) {
+  mocks.get.mockResolvedValue({
+    id: 2,
+    user_id: 1,
+    name: 'Ultimate Universe',
+    description: '',
+    mode: 'strict',
+    issue_count: entries.length,
+    entries,
+    created_at: '2026-12-01T00:00:00Z',
+    updated_at: '2026-12-01T00:00:00Z',
+  })
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30000 } } })
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter><CustomCBLBuilder initialListId={2} /></MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+describe('Reading List position summary (#6737)', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+    fetchCards.mockResolvedValue([])
+    mocks.list.mockResolvedValue([{ id: 2, name: 'Ultimate Universe', issue_count: 130, mode: 'strict' }])
+  })
+
+  it('shows the first unread in authored order, eligible entries, and no completed requirements as waits', async () => {
+    renderEditor(positionFixture())
+    const summary = await screen.findByTestId('reading-list-position-summary')
+    expect(summary).toBeVisible()
+    expect(summary).toHaveTextContent('List Ultimate Universe: 130 entries in order.')
+    expect(summary).toHaveTextContent('Next unread: #50 · Ultimate Wolverine #50 (unread).')
+    expect(summary).toHaveTextContent('Eligible now: Ultimate Wolverine #50')
+    expect(summary).toHaveTextContent('Unmet blockers: none')
+
+    // The first unread (position 50) only waits on already-read entries,
+    // so its row reports no wait.
+    const wolverineRow = screen.getAllByTestId('reading-list-entry')
+      .find((row) => within(row).queryByTestId('reading-list-entry-title')?.textContent?.includes('Ultimate Wolverine #50'))!
+    expect(wolverineRow).toBeDefined()
+    expect(within(wolverineRow).queryByText(/Waits on/)).toBeNull()
+
+    // A later unread entry waits only on the first unread, not on the
+    // already-read successors.
+    const laterRow = screen.getAllByTestId('reading-list-entry')
+      .find((row) => within(row).queryByTestId('reading-list-entry-title')?.textContent?.includes('Other Series #59'))!
+    expect(within(laterRow).getByText('Waits on Ultimate Wolverine #50.')).toBeInTheDocument()
+
+    // The skipped entry reports that it is skipped only in this list.
+    const skippedRow = screen.getAllByTestId('reading-list-entry')
+      .find((row) => within(row).queryByTestId('reading-list-entry-title')?.textContent?.includes('Black Panther #58'))!
+    expect(within(skippedRow).getByText('Skipped in this list only; it does not wait and is not waited on.')).toBeInTheDocument()
+  })
+
+  it('Resume to current position clears a search that hides the current position', async () => {
+    renderEditor(positionFixture())
+    await screen.findByTestId('reading-list-position-summary')
+
+    const searchInput = screen.getByLabelText('Find an issue in this reading list')
+    fireEvent.change(searchInput, { target: { value: 'Black Panther' } })
+    expect(screen.getByText('Black Panther #58')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Resume to current position' }))
+    await waitFor(() => expect(searchInput).toHaveValue(''))
+    expect(screen.getByText('Ultimate Wolverine #50')).toBeInTheDocument()
+    const wolverineRow = screen.getAllByTestId('reading-list-entry')
+      .find((row) => within(row).queryByTestId('reading-list-entry-title')?.textContent?.includes('Ultimate Wolverine #50'))!
+    await waitFor(() => expect(wolverineRow).toHaveFocus())
+  })
+})
