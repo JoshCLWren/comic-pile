@@ -54,6 +54,10 @@ test('Queue renders a cover-first gallery without repeating the first series', a
   authenticatedWithThreadsPage,
 }) => {
   const page = authenticatedWithThreadsPage
+  // Pin explicit Dark (#6639): the palette assertions below are Dark resolved.
+  await page.context().addInitScript(() => {
+    localStorage.setItem('comic-pile-appearance:v1', JSON.stringify({ version: 1, mode: 'dark' }))
+  })
 
   for (const viewport of VIEWPORTS) {
     await page.setViewportSize({ width: viewport.width, height: viewport.height })

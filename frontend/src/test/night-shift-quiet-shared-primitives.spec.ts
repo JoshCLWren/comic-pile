@@ -91,6 +91,7 @@ test.describe('Night Shift A2 shared primitives (#6043)', () => {
     authenticatedWithThreadsPage,
   }) => {
     const page = authenticatedWithThreadsPage
+    await pinDarkAppearance(page)
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/', { waitUntil: 'domcontentloaded' })
     await page.locator('main').waitFor({ state: 'visible' })
