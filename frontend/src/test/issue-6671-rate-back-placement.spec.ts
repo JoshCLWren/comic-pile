@@ -36,7 +36,12 @@ async function documentBox(locator: Locator): Promise<Box> {
   })
 }
 
-/** The one Rate artwork rectangle: art, workspace, stage and content share it. */
+/**
+ * The one Rate artwork rectangle is `art`, and it fills `workspace` (#6638).
+ * `stage`/`content` are the rating region inside it: the pool strip below the
+ * stage belongs to the workspace too (it reserves the phone navigation
+ * clearance), so it is deliberately outside the stage but inside the cover.
+ */
 async function artworkGeometry(page: Page) {
   const [art, workspace, stage, content] = await Promise.all([
     documentBox(page.getByTestId('roll-rate-art')),
@@ -45,6 +50,14 @@ async function artworkGeometry(page: Page) {
     documentBox(page.getByTestId('rating-view-top')),
   ])
   return { art, workspace, stage, content }
+}
+
+/** `inner` lies fully inside `outer`; the cover bounds never clip the stage. */
+function expectContained(inner: Box, outer: Box) {
+  expect(inner.x).toBeGreaterThanOrEqual(outer.x)
+  expect(inner.y).toBeGreaterThanOrEqual(outer.y)
+  expect(inner.x + inner.width).toBeLessThanOrEqual(outer.x + outer.width)
+  expect(inner.y + inner.height).toBeLessThanOrEqual(outer.y + outer.height)
 }
 
 /** Install fixtures, roll once, and wait for the canonical Rate workspace. */
@@ -80,14 +93,11 @@ test.describe('Rate Back control placement (#6671)', () => {
     await expect(coverBack).toHaveCSS('position', 'absolute')
     const before = await artworkGeometry(page)
     expect(before.art).toEqual(before.workspace)
-    expect(before.art).toEqual(before.stage)
-    expect(before.art).toEqual(before.content)
+    expect(before.stage).toEqual(before.content)
+    expectContained(before.stage, before.art)
 
     const control = await documentBox(coverBack)
-    expect(control.x).toBeGreaterThanOrEqual(before.art.x)
-    expect(control.y).toBeGreaterThanOrEqual(before.art.y)
-    expect(control.x + control.width).toBeLessThanOrEqual(before.art.x + before.art.width)
-    expect(control.y + control.height).toBeLessThanOrEqual(before.art.y + before.art.height)
+    expectContained(control, before.art)
 
     // Using the control never moves the cover.
     await coverBack.focus()
@@ -111,7 +121,8 @@ test.describe('Rate Back control placement (#6671)', () => {
     // The header action never touched the artwork rectangle (#6638 contract).
     const geometry = await artworkGeometry(page)
     expect(geometry.art).toEqual(geometry.workspace)
-    expect(geometry.art).toEqual(geometry.stage)
+    expect(geometry.stage).toEqual(geometry.content)
+    expectContained(geometry.stage, geometry.art)
 
     await headerBack.click()
     await expect(page).toHaveURL(/\/queue$/)
