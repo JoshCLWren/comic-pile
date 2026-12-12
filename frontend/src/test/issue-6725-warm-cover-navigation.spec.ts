@@ -276,7 +276,7 @@ test.describe('Issue #6725: warm cover navigation', () => {
     await mockWarmApis(page)
 
     await page.goto('/reading-lists', { waitUntil: 'domcontentloaded' })
-    const brokenCover = page.getByRole('img', { name: `Cover for Warm Series ${WARM_IDS[1]} #1` }).first()
+    const brokenCover = page.locator(`img[alt="Cover for Warm Series ${WARM_IDS[1]} #1"]`).first()
     await expect(brokenCover).toHaveClass(/hidden/)
     // A failed load is not warm: it is not painted as if it were real art.
     await expect(brokenCover).not.toHaveClass(/opacity-100/)
@@ -286,7 +286,7 @@ test.describe('Issue #6725: warm cover navigation', () => {
     await page.getByRole('link', { name: 'Reading Lists page' }).click()
     await expect(page).toHaveURL(/\/reading-lists$/)
 
-    const retriedCover = page.getByRole('img', { name: `Cover for Warm Series ${WARM_IDS[1]} #1` }).first()
+    const retriedCover = page.locator(`img[alt="Cover for Warm Series ${WARM_IDS[1]} #1"]`).first()
     await expect(retriedCover).not.toHaveClass(/hidden/)
     await expect(retriedCover).toHaveClass(/opacity-100/)
     await expect.poll(() => ledger.countFor(coverUrl(WARM_IDS[1], 'scale_small'))).toBe(2)
