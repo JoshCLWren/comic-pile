@@ -1043,6 +1043,59 @@ mod tests {
         tx.rollback().await.unwrap();
     }
 
+    #[tokio::test]
+    async fn write_resolution_initializes_a_missing_session_while_bootstrap_stays_read_only() {
+        let Some(state) = crate::test_support::test_state(2).await else {
+            return;
+        };
+        let _db = crate::test_support::reset_for_test(&state).await;
+        let url = crate::test_support::database_url().await;
+        let (client, connection) = tokio_postgres::connect(&url, tokio_postgres::NoTls)
+            .await
+            .expect("disposable Postgres");
+        tokio::spawn(async move {
+            let _ = connection.await;
+        });
+        client
+            .batch_execute("INSERT INTO users (id, username) VALUES (1, 'reader-1');")
+            .await
+            .unwrap();
+        let user = AuthenticatedUser::for_test(1);
+        let policy = SessionPolicy::default();
+
+        // The GET projection stays read-only and reports the missing session.
+        assert!(matches!(
+            bootstrap(&state, user, None, policy).await,
+            Err(ApiError::NotFound(_))
+        ));
+        let sessions: i64 = client
+            .query_one("SELECT count(*) FROM sessions", &[])
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(sessions, 0);
+
+        // A write path resolves the session the explicit initializer would create.
+        let active = resolve_or_initialize(&state, user, None, policy)
+            .await
+            .unwrap();
+        assert!(active.created);
+        assert_eq!(active.session.user_id, 1);
+        let sessions: i64 = client
+            .query_one("SELECT count(*) FROM sessions WHERE user_id = 1", &[])
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(sessions, 1);
+
+        // A later write resolves the same session instead of creating another.
+        let again = resolve_or_initialize(&state, user, None, policy)
+            .await
+            .unwrap();
+        assert!(!again.created);
+        assert_eq!(again.session.id, active.session.id);
+    }
+
     fn deadlock() -> ApiError {
         ApiError::DeadlockDetected
     }
