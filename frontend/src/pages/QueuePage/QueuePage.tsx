@@ -21,10 +21,8 @@ import { QueueList } from './QueueList'
 import { QueueBoundaryNotice } from './QueueBoundaryNotice'
 import { ReadingGraphProblemCard } from '../../components/ReadingGraphProblemCard'
 import { QueueModals } from './QueueModals'
-import DeleteThreadDialog from './DeleteThreadDialog'
-import RemoveThreadDialog from './RemoveThreadDialog'
-import ShuffleQueueDialog from './ShuffleQueueDialog'
 import QueueBulkMapSeriesDialog from '../../components/QueueBulkMapSeriesDialog'
+import { QueueConfirmDialogs } from './QueueConfirmDialogs'
 import { useQueueBulkMapping } from './useQueueBulkMapping'
 import { useQueueBrowseState } from './useQueueBrowseState'
 import { useQueueFilters } from './useQueueFilters'
@@ -323,29 +321,10 @@ export default function QueuePage() {
           onCloseAddSeriesComicVine={modals.closeAddSeriesComicVineModal}
         />
 
-        <DeleteThreadDialog
-          thread={actions.pendingDeleteThread}
-          isPending={actions.isDeletePending}
-          error={actions.deleteError}
-          onConfirm={() => void actions.confirmDelete()}
-          onCancel={actions.cancelDelete}
-        />
-
-        <RemoveThreadDialog
-          thread={actions.pendingRemoveThread}
-          isPending={actions.isRemovePending}
-          error={actions.removeError}
-          onConfirm={() => void actions.confirmRemove()}
-          onCancel={actions.cancelRemove}
-        />
-
-        <ShuffleQueueDialog
-          isOpen={actions.isShuffleConfirmOpen}
+        <QueueConfirmDialogs
+          actions={actions}
           seriesCount={authoritativeActiveCount}
-          isPending={shuffleQueueMutation.isPending}
-          error={actions.shuffleError}
-          onConfirm={() => void actions.confirmShuffle()}
-          onCancel={actions.cancelShuffle}
+          shufflePending={shuffleQueueMutation.isPending}
         />
 
         <QueueBulkMapSeriesDialog {...bulkMapping.dialogProps} />
