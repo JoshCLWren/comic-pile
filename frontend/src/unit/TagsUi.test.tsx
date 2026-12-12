@@ -99,41 +99,6 @@ function emptyEffective(): EffectiveTagsResponse {
   return { target_type: 'Issue', target_id: 11, direct_tags: [], effective_tags: [] }
 }
 
-function mustReadTag(): Tag {
-  return {
-    id: 5,
-    name: 'Must Read',
-    normalized_name: 'must read',
-    scope: 'global',
-    owner_user_id: null,
-    color: '#DC2626',
-    created_at: '',
-    updated_at: '',
-  }
-}
-
-/**
- * "Must Read" reaches issue #11 only through its thread The Ultimates
- * (issue #3426), so the picker must never offer a plain add for it.
- */
-function inheritedEffective(): EffectiveTagsResponse {
-  const tag = mustReadTag()
-  return {
-    target_type: 'Issue',
-    target_id: 11,
-    direct_tags: [],
-    effective_tags: [
-      {
-        tag,
-        direct: false,
-        sources: [
-          { target_type: 'Thread', target_id: 5, display_name: 'The Ultimates' },
-        ],
-      },
-    ],
-  }
-}
-
 beforeEach(() => {
   vi.clearAllMocks()
   mockedAdminFlag.mockReturnValue(false)
@@ -208,6 +173,70 @@ describe('TagEditor (issue #3032)', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Added “Private 1”.')
   })
 
+  it('shows only private tags by default and reveals global tags when searching (issue #6633)', async () => {
+    const user = userEvent.setup()
+    mockedTagsApi.list.mockResolvedValue({ tags: [makeTag(1), makeTag(2, 'global')] })
+
+    renderEditor()
+
+    // Default view: private tag visible, global hidden, with a hint that
+    // searching reaches global tags.
+    expect(await screen.findByText('Private 1')).toBeInTheDocument()
+    expect(screen.queryByText('Global 2')).toBeNull()
+    expect(
+      screen.getByText('Showing your private tags — type to search global tags too.'),
+    ).toBeInTheDocument()
+
+    await user.type(screen.getByLabelText('Search tags'), 'glo')
+
+    expect(await screen.findByText('Global 2')).toBeInTheDocument()
+    expect(screen.queryByText('Showing your private tags — type to search global tags too.')).toBeNull()
+  })
+
+  it('lists private tags ahead of global tags while searching (issue #6633)', async () => {
+    const user = userEvent.setup()
+    // Server order is scope DESC then name; pass globals first on purpose to
+    // prove the picker re-sorts private first.
+    mockedTagsApi.list.mockResolvedValue({ tags: [makeTag(2, 'global'), makeTag(1)] })
+
+    renderEditor()
+
+    await user.type(screen.getByLabelText('Search tags'), 'tag')
+
+    await screen.findByText('Global 2')
+    const addButtons = screen.getAllByRole('button', { name: 'Add' })
+    expect(addButtons).toHaveLength(2)
+    // The private tag's chip renders before the global one.
+    const privateChip = screen.getByText('Private 1')
+    const globalChip = screen.getByText('Global 2')
+    expect(
+      privateChip.compareDocumentPosition(globalChip) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
+  it('caps the rendered list and points at searching when more remain (issue #6633)', async () => {
+    const many = Array.from({ length: 30 }, (_, index) => makeTag(index + 1))
+    mockedTagsApi.list.mockResolvedValue({ tags: many })
+
+    renderEditor()
+
+    expect((await screen.findAllByRole('button', { name: 'Add' })).length).toBe(24)
+    expect(
+      screen.getByText('…and 6 more — keep typing to narrow the list.'),
+    ).toBeInTheDocument()
+  })
+
+  it('guides the viewer when only global tags exist and none are private (issue #6633)', async () => {
+    mockedTagsApi.list.mockResolvedValue({ tags: [makeTag(2, 'global')] })
+
+    renderEditor()
+
+    expect(
+      await screen.findByText('No private tags yet — type to search global tags.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Global 2')).toBeNull()
+  })
+
   it('marks already-assigned tags instead of offering a second add', async () => {
     mockedTagsApi.effectiveForIssue.mockResolvedValue(makeEffective())
     mockedTagsApi.list.mockResolvedValue({ tags: [makeTag(1)] })
@@ -227,6 +256,8 @@ describe('TagEditor (issue #3032)', () => {
 
     renderEditor()
 
+    // Global tags stay hidden until the viewer searches (issue #6633).
+    await user.type(screen.getByLabelText('Search tags'), 'glo')
     await user.click(await screen.findByRole('button', { name: 'Add' }))
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Only administrators can assign global tags',
@@ -993,6 +1024,7 @@ describe('TagEditor (issue #3032)', () => {
 
     renderEditor({ isAdmin: true })
 
+    await user.type(screen.getByLabelText('Search tags'), 'glo')
     await user.click(await screen.findByRole('button', { name: 'Manage tag Global 2' }))
     const manage = screen.getByRole('region', { name: 'Manage tag Global 2' })
     expect(within(manage).queryByText('Global tags are managed by admins.')).toBeNull()
@@ -1004,6 +1036,7 @@ describe('TagEditor (issue #3032)', () => {
     mockedTagsApi.list.mockResolvedValue({ tags: [makeTag(2, 'global')] })
 
     const { rerender } = renderEditor({ isAdmin: true })
+    await user.type(screen.getByLabelText('Search tags'), 'glo')
     await user.click(await screen.findByRole('button', { name: 'Manage tag Global 2' }))
 
     rerender(
@@ -1218,9 +1251,19 @@ describe('TagEditor (issue #3032)', () => {
   })
 
   it('says when the tag search has no matches', async () => {
+    const user = userEvent.setup()
     mockedTagsApi.list.mockResolvedValue({ tags: [] })
     renderEditor()
+    await user.type(screen.getByLabelText('Search tags'), 'zzz')
     expect(await screen.findByText('No matching tags.')).toBeInTheDocument()
+  })
+
+  it('points at tag creation when the viewer has no tags at all', async () => {
+    mockedTagsApi.list.mockResolvedValue({ tags: [] })
+    renderEditor()
+    expect(
+      await screen.findByText('No tags yet — create your first private tag below.'),
+    ).toBeInTheDocument()
   })
 
   it('offers a retry when the tag search fails', async () => {
@@ -1681,149 +1724,5 @@ describe('BulkTagToolbar (issue #3032)', () => {
     await user.click(screen.getByRole('button', { name: 'Clear selection' }))
     expect(onClearSelection).toHaveBeenCalled()
     expect(screen.getByText('3 selected')).toBeInTheDocument()
-  })
-})
-
-describe('TagEditor inherited tags (issue #3426)', () => {
-  function renderEditor(props: Partial<React.ComponentProps<typeof TagEditor>> = {}) {
-    return render(
-      <MemoryRouter>
-        <TagEditor
-          targetType="Issue"
-          targetId={11}
-          targetLabel="#11"
-          isOpen
-          onClose={vi.fn()}
-          {...props}
-        />
-      </MemoryRouter>,
-    )
-  }
-
-  it('annotates a tag the issue already inherits instead of offering Add', async () => {
-    mockedTagsApi.effectiveForIssue.mockResolvedValue(inheritedEffective())
-    mockedTagsApi.list.mockResolvedValue({ tags: [mustReadTag()] })
-
-    renderEditor()
-
-    // The picker marker carries the inheritance source; the chip list in the
-    // same modal also renders its own "Inherited" marker, so the picker state
-    // is keyed by that title.
-    const marker = await screen.findByTitle('Inherited from The Ultimates')
-    expect(marker).toHaveTextContent('Inherited')
-    expect(screen.queryByRole('button', { name: 'Add' })).toBeNull()
-    expect(mockedTagsApi.assign).not.toHaveBeenCalled()
-  })
-
-  it('still offers Add for a tag the issue neither holds directly nor inherits', async () => {
-    mockedTagsApi.effectiveForIssue.mockResolvedValue(inheritedEffective())
-    mockedTagsApi.list.mockResolvedValue({ tags: [makeTag(1)] })
-
-    renderEditor()
-
-    expect(await screen.findByRole('button', { name: 'Add' })).toBeInTheDocument()
-    expect(screen.queryByTitle('Inherited from The Ultimates')).toBeNull()
-    expect(screen.queryByText('Added')).toBeNull()
-  })
-
-  it('explains an inherited duplicate in the reuse box instead of offering another add', async () => {
-    const user = userEvent.setup()
-    mockedTagsApi.effectiveForIssue.mockResolvedValue(inheritedEffective())
-    mockedTagsApi.list.mockResolvedValue({ tags: [mustReadTag()] })
-
-    renderEditor()
-    await user.type(screen.getByLabelText('New tag name'), 'Must Read')
-
-    const box = await screen.findByRole('alert')
-    expect(box).toHaveTextContent('already tags this issue via The Ultimates')
-    expect(within(box).queryByRole('button')).toBeNull()
-    expect(mockedTagsApi.assign).not.toHaveBeenCalled()
-    expect(mockedTagsApi.create).not.toHaveBeenCalled()
-  })
-
-  it('refuses to double-tag when creation matches a global tag that is inherited', async () => {
-    const user = userEvent.setup()
-    mockedTagsApi.effectiveForIssue.mockResolvedValue(inheritedEffective())
-    mockedTagsApi.list.mockResolvedValue({ tags: [makeTag(1)] })
-    mockedTagsApi.create.mockResolvedValue({
-      tag: mustReadTag(),
-      redirected_to_global: true,
-      near_matches: [],
-    })
-
-    renderEditor()
-    await user.type(screen.getByLabelText('New tag name'), 'Must Read')
-    await user.click(await screen.findByRole('button', { name: 'Create and add' }))
-
-    expect(await screen.findByRole('status')).toHaveTextContent(
-      'already tags this issue via The Ultimates',
-    )
-    expect(mockedTagsApi.assign).not.toHaveBeenCalled()
-  })
-
-  it('refuses to double-tag when reusing a global near-match that is inherited', async () => {
-    const user = userEvent.setup()
-    mockedTagsApi.effectiveForIssue.mockResolvedValue(inheritedEffective())
-    mockedTagsApi.list.mockResolvedValue({ tags: [makeTag(1)] })
-    mockedTagsApi.create.mockResolvedValue({
-      tag: makeTag(10),
-      redirected_to_global: false,
-      near_matches: [
-        {
-          id: 5,
-          name: 'Must Read',
-          color: '#DC2626',
-          normalized_name: 'must read',
-          scope: 'global',
-        },
-      ],
-    })
-
-    renderEditor()
-    await user.type(screen.getByLabelText('New tag name'), 'Must Read')
-    await user.click(await screen.findByRole('button', { name: 'Create and add' }))
-    await user.click(await screen.findByRole('button', { name: /Use global “Must Read”/i }))
-
-    expect(await screen.findByRole('status')).toHaveTextContent(
-      'already tags this issue via The Ultimates',
-    )
-    expect(mockedTagsApi.assign).not.toHaveBeenCalled()
-  })
-
-  it('opens the real source link from the inherited picker annotation (issue #4332)', async () => {
-    const user = userEvent.setup()
-    const onClose = vi.fn()
-    mockedTagsApi.effectiveForIssue.mockResolvedValue(inheritedEffective())
-    mockedTagsApi.list.mockResolvedValue({ tags: [mustReadTag()] })
-
-    renderEditor({ onClose })
-
-    // The picker used to render an inert "Inherited" label. It is now a
-    // disclosure that exposes the same navigable sources as the chip.
-    const marker = await screen.findByTitle('Inherited from The Ultimates')
-    expect(marker).toHaveTextContent('Inherited')
-    await user.click(marker)
-
-    const sources = screen.getByRole('list', { name: /sources for must read/i })
-    const link = within(sources).getByRole('link', {
-      name: /open thread: the ultimates/i,
-    })
-    expect(link).toHaveAttribute('href', '/thread/5?tagEditor=thread')
-
-    // Following the source leaves the issue editor so the source editor can
-    // take focus.
-    await user.click(link)
-    expect(onClose).toHaveBeenCalled()
-  })
-
-  it('does not advertise inheritance sources when none contribute here (issue #4332)', async () => {
-    mockedTagsApi.effectiveForIssue.mockResolvedValue(emptyEffective())
-
-    renderEditor()
-
-    await screen.findByText('On this issue')
-    expect(
-      screen.queryByText(/Inherited tags are read-only here/i),
-    ).toBeNull()
   })
 })

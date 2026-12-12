@@ -74,8 +74,14 @@ export default function QueueMapSeriesOutcome({
     (id) => !result.already_confirmed_issue_ids.includes(id),
   ).length
   const unchanged = result.already_confirmed_issue_ids.length
-  const review = result.needs_review_issue_ids.length
+  const unresolved = result.needs_review_issue_ids.length
   const refused = result.refused_rows ?? []
+  const conflict = refused.filter(
+    (row) => row.reason_code === 'confirmed_mapping_conflict',
+  ).length
+  const refusedOther = refused.filter(
+    (row) => row.reason_code !== 'confirmed_mapping_conflict',
+  )
   const withoutCover = (result.cover_outcomes ?? []).filter(
     (outcome) => outcome.status === 'unresolved',
   )
@@ -85,7 +91,7 @@ export default function QueueMapSeriesOutcome({
     'the provider returned no usable cover',
   )
   const refusedReasons = uniqueReasonLabels(
-    refused.map((row) => row.reason_code),
+    refusedOther.map((row) => row.reason_code),
     REFUSED_REASON_LABEL,
     'the row could not be applied',
   )
@@ -97,12 +103,13 @@ export default function QueueMapSeriesOutcome({
     >
       {saved} {saved === 1 ? 'issue' : 'issues'}{' '}
       {includesMetadataRefresh ? 'updated from' : 'mapped to'} {seriesName}.
-      {review > 0 && ` ${review} still need${review === 1 ? 's' : ''} review.`}
+      {unresolved > 0 && ` ${unresolved} unresolved and left for review.`}
       {unchanged > 0 && ` ${unchanged} already linked and left unchanged.`}
+      {conflict > 0 && ` ${conflict} blocked by a conflicting confirmed mapping.`}
       {withoutCover.length > 0 &&
         ` ${withoutCover.length} saved without a cover (${coverReasons.join('; ')}).`}
-      {refused.length > 0 &&
-        ` ${refused.length} not applied (${refusedReasons.join('; ')}).`}
+      {refusedOther.length > 0 &&
+        ` ${refusedOther.length} not applied (${refusedReasons.join('; ')}).`}
     </p>
   )
 }

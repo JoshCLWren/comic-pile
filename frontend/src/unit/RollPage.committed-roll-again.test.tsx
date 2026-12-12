@@ -116,6 +116,9 @@ const title = (id: number) => `Series ${id}`
 interface FakeServerState {
   die: number
   pending: number | null
+  /** Committed roll events; the native die-state reports the newest as `last_roll`. */
+  rolls: number
+  lastRollThread: number | null
   failBootstrap: boolean
   failEligible: boolean
 }
@@ -137,7 +140,7 @@ function threadView(id: number) {
 }
 
 function fakeServer() {
-  const state: FakeServerState = { die: 6, pending: null, failBootstrap: false, failEligible: false }
+  const state: FakeServerState = { die: 6, pending: null, rolls: 0, lastRollThread: null, failBootstrap: false, failEligible: false }
   const committedPool = (snoozed: readonly number[]) =>
     Array.from({ length: 12 }, (_, index) => index + 1)
       .filter((id) => !snoozed.includes(id))
@@ -154,6 +157,8 @@ function fakeServer() {
       }
       const winner = committedPool([...browserSnoozes, ...(passed == null ? [] : [passed])])[0] ?? 0
       state.pending = winner
+      state.rolls += 1
+      state.lastRollThread = winner
       return { ...threadView(winner), die_size: state.die, result: 1, offset: 0, snoozed_count: passed == null ? 0 : 1, snoozed_thread_id: passed }
     }
     if (path === '/v2/roll/dismiss-pending') {
@@ -170,7 +175,21 @@ function fakeServer() {
   const rollApi = createRollApi(cast<HttpClient>({ post }))
 
   const resources: RollResourcesApi = {
-    dieState: vi.fn(async () => ({ die: state.die, ladder: LADDER, default_die: 6, last_roll: null })),
+    dieState: vi.fn(async () => ({
+      die: state.die,
+      ladder: LADDER,
+      default_die: 6,
+      last_roll: state.lastRollThread == null
+        ? null
+        : {
+            thread_id: state.lastRollThread,
+            issue_id: state.lastRollThread * 100,
+            issue_number: '1',
+            result: 1,
+            die: state.die,
+            rolled_at: `2026-12-11T10:00:${String(state.rolls).padStart(2, '0')}.000Z`,
+          },
+    })),
     eligibleIssueIds: vi.fn(async (snoozed: readonly number[] = []) => {
       if (state.failEligible) throw new Error('eligible-issue-ids unavailable')
       const ids = committedPool(snoozed)
@@ -277,6 +296,8 @@ describe('RollPage through a committed Roll Again with failing reads (#6029)', (
     // response. Reconciliation must restore the cookie and committed view.
     server.state.die = 8
     server.state.pending = 2
+    server.state.rolls += 1
+    server.state.lastRollThread = 2
     const timeout = Object.assign(new Error('timeout of 10000ms exceeded'), {
       code: 'ECONNABORTED',
     })

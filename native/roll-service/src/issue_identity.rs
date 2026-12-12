@@ -2135,6 +2135,9 @@ pub async fn cbl_targeted_adoption_commit(
 enum CommitErr {
     Stale(String),
     Adoption(String),
+    /// The reader already owns this source (#6634). A second "add" must stop
+    /// instead of silently reusing the existing plan or handing it a new list.
+    AlreadyAdopted(String),
     #[allow(dead_code)]
     NotFound(String),
     #[allow(dead_code)]
@@ -2207,6 +2210,7 @@ fn map_commit_error(e: CommitErr) -> (StatusCode, Json<JsonValue>) {
     match e {
         CommitErr::Stale(msg) => adoption_conflict("stale_preview", &msg),
         CommitErr::Adoption(msg) => adoption_422(&msg),
+        CommitErr::AlreadyAdopted(msg) => adoption_conflict("already_adopted", &msg),
         CommitErr::NotFound(msg) => (
             StatusCode::NOT_FOUND,
             Json(serde_json::json!({"detail": msg})),
@@ -2520,6 +2524,47 @@ async fn do_cbl_adoption_commit(
         return Ok((status, replayed));
     }
 
+    // #6634: an exact retry above still replays its receipt, but an untargeted
+    // *new* add for a source this reader already has must fail before any
+    // write. That is the path that silently reused an existing plan and
+    // re-pointed its authority at a fresh list, which then could not be
+    // deleted. A targeted commit names its plan explicitly, and an update
+    // carries the version of the list it is updating; both stay upserts.
+    let orphaned_plan_ids = orphaned_plan_ids_tx(&tx, user_id).await.map_err(|e| {
+        if e.is_database_unavailable() {
+            CommitErr::Db(e)
+        } else {
+            CommitErr::Unexpected(e.to_string())
+        }
+    })?;
+    if target_plan_id.is_none() && request.list_version.is_none() {
+        let already_adopted = source_already_adopted_tx(&tx, user_id, list_id)
+            .await
+            .map_err(|e| {
+                if e.is_database_unavailable() {
+                    CommitErr::Db(e)
+                } else {
+                    CommitErr::Unexpected(e.to_string())
+                }
+            })?
+            || find_existing_adopted_plan_tx(&tx, user_id, &source_path, &orphaned_plan_ids)
+                .await
+                .map_err(|e| {
+                    if e.is_database_unavailable() {
+                        CommitErr::Db(e)
+                    } else {
+                        CommitErr::Unexpected(e.to_string())
+                    }
+                })?
+                .is_some();
+        if already_adopted {
+            return Err(CommitErr::AlreadyAdopted(
+                "You already have this source in a Reading List. Open that list to update it."
+                    .to_string(),
+            ));
+        }
+    }
+
     let (entry_decisions_raw, series_decisions_raw, series_overrides_raw) =
         normalize_decisions(&request);
     // Convert validated decisions to include/exclude booleans (Python SourceBackedDecision).
@@ -2561,14 +2606,8 @@ async fn do_cbl_adoption_commit(
     // that orphaned Plan would report a successful adoption and then route the
     // reader to the same 409 recovery screen (#3933). Preserve it as history
     // and create a fresh Plan instead, including when it was explicitly chosen
-    // by the collision UI before its orphaned state was known.
-    let orphaned_plan_ids = orphaned_plan_ids_tx(&tx, user_id).await.map_err(|e| {
-        if e.is_database_unavailable() {
-            CommitErr::Db(e)
-        } else {
-            CommitErr::Unexpected(e.to_string())
-        }
-    })?;
+    // by the collision UI before its orphaned state was known. The orphan set
+    // was read before the #6634 guard and is reused here.
     let requested_target_plan_id = target_plan_id;
     let update_target_plan_id = target_plan_id.filter(|pid| !orphaned_plan_ids.contains(pid));
     let force_new_plan = requested_target_plan_id.is_some() && update_target_plan_id.is_none();
@@ -3986,6 +4025,30 @@ async fn orphaned_plan_ids_tx(
         .await
         .map_err(|e| tx_db_error(e, ""))?;
     Ok(rows.into_iter().map(|row| row.get(0)).collect())
+}
+
+/// Whether this reader already has a live Reading List adopted from `list_id`.
+///
+/// The durable source link (#4022) is the adoption identity. A link whose
+/// canonical list was deleted is not an adoption: the reader must be able to
+/// add the source again after that deletion. Plans whose backing list is gone
+/// are excluded by the same rule in `orphaned_plan_ids_tx`.
+async fn source_already_adopted_tx(
+    tx: &tokio_postgres::Transaction<'_>,
+    user_id: i32,
+    list_id: i32,
+) -> Result<bool, ApiError> {
+    let row = tx
+        .run_query_opt(
+            "SELECT 1 FROM custom_cbl_source_links sl
+             JOIN custom_cbl_lists l
+               ON l.id = sl.custom_cbl_list_id AND l.user_id = sl.user_id
+             WHERE sl.user_id = $1 AND sl.cbl_source_list_id = $2",
+            &[&user_id, &list_id],
+        )
+        .await
+        .map_err(|e| tx_db_error(e, "lookup adopted source"))?;
+    Ok(row.is_some())
 }
 
 async fn find_existing_adopted_plan_tx(

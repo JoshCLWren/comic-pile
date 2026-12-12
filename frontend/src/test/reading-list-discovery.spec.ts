@@ -1,5 +1,6 @@
-import { test, expect } from '@playwright/test'
-import { createThread, getAuthToken, gotoRollPage, loginUser, registerUser } from './helpers'
+import { execFileSync } from 'node:child_process'
+import { test, expect, type Page } from '@playwright/test'
+import { authHeaders, createThread, getAuthToken, gotoRollPage, loginUser, registerUser } from './helpers'
 
 test('standalone saved Reading Lists can be reopened by stable ID across sessions', async ({ page, browser, baseURL }) => {
   const suffix = Date.now()

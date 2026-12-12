@@ -318,6 +318,25 @@ export function applyRecoveredRollOffer(client: QueryClient): void {
 }
 
 /**
+ * Refresh the scoped Roll resources (die-state, eligible-issue-ids, cards).
+ * Used by recovery/reconciliation paths that must not touch bootstrap.
+ *
+ * A failed die-state or eligible-issue-ids refetch rejects (TanStack resolves
+ * `invalidateQueries` on refetch failure by default), so recovery backs off
+ * and callers never report a failed refresh as fresh. Cards stay best-effort,
+ * mirroring `invalidateRollResourcesAfterSnooze`.
+ */
+export async function refetchRollScopedResources(
+  client: QueryClient,
+): Promise<void> {
+  await Promise.all([
+    client.invalidateQueries({ queryKey: queryKeys.roll.dieState(), exact: true }, { throwOnError: true }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }, { throwOnError: true }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() }),
+  ])
+}
+
+/**
  * Refresh the scoped Roll resources a committed snooze (Roll Again) changes.
  *
  * A committed snooze is the same native offer as Roll Again: it steps the
@@ -330,11 +349,7 @@ export function applyRecoveredRollOffer(client: QueryClient): void {
 export async function invalidateRollResourcesAfterSnooze(
   client: QueryClient,
 ): Promise<void> {
-  await Promise.all([
-    client.invalidateQueries({ queryKey: queryKeys.roll.dieState(), exact: true }, { throwOnError: true }),
-    client.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }, { throwOnError: true }),
-    client.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() }),
-  ])
+  await refetchRollScopedResources(client)
 }
 
 /** Refresh scoped Roll + dependency reads after a blocked-roll prerequisite switch (#6496). */
@@ -966,6 +981,7 @@ export async function applyUpdatedCustomCBL(
   saved: CustomCBL,
 ): Promise<void> {
   client.setQueryData(queryKeys.customCBLs.detail(saved.id), saved)
+  await client.invalidateQueries({ queryKey: queryKeys.customCBLs.definitions })
   await client.invalidateQueries({ queryKey: queryKeys.customCBLs.list(), exact: true })
   await client.invalidateQueries({
     queryKey: queryKeys.cblSources.readingListCandidates(saved.id),
@@ -1325,7 +1341,11 @@ async function invalidateReadingEligibility(
   ])
 }
 
-/** Refresh global read state without refetching a just-saved authoring draft. */
+/** Refetch one shared Reading List definition, e.g. after discarding a stale draft (#6291). */
+export async function refreshSharedDefinition(client: QueryClient, definitionId: number): Promise<void> {
+  await client.invalidateQueries({ queryKey: queryKeys.customCBLs.definition(definitionId), exact: true })
+}
+
 export async function invalidateAfterReaderProgress(
   client: QueryClient,
   options: { refetchRollBootstrap?: boolean; resetQueue?: boolean } = {},

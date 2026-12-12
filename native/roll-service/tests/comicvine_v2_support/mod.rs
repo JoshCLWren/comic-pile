@@ -190,3 +190,72 @@ pub async fn issue(conn: &Conn, thread_id: i32, number: &str, position: i32) -> 
     .unwrap()
     .get(0)
 }
+
+/// Seed a CBL source entry whose series name matches the reader's title but
+/// whose ComicVine volume has a different name, then install the roster
+/// fixture. Proves a CBL source volume is discoverable even when the literal
+/// provider search misses it (#6348).
+pub async fn seed_cbl_source_volume(
+    conn: &Conn,
+    source_series_name: &str,
+    volume_id: i32,
+    roster_name: &str,
+    roster_publisher: &str,
+    roster_start_year: i32,
+) {
+    let source: i32 = conn
+        .query_one(
+            "INSERT INTO cbl_sources (repository, revision_sha, synced_at, created_at, updated_at) \
+             VALUES ('test/cbl', 'rev-1', NOW(), NOW(), NOW()) RETURNING id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let list: i32 = conn
+        .query_one(
+            "INSERT INTO cbl_source_lists (source_id, source_path, name, declared_issue_count, \
+             content_hash, revision_sha, active, created_at, updated_at) \
+             VALUES ($1, 'X-Men.cbl', 'X-Men', 1, 'hash', 'rev-1', TRUE, NOW(), NOW()) \
+             RETURNING id",
+            &[&source],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let external_id = volume_id.to_string();
+    let identity: i32 = conn
+        .query_one(
+            "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, \
+             created_at, updated_at) VALUES ('comicvine', 'series', $1, '{}'::json, NOW(), NOW()) \
+             RETURNING id",
+            &[&external_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "INSERT INTO cbl_source_entries (list_id, \"position\", series_name, issue_number, \
+         volume_year, publication_year, external_series_identity_id, created_at) \
+         VALUES ($1, 0, $2, '1', $3, $3, $4, NOW())",
+        &[&list, &source_series_name, &roster_start_year, &identity],
+    )
+    .await
+    .unwrap();
+    comicpile_roll_service::test_support::install_test_volume_roster(
+        &external_id,
+        json!({
+            "id": volume_id,
+            "name": roster_name,
+            "publisher": roster_publisher,
+            "start_year": roster_start_year,
+            "count_of_issues": 1,
+        }),
+        vec![json!({
+            "issue_id": volume_id * 10 + 1,
+            "issue_number": "1",
+            "title": "Issue 1",
+            "_roster_only": true,
+        })],
+    );
+}

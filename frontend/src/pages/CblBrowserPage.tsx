@@ -13,6 +13,8 @@ import { isAmbiguousNetworkFailure } from '../hooks/rollMutationReconciliation'
 import { applyCommittedCblAdoption } from '../query/cacheEffects'
 import { queryKeys } from '../query/queryKeys'
 import { customCBLApi } from '../services/api-custom-cbl'
+import { SharedDefinitions } from '../components/readingLists/SharedDefinitions'
+import { useSharedList } from '../components/readingLists/sharedDefinitionQueries'
 import { CblSourceDetailPanel } from '../components/CblSourceDetailPanel'
 import CompactIssueCardTrigger from '../components/CompactIssueCardTrigger'
 import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'
@@ -58,6 +60,10 @@ import {
 import { identityResolutionReason } from '../utils/cblResolutionReason'
 import { displayCblRepository, displayCblSourceTitle } from '../utils/cblSourceDisplay'
 import { catalogTotalLabel, isStaleBrowsePosition } from '../utils/cblCatalogBrowse'
+import {
+  adoptionErrorMessage as errorMessage,
+  isAlreadyAdoptedConflict,
+} from '../utils/cblAdoptionErrors'
 import { isObject, isString } from '../utils/runtimeChecks'
 import { countPhraseWithArticle } from '../utils/countPhraseWithArticle'
 import { cblBrowseResultState } from '../utils/cblBrowseResultState'
@@ -143,17 +149,6 @@ function statusClass(entry: CBLAdoptionPreviewEntry): string {
   if (entry.adoption_decision === 'would_create_missing') return 'text-[var(--theme-text-primary)]'
   if (entry.adoption_decision === 'unresolved') return 'text-[var(--theme-warning)]'
   return 'text-[var(--theme-text-muted)]'
-}
-
-function errorMessage(error: Error, fallback: string): string {
-  if (axios.isAxiosError(error)) {
-    const detail = error.response?.data?.detail
-    if (isString(detail) && detail.trim()) return detail
-    if (detail && isObject(detail) && 'message' in detail && isString(detail.message)) {
-      return detail.message
-    }
-  }
-  return error instanceof Error && error.message ? error.message : fallback
 }
 
 /**
@@ -417,7 +412,13 @@ export default function CblBrowserPage() {
     onError: async (commitError, variables) => {
       // Only surface messages or navigate for the view that made the request:
       // Back while a commit is in flight must not hijack the new view.
-      if (axios.isAxiosError(commitError) && commitError.response?.status === 409) {
+      // A "you already have it" refusal is not a stale preview: fall through
+      // to the plain detail message instead of offering a refresh (#6634).
+      if (
+        axios.isAxiosError(commitError) &&
+        commitError.response?.status === 409 &&
+        !isAlreadyAdoptedConflict(commitError)
+      ) {
         delete idempotencyKeys.current[variables.source.id]
         if (viewedSourceIdRef.current === variables.source.id) setStaleReview(true)
         return
@@ -805,7 +806,8 @@ export default function CblBrowserPage() {
   // would undercount the remaining attention entries.
   const needsAttentionCount =
     (summary?.unresolved_count ?? 0) + (summary?.awaiting_opt_in_count ?? 0)
-  const commitBlockedReason = isPreviewing
+  const shared = useSharedList(ownedLink?.listId ?? null)
+  const commitBlockedReason = shared.summary ? 'Open your shared list to review changes for all adopters.' : shared.pending || isPreviewing
     ? 'Wait for the preview to finish.'
     : !preview
       ? 'Preview this source before adding it.'
@@ -874,15 +876,10 @@ export default function CblBrowserPage() {
   return (
     <section className="space-y-5" aria-labelledby="cbl-browser-heading">
       <header>
-        <h1 id="cbl-browser-heading" className="text-2xl font-black text-[var(--theme-text-primary)]">
-          CBL Sources
-        </h1>
-        <p className="mt-2 max-w-2xl text-sm text-[var(--theme-text-muted)]">
-          Browse trusted reading-order sources. Selecting a source is the data entry — preview
-          what it would do, then add or update a Reading List you own in one step.
-        </p>
+        <h1 id="cbl-browser-heading" className="text-2xl font-black text-[var(--theme-text-primary)]">CBL Sources</h1>
+        <p className="mt-2 max-w-2xl text-sm text-[var(--theme-text-muted)]">Browse trusted reading-order sources or adopt a shared Reading List.</p>
       </header>
-
+      <SharedDefinitions />
       <form onSubmit={search} className="flex flex-col gap-2 sm:flex-row">
         <label className="sr-only" htmlFor="cbl-browser-search">
           Search source lists
