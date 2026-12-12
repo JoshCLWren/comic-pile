@@ -1,7 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 //! Shared harness for the PostgreSQL-backed creator-showcase HTTP suites
-//! (#6513): `creators_showcase_http.rs` (authentication, the 4x6/24 bound,
-//! summary parity, reader isolation) and `creators_showcase_scenes_http.rs`
+//! (#6513, extended to 4x8/32 by #6687): `creators_showcase_http.rs`
+//! (authentication, the 4x8/32 bound, top-eight selection, summary parity,
+//! reader isolation) and `creators_showcase_scenes_http.rs`
 //! (cover dedupe, all-unrated fallback, partial coverage, insufficient
 //! sample, ties).
 //!
