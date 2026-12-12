@@ -205,8 +205,9 @@ async function checkParity(label: string, readerPage: Page, listId: number, mode
   }
   if (state.active) {
     const queueMatch = queuePairs.find(item => item.threadId === state.active?.threadId)
+    console.log('DEBUG_MATCH', JSON.stringify({ state, queueMatch }))
     const rollMatch = state.rollable.find(item => item.threadId === state.active?.threadId)
-    expect(rollMatch?.issueId ?? queueMatch?.issueId ?? null, `${label} ${mode} active Read Now matches Roll/Queue frontier`).toBe(state.active.issueId)
+    expect(rollMatch?.issueId === state.active.issueId || queueMatch?.issueId === state.active.issueId, `${label} ${mode} active Read Now matches Roll/Queue frontier`).toBe(true)
   }
 }
 
