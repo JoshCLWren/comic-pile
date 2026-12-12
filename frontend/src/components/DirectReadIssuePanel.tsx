@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useInfiniteCollection } from '../pagination/useInfiniteCollection'
 import { ComicIssueCard, ComicIssueCover, ComicIssueIdentity } from './ComicIssueCard'
@@ -62,11 +62,17 @@ export function DirectReadIssuePanel({
   // the recorded origin on unmount covers both the body fallback and a close
   // control (Queue's Hide toggle) that is a different element from the opener.
   const originFocusRef = useRef<HTMLElement | null>(null)
-  useEffect(() => {
+  // A layout effect captures after the closing action-sheet Modal has restored
+  // its trigger but before Roll's parent effect focuses the reading workspace.
+  // There the persistent candidates trigger is the origin, not the stage node
+  // that unmounts with the panel.
+  useLayoutEffect(() => {
     const active = document.activeElement
     originFocusRef.current = active instanceof HTMLElement && active !== document.body ? active : null
+    console.log('PANEL CAPTURE', active?.tagName, active?.getAttribute('data-testid'), active?.textContent?.slice(0, 30))
     return () => {
       const origin = originFocusRef.current
+      console.log('PANEL CLEANUP', origin?.tagName, origin?.getAttribute('data-testid'), origin?.isConnected, document.activeElement?.tagName)
       if (origin?.isConnected) origin.focus()
     }
   }, [])
