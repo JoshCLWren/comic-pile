@@ -96,9 +96,10 @@ const list = {
   })),
 }
 
-async function installPlanRoutes(page: Page, initialAuthority = THROWAWAY_LIST_ID): Promise<unknown[]> {
+async function installPlanRoutes(page: Page, initialAuthority = THROWAWAY_LIST_ID) {
   let authority = initialAuthority
-  let deleted = false
+  let hasNewList = initialAuthority === THROWAWAY_LIST_ID
+  const original = { ...list, id: ORIGINAL_LIST_ID, name: recovery.candidates[1].name, updated_at: ORIGINAL_UPDATED_AT }
   const relinkBodies: unknown[] = []
   await page.addInitScript(() => localStorage.setItem('auth_token', 'issue-6625-token'))
   // Playwright matches the most recently registered route first: catch-all
@@ -111,15 +112,16 @@ async function installPlanRoutes(page: Page, initialAuthority = THROWAWAY_LIST_I
     body: JSON.stringify({ id: 1, username: 'synthetic', email: 's@example.com', is_admin: false }),
   }))
   await page.route('**/api/v2/auth/csrf', route => route.fulfill({ json: { csrf_token: 'synthetic' } }))
-  await page.route('**/api/v2/reading-lists', route => route.fulfill({ json: deleted ? [] : [list] }))
+  await page.route('**/api/v2/reading-lists', route => route.fulfill({ json: hasNewList ? [original, list] : [original] }))
   await page.route(`**${listPath}`, route => {
+    if (!hasNewList) return route.fulfill({ status: 404 })
     if (route.request().method() !== 'DELETE') return route.fulfill({ json: list })
     if (authority === THROWAWAY_LIST_ID) {
       return route.fulfill({ status: 409, json: {
         detail: `Reading List is authoritative for Reading Plan 'Ultimate Universe' (#${PLAN_ID}). Relink that plan before deleting the list; nothing was changed.`,
       } })
     }
-    deleted = true
+    hasNewList = false
     return route.fulfill({ status: 204 })
   })
   await page.route(new RegExp(`${READER_PATH}(?:\\?|$)`), (route) => route.fulfill({
@@ -138,7 +140,8 @@ async function installPlanRoutes(page: Page, initialAuthority = THROWAWAY_LIST_I
     await route.fulfill({
       json: { ...recovery, linked_list_id: authority,
         linked_lists: recovery.candidates.filter(candidate => candidate.list_id === authority),
-        candidates: recovery.candidates.map(candidate => ({ ...candidate, is_linked: candidate.list_id === authority })),
+        candidates: recovery.candidates.filter(candidate => hasNewList || candidate.list_id === ORIGINAL_LIST_ID)
+          .map(candidate => ({ ...candidate, is_linked: candidate.list_id === authority })),
       },
     })
   })
@@ -157,7 +160,7 @@ async function installPlanRoutes(page: Page, initialAuthority = THROWAWAY_LIST_I
   await page.route(/\/api\/v2\/issues\/cards(?:\?|$)/, (route) => route.fulfill({
     status: 200, contentType: 'application/json', body: '[]',
   }))
-  return relinkBodies
+  return { relinkBodies, addList: () => { hasNewList = true } }
 }
 
 /** API writes, excluding the read-only POST queries the Plan page issues. */
@@ -184,7 +187,7 @@ async function confirmDelete(page: Page) {
 test.describe('Reading List authority relink (#6625)', () => {
   test('Add-new keeps the existing authority and the new list can be deleted', async ({ page }) => {
     const writes = captureWrites(page)
-    await installPlanRoutes(page, ORIGINAL_LIST_ID)
+    const { addList } = await installPlanRoutes(page, ORIGINAL_LIST_ID)
     await installCblRoutes(page, [])
     const positions = steps.map((_, i) => i + 1)
     const entries = steps.map(({ issue_id }, i) => ({
@@ -210,6 +213,7 @@ test.describe('Reading List authority relink (#6625)', () => {
     const commits: unknown[] = []
     await page.route(`**${commitPath}`, route => {
       commits.push(route.request().postDataJSON())
+      addList()
       return route.fulfill({ status: 201, json: { ...list, id: PLAN_ID, custom_cbl_list_id: list.id } })
     })
     await page.goto(`/cbl-sources?list=${SOURCE_ID}`)
@@ -237,7 +241,7 @@ test.describe('Reading List authority relink (#6625)', () => {
 
   test('relinks the single existing authority only after acknowledgement', async ({ page, allowExpectedBrowserFailures }) => {
     const writes = captureWrites(page)
-    const relinkBodies = await installPlanRoutes(page)
+    const { relinkBodies } = await installPlanRoutes(page)
 
     allowExpectedBrowserFailures.allow({ category: 'console', message: listPath })
     allowExpectedBrowserFailures.allow({ category: 'console', message: `API Error: /v2/reading-lists/${list.id} AxiosError: Request failed with status code 409` })
