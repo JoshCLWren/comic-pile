@@ -596,10 +596,6 @@ mod tests {
                 "/api/v1/issue-identity/cbl-sources/by-comicvine-issue/4000-1",
             ),
             ("POST", "/api/v2/reading-lists/26/adoption-commits"),
-            (
-                "POST",
-                "/api/v2/reading-lists/26/reading-plans/7/adoption-commits",
-            ),
             // #5712: the canonical shared-catalog reads must reach the Rust
             // handlers instead of the native JSON 404 fallback at this ingress.
             ("GET", "/api/v2/cblSources?filter=all&page_size=1"),
@@ -1189,7 +1185,6 @@ mod tests {
         for (method, uri) in [
             ("POST", "/api/v2/reading-order-groups:resolveMemberships"),
             ("GET", "/api/v2/threads/42/reading-order-group-memberships"),
-            ("GET", "/api/v2/reading-order-groups/7/reading-plans"),
             ("POST", "/api/v2/reading-order-groups/7/members"),
             ("POST", "/api/v2/reading-order-groups/7/issue-ranges"),
             ("DELETE", "/api/v2/reading-order-groups/7/members/10"),
@@ -1220,6 +1215,9 @@ mod tests {
             ("POST", "/api/v1/threads/groups:batch"),
             ("GET", "/api/v1/reading-order-groups/threads/42/groups"),
             ("GET", "/api/v1/reading-order-groups/7/plans"),
+            // #3678 retired the Reading Plan product; its v2 group-to-plan
+            // listing has no ingress and must terminate at native_not_found.
+            ("GET", "/api/v2/reading-order-groups/7/reading-plans"),
             ("POST", "/api/v1/reading-order-groups/7/members"),
             ("POST", "/api/v1/reading-order-groups/7/issue-ranges"),
             ("DELETE", "/api/v1/reading-order-groups/7/members/10"),
