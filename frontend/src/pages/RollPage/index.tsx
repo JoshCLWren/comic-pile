@@ -60,7 +60,7 @@ import { BlockedPoolRecovery } from './components/BlockedPoolRecovery'
 import { RollTagFiltersBar, RollTagFiltersClearButton } from './components/RollTagFiltersBar'
 import { useBlockedPoolRecovery } from './useBlockedPoolRecovery'
 import { resolveSnoozedSeriesCovers } from './resolveSnoozedSeriesCovers'
-import { RollHeader, ROLL_BACK_ACTION_CLASSES } from './components/RollHeader'
+import { RollHeader } from './components/RollHeader'
 import { RollFooter } from './components/RollFooter'
 import { RollModals } from './components/RollModals'
 import { RollBootstrapLoading, RollSessionError } from './components/RollPageFallbacks'
@@ -626,23 +626,6 @@ export default function RollPage() {
               </div>
             ) : state.isRatingView ? (
               <div className="roll-rate-stage">
-                {/* #6671: on phones the winning cover owns the one Back to
-                    queue action, over the art where #6663 can put a scrim
-                    behind it. Absolute placement keeps the artwork rectangle
-                    untouched, and `md:hidden` hands the action back to the
-                    header at the desktop breakpoint, so exactly one control
-                    is exposed at any width. */}
-                <button
-                  type="button"
-                  onClick={handleBackToQueue}
-                  data-testid="roll-rate-back-to-queue"
-                  className={`absolute left-3 top-3 z-20 flex ${ROLL_BACK_ACTION_CLASSES} md:hidden`}
-                >
-                  <span aria-hidden="true" className="text-xs">
-                    &larr;
-                  </span>
-                  Back to queue
-                </button>
                 <RatingView data={transitionedRatingViewData} coverUrl={ratingArtUrl} />
               </div>
             ) : null}

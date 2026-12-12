@@ -10,17 +10,6 @@ import {
 } from '../workspaceLayout'
 import type { DieStateResponse } from '../../../generated/nativeV2Client'
 
-/**
- * Presentation shared by both renderings of the one Back to queue action
- * (#6671). The header keeps it on desktop and in manual Rate; the winning
- * Rate stage renders the same control over the cover on phones, where #6663
- * can put a scrim behind it. Each call site owns only its responsive
- * display/position, so the two renderings cannot drift apart while exactly
- * one of them is exposed at any width.
- */
-export const ROLL_BACK_ACTION_CLASSES =
-  'min-h-11 items-center gap-2 rounded-lg border border-[var(--theme-border)] px-3 py-1.5 text-xs font-semibold text-[var(--theme-text-muted)] transition-colors hover:border-[var(--theme-comic-accent)] hover:text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]'
-
 interface RollHeaderProps {
   currentDie: number
   dieSize: number
@@ -77,11 +66,6 @@ export function RollHeader({
   dieState,
 }: RollHeaderProps) {
   const effectiveDie = dieState?.die ?? currentDie
-  // #6671: while the winning cover owns Rate, the phone copy of the queue
-  // action lives on the Rate stage instead of here, so the header action is
-  // display-only below `md` (the same CSS breakpoint the stage copy uses).
-  // Desktop and manual Rate keep the header action exactly where it is.
-  const backActionOnCover = isRatingView && !manualRead
   // Scoped ladder is authoritative when present; the static ladder remains
   // the fallback while the die-state query settles or fails.
   const effectiveLadder =
@@ -164,7 +148,7 @@ export function RollHeader({
                 type="button"
                 onClick={onBackToQueue}
                 data-testid="roll-back-to-queue"
-                className={`${backActionOnCover ? 'hidden md:flex' : 'flex'} ${ROLL_BACK_ACTION_CLASSES}`}
+                className="flex min-h-11 items-center gap-2 rounded-lg border border-[var(--theme-border)] px-3 py-1.5 text-xs font-semibold text-[var(--theme-text-muted)] transition-colors hover:border-[var(--theme-comic-accent)] hover:text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
               >
                 <span aria-hidden="true" className="text-xs">
                   &larr;

@@ -6,10 +6,10 @@
     "generated_by": "scripts/generate_route_burndown.mjs",
     "issue": 4739,
     "ingress_source": "vercel.json",
-    "total_live_operations": 211,
-    "native_rust": 211,
+    "total_live_operations": 210,
+    "native_rust": 210,
     "python_fastapi": 0,
-    "native_rust_status": 211,
+    "native_rust_status": 210,
     "shadowed_by_rust": 0,
     "live_transitional_python_with_callers": 0,
     "unreferenced_or_orphaned": 0
@@ -3129,20 +3129,6 @@
       "consumers": [],
       "method": "POST",
       "path": "/api/v2/threads/{thread_id}:reactivate",
-      "ingress_destination": "/api/native_api.rs",
-      "burndown_status": "native Rust",
-      "verified_against": "vercel.json"
-    },
-    {
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 6684,
-      "consumers": [
-        "frontend/src/services/api-threads.ts"
-      ],
-      "method": "POST",
-      "path": "/api/v2/threads:batchGet",
-      "comment": "#6684: bounded exact-ID summary batch for the Roll snooze shelf. Returns only id/title/series_cover_image_url for owned threads (max 200 distinct IDs, de-duplicated server-side); unowned or missing IDs are omitted. One set-based statement reusing the threads_maintenance representative-cover rule, replacing the 200-row Queue scan fallback.",
       "ingress_destination": "/api/native_api.rs",
       "burndown_status": "native Rust",
       "verified_against": "vercel.json"

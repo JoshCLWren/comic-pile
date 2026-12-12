@@ -16,13 +16,6 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         // retired; the canonical reads are GET /api/v2/threads/{thread_id}
         // and GET /api/v2/threads?collection=completed. The unversioned
         // /api/threads alias remains transitional debt outside this slice.
-        // #6684: bounded exact-ID summary batch for the Roll snooze shelf.
-        // AIP-136 collection custom method so the `GET /api/v2/threads`
-        // list/filter contract stays untouched.
-        .route(
-            "/api/v2/threads:batchGet",
-            post(thread_summaries::batch_get_thread_summaries),
-        )
         .route("/api/threads/{thread_id}", get(threads::get_thread_detail))
         .route(
             "/api/v2/threads/{thread_id}",
@@ -45,9 +38,6 @@ where
         // #5972: the v1 detail read is retired; GET is pinned to the Rust JSON
         // 404 in api/native_api.rs instead of a 405 from this POST-only route.
         .route("/api/v1/threads/{thread_id}", post(native_dispatch.clone()))
-        // #6684: the snooze-shelf batch read needs its own ingress entry or
-        // production requests hit the native JSON 404 before dispatch.
-        .route("/api/v2/threads:batchGet", post(native_dispatch.clone()))
         .route("/api/threads/{thread_id}", get(native_dispatch.clone()))
         .route("/api/v2/threads/{thread_id}", get(native_dispatch.clone()))
 }

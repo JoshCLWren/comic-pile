@@ -111,31 +111,6 @@ describe('Roll rating header chrome (#2712)', () => {
     expect(onBackToQueue).toHaveBeenCalledTimes(1)
   })
 
-  // #6671: while the winning cover owns Rate, the phone copy of this action
-  // lives on the Rate stage, so the header copy is display-only below `md`.
-  // jsdom has no layout engine or Tailwind stylesheet, so this is the
-  // structural guard; the rendered swap at phone and desktop widths is proven
-  // in Chromium by `issue-6671-rate-back-placement.spec.ts`.
-  it('hides the queue action below md while the winning Rate stage owns it (#6671)', () => {
-    renderHeader({ isRatingView: true, onBackToQueue: vi.fn() })
-
-    const action = screen.getByTestId('roll-back-to-queue')
-    expect(action.classList.contains('hidden')).toBe(true)
-    expect(action.classList.contains('md:flex')).toBe(true)
-    // Moving the control never changes the action itself: same name, target
-    // and keyboard reachability at both renderings.
-    expect(action).toHaveAccessibleName('Back to queue')
-  })
-
-  it('keeps the queue action in the header for manual Rate at every width (#6671)', () => {
-    renderHeader({ isRatingView: true, manualRead: true, onBackToQueue: vi.fn() })
-
-    const action = screen.getByTestId('roll-back-to-queue')
-    expect(action.classList.contains('hidden')).toBe(false)
-    expect(action.classList.contains('flex')).toBe(true)
-    expect(action.classList.contains('md:flex')).toBe(false)
-  })
-
   // #4352: die selection is render-derived (`resolveRollSelectedDie`), not
   // effect-synced. The header receives the derived die as `currentDie`.
   it('uses the scoped die (#4352)', () => {

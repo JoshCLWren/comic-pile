@@ -369,9 +369,6 @@
     linear-gradient(0deg, var(--theme-bg-page), transparent 35%);
 }
 
-/* #6663: phone-only top scrim behind the #6671 Back control; mobile block below, hidden at md+. */
-.roll-rate-top-scrim { display: none; }
-
 .roll-rate-stage {
   position: relative;
   z-index: 1;
@@ -441,11 +438,6 @@
       color-mix(in srgb, var(--theme-bg-page) 87%, transparent) 64%,
       color-mix(in srgb, var(--theme-bg-page) 62%, transparent) 100%
     );
-  }
-
-  .roll-rate-top-scrim {
-    display: block; position: absolute; inset: 0 0 auto 0; z-index: 2; height: 6rem; pointer-events: none;
-    background: linear-gradient(180deg, var(--theme-bg-page) 0%, color-mix(in srgb, var(--theme-bg-page) 72%, transparent) 55%, transparent 100%);
   }
 }
 

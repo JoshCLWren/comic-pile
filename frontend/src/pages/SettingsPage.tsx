@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api from '../services/api'
 import { useAuth } from '../contexts/AuthContext'
@@ -14,9 +14,6 @@ import {
   type AppearancePalette,
   type AppearancePreference,
 } from '../appearance'
-import { presetBaseColors, type CustomPaletteColors } from '../customPalette'
-import AppearanceChoices from '../components/AppearanceChoices'
-import AppearanceCustomizer from '../components/AppearanceCustomizer'
 import { useMatchMedia } from '../utils/responsive'
 
 const APPEARANCE_OPTIONS = [
@@ -30,24 +27,88 @@ const PALETTE_OPTIONS = [
   { value: 'newsprint', label: 'Newsprint' },
 ] as const satisfies ReadonlyArray<{ value: AppearancePalette; label: string }>
 
+interface ChoiceOption<T extends string> {
+  value: T
+  label: string
+}
+
+/**
+ * Shared radiogroup for the independent mode and palette choices: arrows move
+ * and select, Home/End jump, and focus follows the checked option.
+ */
+function AppearanceChoices<T extends string>({
+  labelId,
+  options,
+  selected,
+  optionRefs,
+  onSelect,
+}: {
+  labelId: string
+  options: ReadonlyArray<ChoiceOption<T>>
+  selected: T
+  optionRefs: { current: Array<HTMLButtonElement | null> }
+  onSelect: (value: T) => void
+}) {
+  const handleKeyDown = (index: number) => (event: KeyboardEvent<HTMLButtonElement>) => {
+    let nextIndex: number | null = null
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+      nextIndex = (index + 1) % options.length
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+      nextIndex = (index - 1 + options.length) % options.length
+    } else if (event.key === 'Home') {
+      nextIndex = 0
+    } else if (event.key === 'End') {
+      nextIndex = options.length - 1
+    }
+    if (nextIndex === null) return
+    event.preventDefault()
+    onSelect(options[nextIndex].value)
+    optionRefs.current[nextIndex]?.focus()
+  }
+
+  return (
+    <div role="radiogroup" aria-labelledby={labelId} className="mt-3 flex flex-wrap gap-2">
+      {options.map((option, index) => {
+        const isSelected = selected === option.value
+        return (
+          <button
+            key={option.value}
+            ref={(element) => {
+              optionRefs.current[index] = element
+            }}
+            type="button"
+            role="radio"
+            aria-checked={isSelected}
+            tabIndex={isSelected ? 0 : -1}
+            onClick={() => onSelect(option.value)}
+            onKeyDown={handleKeyDown(index)}
+            className={
+              isSelected
+                ? 'min-h-11 rounded-xl border border-transparent bg-[var(--theme-primary-action)] px-4 text-sm font-medium text-[var(--theme-primary-action-text)] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]'
+                : 'min-h-11 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-4 text-sm font-medium text-[var(--theme-text-primary)] transition-colors hover:bg-[var(--theme-bg-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]'
+            }
+          >
+            {option.label}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 export default function SettingsPage() {
   const { authState, logout } = useAuth()
   const navigate = useNavigate()
   const user = authState.user
   const systemPrefersDark = useMatchMedia(SYSTEM_COLOR_SCHEME_QUERY)
   const [appearance, setAppearance] = useState<AppearancePreference>(() => {
-    const stored = readStoredAppearancePreference()
     const applied = getAppliedAppearance()
-    if (!applied.preference) return stored
-    const preference: AppearancePreference = {
-      mode: applied.preference,
-      palette: applied.palette ?? DEFAULT_APPEARANCE_PALETTE,
+    if (applied.preference) {
+      return { mode: applied.preference, palette: applied.palette ?? DEFAULT_APPEARANCE_PALETTE }
     }
-    if (stored.custom) preference.custom = stored.custom
-    return preference
+    return readStoredAppearancePreference()
   })
   const [appearanceSaveFailed, setAppearanceSaveFailed] = useState(false)
-  const [customizerOpen, setCustomizerOpen] = useState(false)
   const modeOptionRefs = useRef<Array<HTMLButtonElement | null>>([])
   const paletteOptionRefs = useRef<Array<HTMLButtonElement | null>>([])
 
@@ -72,50 +133,15 @@ export default function SettingsPage() {
   // Mode and palette are independent: choosing one keeps the other. Merge
   // against the preference currently applied to the document (not the state
   // captured when this page mounted) so an external change is never undone.
-  const currentPreference = (): AppearancePreference => {
-    const applied = getAppliedAppearance()
-    if (!applied.preference) return appearance
-    const current: AppearancePreference = {
-      mode: applied.preference,
-      palette: applied.palette ?? DEFAULT_APPEARANCE_PALETTE,
-    }
-    if (appearance.custom) current.custom = appearance.custom
-    return current
-  }
-
   const chooseAppearance = (next: Partial<AppearancePreference>) => {
-    const preference = { ...currentPreference(), ...next }
+    const applied = getAppliedAppearance()
+    const current: AppearancePreference = applied.preference
+      ? { mode: applied.preference, palette: applied.palette ?? DEFAULT_APPEARANCE_PALETTE }
+      : appearance
+    const preference = { ...current, ...next }
     const { persisted } = selectAppearancePreference(preference)
     setAppearance(preference)
     setAppearanceSaveFailed(!persisted)
-  }
-
-  const saveCustomPalette = (
-    variant: 'light' | 'dark',
-    colors: CustomPaletteColors,
-  ): boolean => {
-    const current = currentPreference()
-    const preset = presetBaseColors(current.palette, variant)
-    const custom = { ...current.custom }
-    if (
-      colors.paper === preset.paper &&
-      colors.ink === preset.ink &&
-      colors.action === preset.action &&
-      colors.order === preset.order
-    ) {
-      // Saving the preset colors is a reset: drop the override so the variant
-      // follows the preset again instead of pinning a copy of it.
-      delete custom[variant]
-    } else {
-      custom[variant] = colors
-    }
-    const preference: AppearancePreference = { ...current }
-    if (Object.keys(custom).length > 0) preference.custom = custom
-    else delete preference.custom
-    const { persisted } = selectAppearancePreference(preference)
-    setAppearance(preference)
-    setAppearanceSaveFailed(!persisted)
-    return persisted
   }
 
   const handleLogout = async () => {
@@ -194,32 +220,11 @@ export default function SettingsPage() {
         />
         <p aria-live="polite" className="mt-3 text-xs text-[var(--theme-text-muted)]">
           {`Showing ${resolvedLabel} with the ${paletteLabel} palette.`}
-          {appearance.custom?.[resolvedAppearance]
-            ? ` Custom ${resolvedLabel.toLowerCase()} colors are active.`
-            : ''}
           {appearance.mode === 'system' ? ' System follows your device.' : ''}
           {appearanceSaveFailed
             ? ' This device could not save the choice, so it applies for this visit only.'
             : ''}
         </p>
-        <button
-          type="button"
-          aria-expanded={customizerOpen}
-          onClick={() => setCustomizerOpen((open) => !open)}
-          className="mt-3 min-h-11 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-4 text-sm font-medium text-[var(--theme-text-primary)] transition-colors hover:bg-[var(--theme-bg-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
-        >
-          {customizerOpen ? 'Hide custom palette' : 'Customize from preset'}
-        </button>
-        {customizerOpen ? (
-          <AppearanceCustomizer
-            initialVariant={resolvedAppearance}
-            palette={appearance.palette}
-            paletteLabel={paletteLabel}
-            custom={appearance.custom}
-            onSave={saveCustomPalette}
-            onClose={() => setCustomizerOpen(false)}
-          />
-        ) : null}
       </section>
 
       <section aria-labelledby="settings-preferences" className="surface-panel rounded-2xl p-4 md:p-5">

@@ -126,8 +126,8 @@ describe('QueueThreadCard', () => {
     await user.click(trigger)
     expect(screen.getByTestId('mock-queue-next-issue')).toHaveTextContent('Canonical issue lookup for 1')
     expect(onCardClick).not.toHaveBeenCalled()
-    expect(screen.getByRole('button', { name: 'Read / Rate / Map issue' })).toHaveAttribute('aria-expanded', 'true')
-    await user.click(screen.getByRole('button', { name: 'Close modal' }))
+    expect(screen.getByRole('button', { name: 'Hide issue actions' })).toHaveAttribute('aria-expanded', 'true')
+    await user.click(screen.getByRole('button', { name: 'Hide issue actions' }))
     expect(screen.queryByTestId('mock-queue-next-issue')).not.toBeInTheDocument()
   })
 

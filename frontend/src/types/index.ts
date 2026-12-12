@@ -7,8 +7,6 @@ export type {
   ThreadMaintenanceIssue,
   ThreadMaintenanceSummary,
   ThreadQueueExclusionGroup,
-  ThreadSummaryBatchResponse,
-  ThreadSummaryItem,
 } from './threadQueue'
 
 export interface BulkQueueExclusionRequest {

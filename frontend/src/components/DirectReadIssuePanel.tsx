@@ -6,7 +6,6 @@ import CompactIssueCardTrigger from './CompactIssueCardTrigger'
 import { ComicIdentity } from '../pages/RollPage/components/ComicIdentity'
 import { TagSection } from './Tags/TagSection'
 import ComicIssueMappingAction from './ComicIssueMappingAction'
-import IssueSeriesNavigation from './IssueSeriesNavigation'
 import { invalidateIssueCards } from '../query/cacheEffects'
 import type { IssueCard } from '../services/issueCardsApi'
 import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'
@@ -26,8 +25,6 @@ interface DirectReadIssuePanelProps {
   onMigrate?: () => void
   renderEditor?: (issue: Issue, card: IssueCard | null, setBusy: (busy: boolean) => void) => ReactNode
   onCancel?: () => void
-  /** Queue's exact-issue drawer adds same-series Previous/Next (#6669). */
-  seriesNavigation?: boolean
 }
 
 /**
@@ -52,7 +49,6 @@ export function DirectReadIssuePanel({
   onMigrate,
   renderEditor,
   onCancel,
-  seriesNavigation = false,
 }: DirectReadIssuePanelProps) {
   const [selectedIssue, setSelectedIssue] = useState<Issue | null>(null)
   const [browseOpen, setBrowseOpen] = useState(false)
@@ -200,14 +196,6 @@ export function DirectReadIssuePanel({
       )}
       {issue && !wrongThread && (
         <>
-          {seriesNavigation && (
-            <IssueSeriesNavigation
-              threadId={threadId}
-              currentIssue={issue}
-              onSelectIssue={setSelectedIssue}
-              disabled={editorBusy}
-            />
-          )}
           {cards.isError && (
             <p role="alert" className="text-xs text-[var(--theme-danger)]">
               Cover and rating details are unavailable: {getApiErrorDetail(cards.error)}

@@ -121,41 +121,6 @@ pub(super) static SEARCH_SQL: LazyLock<String> = LazyLock::new(|| {
     format!(
         "{OWNED_CTE}{FACET_REFS_CTE}{TAG_SOURCE_CTE}{}",
         r#"
--- Publishing display is a projection of already-persisted provider evidence:
--- one normalized volume id from the confirmed issue identity (both persisted
--- keys are read; disagreement is contradictory and yields no volume), then the
--- ComicVine series identity carrying that exact provider volume id. No thread
--- label, volume start year, or provider call can supply either value.
-volume_candidates AS (
-  SELECT o.id AS issue_id, candidate.value
-  FROM owned o
-  CROSS JOIN LATERAL (VALUES
-      (o.metadata->>'volume_id'),
-      (o.metadata->'volume'->>'id')
-  ) AS candidate(value)
-  WHERE btrim(candidate.value) ~ '^[0-9]{1,19}$'
-),
-owned_volume AS (
-  SELECT issue_id,
-         CASE WHEN COUNT(DISTINCT COALESCE(NULLIF(ltrim(btrim(value), '0'), ''), '0')) = 1
-              THEN MIN(COALESCE(NULLIF(ltrim(btrim(value), '0'), ''), '0'))
-         END AS volume_id
-  FROM volume_candidates
-  GROUP BY issue_id
-),
-volume_publisher AS (
-  SELECT ov.issue_id,
-         CASE
-           WHEN json_typeof(e.metadata_json->'publisher') = 'object'
-             THEN NULLIF(btrim(e.metadata_json->'publisher'->>'name'), '')
-           WHEN json_typeof(e.metadata_json->'publisher') = 'string'
-             THEN NULLIF(btrim(e.metadata_json->>'publisher'), '')
-         END AS publisher
-  FROM owned_volume ov
-  JOIN external_identities e
-    ON e.provider = 'comicvine' AND e.entity_type = 'series'
-   AND e.external_id = ov.volume_id
-),
 requested_facets AS (
   SELECT k AS kind, v AS value
   FROM unnest($5::text[], $6::text[]) AS r(k, v)
@@ -191,31 +156,6 @@ page AS (
            o.metadata->'raw_provider_payload'->'image'->>'super_url',
            o.metadata->'raw_provider_payload'->'image'->>'medium_url'
          ) AS image_url,
-         CASE
-           WHEN btrim(o.metadata->>'cover_date')
-                ~ '^[1-9][0-9]{3}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'
-            AND NOT (
-              -- April/June/September/November have 30 days.
-              (substring(btrim(o.metadata->>'cover_date') from 6 for 2) IN ('04','06','09','11')
-               AND substring(btrim(o.metadata->>'cover_date') from 9 for 2) = '31')
-              OR
-              -- February: 30/31 never valid; 29 only on leap years.
-              (substring(btrim(o.metadata->>'cover_date') from 6 for 2) = '02'
-               AND (
-                 substring(btrim(o.metadata->>'cover_date') from 9 for 2) IN ('30','31')
-                 OR (
-                   substring(btrim(o.metadata->>'cover_date') from 9 for 2) = '29'
-                   AND NOT (
-                     (substring(btrim(o.metadata->>'cover_date') from 1 for 4)::int % 4 = 0
-                      AND substring(btrim(o.metadata->>'cover_date') from 1 for 4)::int % 100 <> 0)
-                     OR (substring(btrim(o.metadata->>'cover_date') from 1 for 4)::int % 400 = 0)
-                   )
-                 )
-               ))
-            )
-           THEN substring(btrim(o.metadata->>'cover_date') from 1 for 4)::int
-         END AS cover_year,
-         vp.publisher,
          COALESCE((
            SELECT jsonb_agg(jsonb_build_object(
                     'id', tg.id, 'name', tg.name, 'scope', tg.scope)
@@ -229,7 +169,6 @@ page AS (
            FROM facet_refs fr WHERE fr.issue_id = o.id), '[]'::jsonb) AS facets_json
   FROM owned o
   JOIN issues i ON i.id = o.id
-  LEFT JOIN volume_publisher vp ON vp.issue_id = o.id
   WHERE ($2::text IS NULL
            OR o.thread_title ILIKE $2 ESCAPE '\'
            OR i.issue_number ILIKE $2 ESCAPE '\')
@@ -244,7 +183,7 @@ page AS (
   LIMIT $8::bigint
 )
 SELECT id, thread_id, thread_title, issue_number, status, position,
-       image_url, publisher, cover_year, tags_json, facets_json
+       image_url, tags_json, facets_json
 FROM page
 "#
     )
@@ -284,22 +223,6 @@ mod tests {
         assert!(
             SEARCH_SQL.contains("i.status = 'unread'"),
             "queue scope must require an unread issue"
-        );
-        assert!(
-            SEARCH_SQL.contains("e.entity_type = 'series'"),
-            "publisher must come from persisted series evidence"
-        );
-        assert!(
-            SEARCH_SQL.contains("o.metadata->>'cover_date'"),
-            "cover year must come from the issue cover date"
-        );
-        assert!(
-            !SEARCH_SQL.contains("start_year"),
-            "a volume start year must never supply the cover year"
-        );
-        assert!(
-            !SEARCH_SQL.contains("thread_external_series_mappings"),
-            "a thread series mapping must never supply the publisher"
         );
     }
 }

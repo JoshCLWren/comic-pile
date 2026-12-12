@@ -108,7 +108,7 @@ test.describe.serial('#6641 shared direct-read run', () => {
     const queueIssueId = requests.at(-1)
     expect(queueIssueId).toBeDefined()
 
-    await page.getByTestId('queue-issue-sheet').getByRole('button', { name: 'Close modal' }).click()
+    await page.getByRole('button', { name: 'Hide issue actions', exact: true }).click()
     await expect(queuePanel).toHaveCount(0)
 
     const rollPanel = await openRollManualRead(page, THREAD_TITLE)
@@ -424,12 +424,12 @@ test.describe('#6641 direct-read origin focus', () => {
     const panel = page.getByTestId('direct-read-issue-panel')
     await expect(panel).toBeVisible()
 
-    const close = page.getByTestId('queue-issue-sheet').getByRole('button', { name: 'Close modal' })
-    await close.focus()
+    const hide = row.getByRole('button', { name: 'Hide issue actions', exact: true })
+    await hide.focus()
     await page.keyboard.press('Enter')
     await expect(panel).toHaveCount(0)
 
-    // The close control is a different element from the opener; focus must go
+    // The close toggle is a different element from the opener; focus must go
     // back to the control the reader used to reach the panel, not document.body.
     await expect(open).toBeFocused()
   })
