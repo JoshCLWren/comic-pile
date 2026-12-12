@@ -235,12 +235,24 @@ test.describe('Issue #6725: integrated cover request budgets', () => {
     // stops stay compact instead of downloading original album art.
     await gallery.getByRole('link', { name: /Budget List 1/ }).click()
     await expect(page).toHaveURL(/\/reading-lists\/1$/)
+    const beforeReader = ledger.requests.length
     await page.getByRole('button', { name: 'Read this list' }).click()
     await expect.poll(() => log.readerCalls).toEqual([1])
     await expect(page.getByTestId('reading-list-transit-map')).toBeVisible()
-    expectOnlyOwnedCovers(ledger, previewIds(1))
-    for (const request of ledger.requestsFor(previewIds(1)[0])) {
-      expect(request.variant).toBe('scale_small')
+    const readerRequests = ledger.requests.slice(beforeReader)
+    for (const request of readerRequests) {
+      expect(previewIds(1), `cross-issue substitution ${request.url}`).toContain(request.issueId)
+      expect(request.variant, `non-compact reader cover ${request.url}`).toBe('scale_small')
+    }
+    // Even when the browser serves those exact variants from its warm cache
+    // (zero new requests), the transit DOM must bind the compact provider URL.
+    const transitSources = await page.getByTestId('reading-list-transit-map')
+      .locator('img')
+      .evaluateAll((images) => images.map((image) => image.getAttribute('src') ?? ''))
+    expect(transitSources.length).toBeGreaterThan(0)
+    for (const source of transitSources) {
+      expect(source).toMatch(/\/scale_small\//)
+      expect(source).not.toMatch(/\/original\//)
     }
     expect(ledger.requests.filter((request) => request.variant === 'original')).toEqual([])
 
