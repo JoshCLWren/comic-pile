@@ -316,10 +316,7 @@ pub async fn offer(
             "Too many temporary snoozes".to_string(),
         ));
     }
-    // A Roll offer is a write: it may initialize the reader's session when this
-    // is their first Roll, while the bootstrap GET stays strictly read-only
-    // (#4490, #6497).
-    let active = reading_session::resolve_or_initialize(
+    let active = crate::reading_session_write::resolve_or_initialize(
         &state,
         user,
         request.timezone.as_deref(),

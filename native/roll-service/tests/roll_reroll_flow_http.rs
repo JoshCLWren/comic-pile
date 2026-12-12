@@ -966,3 +966,20 @@ async fn genuine_scarcity_shows_n_minus_one_one_and_zero_without_phantom_faces()
         "removing snoozes restores only real eligible series"
     );
 }
+
+#[tokio::test]
+async fn offer_initializes_a_missing_session() {
+    let (reader, _) = reader_with_series(1).await;
+    reader.offer(&[]).await;
+    let sessions: i64 = reader
+        .state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one("SELECT count(*) FROM sessions", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(sessions, 1);
+}
