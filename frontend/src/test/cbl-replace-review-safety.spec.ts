@@ -2,6 +2,7 @@ import { test, expect } from './fixtures'
 import { createThread } from './helpers'
 import {
   allowNoReplacementSnapshotYet,
+  allowSessionlessRollBootstrap,
   authHeaders,
   confirmComicVineIssue,
   createReadingList,
@@ -22,6 +23,7 @@ test.describe('CBL replacement review safety', () => {
   }) => {
     const page = authenticatedPage
     allowNoReplacementSnapshotYet(allowExpectedBrowserFailures)
+    allowSessionlessRollBootstrap(allowExpectedBrowserFailures)
     const suffix = Date.now()
     const keptTitle = 'E2E Optout Kept'
     const manualTitle = `Optout Manual ${suffix}`
@@ -127,6 +129,7 @@ test.describe('CBL replacement review safety', () => {
   }) => {
     const page = authenticatedPage
     allowNoReplacementSnapshotYet(allowExpectedBrowserFailures)
+    allowSessionlessRollBootstrap(allowExpectedBrowserFailures)
     const suffix = Date.now()
     const firstTitle = `Stale Source First ${suffix}`
     const first = await createThread(page, { title: firstTitle, issues_remaining: 1, total_issues: 1 })

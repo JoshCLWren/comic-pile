@@ -2,6 +2,7 @@ import { test, expect } from './fixtures'
 import { createThread } from './helpers'
 import {
   allowNoReplacementSnapshotYet,
+  allowSessionlessRollBootstrap,
   authHeaders,
   confirmComicVineIssue,
   createReadingList,
@@ -15,6 +16,7 @@ import {
 test.describe('Replacement Undo persistence', () => {
   test.beforeEach(({ allowExpectedBrowserFailures }) => {
     allowNoReplacementSnapshotYet(allowExpectedBrowserFailures)
+    allowSessionlessRollBootstrap(allowExpectedBrowserFailures)
   })
 
   test('Undo survives leaving the Reading List editor and a full page reload', async ({

@@ -271,3 +271,15 @@ export function allowNoReplacementSnapshotYet(allowExpectedBrowserFailures: {
 }): void {
   allowExpectedBrowserFailures.allow({ category: 'console', message: 'replacement-snapshots/latest' })
 }
+
+/**
+ * The authenticated-page fixture lands on `/` (Roll) for a brand-new reader.
+ * Since #6497 `GET /v2/roll/bootstrap` is read-only and answers 404
+ * "No active session" for a sessionless reader, which the client treats as a
+ * valid empty projection; the browser still logs that expected 404.
+ */
+export function allowSessionlessRollBootstrap(allowExpectedBrowserFailures: {
+  allow: (...failures: Array<{ category: 'console'; message: string }>) => void
+}): void {
+  allowExpectedBrowserFailures.allow({ category: 'console', message: '/v2/roll/bootstrap' })
+}
