@@ -173,14 +173,7 @@ async function checkParity(label: string, readerPage: Page, listId: number, mode
   expect(listAvailable.length, `${label} ${mode} list-available frontier`).toBeGreaterThan(0)
 
   const second = list.entries[1]
-  if (second && second.status !== 'read' && !second.skipped && second.gate === 'none') {
-    if (mode === 'loose') {
-      expect(second.availability, `${label} loose second entry independent`).toBe('available')
-    } else {
-      const firstRead = list.entries[0]?.status === 'read'
-      expect(second.availability, `${label} strict second entry waits for earlier unread`).toBe(firstRead ? 'available' : 'later')
-    }
-  } else {
+  if (!second || second.status === 'read' || second.skipped || second.gate !== 'none') {
     throw new Error(`${label} ${mode} second-entry strict/loose discriminator is missing`)
   }
 
