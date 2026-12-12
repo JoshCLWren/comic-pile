@@ -287,6 +287,14 @@ behaviors:
     status: covered
     specs: ["issue-6664-roll-heading-visibility.spec.ts"]
 
+  - id: ROLL-018
+    area: roll
+    behavior: "At 390px the die stage keeps the exact tightened gap below the Roll header in both idle and rolling states, and the die keeps identical bounds when rolling starts"
+    priority: P1
+    status: covered
+    specs: ["issue-6668-die-picker-stage-gap.spec.ts"]
+    mobile: "Pins the exact mobile gap at the 390px breakpoint; the measurement is only meaningful on phone widths."
+
   - id: REG-001
     area: regression
     behavior: "Fixed chrome and the app shell never overlap page content across supported viewports"
