@@ -8,7 +8,6 @@
         ".github/workflows/factory-migration-lane-release.yml",
         ".github/workflows/factory-pr-review-wakeup.yml",
         ".github/workflows/factory-revocation-fence.yml",
-        ".github/workflows/regenerate-routes.yml",
         ".github/workflows/release-writer.yml",
         ".github/workflows/rotisserie-label-claim.yml"
       ],
@@ -25,7 +24,6 @@
           "pull_request_review",
           "pull_request_review_comment",
           "pull_request_target",
-          "push",
           "schedule",
           "workflow_dispatch",
           "workflow_run"
