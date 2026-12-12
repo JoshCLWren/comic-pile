@@ -2,29 +2,28 @@
 
 The `v2-runtime` and `same-path-runtime` contracts are generated from Rust `serde`/`utoipa` declarations. No Python application or runtime OpenAPI endpoint exists.
 
-**Generated files are not committed.** `v2-runtime.openapi.json`, `same-path-runtime.openapi.json`, `threads-v2.openapi.json` and everything under `frontend/src/generated/` are gitignored build outputs (owner rule: parallel PRs must not share generated files, so a route or DTO PR changes only Rust source). CI's `rust-ingress` job generates them and fails if a generator fails; frontend jobs download them and typecheck against the fresh types; the production deploy generates them before `vercel deploy`.
+**One generated file is committed:** `frontend/src/generated/openapi.json` is the canonical merged OpenAPI snapshot (issue #6751). `v2-runtime.openapi.json`, `same-path-runtime.openapi.json`, `threads-v2.openapi.json`, `frontend/src/generated/openapi.ts` and `frontend/src/generated/nativeV2Client.ts` remain gitignored build outputs. CI's `rust-ingress` job regenerates the Rust contracts and fails if the committed snapshot drifted; frontend jobs derive the TypeScript artifacts from the snapshot; the production deploy does the same before `vercel deploy`.
 
 ## Canonical generation pipeline
 
 1. `v2-runtime.openapi.json` aggregates declared native `/api/v2/*` operations from the per-domain Rust contracts.
 2. `same-path-runtime.openapi.json` describes native operations that intentionally retain v1 or unversioned method/path contracts.
 3. `python-legacy.openapi.json` is a frozen compatibility-schema input for retained legacy DTOs. It is not a live Python handler.
-4. `scripts/export_openapi_schema.mjs` merges those inputs into `frontend/src/generated/openapi.json`.
-5. `scripts/generate_openapi_types.mjs` emits `frontend/src/generated/openapi.ts` and the thin `frontend/src/generated/nativeV2Client.ts` request-method client.
+4. `scripts/export_openapi_schema.mjs` merges those inputs into `frontend/src/generated/openapi.json`, including the native operation membership the request client needs.
+5. `frontend/scripts/generate-api-types.mjs` reads only that snapshot and emits `frontend/src/generated/openapi.ts` plus the thin `frontend/src/generated/nativeV2Client.ts` request-method client.
 
 The generated client delegates to the existing `HttpClient`; it does not replace authentication refresh, CSRF, retry, or error handling.
 
 ```sh
-node scripts/generate_api_artifacts.mjs             # Rust contracts + schema + types + client
-node scripts/generate_api_artifacts.mjs --contracts # Rust stage only
-node scripts/generate_api_artifacts.mjs --frontend  # Node stage only, from contracts on disk
+pnpm run generate:api-contract # Rust contracts + committed snapshot + types/client
+pnpm run generate:api-types    # Node-only types/client from the committed snapshot
+node scripts/generate_api_artifacts.mjs --contracts # Rust contracts only
+node scripts/check_openapi_snapshot.mjs             # exact-head drift guard
 ```
 
-The `frontend` pnpm `predev`/`prebuild`/`prelint`/`pretypecheck`/`pretest` hooks run
-`generate_api_artifacts.mjs --ensure` (cargo when installed, otherwise the contracts a CI job
-already produced), so a clean checkout builds, typechecks and tests with no manual step.
+The `frontend` pnpm pre-hooks run `frontend/scripts/ensure-api-artifacts.mjs`, which is Node-only and regenerates the untracked TypeScript artifacts only when the snapshot or generator inputs changed. A clean checkout needs no Cargo, backend, database or downloaded CI artifact.
 
-Do not hand-edit generated JSON or TypeScript, and do not commit them. The Node generator tests and frontend typecheck run against freshly generated output in CI.
+Do not hand-edit the snapshot or generated TypeScript. On a snapshot merge conflict, regenerate from the merged Rust source with `pnpm run generate:api-contract`; never hand-merge JSON. The snapshot drift test and frontend typecheck run in CI.
 
 ## Scope and routing
 

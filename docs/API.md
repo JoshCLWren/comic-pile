@@ -199,18 +199,21 @@ rating steps use the 4.0 threshold. See
 ## Regeneration and validation
 
 ```sh
-node scripts/generate_api_artifacts.mjs             # Rust contracts + schema + types + client
-node scripts/generate_api_artifacts.mjs --contracts # Rust stage only
-node scripts/generate_api_artifacts.mjs --frontend  # Node stage only, from contracts on disk
+pnpm run generate:api-contract # Rust contracts + committed snapshot + types/client
+pnpm run generate:api-types    # Node-only types/client from the committed snapshot
+node scripts/generate_api_artifacts.mjs --contracts # Rust contracts only
+node scripts/check_openapi_snapshot.mjs             # exact-head drift guard
 ```
 
-The `frontend` pnpm `predev`/`prebuild`/`prelint`/`pretypecheck`/`pretest` hooks run
-`generate_api_artifacts.mjs --ensure` (cargo when installed, otherwise the contracts a CI job
-already produced), so a clean checkout builds, typechecks and tests with no manual step.
+The `frontend` pnpm pre-hooks run `frontend/scripts/ensure-api-artifacts.mjs`, a
+Node-only ensure/check that caches on unchanged inputs. A clean checkout needs no
+Cargo, backend, database or downloaded CI artifact.
 
-The generated artifacts are gitignored build outputs. CI generates them and the
-frontend typecheck runs against them. Do not edit or commit generated JSON or
-TypeScript.
+`frontend/src/generated/openapi.json` is the single committed OpenAPI snapshot
+(issue #6751). The TypeScript types and native client are gitignored build
+outputs. CI regenerates the contracts from Rust and fails when the snapshot
+drifted. Do not edit generated JSON or TypeScript; on conflict regenerate with
+`pnpm run generate:api-contract` from the merged Rust source.
 
 ## Recorded reconciliation gaps
 

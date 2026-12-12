@@ -65,9 +65,10 @@ RUN pnpm install --frozen-lockfile
 
 # Stage 4: Frontend build.
 FROM frontend-deps AS frontend-build
-# frontend/src/generated/ (gitignored) is produced by the CI `rust-ingress` job
-# and downloaded into the build context before this image is built; the root
-# scripts/ generator is not copied, so the pre-build hook only verifies it.
+# The canonical OpenAPI snapshot is committed. Its untracked TypeScript types
+# and native client are produced by the CI `rust-ingress` job from that snapshot
+# and downloaded before this image is built. Root scripts/ is not copied, so the
+# pre-build hook uses only frontend/scripts/ and never needs Cargo.
 COPY frontend/ frontend/
 # Local API forwarding derives from production ingress, which must be present
 # when Vite evaluates its configuration inside this isolated Docker stage.
