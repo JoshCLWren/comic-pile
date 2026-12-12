@@ -678,8 +678,15 @@ pub async fn preview_replacement(
         .filter(|entry| !series_names.contains_key(&entry.issue_id))
         .map(|entry| entry.issue_id)
         .collect::<Vec<_>>();
-    let kept_manual = omitted_manual_issue_ids.clone();
-    let after = project_after(source_ids, &old, &kept_manual, &None, series_names);
+    // Saved entries the source did not adopt — true manual extras and
+    // collection-excluded rows that still resolve to an Issue — stay in the
+    // after projection so a checked saved row is never shown as removed.
+    let kept_saved_ids: Vec<i32> = old
+        .iter()
+        .map(|entry| entry.issue_id)
+        .filter(|id| !source_set.contains(id))
+        .collect();
+    let after = project_after(source_ids, &old, &kept_saved_ids, &None, series_names);
     let before = old
         .iter()
         .map(|entry| entry.view(true, !series_names.contains_key(&entry.issue_id)))
@@ -885,13 +892,26 @@ pub async fn commit_replacement(
     // The reviewed `issue_ids` are authoritative: a source occurrence the
     // reader unchecked must not be re-added by the evaluator projection.
     let selected_source_ids: Vec<i32> = source_ids
-        .into_iter()
+        .iter()
+        .copied()
         .filter(|id| requested.contains(id))
+        .collect();
+    let selected_set: HashSet<i32> = selected_source_ids.iter().copied().collect();
+    // A saved entry the adoption engine resolved but did not adopt (for
+    // example a collection-excluded occurrence returned with
+    // adoption_decision 'excluded' and a resolved id) lands in neither the
+    // selected source ids nor the manual set, yet the review presents it as a
+    // checked saved row. Keep every requested saved entry the source filter
+    // dropped so the committed list matches the review exactly.
+    let kept_saved_ids: Vec<i32> = old
+        .iter()
+        .map(|entry| entry.issue_id)
+        .filter(|id| requested.contains(id) && !selected_set.contains(id))
         .collect();
     let after_entries = project_after(
         &selected_source_ids,
         &old,
-        &kept_manual,
+        &kept_saved_ids,
         &request.entry_intents,
         &series_names,
     );
