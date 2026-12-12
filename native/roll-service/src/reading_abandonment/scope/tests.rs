@@ -64,7 +64,7 @@ fn another_active_list_protects_the_series_by_default() {
         kind: "reading_list".into(),
         id: 2,
         name: "Shared".into(),
-        issue_id: 103,
+        issue_id: 101,
         thread_id: 7,
     });
     let scope = compute(&input, "whole_list", None).unwrap();
@@ -72,8 +72,8 @@ fn another_active_list_protects_the_series_by_default() {
     assert_eq!(authority.scope, "issue");
     assert!(authority.protected);
     assert_eq!(authority.issue_ids, vec![100, 101]);
-    assert_eq!(authority.protected_issue_ids, vec![103]);
-    assert_eq!(authority.excluded_issue_ids, vec![100, 101]);
+    assert_eq!(authority.protected_issue_ids, vec![101]);
+    assert_eq!(authority.excluded_issue_ids, vec![100]);
     assert_eq!(authority.shared_commitments[0].name, "Shared");
     assert!(scope
         .affected_lists

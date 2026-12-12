@@ -104,6 +104,7 @@ async fn whole_list_abandonment_is_exact_idempotent_and_reversible() {
     assert_eq!(preview["whole_series_count"], 16, "{preview:?}");
     assert_eq!(preview["issue_scoped_count"], 1, "{preview:?}");
     assert_eq!(preview["protected_series_count"], 1, "{preview:?}");
+    assert_eq!(preview["protected_issue_count"], 1, "{preview:?}");
     let authority = series_for(&preview, fx.authority_thread).expect("authority series");
     assert_eq!(authority["scope"], "series", "{authority:?}");
     assert!(!authority["protected"].as_bool().unwrap());
@@ -164,7 +165,7 @@ async fn whole_list_abandonment_is_exact_idempotent_and_reversible() {
         operation["excluded_thread_ids"].as_array().unwrap().len(),
         16
     );
-    assert_eq!(operation["excluded_issue_ids"].as_array().unwrap().len(), 9);
+    assert_eq!(operation["excluded_issue_ids"].as_array().unwrap().len(), 8);
     assert_eq!(
         operation["skipped_entry_ids"].as_array().unwrap().len() as i32,
         fx.unread_entry_count
