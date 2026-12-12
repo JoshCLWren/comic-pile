@@ -139,6 +139,7 @@ describe('issue cover render guard (#5433)', () => {
     for (const file of files) {
       const rel = relativeToSource(file)
       const content = readFileSync(file, 'utf-8')
+      coverImageSrc.lastIndex = 0
       for (const match of content.matchAll(coverImageSrc)) {
         const expr = (match[1] ?? '').replace(/\s*\?\?\s*(?:''|"")\s*$/, '').trim()
         if (PRESIZED_COVER_SRCS.get(rel)?.has(expr)) continue
