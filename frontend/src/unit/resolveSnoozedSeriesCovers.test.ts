@@ -135,20 +135,47 @@ describe('resolveSnoozedSeriesCovers', () => {
     expect(result).toEqual({ 42: { title: 'Series 42', coverUrl: null } })
   })
 
-  it('returns the corrected cover on a fresh lookup after invalidation', async () => {
+  it('returns the corrected cover after planner and Queue caches are invalidated', async () => {
     const client = new QueryClient()
+    const queueListKey = queryKeys.queue.list({ sort: 'position', pageSize: 200 })
+    // Seed the stale cover in both cached projections the resolver reads.
+    client.setQueryData(queryKeys.thread.list(), [thread(7, 'https://example.com/old.jpg')])
+    client.setQueryData(queueListKey, {
+      pages: [
+        {
+          threads: [thread(7, 'https://example.com/old.jpg')],
+          next_page_token: null,
+          active_count: 1,
+          filtered_count: 1,
+        },
+      ],
+      pageParams: [undefined],
+    })
     const api = {
       batchGetSummaries: vi
         .fn()
-        .mockResolvedValueOnce({ threads: [summary(7, 'https://example.com/old.jpg')] })
-        .mockResolvedValueOnce({ threads: [summary(7, 'https://example.com/corrected.jpg')] }),
+        .mockResolvedValue({ threads: [summary(7, 'https://example.com/corrected.jpg')] }),
     }
-    const first = await resolveSnoozedSeriesCovers([7], client, api)
-    expect(first[7]?.coverUrl).toBe('https://example.com/old.jpg')
-    const second = await resolveSnoozedSeriesCovers([7], client, api)
-    expect(second).toEqual({
+    // While both projections are still valid, the cached cover wins and no
+    // request is made.
+    const cached = await resolveSnoozedSeriesCovers([7], client, api)
+    expect(cached).toEqual({
+      7: { title: 'Series 7', coverUrl: 'https://example.com/old.jpg' },
+    })
+    expect(api.batchGetSummaries).not.toHaveBeenCalled()
+
+    // Invalidation retains the payload in TanStack Query; the resolver must
+    // not treat either retained projection as authoritative afterwards.
+    await client.invalidateQueries({ queryKey: queryKeys.thread.list(), exact: true })
+    await client.invalidateQueries({ queryKey: queryKeys.queue.pages() })
+    expect(client.getQueryState(queryKeys.thread.list())?.isInvalidated).toBe(true)
+    expect(client.getQueryState(queueListKey)?.isInvalidated).toBe(true)
+
+    const corrected = await resolveSnoozedSeriesCovers([7], client, api)
+    expect(corrected).toEqual({
       7: { title: 'Series 7', coverUrl: 'https://example.com/corrected.jpg' },
     })
-    expect(api.batchGetSummaries).toHaveBeenCalledTimes(2)
+    expect(api.batchGetSummaries).toHaveBeenCalledTimes(1)
+    expect(api.batchGetSummaries).toHaveBeenCalledExactlyOnceWith([7])
   })
 })

@@ -13,7 +13,10 @@
 use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
 use axum::{extract::State, Json};
 use serde::{Deserialize, Serialize};
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 use utoipa::OpenApi;
 
 /// Maximum distinct thread IDs accepted in one batch summary request. Matches
@@ -54,22 +57,28 @@ fn bad_request(detail: String) -> ApiError {
 
 /// Normalize a requested thread-ID set: drop non-positive ids, de-duplicate
 /// preserving first-seen order, and enforce the snooze bound before any SQL.
+/// The bound is enforced as each new distinct ID is seen — the 201st distinct
+/// positive ID rejects immediately — so normalization storage and membership
+/// work stay bounded by `MAX_BATCH_SUMMARY_IDS` however large the request is.
 fn normalize_thread_ids(ids: Vec<i32>) -> Result<Vec<i32>, ApiError> {
     let mut normalized: Vec<i32> = Vec::new();
+    let mut seen: HashSet<i32> = HashSet::new();
     for id in ids.into_iter().filter(|id| *id > 0) {
-        if !normalized.contains(&id) {
-            normalized.push(id);
+        if seen.contains(&id) {
+            continue;
         }
+        if normalized.len() >= MAX_BATCH_SUMMARY_IDS {
+            return Err(bad_request(format!(
+                "thread_ids must contain at most {MAX_BATCH_SUMMARY_IDS} ids"
+            )));
+        }
+        seen.insert(id);
+        normalized.push(id);
     }
     if normalized.is_empty() {
         return Err(bad_request(
             "thread_ids must contain at least one positive id".to_string(),
         ));
-    }
-    if normalized.len() > MAX_BATCH_SUMMARY_IDS {
-        return Err(bad_request(format!(
-            "thread_ids must contain at most {MAX_BATCH_SUMMARY_IDS} ids"
-        )));
     }
     Ok(normalized)
 }
@@ -239,6 +248,26 @@ mod tests {
             normalize_thread_ids(duplicated).expect("one distinct id"),
             vec![7]
         );
+    }
+
+    #[test]
+    fn normalize_rejects_oversized_input_at_the_first_excess_distinct_id() {
+        // The 201st distinct positive ID appears early, followed by a long
+        // tail: rejection must not depend on normalizing the whole request.
+        let mut oversized: Vec<i32> = (1..=201).collect();
+        oversized.extend(10_000..20_000);
+        assert!(normalize_thread_ids(oversized).is_err());
+
+        // A large input whose positive IDs collapse to exactly the bound by
+        // duplication is still accepted, preserving duplicate normalization.
+        let mut duplicated_at_bound: Vec<i32> = (1..=200).collect();
+        duplicated_at_bound.extend(std::iter::repeat_n(1, 10_000));
+        duplicated_at_bound.extend([0, -9]);
+        let normalized =
+            normalize_thread_ids(duplicated_at_bound).expect("duplicates collapse to bound");
+        assert_eq!(normalized.len(), MAX_BATCH_SUMMARY_IDS);
+        assert_eq!(normalized.first(), Some(&1));
+        assert_eq!(normalized.last(), Some(&200));
     }
 
     #[test]

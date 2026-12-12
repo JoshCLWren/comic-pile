@@ -22,8 +22,9 @@ const MAX_SNOOZED_SERIES_LOOKUP = 200
  * whole-queue waterfall. Only accept non-invalidated, recent snapshots and
  * choose the newest projection when multiple views have cached a series.
  *
- * Cached Queue/planner projections win. IDs still missing after that are
- * resolved with exactly one bounded exact-ID summary read
+ * Cached valid (non-invalidated) Queue/planner projections win. IDs still
+ * missing after that — including IDs present only in an invalidated
+ * projection — are resolved with exactly one bounded exact-ID summary read
  * (`POST /api/v2/threads:batchGet`, #6684) — never a full Queue page, so a
  * snoozed series beyond the first 200 rows still resolves and one cold
  * snooze costs one narrow request instead of a 200-thread scan.
@@ -42,10 +43,13 @@ export async function resolveSnoozedSeriesCovers(
     { info: SnoozedSeriesInfo; updatedAt: number }
   >()
 
-  // Check planner data first (from threads list query)
-  const plannerData = queryClient.getQueryData<ThreadListItem[]>(queryKeys.thread.list())
-  if (plannerData) {
-    for (const thread of plannerData) {
+  // Check planner data first (from threads list query). TanStack Query keeps
+  // the payload of an invalidated query cached, so an invalidated projection
+  // is not authoritative: skip it here and let the exact-ID batch below (or a
+  // still-valid Queue projection) supply the corrected cover (#6684).
+  const plannerState = queryClient.getQueryState<ThreadListItem[]>(queryKeys.thread.list())
+  if (plannerState && !plannerState.isInvalidated) {
+    for (const thread of plannerState.data ?? []) {
       if (!wantedIds.has(thread.id)) continue
       byId.set(thread.id, {
         info: {
@@ -56,10 +60,14 @@ export async function resolveSnoozedSeriesCovers(
       })
     }
   }
-  const queuePages = queryClient.getQueriesData<InfiniteData<ThreadListResponse>>({
-    queryKey: queryKeys.queue.pages(),
-  })
-  for (const [, pageData] of queuePages) {
+  const queueQueries = queryClient
+    .getQueryCache()
+    .findAll({ queryKey: queryKeys.queue.pages() })
+  for (const query of queueQueries) {
+    if (query.state.isInvalidated) continue
+    // SAFETY: every query under the Queue pages prefix caches an
+    // InfiniteData<ThreadListResponse> (see `useQueueThreads`).
+    const pageData = query.state.data as InfiniteData<ThreadListResponse> | undefined
     for (const page of pageData?.pages ?? []) {
       for (const thread of page.threads) {
         if (!wantedIds.has(thread.id)) continue
