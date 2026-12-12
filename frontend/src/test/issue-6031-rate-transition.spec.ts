@@ -281,6 +281,49 @@ test.describe('Winning cover stays steady while the original decodes (#6638)', (
     })
   }
 
+  test('resize and cancel while the original decodes keep the warm cover steady', async ({ page }) => {
+    const winner = 4
+    await rollIntoRate(
+      page,
+      { die: 6, winner, providerCovers: true, originalDelayMs: 5000 },
+      { width: 1440, height: 900 },
+    )
+
+    const rateArt = page.getByTestId('roll-rate-art')
+    const warm = page.getByTestId('roll-rate-warm-cover')
+    await expect(warm).toBeVisible()
+    await expect(warm).toHaveAttribute('src', /scale_medium/)
+    const cropBefore = await warm.evaluate((element) => {
+      const style = getComputedStyle(element)
+      return { fit: style.objectFit, position: style.objectPosition }
+    })
+    expect(cropBefore).toEqual({ fit: 'cover', position: '50% 38%' })
+
+    // The original request is still held: a viewport change must not clear the
+    // warm cover or move it off the shared Rate artwork rectangle.
+    await page.setViewportSize({ width: 1024, height: 768 })
+    await expect(warm).toBeVisible()
+    await expect(page.locator('.roll-rate-art [role="status"]')).toHaveCount(0)
+    const resizedArt = rounded(await rateArt.boundingBox())
+    expect(resizedArt).not.toBeNull()
+    expect(rounded(await warm.boundingBox())).toEqual(resizedArt)
+    const cropAfter = await warm.evaluate((element) => {
+      const style = getComputedStyle(element)
+      return { fit: style.objectFit, position: style.objectPosition }
+    })
+    expect(cropAfter).toEqual(cropBefore)
+
+    // Cancelling during decode closes Rate and returns to the die without
+    // waiting for the held original.
+    await page.getByTestId('cancel-roll').click()
+    await expect(page.getByTestId('roll-workspace')).toHaveAttribute(
+      'data-roll-transition-stage',
+      'idle',
+      { timeout: 5000 },
+    )
+    await expect(page.locator('.roll-rate-stage')).toHaveCount(0)
+  })
+
   test('cache-hot original upgrades without waiting on the held request', async ({ page }) => {
     const winner = 2
     const options: FixtureOptions = { die: 6, winner, providerCovers: true }
