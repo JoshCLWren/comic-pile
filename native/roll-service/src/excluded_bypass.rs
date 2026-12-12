@@ -216,6 +216,25 @@ mod tests {
         assert_eq!(pairs(&contracted), vec![(1, 2), (2, 1)]);
     }
     #[test]
+    fn read_excluded_source_originates_no_bypass_edges() {
+        // Issue 12 is read and lives inside the excluded volume. An edge from
+        // it into the abandoned chain must not synthesize a bypass into the
+        // remaining graph: a remaining issue with an edge back into the read
+        // issue would otherwise produce a false cycle in strict validation.
+        let issues = vec![
+            issue(2, "unread"),
+            issue(12, "read"),
+            issue(13, "unread"),
+        ];
+        let mut edges = BTreeSet::new();
+        edges.insert(edge(12, 13, "series order"));
+        edges.insert(edge(13, 2, "series order"));
+        edges.insert(edge(2, 12, "prerequisite 2 (reader)"));
+        let contracted = bypass_excluded_edges(edges, &issues, &BTreeSet::from([12, 13]));
+        assert_eq!(pairs(&contracted), vec![(2, 12)]);
+    }
+
+    #[test]
     fn read_excluded_issue_keeps_its_edges_verbatim() {
         // A read issue inside an excluded volume is history, not abandoned:
         // contracting it would erase a genuine cycle through it.
