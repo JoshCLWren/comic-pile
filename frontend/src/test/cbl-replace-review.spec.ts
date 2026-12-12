@@ -10,8 +10,14 @@ import {
   createReadingList,
   createReadingPlan,
   getFirstIssueId,
+  getIssueReadState,
+  getLastRating,
+  getOverlapDecisions,
   getReadingList,
+  getReadingSessions,
   isThreadBlocked,
+  saveOverlapDecision,
+  seedThreadSeriesVolume,
 } from './cbl-replace-review.fixtures'
 import { dropSavedEntryAndConfirm, offerThreadAsPending } from './pendingOffer'
 
@@ -279,7 +285,7 @@ test.describe('CBL replacement review', () => {
     ])
   })
 
-  test('Undo restores list membership without erasing a saved rating', async ({
+  test('Undo after a new rating restores membership without changing history or ratings', async ({
     authenticatedPage,
   }) => {
     const page = authenticatedPage
@@ -299,17 +305,6 @@ test.describe('CBL replacement review', () => {
     const ratedIssueId = await getFirstIssueId(page, rated.id)
     const manualIssueId = await getFirstIssueId(page, manual.id)
     const headers = await authHeaders(page)
-
-    await offerThreadAsPending(page, rated.id)
-    const rating = await page.request.patch(`/api/v2/issues/${ratedIssueId}`, {
-      headers,
-      data: { status: 'read', rating: 4.5, idempotency_key: `test-cbl-${ratedIssueId}-${Date.now()}`, source: 'direct' },
-    })
-    expect(rating.ok(), await rating.text()).toBeTruthy()
-    const threadAfterRating = await page.request.get(`/api/v2/threads/${rated.id}`, { headers })
-    expect(threadAfterRating.ok(), await threadAfterRating.text()).toBeTruthy()
-    // SAFETY: the test reads only last_rating from the thread detail
-    expect(((await threadAfterRating.json()) as { last_rating: number | null }).last_rating).toBe(4.5)
 
     await createReadingPlan(page, `Rated Plan ${suffix}`)
     const listId = await createReadingList(
@@ -338,19 +333,34 @@ test.describe('CBL replacement review', () => {
       builder.getByRole('list', { name: 'Custom CBL ordered issues' }),
     ).not.toContainText(manualTitle)
 
+    // Rate AFTER the replacement commits, so Undo runs against a rating and
+    // read history that did not exist when the replacement was made.
+    await offerThreadAsPending(page, rated.id)
+    const rating = await page.request.patch(`/api/v2/issues/${ratedIssueId}`, {
+      headers,
+      data: { status: 'read', rating: 4.5, idempotency_key: `test-cbl-${ratedIssueId}-${Date.now()}`, source: 'direct' },
+    })
+    expect(rating.ok(), await rating.text()).toBeTruthy()
+    expect(await getLastRating(page, rated.id)).toBe(4.5)
+    const sessionsBeforeUndo = await getReadingSessions(page)
+    const readStateBeforeUndo = await getIssueReadState(page, rated.id, ratedIssueId)
+    expect(readStateBeforeUndo.status).toBe('read')
+    expect(readStateBeforeUndo.read_at).not.toBeNull()
+
     await builder.getByRole('button', { name: 'Undo last save' }).click()
     await expect(builder.getByRole('status')).toContainText('Read history and ratings were not changed')
     await expect(
       builder.getByRole('list', { name: 'Custom CBL ordered issues' }),
     ).toContainText(manualTitle)
 
-    const threadAfterUndo = await page.request.get(`/api/v2/threads/${rated.id}`, { headers })
-    expect(threadAfterUndo.ok(), await threadAfterUndo.text()).toBeTruthy()
-    // SAFETY: the test reads only last_rating from the thread detail
-    expect(((await threadAfterUndo.json()) as { last_rating: number | null }).last_rating).toBe(4.5)
+    // The post-commit rating, the ReadingSession history it created, and the
+    // issue's read state are all exactly as they were before Undo.
+    expect(await getLastRating(page, rated.id)).toBe(4.5)
+    expect(await getReadingSessions(page)).toEqual(sessionsBeforeUndo)
+    expect(await getIssueReadState(page, rated.id, ratedIssueId)).toEqual(readStateBeforeUndo)
   })
 
-  test('replacement graph impact agrees with Roll blocking after the list is applied', async ({
+  test('saved overlap choice survives replacement and drives Roll blocking', async ({
     authenticatedPage,
   }) => {
     const page = authenticatedPage
@@ -374,26 +384,57 @@ test.describe('CBL replacement review', () => {
     const listId = await createReadingList(
       page,
       `Overlap List ${suffix}`,
-      'graph and roll agreement',
+      'saved overlap parity with Roll',
       [firstIssueId, secondIssueId],
       'strict',
     )
+
+    // The ingested fixture source (fixtures/cbl-mirror) names these issues by
+    // ComicVine id; the real v2 replacement preview resolves them. Seed each
+    // thread's series volume so Roll evaluates overlap choices by volume.
+    await confirmComicVineIssue(page, secondIssueId, 99600501)
+    await confirmComicVineIssue(page, firstIssueId, 99600502)
+    seedThreadSeriesVolume(first.id, '996005020')
+    seedThreadSeriesVolume(second.id, '996005010')
+
+    // Strict order alone blocks the second entry...
     await applyReadingList(page, listId, planId)
     expect(await isThreadBlocked(page, second.id)).toBe(true)
 
-    // The ingested fixture source (fixtures/cbl-mirror) names these issues by
-    // ComicVine id; the real v2 replacement preview resolves them.
-    await confirmComicVineIssue(page, secondIssueId, 99600501)
-    await confirmComicVineIssue(page, firstIssueId, 99600502)
+    // ...until the saved overlap choice "second before first" is stored and
+    // the list is applied again: the same choice Roll must honor.
+    const saved = await saveOverlapDecision(
+      page,
+      listId,
+      'comicvine:996005010',
+      'comicvine:996005020',
+    )
+    expect(saved.decisions).toContainEqual(
+      expect.objectContaining({
+        continuing_volume_id: 'comicvine:996005010',
+        waiting_volume_id: 'comicvine:996005020',
+      }),
+    )
+    await applyReadingList(page, listId, planId)
+    expect(await isThreadBlocked(page, second.id)).toBe(false)
 
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
 
+    const previewResponse = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' && response.url().includes('/replacements:preview'),
+    )
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
     await page.getByLabel('Search global CBL sources').fill('E2E Replace Review Overlap')
     await page.getByRole('button', { name: 'Find CBLs' }).click()
     await page.getByRole('button', { name: /E2E Replace Review Overlap/ }).click()
+
+    // The replacement preview itself carries the saved overlap choice.
+    // SAFETY: the test reads only overlap_decisions from the preview response.
+    const preview = (await (await previewResponse).json()) as { overlap_decisions: unknown[] }
+    expect(preview.overlap_decisions).toHaveLength(1)
 
     const impact = page.getByTestId('cbl-replace-graph-impact')
     await expect(impact).toContainText('1 gain a wait')
@@ -402,6 +443,10 @@ test.describe('CBL replacement review', () => {
     // changes; Confirm replace commits them without a second prompt.
     await page.getByTestId('confirm-replace').click()
     await expect(builder.getByRole('status')).toContainText('Replaced this Reading List')
+
+    // The UI commit sends no overlap payload, so the server keeps the saved
+    // choice verbatim through the replacement.
+    expect((await getOverlapDecisions(page, listId)).decisions).toEqual(saved.decisions)
 
     await builder.getByRole('button', { name: 'Apply to this Reading Plan' }).click()
     await expect(builder.getByRole('status')).toContainText('Applied to Reading Plan')
@@ -416,5 +461,25 @@ test.describe('CBL replacement review', () => {
     )
     const restored = await getReadingList(page, listId)
     expect(restored.entries.map((entry) => entry.issue_id)).toEqual([firstIssueId, secondIssueId])
+
+    // Undo also restores the saved overlap choice with the list (as a fresh
+    // row carrying the same volumes), and applying the restored order makes
+    // Roll free the second entry again — the same saved choice drives Roll
+    // before, during, and after the replacement.
+    const restoredDecisions = (await getOverlapDecisions(page, listId)).decisions
+    expect(
+      restoredDecisions.map(({ continuing_volume_id, waiting_volume_id }) => ({
+        continuing_volume_id,
+        waiting_volume_id,
+      })),
+    ).toEqual(
+      saved.decisions.map(({ continuing_volume_id, waiting_volume_id }) => ({
+        continuing_volume_id,
+        waiting_volume_id,
+      })),
+    )
+    await applyReadingList(page, listId, planId)
+    expect(await isThreadBlocked(page, second.id)).toBe(false)
+    expect(await isThreadBlocked(page, first.id)).toBe(false)
   })
 })

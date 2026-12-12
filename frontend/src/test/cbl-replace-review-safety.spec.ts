@@ -30,7 +30,8 @@ test.describe('CBL replacement review safety', () => {
     const keptIssueId = await getFirstIssueId(page, kept.id)
     const manualIssueId = await getFirstIssueId(page, manual.id)
 
-    await createReadingPlan(page, `Optout Plan ${suffix}`)
+    const planId = await createReadingPlan(page, `Optout Plan ${suffix}`)
+    expect(planId).toBeGreaterThan(0)
     const listId = await createReadingList(
       page,
       `Optout List ${suffix}`,
@@ -119,5 +120,80 @@ test.describe('CBL replacement review safety', () => {
     const afterRetries = await getReadingList(page, listId)
     expect(afterRetries.entries.map((entry) => entry.issue_id)).toEqual([keptIssueId])
     expect(afterRetries.updated_at).toBe(committedList.updated_at)
+  })
+
+  test('a stale CBL source revision is rejected without a list write', async ({
+    authenticatedPage, allowExpectedBrowserFailures,
+  }) => {
+    const page = authenticatedPage
+    allowNoReplacementSnapshotYet(allowExpectedBrowserFailures)
+    const suffix = Date.now()
+    const firstTitle = `Stale Source First ${suffix}`
+    const first = await createThread(page, { title: firstTitle, issues_remaining: 1, total_issues: 1 })
+    const firstIssueId = await getFirstIssueId(page, first.id)
+
+    const planId = await createReadingPlan(page, `Stale Source Plan ${suffix}`)
+    expect(planId).toBeGreaterThan(0)
+    const listId = await createReadingList(
+      page,
+      `Stale Source List ${suffix}`,
+      'stale source revision target',
+      [firstIssueId],
+    )
+
+    // The ingested fixture source names the kept issue by ComicVine id; the
+    // real v2 replacement preview resolves it.
+    await confirmComicVineIssue(page, firstIssueId, 99600301)
+
+    const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
+    await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
+    await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
+
+    // Capture the guard tokens from the real UI preview, then commit against
+    // a revision_sha that no longer matches the ingested source.
+    const previewResponse = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' && response.url().includes('/replacements:preview'),
+    )
+    await builder.getByRole('button', { name: 'Replace using CBL' }).click()
+    await page.getByLabel('Search global CBL sources').fill('E2E Replace Review Stale')
+    await page.getByRole('button', { name: 'Find CBLs' }).click()
+    await page.getByRole('button', { name: /E2E Replace Review Stale/ }).click()
+    await expect(page.getByTestId('confirm-replace')).toBeEnabled()
+    // SAFETY: the test reads only the guard tokens from the preview response.
+    const preview = (await (await previewResponse).json()) as {
+      source_list_id: number
+      content_hash: string
+      revision_sha: string
+      expected_updated_at: string
+    }
+    expect(preview.revision_sha).toBeTruthy()
+
+    const headers = await authHeaders(page)
+    const staleSource = await page.request.post(`/api/v2/reading-lists/${listId}/replacements`, {
+      headers,
+      data: {
+        source_list_id: preview.source_list_id,
+        content_hash: preview.content_hash,
+        revision_sha: 'stale-source-revision-after-review',
+        expected_updated_at: preview.expected_updated_at,
+        issue_ids: [firstIssueId],
+        confirm_manual_removals: true,
+        idempotency_key: `stale-source-${suffix}`,
+      },
+    })
+    expect(staleSource.status(), await staleSource.text()).toBe(409)
+    // SAFETY: the test reads only the structured error code from the 409 body.
+    const staleBody = (await staleSource.json()) as { detail: { code: string } }
+    expect(staleBody.detail.code).toBe('cbl_source_revision_stale')
+
+    // Nothing was written, and canceling the still-open review writes nothing.
+    const untouched = await getReadingList(page, listId)
+    expect(untouched.entries.map((entry) => entry.issue_id)).toEqual([firstIssueId])
+    await page.getByTestId('cancel-replace').click()
+    await expect(page.getByTestId('cbl-replace-review')).not.toBeVisible()
+    expect((await getReadingList(page, listId)).entries.map((entry) => entry.issue_id)).toEqual([
+      firstIssueId,
+    ])
   })
 })

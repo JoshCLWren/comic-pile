@@ -6,7 +6,10 @@ import {
   confirmComicVineIssue,
   createReadingList,
   getFirstIssueId,
+  getIssueReadState,
+  getLastRating,
   getReadingList,
+  getReadingSessions,
 } from './cbl-replace-review.fixtures'
 
 test.describe('Replacement Undo persistence', () => {
@@ -42,18 +45,6 @@ test.describe('Replacement Undo persistence', () => {
     const removedIssueId = await getFirstIssueId(page, removed.id)
     const manualIssueId = await getFirstIssueId(page, manual.id)
     const headers = await authHeaders(page)
-
-    // Save a rating on the kept issue so undo must prove it does not erase it.
-    const rating = await page.request.patch(`/api/v2/issues/${keepIssueId}`, {
-      headers,
-      data: {
-        status: 'read',
-        rating: 4.5,
-        idempotency_key: `test-undo-persistence-${keepIssueId}-${Date.now()}`,
-        source: 'direct',
-      },
-    })
-    expect(rating.ok(), await rating.text()).toBeTruthy()
 
     const listId = await createReadingList(
       page,
@@ -91,6 +82,24 @@ test.describe('Replacement Undo persistence', () => {
     await expect(ordered).not.toContainText(removedTitle)
     await expect(builder.getByRole('button', { name: 'Undo last save' })).toBeVisible()
 
+    // Rate the kept issue AFTER the replacement commits, so the durable Undo
+    // below runs against a post-commit rating and its read history.
+    const rating = await page.request.patch(`/api/v2/issues/${keepIssueId}`, {
+      headers,
+      data: {
+        status: 'read',
+        rating: 4.5,
+        idempotency_key: `test-undo-persistence-${keepIssueId}-${Date.now()}`,
+        source: 'direct',
+      },
+    })
+    expect(rating.ok(), await rating.text()).toBeTruthy()
+    expect(await getLastRating(page, keep.id)).toBe(4.5)
+    const sessionsBeforeUndo = await getReadingSessions(page)
+    const readStateBeforeUndo = await getIssueReadState(page, keep.id, keepIssueId)
+    expect(readStateBeforeUndo.status).toBe('read')
+    expect(readStateBeforeUndo.read_at).not.toBeNull()
+
     // Leave the editor for the Reading Lists index, then open the same list again.
     await page.getByRole('link', { name: 'All Reading Lists' }).click()
     await expect(page).toHaveURL(/\/reading-lists\/?$/)
@@ -119,9 +128,10 @@ test.describe('Replacement Undo persistence', () => {
       manualIssueId,
     ])
 
-    const threadAfterUndo = await page.request.get(`/api/v2/threads/${keep.id}`, { headers })
-    expect(threadAfterUndo.ok(), await threadAfterUndo.text()).toBeTruthy()
-    // SAFETY: the test reads only last_rating from the thread detail
-    expect(((await threadAfterUndo.json()) as { last_rating: number | null }).last_rating).toBe(4.5)
+    // The post-commit rating, its ReadingSession history, and the issue's
+    // read state survived navigation, reload, and Undo unchanged.
+    expect(await getLastRating(page, keep.id)).toBe(4.5)
+    expect(await getReadingSessions(page)).toEqual(sessionsBeforeUndo)
+    expect(await getIssueReadState(page, keep.id, keepIssueId)).toEqual(readStateBeforeUndo)
   })
 })

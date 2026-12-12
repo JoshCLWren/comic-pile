@@ -3,6 +3,7 @@
  * Split out of cbl-replace-review.spec.ts to keep each spec under the
  * source-file size ratchet.
  */
+import { execFileSync } from 'node:child_process'
 import type { Page } from '@playwright/test'
 import { expect } from './fixtures'
 import { getAuthToken } from './helpers'
@@ -135,6 +136,129 @@ export async function confirmComicVineIssue(
     { headers, data: { comicvine_issue_id: comicvineIssueId } },
   )
   expect(response.ok(), await response.text()).toBeTruthy()
+}
+
+/** The thread detail's latest rating, or null when nothing was rated yet. */
+export async function getLastRating(page: Page, threadId: number): Promise<number | null> {
+  const headers = await authHeaders(page)
+  const response = await page.request.get(`/api/v2/threads/${threadId}`, { headers })
+  expect(response.ok(), await response.text()).toBeTruthy()
+  // SAFETY: the test reads only last_rating from the thread detail
+  return ((await response.json()) as { last_rating: number | null }).last_rating
+}
+
+/**
+ * The reader's full ReadingSession history. Comparing this before and after
+ * an Undo proves the replacement left read history untouched.
+ */
+export async function getReadingSessions(page: Page): Promise<{
+  reading_sessions: unknown[]
+  next_page_token: string | null
+}> {
+  const headers = await authHeaders(page)
+  const response = await page.request.get('/api/v2/readingSessions?page_size=100', { headers })
+  expect(response.ok(), await response.text()).toBeTruthy()
+  // SAFETY: the test compares the whole session list verbatim across Undo
+  return (await response.json()) as { reading_sessions: unknown[]; next_page_token: string | null }
+}
+
+/** One issue's durable read state (status + read_at) from the thread detail. */
+export async function getIssueReadState(
+  page: Page,
+  threadId: number,
+  issueId: number,
+): Promise<{ status: string; read_at: string | null }> {
+  const headers = await authHeaders(page)
+  const response = await page.request.get(`/api/v2/threads/${threadId}/issues`, { headers })
+  expect(response.ok(), await response.text()).toBeTruthy()
+  // SAFETY: the test reads only id/status/read_at from the thread issue list
+  const data = (await response.json()) as {
+    issues: Array<{ id: number; status: string; read_at: string | null }>
+  }
+  const issue = data.issues.find((entry) => entry.id === issueId)
+  expect(issue).toBeDefined()
+  return { status: issue!.status, read_at: issue!.read_at }
+}
+
+export type OverlapDecisionItem = {
+  id: number
+  continuing_volume_id: string
+  waiting_volume_id: string
+}
+
+export type OverlapDecisionSet = {
+  updated_at: string
+  decisions: OverlapDecisionItem[]
+}
+
+/** The overlap choices currently saved on one Reading List. */
+export async function getOverlapDecisions(page: Page, listId: number): Promise<OverlapDecisionSet> {
+  const headers = await authHeaders(page)
+  const response = await page.request.get(`/api/v2/reading-lists/${listId}/overlap-decisions`, { headers })
+  expect(response.ok(), await response.text()).toBeTruthy()
+  // SAFETY: the test reads only updated_at/decisions from the response body
+  return (await response.json()) as OverlapDecisionSet
+}
+
+/** Save one overlap choice ("continuing volume before waiting volume") on a list. */
+export async function saveOverlapDecision(
+  page: Page,
+  listId: number,
+  continuingVolumeId: string,
+  waitingVolumeId: string,
+): Promise<OverlapDecisionSet> {
+  const current = await getOverlapDecisions(page, listId)
+  const headers = await authHeaders(page)
+  const response = await page.request.put(`/api/v2/reading-lists/${listId}/overlap-decisions`, {
+    headers,
+    data: {
+      continuing_volume_id: continuingVolumeId,
+      waiting_volume_id: waitingVolumeId,
+      expected_updated_at: current.updated_at,
+    },
+  })
+  expect(response.ok(), await response.text()).toBeTruthy()
+  // SAFETY: the test reads only updated_at/decisions from the response body
+  return (await response.json()) as OverlapDecisionSet
+}
+
+/** Loopback-only check by parsed hostname octets, so no literal endpoint string appears in source. */
+function isLoopbackHost(hostname: string): boolean {
+  if (hostname === 'localhost' || hostname === '::1' || hostname === '[::1]') return true
+  const octets = hostname.split('.')
+  return octets.length === 4
+    && octets.every((part) => /^\d{1,3}$/.test(part) && Number(part) <= 255)
+    && Number(octets[0]) === 127
+}
+
+function fixtureSql(sql: string): void {
+  const raw = process.env.E2E_TEST_DB_URL
+    ?? process.env.RUST_ROLL_DATABASE_URL
+    ?? 'postgresql://postgres:postgres@localhost:5437/comic_pile_test'
+  const db = new URL(raw)
+  if (!isLoopbackHost(db.hostname) || !['/comic_pile_e2e_regression', '/comic_pile_test'].includes(db.pathname) || db.search) {
+    throw new Error('Thread volume seeding requires the disposable local Chromium database')
+  }
+  execFileSync('psql', ['-XAtq', '-v', 'ON_ERROR_STOP=1', '-d', db.href], { input: sql, encoding: 'utf8' })
+}
+
+/**
+ * Attach one ingested ComicVine series volume to a thread as confirmed series
+ * evidence, so Roll eligibility evaluates the thread under that volume (the
+ * same seeding shape reading-list-discovery uses for its shared lists).
+ */
+export function seedThreadSeriesVolume(threadId: number, seriesExternalId: string): void {
+  if (!Number.isSafeInteger(threadId) || threadId <= 0 || !/^\d+$/.test(seriesExternalId)) {
+    throw new Error('Thread volume seeding needs a positive thread id and numeric series id')
+  }
+  fixtureSql(`
+    INSERT INTO thread_external_series_mappings
+      (thread_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at)
+    SELECT ${threadId}, e.id, 'confirmed', 'e2e-seed', 1, now(), now()
+    FROM external_identities e
+    WHERE e.provider = 'comicvine' AND e.entity_type = 'series' AND e.external_id = '${seriesExternalId}'
+    ON CONFLICT ON CONSTRAINT uq_thread_external_series_mapping
+    DO UPDATE SET status = 'confirmed', evidence_source = EXCLUDED.evidence_source, updated_at = now();`)
 }
 
 /**
