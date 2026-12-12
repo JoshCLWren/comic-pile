@@ -58,6 +58,7 @@ describe('useRollResourceSnapshot', () => {
         issue_ids: [],
         thread_ids: [],
         pool_reason: 'no_series',
+        graph_status: 'ok',
       }),
     )
 
