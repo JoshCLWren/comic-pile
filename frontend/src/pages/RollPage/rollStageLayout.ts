@@ -43,6 +43,35 @@ export function resolveProductionDie(value: number): ProductionDie {
 }
 
 /**
+ * Creator showcase wall geometry (issue #6515).
+ *
+ * The idle desktop Roll stage shows two tight 2×2 cover banks beside the die.
+ * These constants describe presentation only; the wall is mounted only when
+ * the measured stage leaves enough spare space beyond the die for both banks,
+ * so a narrow window never reserves blank tracks or hides the die.
+ */
+const SHOWCASE_TILE_WIDTH = 84
+const SHOWCASE_TILE_GAP = 6
+/** One 2×2 bank: two tiles plus the tight inner gap. */
+export const SHOWCASE_BANK_WIDTH = SHOWCASE_TILE_WIDTH * 2 + SHOWCASE_TILE_GAP
+/** Clear breathing room between a bank and the die. */
+const SHOWCASE_SIDE_CLEARANCE = 24
+/** Both banks plus their clearance must fit beside the die. */
+const SHOWCASE_MIN_SPARE_WIDTH = (SHOWCASE_BANK_WIDTH + SHOWCASE_SIDE_CLEARANCE) * 2
+/** Minimum stage height for two stacked covers, meta and controls. */
+const SHOWCASE_MIN_HEIGHT = 380
+
+/**
+ * Whether the measured Roll stage has enough spare space for the idle wall.
+ * Width is judged against the rendered die size; height keeps the bank, meta
+ * and controls from crowding the caption or candidate control.
+ */
+export function hasShowcaseSpace(width: number, height: number, dieSize: number): boolean {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || !Number.isFinite(dieSize)) return false
+  return width - dieSize >= SHOWCASE_MIN_SPARE_WIDTH && height >= SHOWCASE_MIN_HEIGHT
+}
+
+/**
  * Camera framing for the hero renderer. The shared Dice3D camera defaults to
  * `z = 4`, which leaves a comic face occupying roughly half of its canvas —
  * the prototype's "too small" die. Each solid has a different bounding radius,
