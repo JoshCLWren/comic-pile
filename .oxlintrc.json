@@ -185,7 +185,6 @@
         "frontend/src/unit/ReadingGraphProblemCard.test.tsx",
         "frontend/src/unit/ReadingListAuthoritySection.test.tsx",
         "frontend/src/unit/ReadingListEditorPage.test.tsx",
-        "frontend/src/unit/ReadingListOrderCorrection.test.tsx",
         "frontend/src/unit/ReadingListReader.test.tsx",
         "frontend/src/unit/ReadingListTransitReader.test.tsx",
         "frontend/src/unit/ReadingModeLauncher.gating.test.tsx",
