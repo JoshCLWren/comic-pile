@@ -6,6 +6,8 @@ import { ReadingListCoverStrip } from './ReadingListCoverStrip'
 interface ReadingListHeroProps {
   view: ReadingListView
   cardsByIssue: ReadonlyMap<number, IssueCard>
+  /** Total saved entries including skipped ones. */
+  totalEntryCount?: number
 }
 
 /**
@@ -13,9 +15,10 @@ interface ReadingListHeroProps {
  * reader read model: availability is never inferred from display position, so
  * a blocked strict entry is not advertised as the next required issue.
  */
-export function ReadingListHero({ view, cardsByIssue }: ReadingListHeroProps) {
+export function ReadingListHero({ view, cardsByIssue, totalEntryCount }: ReadingListHeroProps) {
   const entries = view.entries ?? []
   const active = entries.filter((entry) => !entry.skipped)
+  const savedTotal = totalEntryCount ?? entries.length
   const readCount = active.filter((entry) => entry.status === 'read').length
   const available = entries.filter(
     (entry) => entry.availability === 'available' && entry.status !== 'read' && !entry.skipped,
@@ -68,7 +71,12 @@ export function ReadingListHero({ view, cardsByIssue }: ReadingListHeroProps) {
         </p>
       </div>
 
-      {isEmpty && (
+      {isEmpty && savedTotal > 0 && (
+        <p className="mt-4 text-sm text-[var(--theme-text-muted)]">
+          All {savedTotal} saved entries are skipped in this list. Restore them from the list editor to keep reading.
+        </p>
+      )}
+      {isEmpty && savedTotal === 0 && (
         <p className="mt-4 text-sm text-[var(--theme-text-muted)]">
           This list is empty. Add issues below to start a reading order.
         </p>

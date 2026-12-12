@@ -242,13 +242,46 @@ export function moveEntryRelativeToEntry(
   return { entries: normalizePositions(next), finalIndex }
 }
 
+/**
+ * Match the entries a list author can see. Skipped entries are omitted from the
+ * editor's displayed sequence, so search only returns the entries that render.
+ * The returned `index` stays the full-array draft index so move/reorder
+ * operations keep addressing the real entry.
+ */
 export function findMatchedEntries(entries: CustomCBLEntry[], query: string): { entry: CustomCBLEntry; index: number }[] {
   const normalized = query.trim()
   const position = Number(normalized)
   const positionMatchEnabled = Number.isSafeInteger(position)
   return entries.flatMap((entry, index) => {
+    if (entry.skipped) return []
     const label = `${entry.series_name} #${entry.issue_number}`
     const matches = !normalized || (positionMatchEnabled && position === index + 1) || label.toLocaleLowerCase().includes(normalized.toLocaleLowerCase())
     return matches ? [{ entry, index }] : []
   })
+}
+
+/**
+ * Page that shows the entry at `index` once skipped entries are hidden.
+ *
+ * @param entries - Every draft entry, skipped ones included, in saved order.
+ * @param index - Full-array index of the entry to show; out of range gives page 0.
+ * @param pageSize - Visible entries per page.
+ * @returns Zero-based page in the visible (unskipped) sequence.
+ */
+export function visiblePageForIndex(entries: readonly CustomCBLEntry[], index: number, pageSize: number): number {
+  if (index < 0 || index >= entries.length) return 0
+  const visibleBefore = entries.slice(0, index).filter((entry) => !entry.skipped).length
+  return Math.floor(visibleBefore / pageSize)
+}
+
+/**
+ * Page for a saved position. Skipped entries keep their saved positions but are
+ * hidden, so this lands on the first visible entry at or after `position`, or
+ * the last visible page when every later entry is skipped.
+ */
+export function visiblePageForSavedPosition(entries: readonly CustomCBLEntry[], position: number, pageSize: number): number {
+  const landing = entries.findIndex((entry, index) => index + 1 >= position && !entry.skipped)
+  if (landing >= 0) return visiblePageForIndex(entries, landing, pageSize)
+  const visible = entries.filter((entry) => !entry.skipped).length
+  return Math.floor(Math.max(0, visible - 1) / pageSize)
 }

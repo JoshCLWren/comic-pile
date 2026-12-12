@@ -51,7 +51,11 @@ export function ReadingListReader({
     queryKey: queryKeys.customCBLs.reader(listId),
     queryFn: () => customCBLApi.getReader(listId),
   })
-  const entries = query.data?.entries ?? []
+  const allEntries = query.data?.entries ?? []
+  // Skipped entries are omitted from the displayed sequence, the route/map and
+  // the counts. They remain in the saved list with their order, history and ratings.
+  const skippedCount = allEntries.reduce((count, entry) => count + (entry.skipped ? 1 : 0), 0)
+  const entries = allEntries.filter((entry) => !entry.skipped)
   // One bounded batch for every visible entry — never one request per row.
   const issueCards = useIssueCards(
     entries.flatMap((entry) => [
@@ -116,7 +120,7 @@ export function ReadingListReader({
   }, [listId, saved, selectedKey, mapOpen, viewport])
   if (query.isPending) return <p>Loading Reading List…</p>
   if (query.isError) return <div role="alert"><p>Unable to load this Reading List.</p><button type="button" onClick={() => void query.refetch()}>Retry list</button></div>
-  const view = query.data
+  const view = { ...query.data, entries }
   const cardsByIssue = indexIssueCards(issueCards.data)
   const available = entries.filter(
     (entry) => entry.availability === 'available' && entry.status !== 'read' && !entry.skipped,
@@ -135,7 +139,6 @@ export function ReadingListReader({
   ]
   const stepLabel = (entry: (typeof entries)[number]): string => {
     if (entry.status === 'read') return 'Completed'
-    if (entry.skipped) return 'Skipped in this list'
     if (entry === nextRequired) return 'Next required'
     if (entry.availability === 'blocked') return 'Waiting'
     if (entry.availability === 'available') return 'Eligible'
@@ -143,7 +146,7 @@ export function ReadingListReader({
   }
   return <section ref={reader} aria-label={`Read ${view.name}`} className="space-y-3">
     <ReadingGraphProblemCard />
-    <ReadingListHero view={view} cardsByIssue={cardsByIssue} />
+    <ReadingListHero view={view} cardsByIssue={cardsByIssue} totalEntryCount={allEntries.length} />
     {shared.definition && participation.data && <SharedOrder definition={shared.definition} list={participation.data} />}
     {issueCards.isError && (
       <div role="alert" className="rounded-xl border border-[var(--theme-danger)] bg-[var(--theme-bg-panel)] p-3 text-[var(--theme-danger)]">
@@ -207,8 +210,24 @@ export function ReadingListReader({
         listId={listId}
       />
     )}
-    {entries.length === 0 ? null : (
+    {entries.length === 0 ? (
+      allEntries.length > 0 ? (
+        <div className="surface-panel rounded-xl p-4" data-testid="reading-list-all-skipped">
+          <p className="text-sm font-bold text-[var(--theme-text-primary)]">Every entry in this list is skipped.</p>
+          <p className="mt-1 text-sm text-[var(--theme-text-muted)]">Skipped entries keep their saved order, reading history and ratings. Restore them from the list editor to keep reading.</p>
+          <Link to={`/reading-lists/${listId}`} className="mt-3 inline-flex min-h-11 items-center text-sm font-bold text-[var(--theme-continuity-accent)] underline">
+            Manage skipped issues in the list editor
+          </Link>
+        </div>
+      ) : null
+    ) : (
       <div className="space-y-3">
+        {skippedCount > 0 && (
+          <p className="text-xs text-[var(--theme-text-muted)]" data-testid="reading-list-skipped-note">
+            {skippedCount} skipped {skippedCount === 1 ? 'entry is' : 'entries are'} hidden. Skipping is list-local: those issues keep their saved order, reading history and ratings, stay in your collection and in other lists.{' '}
+            <Link to={`/reading-lists/${listId}`} className="font-semibold text-[var(--theme-continuity-accent)] underline">Manage skipped issues</Link>
+          </p>
+        )}
         <div className="grid min-w-0 gap-3 lg:grid-cols-2 lg:items-start">
           <ol className="min-w-0 space-y-2">
             {entries.map((entry) => {
@@ -245,7 +264,6 @@ export function ReadingListReader({
                     </div>
                   </div>
                 </div>
-                {entry.skipped && <p className="mt-2 text-xs text-[var(--theme-text-muted)]">Skipped only in this list; other lists and Roll may still offer it.</p>}
                 <EligibilityExplanation isBlocked={entry.availability === 'blocked'} emptyLabel={availabilityLabel(entry.availability)} reasons={entry.explanation?.blocking_reasons} dependencies={entry.explanation?.blocking_dependencies} cardsByIssue={cardsByIssue} />
                 {recoveryEnabled && (
                   <RecoveryActionLinks links={readingRecoveryLinks({
@@ -295,7 +313,7 @@ export function ReadingListReader({
         </div>
         <p role="status" className="sr-only" data-testid="reading-list-transit-announcer">
           {selectedEntry
-            ? `Position ${selectedEntry.position} of ${entries.length} selected: ${selectedEntry.series_name} #${selectedEntry.issue_number}`
+            ? `Position ${selectedEntry.position} of ${entries.length} shown selected: ${selectedEntry.series_name} #${selectedEntry.issue_number}`
             : ''}
         </p>
         {selectedEntry && (

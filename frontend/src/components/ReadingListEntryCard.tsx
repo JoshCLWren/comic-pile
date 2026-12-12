@@ -24,9 +24,7 @@ function waitDescription(
 ): string | null {
   const names = waitingOn.map(nameOf)
   const parts: string[] = []
-  if (entry.skipped) {
-    parts.push('Skipped in this list only; it does not wait and is not waited on.')
-  } else if (names.length > 0) {
+  if (names.length > 0) {
     parts.push(names.length > 2
       ? `Waits on ${names.length} earlier comics, beginning with ${names[0]}.`
       : `Waits on ${names.join(', ')}.`)
@@ -96,7 +94,6 @@ export default function ReadingListEntryCard({
                         <p data-testid="reading-list-entry-title" className="min-w-0 flex-1 break-words text-sm font-semibold leading-relaxed text-[var(--theme-text-primary)]">
                           {label}
                           {isNextUnread && <span className="ml-2 inline-block rounded-full border border-[var(--theme-continuity-accent)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--theme-continuity-accent)]">Up next</span>}
-                          {entry.skipped && <span className="ml-2 inline-block rounded-full border border-[var(--theme-border)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--theme-text-dim)]">Skipped in this list</span>}
                         </p>
                       </div>
                       <div className="mt-2 flex flex-wrap items-center gap-2 sm:justify-end sm:pl-10" aria-label={`Actions for ${label}`}>

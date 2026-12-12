@@ -117,7 +117,9 @@ test.describe('Reading List gate authoring', () => {
     await builder.getByLabel('Skip Gate Skipped Series #1 in this list').check()
     await builder.getByLabel('Wait behavior for Gate Last Series #1').selectOption('hold')
 
-    await expect(builder.getByText('Skipped in this list', { exact: true })).toBeVisible()
+    // Skipping hides the skipped row from the sequence; the series control reports the skip.
+    await expect(builder.getByLabel('Skip Gate Skipped Series #1 in this list')).toHaveCount(0)
+    await expect(builder.getByLabel('Skip Gate Skipped Series series in this list')).toBeChecked()
     await expect(
       builder.getByText('Waits on Gate First Series #1.').first(),
     ).toBeVisible()
@@ -139,13 +141,15 @@ test.describe('Reading List gate authoring', () => {
 
     await expect(reloadedBuilder.getByRole('list', { name: 'Custom CBL ordered issues' })).toContainText('Gate First Series #1')
     await expect(reloadedBuilder.getByRole('list', { name: 'Custom CBL ordered issues' })).toContainText('Gate Last Series #1')
+    await expect(reloadedBuilder.getByRole('list', { name: 'Custom CBL ordered issues' })).not.toContainText('Gate Skipped Series #1')
     await expect(reloadedBuilder.getByRole('radio', { name: /^Strict/ })).toBeChecked()
     await expect(
       reloadedBuilder.getByLabel('Wait behavior for Gate Last Series #1'),
     ).toHaveValue('hold')
-    await expect(
-      reloadedBuilder.getByLabel('Skip Gate Skipped Series #1 in this list'),
-    ).toBeChecked()
+    await expect(reloadedBuilder.getByLabel('Skip Gate Skipped Series series in this list')).toBeChecked()
+    // The skipped entry is restorable from the explicit manage panel.
+    await reloadedBuilder.getByRole('button', { name: 'Manage skipped issues (1)' }).click()
+    await expect(reloadedBuilder.getByRole('button', { name: 'Restore Gate Skipped Series #1' })).toBeVisible()
   })
   test('wraps a long comic title and keeps advanced options collapsed on a phone', async ({ authenticatedPage }) => {
     const page = authenticatedPage

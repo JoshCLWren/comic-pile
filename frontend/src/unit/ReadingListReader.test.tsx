@@ -21,7 +21,7 @@ vi.mock('../services/api-tags', async (importOriginal) => {
 const view: ReaderView = {
   list_id: 2, name: 'Julix', mode: 'strict', entries: [
     { id: 1, position: 1, issue_id: 10, thread_id: 1, series_name: 'The Dead Remembered', issue_number: '2', status: 'unread', gate: 'none', skipped: false, is_checkpoint: false, availability: 'available', checkpoint_target_issue_ids: [] },
-    { id: 2, position: 2, issue_id: 20, thread_id: 2, series_name: 'King of Fear', issue_number: '1', status: 'unread', gate: 'none', is_checkpoint: false, availability: 'blocked', skipped: true, checkpoint_target_issue_ids: [],
+    { id: 2, position: 2, issue_id: 20, thread_id: 2, series_name: 'King of Fear', issue_number: '1', status: 'unread', gate: 'none', is_checkpoint: false, availability: 'blocked', skipped: false, checkpoint_target_issue_ids: [],
       explanation: { is_blocked: true, blocking_reasons: [], blocking_dependencies: [
         { issue_id: 10, thread_id: 1, thread_title: 'The Dead Remembered', issue_number: '2', label: 'Strict order in Julix: waiting on The Dead Remembered #2' },
         { issue_id: 30, thread_id: 3, thread_title: 'Starman', issue_number: '55', label: 'Reader prerequisite: waiting on Starman #55' },
@@ -75,12 +75,12 @@ beforeEach(() => {
   vi.mocked(issuesApi.markUnread).mockResolvedValue()
 })
 
-it('shows every blocker, exact issue links and list-local skip while keeping blocked reads actionable', async () => {
+it('shows every blocker and exact issue links while keeping blocked reads actionable', async () => {
   mount()
   expect(await screen.findByTestId('reading-list-night-shift-hero')).toBeVisible()
   expect(screen.getByRole('link', { name: 'Open The Dead Remembered issue #2' })).toHaveAttribute('href', '/thread/1?issue=10#issue-10')
   expect(screen.getByRole('link', { name: 'Open Starman issue #55' })).toHaveTextContent('Reader prerequisite: waiting on Starman #55')
-  expect(screen.getByText(/Skipped only in this list/)).toBeVisible()
+  expect(screen.queryByTestId('reading-list-skipped-note')).not.toBeInTheDocument()
   expect(screen.getAllByRole('button', { name: 'Rate / Mark read' })).toHaveLength(2)
   expect(screen.getAllByRole('button', { name: 'Read now' })).toHaveLength(2)
   expect(screen.getAllByRole('button', { name: 'Move to front' })).toHaveLength(1)
@@ -331,7 +331,24 @@ it('#4657 does not recommend an entry skipped in this list as the first actionab
   mount()
   await screen.findByTestId('reading-list-night-shift-hero')
   expect(screen.queryByTestId('reading-list-first-actionable')).not.toBeInTheDocument()
-  expect(screen.getAllByText(/Skipped only in this list/)).toHaveLength(2)
+  expect(screen.queryAllByTestId('reading-list-reader-entry')).toHaveLength(0)
+  expect(screen.getByTestId('reading-list-all-skipped')).toBeVisible()
+  expect(screen.getByRole('link', { name: 'Manage skipped issues in the list editor' })).toHaveAttribute('href', '/reading-lists/2')
+})
+
+it('#6735 omits a list-locally skipped entry from the sequence, cards and counts', async () => {
+  const withSkip = structuredClone(view)
+  withSkip.entries = withSkip.entries!.map((entry) => entry.issue_id === 20 ? { ...entry, skipped: true } : entry)
+  vi.mocked(customCBLApi.getReader).mockResolvedValue(withSkip)
+  mount()
+  await screen.findByTestId('reading-list-night-shift-hero')
+  expect(screen.getAllByTestId('reading-list-reader-entry')).toHaveLength(1)
+  expect(screen.queryByRole('link', { name: 'Open Starman issue #55' })).not.toBeInTheDocument()
+  expect(screen.queryByText(/Skipped only in this list/)).not.toBeInTheDocument()
+  expect(screen.getByTestId('reading-list-skipped-note')).toHaveTextContent('1 skipped entry is hidden')
+  expect(screen.getAllByRole('button', { name: 'Rate / Mark read' })).toHaveLength(1)
+  expect(screen.queryByRole('button', { name: /^Remove/ })).not.toBeInTheDocument()
+  await waitFor(() => expect(fetchCards).toHaveBeenCalledExactlyOnceWith([10]))
 })
 
 it('#4657 explains an authored-order vs numbering conflict without reordering the list', async () => {
