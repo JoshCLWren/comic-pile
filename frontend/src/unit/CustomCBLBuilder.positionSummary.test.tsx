@@ -112,6 +112,10 @@ describe('Reading List position summary (#6737)', () => {
     renderEditor(positionFixture())
     const summary = await screen.findByTestId('reading-list-position-summary')
     expect(summary).toBeVisible()
+    // Sticky and above the editor controls so Resume stays reachable at any scroll position (#6737 review F1).
+    expect(summary.className).toContain('sticky')
+    expect(summary.className).toContain('top-3')
+    expect(summary.compareDocumentPosition(screen.getByLabelText('Name')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(summary).toHaveTextContent('List Ultimate Universe: 130 entries in order.')
     expect(summary).toHaveTextContent('Next unread: #50 · Ultimate Wolverine #1 (unread).')
     await waitFor(() => expect(summary).toHaveTextContent('Eligible now: Other Series #55'))

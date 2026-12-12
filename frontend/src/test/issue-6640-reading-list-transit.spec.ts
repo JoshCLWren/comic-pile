@@ -457,6 +457,30 @@ for (const width of [390, 1440]) {
     await expect(summary).toContainText('Waiting for a cross-list milestone')
     await expect(page.getByText(/Waits on .*earlier comics/)).toHaveCount(0)
 
+    // F1 (#6737): the summary and its Resume control must already be inside
+    // the viewport at load — after the initial auto-reveal scrolled to the
+    // progress row — before any test interaction scrolls or clicks. The
+    // assertions below use bounding boxes only (no auto-scrolling actions),
+    // so a buried summary cannot be masked by Playwright scrolling to it.
+    const expectSummaryInViewport = async () => {
+      await expect(summary).toBeVisible()
+      await expect.poll(async () => {
+        const box = await summary.boundingBox()
+        const resumeBox = await summary.getByRole('button', { name: 'Resume to current position' }).boundingBox()
+        return Boolean(
+          box && resumeBox
+          && box.y >= 0 && box.y + box.height <= 900
+          && resumeBox.y >= 0 && resumeBox.y + resumeBox.height <= 900,
+        )
+      }).toBe(true)
+    }
+    await expect.poll(() => summary.evaluate((element) => getComputedStyle(element).position)).toBe('sticky')
+    await expectSummaryInViewport()
+
+    // Still pinned after scrolling the app scroller away from the summary.
+    await page.evaluate(() => document.getElementById('root')?.scrollBy(0, 700))
+    await expectSummaryInViewport()
+
     const search = page.getByLabel('Find an issue in this reading list')
     const wolverine = page.getByTestId('reading-list-entry').filter({ hasText: 'Ultimate Wolverine #1' })
     await search.fill('Ultimate Wolverine')
@@ -464,8 +488,17 @@ for (const width of [390, 1440]) {
     await page.getByRole('button', { name: 'Go to position' }).click()
     await expect(wolverine).toBeFocused()
     await expect(search).toHaveValue('Ultimate Wolverine')
+    await expectSummaryInViewport()
+
+    // Independent of pagination: page forward in the full list, then prove
+    // the summary is still in the viewport before any summary click.
+    await search.fill('')
+    await page.getByRole('button', { name: 'Next 30' }).first().click()
+    await expect(page.getByText('Page 3 of 5')).toBeVisible()
+    await expectSummaryInViewport()
 
     await search.fill('Black Panther')
+    await expectSummaryInViewport()
     await summary.getByRole('button', { name: 'Resume to current position' }).click()
     await expect(wolverine).toBeFocused()
     await expect(search).toHaveValue('')
