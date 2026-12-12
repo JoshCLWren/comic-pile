@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 //! DB-backed HTTP regression for Reading List abandonment (#6745).
 //!
 //! Synthetic Authority-shaped fixture: 18 threads, 147 unread issues, 127

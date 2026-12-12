@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 //! Edge regressions for Reading List abandonment (#6745): branch selection,
 //! loose-list gates, cycle containment, rollback and reader isolation.
 

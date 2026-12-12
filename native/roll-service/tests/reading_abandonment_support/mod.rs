@@ -1,4 +1,4 @@
-#![allow(dead_code)]
+#![allow(dead_code, clippy::unwrap_used, clippy::expect_used)]
 //! Shared disposable-PostgreSQL fixture for Reading List abandonment tests.
 //!
 //! Synthetic only: no owner data, titles or production identifiers.
