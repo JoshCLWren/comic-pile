@@ -281,7 +281,7 @@ test('two synthetic readers share global CBL definitions with independent person
 
     // Catalog discovery, non-authority read-only editing, export, progress, skips, overlap.
     await renderShared(other, adopterSourceList)
-    await expect(other.getByRole('button', { name: 'Check for a shared definition' })).toBeVisible()
+    await expect(other.getByRole('list', { name: 'Shared order' })).toBeVisible()
     await expect(other.getByText('Only the author can edit this shared definition or replace its order.')).toBeVisible()
     await expect(other.getByRole('button', { name: 'Export shared order and my mapping' })).toBeVisible()
     await renderShared(page, authorCustomList)
