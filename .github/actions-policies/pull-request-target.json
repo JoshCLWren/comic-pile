@@ -8,7 +8,6 @@
         ".github/workflows/factory-migration-lane-release.yml",
         ".github/workflows/factory-pr-review-wakeup.yml",
         ".github/workflows/factory-revocation-fence.yml",
-        ".github/workflows/regenerate-routes.yml",
         ".github/workflows/release-writer.yml",
         ".github/workflows/rotisserie-label-claim.yml"
       ],

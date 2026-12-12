@@ -245,7 +245,7 @@ Vercel Preview environments are intentionally unsupported. Fly.io and Railway ar
 
 Start with [`docs/README.md`](docs/README.md). It identifies the authoritative repository documentation, what must remain versioned with code, and what belongs in the GitHub Wiki.
 
-For architectural decisions and system overview, see [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). For deployment and self-hosting with Neon, see [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md). For the authoritative per-route runtime and caller inventory, see [`docs/api/v2-route-inventory.json`](docs/api/v2-route-inventory.json).
+For architectural decisions and system overview, see [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). For deployment and self-hosting with Neon, see [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md). For the per-route catalogue, derive it in memory with `scripts/route_inventory.mjs` from `docs/api/route-fragments/*.json` plus `docs/api/route-catalogue-baseline.json`; Vercel forwards every `/api` request to the single Rust function via the static catch-all in `vercel.json`.
 
 Coding agents must also follow [`AGENTS.md`](AGENTS.md). Autonomous factory workers must follow [docs/AUTONOMOUS_FACTORY_POLICY.md](docs/AUTONOMOUS_FACTORY_POLICY.md) and [`docs/ISSUE_EXECUTION_PROTOCOL.md`](docs/ISSUE_EXECUTION_PROTOCOL.md).
 

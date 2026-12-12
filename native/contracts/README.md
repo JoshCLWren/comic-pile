@@ -28,7 +28,7 @@ Do not hand-edit generated JSON or TypeScript, and do not commit them. The Node 
 
 ## Scope and routing
 
-`v2-runtime.openapi.json` is the aggregate of declared native v2 operations, not a claim that every ingress route has a complete utoipa declaration. `docs/api/v2-route-inventory.json` is the generated operation/caller/ingress inventory; its `full_surface` section also records retained compatibility operations and the native catch-all.
+`v2-runtime.openapi.json` is the aggregate of declared native v2 operations, not a claim that every ingress route has a complete utoipa declaration. The operation catalogue is derived in memory by `scripts/route_inventory.mjs` from `docs/api/route-fragments/*.json` plus the residual `docs/api/route-catalogue-baseline.json`; `vercel.json` forwards every `/api` request to the native ingress via one static catch-all.
 
 API version is a wire-contract version, not an implementation language. Retained v1 paths are served by native Rust where the router and generated same-path contract publish them. Unknown `/api/*` requests terminate at the Rust JSON 404 fallback in production.
 
