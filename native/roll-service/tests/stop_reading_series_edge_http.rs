@@ -11,7 +11,11 @@ use support::*;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn ambiguous_and_unmapped_threads_are_handled_safely() {
-    let ctx = setup("stopambig").await;
+    let ctx = setup(
+        "stopambig",
+        comicpile_roll_service::test_support::database_url().await,
+    )
+    .await;
     let user = ctx.user_id;
     exec(
         &ctx.state,
@@ -118,7 +122,11 @@ async fn ambiguous_and_unmapped_threads_are_handled_safely() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn stop_rolls_back_when_bypass_would_create_a_cycle() {
-    let ctx = setup("stopcycle").await;
+    let ctx = setup(
+        "stopcycle",
+        comicpile_roll_service::test_support::database_url().await,
+    )
+    .await;
     let user = ctx.user_id;
     exec(
         &ctx.state,

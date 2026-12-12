@@ -66,7 +66,11 @@ async fn history_snapshot(ctx: &Ctx) -> Vec<String> {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn stop_reading_series_bypasses_bp_and_preserves_everything_else() {
-    let ctx = setup("stopseries").await;
+    let ctx = setup(
+        "stopseries",
+        comicpile_roll_service::test_support::database_url().await,
+    )
+    .await;
     let (b_token, b_csrf, b_user) = register_user(&ctx.state, "stopseries-reader-b").await;
     seed_ultimate_fixture(&ctx, b_user).await;
 
@@ -201,18 +205,19 @@ async fn stop_reading_series_bypasses_bp_and_preserves_everything_else() {
         "{active:?}"
     );
 
-    // Bypass semantics: UXM now waits on Ultimates #17 (incoming retained),
-    // while USM/UW/Two Years no longer wait on dropped BP issues and
+    // Bypass semantics: no remaining issue waits on a dropped BP issue.
+    // Incoming ordering is retained (UXM waits on Ultimates #17), and
     // Endgame keeps its genuine USM prerequisite.
     let (blocked, by) = eligibility(&ctx, UXM).await;
     assert!(blocked, "UXM must retain incoming Ultimates17 ordering");
     assert_eq!(by, vec![ult_issue(17)], "{by:?}");
-    let (blocked, by) = eligibility(&ctx, USM).await;
-    assert!(!blocked, "USM blocked by {by:?}");
-    let (blocked, _) = eligibility(&ctx, UW).await;
-    assert!(!blocked);
-    let (blocked, _) = eligibility(&ctx, TWO).await;
-    assert!(!blocked);
+    // USM/UW/Two Years sit after Ultimates #17 in the list and reached it
+    // through the dropped BP chain, so they keep that ordering and only that.
+    for thread in [USM, UW, TWO] {
+        let (blocked, by) = eligibility(&ctx, thread).await;
+        assert!(blocked, "{thread} must keep Ultimates17 ordering");
+        assert_eq!(by, vec![ult_issue(17)], "{thread}: {by:?}");
+    }
     let (blocked, by) = eligibility(&ctx, END).await;
     assert!(blocked);
     assert!(

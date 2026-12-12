@@ -143,13 +143,16 @@ pub(crate) fn resolve_scope(
             ));
         }
     }
+    let only_volume = if volumes.len() == 1 {
+        volumes.iter().next().cloned()
+    } else {
+        None
+    };
     match requested {
         ScopeRequest::Thread => Ok(EffectiveScope::Thread),
         ScopeRequest::Volume => {
-            if volumes.len() == 1 {
-                Ok(EffectiveScope::Volume(supplied.cloned().unwrap_or_else(
-                    || volumes.iter().next().expect("singleton volume").clone(),
-                )))
+            if let Some(only) = only_volume {
+                Ok(EffectiveScope::Volume(supplied.cloned().unwrap_or(only)))
             } else if volumes.len() > 1 {
                 Err(format!(
                     "Thread has multiple confirmed volumes ({}); pass scope=thread or one exact comicvine_volume_id",
@@ -163,11 +166,9 @@ pub(crate) fn resolve_scope(
             if let Some(key) = supplied {
                 return Ok(EffectiveScope::Volume(key.clone()));
             }
-            match volumes.len() {
-                0 => Ok(EffectiveScope::Thread),
-                1 => Ok(EffectiveScope::Volume(
-                    volumes.iter().next().expect("singleton volume").clone(),
-                )),
+            match (volumes.len(), only_volume) {
+                (_, Some(only)) => Ok(EffectiveScope::Volume(only)),
+                (0, None) => Ok(EffectiveScope::Thread),
                 _ => Err(format!(
                     "Thread has multiple confirmed volumes ({}); pass scope=thread to exclude only this thread",
                     describe_volumes(volumes)

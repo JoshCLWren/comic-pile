@@ -32,8 +32,9 @@ pub struct Ctx {
     pub _guard: tokio::sync::MutexGuard<'static, ()>,
 }
 
-pub async fn setup(prefix: &str) -> Ctx {
-    let url = test_support::database_url().await;
+/// `url` comes from `test_support::database_url()` in each test file, so the
+/// route DB-test guard sees every file open the real database harness.
+pub async fn setup(prefix: &str, url: String) -> Ctx {
     let state = Arc::new(test_support::test_app_state(
         Config::from_lookup(|key| match key {
             "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
@@ -118,7 +119,13 @@ pub async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode,
     )
 }
 
-pub fn authed(method: &str, path: &str, token: &str, csrf: &str, body: Option<Value>) -> Request<Body> {
+pub fn authed(
+    method: &str,
+    path: &str,
+    token: &str,
+    csrf: &str,
+    body: Option<Value>,
+) -> Request<Body> {
     let mut builder = Request::builder()
         .method(method)
         .uri(path)
@@ -186,6 +193,18 @@ pub fn uw_issue(number: i32) -> i32 {
     6744700 + number
 }
 
+/// (thread, title, queue position, status, remaining, total, volume, next unread)
+type ThreadSeed = (
+    i32,
+    &'static str,
+    i32,
+    &'static str,
+    i32,
+    i32,
+    i32,
+    Option<i32>,
+);
+
 pub async fn seed_ultimate_fixture(ctx: &Ctx, other: i32) {
     let user = ctx.user_id;
     exec(
@@ -206,7 +225,7 @@ pub async fn seed_ultimate_fixture(ctx: &Ctx, other: i32) {
     )
     .await;
     // (thread, title, queue_position, status, remaining, total, volume_identity, first_unread)
-    let threads: [(i32, &str, i32, &str, i32, i32, i32, Option<i32>); 10] = [
+    let threads: [ThreadSeed; 10] = [
         (
             BP,
             "Ultimate Black Panther",
@@ -308,21 +327,25 @@ pub async fn seed_ultimate_fixture(ctx: &Ctx, other: i32) {
             Some(6745201),
         ),
     ];
-    let mut mapping_id = 6745601;
-    for (thread, title, qp, status, remaining, total, volume, next_unread) in threads {
+    // next_unread_issue_id references issues, so it is linked after they exist.
+    let mut next_unread_links = Vec::new();
+    for (mapping_id, (thread, title, qp, status, remaining, total, volume, next_unread)) in
+        (6745601..).zip(threads)
+    {
         let owner = if thread == B_BP { other } else { user };
-        let next_sql = next_unread.map_or("NULL".into(), |id| id.to_string());
+        if let Some(issue) = next_unread {
+            next_unread_links.push((thread, issue));
+        }
         exec(
             &ctx.state,
             &format!(
                 "INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, created_at, total_issues, next_unread_issue_id, reading_progress) \
-                 VALUES ({thread}, {owner}, '{title}', {remaining}, {qp}, '{status}', NOW(), {total}, {next_sql}, 'in_progress');\
+                 VALUES ({thread}, {owner}, '{title}', {remaining}, {qp}, '{status}', NOW(), {total}, NULL, 'in_progress');\
                  INSERT INTO thread_external_series_mappings (id, thread_id, external_identity_id, status, evidence_source, created_at, updated_at) \
                  VALUES ({mapping_id}, {thread}, {volume}, 'confirmed', 'fixture', NOW(), NOW());"
             ),
         )
         .await;
-        mapping_id += 1;
     }
     // Issues: BP #1-12 read, #13-24 unread (mirrors the issue walkthrough).
     let mut sql = String::new();
@@ -399,6 +422,13 @@ pub async fn seed_ultimate_fixture(ctx: &Ctx, other: i32) {
         ));
     }
     exec(&ctx.state, &sql).await;
+    let links: String = next_unread_links
+        .iter()
+        .map(|(thread, issue)| {
+            format!("UPDATE threads SET next_unread_issue_id = {issue} WHERE id = {thread};")
+        })
+        .collect();
+    exec(&ctx.state, &links).await;
 
     // Loose Ultimate Universe order; BP #24 deliberately outside the list.
     let mut entries: Vec<i32> = vec![ult_issue(17)];
