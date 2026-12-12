@@ -21,6 +21,7 @@ use tower::ServiceExt;
 
 static NEXT_CLIENT: AtomicUsize = AtomicUsize::new(1);
 
+const CSRF: &str = "release-subs-csrf";
 const LIST_ID: i32 = 930001;
 const THREAD_ID: i32 = 930101;
 const ISSUE_ID: i32 = 930201;
@@ -158,6 +159,8 @@ async fn send_json(
             .method(method)
             .uri(uri)
             .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .header(header::COOKIE, format!("csrf_token={CSRF}"))
+            .header("x-csrf-token", CSRF)
             .header(header::CONTENT_TYPE, "application/json")
             .body(Body::from(body.to_string()))
             .unwrap(),
@@ -241,6 +244,8 @@ async fn release_subscriptions_are_owned_by_reading_lists() {
             .method("DELETE")
             .uri(format!("/api/v2/releases/sources/{source_id}"))
             .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .header(header::COOKIE, format!("csrf_token={CSRF}"))
+            .header("x-csrf-token", CSRF)
             .body(Body::empty())
             .unwrap(),
     )
