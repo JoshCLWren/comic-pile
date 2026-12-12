@@ -194,6 +194,25 @@ page AS (
          CASE
            WHEN btrim(o.metadata->>'cover_date')
                 ~ '^[1-9][0-9]{3}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'
+            AND NOT (
+              -- April/June/September/November have 30 days.
+              (substring(btrim(o.metadata->>'cover_date') from 6 for 2) IN ('04','06','09','11')
+               AND substring(btrim(o.metadata->>'cover_date') from 9 for 2) = '31')
+              OR
+              -- February: 30/31 never valid; 29 only on leap years.
+              (substring(btrim(o.metadata->>'cover_date') from 6 for 2) = '02'
+               AND (
+                 substring(btrim(o.metadata->>'cover_date') from 9 for 2) IN ('30','31')
+                 OR (
+                   substring(btrim(o.metadata->>'cover_date') from 9 for 2) = '29'
+                   AND NOT (
+                     (substring(btrim(o.metadata->>'cover_date') from 1 for 4)::int % 4 = 0
+                      AND substring(btrim(o.metadata->>'cover_date') from 1 for 4)::int % 100 <> 0)
+                     OR (substring(btrim(o.metadata->>'cover_date') from 1 for 4)::int % 400 = 0)
+                   )
+                 )
+               ))
+            )
            THEN substring(btrim(o.metadata->>'cover_date') from 1 for 4)::int
          END AS cover_year,
          vp.publisher,
