@@ -183,7 +183,6 @@ describe('cblSourcesApi canonical v2 catalog reads (#5712)', () => {
   })
 })
 
-)
 
 describe('cblSourcesApi.commitNew', () => {
   beforeEach(() => {
