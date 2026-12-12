@@ -80,11 +80,14 @@ it('shows every blocker, exact issue links and list-local skip while keeping blo
   expect(await screen.findByTestId('reading-list-night-shift-hero')).toBeVisible()
   expect(screen.getByRole('link', { name: 'Open The Dead Remembered issue #2' })).toHaveAttribute('href', '/thread/1?issue=10#issue-10')
   expect(screen.getByRole('link', { name: 'Open Starman issue #55' })).toHaveTextContent('Reader prerequisite: waiting on Starman #55')
-  expect(screen.getByText(/Skipped only in this list/)).toBeVisible()
-  expect(screen.getAllByRole('button', { name: 'Rate / Mark read' })).toHaveLength(2)
-  expect(screen.getAllByRole('button', { name: 'Read now' })).toHaveLength(2)
+  // The skipped entry is omitted from the list, the transit map and the card batch.
+  expect(screen.queryByText('King of Fear #1')).not.toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Open King of Fear issue #1' })).not.toBeInTheDocument()
+  expect(screen.getByTestId('reading-list-skipped-note')).toHaveTextContent('1 skipped entry is hidden')
+  expect(screen.getAllByRole('button', { name: 'Rate / Mark read' })).toHaveLength(1)
+  expect(screen.getAllByRole('button', { name: 'Read now' })).toHaveLength(1)
   expect(screen.getAllByRole('button', { name: 'Move to front' })).toHaveLength(1)
-  await waitFor(() => expect(fetchCards).toHaveBeenCalledExactlyOnceWith([10, 20, 30]))
+  await waitFor(() => expect(fetchCards).toHaveBeenCalledExactlyOnceWith([10]))
 })
 
 it('marks the exact offered issue and refreshes the reader plus other eligibility surfaces', async () => {
