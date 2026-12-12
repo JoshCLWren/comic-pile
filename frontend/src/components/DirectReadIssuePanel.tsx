@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useInfiniteCollection } from '../pagination/useInfiniteCollection'
 import { ComicIssueCard, ComicIssueCover, ComicIssueIdentity } from './ComicIssueCard'
-import CompactIssueCardTrigger from './CompactIssueCardTrigger'
+CompactIssueCardTrigger from './CompactIssueCardTrigger'
 import { ComicIdentity } from '../pages/RollPage/components/ComicIdentity'
 import { TagSection } from './Tags/TagSection'
 import ComicIssueMappingAction from './ComicIssueMappingAction'
@@ -14,7 +14,7 @@ import { issuesApi } from '../services/api-issues'
 import { queryKeys } from '../query/queryKeys'
 import { getApiErrorDetail } from '../utils/apiError'
 import type { Issue } from '../types'
-
+ 
 interface DirectReadIssuePanelProps {
   threadId: number
   threadTitle: string
@@ -26,7 +26,7 @@ interface DirectReadIssuePanelProps {
   renderEditor?: (issue: Issue, card: IssueCard | null, setBusy: (busy: boolean) => void) => ReactNode
   onCancel?: () => void
 }
-
+ 
 /**
  * Exact-owned-issue manual reading, shared by Queue and Roll.
  *
@@ -53,7 +53,7 @@ export function DirectReadIssuePanel({
   const [selectedIssue, setSelectedIssue] = useState<Issue | null>(null)
   const [browseOpen, setBrowseOpen] = useState(false)
   const [editorBusy, setEditorBusy] = useState(false)
-
+ 
   // The panel takes focus into the reading workspace when it opens (#3147),
   // so on close it must hand focus back to the control that opened it instead
   // of dropping a keyboard user on document.body (#6641 acceptance). Queue's
@@ -84,7 +84,7 @@ export function DirectReadIssuePanel({
       }, 0)
     }
   }, [])
-
+ 
   const nextUnread = useQuery({
     queryKey: queryKeys.thread.nextUnreadIssue(threadId),
     queryFn: async () => {
@@ -104,14 +104,14 @@ export function DirectReadIssuePanel({
     retry: false,
   })
   const initialIssue = preferredIssueId == null ? nextUnread.data : preferredIssue.data
-
+ 
   // Pin the exact issue once resolved. A successful Save may change the
   // server's "next unread" projection, but cannot silently switch this editor
   // to a different comic while the reader is still looking at it.
   useEffect(() => {
     if (initialIssue && selectedIssue == null) setSelectedIssue(initialIssue)
   }, [initialIssue, selectedIssue])
-
+ 
   // Browse is opt-in and paginated; opening dozens of Queue rows must never
   // fetch a whole library or start one request per owned issue.
   const browseCollection = useInfiniteCollection<Issue, Awaited<ReturnType<typeof issuesApi.list>>>({
@@ -136,8 +136,7 @@ export function DirectReadIssuePanel({
   const issue = selectedIssue ?? initialIssue ?? null
   const cards = useIssueCards(issue ? [issue.id] : [], { enabled: issue != null })
   const card = cards.data?.find((item) => item.issue_id === issue?.id) ?? null
-  // The cover-forward cover block and the provider surface share this
-  // exact-issue intelligence read. React Query deduplicates it with
+  // The cover-forward exact-issue intelligence read. React Query deduplicates it with
   // ComicIdentity's own request, so provider art costs no extra fetch.
   const intelligence = useComicVineIssueIntelligence(issue?.id)
   const wrongThread = issue != null && issue.thread_id !== threadId
@@ -151,8 +150,6 @@ export function DirectReadIssuePanel({
     () => browse.data?.pages.flatMap((page) => page.issues) ?? [],
     [browse.data],
   )
-  // The opt-in picker lists exact owned issues too. One bounded batch serves
-  // all visible choices; collapsed rows issue no provider or card request.
   const browseIssueIds = useMemo(() => choices.map((candidate) => candidate.id), [choices])
   const browseCards = useIssueCards(browseIssueIds, { enabled: browseOpen })
   const browseCardsByIssue = useMemo(
@@ -171,7 +168,7 @@ export function DirectReadIssuePanel({
   const publisher = metadata?.publisher || null
   const issueTitle = metadata?.name || null
   const hasPersonalActivity = resolvedStatus === 'read' || resolvedRating != null
-
+ 
   return (
     <section className="relative space-y-3" data-testid="direct-read-issue-panel">
       <p className="text-xs text-[var(--theme-text-muted)]">
@@ -211,16 +208,7 @@ export function DirectReadIssuePanel({
                 : 'Saved rating details are unavailable. Retry details before editing.'}
             </p>
           )}
-          {renderEditor ? (canShowEditor && renderEditor(issue, card, setEditorBusy)) : (
           <div className="@container space-y-4" data-testid="direct-read-comic-details">
-            {/* Cover-forward exact-issue detail: title first on mobile, fixed-ratio
-                cover left when the panel itself is wide, actions/details right.
-                The switch is container-driven, not viewport-driven: an open Queue
-                detail spans the full queue row, while a narrow container (mobile,
-                or any future embedded use) stacks and scrolls without collapsing
-                the action column (the grammar's responsive rules own this
-                transition). Provider details and tags remain independent of the
-                saved-rating projection (#5751). */}
             <div className="grid gap-4 @md:grid-cols-[minmax(10rem,14rem)_minmax(0,1fr)] @md:items-start">
               <div className="order-2 @md:order-1 @md:row-span-2">
                 <div className="mx-auto w-full max-w-[14rem] @md:max-w-none" data-testid="direct-read-issue-cover">
@@ -235,7 +223,6 @@ export function DirectReadIssuePanel({
                   />
                 </div>
               </div>
-
               <div className="order-1 min-w-0 space-y-1 @md:order-2">
                 <p className="text-[11px] text-[var(--theme-text-muted)]" data-testid="direct-read-series-publisher">
                   {seriesName}
@@ -254,11 +241,9 @@ export function DirectReadIssuePanel({
                   variant="standard"
                 />
               </div>
-
               <div className="order-3 min-w-0 space-y-4 @md:order-3">
-
-                {canShowEditor && (
-                  <div className="min-w-0" data-testid="direct-read-issue-actions">
+                {renderEditor ? (
+                  <div className="min-w-0 w-full @md:min-w-0" data-testid="direct-read-issue-actions">
                     <ComicIssueCard
                       key={issue.id}
                       issueId={issue.id}
@@ -272,76 +257,131 @@ export function DirectReadIssuePanel({
                     />
                   </div>
                 )}
-
-                {/* Shared provider surface (#5751): summary, story arcs,
-                    related discovery, creator links and analytics, metadata
-                    hydration status and Add-to-pile stay available inside the
-                    cover-forward layout. The panel owns the cover block, so
-                    ComicIdentity skips its own cover here. */}
-                <ComicIdentity issueId={issue.id} showCover={false} />
-
-                <section className="space-y-2" aria-label="History and ratings" data-testid="direct-read-issue-history">
-                  <h3 className="text-sm font-bold text-[var(--theme-text-primary)]">History and ratings</h3>
-                  {cards.isError ? (
-                    <p className="text-sm text-[var(--theme-text-muted)]">
-                      History unavailable: {getApiErrorDetail(cards.error)}
-                    </p>
-                  ) : cards.isPending && issue.status === 'read' ? (
-                    <p className="text-sm text-[var(--theme-text-muted)]">Loading personal history…</p>
-                  ) : hasPersonalActivity ? (
-                    <dl className="space-y-1 text-sm">
-                      <div className="flex gap-2">
-                        <dt className="text-[var(--theme-text-muted)]">Status</dt>
-                        <dd className="font-semibold text-[var(--theme-text-primary)]">{resolvedStatus === 'read' ? 'Read' : 'Unread'}</dd>
-                      </div>
-                      <div className="flex gap-2">
-                        <dt className="text-[var(--theme-text-muted)]">Rating</dt>
-                        <dd className="font-semibold text-[var(--theme-text-primary)]">{resolvedRating != null ? String(resolvedRating) : 'Not rated'}</dd>
-                      </div>
-                    </dl>
-                  ) : (
-                    <p className="text-sm text-[var(--theme-text-muted)]">No personal reading activity yet.</p>
-                  )}
-                </section>
-
-                <section className="space-y-2" aria-label="Mapping" data-testid="direct-read-issue-mapping">
-                  <h3 className="text-sm font-bold text-[var(--theme-text-primary)]">Mapping</h3>
-                  <ComicIssueMappingAction
-                    issueId={issue.id}
-                    threadTitle={resolvedTitle}
-                    issueNumber={resolvedNumber}
-                    issueNumberAlias={resolvedAlias}
-                    providerIssueNumber={card?.provider_issue_number ?? null}
-                    initialIdentity={card ? {
-                      issue_id: card.issue_id,
-                      thread_id: card.thread_id,
-                      thread_title: card.thread_title || threadTitle,
-                      has_confirmed_identity: card.has_confirmed_identity,
-                      comicvine_issue_id: card.comicvine_issue_id ?? null,
-                      confirmed_mappings: [],
-                      candidate_mappings: [],
-                      has_unresolved: !card.has_confirmed_identity && !['unmapped', 'none'].includes(card.mapping_state.trim().toLowerCase()),
-                    } : undefined}
-                    fetchEnabled={card != null}
-                    isOwned
-                    compact={false}
-                    coverMissing={card != null ? card.has_confirmed_identity && !card.cover_image_url : undefined}
-                    onMapped={() => invalidateIssueCards(queryClient)}
-                  />
-                </section>
-
-                <div className="min-w-0" data-testid="direct-read-issue-tags">
-                  <TagSection
-                    targetType="Issue"
-                    targetId={issue.id}
-                    targetLabel={`${threadTitle} #${issue.issue_number}`}
-                  />
-                </div>
+              </div>
+              <section className="space-y-2" aria-label="History and ratings" data-testid="direct-read-issue-history">
+                <h3 className="text-sm font-bold text-[var(--theme-text-primary)]">History and ratings</h3>
+                {cards.isError ? (
+                  <p className="text-sm text-[var(--theme-text-muted)]">
+                    History unavailable: {getApiErrorDetail(cards.error)}
+                  </p>
+                ) : cards.isPending ? (
+                  <p className="text-sm text-[var(--theme-text-muted)]">Loading personal history…</p>
+                ) : hasPersonalActivity ? (
+                  <dl className="space-y-1 text-sm">
+                    <div className="flex gap-2">
+                      <dt className="text-[var(--theme-text-muted)]">Status</dt>
+                      <dd className="font-semibold text-[var(--theme-text-primary)]">{resolvedStatus === 'read' ? 'Read' : 'Unread'}</dd>
+                    </div>
+                    <div className="flex gap-2">
+                      <dt className="text-[var(--theme-text-muted)]">Rating</dt>
+                      <dd className="font-semibold text-[var(--theme-text-primary)]">{resolvedRating != null ? String(resolvedRating) : 'Not rated'}</dd>
+                    </div>
+                  </dl>
+                ) : (
+                  <p className="text-sm text-[var(--theme-text-muted)]">No personal reading activity yet.</p>
+                )}
+              </section>
+              <section className="space-y-2" aria-label="Mapping" data-testid="direct-read-issue-mapping">
+                <h3 className="text-sm font-bold text-[var(--theme-text-primary)]">Mapping</h3>
+                <ComicIssueMappingAction
+                  issueId={issue.id}
+                  threadTitle={resolvedTitle}
+                  issueNumber={resolvedNumber}
+                  issueNumberAlias={resolvedAlias}
+                  providerIssueNumber={card?.provider_issue_number ?? null}
+                  initialIdentity={card ? {
+                    issue_id: card.issue_id,
+                    thread_id: card.thread_id,
+                    thread_title: card.thread_title || threadTitle,
+                    has_confirmed_identity: card.has_confirmed_identity,
+                    comicvine_issue_id: card.comicvine_issue_id ?? null,
+                    confirmed_mappings: [],
+                    candidate_mappings: [],
+                    has_unresolved: !card.has_confirmed_identity && !['unmapped', 'none'].includes(card.mapping_state.trim().toLowerCase()),
+                  } : undefined}
+                  fetchEnabled={card != null}
+                  isOwned
+                  compact={false}
+                  coverMissing={card != null ? card.has_confirmed_identity && !card.cover_image_url : undefined}
+                  onMapped={() => invalidateIssueCards(queryClient)}
+                />
+              </section>
+              <div className="min-w-0" data-testid="direct-read-issue-tags">
+                <TagSection
+                  targetType="Issue"
+                  targetId={issue.id}
+                  targetLabel={`${threadTitle} #${issue.issue_number}`}
+                />
               </div>
             </div>
           </div>
+          {onCancel && (!issue || wrongThread || !canShowEditor) && (
+            <button type="button" onClick={onCancel} className="min-h-11 rounded-lg px-3 font-bold">Cancel reading</button>
           )}
-        </>
+          <fieldset disabled={editorBusy} className="min-w-0 space-y-2">
+            <button
+              type="button"
+              aria-expanded={browseOpen}
+              onClick={() => setBrowseOpen((open) => !open)}
+              className="min-h-11 rounded-lg px-3 text-sm font-bold text-[var(--theme-primary-action)] hover:underline"
+            >
+              {browseOpen ? 'Hide issue picker' : 'Choose another owned issue'}
+            </button>
+            {browseOpen && (
+              <div className="space-y-2" data-testid="direct-read-issue-picker">
+                {browse.isPending && <p role="status">Loading owned issues…</p>}
+                {browse.isError && (
+                  <p role="alert" className="text-sm text-[var(--theme-danger)]">
+                    Unable to list issues: {getApiErrorDetail(browse.error)}
+                    <button type="button" onClick={() => void browse.refetch()} className="ml-2 font-bold underline">
+                      Retry
+                    </button>
+                  </p>
+                )}
+                <div className="max-h-64 space-y-1 overflow-y-auto" role="group" aria-label="Owned issues">
+                  {choices.map((candidate) => (
+                    <div
+                      key={candidate.id}
+                      className="space-y-1 rounded-lg border border-[var(--theme-border)] px-3 py-2"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedIssue(candidate)
+                          setBrowseOpen(false)
+                        }}
+                        className="block min-h-11 w-full text-left text-sm hover:bg-[var(--theme-bg-hover)]"
+                      >
+                        {threadTitle} #{candidate.issue_number} ({candidate.status})
+                      </button>
+                      {Number.isInteger(candidate.id) && candidate.id > 0 ? (
+                        <CompactIssueCardTrigger
+                          issueId={candidate.id}
+                          threadTitle={threadTitle}
+                          issueNumber={String(candidate.issue_number)}
+                          status={candidate.status === 'read' ? 'read' : 'unread'}
+                          card={browseCardsByIssue.get(candidate.id) ?? null}
+                          hideTitle
+                        />
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+                {browse.hasNextPage && (
+                  <button
+                    type="button"
+                    disabled={browse.isFetchingNextPage}
+                    onClick={() => void browse.fetchNextPage()}
+                    className="min-h-11 font-bold text-[var(--theme-primary-action)] disabled:opacity-50"
+                  >
+                    {browse.isFetchingNextPage ? 'Loading…' : 'Load more issues'}
+                  </button>
+                )}
+              </div>
+            )}
+            <button type="button" onClick={onCancel} className="min-h-11 rounded-lg px-3 font-bold">Cancel reading</button>
+          </fieldset>
+        </section>
       )}
       {!lookup.isPending && !lookup.isError && !issue && (
         onMigrate && (issuesRemaining == null || issuesRemaining > 0) ? (
@@ -350,7 +390,6 @@ export function DirectReadIssuePanel({
               {issuesRemaining != null
                 ? `This series has ${issuesRemaining} unread ${issuesRemaining === 1 ? 'comic' : 'comics'} but no individually tracked unread issue.`
                 : 'No unread issue is individually tracked for this series.'}
-              {' '}Set up issue tracking to read it directly.
             </p>
             <button
               type="button"
@@ -366,71 +405,6 @@ export function DirectReadIssuePanel({
           </p>
         )
       )}
-      {onCancel && (!issue || wrongThread || !canShowEditor) && (
-        <button type="button" onClick={onCancel} className="min-h-11 rounded-lg px-3 font-bold">Cancel reading</button>
-      )}
-      <fieldset disabled={editorBusy} className="min-w-0 space-y-2">
-      <button
-        type="button"
-        aria-expanded={browseOpen}
-        onClick={() => setBrowseOpen((open) => !open)}
-        className="min-h-11 rounded-lg px-3 text-sm font-bold text-[var(--theme-primary-action)] hover:underline"
-      >
-        {browseOpen ? 'Hide issue picker' : 'Choose another owned issue'}
-      </button>
-      {browseOpen && (
-        <div className="space-y-2" data-testid="direct-read-issue-picker">
-          {browse.isPending && <p role="status">Loading owned issues…</p>}
-          {browse.isError && (
-            <p role="alert" className="text-sm text-[var(--theme-danger)]">
-              Unable to list issues: {getApiErrorDetail(browse.error)}
-              <button type="button" onClick={() => void browse.refetch()} className="ml-2 font-bold underline">
-                Retry
-              </button>
-            </p>
-          )}
-          <div className="max-h-64 space-y-1 overflow-y-auto" role="group" aria-label="Owned issues">
-            {choices.map((candidate) => (
-              <div
-                key={candidate.id}
-                className="space-y-1 rounded-lg border border-[var(--theme-border)] px-3 py-2"
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedIssue(candidate)
-                    setBrowseOpen(false)
-                  }}
-                  className="block min-h-11 w-full text-left text-sm hover:bg-[var(--theme-bg-hover)]"
-                >
-                  {threadTitle} #{candidate.issue_number} ({candidate.status})
-                </button>
-                {Number.isInteger(candidate.id) && candidate.id > 0 ? (
-                <CompactIssueCardTrigger
-                  issueId={candidate.id}
-                  threadTitle={threadTitle}
-                  issueNumber={String(candidate.issue_number)}
-                  status={candidate.status === 'read' ? 'read' : 'unread'}
-                  card={browseCardsByIssue.get(candidate.id) ?? null}
-                  hideTitle
-                />
-                ) : null}
-              </div>
-            ))}
-          </div>
-          {browse.hasNextPage && (
-            <button
-              type="button"
-              disabled={browse.isFetchingNextPage}
-              onClick={() => void browse.fetchNextPage()}
-              className="min-h-11 font-bold text-[var(--theme-primary-action)] disabled:opacity-50"
-            >
-              {browse.isFetchingNextPage ? 'Loading…' : 'Load more issues'}
-            </button>
-          )}
-        </div>
-      )}
-      </fieldset>
     </section>
   )
 }
