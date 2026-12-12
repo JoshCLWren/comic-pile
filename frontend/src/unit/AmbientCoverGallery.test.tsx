@@ -1,5 +1,6 @@
-import { render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AmbientCoverGallery } from '../components/AmbientCoverGallery'
 import type { CreatorShowcaseResponse } from '../services/api-creators'
 
@@ -7,16 +8,20 @@ vi.mock('../hooks/useCreatorShowcase', () => ({
   useCreatorShowcase: () => ({ data: undefined, isError: false, isPending: false }),
 }))
 
+const slideshowSpies = vi.hoisted(() => ({
+  next: vi.fn(),
+  previous: vi.fn(),
+  togglePlayPause: vi.fn(),
+  onInteractionStart: vi.fn(),
+  onInteractionEnd: vi.fn(),
+}))
+
 vi.mock('../hooks/useShowcaseSlideshow', () => ({
   useShowcaseSlideshow: ({ count }: { count: number }) => ({
     index: 0,
     isPlaying: count > 1,
     isExplicitlyPaused: false,
-    next: vi.fn(),
-    previous: vi.fn(),
-    togglePlayPause: vi.fn(),
-    onInteractionStart: vi.fn(),
-    onInteractionEnd: vi.fn(),
+    ...slideshowSpies,
   }),
 }))
 
@@ -67,6 +72,10 @@ function makeShowcase(overrides: Partial<CreatorShowcaseResponse> = {}): Creator
 }
 
 describe('AmbientCoverGallery', () => {
+  beforeEach(() => {
+    for (const spy of Object.values(slideshowSpies)) spy.mockClear()
+  })
+
   it('renders nothing when there is no showcase sample', () => {
     const { container } = render(<AmbientCoverGallery variant="strip" showcase={{ scenes: [], fallback: { issues: [] } }} />)
     expect(container.firstChild).toBeNull()
@@ -95,6 +104,34 @@ describe('AmbientCoverGallery', () => {
     })
     const { container } = render(<AmbientCoverGallery variant="strip" showcase={showcase} />)
     expect(container.firstChild).toBeNull()
+  })
+
+  it('drops a cover from the sample after its image fails to load', () => {
+    const { container } = render(<AmbientCoverGallery variant="strip" showcase={makeShowcase()} />)
+
+    const images = Array.from(container.querySelectorAll('img'))
+    expect(images).toHaveLength(2)
+
+    fireEvent.error(images[0])
+
+    const remaining = Array.from(container.querySelectorAll('img'))
+    expect(remaining).toHaveLength(1)
+    expect(remaining[0]).toHaveAttribute('src', expect.stringContaining('cover-b.jpg'))
+  })
+
+  it('counts focus entering the gallery once, not internal focus transfers', async () => {
+    const user = userEvent.setup()
+    render(<AmbientCoverGallery variant="strip" showcase={makeShowcase()} />)
+
+    await user.tab() // Previous cover
+    expect(slideshowSpies.onInteractionStart).toHaveBeenCalledTimes(1)
+
+    await user.tab() // Play
+    await user.tab() // Next
+    expect(slideshowSpies.onInteractionStart).toHaveBeenCalledTimes(1)
+
+    await user.tab() // leaves the gallery
+    expect(slideshowSpies.onInteractionEnd).toHaveBeenCalledTimes(1)
   })
 
   it('renders the strip foreground with scene title, average, count and controls', () => {
