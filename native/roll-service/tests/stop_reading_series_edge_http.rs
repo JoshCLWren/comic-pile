@@ -1,0 +1,177 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+//! Edge-case HTTP regressions for stop-reading-series (#6744): ambiguous
+//! volume identity and cycle rollback.
+
+#[path = "stop_reading_series/support.rs"]
+#[allow(dead_code)]
+mod support;
+use support::*;
+
+#[tokio::test(flavor = "multi_thread")]
+async fn ambiguous_and_unmapped_threads_are_handled_safely() {
+    let ctx = setup("stopambig").await;
+    let user = ctx.user_id;
+    exec(
+        &ctx.state,
+        &format!(
+            "INSERT INTO external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at) VALUES \
+             (6746101,'comicvine','series','4050-3001','{{}}'::json,NOW(),NOW()),\
+             (6746102,'comicvine','series','4050-3002','{{}}'::json,NOW(),NOW());\
+             INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, created_at, total_issues) VALUES \
+             (674601,{user},'Ambiguous Man',2,1,'active',NOW(),2),\
+             (674602,{user},'Unmapped Man',2,2,'active',NOW(),2);\
+             INSERT INTO thread_external_series_mappings (id, thread_id, external_identity_id, status, evidence_source, created_at, updated_at) VALUES \
+             (6746201,674601,6746101,'confirmed','fixture',NOW(),NOW()),\
+             (6746202,674601,6746102,'confirmed','fixture',NOW(),NOW());\
+             INSERT INTO issues (id, thread_id, issue_number, status, position, created_at) VALUES \
+             (6746301,674601,'1','unread',1,NOW()),(6746302,674601,'2','unread',2,NOW()),\
+             (6746401,674602,'1','unread',1,NOW()),(6746402,674602,'2','unread',2,NOW());"
+        ),
+    )
+    .await;
+
+    // Auto with two confirmed volumes refuses and changes nothing.
+    let (status, body) = send(
+        &ctx.state,
+        authed(
+            "POST",
+            "/api/v2/queue-exclusions:stopReadingSeries",
+            &ctx.token,
+            &ctx.csrf,
+            Some(json!({"thread_id": 674601})),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body:?}");
+    assert!(
+        body["detail"]
+            .as_str()
+            .unwrap()
+            .contains("multiple confirmed volumes"),
+        "{body:?}"
+    );
+    assert_eq!(
+        texts(
+            &ctx.state,
+            &format!("SELECT count(*)::text FROM collection_exclusions WHERE user_id = {user}")
+        )
+        .await,
+        vec!["0".to_string()]
+    );
+    assert_eq!(
+        texts(&ctx.state, "SELECT status FROM threads WHERE id = 674601").await,
+        vec!["active".to_string()]
+    );
+
+    // A caller-supplied volume that matches only one of several is refused.
+    let (status, _) = send(
+        &ctx.state,
+        authed(
+            "POST",
+            "/api/v2/queue-exclusions:stopReadingSeries",
+            &ctx.token,
+            &ctx.csrf,
+            Some(json!({"thread_id": 674601, "comicvine_volume_id": "3001"})),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+
+    // Explicit thread scope is exact and safe.
+    let (status, body) = send(
+        &ctx.state,
+        authed(
+            "POST",
+            "/api/v2/queue-exclusions:stopReadingSeries",
+            &ctx.token,
+            &ctx.csrf,
+            Some(json!({"thread_id": 674601, "scope": "thread"})),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["scope"], "thread");
+    assert!(body["provider"].is_null() && body["external_volume_id"].is_null());
+    assert_eq!(ids(&body, "abandoned_issue_ids"), vec![6746301, 6746302]);
+
+    // Unmapped thread falls back to the exact thread scope in auto mode.
+    let (status, body) = send(
+        &ctx.state,
+        authed(
+            "POST",
+            "/api/v2/queue-exclusions:stopReadingSeries",
+            &ctx.token,
+            &ctx.csrf,
+            Some(json!({"thread_id": 674602})),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["scope"], "thread");
+    assert_eq!(
+        texts(&ctx.state, &format!("SELECT thread_id::text FROM collection_exclusions WHERE user_id = {user} AND thread_id IS NOT NULL ORDER BY thread_id")).await,
+        vec!["674601".to_string(), "674602".to_string()]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stop_rolls_back_when_bypass_would_create_a_cycle() {
+    let ctx = setup("stopcycle").await;
+    let user = ctx.user_id;
+    exec(
+        &ctx.state,
+        &format!(
+            "INSERT INTO external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at) VALUES \
+             (6747101,'comicvine','series','4050-4001','{{}}'::json,NOW(),NOW()),\
+             (6747102,'comicvine','series','4050-4002','{{}}'::json,NOW(),NOW()),\
+             (6747103,'comicvine','series','4050-4003','{{}}'::json,NOW(),NOW());\
+             INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, created_at, total_issues) VALUES \
+             (674701,{user},'Cycle X',1,1,'active',NOW(),1),\
+             (674702,{user},'Cycle Y',1,2,'active',NOW(),1),\
+             (674703,{user},'Cycle Dropped',1,3,'active',NOW(),1);\
+             INSERT INTO thread_external_series_mappings (id, thread_id, external_identity_id, status, evidence_source, created_at, updated_at) VALUES \
+             (6747201,674701,6747101,'confirmed','fixture',NOW(),NOW()),\
+             (6747202,674702,6747102,'confirmed','fixture',NOW(),NOW()),\
+             (6747203,674703,6747103,'confirmed','fixture',NOW(),NOW());\
+             INSERT INTO issues (id, thread_id, issue_number, status, position, created_at) VALUES \
+             (6747301,674701,'1','unread',1,NOW()),\
+             (6747401,674702,'1','unread',1,NOW()),\
+             (6747501,674703,'1','unread',1,NOW());\
+             INSERT INTO dependencies (id, source_issue_id, target_issue_id, origin, classification, provenance, created_at) VALUES \
+             (6747601,6747301,6747501,'reader','A','fixture',NOW()),\
+             (6747602,6747501,6747401,'reader','A','fixture',NOW()),\
+             (6747603,6747401,6747301,'reader','A','fixture',NOW());"
+        ),
+    )
+    .await;
+
+    let (status, body) = send(
+        &ctx.state,
+        authed(
+            "POST",
+            "/api/v2/queue-exclusions:stopReadingSeries",
+            &ctx.token,
+            &ctx.csrf,
+            Some(json!({"thread_id": 674703})),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body:?}");
+    assert!(
+        body["detail"].as_str().unwrap().contains("cycle"),
+        "{body:?}"
+    );
+    // Nothing was written: no exclusion row, dropped thread still active.
+    assert_eq!(
+        texts(
+            &ctx.state,
+            &format!("SELECT count(*)::text FROM collection_exclusions WHERE user_id = {user}")
+        )
+        .await,
+        vec!["0".to_string()]
+    );
+    assert_eq!(
+        texts(&ctx.state, "SELECT status FROM threads WHERE id = 674703").await,
+        vec!["active".to_string()]
+    );
+}
