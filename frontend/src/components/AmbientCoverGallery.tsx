@@ -108,7 +108,7 @@ function SceneMeta({ scene, index, total }: { scene: DisplayScene; index: number
     <div className="min-w-0">
       <p className="truncate text-sm font-semibold text-[var(--theme-text-primary)]">{scene.title}</p>
       <p className="mt-0.5 text-xs text-[var(--theme-text-muted)]">
-        {avg ? `Avg ${avg}` : null}
+        {avg ? `Avg ${avg}/5` : null}
         {avg && scene.ratingsCount != null ? ' · ' : null}
         {scene.ratingsCount != null ? `${scene.ratingsCount} rated` : null}
         {(avg || scene.ratingsCount != null) ? ' · ' : null}
