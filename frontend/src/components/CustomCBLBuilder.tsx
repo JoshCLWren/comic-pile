@@ -24,6 +24,7 @@ import CblReplaceReviewPanel from './CblReplaceReviewPanel'
 import { ReadingListDeleteAuthorityLink } from './ReadingListDeleteAuthorityLink'
 import ReadingListEntryCard from './ReadingListEntryCard'
 import ReadingListOrderCorrection from './ReadingListOrderCorrection'
+import ReadingListPositionSummary from './ReadingListPositionSummary'
 import CustomCBLChangePreview from './CustomCBLChangePreview'
 import { ComicIssueCover } from './ComicIssueCard'
 import ReadingListSeriesSkipControls from './ReadingListSeriesSkipControls'
@@ -960,28 +961,16 @@ export default function CustomCBLBuilder({
               )}
 
               {selectedId != null && (entries.length > 0 || persisted) && (
-                <div className="space-y-1 rounded-xl border border-[var(--theme-border)] p-3" data-testid="reading-list-position-summary" aria-label="Reading List position summary">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h4 className="text-sm font-bold text-[var(--theme-text-primary)]">Reading List position</h4>
-                    <span className="rounded-full border border-[var(--theme-border)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--theme-text-muted)]">{dirty ? 'Draft' : 'Saved'}</span>
-                  </div>
-                  <p className="text-xs text-[var(--theme-text-muted)]">List {name || persisted?.name}: {entries.length} entries in order.</p>
-                  <p className="text-xs text-[var(--theme-text-muted)]" data-testid="reading-list-position-next-unread">{draftNextUnreadText}</p>
-                  {savedNextUnreadText && (
-                    <p className="text-xs text-[var(--theme-text-muted)]" data-testid="reading-list-position-next-unread-saved">{savedNextUnreadText}</p>
-                  )}
-                  <p className="text-xs text-[var(--theme-text-muted)]" data-testid="reading-list-position-eligible">
-                    Eligible now: {eligibleNowLabels.join(', ') || 'none'}
-                  </p>
-                  <p className="text-xs text-[var(--theme-text-muted)]" data-testid="reading-list-position-blockers">
-                    {positionBlockerLabels.length > 0
-                      ? `Unmet blockers: ${positionBlockerLabels.join(', ')}`
-                      : 'Unmet blockers: none'}
-                  </p>
-                  <button type="button" onClick={returnToProgress} className="min-h-11 rounded-lg border border-[var(--theme-border)] px-3 text-sm font-semibold text-[var(--theme-text-primary)]">
-                    Resume to current position
-                  </button>
-                </div>
+                <ReadingListPositionSummary
+                  entries={entries}
+                  requirements={requirements}
+                  persistedEntries={persisted?.entries ?? null}
+                  persistedRequirements={persisted ? persistedRequirements : null}
+                  name={name || persisted?.name || ''}
+                  dirty={dirty}
+                  nameFor={nameFor}
+                  onResume={returnToProgress}
+                />
               )}
 
               {entries.length > 0 && (
