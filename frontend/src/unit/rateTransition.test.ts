@@ -3,6 +3,7 @@ import type { DiceFaceArt } from '../components/diceTypes'
 import {
   coverUrlForSettledFace,
   faceForSettledIdentity,
+  readDieFaceCoverSrc,
   readDieRect,
   readRateRect,
 } from '../pages/RollPage/rateTransition'
@@ -55,13 +56,23 @@ describe('Rate transition geometry (#6638)', () => {
     expect(readDieRect(3)).toEqual({ left: 120, top: 140, width: 90, height: 120 })
   })
 
-  it('falls back to the canvas when the face is hidden, absent, or unknown', () => {
+  it('returns no geometry when the projected face is hidden, absent, or unknown', () => {
     faceImage.style.visibility = 'hidden'
-    expect(readDieRect(3)).toEqual({ left: 20, top: 40, width: 320, height: 320 })
+    expect(readDieRect(3)).toBeNull()
 
     faceImage.style.visibility = 'visible'
-    expect(readDieRect(4)).toEqual({ left: 20, top: 40, width: 320, height: 320 })
-    expect(readDieRect(null)).toEqual({ left: 20, top: 40, width: 320, height: 320 })
+    expect(readDieRect(4)).toBeNull()
+    expect(readDieRect(null)).toBeNull()
+  })
+
+  it('reads the painted face cover only once the image actually loaded', () => {
+    faceImage.src = 'https://covers.test/winner-small.jpg'
+    expect(readDieFaceCoverSrc(3)).toBeNull()
+
+    Object.defineProperty(faceImage, 'complete', { configurable: true, value: true })
+    Object.defineProperty(faceImage, 'naturalWidth', { configurable: true, value: 120 })
+    expect(readDieFaceCoverSrc(3)).toBe('https://covers.test/winner-small.jpg')
+    expect(readDieFaceCoverSrc(4)).toBeNull()
   })
 
   it('reads the shared Rate artwork rectangle', () => {
@@ -81,13 +92,26 @@ describe('Rate transition identity', () => {
     expect(coverUrlForSettledFace(art, 9)).toBeNull()
   })
 
-  it('prefers the remapped thread, then the issue, and keeps issue 0 real', () => {
+  it('matches only the exact issue that was rated and keeps issue 0 real', () => {
     const pool = [
       { id: 7, issue_id: 0 },
       { id: 8, issue_id: 20 },
     ]
-    expect(faceForSettledIdentity(pool, { face: 2, issueId: 999, threadId: 8 })).toBe(2)
+    expect(faceForSettledIdentity(pool, { face: 2, issueId: 20, threadId: 8 })).toBe(2)
     expect(faceForSettledIdentity(pool, { face: 1, issueId: 0, threadId: 99 })).toBe(1)
     expect(faceForSettledIdentity(pool, { face: 1, issueId: 404, threadId: null })).toBeNull()
+  })
+
+  it('refuses a surviving thread that advanced to a different issue', () => {
+    // Same thread id 8 as the rated face, but the refreshed issue is 999.
+    expect(faceForSettledIdentity(
+      [{ id: 8, issue_id: 999 }],
+      { face: 2, issueId: 20, threadId: 8 },
+    )).toBeNull()
+    // Without a provable issue identity there is nothing exact to animate to.
+    expect(faceForSettledIdentity(
+      [{ id: 8, issue_id: 20 }],
+      { face: 2, issueId: null, threadId: 8 },
+    )).toBeNull()
   })
 })

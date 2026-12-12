@@ -24,8 +24,16 @@ export interface FixtureOptions {
   providerCovers?: boolean
   /** Hold the full-size original cover response for this many milliseconds. */
   originalDelayMs?: number
+  /** Hold the full-size original cover response until this resolves. */
+  originalGate?: Promise<void>
   /** Fail the full-size original cover request. */
   originalError?: boolean
+  /** Hold the winning medium cover response until this resolves. */
+  mediumGate?: Promise<void>
+  /** Fail the winning medium cover request. */
+  mediumError?: boolean
+  /** Make `decode()` reject for the full-size original image. */
+  decodeRejectOriginal?: boolean
   /** Withhold the eligible Roll pool while the manual reader stays usable. */
   emptyEligibility?: boolean
   /** A series reachable only through the manual picker. */
@@ -69,21 +77,38 @@ export async function installFixtures(
   options: FixtureOptions,
 ): Promise<{ offers: Array<{ thread_id: number; result: number }>; rateWrites: string[] }> {
   await page.addInitScript(() => localStorage.setItem('auth_token', 'test-access-token'))
+  if (options.decodeRejectOriginal) {
+    await page.addInitScript(() => {
+      const decode = HTMLImageElement.prototype.decode
+      HTMLImageElement.prototype.decode = function (this: HTMLImageElement) {
+        if (this.src.includes('/original/')) return Promise.reject(new Error('decode rejected'))
+        return decode ? decode.call(this) : Promise.resolve()
+      }
+    })
+  }
   const offers: Array<{ thread_id: number; result: number }> = []
   const rateWrites: string[] = []
 
   await page.context().route('**/a/uploads/**', async (route) => {
     const url = new URL(route.request().url())
     const variant = ['original', 'scale_medium', 'scale_small'].find((part) => url.pathname.includes(`/${part}/`)) ?? 'scale_medium'
+    const face = Number(/roll-(\d+)\.jpg/.exec(url.pathname)?.[1] ?? 1)
     if (variant === 'original') {
-      if (options.originalDelayMs) {
+      if (options.originalGate) {
+        await options.originalGate
+      } else if (options.originalDelayMs) {
         await new Promise((resolve) => setTimeout(resolve, options.originalDelayMs))
       }
       if (options.originalError) {
         return route.fulfill({ status: 500, contentType: 'text/plain', body: 'cover unavailable' })
       }
     }
-    const face = Number(/roll-(\d+)\.jpg/.exec(url.pathname)?.[1] ?? 1)
+    if (variant === 'scale_medium' && face === options.winner) {
+      if (options.mediumGate) await options.mediumGate
+      if (options.mediumError) {
+        return route.fulfill({ status: 500, contentType: 'text/plain', body: 'medium unavailable' })
+      }
+    }
     return route.fulfill({
       status: 200,
       contentType: 'image/svg+xml',

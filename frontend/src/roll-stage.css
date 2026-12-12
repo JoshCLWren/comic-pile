@@ -320,6 +320,9 @@
 .roll-rate-art {
   position: absolute;
   inset: 0;
+  /* Own stacking context: the warm layer's z-index 1 must stay below the
+     sibling scrim exactly like the original image (#6638). */
+  isolation: isolate;
 }
 
 /* Both layers share the destination rectangle and crop (#6638). The original
@@ -355,6 +358,7 @@
 .roll-rate-scrim {
   position: absolute;
   inset: 0;
+  z-index: 1;
   background:
     linear-gradient(
       90deg,

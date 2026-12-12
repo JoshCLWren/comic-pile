@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { DiceFaceArt } from '../../components/diceTypes'
+import { getCoverImage, preloadCoverImage } from '../../utils/coverImageSource'
+import { isFunction } from '../../utils/runtimeChecks'
 import type { CoverFlightState } from './components/CoverFlight'
 import {
   COVER_CROSSFADE_MS,
   coverUrlForSettledFace,
   faceForSettledIdentity,
+  readDieFaceCoverSrc,
   readDieRect,
   readRateRect,
   type SettledFaceIdentity,
@@ -14,6 +17,8 @@ import {
 
 /** Presentation-only pause after a real settle, never a substitute for it. */
 export const SETTLED_PRESENTATION_MS = 180
+/** Bounded frames to wait for the reverse target face to become visible. */
+const REVERSE_TARGET_MAX_FRAMES = 12
 
 export type RateTransitionStage = 'idle' | 'settled' | 'expanding' | 'rating' | 'reversing'
 
@@ -44,10 +49,11 @@ interface ExitIntent {
  * the renderer reports the exact face, and exit animations run after the domain
  * mutation has committed and Rate has closed.
  *
- * The same-issue medium cover is captured at settle and kept as the Rate
- * background while the full-size original decodes. The original upgrades it
- * with an opacity-only crossfade; a failed original leaves the warm art in
- * place instead of a blank surface or a spinner over good artwork.
+ * A same-issue cover is captured at settle and kept as the Rate background
+ * while the full-size original decodes: the projected face art paints first,
+ * and the medium variant replaces it only once it loaded and decoded. The
+ * original upgrades with an opacity-only crossfade; a failed original leaves
+ * the warm art in place instead of a blank surface or a spinner over artwork.
  */
 export function useRateTransition({
   reducedMotion,
@@ -74,6 +80,9 @@ export function useRateTransition({
   const wasRatingRef = useRef(isRatingView)
   const timersRef = useRef<number[]>([])
   const framesRef = useRef<number[]>([])
+  // Every settle and reset owns a generation. Async medium/original work
+  // captures it so a late completion can never mutate a later transition.
+  const generationRef = useRef(0)
 
   const clearScheduled = useCallback(() => {
     for (const timer of timersRef.current) window.clearTimeout(timer)
@@ -83,6 +92,7 @@ export function useRateTransition({
   }, [])
 
   const reset = useCallback(() => {
+    generationRef.current += 1
     clearScheduled()
     pendingRef.current = null
     exitRef.current = null
@@ -97,6 +107,41 @@ export function useRateTransition({
     setReverseTargetFace(null)
   }, [clearScheduled])
 
+  /**
+   * Resolve warm art that is provably paintable right now. A URL is not proof
+   * that an image loaded: the die face requested the compact variant while the
+   * Rate cover asks for the medium one, so only a complete image with intrinsic
+   * dimensions may seed the warm layer (#6638).
+   */
+  const readyCoverUrl = useCallback((url: string | null): string | null => {
+    if (url == null) return null
+    const image = getCoverImage(url)
+    return image != null && image.complete && image.naturalWidth > 0 ? url : null
+  }, [])
+
+  /**
+   * Upgrade the warm layer to the medium variant only after it loaded and
+   * decoded. A stale generation (new settle or reset) is ignored, and a failed
+   * load or decode keeps the already-painted face art (#6638).
+   */
+  const upgradeWarmCover = useCallback(async (url: string, generation: number) => {
+    const image = getCoverImage(url)
+    if (image == null) return
+    await preloadCoverImage(url)
+    if (generationRef.current !== generation || image.naturalWidth === 0) return
+    if (isFunction(image.decode)) {
+      try {
+        await image.decode()
+      } catch {
+        return
+      }
+    }
+    if (generationRef.current !== generation) return
+    if (warmUrlRef.current == null || originalReadyRef.current) return
+    warmUrlRef.current = url
+    setWarmCover(url)
+  }, [])
+
   /** Start the brief upright-face presentation after a genuine renderer settle. */
   const beginSettledPresentation = useCallback((
     token: number,
@@ -106,15 +151,24 @@ export function useRateTransition({
     if (pendingRef.current?.token === token) return
     pendingRef.current = { token, face }
     clearScheduled()
+    generationRef.current += 1
+    const generation = generationRef.current
 
     const { reducedMotion: skipMotion, faceArt: art, onSettledEnter: enter } = paramsRef.current
-    const url = coverUrlForSettledFace(art, face)
+    const mediumUrl = coverUrlForSettledFace(art, face)
+    const paintedUrl = readDieFaceCoverSrc(face)
+    const warmUrl = readyCoverUrl(mediumUrl) ?? paintedUrl
     const rect = skipMotion ? null : readDieRect(face)
-    warmUrlRef.current = url
+    warmUrlRef.current = warmUrl
     originalReadyRef.current = false
-    setWarmCover(url)
+    setWarmCover(warmUrl)
     setOriginalReady(false)
-    if (!rect || !url) {
+    // The medium variant is still preloaded when the painted face art stands
+    // in for it now; the upgrade is opacity-only at the shared rectangle.
+    if (mediumUrl != null && mediumUrl !== warmUrl) {
+      void upgradeWarmCover(mediumUrl, generation)
+    }
+    if (!rect || !warmUrl) {
       // Missing art, hidden die or reduced motion still reaches the exact Rate
       // result; only the decorative expansion is skipped.
       enter(token, face)
@@ -122,15 +176,15 @@ export function useRateTransition({
       return
     }
 
-    forwardUrlRef.current = url
+    forwardUrlRef.current = warmUrl
     forwardRectRef.current = rect
-    setFlight({ url, rect })
+    setFlight({ url: warmUrl, rect })
     setStage('settled')
     timersRef.current.push(window.setTimeout(() => {
       setStage('expanding')
       paramsRef.current.onSettledEnter(token, face)
     }, SETTLED_PRESENTATION_MS))
-  }, [clearScheduled])
+  }, [clearScheduled, readyCoverUrl, upgradeWarmCover])
 
   /**
    * The full-size original finished loading. Fade it in over the warm medium
@@ -139,12 +193,15 @@ export function useRateTransition({
    */
   const markOriginalReady = useCallback((img?: HTMLImageElement) => {
     if (warmUrlRef.current == null || originalReadyRef.current) return
+    const generation = generationRef.current
     const present = () => {
+      if (generationRef.current !== generation) return
       if (warmUrlRef.current == null || originalReadyRef.current) return
       originalReadyRef.current = true
       setOriginalReady(true)
       const fade = paramsRef.current.reducedMotion ? 0 : COVER_CROSSFADE_MS
       timersRef.current.push(window.setTimeout(() => {
+        if (generationRef.current !== generation) return
         warmUrlRef.current = null
         setWarmCover(null)
       }, fade))
@@ -154,12 +211,14 @@ export function useRateTransition({
     // reveals a half-decoded frame (issue #6638).
     if (img?.decode) {
       try {
-        void img.decode().then(present, present)
+        void img.decode().then(present).catch(() => {
+          // A rejected decode cannot paint the original: keep the warm cover.
+        })
         return
       } catch {
-        // A synchronous throw means decode is unusable here; present directly
-        // instead of leaving the warm cover stuck over the original.
+        // A synchronous decode failure is not evidence the original can paint.
       }
+      return
     }
     present()
   }, [])
@@ -206,14 +265,26 @@ export function useRateTransition({
 
     setReverseTargetFace(face)
     setStage('reversing')
-    framesRef.current.push(window.requestAnimationFrame(() => {
+    // The presentation face is committed on the next render, so the exact face
+    // may not be front-facing in the first frame. Wait a bounded number of
+    // frames for it; if it never becomes visible, return directly (#6638).
+    const generation = generationRef.current
+    let attempt = 0
+    const waitForVisibleTarget = () => {
+      if (generationRef.current !== generation) return
       const target = readDieRect(face)
-      if (!target) {
+      if (target) {
+        setReverseFlight({ url: exit.url, rect: exit.rect, targetRect: target })
+        return
+      }
+      if (attempt >= REVERSE_TARGET_MAX_FRAMES) {
         reset()
         return
       }
-      setReverseFlight({ url: exit.url, rect: exit.rect, targetRect: target })
-    }))
+      attempt += 1
+      framesRef.current.push(window.requestAnimationFrame(waitForVisibleTarget))
+    }
+    framesRef.current.push(window.requestAnimationFrame(waitForVisibleTarget))
   }, [isRatingView, reset])
 
   useEffect(() => {

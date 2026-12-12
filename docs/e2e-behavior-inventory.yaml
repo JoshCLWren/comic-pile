@@ -269,7 +269,7 @@ behaviors:
     behavior: "The winning cover stays steady from the projected die face into Rate while the full-size original decodes, upgrading by an opacity-only crossfade and keeping warm art on failure"
     priority: P1
     status: covered
-    specs: ["issue-6031-rate-transition.spec.ts"]
+    specs: ["issue-6031-rate-transition.spec.ts", "issue-6638-rate-cover-handoff.spec.ts"]
     mobile: "The shared artwork rectangle and 50% 38% crop hold at phone widths, and Rate controls stay reachable while art decodes."
 
   - id: ROLL-014

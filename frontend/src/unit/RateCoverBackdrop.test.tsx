@@ -1,8 +1,19 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { RateCoverBackdrop } from '../pages/RollPage/components/RateCoverBackdrop'
 
+const CSS = readFileSync(resolve(__dirname, '../roll-stage.css'), 'utf8')
+
 describe('RateCoverBackdrop (#6638)', () => {
+  it('keeps both artwork layers in one stacking context below the scrim', () => {
+    const artBlock = CSS.slice(CSS.indexOf('.roll-rate-art {'), CSS.indexOf('.roll-rate-art-image'))
+    expect(artBlock).toContain('isolation: isolate')
+    const scrimBlock = CSS.slice(CSS.indexOf('.roll-rate-scrim {'), CSS.indexOf('.roll-rate-stage {'))
+    expect(scrimBlock).toContain('z-index: 1')
+  })
+
   it('keeps the warm cover and suppresses the spinner while the original decodes', () => {
     const { container } = render(
       <RateCoverBackdrop

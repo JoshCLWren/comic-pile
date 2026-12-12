@@ -419,9 +419,9 @@ describe('browser pending selection lifetime through rating (#6493)', () => {
   })
 
   it('a repeated submit activation writes once until a retryable failure releases it', async () => {
-    let resolveMutate: ((value: RateMutationOutcome) => void) | null = null
-    const rateMutate = vi.fn(() => new Promise<RateMutationOutcome>((resolve) => {
-      resolveMutate = resolve
+    let rejectMutate: ((error: Error) => void) | null = null
+    const rateMutate = vi.fn(() => new Promise<RateMutationOutcome>((_resolve, reject) => {
+      rejectMutate = reject
     }))
     const { result } = renderUseRollRating(
       {},
@@ -434,6 +434,9 @@ describe('browser pending selection lifetime through rating (#6493)', () => {
     })
     expect(rateMutate).toHaveBeenCalledTimes(1)
 
-    await act(async () => { resolveMutate?.({ rate: undefined, refreshed: false }) })
+    await act(async () => { rejectMutate?.(new Error('rate failed')) })
+    // The guard releases on a retryable failure, so the next activation retries.
+    act(() => { void result.current.handleSubmitRating() })
+    expect(rateMutate).toHaveBeenCalledTimes(2)
   })
 })
