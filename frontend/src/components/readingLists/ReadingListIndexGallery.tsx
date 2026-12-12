@@ -136,12 +136,13 @@ export function ReadingListIndexGallery() {
         <>
           <ul id="reading-list-results" className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {visibleLists.map((list) => {
-              const summaryReady =
-                typeof list.active_count === 'number' && typeof list.read_count === 'number'
+              const activeCount = list.active_count
+              const storedReadCount = list.read_count
+              const summaryReady = activeCount != null && storedReadCount != null
               // Same rules the full reader applies: skipped entries leave the
               // denominator, and an all-skipped list reports no active issues.
-              const total = summaryReady && list.issue_count > 0 ? list.active_count ?? 0 : 0
-              const readCount = summaryReady ? list.read_count ?? 0 : 0
+              const total = summaryReady && list.issue_count > 0 ? activeCount : 0
+              const readCount = summaryReady ? storedReadCount : 0
               const percent = total > 0 ? Math.round((readCount / total) * 100) : 0
               const progressLabel = !summaryReady
                 ? 'Progress unavailable'

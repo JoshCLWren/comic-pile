@@ -115,9 +115,12 @@ async function mockApi(page: Page) {
       return json({ access_token: 'issue-6721-fixture-token', refresh_token: 'fixture-refresh' })
     }
     if (request.method() === 'POST' && path.endsWith('/issues/cards')) {
+      // SAFETY: the gallery service sends the typed IssueCardsRequest body;
+      // this fixture reads only its required issue_ids array.
       const body = request.postDataJSON() as { issue_ids: number[] }
-      cardBodies.push(body.issue_ids)
-      return json({ items: body.issue_ids.map(cardFor) })
+      const ids = body.issue_ids
+      cardBodies.push(ids)
+      return json({ items: ids.map(cardFor) })
     }
     const readerMatch = path.match(/\/reading-lists\/(\d+)\/reader$/)
     if (readerMatch) {
