@@ -179,8 +179,8 @@ pub async fn insert_issue(ctx: &Ctx, thread_id: i32, number: i32, status: &str) 
         .unwrap()
         .query_one(
             "INSERT INTO issues (thread_id, issue_number, position, status, read_at, created_at) \
-             VALUES ($1, $2, $3, $4, CASE WHEN $4 = 'read' THEN NOW() ELSE NULL END, NOW()) RETURNING id",
-            &[&thread_id, &issue_number, &number, &status],
+             VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN NOW() ELSE NULL END, NOW()) RETURNING id",
+            &[&thread_id, &issue_number, &number, &status, &(status == "read")],
         )
         .await
         .unwrap()
