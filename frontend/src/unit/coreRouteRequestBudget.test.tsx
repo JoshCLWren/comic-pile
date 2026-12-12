@@ -475,6 +475,11 @@ describe('core route request budgets', () => {
     render(renderAt('/', <RollPage />, true))
 
     await waitFor(() => expect(calls.some((call) => call.url === '/v2/roll/bootstrap')).toBe(true))
+    // The cards batch is downstream of the eligible-ids read, not of
+    // bootstrap, so synchronize on that observable request itself. The
+    // retired session POST (#6497) used to delay the bootstrap GET past it,
+    // which masked this ordering under load.
+    await waitFor(() => expect(calls.some((call) => call.url === '/v2/issues/cards')).toBe(true))
     await drainSettledWork()
 
     // #4719 scoped surfaces: the die header, eligible pool and visible card
