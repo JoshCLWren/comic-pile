@@ -62,7 +62,6 @@ pub(crate) async fn load_scope_input(
             issue_id: issue.id,
             thread_id: issue.thread_id,
             status: issue.status.clone(),
-            issue_number: issue.issue_number.clone(),
         })
         .collect();
     let thread_by_issue: BTreeMap<i32, i32> = issues

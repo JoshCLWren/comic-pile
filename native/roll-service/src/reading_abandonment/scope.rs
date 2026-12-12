@@ -26,7 +26,6 @@ pub(crate) struct ScopeIssue {
     pub issue_id: i32,
     pub thread_id: i32,
     pub status: String,
-    pub issue_number: String,
 }
 
 #[derive(Debug, Clone)]
@@ -428,7 +427,6 @@ mod tests {
             issue_id: id,
             thread_id: thread,
             status: status.to_string(),
-            issue_number: id.to_string(),
         }
     }
 
