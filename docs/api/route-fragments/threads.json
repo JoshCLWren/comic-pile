@@ -282,6 +282,20 @@
       "consumers": [
         "frontend/src/services/api-dependencies.ts"
       ]
+    },
+    {
+      "bucket": "operations",
+      "method": "POST",
+      "path": "/api/v2/threads:batchGet",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/threads:batchGet$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 6684,
+      "consumers": [
+        "frontend/src/services/api-threads.ts"
+      ],
+      "comment": "#6684: bounded exact-ID summary batch for the Roll snooze shelf. Returns only id/title/series_cover_image_url for owned threads (max 200 distinct IDs, de-duplicated server-side); unowned or missing IDs are omitted. One set-based statement reusing the threads_maintenance representative-cover rule, replacing the 200-row Queue scan fallback."
     }
   ]
 }

@@ -107,6 +107,7 @@ pub mod thread_eligibility;
 pub mod thread_issues;
 pub mod thread_lifecycle;
 pub mod thread_ordering;
+pub mod thread_summaries;
 pub mod thread_validation;
 pub mod threads;
 pub mod threads_maintenance;
