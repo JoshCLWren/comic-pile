@@ -53,17 +53,19 @@ behavior; the archive retains the exact prior identity and rating. Receipt-only
 
 ## Privileged maintenance boundary
 
-Application roles may read the journal but cannot rewrite it. The archive
-triggers are `SECURITY DEFINER`, so the application needs no `INSERT` privilege
-on the journal. `reader_history_records` rejects `UPDATE` and `DELETE` with
-`restrict_violation` unless a schema owner running an intentional retention
-migration sets:
+The archive triggers are `SECURITY DEFINER`, so the application needs no
+`INSERT` privilege on the journal. `reader_history_records` rejects `UPDATE`
+and `DELETE` with `restrict_violation` unless the transaction sets:
 
 ```sql
 SET LOCAL comic_pile.reader_history_maintenance = 'on';
 ```
 
 `TRUNCATE` is not a row operation and is intentionally outside the guard, so
-disposable test databases keep their existing cleanup. A maintenance migration
-must document why archived facts are being removed; ordinary product code must
-never set the setting.
+disposable test databases keep their existing cleanup.
+
+The setting is a guard against accidental rewrites, not a permission check:
+any role that can write the journal can set it, and the application currently
+connects with such a role. Only an intentional retention migration may set it,
+and it must document why archived facts are being removed; ordinary product
+code must never set it.
