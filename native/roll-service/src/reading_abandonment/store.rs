@@ -85,16 +85,16 @@ pub(crate) async fn load_scope_input(
         });
     }
     let mut commitments = Vec::new();
-    for list in &inputs.lists {
-        if list.list_id == list_id {
+    for other in &inputs.lists {
+        if other.list_id == list.id {
             continue;
         }
-        for entry in list.entries.iter().filter(|entry| !entry.skipped) {
+        for entry in other.entries.iter().filter(|entry| !entry.skipped) {
             if let Some(thread_id) = thread_by_issue.get(&entry.issue_id).copied() {
                 commitments.push(Commitment {
                     kind: "reading_list".to_string(),
-                    id: list.list_id,
-                    name: list.name.clone(),
+                    id: other.list_id,
+                    name: other.name.clone(),
                     issue_id: entry.issue_id,
                     thread_id,
                 });
