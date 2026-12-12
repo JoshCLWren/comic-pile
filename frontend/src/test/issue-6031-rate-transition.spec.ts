@@ -264,6 +264,21 @@ test.describe('Winning cover stays steady while the original decodes (#6638)', (
       // Controls are usable immediately; they never wait for the artwork.
       await expect(page.locator('#rating-input')).toBeEnabled()
       await expect(page.getByTestId('save-and-continue')).toBeEnabled()
+      await page.locator('#rating-input').press('ArrowRight')
+
+      // No spinner may replace the warm cover while the original decodes.
+      await expect(page.locator('.roll-rate-art [role="status"]')).toHaveCount(0)
+      await expect(warm).toBeVisible()
+      await expect(rateArt).toHaveAttribute('data-testid', 'roll-rate-art')
+      expect(rounded(await warm.boundingBox())).toEqual(artBox)
+
+      // Once decoded, the original upgrades through opacity only and the warm
+      // layer retires; the shared rectangle never moves.
+      await expect(warm).toHaveCount(0, { timeout: 10000 })
+      await expect(original).toHaveClass(/opacity-100/)
+      expect(rounded(await rateArt.boundingBox())).toEqual(artBox)
+      expect(offers).toHaveLength(1)
+
       if (viewport.width < 768) {
         // The mobile Rate action stays visible, reachable and clear of the
         // fixed bottom navigation at the narrowest supported width.
@@ -279,20 +294,6 @@ test.describe('Winning cover stays steady while the original decodes (#6638)', (
         expect(navBox).not.toBeNull()
         expect(saveBox!.y + saveBox!.height).toBeLessThanOrEqual(navBox!.y)
       }
-      await page.locator('#rating-input').press('ArrowRight')
-
-      // No spinner may replace the warm cover while the original decodes.
-      await expect(page.locator('.roll-rate-art [role="status"]')).toHaveCount(0)
-      await expect(warm).toBeVisible()
-      await expect(rateArt).toHaveAttribute('data-testid', 'roll-rate-art')
-      expect(rounded(await warm.boundingBox())).toEqual(artBox)
-
-      // Once decoded, the original upgrades through opacity only and the warm
-      // layer retires; the shared rectangle never moves.
-      await expect(warm).toHaveCount(0, { timeout: 10000 })
-      await expect(original).toHaveClass(/opacity-100/)
-      expect(rounded(await rateArt.boundingBox())).toEqual(artBox)
-      expect(offers).toHaveLength(1)
     })
   }
 
