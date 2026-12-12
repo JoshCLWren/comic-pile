@@ -150,10 +150,15 @@ export default function StopReadingAction(props: StopReadingActionProps) {
   const otherListNames = (preview?.affected_lists ?? [])
     .filter((list) => !list.is_source)
     .map((list) => list.name)
-  const showProtectedChoice = preview != null && preview.protected_series_count > 0
+  // Once the reader opts into stopping shared series everywhere, keep the
+  // choice visible (the re-preview then reports no protected series left);
+  // hiding it would strand the reader without context for their choice.
+  const showProtectedChoice =
+    preview != null && (preview.protected_series_count > 0 || includeProtected)
   const canConfirm =
     !commitMutation.isPending &&
     !previewQuery.isPending &&
+    !previewQuery.isFetching &&
     !previewQuery.isError &&
     preview != null &&
     !preview.nothing_to_stop
@@ -203,7 +208,7 @@ export default function StopReadingAction(props: StopReadingActionProps) {
         closeDisabled={commitMutation.isPending}
         data-testid="stop-reading-dialog"
       >
-        <div className="space-y-3">
+        <div className="space-y-3" data-testid="stop-reading-content">
           {previewQuery.isPending && <p className="text-sm text-[var(--theme-text-muted)]">Checking what will stop…</p>}
           {previewQuery.isError && (
             <p role="alert" className="text-sm text-[var(--theme-error)]">
@@ -247,11 +252,17 @@ export default function StopReadingAction(props: StopReadingActionProps) {
                     Shared series
                   </legend>
                   <p className="text-sm text-[var(--theme-text-muted)]">
-                    {preview.protected_series_count}{' '}
-                    {plural(preview.protected_series_count, 'series is', 'series are')} also in
-                    another active list
-                    {otherListNames.length > 0 ? ` (${otherListNames.join(', ')})` : ''}. Those
-                    lists stay either way.
+                    {preview.protected_series_count > 0 ? (
+                      <>
+                        {preview.protected_series_count}{' '}
+                        {plural(preview.protected_series_count, 'series is', 'series are')} also in
+                        another active list
+                        {otherListNames.length > 0 ? ` (${otherListNames.join(', ')})` : ''}. Those
+                        lists stay either way.
+                      </>
+                    ) : (
+                      <>Shared series will stop everywhere too. The other lists themselves stay intact.</>
+                    )}
                   </p>
                   <label className="flex items-start gap-2 text-sm text-[var(--theme-text-muted)]">
                     <input

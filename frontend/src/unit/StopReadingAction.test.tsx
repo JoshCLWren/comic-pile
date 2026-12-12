@@ -112,9 +112,12 @@ describe('StopReadingAction (series)', () => {
     expect(await within(dialog).findByText(/12 unread issues will stop/)).toBeInTheDocument()
     expect(within(dialog).getByText(/Other series and their order stay as they are/)).toBeInTheDocument()
     expect(within(dialog).getByText(/Nothing is marked read/)).toBeInTheDocument()
-    // No per-issue dependency dump or scrollable issue list in the dialog.
+    // No per-issue dependency dump or scrollable issue list in our content:
+    // the shared Modal body owns viewport-bounded scrolling, but the
+    // confirmation itself is one compact summary with both actions.
     expect(within(dialog).queryAllByRole('listitem')).toHaveLength(0)
-    expect(dialog.querySelectorAll('[class*="overflow-y-auto"]')).toHaveLength(0)
+    expect(within(dialog).getByTestId('stop-reading-content').className).not.toContain('overflow-y-auto')
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
 
     const confirm = within(dialog).getByTestId('confirm-stop-reading')
     await user.click(confirm)
@@ -193,7 +196,7 @@ describe('StopReadingAction (whole list / branch)', () => {
     await waitFor(() => expect(mocks.preview).toHaveBeenCalledWith(expect.objectContaining({
       mode: 'whole_list', list_id: 1000018, include_protected_series: true,
     })))
-    expect(await within(dialog).findByTestId('confirm-stop-reading')).toBeInTheDocument()
+    await waitFor(() => expect(within(dialog).getByTestId('confirm-stop-reading')).toBeEnabled())
 
     mocks.commit.mockResolvedValueOnce({
       operation_id: 44, already_excluded: false, series_count: 18,
@@ -215,7 +218,7 @@ describe('StopReadingAction (whole list / branch)', () => {
     const dialog = await screen.findByTestId('stop-reading-dialog')
     const everywhere = await within(dialog).findByLabelText(/Stop shared series everywhere too/)
     await user.click(everywhere)
-    await within(dialog).findByTestId('confirm-stop-reading')
+    await waitFor(() => expect(within(dialog).getByTestId('confirm-stop-reading')).toBeEnabled())
     await user.click(within(dialog).getByTestId('confirm-stop-reading'))
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(/Boom/)
     expect(screen.getByLabelText(/Stop shared series everywhere too/)).toBeChecked()
