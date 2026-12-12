@@ -1,26 +1,31 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AxiosHeaders, type AxiosAdapter } from 'axios'
+import api from '../services/api'
 import CustomCBLBuilder from '../components/CustomCBLBuilder'
 import { issueCardsApi } from '../services/issueCardsApi'
 
-const mocks = vi.hoisted(() => ({
-  list: vi.fn(),
-  get: vi.fn(),
-  getReader: vi.fn(),
-  create: vi.fn(),
-  update: vi.fn(),
-  delete: vi.fn(),
-  searchIssues: vi.fn(),
-  apply: vi.fn(),
-  exportXml: vi.fn(),
-}))
-
-vi.mock('../services/api-custom-cbl', async () => {
-  const actual = await vi.importActual<typeof import('../services/api-custom-cbl')>('../services/api-custom-cbl')
-  return { ...actual, customCBLApi: mocks }
-})
+// Serve the real API client at the axios transport instead of mocking modules.
+const originalAdapter = api.defaults.adapter
+const served = new Map<string, unknown>()
+const requested: string[] = []
+const transport: AxiosAdapter = async (config) => {
+  const path = `${config.baseURL ?? ''}${config.url ?? ''}`
+  const method = (config.method ?? 'get').toUpperCase()
+  requested.push(`${method} ${path}`)
+  const key = `${method} ${path}`
+  const found = served.has(key)
+  return {
+    data: found ? served.get(key) : { detail: 'Not Found' },
+    status: found ? 200 : 404,
+    statusText: found ? 'OK' : 'Not Found',
+    headers: new AxiosHeaders(),
+    config,
+  }
+}
+const readerRequests = () => requested.filter((request) => request === 'GET /api/v2/reading-lists/2/reader').length
 
 const fetchCards = vi.spyOn(issueCardsApi, 'fetchCards')
 
@@ -53,7 +58,7 @@ function positionFixture() {
 }
 
 function renderEditor(entries: ReturnType<typeof positionFixture>) {
-  mocks.get.mockResolvedValue({
+  served.set('GET /api/v2/reading-lists/2', {
     id: 2,
     user_id: 1,
     name: 'Ultimate Universe',
@@ -64,7 +69,7 @@ function renderEditor(entries: ReturnType<typeof positionFixture>) {
     created_at: '2026-12-01T00:00:00Z',
     updated_at: '2026-12-01T00:00:00Z',
   })
-  mocks.getReader.mockResolvedValue({
+  served.set('GET /api/v2/reading-lists/2/reader', {
     entries: entries.map((entry) => ({
       ...entry,
       availability: entry.status === 'read' ? 'read'
@@ -87,8 +92,15 @@ function renderEditor(entries: ReturnType<typeof positionFixture>) {
 describe('Reading List position summary (#6737)', () => {
   beforeEach(() => {
     vi.resetAllMocks()
+    served.clear()
+    requested.length = 0
+    api.defaults.adapter = transport
     fetchCards.mockResolvedValue([])
-    mocks.list.mockResolvedValue([{ id: 2, name: 'Ultimate Universe', issue_count: 130, mode: 'strict' }])
+    served.set('GET /api/v2/reading-lists', [{ id: 2, name: 'Ultimate Universe', issue_count: 130, mode: 'strict' }])
+  })
+
+  afterEach(() => {
+    api.defaults.adapter = originalAdapter
   })
 
   it('shows authored position separately from server availability and real blockers', async () => {
@@ -99,7 +111,7 @@ describe('Reading List position summary (#6737)', () => {
     expect(summary).toHaveTextContent('Next unread: #50 · Ultimate Wolverine #1 (unread).')
     await waitFor(() => expect(summary).toHaveTextContent('Eligible now: Other Series #55'))
     expect(summary).toHaveTextContent('Waiting for a cross-list milestone')
-    expect(mocks.getReader).toHaveBeenCalledTimes(1)
+    expect(readerRequests()).toBe(1)
 
     const rows = screen.getAllByTestId('reading-list-entry')
     const rowFor = (title: string) => rows.find((row) => within(row).queryByTestId('reading-list-entry-title')?.textContent?.includes(title))!
