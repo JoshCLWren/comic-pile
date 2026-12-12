@@ -465,10 +465,8 @@ async fn bprd_legacy_numeric_reorder_reproduces_exact_cycle_but_reads_survive() 
         assert_eq!(status, StatusCode::OK, "{path}: {body}");
     }
     let (_, eligible) = send(&state, auth, "GET", "/api/v2/roll/eligible-issue-ids", None).await;
-    assert_eq!(
-        eligible["graph_status"], "cycle",
-        "a real cycle stays visible even while an unaffected series is eligible"
-    );
+    // A real cycle stays visible even while an unaffected series is eligible.
+    assert_eq!(eligible["graph_status"], "cycle");
     let eligible_ids: Vec<i32> = eligible["issue_ids"]
         .as_array()
         .unwrap()
@@ -528,10 +526,7 @@ async fn bprd_legacy_numeric_reorder_reproduces_exact_cycle_but_reads_survive() 
     let (_, healthy_graph) = send(&state, auth, "GET", "/api/v2/reading-graph", None).await;
     assert_eq!(healthy_graph["status"], "ok");
     let (_, eligible) = send(&state, auth, "GET", "/api/v2/roll/eligible-issue-ids", None).await;
-    assert_eq!(
-        eligible["graph_status"], "ok",
-        "repair restores the authoritative Roll graph health"
-    );
+    assert_eq!(eligible["graph_status"], "ok");
     let ids_after: Vec<i32> = eligible["issue_ids"]
         .as_array()
         .unwrap()
