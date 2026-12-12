@@ -1,0 +1,76 @@
+/*
+ * Night Shift Roll creator showcase wall (issue #6515).
+ *
+ * Two tight 2×2 cover banks from one creator sit beside the idle die. The
+ * center track stays empty for the die, caption and candidate control; meta
+ * and slideshow controls live under their respective banks. Colors come from
+ * the semantic tokens in styles.css.
+ */
+
+/*
+ * Suspended wall (Roll in progress or rating). Tailwind v4 emits the `hidden`
+ * utility inside @layer utilities, and layered rules lose to unlayered author
+ * CSS regardless of order, so the md+ grid below would keep the wall visible.
+ * Restate hiding unlayered so the suspended wall is truly display:none — no
+ * painting, no layout box, and no pointer target on its creator link or
+ * slideshow controls (#6515).
+ */
+.roll-showcase.hidden {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .roll-showcase {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    display: grid;
+    grid-template-columns: var(--roll-showcase-bank-width, 174px) minmax(0, 1fr) var(--roll-showcase-bank-width, 174px);
+    grid-template-rows: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    padding: 8px;
+    pointer-events: none;
+  }
+
+  .roll-showcase-bank {
+    display: grid;
+    width: var(--roll-showcase-bank-width, 174px);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    align-self: center;
+  }
+
+  .roll-showcase-bank-left {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .roll-showcase-bank-right {
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: end;
+  }
+
+  .roll-showcase-tile {
+    aspect-ratio: 2 / 3;
+    overflow: hidden;
+    border: 1px solid var(--theme-border);
+    border-radius: 6px;
+    background: var(--theme-bg-hover);
+  }
+
+  .roll-showcase-meta {
+    grid-column: 1;
+    grid-row: 2;
+    min-width: 0;
+    pointer-events: auto;
+  }
+
+  .roll-showcase-controls {
+    grid-column: 3;
+    grid-row: 2;
+    justify-self: end;
+    pointer-events: auto;
+  }
+}

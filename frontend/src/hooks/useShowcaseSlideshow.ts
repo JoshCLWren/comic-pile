@@ -8,6 +8,8 @@ export interface UseShowcaseSlideshowOptions {
   intervalMs?: number
   /** Override reduced-motion preference (used by tests). */
   reducedMotion?: boolean
+  /** Pause auto-advance without unmounting (e.g. Roll in progress). */
+  suspended?: boolean
 }
 
 export interface UseShowcaseSlideshowResult {
@@ -47,6 +49,7 @@ export function useShowcaseSlideshow({
   count,
   intervalMs = 13000,
   reducedMotion: reducedMotionOverride,
+  suspended = false,
 }: UseShowcaseSlideshowOptions): UseShowcaseSlideshowResult {
   const [index, setIndex] = useState(0)
   const [explicitlyPaused, setExplicitlyPaused] = useState(false)
@@ -74,8 +77,14 @@ export function useShowcaseSlideshow({
   }, [count])
 
   const canAutoAdvance = useMemo(
-    () => count > 1 && !explicitlyPaused && !interactionPaused && !hiddenPaused && !reducedMotion,
-    [count, explicitlyPaused, interactionPaused, hiddenPaused, reducedMotion],
+    () =>
+      count > 1 &&
+      !explicitlyPaused &&
+      !interactionPaused &&
+      !hiddenPaused &&
+      !reducedMotion &&
+      !suspended,
+    [count, explicitlyPaused, interactionPaused, hiddenPaused, reducedMotion, suspended],
   )
 
   useEffect(() => {
