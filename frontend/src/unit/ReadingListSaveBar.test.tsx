@@ -21,7 +21,7 @@ describe('ReadingListSaveBar', () => {
   it('shows a clean draft without implying pending changes', () => {
     renderBar()
     expect(screen.getByTestId('reading-list-save-status')).toHaveTextContent('No unsaved changes')
-    expect(screen.getByRole('button', { name: 'Save custom CBL' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Discard changes' })).toBeDisabled()
     expect(screen.getByTestId('reading-list-save-bar')).toHaveAttribute('data-state', 'clean')
   })
@@ -31,7 +31,7 @@ describe('ReadingListSaveBar', () => {
     const props = renderBar({ state: 'dirty', canSave: true, canDiscard: true })
     expect(screen.getByTestId('reading-list-save-status')).toHaveTextContent('Unsaved changes')
 
-    const save = screen.getByRole('button', { name: 'Save custom CBL' })
+    const save = screen.getByRole('button', { name: 'Save changes' })
     await user.click(save)
     expect(props.onSave).toHaveBeenCalledTimes(1)
     await user.click(screen.getByRole('button', { name: 'Discard changes' }))
@@ -60,14 +60,14 @@ describe('ReadingListSaveBar', () => {
     )
     expect(screen.getByTestId('reading-list-save-status')).toHaveTextContent('Save failed')
     expect(screen.getByRole('alert')).toHaveTextContent('Connection lost')
-    expect(screen.getByRole('button', { name: 'Save custom CBL' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled()
   })
 
   it('keeps the bar keyboard reachable and does not add a second save path', async () => {
     const user = userEvent.setup()
     const props = renderBar({ state: 'dirty', canSave: true, canDiscard: true })
     await user.tab()
-    expect(screen.getByRole('button', { name: 'Save custom CBL' })).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Save changes' })).toHaveFocus()
     await user.keyboard('{Enter}')
     expect(props.onSave).toHaveBeenCalledTimes(1)
     await user.tab()
@@ -79,7 +79,7 @@ describe('ReadingListSaveBar', () => {
     expect(screen.getByTestId('reading-list-save-status')).toHaveTextContent(
       'Confirm the waiting changes to save',
     )
-    expect(screen.getByRole('button', { name: 'Save custom CBL' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Discard changes' })).toBeDisabled()
   })
 })

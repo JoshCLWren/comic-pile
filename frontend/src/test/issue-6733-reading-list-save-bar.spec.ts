@@ -180,7 +180,7 @@ for (const viewport of [
     await expect(builder.getByTestId('reading-list-save-status')).toHaveText('Unsaved changes')
 
     // The save surface is reachable without scrolling back to the editor's end.
-    const save = builder.getByRole('button', { name: 'Save custom CBL' })
+    const save = builder.getByRole('button', { name: 'Save changes' })
     await expect(save).toBeInViewport()
     await expect(save).toBeEnabled()
     const barBox = await builder.getByTestId('reading-list-save-bar').boundingBox()
@@ -218,7 +218,7 @@ for (const viewport of [
       await builder.getByRole('button', { name: 'Next 30' }).first().click()
     }
     await expect(builder.getByText(/Page 5 of 5/)).toBeVisible()
-    await expect(builder.getByRole('button', { name: 'Save custom CBL' })).toBeInViewport()
+    await expect(builder.getByRole('button', { name: 'Save changes' })).toBeInViewport()
 
     // Reopening reads the persisted skip intents back from the server fixture.
     await page.reload()

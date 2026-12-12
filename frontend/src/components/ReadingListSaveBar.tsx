@@ -78,7 +78,7 @@ export default function ReadingListSaveBar({
             disabled={!canSave}
             className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--theme-focus-ring)]"
           >
-            {saving ? 'Saving…' : 'Save custom CBL'}
+            {saving ? 'Saving…' : 'Save changes'}
           </button>
           <button
             type="button"

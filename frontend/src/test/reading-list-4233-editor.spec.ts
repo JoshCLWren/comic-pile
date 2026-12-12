@@ -53,7 +53,7 @@ test.describe('Reading List editor 4233', () => {
     await expect(titles).toContainText(originalOrder)
 
     // Save a nonempty baseline so Undo must restore the actual previous order.
-    await builder.getByRole('button', { name: 'Save custom CBL' }).click()
+    await builder.getByRole('button', { name: 'Save changes' }).click()
     await expect(builder.getByRole('status')).toContainText('Custom CBL saved.')
 
     await page.setViewportSize({ width: 1280, height: 900 })
@@ -77,7 +77,7 @@ test.describe('Reading List editor 4233', () => {
     await expect(titles).toHaveCount(editedOrder.length)
     await expect(titles).toContainText(editedOrder)
 
-    await page.getByRole('button', { name: 'Save custom CBL' }).click()
+    await page.getByRole('button', { name: 'Save changes' }).click()
     await expect(builder.getByRole('status')).toContainText('Custom CBL saved.')
     await expect(builder.getByRole('button', { name: 'Undo last save' })).toBeVisible()
 

@@ -151,7 +151,7 @@ describe('saved-list editor persistent save bar', () => {
     fireEvent.click(blackPanther)
     expect(screen.getByText('23 of 23 skipped in this list')).toBeInTheDocument()
     expect(screen.getByTestId('reading-list-save-status')).toHaveTextContent('Unsaved changes')
-    const save = screen.getByRole('button', { name: 'Save custom CBL' })
+    const save = screen.getByRole('button', { name: 'Save changes' })
     expect(save).toBeEnabled()
 
     fireEvent.click(save)
@@ -170,7 +170,7 @@ describe('saved-list editor persistent save bar', () => {
     expect(payload.entry_intents?.[longList.entries[23]!.issue_id]).toEqual({ gate: 'none', skipped: false })
     expect(payload.expected_updated_at).toBe(existingList.updated_at)
     expect(await screen.findByTestId('reading-list-save-status')).toHaveTextContent('Saved')
-    expect(screen.getByRole('button', { name: 'Save custom CBL' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
 
     // Reopening the editor reads the persisted draft, not local component state.
     first.unmount()
@@ -190,14 +190,14 @@ describe('saved-list editor persistent save bar', () => {
     await openLongList()
 
     fireEvent.click(screen.getByLabelText('Skip Ultimate Black Panther series in this list'))
-    fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
 
     await waitFor(() =>
       expect(screen.getByTestId('reading-list-save-status')).toHaveTextContent('Save failed'),
     )
     expect(screen.getByRole('alert')).toHaveTextContent('Server exploded')
     expect(screen.getByLabelText('Skip Ultimate Black Panther series in this list')).toBeChecked()
-    expect(screen.getByRole('button', { name: 'Save custom CBL' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled()
 
     fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
     expect(screen.getByLabelText('Skip Ultimate Black Panther series in this list')).not.toBeChecked()
@@ -233,7 +233,7 @@ describe('saved-list editor persistent save bar', () => {
     await openLongList()
 
     fireEvent.click(screen.getByLabelText('Skip Ultimate Black Panther series in this list'))
-    fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
 
     const dialog = await screen.findByRole('dialog', { name: 'Confirm waiting changes' })
     expect(within(dialog).getByLabelText('Waiting changes')).toHaveTextContent(
@@ -247,7 +247,7 @@ describe('saved-list editor persistent save bar', () => {
       expect(screen.getByTestId('reading-list-save-status')).toHaveTextContent('Unsaved changes'),
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Confirm and save' }))
     await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(3))
     expect(mocks.update.mock.calls[2]![1]).toMatchObject({
