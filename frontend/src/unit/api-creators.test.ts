@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { createApiClient, getAccessToken, setAccessToken } from '../services/api'
 import { createCreatorsApi } from '../services/api-creators'
-import type { CreatorDetailResponse, CreatorListResponse } from '../services/api-creators'
+import type { CreatorDetailResponse, CreatorListResponse, CreatorShowcaseResponse } from '../services/api-creators'
 import { createCreatorSummariesApi } from '../services/creatorsApi'
 import type { CreatorSummariesResponse } from '../services/creatorsApi'
 import { setDefaultHttpClient, type ApiRequestConfig } from '../services/httpClient'
@@ -10,7 +10,7 @@ import { createHttpClientStub } from './httpClientStub'
 import { createTransportDouble } from './transportDouble'
 
 /** Payload any of the three creator read services resolves to. */
-type CreatorReadPayload = CreatorDetailResponse | CreatorListResponse | CreatorSummariesResponse
+type CreatorReadPayload = CreatorDetailResponse | CreatorListResponse | CreatorSummariesResponse | CreatorShowcaseResponse
 
 const client = createHttpClientStub()
 const creatorsApi = createCreatorsApi(client)

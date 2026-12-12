@@ -123,6 +123,14 @@ export function createCreatorsApi(client: HttpClient) {
       }
       return client.get<CreatorListResponse>('/v2/creators', config)
     },
+
+    getShowcase: ({ signal }: { signal?: AbortSignal } = {}) => {
+      const config: ApiRequestConfig = { ...RECOVERY_CONFIG }
+      if (signal) {
+        config.signal = signal
+      }
+      return client.get<CreatorShowcaseResponse>('/v2/creators/showcase', config)
+    },
   }
 }
 
