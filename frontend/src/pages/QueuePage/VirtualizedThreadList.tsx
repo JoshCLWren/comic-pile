@@ -291,7 +291,10 @@ export default function VirtualizedThreadList<T>({
                       .map((thread, columnIndex) => {
                         const threadIndex = rowIndex * columnCount + columnIndex
                         return (
-                          <div key={threadIndex} className="min-w-0">
+                          <div
+                            key={threadIndex}
+                            className="min-w-0 has-[[data-issue-card-open]]:col-span-full"
+                          >
                             {renderItem(thread, threadIndex)}
                           </div>
                         )

@@ -128,10 +128,9 @@ test.describe('#6641 cover-forward composition', () => {
     await page.setViewportSize({ width: 1280, height: 900 })
     await createThread(page, { title: 'Layout Origin', issues_remaining: 2, total_issues: 2 })
     await installProviderRoutes(page)
-    // Roll's reading stage is the wide container this panel fills on desktop;
-    // Queue's gallery cell stays narrow by design and is covered by the mobile
-    // stacking case below.
-    const panel = await openRollManualRead(page, 'Layout Origin')
+    // An open exact-issue detail spans the full queue row, so the panel's own
+    // container is wide enough for the cover-left composition on desktop.
+    const panel = await openQueueManualRead(page, 'Layout Origin')
 
     await expect(panel.getByTestId('direct-read-issue-title')).toBeVisible()
     await expect(panel.getByTestId('direct-read-series-publisher')).toContainText(
