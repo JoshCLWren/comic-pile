@@ -262,6 +262,13 @@ behaviors:
     priority: P1
     status: covered
     specs: ["issue-5998-creator-roll-analytics.spec.ts"]
+
+  - id: ROLL-013
+    area: roll
+    behavior: "The Roll page heading is visually clipped on phones but rendered at desktop dimensions while remaining an accessible page heading"
+    priority: P1
+    status: covered
+    specs: ["issue-6664-roll-heading-visibility.spec.ts"]
     mobile: "The same compact creator metrics and lazy examples render on phone widths without horizontal overflow."
 
   - id: REG-001
