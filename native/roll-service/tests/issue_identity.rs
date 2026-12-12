@@ -2348,12 +2348,7 @@ async fn adoption_preview_and_explicit_include_cannot_restore_excluded_volumes()
     .unwrap();
     drop(conn);
 
-    let (status, body) = get(
-        &state,
-        &token,
-        "/api/v2/cblSources/1/adoptionPreview",
-    )
-    .await;
+    let (status, body) = get(&state, &token, "/api/v2/cblSources/1/adoptionPreview").await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let entries = body["entries"].as_array().unwrap();
     assert!(!entries.is_empty(), "{body}");
@@ -2395,12 +2390,7 @@ async fn adoption_preview_and_explicit_include_cannot_restore_excluded_volumes()
 async fn adoption_commit_rechecks_exclusions_added_after_preview() {
     let (state, token, csrf, _guard) = setup().await;
 
-    let (status, preview) = get(
-        &state,
-        &token,
-        "/api/v2/cblSources/1/adoptionPreview",
-    )
-    .await;
+    let (status, preview) = get(&state, &token, "/api/v2/cblSources/1/adoptionPreview").await;
     assert_eq!(status, StatusCode::OK, "{preview}");
     assert!(
         preview["summary"]["missing_would_create_count"]
@@ -2545,12 +2535,7 @@ async fn adoption_preview_matches_adoption_plan_with_no_decisions() {
     let user_id = me_id(&state, &token).await;
     seed_overlap_scenario(&state, user_id).await;
 
-    let (status, preview) = get(
-        &state,
-        &token,
-        "/api/v2/cblSources/40/adoptionPreview",
-    )
-    .await;
+    let (status, preview) = get(&state, &token, "/api/v2/cblSources/40/adoptionPreview").await;
     assert_eq!(status, StatusCode::OK, "{preview}");
     let (status, plan) = post_json(
         &state,

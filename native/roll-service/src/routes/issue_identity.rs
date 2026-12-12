@@ -28,7 +28,6 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         // GET /api/v2/reading-lists/{list_id}/cblCandidates (#6500).
         //
         // The remaining issue-identity registrations:
-        
         .route(
             "/api/v2/reading-lists/{list_id}/adoption-commits",
             post(issue_cover::cbl_adoption_commit_with_cover),
@@ -73,11 +72,11 @@ where
             "/api/v1/issue-identity/cbl-sources/by-comicvine-issue/{comicvine_issue_id}",
             get(native_dispatch.clone()),
         )
-        // #6502: the v1 compare POST and reading-list candidate read were retired
-        // from this ingress allowlist; the canonical v2 custom method and
-        // collection are mounted by the cbl_sources_v2 / cbl_candidates_v2
-        // families, and both v1 paths are pinned to the Rust JSON 404 in
-        // `api/native_api.rs`.
-        //
-        // The remaining issue-identity ingress registrations:
+    // #6502: the v1 compare POST and reading-list candidate read were retired
+    // from this ingress allowlist; the canonical v2 custom method and
+    // collection are mounted by the cbl_sources_v2 / cbl_candidates_v2
+    // families, and both v1 paths are pinned to the Rust JSON 404 in
+    // `api/native_api.rs`.
+    //
+    // The remaining issue-identity ingress registrations:
 }
