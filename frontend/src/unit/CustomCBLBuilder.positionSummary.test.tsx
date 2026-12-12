@@ -26,9 +26,9 @@ const fetchCards = vi.spyOn(issueCardsApi, 'fetchCards')
 /**
  * Synthetic 130-entry fixture for #6737:
  * - positions 1-49 are already read,
- * - position 50 is the first unread (Ultimate Wolverine #1),
+ * - position 50 is the first unread (Ultimate Wolverine #50),
  * - positions 51-53 are already read successors,
- * - position 58 (Black Panther #13) is skipped,
+ * - position 58 (Black Panther #58) is skipped,
  * - positions 59-130 are unread.
  */
 function positionFixture() {
