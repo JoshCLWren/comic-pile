@@ -30,7 +30,7 @@ function fakeStorage(values: Record<string, string> = {}): AppearanceStorage & {
   }
 }
 
-function stored(mode: string, extra: Record<string, unknown> = {}): string {
+function stored(mode: string, extra: { palette?: string } = {}): string {
   return JSON.stringify({ version: 1, mode, ...extra })
 }
 
@@ -75,7 +75,7 @@ function mockSystemColorScheme(initial: boolean): SystemMock {
     },
     restore: () => {
       if (original) Object.defineProperty(window, 'matchMedia', original)
-      else delete cast<Record<string, unknown>>(window).matchMedia
+      else Reflect.deleteProperty(window, 'matchMedia')
     },
   }
 }
@@ -100,7 +100,7 @@ describe('parseStoredAppearancePreference', () => {
     ['unknown mode', stored('sepia')],
     ['missing mode', JSON.stringify({ version: 1 })],
   ])('rejects %s records', (_label, raw) => {
-    expect(parseStoredAppearancePreference(raw as string | null)).toBeNull()
+    expect(parseStoredAppearancePreference(raw)).toBeNull()
   })
 
   it('validates modes through isAppearanceMode', () => {

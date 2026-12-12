@@ -19,6 +19,8 @@ export const APPEARANCE_PREFERENCE_ATTRIBUTE = 'data-appearance-preference'
 export const APPEARANCE_RESOLVED_ATTRIBUTE = 'data-appearance-mode'
 export const SYSTEM_COLOR_SCHEME_QUERY = '(prefers-color-scheme: dark)'
 
+const APPEARANCE_MODE_SET: ReadonlySet<string> = new Set(APPEARANCE_MODES)
+
 /**
  * Pre-#5980 palettes were all dark schemes stored under this key. A browser
  * carrying one has an identified existing dark choice; it maps to explicit
@@ -55,12 +57,19 @@ export function isResolvedAppearanceMode(value: unknown): value is ResolvedAppea
  * are ignored so a later record (for example a palette field) can keep the
  * mode recorded here.
  */
+interface StoredAppearanceRecord {
+  version?: number
+  mode?: AppearanceMode
+}
+
 export function parseStoredAppearancePreference(raw: string | null | undefined): AppearanceMode | null {
   if (!raw) return null
   try {
-    const parsed: unknown = JSON.parse(raw)
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null
-    const record = parsed as Record<string, unknown>
+    // SAFETY: JSON.parse returns `any`. The decoder below only compares the two
+    // named fields against the storage version and the known mode literals, so
+    // arrays and primitives fail those comparisons; null payloads throw on
+    // property access and are rejected by the enclosing catch.
+    const record = JSON.parse(raw) as StoredAppearanceRecord
     if (record.version !== APPEARANCE_STORAGE_VERSION) return null
     return isAppearanceMode(record.mode) ? record.mode : null
   } catch {
@@ -101,11 +110,7 @@ export function resolveAppearanceMode(
 
 export function systemPrefersDark(): boolean {
   try {
-    return (
-      typeof window !== 'undefined'
-      && typeof window.matchMedia === 'function'
-      && window.matchMedia(SYSTEM_COLOR_SCHEME_QUERY).matches
-    )
+    return window.matchMedia(SYSTEM_COLOR_SCHEME_QUERY).matches
   } catch {
     return false
   }
@@ -130,7 +135,7 @@ export function persistAppearanceMode(
   mode: AppearanceMode,
   storage: AppearanceStorage | undefined = defaultStorage(),
 ): boolean {
-  if (!storage || !isAppearanceMode(mode)) return false
+  if (!storage || !APPEARANCE_MODE_SET.has(mode)) return false
   try {
     storage.setItem(
       APPEARANCE_STORAGE_KEY,
@@ -158,11 +163,13 @@ export function selectAppearanceMode(
   return { mode, resolved, persisted }
 }
 
-/** Read the currently applied attributes, tolerating absent or stale values. */
-export function getAppliedAppearanceMode(): {
+export interface AppliedAppearanceMode {
   preference: AppearanceMode | null
   resolved: ResolvedAppearanceMode | null
-} {
+}
+
+/** Read the currently applied attributes, tolerating absent or stale values. */
+export function getAppliedAppearanceMode(): AppliedAppearanceMode {
   if (typeof document === 'undefined') return { preference: null, resolved: null }
   const preference = document.documentElement.getAttribute(APPEARANCE_PREFERENCE_ATTRIBUTE)
   const resolved = document.documentElement.getAttribute(APPEARANCE_RESOLVED_ATTRIBUTE)
@@ -187,17 +194,17 @@ export function initializeAppearance(
 
   const cleanups: Array<() => void> = []
 
-  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+  if (typeof window !== 'undefined') {
     try {
       const query = window.matchMedia(SYSTEM_COLOR_SCHEME_QUERY)
       const onSystemChange = () => {
         const applied = getAppliedAppearanceMode().preference ?? mode
         if (applied === 'system') applyAppearanceMode('system', query.matches)
       }
-      if (typeof query.addEventListener === 'function') {
+      if ('addEventListener' in query) {
         query.addEventListener('change', onSystemChange)
         cleanups.push(() => query.removeEventListener('change', onSystemChange))
-      } else if (typeof query.addListener === 'function') {
+      } else if ('addListener' in query) {
         query.addListener(onSystemChange)
         cleanups.push(() => query.removeListener(onSystemChange))
       }
@@ -206,7 +213,7 @@ export function initializeAppearance(
     }
   }
 
-  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  if (typeof window !== 'undefined') {
     const onStorage = (event: StorageEvent) => {
       if (event.key === APPEARANCE_STORAGE_KEY || event.key === null) {
         applyAppearanceMode(readStoredAppearanceMode(storage))
