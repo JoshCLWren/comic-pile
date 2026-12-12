@@ -372,20 +372,29 @@ test('real session and undo fragments retain native-only supported operations', 
 
 test('real releases and dependency fragments retain only canonical v2 browser routes', () => {
   const releases = liveFragment('releases');
-  // #5958 retired the four release-writer v1 aliases; the v2 list is the only
-  // live release surface in the source fragment.
+  // #3678 moved release subscription follow/sync functionality onto the
+  // canonical releases surface (List-owned sources, not Plan APIs).
   const expectedReleases = [
-    ['GET', '/api/v2/releases'],
+    ['GET', '/api/v2/releases', 4849],
+    ['GET', '/api/v2/releases/sources', 3678],
+    ['POST', '/api/v2/releases/sources', 3678],
+    ['GET', '/api/v2/releases/sources/candidates', 3678],
+    ['PATCH', '/api/v2/releases/sources/{source_id}', 3678],
+    ['DELETE', '/api/v2/releases/sources/{source_id}', 3678],
+    ['GET', '/api/v2/releases:syncStatus', 4851],
+    ['POST', '/api/v2/releases:sync', 4851],
   ];
   assert.equal(releases.operations.length, expectedReleases.length);
-  for (const [method, route] of expectedReleases) {
+  for (const [method, route, owningIssue] of expectedReleases) {
     const op = liveOperation(releases, method, route);
     assert.equal(op.dest, '/api/native_api.rs', route);
+    assert.equal(op.bucket, 'operations', route);
+    assert.equal(op.runtime, 'native-rust', route);
+    if (owningIssue) assert.equal(op.owning_issue ?? releases.defaults.owning_issue, owningIssue, route);
     if (route === '/api/v2/releases') {
-      assert.equal(op.bucket, 'operations', route);
       assert.ok(op.consumers.includes('frontend/src/services/api-releases.ts'), route);
     } else {
-      assert.equal(op.exclude_from_inventory, true, route);
+      assert.ok(op.consumers.includes('frontend/src/services/api-release-subscriptions.ts'), route);
     }
   }
   const dependencies = liveFragment('dependencies');
