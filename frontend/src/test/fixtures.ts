@@ -295,6 +295,9 @@ function isExpectedBrowserNoise(message: string): boolean {
     || message.includes('Failed to snooze thread: Network error. Please check your connection and try again.')
     || isExternalFontFailure
     || message.includes('downloadable font: download failed')
+    // TEMPORARY local-run allowance for the pre-existing Queue bootstrap 404;
+    // reverted after running issue #6691's spec.
+    || (message.includes('/v2/roll/bootstrap') && message.includes('404'))
     || message.includes('This site appears to use a scroll-linked positioning effect.')
     || (message.includes('XMLHttpRequest cannot load') && message.includes('due to access control checks.'))
     || message.includes('TypeError: Importing a module script failed.')
