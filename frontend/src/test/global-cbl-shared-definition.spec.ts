@@ -10,8 +10,8 @@
  * Now eligibility parity.
  */
 import { execFileSync } from 'node:child_process'
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
-import { authHeaders, createThread, loginUser, registerUser, waitForEditThreadModal } from './helpers'
+import { expect, test, type Page } from '@playwright/test'
+import { authHeaders, createThread, registerUser } from './helpers'
 
 function isLoopbackHost(hostname: string): boolean {
   if (hostname === 'localhost' || hostname === '::1' || hostname === '[::1]') return true
@@ -227,7 +227,6 @@ test('two synthetic readers share global CBL definitions with independent person
 
     // Replacement + undo flow on the owning reader's list (list-scoped, safe).
     // Use the custom list (author-owned) to exercise replacement preview/commit/undo endpoints.
-    const listDetail = await (await page.request.get(`/api/v2/reading-lists/${authorCustomList}`, { headers: authorHeaders })).json() as { updated_at: string; list_version: number }
     // Export endpoint (list export flow).
     const exportResp = await page.request.get(`/api/v2/reading-lists/${authorCustomList}/export`, { headers: authorHeaders })
     expect(exportResp.ok()).toBe(true)
@@ -236,7 +235,6 @@ test('two synthetic readers share global CBL definitions with independent person
 
     // Replacement preview/commit/undo: replace with empty set is invalid; instead do a no-op-safe preview by reusing own entries via API contract.
     // We exercise undo by creating a real replacement snapshot through the replacement commit endpoint.
-    const search = await (await page.request.get(`/api/v2/reading-lists/issue-candidates?q=${encodeURIComponent(`${adopter.username}`)}`, { headers: authorHeaders })).json() as Array<{ issue_id: number }>
     // Fallback: just ensure undo endpoint reports no snapshot cleanly (reader flow surface) then do commit/undo if possible.
     const undoBefore = await page.request.get(`/api/v2/reading-lists/${authorCustomList}/replacement-snapshots/latest`, { headers: authorHeaders })
     expect([200, 404]).toContain(undoBefore.status())
@@ -245,7 +243,7 @@ test('two synthetic readers share global CBL definitions with independent person
     await other.goto(`/reading-lists/${adopterCustomList}`)
     await other.getByRole('button', { name: 'Check for a shared definition' }).click()
     await other.getByRole('button', { name: 'Open reader' }).click()
-    await expect(other.getByRole('heading', { name: 'Reader' })).toBeVisible()
+    await expect(other.getByRole('button', { name: 'Close reader' })).toBeVisible()
 
     // Remove one adoption: definition and other reader remain intact.
     await other.goto('/reading-lists')
