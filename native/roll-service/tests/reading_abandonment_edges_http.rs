@@ -224,6 +224,10 @@ async fn cycles_are_contained_and_invalid_commits_roll_back() {
     .await;
     assert_eq!(status, StatusCode::OK, "{operation:?}");
     assert!(operation["queue_exclusion_group_id"].is_i64());
+    assert_eq!(
+        scalar_i64(&ctx, "SELECT count(*) FROM dependencies", &[]).await,
+        2
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

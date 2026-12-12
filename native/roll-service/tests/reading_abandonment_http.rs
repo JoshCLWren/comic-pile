@@ -52,6 +52,36 @@ async fn missing_reading_list_is_not_found() {
 async fn whole_list_abandonment_is_exact_idempotent_and_reversible() {
     let ctx = setup("rab").await;
     let fx = seed_authority(&ctx).await;
+    ctx.state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .execute(
+            "INSERT INTO events (type, rating, thread_id, issue_id, user_id, timestamp) \
+             VALUES ('rate', 9.5, $1, $2, $3, NOW())",
+            &[
+                &fx.authority_thread,
+                &fx.authority_read_issues[0],
+                &ctx.user_id,
+            ],
+        )
+        .await
+        .unwrap();
+    let shared_entry_position: i32 = ctx
+        .state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one(
+            "SELECT position FROM custom_cbl_entries WHERE list_id = $1",
+            &[&fx.shared_list_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(shared_entry_position, 1);
     let path = format!("/api/v2/reading-lists/{}/abandonment-previews", fx.list_id);
 
     let (status, preview) = send(
@@ -272,6 +302,34 @@ async fn whole_list_abandonment_is_exact_idempotent_and_reversible() {
         assert_eq!(issue_status(&ctx, *issue).await, "read");
     }
     assert_eq!(issue_status(&ctx, late_issue).await, "unread");
+    let event_row = ctx
+        .state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one(
+            "SELECT count(*)::bigint, max(rating) FROM events WHERE user_id = $1",
+            &[&ctx.user_id],
+        )
+        .await
+        .unwrap();
+    assert_eq!(event_row.get::<_, i64>(0), 1);
+    assert_eq!(event_row.get::<_, Option<f64>>(1), Some(9.5));
+    let shared_entry_position_after: i32 = ctx
+        .state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one(
+            "SELECT position FROM custom_cbl_entries WHERE list_id = $1",
+            &[&fx.shared_list_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(shared_entry_position_after, 1);
     let (status, replay) = send(
         &ctx.state,
         authed("DELETE", &restore_path, &ctx.token, &ctx.csrf, None),
