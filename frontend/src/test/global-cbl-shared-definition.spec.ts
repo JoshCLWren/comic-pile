@@ -390,15 +390,23 @@ test('two synthetic readers share global CBL definitions with independent person
     expect(await history(other)).toBe(replacementHistoryBefore)
 
     // Strict + loose canonical evaluator parity for each reader.
+    const parityResults: Array<{ mode: 'strict' | 'loose'; author: ParityResult; adopter: ParityResult }> = []
     for (const mode of ['strict', 'loose'] as const) {
       const currentSource = await apiJson<SharedDefinitionRef>(page, `/api/v2/globalCblDefinitions/${sourceDefId}`)
       const setMode = await page.request.patch(`/api/v2/globalCblDefinitions/${sourceDefId}`, { headers: authorHeaders, data: { expected_revision: currentSource.revision, mode } })
       expect(setMode.ok(), await setMode.text()).toBe(true)
-      await checkParity('author', page, authorSourceList, mode)
-      await checkParity('adopter', other, adopterSourceList, mode)
+      const author = await checkParity('author', page, authorSourceList, mode)
+      const adopter = await checkParity('adopter', other, adopterSourceList, mode)
+      parityResults.push({ mode, author, adopter })
     }
-
-    // The strict/loose checks above include a per-reader second-entry discriminator.
+    const strict = parityResults.find(item => item.mode === 'strict')
+    const loose = parityResults.find(item => item.mode === 'loose')
+    expect(strict, 'strict results recorded').toBeDefined()
+    expect(loose, 'loose results recorded').toBeDefined()
+    if (strict && loose) {
+      expect(strict.author.renderedAvailability, 'author output changes where strict order matters').not.toEqual(loose.author.renderedAvailability)
+      expect(strict.adopter.renderedAvailability, 'adopter output changes where strict order matters').not.toEqual(loose.adopter.renderedAvailability)
+    }
 
     // Safe removal: one adoption disappears; definition + other reader remain intact.
     await renderShared(other, adopterCustomList)
