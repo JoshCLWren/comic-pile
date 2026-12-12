@@ -34,11 +34,12 @@ const CREATOR_B = {
   ],
 }
 
-function makeShowcaseResponse() {
-  const cover =
-    'data:image/svg+xml;utf8,' +
-    encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="#445566"/><text x="20" y="160" fill="white" font-size="24">Cover</text></svg>')
+function coverFor(label: string) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="#445566"/><text x="20" y="160" fill="white" font-size="24">${label}</text></svg>`
+  return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg)
+}
 
+function makeShowcaseResponse() {
   const scene = (
     creator: typeof CREATOR_A,
     offset: number,
@@ -54,7 +55,7 @@ function makeShowcaseResponse() {
       thread_id: offset * 10,
       thread_title: issue.title,
       effective_rating: issue.rating,
-      cover_url: `${cover}&${offset}-${index}`,
+      cover_url: coverFor(`${creator.key}-${index}`),
     })),
   })
 
