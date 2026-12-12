@@ -26,6 +26,7 @@ export const routeModules = {
   threadDetail: () => import('../pages/ThreadDetailView'),
   creatorDetail: () => import('../pages/CreatorDetailPage'),
   creatorComparison: () => import('../pages/CreatorComparisonPage'),
+  creatorShowcase: () => import('../pages/CreatorsShowcasePage'),
   creators: () => import('../pages/CreatorsPage'),
   history: () => import('../pages/HistoryPage'),
   readerStats: () => import('../pages/ReaderStatsPage'),

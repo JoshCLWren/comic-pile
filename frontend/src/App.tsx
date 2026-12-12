@@ -59,6 +59,7 @@ const QueuePage = lazyRoute('queue')
 const ThreadDetailView = lazyRoute('threadDetail')
 const CreatorDetailPage = lazyRoute('creatorDetail')
 const CreatorComparisonPage = lazyRoute('creatorComparison')
+const CreatorShowcasePage = lazyRoute('creatorShowcase')
 const CreatorsPage = lazyRoute('creators')
 const HistoryPage = lazyRoute('history')
 const ReaderStatsPage = lazyRoute('readerStats')
@@ -599,6 +600,15 @@ function AppRoutes() {
             <ServiceUnavailableWrapper>
               <AuthenticatedLayout onBugReportSubmit={submit}>
                 <CreatorComparisonPage />
+              </AuthenticatedLayout>
+            </ServiceUnavailableWrapper>
+          </ProtectedRoute>
+        } />
+        <Route path="/creators/showcase" element={
+          <ProtectedRoute>
+            <ServiceUnavailableWrapper>
+              <AuthenticatedLayout onBugReportSubmit={submit}>
+                <CreatorShowcasePage />
               </AuthenticatedLayout>
             </ServiceUnavailableWrapper>
           </ProtectedRoute>

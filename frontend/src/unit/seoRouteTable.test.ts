@@ -55,6 +55,7 @@ describe('canonical route indexability table', () => {
       '/reading-lists/42',
       '/thread/42',
       '/creators',
+      '/creators/showcase',
       '/creators/x-men',
       '/creators/compare',
       '/history',
