@@ -60,3 +60,10 @@ test('audit ingress rejects a non-Rust catch-all or unknown API runtime', () => 
     {src: '/api(?:/.*)?', dest: '/api/native_api.rs'},
   ]}), /Unknown API destination/);
 });
+
+test('catch-all-only production config renders a valid audit ingress (#6752)', () => {
+  const config = {routes: [{src: '/api(?:/.*)?', dest: '/api/native_api.rs'}]};
+  const nginx = renderAuditIngress(config);
+  assert.match(nginx, /default rust;/);
+  assert.match(nginx, /proxy_pass \$audit_api_upstream;/);
+});
