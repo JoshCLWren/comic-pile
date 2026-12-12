@@ -2,35 +2,22 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import CustomCBLBuilder from '../components/CustomCBLBuilder'
 import { ReadingBoundaryExplanation } from '../components/ReadingBoundaryExplanation'
 import { queryKeys } from '../query/queryKeys'
+import type { CustomCBLWrite } from '../services/api-custom-cbl'
 import { issueCardsApi } from '../services/issueCardsApi'
 import type { BoundaryIssue, ReadingBoundaryExplanation as Explanation } from '../services/api-reading-boundaries'
 import { computeEntryRequirements } from '../utils/readingListAuthoring'
 import { getReadingListProgressIndex } from '../utils/readingListProgress'
-
-const mocks = vi.hoisted(() => ({
-  list: vi.fn(),
-  get: vi.fn(),
-  create: vi.fn(),
-  update: vi.fn(),
-  delete: vi.fn(),
-  searchIssues: vi.fn(),
-  apply: vi.fn(),
-  exportXml: vi.fn(),
-}))
-
-vi.mock('../services/api-custom-cbl', async () => {
-  const actual = await vi.importActual<typeof import('../services/api-custom-cbl')>('../services/api-custom-cbl')
-  return { ...actual, customCBLApi: mocks }
-})
-
-vi.mock('../services/api-cbl-sources', async () => {
-  const actual = await vi.importActual<typeof import('../services/api-cbl-sources')>('../services/api-cbl-sources')
-  return { ...actual, cblSourcesApi: { discover: vi.fn(), preview: vi.fn() } }
-})
+import type { LedgerResponse } from '../test/network-budget/requestLedger'
+import {
+  installReadingListTransport,
+  jsonBody,
+  listSummary,
+  type ReadingListTransport,
+} from './testUtils/readingListTransport'
 
 function julixEntries(count = 466) {
   return Array.from({ length: count }, (_, index) => {
@@ -60,6 +47,19 @@ const julixList = {
   created_at: '2026-11-20T00:00:00Z',
   updated_at: '2026-11-20T00:00:00Z',
   entries: julixEntries(),
+}
+
+let transport: ReadingListTransport
+/** Detail the server returns for `GET /api/v2/reading-lists/2`. */
+let servedList: typeof julixList
+/** Responses for successive `PUT /api/v2/reading-lists/2` saves. */
+let saveResponses: LedgerResponse[]
+
+const saves = () => transport.calls('PUT /api/v2/reading-lists/2')
+const savePayload = (index: number) => jsonBody<CustomCBLWrite>(saves()[index]!)
+
+function serveSaves(...responses: LedgerResponse[]) {
+  saveResponses = responses
 }
 
 function renderBuilder() {
@@ -122,14 +122,20 @@ describe('CustomCBLBuilder Julix 466-entry regression', () => {
   beforeEach(() => {
     vi.resetAllMocks()
     vi.spyOn(issueCardsApi, 'fetchCards').mockResolvedValue([])
-    mocks.list.mockResolvedValue([{
-      id: 2, name: julixList.name, description: julixList.description,
-      mode: julixList.mode, issue_count: julixList.issue_count, updated_at: julixList.updated_at,
-    }])
-    mocks.get.mockResolvedValue(julixList)
-    mocks.searchIssues.mockResolvedValue([
-      { issue_id: 999001, thread_id: 7777, series_name: 'JLA Classified', issue_number: '1', status: 'unread' },
-    ])
+    servedList = julixList
+    saveResponses = []
+    transport = installReadingListTransport({
+      'GET /api/v2/reading-lists': () => ({ data: [listSummary(julixList)] }),
+      'GET /api/v2/reading-lists/2': () => ({ data: servedList }),
+      'GET /api/v2/reading-lists/issue-candidates': () => ({
+        data: [{ issue_id: 999001, thread_id: 7777, series_name: 'JLA Classified', issue_number: '1', status: 'unread' }],
+      }),
+      'PUT /api/v2/reading-lists/2': () => saveResponses.shift(),
+    })
+  })
+
+  afterEach(() => {
+    transport.restore()
   })
 
   it('inserts at position 84, moves tail to position 83, saves, reopens, and undoes without altering read status', async () => {
@@ -140,7 +146,7 @@ describe('CustomCBLBuilder Julix 466-entry regression', () => {
       issue_count: 467,
       entries: afterMove,
     }
-    mocks.update.mockResolvedValueOnce(saved).mockResolvedValueOnce(julixList)
+    serveSaves({ data: saved }, { data: julixList })
 
     renderBuilder()
     fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
@@ -168,8 +174,8 @@ describe('CustomCBLBuilder Julix 466-entry regression', () => {
     fireEvent.click(within(tailEntry).getByRole('button', { name: 'Move here' }))
 
     fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
-    await waitFor(() => expect(mocks.update).toHaveBeenCalled())
-    const payload = mocks.update.mock.calls[0][1]
+    await waitFor(() => expect(saves()).toHaveLength(1))
+    const payload = savePayload(0)
     expect(payload.issue_ids).toHaveLength(467)
     expect(payload.issue_ids[82]).toBe(tail.issue_id)
     expect(payload.issue_ids[83]).toBe(julixList.entries[82]!.issue_id)
@@ -178,13 +184,13 @@ describe('CustomCBLBuilder Julix 466-entry regression', () => {
     expect(payload.expected_updated_at).toBe(julixList.updated_at)
 
     // Reopen saved list and undo: ordering returns to original, read status unchanged.
-    mocks.get.mockResolvedValue(saved)
+    servedList = saved
     fireEvent.change(screen.getByLabelText('Custom CBL'), { target: { value: '2' } })
     await screen.findByText('JLA Classified #1')
 
     fireEvent.click(screen.getByRole('button', { name: 'Undo last save' }))
-    await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(2))
-    const undoPayload = mocks.update.mock.calls[1][1]
+    await waitFor(() => expect(saves()).toHaveLength(2))
+    const undoPayload = savePayload(1)
     expect(undoPayload.issue_ids).toHaveLength(466)
     expect(undoPayload.issue_ids[0]).toBe(50000)
     expect(undoPayload.issue_ids[120]).toBe(50000 + 120)
@@ -202,19 +208,19 @@ describe('CustomCBLBuilder Julix 466-entry regression', () => {
     await user.clear(name)
     await user.type(name, 'Local draft')
     const newer = { ...julixList, name: 'Remote edit', updated_at: '2026-11-20T00:10:00Z' }
-    mocks.get.mockResolvedValue(newer)
+    servedList = newer
     act(() => {
       client.setQueryData(queryKeys.customCBLs.detail(2), newer)
     })
     expect(name).toHaveValue('Local draft')
-    mocks.update.mockRejectedValueOnce({
-      isAxiosError: true,
-      response: { data: { detail: { code: 'reading_list_stale_write', message: 'Reading list changed' } } },
+    serveSaves({
+      status: 409,
+      data: { detail: { code: 'reading_list_stale_write', message: 'Reading list changed' } },
     })
 
     await user.click(screen.getByRole('button', { name: 'Save custom CBL' }))
-    await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(1))
-    expect(mocks.update.mock.calls[0][1].expected_updated_at).toBe(julixList.updated_at)
+    await waitFor(() => expect(saves()).toHaveLength(1))
+    expect(savePayload(0).expected_updated_at).toBe(julixList.updated_at)
     await user.click(await screen.findByRole('button', { name: 'Refresh latest list' }))
     await waitFor(() => expect(screen.getByLabelText('Name', { exact: true })).toHaveValue('Remote edit'))
     expect(screen.getByRole('button', { name: 'Save custom CBL' })).toBeDisabled()
@@ -290,7 +296,7 @@ describe('CustomCBLBuilder Julix 466-entry regression', () => {
       issue_count: 467,
       entries: afterMove,
     }
-    mocks.update.mockResolvedValueOnce(saved).mockResolvedValueOnce(julixList)
+    serveSaves({ data: saved }, { data: julixList })
 
     renderBuilder()
     fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
@@ -344,8 +350,8 @@ describe('CustomCBLBuilder Julix 466-entry regression', () => {
     expect(unreadWaits[0]).toBe(tail.issue_id)
 
     fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
-    await waitFor(() => expect(mocks.update).toHaveBeenCalled())
-    const payload = mocks.update.mock.calls[0][1]
+    await waitFor(() => expect(saves()).toHaveLength(1))
+    const payload = savePayload(0)
     expect(payload.issue_ids).toHaveLength(467)
     expect(payload.issue_ids[82]).toBe(tail.issue_id)
     expect(payload.issue_ids[84]).toBe(inserted.issue_id)
@@ -368,14 +374,14 @@ describe('CustomCBLBuilder Julix 466-entry regression', () => {
       expectedOrder.map((entry) => ({ issue_id: entry.issue_id, status: entry.status })),
     )
 
-    mocks.get.mockResolvedValue(saved)
+    servedList = saved
     fireEvent.change(screen.getByLabelText('Custom CBL'), { target: { value: '2' } })
     await screen.findByText('JLA Classified #1')
     expect(screen.getByRole('button', { name: 'Go to next unread · #83' })).toBeVisible()
 
     fireEvent.click(screen.getByRole('button', { name: 'Undo last save' }))
-    await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(2))
-    const undoPayload = mocks.update.mock.calls[1][1]
+    await waitFor(() => expect(saves()).toHaveLength(2))
+    const undoPayload = savePayload(1)
     expect(undoPayload.issue_ids).toHaveLength(466)
     expect(undoPayload.issue_ids[0]).toBe(50000)
     expect(undoPayload.issue_ids[120]).toBe(50000 + 120)

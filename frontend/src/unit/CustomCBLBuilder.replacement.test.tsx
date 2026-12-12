@@ -3,45 +3,15 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import CustomCBLBuilder from '../components/CustomCBLBuilder'
 import { issueCardsApi } from '../services/issueCardsApi'
 import { existingList } from './fixtures/customCblFixture'
-const mocks = vi.hoisted(() => ({
-  list: vi.fn(),
-  get: vi.fn(),
-  create: vi.fn(),
-  update: vi.fn(),
-  delete: vi.fn(),
-  searchIssues: vi.fn(),
-  apply: vi.fn(),
-  exportXml: vi.fn(),
-  replacementPreview: vi.fn(),
-  replacementCommit: vi.fn(),
-  replacementUndo: vi.fn(),
-}))
-vi.mock('../services/api-custom-cbl', async () => {
-  const actual = await vi.importActual<typeof import('../services/api-custom-cbl')>(
-    '../services/api-custom-cbl',
-  )
-  return {
-    ...actual,
-    customCBLApi: mocks,
-  }
-})
-const cblMocks = vi.hoisted(() => ({
-  discover: vi.fn(),
-  preview: vi.fn(),
-}))
-vi.mock('../services/api-cbl-sources', async () => {
-  const actual = await vi.importActual<typeof import('../services/api-cbl-sources')>(
-    '../services/api-cbl-sources',
-  )
-  return {
-    ...actual,
-    cblSourcesApi: cblMocks,
-  }
-})
+import { HttpFailure, installReadingListServer, readingListServer } from './testUtils/readingListServer'
+import type { ReadingListTransport } from './testUtils/readingListTransport'
+const server = readingListServer()
+let transport: ReadingListTransport
+
 function makeQueryClient() {
   return new QueryClient({
     defaultOptions: {
@@ -82,19 +52,15 @@ const undoResult = {
   restored_issue_ids: [26360, 30001],
   replayed: false,
 }
-const staleUndoError = {
-  isAxiosError: true,
-  response: {
-    status: 409,
-    data: { detail: { code: 'replacement_undo_stale', message: 'list changed' } },
-  },
-}
+const staleUndoError = new HttpFailure(409, {
+  detail: { code: 'replacement_undo_stale', message: 'list changed' },
+})
 async function openReplacementReview(
   repeatSourceEntry = false,
   renderFn: () => void = renderBuilder,
   locked = false,
 ) {
-  cblMocks.discover.mockResolvedValue([globalSource])
+  server.discover.mockResolvedValue([globalSource])
   const rows = existingList.entries.map((entry) => ({
     cbl_position: entry.position,
     cbl_entry_id: entry.id,
@@ -108,7 +74,7 @@ async function openReplacementReview(
     resolution_status: 'resolved_exact',
   }))
   if (repeatSourceEntry) rows.push({ ...rows[0]! })
-  cblMocks.preview.mockResolvedValue(previewResponse(rows))
+  server.preview.mockResolvedValue(previewResponse(rows))
   renderFn()
   if (!locked) {
     fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
@@ -126,10 +92,11 @@ describe('CustomCBLBuilder replacement flows', () => {
   beforeEach(() => {
     vi.resetAllMocks()
     fetchCards.mockResolvedValue([])
-    mocks.replacementPreview.mockResolvedValue(serverReplacementPreview)
-    mocks.replacementCommit.mockResolvedValue(commitResult)
-    mocks.replacementUndo.mockResolvedValue(undoResult)
-    mocks.list.mockResolvedValue([
+    transport = installReadingListServer(server, { listIds: [9, 10], sourceIds: [101, globalSource.id] })
+    server.replacementPreview.mockResolvedValue(serverReplacementPreview)
+    server.replacementCommit.mockResolvedValue(commitResult)
+    server.replacementUndo.mockResolvedValue(undoResult)
+    server.list.mockResolvedValue([
       {
         id: 9,
         name: existingList.name,
@@ -139,8 +106,8 @@ describe('CustomCBLBuilder replacement flows', () => {
         updated_at: existingList.updated_at,
       },
     ])
-    mocks.get.mockResolvedValue(existingList)
-    mocks.searchIssues.mockResolvedValue([
+    server.get.mockResolvedValue(existingList)
+    server.searchIssues.mockResolvedValue([
       {
         issue_id: 30002,
         thread_id: 9002,
@@ -150,8 +117,11 @@ describe('CustomCBLBuilder replacement flows', () => {
       },
     ])
   })
+  afterEach(() => {
+    transport.restore()
+  })
   it('wires unresolved source material and exact issue identity into the review panel', async () => {
-    cblMocks.discover.mockResolvedValue([globalSource])
+    server.discover.mockResolvedValue([globalSource])
     const rows = existingList.entries.map((entry) => ({
       cbl_position: entry.position,
       cbl_entry_id: entry.id,
@@ -176,7 +146,7 @@ describe('CustomCBLBuilder replacement flows', () => {
       resolved_issue_id: null,
       resolution_status: 'unresolved',
     }))
-    cblMocks.preview.mockResolvedValue(previewResponse([...rows, ...unresolvedRows]))
+    server.preview.mockResolvedValue(previewResponse([...rows, ...unresolvedRows]))
 
     renderBuilder()
     fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
@@ -198,7 +168,7 @@ describe('CustomCBLBuilder replacement flows', () => {
 
   it('replaces only the selected Reading List from a global CBL and undoes list membership only', async () => {
     const user = userEvent.setup()
-    cblMocks.discover.mockResolvedValue([
+    server.discover.mockResolvedValue([
       {
         id: 101,
         name: 'Global Starman CBL',
@@ -209,7 +179,7 @@ describe('CustomCBLBuilder replacement flows', () => {
         revision_sha: 'revision-101',
       },
     ])
-    cblMocks.preview.mockResolvedValue({
+    server.preview.mockResolvedValue({
       source: {
         source_list_id: 101,
         source_repository: 'shared/cbls',
@@ -293,7 +263,7 @@ describe('CustomCBLBuilder replacement flows', () => {
       ],
     }
     // Detail load, then the commit reload and the reload after Undo.
-    mocks.get
+    server.get
       .mockResolvedValueOnce(existingList)
       .mockResolvedValueOnce(replacedList)
       .mockResolvedValue(existingList)
@@ -312,7 +282,7 @@ describe('CustomCBLBuilder replacement flows', () => {
     expect(screen.getByText(/1 source entry is not in your library yet/)).toBeInTheDocument()
     await user.click(screen.getByTestId('confirm-replace'))
     await waitFor(() =>
-      expect(mocks.replacementCommit).toHaveBeenCalledWith(9, {
+      expect(server.replacementCommit).toHaveBeenCalledWith(9, {
         source_list_id: 101,
         content_hash: serverReplacementPreview.content_hash,
         revision_sha: serverReplacementPreview.revision_sha,
@@ -328,11 +298,11 @@ describe('CustomCBLBuilder replacement flows', () => {
         entry_decisions: { '1': true, '2': true },
       }),
     )
-    expect(mocks.update).not.toHaveBeenCalled()
+    expect(server.update).not.toHaveBeenCalled()
     expect(await screen.findByRole('status')).toHaveTextContent('Replaced this Reading List')
     await user.click(screen.getByRole('button', { name: 'Undo last save' }))
     await waitFor(() =>
-      expect(mocks.replacementUndo).toHaveBeenCalledWith(9, {
+      expect(server.replacementUndo).toHaveBeenCalledWith(9, {
         snapshot_id: commitResult.snapshot_id,
         expected_updated_at: commitResult.updated_at,
         idempotency_key: `undo-9-${commitResult.snapshot_id}-${commitResult.updated_at}`,
@@ -340,12 +310,12 @@ describe('CustomCBLBuilder replacement flows', () => {
     )
     // The server owns list entries, order and overlap decisions; the client
     // never synthesizes a generic list update for replacement Undo.
-    expect(mocks.update).not.toHaveBeenCalled()
+    expect(server.update).not.toHaveBeenCalled()
     expect(await screen.findByRole('status')).toHaveTextContent('Read history and ratings were not changed')
   })
   it('reports a server stale-list rejection without writing or reloading', async () => {
     const user = userEvent.setup()
-    cblMocks.discover.mockResolvedValue([
+    server.discover.mockResolvedValue([
       {
         id: 101,
         name: 'Global Starman CBL',
@@ -356,7 +326,7 @@ describe('CustomCBLBuilder replacement flows', () => {
         revision_sha: 'revision-101',
       },
     ])
-    cblMocks.preview.mockResolvedValue({
+    server.preview.mockResolvedValue({
       source: {
         source_list_id: 101,
         source_repository: 'shared/cbls',
@@ -403,22 +373,18 @@ describe('CustomCBLBuilder replacement flows', () => {
     await user.click(screen.getByRole('button', { name: 'Find CBLs' }))
     await user.click(await screen.findByRole('button', { name: /Global Starman CBL/ }))
     expect(await screen.findByTestId('cbl-replace-review')).toBeInTheDocument()
-    mocks.replacementCommit.mockRejectedValueOnce({
-      isAxiosError: true,
-      response: {
-        status: 409,
-        data: { detail: { code: 'reading_list_replacement_stale', message: 'stale' } },
-      },
-    })
+    server.replacementCommit.mockRejectedValueOnce(new HttpFailure(409, {
+      detail: { code: 'reading_list_replacement_stale', message: 'stale' },
+    }))
     await user.click(screen.getByTestId('confirm-replace'))
     expect(await screen.findByRole('alert')).toHaveTextContent('changed after you reviewed it')
-    expect(mocks.update).not.toHaveBeenCalled()
-    expect(mocks.get).toHaveBeenCalledTimes(1)
+    expect(server.update).not.toHaveBeenCalled()
+    expect(server.get).toHaveBeenCalledTimes(1)
   })
   it('clears Undo after another save and rejects a stale Undo snapshot', async () => {
     const user = userEvent.setup()
-    cblMocks.discover.mockResolvedValue([globalSource])
-    cblMocks.preview.mockResolvedValue(
+    server.discover.mockResolvedValue([globalSource])
+    server.preview.mockResolvedValue(
       previewResponse([
         {
           cbl_position: 0,
@@ -442,8 +408,8 @@ describe('CustomCBLBuilder replacement flows', () => {
         { ...existingList.entries[0], position: 1 },
       ],
     }
-    mocks.update.mockResolvedValueOnce(savedAfterMove).mockResolvedValue(existingList)
-    mocks.get.mockResolvedValue(existingList)
+    server.update.mockResolvedValueOnce(savedAfterMove).mockResolvedValue(existingList)
+    server.get.mockResolvedValue(existingList)
     renderBuilder()
     await user.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
     await user.selectOptions(await screen.findByLabelText('Custom CBL'), '9')
@@ -463,13 +429,13 @@ describe('CustomCBLBuilder replacement flows', () => {
     })
     await user.click(screen.getByRole('button', { name: 'Undo last save' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Undo is no longer available')
-    expect(mocks.replacementUndo).not.toHaveBeenCalled()
-    expect(mocks.update).toHaveBeenCalledTimes(1)
+    expect(server.replacementUndo).not.toHaveBeenCalled()
+    expect(server.update).toHaveBeenCalledTimes(1)
   })
   it('refuses a stale Undo snapshot without writing the old membership', async () => {
     const user = userEvent.setup()
-    cblMocks.discover.mockResolvedValue([globalSource])
-    cblMocks.preview.mockResolvedValue(
+    server.discover.mockResolvedValue([globalSource])
+    server.preview.mockResolvedValue(
       previewResponse([
         {
           cbl_position: 0,
@@ -485,10 +451,10 @@ describe('CustomCBLBuilder replacement flows', () => {
         },
       ]),
     )
-    mocks.get
+    server.get
       .mockResolvedValueOnce(existingList)
       .mockResolvedValueOnce({ ...existingList, updated_at: commitResult.updated_at })
-    mocks.replacementUndo.mockRejectedValueOnce(staleUndoError)
+    server.replacementUndo.mockRejectedValueOnce(staleUndoError)
     renderBuilder()
     await user.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
     await user.selectOptions(await screen.findByLabelText('Custom CBL'), '9')
@@ -500,12 +466,12 @@ describe('CustomCBLBuilder replacement flows', () => {
     await user.click(await screen.findByTestId('confirm-replace'))
     await user.click(await screen.findByRole('button', { name: 'Undo last save' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Undo is no longer available')
-    expect(mocks.replacementUndo).toHaveBeenCalledWith(9, expect.objectContaining({
+    expect(server.replacementUndo).toHaveBeenCalledWith(9, expect.objectContaining({
       snapshot_id: commitResult.snapshot_id,
       expected_updated_at: commitResult.updated_at,
     }))
-    expect(mocks.replacementUndo).toHaveBeenCalledTimes(1)
-    expect(mocks.update).not.toHaveBeenCalled()
+    expect(server.replacementUndo).toHaveBeenCalledTimes(1)
+    expect(server.update).not.toHaveBeenCalled()
     await waitFor(() => {
       expect(screen.queryByRole('button', { name: 'Undo last save' })).not.toBeInTheDocument()
     })
@@ -523,8 +489,8 @@ describe('CustomCBLBuilder replacement flows', () => {
         existingList.entries[1],
       ],
     }
-    cblMocks.discover.mockResolvedValue([globalSource])
-    cblMocks.preview.mockResolvedValue(
+    server.discover.mockResolvedValue([globalSource])
+    server.preview.mockResolvedValue(
       previewResponse([
         {
           cbl_position: 0,
@@ -546,7 +512,7 @@ describe('CustomCBLBuilder replacement flows', () => {
       issue_count: 1,
       entries: [{ ...checkpointList.entries[0], position: 0 }],
     }
-    mocks.get
+    server.get
       .mockResolvedValueOnce(checkpointList)
       .mockResolvedValueOnce(replacedList)
       .mockResolvedValue(checkpointList)
@@ -561,18 +527,18 @@ describe('CustomCBLBuilder replacement flows', () => {
     await user.click(await screen.findByTestId('confirm-replace'))
     await user.click(await screen.findByRole('button', { name: 'Undo last save' }))
     await waitFor(() =>
-      expect(mocks.replacementUndo).toHaveBeenCalledWith(9, expect.objectContaining({
+      expect(server.replacementUndo).toHaveBeenCalledWith(9, expect.objectContaining({
         snapshot_id: commitResult.snapshot_id,
         expected_updated_at: commitResult.updated_at,
       })),
     )
-    expect(mocks.update).not.toHaveBeenCalled()
+    expect(server.update).not.toHaveBeenCalled()
     expect(await screen.findByRole('status')).toHaveTextContent('Restored the previous list membership')
   })
   it('leaves collection-excluded source rows unchecked unless they were already saved', async () => {
     const user = userEvent.setup()
-    cblMocks.discover.mockResolvedValue([globalSource])
-    cblMocks.preview.mockResolvedValue(
+    server.discover.mockResolvedValue([globalSource])
+    server.preview.mockResolvedValue(
       previewResponse([
         {
           cbl_position: 0,
@@ -631,7 +597,7 @@ describe('CustomCBLBuilder replacement flows', () => {
   })
   it('shows a source search failure with a retry action instead of an empty result', async () => {
     const user = userEvent.setup()
-    cblMocks.discover
+    server.discover
       .mockRejectedValueOnce(new Error('Source registry unavailable'))
       .mockResolvedValueOnce([globalSource])
     renderBuilder()
@@ -646,8 +612,8 @@ describe('CustomCBLBuilder replacement flows', () => {
   })
   it('shows a preview failure with a retry action instead of a silent source', async () => {
     const user = userEvent.setup()
-    cblMocks.discover.mockResolvedValue([globalSource])
-    cblMocks.preview
+    server.discover.mockResolvedValue([globalSource])
+    server.preview
       .mockRejectedValueOnce(new Error('Preview unavailable'))
       .mockResolvedValueOnce(
         previewResponse([
@@ -678,7 +644,7 @@ describe('CustomCBLBuilder replacement flows', () => {
     expect(await screen.findByTestId('cbl-replace-review')).toBeInTheDocument()
   })
   it('shows export failures and revokes a created object URL', async () => {
-    mocks.exportXml.mockResolvedValue('<ReadingList />')
+    server.exportXml.mockResolvedValue('<ReadingList />')
     const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {
       throw new Error('Download blocked')
     })
@@ -702,42 +668,41 @@ describe('CustomCBLBuilder replacement flows', () => {
   })
   it('restores the snapshot through the server without a client wait-confirmation write', async () => {
     const replaced = { ...existingList, updated_at: commitResult.updated_at }
-    mocks.get.mockResolvedValueOnce(existingList).mockResolvedValue(replaced)
+    server.get.mockResolvedValueOnce(existingList).mockResolvedValue(replaced)
     await openReplacementReview()
     fireEvent.click(screen.getByTestId('confirm-replace'))
     await screen.findByText(/Replaced this Reading List/)
     fireEvent.click(screen.getByRole('button', { name: 'Undo last save' }))
     await screen.findByText(/Restored the previous list membership/)
-    expect(mocks.replacementUndo).toHaveBeenCalledWith(9, expect.objectContaining({
+    expect(server.replacementUndo).toHaveBeenCalledWith(9, expect.objectContaining({
       snapshot_id: commitResult.snapshot_id,
       expected_updated_at: commitResult.updated_at,
     }))
-    expect(mocks.update).not.toHaveBeenCalled()
+    expect(server.update).not.toHaveBeenCalled()
     expect(screen.queryByRole('dialog', { name: 'Confirm undo waiting changes' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Undo last save' })).not.toBeInTheDocument()
   })
   it('clears the snapshot when the server reports no reversible replacement', async () => {
     const replaced = { ...existingList, updated_at: commitResult.updated_at }
-    mocks.get.mockResolvedValueOnce(existingList).mockResolvedValue(replaced)
-    mocks.replacementUndo.mockRejectedValueOnce({
-      isAxiosError: true,
-      response: { status: 404, data: { detail: 'No reversible replacement snapshot for Reading List 9' } },
-    })
+    server.get.mockResolvedValueOnce(existingList).mockResolvedValue(replaced)
+    server.replacementUndo.mockRejectedValueOnce(new HttpFailure(404, {
+      detail: 'No reversible replacement snapshot for Reading List 9',
+    }))
     await openReplacementReview()
     fireEvent.click(screen.getByTestId('confirm-replace'))
     await screen.findByText(/Replaced this Reading List/)
     fireEvent.click(screen.getByRole('button', { name: 'Undo last save' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Undo is no longer available')
-    expect(mocks.update).not.toHaveBeenCalled()
+    expect(server.update).not.toHaveBeenCalled()
     await waitFor(() => {
       expect(screen.queryByRole('button', { name: 'Undo last save' })).not.toBeInTheDocument()
     })
   })
   it('retains Undo after a transient failure and replays the same idempotency key', async () => {
     const replaced = { ...existingList, updated_at: commitResult.updated_at }
-    mocks.replacementUndo.mockRejectedValueOnce(new Error('Connection lost'))
+    server.replacementUndo.mockRejectedValueOnce(new Error('Connection lost'))
       .mockResolvedValueOnce(undoResult)
-    mocks.get.mockResolvedValueOnce(existingList).mockResolvedValue(replaced)
+    server.get.mockResolvedValueOnce(existingList).mockResolvedValue(replaced)
     await openReplacementReview()
     fireEvent.click(screen.getByTestId('confirm-replace'))
     await screen.findByText(/Replaced this Reading List/)
@@ -745,31 +710,32 @@ describe('CustomCBLBuilder replacement flows', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Connection lost')
     fireEvent.click(screen.getByRole('button', { name: 'Undo last save' }))
     await screen.findByText(/Restored the previous list membership/)
-    expect(mocks.replacementUndo).toHaveBeenCalledTimes(2)
-    expect(mocks.replacementUndo.mock.calls[0]?.[1]).toEqual(mocks.replacementUndo.mock.calls[1]?.[1])
-    expect(mocks.update).not.toHaveBeenCalled()
+    expect(server.replacementUndo).toHaveBeenCalledTimes(2)
+    expect(server.replacementUndo.mock.calls[0]?.[1]).toEqual(server.replacementUndo.mock.calls[1]?.[1])
+    expect(server.update).not.toHaveBeenCalled()
   })
   it('shows a replacement write failure and lets the reader dismiss the review', async () => {
-    mocks.replacementCommit.mockRejectedValueOnce(new Error('Replacement unavailable'))
+    server.replacementCommit.mockRejectedValueOnce(new Error('Replacement unavailable'))
     await openReplacementReview()
     fireEvent.click(screen.getByTestId('confirm-replace'))
     expect(await screen.findByRole('alert')).toHaveTextContent('Replacement unavailable')
     fireEvent.click(screen.getByTestId('cancel-replace'))
     expect(screen.queryByTestId('cbl-replace-review')).not.toBeInTheDocument()
-    expect(mocks.replacementCommit).toHaveBeenCalledTimes(1)
-    expect(mocks.update).not.toHaveBeenCalled()
+    expect(server.replacementCommit).toHaveBeenCalledTimes(1)
+    expect(server.update).not.toHaveBeenCalled()
   })
   it('deduplicates repeated source occurrences and can reload the selected source', async () => {
     await openReplacementReview(true)
     fireEvent.click(screen.getByRole('button', { name: /Global Starman CBL/ }))
-    await waitFor(() => expect(cblMocks.preview).toHaveBeenCalledTimes(2))
-    await waitFor(() => expect(mocks.replacementPreview).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(server.preview).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(server.replacementPreview).toHaveBeenCalledTimes(2))
     fireEvent.click(screen.getByTestId('confirm-replace'))
     await screen.findByText(/Replaced this Reading List/)
-    expect(mocks.replacementCommit).toHaveBeenCalledWith(9, expect.objectContaining({ issue_ids: [26360, 30001] }))
+    expect(server.replacementCommit).toHaveBeenCalledWith(9, expect.objectContaining({ issue_ids: [26360, 30001] }))
   })
   it('reports an unstructured creation failure and keeps the draft name for retry', async () => {
-    mocks.create.mockRejectedValue({ unavailable: true })
+    // A transport failure that carries no explanation at all.
+    server.create.mockRejectedValue(new Error())
     renderBuilder()
     fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
     fireEvent.change(screen.getByLabelText('New custom CBL name'), { target: { value: 'Retry me' } })
@@ -778,8 +744,8 @@ describe('CustomCBLBuilder replacement flows', () => {
     expect(screen.getByLabelText('New custom CBL name')).toHaveValue('Retry me')
   })
   it('keeps a list editable after apply and delete requests fail', async () => {
-    mocks.apply.mockRejectedValue(new Error('Apply unavailable'))
-    mocks.delete.mockRejectedValue(new Error('Delete unavailable'))
+    server.apply.mockRejectedValue(new Error('Apply unavailable'))
+    server.delete.mockRejectedValue(new Error('Delete unavailable'))
     renderBuilder()
     fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
     fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
@@ -796,13 +762,13 @@ describe('CustomCBLBuilder replacement flows', () => {
     expect(screen.getByRole('list', { name: 'Custom CBL ordered issues' })).toHaveTextContent('Starman #55')
   })
   it('accepts older lists without optional mode, description, or gate fields', async () => {
-    mocks.get.mockResolvedValue({ ...existingList, mode: undefined, description: null, entries: existingList.entries.map(
+    server.get.mockResolvedValue({ ...existingList, mode: undefined, description: null, entries: existingList.entries.map(
       (entry) => ({ ...entry, gate: undefined }),
     ) })
     await openReplacementReview()
     fireEvent.click(screen.getByTestId('confirm-replace'))
     await screen.findByText(/Replaced this Reading List/)
-    expect(mocks.replacementCommit).toHaveBeenCalledWith(9, expect.objectContaining({
+    expect(server.replacementCommit).toHaveBeenCalledWith(9, expect.objectContaining({
       entry_intents: {
         26360: { is_checkpoint: false, checkpoint_target_issue_ids: [], gate: 'none', skipped: false },
         30001: { is_checkpoint: false, checkpoint_target_issue_ids: [], gate: 'none', skipped: false },
@@ -813,7 +779,7 @@ describe('CustomCBLBuilder replacement flows', () => {
     const client = makeQueryClient()
     const onListSelected = vi.fn()
     const replaced = { ...existingList, updated_at: commitResult.updated_at }
-    mocks.get.mockResolvedValueOnce(existingList).mockResolvedValue(replaced)
+    server.get.mockResolvedValueOnce(existingList).mockResolvedValue(replaced)
     const first = renderElement(client, <CustomCBLBuilder initialListId={9} lockListSelection onListSelected={onListSelected} />)
     await openReplacementReview(false, () => {}, true)
     fireEvent.click(screen.getByTestId('confirm-replace'))
@@ -825,22 +791,22 @@ describe('CustomCBLBuilder replacement flows', () => {
     expect(await screen.findByRole('button', { name: 'Undo last save' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Undo last save' }))
     await waitFor(() =>
-      expect(mocks.replacementUndo).toHaveBeenCalledWith(9, expect.objectContaining({
+      expect(server.replacementUndo).toHaveBeenCalledWith(9, expect.objectContaining({
         snapshot_id: commitResult.snapshot_id,
         expected_updated_at: commitResult.updated_at,
       })),
     )
-    expect(mocks.update).not.toHaveBeenCalled()
+    expect(server.update).not.toHaveBeenCalled()
   })
   it('never offers a replacement Undo token on a different list with the same name', async () => {
     const client = makeQueryClient()
     const replaced = { ...existingList, updated_at: commitResult.updated_at }
-    mocks.get.mockResolvedValueOnce(existingList).mockResolvedValue(replaced)
+    server.get.mockResolvedValueOnce(existingList).mockResolvedValue(replaced)
     const view = renderElement(client, <CustomCBLBuilder planId={18} />)
     await openReplacementReview(false, () => {})
     fireEvent.click(screen.getByTestId('confirm-replace'))
     await screen.findByText(/Replaced this Reading List/)
-    mocks.get.mockResolvedValue({ ...existingList, id: 10 })
+    server.get.mockResolvedValue({ ...existingList, id: 10 })
     view.rerender(
       <QueryClientProvider client={client}>
         <MemoryRouter><CustomCBLBuilder key={10} initialListId={10} lockListSelection /></MemoryRouter>
@@ -848,6 +814,6 @@ describe('CustomCBLBuilder replacement flows', () => {
     )
     await screen.findByText('Starman #55')
     expect(screen.queryByRole('button', { name: 'Undo last save' })).not.toBeInTheDocument()
-    expect(mocks.replacementUndo).not.toHaveBeenCalled()
+    expect(server.replacementUndo).not.toHaveBeenCalled()
   })
 })
