@@ -316,7 +316,7 @@ pub async fn offer(
             "Too many temporary snoozes".to_string(),
         ));
     }
-    let active = reading_session::bootstrap(
+    let active = crate::reading_session_write::resolve_or_initialize(
         &state,
         user,
         request.timezone.as_deref(),

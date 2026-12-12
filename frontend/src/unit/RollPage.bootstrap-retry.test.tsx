@@ -131,6 +131,26 @@ describe('RollPage bounded bootstrap loading (issue #3429)', () => {
     expect(spies.refetch).toHaveBeenCalledTimes(1)
   })
 
+  it('renders Roll instead of Session Error when the reader has no active session', () => {
+    mockedUseRollBootstrap.mockReturnValue({
+      data: null,
+      refetch: spies.refetch,
+      isPending: false,
+      isError: true,
+      error: Object.assign(new Error('No active session'), { response: { status: 404 } }),
+      failureCount: 1,
+      isRetrying: false,
+    })
+
+    renderRollPage()
+
+    // GET bootstrap is read-only and a fresh reader has no session yet (#4490);
+    // the scoped resources still drive the page and the first Roll write
+    // initializes the session server-side (#6497).
+    expect(screen.queryByText('Session Error')).not.toBeInTheDocument()
+    expect(screen.getByText('pool')).toBeInTheDocument()
+  })
+
   it('keeps the bounded loading state visible during a user-initiated retry', () => {
     // React Query resets failureCount to 0 when refetch() starts. The page must
     // stay on the bounded retry affordance instead of falling back to the bare
