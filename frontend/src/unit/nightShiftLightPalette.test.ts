@@ -1,9 +1,9 @@
 /**
- * Light Night Shift token contract (#6639), split from
- * nightShiftPalette.test.ts for the file-size ratchet. Dark exact colors and
- * the boot contract stay there; Light contrast lives in
- * nightShiftContrast.test.ts. Here: the owner-reference Light values, role
- * parity with Dark, and die-pixel preservation across modes.
+ * Light default-preset token contract (#6639, paper foundation from #6647),
+ * split from nightShiftPalette.test.ts for the file-size ratchet. Dark exact
+ * colors and the boot contract stay there; Light contrast lives in
+ * nightShiftContrast.test.ts. Here: the resolved paper-and-ink Light values,
+ * role parity with Dark, and die-pixel preservation across modes.
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
