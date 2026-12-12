@@ -1,8 +1,24 @@
 import { describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { ReadingListTransitMap } from '../components/readingLists/ReadingListTransitMap'
 import type { ReadingListReader as ReaderView } from '../services/api-custom-cbl'
-import { boundedTransitStart, buildTransitNeighborhood } from '../utils/readingListTransit'
+import {
+  boundedTransitStart,
+  buildTransitNeighborhood,
+  transitStepIssueId,
+  transitTrackHue,
+  transitWindowOptions,
+} from '../utils/readingListTransit'
+import {
+  JLI_BREAKDOWNS_ISSUE_COUNT,
+  JLI_BREAKDOWNS_SEQUENCE,
+  JLI_BREAKDOWNS_THREAD_COUNT,
+  JLI_BREAKDOWNS_THREAD_IDS,
+  JLI_BREAKDOWNS_THREAD_SWITCHES,
+  jliBreakdownsEntries,
+  jliIssueId,
+} from '../test/fixtures/issue-6646-jli-breakdowns'
 
 function entry(
   issueId: number,
