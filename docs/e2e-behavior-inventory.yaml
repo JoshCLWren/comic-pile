@@ -262,6 +262,7 @@ behaviors:
     priority: P1
     status: covered
     specs: ["issue-5998-creator-roll-analytics.spec.ts"]
+    mobile: "The same compact creator metrics and lazy examples render on phone widths without horizontal overflow."
 
   - id: ROLL-013
     area: roll
@@ -269,7 +270,6 @@ behaviors:
     priority: P1
     status: covered
     specs: ["issue-6664-roll-heading-visibility.spec.ts"]
-    mobile: "The same compact creator metrics and lazy examples render on phone widths without horizontal overflow."
 
   - id: REG-001
     area: regression
