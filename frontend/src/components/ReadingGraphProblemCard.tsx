@@ -58,12 +58,24 @@ export function ReadingGraphProblemCard({ enabled = true }: { enabled?: boolean 
   // edges; hooks stay above the early return for a stable hook order. A
   // disabled caller never renders cached problem data from another screen, so
   // Roll cannot show a stale cycle before its compact status arrives.
+  //
+  // The transport can yield a non-conforming payload (for example a stubbed
+  // `{}` from a test double or a degraded upstream). Treat anything without
+  // the expected status and arrays as "no problem to show" instead of
+  // crashing the route render.
   const current = enabled ? graph.data : undefined
+  const problem =
+    current &&
+    (current.status === 'cycle' || current.status === 'invalid') &&
+    Array.isArray(current.cycles) &&
+    Array.isArray(current.repairs)
+      ? current
+      : undefined
   const cycleIssueIds = useMemo(
     () => {
-      if (!current || current.status === 'ok') return []
+      if (!problem) return []
       const ids = new Set<number>()
-      for (const cycle of current.cycles) {
+      for (const cycle of problem.cycles) {
         for (const edge of cycle.edges) {
           ids.add(edge.source.issue_id)
           ids.add(edge.target.issue_id)
@@ -71,13 +83,12 @@ export function ReadingGraphProblemCard({ enabled = true }: { enabled?: boolean 
       }
       return [...ids]
     },
-    [current],
+    [problem],
   )
   const cardsQuery = useIssueCards(cycleIssueIds, { enabled: cycleIssueIds.length > 0 })
   const cardsByIssue = useMemo(() => indexIssueCards(cardsQuery.data), [cardsQuery.data])
 
-  const problem = current
-  if (!problem || problem.status === 'ok') {
+  if (!problem) {
     return null
   }
 
