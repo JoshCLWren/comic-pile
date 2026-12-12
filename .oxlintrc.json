@@ -91,7 +91,6 @@
         "frontend/src/unit/ComicPillar.coverRepair.test.tsx",
         "frontend/src/unit/ComicPillar.header-metadata.test.tsx",
         "frontend/src/unit/ComicPillar.header-overlap.test.tsx",
-        "frontend/src/unit/ComicPillar.roll-result.test.tsx",
         "frontend/src/unit/ComicPillarCoverRefresh.test.tsx",
         "frontend/src/unit/ComicPillarWrongComic.test.tsx",
         "frontend/src/unit/ComicVineSearchDialog.discovery.test.tsx",
