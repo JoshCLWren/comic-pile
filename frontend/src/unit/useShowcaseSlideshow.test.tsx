@@ -52,6 +52,14 @@ describe('useShowcaseSlideshow', () => {
     expect(result.current.index).toBe(0)
   })
 
+  it('never advances a single creator exhibit', () => {
+    const { result } = renderHook(() => useShowcaseSlideshow({ count: 1, intervalMs: 12000 }))
+    expect(result.current.isPlaying).toBe(false)
+
+    act(() => { vi.advanceTimersByTime(60000) })
+    expect(result.current.index).toBe(0)
+  })
+
   it('supports previous/next controls', () => {
     const { result } = renderHook(() => useShowcaseSlideshow({ count: 3, intervalMs: 12000 }))
 

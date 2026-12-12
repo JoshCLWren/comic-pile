@@ -354,7 +354,7 @@ behaviors:
 
   - id: CREATOR-003
     area: feature
-    behavior: "The creator showcase strip renders on More and Reader Stats at desktop and phone widths without horizontal overflow, exposes only slideshow controls to focus, and makes one showcase request per visit with no polling or ComicVine request"
+    behavior: "The creator showcase strip renders on More and Reader Stats at desktop and phone widths without horizontal overflow, rotates whole creator exhibits (creator link, canonical average and rated count, ranked issues and scores together), exposes only the creator link and slideshow controls to focus, and makes one showcase request per visit with no polling or ComicVine request"
     priority: P1
     status: covered
     specs: ["issue-6267-cover-showcase.spec.ts"]

@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
+import type { ReactElement } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AmbientCoverGallery } from '../components/AmbientCoverGallery'
@@ -60,24 +61,25 @@ function scene(
   }
 }
 
+const SCENE_A = scene(CREATOR_A, 'Grant Morrison', 8.4, 12, [
+  issue(101, 'Batman', 9, 'https://comicvine.gamespot.com/a/uploads/original/1/cover-a.jpg'),
+  issue(102, 'Animal Man', 8, 'https://comicvine.gamespot.com/a/uploads/original/1/cover-b.jpg'),
+])
+
+const SCENE_B = scene(CREATOR_B, 'Alan Moore', 7.2, 5, [
+  issue(201, 'Swamp Thing', 9.5, 'https://comicvine.gamespot.com/a/uploads/original/2/cover-c.jpg'),
+  issue(202, 'Watchmen', 8.5, 'https://comicvine.gamespot.com/a/uploads/original/2/cover-d.jpg'),
+])
+
 function makeShowcase(overrides: Partial<CreatorShowcaseResponse> = {}): CreatorShowcaseResponse {
   return {
-    scenes: [
-      scene(CREATOR_A, 'Grant Morrison', 8.4, 12, [
-        issue(101, 'Batman', 9, 'https://comicvine.gamespot.com/a/uploads/original/1/cover-a.jpg'),
-        issue(102, 'Animal Man', 8, 'https://comicvine.gamespot.com/a/uploads/original/1/cover-b.jpg'),
-      ]),
-      scene(CREATOR_B, 'Alan Moore', 7.2, 5, [
-        issue(201, 'Swamp Thing', 9.5, 'https://comicvine.gamespot.com/a/uploads/original/2/cover-c.jpg'),
-        issue(202, 'Watchmen', 8.5, 'https://comicvine.gamespot.com/a/uploads/original/2/cover-d.jpg'),
-      ]),
-    ],
+    scenes: [SCENE_A, SCENE_B],
     fallback: { issues: [] },
     ...overrides,
   }
 }
 
-function renderGallery(element: React.ReactElement) {
+function renderGallery(element: ReactElement) {
   return render(<MemoryRouter>{element}</MemoryRouter>)
 }
 
@@ -218,7 +220,7 @@ describe('AmbientCoverGallery', () => {
 
   it('does not offer rotation or run a timer for a single eligible creator', () => {
     vi.useFakeTimers()
-    const single = makeShowcase({ scenes: [makeShowcase().scenes[0]] })
+    const single = makeShowcase({ scenes: [SCENE_A] })
     renderGallery(<AmbientCoverGallery variant="strip" showcase={single} />)
 
     expect(screen.queryByRole('button', { name: 'Next creator' })).not.toBeInTheDocument()
