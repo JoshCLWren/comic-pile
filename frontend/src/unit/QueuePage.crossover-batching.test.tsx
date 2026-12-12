@@ -144,7 +144,7 @@ afterEach(() => {
 })
 
 describe('QueuePage crossover batch loading', () => {
-  it('requests crossover memberships once for the whole active queue instead of once per card', async () => {
+  it('never requests retired crossover memberships for active queue rows', async () => {
     mockedUseQueueThreads.mockReturnValue({
       data: [
         activeThread(1, 'Saga'),
@@ -162,14 +162,11 @@ describe('QueuePage crossover batch loading', () => {
 
     renderQueue()
 
-    await waitFor(() => {
-      expect(listForThreads).toHaveBeenCalledTimes(1)
-    })
-    expect(listForThreads).toHaveBeenCalledWith([1, 2, 3, 4, 5])
-    expect(screen.getByRole('list', { name: 'Series queue' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('list', { name: 'Series queue' })).toBeInTheDocument())
+    expect(listForThreads).not.toHaveBeenCalled()
   })
 
-  it('excludes completed threads from the batched crossover request', async () => {
+  it('does not request legacy memberships for completed or active rows', async () => {
     mockedUseQueueThreads.mockReturnValue({
       data: [
         activeThread(1, 'Saga'),
@@ -184,13 +181,11 @@ describe('QueuePage crossover batch loading', () => {
 
     renderQueue()
 
-    await waitFor(() => {
-      expect(listForThreads).toHaveBeenCalledWith([1])
-    })
-    expect(listForThreads).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(screen.getByRole('list', { name: 'Series queue' })).toBeInTheDocument())
+    expect(listForThreads).not.toHaveBeenCalled()
   })
 
-  it('renders each card with the memberships resolved by the single batched request', async () => {
+  it('does not surface stale group memberships', async () => {
     mockedUseQueueThreads.mockReturnValue({
       data: [activeThread(1, 'Saga'), activeThread(2, 'Spawn')],
       isPending: false,
@@ -206,16 +201,10 @@ describe('QueuePage crossover batch loading', () => {
 
     renderQueue()
 
-    expect(await screen.findByRole('link', { name: 'Rotworld' })).toHaveAttribute(
-      'href',
-      '/crossovers/events?group=11',
-    )
-    expect(screen.getByRole('link', { name: 'Night of the Owls' })).toHaveAttribute(
-      'href',
-      '/crossovers/events?group=12',
-    )
-    // Still one request total, even though two cards display crossover tags.
-    expect(listForThreads).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(screen.getByRole('list', { name: 'Series queue' })).toBeInTheDocument())
+    expect(screen.queryByRole('link', { name: 'Rotworld' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Night of the Owls' })).not.toBeInTheDocument()
+    expect(listForThreads).not.toHaveBeenCalled()
   })
 
   it('does not issue a crossover request for an empty queue', async () => {

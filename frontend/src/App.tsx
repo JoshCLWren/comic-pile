@@ -63,8 +63,6 @@ const CreatorsPage = lazyRoute('creators')
 const HistoryPage = lazyRoute('history')
 const ReaderStatsPage = lazyRoute('readerStats')
 const SessionPage = lazyRoute('session')
-const CrossoversPage = lazyRoute('crossovers')
-const CrossoverDetailPage = lazyRoute('crossoverDetail')
 const ReadingListEditorPage = lazyRoute('readingListEditor')
 const CblBrowserPage = lazyRoute('cblBrowser')
 const HelpPage = lazyRoute('glossary')
@@ -491,20 +489,6 @@ function LegacyThreadsRedirect() {
   return <Navigate to={`/thread/${id ?? ''}`} replace />
 }
 
-/**
- * Legacy Reading Plan URLs are retired. The Reading List editor is the only
- * reading-order product surface, so an old link lands there instead of
- * reviving a Plan evaluator or a compatibility reader.
- */
-function LegacyReadingPlanRedirect() {
-  return <Navigate to="/reading-lists" replace />
-}
-
-/** Retired crossover links keep their group selection on the canonical route. */
-function LegacyCrossoverEventsRedirect() {
-  const { search } = useLocation()
-  return <Navigate to={`/crossovers/events${search}`} replace />
-}
 
 function RootRoute({ onBugReportSubmit }: { onBugReportSubmit: BugReportSubmit }) {
   const { authState } = useAuth()
@@ -654,36 +638,6 @@ function AppRoutes() {
             </ServiceUnavailableWrapper>
           </ProtectedRoute>
         } />
-        <Route path="/crossovers" element={
-          <ProtectedRoute>
-            <ServiceUnavailableWrapper>
-              <AuthenticatedLayout onBugReportSubmit={submit}>
-                <CrossoversPage />
-              </AuthenticatedLayout>
-            </ServiceUnavailableWrapper>
-          </ProtectedRoute>
-        } />
-        <Route path="/crossovers/events" element={
-          <ProtectedRoute>
-            <ServiceUnavailableWrapper>
-              <AuthenticatedLayout onBugReportSubmit={submit}>
-                <CrossoversPage />
-              </AuthenticatedLayout>
-            </ServiceUnavailableWrapper>
-          </ProtectedRoute>
-        } />
-        <Route path="/crossovers/:group" element={
-          <ProtectedRoute>
-            <ServiceUnavailableWrapper>
-              <AuthenticatedLayout onBugReportSubmit={submit}>
-                <CrossoverDetailPage />
-              </AuthenticatedLayout>
-            </ServiceUnavailableWrapper>
-          </ProtectedRoute>
-        } />
-        <Route path="/continuity-plans" element={<LegacyReadingPlanRedirect />} />
-        <Route path="/continuity-plans/events" element={<LegacyCrossoverEventsRedirect />} />
-        <Route path="/continuity-plans/*" element={<LegacyReadingPlanRedirect />} />
         <Route path="/reading-lists" element={
           <ProtectedRoute>
             <ServiceUnavailableWrapper>

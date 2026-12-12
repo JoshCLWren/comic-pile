@@ -128,7 +128,7 @@ describe('YourContextPillar reader-context integration', () => {
     )
   })
 
-  it('renders crossover analytics when present', () => {
+  it('does not surface retired crossover analytics', () => {
     render(
       <YourContextPillar
         activeRatingThread={ratingThread()}
@@ -166,9 +166,8 @@ describe('YourContextPillar reader-context integration', () => {
         isLoading={false}
       />,
     )
-    expect(screen.getByTestId('crossover-analytics')).toHaveTextContent(
-      'Annihilation',
-    )
+    expect(screen.queryByTestId('crossover-analytics')).not.toBeInTheDocument()
+    expect(screen.queryByText('Annihilation')).not.toBeInTheDocument()
   })
 
   it('does not show loading skeleton when loaded', () => {

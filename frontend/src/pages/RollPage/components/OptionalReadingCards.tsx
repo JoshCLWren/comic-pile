@@ -4,7 +4,6 @@ import type { ConnectedThreadInfo, ReaderContextResponse } from '../../../types'
 import type { ReadingOrder } from '../../../services/api-reading-orders'
 import { rollUtilityActionClass } from '../actionClasses'
 import { SeriesPanel } from './SeriesPanel'
-import { CrossoverAnalytics } from './CrossoverAnalytics'
 import type { RatingThread } from '../types'
 import type { ReadingBoundaryExplanation as BoundaryExplanation } from '../../../services/api-reading-boundaries'
 import { ReadingBoundaryExplanation } from '../../../components/ReadingBoundaryExplanation'
@@ -204,12 +203,6 @@ function ReadingContextContent({
   const cards = useIssueCards(localIssues.map((issue) => issue.issue_id).filter((id) => Number.isInteger(id) && id > 0))
   const cardsByIssue = indexIssueCards(cards.data)
   const hasLocalIssues = localIssues.some((issue) => issue.relation !== 'current')
-  const crossovers = readerContext?.crossovers ?? []
-  const hasCrossovers = crossovers.some(
-    (crossover) =>
-      crossover.applies_to_current_issue &&
-      (crossover.ratings_count > 0 || crossover.read_count > 0 || crossover.average_rating !== null),
-  )
 
   if (!readerContext) {
     return (
@@ -219,7 +212,7 @@ function ReadingContextContent({
     )
   }
 
-  if (!hasSeriesContent && !hasLocalIssues && readingOrders.length === 0 && !hasCrossovers) {
+  if (!hasSeriesContent && !hasLocalIssues && readingOrders.length === 0) {
     return (
       <p className="min-w-0 break-words text-[11px] leading-relaxed text-[var(--theme-text-muted)]">
         No additional reading context is recorded for this issue.
@@ -331,7 +324,6 @@ function ReadingContextContent({
           </ul>
         </section>
       ) : null}
-      {hasCrossovers ? <CrossoverAnalytics crossovers={crossovers} /> : null}
     </div>
   )
 }

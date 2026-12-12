@@ -81,9 +81,9 @@ describe('canonical route indexability table', () => {
   })
 
   test('exact patterns win over param patterns', () => {
-    expect(matchRouteSeo('/crossovers/events').pattern).toBe('/crossovers/events')
-    expect(matchRouteSeo('/crossovers/7').pattern).toBe('/crossovers/:group')
-    expect(matchRouteSeo('/continuity-plans/events').title).toContain('Crossover events')
+    expect(matchRouteSeo('/crossovers/events').pattern).toBe('*')
+    expect(matchRouteSeo('/crossovers/7').pattern).toBe('*')
+    expect(matchRouteSeo('/continuity-plans/events').pattern).toBe('*')
     expect(matchRouteSeo('/creators/compare').pattern).toBe('/creators/compare')
     expect(matchRouteSeo('/creators/creator%3A7').pattern).toBe('/creators/:creatorKey')
   })

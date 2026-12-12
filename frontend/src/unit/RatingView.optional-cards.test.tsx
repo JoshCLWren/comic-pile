@@ -232,7 +232,7 @@ describe('Roll optional reading cards interaction (#2764)', () => {
     expect(screen.getByTestId('reading-context-content')).toBeInTheDocument()
     expect(screen.getByText('Saga history')).toBeInTheDocument()
     expect(screen.getByText('Secret Wars Path')).toBeInTheDocument()
-    expect(screen.getByText('StoryArc 1')).toBeInTheDocument()
+    expect(screen.queryByText('StoryArc 1')).not.toBeInTheDocument()
     expect(screen.queryByTestId('reading-boundaries-content')).not.toBeInTheDocument()
   })
 

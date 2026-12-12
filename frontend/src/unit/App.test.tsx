@@ -58,7 +58,6 @@ vi.mock('../pages/HistoryPage', () => ({ default: () => <div data-testid="histor
 vi.mock('../pages/SessionPage', () => ({ default: () => <div data-testid="session-page">Session</div> }))
 vi.mock('../pages/ThreadDetailView', () => ({ default: () => <div data-testid="thread-detail-page">Thread detail</div> }))
 vi.mock('../pages/ReadingListEditorPage', () => ({ default: () => <div data-testid="reading-lists-page">Reading Lists</div> }))
-vi.mock('../pages/CrossoversPage', () => ({ default: () => <div data-testid="crossovers-page">Crossovers</div> }))
 vi.mock('../pages/HelpPage', () => ({ default: () => <div data-testid="help-page">Help</div> }))
 
 import App, { AuthProvider, AppRoutes, useAuth } from '../App'
@@ -203,14 +202,7 @@ test('loads each retained authenticated lazy route', async () => {
 
 test.each([
   ['/help', 'help-page', '/glossary'],
-  ['/crossovers', 'crossovers-page', '/crossovers'],
-  ['/crossovers?group=avengers', 'crossovers-page', '/crossovers?group=avengers'],
   ['/threads/1000084', 'thread-detail-page', '/thread/1000084'],
-  // Retired Reading Plan URLs land on the surfaces that replaced them (#3678).
-  ['/continuity-plans', 'reading-lists-page', '/reading-lists'],
-  ['/continuity-plans/new', 'reading-lists-page', '/reading-lists'],
-  ['/continuity-plans/42/edit', 'reading-lists-page', '/reading-lists'],
-  ['/continuity-plans/events?group=7', 'crossovers-page', '/crossovers/events?group=7'],
 ])('routes %s to the %s at %s', async (entry, testId, location) => {
   mockApiGet.mockResolvedValue({ username: 'testuser', email: 'test@test.com' })
   renderWithAuth(entry)
@@ -656,4 +648,9 @@ describe('slow auth recovery does not leave bootstrap shell mounted (issue #3242
       expect(screen.getByTestId('roll-page')).toBeInTheDocument()
     })
   })
+})
+
+test.each(['/crossovers', '/crossovers/events?group=15', '/crossovers/15', '/continuity-plans', '/continuity-plans/events?group=15', '/continuity-plans/42/edit'])('retired route %s has no replacement legacy product', async (path) => {
+  renderWithAuth(path)
+  expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
 })
