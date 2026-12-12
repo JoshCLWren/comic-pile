@@ -3,7 +3,7 @@
  * supported desktop widths.
  *
  * Checks bounding-box intersection of navigation/header elements vs main
- * content on Roll, Queue, History, Crossovers, and Planner pages at
+ * content on Roll, Queue, History, Crossovers, and Reading List pages at
  * 900x900, 1280x800, and 1920x1080 viewports (large-desktop regression
  * from 2026-08-23 dogfood: elementFromPoint at bottom must not resolve
  * to fixed nav).
@@ -21,8 +21,8 @@ const ROUTES = [
   { path: '/', label: 'Roll' },
   { path: '/queue', label: 'Queue' },
   { path: '/history', label: 'History' },
-  { path: '/continuity-plans/events', label: 'Crossover events' },
-  { path: '/continuity-plans', label: 'Reading plans' },
+  { path: '/crossovers/events', label: 'Crossover events' },
+  { path: '/reading-lists', label: 'Reading lists' },
 ] as const
 
 /**
@@ -315,17 +315,17 @@ test.describe('Fixed chrome overlap (#1645)', () => {
     ).toBe(false)
   })
 
-  test('Planner sticky save bar does not overlap bottom content at 900px', async ({
+  test('Reading List sticky save bar does not overlap bottom content at 900px', async ({
     authenticatedPage,
   }) => {
     const page = authenticatedPage
     await page.setViewportSize({ width: 900, height: 900 })
-    await page.goto('/continuity-plans', { waitUntil: 'domcontentloaded' })
+    await page.goto('/reading-lists', { waitUntil: 'domcontentloaded' })
 
     const main = page.locator('[data-authenticated-shell] > main')
     await expect(main).toBeVisible()
 
-    // Navigate into a plan if possible, otherwise check the index page
+    // Check the Reading Lists editor, which replaced the retired Planner (#3678)
     const overlap = await page.evaluate(() => {
       const mainEl = document.querySelector<HTMLElement>(
         '[data-authenticated-shell] > main',
@@ -357,7 +357,7 @@ test.describe('Fixed chrome overlap (#1645)', () => {
 
     expect(
       overlap.hasOverlap,
-      `Planner: ${overlap.detail ?? 'no overlap'}`,
+      `Reading List: ${overlap.detail ?? 'no overlap'}`,
     ).toBe(false)
   })
 

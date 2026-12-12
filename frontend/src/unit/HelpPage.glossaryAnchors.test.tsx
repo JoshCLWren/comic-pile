@@ -33,7 +33,9 @@ const LEGACY_ANCHORS: Array<[string, string]> = [
   ['autoladder', 'Auto'],
   ['position', 'Pos'],
   ['dependency', 'Prerequisite'],
-  ['continuity-plan', 'Reading Plan'],
+  ['continuity-plan', 'Reading List'],
+  ['reading-plan', 'Reading List'],
+  ['ordering-mode', 'Reading List'],
   ['readiness', 'Blocked'],
 ]
 

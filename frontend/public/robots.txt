@@ -34,6 +34,7 @@ Disallow: /reader-stats
 Disallow: /sessions/
 Disallow: /crossovers
 Disallow: /reading-lists
+Disallow: /continuity-plans
 Disallow: /cbl-sources
 Disallow: /whats-new
 Disallow: /glossary

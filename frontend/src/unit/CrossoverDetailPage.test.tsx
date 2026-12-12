@@ -212,7 +212,7 @@ describe('CrossoverDetailPage', () => {
     expect(screen.getByText((_, element) => element?.textContent === '50%')).toBeInTheDocument()
   })
 
-  it('keeps linked Reading Plans available', async () => {
+  it('never links retired Reading Plans even when the crossover names some', async () => {
     mockedGroups.get.mockResolvedValue(
       makeDetail(populatedMembers, {
         linkedPlans: [
@@ -225,14 +225,8 @@ describe('CrossoverDetailPage', () => {
     renderPage()
 
     expect(await screen.findByRole('heading', { name: 'Annihilation' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Reading Plan: Annihilation Reading Order' })).toHaveAttribute(
-      'href',
-      '/continuity-plans/12',
-    )
-    expect(screen.getByRole('link', { name: 'Reading Plan: Cosmic Marvel' })).toHaveAttribute(
-      'href',
-      '/continuity-plans/15',
-    )
+    expect(screen.queryByRole('link', { name: /Reading Plan/ })).toBeNull()
+    expect(document.querySelector('a[href^="/continuity-plans"]')).toBeNull()
   })
 
   it('surfaces load errors and retries successfully', async () => {

@@ -373,9 +373,6 @@ async fn release_list_backfill_preserves_subscriptions_and_requires_unambiguous_
         .unwrap();
     assert_eq!(rows.len(), 5, "migration must preserve every subscription");
     let expected_ids = [387431, 387432, 387433, 387434, 387435];
-    // 387431 and 387435 both resolve to List A for the same thread and volume.
-    // Release subscriptions are unique per list (V23), so List A keeps the
-    // enabled one and the other keeps its Plan provenance with no list.
     let expected_lists = [None, None, None, None, Some(387411)];
     let expected_enabled = [false, true, false, true, true];
     for (index, row) in rows.iter().enumerate() {

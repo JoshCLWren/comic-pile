@@ -202,7 +202,6 @@ export default function Navigation({ onBugReportSubmit }: NavigationProps) {
       items: [
         { path: '/duplicate-reconciliation', label: 'Duplicate reconciliation', icon: 'duplicate-reconciliation', ariaLabel: 'Duplicate reconciliation page' },
         { path: '/cbl-sources', label: 'CBL sources', icon: 'cbl-sources', ariaLabel: 'CBL sources page' },
-        { path: '/reading-lists', label: 'Reading Lists', icon: 'lists', ariaLabel: 'Reading Lists page' },
       ],
     },
     {

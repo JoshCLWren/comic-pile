@@ -49,9 +49,7 @@ It captures:
 - Roll rating state, entered deterministically by rolling the die
 - Queue
 - History, after the fixture has saved a rating
-- Crossovers
-- Continuity Plans index
-- Continuity Planner at `/continuity-plans/new`
+- Crossover events at `/crossovers/events`
 - the Roll manual-picker dialog
 
 Each state is exercised at 390x844, 820x1180, 1280x900, and 1920x1080.

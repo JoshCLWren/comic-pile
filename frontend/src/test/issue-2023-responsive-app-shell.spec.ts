@@ -28,8 +28,8 @@ const ROUTES = [
   { path: '/', label: 'Roll' },
   { path: '/queue', label: 'Queue' },
   { path: '/history', label: 'History' },
-  { path: '/continuity-plans/events', label: 'Crossover events' },
-  { path: '/continuity-plans', label: 'Reading plans' },
+  { path: '/crossovers/events', label: 'Crossover events' },
+  { path: '/reading-lists', label: 'Reading lists' },
   { path: '/whats-new', label: "What's new" },
   { path: '/glossary', label: 'Glossary' },
 ] as const

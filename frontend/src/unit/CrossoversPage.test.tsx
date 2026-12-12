@@ -75,7 +75,8 @@ describe('CrossoversPage', () => {
 
     resolveList?.([])
     expect(await screen.findByRole('heading', { name: 'Crossover events' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Reading plans' })).toHaveAttribute('href', '/continuity-plans')
+    // Reading Plans are retired (#3678); the breadcrumb no longer leads to them.
+    expect(screen.queryByRole('link', { name: 'Reading plans' })).toBeNull()
     expect(await screen.findByText(/No crossovers yet/)).toBeInTheDocument()
   })
 

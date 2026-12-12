@@ -124,21 +124,8 @@ const SCENARIOS: Scenario[] = [
   },
   {
     name: 'crossover-events',
-    route: '/continuity-plans/events',
+    route: '/crossovers/events',
     checkBlankRegions: false,
-  },
-  {
-    name: 'continuity-plans',
-    route: '/continuity-plans',
-    checkBlankRegions: false,
-  },
-  {
-    name: 'continuity-planner',
-    route: '/continuity-plans/new',
-    checkBlankRegions: true,
-    prepare: async (page) => {
-      await expect(page.getByRole('heading', { name: 'New Reading Plan' })).toBeVisible()
-    },
   },
   {
     name: 'manual-picker-dialog',

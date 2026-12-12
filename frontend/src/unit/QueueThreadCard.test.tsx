@@ -773,8 +773,8 @@ describe('QueueThreadCard', () => {
       ],
     })
 
-    expect(screen.getByRole('link', { name: 'Rotworld' })).toHaveAttribute('href', '/continuity-plans/events?group=11')
-    expect(screen.getByRole('link', { name: 'Night of the Owls' })).toHaveAttribute('href', '/continuity-plans/events?group=12')
+    expect(screen.getByRole('link', { name: 'Rotworld' })).toHaveAttribute('href', '/crossovers/events?group=11')
+    expect(screen.getByRole('link', { name: 'Night of the Owls' })).toHaveAttribute('href', '/crossovers/events?group=12')
   })
 
   it('renders exactly the memberships the parent resolved for this card', () => {

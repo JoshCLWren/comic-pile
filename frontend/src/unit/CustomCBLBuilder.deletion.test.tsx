@@ -116,7 +116,7 @@ describe('canonical Custom CBL deletion accessibility', () => {
     expect(screen.getByRole('heading', { name: 'Custom CBLs' })).toHaveFocus()
   })
 
-  it('turns a delete authority conflict into a reachable relink link', async () => {
+  it('reports a delete authority conflict without linking the retired Plan relink route', async () => {
     mocks.list.mockResolvedValue([{
       id: existingList.id,
       name: existingList.name,
@@ -139,8 +139,7 @@ describe('canonical Custom CBL deletion accessibility', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete custom CBL' }))
     await waitFor(() => expect(mocks.delete).toHaveBeenCalledExactlyOnceWith(9))
 
-    const link = await within(dialog).findByRole('link', { name: 'Open Reading Plan #10000019' })
-    expect(link).toHaveAttribute('href', '/continuity-plans/10000019?relink=1')
-    expect(within(dialog).getByText(/authoritative for Reading Plan/)).toBeInTheDocument()
+    expect(await within(dialog).findByText(/authoritative for Reading Plan/)).toBeInTheDocument()
+    expect(within(dialog).queryByRole('link', { name: /Reading Plan/ })).toBeNull()
   })
 })

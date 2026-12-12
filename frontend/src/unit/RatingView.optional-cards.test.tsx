@@ -171,7 +171,7 @@ describe('Roll optional reading cards collapsed state (#2764)', () => {
   it('renders truthful collapsed copy with no settings implication', () => {
     render(ratingView())
     expect(
-      screen.getByText('See how this issue fits into your reading plans and continuity.'),
+      screen.getByText('See how this issue fits into your reading lists and continuity.'),
     ).toBeInTheDocument()
     expect(
       screen.getByText('See what can be read next and which live requirements are waiting.'),

@@ -94,7 +94,8 @@ const DEFINITIONS: GlossaryTermDefinition[] = [
   {
     term: 'Reading List',
     def: 'Your named reading project: ordered comics, a strict or loose reading mode, optional waits, gates, and exclusions. Prerequisites already on the comics still apply. Progress comes from each comic’s read state everywhere it appears.',
-    aliases: ['reading-list'],
+    // Retired Reading Plan deep links land on the List that replaced it (#3678).
+    aliases: ['reading-plan', 'continuity-plan', 'ordering-mode'],
   },
   {
     term: 'Reading Order',

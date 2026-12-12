@@ -75,6 +75,10 @@ export const ROUTE_SEO_TABLE: readonly RouteSeoEntry[] = [
   { pattern: '/crossovers', visibility: 'private', canonicalPath: null, title: `Crossover events — ${APP_TITLE}`, description: APP_DESCRIPTION },
   { pattern: '/crossovers/events', visibility: 'private', canonicalPath: null, title: `Crossover events — ${APP_TITLE}`, description: APP_DESCRIPTION },
   { pattern: '/crossovers/:group', visibility: 'private', canonicalPath: null, title: `Crossover event — ${APP_TITLE}`, description: APP_DESCRIPTION },
+  // Retired Reading Plan URLs redirect to their canonical replacements (#3678).
+  { pattern: '/continuity-plans', visibility: 'private', canonicalPath: null, title: `Reading Lists — ${APP_TITLE}`, description: APP_DESCRIPTION },
+  { pattern: '/continuity-plans/events', visibility: 'private', canonicalPath: null, title: `Crossover events — ${APP_TITLE}`, description: APP_DESCRIPTION },
+  { pattern: '/continuity-plans/*', visibility: 'private', canonicalPath: null, title: `Reading Lists — ${APP_TITLE}`, description: APP_DESCRIPTION },
   { pattern: '/whats-new', visibility: 'private', canonicalPath: null, title: `What's new — ${APP_TITLE}`, description: APP_DESCRIPTION },
   { pattern: '/glossary', visibility: 'private', canonicalPath: null, title: `Glossary — ${APP_TITLE}`, description: APP_DESCRIPTION },
   { pattern: '/search', visibility: 'private', canonicalPath: null, title: `Search — ${APP_TITLE}`, description: 'Search your owned comics, series, Reading Lists and creators.' },

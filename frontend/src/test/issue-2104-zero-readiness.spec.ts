@@ -1,5 +1,5 @@
 /**
- * Issue #2104: normal Roll, crossover detail, and Reading Plan use must not
+ * Issue #2104: normal Roll, crossover detail, and Reading List use must not
  * request the deleted readiness product surface.
  *
  * A 404 from those paths is not acceptable proof. The request must not occur.
@@ -7,6 +7,7 @@
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures'
 import { createThread, getAuthToken, gotoRollPage, waitForRollPageReady } from './helpers'
+import { createReadingList } from './cbl-replace-review.fixtures'
 
 const REMOVED_PATH_PATTERN =
   /\/(?:api\/)?v1\/continuity\/(?:readiness|chains)(?:\?|$)|\/(?:api\/)?v1\/continuity-plans\/[^/]+\/readiness(?:\?|$)/
@@ -49,7 +50,7 @@ function attachReadinessProbe(page: Page): string[] {
 }
 
 test.describe('Issue #2104 zero readiness network requests', () => {
-  test('Roll, crossover detail, and planner never request deleted readiness paths', async ({
+  test('Roll, crossover detail, and Reading Lists never request deleted readiness paths', async ({
     authenticatedPage,
   }) => {
     const page = authenticatedPage
@@ -83,27 +84,12 @@ test.describe('Issue #2104 zero readiness network requests', () => {
     )
     expect(memberResponse.ok(), await memberResponse.text()).toBeTruthy()
 
-    const planResponse = await page.request.post('/api/v2/continuity-plans/', {
-      headers,
-      data: {
-        name: 'Zero Readiness Plan',
-        ordering_mode: 'informational',
-        lanes: [{ id: 'main', name: 'Reading order', order: 0 }],
-        nodes: [
-          {
-            id: `issue-${issueIds[0]}`,
-            node_type: 'issue',
-            ref_id: issueIds[0],
-            lane_id: 'main',
-            position: 0,
-            label: 'Zero Readiness Series #1',
-          },
-        ],
-      },
-    })
-    expect(planResponse.ok(), await planResponse.text()).toBeTruthy()
-    // SAFETY: the API returns a created record, so its id is always present
-    const plan = (await planResponse.json()) as { id: number }
+    const listId = await createReadingList(
+      page,
+      'Zero Readiness List',
+      'Reading List that replaced the retired Reading Plan (#3678)',
+      [issueIds[0]],
+    )
 
     await gotoRollPage(page)
     await waitForRollPageReady(page)
@@ -117,11 +103,11 @@ test.describe('Issue #2104 zero readiness network requests', () => {
       page.getByTestId('crossover-member-row').getByText('Zero Readiness Series'),
     ).toBeVisible()
 
-    await page.goto(`/continuity-plans/${plan.id}`, { waitUntil: 'domcontentloaded' })
-    await expect(page.getByRole('heading', { name: 'Zero Readiness Plan' })).toBeVisible()
-    // The shipped plan detail keeps the reading order behind a disclosure.
-    await page.getByRole('button', { name: /Show complete reading order/ }).click()
-    await expect(page.getByText('Zero Readiness Series #1').first()).toBeVisible()
+    await page.goto(`/reading-lists/${listId}`, { waitUntil: 'domcontentloaded' })
+    await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('Zero Readiness List')
+    await expect(
+      page.getByRole('list', { name: 'Custom CBL ordered issues' }),
+    ).toContainText('Zero Readiness Series')
 
     expect(hits, `deleted readiness paths were requested: ${hits.join(', ')}`).toEqual([])
   })

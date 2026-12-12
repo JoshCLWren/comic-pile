@@ -500,6 +500,12 @@ function LegacyReadingPlanRedirect() {
   return <Navigate to="/reading-lists" replace />
 }
 
+/** Retired crossover links keep their group selection on the canonical route. */
+function LegacyCrossoverEventsRedirect() {
+  const { search } = useLocation()
+  return <Navigate to={`/crossovers/events${search}`} replace />
+}
+
 function RootRoute({ onBugReportSubmit }: { onBugReportSubmit: BugReportSubmit }) {
   const { authState } = useAuth()
 
@@ -676,6 +682,7 @@ function AppRoutes() {
           </ProtectedRoute>
         } />
         <Route path="/continuity-plans" element={<LegacyReadingPlanRedirect />} />
+        <Route path="/continuity-plans/events" element={<LegacyCrossoverEventsRedirect />} />
         <Route path="/continuity-plans/*" element={<LegacyReadingPlanRedirect />} />
         <Route path="/reading-lists" element={
           <ProtectedRoute>

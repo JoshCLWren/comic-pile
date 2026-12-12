@@ -9,7 +9,6 @@
  */
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures'
-import { authHeaders } from './helpers'
 
 type ApiCall = { method: string; path: string; query: URLSearchParams }
 
@@ -38,68 +37,17 @@ async function settleCalls(page: Page, count: () => number, minimum = 1) {
 }
 
 test.describe('Issue #4503 route request budgets', () => {
-  test('reading plans index cold load issues one plans request', async ({ authenticatedPage }) => {
+  test('crossover events route requests groups once and no threads until expanded', async ({ authenticatedPage }) => {
     const page = authenticatedPage
     const calls = collectApiCalls(page)
 
-    await page.goto('/continuity-plans')
-    await expect(page.getByRole('heading', { name: 'Reading Plans' })).toBeVisible()
-    await settleCalls(page, () => countCalls(calls, 'GET', '/api/v2/continuity-plans/'))
-
-    expect(countCalls(calls, 'GET', '/api/v2/continuity-plans/')).toBe(1)
-  })
-
-  test('new reading plan requests planner collections once', async ({ authenticatedPage }) => {
-    const page = authenticatedPage
-    const calls = collectApiCalls(page)
-
-    await page.goto('/continuity-plans/new')
-    await expect(page.getByRole('heading', { name: 'New Reading Plan' })).toBeVisible()
-    await settleCalls(page, () => countCalls(calls, 'GET', '/api/v2/threads'), 1)
-    await settleCalls(page, () => countCalls(calls, 'GET', '/api/v2/readingOrderGroups'), 1)
-
-    expect(countCalls(calls, 'GET', '/api/v2/threads')).toBe(1)
-    expect(countCalls(calls, 'GET', '/api/v2/readingOrderGroups')).toBe(1)
-  })
-
-  test('crossover events route requests groups and threads once', async ({ authenticatedPage }) => {
-    const page = authenticatedPage
-    const calls = collectApiCalls(page)
-
-    await page.goto('/continuity-plans/events')
+    // The retired /continuity-plans/events page also loaded every thread; the
+    // canonical Crossovers page defers thread reads until a group expands (#3678).
+    await page.goto('/crossovers/events')
     await expect(page.getByRole('heading', { name: 'Crossover events' })).toBeVisible()
     await settleCalls(page, () => countCalls(calls, 'GET', '/api/v2/readingOrderGroups'), 1)
-    await settleCalls(page, () => countCalls(calls, 'GET', '/api/v2/threads'), 1)
 
     expect(countCalls(calls, 'GET', '/api/v2/readingOrderGroups')).toBe(1)
-    expect(countCalls(calls, 'GET', '/api/v2/threads')).toBe(1)
-  })
-
-  test('reading plan detail requests the reader and plan tags once', async ({ authenticatedPage }) => {
-    const page = authenticatedPage
-    const headers = await authHeaders(page)
-    const created = await page.request.post('/api/v2/continuity-plans/', {
-      headers,
-      data: { name: 'Request budget plan', ordering_mode: 'informational', lanes: [], nodes: [] },
-    })
-    expect(created.ok()).toBeTruthy()
-    // SAFETY: the create endpoint echoes the persisted plan; this test reads only its numeric id.
-    const plan = (await created.json()) as { id: number }
-
-    const calls = collectApiCalls(page)
-    await page.goto(`/continuity-plans/${plan.id}`)
-    await expect(page.getByRole('heading', { name: 'Request budget plan' })).toBeVisible()
-    await settleCalls(
-      page,
-      () => countCalls(calls, 'GET', `/api/v2/continuity-plans/${plan.id}/reader`),
-    )
-    await settleCalls(
-      page,
-      () => countCalls(calls, 'GET', `/api/v2/tags/effective/plans/${plan.id}`),
-      1,
-    )
-
-    expect(countCalls(calls, 'GET', `/api/v2/continuity-plans/${plan.id}/reader`)).toBe(1)
-    expect(countCalls(calls, 'GET', `/api/v2/tags/effective/plans/${plan.id}`)).toBe(1)
+    expect(countCalls(calls, 'GET', '/api/v2/threads')).toBe(0)
   })
 })

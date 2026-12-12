@@ -31,11 +31,11 @@ describe('CrossoverTags', () => {
     expect(screen.getByRole('region', { name: 'Crossovers for Nova' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Annihilation' })).toHaveAttribute(
       'href',
-      '/continuity-plans/events?group=7',
+      '/crossovers/events?group=7',
     )
     expect(screen.getByRole('link', { name: 'War of Kings' })).toHaveAttribute(
       'href',
-      '/continuity-plans/events?group=12',
+      '/crossovers/events?group=12',
     )
   })
 
