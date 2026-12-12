@@ -71,7 +71,11 @@ pub(crate) struct SeriesScope {
     pub thread_id: i32,
     pub series_title: String,
     pub scope: String,
+    /// Issues durably excluded by this operation.
     pub issue_ids: Vec<i32>,
+    /// Issues left readable for another commitment even though their source
+    /// list entry is abandoned.
+    pub protected_issue_ids: Vec<i32>,
     pub off_list_issue_count: i32,
     pub list_entry_ids: Vec<i32>,
     pub shared_commitments: Vec<SharedCommitment>,
@@ -103,6 +107,12 @@ impl ComputedScope {
     }
     pub(crate) fn protected_series_count(&self) -> i32 {
         self.series.iter().filter(|s| s.protected).count() as i32
+    }
+    pub(crate) fn protected_issue_count(&self) -> i32 {
+        self.series
+            .iter()
+            .map(|s| s.protected_issue_ids.len() as i32)
+            .sum()
     }
 }
 
