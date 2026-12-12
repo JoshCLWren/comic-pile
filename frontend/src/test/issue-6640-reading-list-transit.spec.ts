@@ -19,7 +19,7 @@ const COVER_FILES = new Map([
 ])
 
 type Entry = ReaderView['entries'][number]
-type Availability = 'read' | 'available' | 'blocked'
+type Availability = 'read' | 'available' | 'blocked' | 'later'
 
 function entry(
   issueId: number,
@@ -120,6 +120,23 @@ function looseReader(): ReaderView {
   return { list_id: 8, name: 'Loose long list', mode: 'loose', entries }
 }
 
+function positionReader(): ReaderView {
+  const entries = Array.from({ length: 130 }, (_, index) => {
+    const position = index + 1
+    const issueId = 70000 + position
+    if (position === 50) return entry(issueId, position, 'Ultimate Wolverine', '1', 502, 'blocked', {
+      explanation: {
+        is_blocked: true, blocking_dependencies: [],
+        blocking_reasons: ['Waiting for a cross-list milestone'],
+      },
+    })
+    if (position === 58) return entry(issueId, position, 'Black Panther', '13', 503, 'later', { skipped: true })
+    const availability = position <= 53 ? 'read' : position === 54 ? 'available' : 'later'
+    return entry(issueId, position, 'Other Series', String(position), 501, availability)
+  })
+  return { list_id: 9, name: 'Ultimate Universe', mode: 'loose', entries }
+}
+
 function cardFor(entry: Entry, cover?: string): IssueCard {
   const card: IssueCard = {
     issue_id: entry.issue_id,
@@ -173,7 +190,7 @@ async function mockApis(page: Page) {
       headers: { 'Access-Control-Allow-Origin': '*' },
     })
   })
-  const readers = { 7: strictReader(), 8: looseReader() }
+  const readers = { 7: strictReader(), 8: looseReader(), 9: positionReader() }
   await page.route('**/api/**', async (route) => {
     const request = route.request()
     const url = new URL(request.url())
@@ -185,13 +202,14 @@ async function mockApis(page: Page) {
       return json({ id: 1, username: 'transit-qa', email: 'qa@example.invalid', is_admin: false })
     }
     if (path.endsWith('/auth/csrf')) return json({ csrf_token: 'fixture-csrf' })
+    if (path.endsWith('/globalCblDefinitions')) return json({ definitions: [], next_page_token: null })
     if (path.endsWith('/auth/refresh')) {
       return json({ access_token: 'issue-6640-fixture-token', refresh_token: 'fixture-refresh' })
     }
     if (request.method() === 'POST' && path.endsWith('/issues/cards')) {
       // SAFETY: this fixture only posts the /issues/cards batch body built above, which always carries issue_ids.
       const body = request.postDataJSON() as { issue_ids: number[] }
-      const all = [...readers[7].entries, ...readers[8].entries]
+      const all = [...readers[7].entries, ...readers[8].entries, ...readers[9].entries]
       const byId = new Map(all.map((row) => [row.issue_id, row]))
       return json({
         items: body.issue_ids.flatMap((issueId) => {
@@ -203,21 +221,22 @@ async function mockApis(page: Page) {
     const readerMatch = path.match(/\/reading-lists\/(\d+)\/reader$/)
     if (readerMatch) {
       const listId = Number(readerMatch[1])
-      // SAFETY: this route only responds for the two synthetic lists registered above; others return 404.
-      const reader = readers[listId as 7 | 8]
+      // SAFETY: this route only responds for the synthetic lists registered above; others return 404.
+      const reader = readers[listId as 7 | 8 | 9]
       return reader ? json(reader) : json({ detail: 'Unknown list' }, 404)
     }
     const detailMatch = path.match(/\/reading-lists\/(\d+)$/)
     if (detailMatch && request.method() === 'GET') {
       const listId = Number(detailMatch[1])
-      // SAFETY: this route only responds for the two synthetic lists registered above; others return 404.
-      const reader = readers[listId as 7 | 8]
+      // SAFETY: this route only responds for the synthetic lists registered above; others return 404.
+      const reader = readers[listId as 7 | 8 | 9]
       return reader ? json(detail(reader)) : json({ detail: 'Unknown list' }, 404)
     }
     if (path.endsWith('/reading-lists')) {
       return json([
         { id: 7, name: 'Julix / Breakdowns', description: 'Strict Justice League sequence', mode: 'strict', issue_count: 12, updated_at: '2026-12-11T00:00:00Z' },
         { id: 8, name: 'Loose long list', description: 'Long loose sequence', mode: 'loose', issue_count: 91, updated_at: '2026-12-11T00:00:00Z' },
+        { id: 9, name: 'Ultimate Universe', mode: 'loose', issue_count: 130, updated_at: '2026-12-11T00:00:00Z' },
       ])
     }
     if (path.endsWith('/reading-graph')) {
@@ -419,3 +438,39 @@ test('narrow 390 and 320 keep the complete compact list first and expose the map
 
   await context.close()
 })
+
+
+for (const width of [390, 1440]) {
+  test(`#6737 at ${width}px uses saved availability and resumes in filtered or full order`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    const mutations = trackMutations(page)
+    const readerRequests: string[] = []
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname.endsWith('/reading-lists/9/reader')) readerRequests.push(request.url())
+    })
+    await mockApis(page)
+    await page.goto('/reading-lists/9', { waitUntil: 'domcontentloaded' })
+
+    const summary = page.getByTestId('reading-list-position-summary')
+    await expect(summary).toContainText('Next unread: #50 · Ultimate Wolverine #1')
+    await expect(summary).toContainText('Eligible now: Other Series #54')
+    await expect(summary).toContainText('Waiting for a cross-list milestone')
+    await expect(page.getByText(/Waits on .*earlier comics/)).toHaveCount(0)
+
+    const search = page.getByLabel('Find an issue in this reading list')
+    const wolverine = page.getByTestId('reading-list-entry').filter({ hasText: 'Ultimate Wolverine #1' })
+    await search.fill('Ultimate Wolverine')
+    await page.getByLabel('Jump to reading list position').fill('50')
+    await page.getByRole('button', { name: 'Go to position' }).click()
+    await expect(wolverine).toBeFocused()
+    await expect(search).toHaveValue('Ultimate Wolverine')
+
+    await search.fill('Black Panther')
+    await summary.getByRole('button', { name: 'Resume to current position' }).click()
+    await expect(wolverine).toBeFocused()
+    await expect(search).toHaveValue('')
+    await expectNoHorizontalOverflow(page)
+    expect(readerRequests).toHaveLength(1)
+    expect(mutations).toEqual([])
+  })
+}

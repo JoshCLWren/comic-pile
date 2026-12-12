@@ -24,6 +24,7 @@ import CblReplaceReviewPanel from './CblReplaceReviewPanel'
 import { ReadingListDeleteAuthorityLink } from './ReadingListDeleteAuthorityLink'
 import ReadingListEntryCard from './ReadingListEntryCard'
 import ReadingListOrderCorrection from './ReadingListOrderCorrection'
+import ReadingListPositionSummary from './ReadingListPositionSummary'
 import CustomCBLChangePreview from './CustomCBLChangePreview'
 import { ComicIssueCover } from './ComicIssueCard'
 import ReadingListSeriesSkipControls from './ReadingListSeriesSkipControls'
@@ -31,6 +32,7 @@ import { buildReplacementModel } from '../utils/readingListReplacementModel'
 import { describeReplacementError } from '../utils/readingListReplacementCommit'
 import { useReplacementCommit, useReplacementPreview } from '../hooks/useReadingListReplacement'
 import { getReadingListProgressIndex } from '../utils/readingListProgress'
+import { positionWaitText, useSavedReadingList } from '../utils/readingListPosition'
 
 import ConfirmDialog from './ConfirmDialog'
 import { computeEntryRequirements, decodeCustomCBLError, describeCyclePath, describePredecessorChange } from '../utils/readingListAuthoring'
@@ -95,10 +97,11 @@ export default function CustomCBLBuilder({
   const issueSearchResults = useRef<HTMLDivElement>(null)
   const listNavigationRef = useRef<HTMLDivElement>(null)
   const pendingNavigationFocusRef = useRef<number | null>(null)
-  const currentIssueRef = useRef<HTMLLIElement>(null)
-  const currentUnreadIssueRef = useRef<HTMLLIElement>(null)
-  const pendingProgressRevealRef = useRef<number | null>(null)
-  const pendingUnreadRevealRef = useRef<number | null>(null)
+  /** DOM elements of rendered list rows, keyed by issue id. */
+  const entryElementsRef = useRef(new Map<number, HTMLLIElement>())
+  // Issue id whose row must be scrolled to and focused. Kept in state so a
+  // reveal request re-runs the reveal effect even when no other input changed.
+  const [pendingRevealIssueId, setPendingRevealIssueId] = useState<number | null>(null)
   const [legacyReaderOpen, setLegacyReaderOpen] = useState(false)
   // Canonical List routes use the URL as the source of truth so a recovery link
   // back to this same route actually closes the reader and reveals the editor.
@@ -197,11 +200,8 @@ export default function CustomCBLBuilder({
     setEntrySearch('')
     const progressIndex = getReadingListProgressIndex(list.entries)
     setEntryPage(Math.floor(progressIndex / ENTRY_PAGE_SIZE))
-    pendingProgressRevealRef.current = list.entries[progressIndex]?.issue_id ?? null
-    const nextUnreadIssueId = list.entries.find(
-      (entry) => !entry.skipped && entry.status === 'unread',
-    )?.issue_id ?? null
-    pendingUnreadRevealRef.current = nextUnreadIssueId
+    // Reveal the current position once its row renders, whatever the scroll, search or pagination.
+    setPendingRevealIssueId(list.entries[progressIndex]?.issue_id ?? null)
     setJumpPosition('')
     setExpandedEntryOptions(null)
     setMoveDestinations({})
@@ -428,12 +428,13 @@ export default function CustomCBLBuilder({
     for (const entry of entries) names.set(entry.issue_id, `${entry.series_name} #${entry.issue_number}`)
     return names
   }, [entries])
-  const nameFor = useCallback((issueId: number): string => entryNames.get(issueId) ?? `Issue #${issueId}`, [entryNames])
   const requirements = useMemo(() => computeEntryRequirements(mode, entries), [mode, entries])
   const persistedRequirements = useMemo(
     () => (persisted ? computeEntryRequirements(persisted.mode ?? DEFAULT_MODE, persisted.entries) : new Map<number, number[]>()),
     [persisted],
   )
+  const savedReader = useSavedReadingList(open ? selectedId : null)
+  const savedRows = useMemo(() => new Map(savedReader.data?.entries.map((entry) => [entry.issue_id, entry])), [savedReader.data])
   const semanticPreview = useMemo(
     () => computeSemanticPreview(entries, persisted, dirty, requirements, persistedRequirements),
     [dirty, entries, persisted, persistedRequirements, requirements],
@@ -499,30 +500,17 @@ export default function CustomCBLBuilder({
   useLayoutEffect(() => {
     // A direct reader URL must not move keyboard focus into the hidden authoring UI.
     if (readerOpen) return
-    // Scroll to the progress issue if we have a ref and the IDs match
-    if (pendingProgressRevealRef.current !== entries[progressIndex]?.issue_id) return
-    if (!currentIssueRef.current) return
-    pendingProgressRevealRef.current = null
+    // Reveal the pending target once its row renders; exactly one scroll effect runs.
+    const revealId = pendingRevealIssueId
+    if (revealId == null) return
+    const target = entryElementsRef.current.get(revealId)
+    if (!target) return
+    setPendingRevealIssueId(null)
     requestSemanticScroll(() => {
-      const target = currentIssueRef.current
-      if (!target) return
       target.scrollIntoView?.({ block: 'center' })
       target.focus({ preventScroll: true })
     })
-  }, [entries, currentPage, entrySearch, progressIndex, readerOpen])
-  useLayoutEffect(() => {
-    if (readerOpen) return
-    if (!nextUnreadIssueId) return
-    if (pendingUnreadRevealRef.current !== nextUnreadIssueId) return
-    if (!currentUnreadIssueRef.current) return
-    pendingUnreadRevealRef.current = null
-    requestSemanticScroll(() => {
-      const target = currentUnreadIssueRef.current
-      if (!target) return
-      target.scrollIntoView?.({ block: 'center' })
-      target.focus({ preventScroll: true })
-    })
-  }, [entries, currentPage, entrySearch, nextUnreadIssueId, readerOpen])
+  }, [entries, currentPage, entrySearch, visibleEntries, readerOpen, pendingRevealIssueId])
   // A confirmed direct read/unread changes global issue state, but the editor's
   // staged draft is intentionally not re-seeded from a background detail refetch
   // (#5537). Adopt only the committed status so the Current position banner and
@@ -536,16 +524,14 @@ export default function CustomCBLBuilder({
       ? { ...current, entries: reconcileEntryReadStatus(current.entries, issueId, status) }
       : current)
   }, [selectedId])
+  const revealPosition = (issueId: number, index: number) => {
+    const matchedIndex = matchedEntries.findIndex(({ entry }) => entry.issue_id === issueId)
+    if (matchedIndex < 0) setEntrySearch('')
+    setEntryPage(Math.floor((matchedIndex < 0 ? index : matchedIndex) / ENTRY_PAGE_SIZE))
+    setPendingRevealIssueId(issueId)
+  }
   const returnToProgress = () => {
-    if (!progressIssue) return
-    pendingProgressRevealRef.current = progressIssue.issue_id
-    setEntrySearch('')
-    setEntryPage(Math.floor(progressIndex / ENTRY_PAGE_SIZE))
-    if (!entrySearch && currentPage === Math.floor(progressIndex / ENTRY_PAGE_SIZE) && currentIssueRef.current) {
-      currentIssueRef.current.scrollIntoView?.({ block: 'center' })
-      currentIssueRef.current.focus({ preventScroll: true })
-      pendingProgressRevealRef.current = null
-    }
+    if (progressIssue) revealPosition(progressIssue.issue_id, progressIndex)
   }
   const focusListStart = () => {
     const target = listNavigationRef.current
@@ -682,9 +668,10 @@ export default function CustomCBLBuilder({
   const jumpToPosition = () => {
     const position = Number(jumpPosition)
     if (!Number.isSafeInteger(position) || position < 1 || position > entries.length) return
-    setEntrySearch('')
-    setEntryPage(Math.floor((position - 1) / ENTRY_PAGE_SIZE))
-    focusListStart()
+    const index = position - 1
+    const target = entries[index]
+    if (!target) return
+    revealPosition(target.issue_id, index)
   }
   const updateGate = (issueId: number, gate: ReadingListGate) => {
     setEntries((current) =>
@@ -954,6 +941,17 @@ export default function CustomCBLBuilder({
                 </div>
               )}
 
+              {selectedId != null && (entries.length > 0 || persisted) && (
+                <ReadingListPositionSummary
+                  entries={entries}
+                  savedEntries={savedReader.data?.entries}
+                  eligibilityPending={savedReader.isPending}
+                  name={name || persisted?.name || ''}
+                  dirty={dirty}
+                  onResume={returnToProgress}
+                />
+              )}
+
               {entries.length > 0 && (
                 <div ref={listNavigationRef} tabIndex={-1} className="surface-panel scroll-mt-4 space-y-3 p-3" aria-label="Reading List navigation">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1023,14 +1021,11 @@ export default function CustomCBLBuilder({
                     entryCount={entries.length}
                     isNextUnread={entry.issue_id === nextUnreadIssueId}
                     cardRef={(el) => {
-                      const isProgress = entry.issue_id === progressIssue?.issue_id
-                      const isNextUnread = entry.issue_id === nextUnreadIssueId
-                      if (isProgress || currentIssueRef.current === el) currentIssueRef.current = isProgress ? el : null
-                      if (isNextUnread || currentUnreadIssueRef.current === el) currentUnreadIssueRef.current = isNextUnread ? el : null
+                      if (el === null) entryElementsRef.current.delete(entry.issue_id)
+                      else entryElementsRef.current.set(entry.issue_id, el)
                     }}
                     mode={mode}
-                    waitingOn={requirements.get(entry.issue_id) ?? []}
-                    nameOf={nameFor}
+                    savedWait={positionWaitText(savedRows.get(entry.issue_id))}
                     expanded={expandedEntryOptions === entry.issue_id}
                     moveDestination={moveDestinations[entry.issue_id] ?? ''}
                     moveTarget={moveTargets[entry.issue_id] ?? ''}

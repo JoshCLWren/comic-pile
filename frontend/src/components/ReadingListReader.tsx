@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useSavedReadingList } from '../utils/readingListPosition'
 import { useSharedList } from './readingLists/sharedDefinitionQueries'
 import { SharedOrder } from './readingLists/SharedEditor'
 import { ReadingGraphProblemCard } from './ReadingGraphProblemCard'
@@ -47,10 +48,7 @@ export function ReadingListReader({
 }) {
   const shared = useSharedList(showSharedOrder ? listId : null)
   const participation = useQuery({ queryKey: queryKeys.customCBLs.detail(listId), queryFn: () => customCBLApi.get(listId), enabled: Boolean(shared.summary) })
-  const query = useQuery({
-    queryKey: queryKeys.customCBLs.reader(listId),
-    queryFn: () => customCBLApi.getReader(listId),
-  })
+  const query = useSavedReadingList(listId)
   const entries = query.data?.entries ?? []
   // One bounded batch for every visible entry — never one request per row.
   const issueCards = useIssueCards(
