@@ -23,17 +23,27 @@ function fixtureSql(sql: string): string {
   return execFileSync('psql', ['-XAtq', '-v', 'ON_ERROR_STOP=1', '-d', db.href], { input: sql, encoding: 'utf8' }).trim()
 }
 
-type Reader = { page: Page; username: string; email: string; password: string; threadId: number }
+type Reader = { page: Page; username: string; email: string; password: string; threadId: number; secondThreadId: number; thirdThreadId: number }
 type ReaderState = {
   rollable: Array<{ threadId: number; issueId: number }>
   active: { threadId: number; issueId: number } | null
   eligibleIds: number[]
   eligibleThreadIds: number[]
 }
-type ListState = { mode: string; entries: Array<{ issue_id: number; availability: string; status: string; skipped: boolean; gate: string }> }
+type ListEntry = {
+  issue_id: number
+  thread_id: number
+  availability: string
+  status: string
+  skipped: boolean
+  gate: string
+  explanation?: { is_blocked: boolean; blocking_reasons: string[] } | null
+}
+type ListState = { mode: string; entries: ListEntry[] }
 type QueueState = { threads: Array<{ id: number; is_blocked: boolean }> }
 type QueuePair = { threadId: number; issueId: number | null; blocked: boolean }
 type ThreadDetail = { next_unread_issue_id: number | null }
+type RollOffer = { thread_id: number; issue_id: number | null; next_issue_id: number | null }
 type Bootstrap = {
   rollable?: Array<{ thread: { id: number }; issue: { id: number } }>
   active_thread?: { id: number; issue_id: number | null; next_issue_id: number | null } | null
@@ -51,8 +61,18 @@ type SharedDefinitionRef = { revision: string; source_cbl_source_list_id: number
 async function setupReader(page: Page, role: string, stamp: number): Promise<Reader> {
   const username = `${role}${stamp}`
   await registerUser(page, { username, email: `${username}@example.com`, password: 'SharedCblTest123!' })
-  const thread = await createThread(page, { title: `${role} series ${stamp}`, issues_remaining: 2, total_issues: 2 })
-  return { page, username, email: `${username}@example.com`, password: 'SharedCblTest123!', threadId: Number(thread.id) }
+  const thread = await createThread(page, { title: `${role} first series ${stamp}`, issues_remaining: 2, total_issues: 2 })
+  const second = await createThread(page, { title: `${role} second series ${stamp}`, issues_remaining: 2, total_issues: 2 })
+  const third = await createThread(page, { title: `${role} marker series ${stamp}`, issues_remaining: 1, total_issues: 1 })
+  return {
+    page,
+    username,
+    email: `${username}@example.com`,
+    password: 'SharedCblTest123!',
+    threadId: Number(thread.id),
+    secondThreadId: Number(second.id),
+    thirdThreadId: Number(third.id),
+  }
 }
 
 async function apiJson<T>(page: Page, path: string): Promise<T> {
@@ -150,6 +170,9 @@ async function checkParity(label: string, readerPage: Page, listId: number, mode
   expect(reset.ok(), await reset.text()).toBe(true)
   const offered = await readerPage.request.post('/api/v2/roll/offer', { headers, data: { idempotency_key: `offer-${key}`, snoozed_thread_ids: [] } })
   expect(offered.ok(), await offered.text()).toBe(true)
+  // SAFETY: RollOfferResponse; the test reads only the offered thread/issue identity.
+  const offer = await offered.json() as RollOffer
+  expect(offer.thread_id, `${label} ${mode} offered thread`).toBeGreaterThan(0)
 
   const [state, list, queueResponse] = await Promise.all([
     readerState(readerPage),
@@ -162,29 +185,50 @@ async function checkParity(label: string, readerPage: Page, listId: number, mode
   expect(list.mode).toBe(mode)
   expect(state.eligibleIds.length, `${label} ${mode} eligible pool`).toBeGreaterThan(0)
   expect(state.rollable.length + (state.active ? 1 : 0), `${label} ${mode} Roll frontier`).toBeGreaterThan(0)
-  expect(state.active, `${label} ${mode} pending Read Now`).not.toBeNull()
+
+  const active = state.active
+  expect(active, `${label} ${mode} pending Read Now`).not.toBeNull()
+  if (active == null) throw new Error(`${label} ${mode} pending Read Now is missing`)
+  expect(active.threadId, `${label} ${mode} Read Now thread matches the offer`).toBe(offer.thread_id)
+  expect(active.issueId, `${label} ${mode} Read Now issue matches the offer`).toBe(offer.issue_id ?? offer.next_issue_id)
+  expect(state.eligibleIds, `${label} ${mode} active Read Now issue`).toContain(active.issueId)
 
   const listAvailable: number[] = []
   for (const entry of list.entries) {
-    if (entry.availability !== 'available' || entry.status === 'read' || entry.skipped) continue
-    listAvailable.push(entry.issue_id)
-    expect(state.eligibleIds, `${label} ${mode} Read Now id ${entry.issue_id}`).toContain(entry.issue_id)
+    if (entry.status === 'read') {
+      expect(state.eligibleIds, `${label} ${mode} read list entry ${entry.issue_id}`).not.toContain(entry.issue_id)
+      continue
+    }
+    if (entry.skipped) continue
+    if (entry.availability === 'available') {
+      listAvailable.push(entry.issue_id)
+      expect(state.eligibleIds, `${label} ${mode} available list entry ${entry.issue_id}`).toContain(entry.issue_id)
+    } else {
+      expect(state.eligibleIds, `${label} ${mode} ${entry.availability} list entry ${entry.issue_id}`).not.toContain(entry.issue_id)
+    }
   }
   expect(listAvailable.length, `${label} ${mode} list-available frontier`).toBeGreaterThan(0)
 
   const second = list.entries[1]
-  if (!second || second.status === 'read' || second.skipped || second.gate !== 'none') {
-    throw new Error(`${label} ${mode} second-entry strict/loose discriminator is missing`)
+  expect(second, `${label} ${mode} second entry`).toBeDefined()
+  if (!second) throw new Error(`${label} ${mode} second entry is missing`)
+  expect(second.status).not.toBe('read')
+  expect(second.skipped).toBe(false)
+  expect(second.gate).toBe('none')
+  if (mode === 'strict') {
+    expect(second.availability, `${label} strict second entry availability`).toBe('blocked')
+    expect(second.explanation?.is_blocked, `${label} strict second entry explanation`).toBe(true)
+    expect(second.explanation?.blocking_reasons.join(' '), `${label} strict second entry reason`).toMatch(/Strict order/)
+    expect(state.eligibleIds, `${label} strict second entry excluded`).not.toContain(second.issue_id)
+  } else {
+    expect(second.availability, `${label} loose second entry availability`).toBe('available')
+    expect(state.eligibleIds, `${label} loose second entry eligible`).toContain(second.issue_id)
   }
 
   for (const item of state.rollable) {
     expect(item.threadId).toBeGreaterThan(0)
     expect(item.issueId).toBeGreaterThan(0)
     expect(state.eligibleIds, `${label} ${mode} Roll issue`).toContain(item.issueId)
-  }
-  if (state.active) {
-    expect(state.active.threadId).toBeGreaterThan(0)
-    expect(state.active.issueId).toBeGreaterThan(0)
   }
 
   const queuePairs: QueuePair[] = await Promise.all(queue.threads.map(async thread => {
@@ -193,8 +237,19 @@ async function checkParity(label: string, readerPage: Page, listId: number, mode
   }))
   expect(queuePairs.length, `${label} ${mode} Queue rows`).toBeGreaterThan(0)
   for (const item of queuePairs) {
-    if (item.blocked || item.issueId == null) continue
-    expect(state.eligibleIds, `${label} ${mode} Queue issue`).toContain(item.issueId)
+    if (item.issueId == null) continue
+    if (item.blocked) {
+      expect(state.eligibleIds, `${label} ${mode} blocked Queue issue ${item.threadId}`).not.toContain(item.issueId)
+    } else {
+      expect(state.eligibleIds, `${label} ${mode} Queue issue ${item.threadId}`).toContain(item.issueId)
+    }
+  }
+  const activePair = queuePairs.find(pair => pair.threadId === active.threadId)
+  expect(activePair, `${label} ${mode} Read Now thread in Queue`).toBeDefined()
+  expect(activePair?.issueId, `${label} ${mode} Read Now issue equals Queue frontier`).toBe(active.issueId)
+  expect(activePair?.blocked, `${label} ${mode} Read Now thread unblocked`).toBe(false)
+  if (mode === 'strict') {
+    expect(queuePairs.some(pair => pair.blocked && pair.issueId != null), `${label} strict blocked Queue row`).toBe(true)
   }
 }
 
@@ -210,52 +265,68 @@ test('two synthetic readers share global CBL definitions with independent person
     const author = await setupReader(page, 'author', stamp)
     const adopter = await setupReader(other, 'adopter', stamp)
     const customKey = `custom-${stamp}`
-    const sourceKey = `source-${stamp}`
+    const sourceKeyA = `source-a-${stamp}`
+    const sourceKeyB = `source-b-${stamp}`
     const sourceRevision = `rev-${stamp}`
     const sourceHash = `hash-${stamp}`
     const sourceLinkId = `source-list-${stamp}`
 
     fixtureSql(`
       INSERT INTO external_identities(provider,entity_type,external_id,metadata_json,created_at,updated_at)
-      VALUES ('comicvine','issue','${customKey}','{}',now(),now()),('comicvine','issue','${sourceKey}','{}',now(),now()),
+      VALUES ('comicvine','issue','${customKey}','{}',now(),now()),('comicvine','issue','${sourceKeyA}','{}',now(),now()),
+             ('comicvine','issue','${sourceKeyB}','{}',now(),now()),
              ('comicvine','series','s-a-${stamp}','{}',now(),now()),('comicvine','series','s-b-${stamp}','{}',now(),now());
       INSERT INTO issue_external_identity_mappings(issue_id,external_identity_id,status,evidence_source,confidence,created_at,updated_at,evidence_json)
       SELECT i.id,e.id,'confirmed','seed',1,now(),now(),'{}' FROM issues i CROSS JOIN external_identities e
-      WHERE i.thread_id IN (${author.threadId},${adopter.threadId}) AND i.issue_number='1' AND e.external_id='${customKey}';
+      WHERE i.thread_id IN (${author.thirdThreadId},${adopter.thirdThreadId}) AND i.issue_number='1' AND e.external_id='${customKey}';
       INSERT INTO issue_external_identity_mappings(issue_id,external_identity_id,status,evidence_source,confidence,created_at,updated_at,evidence_json)
       SELECT i.id,e.id,'confirmed','seed',1,now(),now(),'{}' FROM issues i CROSS JOIN external_identities e
-      WHERE i.thread_id IN (${author.threadId},${adopter.threadId}) AND i.issue_number='2' AND e.external_id='${sourceKey}';
+      WHERE i.thread_id IN (${author.threadId},${adopter.threadId}) AND i.issue_number='1' AND e.external_id='${sourceKeyA}';
+      INSERT INTO issue_external_identity_mappings(issue_id,external_identity_id,status,evidence_source,confidence,created_at,updated_at,evidence_json)
+      SELECT i.id,e.id,'confirmed','seed',1,now(),now(),'{}' FROM issues i CROSS JOIN external_identities e
+      WHERE i.thread_id IN (${author.secondThreadId},${adopter.secondThreadId}) AND i.issue_number='1' AND e.external_id='${sourceKeyB}';
       INSERT INTO global_cbl_definitions(definition_key,name,authority_user_id,mode,description)
       SELECT '${customKey}','${customName}',user_id,'loose','custom shared definition' FROM threads WHERE id=${author.threadId};
       INSERT INTO global_cbl_definition_entries(definition_id,position,external_issue_identity_id)
-      SELECT d.id,0,e.id FROM global_cbl_definitions d,external_identities e WHERE d.definition_key='${customKey}' AND e.external_id='${customKey}';
-      UPDATE issues SET status='read',read_at=now() WHERE thread_id=${author.threadId} AND issue_number='1';`)
+      SELECT d.id,0,e.id FROM global_cbl_definitions d,external_identities e WHERE d.definition_key='${customKey}' AND e.external_id='${customKey}';`)
+
+    // Read the author's marker issue through the canonical read-marker API so
+    // threads.next_unread_issue_id, issues_remaining and the Roll/Read Now
+    // frontier stay consistent instead of being desynchronized by raw SQL.
+    const authorMarkerIssueId = Number(fixtureSql(`SELECT id FROM issues WHERE thread_id=${author.thirdThreadId} AND issue_number='1';`))
+    expect(authorMarkerIssueId).toBeGreaterThan(0)
+    const readMarker = await page.request.post(`/api/v2/issues/${authorMarkerIssueId}/read-markers`, { headers: await authHeaders(page) })
+    expect(readMarker.status(), await readMarker.text()).toBe(204)
 
     const sourceListSqlId = Number(fixtureSql(`
       INSERT INTO cbl_sources(repository,revision_sha,synced_at,created_at,updated_at)
       VALUES ('local-shared-${stamp}','${sourceRevision}',now(),now(),now());
       INSERT INTO cbl_source_lists(source_id,source_path,name,declared_issue_count,content_hash,revision_sha,active,created_at,updated_at)
-      SELECT id,'${sourceLinkId}.cbl','${sourceName}',2,'${sourceHash}','${sourceRevision}',true,now(),now()
+      SELECT id,'${sourceLinkId}.cbl','${sourceName}',3,'${sourceHash}','${sourceRevision}',true,now(),now()
       FROM cbl_sources WHERE repository='local-shared-${stamp}';
       SELECT id FROM cbl_source_lists WHERE source_path='${sourceLinkId}.cbl';`))
     expect(sourceListSqlId).toBeGreaterThan(0)
     fixtureSql(`
       INSERT INTO cbl_source_entries(list_id,position,series_name,issue_number,external_issue_identity_id,created_at)
-      SELECT ${sourceListSqlId},0,'custom','1',id,now() FROM external_identities WHERE external_id='${customKey}';
+      SELECT ${sourceListSqlId},0,'first','1',id,now() FROM external_identities WHERE external_id='${sourceKeyA}';
       INSERT INTO cbl_source_entries(list_id,position,series_name,issue_number,external_issue_identity_id,created_at)
-      SELECT ${sourceListSqlId},1,'source','2',id,now() FROM external_identities WHERE external_id='${sourceKey}';
+      SELECT ${sourceListSqlId},1,'second','1',id,now() FROM external_identities WHERE external_id='${sourceKeyB}';
+      INSERT INTO cbl_source_entries(list_id,position,series_name,issue_number,external_issue_identity_id,created_at)
+      SELECT ${sourceListSqlId},2,'marker','1',id,now() FROM external_identities WHERE external_id='${customKey}';
       INSERT INTO global_cbl_definitions(definition_key,name,authority_user_id,mode,description,source_cbl_source_list_id,source_content_hash,source_revision_sha)
-      SELECT '${sourceKey}','${sourceName}',user_id,'strict','source shared definition',${sourceListSqlId},'${sourceHash}','${sourceRevision}' FROM threads WHERE id=${author.threadId};
+      SELECT '${sourceKeyA}','${sourceName}',user_id,'strict','source shared definition',${sourceListSqlId},'${sourceHash}','${sourceRevision}' FROM threads WHERE id=${author.threadId};
       INSERT INTO global_cbl_definition_entries(definition_id,position,external_issue_identity_id)
-      SELECT d.id,0,e.id FROM global_cbl_definitions d,external_identities e WHERE d.definition_key='${sourceKey}' AND e.external_id='${customKey}';
+      SELECT d.id,0,e.id FROM global_cbl_definitions d,external_identities e WHERE d.definition_key='${sourceKeyA}' AND e.external_id='${sourceKeyA}';
       INSERT INTO global_cbl_definition_entries(definition_id,position,external_issue_identity_id)
-      SELECT d.id,1,e.id FROM global_cbl_definitions d,external_identities e WHERE d.definition_key='${sourceKey}' AND e.external_id='${sourceKey}';
+      SELECT d.id,1,e.id FROM global_cbl_definitions d,external_identities e WHERE d.definition_key='${sourceKeyA}' AND e.external_id='${sourceKeyB}';
+      INSERT INTO global_cbl_definition_entries(definition_id,position,external_issue_identity_id)
+      SELECT d.id,2,e.id FROM global_cbl_definitions d,external_identities e WHERE d.definition_key='${sourceKeyA}' AND e.external_id='${customKey}';
       INSERT INTO global_cbl_definition_source_links(definition_id,cbl_source_list_id,source_revision_sha,source_content_hash)
-      SELECT id,${sourceListSqlId},'${sourceRevision}','${sourceHash}' FROM global_cbl_definitions WHERE definition_key='${sourceKey}';`)
+      SELECT id,${sourceListSqlId},'${sourceRevision}','${sourceHash}' FROM global_cbl_definitions WHERE definition_key='${sourceKeyA}';`)
 
     const ids = fixtureSql(`
       SELECT string_agg(id::text,',' ORDER BY definition_key) FROM global_cbl_definitions
-      WHERE definition_key IN ('${customKey}','${sourceKey}');`)
+      WHERE definition_key IN ('${customKey}','${sourceKeyA}');`)
     const [customDefId, sourceDefId] = ids.split(',').map(Number)
     expect(customDefId).toBeGreaterThan(0)
     expect(sourceDefId).toBeGreaterThan(0)
@@ -391,7 +462,9 @@ test('two synthetic readers share global CBL definitions with independent person
       await checkParity('adopter', other, adopterSourceList, mode)
     }
 
-    // The strict/loose checks above include a per-reader second-entry discriminator.
+    // The strict/loose checks above prove the second entry is blocked in strict
+    // mode and available in loose mode for each reader, with the Queue, Roll and
+    // Read Now pools agreeing on both the included and excluded issues.
 
     // Safe removal: one adoption disappears; definition + other reader remain intact.
     await renderShared(other, adopterCustomList)
