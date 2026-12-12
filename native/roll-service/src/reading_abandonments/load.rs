@@ -403,7 +403,6 @@ pub(crate) async fn load_scope(
         list_id,
         list_name,
         anchor_issue_id: req.anchor_issue_id,
-        thread_title: req.thread_id.and_then(|id| thread_titles.get(&id).cloned()),
         hash,
         already_excluded,
         series: series_targets,

@@ -43,7 +43,6 @@ pub(crate) struct Scope {
     pub(crate) list_id: Option<i32>,
     pub(crate) list_name: Option<String>,
     pub(crate) anchor_issue_id: Option<i32>,
-    pub(crate) thread_title: Option<String>,
     pub(crate) hash: String,
     pub(crate) already_excluded: bool,
     pub(crate) series: Vec<SeriesTarget>,
