@@ -86,6 +86,9 @@ pub(crate) struct ComputedScope {
     pub series: Vec<SeriesScope>,
     pub affected_lists: Vec<AffectedList>,
     pub shared_commitments: Vec<SharedCommitment>,
+    /// Downstream issues reachable through genuine dependency edges but not
+    /// abandoned because they are not in the selected list scope.
+    pub reachable_issue_ids: Vec<i32>,
 }
 
 impl ComputedScope {
@@ -288,7 +291,12 @@ pub(crate) fn compute(
             if !touches_thread {
                 return false;
             }
-            !closure.contains(&source.issue_id) || !closure.contains(&target.issue_id)
+            let other = if source.thread_id == thread_id {
+                target.issue_id
+            } else {
+                source.issue_id
+            };
+            !base_selected.contains(&other)
         });
         let unselected_list_unread = thread_issues.iter().any(|issue| {
             issue.thread_id == thread_id
@@ -413,6 +421,7 @@ pub(crate) fn compute(
         series: series_out,
         affected_lists,
         shared_commitments,
+        reachable_issue_ids: closure.difference(&base_selected).copied().collect(),
     };
     result.scope_hash = scope_hash(&result);
     Ok(result)
@@ -500,7 +509,7 @@ mod tests {
         let scope = compute(&input(), "branch", Some(101)).unwrap();
         assert_eq!(scope.anchor_issue_id, Some(101));
         let authority = scope.series.iter().find(|s| s.thread_id == 7).unwrap();
-        assert_eq!(authority.issue_ids, vec![101, 103]);
+        assert_eq!(authority.issue_ids, vec![101]);
         let planetary = scope.series.iter().find(|s| s.thread_id == 8).unwrap();
         assert_eq!(planetary.issue_ids, vec![200]);
     }
@@ -525,6 +534,7 @@ mod tests {
         let scope = compute(&input, "whole_list", None).unwrap();
         let authority = scope.series.iter().find(|s| s.thread_id == 7).unwrap();
         assert_eq!(authority.scope, "issue");
+        assert_eq!(scope.reachable_issue_ids, vec![300]);
     }
 
     #[test]
