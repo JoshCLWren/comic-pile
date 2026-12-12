@@ -203,6 +203,23 @@ test.describe('Issue #6691: editorial publisher/decade shelf', () => {
       expect(coverBox).not.toBeNull()
       expect(coverBox!.height / coverBox!.width).toBeCloseTo(1.5, 1)
 
+      // The shelf link is reachable through the real Tab order and paints the
+      // shared focus ring, not just DOM focus.
+      const shelfLink = shelf.getByTestId('library-editorial-shelf-link').first()
+      await page.getByTestId('library-search-input').focus()
+      let shelfLinkFocused = false
+      for (let press = 0; press < 24; press += 1) {
+        await page.keyboard.press('Tab')
+        shelfLinkFocused = await shelfLink.evaluate(
+          (element) => element === document.activeElement,
+        )
+        if (shelfLinkFocused) break
+      }
+      expect(shelfLinkFocused).toBe(true)
+      expect(await shelfLink.evaluate((element) => getComputedStyle(element).boxShadow)).not.toBe(
+        'none',
+      )
+
       // No horizontal overflow and no shelf control outside the viewport.
       const overflow = await readOverflow(page)
       expect(overflow.clientWidth).toBe(testCase.width)
@@ -239,7 +256,7 @@ test.describe('Issue #6691: editorial publisher/decade shelf', () => {
     })
   }
 
-  test('desktop: shelf links are keyboard reachable and navigate like ordinary rows', async ({
+  test('desktop: shelf links navigate like ordinary issue rows', async ({
     authenticatedPage: page,
   }) => {
     await page.setViewportSize(DESKTOP_VIEWPORT)
@@ -251,23 +268,9 @@ test.describe('Issue #6691: editorial publisher/decade shelf', () => {
     await installLibraryRoutes(page, thread.id)
     await openQueueWithPanel(page)
 
-    const shelf = page.getByTestId('library-editorial-shelf')
-    const shelfLink = shelf.getByTestId('library-editorial-shelf-link').first()
+    const shelfLink = page.getByTestId('library-editorial-shelf-link').first()
     await expect(shelfLink).toBeVisible()
-
-    // Walk the real Tab order from the search input; the shelf link must show
-    // the shared focus ring, not just receive focus invisibly.
-    await page.getByTestId('library-search-input').focus()
-    let reached = false
-    for (let press = 0; press < 20; press += 1) {
-      await page.keyboard.press('Tab')
-      reached = await shelfLink.evaluate((element) => element === document.activeElement)
-      if (reached) break
-    }
-    expect(reached).toBe(true)
-    const focusRing = await shelfLink.evaluate((element) => getComputedStyle(element).boxShadow)
-    expect(focusRing).not.toBe('none')
-
+    await shelfLink.focus()
     await page.keyboard.press('Enter')
     await page.waitForURL(`**/thread/${thread.id}`)
     await page.goBack({ waitUntil: 'domcontentloaded' })
