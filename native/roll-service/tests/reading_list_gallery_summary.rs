@@ -164,7 +164,7 @@ async fn get(state: &Arc<AppState>, token: &str, uri: &str) -> (StatusCode, Valu
     )
 }
 
-fn list_by_id<'a>(lists: &'a [Value], id: i32) -> &'a Value {
+fn list_by_id(lists: &[Value], id: i32) -> &Value {
     lists
         .iter()
         .find(|list| list["id"] == id)
