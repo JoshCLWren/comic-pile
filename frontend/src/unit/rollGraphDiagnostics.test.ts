@@ -15,6 +15,12 @@ describe('shouldReadRollGraphDiagnostics', () => {
     expect(shouldReadRollGraphDiagnostics({ status: 'invalid', isError: false })).toBe(true)
   })
 
+  it('reads when a settled response omitted the status', () => {
+    expect(
+      shouldReadRollGraphDiagnostics({ status: undefined, isError: false, hasData: true }),
+    ).toBe(true)
+  })
+
   it('never treats a failed or unknown status as healthy', () => {
     expect(shouldReadRollGraphDiagnostics({ status: undefined, isError: true })).toBe(true)
     expect(shouldReadRollGraphDiagnostics({ status: 'ok', isError: true })).toBe(true)
