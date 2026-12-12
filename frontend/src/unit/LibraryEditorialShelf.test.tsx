@@ -148,6 +148,23 @@ describe('Library editorial shelf (issue #6691)', () => {
     expect(screen.queryByTestId('library-editorial-shelf')).not.toBeInTheDocument()
   })
 
+  it('keeps the group that appears first even when a later group reaches two members sooner', async () => {
+    api.search.mockResolvedValue(
+      page([
+        item({ issue_id: 201, publisher: 'Marvel', cover_year: 1992 }),
+        item({ issue_id: 101, publisher: 'DC Comics', cover_year: 1985 }),
+        item({ issue_id: 102, publisher: 'DC Comics', cover_year: 1989 }),
+        item({ issue_id: 202, publisher: 'Marvel', cover_year: 1993 }),
+      ]),
+    )
+    renderPanel()
+    await openPanel()
+
+    const shelf = await screen.findByTestId('library-editorial-shelf')
+    expect(within(shelf).getByRole('heading', { name: /Marvel.*1990s/ })).toBeInTheDocument()
+    expect(shelfIds()).toEqual(['201', '202'])
+  })
+
   it('bounds a large group to six covers while preserving order', async () => {
     const members = Array.from({ length: 7 }, (_, index) =>
       item({ issue_id: 100 + index, publisher: 'DC Comics', cover_year: 1980 + index }),
