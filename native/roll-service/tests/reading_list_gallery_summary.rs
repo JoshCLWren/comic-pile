@@ -130,7 +130,7 @@ async fn setup() -> Fixture {
                 (810008, 7203, 720701, 1, NOW(), false, '[]'::json, 'none', true),
                 (810009, 7203, 720703, 2, NOW(), false, '[]'::json, 'none', true),
                 (810010, 7204, 720704, 1, NOW(), false, '[]'::json, 'none', false),
-                (810011, 7204, 720709, 2, NOW(), false, '[]'::json, 'none', false),
+                (810011, 7204, 720708, 2, NOW(), false, '[]'::json, 'none', false),
                 (810012, 7301, 730701, 1, NOW(), false, '[]'::json, 'none', false);"
     ))
     .await
@@ -227,7 +227,7 @@ async fn gallery_summary_is_bounded_owner_scoped_and_matches_the_reader() {
     assert_eq!(delta["read_issue_count"], 1);
     assert_eq!(
         delta["cover_issue_ids"],
-        json!([720704, 720709]),
+        json!([720704, 720708]),
         "overlapping ids stay attached to each list's authored order"
     );
     assert!(

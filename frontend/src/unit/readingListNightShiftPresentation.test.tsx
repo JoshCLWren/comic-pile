@@ -183,8 +183,8 @@ it('caps six visible tiles at one bounded card batch of at most 30 distinct cove
       issue_count: 240,
       active_issue_count: 200,
       read_issue_count: index,
-      // The sixth tile intentionally overlaps the first tile's last id.
-      cover_issue_ids: index === 5 ? [4, 5, 6, 7, 8] : [start, start + 1, start + 2, start + 3, start + 4],
+      // The sixth tile intentionally overlaps exactly one earlier id.
+      cover_issue_ids: index === 5 ? [5, 26, 27, 28, 29] : [start, start + 1, start + 2, start + 3, start + 4],
       updated_at: '2026-12-12T00:00:00Z',
     }
   })
