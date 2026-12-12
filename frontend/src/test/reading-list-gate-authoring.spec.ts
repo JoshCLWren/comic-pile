@@ -158,18 +158,10 @@ test.describe('Reading List gate authoring', () => {
     await expect(
       reloadedLastCard.getByLabel('Wait behavior for Gate Last Series #1'),
     ).toHaveValue('hold')
-<<<<<<< HEAD
     await expect(reloadedBuilder.getByLabel('Skip Gate Skipped Series series in this list')).toBeChecked()
     // The skipped entry is restorable from the explicit manage panel.
     await reloadedBuilder.getByRole('button', { name: 'Manage skipped issues (1)' }).click()
     await expect(reloadedBuilder.getByRole('button', { name: 'Restore Gate Skipped Series #1' })).toBeVisible()
-=======
-    const reloadedSkippedCard = reloadedBuilder.getByTestId('reading-list-entry').filter({ hasText: 'Gate Skipped Series #1' })
-    await reloadedSkippedCard.getByRole('button', { name: 'Show settings for Gate Skipped Series #1' }).click()
-    await expect(
-      reloadedSkippedCard.getByLabel('Skip Gate Skipped Series #1 in this list'),
-    ).toBeChecked()
->>>>>>> origin/main
   })
   test('wraps a long comic title and keeps advanced options collapsed on a phone', async ({ authenticatedPage }) => {
     const page = authenticatedPage

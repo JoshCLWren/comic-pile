@@ -499,16 +499,10 @@ describe('CustomCBLBuilder', () => {
     fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
     expect(await screen.findByText('All-Star Comics #1')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('radio', { name: /^Strict/ }))
-<<<<<<< HEAD
-    fireEvent.change(screen.getByLabelText('Wait behavior for All-Star Comics #1'), { target: { value: 'after_previous' } })
-    fireEvent.click(screen.getByLabelText('Skip Starman #55 in this list'))
-    expect(screen.queryByLabelText('Skip Starman #55 in this list')).not.toBeInTheDocument()
-    expect(screen.getByLabelText('Skip Starman series in this list')).toBeChecked()
-=======
     expandEntry('All-Star Comics #1'); fireEvent.change(screen.getByLabelText('Wait behavior for All-Star Comics #1'), { target: { value: 'after_previous' } })
     expandEntry('Starman #55'); fireEvent.click(screen.getByLabelText('Skip Starman #55 in this list'))
-    expect(await screen.findByText('Skipped in this list')).toBeInTheDocument()
->>>>>>> origin/main
+    expect(screen.queryByLabelText('Skip Starman #55 in this list')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Skip Starman series in this list')).toBeChecked()
     fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
     await waitFor(() => {
       expect(mocks.update).toHaveBeenCalledWith(9, {
@@ -674,15 +668,10 @@ describe('CustomCBLBuilder', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
     fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
     await screen.findByText('Starman #55')
-<<<<<<< HEAD
-    fireEvent.change(screen.getByLabelText('Wait behavior for All-Star Comics #1'), { target: { value: 'after_previous' } })
-    fireEvent.click(screen.getByLabelText('Skip Starman #55 in this list'))
-=======
     expandEntry('All-Star Comics #1'); fireEvent.change(screen.getByLabelText('Wait behavior for All-Star Comics #1'), {
       target: { value: 'after_previous' },
     })
     expandEntry('Starman #55'); fireEvent.click(screen.getByLabelText('Skip Starman #55 in this list'))
->>>>>>> origin/main
     // Force a changed query result for the same identity, as a background refresh
     // can do while the reader has an unsaved draft.
     mocks.get.mockResolvedValueOnce({ ...existingList, updated_at: '2026-09-14T05:00:00Z' })
@@ -690,14 +679,9 @@ describe('CustomCBLBuilder', () => {
       await client.refetchQueries({ queryKey: queryKeys.customCBLs.detail(9) })
     })
     expect(mocks.get).toHaveBeenCalledTimes(2)
-<<<<<<< HEAD
-    expect(screen.getByLabelText('Wait behavior for All-Star Comics #1')).toHaveValue('after_previous')
+    expandEntry('All-Star Comics #1'); expect(screen.getByLabelText('Wait behavior for All-Star Comics #1')).toHaveValue('after_previous')
     expect(screen.getByLabelText('Skip Starman series in this list')).toBeChecked()
     expect(screen.getByRole('button', { name: /Manage skipped issues \(1\)/ })).toBeInTheDocument()
-=======
-    expandEntry('All-Star Comics #1'); expect(screen.getByLabelText('Wait behavior for All-Star Comics #1')).toHaveValue('after_previous')
-    expandEntry('Starman #55'); expect(screen.getByLabelText('Skip Starman #55 in this list')).toBeChecked()
->>>>>>> origin/main
     expect(screen.getByRole('button', { name: 'Save custom CBL' })).toBeEnabled()
   })
   it('clears a stale cycle error when switching to another custom CBL', async () => {

@@ -113,12 +113,8 @@ describe('saved-list editor series skip controls', () => {
     expect(screen.getByLabelText('Skip All-Star Comics series in this list')).not.toBeChecked()
     expect(screen.getByText('0 of 1 skipped in this list')).toBeInTheDocument()
 
-<<<<<<< HEAD
     // Skipping one issue hides its row and leaves the series control mixed.
-=======
-    // Skipping one issue leaves the series control mixed, like the creation flow.
     expandEntry('Starman #56')
->>>>>>> origin/main
     fireEvent.click(screen.getByLabelText('Skip Starman #56 in this list'))
     expect(screen.queryByLabelText('Skip Starman #56 in this list')).not.toBeInTheDocument()
     expect(starmanSeries).toHaveProperty('indeterminate', true)
@@ -129,15 +125,8 @@ describe('saved-list editor series skip controls', () => {
 
     // Clicking the mixed series control skips the rest of that volume only.
     fireEvent.click(starmanSeries)
-<<<<<<< HEAD
     expect(screen.queryByLabelText('Skip Starman #55 in this list')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Skip Starman #56 in this list')).not.toBeInTheDocument()
-=======
-    expandEntry('Starman #55')
-    expect(screen.getByLabelText('Skip Starman #55 in this list')).toBeChecked()
-    expandEntry('Starman #56')
-    expect(screen.getByLabelText('Skip Starman #56 in this list')).toBeChecked()
->>>>>>> origin/main
     expect(starmanSeries).toBeChecked()
     expect(starmanSeries).toHaveProperty('indeterminate', false)
     expect(screen.getByText('2 of 2 skipped in this list')).toBeInTheDocument()
@@ -189,13 +178,8 @@ describe('saved-list editor series skip controls', () => {
 
     // Skipping the second volume never touches the first volume's issue.
     fireEvent.click(secondRun)
-<<<<<<< HEAD
     expect(screen.queryByLabelText('Skip Starman #2 in this list')).not.toBeInTheDocument()
-=======
-    expandEntry('Starman #2')
-    expect(screen.getByLabelText('Skip Starman #2 in this list')).toBeChecked()
     expandEntry('Starman #1')
->>>>>>> origin/main
     expect(screen.getByLabelText('Skip Starman #1 in this list')).not.toBeChecked()
     expect(firstRun).not.toBeChecked()
     expect(secondRun).toBeChecked()
