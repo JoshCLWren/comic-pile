@@ -95,6 +95,26 @@ describe('useRollBootstrap', () => {
     expect(result.current.isPending).toBe(false)
   })
 
+  it('treats a no-active-session 404 as an empty projection without retrying', async () => {
+    queryClient.clear()
+    mockedBootstrap.mockRejectedValue(
+      Object.assign(new Error('No active session'), {
+        response: { status: 404, data: { detail: 'No active session' } },
+      }),
+    )
+
+    const { result } = renderBootstrap()
+
+    await waitFor(() => expect(result.current.isPending).toBe(false))
+
+    // The read-only projection never creates a session (#4490); the Roll page
+    // renders from scoped resources and the first write initializes it (#6497).
+    expect(result.current.data).toBeNull()
+    expect(result.current.isError).toBe(false)
+    expect(result.current.error).toBeNull()
+    expect(mockedBootstrap).toHaveBeenCalledTimes(1)
+  })
+
   it('normalizes non-Error failures', async () => {
     mockedBootstrap.mockRejectedValue('offline')
 
