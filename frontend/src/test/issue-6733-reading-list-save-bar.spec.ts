@@ -193,6 +193,8 @@ for (const viewport of [
     }
     await save.click()
     await expect(builder.getByTestId('reading-list-save-status')).toHaveText('Saved')
+    // Saving never resets the reader's selected page.
+    await expect(builder.getByText(/Page 2 of 5/)).toBeVisible()
 
     // One save, carrying the whole 130-entry draft with only the series intent changed.
     expect(state.saves).toHaveLength(1)
