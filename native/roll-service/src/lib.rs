@@ -82,6 +82,7 @@ pub(crate) mod reading_plan_repair;
 pub mod reading_plan_sync;
 pub(crate) mod reading_preview_eval;
 pub mod reading_session;
+pub mod reading_session_write;
 pub(crate) mod reading_snapshot_sql;
 pub mod recommendation_explanation;
 pub mod releases;

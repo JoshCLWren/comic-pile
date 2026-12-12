@@ -248,8 +248,16 @@ test.describe('cross-page visual and geometry audit (#2043)', () => {
   // Issue #5857: the mobile tab bar must stay aligned at narrow phone widths.
   // This lives in the rendered UI audit (not only the p0 suite) so CI produces
   // and uploads the four navigation screenshots as visual evidence.
-  test('mobile navigation stays aligned at narrow phone widths', async ({ authenticatedPage }, testInfo) => {
+  test('mobile navigation stays aligned at narrow phone widths', async ({ authenticatedPage, allowExpectedBrowserFailures }, testInfo) => {
     const page = authenticatedPage
+    // Same expected empty-state pair as the viewport audit: this fresh reader
+    // has no session yet, so the read-only bootstrap projection answers 404
+    // until the first Roll write initializes it (#4490, #6497).
+    const auditOrigin = (process.env.BASE_URL || 'http://127.0.0.1:8002').replace(/\/$/, '')
+    allowExpectedBrowserFailures.allow(
+      { category: 'console', message: `404 (Not Found) @ ${auditOrigin}/api/v2/roll/bootstrap` },
+      { category: 'console', message: 'API Error: /v2/roll/bootstrap AxiosError: Request failed with status code 404' },
+    )
     await page.setViewportSize({ width: 390, height: 844 })
     const mobileNav = page.getByRole('navigation', { name: 'Mobile navigation' })
 
