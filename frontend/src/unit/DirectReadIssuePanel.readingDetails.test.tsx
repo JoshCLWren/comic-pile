@@ -160,6 +160,10 @@ describe('manual read surface roll parity', () => {
     expect(await screen.findByText('Story arcs (1)')).toBeVisible()
     expect(screen.getByTestId('direct-read-issue-cover')).toBeInTheDocument()
     expect(screen.getByTestId('direct-read-comic-details')).toBeInTheDocument()
+    // The shared ComicIdentity surface renders for the exact issue but never
+    // duplicates the panel's cover-forward block (#6641 / R1).
+    expect(screen.getByRole('region', { name: 'Chapter Three' })).toBeInTheDocument()
+    expect(screen.queryByTestId('comic-cover')).not.toBeInTheDocument()
     expect(intelligence).toHaveBeenCalledExactlyOnceWith(91)
   })
 
