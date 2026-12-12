@@ -32,7 +32,8 @@ describe('shouldReadRollGraphDiagnostics', () => {
     ).toBe(true)
     expect(
       shouldReadRollGraphDiagnostics({
-        // A server/client drift must fail closed, not render as healthy.
+        // SAFETY: server/client drift can deliver a value outside the generated
+        // union; the gate must fail closed instead of reading it as healthy.
         status: 'unexpected' as never,
         isError: false,
       }),
