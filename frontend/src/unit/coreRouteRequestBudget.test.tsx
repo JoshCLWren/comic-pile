@@ -458,12 +458,12 @@ describe('core route request budgets', () => {
 
   it('Roll initializes once, reads bootstrap once, and mounts the scoped header and pool', async () => {
     const { calls, client } = createRequestRecorder((call) => {
-      if (call.url === '/v2/roll/bootstrap') return bootstrap
+      if (call.url === '/v2/roll/bootstrap') return rollV2Bootstrap
       if (call.url === '/v2/roll/die-state') {
         return { die: 20, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 20, last_roll: null }
       }
       if (call.url === '/v2/roll/eligible-issue-ids') {
-        return { die: 20, issue_ids: [401], thread_ids: [44], pool_reason: 'ready' }
+        return { die: 20, issue_ids: [401], thread_ids: [44], pool_reason: 'ready', graph_status: 'ok' }
       }
       if (call.url === '/v2/issues/cards') {
         return { items: [] }
@@ -480,7 +480,12 @@ describe('core route request budgets', () => {
     // retired session POST (#6497) used to delay the bootstrap GET past it,
     // which masked this ordering under load.
     await waitFor(() => expect(calls.some((call) => call.url === '/v2/issues/cards')).toBe(true))
+    // The card only exists once the page leaves its loading branch; wait for
+    // the real workspace before proving the healthy startup read is absent.
+    await screen.findByTestId('roll-workspace')
     await drainSettledWork()
+
+    expect(calls.filter((call) => call.url === '/v2/reading-graph')).toEqual([])
 
     // #4719 scoped surfaces: the die header, eligible pool and visible card
     // batch are real production reads, so the cold Roll load is one bootstrap
@@ -493,6 +498,7 @@ describe('core route request budgets', () => {
       [`GET /v2/roll/bootstrap${timezone ? `?timezone=${timezone}` : ''}`]: 1,
       'GET /v2/roll/die-state': 1,
       'GET /v2/roll/eligible-issue-ids': 1,
+      'GET /v2/roll/tagFilters': 1,
       'POST /v2/issues/cards': 1,
     })
     const bootstrapCall = calls.find((call) => call.url === '/v2/roll/bootstrap')
