@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import path from 'node:path';
 import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
-import {checkRepository, checkVercelConfig} from './check_static_vercel_routing.mjs';
+import {checkRepository, checkVercelConfig, isApiRouteSrc} from './check_static_vercel_routing.mjs';
 import {deriveInventory} from './route_inventory.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -15,8 +15,7 @@ function repoConfig() {
 test('repository vercel.json keeps exactly one API catch-all and one Rust function', () => {
   const {config, operations, failures} = checkRepository(ROOT);
   assert.deepEqual(failures, []);
-  const apiRoutes = config.routes.filter(route => typeof route.src === 'string'
-    && (route.src === '/api(?:/.*)?' || route.src.startsWith('/api/') || route.src.startsWith('^/api/')));
+  const apiRoutes = config.routes.filter(route => isApiRouteSrc(route.src));
   assert.equal(apiRoutes.length, 1);
   assert.equal(apiRoutes[0].src, '/api(?:/.*)?');
   assert.equal(apiRoutes[0].dest, '/api/native_api.rs');

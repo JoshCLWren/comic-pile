@@ -41,7 +41,7 @@ test('no scheduled ComicVine metadata repair invocation remains', () => {
   assert.ok(!api.includes('comicvine-metadata-repairs'));
   assert.ok(!api.includes('comicvine-metadata-backfill'));
   assert.deepEqual(
-    generated.routes.filter(route => typeof route.src === 'string' && route.src.startsWith('/api')),
+    generated.routes.filter(route => String(route.src ?? '').startsWith('/api')),
     [{src: '/api(?:/.*)?', dest: '/api/native_api.rs'}],
     'no explicit maintenance rewrites may return; the static catch-all owns ingress',
   );

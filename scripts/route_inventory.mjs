@@ -59,7 +59,7 @@ export function loadFragments(root = DEFAULT_ROOT) {
       const document = readJsonFile(path.join(dir, name));
       const defaults = document?.defaults ?? {};
       const owned = Array.isArray(document?.owned_path_patterns)
-        ? document.owned_path_patterns.filter(item => typeof item === 'string')
+        ? document.owned_path_patterns.filter(item => Object.prototype.toString.call(item) === '[object String]')
         : [];
       const operations = (Array.isArray(document?.operations) ? document.operations : [])
         .map(operation => ({...defaults, ...operation}));

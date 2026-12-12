@@ -26,8 +26,18 @@ export const RUST_DEST = '/api/native_api.rs';
 const RUST_BUILD_SRC = 'api/native_api.rs';
 const STATIC_BUILD_SRC = 'package.json';
 
+/** Whether a value parsed from JSON is a string, without runtime typeof narrowing. */
+export function isString(value) {
+  return Object.prototype.toString.call(value) === '[object String]';
+}
+
+/** Whether a value parsed from JSON is a plain object. */
+function isObject(value) {
+  return value !== null && Object.prototype.toString.call(value) === '[object Object]';
+}
+
 export function isApiRouteSrc(src) {
-  return typeof src === 'string'
+  return isString(src)
     && (src === API_CATCH_ALL_SRC || src.startsWith('/api/') || src.startsWith('^/api/'));
 }
 
@@ -97,10 +107,10 @@ export function checkVercelConfig(config, operations = []) {
       failures.push('vercel.json catch-all must precede the SPA fallback so unknown API paths reach Rust JSON 404, not index.html');
     }
   }
-  if (!routes.some(route => route?.status === 404 && typeof route.src === 'string' && route.src.includes('openapi'))) {
+  if (!routes.some(route => route?.status === 404 && isString(route.src) && route.src.includes('openapi'))) {
     failures.push('vercel.json must keep the 404 rule for openapi/docs/redoc/health shell paths');
   }
-  const headerRoutes = routes.filter(route => route?.headers && typeof route.headers === 'object');
+  const headerRoutes = routes.filter(route => isObject(route?.headers));
   if (!headerRoutes.some(route => String(route.headers['Content-Security-Policy'] ?? '').includes("default-src 'self'"))) {
     failures.push('vercel.json static routes must keep the Content-Security-Policy header');
   }
