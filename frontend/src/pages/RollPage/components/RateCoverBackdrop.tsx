@@ -50,6 +50,11 @@ export function RateCoverBackdrop({
         ) : null}
       </div>
       <div className="roll-rate-scrim" />
+      {/* #6663: short phone-only top scrim behind the Back control #6671
+          placed over this cover. Static, pointer-inert (the backdrop layer
+          already is), and theme-token led; CSS hides it at `md` and up so
+          desktop and the artwork bounds/crop never change. */}
+      <div className="roll-rate-top-scrim" data-testid="roll-rate-top-scrim" />
     </div>
   )
 }

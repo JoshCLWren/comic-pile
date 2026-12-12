@@ -548,3 +548,12 @@ behaviors:
     status: covered
     specs: ["issue-6671-rate-back-placement.spec.ts"]
     mobile: "Below md the control renders over the winning cover and the header copy is display-only; activating it still opens Queue."
+
+  # Phone winning Rate top scrim (#6663), after the #6671 Back placement.
+  - id: ROLL-018
+    area: roll
+    behavior: "Below md a short static, pointer-inert, theme-token scrim strip sits at the top of the winning cover behind the Back control without moving or recropping the artwork, intercepting taps, or covering the rest of the image; desktop renders no top scrim"
+    priority: P1
+    status: covered
+    specs: ["issue-6663-rate-top-scrim.spec.ts"]
+    mobile: "At 390px on a bright cover the Back control stays legible over the scrim and still opens Queue, with unchanged cover bounds."
