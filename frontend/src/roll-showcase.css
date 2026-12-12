@@ -7,6 +7,18 @@
  * the semantic tokens in styles.css.
  */
 
+/*
+ * Suspended wall (Roll in progress or rating). Tailwind v4 emits the `hidden`
+ * utility inside @layer utilities, and layered rules lose to unlayered author
+ * CSS regardless of order, so the md+ grid below would keep the wall visible.
+ * Restate hiding unlayered so the suspended wall is truly display:none — no
+ * painting, no layout box, and no pointer target on its creator link or
+ * slideshow controls (#6515).
+ */
+.roll-showcase.hidden {
+  display: none;
+}
+
 @media (min-width: 768px) {
   .roll-showcase {
     position: absolute;
