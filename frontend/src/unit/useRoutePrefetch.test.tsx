@@ -64,12 +64,15 @@ afterEach(() => {
 })
 
 describe('useRoutePrefetch', () => {
-  it('schedules the likely next chunk for the current authenticated screen', () => {
+  it('schedules the likely next chunk for the current authenticated screen (no data prefetch from Roll)', () => {
     renderHook(() => useRoutePrefetch(true, deps), { wrapper: wrapper('/') })
     flushIdleWork()
 
+    // Queue chunk should be warmed
     expect(routeLoaders.queue).toHaveBeenCalledTimes(1)
     expect(routeLoaders.threadDetail).not.toHaveBeenCalled()
+    // No data prefetch from Roll screen
+    expect(prefetchInfiniteQuery).not.toHaveBeenCalled()
   })
 
   it('does nothing for non-retained routes', () => {
@@ -122,23 +125,11 @@ describe('useRoutePrefetch', () => {
     expect(routeLoaders.threadDetail).toHaveBeenCalledTimes(1)
   })
 
-  it('warms the canonical bounded queue first page from the Roll screen', () => {
+  it('does not warm data from the Roll screen (speculative prefetch removed #6685)', () => {
     renderHook(() => useRoutePrefetch(true, deps), { wrapper: wrapper('/') })
     flushIdleWork()
 
-    expect(prefetchInfiniteQuery).toHaveBeenCalledTimes(1)
-    expect(prefetchInfiniteQuery).toHaveBeenCalledWith(
-      expect.objectContaining({
-        queryKey: queueThreadsQueryOptions().queryKey,
-        queryFn: expect.any(Function),
-        initialPageParam: null,
-        getNextPageParam: expect.any(Function),
-      }),
-    )
-    // The warmed key must be exactly the key the Queue screen consumes.
-    expect(queueThreadsQueryOptions().queryKey).toEqual(
-      queryKeys.queue.list({ search: undefined, sort: 'position', pageSize: QUEUE_PAGE_SIZE }),
-    )
+    expect(prefetchInfiniteQuery).not.toHaveBeenCalled()
   })
 
   it('warms the bounded queue first page from a thread detail path', () => {

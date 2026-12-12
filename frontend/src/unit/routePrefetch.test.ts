@@ -140,19 +140,12 @@ describe('scheduleRoutePrefetch scoping', () => {
 })
 
 describe('bounded data prefetching', () => {
-  it('warms the queue first page through the canonical screen contract', () => {
+  it('does not warm the queue first page from the Roll screen (speculative prefetch removed #6685)', () => {
     scheduleRoutePrefetch('/', deps)
     flushIdleWork()
 
-    expect(prefetchInfiniteQuery).toHaveBeenCalledTimes(1)
-    expect(prefetchInfiniteQuery).toHaveBeenCalledWith(
-      expect.objectContaining({
-        queryKey: queueThreadsQueryOptions().queryKey,
-        queryFn: expect.any(Function),
-        initialPageParam: null,
-        getNextPageParam: expect.any(Function),
-      }),
-    )
+    // Data prefetch should NOT happen from Roll screen
+    expect(prefetchInfiniteQuery).not.toHaveBeenCalled()
   })
 
   it('warms the queue first page from a thread detail back-navigation path', () => {
@@ -168,6 +161,13 @@ describe('bounded data prefetching', () => {
         getNextPageParam: expect.any(Function),
       }),
     )
+  })
+
+  it('does not warm data from the Roll screen (speculative prefetch removed #6685)', () => {
+    scheduleRoutePrefetch('/', deps)
+    flushIdleWork()
+
+    expect(prefetchInfiniteQuery).not.toHaveBeenCalled()
   })
 
   it('does not warm data from screens without a cache-backed consumer', () => {
