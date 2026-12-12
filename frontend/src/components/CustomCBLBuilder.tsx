@@ -692,7 +692,10 @@ export default function CustomCBLBuilder({
     const position = Number(jumpPosition)
     if (!Number.isSafeInteger(position) || position < 1 || position > entries.length) return
     setEntrySearch('')
-    setEntryPage(Math.floor((position - 1) / ENTRY_PAGE_SIZE))
+    // Skipped entries are hidden but keep their saved positions; land on the
+    // first visible entry at or after the requested saved position.
+    const nextActive = activeEntries.findIndex((entry) => entry.position >= position)
+    setEntryPage(Math.floor((nextActive === -1 ? Math.max(activeEntries.length - 1, 0) : nextActive) / ENTRY_PAGE_SIZE))
     focusListStart()
   }
   const updateGate = (issueId: number, gate: ReadingListGate) => {
