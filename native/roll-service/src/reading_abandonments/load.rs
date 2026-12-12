@@ -131,20 +131,26 @@ pub(crate) async fn load_scope(
             .collect();
         (issues, exclusions)
     };
-    let thread_titles: BTreeMap<i32, String> = if candidate_ids.is_empty() {
-        BTreeMap::new()
-    } else {
-        let rows = tx
-            .query(
-                "SELECT id, title, status FROM threads WHERE user_id = $1 AND id = ANY($2::int[])",
-                &[&user_id, &candidate_ids],
+    let (thread_titles, thread_statuses): (BTreeMap<i32, String>, BTreeMap<i32, String>) =
+        if candidate_ids.is_empty() {
+            (BTreeMap::new(), BTreeMap::new())
+        } else {
+            let rows = tx
+                .query(
+                    "SELECT id, title, status FROM threads WHERE user_id = $1 AND id = ANY($2::int[])",
+                    &[&user_id, &candidate_ids],
+                )
+                .await
+                .map_err(db::query_error)?;
+            (
+                rows.iter()
+                    .map(|r| (r.get(0), r.get::<_, String>(1)))
+                    .collect(),
+                rows.iter()
+                    .map(|r| (r.get(0), r.get::<_, String>(2)))
+                    .collect(),
             )
-            .await
-            .map_err(db::query_error)?;
-        rows.iter()
-            .map(|r| (r.get(0), r.get::<_, String>(1)))
-            .collect()
-    };
+        };
 
     // whether an already-excluded volume covers the thread, and which
     // durable exclusion a series-scope stop records.
@@ -294,6 +300,25 @@ pub(crate) async fn load_scope(
                 .collect()
         };
         if selected_unread.is_empty() {
+            // An unmigrated series has no issue rows yet but is still an
+            // exact, stoppable Queue target (volume/thread exclusion).
+            if mode == "series"
+                && thread_issues.is_empty()
+                && thread_statuses.get(thread_id).is_some_and(|s| s == "active")
+            {
+                series_targets.push(SeriesTarget {
+                    thread_id: *thread_id,
+                    title: thread_titles
+                        .get(thread_id)
+                        .cloned()
+                        .unwrap_or_else(|| "Series".to_string()),
+                    scope: "series".to_string(),
+                    issue_ids: Vec::new(),
+                    entry_ids_to_skip: Vec::new(),
+                    protected: false,
+                    shared_list_names: Vec::new(),
+                });
+            }
             continue;
         }
         // Shared commitments: active entries in other owned lists.
