@@ -102,6 +102,7 @@ SET search_path = pg_catalog, public
 AS $$
 DECLARE
     old_data jsonb := to_jsonb(OLD);
+    new_data jsonb;
     v_operation text := lower(TG_OP);
     v_reason text;
     v_user_id integer;
@@ -112,13 +113,21 @@ DECLARE
     v_rating double precision;
     v_occurred_at timestamp with time zone;
 BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        new_data := to_jsonb(NEW);
+    END IF;
+
     -- Receipt/context updates and other non-historical edits are not archived.
+    -- Compare JSON values so this generic function never resolves a column
+    -- that the current trigger table does not have.
     IF TG_TABLE_NAME = 'events' AND TG_OP = 'UPDATE' AND
-       (OLD.issue_id, OLD.thread_id, OLD.rating, OLD.type, OLD.issue_number,
-        OLD.user_id, OLD.timestamp, OLD.source_roll_event_id)
+       (old_data -> 'issue_id', old_data -> 'thread_id', old_data -> 'rating',
+        old_data -> 'type', old_data -> 'issue_number', old_data -> 'user_id',
+        old_data -> 'timestamp', old_data -> 'source_roll_event_id')
        IS NOT DISTINCT FROM
-       (NEW.issue_id, NEW.thread_id, NEW.rating, NEW.type, NEW.issue_number,
-        NEW.user_id, NEW.timestamp, NEW.source_roll_event_id)
+       (new_data -> 'issue_id', new_data -> 'thread_id', new_data -> 'rating',
+        new_data -> 'type', new_data -> 'issue_number', new_data -> 'user_id',
+        new_data -> 'timestamp', new_data -> 'source_roll_event_id')
     THEN
         RETURN NEW;
     END IF;
