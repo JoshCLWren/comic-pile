@@ -190,6 +190,9 @@ async fn cbl_adoption_commit_writes_only_canonical_list_membership_6509() {
     .await;
     assert_eq!(status, StatusCode::CREATED, "{status} {body}");
     let plan_id = body["id"].as_i64().expect("plan id") as i32;
+    let list_id = body["custom_cbl_list_id"]
+        .as_i64()
+        .expect("canonical list id") as i32;
     assert_eq!(body["created_positions"], json!([1]), "{body}");
     assert_eq!(body["reused_positions"], json!([0]), "{body}");
     assert!(
@@ -223,12 +226,10 @@ async fn cbl_adoption_commit_writes_only_canonical_list_membership_6509() {
     // Verify custom_cbl_entries has both issues (canonical list is the authority).
     let entries: Vec<(i32, i32)> = conn
         .query(
-            "SELECT e.issue_id, e.position FROM custom_cbl_entries e
-             JOIN custom_cbl_lists l ON l.id = e.list_id
-             JOIN reading_plan_sources s ON s.custom_cbl_list_id = l.id
-             WHERE s.plan_id = $1
-             ORDER BY e.position, e.id",
-            &[&plan_id],
+            "SELECT issue_id, position FROM custom_cbl_entries
+             WHERE list_id = $1
+             ORDER BY position, id",
+            &[&list_id],
         )
         .await
         .expect("list entries query")
@@ -255,25 +256,20 @@ async fn cbl_adoption_commit_writes_only_canonical_list_membership_6509() {
         "reading_plan_issues must be empty (legacy table no longer maintained)"
     );
 
-    // Also verify the reader projection shows both issues (end-to-end via canonical list).
+    // Also verify the canonical List reader projects both issues.
     let (reader_status, reader_body) = authed_json(
         &state,
         "GET",
-        &format!("/api/v2/continuity-plans/{plan_id}/reader"),
+        &format!("/api/v2/reading-lists/{list_id}/reader"),
         &token,
         &csrf,
         None,
     )
     .await;
     assert_eq!(reader_status, StatusCode::OK, "{reader_body}");
-    assert_eq!(reader_body["progress"]["total_issues"], 2, "{reader_body}");
-    let lanes = reader_body["lanes"].as_array().unwrap();
-    let issue_count: usize = lanes
-        .iter()
-        .map(|lane| lane["issues"].as_array().map(|a| a.len()).unwrap_or(0))
-        .sum();
     assert_eq!(
-        issue_count, 2,
+        reader_body["entries"].as_array().map(Vec::len),
+        Some(2),
         "reader must project both adopted issues: {reader_body}"
     );
 }
