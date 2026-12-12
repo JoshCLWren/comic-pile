@@ -52,14 +52,27 @@ async function expectNoHorizontalOverflow(page: import('@playwright/test').Page)
   )
 }
 
-/** SHA-256 of the actual image bytes behind a cover URL (data URI included). */
-async function coverByteDigest(page: import('@playwright/test').Page, src: string): Promise<string> {
-  return page.evaluate(async (url) => {
-    const response = await fetch(url)
-    const bytes = await response.arrayBuffer()
-    const digest = await crypto.subtle.digest('SHA-256', bytes)
-    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
-  }, src)
+/** Deterministic digest of the rendered cover pixels, independent of its URL. */
+async function renderedCoverDigest(
+  locator: import('@playwright/test').Locator,
+): Promise<string> {
+  return locator.evaluate(async (element) => {
+    const image = element as HTMLImageElement
+    if (!image.complete) await image.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = image.naturalWidth
+    canvas.height = image.naturalHeight
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('cover canvas has no 2d context')
+    context.drawImage(image, 0, 0)
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data
+    let hash = 2166136261
+    for (let index = 0; index < pixels.length; index += 1) {
+      hash ^= pixels[index]
+      hash = Math.imul(hash, 16777619)
+    }
+    return `${canvas.width}x${canvas.height}:${(hash >>> 0).toString(16)}`
+  })
 }
 
 /** A request that could change Roll/issue state or the rendered cover. */
@@ -420,7 +433,7 @@ test.describe('Appearance mode (#6639)', () => {
     expect(stageBoxBefore).toBeTruthy()
     const coverBefore = await page.locator('.roll-rate-art img').first().getAttribute('src')
     expect(coverBefore).toBeTruthy()
-    const coverDigestBefore = await coverByteDigest(page, coverBefore as string)
+    const coverDigestBefore = await renderedCoverDigest(page.locator('.roll-rate-art img').first())
     const issueBefore = await page.getByText('Stage Comic 1').first().textContent()
     const viewBefore = new URL(page.url()).pathname
     const resolvedBefore = await readResolved(page)
@@ -442,7 +455,7 @@ test.describe('Appearance mode (#6639)', () => {
     expect(rollRequests.slice(requestsBeforePalette), 'palette change alone must not refetch Roll data or art').toEqual([])
     expect(await readResolved(page), 'palette change must not change the resolved mode').toBe(resolvedBefore)
     expect(await page.locator('.roll-rate-art img').first().getAttribute('src')).toBe(coverBefore)
-    expect(await coverByteDigest(page, coverBefore as string)).toBe(coverDigestBefore)
+    expect(await renderedCoverDigest(page.locator('.roll-rate-art img').first())).toBe(coverDigestBefore)
     await expect(page.locator('#rating-input')).toBeVisible()
     expect(await page.getByText('Stage Comic 1').first().textContent()).toBe(issueBefore)
     expect(new URL(page.url()).pathname).toBe(viewBefore)
@@ -458,7 +471,7 @@ test.describe('Appearance mode (#6639)', () => {
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
     await expect(page.getByText('Stage Comic 1').first()).toBeVisible()
     expect(await page.locator('.roll-rate-art img').first().getAttribute('src')).toBe(coverBefore)
-    expect(await coverByteDigest(page, coverBefore as string)).toBe(coverDigestBefore)
+    expect(await renderedCoverDigest(page.locator('.roll-rate-art img').first())).toBe(coverDigestBefore)
 
     const stageBoxAfter = await page.getByTestId('roll-workspace').boundingBox()
     expect(stageBoxAfter?.width ?? 0).toBeCloseTo(stageBoxBefore?.width ?? 0, 0)
