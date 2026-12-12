@@ -1,8 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
+  COVER_IMAGE_CACHE_LIMIT,
+  clearCoverImageCache,
   coverUrlForDisplay,
   getCoverImage,
+  isCoverImageWarm,
   preloadCoverImage,
+  rememberLoadedCoverImage,
   resetCoverImageCacheForTests,
 } from '../utils/coverImageSource'
 
@@ -141,6 +145,102 @@ describe('shared cover image cache', () => {
       getCoverImage(coverUrlForDisplay(ORIGINAL, 'standard') ?? ORIGINAL)
       expect(spy.created).toHaveLength(2)
       expect(new Set(spy.created.map((image) => image.getAttribute('src'))).size).toBe(2)
+    } finally {
+      spy.restore()
+    }
+  })
+})
+
+function loadedImage(): HTMLImageElement {
+  const image = new Image()
+  Object.defineProperty(image, 'complete', { value: true, configurable: true })
+  Object.defineProperty(image, 'naturalWidth', { value: 150, configurable: true })
+  Object.defineProperty(image, 'naturalHeight', { value: 225, configurable: true })
+  return image
+}
+
+describe('bounded recency-aware cover retention (#6723)', () => {
+  it('evicts the least recently used URL instead of the oldest insertion', () => {
+    const spy = spyOnImages()
+    try {
+      const urls = Array.from(
+        { length: COVER_IMAGE_CACHE_LIMIT },
+        (_, index) => `https://images.example.test/cover-${index}.jpg`,
+      )
+      const first = getCoverImage(urls[0])
+      const second = getCoverImage(urls[1])
+      urls.slice(2).forEach((url) => getCoverImage(url))
+
+      // Accessing the first entry refreshes its recency; the untouched second
+      // entry is now the oldest and must be the one evicted.
+      expect(getCoverImage(urls[0])).toBe(first)
+      getCoverImage('https://images.example.test/new-cover.jpg')
+
+      expect(getCoverImage(urls[0])).toBe(first)
+      expect(getCoverImage(urls[1])).not.toBe(second)
+      expect(spy.created.length).toBe(COVER_IMAGE_CACHE_LIMIT + 2)
+    } finally {
+      spy.restore()
+    }
+  })
+
+  it('records a rendered exact variant as warm without starting a request', () => {
+    const spy = spyOnImages()
+    try {
+      const url = coverUrlForDisplay(ORIGINAL, 'compact') ?? ORIGINAL
+      const rendered = loadedImage()
+      const createdBefore = spy.created.length
+      rememberLoadedCoverImage(url, rendered)
+
+      expect(isCoverImageWarm(url)).toBe(true)
+      expect(getCoverImage(url)).toBe(rendered)
+      expect(spy.created).toHaveLength(createdBefore)
+    } finally {
+      spy.restore()
+    }
+  })
+
+  it('does not treat a still-loading or different variant as warm', () => {
+    const spy = spyOnImages()
+    try {
+      const compact = coverUrlForDisplay(ORIGINAL, 'compact') ?? ORIGINAL
+      const standard = coverUrlForDisplay(ORIGINAL, 'standard') ?? ORIGINAL
+      preloadCoverImage(compact)
+      expect(isCoverImageWarm(compact)).toBe(false)
+      rememberLoadedCoverImage(compact, loadedImage())
+      expect(isCoverImageWarm(compact)).toBe(true)
+      expect(isCoverImageWarm(standard)).toBe(false)
+    } finally {
+      spy.restore()
+    }
+  })
+
+  it('settles an in-flight load even after its entry is evicted', async () => {
+    const spy = spyOnImages()
+    try {
+      const url = 'https://images.example.test/in-flight.jpg'
+      const settled = preloadCoverImage(url)
+      const inFlight = spy.created[0]
+      for (let index = 0; index < COVER_IMAGE_CACHE_LIMIT; index += 1) {
+        getCoverImage(`https://images.example.test/fill-${index}.jpg`)
+      }
+      expect(isCoverImageWarm(url)).toBe(false)
+
+      inFlight.onload?.(new Event('load'))
+      await expect(settled).resolves.toBeUndefined()
+    } finally {
+      spy.restore()
+    }
+  })
+
+  it('drops retained pixels when the account session ends', () => {
+    const spy = spyOnImages()
+    try {
+      const url = 'https://images.example.test/account-cover.jpg'
+      rememberLoadedCoverImage(url, loadedImage())
+      expect(isCoverImageWarm(url)).toBe(true)
+      clearCoverImageCache()
+      expect(isCoverImageWarm(url)).toBe(false)
     } finally {
       spy.restore()
     }
