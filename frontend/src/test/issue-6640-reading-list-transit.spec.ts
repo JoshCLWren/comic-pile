@@ -124,12 +124,8 @@ function positionReader(): ReaderView {
   const entries = Array.from({ length: 130 }, (_, index) => {
     const position = index + 1
     const issueId = 70000 + position
-    if (position === 50) return entry(issueId, position, 'Ultimate Wolverine', '1', 502, 'blocked', {
-      explanation: {
-        is_blocked: true, blocking_dependencies: [],
-        blocking_reasons: ['Waiting for a cross-list milestone'],
-      },
-    })
+    const explanation = { is_blocked: true, blocking_dependencies: [], blocking_reasons: ['Waiting for a cross-list milestone'] }
+    if (position === 50) return entry(issueId, position, 'Ultimate Wolverine', '1', 502, 'blocked', { explanation })
     if (position === 58) return entry(issueId, position, 'Black Panther', '13', 503, 'later', { skipped: true })
     const availability = position <= 53 ? 'read' : position === 54 ? 'available' : 'later'
     return entry(issueId, position, 'Other Series', String(position), 501, availability)
@@ -439,7 +435,6 @@ test('narrow 390 and 320 keep the complete compact list first and expose the map
   await context.close()
 })
 
-
 for (const width of [390, 1440]) {
   test(`#6737 at ${width}px uses saved availability and resumes in filtered or full order`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
@@ -457,21 +452,15 @@ for (const width of [390, 1440]) {
     await expect(summary).toContainText('Waiting for a cross-list milestone')
     await expect(page.getByText(/Waits on .*earlier comics/)).toHaveCount(0)
 
-    // F1 (#6737): the summary and its Resume control must already be inside
-    // the viewport at load — after the initial auto-reveal scrolled to the
-    // progress row — before any test interaction scrolls or clicks. The
-    // assertions below use bounding boxes only (no auto-scrolling actions),
-    // so a buried summary cannot be masked by Playwright scrolling to it.
+    // F1 (#6737): the summary and Resume are in the viewport at load, checked by
+    // bounding box only so Playwright auto-scrolling cannot mask a buried summary.
     const expectSummaryInViewport = async () => {
       await expect(summary).toBeVisible()
       await expect.poll(async () => {
         const box = await summary.boundingBox()
         const resumeBox = await summary.getByRole('button', { name: 'Resume to current position' }).boundingBox()
-        return Boolean(
-          box && resumeBox
-          && box.y >= 0 && box.y + box.height <= 900
-          && resumeBox.y >= 0 && resumeBox.y + resumeBox.height <= 900,
-        )
+        const inView = (b: typeof box) => Boolean(b && b.y >= 0 && b.y + b.height <= 900)
+        return inView(box) && inView(resumeBox)
       }, { timeout: 20_000 }).toBe(true)
     }
     await expect.poll(() => summary.evaluate((element) => getComputedStyle(element).position)).toBe('sticky')
