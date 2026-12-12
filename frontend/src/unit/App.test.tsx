@@ -57,7 +57,7 @@ vi.mock('../pages/QueuePage', () => ({ default: () => <div data-testid="queue-pa
 vi.mock('../pages/HistoryPage', () => ({ default: () => <div data-testid="history-page">History</div> }))
 vi.mock('../pages/SessionPage', () => ({ default: () => <div data-testid="session-page">Session</div> }))
 vi.mock('../pages/ThreadDetailView', () => ({ default: () => <div data-testid="thread-detail-page">Thread detail</div> }))
-vi.mock('../pages/ContinuityPlansIndexPage', () => ({ default: () => <div data-testid="continuity-plans-page">Continuity plans</div> }))
+vi.mock('../pages/ReadingListEditorPage', () => ({ default: () => <div data-testid="reading-lists-page">Reading Lists</div> }))
 vi.mock('../pages/CrossoversPage', () => ({ default: () => <div data-testid="crossovers-page">Crossovers</div> }))
 vi.mock('../pages/HelpPage', () => ({ default: () => <div data-testid="help-page">Help</div> }))
 
@@ -221,7 +221,7 @@ test('redirects the retired /help route to the canonical /glossary route', async
   expect(screen.getByTestId('location-path')).toHaveTextContent('/glossary')
 })
 
-test('redirects /crossovers to the continuity plans index', async () => {
+test('serves the crossover events page at /crossovers', async () => {
   mockApiGet.mockResolvedValue({ username: 'testuser', email: 'test@test.com' })
   const LocationProbe = () => {
     const location = useLocation()
@@ -243,11 +243,11 @@ test('redirects /crossovers to the continuity plans index', async () => {
     </MemoryRouter>,
   )
 
-  await waitFor(() => expect(screen.getByTestId('continuity-plans-page')).toBeInTheDocument())
-  expect(screen.getByTestId('location-path')).toHaveTextContent('/continuity-plans')
+  await waitFor(() => expect(screen.getByTestId('crossovers-page')).toBeInTheDocument())
+  expect(screen.getByTestId('location-path')).toHaveTextContent('/crossovers')
 })
 
-test('redirects /crossovers with a group param to the events view', async () => {
+test('keeps a group param on the /crossovers page', async () => {
   mockApiGet.mockResolvedValue({ username: 'testuser', email: 'test@test.com' })
   const LocationProbe = () => {
     const location = useLocation()
@@ -270,7 +270,7 @@ test('redirects /crossovers with a group param to the events view', async () => 
   )
 
   await waitFor(() => expect(screen.getByTestId('crossovers-page')).toBeInTheDocument())
-  expect(screen.getByTestId('location-path')).toHaveTextContent('/continuity-plans/events')
+  expect(screen.getByTestId('location-path')).toHaveTextContent('/crossovers')
 })
 
 test('redirects legacy /threads/:id URLs to the working /thread/:id page', async () => {
