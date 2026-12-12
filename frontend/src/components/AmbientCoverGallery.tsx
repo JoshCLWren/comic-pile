@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FocusEvent } from 'react'
+import { ChevronLeftIcon, ChevronRightIcon, PauseIcon, PlayIcon } from '@heroicons/react/24/outline'
 import { useCreatorShowcase } from '../hooks/useCreatorShowcase'
 import { useShowcaseSlideshow } from '../hooks/useShowcaseSlideshow'
 import { coverUrlForDisplay } from '../utils/coverImageSource'
@@ -143,7 +144,7 @@ function Controls({
         className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-[var(--theme-border)] bg-transparent px-2 text-sm text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
         aria-label="Previous cover"
       >
-        <span aria-hidden="true">‹</span>
+        <ChevronLeftIcon className="h-5 w-5" aria-hidden="true" />
       </button>
       <button
         type="button"
@@ -152,7 +153,11 @@ function Controls({
         aria-label={label}
         aria-pressed={!isExplicitlyPaused}
       >
-        <span aria-hidden="true">{isExplicitlyPaused || !isPlaying ? '▶' : '⏸'}</span>
+        {isExplicitlyPaused || !isPlaying ? (
+          <PlayIcon className="h-5 w-5" aria-hidden="true" />
+        ) : (
+          <PauseIcon className="h-5 w-5" aria-hidden="true" />
+        )}
       </button>
       <button
         type="button"
@@ -160,7 +165,7 @@ function Controls({
         className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-[var(--theme-border)] bg-transparent px-2 text-sm text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
         aria-label="Next cover"
       >
-        <span aria-hidden="true">›</span>
+        <ChevronRightIcon className="h-5 w-5" aria-hidden="true" />
       </button>
     </div>
   )
