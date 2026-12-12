@@ -821,7 +821,7 @@ export function applyIssueReadSnapshotToCache(
 
 /**
  * Refresh the retained data a DependencyBuilder change can affect: the thread
- * detail/summary, dependency and crossover groups, reading orders, current
+ * detail/summary, dependencies, reading orders, current
  * session, and queue pages. Replaces the previous one-off thread refetch in the
  * thread detail view.
  */
@@ -831,7 +831,6 @@ export async function invalidateAfterDependencyChange(
 ): Promise<void> {
   await Promise.all([
     client.invalidateQueries({ queryKey: queryKeys.dependencies.all }),
-    client.invalidateQueries({ queryKey: queryKeys.crossover.all }),
     client.invalidateQueries({ queryKey: queryKeys.thread.detail(threadId), exact: true }),
     client.invalidateQueries({ queryKey: queryKeys.thread.summary(threadId), exact: true }),
     client.invalidateQueries({ queryKey: queryKeys.readingOrders.forThread(threadId) }),
@@ -997,31 +996,6 @@ export function optimisticallyReorderIssues(
   }
 }
 
-/**
- * Invalidate crossover group caches after a mutation that changes group
- * membership or metadata (create, rename, delete, addMember, addIssueRange,
- * removeMember). The list query is invalidated so the CrossoversPage refetches
- * the full group list with updated membership counts.
- */
-export async function invalidateAfterCrossoverMutation(
-  client: QueryClient,
-): Promise<void> {
-  await client.invalidateQueries({ queryKey: queryKeys.crossover.all })
-}
-
-/**
- * Refresh the batched crossover-membership lookup for a specific thread set.
- * Used to retry a failed overlap check without invalidating unrelated caches.
- */
-export async function invalidateCrossoverGroupsForThreads(
-  client: QueryClient,
-  threadIds: number[],
-): Promise<void> {
-  if (threadIds.length === 0) return
-  await client.invalidateQueries({
-    queryKey: queryKeys.crossover.groups(threadIds),
-  })
-}
 
 /**
  * Apply a migrated thread to the cache and invalidate thread list.
@@ -1234,13 +1208,12 @@ export async function applyIssueCardMutation(
   }
   await Promise.all([
     invalidateAfterReaderProgress(client),
-    // Crossover detail rows and CBL adoption previews render the read label,
+    // CBL adoption previews render the read label,
     // progress and Next Up from their own parent queries, which none of the
     // reader-progress prefixes above cover. Refresh them so a direct read on
     // one of the new #4445 controls cannot leave those rows stale (#4445).
     // Invalidating a preview refetches its server projection but leaves the
     // reader's local checklist decisions untouched (same content_hash).
-    client.invalidateQueries({ queryKey: queryKeys.crossover.all }),
     client.invalidateQueries({ queryKey: queryKeys.cblSources.previewAll() }),
     // Creator ratings, averages, comparison breakdowns and issue evidence are
     // derived from saved ratings; keep them coherent with the shared card.

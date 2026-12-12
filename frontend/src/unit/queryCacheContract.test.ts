@@ -368,9 +368,7 @@ describe('targeted cache effects', () => {
     expect(resetQueries).not.toHaveBeenCalledWith({ queryKey: queryKeys.completed.pages() })
 
     // Parent views that render the read label from their own query (rather than
-    // from the shared card) must refresh too, or a saved read leaves crossover
-    // progress and CBL preview labels stale (#4445).
-    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.crossover.all })
+    // from the shared card) must refresh too, or a saved read leaves CBL preview labels stale (#4445).
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.cblSources.previewAll() })
   })
 

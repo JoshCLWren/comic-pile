@@ -427,14 +427,6 @@ export const queryKeys = {
     effectiveForThreadIssues: (threadId: number) =>
       ['tags', 'effective', 'thread', threadId, 'issues'] as const,
   },
-  crossover: {
-    all: ['crossover'] as const,
-    list: () => ['crossover', 'list'] as const,
-    detail: (groupId: number) => ['crossover', 'detail', groupId] as const,
-    groups: (threadIds: number[]) =>
-      ['crossover', 'groups', [...threadIds].sort((a, b) => a - b)] as const,
-    issues: (threadId: number) => ['crossover', 'issues', threadId] as const,
-  },
   creator: {
     all: ['creator'] as const,
     /**
@@ -563,9 +555,6 @@ export const queryKeys = {
      */
     seriesIssues: (creatorKey: string, seriesKey: string) =>
       ['creators', 'seriesIssues', creatorKey, seriesKey] as const,
-  },
-  continuityCorrection: {
-    groups: () => ['continuityCorrection', 'groups'] as const,
   },
   preferences: {
     all: ['preferences'] as const,

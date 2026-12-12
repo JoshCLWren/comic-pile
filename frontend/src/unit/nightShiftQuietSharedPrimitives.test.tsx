@@ -5,8 +5,6 @@
  * router links use the canonical quiet/focus roles instead of local filled or
  * outline-free dialects. Destructive confirmations keep danger semantics.
  */
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import ConfirmDialog from '../components/ConfirmDialog'
@@ -16,9 +14,6 @@ import RemoveThreadDialog from '../pages/QueuePage/RemoveThreadDialog'
 import { HistorySecondaryButton } from '../pages/HistoryFilters'
 import type { Issue, ThreadListItem } from '../types'
 
-function readSource(relativePath: string): string {
-  return readFileSync(resolve(process.cwd(), relativePath), 'utf8')
-}
 
 // SAFETY: the dialog fixtures only read these five ThreadListItem fields, so the literal satisfies the full type.
 const thread = {
