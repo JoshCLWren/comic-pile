@@ -199,6 +199,33 @@ describe('ReadingGraphProblemCard', () => {
     expect(screen.getByRole('button', { name: /Delete Reading List/ })).toBeInTheDocument()
   })
 
+  it('renders nothing for a partial payload without a problem status instead of crashing', async () => {
+    // SAFETY: the empty cast models the partial graph payload (`{}`) that
+    // crashed the card with "current.cycles is not iterable" in CI; the
+    // component only reads status/cycles from it.
+    vi.mocked(readingGraphProblemApi.getGraph).mockResolvedValue(
+      {} as unknown as typeof healthyGraph,
+    )
+    renderCard()
+    await waitFor(() => expect(readingGraphProblemApi.getGraph).toHaveBeenCalledTimes(1))
+    expect(screen.queryByText('Reading order needs repair')).not.toBeInTheDocument()
+  })
+
+  it('renders an invalid reference payload that omits cycles', async () => {
+    // SAFETY: the cast drops only the cycles field; repairs and the other
+    // fields keep the healthy-graph shape the invalid branch reads.
+    const invalidWithoutCycles = {
+      ...healthyGraph,
+      status: 'invalid' as const,
+      cycles: undefined,
+    } as unknown as typeof healthyGraph
+    vi.mocked(readingGraphProblemApi.getGraph).mockResolvedValue(invalidWithoutCycles)
+    renderCard()
+
+    expect(await screen.findByText('Missing reference')).toBeInTheDocument()
+    expect(issueCardsApi.fetchCards).not.toHaveBeenCalled()
+  })
+
   it('shows a retryable error when the repair preview fails', async () => {
     vi.mocked(readingGraphProblemApi.getGraph).mockResolvedValue(graphWithCycle)
     vi.mocked(readingGraphProblemApi.repair).mockRejectedValue(new Error('boom'))
