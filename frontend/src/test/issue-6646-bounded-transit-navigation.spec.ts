@@ -84,12 +84,16 @@ async function mockApis(page: Page) {
     }
     const readerMatch = path.match(/\/reading-lists\/(\d+)\/reader$/)
     if (readerMatch) {
-      const reader = readers[Number(readerMatch[1])]
+      const listId = Number(readerMatch[1])
+      // SAFETY: this route only responds for the two synthetic lists registered above; others return 404.
+      const reader = listId === JLI_BREAKDOWNS_LIST_ID || listId === EMPTY_LIST_ID ? readers[listId] : undefined
       return reader ? json(reader) : json({ detail: 'Unknown list' }, 404)
     }
     const detailMatch = path.match(/\/reading-lists\/(\d+)$/)
     if (detailMatch && request.method() === 'GET') {
-      const reader = readers[Number(detailMatch[1])]
+      const listId = Number(detailMatch[1])
+      // SAFETY: this route only responds for the two synthetic lists registered above; others return 404.
+      const reader = listId === JLI_BREAKDOWNS_LIST_ID || listId === EMPTY_LIST_ID ? readers[listId] : undefined
       return reader ? json(detail(reader)) : json({ detail: 'Unknown list' }, 404)
     }
     if (path.endsWith('/reading-lists')) {
