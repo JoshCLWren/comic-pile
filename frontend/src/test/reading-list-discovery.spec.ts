@@ -140,6 +140,10 @@ test('comic reading-order references open the exact saved list by id', async ({ 
     if (mode === 'strict') await page.getByRole('radio', { name: /^Strict/ }).check()
     await page.getByRole('button', { name: 'Save custom CBL' }).click()
     await expect(page.locator('section[aria-labelledby="custom-cbl-heading"]').getByRole('status')).toContainText('Custom CBL saved.')
+    // The saved mode is the one selected above: the second list is strict, so
+    // the Strict assertion after following its Queue link can distinguish it
+    // from the loose first list with the same title.
+    await expect(page.getByRole('radio', { name: mode === 'strict' ? /^Strict/ : /^Loose/ })).toBeChecked()
     return listId
   }
 
