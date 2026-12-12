@@ -140,7 +140,9 @@ test.describe('Issue #6691: editorial publisher/decade shelf', () => {
   for (const testCase of CASES) {
     test(`${testCase.width}px ${testCase.mode}: bounded shelf keeps results, theme and cost`, async ({
       authenticatedPage: page,
+      allowExpectedBrowserFailures,
     }) => {
+      allowSessionlessRollBootstrap(allowExpectedBrowserFailures)
       await page.setViewportSize(
         testCase.width === 390
           ? { width: 390, height: 844 }
@@ -280,7 +282,9 @@ test.describe('Issue #6691: editorial publisher/decade shelf', () => {
 
   test('desktop: shelf links navigate like ordinary issue rows', async ({
     authenticatedPage: page,
+    allowExpectedBrowserFailures,
   }) => {
+    allowSessionlessRollBootstrap(allowExpectedBrowserFailures)
     await page.setViewportSize(DESKTOP_VIEWPORT)
     const thread = await createThread(page, {
       title: 'Swamp Thing',
