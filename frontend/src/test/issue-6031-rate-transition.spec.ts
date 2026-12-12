@@ -264,6 +264,19 @@ test.describe('Winning cover stays steady while the original decodes (#6638)', (
       // Controls are usable immediately; they never wait for the artwork.
       await expect(page.locator('#rating-input')).toBeEnabled()
       await expect(page.getByTestId('save-and-continue')).toBeEnabled()
+      if (viewport.width < 768) {
+        // The mobile Rate action stays visible, reachable and clear of the
+        // fixed bottom navigation at the narrowest supported width.
+        const save = page.getByTestId('save-and-continue')
+        const mobileNav = page.getByRole('navigation', { name: 'Mobile navigation' })
+        await expect(save).toBeVisible()
+        await expect(mobileNav).toBeVisible()
+        const saveBox = await save.boundingBox()
+        const navBox = await mobileNav.boundingBox()
+        expect(saveBox).not.toBeNull()
+        expect(navBox).not.toBeNull()
+        expect(saveBox!.y + saveBox!.height).toBeLessThanOrEqual(navBox!.y)
+      }
       await page.locator('#rating-input').press('ArrowRight')
 
       // No spinner may replace the warm cover while the original decodes.

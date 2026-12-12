@@ -8,6 +8,7 @@ export const DICE = [2, 4, 6, 8, 10, 12, 20] as const
 export const VIEWPORTS = [
   { name: 'desktop-1440x900', width: 1440, height: 900 },
   { name: 'mobile-390x844', width: 390, height: 844 },
+  { name: 'mobile-320x568', width: 320, height: 568 },
 ] as const
 
 export interface FixtureOptions {
