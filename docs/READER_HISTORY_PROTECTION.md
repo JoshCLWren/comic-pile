@@ -1,0 +1,56 @@
+# Durable reader history protection
+
+Removing a comic changes what a reader sees next. It must not erase what the
+reader already did. This is the persistence-boundary contract implemented by
+`native/migrate/migrations/V23__reader_history_protection.sql` (#6743).
+
+## Durable history versus operational state
+
+Durable reader facts are never rewritten in place by a normal application
+mutation:
+
+- reading, rating and Roll activity in `events`;
+- issue and thread identity (number, series, read state at the moment of
+  removal);
+- exact issue/series identity mappings and metadata corrections;
+- bulk read-operation items that record the previous state of a correction.
+
+Ephemeral operational state is not history: sessions, undo snapshots, queue
+positions, exclusions, tag assignments and list membership may be replaced or
+removed by normal product operations. The events that describe past activity
+remain.
+
+## Protection
+
+`reader_history_records` is an append-only journal with no foreign keys, so an
+archived fact survives deletion of the issue, thread, mapping or user it
+describes. `reader_history_events` projects the archived activity events.
+Triggers copy the pre-mutation row before:
+
+- an `events` row is deleted or its issue/thread association, rating, type,
+  number, owner, timestamp or source provenance changes;
+- an `issues` or `threads` row is deleted (including cascades);
+- an identity mapping is deleted or re-associated;
+- a metadata correction or bulk read-operation item is deleted.
+
+The trigger never blocks the original operation. Normal deletes, corrections,
+duplicate reconciliation and its undo keep their existing current-state
+behavior; the archive retains the exact prior identity and rating. Receipt-only
+`events.context` updates are not archived.
+
+## Privileged maintenance boundary
+
+Application roles may read the journal but cannot rewrite it. The archive
+triggers are `SECURITY DEFINER`, so the application needs no `INSERT` privilege
+on the journal. `reader_history_records` rejects `UPDATE` and `DELETE` with
+`restrict_violation` unless a schema owner running an intentional retention
+migration sets:
+
+```sql
+SET LOCAL comic_pile.reader_history_maintenance = 'on';
+```
+
+`TRUNCATE` is not a row operation and is intentionally outside the guard, so
+disposable test databases keep their existing cleanup. A maintenance migration
+must document why archived facts are being removed; ordinary product code must
+never set the setting.
