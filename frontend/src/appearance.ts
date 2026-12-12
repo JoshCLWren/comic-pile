@@ -201,10 +201,11 @@ export function initializeAppearance(
         const applied = getAppliedAppearanceMode().preference ?? mode
         if (applied === 'system') applyAppearanceMode('system', query.matches)
       }
-      if ('addEventListener' in query) {
+      try {
         query.addEventListener('change', onSystemChange)
         cleanups.push(() => query.removeEventListener('change', onSystemChange))
-      } else if ('addListener' in query) {
+      } catch {
+        // Older implementations expose only the deprecated listener API.
         query.addListener(onSystemChange)
         cleanups.push(() => query.removeListener(onSystemChange))
       }
