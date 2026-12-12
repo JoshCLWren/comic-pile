@@ -238,11 +238,11 @@ test('desktop 1440: range jump, prev/next, full route and exact map/list transcr
   await expect(selected).toContainText('Position 37 · Justice League Europe #28')
   await expect(map.getByRole('button', { name: 'Position 37: Justice League Europe #28' })).toHaveAttribute('aria-pressed', 'true')
 
-  // Range jump to the end window: last position clamps safely, next disables.
+  // Range jump to the end window: the window clamps safely at the last positions.
   await rangeSelect.selectOption({ label: 'Positions 67–69' })
   await expect(range).toHaveText('Positions 64–69 of 69')
   await expect(selected).toContainText('Position 67 · JLA (1997) #1')
-  await expect(next).toBeDisabled()
+  await expect(next).toBeEnabled()
   await expect(prev).toBeEnabled()
 
   // Previous steps back one exact position without leaving the saved order.
@@ -255,7 +255,14 @@ test('desktop 1440: range jump, prev/next, full route and exact map/list transcr
   await page.keyboard.press('Enter')
   await expect(selected).toContainText('Position 67 · JLA (1997) #1')
   await expect(next).toBeFocused()
+
+  // Stepping to the very last position disables next at the end of the list.
+  await next.click()
+  await expect(selected).toContainText('Position 68 · JLA (1997) #23')
+  await next.click()
+  await expect(selected).toContainText('Position 69 · Martian Manhunter Annual (1998) #1')
   await expect(next).toBeDisabled()
+  await expect(range).toHaveText('Positions 64–69 of 69')
 
   // Scroll anchor: jumping must not reset the page to the top.
   await page.evaluate(() => window.scrollTo(0, 120))
@@ -382,9 +389,10 @@ test('reduced motion: navigation jumps are instant with no transition', async ({
   const next = page.getByTestId('reading-list-transit-next')
   const fullRoute = page.getByTestId('reading-list-transit-full-route')
   for (const control of [stop, next, fullRoute]) {
+    // motion-reduce disables the transition properties entirely: instant jumps.
     await expect
-      .poll(async () => await control.evaluate((element) => getComputedStyle(element).transitionDuration))
-      .toBe('0s')
+      .poll(async () => await control.evaluate((element) => getComputedStyle(element).transitionProperty))
+      .toBe('none')
   }
 
   await next.click()
