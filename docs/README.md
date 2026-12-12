@@ -28,6 +28,7 @@ What’s New is backed by the release API and Neon release ledger. A dedicated p
 - [Comic-faced dice browser evidence](evidence/README-6044.md): issue #6044 Chromium WebGL fixture matrix and screenshots for the production dice renderer.
 - [Roll motion browser evidence](evidence/README-6046.md): issue #6046 Chromium idle/roll/settle matrix, exact winner contract, warm denomination switch and screenshots.
 - [Reading Lists Night Shift browser evidence](evidence/issue-6034/README.md): issue #6034 canonical Reading List and CBL adoption cover matrix, deterministic fixtures, and screenshots.
+- [Cover request budget browser evidence](evidence/issue-6725/README.md): issue #6725 integrated cover request budgets, warm A→B→A navigation guards and the read-only production repeat steps.
 - [Autonomous factory policy](./AUTONOMOUS_FACTORY_POLICY.md): canonical autonomous delivery lifecycle and merge policy.
 - [Issue execution protocol](ISSUE_EXECUTION_PROTOCOL.md): issue ownership, implementation, validation, and closure procedure.
 - [Factory GitHub visibility](./FACTORY_GITHUB_VISIBILITY.md): canonical factory labels and GitHub visibility rules.
