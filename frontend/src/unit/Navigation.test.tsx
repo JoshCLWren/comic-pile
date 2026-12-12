@@ -135,25 +135,37 @@ test('renders retained navigation links when authenticated', async () => {
 })
 
 test.each([
-  ['/', 'Roll page'],
-  ['/queue', 'Queue page'],
-  ['/history', 'History page'],
-  ['/reading-lists', 'Reading Lists page'],
-])('marks the correct mobile link as current on %s', async (path, name) => {
+  ['/', 'Roll page', 1],
+  ['/queue', 'Queue page', 1],
+  ['/history', 'History page', 1],
+  // Reading Lists is both a primary mobile destination and a More menu item,
+  // so the Lists link and the More button are both current here.
+  ['/reading-lists', 'Reading Lists page', 2],
+])('marks the correct mobile link as current on %s', async (path, name, expectedActiveCount) => {
   renderWithAuth(path)
   const mobileNav = await screen.findByRole('navigation', { name: /mobile navigation/i })
   const activeLink = within(mobileNav).getByRole('link', { name })
   expect(activeLink).toHaveAttribute('aria-current', 'page')
   expect(activeLink).toHaveClass('active')
-  expect(mobileNav.querySelectorAll('.nav-item.active')).toHaveLength(1)
+  expect(mobileNav.querySelectorAll('.nav-item.active')).toHaveLength(expectedActiveCount)
 })
 
-test('marks More as active on continuity plans routes', async () => {
-  renderWithAuth('/continuity-plans')
+test('marks More as active on the canonical Reading Lists route', async () => {
+  renderWithAuth('/reading-lists')
   const mobileNav = await screen.findByRole('navigation', { name: /mobile navigation/i })
   const moreButton = within(mobileNav).getByRole('button', { name: /more pages/i })
   expect(moreButton).toHaveClass('active')
-  expect(mobileNav.querySelectorAll('.nav-item.active')).toHaveLength(1)
+  expect(mobileNav.querySelectorAll('.nav-item.active')).toHaveLength(2)
+})
+
+test('retired continuity plan paths are no longer More menu destinations', async () => {
+  // The legacy Plan routes now redirect to /reading-lists in App.tsx; in the
+  // router harness the location stays on the retired URL, which must not be
+  // treated as a More destination now that Reading Plans was removed.
+  renderWithAuth('/continuity-plans')
+  const mobileNav = await screen.findByRole('navigation', { name: /mobile navigation/i })
+  const moreButton = within(mobileNav).getByRole('button', { name: /more pages/i })
+  expect(moreButton).not.toHaveClass('active')
 })
 
 test('marks More as the only active destination on submenu routes', async () => {

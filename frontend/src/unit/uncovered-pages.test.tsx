@@ -20,23 +20,21 @@ describe('HelpPage', () => {
   it('renders the complete glossary', () => {
     renderRoute(<HelpPage />)
     expect(screen.getByRole('heading', { name: 'Glossary' })).toBeInTheDocument()
-    expect(screen.getAllByTestId('glossary-term')).toHaveLength(21)
+    expect(screen.getAllByTestId('glossary-term')).toHaveLength(18)
     expect(
       screen.getByText(/hard “read this first” requirement/),
     ).toBeInTheDocument()
     expect(screen.getByText('Dependency Builder')).toBeInTheDocument()
   })
 
-  it('defines the reader-facing continuity and roll vocabulary', () => {
+  it('defines the reader-facing reading list, continuity and roll vocabulary', () => {
     renderRoute(<HelpPage />)
     for (const term of [
       'Crossover',
-      'Reading Plan',
+      'Reading List',
       'Prerequisite',
-      'Lane',
       'Reading Order',
       'Blocked',
-      'Projection',
       'Die size',
       'Auto',
       'Series',
@@ -47,6 +45,10 @@ describe('HelpPage', () => {
       'Small sample',
     ]) {
       expect(screen.getByText(term)).toBeInTheDocument()
+    }
+    // Retired Plan vocabulary must not be presented as current product terms.
+    for (const retiredTerm of ['Reading Plan', 'Lane', 'Projection']) {
+      expect(screen.queryByText(retiredTerm)).not.toBeInTheDocument()
     }
   })
 
@@ -78,16 +80,18 @@ describe('HelpPage', () => {
       'dependency-rule',
       'blocked',
       'crossover',
-      'reading-plan',
-      'continuity-plan',
-      'ordering-mode',
-      'lane',
+      'reading-list',
       'reading-order',
-      'projection',
       'dependency-builder',
       'small-sample',
     ]) {
       expect(document.getElementById(id)).not.toBeNull()
+    }
+
+    // Retired Reading Plan anchors are gone; old deep links now resolve to the
+    // canonical Reading List definition instead of a plan-specific one.
+    for (const retiredId of ['reading-plan', 'continuity-plan', 'ordering-mode', 'lane', 'projection']) {
+      expect(document.getElementById(retiredId)).toBeNull()
     }
   })
 })

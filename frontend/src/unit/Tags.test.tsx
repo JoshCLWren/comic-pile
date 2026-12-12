@@ -206,7 +206,7 @@ describe('tag chips (issue #3032)', () => {
     )
   })
 
-  it('exposes every inheritance source with navigation to each source object', async () => {
+  it('exposes thread navigation and keeps retired Plan sources as plain text', async () => {
     const user = userEvent.setup()
     render(
       <MemoryRouter>
@@ -223,10 +223,10 @@ describe('tag chips (issue #3032)', () => {
       'href',
       '/thread/3?tagEditor=thread',
     )
-    expect(within(sources).getByRole('link', { name: /mignolaverse/i })).toHaveAttribute(
-      'href',
-      '/continuity-plans/9?tagEditor=plan',
-    )
+    // The retired Plan source is still a truthful inheritance source, but it
+    // has no product destination to navigate to.
+    expect(within(sources).getByText('Legacy source: Mignolaverse')).toBeInTheDocument()
+    expect(within(sources).queryByRole('link', { name: /mignolaverse/i })).toBeNull()
   })
 
   it('offers removal only for direct tags the viewer may mutate', async () => {
@@ -366,13 +366,13 @@ describe('tag chip duplicates (issue #3426)', () => {
 })
 
 describe('inheritance source navigation (issue #3032)', () => {
-  it('links threads and Reading Plans to their detail routes', () => {
+  it('links threads to their detail route and leaves retired Plan sources without a destination', () => {
     expect(sourceRoute({ target_type: 'Thread', target_id: 3, display_name: 'Saga' })).toBe(
       '/thread/3',
     )
     expect(
       sourceRoute({ target_type: 'ContinuityPlan', target_id: 9, display_name: 'Plan' }),
-    ).toBe('/continuity-plans/9')
+    ).toBeNull()
   })
 
   it('renders issue-typed sources as text because v1 never inherits across issues', () => {

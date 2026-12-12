@@ -33,12 +33,12 @@ const LEGACY_ANCHORS: Array<[string, string]> = [
   ['autoladder', 'Auto'],
   ['position', 'Pos'],
   ['dependency', 'Prerequisite'],
-  ['continuity-plan', 'Reading Plan'],
   ['readiness', 'Blocked'],
 ]
 
 /** Deep links that were reported as broken because the ids had drifted. */
 const REPORTED_DEEP_LINKS: Array<[string, string]> = [
+  ['reading-list', 'Reading List'],
   ['series', 'Series'],
   ['auto-adjust', 'Auto-adjust'],
   ['auto', 'Auto'],

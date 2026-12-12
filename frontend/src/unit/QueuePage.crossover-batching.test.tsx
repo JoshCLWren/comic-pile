@@ -208,11 +208,11 @@ describe('QueuePage crossover batch loading', () => {
 
     expect(await screen.findByRole('link', { name: 'Rotworld' })).toHaveAttribute(
       'href',
-      '/continuity-plans/events?group=11',
+      '/crossovers/events?group=11',
     )
     expect(screen.getByRole('link', { name: 'Night of the Owls' })).toHaveAttribute(
       'href',
-      '/continuity-plans/events?group=12',
+      '/crossovers/events?group=12',
     )
     // Still one request total, even though two cards display crossover tags.
     expect(listForThreads).toHaveBeenCalledTimes(1)

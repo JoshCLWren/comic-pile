@@ -75,7 +75,7 @@ describe('CrossoversPage', () => {
 
     resolveList?.([])
     expect(await screen.findByRole('heading', { name: 'Crossover events' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Reading plans' })).toHaveAttribute('href', '/continuity-plans')
+    expect(screen.getByRole('link', { name: 'Reading List' })).toHaveAttribute('href', '/reading-lists')
     expect(await screen.findByText(/No crossovers yet/)).toBeInTheDocument()
   })
 

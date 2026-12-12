@@ -212,7 +212,7 @@ describe('CrossoverDetailPage', () => {
     expect(screen.getByText((_, element) => element?.textContent === '50%')).toBeInTheDocument()
   })
 
-  it('keeps linked Reading Plans available', async () => {
+  it('does not surface retired linked Reading Plans and continues to the next unread thread', async () => {
     mockedGroups.get.mockResolvedValue(
       makeDetail(populatedMembers, {
         linkedPlans: [
@@ -225,13 +225,13 @@ describe('CrossoverDetailPage', () => {
     renderPage()
 
     expect(await screen.findByRole('heading', { name: 'Annihilation' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Reading Plan: Annihilation Reading Order' })).toHaveAttribute(
+    // Legacy linked Plans are still returned by the API but no longer advertised
+    // as product destinations; the reading flow goes straight to the owned thread.
+    expect(screen.queryByRole('link', { name: /reading plan/i })).toBeNull()
+    expect(screen.queryByRole('link', { name: /continuity-plans/ })).toBeNull()
+    expect(screen.getByRole('link', { name: 'Continue Reading' })).toHaveAttribute(
       'href',
-      '/continuity-plans/12',
-    )
-    expect(screen.getByRole('link', { name: 'Reading Plan: Cosmic Marvel' })).toHaveAttribute(
-      'href',
-      '/continuity-plans/15',
+      '/thread/101',
     )
   })
 
