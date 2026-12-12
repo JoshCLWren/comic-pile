@@ -2351,7 +2351,7 @@ async fn adoption_preview_and_explicit_include_cannot_restore_excluded_volumes()
     let (status, body) = get(
         &state,
         &token,
-        "/api/v1/issue-identity/cbl/1/adoption-preview",
+        "/api/v2/cblSources/1/adoptionPreview",
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -2398,7 +2398,7 @@ async fn adoption_commit_rechecks_exclusions_added_after_preview() {
     let (status, preview) = get(
         &state,
         &token,
-        "/api/v1/issue-identity/cbl/1/adoption-preview",
+        "/api/v2/cblSources/1/adoptionPreview",
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{preview}");
@@ -2613,16 +2613,16 @@ async fn adoption_preview_is_owner_scoped_and_read_only() {
 #[tokio::test]
 async fn adoption_preview_errors_match_production() {
     let (state, token, _csrf, _guard) = setup().await;
-    let (status, _) = get(&state, "", "/api/v1/issue-identity/cbl/1/adoption-preview").await;
+    let (status, _) = get(&state, "", "/api/v2/cblSources/1/adoptionPreview").await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     // Inactive (3), missing, and beyond-int4 lists are one 404.
     for id in ["3", "999", "99999999999"] {
-        let uri = format!("/api/v1/issue-identity/cbl/{id}/adoption-preview");
+        let uri = format!("/api/v2/cblSources/{id}/adoptionPreview");
         let (status, body) = get(&state, &token, &uri).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{id}: {body}");
     }
     for bad in ["abc", "1.5"] {
-        let uri = format!("/api/v1/issue-identity/cbl/{bad}/adoption-preview");
+        let uri = format!("/api/v2/cblSources/{bad}/adoptionPreview");
         let (status, body) = get(&state, &token, &uri).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{bad}");
         assert_eq!(body, validation_failed(), "{bad}");
