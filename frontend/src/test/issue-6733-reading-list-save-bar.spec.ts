@@ -165,7 +165,9 @@ for (const viewport of [
     await page.goto(`/reading-lists/${LIST_ID}`)
     await expect(page.getByRole('heading', { name: 'Edit Reading List' })).toBeVisible()
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
-    await expect(builder.getByText('Ultimate Black Panther #1')).toBeVisible()
+    await expect(
+      builder.getByText('Ultimate Black Panther #1', { exact: true }).first(),
+    ).toBeVisible()
 
     // Page 2 of five, then the series control that motivated the report.
     await builder.getByRole('button', { name: 'Next 30' }).first().click()
@@ -217,7 +219,9 @@ for (const viewport of [
 
     // Reopening reads the persisted skip intents back from the server fixture.
     await page.reload()
-    await expect(builder.getByText('Ultimate Black Panther #1')).toBeVisible()
+    await expect(
+      builder.getByText('Ultimate Black Panther #1', { exact: true }).first(),
+    ).toBeVisible()
     await expect(builder.getByLabel('Skip Ultimate Black Panther series in this list')).toBeChecked()
     await expect(builder.getByLabel('Skip Ultimate Spider-Man series in this list')).not.toBeChecked()
     await expect(builder.getByTestId('reading-list-save-status')).toHaveText('No unsaved changes')
