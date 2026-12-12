@@ -6,7 +6,10 @@ import { ReadingGraphProblemCard } from '../components/ReadingGraphProblemCard'
 import { readingGraphProblemApi } from '../services/api-reading-graph'
 import { issueCardsApi } from '../services/issueCardsApi'
 import { queryKeys } from '../query/queryKeys'
+<<<<<<< HEAD
 import { cast } from '../utils/cast'
+=======
+>>>>>>> origin/main
 vi.spyOn(issueCardsApi, 'fetchCards').mockResolvedValue([])
 
 vi.mock('../services/api-reading-graph', () => ({
