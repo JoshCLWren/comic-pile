@@ -8,7 +8,6 @@ import type { IssueMutationSnapshot } from '../pages/thread-detail/issueMutation
 import type { RateResponsePayload } from '../types'
 import type { RollBootstrapResponse } from '../types/rollBootstrap'
 import type { DieStateResponse } from '../generated/nativeV2Client'
-import type { RollTagFiltersResponse } from '../services/api-roll'
 import { DICE_LADDER } from '../components/diceLadder'
 import type { IssueCard, IssueReadRateResponse } from '../services/issueCardsApi'
 import { queryKeys } from './queryKeys'
@@ -1441,18 +1440,3 @@ export async function invalidateAfterReadingGraphRepair(
   ])
 }
 
-/**
- * Saved Roll tag filters (#6512): cache the PUT response, then refetch
- * die-state and the eligible pool once each. Bootstrap and the pending
- * selection are untouched, so a save can neither roll nor replace the comic.
- */
-export async function applySavedRollTagFilters(
-  queryClient: QueryClient,
-  saved: RollTagFiltersResponse,
-): Promise<void> {
-  queryClient.setQueryData(queryKeys.roll.tagFilters(), saved)
-  await Promise.all([
-    queryClient.invalidateQueries({ queryKey: queryKeys.roll.dieState() }),
-    queryClient.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }),
-  ])
-}

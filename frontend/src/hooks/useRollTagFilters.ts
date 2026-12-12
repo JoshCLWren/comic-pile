@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { applySavedRollTagFilters } from '../query/cacheEffects'
+import { applySavedRollTagFilters } from '../query/tagCacheEffects'
 import { queryKeys } from '../query/queryKeys'
 import {
   rollTagFiltersApi,
