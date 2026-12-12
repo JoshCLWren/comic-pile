@@ -95,6 +95,7 @@ test.describe('#6641 direct-read origin focus', () => {
     authenticatedPage,
   }) => {
     const page = authenticatedPage
+    page.on('console', (message) => console.log('BROWSER', message.text()))
     await createThread(page, { title: 'Roll Focus Origin', issues_remaining: 2, total_issues: 2 })
     await gotoRollPage(page)
     await openRollCandidates(page)
