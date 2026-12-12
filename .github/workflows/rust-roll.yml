@@ -152,7 +152,7 @@ jobs:
             -w /workspace \
             -e CARGO_TERM_COLOR=always \
             rust:bookworm \
-            bash -lc '
+            bash -c '
               set -Eeuo pipefail
               for tool in node npm pnpm; do
                 if command -v "$tool" >/dev/null 2>&1; then
