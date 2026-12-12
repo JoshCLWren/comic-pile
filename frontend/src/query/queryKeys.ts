@@ -323,15 +323,6 @@ export const queryKeys = {
     all: ['covers'] as const,
     issue: (issueId: number) => ['covers', 'issue', issueId] as const,
   },
-  readingPlans: {
-    all: ['readingPlans'] as const,
-    list: () => ['readingPlans', 'list'] as const,
-    detail: (planId: number) => ['readingPlans', 'detail', planId] as const,
-    reader: (planId: number) => ['readingPlans', 'reader', planId] as const,
-    recovery: (planId: number) => ['readingPlans', 'recovery', planId] as const,
-    releaseSources: (planId: number) =>
-      ['readingPlans', 'release-sources', planId] as const,
-  },
   cblSources: {
     all: ['cblSources'] as const,
     search: (query: string) => ['cblSources', 'search', normalizedSearch(query)] as const,
