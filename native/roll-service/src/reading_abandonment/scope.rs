@@ -7,6 +7,7 @@
 //! inference and no second eligibility evaluator are involved.
 
 use crate::ApiError;
+use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -50,7 +51,7 @@ pub(crate) struct ScopeInput {
     pub excluded_issue_ids: BTreeSet<i32>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize)]
 pub(crate) struct SharedCommitment {
     pub kind: String,
     pub id: i32,
@@ -58,7 +59,7 @@ pub(crate) struct SharedCommitment {
     pub issue_count: i32,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize)]
 pub(crate) struct AffectedList {
     pub id: i32,
     pub name: String,
@@ -66,7 +67,7 @@ pub(crate) struct AffectedList {
     pub shared_issue_count: i32,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize)]
 pub(crate) struct SeriesScope {
     pub thread_id: i32,
     pub series_title: String,
@@ -78,7 +79,7 @@ pub(crate) struct SeriesScope {
     pub protected: bool,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize)]
 pub(crate) struct ComputedScope {
     pub mode: String,
     pub anchor_issue_id: Option<i32>,

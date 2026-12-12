@@ -377,7 +377,7 @@ pub(crate) async fn restore(
 ) -> Result<AbandonmentOperation, ApiError> {
     let row = tx
         .query_opt(
-            "SELECT status, queue_exclusion_group_id, queue_exclusion_group_id IS NOT NULL \
+            "SELECT status, queue_exclusion_group_id \
              FROM reading_abandonment_operations \
              WHERE id = $1 AND user_id = $2 AND list_id = $3 FOR UPDATE",
             &[&operation_id, &user_id, &list_id],
@@ -403,7 +403,7 @@ pub(crate) async fn restore(
     let series_threads: Vec<i32> = targets
         .iter()
         .filter(|row| row.get::<_, &str>(3) == "series")
-        .map(|row| row.get(0 + 1))
+        .map(|row| row.get(1))
         .collect();
     if let Some(group_id) = group_id {
         if !series_threads.is_empty() {
