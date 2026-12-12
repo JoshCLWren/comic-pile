@@ -239,7 +239,10 @@ export default function RollPage() {
   // re-open that offer over the committed winner, so only a current bootstrap
   // hydrates the pending roll (#6029).
   const committedWriteAt = useCommittedRollWriteAt()
-  const bootstrapIsCurrent = useIsRollBootstrapCurrent(committedWriteAt)
+  const bootstrapReadIsCurrent = useIsRollBootstrapCurrent(committedWriteAt)
+  // A sessionless bootstrap is a valid empty read, not a pool source: let the
+  // scoped eligible ids own the first window instead of reporting an empty one.
+  const bootstrapIsCurrent = bootstrap != null && bootstrapReadIsCurrent
   // Pending-roll consumers (hydration, the die tap that re-opens a pending
   // roll, the pending-only snooze guard) read the browser-owned selection
   // (#6493), never the Bootstrap pending fields.
