@@ -204,10 +204,13 @@ describe('ReadingGraphProblemCard', () => {
     // A settled response that omits `cycles`/`repairs` (or a cycle's `edges`)
     // violates the generated contract at runtime; the card must read those
     // collections as empty rather than throw during render.
-    vi.mocked(readingGraphProblemApi.getGraph).mockResolvedValue({
-      status: 'cycle',
-      cycles: [{ message: 'Reading constraint cycle: 142 -> 130' }],
-    } as unknown as typeof graphWithCycle)
+    // SAFETY: intentionally malformed settled payload (omitted collections) to verify the card degrades instead of throwing.
+    vi.mocked(readingGraphProblemApi.getGraph).mockResolvedValue(
+      cast<typeof graphWithCycle>({
+        status: 'cycle',
+        cycles: [{ message: 'Reading constraint cycle: 142 -> 130' }],
+      }),
+    )
     renderCard()
 
     expect(await screen.findByText('Reading order needs repair')).toBeInTheDocument()
