@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { scrollToTopSemantic } from '../../../scroll/scrollCoordinator'
 import { ComicIssueCover } from '../../../components/ComicIssueCard'
@@ -62,6 +62,8 @@ interface ThreadPoolProps {
   onRetryPool?: () => void
   /** Named first blocker and recovery links for the `all_blocked` empty state (#6156). */
   blockedRecovery?: ReactNode
+  /** Stable candidates trigger the page focuses after a direct read closes. */
+  candidatesTriggerRef?: RefObject<HTMLButtonElement | null>
   /** Saved Roll tag filters, shown above the pool (#6512). */
   tagFilters?: ReactNode
   /** Clear action offered when the saved tag filters hide every face (#6512). */
@@ -94,6 +96,7 @@ export function ThreadPool({
   poolStatus = 'ready',
   onRetryPool,
   blockedRecovery,
+  candidatesTriggerRef,
   tagFilters,
   filteredOutAction,
 }: ThreadPoolProps) {
@@ -145,6 +148,7 @@ export function ThreadPool({
       selectedThreadId={selectedThreadId}
       isRolling={view.isRolling ?? false}
       onThreadClick={onThreadClick}
+      candidatesTriggerRef={candidatesTriggerRef}
     />
   )
 

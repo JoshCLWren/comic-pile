@@ -18,11 +18,37 @@ WITH auth AS (
 ), me AS (
   SELECT user_id FROM auth WHERE NOT revoked AND password_epoch <= $3
 ), owned AS (
-  SELECT i.id FROM issues i JOIN threads t ON t.id=i.thread_id
+  SELECT i.id, i.thread_id FROM issues i JOIN threads t ON t.id=i.thread_id
   JOIN me ON me.user_id=t.user_id WHERE i.id=$4 LIMIT 1
 ), mapped AS MATERIALIZED (
   SELECT ei.id, ei.external_id, ei.external_url, ei.metadata_json::jsonb AS metadata,
-         ei.provider_updated_at, ei.updated_at
+         ei.provider_updated_at, ei.updated_at,
+         -- Canonical publisher comes from the owned thread's confirmed series
+         -- identity, but only when that series is the exact issue's provider
+         -- volume: a corrected issue from another run keeps its own series
+         -- name and must not inherit an unrelated thread publisher. The issue
+         -- metadata fallback is a sibling of that lookup, not nested inside
+         -- it, so an issue-only mapping still resolves a publisher.
+         COALESCE(
+           (
+             SELECT NULLIF(CASE WHEN jsonb_typeof(series.metadata_json::jsonb->'publisher')='object'
+               THEN series.metadata_json::jsonb->'publisher'->>'name'
+               ELSE series.metadata_json::jsonb->>'publisher' END, '')
+             FROM thread_external_series_mappings sm
+             JOIN external_identities series ON series.id=sm.external_identity_id
+             WHERE sm.thread_id=(SELECT thread_id FROM owned)
+               AND sm.status='confirmed'
+               AND series.provider='comicvine' AND series.entity_type='series'
+               AND series.external_id=(
+                 CASE WHEN jsonb_typeof(ei.metadata_json::jsonb->'volume')='object'
+                   THEN ei.metadata_json::jsonb->'volume'->>'id' END)
+             ORDER BY sm.confidence DESC NULLS LAST, series.id
+             LIMIT 1
+           ),
+           NULLIF(CASE WHEN jsonb_typeof(ei.metadata_json::jsonb->'publisher')='object'
+             THEN ei.metadata_json::jsonb->'publisher'->>'name'
+             ELSE ei.metadata_json::jsonb->>'publisher' END, '')
+         ) AS publisher
   FROM issue_external_identity_mappings iem
   JOIN external_identities ei ON ei.id=iem.external_identity_id
   JOIN owned ON owned.id=iem.issue_id
@@ -115,7 +141,8 @@ SELECT jsonb_build_object(
  'owned', EXISTS(SELECT 1 FROM owned),
  'mapped', (SELECT jsonb_build_object(
    'external_id',external_id,'external_url',external_url,
-   'metadata',metadata, 'needs_repair',needs_repair) FROM freshness)
+   'metadata',metadata, 'needs_repair',needs_repair,
+   'publisher',publisher) FROM freshness)
 )::text
 "#
 );
@@ -364,7 +391,8 @@ SELECT jsonb_build_object(
  'owned', EXISTS(SELECT 1 FROM owned),
  'mapped', (SELECT jsonb_build_object(
    'external_id',external_id,'external_url',external_url,
-   'metadata',metadata, 'needs_repair',needs_repair) FROM freshness),
+   'metadata',metadata, 'needs_repair',needs_repair,
+   'publisher',publisher) FROM freshness),
  'arcs', COALESCE((SELECT jsonb_agg(jsonb_build_object(
    'id',arc_id,'reference',reference,'total',(SELECT total FROM arc_totals t WHERE t.arc_id=a.arc_id))
    ORDER BY ordinality) FROM arc_refs a),'[]'::jsonb),
@@ -431,6 +459,9 @@ struct Mapped {
     external_id: String,
     external_url: Option<String>,
     metadata: Value,
+    /// Canonical publisher from the owned thread's confirmed series identity.
+    #[serde(default)]
+    publisher: Option<String>,
     /// Derived from metadata freshness only. No ledger row is read or written
     /// by this path: hydration is request-driven (explicit Retry), never queued.
     needs_repair: bool,
@@ -526,6 +557,8 @@ pub struct IssueIntelligence {
     comicvine_url: Option<String>,
     series_name: Option<String>,
     series_id: Option<i64>,
+    /// Canonical series publisher from the confirmed series identity.
+    publisher: Option<String>,
     issue_number: Option<String>,
     name: Option<String>,
     description: Option<String>,
@@ -866,6 +899,7 @@ fn response(
             .or_else(|| as_string(&mapped.metadata["site_detail_url"])),
         series_id,
         series_name,
+        publisher: mapped.publisher,
         issue_number: as_string(&mapped.metadata["issue_number"]),
         name: as_string(&mapped.metadata["name"]),
         description: plain_text(&mapped.metadata["description"]),
@@ -1018,348 +1052,4 @@ impl utoipa::Modify for IssueSecurityAddon {
 fn issue_intelligence_docs() {}
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-    #[test]
-    fn creator_merging_preserves_provider_roles_and_anonymous_rows() {
-        let metadata = json!({"creator_credits":[
-            {"id":1,"name":"Jamie Delano","role":"writer"},
-            {"id":1,"name":"Jamie Delano","role":"writer, co-plotter"},
-            {"name":"Unknown","role":"artist"}
-        ]});
-        let people = creators(&metadata);
-        assert_eq!(people.len(), 2);
-        assert_eq!(people[0].roles, vec!["writer", "co-plotter"]);
-        assert_eq!(people[1].creator_id, None);
-    }
-    #[test]
-    fn default_metadata_query_has_no_related_issue_scans() {
-        assert!(CORE_READ_SQL.contains("JOIN me ON me.user_id=t.user_id"));
-        assert!(CORE_READ_SQL.contains("'metadata',metadata, 'needs_repair',needs_repair"));
-        assert_eq!(CORE_READ_SQL.matches("FROM external_identities").count(), 0);
-        assert_eq!(CORE_READ_SQL.matches("JOIN external_identities").count(), 1);
-        assert!(!CORE_READ_SQL.contains("LATERAL"));
-        assert!(!CORE_READ_SQL.contains("count(DISTINCT"));
-        assert!(READ_SQL.contains("JOIN LATERAL"));
-        assert!(!IntelligenceQuery::default().include_related);
-    }
-
-    #[test]
-    fn read_is_owner_scoped_and_never_enqueues_background_work() {
-        assert!(READ_SQL.contains("JOIN me ON me.user_id=t.user_id"));
-        assert!(READ_SQL.contains("'needs_repair',needs_repair"));
-        assert!(!READ_SQL.contains("INSERT INTO comicvine_metadata_refresh_requests"));
-        assert!(!READ_SQL.contains("ON CONFLICT (external_identity_id) DO UPDATE"));
-        assert!(!READ_SQL.contains("comicvine_metadata_refresh_requests"));
-        assert_eq!(as_id(&json!("29319")), Some(29319));
-    }
-    #[test]
-    fn deep_refresh_timestamp_comparisons_use_utc_text_on_both_sides() {
-        // Metadata is JSON text, but now() yields timestamptz.
-        // Mixing them is a PostgreSQL 42883 error on every intelligence read.
-        assert_eq!(
-            READ_SQL
-                .matches("LEFT(m.metadata->>'deep_metadata_refreshed_at', 19) <= to_char(")
-                .count(),
-            3,
-            "both fallback freshness branches must use UTC text thresholds"
-        );
-        assert!(
-            !READ_SQL.contains("m.metadata->>'deep_metadata_refreshed_at' <= now()"),
-            "never compare JSON text directly with a PostgreSQL timestamp"
-        );
-    }
-
-    #[test]
-    fn malformed_credit_fields_never_reach_jsonb_array_length() {
-        // PostgreSQL does not guarantee short-circuit evaluation of AND.
-        // jsonb_array_length on JSON null, an object, or a scalar raises an
-        // error and turns the ComicVine intelligence endpoint into HTTP 500.
-        // Every call must receive CASE-normalized arrays, including when
-        // provider metadata is missing or malformed.
-        assert_eq!(
-            READ_SQL
-                .matches("jsonb_array_length(CASE WHEN jsonb_typeof(")
-                .count(),
-            8,
-            "all credit-length checks must handle non-array JSON safely"
-        );
-        assert!(
-            !READ_SQL.contains("jsonb_array_length(COALESCE("),
-            "COALESCE cannot protect against non-array JSON values"
-        );
-        assert!(
-            !READ_SQL.contains("jsonb_array_length(m.metadata->"),
-            "never call array_length directly on untrusted provider JSON"
-        );
-    }
-
-    #[test]
-    fn empty_credits_use_seven_day_recheck_and_provider_revision() {
-        // Reader policy must mirror comicvine_provider::needs_provider_fetch.
-        assert!(
-            READ_SQL.contains("interval '7 days'"),
-            "empty credits need a 7-day recheck, not a 30-day lock"
-        );
-        assert!(
-            READ_SQL.contains("interval '30 days'"),
-            "complete rows keep the 30-day window"
-        );
-        assert!(!READ_SQL.contains("comicvine_metadata_refresh_requests"));
-        assert!(
-            READ_SQL.contains("date_last_updated"),
-            "provider revision must be compared against the deep fetch"
-        );
-        // Malformed/absent credit arrays count as empty (safe direction).
-        assert!(READ_SQL.contains("jsonb_typeof"));
-        // Both freshness branches (provider_updated_at and updated_at) must use
-        // the same NOT (has credits) predicate: a row has credits iff either
-        // creator_credits or person_credits is non-empty (R1 regression).
-        // Two NOT (has credits) sub-conditions per branch x 2 branches = 4.
-        assert_eq!(
-            READ_SQL.matches("NOT (").count(),
-            4,
-            "both branches must use NOT (has credits)"
-        );
-    }
-    #[test]
-    fn credited_rows_refresh_after_30_days() {
-        // Both freshness branches must allow a credited row with a 31-day-old
-        // deep_metadata_refreshed_at to be considered stale, i.e., the 30-day
-        // window must not be guarded by a NOT(has credits) predicate.
-        assert!(
-            READ_SQL.contains("m.metadata->>'deep_metadata_refreshed_at' IS NOT NULL\n          AND LEFT(m.metadata->>'deep_metadata_refreshed_at', 19) <= to_char((now() AT TIME ZONE 'UTC') - interval '30 days'"),
-            "30-day refresh must apply to credited rows"
-        );
-        // Count only the deep-metadata freshness branches; the enqueue
-        // completed_at window is a separate 30-day retry guard.
-        assert_eq!(
-            READ_SQL
-                .matches("LEFT(m.metadata->>'deep_metadata_refreshed_at', 19) <= to_char((now() AT TIME ZONE 'UTC') - interval '30 days'")
-                .count(),
-            2,
-            "two 30-day freshness branches, one per freshness path"
-        );
-    }
-    #[test]
-    fn seven_creators_read_through_production_path() {
-        // Issue #24 shape: seven person credits. The production read path is
-        // creators() -> response(), not cached_has_credits alone. Confirm all
-        // seven creators survive the merge, including role merging.
-        let seven = (1..=7)
-            .map(|i| json!({"id": i, "name": format!("Creator {i}"), "role": "writer"}))
-            .collect::<Vec<_>>();
-        let metadata = json!({"person_credits": seven});
-        let people = creators(&metadata);
-        assert_eq!(people.len(), 7);
-        assert_eq!(people[0].name, "Creator 1");
-        assert_eq!(people[6].name, "Creator 7");
-        assert_eq!(people[6].creator_id, Some(7));
-        // Wire projection through response() preserves all seven.
-        let mapped = Mapped {
-            external_id: "1196188".into(),
-            external_url: None,
-            metadata: json!({
-                "name": "Issue 24", "volume": {"id": 1, "name": "Absolute Superman"},
-                "person_credits": seven,
-                "cover_date": "2026-01-01", "store_date": "2026-01-01",
-                "raw_provider_payload": {"id": 1, "name": "Issue 24", "issue_number": "24",
-                    "cover_date": "2026-01-01", "store_date": "2026-01-01", "image": {},
-                    "volume": {"id": 1, "name": "Absolute Superman"},
-                    "person_credits": seven, "character_credits": [], "team_credits": [],
-                    "story_arc_credits": [], "date_last_updated": "2026-01-01T00:00:00+00:00"}
-            }),
-            needs_repair: false,
-        };
-        let wire = serde_json::to_value(response(
-            mapped,
-            vec![],
-            vec![],
-            vec![],
-            vec![],
-            vec![],
-            vec![],
-            vec![],
-            vec![],
-        ))
-        .unwrap();
-        assert_eq!(wire["creators"].as_array().unwrap().len(), 7);
-        assert_eq!(wire["metadata_status"], "complete");
-    }
-    #[test]
-    fn render_the_existing_issue_intelligence_shape() {
-        let mapped = Mapped {
-            external_id: "29319".into(),
-            external_url: None,
-            metadata: json!({"name":"Going For It","volume":{"id":1,"name":"Hellblazer"},
-                "creator_credits":[{"id":1,"name":"Jamie Delano"}],
-                "cover_date":"1988-03-01","store_date":"1988-03-24"}),
-            needs_repair: true,
-        };
-        let wire = serde_json::to_value(response(
-            mapped,
-            vec![],
-            vec![],
-            vec![],
-            vec![],
-            vec![],
-            vec![],
-            vec![],
-            vec![],
-        ))
-        .unwrap();
-        assert_eq!(wire["creators"][0]["name"], "Jamie Delano");
-        assert_eq!(wire["metadata_status"], "needs_hydration");
-        assert!(wire["story_arcs"].is_array());
-        assert!(wire["related_characters"].is_array());
-        assert!(wire["related_teams"].is_array());
-        assert!(wire["related_creators"].is_array());
-        assert_eq!(wire["series_name"], "Hellblazer");
-    }
-
-    #[test]
-    fn related_discovery_groups_are_owner_scoped_and_bounded() {
-        assert!(READ_SQL.contains("character_refs"));
-        assert!(READ_SQL.contains("character_related"));
-        assert!(READ_SQL.contains("team_refs"));
-        assert!(READ_SQL.contains("creator_refs"));
-        // Owner isolation: every related projection joins the authenticated user.
-        assert!(
-            READ_SQL.matches("JOIN me ON me.user_id=t.user_id").count() >= 4,
-            "story arcs and character/team/creator discovery must all be owner-scoped"
-        );
-        // Bounded queries.
-        assert!(READ_SQL.contains("ORDER BY ordinality LIMIT 10"));
-        assert!(READ_SQL.contains("ORDER BY ei.external_id, ei.id LIMIT 60"));
-    }
-
-    #[test]
-    fn related_discovery_groups_render_wire_shape_with_transparent_reasons() {
-        let mapped = Mapped {
-            external_id: "100".into(),
-            external_url: None,
-            metadata: json!({
-                "name":"Issue 1","issue_number":"1",
-                "volume":{"id":1,"name":"Alpha"},
-                "character_credits":[{"id":10,"name":"Batman"}],
-                "team_credits":[{"id":20,"name":"Justice League"}],
-                "person_credits":[{"id":30,"name":"Writer One","role":"writer"}],
-                "raw_provider_payload": {
-                    "id":100,"name":"Issue 1","issue_number":"1","cover_date":"2026-01-01","store_date":"2026-01-01",
-                    "image":{},"volume":{"id":1,"name":"Alpha"},
-                    "person_credits":[{"id":30,"name":"Writer One","role":"writer"}],
-                    "character_credits":[{"id":10,"name":"Batman"}],
-                    "team_credits":[{"id":20,"name":"Justice League"}],
-                    "story_arc_credits":[],"date_last_updated":"2026-01-01T00:00:00+00:00"
-                }
-            }),
-            needs_repair: false,
-        };
-        let character_refs = vec![EntityReference {
-            id: 10,
-            reference: json!({"id":10,"name":"Batman","site_detail_url":"https://comicvine.example/character/10"}),
-            total: 2,
-        }];
-        let character_related = vec![EntityRelated {
-            entity_id: 10,
-            external_id: "200".into(),
-            external_url: Some("https://comicvine.example/issue/200".into()),
-            metadata: json!({"issue_number":"2","name":"Other","volume":{"name":"Alpha"},"cover_date":"2026-02-01"}),
-            comicpile_matches: vec![ComicPileMatch {
-                issue_id: 5,
-                thread_id: 1,
-                thread_title: "Alpha".into(),
-                issue_number: "2".into(),
-                status: "unread".into(),
-            }],
-        }];
-        let team_refs = vec![EntityReference {
-            id: 20,
-            reference: json!({"id":20,"name":"Justice League"}),
-            total: 1,
-        }];
-        let team_related = vec![EntityRelated {
-            entity_id: 20,
-            external_id: "201".into(),
-            external_url: None,
-            metadata: json!({"issue_number":"3","name":"Team Up","volume":{"name":"Beta"}}),
-            comicpile_matches: vec![],
-        }];
-        let creator_refs = vec![EntityReference {
-            id: 30,
-            reference: json!({"id":30,"name":"Writer One"}),
-            total: 1,
-        }];
-        let creator_related = vec![EntityRelated {
-            entity_id: 30,
-            external_id: "202".into(),
-            external_url: None,
-            metadata: json!({"issue_number":"4","name":"Creator Book","volume":{"name":"Gamma"}}),
-            comicpile_matches: vec![],
-        }];
-        let wire = serde_json::to_value(response(
-            mapped,
-            vec![],
-            vec![],
-            character_refs,
-            character_related,
-            team_refs,
-            team_related,
-            creator_refs,
-            creator_related,
-        ))
-        .unwrap();
-
-        assert_eq!(wire["related_characters"][0]["kind"], "character");
-        assert_eq!(wire["related_characters"][0]["entity_id"], 10);
-        assert_eq!(wire["related_characters"][0]["name"], "Batman");
-        assert_eq!(wire["related_characters"][0]["total_related_count"], 2);
-        assert_eq!(
-            wire["related_characters"][0]["related_issues"][0]["comicvine_issue_id"],
-            "200"
-        );
-        assert_eq!(
-            wire["related_characters"][0]["related_issues"][0]["comicpile_matches"][0]["issue_id"],
-            5
-        );
-
-        assert_eq!(wire["related_teams"][0]["kind"], "team");
-        assert_eq!(wire["related_teams"][0]["name"], "Justice League");
-        assert_eq!(
-            wire["related_teams"][0]["related_issues"][0]["comicpile_matches"]
-                .as_array()
-                .unwrap()
-                .len(),
-            0
-        );
-
-        assert_eq!(wire["related_creators"][0]["kind"], "creator");
-        assert_eq!(wire["related_creators"][0]["name"], "Writer One");
-    }
-
-    #[test]
-    fn related_discovery_groups_handle_empty_metadata() {
-        let mapped = Mapped {
-            external_id: "100".into(),
-            external_url: None,
-            metadata: json!({}),
-            needs_repair: false,
-        };
-        let wire = serde_json::to_value(response(
-            mapped,
-            vec![],
-            vec![],
-            vec![],
-            vec![],
-            vec![],
-            vec![],
-            vec![],
-            vec![],
-        ))
-        .unwrap();
-        assert_eq!(wire["related_characters"], json!([]));
-        assert_eq!(wire["related_teams"], json!([]));
-        assert_eq!(wire["related_creators"], json!([]));
-    }
-}
+mod tests;
