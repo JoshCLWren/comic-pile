@@ -1501,7 +1501,7 @@ pub fn scheduled_release_sync_documentation() {}
 
 #[utoipa::path(
     post,
-    path = "/api/v2/releases/sync/runs",
+    path = "/api/v2/releases:sync",
     tag = "release-subscriptions",
     operation_id = "release_sync",
     request_body = SyncRequest,
@@ -1518,7 +1518,7 @@ pub fn sync_released_issues_documentation() {}
 
 #[utoipa::path(
     get,
-    path = "/api/v2/releases/sync/status",
+    path = "/api/v2/releases:syncStatus",
     tag = "release-subscriptions",
     operation_id = "release_sync_status",
     responses(
