@@ -1,4 +1,3 @@
-
 use super::scope::*;
 use crate::{db, ApiError};
 use std::collections::{BTreeMap, BTreeSet};
