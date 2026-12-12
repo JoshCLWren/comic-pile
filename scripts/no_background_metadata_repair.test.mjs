@@ -1,23 +1,16 @@
 import assert from 'node:assert/strict';
 import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import {test} from 'node:test';
-import {fileURLToPath} from 'node:url';
-import {generateVercel, loadFragmentFiles} from './generate_vercel_routes.mjs';
-
 const ROOT = new URL('../', import.meta.url);
 
 function read(relative) {
   return readFileSync(new URL(relative, ROOT), 'utf8');
 }
 
-// vercel.json is bot-owned: assert the document the fragment-derived generator
-// will publish, not the previous generated artifact committed on main.
+// vercel.json is a reviewed source config with one static API catch-all
+// (#6752); assert the committed document directly.
 function generatedVercel() {
-  const previous = JSON.parse(read('vercel.json'));
-  const fragments = loadFragmentFiles(
-    fileURLToPath(new URL('docs/api/route-fragments', ROOT)),
-  );
-  return generateVercel(previous, fragments);
+  return JSON.parse(read('vercel.json'));
 }
 
 function rustSources() {
@@ -47,9 +40,11 @@ test('no scheduled ComicVine metadata repair invocation remains', () => {
   const api = JSON.stringify(generated.routes);
   assert.ok(!api.includes('comicvine-metadata-repairs'));
   assert.ok(!api.includes('comicvine-metadata-backfill'));
-  assert.deepEqual(generateVercel(generated, loadFragmentFiles(
-    fileURLToPath(new URL('docs/api/route-fragments', ROOT)),
-  )), generated, 'regeneration must be idempotent');
+  assert.deepEqual(
+    generated.routes.filter(route => typeof route.src === 'string' && route.src.startsWith('/api')),
+    [{src: '/api(?:/.*)?', dest: '/api/native_api.rs'}],
+    'no explicit maintenance rewrites may return; the static catch-all owns ingress',
+  );
 });
 
 test('no background repair ledger, dispatch or drain code remains in Rust', () => {
