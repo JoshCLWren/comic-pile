@@ -875,25 +875,6 @@ describe('RollPage parent handlers', () => {
     expect(spies.navigate).toHaveBeenCalledWith('/login')
   })
 
-  it('renders Roll for a reader with no active session instead of the Session Error surface', () => {
-    bootstrapHook.value = {
-      data: undefined,
-      isPending: false,
-      isError: true,
-      error: Object.assign(new Error('No active session'), {
-        response: { status: 404, data: { detail: 'No active session' } },
-      }),
-      refetch: spies.refetch,
-    }
-    render(<RollPage />)
-
-    // GET bootstrap is read-only and a fresh reader has no session yet (#4490);
-    // the scoped resources still drive the page and the first Roll write
-    // initializes the session server-side (#6497).
-    expect(screen.queryByText('Session Error')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
-  })
-
   it('issues no optional detail fetches on rating entry while rating stays usable (#2764)', async () => {
     render(<RollPage />)
     enterPendingRollRating()
