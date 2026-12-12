@@ -39,6 +39,7 @@ export {
 } from './useDependencies'
 export { useReaderContext, useReadingOrdersForThread, useConnectedThreads } from './useReaderContext'
 export { useCreatorDiscoveries } from './useCreatorDiscoveries'
+export { useCreatorShowcase } from './useCreatorShowcase'
 export { useRollBootstrap, resolveBrowserTimezone } from './useRollBootstrap'
 export { useRollPrerequisiteSwitch } from './useRollPrerequisiteSwitch'
 export { useQueueBlockingInfo } from './useQueueBlockingInfo'
