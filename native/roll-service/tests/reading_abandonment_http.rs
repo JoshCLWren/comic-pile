@@ -1,0 +1,224 @@
+//! DB-backed HTTP regression for Reading List abandonment (#6745).
+//!
+//! Synthetic Authority-shaped fixture: 18 threads, 147 unread issues, 127
+//! unread list entries, 20 historical Authority reads and completed Planetary.
+//! No production identifiers or owner data are used.
+
+mod reading_abandonment_support;
+
+use reading_abandonment_support::*;
+use serde_json::{json, Value};
+
+fn series_for(preview: &Value, thread_id: i32) -> Option<&Value> {
+    preview["series"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|series| series["thread_id"].as_i64() == Some(thread_id as i64))
+}
+
+fn list_for(preview: &Value, list_id: i32) -> Option<&Value> {
+    preview["affected_personal_lists"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|list| list["id"].as_i64() == Some(list_id as i64))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn whole_list_abandonment_is_exact_idempotent_and_reversible() {
+    let ctx = setup("rab").await;
+    let fx = seed_authority(&ctx).await;
+    let path = format!("/api/v2/reading-lists/{}/abandonment-previews", fx.list_id);
+
+    let (status, preview) = send(
+        &ctx.state,
+        authed(
+            "POST",
+            &path,
+            &ctx.token,
+            &ctx.csrf,
+            Some(json!({"mode": "whole_list"})),
+        ),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::OK, "{preview:?}");
+    assert_eq!(preview["unread_issue_count"], fx.unread_issue_count, "{preview:?}");
+    assert_eq!(preview["affected_series_count"], 17, "{preview:?}");
+    assert_eq!(preview["whole_series_count"], 16, "{preview:?}");
+    assert_eq!(preview["issue_scoped_count"], 1, "{preview:?}");
+    assert_eq!(preview["protected_series_count"], 1, "{preview:?}");
+    let authority = series_for(&preview, fx.authority_thread).expect("authority series");
+    assert_eq!(authority["scope"], "series", "{authority:?}");
+    assert!(!authority["protected"].as_bool().unwrap());
+    let shared = series_for(&preview, fx.shared_thread).expect("shared series");
+    assert_eq!(shared["scope"], "issue", "{shared:?}");
+    assert!(shared["protected"].as_bool().unwrap());
+    assert_eq!(shared["shared_commitments"][0]["id"], fx.shared_list_id);
+    assert!(series_for(&preview, fx.planetary_thread).is_none());
+    assert!(list_for(&preview, fx.list_id).unwrap()["is_source"]
+        .as_bool()
+        .unwrap());
+    assert_eq!(
+        list_for(&preview, fx.shared_list_id).unwrap()["shared_issue_count"],
+        1
+    );
+    let scope_hash = preview["scope_hash"].as_str().unwrap().to_owned();
+
+    // Stale optimistic token is refused before any write.
+    let commit_path = format!("/api/v2/reading-lists/{}/abandonments", fx.list_id);
+    let (status, body) = send(
+        &ctx.state,
+        authed(
+            "POST",
+            &commit_path,
+            &ctx.token,
+            &ctx.csrf,
+            Some(json!({"mode": "whole_list", "expected_scope_hash": "stale"})),
+        ),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::CONFLICT, "{body:?}");
+    assert_eq!(
+        scalar_i64(&ctx, "SELECT count(*) FROM reading_abandonment_operations WHERE user_id = $1", &[&ctx.user_id]).await,
+        0
+    );
+
+    let commit_body = json!({"mode": "whole_list", "expected_scope_hash": scope_hash});
+    let (status, operation) = send(
+        &ctx.state,
+        authed(
+            "POST",
+            &commit_path,
+            &ctx.token,
+            &ctx.csrf,
+            Some(commit_body.clone()),
+        ),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::OK, "{operation:?}");
+    let operation_id = operation["id"].as_i64().unwrap() as i32;
+    assert!(!operation["idempotent"].as_bool().unwrap());
+    assert_eq!(operation["excluded_thread_ids"].as_array().unwrap().len(), 16);
+    assert_eq!(operation["excluded_issue_ids"].as_array().unwrap().len(), 9);
+    assert_eq!(
+        operation["skipped_entry_ids"].as_array().unwrap().len() as i32,
+        fx.unread_entry_count
+    );
+    assert!(operation["queue_exclusion_group_id"].is_i64());
+    assert_eq!(
+        scalar_i64(&ctx, "SELECT count(*) FROM queue_exclusion_groups WHERE user_id = $1", &[&ctx.user_id]).await,
+        1
+    );
+
+    // Retry is a durable replay: same operation, no duplicate group or rows.
+    let (status, replay) = send(
+        &ctx.state,
+        authed(
+            "POST",
+            &commit_path,
+            &ctx.token,
+            &ctx.csrf,
+            Some(commit_body),
+        ),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::OK, "{replay:?}");
+    assert_eq!(replay["id"].as_i64().unwrap() as i32, operation_id);
+    assert!(replay["idempotent"].as_bool().unwrap());
+    assert_eq!(
+        scalar_i64(&ctx, "SELECT count(*) FROM queue_exclusion_groups WHERE user_id = $1", &[&ctx.user_id]).await,
+        1
+    );
+
+    // Historical reads, completed Planetary and the shared commitment survive.
+    for issue in &fx.authority_read_issues {
+        assert_eq!(issue_status(&ctx, *issue).await, "read");
+    }
+    for issue in &fx.planetary_read_issues {
+        assert_eq!(issue_status(&ctx, *issue).await, "read");
+    }
+    let planetary_status: String = ctx
+        .state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one("SELECT status FROM threads WHERE id = $1", &[&fx.planetary_thread])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(planetary_status, "completed");
+    let shared_thread_status: String = ctx
+        .state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one("SELECT status FROM threads WHERE id = $1", &[&fx.shared_thread])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(shared_thread_status, "active");
+    assert_eq!(
+        scalar_i64(
+            &ctx,
+            "SELECT count(*) FROM collection_exclusions WHERE user_id = $1 AND thread_id = $2",
+            &[&ctx.user_id, &fx.authority_thread],
+        )
+        .await,
+        1
+    );
+
+    // A later release import into the abandoned series stays excluded.
+    let late_issue = insert_issue(&ctx, fx.authority_thread, 999, "unread").await;
+    assert_eq!(issue_status(&ctx, late_issue).await, "unread");
+    let thread_status: String = ctx
+        .state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one("SELECT status FROM threads WHERE id = $1", &[&fx.authority_thread])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(thread_status, "excluded");
+
+    // Future-only restore: participation returns, history is untouched.
+    let restore_path = format!(
+        "/api/v2/reading-lists/{}/abandonments/{operation_id}",
+        fx.list_id
+    );
+    let (status, restored) = send(
+        &ctx.state,
+        authed("DELETE", &restore_path, &ctx.token, &ctx.csrf, None),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::OK, "{restored:?}");
+    assert_eq!(restored["status"], "restored");
+    assert_eq!(
+        scalar_i64(
+            &ctx,
+            "SELECT count(*) FROM custom_cbl_entries WHERE list_id = $1 AND skipped",
+            &[&fx.list_id],
+        )
+        .await,
+        0
+    );
+    assert_eq!(
+        scalar_i64(&ctx, "SELECT count(*) FROM collection_exclusions WHERE user_id = $1", &[&ctx.user_id]).await,
+        0
+    );
+    for issue in &fx.authority_read_issues {
+        assert_eq!(issue_status(&ctx, *issue).await, "read");
+    }
+    assert_eq!(issue_status(&ctx, late_issue).await, "unread");
+    let (status, replay) = send(
+        &ctx.state,
+        authed("DELETE", &restore_path, &ctx.token, &ctx.csrf, None),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::OK, "{replay:?}");
+    assert!(replay["idempotent"].as_bool().unwrap());
+}
