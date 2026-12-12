@@ -1,7 +1,8 @@
 //! Bounded read-only creator showcase projection: `GET /api/v2/creators/showcase`.
 //!
-//! Returns up to four ranked creator scenes (up to six rated issues each, at most
-//! 24 distinct issues total) plus an unranked mixed-collection fallback scene.
+//! Returns up to four ranked creator scenes (up to eight rated issues each, at
+//! most 32 distinct issues total) plus an unranked mixed-collection fallback
+//! scene capped at six issues.
 //! Reuses the canonical creator aggregations in `creators_v2.rs` (headline-role
 //! population, latest effective personal ratings, stable creator keys, the
 //! five-rated-issue reliability threshold, coverage semantics). Never computes
@@ -60,8 +61,10 @@ pub struct CreatorShowcaseResponse {
 }
 
 const MAX_SCENES: usize = 4;
-const MAX_ISSUES_PER_SCENE: usize = 6;
-const MAX_DISTINCT_ISSUES: usize = 24;
+const MAX_ISSUES_PER_SCENE: usize = 8;
+const MAX_DISTINCT_ISSUES: usize = 32;
+/// The unranked fallback keeps its original six-issue cap.
+const MAX_FALLBACK_ISSUES: usize = 6;
 
 /// One creator's candidate pool: rated headline issue IDs sorted by rating desc.
 struct CreatorPool {
@@ -287,7 +290,7 @@ pub async fn get_showcase(
     let fallback_covers = load_covers(&state, user_id, &fallback_ids).await?;
     let mut fallback_issues: Vec<CreatorShowcaseIssue> = Vec::new();
     for mut issue in fallback_candidates {
-        if fallback_issues.len() >= MAX_ISSUES_PER_SCENE {
+        if fallback_issues.len() >= MAX_FALLBACK_ISSUES {
             break;
         }
         issue.cover_url = fallback_covers.get(&issue.issue_id).cloned().flatten();
