@@ -20,6 +20,19 @@ positions, exclusions, tag assignments and list membership may be replaced or
 removed by normal product operations. The events that describe past activity
 remain.
 
+## Inventoried mutation paths
+
+| Path | Current-state effect | History outcome |
+| --- | --- | --- |
+| Thread removal (`thread_lifecycle.rs`) | deletes the thread's events, then cascades issues and the thread | events, issue identities and thread identity are archived first |
+| Issue removal (`issue_mutation.rs`) | deletes the issue; `events.issue_id` becomes `NULL` | the prior event association, issue identity, mappings, corrections and read-operation items are archived |
+| Undo restore (`undo_apply.rs`) | may clear event thread/number or remove threads/issues created after the snapshot | prior values and identities are archived; snapshots stay ephemeral |
+| Duplicate reconciliation and undo | moves rating/read events and identity mappings between issues | each move archives the prior owner; existing reconciliation details keep the origin and undo moves it back |
+| Read/rating correction (`issue_service.rs`) | updates the current issue projection | a new `rate`/`issue_unread`/`issue_command` event is appended; the original event is untouched |
+| Bulk read/unread (`issue_read_state.rs`) | records an operation and its prior item state, then appends events | operation items are archived if removed; undo appends compensating events |
+| Queue exclusion/restore | changes thread queue status only | no event or archive row is written |
+| Session/snapshot cleanup | removes ephemeral session and undo rows | events are never pruned; #3230/#5886 retire sessions without resurrecting them |
+
 ## Protection
 
 `reader_history_records` is an append-only journal with no foreign keys, so an
