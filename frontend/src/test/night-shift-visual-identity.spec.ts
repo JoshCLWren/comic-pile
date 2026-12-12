@@ -231,6 +231,7 @@ test.describe('Night Shift single visual identity (#5980)', () => {
     authenticatedWithThreadsPage,
   }) => {
     const page = authenticatedWithThreadsPage
+    await pinDarkAppearance(page)
     const routes = [
       ['roll', '/'],
       ['queue', '/queue'],
@@ -310,6 +311,7 @@ test.describe('Night Shift single visual identity (#5980)', () => {
     authenticatedWithThreadsPage,
   }) => {
     const page = authenticatedWithThreadsPage
+    await pinDarkAppearance(page)
     await page.setViewportSize(DESKTOP_VIEWPORT)
     await page.goto('/', { waitUntil: 'domcontentloaded' })
     await page.locator('main').waitFor({ state: 'visible' })
@@ -342,6 +344,7 @@ test.describe('Night Shift single visual identity (#5980)', () => {
     authenticatedWithThreadsPage,
   }) => {
     const page = authenticatedWithThreadsPage
+    await pinDarkAppearance(page)
     await page.setViewportSize(DESKTOP_VIEWPORT)
     await page.goto('/', { waitUntil: 'domcontentloaded' })
     await page.locator('main').waitFor({ state: 'visible' })
@@ -364,30 +367,39 @@ test.describe('Night Shift single visual identity (#5980)', () => {
     })
   })
 
-  test('obsolete saved preferences and a stale data-theme attribute cannot change rendering', async ({
+  test('a legacy dark choice stays Dark and a stale data-theme attribute cannot change rendering', async ({
     authenticatedWithThreadsPage,
   }) => {
     const page = authenticatedWithThreadsPage
-    await page.addInitScript(() => {
-      localStorage.setItem('comic-pile-theme', 'ink-gold')
-    })
+    await pinLegacyDarkAppearance(page)
     await page.setViewportSize(DESKTOP_VIEWPORT)
     await page.goto('/', { waitUntil: 'domcontentloaded' })
     await page.locator('main').waitFor({ state: 'visible' })
-    await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'command-center'))
     await settle(page)
 
+    // Identified existing choice (#6639): the retired ink-gold palette was a
+    // dark scheme, so this browser resolves to explicit Dark Night Shift.
     expect(await readPalette(page)).toEqual(EXPECTED_PALETTE)
+    await expect(page.locator('html')).toHaveAttribute('data-appearance-preference', 'dark')
+    await expect(page.locator('html')).toHaveAttribute('data-appearance-mode', 'dark')
+    await expect(page.locator('html')).not.toHaveAttribute('data-theme', /.*/)
+
+    await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'command-center'))
+    await settle(page)
+    expect(await readPalette(page)).toEqual(EXPECTED_PALETTE)
+
     await page.reload({ waitUntil: 'domcontentloaded' })
     await page.locator('main').waitFor({ state: 'visible' })
     await settle(page)
     expect(await readPalette(page)).toEqual(EXPECTED_PALETTE)
+    await expect(page.locator('html')).toHaveAttribute('data-appearance-mode', 'dark')
   })
 
-  test('no appearance selector is exposed and queue loading, error, and focus states stay semantic', async ({
+  test('no appearance selector is exposed in the shell chrome and queue states stay semantic', async ({
     authenticatedWithThreadsPage,
   }) => {
     const page = authenticatedWithThreadsPage
+    await pinDarkAppearance(page)
     await page.setViewportSize(DESKTOP_VIEWPORT)
     await page.goto('/', { waitUntil: 'domcontentloaded' })
 
@@ -473,6 +485,7 @@ test.describe('Night Shift single visual identity (#5980)', () => {
   })
 
   test('unauthenticated shell uses Night Shift at desktop and mobile sizes', async ({ page }) => {
+    await pinDarkAppearance(page)
     for (const [viewportName, viewport] of [
       ['desktop', DESKTOP_VIEWPORT],
       ['mobile', MOBILE_VIEWPORT],

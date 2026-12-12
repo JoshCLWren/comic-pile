@@ -34,6 +34,10 @@ async function settle(page: import('@playwright/test').Page): Promise<void> {
 }
 
 test('public and support screens keep the Night Shift shell and one H1 at every viewport', async ({ page }) => {
+  // Pin explicit Dark (#6639): these assertions are the Dark resolved palette.
+  await page.context().addInitScript(() => {
+    localStorage.setItem('comic-pile-appearance:v1', JSON.stringify({ version: 1, mode: 'dark' }))
+  })
   await mkdir(join(OUTPUT_DIRECTORY, 'screenshots'), { recursive: true })
 
   for (const route of ROUTES) {

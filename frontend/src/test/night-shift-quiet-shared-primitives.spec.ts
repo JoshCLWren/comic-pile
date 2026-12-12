@@ -14,6 +14,13 @@ import { gotoQueue, waitForQueueReady } from './helpers'
 const OUTPUT_DIRECTORY = join(process.cwd(), 'test-results', 'night-shift-a2-shared-primitives')
 const SCREENSHOT_DIRECTORY = join(OUTPUT_DIRECTORY, 'screenshots')
 
+/** Pin explicit Dark (#6639): these assertions read Dark resolved colors. */
+async function pinDarkAppearance(page: import('@playwright/test').Page): Promise<void> {
+  await page.context().addInitScript(() => {
+    localStorage.setItem('comic-pile-appearance:v1', JSON.stringify({ version: 1, mode: 'dark' }))
+  })
+}
+
 async function settle(page: import('@playwright/test').Page): Promise<void> {
   await page.evaluate(async () => {
     await document.fonts.ready
@@ -37,6 +44,7 @@ test.describe('Night Shift A2 shared primitives (#6043)', () => {
     authenticatedWithThreadsPage,
   }) => {
     const page = authenticatedWithThreadsPage
+    await pinDarkAppearance(page)
     await page.setViewportSize({ width: 1440, height: 900 })
     await gotoQueue(page)
     await waitForQueueReady(page)
