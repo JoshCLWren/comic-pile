@@ -80,7 +80,7 @@ test.describe('Appearance mode (#6639)', () => {
     await expect.poll(() => readModeState(page)).toMatchObject({
       preference: 'system',
       resolved: 'light',
-      pageToken: '#eaf3f3',
+      pageToken: '#faf3e6',
     })
 
     await page.emulateMedia({ colorScheme: 'dark' })
@@ -99,7 +99,7 @@ test.describe('Appearance mode (#6639)', () => {
     await expect.poll(() => readModeState(page)).toMatchObject({
       preference: 'light',
       resolved: 'light',
-      pageToken: '#eaf3f3',
+      pageToken: '#faf3e6',
     })
     await page.emulateMedia({ colorScheme: 'light' })
     expect(await readResolved(page)).toBe('light')
@@ -183,7 +183,7 @@ test.describe('Appearance mode (#6639)', () => {
 
     await page.getByRole('radio', { name: 'Light' }).click()
     await expect(page.getByRole('radio', { name: 'Light' })).toHaveAttribute('aria-checked', 'true')
-    expect(await readModeState(page)).toMatchObject({ preference: 'light', resolved: 'light', pageToken: '#eaf3f3' })
+    expect(await readModeState(page)).toMatchObject({ preference: 'light', resolved: 'light', pageToken: '#faf3e6' })
     await expect
       .poll(() => controlContrast(page.getByRole('radio', { name: 'Light' })))
       .toBeGreaterThanOrEqual(4.5)
@@ -319,7 +319,7 @@ test.describe('Appearance mode (#6639)', () => {
         record: { version: 1, mode: 'light', palette: 'neon' },
         preference: 'light',
         resolved: 'light',
-        pageToken: '#eaf3f3',
+        pageToken: '#faf3e6',
       },
       {
         name: 'non-string palette',
