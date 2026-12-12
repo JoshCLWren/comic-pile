@@ -1,10 +1,7 @@
-import { describe, expect, it, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import { describe, expect, it } from 'vitest'
 import { ReadingListTransitMap } from '../components/readingLists/ReadingListTransitMap'
 import type { ReadingListReader as ReaderView } from '../services/api-custom-cbl'
-import type { IssueCard } from '../services/issueCardsApi'
-import { TRANSIT_STOP_WINDOW, boundedTransitStart, buildTransitNeighborhood } from '../utils/readingListTransit'
+import { boundedTransitStart, buildTransitNeighborhood } from '../utils/readingListTransit'
 
 function entry(
   issueId: number,
@@ -27,21 +24,6 @@ function entry(
     checkpoint_target_issue_ids: [],
     ...overrides,
   }
-}
-
-function card(issueId: number, threadId: number, cover?: string): IssueCard {
-  const card: IssueCard = {
-    issue_id: issueId,
-    thread_id: threadId,
-    thread_title: `Series ${threadId}`,
-    issue_number: String(issueId),
-    status: 'unread',
-    rating: null,
-    mapping_state: 'confirmed',
-    has_confirmed_identity: true,
-  }
-  if (cover) card.cover_image_url = cover
-  return card
 }
 
 const alternating = (total: number) =>
