@@ -44,7 +44,10 @@ pub(super) fn display_value(metadata: Option<&Value>) -> Value {
                 .and_then(|s| s.parse::<i64>().ok())
         });
     if let Some(issue_count) = issue_count {
-        out.insert("count_of_issues".to_string(), serde_json::json!(issue_count));
+        out.insert(
+            "count_of_issues".to_string(),
+            serde_json::json!(issue_count),
+        );
     }
     Value::Object(out)
 }
