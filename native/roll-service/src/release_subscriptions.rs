@@ -221,7 +221,7 @@ pub async fn create_release_source(
                enabled, created_at, updated_at)
             VALUES (NULL, $1, $2, $3, TRUE, NOW(), NOW())
             ON CONFLICT (custom_cbl_list_id, thread_id, external_identity_id)
-              WHERE custom_cbl_list_id IS NOT NULL
+              WHERE plan_id IS NULL
             DO UPDATE SET enabled = TRUE, updated_at = NOW()
             RETURNING id, enabled, last_synced_at::text
             "#,

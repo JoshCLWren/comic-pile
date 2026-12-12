@@ -649,13 +649,6 @@ ALTER TABLE ONLY public.reading_plan_release_sources
     ADD CONSTRAINT reading_plan_release_sources_pkey PRIMARY KEY (id);
 
 --
--- Name: reading_plan_release_sources uq_release_source_once_per_plan_thread_volume; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.reading_plan_release_sources
-    ADD CONSTRAINT uq_release_source_once_per_plan_thread_volume UNIQUE (plan_id, thread_id, external_identity_id);
-
---
 -- Name: reading_plan_source_placements reading_plan_source_placements_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3222,6 +3215,12 @@ CREATE UNIQUE INDEX uq_collection_exclusion_owner_thread ON public.collection_ex
 --
 
 CREATE UNIQUE INDEX uq_collection_exclusion_owner_volume ON public.collection_exclusions USING btree (user_id, provider, external_volume_id) WHERE (external_volume_id IS NOT NULL);
+
+--
+-- Name: uq_release_source_once_per_list_thread_volume; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_release_source_once_per_list_thread_volume ON public.reading_plan_release_sources USING btree (custom_cbl_list_id, thread_id, external_identity_id) WHERE (plan_id IS NULL);
 
 --
 -- Name: uq_tag_assignments_target; Type: INDEX; Schema: public; Owner: -
