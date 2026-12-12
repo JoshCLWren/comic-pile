@@ -325,22 +325,32 @@ pub async fn seed_authority(ctx: &Ctx) -> AuthorityFixture {
         unread_entry_count += 1;
     }
 
-    let mut associated_unread = Vec::new();
+    let mut associated_unread: Vec<Vec<i32>> = Vec::new();
     for (index, thread) in associated.iter().enumerate() {
         let count = if index < 12 { 9 } else { 8 };
+        let mut issues = Vec::new();
         for offset in 0..count {
-            associated_unread.push(
-                insert_issue(ctx, *thread, offset + 1, "unread").await,
-            );
+            issues.push(insert_issue(ctx, *thread, offset + 1, "unread").await);
         }
+        associated_unread.push(issues);
     }
     // 120 of the 140 associated unread issues are list entries; 20 stay
-    // outside the list to exercise whole-series expansion.
-    let shared_issue = associated_unread[0];
-    for issue in associated_unread.iter().take(120) {
-        insert_entry(ctx, list_id, *issue, position, false, "none").await;
-        position += 1;
-        unread_entry_count += 1;
+    // outside the list to exercise whole-series expansion. Every series keeps
+    // at least one entry, and the shared series keeps all of its issues.
+    let shared_issue = associated_unread[0][0];
+    for (index, issues) in associated_unread.iter().enumerate() {
+        let take = if index == 0 {
+            9
+        } else if index < 7 {
+            8
+        } else {
+            7
+        };
+        for issue in issues.iter().take(take) {
+            insert_entry(ctx, list_id, *issue, position, false, "none").await;
+            position += 1;
+            unread_entry_count += 1;
+        }
     }
     let planetary_read_issues = vec![
         insert_issue(ctx, planetary_thread, 1, "read").await,

@@ -214,6 +214,15 @@ pub(crate) async fn commit(
     list_id: i32,
     request: &AbandonmentRequest,
 ) -> Result<AbandonmentOperation, ApiError> {
+    // A retry carries the preview token from the durable operation. Resolve it
+    // before recomputing: the first commit legitimately changed list entries.
+    if let Some(expected) = request.expected_scope_hash.as_deref() {
+        if let Some(operation_id) =
+            existing_operation(tx, user.id(), list_id, expected).await?
+        {
+            return load_operation(tx, user.id(), list_id, operation_id, true).await;
+        }
+    }
     let (list, scope) = preview(tx, user, list_id, request).await?;
     if let Some(expected) = request.expected_scope_hash.as_deref() {
         if expected != scope.scope_hash {
