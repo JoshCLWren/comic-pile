@@ -84,6 +84,9 @@ pub struct AbandonmentPreview {
     /// Downstream obligations reachable through dependency edges that are
     /// protected rather than abandoned because they belong to another series.
     pub reachable_issue_count: i32,
+    /// Exact downstream issues reachable through dependency edges but protected
+    /// because they belong to another series or commitment.
+    pub reachable_issue_ids: Vec<i32>,
     pub affected_personal_lists: Vec<AffectedList>,
     pub shared_commitments: Vec<SharedCommitment>,
     pub series: Vec<AbandonmentSeriesPreview>,
@@ -127,6 +130,7 @@ fn preview_from_scope(
         protected_series_count: scope.protected_series_count(),
         protected_issue_count: scope.protected_issue_count(),
         reachable_issue_count: scope.reachable_issue_ids.len() as i32,
+        reachable_issue_ids: scope.reachable_issue_ids,
         affected_personal_lists: scope
             .affected_lists
             .into_iter()
