@@ -12,7 +12,7 @@ All paths are relative to `frontend/src/`.
 | Control | Implementation |
 | --- | --- |
 | Shared issue-card mapping action (Map / Change) | `components/ComicIssueMappingAction.tsx`, mounted by `components/ComicIssueCard.tsx` |
-| Number alias with exact provider match | `components/ComicIssueMappingAction.tsx`, `components/IssueCorrectionDialog.tsx`, `components/ContinuityCorrectionDialog.tsx` |
+| Compare issue numbers (existing aliases are read-only; no manual alias editor, #6738) | `components/ComicIssueMappingAction.tsx`, `components/IssueCorrectionDialog.tsx`, `components/ContinuityCorrectionDialog.tsx` |
 | Sibling series mapping offer | `components/SiblingSeriesMappingOffer.tsx` (via `components/ComicVineSearchDialog.tsx`), `components/QueueMapSeriesDialog.tsx`, `components/QueueBulkMapSeriesDialog.tsx` |
 | Duplicate reconciliation with preview and undo | `pages/DuplicateReconciliationPage.tsx` (route `/duplicate-reconciliation`), `pages/QueuePage/PotentialDuplicateAdvisory.tsx` |
 | Series-edit order-effect preview with undo | `pages/QueuePage/IssueStructurePreviewModal.tsx`, `pages/QueuePage/useIssueStructurePreview.ts` |
@@ -72,7 +72,7 @@ Legend: **M** mounted, **-** not mounted. "Link" means a `RecoveryActionLinks` r
 - Copy:
   - Blocked row: boundary summary with "Edit …" editor links; fallback "Read Series A #N first." or "Waiting for reading requirements", then "Show all reading requirements" and "Manage prerequisites".
   - Boundary load failure (`QueueBoundaryNotice.tsx`): "Reading boundaries could not be loaded. Rows fall back to their recorded prerequisites." with "Retry reading boundaries".
-- Gap B: blocked rows link only to the prerequisite editor. They do not offer the named recovery links (map exact issue, fix number alias, resolve duplicate, undo last bulk action) that the Reading List reader shows for the same blocker. Closed by #6158.
+- Gap B: blocked rows link only to the prerequisite editor. They do not offer the named recovery links (map exact issue, compare issue numbers, resolve duplicate, undo last bulk action) that the Reading List reader shows for the same blocker. Closed by #6158.
 
 ### Roll
 

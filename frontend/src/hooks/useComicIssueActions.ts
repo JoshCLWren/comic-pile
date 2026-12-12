@@ -15,10 +15,6 @@ export interface ComicIssueActionInput {
   status?: 'read' | 'unread'
   /** Effective rating in 0.5-point steps. Omit to keep the stored rating. */
   rating?: number
-  /** Alternate overall/story number (#4652). Omit to leave unchanged. */
-  issueNumberAlias?: string | null
-  /** True when issueNumberAlias is intentionally set/cleared. */
-  issueNumberAliasProvided?: boolean
 }
 
 /**
@@ -33,8 +29,8 @@ export interface ComicIssueActionInput {
  * A committed read or rating of the exact issue the reader rolled also clears
  * the browser-owned Roll pending selection (#6493), so the Roll page stops
  * offering it and the Queue clears the same selection (#6494). Marking unread
- * and alias corrections are not reads, so they leave the selection alone, and
- * reading any other issue never clears it — the store compares the exact id.
+ * does not clear the selection, and reading any other issue never clears it
+ * because the store compares the exact id.
  *
  * @param issueId - Canonical owned issue id to mutate.
  * @param options.onMutated - Called after a committed mutation reconciles caches.
@@ -60,8 +56,6 @@ export function useComicIssueActions(
   const unresolvedRef = useRef<{
     status?: 'read' | 'unread'
     rating?: number
-    issueNumberAlias?: string | null
-    issueNumberAliasProvided?: boolean
     key: string
   } | null>(null)
 
@@ -72,22 +66,16 @@ export function useComicIssueActions(
         previous
         && previous.status === input.status
         && previous.rating === input.rating
-        && previous.issueNumberAliasProvided === input.issueNumberAliasProvided
-        && previous.issueNumberAlias === input.issueNumberAlias
           ? previous.key
           : newDirectIssueKey()
       unresolvedRef.current = {
         status: input.status,
         rating: input.rating,
-        issueNumberAlias: input.issueNumberAlias,
-        issueNumberAliasProvided: input.issueNumberAliasProvided,
         key,
       }
       return issueCardsApi.patchIssue(issueId, {
         status: input.status,
         rating: input.rating,
-        issueNumberAlias: input.issueNumberAlias,
-        issueNumberAliasProvided: input.issueNumberAliasProvided,
         idempotencyKey: key,
       })
     },
@@ -97,7 +85,7 @@ export function useComicIssueActions(
       // Only a committed read or rating clears the browser-owned pending
       // selection, and only when the reader read the exact issue they rolled
       // (#6493). A failed write never reaches this callback, so it keeps the
-      // selection; mark-unread and alias corrections are not reads either.
+      // selection; marking unread is not a read either.
       if (variables.status === 'read' || variables.rating != null) {
         clearRollPendingSelectionForIssue(pendingUserId, response.issue.issue_id)
       }
@@ -121,9 +109,6 @@ export function useComicIssueActions(
     updateRating: (rating: number) => mutation.mutateAsync({ rating }),
     /** Mark the exact issue unread (explicit correction, not a reopen). */
     markUnread: () => mutation.mutateAsync({ status: 'unread' }),
-    /** Set or clear the alternate overall/story number (#4652). */
-    updateIssueNumberAlias: (alias: string | null) =>
-      mutation.mutateAsync({ issueNumberAlias: alias, issueNumberAliasProvided: true }),
   }
 }
 

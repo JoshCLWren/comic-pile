@@ -646,60 +646,20 @@ describe('dual issue numbering (#4652)', () => {
     expect(screen.getByRole('article', { name: 'Issue Cable #3 (100)' })).toBeVisible()
   })
 
-  it('saves a new alias without a rating or status write', async () => {
+  it.each([
+    { status: 'unread' as const, alias: null, action: 'Rate / Mark read' },
+    { status: 'read' as const, alias: '100', action: 'Edit rating' },
+  ])('keeps alias read-only on a $status card and preserves exact-issue actions (#6738)', async ({ status, alias, action }) => {
     render(
-      <ComicIssueCard issueId={75} card={{ ...card, issue_number: '3' }} threadTitle="Saga" issueNumber="3" status="read" />,
+      <ComicIssueCard issueId={75} card={{ ...card, status, issue_number: '3', issue_number_alias: alias }} threadTitle="Cable" issueNumber="3" status={status} />,
       { wrapper },
     )
-    await userEvent.click(screen.getByRole('button', { name: 'Add alias' }))
-    const input = screen.getByLabelText(/Story-arc or overall number/)
-    await userEvent.type(input, '100')
-    await userEvent.click(screen.getByRole('button', { name: 'Save alias' }))
-    await waitFor(() => expect(screen.queryByTestId('comic-issue-alias-editor')).not.toBeInTheDocument())
-    expect(patch).toHaveBeenCalledExactlyOnceWith(75, expect.objectContaining({
-      issueNumberAlias: '100', issueNumberAliasProvided: true, rating: undefined, status: undefined,
-    }))
-  })
-
-  it('clears an existing alias with a blank draft', async () => {
-    render(
-      <ComicIssueCard issueId={75} card={{ ...card, issue_number: '3', issue_number_alias: '100' }} threadTitle="Saga" issueNumber="3" status="read" />,
-      { wrapper },
-    )
-    await userEvent.click(screen.getByRole('button', { name: 'Edit alias' }))
-    await userEvent.clear(screen.getByLabelText(/Story-arc or overall number/))
-    await userEvent.click(screen.getByRole('button', { name: 'Save alias' }))
-    await waitFor(() => expect(patch).toHaveBeenCalledExactlyOnceWith(75, expect.objectContaining({
-      issueNumberAlias: null, issueNumberAliasProvided: true,
-    })))
-  })
-
-  it('cancels an alias edit without writing', async () => {
-    render(
-      <ComicIssueCard issueId={75} card={{ ...card, issue_number: '3', issue_number_alias: '100' }} threadTitle="Saga" issueNumber="3" status="read" />,
-      { wrapper },
-    )
-    await userEvent.click(screen.getByRole('button', { name: 'Edit alias' }))
-    await userEvent.clear(screen.getByLabelText(/Story-arc or overall number/))
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-    expect(screen.queryByTestId('comic-issue-alias-editor')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /(?:add|edit|save) alias/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Map' })).toHaveAttribute('data-issue', '75')
+    if (alias) expect(screen.getByTestId('comic-issue-alias-number')).toHaveTextContent('(100)')
+    await userEvent.click(screen.getByRole('button', { name: action }))
+    expect(screen.getByTestId('comic-issue-rating-editor')).toBeVisible()
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
     expect(patch).not.toHaveBeenCalled()
-  })
-
-  it('retries a failed alias-only write with the same idempotency key', async () => {
-    patch.mockRejectedValueOnce(new Error('alias offline'))
-    render(
-      <ComicIssueCard issueId={75} card={{ ...card, issue_number: '3' }} threadTitle="Saga" issueNumber="3" status="read" />,
-      { wrapper },
-    )
-    await userEvent.click(screen.getByRole('button', { name: 'Add alias' }))
-    await userEvent.type(screen.getByLabelText(/Story-arc or overall number/), '100')
-    await userEvent.click(screen.getByRole('button', { name: 'Save alias' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('alias offline')
-    await userEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Retry' }))
-    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
-    expect(patch).toHaveBeenCalledTimes(2)
-    expect(patch.mock.calls[1]).toEqual(patch.mock.calls[0])
-    expect(patch.mock.calls[1]?.[1].issueNumberAlias).toBe('100')
   })
 })

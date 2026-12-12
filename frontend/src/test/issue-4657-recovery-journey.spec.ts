@@ -68,7 +68,7 @@ test('#4657 an arc-local number is corrected to overall numbering with an alias 
   await installRecoveryJourneyApi(page, state)
 
   // Originating surface: the Queue row names the numbering problem and offers
-  // the existing correction control as a deep link, never a raw backend id.
+  // the existing exact-issue comparison as a deep link, never a raw backend id.
   await page.goto('/queue')
   await waitForQueueReady(page)
   const blockedRow = page.getByTestId('queue-thread-blocked-detail')
@@ -83,7 +83,7 @@ test('#4657 an arc-local number is corrected to overall numbering with an alias 
   await expect(blockedRow.getByTestId('recovery-map-exact-issue')).toBeVisible()
 
   // Dedicated keyboard-only pass: every recovery link answers to focus + Enter.
-  // The alias control lands on the exact issue before the alias editor runs.
+  // Compare issue numbers opens the exact issue; the existing alternate number is read-only.
   const deepLink = new RegExp(`/thread/${thread.id}\\?issue=${issueId}#issue-${issueId}$`)
   await activateRecoveryLinkByKeyboard(page, 'recovery-fix-number-alias', deepLink)
   const issueRow = page.locator(`#issue-${issueId}`)

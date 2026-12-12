@@ -324,7 +324,6 @@ export function ComicIssueCard({
   const ratingValueId = `${baseId}-value`
   const actions = useComicIssueActions(issueId, { onMutated })
   const [editor, setEditor] = useState<{ mode: 'read' | 'edit'; draftRating: number } | null>(null)
-  const [aliasEditor, setAliasEditor] = useState<{ draft: string } | null>(null)
 
   const resolvedTitle = card?.thread_title || threadTitle
   const resolvedNumber = card?.issue_number || issueNumber
@@ -340,7 +339,6 @@ export function ComicIssueCard({
   function openEditor(mode: 'read' | 'edit') {
     actions.reset()
     onReadingDetailsRequest?.()
-    setAliasEditor(null)
     setEditor({ mode, draftRating: resolvedRating ?? DIRECT_RATING_DEFAULT })
   }
 
@@ -364,17 +362,6 @@ export function ComicIssueCard({
     if (actions.isPending) return
     try {
       await actions.markUnread()
-    } catch {
-      // Error renders below.
-    }
-  }
-
-  async function handleSaveAlias() {
-    if (!aliasEditor || actions.isPending) return
-    const trimmed = aliasEditor.draft.trim()
-    try {
-      await actions.updateIssueNumberAlias(trimmed === '' ? null : trimmed)
-      setAliasEditor(null)
     } catch {
       // Error renders below.
     }
@@ -434,32 +421,7 @@ export function ComicIssueCard({
         </div>
       </div>
 
-      {aliasEditor ? (
-        <div className="mt-2 space-y-2 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-hover)] p-3" data-testid="comic-issue-alias-editor">
-          <p className="text-sm font-bold text-[var(--theme-text-primary)]">Alternate number for {issueLabel}</p>
-          <label className="block text-xs text-[var(--theme-text-muted)]" htmlFor={`${baseId}-alias`}>
-            Story-arc or overall number (leave blank to clear)
-          </label>
-          <input
-            id={`${baseId}-alias`}
-            type="text"
-            maxLength={50}
-            value={aliasEditor.draft}
-            onChange={(event) => setAliasEditor({ draft: event.target.value })}
-            disabled={actions.isPending}
-            className="min-h-11 w-full rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-2 text-sm text-[var(--theme-text-primary)]"
-            placeholder="e.g. 100"
-          />
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={() => void handleSaveAlias()} disabled={actions.isPending} className={primaryClass}>
-              {actions.isPending ? 'Saving…' : 'Save alias'}
-            </button>
-            <button type="button" onClick={() => setAliasEditor(null)} disabled={actions.isPending} className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-muted)] transition-colors hover:text-[var(--theme-text-primary)] disabled:opacity-50">
-              Cancel
-            </button>
-          </div>
-        </div>
-      ) : !editor ? (
+      {!editor ? (
         <div className={actionRowClass} data-testid="comic-issue-actions">
           {!isOwned ? null : resolvedStatus !== 'read' ? (
             <>
@@ -499,21 +461,6 @@ export function ComicIssueCard({
                 {actions.isPending ? 'Saving…' : 'Mark unread'}
               </button>
             </>
-          )}
-          {isOwned && (
-            <button
-              type="button"
-              onClick={() => {
-                actions.reset()
-                setAliasEditor({ draft: resolvedAlias ?? '' })
-                setEditor(null)
-              }}
-              disabled={actions.isPending}
-              className={actionButtonClass(secondaryClass)}
-              data-testid="comic-issue-edit-alias"
-            >
-              {resolvedAlias ? 'Edit alias' : 'Add alias'}
-            </button>
           )}
         </div>
       ) : (
@@ -575,15 +522,11 @@ export function ComicIssueCard({
 
       {actions.isError && (
         <p role="alert" className="mt-2 text-sm text-[var(--theme-error)]">
-          {getApiErrorDetail(actions.error)
-            || (aliasEditor
-              ? 'Could not save the alternate number — try again.'
-              : 'Could not save. Your rating was not recorded — try again.')}
+          {getApiErrorDetail(actions.error) || 'Could not save. Your rating was not recorded — try again.'}
           <button
             type="button"
             onClick={() => {
-              if (aliasEditor) void handleSaveAlias()
-              else if (editor) void handleSave()
+              if (editor) void handleSave()
               else void handleMarkUnread()
             }}
             className="ml-2 font-bold underline"
