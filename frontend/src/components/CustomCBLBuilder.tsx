@@ -863,6 +863,17 @@ export default function CustomCBLBuilder({
           {shared.summary && <button type="button" className="min-h-11 rounded-lg border border-[var(--theme-border)] px-3" disabled={disabled || isPending || !detailQuery.data?.entries.length} onClick={() => void exportList()}>Export .cbl (mapped issues)</button>}
           {selectedId && persisted && !shared.summary && !shared.pending && (
             <div className="space-y-4 rounded-xl border border-[var(--theme-border)] p-3">
+              {selectedId != null && (entries.length > 0 || persisted) && (
+                <ReadingListPositionSummary
+                  entries={entries}
+                  savedEntries={savedReader.data?.entries}
+                  eligibilityPending={savedReader.isPending}
+                  name={name || persisted?.name || ''}
+                  dirty={dirty}
+                  onResume={returnToProgress}
+                />
+              )}
+
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="text-sm font-medium text-[var(--theme-text-primary)]">Name<input value={name} onChange={(event) => setName(event.target.value)} maxLength={200} disabled={disabled || isPending} className="mt-1 min-h-11 w-full rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-sm normal-case tracking-normal text-[var(--theme-text-primary)] disabled:opacity-50" /></label>
                 <label className="text-sm font-medium text-[var(--theme-text-primary)]">Description<input value={description} onChange={(event) => setDescription(event.target.value)} maxLength={2000} disabled={disabled || isPending} className="mt-1 min-h-11 w-full rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-sm normal-case tracking-normal text-[var(--theme-text-primary)] disabled:opacity-50" /></label>
@@ -939,17 +950,6 @@ export default function CustomCBLBuilder({
                     </button>
                   ))}
                 </div>
-              )}
-
-              {selectedId != null && (entries.length > 0 || persisted) && (
-                <ReadingListPositionSummary
-                  entries={entries}
-                  savedEntries={savedReader.data?.entries}
-                  eligibilityPending={savedReader.isPending}
-                  name={name || persisted?.name || ''}
-                  dirty={dirty}
-                  onResume={returnToProgress}
-                />
               )}
 
               {entries.length > 0 && (

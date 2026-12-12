@@ -24,7 +24,7 @@ export default function ReadingListPositionSummary({ entries, savedEntries, elig
   const eligible = savedEntries?.filter((entry) => entry.availability === 'available' && entry.status !== 'read' && !entry.skipped)
   const firstEligible = eligible?.[0]
   return (
-    <div className="space-y-1 rounded-xl border border-[var(--theme-border)] p-3" data-testid="reading-list-position-summary" aria-label="Reading List position summary">
+    <div className="sticky top-3 z-20 space-y-1 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-3" data-testid="reading-list-position-summary" aria-label="Reading List position summary">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h4 className="text-sm font-bold text-[var(--theme-text-primary)]">Reading List position</h4>
         <span className="rounded-full border border-[var(--theme-border)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--theme-text-muted)]">{dirty ? 'Draft' : 'Saved'}</span>
