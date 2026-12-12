@@ -8,13 +8,17 @@ import { coverUrlForDisplay } from '../utils/coverImageSource'
 import { matchesMediaQuery, subscribeMediaQuery } from '../utils/mediaQuery'
 import type { CreatorShowcaseIssue, CreatorShowcaseResponse } from '../services/api-creators'
 
-type GalleryVariant = 'strip' | 'mosaic'
+type GalleryVariant = 'strip' | 'mosaic' | 'wall'
 
 interface AmbientCoverGalleryProps {
   variant: GalleryVariant
   /** Optional injected response for tests; when provided no query is issued. */
   showcase?: CreatorShowcaseResponse | null
   className?: string
+  /** Issue the bounded showcase read only when this surface can render it. */
+  enabled?: boolean
+  /** Pause rotation without unmounting (e.g. Roll in progress or rating). */
+  suspended?: boolean
 }
 
 type ShowcaseIssueWithCover = CreatorShowcaseIssue & { cover_url: string }
@@ -31,6 +35,9 @@ interface DisplayScene {
 
 const DESKTOP_LIMIT = 12
 const MOBILE_LIMIT = 6
+/** The Roll wall fills two tight 2×2 banks: four covers per side. */
+const WALL_LIMIT = 8
+const WALL_BANK_SIZE = 4
 /** The compact strip shows fewer covers than the background mosaic. */
 const STRIP_DESKTOP_LIMIT = 6
 const STRIP_MOBILE_LIMIT = 3
@@ -91,6 +98,12 @@ function issueLabel(issue: CreatorShowcaseIssue): string {
   return `${base} (${issue.effective_rating.toFixed(1)})`
 }
 
+/** Exact issue identity and score for the Roll wall's accessible foreground. */
+function wallIssueLabel(issue: CreatorShowcaseIssue): string {
+  const base = `${issue.thread_title} #${issue.issue_number}`
+  return issue.effective_rating == null ? `${base}, unrated` : `${base}, rated ${issue.effective_rating.toFixed(1)}`
+}
+
 function CoverImage({
   issue,
   className,
@@ -117,6 +130,36 @@ function CoverImage({
       onError={() => onBroken(issue.issue_id)}
       className={className}
     />
+  )
+}
+
+/** One tight 2×2 bank of decorative covers beside the Roll die. */
+function ShowcaseBank({
+  issues,
+  side,
+  onBroken,
+}: {
+  issues: ShowcaseIssueWithCover[]
+  side: 'left' | 'right'
+  onBroken: (issueId: number) => void
+}) {
+  return (
+    <div
+      className={`roll-showcase-bank roll-showcase-bank-${side}`}
+      data-testid={`creator-showcase-bank-${side}`}
+      aria-hidden="true"
+    >
+      {issues.map((issue) => (
+        <div key={issue.issue_id} className="roll-showcase-tile" data-showcase-issue-id={issue.issue_id}>
+          <CoverImage
+            issue={issue}
+            sizes="(min-width: 1024px) 88px, 20vw"
+            className="pointer-events-none h-full w-full object-cover"
+            onBroken={onBroken}
+          />
+        </div>
+      ))}
+    </div>
   )
 }
 
@@ -168,6 +211,7 @@ function Controls({
       <button
         type="button"
         onClick={onPrev}
+        data-testid="showcase-prev"
         className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-[var(--theme-border)] bg-transparent px-2 text-sm text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
         aria-label="Previous creator"
       >
@@ -176,6 +220,7 @@ function Controls({
       <button
         type="button"
         onClick={onToggle}
+        data-testid="showcase-toggle"
         className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-[var(--theme-border)] bg-transparent px-2 text-sm text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
         aria-label={label}
         aria-pressed={!isExplicitlyPaused}
@@ -189,6 +234,7 @@ function Controls({
       <button
         type="button"
         onClick={onNext}
+        data-testid="showcase-next"
         className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-[var(--theme-border)] bg-transparent px-2 text-sm text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
         aria-label="Next creator"
       >
@@ -198,14 +244,21 @@ function Controls({
   )
 }
 
-export function AmbientCoverGallery({ variant, showcase, className = '' }: AmbientCoverGalleryProps) {
-  const query = useCreatorShowcase()
+export function AmbientCoverGallery({
+  variant,
+  showcase,
+  className = '',
+  enabled = true,
+  suspended = false,
+}: AmbientCoverGalleryProps) {
+  const query = useCreatorShowcase(undefined, { enabled: enabled && showcase === undefined })
   const data = showcase !== undefined ? showcase : query.data
   const scenes = useMemo(() => pickScenes(data), [data])
   const isDesktop = useMediaMinWidth('(min-width: 768px)')
   const limit = isDesktop ? DESKTOP_LIMIT : MOBILE_LIMIT
   const stripLimit = isDesktop ? STRIP_DESKTOP_LIMIT : STRIP_MOBILE_LIMIT
-  const sceneLimit = variant === 'strip' ? Math.min(limit, stripLimit) : limit
+  const sceneLimit =
+    variant === 'wall' ? WALL_LIMIT : variant === 'strip' ? Math.min(limit, stripLimit) : limit
   const [brokenIds, setBrokenIds] = useState<Set<number>>(() => new Set())
 
   const visibleScenes = useMemo(
@@ -218,7 +271,7 @@ export function AmbientCoverGallery({ variant, showcase, className = '' }: Ambie
         .filter((scene) => scene.issues.length > 0),
     [scenes, sceneLimit, brokenIds],
   )
-  const slideshow = useShowcaseSlideshow({ count: visibleScenes.length })
+  const slideshow = useShowcaseSlideshow({ count: visibleScenes.length, suspended })
   const scene = visibleScenes[slideshow.index] ?? visibleScenes[0]
   const canNavigate = visibleScenes.length > 1
 
@@ -229,6 +282,12 @@ export function AmbientCoverGallery({ variant, showcase, className = '' }: Ambie
       next.add(issueId)
       return next
     })
+  }
+
+  if (!enabled) {
+    // Keep the controller mounted (and an explicit pause alive) without
+    // rendering covers, so a hidden or unmeasured surface does no image work.
+    return null
   }
 
   if (!scene) {
@@ -264,6 +323,35 @@ export function AmbientCoverGallery({ variant, showcase, className = '' }: Ambie
       controlsId={`showcase-controls-${scene.key}`}
     />
   ) : null
+
+  if (variant === 'wall') {
+    return (
+      <section
+        className={`roll-showcase ${className}`}
+        aria-label="Creator showcase"
+        data-testid="creator-showcase-wall"
+        onMouseEnter={slideshow.onInteractionStart}
+        onMouseLeave={slideshow.onInteractionEnd}
+        onFocus={onFocus}
+        onBlur={onBlur}
+      >
+        <ShowcaseBank issues={scene.issues.slice(0, WALL_BANK_SIZE)} side="left" onBroken={markBroken} />
+        <ShowcaseBank issues={scene.issues.slice(WALL_BANK_SIZE, WALL_LIMIT)} side="right" onBroken={markBroken} />
+        <div className="roll-showcase-meta" data-testid="creator-showcase-meta">
+          <SceneMeta scene={scene} />
+        </div>
+        {controls ? <div className="roll-showcase-controls">{controls}</div> : null}
+        <ul className="sr-only" data-testid="creator-showcase-issue-list">
+          {scene.issues.map((issue) => (
+            <li key={issue.issue_id}>{wallIssueLabel(issue)}</li>
+          ))}
+        </ul>
+        <p className="sr-only" aria-live={slideshow.isPlaying ? 'off' : 'polite'}>
+          Showing {announcement}
+        </p>
+      </section>
+    )
+  }
 
   if (variant === 'mosaic') {
     return (
