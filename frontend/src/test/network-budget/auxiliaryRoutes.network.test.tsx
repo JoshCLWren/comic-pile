@@ -89,7 +89,24 @@ describe('auxiliary route network budgets', () => {
   })
 
   test('an authenticated redirect to / does not repeat the shell reads', async () => {
-    const app = renderAppAtRoute('/rate', { auth: 'authenticated' })
+    const app = renderAppAtRoute('/rate', {
+      auth: 'authenticated',
+      handlers: {
+        // Healthy eligible-pool projection, as production serves it: Roll then
+        // withholds the detailed reading-graph read (#6705). The shared harness
+        // leaves this endpoint unstubbed ({}), which fail-closed reads as an
+        // unknown graph status and would fire the detailed diagnostic instead.
+        'GET /api/v2/roll/eligible-issue-ids': () => ({
+          data: {
+            die: 20,
+            graph_status: 'ok',
+            issue_ids: [401],
+            pool_reason: 'ready',
+            thread_ids: [44],
+          },
+        }),
+      },
+    })
     await app.settle()
 
     expect(app.currentPath()).toBe('/')
