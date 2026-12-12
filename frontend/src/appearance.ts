@@ -51,17 +51,17 @@ export function isResolvedAppearanceMode(value: unknown): value is ResolvedAppea
   return value === 'light' || value === 'dark'
 }
 
+interface StoredAppearanceRecord {
+  version?: number
+  mode?: AppearanceMode
+}
+
 /**
  * Parse a versioned stored preference. Unknown versions, unknown modes and
  * malformed JSON are corrupt for this build and yield `null`; extra fields
  * are ignored so a later record (for example a palette field) can keep the
  * mode recorded here.
  */
-interface StoredAppearanceRecord {
-  version?: number
-  mode?: AppearanceMode
-}
-
 export function parseStoredAppearancePreference(raw: string | null | undefined): AppearanceMode | null {
   if (!raw) return null
   try {
