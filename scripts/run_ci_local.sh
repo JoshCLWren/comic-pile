@@ -74,14 +74,11 @@ if [[ "${RUN_RUST_INGRESS}" -eq 1 ]]; then
   node scripts/generate_api_artifacts.mjs --check-contract
   node scripts/generate_api_artifacts.mjs --contracts
   export COMICPILE_REQUIRE_GENERATED=1
-  node scripts/generate_vercel_routes.mjs --check
-  node scripts/generate_route_burndown.mjs --check
+  node scripts/check_static_vercel_routing.mjs
   node --test \
-    scripts/generate_route_burndown.test.mjs \
+    scripts/check_static_vercel_routing.test.mjs \
     scripts/generate_openapi_types.test.mjs \
     scripts/generate_api_artifacts.test.mjs \
-    scripts/generate_vercel_routes.test.mjs \
-    scripts/vercel_slim_routes.test.mjs \
     scripts/generate_ui_audit_ingress.test.mjs \
     scripts/vercel_builds.test.mjs
 fi
