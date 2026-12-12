@@ -9,7 +9,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from '../App'
 import Navigation from '../components/Navigation'
 import { BugReportRestoreProvider } from '../contexts/BugReportRestoreContext'
@@ -17,28 +17,12 @@ import { NavCollapseProvider } from '../contexts/NavCollapseContext'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { cast } from '../utils/cast'
 import { queryClient } from '../query/queryClient'
+import api, { setAccessToken } from '../services/api'
+import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
 
-const mocks = vi.hoisted(() => ({
-  get: vi.fn(),
-  post: vi.fn(),
-  patch: vi.fn(),
-  getAccessToken: vi.fn<() => string | null>(),
-  readStoredAccessToken: vi.fn<() => string | null>(),
-}))
-
-vi.mock('../services/api', () => {
-  const apiMock = { get: mocks.get, post: mocks.post, patch: mocks.patch }
-  return {
-    default: apiMock,
-    api: apiMock,
-    clearAccessToken: vi.fn(),
-    setAccessToken: vi.fn(),
-    getAccessToken: mocks.getAccessToken,
-    readStoredAccessToken: mocks.readStoredAccessToken,
-    refreshSession: vi.fn(),
-    isSessionRefreshRejected: () => false,
-  }
-})
+const user = { username: 'reader', email: 'reader@example.com' }
+const originalAdapter = api.defaults.adapter
+let ledger: NetworkLedger
 
 function setViewport(width: number) {
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: width })
@@ -83,15 +67,15 @@ describe('shared sidebar footer stays compact (#3011, #5980)', () => {
   beforeEach(() => {
     localStorage.clear()
     queryClient.clear()
-    mocks.get.mockReset()
-    mocks.post.mockReset()
-    mocks.patch.mockReset()
-    mocks.getAccessToken.mockReset()
-    mocks.readStoredAccessToken.mockReset()
-    mocks.getAccessToken.mockReturnValue('test-token')
-    mocks.readStoredAccessToken.mockReturnValue(null)
-    mocks.get.mockResolvedValue({ username: 'reader', email: 'reader@example.com' })
+    setAccessToken('test-token')
+    ledger = installNetworkLedger(api, { handlers: { 'GET /api/v2/auth/me': () => ({ data: user }) } })
     setViewport(1280)
+  })
+
+  afterEach(() => {
+    expect(ledger.unhandled().filter(route => route !== 'GET /api/v2/auth/csrf')).toEqual([])
+    api.defaults.adapter = originalAdapter
+    setAccessToken(null)
   })
 
   it('keeps one horizontal gutter for the brand list and the sidebar footer', async () => {

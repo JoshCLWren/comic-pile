@@ -8,7 +8,7 @@ import { resolve } from 'node:path'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import userEvent from '@testing-library/user-event'
 import { AuthProvider, useAuth } from '../App'
 import Navigation from '../components/Navigation'
@@ -17,32 +17,12 @@ import { NavCollapseProvider } from '../contexts/NavCollapseContext'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { cast } from '../utils/cast'
 import { queryClient } from '../query/queryClient'
+import api, { setAccessToken } from '../services/api'
+import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
 
-const mocks = vi.hoisted(() => ({
-  get: vi.fn(),
-  post: vi.fn(),
-  patch: vi.fn(),
-  clearAccessToken: vi.fn(),
-  setAccessToken: vi.fn(),
-  getAccessToken: vi.fn<() => string | null>(),
-  readStoredAccessToken: vi.fn<() => string | null>(),
-  refreshSession: vi.fn(),
-  isSessionRefreshRejected: vi.fn(() => false),
-}))
-
-vi.mock('../services/api', () => {
-  const apiMock = { get: mocks.get, post: mocks.post, patch: mocks.patch }
-  return {
-    default: apiMock,
-    api: apiMock,
-    clearAccessToken: mocks.clearAccessToken,
-    setAccessToken: mocks.setAccessToken,
-    getAccessToken: mocks.getAccessToken,
-    readStoredAccessToken: mocks.readStoredAccessToken,
-    refreshSession: mocks.refreshSession,
-    isSessionRefreshRejected: mocks.isSessionRefreshRejected,
-  }
-})
+const user = { username: 'reader', email: 'reader@example.com' }
+const originalAdapter = api.defaults.adapter
+let ledger: NetworkLedger
 
 function setViewport(width: number) {
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: width })
@@ -89,16 +69,14 @@ beforeEach(() => {
   queryClient.clear()
   document.documentElement.removeAttribute('data-theme')
   localStorage.clear()
-  mocks.get.mockReset()
-  mocks.post.mockReset()
-  mocks.patch.mockReset()
-  mocks.getAccessToken.mockReset()
-  mocks.readStoredAccessToken.mockReset()
-  mocks.refreshSession.mockReset()
-  mocks.getAccessToken.mockReturnValue('test-token')
-  mocks.readStoredAccessToken.mockReturnValue(null)
-  mocks.get.mockResolvedValue({ username: 'reader', email: 'reader@example.com' })
-  mocks.isSessionRefreshRejected.mockReturnValue(false)
+  setAccessToken('test-token')
+  ledger = installNetworkLedger(api, { handlers: { 'GET /api/v2/auth/me': () => ({ data: user }) } })
+})
+
+afterEach(() => {
+  expect(ledger.unhandled().filter(route => route !== 'GET /api/v2/auth/csrf')).toEqual([])
+  api.defaults.adapter = originalAdapter
+  setAccessToken(null)
 })
 
 describe('Night Shift shared surfaces (#5980)', () => {
@@ -165,7 +143,7 @@ describe('Night Shift shared surfaces (#5980)', () => {
     // rendered shell must contain only semantic Night Shift bindings.
     expect(sidebar.textContent).not.toMatch(/Classic|Ink.Gold|Command.Center|Appearance/)
     expect(sidebar.querySelectorAll('[data-theme]')).toHaveLength(0)
-    expect(mocks.patch).not.toHaveBeenCalled()
+    expect(ledger.requests().filter(request => request.method !== 'GET')).toEqual([])
   })
 })
 
