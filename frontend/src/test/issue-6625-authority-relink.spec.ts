@@ -113,6 +113,11 @@ async function installPlanRoutes(page: Page, initialAuthority = THROWAWAY_LIST_I
   }))
   await page.route('**/api/v2/auth/csrf', route => route.fulfill({ json: { csrf_token: 'synthetic' } }))
   await page.route('**/api/v2/reading-lists', route => route.fulfill({ json: hasNewList ? [original, list] : [original] }))
+  // The editor resolves shared-definition participation from this catalog;
+  // an empty page keeps the lookup from matching either synthetic list.
+  await page.route(/\/api\/v2\/globalCblDefinitions(?:\?|$)/, route => route.fulfill({
+    json: { definitions: [], next_page_token: null },
+  }))
   await page.route(`**${listPath}`, route => {
     if (!hasNewList) return route.fulfill({ status: 404 })
     if (route.request().method() !== 'DELETE') return route.fulfill({ json: list })
@@ -185,7 +190,10 @@ async function confirmDelete(page: Page) {
 }
 
 test.describe('Reading List authority relink (#6625)', () => {
-  test('Add-new keeps the existing authority and the new list can be deleted', async ({ page }) => {
+  test('Add-new keeps the existing authority and the new list can be deleted', async ({ page, allowExpectedBrowserFailures }) => {
+    // After the delete lands, the editor's refetch of the removed list is a
+    // mocked 404; the delete itself is asserted below.
+    allowExpectedBrowserFailures.allow({ category: 'console', message: `API Error: /v2/reading-lists/${THROWAWAY_LIST_ID} AxiosError: Request failed with status code 404` })
     const writes = captureWrites(page)
     const { addList } = await installPlanRoutes(page, ORIGINAL_LIST_ID)
     await installCblRoutes(page, [])
@@ -245,6 +253,7 @@ test.describe('Reading List authority relink (#6625)', () => {
 
     allowExpectedBrowserFailures.allow({ category: 'console', message: listPath })
     allowExpectedBrowserFailures.allow({ category: 'console', message: `API Error: /v2/reading-lists/${list.id} AxiosError: Request failed with status code 409` })
+    allowExpectedBrowserFailures.allow({ category: 'console', message: `API Error: /v2/reading-lists/${list.id} AxiosError: Request failed with status code 404` })
     await page.goto(`/reading-lists/${list.id}`)
     await confirmDelete(page)
     await page.getByRole('link', { name: `Open Reading Plan #${PLAN_ID}` }).click()
