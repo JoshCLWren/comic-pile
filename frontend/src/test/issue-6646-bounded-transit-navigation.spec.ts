@@ -52,10 +52,10 @@ function detail(reader: ReaderView) {
 
 async function mockApis(page: Page) {
   await page.addInitScript(() => localStorage.setItem('auth_token', 'issue-6646-fixture-token'))
-  const readers: Record<number, ReaderView> = {
+  const readers = {
     [JLI_BREAKDOWNS_LIST_ID]: jliBreakdownsReader(),
     [EMPTY_LIST_ID]: { list_id: EMPTY_LIST_ID, name: 'Empty synthetic list', mode: 'loose', entries: [] },
-  }
+  } satisfies Record<number, ReaderView>
   const allEntries = Object.values(readers).flatMap((reader) => reader.entries)
   const cardsById = new Map(allEntries.map((entry) => [entry.issue_id, cardFor(entry)]))
   await page.route('**/api/**', async (route) => {

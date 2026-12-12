@@ -71,9 +71,15 @@ export const JLI_BREAKDOWNS_LIST_NAME = 'Justice League International / Breakdow
 
 export type JliEntry = ReaderView['entries'][number]
 
-function tokenParts(token: string): { key: LegendKey; issueNumber: string } {
-  const [key, issueNumber] = token.split(':')
-  return { key: key as LegendKey, issueNumber }
+function tokenParts(token: string) {
+  const separator = token.indexOf(':')
+  const rawKey = token.slice(0, separator)
+  const issueNumber = token.slice(separator + 1)
+  if (!Object.hasOwn(JLI_BREAKDOWNS_LEGEND, rawKey)) {
+    throw new Error(`Unknown JLI fixture legend key: ${rawKey}`)
+  }
+  // SAFETY: the hasOwn guard above proves rawKey is one of the legend keys of JLI_BREAKDOWNS_LEGEND.
+  return { key: rawKey as LegendKey, issueNumber }
 }
 
 /** Synthetic issue id for one authored position (1-based). */
