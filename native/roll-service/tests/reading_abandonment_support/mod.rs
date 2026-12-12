@@ -22,7 +22,7 @@ fn unique_suffix() -> u128 {
         .as_nanos()
 }
 
-pub pub struct Ctx {
+pub struct Ctx {
     pub state: Arc<AppState>,
     pub token: String,
     pub csrf: String,
@@ -195,4 +195,3 @@ where
         .unwrap()
         .get(0)
 }
-

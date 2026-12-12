@@ -119,7 +119,6 @@ pub mod threads_v1_openapi;
 pub mod threads_v2;
 pub mod undo_apply;
 pub mod undo_snapshots;
-
 /// Test scaffolding shared by unit and integration tests; nothing runs unless called.
 pub mod test_support;
 use axum::{
