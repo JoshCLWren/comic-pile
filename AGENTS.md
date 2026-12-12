@@ -1,8 +1,7 @@
 # AGENTS.md
 
 Guidelines for AI agents. Mechanical rules live in executable checks; run them
-instead of reading about them. Keep this file to dispatch rules and judgment
-calls that no check can make.
+instead of reading about them. Keep this file to dispatch rules and judgment calls that no check can make.
 
 ## Operating rules
 
@@ -29,8 +28,7 @@ calls that no check can make.
 | Local factory session | Load the `local-factory-session` skill before the first commit, then `local-factory-next-task` / `github-issue-kanban` |
 
 Factory code, tests and skills live in Rotisserie. This repository keeps only
-`.rotisserie/config.toml`, installed workflows and `.github/` state; never add
-factory scripts here. Local sessions get them from Rotisserie's overlay.
+`.rotisserie/config.toml`, installed workflows and `.github/` state; never add factory scripts here. Local sessions get them from Rotisserie's overlay.
 
 ## Verify before push
 
@@ -38,14 +36,13 @@ factory scripts here. Local sessions get them from Rotisserie's overlay.
 changed. Add `--dry-run` to see the commands, `--staged` for the index.
 
 - Python: `ruff check .` and `ty check --error-on-warning` with **no path
-  arguments**, then `bash scripts/lint.sh`.
+  arguments**, then `bash scripts/lint.sh`; whole-repo Ruff/ty are required even
+  though `scripts/lint.sh` does not run them.
 - Rust: `cargo fmt --all`, then `bash scripts/check-rust-factory-prepush.sh`.
 - Frontend: `pnpm --dir frontend run lint`, `typecheck`, then `build`.
 - Tests: run only the files or cases covering the change. Do not run bare
   `pytest`, `pnpm test`, `cargo test --workspace`, or coverage locally.
 - Re-run after every later edit; a green run is stale as soon as sources change.
-
-Whole-repo Ruff/ty are required even though `scripts/lint.sh` does not run them.
 
 ## Code contracts
 
@@ -68,8 +65,7 @@ Route outputs (`vercel.json`, `docs/api/v2-route-inventory.json`,
 are bot-owned and regenerated post-merge. Do not hand-edit them.
 
 `docs/changelog.md` and `docs/changelog.d/` are frozen provenance. Release notes
-publish after merge from the release ledger; a publication delay never blocks an
-implementation PR.
+publish after merge from the release ledger; a publication delay never blocks an implementation PR.
 
 ## API version is not implementation language
 
