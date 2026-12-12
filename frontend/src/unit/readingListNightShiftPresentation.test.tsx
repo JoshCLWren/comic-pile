@@ -185,6 +185,30 @@ it('renders saved unattached lists with real covers and one bounded card batch',
   expect(customCBLApi.getReader).not.toHaveBeenCalled()
 })
 
+it('caps each list preview at five ids before the shared card batch', async () => {
+  const overlong = Array.from({ length: 12 }, (_, index) => 100 + index)
+  vi.mocked(customCBLApi.list).mockResolvedValue([
+    {
+      id: 7,
+      name: 'Overlong preview',
+      description: null,
+      mode: 'loose',
+      issue_count: 12,
+      active_count: 12,
+      read_count: 0,
+      preview_issue_ids: overlong,
+      updated_at: '2026-12-12T00:00:00Z',
+    },
+  ])
+  mount(<ReadingListIndexGallery />)
+
+  await screen.findByRole('link', { name: /Overlong preview/ })
+  await waitFor(() =>
+    expect(issueCardsApi.fetchCards).toHaveBeenCalledExactlyOnceWith(overlong.slice(0, 5)),
+  )
+  expect(screen.getAllByTestId('reading-list-cover-strip')[0].querySelectorAll('li')).toHaveLength(5)
+})
+
 it('shows a useful empty state when no saved Reading Lists exist', async () => {
   vi.mocked(customCBLApi.list).mockResolvedValue([])
   mount(<ReadingListIndexGallery />)

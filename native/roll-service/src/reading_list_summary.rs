@@ -56,43 +56,29 @@ pub async fn list_reading_lists(
     // only for an explicitly opened list.
     let rows = conn
         .query(
-            "WITH owned AS (
-                 SELECT id FROM custom_cbl_lists WHERE user_id=$1
-             ),
-             counts AS (
-                 SELECT e.list_id,
-                        count(*)::int AS issue_count,
-                        count(*) FILTER (WHERE NOT e.skipped)::int AS active_count,
-                        count(*) FILTER (WHERE NOT e.skipped AND i.status='read')::int
-                            AS read_count
-                 FROM custom_cbl_entries e
-                 LEFT JOIN issues i ON i.id=e.issue_id
-                 WHERE e.list_id IN (SELECT id FROM owned)
-                 GROUP BY e.list_id
-             ),
-             ranked AS (
-                 SELECT e.list_id, e.issue_id,
+            "WITH ranked AS (
+                 SELECT e.list_id, e.issue_id, e.skipped, i.status,
                         row_number() OVER (
                             PARTITION BY e.list_id ORDER BY e.position, e.id
-                        ) AS rn
+                        ) AS authored_rank
                  FROM custom_cbl_entries e
-                 WHERE e.list_id IN (SELECT id FROM owned)
-             ),
-             previews AS (
-                 SELECT list_id, array_agg(issue_id ORDER BY rn)::int[] AS preview_issue_ids
-                 FROM ranked
-                 WHERE rn <= 5
-                 GROUP BY list_id
+                 JOIN custom_cbl_lists l ON l.id=e.list_id
+                 LEFT JOIN issues i ON i.id=e.issue_id
+                 WHERE l.user_id=$1
              )
              SELECT l.id, l.name, l.description, l.mode, l.updated_at::text,
-                    COALESCE(c.issue_count, 0),
-                    COALESCE(c.active_count, 0),
-                    COALESCE(c.read_count, 0),
-                    COALESCE(p.preview_issue_ids, ARRAY[]::int[])
+                    count(r.issue_id)::int,
+                    count(*) FILTER (WHERE NOT r.skipped)::int,
+                    count(*) FILTER (WHERE NOT r.skipped AND r.status='read')::int,
+                    COALESCE(
+                        array_agg(r.issue_id ORDER BY r.authored_rank)
+                            FILTER (WHERE r.authored_rank <= 5),
+                        '{}'::int[]
+                    )
              FROM custom_cbl_lists l
-             LEFT JOIN counts c ON c.list_id=l.id
-             LEFT JOIN previews p ON p.list_id=l.id
+             LEFT JOIN ranked r ON r.list_id=l.id
              WHERE l.user_id=$1
+             GROUP BY l.id
              ORDER BY lower(l.name), l.id",
             &[&user.id()],
         )

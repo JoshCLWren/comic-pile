@@ -13,6 +13,9 @@ import { ReadingListCoverStrip } from './ReadingListCoverStrip'
  */
 const INDEX_PAGE_SIZE = 6
 
+/** Five covers per tile; six visible tiles cap the shared card batch at 30. */
+const COVERS_PER_LIST = 5
+
 /**
  * Night Shift Reading Lists index: real owned lists with real cover art and
  * progress.
@@ -47,7 +50,11 @@ export function ReadingListIndexGallery() {
   )
   const previewIssueIds = useMemo(
     () =>
-      [...new Set(visibleLists.flatMap((list) => list.preview_issue_ids ?? []))]
+      [...new Set(
+        visibleLists.flatMap((list) =>
+          (list.preview_issue_ids ?? []).slice(0, COVERS_PER_LIST),
+        ),
+      )]
         .filter((id) => Number.isInteger(id) && id > 0)
         .sort((a, b) => a - b),
     [visibleLists],
@@ -158,7 +165,7 @@ export function ReadingListIndexGallery() {
                     className="surface-panel block h-full rounded-xl p-3 hover:bg-[var(--theme-bg-hover)] md:p-4"
                   >
                     <ReadingListCoverStrip
-                      issueIds={list.preview_issue_ids ?? []}
+                      issueIds={(list.preview_issue_ids ?? []).slice(0, COVERS_PER_LIST)}
                       cardsByIssue={cardsByIssue}
                       label={`Covers in ${list.name}`}
                     />
