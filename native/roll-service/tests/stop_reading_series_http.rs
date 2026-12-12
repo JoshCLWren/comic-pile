@@ -301,3 +301,125 @@ async fn stop_reading_series_bypasses_bp_and_preserves_everything_else() {
     let (blocked, by) = eligibility(&ctx, UXM).await;
     assert!(blocked && by.contains(&bp_issue(13)), "{by:?}");
 }
+
+const SIB: i32 = 674411;
+const SIB_ISSUE_1: i32 = 6745801;
+const SIB_ISSUE_2: i32 = 6745802;
+
+#[tokio::test(flavor = "multi_thread")]
+async fn resume_retains_shared_volume_exclusion_until_last_sibling_resumes() {
+    let ctx = setup(
+        "stopsharedresume",
+        comicpile_roll_service::test_support::database_url().await,
+    )
+    .await;
+    let (b_token, b_csrf, b_user) = register_user(&ctx.state, "stopsharedresume-reader-b").await;
+    seed_ultimate_fixture(&ctx, b_user).await;
+    // Same-volume sibling owned by the same user: one stop call with volume
+    // scope excludes both threads.
+    exec(
+        &ctx.state,
+        &format!(
+            "INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, created_at, total_issues) VALUES \
+             ({SIB}, {user}, 'Ultimate Black Panther Returns', 2, 9, 'active', NOW(), 2);\
+             INSERT INTO thread_external_series_mappings (id, thread_id, external_identity_id, status, evidence_source, created_at, updated_at) VALUES \
+             (6745803, {SIB}, 6744201, 'confirmed', 'fixture', NOW(), NOW());\
+             INSERT INTO issues (id, thread_id, issue_number, status, position, created_at) VALUES \
+             ({SIB_ISSUE_1}, {SIB}, '1', 'unread', 1, NOW()),\
+             ({SIB_ISSUE_2}, {SIB}, '2', 'unread', 2, NOW());",
+            user = ctx.user_id
+        ),
+    )
+    .await;
+
+    let (status, body) = send(
+        &ctx.state,
+        authed(
+            "POST",
+            "/api/v2/queue-exclusions:stopReadingSeries",
+            &ctx.token,
+            &ctx.csrf,
+            Some(json!({"thread_id": BP})),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(ids(&body, "excluded_thread_ids"), vec![BP, SIB]);
+
+    // Resuming the requested thread restores only it and keeps the shared
+    // volume row: the sibling must not silently reappear in Roll/reimport.
+    let (status, body) = send(
+        &ctx.state,
+        authed(
+            "POST",
+            "/api/v2/queue-exclusions:resumeReadingSeries",
+            &ctx.token,
+            &ctx.csrf,
+            Some(json!({"thread_id": BP})),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["volume_exclusion_retained"], true);
+    assert!(!ids(&body, "restored_thread_ids").contains(&SIB));
+    assert_eq!(ids(&body, "restored_thread_ids"), vec![BP]);
+    assert!(!body["removed_scopes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|scope| scope == "volume"));
+    assert_eq!(
+        texts(
+            &ctx.state,
+            &format!(
+                "SELECT count(*)::text FROM collection_exclusions \
+                 WHERE user_id = {} AND provider = 'comicvine' AND external_volume_id = '156647'",
+                ctx.user_id
+            )
+        )
+        .await,
+        vec!["1".to_string()]
+    );
+    assert_eq!(
+        texts(&ctx.state, &format!("SELECT status FROM threads WHERE id = {SIB}")).await,
+        vec!["excluded".to_string()]
+    );
+    assert_eq!(
+        texts(&ctx.state, &format!("SELECT status FROM threads WHERE id = {BP}")).await,
+        vec!["active".to_string()]
+    );
+
+    // Resuming the last excluded sibling drops the shared volume row.
+    let (status, body) = send(
+        &ctx.state,
+        authed(
+            "POST",
+            "/api/v2/queue-exclusions:resumeReadingSeries",
+            &ctx.token,
+            &ctx.csrf,
+            Some(json!({"thread_id": SIB})),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["volume_exclusion_retained"], false);
+    assert_eq!(body["removed_scopes"], json!(["volume"]));
+    assert_eq!(ids(&body, "restored_thread_ids"), vec![SIB]);
+    assert_eq!(
+        texts(
+            &ctx.state,
+            &format!(
+                "SELECT count(*)::text FROM collection_exclusions \
+                 WHERE user_id = {} AND provider = 'comicvine' AND external_volume_id = '156647'",
+                ctx.user_id
+            )
+        )
+        .await,
+        vec!["0".to_string()]
+    );
+    assert_eq!(
+        texts(&ctx.state, &format!("SELECT status FROM threads WHERE id = {SIB}")).await,
+        vec!["active".to_string()]
+    );
+    let _ = (b_token, b_csrf);
+}
