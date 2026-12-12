@@ -8,12 +8,12 @@ import type {
   LibrarySearchResponse,
 } from '../services/api-library-search'
 import { AuthContext } from '../contexts/AuthContext'
+import LibraryEditorialShelf from './LibraryEditorialShelf'
+import LibraryFilters from './LibraryFilters'
+import { selectEditorialShelf } from './libraryEditorialShelf'
 import {
   GROUP_ORDER,
   countActiveFilters,
-  facetParam,
-  groupLabel,
-  isSelected,
   readStoredState,
   toggleValue,
   writeStoredState,
@@ -129,6 +129,8 @@ function LibrarySearchPanelForReader({
 
   /** One stable, server-ordered result list across every loaded page. */
   const items = results.items
+  /** One shelf from the already-loaded results; it never fetches or pages. */
+  const editorialShelf = useMemo(() => selectEditorialShelf(items), [items])
 
   // Persist only browse inputs and the row the reader last opened, under this
   // reader's own key. Roll's own browser state lives under different keys and
@@ -303,79 +305,13 @@ function LibrarySearchPanelForReader({
           )}
 
           <div className="grid min-w-0 gap-4 lg:grid-cols-5">
-            <div
-              className="min-w-0 space-y-4 lg:col-span-2"
-              data-testid="library-search-filters"
-            >
-              <div className="flex min-h-8 flex-wrap items-center justify-between gap-2">
-                <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Filters</h2>
-                {activeCount > 0 && (
-                  <div className="flex items-center gap-2">
-                    <span
-                      className="text-xs font-semibold text-[var(--theme-text-muted)]"
-                      data-testid="library-search-active-count"
-                    >
-                      {activeCount} active
-                    </span>
-                    <button
-                      type="button"
-                      onClick={clear}
-                      className="min-h-10 rounded-lg px-2 text-sm font-bold text-[var(--theme-primary-action)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
-                      data-testid="library-search-clear"
-                    >
-                      Clear
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {groups.map((group) => (
-                <div key={group.kind} className="min-w-0 space-y-2">
-                  <h3 className="text-sm font-bold text-[var(--theme-text-primary)]">
-                    {groupLabel(group.kind)}
-                  </h3>
-                  {group.values.length === 0 ? (
-                    <p className="text-sm text-[var(--theme-text-muted)]">
-                      No {groupLabel(group.kind).toLowerCase()} in your library yet.
-                    </p>
-                  ) : (
-                    <ul className="flex flex-wrap gap-2">
-                      {group.values.map((value) => {
-                        const param = facetParam(group.kind)
-                        const selected = param ? isSelected(selection[param], value.value) : false
-                        const label = (
-                          <>
-                            {value.name} <span className="opacity-70">({value.count})</span>
-                          </>
-                        )
-                        return (
-                          <li key={`${value.kind}:${value.value}`}>
-                            {param ? (
-                              <button
-                                type="button"
-                                onClick={() => toggle(param, value.value)}
-                                aria-pressed={selected}
-                                className={`min-h-10 px-3 rounded-full border text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] ${
-                                  selected
-                                    ? 'border-[var(--theme-primary-action)] bg-[var(--theme-primary-action)] text-[var(--theme-primary-action-text)]'
-                                    : 'border-[var(--theme-border)] text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)]'
-                                }`}
-                              >
-                                {label}
-                              </button>
-                            ) : (
-                              <span className="inline-flex min-h-10 items-center rounded-full border border-[var(--theme-border)] px-3 text-sm font-semibold text-[var(--theme-text-muted)]">
-                                {label}
-                              </span>
-                            )}
-                          </li>
-                        )
-                      })}
-                    </ul>
-                  )}
-                </div>
-              ))}
-            </div>
+            <LibraryFilters
+              groups={groups}
+              selection={selection}
+              activeCount={activeCount}
+              onToggle={toggle}
+              onClear={clear}
+            />
 
             <div
               className="min-w-0 space-y-2 border-t border-[var(--theme-border)] pt-3 lg:col-span-3 lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0"
@@ -423,6 +359,10 @@ function LibrarySearchPanelForReader({
                     No owned comics in your {scope === 'queue' ? 'Queue' : 'library'} yet.
                   </p>
                 )
+              )}
+
+              {editorialShelf != null && (
+                <LibraryEditorialShelf group={editorialShelf} onOpenIssue={rememberOpen} />
               )}
 
               {items.length > 0 && (
