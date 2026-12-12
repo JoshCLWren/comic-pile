@@ -235,7 +235,10 @@ describe('issue-6646: JLI / Breakdowns deterministic fixture', () => {
       thread_id: 9111,
     })
     // Array index is position; token is series:issue.
-    expect(entries.map((entry, index) => `${Object.keys(JLI_BREAKDOWNS_THREAD_IDS).find((key) => JLI_BREAKDOWNS_THREAD_IDS[key as keyof typeof JLI_BREAKDOWNS_THREAD_IDS] === entry.thread_id)}:${entry.issue_number}`)).toEqual(
+    const keyByThread = new Map(
+      Object.entries(JLI_BREAKDOWNS_THREAD_IDS).map(([key, threadId]) => [threadId, key]),
+    )
+    expect(entries.map((entry) => `${keyByThread.get(entry.thread_id)}:${entry.issue_number}`)).toEqual(
       [...JLI_BREAKDOWNS_SEQUENCE],
     )
   })
