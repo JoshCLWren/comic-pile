@@ -47,6 +47,7 @@ type ReplacementPreview = {
 }
 type ReplacementSnapshot = { snapshot_id: number; expected_updated_at: string }
 type SharedDefinitionRef = { revision: string; source_cbl_source_list_id: number | null }
+type ParityResult = { renderedAvailability: string[]; eligibleIds: number[]; rollableIds: number[] }
 
 async function setupReader(page: Page, role: string, stamp: number): Promise<Reader> {
   const username = `${role}${stamp}`
@@ -142,7 +143,7 @@ async function listState(page: Page, listId: number): Promise<ListState> {
   return { mode: view.mode, entries: view.entries }
 }
 
-async function checkParity(label: string, readerPage: Page, listId: number, mode: 'strict' | 'loose'): Promise<void> {
+async function checkParity(label: string, readerPage: Page, listId: number, mode: 'strict' | 'loose'): Promise<ParityResult> {
   await renderShared(readerPage, listId)
   const headers = await authHeaders(readerPage)
   const key = `parity-${Date.now()}-${label}-${mode}`
@@ -196,6 +197,12 @@ async function checkParity(label: string, readerPage: Page, listId: number, mode
     if (item.blocked || item.issueId == null) continue
     expect(state.eligibleIds, `${label} ${mode} Queue issue`).toContain(item.issueId)
   }
+
+  const renderedAvailability: string[] = []
+  for (const entry of list.entries) renderedAvailability.push(entry.availability)
+  const rollableIds: number[] = []
+  for (const item of state.rollable) rollableIds.push(item.issueId)
+  return { renderedAvailability, eligibleIds: state.eligibleIds, rollableIds }
 }
 
 test('two synthetic readers share global CBL definitions with independent personal state and parity', async ({ browser, baseURL }) => {
