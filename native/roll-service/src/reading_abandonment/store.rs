@@ -9,9 +9,9 @@ use super::{
     scope::{self, ComputedScope, Commitment, ScopeEntry, ScopeInput, ScopeIssue},
     AbandonmentOperation, AbandonmentRequest, MAX_ABANDONMENT_ISSUES,
 };
-use crate::{auth::AuthenticatedUser, db, option_inputs, queue, queue_exclusions, ApiError};
+use crate::{auth::AuthenticatedUser, db, option_inputs, queue_exclusions, ApiError};
 use std::collections::{BTreeMap, BTreeSet};
-use tokio_postgres::Transaction;
+use deadpool_postgres::Transaction;
 
 pub(crate) struct ListIdentity {
     pub id: i32,
@@ -86,7 +86,7 @@ pub(crate) async fn load_scope_input(
     }
     let mut commitments = Vec::new();
     for list in &inputs.lists {
-        if list.list_id == list.id {
+        if list.list_id == list_id {
             continue;
         }
         for entry in list.entries.iter().filter(|entry| !entry.skipped) {

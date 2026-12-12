@@ -136,7 +136,11 @@ fn scope_hash(scope: &ComputedScope) -> String {
 }
 
 /// Select the list entries in scope for the requested mode.
-fn selected_entries(input: &ScopeInput, mode: &str, anchor: Option<i32>) -> Result<Vec<&ScopeEntry>, ApiError> {
+fn selected_entries<'a>(
+    input: &'a ScopeInput,
+    mode: &str,
+    anchor: Option<i32>,
+) -> Result<Vec<&'a ScopeEntry>, ApiError> {
     let active: Vec<&ScopeEntry> = input.entries.iter().filter(|entry| !entry.skipped).collect();
     match mode {
         "whole_list" => Ok(active),
