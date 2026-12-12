@@ -126,8 +126,20 @@ test.describe('Reading List gate authoring', () => {
 
     const confirmation = page.getByRole('dialog', { name: 'Confirm waiting changes' })
     await expect(confirmation).toBeVisible()
-    await expect(confirmation).toContainText('Gate Last Series #1')
-    await expect(confirmation).toContainText('now waits on Gate First Series #1')
+    await expect(confirmation).toContainText('Skip Gate Skipped Series in')
+    await expect(confirmation).toContainText('1 entry in this list will be skipped (0 already read, 1 unread)')
+    await expect(confirmation).toContainText(/\d+ other issues? will gain new waits/)
+    // The bounded summary and sticky actions must stay reachable without
+    // scrolling at the owner's desktop size and on a narrow phone.
+    for (const viewport of [{ width: 1793, height: 832 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport)
+      await expect(confirmation.getByRole('button', { name: 'Cancel' })).toBeInViewport()
+      await expect(confirmation.getByRole('button', { name: 'Confirm and save' })).toBeInViewport()
+      expect(await confirmation.evaluate((dialog) => {
+        const scroller = dialog.querySelector<HTMLElement>('.overflow-y-auto')
+        return scroller !== null && scroller.scrollHeight > scroller.clientHeight + 1
+      })).toBe(false)
+    }
     await confirmation.getByRole('button', { name: 'Confirm and save' }).click()
 
     await expect(builder.getByRole('status')).toContainText('Custom CBL saved.')
