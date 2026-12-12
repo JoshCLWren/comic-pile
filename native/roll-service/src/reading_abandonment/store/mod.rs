@@ -26,7 +26,12 @@ pub(crate) async fn load_list(
 ) -> Result<ListIdentity, ApiError> {
     let row = tx
         .query_opt(
-            "SELECT id, name, mode FROM custom_cbl_lists WHERE id = $1 AND user_id = $2",
+            "SELECT l.id, COALESCE(d.name, l.name), COALESCE(d.mode, l.mode) \
+             FROM custom_cbl_lists l \
+             LEFT JOIN global_cbl_definition_adoptions a \
+                    ON a.custom_cbl_list_id = l.id AND a.user_id = l.user_id \
+             LEFT JOIN global_cbl_definitions d ON d.id = a.definition_id \
+             WHERE l.id = $1 AND l.user_id = $2",
             &[&list_id, &user_id],
         )
         .await
