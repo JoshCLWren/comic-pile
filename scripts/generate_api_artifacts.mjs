@@ -73,7 +73,7 @@ export function main(argv = process.argv.slice(2)) {
     else if (!contractsPresent()) {
       console.error(
         'No Rust toolchain and no generated contracts in native/contracts/.\n' +
-          'Install Rust (rustup) or download the CI `resolved-ingress-<sha>` artifact, then retry.',
+          'Install Rust (rustup) or download the CI `static-ingress-<sha>` artifact, then retry.',
       );
       return 1;
     }

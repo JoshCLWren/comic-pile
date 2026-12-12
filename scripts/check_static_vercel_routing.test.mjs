@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import path from 'node:path';
+import {test} from 'node:test';
+import {fileURLToPath} from 'node:url';
+import {checkRepository, checkVercelConfig, isApiRouteSrc} from './check_static_vercel_routing.mjs';
+import {deriveInventory} from './route_inventory.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+function repoConfig() {
+  return JSON.parse(readFileSync(path.join(ROOT, 'vercel.json'), 'utf8'));
+}
+
+test('repository vercel.json keeps exactly one API catch-all and one Rust function', () => {
+  const {config, operations, failures} = checkRepository(ROOT);
+  assert.deepEqual(failures, []);
+  const apiRoutes = config.routes.filter(route => isApiRouteSrc(route.src));
+  assert.equal(apiRoutes.length, 1);
+  assert.equal(apiRoutes[0].src, '/api(?:/.*)?');
+  assert.equal(apiRoutes[0].dest, '/api/native_api.rs');
+  assert.equal(config.builds.filter(build => build.use === '@vercel/rust').length, 1);
+  assert.ok(operations.length >= 211, 'derived catalogue covers every pre-change v2 operation plus retained v1');
+});
+
+test('every removed explicit route surface still resolves through the catch-all', () => {
+  // The 16 explicit rewrites deleted in #6752, expanded with representative
+  // catalogued operations: each concrete METHOD path must match the catch-all
+  // regardless of method, exactly as the explicit method-restricted rewrites
+  // plus the catch-all behaved before.
+  const probes = [
+    ['GET', '/api/v2/health'],
+    ['GET', '/api/v2/roll/bootstrap'],
+    ['POST', '/api/v2/reading-sessions'],
+    ['POST', '/api/v2/roll/dice-command'],
+    ['POST', '/api/v2/roll/offer'],
+    ['POST', '/api/v2/roll/reset'],
+    ['GET', '/api/v2/roll/die-state'],
+    ['GET', '/api/v2/roll/eligible-issue-ids'],
+    ['POST', '/api/v2/reading-boundaries'],
+    ['GET', '/api/v2/queue-entries/1'],
+    ['PATCH', '/api/v2/queue-entries/1'],
+    ['POST', '/api/v2/queue-orders'],
+    ['GET', '/api/v2/reading-graph'],
+    ['GET', '/api/v2/continuity-plans/1/reader'],
+    ['POST', '/api/v2/continuity-plans/1/recovery'],
+    ['POST', '/api/v2/reading-graph/repairs'],
+    ['GET', '/api/v2/_unknown-route-probe'],
+    ['DELETE', '/api/v2/anything/else'],
+  ];
+  const catchAll = new RegExp('^(?:/api(?:/.*)?)$');
+  for (const [method, probe] of probes) {
+    assert.ok(catchAll.test(probe), `${method} ${probe} must reach the Rust catch-all`);
+  }
+  assert.ok(!catchAll.test('/login'));
+  assert.ok(!catchAll.test('/assets/index.js'));
+});
+
+test('an explicit API rewrite, second Rust build, or method restriction fails closed', () => {
+  const operations = [{method: 'GET', path: '/api/v2/health'}];
+  const explicit = repoConfig();
+  explicit.routes.splice(0, 0, {src: '/api/v2/health', methods: ['GET'], dest: '/api/native_api.rs'});
+  assert.ok(checkVercelConfig(explicit, operations).some(message => message.includes('exactly one API route')));
+
+  const secondBuild = repoConfig();
+  secondBuild.builds.push({src: 'api/other.rs', use: '@vercel/rust'});
+  assert.ok(checkVercelConfig(secondBuild, operations).some(message => message.includes('@vercel/rust')));
+
+  const restricted = repoConfig();
+  restricted.routes.find(route => route.src === '/api(?:/.*)?').methods = ['GET'];
+  assert.ok(checkVercelConfig(restricted, operations).some(message => message.includes('must not restrict methods')));
+
+  const wrongDest = repoConfig();
+  wrongDest.routes.find(route => route.src === '/api(?:/.*)?').dest = '/api/other.rs';
+  assert.ok(checkVercelConfig(wrongDest, operations).some(message => message.includes('must target /api/native_api.rs')));
+});
+
+test('derived catalogue preserves the pre-change operation counts and retired records', () => {
+  const inventory = deriveInventory(ROOT);
+  assert.equal(inventory.operations.length, 211);
+  assert.equal(inventory.v1_operations.length, 8);
+  assert.equal(inventory.unversioned_operations.length, 0);
+  assert.equal(inventory.retired_legacy_operations.length, 6);
+  const keys = inventory.operations.map(operation => `${operation.method} ${operation.path}`);
+  assert.equal(new Set(keys).size, keys.length);
+});

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "description": "Accepted pre-existing noncompliance with the AIP v2 URL-shape contract in docs/api/AIP_V2_SHAPE_GUARD.md. Entries are METHOD path pairs with the issue that retires them. scripts/check_v2_aip_shapes.mjs fails any violation that is not listed here. Remove an entry when its route is renamed or retired.",
-  "generated_from": "docs/api/route-fragments/*.json + docs/api/v2-route-inventory.json",
+  "generated_from": "docs/api/route-fragments/*.json + docs/api/route-catalogue-baseline.json",
   "entries": [
     {"method":"POST","path":"/api/v2/auth/forgot-password","owning_issue":4459,"reason":"non-lowercamelcase-segment"},
     {"method":"POST","path":"/api/v2/auth/refresh","owning_issue":4459,"reason":"action-shaped-subpath"},

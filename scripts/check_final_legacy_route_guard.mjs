@@ -4,9 +4,9 @@
  *
  * The live route census check (generate_live_route_census.mjs --check) guards new first-party callers and inner-router
  * registrations. This guard covers the remaining deployment surfaces it does
- * not inspect: the separate Vercel ingress router (regenerated in memory from
- * the owned fragments), route-fragment operations, fragment-declared crons and
- * retired rewrite sources. A legacy METHOD/path may exist only while it is
+ * not inspect: the separate Vercel ingress router (the reviewed static
+ * catch-all in `vercel.json`, #6752), route-fragment operations,
+ * fragment-declared crons and retired rewrite sources. A legacy METHOD/path may exist only while it is
  * still owned by an open migration in the generated
  * retirement allowlist (`GET /api/metrics` is the documented infrastructure
  * exemption). When the last owner lands, the allowlist empties and this guard
@@ -19,7 +19,6 @@ import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-import {generateVercel, loadFragmentFiles} from './generate_vercel_routes.mjs';
 import {readIngressRouterSource, readInnerRouterSource} from './route_sources.mjs';
 import {generate as generateCensus} from './generate_live_route_census.mjs';
 
@@ -151,7 +150,7 @@ export function collectViolations(root = DEFAULT_ROOT, allowed = allowedLegacyKe
   const allRegistered = routers.flatMap(([, routes]) => routes);
   const retiredSources = [];
   for (const name of readdirSync(fragmentDir).sort()) {
-    if (!name.endsWith('.json') || name === 'vercel-rewrites.json') continue;
+    if (!name.endsWith('.json')) continue;
     const fragment = readJson(root, path.join(FRAGMENT_DIR, name));
     for (const operation of Array.isArray(fragment.operations) ? fragment.operations : []) {
       // Decode fragment JSON at the I/O boundary; isLegacyPath sees a domain string.
@@ -196,17 +195,15 @@ export function collectViolations(root = DEFAULT_ROOT, allowed = allowedLegacyKe
     }
   }
 
-  // Vercel ingress is the deployed API surface. Generate it in memory from the
-  // contributor-owned fragments (the checked-in vercel.json is bot-owned and
-  // may lag a fragment-only PR), then reject every legacy application src that
-  // survives into the routes Vercel will actually serve. A src declared in
-  // `retired_rewrite_srcs` is dropped during regeneration, so retirement is
-  // expressed in the fragments rather than by editing the generated artifact.
+  // Vercel ingress is the deployed API surface. `vercel.json` is a reviewed
+  // source config (#6752) whose single API catch-all forwards everything to
+  // the Rust ingress router checked above, so retirement is enforced on the
+  // router registrations themselves; any explicit API src a future edit adds
+  // back is rejected here when it names an unowned legacy application path.
   const vercelFile = path.join(root, 'vercel.json');
   if (existsSync(vercelFile)) {
-    const previous = JSON.parse(readFileSync(vercelFile, 'utf8'));
-    const generated = generateVercel(previous, loadFragmentFiles(fragmentDir));
-    for (const route of Array.isArray(generated.routes) ? generated.routes : []) {
+    const deployed = JSON.parse(readFileSync(vercelFile, 'utf8'));
+    for (const route of Array.isArray(deployed.routes) ? deployed.routes : []) {
       const pathname = ingressSrcToPath(route?.src);
       if (!isLegacyPath(pathname)) continue;
       const methods = Array.isArray(route.methods) && route.methods.length

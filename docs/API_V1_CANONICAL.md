@@ -4,8 +4,9 @@
 > native Rust compatibility operations kept only for callers that have not been
 > migrated yet. They are **not** permission for new v1 consumers and they are
 > **not** the current client contract. Use [API.md](API.md), the generated
-> native/same-path contracts, and [the route inventory](api/v2-route-inventory.json)
-> for the contract to code against.
+> native/same-path contracts, and the derived route catalogue
+> (`scripts/route_inventory.mjs` over `docs/api/route-fragments/*.json` plus
+> `docs/api/route-catalogue-baseline.json`) for the contract to code against.
 <!-- docs-path-check: historical -->
 
 This document supports the `/api/v1` normalization audit (#642, #954) and the
@@ -55,17 +56,18 @@ detail URL is retained only as an explicit 404 tombstone in the Rust router and
 ingress because it overlaps the still-owned `POST /api/v1/threads/{thread_id}`
 action dispatcher.
 
-`docs/api/v2-route-inventory.json` is authoritative for the exact
-`METHOD path` list and its caller lists; it is regenerated after merge from
-`docs/api/route-fragments/`. `scripts/check_v1_canonical_guidance.mjs` merges
-the committed inventory with those source fragments, so a retirement PR is
-checked against its live surface before the bot regenerates the artifact. It
-fails CI when the count above and that live surface disagree, when any retained
-v1 operation is attributed to a non-Rust runtime, or when active guidance starts
+The derived catalogue (`scripts/route_inventory.mjs`, in memory, #6752) is
+authoritative for the exact `METHOD path` list and its caller lists, built
+from `docs/api/route-fragments/` plus the residual
+`docs/api/route-catalogue-baseline.json`. `scripts/check_v1_canonical_guidance.mjs`
+derives it the same way, so a retirement PR is checked against its live
+surface in the same PR — no post-merge regeneration exists. It fails CI when
+the count above and that live surface disagree, when any retained v1
+operation is attributed to a non-Rust runtime, or when active guidance starts
 telling new code to use v1 again.
 
-The v1 count is **not** the v2 retirement proof: the v2 inventory counts v2
-operations only. Retiring a v1 route requires its callers to move to the v2
+The v1 count is **not** the v2 retirement proof: the derived catalogue counts v2
+operations separately. Retiring a v1 route requires its callers to move to the v2
 resource, the route to be removed from the Rust router and route fragments, and
 the obsolete path to 404 in production.
 
@@ -96,7 +98,7 @@ handler, no supported route, and no compatibility alias:
   the native `POST /api/v2/roll/offer` reroll; unsnooze is client-only (the
   `comicpile_roll_snoozes` browser cookie) and has no server route.
 - The 16 unversioned `threads`, `sessions` and `undo` operations — retired after
-  a caller audit. No unversioned operations remain in the live inventory.
+  a caller audit. No unversioned operations remain in the derived catalogue.
 
 ## Intentional bare `/api` compatibility routes
 
@@ -110,8 +112,9 @@ Two categories of bare `/api/<segment>` routes are retained deliberately:
 2. **Infrastructure surfaces** — bounded health, ping and metrics routes remain
    available. Retired admin, debug and bug-report aliases are not exceptions.
 
-Any other bare `/api` route is a regression and fails
-`python3 scripts/check_route_fragment_guard.py`.
+Any other bare `/api` route is a regression and fails the live-route census
+and final legacy guard (`node scripts/generate_live_route_census.mjs --check`,
+`node scripts/check_final_legacy_route_guard.mjs`).
 
 ## Collections
 
@@ -127,8 +130,8 @@ are not supported surface.
 These are the checks that actually exist and run:
 
 ```bash
-node scripts/check_v1_canonical_guidance.mjs   # this catalogue vs live surface (inventory + fragments), no v1 instructions
-python3 scripts/check_route_fragment_guard.py  # route fragments only; generated outputs stay bot-owned
+node scripts/check_v1_canonical_guidance.mjs   # this catalogue vs live surface (derived catalogue), no v1 instructions
+python3 scripts/check_route_fragment_guard.py  # new action-shaped routes need an owned exemption
 node scripts/generate_api_artifacts.mjs         # generate the (gitignored) OpenAPI contracts, schema, types and native client
 python3 scripts/check_markdown_docs.py         # Markdown policy
 ```

@@ -34,4 +34,4 @@ already produced), so a clean checkout builds, typechecks and tests with no manu
 
 Never edit generated JSON or TypeScript directly. `scripts/generate_openapi_types.test.mjs`, route-fragment tests, and frontend type checking provide the current gates.
 
-`docs/api/v2-route-inventory.json` records runtime, consumers, and ingress destinations. When narrative guidance disagrees with the router, generated contract, or real caller, record and repair the discrepancy rather than inventing a route.
+`docs/api/route-fragments/*.json` plus `docs/api/route-catalogue-baseline.json` record runtime and consumers; `scripts/route_inventory.mjs` derives the catalogue, and every operation reaches Rust through the static `vercel.json` catch-all. When narrative guidance disagrees with the router, generated contract, or real caller, record and repair the discrepancy rather than inventing a route.

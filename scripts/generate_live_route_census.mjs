@@ -2,15 +2,15 @@
 /**
  * Deterministic, all-version live route census (#5719).
  *
- * The v2 burndown inventory answers "how many v2 operations are native Rust?".
- * It does not answer "which v1/unversioned methods are still live, who owns
- * their retirement, and does a new first-party caller reintroduce v1?". This
- * tool builds that answer from primary sources:
+ * The derived catalogue (scripts/route_inventory.mjs, #6752) does not answer
+ * "which v1/unversioned methods are still live, who owns their retirement, and
+ * does a new first-party caller reintroduce v1?". This tool builds that answer:
  *
  *   - the real axum router in `native/roll-service/src/lib.rs` (every live
  *     METHOD/path/handler registration, including v1 and bare /api aliases);
  *   - `vercel.json` for the production ingress destination;
- *   - `docs/api/v2-route-inventory.json` for curated first-party consumers;
+ *   - the derived catalogue (route fragments plus the residual baseline in
+ *     `docs/api/route-catalogue-baseline.json`) for curated consumers;
  *   - a source scan of first-party browser, CLI and test code for live calls;
  *   - `docs/api/v1-route-dispositions.json` for the curated owner/disposition
  *     matrix (the published ownership decision for each legacy route); and
@@ -35,6 +35,7 @@
  *   node scripts/generate_live_route_census.mjs --root DIR     # fixture root
  */
 import {readInnerRouterSource} from './route_sources.mjs';
+import {deriveInventory} from './route_inventory.mjs';
 import {existsSync, readFileSync, readdirSync, statSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
@@ -44,7 +45,7 @@ const DEFAULT_ROOT = path.resolve(HERE, '..');
 
 export const ROUTER_PATH = 'native/roll-service/src/lib.rs';
 export const DISPOSITIONS_PATH = 'docs/api/v1-route-dispositions.json';
-export const INVENTORY_PATH = 'docs/api/v2-route-inventory.json';
+export const INVENTORY_PATH = 'docs/api/route-catalogue-baseline.json';
 export const AIP_BASELINE_PATH = 'docs/api/v2-aip-shapes-baseline.json';
 export const VERCEL_PATH = 'vercel.json';
 
@@ -455,10 +456,11 @@ function loadVercelRoutes(document) {
 
 function inventoryOperations(inventory) {
   const result = new Map();
+  // Derived catalogue shape (#6752); legacy full_surface accepted for fixtures.
   const buckets = [
     [inventory.operations, 'v2'],
-    [inventory.full_surface?.v1_operations, 'v1'],
-    [inventory.full_surface?.unversioned_operations, 'unversioned'],
+    [inventory.v1_operations ?? inventory.full_surface?.v1_operations, 'v1'],
+    [inventory.unversioned_operations ?? inventory.full_surface?.unversioned_operations, 'unversioned'],
   ];
   for (const [operations, bucket] of buckets) {
     for (const op of Array.isArray(operations) ? operations : []) {
@@ -740,7 +742,8 @@ function parseArgs(argv) {
  */
 export function generate(root = DEFAULT_ROOT) {
   const routerText = readInnerRouterSource(root, ROUTER_PATH);
-  const inventory = readJson(path.join(root, INVENTORY_PATH));
+  // Derived in memory from fragments plus the residual baseline (#6752).
+  const inventory = deriveInventory(root);
   const dispositions = readJson(path.join(root, DISPOSITIONS_PATH));
   const aipBaseline = readJson(path.join(root, AIP_BASELINE_PATH));
   const vercel = readJson(path.join(root, VERCEL_PATH));

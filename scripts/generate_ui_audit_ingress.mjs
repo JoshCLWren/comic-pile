@@ -31,7 +31,6 @@ export function renderAuditIngress(config) {
   if (!Array.isArray(config?.routes)) throw new Error('vercel.json needs routes');
   const expressions = [];
   let hasRustFallback = false;
-  let nativeOperations = 0;
   for (const route of auditRoutes(config)) {
     if (route.src === FALLBACK) {
       if (!RUST.has(route.dest)) throw new Error('API fallback must use Rust');
@@ -50,11 +49,13 @@ export function renderAuditIngress(config) {
     }
     const source = route.src.replace(/^\^/, '').replace(/\$$/, '');
     const expression = `~^(?:${methods.join('|')}):(?:${source})$`;
-    nativeOperations += 1;
     expressions.push(`    ${expression} rust;`);
   }
-  if (!hasRustFallback || !nativeOperations) {
-    throw new Error('Audit requires explicit native Rust routes and Rust default');
+  // The static catch-all alone is sufficient (#6752): the nginx default
+  // below already sends every /api request to Rust, so explicit per-route
+  // expressions are optional defensive detail, never a requirement.
+  if (!hasRustFallback) {
+    throw new Error('Audit requires the Rust catch-all default');
   }
   return `# Generated from vercel.json by scripts/generate_ui_audit_ingress.mjs.
 # Production ingress order is authoritative. The default API 404 is Rust.
