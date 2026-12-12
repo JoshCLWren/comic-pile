@@ -6,6 +6,10 @@ import { ReadingListCoverStrip } from './ReadingListCoverStrip'
 interface ReadingListHeroProps {
   view: ReadingListView
   cardsByIssue: ReadonlyMap<number, IssueCard>
+  /** Skipped entries hidden from view; they keep their saved places. */
+  hiddenSkippedCount?: number
+  /** Total saved entries including skipped ones. */
+  totalEntryCount?: number
 }
 
 /**

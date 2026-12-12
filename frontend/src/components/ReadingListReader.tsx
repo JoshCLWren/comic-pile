@@ -120,7 +120,7 @@ export function ReadingListReader({
   }, [listId, saved, selectedKey, mapOpen, viewport])
   if (query.isPending) return <p>Loading Reading List…</p>
   if (query.isError) return <div role="alert"><p>Unable to load this Reading List.</p><button type="button" onClick={() => void query.refetch()}>Retry list</button></div>
-  const view = query.data
+  const view = { ...query.data, entries }
   const cardsByIssue = indexIssueCards(issueCards.data)
   const available = entries.filter(
     (entry) => entry.availability === 'available' && entry.status !== 'read' && !entry.skipped,
@@ -147,7 +147,7 @@ export function ReadingListReader({
   }
   return <section ref={reader} aria-label={`Read ${view.name}`} className="space-y-3">
     <ReadingGraphProblemCard />
-    <ReadingListHero view={view} cardsByIssue={cardsByIssue} />
+    <ReadingListHero view={view} cardsByIssue={cardsByIssue} hiddenSkippedCount={skippedCount} totalEntryCount={allEntries.length} />
     {shared.definition && participation.data && <SharedOrder definition={shared.definition} list={participation.data} />}
     {issueCards.isError && (
       <div role="alert" className="rounded-xl border border-[var(--theme-danger)] bg-[var(--theme-bg-panel)] p-3 text-[var(--theme-danger)]">
