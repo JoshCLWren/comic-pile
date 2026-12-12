@@ -4,12 +4,13 @@ Comic Pile generates frontend transport types from one committed OpenAPI snapsho
 
 ## Generated artifacts
 
-`frontend/src/generated/openapi.json` is the single committed snapshot (issue #6751). It is the merged client contract and carries the native operation membership in `x-comic-pile-native-operations`. Everything else is a gitignored build output:
+`frontend/src/generated/openapi.json` is the single committed generated snapshot (issue #6751). It is the merged client contract and carries the native operation membership in `x-comic-pile-native-operations`. The other generated files are gitignored build outputs:
 
 - `native/contracts/v2-runtime.openapi.json` — aggregate declared native v2 operations.
 - `native/contracts/same-path-runtime.openapi.json` — native operations retaining v1/unversioned paths.
-- `native/contracts/python-legacy.openapi.json` — frozen compatibility DTO input; no Python runtime remains.
 - `frontend/src/generated/openapi.ts` and `frontend/src/generated/nativeV2Client.ts` — types and thin typed request methods derived from the snapshot.
+
+`native/contracts/python-legacy.openapi.json` is a committed frozen compatibility DTO input, not a generated output; no Python runtime remains.
 
 The shared service layer still owns authentication refresh, CSRF, retries, compatibility routes, and frontend-specific request composition. Do not replace `HttpClient` with a generated transport.
 
@@ -19,7 +20,7 @@ Use generated types directly when the public shape is exact. Keep a handwritten 
 
 ## Regeneration
 
-`pnpm run generate:api-contract` requires Rust and regenerates the contracts, the committed snapshot, and the TypeScript artifacts. `pnpm run generate:api-types` is Node-only and reads the committed snapshot.
+`pnpm run generate:api-contract` requires Rust and regenerates the contracts, the committed snapshot, and the TypeScript artifacts. `pnpm run generate:api-types` is Node-only and reads the committed snapshot. `openapi-typescript` is pinned in the root lockfile-managed dev dependencies (with a compatible TypeScript peer) instead of being fetched with `pnpm dlx`.
 
 ```sh
 pnpm run generate:api-contract # Rust contracts + snapshot + types/client
