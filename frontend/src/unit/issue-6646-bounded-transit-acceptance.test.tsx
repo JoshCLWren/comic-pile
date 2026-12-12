@@ -208,3 +208,263 @@ describe('issue-6646: bounded transit view acceptance contract', () => {
     })
   })
 })
+
+describe('issue-6646: JLI / Breakdowns deterministic fixture', () => {
+  it('matches the authored 69-position, 11-thread, 57-switch saved order', () => {
+    const entries = jliBreakdownsEntries()
+    expect(JLI_BREAKDOWNS_ISSUE_COUNT).toBe(69)
+    expect(JLI_BREAKDOWNS_THREAD_COUNT).toBe(11)
+    expect(JLI_BREAKDOWNS_THREAD_SWITCHES).toBe(57)
+    expect(entries).toHaveLength(69)
+    expect(entries.map((entry) => entry.position)).toEqual(
+      Array.from({ length: 69 }, (_, index) => index + 1),
+    )
+    expect(entries[0]).toMatchObject({
+      series_name: 'Justice League America',
+      issue_number: '13',
+      thread_id: 9101,
+    })
+    expect(entries[22]).toMatchObject({
+      series_name: 'Justice League International / America Annuals',
+      issue_number: '4',
+      thread_id: 9103,
+    })
+    expect(entries[68]).toMatchObject({
+      series_name: 'Martian Manhunter Annual (1998)',
+      issue_number: '1',
+      thread_id: 9111,
+    })
+    // Array index is position; token is series:issue.
+    expect(entries.map((entry, index) => `${Object.keys(JLI_BREAKDOWNS_THREAD_IDS).find((key) => JLI_BREAKDOWNS_THREAD_IDS[key as keyof typeof JLI_BREAKDOWNS_THREAD_IDS] === entry.thread_id)}:${entry.issue_number}`)).toEqual(
+      [...JLI_BREAKDOWNS_SEQUENCE],
+    )
+  })
+})
+
+describe('issue-6646: navigation helpers', () => {
+  it('transitTrackHue is stable per thread and distinct across all fixture threads', () => {
+    const threadIds = Object.values(JLI_BREAKDOWNS_THREAD_IDS)
+    const hues = threadIds.map(transitTrackHue)
+    expect(new Set(hues).size).toBe(threadIds.length)
+    for (const threadId of threadIds) {
+      expect(transitTrackHue(threadId)).toBe(transitTrackHue(threadId))
+      expect(transitTrackHue(threadId)).toBeGreaterThanOrEqual(0)
+      expect(transitTrackHue(threadId)).toBeLessThan(360)
+    }
+  })
+
+  it('transitWindowOptions chunks a long list into jump windows ending at position 69', () => {
+    const entries = jliBreakdownsEntries()
+    const options = transitWindowOptions(entries)
+    expect(options).toHaveLength(12)
+    expect(options[0]).toMatchObject({
+      startIndex: 0,
+      startPosition: 1,
+      endPosition: 6,
+      issueId: jliIssueId(1),
+    })
+    expect(options[11]).toMatchObject({
+      startIndex: 66,
+      startPosition: 67,
+      endPosition: 69,
+      issueId: jliIssueId(67),
+    })
+    expect(transitWindowOptions([])).toEqual([])
+  })
+
+  it('transitStepIssueId returns exact neighbors and null at both ends', () => {
+    const entries = jliBreakdownsEntries()
+    expect(transitStepIssueId(entries, 0, -1)).toBeNull()
+    expect(transitStepIssueId(entries, 0, 1)).toBe(jliIssueId(2))
+    expect(transitStepIssueId(entries, 34, 1)).toBe(jliIssueId(36))
+    expect(transitStepIssueId(entries, 34, -1)).toBe(jliIssueId(34))
+    expect(transitStepIssueId(entries, 68, 1)).toBeNull()
+    expect(transitStepIssueId(entries, 68, -1)).toBe(jliIssueId(68))
+  })
+})
+
+describe('issue-6646: transit map navigation controls', () => {
+  const jliView = (): ReaderView => ({
+    list_id: 646,
+    name: 'Justice League International / Breakdowns',
+    mode: 'strict',
+    entries: jliBreakdownsEntries(),
+  })
+
+  it('steps previous/next with exact issue ids and disables the buttons at the ends', async () => {
+    const user = userEvent.setup()
+    const onSelect = vi.fn()
+    const { rerender } = render(
+      <ReadingListTransitMap
+        view={jliView()}
+        cardsByIssue={new Map()}
+        selectedIssueId={jliIssueId(1)}
+        onSelectIssue={onSelect}
+      />,
+    )
+    expect(screen.getByTestId('reading-list-transit-prev')).toBeDisabled()
+    const next = screen.getByTestId('reading-list-transit-next')
+    expect(next).toBeEnabled()
+    await user.click(next)
+    expect(onSelect).toHaveBeenCalledWith(jliIssueId(2))
+
+    rerender(
+      <ReadingListTransitMap
+        view={jliView()}
+        cardsByIssue={new Map()}
+        selectedIssueId={jliIssueId(69)}
+        onSelectIssue={onSelect}
+      />,
+    )
+    expect(screen.getByTestId('reading-list-transit-next')).toBeDisabled()
+    expect(screen.getByTestId('reading-list-transit-prev')).toBeEnabled()
+    expect(screen.getByTestId('reading-list-transit-range')).toHaveTextContent('Positions 64–69 of 69')
+  })
+
+  it('jumps to any window through the range select preserving exact issue identity', async () => {
+    const user = userEvent.setup()
+    const onSelect = vi.fn()
+    render(
+      <ReadingListTransitMap
+        view={jliView()}
+        cardsByIssue={new Map()}
+        selectedIssueId={jliIssueId(1)}
+        onSelectIssue={onSelect}
+      />,
+    )
+    const select = screen.getByTestId('reading-list-transit-range-select')
+    expect(select).toHaveDisplayValue('Positions 1–6')
+    const options = within(select).getAllByRole('option')
+    expect(options).toHaveLength(12)
+    expect(options[5]).toHaveTextContent('Positions 31–36')
+    expect(options[11]).toHaveTextContent('Positions 67–69')
+    await user.selectOptions(select, '36')
+    expect(onSelect).toHaveBeenCalledWith(jliIssueId(37))
+    await user.selectOptions(select, '66')
+    expect(onSelect).toHaveBeenCalledWith(jliIssueId(67))
+  })
+
+  it('shows the full route with all 69 positions, stable track hues and exact transcript', async () => {
+    const user = userEvent.setup()
+    render(
+      <ReadingListTransitMap
+        view={jliView()}
+        cardsByIssue={new Map()}
+        selectedIssueId={jliIssueId(1)}
+        onSelectIssue={() => undefined}
+      />,
+    )
+    const boundedHues = new Map(
+      screen
+        .getAllByTestId('reading-list-transit-track')
+        .map((track) => [track.getAttribute('data-thread-id'), track.getAttribute('data-track-hue')]),
+    )
+    const toggle = screen.getByTestId('reading-list-transit-full-route')
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    await user.click(toggle)
+
+    expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    expect(toggle).toHaveFocus()
+    expect(screen.getByTestId('reading-list-transit-range')).toHaveTextContent('All 69 positions shown')
+    const tracks = screen.getAllByTestId('reading-list-transit-track')
+    expect(tracks).toHaveLength(11)
+    for (const track of tracks) {
+      const threadId = Number(track.getAttribute('data-thread-id'))
+      expect(track.getAttribute('data-track-hue')).toBe(String(transitTrackHue(threadId)))
+      if (boundedHues.has(String(threadId))) {
+        expect(track.getAttribute('data-track-hue')).toBe(boundedHues.get(String(threadId)))
+      }
+    }
+    const stops = screen.getAllByTestId('reading-list-transit-stop')
+    expect(stops).toHaveLength(69)
+    const transcript = new Map(
+      stops.map((stop) => {
+        const match = /^Position (\d+): (.+) #(.+)$/.exec(stop.getAttribute('aria-label') ?? '')
+        return [Number(match?.[1]), `${match?.[2]} #${match?.[3]}`]
+      }),
+    )
+    for (const entry of jliBreakdownsEntries()) {
+      expect(transcript.get(entry.position)).toBe(`${entry.series_name} #${entry.issue_number}`)
+    }
+    expect([...transcript.keys()].sort((a, b) => a - b)).toEqual(
+      Array.from({ length: 69 }, (_, index) => index + 1),
+    )
+
+    await user.click(toggle)
+    expect(screen.getAllByTestId('reading-list-transit-stop')).toHaveLength(6)
+    expect(toggle).toHaveFocus()
+  })
+
+  it('keeps keyboard focus on a stop when Enter selects it', async () => {
+    const user = userEvent.setup()
+    const onSelect = vi.fn()
+    render(
+      <ReadingListTransitMap
+        view={jliView()}
+        cardsByIssue={new Map()}
+        selectedIssueId={jliIssueId(1)}
+        onSelectIssue={onSelect}
+      />,
+    )
+    const stop = screen.getByRole('button', { name: 'Position 4: Justice League Europe #7' })
+    stop.focus()
+    await user.keyboard('{Enter}')
+    expect(onSelect).toHaveBeenCalledWith(jliIssueId(4))
+    expect(stop).toHaveFocus()
+  })
+
+  it('moves the bounded window when the selected issue leaves it', () => {
+    const { rerender } = render(
+      <ReadingListTransitMap
+        view={jliView()}
+        cardsByIssue={new Map()}
+        selectedIssueId={jliIssueId(1)}
+        onSelectIssue={() => undefined}
+      />,
+    )
+    expect(screen.getByTestId('reading-list-transit-range')).toHaveTextContent('Positions 1–6 of 69')
+    expect(screen.getAllByTestId('reading-list-transit-stop')).toHaveLength(6)
+
+    rerender(
+      <ReadingListTransitMap
+        view={jliView()}
+        cardsByIssue={new Map()}
+        selectedIssueId={jliIssueId(9)}
+        onSelectIssue={() => undefined}
+      />,
+    )
+    expect(screen.getByTestId('reading-list-transit-range')).toHaveTextContent('Positions 7–12 of 69')
+    expect(
+      screen.queryByRole('button', { name: 'Position 1: Justice League America #13' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Position 9: Justice League Europe #10' }),
+    ).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('hides the navigation controls when every saved stop already fits', () => {
+    render(
+      <ReadingListTransitMap
+        view={{ list_id: 7, name: 'Short list', mode: 'loose', entries: alternating(3) }}
+        cardsByIssue={new Map()}
+        selectedIssueId={1}
+        onSelectIssue={() => undefined}
+      />,
+    )
+    expect(screen.queryByTestId('reading-list-transit-nav')).not.toBeInTheDocument()
+    expect(screen.getByTestId('reading-list-transit-range')).toHaveTextContent('All 3 positions shown')
+  })
+
+  it('renders nothing for an empty list', () => {
+    const { container } = render(
+      <ReadingListTransitMap
+        view={{ list_id: 1, name: 'Empty', mode: 'loose', entries: [] }}
+        cardsByIssue={new Map()}
+        selectedIssueId={null}
+        onSelectIssue={() => undefined}
+      />,
+    )
+    expect(container).toBeEmptyDOMElement()
+    expect(screen.queryByTestId('reading-list-transit-map')).not.toBeInTheDocument()
+  })
+})
