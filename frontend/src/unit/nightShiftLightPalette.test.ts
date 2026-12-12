@@ -1,9 +1,9 @@
 /**
- * Light Night Shift token contract (#6639), split from
- * nightShiftPalette.test.ts for the file-size ratchet. Dark exact colors and
- * the boot contract stay there; Light contrast lives in
- * nightShiftContrast.test.ts. Here: the owner-reference Light values, role
- * parity with Dark, and die-pixel preservation across modes.
+ * Light default-preset token contract (#6639, paper foundation from #6647),
+ * split from nightShiftPalette.test.ts for the file-size ratchet. Dark exact
+ * colors and the boot contract stay there; Light contrast lives in
+ * nightShiftContrast.test.ts. Here: the resolved paper-and-ink Light values,
+ * role parity with Dark, and die-pixel preservation across modes.
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -34,26 +34,26 @@ const lightTokens = tokenMap(blockAfter(":root[data-appearance-mode='light'] {")
 describe('Light Night Shift palette (#6639)', () => {
   it('uses the owner-reference Light colors for the canonical roles', () => {
     const expected = {
-      '--theme-bg-page': '#eaf3f3',
-      '--theme-bg-nav': '#e0ecec',
-      '--theme-bg-panel': '#f5fafa',
-      '--theme-bg-hover': '#dde9e9',
-      '--theme-text-primary': '#14272b',
-      '--theme-text-muted': '#42575c',
-      '--theme-text-dim': '#4a6066',
-      '--theme-comic-accent': '#176775',
-      '--theme-continuity-accent': '#5e487d',
-      '--theme-personal-accent': '#8a2f5e',
-      '--theme-primary-action': '#176775',
-      '--theme-primary-action-hover': '#0e4a56',
+      '--theme-bg-page': '#faf3e6',
+      '--theme-bg-nav': '#f0e7d6',
+      '--theme-bg-panel': '#fffbf3',
+      '--theme-bg-hover': '#eadfcb',
+      '--theme-text-primary': '#2b282c',
+      '--theme-text-muted': '#5c574e',
+      '--theme-text-dim': '#655f54',
+      '--theme-comic-accent': '#0a6b77',
+      '--theme-continuity-accent': '#6a4ca0',
+      '--theme-personal-accent': '#b02a52',
+      '--theme-primary-action': '#a3234e',
+      '--theme-primary-action-hover': '#861b3f',
       '--theme-primary-action-text': '#ffffff',
-      '--theme-danger': '#a12727',
-      '--theme-danger-hover': '#8c1f1f',
-      '--theme-focus-ring': '#176775',
+      '--theme-danger': '#a3232e',
+      '--theme-danger-hover': '#871c25',
+      '--theme-focus-ring': '#a3234e',
       '--theme-warning': '#7a4d00',
-      '--theme-success': '#146c43',
-      '--theme-error': '#b42318',
-      '--theme-border': '#afc1c4',
+      '--theme-success': '#2e6b1f',
+      '--theme-error': '#a3232e',
+      '--theme-border': '#c8b99e',
     } satisfies Record<string, string>
     for (const [token, value] of Object.entries(expected)) {
       expect(lightTokens.get(token)?.toLowerCase(), token).toBe(value)
