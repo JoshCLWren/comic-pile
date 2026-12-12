@@ -20,7 +20,10 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 ///
 /// Only *unread* collection-excluded issues are abandoned: a read issue that
 /// happens to sit inside an excluded volume keeps its edges verbatim, so
-/// read-state cycle detection is unchanged. Direct edges between two
+/// read-state cycle detection is unchanged. Only remaining, non-excluded
+/// sources originate bypass edges; an entry whose source is any excluded
+/// issue (read or unread) is skipped, so a read-excluded source cannot
+/// synthesize an edge into the remaining graph. Direct edges between two
 /// remaining issues are kept verbatim. Paths whose interior nodes are all
 /// abandoned become bypass edges, unless a direct edge already expresses the
 /// same pair (the original constraint wins, so list runtime blockers are
