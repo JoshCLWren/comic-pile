@@ -272,8 +272,6 @@
         "frontend/src/unit/uncovered-pages.test.tsx",
         "frontend/src/unit/useComicIssueActions.pending-selection.test.tsx",
         "frontend/src/unit/useComicVineIssueIntelligence.test.tsx",
-        "frontend/src/unit/useComicVineMetadataHydration.outcomes.test.tsx",
-        "frontend/src/unit/useComicVineMetadataHydration.strictmode.test.tsx",
         "frontend/src/unit/useCreatorComparison.test.tsx",
         "frontend/src/unit/useCreatorDiscoveries.test.tsx",
         "frontend/src/unit/useCreatorMetricDrilldown.test.tsx",
