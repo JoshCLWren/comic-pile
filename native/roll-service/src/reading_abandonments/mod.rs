@@ -94,7 +94,7 @@ pub struct ReadingAbandonmentRestoreResponse {
 pub(crate) mod load;
 pub(crate) mod scope;
 
-use load::{ensure_exclusion, load_scope, thread_volume_of};
+use load::{ensure_exclusion, load_scope};
 
 fn bad(detail: &str) -> ApiError {
     ApiError::BadRequest(detail.to_string())
@@ -181,9 +181,11 @@ pub async fn commit(
         .get(0);
 
     let mut excluded_thread_ids = Vec::new();
+    let mut all_entry_ids: Vec<i32> = Vec::new();
     for target in &scope.series {
+        all_entry_ids.extend(target.entry_ids_to_skip.iter().copied());
         if target.scope == "series" {
-            let volume = thread_volume_of(&tx, user.id(), target.thread_id).await?;
+            let volume = scope.volumes.get(&target.thread_id).cloned().flatten();
             let (exclusion_id, created) = match &volume {
                 Some((provider, vol)) => {
                     ensure_exclusion(&tx, user.id(), Some(provider), Some(vol), None, None).await?
@@ -232,14 +234,16 @@ pub async fn commit(
                 .map_err(db::query_error)?;
             }
         }
-        if !target.entry_ids_to_skip.is_empty() {
-            tx.execute(
-                "UPDATE custom_cbl_entries SET skipped = true WHERE id = ANY($1::int[]) AND skipped = false",
-                &[&target.entry_ids_to_skip],
-            )
-            .await
-            .map_err(db::query_error)?;
-        }
+    }
+    if !all_entry_ids.is_empty() {
+        all_entry_ids.sort_unstable();
+        all_entry_ids.dedup();
+        tx.execute(
+            "UPDATE custom_cbl_entries SET skipped = true WHERE id = ANY($1::int[]) AND skipped = false",
+            &[&all_entry_ids],
+        )
+        .await
+        .map_err(db::query_error)?;
     }
 
     queue_exclusions::renormalize_active_queue(&tx, user.id()).await?;

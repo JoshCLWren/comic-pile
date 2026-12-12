@@ -1,4 +1,3 @@
-//! Owner-scoped database loading for reading-abandonment scope (#6746).
 
 use super::scope::*;
 use crate::{db, ApiError};
@@ -18,7 +17,6 @@ pub(crate) async fn load_scope(
     if !matches!(mode, "series" | "whole_list" | "branch") {
         return Err(bad("mode must be series, whole_list, or branch"));
     }
-    // Owner-scoped list identity for list modes.
     let (list_id, list_name, list_mode) = if mode == "series" {
         (None, None, String::new())
     } else {
@@ -38,7 +36,6 @@ pub(crate) async fn load_scope(
         )
     };
 
-    // Candidate threads and the issues directly selected by the intent.
     let (candidate_threads, mut selected_issues): (BTreeSet<i32>, BTreeSet<i32>) =
         if mode == "series" {
             let thread_id = validate_positive(req.thread_id, "thread_id")?;
@@ -100,8 +97,6 @@ pub(crate) async fn load_scope(
         .map_err(db::query_error)?;
     }
 
-    // All issues of candidate threads, current exclusions, and every owned
-    // list entry touching those threads (for shared-commitment protection).
     let candidate_ids: Vec<i32> = candidate_threads.iter().copied().collect();
     let (issues, exclusions_for_user) = if candidate_ids.is_empty() {
         (Vec::new(), Vec::new())
@@ -152,13 +147,9 @@ pub(crate) async fn load_scope(
             .collect()
     };
 
-    // Thread volumes (confirmed series mapping or catalog series) decide
     // whether an already-excluded volume covers the thread, and which
     // durable exclusion a series-scope stop records.
-    let mut thread_volume: BTreeMap<i32, Option<(String, String)>> = BTreeMap::new();
-    for thread_id in &candidate_threads {
-        thread_volume.insert(*thread_id, thread_volume_of(tx, user_id, *thread_id).await?);
-    }
+    let thread_volume = thread_volumes_of(tx, user_id, &candidate_ids).await?;
     let excluded_threads: BTreeSet<i32> = exclusions_for_user
         .iter()
         .filter_map(|(_, _, t, _)| *t)
@@ -376,8 +367,7 @@ pub(crate) async fn load_scope(
                 e.thread_id == *thread_id
                     && !e.skipped
                     && (mode == "series" || Some(e.list_id) == list_id)
-                    && (scope_kind_pred(scope_kind, &issue_ids, e)
-                        || (scope_kind == "series" && mode != "series"))
+                    && (scope_kind == "series" || issue_ids.contains(&e.issue_id))
             })
             .map(|e| e.id)
             .collect();
@@ -406,6 +396,7 @@ pub(crate) async fn load_scope(
         anchor_issue_id: req.anchor_issue_id,
         hash,
         already_excluded,
+        volumes: thread_volume,
         series: series_targets,
         affected_lists: affected
             .into_iter()
@@ -421,44 +412,54 @@ pub(crate) async fn load_scope(
     })
 }
 
-fn scope_kind_pred(scope_kind: &str, issue_ids: &[i32], entry: &EntryRow) -> bool {
-    if scope_kind == "series" {
-        // Series mode skips every entry of the thread in owned lists; list
-        // modes skip source-list entries (read entries included).
-        let _ = issue_ids;
-        true
-    } else {
-        issue_ids.contains(&entry.issue_id)
-    }
-}
-
-pub(crate) async fn thread_volume_of(
+pub(crate) async fn thread_volumes_of(
     tx: &deadpool_postgres::Transaction<'_>,
     user_id: i32,
-    thread_id: i32,
-) -> Result<Option<(String, String)>, ApiError> {
-    let rows = tx
-        .query(
-            "SELECT DISTINCT e.provider, e.external_id FROM ( \
-                 SELECT m.external_identity_id AS identity_id FROM thread_external_series_mappings m \
-                 JOIN threads t ON t.id = m.thread_id WHERE t.id = $1 AND t.user_id = $2 AND m.status = 'confirmed' \
-                 UNION \
-                 SELECT s.canonical_external_identity_id FROM threads t \
-                 JOIN catalog_series s ON s.id = t.catalog_series_id \
-                 WHERE t.id = $1 AND t.user_id = $2 AND s.canonical_external_identity_id IS NOT NULL \
-             ) ids JOIN external_identities e ON e.id = ids.identity_id \
-             WHERE e.provider IS NOT NULL AND e.external_id IS NOT NULL",
-            &[&thread_id, &user_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    if rows.len() == 1 {
-        Ok(Some((rows[0].get(0), rows[0].get(1))))
-    } else {
-        // Unmapped or mixed-volume threads never get a fuzzy volume
-        // exclusion; the thread-scoped exclusion is the exact fallback.
-        Ok(None)
+    thread_ids: &[i32],
+) -> Result<BTreeMap<i32, Option<(String, String)>>, ApiError> {
+    // One set-based read for every candidate thread: a thread gets a volume
+    // exclusion only when exactly one confirmed volume resolves for it.
+    // Unmapped or mixed-volume threads fall back to thread-scoped exclusion.
+    let mut volumes: BTreeMap<i32, BTreeSet<(String, String)>> = BTreeMap::new();
+    if !thread_ids.is_empty() {
+        let rows = tx
+            .query(
+                "WITH vols AS ( \
+                     SELECT m.thread_id AS thread_id, e.provider, e.external_id FROM thread_external_series_mappings m \
+                     JOIN threads t ON t.id = m.thread_id \
+                     JOIN external_identities e ON e.id = m.external_identity_id \
+                     WHERE t.user_id = $1 AND m.thread_id = ANY($2::int[]) AND m.status = 'confirmed' \
+                     UNION \
+                     SELECT t.id, e.provider, e.external_id FROM threads t \
+                     JOIN catalog_series s ON s.id = t.catalog_series_id \
+                     JOIN external_identities e ON e.id = s.canonical_external_identity_id \
+                     WHERE t.user_id = $1 AND t.id = ANY($2::int[]) AND s.canonical_external_identity_id IS NOT NULL \
+                 ) SELECT thread_id, provider, external_id FROM vols \
+                   WHERE provider IS NOT NULL AND external_id IS NOT NULL",
+                &[&user_id, &thread_ids],
+            )
+            .await
+            .map_err(db::query_error)?;
+        for row in &rows {
+            volumes
+                .entry(row.get(0))
+                .or_default()
+                .insert((row.get(1), row.get(2)));
+        }
     }
+    Ok(thread_ids
+        .iter()
+        .map(|id| {
+            let volume = volumes.get(id).and_then(|set| {
+                if set.len() == 1 {
+                    set.iter().next().cloned()
+                } else {
+                    None
+                }
+            });
+            (*id, volume)
+        })
+        .collect())
 }
 
 pub(crate) async fn ensure_exclusion(

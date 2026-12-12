@@ -3,7 +3,7 @@
 use super::{bad, ReadingAbandonmentScopeRequest};
 use crate::ApiError;
 use sha2::{Digest, Sha256};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
     ReadingAbandonmentAffectedList, ReadingAbandonmentPreview, ReadingAbandonmentSeriesPreview,
@@ -45,6 +45,7 @@ pub(crate) struct Scope {
     pub(crate) anchor_issue_id: Option<i32>,
     pub(crate) hash: String,
     pub(crate) already_excluded: bool,
+    pub(crate) volumes: BTreeMap<i32, Option<(String, String)>>,
     pub(crate) series: Vec<SeriesTarget>,
     pub(crate) affected_lists: Vec<ReadingAbandonmentAffectedList>,
 }
