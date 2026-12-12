@@ -3,7 +3,7 @@
  * supported desktop widths.
  *
  * Checks bounding-box intersection of navigation/header elements vs main
- * content on Roll, Queue, History, Crossovers, and Reading List pages at
+ * content on Roll, Queue, History and Reading List pages at
  * 900x900, 1280x800, and 1920x1080 viewports (large-desktop regression
  * from 2026-08-23 dogfood: elementFromPoint at bottom must not resolve
  * to fixed nav).
@@ -21,7 +21,6 @@ const ROUTES = [
   { path: '/', label: 'Roll' },
   { path: '/queue', label: 'Queue' },
   { path: '/history', label: 'History' },
-  { path: '/crossovers/events', label: 'Crossover events' },
   { path: '/reading-lists', label: 'Reading lists' },
 ] as const
 

@@ -36,7 +36,7 @@ export default function ReadingListEditorPage() {
     return (
       <div className="space-y-4 p-3 md:p-4">
         <h1 className="text-2xl font-bold text-[var(--theme-text-primary)]">Reading Lists</h1>
-        <p className="text-sm text-[var(--theme-text-muted)]">Find, create, or reopen your saved Reading Lists, including lists not attached to a plan.</p>
+        <p className="text-sm text-[var(--theme-text-muted)]">Find, create, or reopen your saved Reading Lists.</p>
         <ReadingListIndexGallery />
         <SharedDefinitions />
         <CustomCBLBuilder key="index" initiallyOpen onListSelected={openList} />

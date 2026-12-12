@@ -37,17 +37,14 @@ async function settleCalls(page: Page, count: () => number, minimum = 1) {
 }
 
 test.describe('Issue #4503 route request budgets', () => {
-  test('crossover events route requests groups once and no threads until expanded', async ({ authenticatedPage }) => {
+  test('Reading Lists cold load never requests legacy crossover groups', async ({ authenticatedPage }) => {
     const page = authenticatedPage
     const calls = collectApiCalls(page)
 
-    // The retired /continuity-plans/events page also loaded every thread; the
-    // canonical Crossovers page defers thread reads until a group expands (#3678).
-    await page.goto('/crossovers/events')
-    await expect(page.getByRole('heading', { name: 'Crossover events' })).toBeVisible()
-    await settleCalls(page, () => countCalls(calls, 'GET', '/api/v2/readingOrderGroups'), 1)
-
-    expect(countCalls(calls, 'GET', '/api/v2/readingOrderGroups')).toBe(1)
+    await page.goto('/reading-lists')
+    await expect(page.getByRole('heading', { name: /^Reading Lists$/ })).toBeVisible()
+    await settleCalls(page, () => countCalls(calls, 'GET', '/api/v2/reading-lists'), 1)
+    expect(countCalls(calls, 'GET', '/api/v2/readingOrderGroups')).toBe(0)
     expect(countCalls(calls, 'GET', '/api/v2/threads')).toBe(0)
   })
 })

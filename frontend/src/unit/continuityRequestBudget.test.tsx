@@ -4,7 +4,6 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AxiosHeaders, type AxiosAdapter } from 'axios'
 import api from '../services/api'
-import CrossoversPage from '../pages/CrossoversPage'
 import ReadingListEditorPage from '../pages/ReadingListEditorPage'
 
 /**
@@ -116,7 +115,6 @@ const recorder: AxiosAdapter = async (config) => {
 const GET = (path: string, params: Record<string, string | number> = {}) =>
   canonicalUrl('GET', path, canonicalQuery(params))
 
-const DEPENDENCY_GROUPS = GET('/api/v2/readingOrderGroups')
 const TAGS_CATALOG = GET('/api/v2/tags')
 const CUSTOM_LISTS = GET('/api/v2/reading-lists')
 const CUSTOM_LIST_SEVEN = GET('/api/v2/reading-lists/7')
@@ -161,7 +159,6 @@ function renderRoute(entry: string, { strict = false } = {}) {
   const tree = (
     <MemoryRouter initialEntries={[entry]}>
       <Routes>
-        <Route path="/crossovers/events" element={<CrossoversPage />} />
         <Route path="/reading-lists" element={<ReadingListEditorPage />} />
         <Route path="/reading-lists/:id" element={<ReadingListEditorPage />} />
       </Routes>
@@ -180,14 +177,6 @@ async function settle(minRequests: number) {
   })
 }
 
-describe('/crossovers/events', () => {
-  it('cold load requests crossover groups only until expanded', async () => {
-    renderRoute('/crossovers/events')
-    await screen.findByRole('heading', { name: 'Crossover events' })
-    await settle(1)
-    expectExact([DEPENDENCY_GROUPS])
-  })
-})
 
 describe('/reading-lists', () => {
   it('loads the owned list index without fetching an arbitrary list', async () => {

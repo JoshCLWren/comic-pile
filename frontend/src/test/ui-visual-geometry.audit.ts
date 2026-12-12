@@ -123,11 +123,6 @@ const SCENARIOS: Scenario[] = [
     checkBlankRegions: true,
   },
   {
-    name: 'crossover-events',
-    route: '/crossovers/events',
-    checkBlankRegions: false,
-  },
-  {
     name: 'manual-picker-dialog',
     route: '/',
     checkBlankRegions: false,
