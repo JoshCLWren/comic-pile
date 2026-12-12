@@ -214,7 +214,7 @@ export function summarizeWaitConfirmation(input: WaitConfirmationInput): WaitCon
   const editClauses: string[] = []
   if (added > 0) editClauses.push(`adds ${countOf(added, 'entry', 'entries')}`)
   if (removed > 0) editClauses.push(`removes ${countOf(removed, 'entry', 'entries')}`)
-  if (!orderPreserved && added === 0 && removed === 0) editClauses.push('reorders the list')
+  if (!orderPreserved) editClauses.push('reorders the list')
   if (input.modeChanged) editClauses.push('changes the wait mode')
   const gateChanged = next.filter((entry) => {
     const before = previousById.get(entry.issue_id)

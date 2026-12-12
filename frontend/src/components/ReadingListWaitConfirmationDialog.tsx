@@ -2,7 +2,7 @@ import Modal from './Modal'
 import ReadingListWaitConfirmation from './ReadingListWaitConfirmation'
 import type {
   CustomCBLEntry,
-  CustomCBLWrite,
+  CustomCBL,
   ReadingListMode,
   ReadingListPredecessorChange,
 } from '../services/api-custom-cbl'
@@ -17,8 +17,8 @@ interface Props {
   entries: CustomCBLEntry[]
   /** Saved entries the draft is based on. */
   previousEntries: CustomCBLEntry[]
-  /** Pending ordinary-save Undo payload, when one exists. */
-  undoPayload: CustomCBLWrite | null
+  /** Pre-save server snapshot used to build the ordinary Undo payload. */
+  undoList: CustomCBL | null
   /** Draft strict/loose mode the save would write. */
   mode: ReadingListMode
   /** Persisted strict/loose mode the draft is based on. */
@@ -48,7 +48,7 @@ export default function ReadingListWaitConfirmationDialog({
   undoChanges,
   entries,
   previousEntries,
-  undoPayload,
+  undoList,
   mode,
   previousMode,
   listName,
@@ -65,18 +65,13 @@ export default function ReadingListWaitConfirmationDialog({
   const undoSummary = undoChanges
     ? summarizeWaitConfirmation({
       changes: undoChanges,
-      entries: undoPayload?.entry_intents
-        ? entries.map((entry) => ({
-          ...entry,
-          skipped: undoPayload.entry_intents?.[entry.issue_id]?.skipped ?? entry.skipped,
-        }))
-        : entries,
-      previousEntries: entries,
-      listName,
+      entries: undoList?.entries ?? previousEntries,
+      previousEntries,
+      listName: undoList?.name || listName,
       direction: 'undo',
       // Undo restores the pre-save list, so it changes the wait mode exactly
       // when that restored mode differs from the mode now saved.
-      modeChanged: undoPayload?.mode !== undefined && undoPayload.mode !== previousMode,
+      modeChanged: undoList?.mode !== undefined && undoList.mode !== previousMode,
     })
     : null
 

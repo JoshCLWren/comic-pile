@@ -212,7 +212,10 @@ describe('Reading List wait confirmation', () => {
   })
 
   it('uses the same compact summary for the Undo wait confirmation', async () => {
-    const skipped = withSeriesSkipped(list)
+    const saved = withSeriesSkipped(list)
+    // The saved list also reordered survivors, removed a row and edited a gate.
+    const skipped = { ...saved, entries: saved.entries.slice(1).reverse().map((entry, index) =>
+      ({ ...entry, position: index + 1, gate: index === 0 ? 'hold' as const : entry.gate })) }
     let currentList = list
     mocks.get.mockImplementation(() => Promise.resolve(currentList))
     mocks.update
@@ -230,7 +233,9 @@ describe('Reading List wait confirmation', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Confirm undo waiting changes' })
     expect(within(dialog).getByText('Restore Ultimate Black Panther in Ultimate Universe?'))
       .toBeInTheDocument()
-    expect(dialog).toHaveTextContent('23 entries will stop being skipped (12 already read, 11 unread)')
+    expect(dialog).toHaveTextContent('22 entries will stop being skipped (11 already read, 11 unread)')
+    expect(dialog).toHaveTextContent('adds 1 entry, reorders the list, and changes wait settings for 1 entry')
+    expect(dialog).not.toHaveTextContent('The other entries keep their order')
     expect(dialog).not.toHaveTextContent('The Ultimates #7')
     expect(dialog).not.toHaveTextContent('was waiting on')
     const actions = within(dialog).getByTestId('wait-confirmation-actions')
@@ -240,6 +245,7 @@ describe('Reading List wait confirmation', () => {
 
     fireEvent.click(within(actions).getByRole('button', { name: 'Confirm and restore' }))
     await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(3))
+    expect(mocks.update.mock.calls[2]![1].issue_ids).toEqual(list.entries.map(entry => entry.issue_id))
     expect(mocks.update.mock.calls[2]![1].confirmed_predecessor_changes)
       .toEqual(makeSeriesSkipChanges(list))
   })
