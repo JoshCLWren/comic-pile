@@ -1,0 +1,310 @@
+//! Abandon a personal Reading List or one selected downstream branch (#6745).
+//!
+//! Preview is exact and side-effect free: it names affected series, unread
+//! issues, overlapping personal lists and shared commitments. Commit is one
+//! reader-locked, atomic operation that reuses the canonical queue-exclusion
+//! service, persists grouped intent/provenance and is exactly reversible for
+//! future reading only. Reading history, ratings and issues are never removed.
+
+mod scope;
+mod store;
+
+use crate::{auth::AuthenticatedUser, db, queue, ApiError, AppState};
+use axum::{
+    extract::{Path, State},
+    Json,
+};
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+
+/// Hard bound for one abandonment scope.
+pub(crate) const MAX_ABANDONMENT_ISSUES: usize = 5000;
+
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AbandonmentRequest {
+    /// `whole_list` or `branch`.
+    pub mode: String,
+    /// Required for `branch`: the active list entry where abandonment starts.
+    #[serde(default)]
+    pub anchor_issue_id: Option<i32>,
+    /// Optional optimistic token from the preview response.
+    #[serde(default)]
+    pub expected_scope_hash: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct SharedCommitment {
+    pub kind: String,
+    pub id: i32,
+    pub name: String,
+    pub issue_count: i32,
+}
+
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct AffectedList {
+    pub id: i32,
+    pub name: String,
+    pub is_source: bool,
+    pub shared_issue_count: i32,
+}
+
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct AbandonmentSeriesPreview {
+    pub thread_id: i32,
+    pub series_title: String,
+    /// `series` (whole-series exclusion) or `issue` (protected/shared series).
+    pub scope: String,
+    pub unread_issue_count: i32,
+    pub off_list_issue_count: i32,
+    pub issue_ids: Vec<i32>,
+    pub list_entry_ids: Vec<i32>,
+    pub shared_commitments: Vec<SharedCommitment>,
+    pub protected: bool,
+}
+
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct AbandonmentPreview {
+    pub list_id: i32,
+    pub list_name: String,
+    pub mode: String,
+    pub anchor_issue_id: Option<i32>,
+    pub scope_hash: String,
+    pub affected_series_count: i32,
+    pub unread_issue_count: i32,
+    pub whole_series_count: i32,
+    pub issue_scoped_count: i32,
+    pub protected_series_count: i32,
+    pub affected_personal_lists: Vec<AffectedList>,
+    pub shared_commitments: Vec<SharedCommitment>,
+    pub series: Vec<AbandonmentSeriesPreview>,
+}
+
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct AbandonmentOperation {
+    pub id: i32,
+    pub list_id: i32,
+    pub mode: String,
+    pub anchor_issue_id: Option<i32>,
+    pub status: String,
+    pub scope_hash: String,
+    pub queue_exclusion_group_id: Option<i32>,
+    pub created_at: String,
+    pub restored_at: Option<String>,
+    /// True when a retry found the durable result instead of writing again.
+    pub idempotent: bool,
+    pub excluded_thread_ids: Vec<i32>,
+    pub excluded_issue_ids: Vec<i32>,
+    pub skipped_entry_ids: Vec<i32>,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct AbandonmentOperationList {
+    pub operations: Vec<AbandonmentOperation>,
+}
+
+fn preview_from_scope(
+    list_id: i32,
+    list_name: String,
+    scope: scope::ComputedScope,
+) -> AbandonmentPreview {
+    AbandonmentPreview {
+        list_id,
+        list_name,
+        affected_series_count: scope.series.len() as i32,
+        unread_issue_count: scope.unread_issue_count(),
+        whole_series_count: scope.whole_series_count(),
+        issue_scoped_count: scope.issue_scoped_count(),
+        protected_series_count: scope.protected_series_count(),
+        affected_personal_lists: scope
+            .affected_lists
+            .into_iter()
+            .map(|list| AffectedList {
+                id: list.id,
+                name: list.name,
+                is_source: list.is_source,
+                shared_issue_count: list.shared_issue_count,
+            })
+            .collect(),
+        shared_commitments: scope
+            .shared_commitments
+            .into_iter()
+            .map(|commitment| SharedCommitment {
+                kind: commitment.kind,
+                id: commitment.id,
+                name: commitment.name,
+                issue_count: commitment.issue_count,
+            })
+            .collect(),
+        series: scope
+            .series
+            .into_iter()
+            .map(|series| AbandonmentSeriesPreview {
+                thread_id: series.thread_id,
+                series_title: series.series_title,
+                scope: series.scope,
+                unread_issue_count: series.issue_ids.len() as i32,
+                off_list_issue_count: series.off_list_issue_count,
+                issue_ids: series.issue_ids,
+                list_entry_ids: series.list_entry_ids,
+                shared_commitments: series
+                    .shared_commitments
+                    .into_iter()
+                    .map(|commitment| SharedCommitment {
+                        kind: commitment.kind,
+                        id: commitment.id,
+                        name: commitment.name,
+                        issue_count: commitment.issue_count,
+                    })
+                    .collect(),
+                protected: series.protected,
+            })
+            .collect(),
+        mode: scope.mode,
+        anchor_issue_id: scope.anchor_issue_id,
+        scope_hash: scope.scope_hash,
+    }
+}
+
+/// `POST /api/v2/reading-lists/{list_id}/abandonment-previews`
+pub async fn preview_abandonment(
+    State(state): State<Arc<AppState>>,
+    user: AuthenticatedUser,
+    Path(list_id): Path<i32>,
+    Json(request): Json<AbandonmentRequest>,
+) -> Result<Json<AbandonmentPreview>, ApiError> {
+    if list_id <= 0 {
+        return Err(ApiError::NotFound("Reading List not found".to_string()));
+    }
+    let mut connection = db::checkout(&state).await?;
+    let transaction = connection.transaction().await.map_err(db::query_error)?;
+    let (list, scope) = store::preview(&transaction, user, list_id, &request).await?;
+    transaction.commit().await.map_err(db::query_error)?;
+    Ok(Json(preview_from_scope(list.id, list.name, scope)))
+}
+
+/// `POST /api/v2/reading-lists/{list_id}/abandonments`
+pub async fn commit_abandonment(
+    State(state): State<Arc<AppState>>,
+    user: AuthenticatedUser,
+    Path(list_id): Path<i32>,
+    Json(request): Json<AbandonmentRequest>,
+) -> Result<Json<AbandonmentOperation>, ApiError> {
+    if list_id <= 0 {
+        return Err(ApiError::NotFound("Reading List not found".to_string()));
+    }
+    let mut connection = db::checkout(&state).await?;
+    let transaction = connection.transaction().await.map_err(db::query_error)?;
+    queue::lock_queue(&transaction, user.id()).await?;
+    let operation = store::commit(&transaction, user, list_id, &request).await?;
+    transaction.commit().await.map_err(db::query_error)?;
+    Ok(Json(operation))
+}
+
+/// `GET /api/v2/reading-lists/{list_id}/abandonments`
+pub async fn list_abandonments(
+    State(state): State<Arc<AppState>>,
+    user: AuthenticatedUser,
+    Path(list_id): Path<i32>,
+) -> Result<Json<AbandonmentOperationList>, ApiError> {
+    if list_id <= 0 {
+        return Err(ApiError::NotFound("Reading List not found".to_string()));
+    }
+    let mut connection = db::checkout(&state).await?;
+    let transaction = connection.transaction().await.map_err(db::query_error)?;
+    let operations = store::list_operations(&transaction, user.id(), list_id).await?;
+    transaction.commit().await.map_err(db::query_error)?;
+    Ok(Json(AbandonmentOperationList { operations }))
+}
+
+/// `DELETE /api/v2/reading-lists/{list_id}/abandonments/{operation_id}`
+///
+/// Restores the operation's future reading participation. Already-read issues,
+/// ratings, mapping evidence and history are untouched.
+pub async fn restore_abandonment(
+    State(state): State<Arc<AppState>>,
+    user: AuthenticatedUser,
+    Path((list_id, operation_id)): Path<(i32, i32)>,
+) -> Result<Json<AbandonmentOperation>, ApiError> {
+    if list_id <= 0 || operation_id <= 0 {
+        return Err(ApiError::NotFound("Abandonment not found".to_string()));
+    }
+    let mut connection = db::checkout(&state).await?;
+    let transaction = connection.transaction().await.map_err(db::query_error)?;
+    queue::lock_queue(&transaction, user.id()).await?;
+    let operation = store::restore(&transaction, user.id(), list_id, operation_id).await?;
+    transaction.commit().await.map_err(db::query_error)?;
+    Ok(Json(operation))
+}
+
+/// Documentation-only operation for the abandonment preview.
+#[utoipa::path(
+    post,
+    path = "/api/v2/reading-lists/{list_id}/abandonment-previews",
+    tag = "reading-lists",
+    params(("list_id" = i32, Path, description = "Owned Reading List identifier")),
+    request_body = AbandonmentRequest,
+    responses(
+        (status = 200, description = "Exact abandonment scope", body = AbandonmentPreview),
+        (status = 400, description = "Invalid mode or anchor"),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Reading List not found for this reader")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn preview_documentation() {}
+
+/// Documentation-only operation for committing an abandonment.
+#[utoipa::path(
+    post,
+    path = "/api/v2/reading-lists/{list_id}/abandonments",
+    tag = "reading-lists",
+    params(("list_id" = i32, Path, description = "Owned Reading List identifier")),
+    request_body = AbandonmentRequest,
+    responses(
+        (status = 200, description = "Durable abandonment operation", body = AbandonmentOperation),
+        (status = 400, description = "Invalid mode or anchor"),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Reading List not found for this reader"),
+        (status = 409, description = "Stale preview")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn commit_documentation() {}
+
+/// Documentation-only operation for listing abandonments of one list.
+#[utoipa::path(
+    get,
+    path = "/api/v2/reading-lists/{list_id}/abandonments",
+    tag = "reading-lists",
+    params(("list_id" = i32, Path, description = "Owned Reading List identifier")),
+    responses(
+        (status = 200, description = "Abandonments newest first", body = AbandonmentOperationList),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Reading List not found for this reader")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn list_documentation() {}
+
+/// Documentation-only operation for restoring one abandonment.
+#[utoipa::path(
+    delete,
+    path = "/api/v2/reading-lists/{list_id}/abandonments/{operation_id}",
+    tag = "reading-lists",
+    params(
+        ("list_id" = i32, Path, description = "Owned Reading List identifier"),
+        ("operation_id" = i32, Path, description = "Owned abandonment operation identifier")
+    ),
+    responses(
+        (status = 200, description = "Restored operation (idempotent on retry)", body = AbandonmentOperation),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Abandonment not found for this reader")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn restore_documentation() {}
