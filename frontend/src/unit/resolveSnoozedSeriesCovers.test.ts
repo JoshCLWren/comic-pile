@@ -1,8 +1,8 @@
-import { QueryClient } from '@tanstack/react-query'
+import { QueryClient, type InfiniteData } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
 import { resolveSnoozedSeriesCovers } from '../pages/RollPage/resolveSnoozedSeriesCovers'
 import { queryKeys } from '../query/queryKeys'
-import type { ThreadListItem } from '../types'
+import type { ThreadListItem, ThreadListResponse } from '../types'
 
 function thread(id: number, cover: string | null): ThreadListItem {
   return {
@@ -137,18 +137,28 @@ describe('resolveSnoozedSeriesCovers', () => {
 
   it('returns the corrected cover on a fresh lookup after invalidation', async () => {
     const client = new QueryClient()
+    const staleThread = thread(7, 'https://example.com/old.jpg')
+    client.setQueryData(queryKeys.thread.list(), [staleThread])
+    client.setQueryData<InfiniteData<ThreadListResponse>>(
+      queryKeys.queue.pages(),
+      {
+        pages: [{ threads: [staleThread], next_cursor: null }],
+        pageParams: [undefined],
+      },
+    )
+    await client.invalidateQueries({ queryKey: queryKeys.thread.list() })
+    await client.invalidateQueries({ queryKey: queryKeys.queue.pages() })
     const api = {
       batchGetSummaries: vi
         .fn()
-        .mockResolvedValueOnce({ threads: [summary(7, 'https://example.com/old.jpg')] })
-        .mockResolvedValueOnce({ threads: [summary(7, 'https://example.com/corrected.jpg')] }),
+        .mockResolvedValue({
+          threads: [summary(7, 'https://example.com/corrected.jpg')],
+        }),
     }
-    const first = await resolveSnoozedSeriesCovers([7], client, api)
-    expect(first[7]?.coverUrl).toBe('https://example.com/old.jpg')
-    const second = await resolveSnoozedSeriesCovers([7], client, api)
-    expect(second).toEqual({
+    const result = await resolveSnoozedSeriesCovers([7], client, api)
+    expect(result).toEqual({
       7: { title: 'Series 7', coverUrl: 'https://example.com/corrected.jpg' },
     })
-    expect(api.batchGetSummaries).toHaveBeenCalledTimes(2)
+    expect(api.batchGetSummaries).toHaveBeenCalledExactlyOnceWith([7])
   })
 })

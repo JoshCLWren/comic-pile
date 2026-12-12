@@ -43,7 +43,11 @@ export async function resolveSnoozedSeriesCovers(
   >()
 
   // Check planner data first (from threads list query)
-  const plannerData = queryClient.getQueryData<ThreadListItem[]>(queryKeys.thread.list())
+  const plannerQueryKey = queryKeys.thread.list()
+  const plannerState = queryClient.getQueryState(plannerQueryKey)
+  const plannerData = plannerState?.isInvalidated
+    ? undefined
+    : queryClient.getQueryData<ThreadListItem[]>(plannerQueryKey)
   if (plannerData) {
     for (const thread of plannerData) {
       if (!wantedIds.has(thread.id)) continue
@@ -56,10 +60,14 @@ export async function resolveSnoozedSeriesCovers(
       })
     }
   }
-  const queuePages = queryClient.getQueriesData<InfiniteData<ThreadListResponse>>({
+  const queueQueries = queryClient.getQueryCache().findAll({
     queryKey: queryKeys.queue.pages(),
   })
-  for (const [, pageData] of queuePages) {
+  for (const query of queueQueries) {
+    if (query.state.isInvalidated) continue
+    const pageData = query.state.data as
+      | InfiniteData<ThreadListResponse>
+      | undefined
     for (const page of pageData?.pages ?? []) {
       for (const thread of page.threads) {
         if (!wantedIds.has(thread.id)) continue

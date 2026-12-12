@@ -13,7 +13,7 @@
 use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
 use axum::{extract::State, Json};
 use serde::{Deserialize, Serialize};
-use std::{collections::HashMap, sync::Arc};
+use std::{collections::{HashMap, HashSet}, sync::Arc};
 use utoipa::OpenApi;
 
 /// Maximum distinct thread IDs accepted in one batch summary request. Matches
@@ -55,9 +55,15 @@ fn bad_request(detail: String) -> ApiError {
 /// Normalize a requested thread-ID set: drop non-positive ids, de-duplicate
 /// preserving first-seen order, and enforce the snooze bound before any SQL.
 fn normalize_thread_ids(ids: Vec<i32>) -> Result<Vec<i32>, ApiError> {
-    let mut normalized: Vec<i32> = Vec::new();
+    let mut normalized = Vec::with_capacity(MAX_BATCH_SUMMARY_IDS);
+    let mut seen = HashSet::with_capacity(MAX_BATCH_SUMMARY_IDS);
     for id in ids.into_iter().filter(|id| *id > 0) {
-        if !normalized.contains(&id) {
+        if seen.insert(id) {
+            if normalized.len() == MAX_BATCH_SUMMARY_IDS {
+                return Err(bad_request(format!(
+                    "thread_ids must contain at most {MAX_BATCH_SUMMARY_IDS} ids"
+                )));
+            }
             normalized.push(id);
         }
     }
@@ -65,11 +71,6 @@ fn normalize_thread_ids(ids: Vec<i32>) -> Result<Vec<i32>, ApiError> {
         return Err(bad_request(
             "thread_ids must contain at least one positive id".to_string(),
         ));
-    }
-    if normalized.len() > MAX_BATCH_SUMMARY_IDS {
-        return Err(bad_request(format!(
-            "thread_ids must contain at most {MAX_BATCH_SUMMARY_IDS} ids"
-        )));
     }
     Ok(normalized)
 }
