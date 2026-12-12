@@ -105,6 +105,16 @@ describe('Reading List position summary (#6737)', () => {
     expect(screen.queryByText(/Waits on Ultimate Invasion/)).toBeNull()
   })
 
+  it('recomputes the position summary when the first unread entry is skipped', async () => {
+    renderEditor(positionFixture())
+    await screen.findByTestId('reading-list-position-summary')
+    const rows = screen.getAllByTestId('reading-list-entry')
+    const wolverineRow = rows.find((row) => within(row).queryByTestId('reading-list-entry-title')?.textContent?.includes('Ultimate Wolverine #50'))!
+    fireEvent.click(within(wolverineRow).getByRole('checkbox', { name: 'Skip Ultimate Wolverine #50 in this list' }))
+    await waitFor(() => expect(screen.getByTestId('reading-list-position-next-unread')).toHaveTextContent('Next unread: #54 · Other Series #54 (unread).'))
+    expect(within(wolverineRow).getByText('Skipped in this list only; it does not wait and is not waited on.')).toBeInTheDocument()
+  })
+
   it('Resume to current position clears a search that hides the current position', async () => {
     renderEditor(positionFixture())
     await screen.findByTestId('reading-list-position-summary')
