@@ -186,6 +186,46 @@
       "runtime": "native-rust",
       "status": "target",
       "owning_issue": 6500
+    },
+    {
+      "bucket": "operations",
+      "method": "POST",
+      "path": "/api/v2/reading-lists/{list_id}/abandonment-previews",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/reading-lists/[0-9]+/abandonment-previews$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 6745
+    },
+    {
+      "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/reading-lists/{list_id}/abandonments",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/reading-lists/[0-9]+/abandonments$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 6745
+    },
+    {
+      "bucket": "operations",
+      "method": "POST",
+      "path": "/api/v2/reading-lists/{list_id}/abandonments",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/reading-lists/[0-9]+/abandonments$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 6745
+    },
+    {
+      "bucket": "operations",
+      "method": "DELETE",
+      "path": "/api/v2/reading-lists/{list_id}/abandonments/{operation_id}",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/reading-lists/[0-9]+/abandonments/[0-9]+$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 6745
     }
   ]
 }
