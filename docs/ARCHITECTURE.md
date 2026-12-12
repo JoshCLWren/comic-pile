@@ -34,15 +34,15 @@ limited to repository tooling and the hand-run QA mirror refresh script.
 
 **Decision**: `/api/v2/*` is the current client surface; the version segment never identifies the implementation language
 
-**Documented in**: [API.md](API.md) and `docs/api/v2-route-inventory.json`
+**Documented in**: [API.md](API.md), `docs/api/route-fragments/*.json`, and `docs/api/route-catalogue-baseline.json`
 
 **Key Points**:
 
 - New client resources are added under `/api/v2/*`
 - Older `/api/v1/*` and unversioned aliases survive only where the router, generated same-path contract, and ingress still publish them; the v2 inventory is not an exhaustive compatibility-route registry
 - Every deployed `/api/*` operation is served by native Rust; an API version is a wire contract, not a runtime
-- `docs/api/v2-route-inventory.json` is the authoritative per-operation inventory of consumers and ingress destinations
-- Route source fragments live in `docs/api/route-fragments/`; `vercel.json` and the inventory are generated and bot-owned
+- The operation catalogue is derived in memory (`scripts/route_inventory.mjs`) from `docs/api/route-fragments/` plus the residual `docs/api/route-catalogue-baseline.json`; per-operation consumers come from those sources and the live census
+- `vercel.json` is a reviewed source config with one static `/api` catch-all to the single Rust function; there are no bot-owned route outputs
 
 ### 3. Frontend-Backend Communication
 
@@ -75,7 +75,7 @@ limited to repository tooling and the hand-run QA mirror refresh script.
 **Key Points**:
 
 - Frontend built as static output served from `/static/react/`
-- The production workflow generates Rust-only ingress for `api/native_api.rs`; unknown API paths return a Rust JSON 404. The checked-in generated `vercel.json` can retain retired function entries until bot-owned regeneration lands
+- The production workflow verifies the static ingress contract (`scripts/check_static_vercel_routing.mjs`) for `api/native_api.rs`; unknown API paths reach the catch-all and return a Rust JSON 404
 - Production deployments from `main` branch only
 - Vercel Preview environments intentionally unsupported
 - Database hosted externally (Neon PostgreSQL)
