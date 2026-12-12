@@ -312,7 +312,7 @@ async fn thread_removal_archives_exact_events_issues_and_thread() {
     let archived_title: String = conn
         .query_one(
             "SELECT row_data->>'title' FROM reader_history_records \
-             WHERE source_table = 'threads' AND source_id = $1::bigint",
+             WHERE source_table = 'threads' AND source_id = $1::int",
             &[&seeded.thread_id],
         )
         .await
@@ -349,7 +349,7 @@ async fn direct_event_rewrite_and_delete_keep_the_original_fact() {
         let row = conn
             .query_one(
                 "SELECT issue_id, rating, reason FROM reader_history_records \
-                 WHERE source_table = 'events' AND source_id = $1::bigint ORDER BY id DESC LIMIT 1",
+                 WHERE source_table = 'events' AND source_id = $1::int ORDER BY id DESC LIMIT 1",
                 &[&event_id],
             )
             .await
@@ -366,7 +366,7 @@ async fn direct_event_rewrite_and_delete_keep_the_original_fact() {
     let retained: i64 = conn
         .query_one(
             "SELECT count(*) FROM reader_history_records \
-             WHERE source_table = 'events' AND source_id = $1::bigint",
+             WHERE source_table = 'events' AND source_id = $1::int",
             &[&event_id],
         )
         .await
