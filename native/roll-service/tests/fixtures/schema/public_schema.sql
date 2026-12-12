@@ -600,6 +600,13 @@ ALTER TABLE ONLY public.queue_exclusion_groups
     ADD CONSTRAINT queue_exclusion_groups_pkey PRIMARY KEY (id);
 
 --
+-- Name: reader_history_records reader_history_records_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reader_history_records
+    ADD CONSTRAINT reader_history_records_pkey PRIMARY KEY (id);
+
+--
 -- Name: reading_order_items reading_order_items_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1100,6 +1107,12 @@ ALTER TABLE ONLY public.performance_metrics ALTER COLUMN id SET DEFAULT nextval(
 --
 
 ALTER TABLE ONLY public.queue_exclusion_groups ALTER COLUMN id SET DEFAULT nextval('public.queue_exclusion_groups_id_seq'::regclass);
+
+--
+-- Name: reader_history_records id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reader_history_records ALTER COLUMN id SET DEFAULT nextval('public.reader_history_records_id_seq'::regclass);
 
 --
 -- Name: reading_order_items id; Type: DEFAULT; Schema: public; Owner: -
@@ -2058,6 +2071,135 @@ ALTER TABLE ONLY public.user_preferences
     ADD CONSTRAINT fk_user_preferences_user_id_users FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
 
 --
+-- Name: archive_reader_history(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.archive_reader_history() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    AS $$
+DECLARE
+    old_data jsonb := to_jsonb(OLD);
+    new_data jsonb;
+    v_operation text := lower(TG_OP);
+    v_reason text;
+    v_user_id integer;
+    v_thread_id integer;
+    v_issue_id integer;
+    v_issue_number character varying(50);
+    v_event_type character varying(50);
+    v_rating double precision;
+    v_occurred_at timestamp with time zone;
+BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        new_data := to_jsonb(NEW);
+    END IF;
+
+    -- Receipt/context updates and other non-historical edits are not archived.
+    -- Compare JSON values so this generic function never resolves a column
+    -- that the current trigger table does not have.
+    IF TG_TABLE_NAME = 'events' AND TG_OP = 'UPDATE' AND
+       (old_data -> 'issue_id', old_data -> 'thread_id', old_data -> 'rating',
+        old_data -> 'type', old_data -> 'issue_number', old_data -> 'user_id',
+        old_data -> 'timestamp', old_data -> 'source_roll_event_id')
+       IS NOT DISTINCT FROM
+       (new_data -> 'issue_id', new_data -> 'thread_id', new_data -> 'rating',
+        new_data -> 'type', new_data -> 'issue_number', new_data -> 'user_id',
+        new_data -> 'timestamp', new_data -> 'source_roll_event_id')
+    THEN
+        RETURN NEW;
+    END IF;
+
+    v_user_id := (old_data ->> 'user_id')::integer;
+    v_thread_id := (old_data ->> 'thread_id')::integer;
+    v_issue_id := (old_data ->> 'issue_id')::integer;
+    v_issue_number := old_data ->> 'issue_number';
+    v_event_type := old_data ->> 'type';
+    v_rating := (old_data ->> 'rating')::double precision;
+    v_occurred_at := COALESCE(
+        (old_data ->> 'timestamp')::timestamp with time zone,
+        (old_data ->> 'read_at')::timestamp with time zone,
+        (old_data ->> 'created_at')::timestamp with time zone,
+        (old_data ->> 'updated_at')::timestamp with time zone,
+        now());
+
+    IF TG_TABLE_NAME = 'events' THEN
+        v_reason := CASE
+            WHEN TG_OP = 'DELETE' THEN 'event_deleted'
+            WHEN OLD.issue_id IS DISTINCT FROM NEW.issue_id THEN 'event_issue_reassociated'
+            WHEN OLD.thread_id IS DISTINCT FROM NEW.thread_id THEN 'event_thread_reassociated'
+            WHEN OLD.rating IS DISTINCT FROM NEW.rating THEN 'event_rating_changed'
+            WHEN OLD.type IS DISTINCT FROM NEW.type THEN 'event_type_changed'
+            WHEN OLD.issue_number IS DISTINCT FROM NEW.issue_number THEN 'event_issue_number_cleared'
+            WHEN OLD.source_roll_event_id IS DISTINCT FROM NEW.source_roll_event_id THEN 'event_provenance_changed'
+            ELSE 'event_identity_changed'
+        END;
+    ELSIF TG_TABLE_NAME = 'issues' THEN
+        v_reason := 'issue_deleted';
+        v_issue_id := OLD.id;
+        v_issue_number := OLD.issue_number;
+        v_event_type := NULL;
+        v_rating := NULL;
+        v_occurred_at := COALESCE(OLD.read_at, OLD.created_at);
+    ELSIF TG_TABLE_NAME = 'threads' THEN
+        v_reason := 'thread_deleted';
+        v_thread_id := OLD.id;
+        v_issue_id := NULL;
+        v_issue_number := NULL;
+        v_event_type := NULL;
+        v_rating := NULL;
+        v_occurred_at := COALESCE(OLD.last_activity_at, OLD.created_at);
+    ELSIF TG_TABLE_NAME = 'issue_external_identity_mappings' THEN
+        v_reason := CASE WHEN TG_OP = 'DELETE'
+            THEN 'issue_identity_mapping_deleted'
+            ELSE 'issue_identity_mapping_reassociated' END;
+        v_issue_id := OLD.issue_id;
+        v_occurred_at := OLD.updated_at;
+    ELSIF TG_TABLE_NAME = 'thread_external_series_mappings' THEN
+        v_reason := CASE WHEN TG_OP = 'DELETE'
+            THEN 'thread_series_mapping_deleted'
+            ELSE 'thread_series_mapping_reassociated' END;
+        v_thread_id := OLD.thread_id;
+        v_occurred_at := OLD.updated_at;
+    ELSIF TG_TABLE_NAME = 'issue_metadata_corrections' THEN
+        v_reason := 'issue_metadata_correction_deleted';
+        v_issue_id := OLD.issue_id;
+        v_occurred_at := OLD.created_at;
+    ELSIF TG_TABLE_NAME = 'issue_read_operation_items' THEN
+        v_reason := 'issue_read_operation_item_deleted';
+        v_issue_id := OLD.issue_id;
+        v_thread_id := OLD.thread_id;
+        v_issue_number := OLD.issue_number;
+        v_occurred_at := now();
+    ELSE
+        v_reason := TG_TABLE_NAME || '_' || v_operation;
+    END IF;
+
+    -- Thread rows may already be gone during a cascade; keep the archive
+    -- insert best-effort for this denormalized owner hint only.
+    IF v_user_id IS NULL AND v_thread_id IS NOT NULL THEN
+        SELECT t.user_id INTO v_user_id FROM public.threads t WHERE t.id = v_thread_id;
+    END IF;
+    IF v_user_id IS NULL AND v_issue_id IS NOT NULL THEN
+        SELECT t.user_id INTO v_user_id
+        FROM public.issues i
+        JOIN public.threads t ON t.id = i.thread_id
+        WHERE i.id = v_issue_id;
+    END IF;
+
+    INSERT INTO public.reader_history_records (
+        source_table, source_id, operation, reason, user_id, thread_id,
+        issue_id, issue_number, event_type, rating, occurred_at, row_data
+    ) VALUES (
+        TG_TABLE_NAME, (old_data ->> 'id')::bigint, v_operation, v_reason,
+        v_user_id, v_thread_id, v_issue_id, v_issue_number, v_event_type,
+        v_rating, v_occurred_at, old_data
+    );
+
+    RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+END;
+$$;
+
+--
 -- Name: assign_event_owner(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2452,6 +2594,23 @@ CREATE FUNCTION public.prevent_global_cbl_personal_state_snapshot_mutation() RET
     AS $$
 BEGIN
     RAISE EXCEPTION 'global_cbl_personal_state_snapshots are immutable';
+END;
+$$;
+
+--
+-- Name: reader_history_records_immutable(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.reader_history_records_immutable() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    IF current_setting('comic_pile.reader_history_maintenance', true) = 'on' THEN
+        RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+    END IF;
+    RAISE EXCEPTION
+        'reader_history_records is append-only; the schema owner must set comic_pile.reader_history_maintenance=on for an intentional retention migration'
+        USING ERRCODE = 'restrict_violation';
 END;
 $$;
 
@@ -2946,6 +3105,30 @@ CREATE INDEX ix_perf_metrics_metric_type ON public.performance_metrics USING btr
 --
 
 CREATE INDEX ix_queue_exclusion_groups_user_id ON public.queue_exclusion_groups USING btree (user_id);
+
+--
+-- Name: ix_reader_history_records_issue; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_reader_history_records_issue ON public.reader_history_records USING btree (issue_id, occurred_at DESC) WHERE (issue_id IS NOT NULL);
+
+--
+-- Name: ix_reader_history_records_source; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_reader_history_records_source ON public.reader_history_records USING btree (source_table, source_id);
+
+--
+-- Name: ix_reader_history_records_thread; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_reader_history_records_thread ON public.reader_history_records USING btree (thread_id, occurred_at DESC) WHERE (thread_id IS NOT NULL);
+
+--
+-- Name: ix_reader_history_records_user; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_reader_history_records_user ON public.reader_history_records USING btree (user_id, recorded_at DESC);
 
 --
 -- Name: ix_reading_plan_dependencies_dependency_id; Type: INDEX; Schema: public; Owner: -
@@ -3777,6 +3960,17 @@ CREATE SEQUENCE public.queue_exclusion_groups_id_seq
     CACHE 1;
 
 --
+-- Name: reader_history_records_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.reader_history_records_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+--
 -- Name: reading_order_items_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
 
@@ -4243,6 +4437,12 @@ ALTER SEQUENCE public.performance_metrics_id_seq OWNED BY public.performance_met
 --
 
 ALTER SEQUENCE public.queue_exclusion_groups_id_seq OWNED BY public.queue_exclusion_groups.id;
+
+--
+-- Name: reader_history_records_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.reader_history_records_id_seq OWNED BY public.reader_history_records.id;
 
 --
 -- Name: reading_order_items_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
@@ -5096,6 +5296,28 @@ CREATE TABLE public.queue_exclusion_groups (
 );
 
 --
+-- Name: reader_history_records; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.reader_history_records (
+    id bigint NOT NULL,
+    source_table text NOT NULL,
+    source_id bigint NOT NULL,
+    operation text NOT NULL,
+    reason text NOT NULL,
+    user_id integer,
+    thread_id integer,
+    issue_id integer,
+    issue_number character varying(50),
+    event_type character varying(50),
+    rating double precision,
+    occurred_at timestamp with time zone,
+    row_data jsonb NOT NULL,
+    recorded_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_reader_history_records_operation CHECK ((operation = ANY (ARRAY['update'::text, 'delete'::text])))
+);
+
+--
 -- Name: reading_order_items; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -5458,6 +5680,18 @@ CREATE TABLE public.users (
 );
 
 --
+-- Name: events tr_events_reader_history_delete; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tr_events_reader_history_delete AFTER DELETE ON public.events FOR EACH ROW EXECUTE FUNCTION public.archive_reader_history();
+
+--
+-- Name: events tr_events_reader_history_update; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tr_events_reader_history_update AFTER UPDATE OF issue_id, thread_id, rating, type, issue_number, user_id, "timestamp", source_roll_event_id ON public.events FOR EACH ROW EXECUTE FUNCTION public.archive_reader_history();
+
+--
 -- Name: events trg_assign_event_owner; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -5480,6 +5714,48 @@ CREATE TRIGGER trg_global_comicvine_issue_identity_key BEFORE INSERT OR UPDATE O
 --
 
 CREATE TRIGGER trg_global_comicvine_series_identity_key BEFORE INSERT OR UPDATE ON public.global_comicvine_series_mappings FOR EACH ROW EXECUTE FUNCTION public.enforce_global_comicvine_identity_key();
+
+--
+-- Name: issue_external_identity_mappings tr_issue_identity_mappings_reader_history; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tr_issue_identity_mappings_reader_history AFTER DELETE OR UPDATE OF issue_id ON public.issue_external_identity_mappings FOR EACH ROW EXECUTE FUNCTION public.archive_reader_history();
+
+--
+-- Name: issue_metadata_corrections tr_issue_metadata_corrections_reader_history; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tr_issue_metadata_corrections_reader_history AFTER DELETE ON public.issue_metadata_corrections FOR EACH ROW EXECUTE FUNCTION public.archive_reader_history();
+
+--
+-- Name: issue_read_operation_items tr_issue_read_operation_items_reader_history; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tr_issue_read_operation_items_reader_history AFTER DELETE ON public.issue_read_operation_items FOR EACH ROW EXECUTE FUNCTION public.archive_reader_history();
+
+--
+-- Name: issues tr_issues_reader_history; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tr_issues_reader_history BEFORE DELETE ON public.issues FOR EACH ROW EXECUTE FUNCTION public.archive_reader_history();
+
+--
+-- Name: reader_history_records tr_reader_history_records_immutable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tr_reader_history_records_immutable BEFORE DELETE OR UPDATE ON public.reader_history_records FOR EACH ROW EXECUTE FUNCTION public.reader_history_records_immutable();
+
+--
+-- Name: thread_external_series_mappings tr_thread_series_mappings_reader_history; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tr_thread_series_mappings_reader_history AFTER DELETE OR UPDATE OF thread_id ON public.thread_external_series_mappings FOR EACH ROW EXECUTE FUNCTION public.archive_reader_history();
+
+--
+-- Name: threads tr_threads_reader_history; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tr_threads_reader_history BEFORE DELETE ON public.threads FOR EACH ROW EXECUTE FUNCTION public.archive_reader_history();
 
 --
 -- Name: global_cbl_definition_reconciliation_v; Type: VIEW; Schema: public; Owner: -
@@ -5626,3 +5902,24 @@ CREATE VIEW public.global_comicvine_reconciliation_v AS
     confirmed_count,
     conflict_count
    FROM public.global_comicvine_mapping_reconciliation_v;
+
+--
+-- Name: reader_history_events; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.reader_history_events AS
+ SELECT id AS history_id,
+    source_id AS event_id,
+    operation,
+    reason,
+    user_id,
+    thread_id,
+    issue_id,
+    issue_number,
+    event_type,
+    rating,
+    occurred_at,
+    row_data,
+    recorded_at
+   FROM public.reader_history_records
+  WHERE (source_table = 'events'::text);
