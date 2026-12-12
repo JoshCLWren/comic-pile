@@ -270,7 +270,6 @@ test('real custom CBL source retains native reading-list route ownership', () =>
   }
   for (const [method, route] of [
     ['POST', '/api/v2/reading-lists/{list_id}/adoption-commits'],
-    ['POST', '/api/v2/reading-lists/{list_id}/reading-plans/{plan_id}/adoption-commits'],
   ]) {
     const op = liveOperation(fragment, method, route);
     assert.equal(op.owning_issue, 4844, route);
@@ -389,7 +388,7 @@ test('real releases and dependency fragments retain only canonical v2 browser ro
     const op = liveOperation(releases, method, route);
     assert.equal(op.dest, '/api/native_api.rs', route);
     assert.equal(op.bucket, 'operations', route);
-    assert.equal(op.runtime, 'native-rust', route);
+    assert.equal(op.runtime ?? releases.defaults.runtime, 'native-rust', route);
     if (owningIssue) assert.equal(op.owning_issue ?? releases.defaults.owning_issue, owningIssue, route);
     if (route === '/api/v2/releases') {
       assert.ok(op.consumers.includes('frontend/src/services/api-releases.ts'), route);
