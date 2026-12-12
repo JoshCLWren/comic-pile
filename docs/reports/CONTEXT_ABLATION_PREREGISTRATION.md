@@ -68,7 +68,7 @@ Additional rules registered now:
 - Do not delete historical or evidence documents under `docs/`; repository policy
   preserves provenance. This rule governs instructions, not archives.
 - Do not edit bot-owned route-generation outputs. The generated route block stays
-  because `.github/workflows/regenerate-routes.yml` and
+  because `.github/workflows/regenerate-routes.yml` <!-- docs-path-check: ignore --> and
   `scripts/check_route_fragment_guard.py` forbid ordinary PR edits to it.
 
 ## Analysis commitments
