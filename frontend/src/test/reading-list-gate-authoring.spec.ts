@@ -113,9 +113,19 @@ test.describe('Reading List gate authoring', () => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     }
 
+    // Collapsed rows are compact foregrounds at this width too (#6736): the
+    // ordinary first row fits well under the old always-expanded height.
+    const firstCardBox = await builder.getByTestId('reading-list-entry').first().boundingBox()
+    expect(firstCardBox).not.toBeNull()
+    expect(firstCardBox!.height).toBeLessThanOrEqual(110)
+
     await builder.getByRole('radio', { name: /^Strict/ }).check()
-    await builder.getByLabel('Skip Gate Skipped Series #1 in this list').check()
-    await builder.getByLabel('Wait behavior for Gate Last Series #1').selectOption('hold')
+    const skippedCard = builder.getByTestId('reading-list-entry').filter({ hasText: 'Gate Skipped Series #1' })
+    await skippedCard.getByRole('button', { name: 'Show settings for Gate Skipped Series #1' }).click()
+    await skippedCard.getByLabel('Skip Gate Skipped Series #1 in this list').check()
+    const lastCard = builder.getByTestId('reading-list-entry').filter({ hasText: 'Gate Last Series #1' })
+    await lastCard.getByRole('button', { name: 'Show settings for Gate Last Series #1' }).click()
+    await lastCard.getByLabel('Wait behavior for Gate Last Series #1').selectOption('hold')
 
     await expect(builder.getByText('Skipped in this list', { exact: true })).toBeVisible()
     await expect(
@@ -140,11 +150,15 @@ test.describe('Reading List gate authoring', () => {
     await expect(reloadedBuilder.getByRole('list', { name: 'Custom CBL ordered issues' })).toContainText('Gate First Series #1')
     await expect(reloadedBuilder.getByRole('list', { name: 'Custom CBL ordered issues' })).toContainText('Gate Last Series #1')
     await expect(reloadedBuilder.getByRole('radio', { name: /^Strict/ })).toBeChecked()
+    const reloadedLastCard = reloadedBuilder.getByTestId('reading-list-entry').filter({ hasText: 'Gate Last Series #1' })
+    await reloadedLastCard.getByRole('button', { name: 'Show settings for Gate Last Series #1' }).click()
     await expect(
-      reloadedBuilder.getByLabel('Wait behavior for Gate Last Series #1'),
+      reloadedLastCard.getByLabel('Wait behavior for Gate Last Series #1'),
     ).toHaveValue('hold')
+    const reloadedSkippedCard = reloadedBuilder.getByTestId('reading-list-entry').filter({ hasText: 'Gate Skipped Series #1' })
+    await reloadedSkippedCard.getByRole('button', { name: 'Show settings for Gate Skipped Series #1' }).click()
     await expect(
-      reloadedBuilder.getByLabel('Skip Gate Skipped Series #1 in this list'),
+      reloadedSkippedCard.getByLabel('Skip Gate Skipped Series #1 in this list'),
     ).toBeChecked()
   })
   test('wraps a long comic title and keeps advanced options collapsed on a phone', async ({ authenticatedPage }) => {
@@ -173,19 +187,21 @@ test.describe('Reading List gate authoring', () => {
     const [cardBox, titleBox] = await Promise.all([card.boundingBox(), title.boundingBox()])
     expect(cardBox).not.toBeNull()
     expect(titleBox).not.toBeNull()
-    // At phone width this title takes multiple lines without overflowing its card.
+    // At phone width this title takes multiple lines without overflowing its
+    // card, and the collapsed row stays compact (#6736).
     expect(titleBox!.height).toBeGreaterThan(32)
+    expect(cardBox!.height).toBeLessThanOrEqual(120)
     expect(titleBox!.x + titleBox!.width).toBeLessThanOrEqual(cardBox!.x + cardBox!.width + 1)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 
     const wait = card.getByLabel(`Wait behavior for ${titleText}`)
-    await expect(wait).toBeHidden()
+    await expect(wait).toHaveCount(0)
     const show = card.getByRole('button', { name: `Show settings for ${titleText}` })
     await expect(show).toBeVisible()
     await show.click()
     await expect(wait).toBeVisible()
     await card.getByRole('button', { name: `Hide settings for ${titleText}` }).click()
-    await expect(wait).toBeHidden()
+    await expect(wait).toHaveCount(0)
   })
 
 })
