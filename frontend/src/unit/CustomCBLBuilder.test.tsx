@@ -502,7 +502,9 @@ describe('CustomCBLBuilder', () => {
       target: { value: 'after_previous' },
     })
     fireEvent.click(screen.getByLabelText('Skip Starman #55 in this list'))
-    expect(await screen.findByText('Skipped in this list')).toBeInTheDocument()
+    // Skipping hides the row; the series control reports the skip instead.
+    expect(screen.queryByLabelText('Skip Starman #55 in this list')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Skip Starman series in this list')).toBeChecked()
     fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
     await waitFor(() => {
       expect(mocks.update).toHaveBeenCalledWith(9, {

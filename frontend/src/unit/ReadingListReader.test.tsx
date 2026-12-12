@@ -334,7 +334,9 @@ it('#4657 does not recommend an entry skipped in this list as the first actionab
   mount()
   await screen.findByTestId('reading-list-night-shift-hero')
   expect(screen.queryByTestId('reading-list-first-actionable')).not.toBeInTheDocument()
-  expect(screen.getAllByText(/Skipped only in this list/)).toHaveLength(2)
+  expect(screen.queryAllByTestId('reading-list-reader-entry')).toHaveLength(0)
+  expect(screen.getByTestId('reading-list-all-skipped')).toBeVisible()
+  expect(screen.getByRole('link', { name: 'Manage skipped issues in the list editor' })).toHaveAttribute('href', '/reading-lists/2')
 })
 
 it('#4657 explains an authored-order vs numbering conflict without reordering the list', async () => {
