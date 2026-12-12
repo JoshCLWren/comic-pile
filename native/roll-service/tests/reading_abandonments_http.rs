@@ -281,21 +281,32 @@ async fn whole_list_and_branch_protect_shared_series_by_default() {
     insert_entry(&ctx, list, s1, 3).await;
     insert_entry(&ctx, other, s1, 1).await;
 
-    // Branch from the second Authority issue: Authority + Shared downstream,
-    // with Shared protected (also committed elsewhere).
+    // Branch from the second Authority issue: downstream entries only.
+    // Authority is issue-scoped because a1 (before the anchor) remains in
+    // the list, and Shared is issue-scoped because it is committed in
+    // another list; both series stay queued with only listed issues stopped.
     let (status, preview) = send(&ctx.state, authed("POST", "/api/v2/reading-abandonments/preview", &ctx,
         Some(json!({"mode": "branch", "list_id": list, "anchor_issue_id": a2})))).await;
     assert_eq!(status, StatusCode::OK, "{preview:?}");
     assert_eq!(preview["series_count"], 2, "{preview:?}");
-    assert_eq!(preview["protected_series_count"], 1, "{preview:?}");
-    assert_eq!(preview["unread_issue_count"], 3, "branch = a2,a3 + shared s1 only: {preview:?}");
+    assert_eq!(preview["protected_series_count"], 2, "{preview:?}");
+    assert_eq!(preview["unread_issue_count"], 2, "branch = a2 + shared s1 only: {preview:?}");
     let hash = preview["scope_hash"].as_str().unwrap().to_owned();
     let (status, committed) = send(&ctx.state, authed("POST", "/api/v2/reading-abandonments", &ctx,
         Some(json!({"mode": "branch", "list_id": list, "anchor_issue_id": a2, "scope_hash": hash})))).await;
     assert_eq!(status, StatusCode::OK, "{committed:?}");
     let op = committed["operation_id"].as_i64().unwrap() as i32;
     let auth_status: String = sql_one(&ctx, "SELECT status FROM threads WHERE id = $1", &[&auth]).await;
-    assert_eq!(auth_status, "excluded");
+    assert_eq!(auth_status, "active", "pre-anchor Authority issues keep the series queued");
+    let a2_excluded: i64 = sql_one(&ctx,
+        "SELECT count(*)::bigint FROM collection_exclusions WHERE user_id = $1 AND issue_id = $2",
+        &[&ctx.user_id, &a2]).await;
+    assert_eq!(a2_excluded, 1, "downstream anchor issue stopped issue-scoped");
+    let a1_excluded: i64 = sql_one(&ctx,
+        "SELECT count(*)::bigint FROM collection_exclusions WHERE user_id = $1 AND issue_id = $2",
+        &[&ctx.user_id, &a1]).await;
+    assert_eq!(a1_excluded, 0, "pre-anchor issue untouched");
+    let _ = a3;
     let shared_status: String = sql_one(&ctx, "SELECT status FROM threads WHERE id = $1", &[&shared]).await;
     assert_eq!(shared_status, "active", "protected shared series stays queued");
     let planetary_status: String = sql_one(&ctx, "SELECT status FROM threads WHERE id = $1", &[&planetary]).await;

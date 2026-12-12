@@ -1503,6 +1503,52 @@ mod tests {
         ));
     }
 
+    #[test]
+    fn excluded_prerequisite_source_is_bypassed_through_its_ancestors() {
+        // #6746: stopping a series must not strand retained titles whose
+        // prerequisites pointed at the dropped series. The excluded node is
+        // bypassed and its own prerequisite (10) keeps ordering 12.
+        let snapshot = Snapshot {
+            threads: vec![
+                Thread { thread_id: 1, name: "Dropped".into(), comicvine_volume_id: None },
+                Thread { thread_id: 2, name: "Retained".into(), comicvine_volume_id: None },
+            ],
+            issues: vec![
+                Issue { issue_id: 10, thread_id: 1, position: 1 },
+                Issue { issue_id: 11, thread_id: 1, position: 2 },
+                Issue { issue_id: 12, thread_id: 2, position: 1 },
+            ],
+            prerequisites: vec![
+                Prerequisite {
+                    prerequisite_id: 1,
+                    source_issue_id: 10,
+                    target_issue_id: 11,
+                    origin: "reader".into(),
+                    provenance: vec![],
+                },
+                Prerequisite {
+                    prerequisite_id: 2,
+                    source_issue_id: 11,
+                    target_issue_id: 12,
+                    origin: "reader".into(),
+                    provenance: vec![],
+                },
+            ],
+            excluded_issue_ids: BTreeSet::from([11]),
+            ..Snapshot::default()
+        };
+        assert!(validate(&snapshot).is_ok());
+        let edges = constraint_edges(&snapshot).unwrap();
+        assert!(
+            edges.iter().any(|e| e.source_issue_id == 10 && e.target_issue_id == 12),
+            "retained issue inherits the dropped node's prerequisite: {edges:?}"
+        );
+        assert!(
+            !edges.iter().any(|e| e.source_issue_id == 11 && e.target_issue_id == 12),
+            "excluded source must not block directly: {edges:?}"
+        );
+    }
+
     fn pool_inputs(
         thread_status: &str,
         queue_position: i32,
