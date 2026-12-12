@@ -24,8 +24,7 @@ use tower::ServiceExt;
 
 static NEXT_CLIENT: AtomicUsize = AtomicUsize::new(1);
 
-#[allow(dead_code)]
-pub pub struct Ctx {
+pub struct Ctx {
     pub state: Arc<AppState>,
     pub token: String,
     pub csrf: String,

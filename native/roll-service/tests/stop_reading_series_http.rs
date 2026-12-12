@@ -5,6 +5,8 @@
 #[path = "stop_reading_series/support.rs"]
 #[allow(dead_code)]
 mod support;
+use axum::http::StatusCode;
+use serde_json::json;
 use support::*;
 
 async fn eligibility(ctx: &Ctx, thread_id: i32) -> (bool, Vec<i32>) {

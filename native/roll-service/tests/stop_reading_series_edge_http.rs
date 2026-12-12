@@ -5,6 +5,8 @@
 #[path = "stop_reading_series/support.rs"]
 #[allow(dead_code)]
 mod support;
+use axum::http::StatusCode;
+use serde_json::json;
 use support::*;
 
 #[tokio::test(flavor = "multi_thread")]
