@@ -96,14 +96,15 @@ application runtime to install.
   edits only its family file; `native/roll-service/src/lib.rs`, `native/roll-service/src/routes/mod.rs` and `api/native_api.rs` change
   only for a brand-new family or a non-dispatch ingress exception.
 - Request/response types are Rust `serde`/`utoipa` DTOs. Generated native contracts
-  (`native/contracts/{v2-runtime,same-path-runtime}.openapi.json`) and the merged client
-  contract (`frontend/src/generated/`) are gitignored build outputs: never commit them.
+  (`native/contracts/{v2-runtime,same-path-runtime}.openapi.json`) and the generated
+  TypeScript client artifacts are gitignored build outputs. Exactly one merged OpenAPI
+  snapshot, `frontend/src/generated/openapi.json`, is committed: never hand-edit it.
 - Database access uses `deadpool-postgres`/`tokio-postgres`; shared pool and SQL
   helpers live in `native/roll-service/src/db.rs`.
 - Add new client resources under `/api/v2/*`. Route ingress is bot-owned
   (`docs/api/route-fragments/*.json`); never hand-edit `vercel.json`.
-- Regenerate with `node scripts/generate_api_artifacts.mjs` (frontend pnpm hooks do it
-  automatically), then run the Rust tests for the route module you changed.
+- Regenerate with `pnpm run generate:api-contract` (frontend pnpm hooks only run the
+  Node-only type step), then run the Rust tests for the route module you changed.
 
 ### Route fragments and generated routing files
 

@@ -22,7 +22,7 @@ node scripts/generate_route_burndown.mjs
 node scripts/generate_vercel_routes.mjs --check
 node scripts/generate_route_burndown.mjs --check
 node --test scripts/generate_vercel_routes.test.mjs scripts/vercel_slim_routes.test.mjs
-node scripts/generate_api_artifacts.mjs   # generated contracts/types are gitignored, never committed
+pnpm run generate:api-contract   # Rust contracts + one committed OpenAPI snapshot + types/client
 node scripts/check_native_route_db_tests.mjs
 ```
 

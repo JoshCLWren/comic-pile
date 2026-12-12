@@ -71,7 +71,8 @@ done
 
 if [[ "${RUN_RUST_INGRESS}" -eq 1 ]]; then
   echo "==> Rust ingress checks"
-  node scripts/generate_api_artifacts.mjs
+  node scripts/generate_api_artifacts.mjs --contracts
+  node scripts/check_openapi_snapshot.mjs
   export COMICPILE_REQUIRE_GENERATED=1
   node scripts/generate_vercel_routes.mjs --check
   node scripts/generate_route_burndown.mjs --check

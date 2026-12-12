@@ -129,7 +129,7 @@ These are the checks that actually exist and run:
 ```bash
 node scripts/check_v1_canonical_guidance.mjs   # this catalogue vs live surface (inventory + fragments), no v1 instructions
 python3 scripts/check_route_fragment_guard.py  # route fragments only; generated outputs stay bot-owned
-node scripts/generate_api_artifacts.mjs         # generate the (gitignored) OpenAPI contracts, schema, types and native client
+pnpm run generate:api-contract                 # regenerate contracts, the committed OpenAPI snapshot, types and native client
 python3 scripts/check_markdown_docs.py         # Markdown policy
 ```
 
