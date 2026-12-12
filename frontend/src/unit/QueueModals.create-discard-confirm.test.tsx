@@ -1,19 +1,43 @@
-import { useState } from 'react'
-import { render, screen } from '@testing-library/react'
+import { useState, type ReactElement } from 'react'
+import { render as rtlRender, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ToastProvider } from '../contexts/ToastContext'
 import { QueueModals } from '../pages/QueuePage/QueueModals'
 import { DEFAULT_CREATE_STATE, type QueueFormState } from '../pages/QueuePage/types'
+import api from '../services/api'
+import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
 
 /**
  * Regression coverage for #5612 (MQA-QUEUE-008): closing a dirty Add Series
  * draft silently discarded it, while the Edit Series draft already asked first.
  */
 
-vi.mock('../components/PositionSlider', () => ({ default: () => null }))
-vi.mock('../components/DependencyBuilder', () => ({ default: () => null }))
-vi.mock('../components/MigrationDialog', () => ({ default: () => null }))
-vi.mock('../pages/QueuePage/IssueToggleList', () => ({ IssueToggleList: () => null }))
+/**
+ * The real slider, dependency builder, migration dialog and issue toggle list
+ * stay mounted but closed. The ledger proves the Add Series draft never talks
+ * to the server while the reader edits or discards it.
+ */
+const originalAdapter = api.defaults.adapter
+let ledger: NetworkLedger
+
+beforeEach(() => {
+  ledger = installNetworkLedger(api)
+})
+
+afterEach(() => {
+  expect(ledger.requests()).toEqual([])
+  api.defaults.adapter = originalAdapter
+})
+
+function render(ui: ReactElement) {
+  return rtlRender(
+    <MemoryRouter>
+      <ToastProvider>{ui}</ToastProvider>
+    </MemoryRouter>,
+  )
+}
 
 function Harness({ onCloseCreate }: { onCloseCreate: () => void }) {
   const [createForm, setCreateForm] = useState<QueueFormState>(DEFAULT_CREATE_STATE)
