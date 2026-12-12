@@ -90,6 +90,36 @@ describe('shared cover image cache', () => {
     }
   })
 
+  /**
+   * #6720: the deliberate Roll/Rate transition warm-up keeps its promise
+   * contract. Shared rendering no longer calls this; only the exact active
+   * transition does, and one exact URL still shares a single bounded request.
+   */
+  it('keeps explicit transition preload working and deduped per exact URL', async () => {
+    const spy = spyOnImages()
+    try {
+      const medium = 'https://comicvine.gamespot.com/a/uploads/scale_medium/3/33/transition.jpg'
+      const image = getCoverImage(medium)
+      const first = preloadCoverImage(medium)
+      const second = preloadCoverImage(medium)
+      expect(first).toBe(second)
+      expect(spy.created).toHaveLength(1)
+      expect(spy.created[0]).toBe(image)
+      expect(spy.created[0]?.getAttribute('src')).toBe(medium)
+
+      // A genuinely different display variant is a distinct bounded request.
+      const original = coverUrlForDisplay(medium, 'full') ?? medium
+      expect(original).not.toBe(medium)
+      preloadCoverImage(original)
+      expect(spy.created).toHaveLength(2)
+
+      spy.created[0]?.onload?.(new Event('load'))
+      await expect(first).resolves.toBeUndefined()
+    } finally {
+      spy.restore()
+    }
+  })
+
   it('warms Comic Vine artwork in the same no-CORS mode as the displayed cover', () => {
     const spy = spyOnImages()
     try {

@@ -381,3 +381,76 @@ describe('responsive currentSrc changes', () => {
     expect(onLoad).toHaveBeenLastCalledWith(image)
   })
 })
+
+/**
+ * #6720: shared rendering must not create a detached `Image`. Native lazy/eager
+ * scheduling and responsive source selection own the actual request; a detached
+ * preload bypasses both and competes with visible artwork for the CDN.
+ */
+describe('shared cover rendering owns its requests (#6720)', () => {
+  function spyOnImages(): { created: HTMLImageElement[]; restore: () => void } {
+    const created: HTMLImageElement[] = []
+    const OriginalImage = globalThis.Image
+    class TrackingImage extends OriginalImage {
+      constructor() {
+        super()
+        created.push(this)
+      }
+    }
+    globalThis.Image = TrackingImage
+    return {
+      created,
+      restore: () => {
+        globalThis.Image = OriginalImage
+      },
+    }
+  }
+
+  it('default lazy mount never constructs a detached image request', () => {
+    const spy = spyOnImages()
+    try {
+      const { container } = render(
+        <ImageWithLoading src="https://example.com/distant-cover.jpg" alt="Distant cover" />,
+      )
+      expect(container.querySelector('img')).toHaveAttribute('loading', 'lazy')
+      expect(spy.created).toHaveLength(0)
+    } finally {
+      spy.restore()
+    }
+  })
+
+  it('normal eager DOM mount adds no redundant fallback preload', () => {
+    const spy = spyOnImages()
+    try {
+      const { container } = render(
+        <ImageWithLoading
+          src="https://example.com/fallback.jpg"
+          srcSet="https://example.com/240.jpg 240w, https://example.com/720.jpg 720w"
+          sizes="(min-width: 1024px) 30vw, 90vw"
+          sources={[{ srcSet: 'https://example.com/fallback.webp', type: 'image/webp' }]}
+          loading="eager"
+          alt="Hero cover"
+        />,
+      )
+      expect(container.querySelector('img')).toHaveAttribute('loading', 'eager')
+      expect(container.querySelectorAll('source')).toHaveLength(1)
+      expect(spy.created).toHaveLength(0)
+    } finally {
+      spy.restore()
+    }
+  })
+
+  it('keeps source changes on the DOM element without detached preloads', () => {
+    const spy = spyOnImages()
+    try {
+      const { rerender } = render(
+        <ImageWithLoading src="https://example.com/first.jpg" alt="Cover" />,
+      )
+      rerender(<ImageWithLoading src="https://example.com/second.jpg" alt="Cover" loading="eager" />)
+      rerender(<ImageWithLoading src="https://example.com/third.jpg" alt="Cover" />)
+      expect(spy.created).toHaveLength(0)
+    } finally {
+      spy.restore()
+    }
+  })
+})
