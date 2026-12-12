@@ -227,13 +227,13 @@ test.describe('Issue #6725: integrated cover request budgets', () => {
 
     // Opening a list still uses the canonical full reader, and its transit
     // stops stay compact instead of downloading original album art.
-    await gallery.getByRole('link', { name: /Budget List 7/ }).click()
-    await expect(page).toHaveURL(/\/reading-lists\/7$/)
+    await gallery.getByRole('link', { name: /Budget List 1/ }).click()
+    await expect(page).toHaveURL(/\/reading-lists\/1$/)
     await page.getByRole('button', { name: 'Read this list' }).click()
-    await expect.poll(() => log.readerCalls).toEqual([7])
+    await expect.poll(() => log.readerCalls).toEqual([1])
     await expect(page.getByTestId('reading-list-transit-map')).toBeVisible()
-    expectOnlyOwnedCovers(ledger, previewIds(7))
-    for (const request of ledger.requestsFor(previewIds(7)[0])) {
+    expectOnlyOwnedCovers(ledger, previewIds(1))
+    for (const request of ledger.requestsFor(previewIds(1)[0])) {
       expect(request.variant).toBe('scale_small')
     }
     expect(ledger.requests.filter((request) => request.variant === 'original')).toEqual([])
@@ -274,6 +274,12 @@ test.describe('Issue #6725: integrated cover request budgets', () => {
       if (path.endsWith('/auth/csrf')) return json({ csrf_token: 'fixture-csrf' })
       if (path.endsWith('/auth/refresh')) {
         return json({ access_token: 'issue-6725-fixture-token', refresh_token: 'fixture-refresh' })
+      }
+      if (path.endsWith('/v2/threads') && request.method() === 'GET') {
+        return json({ threads: [], active_count: 0, next_page_token: null, filtered_count: 0 })
+      }
+      if (path.endsWith('/readingSessions') && request.method() === 'GET') {
+        return json({ sessions: [], next_page_token: null })
       }
       if (path.endsWith('/library/facets')) return json({ groups: [] })
       if (path.endsWith('/library/issueMatches')) {
