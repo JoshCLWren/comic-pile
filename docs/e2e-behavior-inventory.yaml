@@ -287,7 +287,7 @@ behaviors:
     status: covered
     specs: ["issue-6664-roll-heading-visibility.spec.ts"]
 
-  - id: ROLL-018
+  - id: ROLL-019
     area: roll
     behavior: "At 390px the die stage keeps the exact tightened gap below the Roll header in both idle and rolling states, and the die keeps identical bounds when rolling starts"
     priority: P1
