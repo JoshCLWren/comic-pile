@@ -1090,14 +1090,14 @@ export default function CustomCBLBuilder({
                   ? <p className="text-sm text-[var(--theme-text-muted)]">No active issues match this search. Clear the search to see the remaining list; skipped issues stay hidden.</p>
                   : <p className="text-sm text-[var(--theme-text-muted)]">All {entries.length} entries are skipped. Restore them from &quot;Manage skipped issues&quot; above.</p>
               )}
-              {entries.length > ENTRY_PAGE_SIZE && (
+              {matchedEntries.length > ENTRY_PAGE_SIZE && (
                 <div className="flex items-center justify-between gap-3">
                   <button type="button" onClick={() => goToPage(currentPage - 1)} disabled={currentPage === 0} className="min-h-11 rounded-lg border border-[var(--theme-border)] px-3 text-sm disabled:opacity-40">Previous 30</button>
                   <button type="button" onClick={() => goToPage(currentPage + 1)} disabled={currentPage >= pageCount - 1} className="min-h-11 rounded-lg border border-[var(--theme-border)] px-3 text-sm disabled:opacity-40">Next 30</button>
                 </div>
               )}
               {entries.length === 0 && <p className="text-sm text-[var(--theme-text-muted)]">This custom CBL is empty. Search for issues above to build it.</p>}
-              <p className="text-xs text-[var(--theme-text-muted)]">Skipping an issue here ignores it only in this list. It stays in your collection and other lists. Use your collection exclusions to remove a comic everywhere.</p>
+              <p className="text-xs text-[var(--theme-text-muted)]">Skipping an issue hides it from this list only: it keeps its saved place, reading history and ratings, stays in your collection and other lists, and is distinct from a global queue exclusion. Skipped issues never need a per-issue Remove; restore them from “Manage skipped issues” above. Use your collection exclusions to remove a comic everywhere.</p>
 
               <button
                 type="button"
