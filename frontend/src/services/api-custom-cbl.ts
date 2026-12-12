@@ -76,7 +76,17 @@ export interface CustomCBLListItem {
   name: string
   description: string | null
   mode: ReadingListMode
+  /** Every authored entry, including skipped ones. */
   issue_count: number
+  /**
+   * Bounded gallery summary (#6721): exact non-skipped progress denominator.
+   * Optional only for rolling deployments where an older API lacks the field.
+   */
+  active_issue_count?: number
+  /** Exact non-skipped read count. Optional for the same rolling-deploy reason. */
+  read_issue_count?: number
+  /** First five authored entry issue ids for the bounded cover strip. */
+  cover_issue_ids?: number[]
   updated_at: string
 }
 

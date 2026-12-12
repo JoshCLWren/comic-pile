@@ -1,22 +1,26 @@
 import { useMemo, useState } from 'react'
-import { useQueries, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { customCBLApi, type ReadingListReader as ReadingListView } from '../../services/api-custom-cbl'
+import { customCBLApi } from '../../services/api-custom-cbl'
 import { queryKeys } from '../../query/queryKeys'
 import { useIssueCards, indexIssueCards } from '../../hooks/useIssueCards'
 import { ReadingListCoverStrip } from './ReadingListCoverStrip'
 
 /**
- * Reader/cover hydration budget per page. The saved-list collection itself is
- * always fully available for search and paging; only the currently visible
- * page pays for reader projections and cover cards (#6198).
+ * Gallery page size. The saved-list collection itself is always fully
+ * available for search and paging; only the visible page contributes its
+ * bounded cover ids to the shared card batch (#6198, #6721).
  */
 const INDEX_PAGE_SIZE = 6
 
+/** Five covers per tile; six visible tiles cap the shared card batch at 30. */
+const COVERS_PER_LIST = 5
+
 /**
  * Night Shift Reading Lists index: real owned lists with real cover art and
- * progress. One summary request, at most six bounded reader requests per page,
- * and one shared issue-card batch cover the visible gallery. Search and
+ * exact progress. The list summary already carries per-reader counts and the
+ * first five authored cover ids, so the index never opens a full reader.
+ * One shared issue-card batch covers the visible gallery; search and
  * pagination always operate on the whole owned collection.
  */
 export function ReadingListIndexGallery() {
@@ -40,34 +44,16 @@ export function ReadingListIndexGallery() {
     () => filteredLists.slice(pageStart, pageStart + INDEX_PAGE_SIZE),
     [filteredLists, pageStart],
   )
-  const readerQueries = useQueries({
-    queries: visibleLists.map((list) => ({
-      queryKey: queryKeys.customCBLs.reader(list.id),
-      queryFn: () => customCBLApi.getReader(list.id),
-      enabled: listsQuery.isSuccess,
-      staleTime: 30_000,
-    })),
-  })
-  const readersById = useMemo(() => {
-    const byId = new Map<number, ReadingListView>()
-    readerQueries.forEach((query, index) => {
-      const list = visibleLists[index]
-      if (query.data && list) byId.set(list.id, query.data)
-    })
-    return byId
-  }, [readerQueries, visibleLists])
-  const issueIds = useMemo(
+  const coverIssueIds = useMemo(
     () =>
       [...new Set(
-        [...readersById.values()].flatMap((reader) =>
-          (reader.entries ?? []).map((entry) => entry.issue_id),
-        ),
+        visibleLists.flatMap((list) => (list.cover_issue_ids ?? []).slice(0, COVERS_PER_LIST)),
       )]
         .filter((id) => Number.isInteger(id) && id > 0)
         .sort((a, b) => a - b),
-    [readersById],
+    [visibleLists],
   )
-  const cardsQuery = useIssueCards(issueIds)
+  const cardsQuery = useIssueCards(coverIssueIds)
   const cardsByIssue = useMemo(() => indexIssueCards(cardsQuery.data), [cardsQuery.data])
 
   if (listsQuery.isPending) {
