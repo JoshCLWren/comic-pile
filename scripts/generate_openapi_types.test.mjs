@@ -87,11 +87,11 @@ test('marking flags only native v2 operations and leaves the input untouched', (
   assert.equal(merged.paths['/api/v2/a'].get[NATIVE_V2_MARKER], undefined);
 });
 
-const noContent = (id, marked = true) => ({
-  operationId: id,
-  responses: {'204': {description: 'ok'}},
-  ...(marked ? {[NATIVE_V2_MARKER]: true} : {}),
-});
+const noContent = (id, marked = true) => {
+  const operation = {operationId: id, responses: {'204': {description: 'ok'}}};
+  if (marked) operation[NATIVE_V2_MARKER] = true;
+  return operation;
+};
 
 test('client generator selects only operations marked in the snapshot', () => {
   const client = renderNativeClient({paths: {'/api/v2/a': {get: noContent('get_a'), post: noContent('post_a', false)}}});
