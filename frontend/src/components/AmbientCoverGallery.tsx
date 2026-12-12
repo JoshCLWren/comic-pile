@@ -300,10 +300,13 @@ export function AmbientCoverGallery({ variant, showcase, className = '' }: Ambie
                   <p className="text-xs font-semibold uppercase tracking-wide text-[var(--theme-text-dim)]">
                     Showcase
                   </p>
-                  <p className="mt-1 line-clamp-2 text-sm font-bold text-[var(--theme-text-primary)]">
+                  <p
+                    data-testid="showcase-issue-title"
+                    className="mt-1 line-clamp-2 text-sm font-bold text-[var(--theme-text-primary)]"
+                  >
                     {issue.thread_title}
                   </p>
-                  <p className="mt-1 text-xs text-[var(--theme-text-muted)]">
+                  <p data-testid="showcase-issue-score" className="mt-1 text-xs text-[var(--theme-text-muted)]">
                     Issue #{issue.issue_number}
                     {issue.effective_rating != null ? ` · Rated ${issue.effective_rating.toFixed(1)}` : ''}
                   </p>

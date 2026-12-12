@@ -24,7 +24,7 @@ function makeShowcaseResponse() {
         ratings_count: 12,
         coverage: { status: 'complete', rated_issue_count: 12, unrated_attributed_issue_count: 0 },
         issues: [
-          { issue_id: 101, issue_number: '1', thread_id: 10, thread_title: 'Batman', effective_rating: 9.0, cover_url: cover },
+          { issue_id: 101, issue_number: '1', thread_id: 10, thread_title: 'Batman: The Long Halloween', effective_rating: 9.0, cover_url: cover },
           { issue_id: 102, issue_number: '2', thread_id: 10, thread_title: 'Batman', effective_rating: 8.0, cover_url: cover + '&2' },
           { issue_id: 103, issue_number: '3', thread_id: 10, thread_title: 'Batman', effective_rating: 8.5, cover_url: cover + '&3' },
         ],
@@ -40,6 +40,26 @@ async function assertNoHorizontalOverflow(page: import('@playwright/test').Page)
     return { scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }
   })
   expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth + 1)
+}
+
+/**
+ * #6514 compact layout: the active issue title and its score each own a
+ * vertical slot. A wrapping title must never overlap the score below it.
+ */
+async function assertCompactLayout(page: import('@playwright/test').Page) {
+  const strip = page.getByTestId('creator-showcase-strip')
+  const title = strip.getByTestId('showcase-issue-title').filter({ visible: true }).first()
+  const score = strip.getByTestId('showcase-issue-score').filter({ visible: true }).first()
+  await expect(title).toBeVisible()
+  await expect(score).toBeVisible()
+  await expect(score).toContainText('Rated')
+
+  const [titleBox, scoreBox] = await Promise.all([title.boundingBox(), score.boundingBox()])
+  expect(titleBox).not.toBeNull()
+  expect(scoreBox).not.toBeNull()
+  if (titleBox && scoreBox) {
+    expect(titleBox.y + titleBox.height).toBeLessThanOrEqual(scoreBox.y + 1)
+  }
 }
 
 async function assertOnlyControlsFocusable(page: import('@playwright/test').Page) {
