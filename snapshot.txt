@@ -1,18 +1,18 @@
-utc: 2026-12-12T08:09:48Z
-uptime: 5488.74s load: 8.40 8.15 7.82
-processes: 199
+utc: 2026-12-12T08:10:05Z
+uptime: 5505.48s load: 8.09 8.09 7.81
+processes: 201
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15700        1280        2983          34       11806       14420
+Mem:           15700        1277        2986          34       11806       14423
 Swap:           3071         135        2936
 --- disk
 Filesystem            Size  Used Avail Use% Mounted on
 /dev/mapper/cow-root  145G   91G   55G  63% /
 /dev/mapper/cow-root  145G   91G   55G  63% /
 --- top rss (KiB, name only)
-256004 opencode.exe
+256628 opencode.exe
 148988 Runner.Worker
-102604 provjobd3648221
+102992 provjobd3648221
 78708 Runner.Listener
 57376 opencode
 30428 opencode-pty
@@ -20,12 +20,13 @@ Filesystem            Size  Used Avail Use% Mounted on
 22832 dockerd
 22480 php-fpm8.5
 18832 networkd-dispat
-16728 systemd-journal
+16736 systemd-journal
 16200 containerd
 12880 udisksd
 12764 systemd
 12324 systemd-resolve
 --- top cpu (name only)
+ 100 ps
 69.3 corepack
 68.2 corepack
 67.0 corepack
@@ -33,6 +34,5 @@ Filesystem            Size  Used Avail Use% Mounted on
 65.9 corepack
 65.6 corepack
  0.7 provjobd3648221
- 0.4 opencode.exe
 --- kernel oom/kill
 --- shutdown/session signals
