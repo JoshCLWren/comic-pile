@@ -290,6 +290,8 @@ jobs:
         run: corepack enable
       - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile
+      - name: Verify deterministic API type generation
+        run: pnpm --filter frontend run check:api-types
       - name: Run frontend lint
         run: pnpm --filter frontend run lint
       - name: Run frontend typecheck
