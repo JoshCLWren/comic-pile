@@ -21,7 +21,8 @@ import {
   createRequestRecorder,
   type RecordedCall,
 } from './requestRecorder'
-import { rollCycleGraph, rollV2Bootstrap } from './rollPageBudgetFixtures'
+import { rollCycleGraph } from './rollPageBudgetFixtures'
+import { rollV2BootstrapIdle as rollV2Bootstrap } from './rollPageBudgetFixtures'
 
 function Providers({ children }: { children: ReactNode }) {
   return (
