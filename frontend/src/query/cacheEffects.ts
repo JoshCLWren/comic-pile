@@ -425,6 +425,26 @@ export async function invalidateAfterQueueMutation(client: QueryClient): Promise
 }
 
 /**
+ * Refresh every surface a committed stop-reading operation rewrites (#6746):
+ * Queue membership and Roll pool (via the queue-movement refresh), personal
+ * Reading Lists and plans (skipped entries leave the normal sequence),
+ * thread detail, shared issue cards, dependency/boundary projections, and
+ * collection search. One settled pass — callers never fan out per card.
+ */
+export async function invalidateAfterStopReading(client: QueryClient): Promise<void> {
+  await Promise.all([
+    invalidateAfterQueueMovement(client),
+    client.invalidateQueries({ queryKey: queryKeys.thread.all }),
+    client.invalidateQueries({ queryKey: queryKeys.issueCards.all }),
+    client.invalidateQueries({ queryKey: queryKeys.dependencies.all }),
+    client.invalidateQueries({ queryKey: queryKeys.readingPlans.all }),
+    client.invalidateQueries({ queryKey: queryKeys.customCBLs.all }),
+    client.invalidateQueries({ queryKey: queryKeys.search.all }),
+    client.invalidateQueries({ queryKey: queryKeys.readingAbandonments.all }),
+  ])
+}
+
+/**
  * Refresh the advisory possible-existing-volume answers for Add/Edit (#3612).
  *
  * The checks live under one `queryKeys.thread.duplicateChecks()` prefix with the

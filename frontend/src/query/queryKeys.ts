@@ -609,6 +609,16 @@ export const queryKeys = {
     readingLists: (term: string) => ['search', 'reading-lists', normalizedSearch(term)] as const,
     creators: (term: string) => ['search', 'creators', normalizedSearch(term)] as const,
   },
+  /**
+   * Server-computed stop-reading previews (#6746). Keyed by the reader intent
+   * and the shared-commitment choice, so flipping that choice re-previews
+   * instead of reusing a stale scope hash.
+   */
+  readingAbandonments: {
+    all: ['reading-abandonments'] as const,
+    preview: (scope: { mode: string; threadId?: number; listId?: number; anchorIssueId?: number; includeProtectedSeries: boolean }) =>
+      ['reading-abandonments', 'preview', scope.mode, scope.threadId ?? null, scope.listId ?? null, scope.anchorIssueId ?? null, scope.includeProtectedSeries] as const,
+  },
   issueDuplicateReconciliation: {
     all: ['issue-duplicate-reconciliation'] as const,
     detections: () => ['issue-duplicate-reconciliation', 'detections'] as const,

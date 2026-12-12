@@ -1,0 +1,37 @@
+{
+  "family": "reading-abandonments",
+  "owned_path_patterns": [
+    "^/api/v2/reading-abandonments(?:/.*)?$"
+  ],
+  "defaults": {
+    "runtime": "native-rust",
+    "status": "target",
+    "owning_issue": 6746,
+    "consumers": [
+      "frontend/src/services/api-reading-abandonments.ts"
+    ]
+  },
+  "operations": [
+    {
+      "bucket": "operations",
+      "method": "POST",
+      "path": "/api/v2/reading-abandonments/preview",
+      "dest": "/api/native_api.rs",
+      "src": "/api/v2/reading-abandonments/preview"
+    },
+    {
+      "bucket": "operations",
+      "method": "POST",
+      "path": "/api/v2/reading-abandonments",
+      "dest": "/api/native_api.rs",
+      "src": "/api/v2/reading-abandonments"
+    },
+    {
+      "bucket": "operations",
+      "method": "POST",
+      "path": "/api/v2/reading-abandonments/{operation_id}/restore",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/reading-abandonments/[0-9]+/restore$"
+    }
+  ]
+}
