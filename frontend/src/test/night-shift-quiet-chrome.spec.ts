@@ -61,6 +61,13 @@ const ROUTES = [
   ['reading-lists', '/reading-lists'],
 ] as const
 
+/** Pin explicit Dark (#6639): these assertions read the Dark resolved palette. */
+async function pinDarkAppearance(page: import('@playwright/test').Page): Promise<void> {
+  await page.context().addInitScript(() => {
+    localStorage.setItem('comic-pile-appearance:v1', JSON.stringify({ version: 1, mode: 'dark' }))
+  })
+}
+
 async function settle(page: import('@playwright/test').Page): Promise<void> {
   await page.evaluate(async () => {
     await document.fonts.ready
@@ -99,6 +106,7 @@ test.describe('Night Shift A2 quiet chrome (#6043)', () => {
     authenticatedWithThreadsPage,
   }) => {
     const page = authenticatedWithThreadsPage
+    await pinDarkAppearance(page)
     for (const viewport of VIEWPORTS) {
       await page.setViewportSize({ width: viewport.width, height: viewport.height })
       for (const [label, route] of ROUTES) {
@@ -158,6 +166,7 @@ test.describe('Night Shift A2 quiet chrome (#6043)', () => {
     authenticatedWithThreadsPage,
   }) => {
     const page = authenticatedWithThreadsPage
+    await pinDarkAppearance(page)
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto('/', { waitUntil: 'domcontentloaded' })
     const sidebar = page.getByRole('navigation', { name: 'Desktop navigation' })
@@ -190,6 +199,8 @@ test.describe('Night Shift A2 quiet chrome (#6043)', () => {
     page,
     allowExpectedBrowserFailures,
   }) => {
+    await pinDarkAppearance(authenticatedWithThreadsPage)
+    await pinDarkAppearance(page)
     // Local Vite HMR sockets cancel when the secondary pages close; the built
     // bundle used in CI has no dev client.
     allowExpectedBrowserFailures.allow({
@@ -254,6 +265,7 @@ test.describe('Night Shift A2 quiet chrome (#6043)', () => {
     authenticatedWithThreadsPage,
   }) => {
     const page = authenticatedWithThreadsPage
+    await pinDarkAppearance(page)
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto('/queue', { waitUntil: 'domcontentloaded' })
     await page.getByRole('button', { name: 'Shuffle', exact: true }).click()

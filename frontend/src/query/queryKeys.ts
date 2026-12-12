@@ -152,6 +152,8 @@ export const queryKeys = {
      * every snoozed-value variant rather than one exact key.
      */
     eligibleIssueIdsAll: () => ['roll', 'eligible-issue-ids'] as const,
+    /** Saved reader-owned Roll tag filters (#6512). */
+    tagFilters: () => ['roll', 'tag-filters'] as const,
     /** Representative series covers for the bounded Roll snooze shelf. */
     snoozedSeriesCovers: (threadIds: readonly number[]) =>
       ['roll', 'snoozed-series-covers', [...new Set(threadIds)].sort((a, b) => a - b)] as const,
@@ -468,6 +470,11 @@ export const queryKeys = {
      */
     list: (params: { search?: string; sort?: 'name' | 'ratings_count' | 'average_rating'; limit?: number; minRatings?: number }) =>
       ['creators', 'list', params] as const,
+    /**
+     * Auth-scoped creator showcase projection (#6513/#6514). Cleared on account
+     * switch with the rest of the session cache; fetched once per visit.
+     */
+    showcase: () => ['creators', 'showcase'] as const,
     summaries: (keys: string[]) =>
       ['creators', 'summaries', [...keys].sort()] as const,
     /**

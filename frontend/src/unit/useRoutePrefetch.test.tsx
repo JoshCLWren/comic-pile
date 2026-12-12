@@ -3,8 +3,7 @@ import type { Mock } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import type { ReactNode } from 'react'
-import { queueThreadsQueryOptions, QUEUE_PAGE_SIZE } from '../hooks/useQueue'
-import { queryKeys } from '../query/queryKeys'
+import { queueThreadsQueryOptions } from '../hooks/useQueue'
 import type { RoutePrefetchDependencies } from '../query/routePrefetch'
 
 type LoaderResult = { default: () => null }
@@ -64,12 +63,15 @@ afterEach(() => {
 })
 
 describe('useRoutePrefetch', () => {
-  it('schedules the likely next chunk for the current authenticated screen', () => {
+  it('schedules the likely next chunk for the current authenticated screen (no data prefetch from Roll)', () => {
     renderHook(() => useRoutePrefetch(true, deps), { wrapper: wrapper('/') })
     flushIdleWork()
 
+    // Queue chunk should be warmed
     expect(routeLoaders.queue).toHaveBeenCalledTimes(1)
     expect(routeLoaders.threadDetail).not.toHaveBeenCalled()
+    // No data prefetch from Roll screen
+    expect(prefetchInfiniteQuery).not.toHaveBeenCalled()
   })
 
   it('does nothing for non-retained routes', () => {
@@ -122,23 +124,11 @@ describe('useRoutePrefetch', () => {
     expect(routeLoaders.threadDetail).toHaveBeenCalledTimes(1)
   })
 
-  it('warms the canonical bounded queue first page from the Roll screen', () => {
+  it('does not warm data from the Roll screen (speculative prefetch removed #6685)', () => {
     renderHook(() => useRoutePrefetch(true, deps), { wrapper: wrapper('/') })
     flushIdleWork()
 
-    expect(prefetchInfiniteQuery).toHaveBeenCalledTimes(1)
-    expect(prefetchInfiniteQuery).toHaveBeenCalledWith(
-      expect.objectContaining({
-        queryKey: queueThreadsQueryOptions().queryKey,
-        queryFn: expect.any(Function),
-        initialPageParam: null,
-        getNextPageParam: expect.any(Function),
-      }),
-    )
-    // The warmed key must be exactly the key the Queue screen consumes.
-    expect(queueThreadsQueryOptions().queryKey).toEqual(
-      queryKeys.queue.list({ search: undefined, sort: 'position', pageSize: QUEUE_PAGE_SIZE }),
-    )
+    expect(prefetchInfiniteQuery).not.toHaveBeenCalled()
   })
 
   it('warms the bounded queue first page from a thread detail path', () => {
@@ -168,7 +158,7 @@ describe('useRoutePrefetch', () => {
   it('deduplicates data warming across route changes while the screen is mounted', () => {
     const { rerender } = renderHook(({ enabled }) => useRoutePrefetch(enabled, deps), {
       initialProps: { enabled: true },
-      wrapper: wrapper('/'),
+      wrapper: wrapper('/thread/42'),
     })
     flushIdleWork()
 

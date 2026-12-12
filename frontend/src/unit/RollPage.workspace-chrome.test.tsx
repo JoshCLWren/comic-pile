@@ -81,6 +81,24 @@ describe('Roll rating header chrome (#2712)', () => {
     expect(comicCell.contains(screen.getByRole('button', { name: 'Back to queue' }))).toBe(false)
   })
 
+  it('keeps the page heading accessible while hiding the oversized title on mobile (#6664)', () => {
+    renderHeader()
+
+    const heading = screen.getByRole('heading', { name: 'Roll', level: 1 })
+    // Exact tokens, not substrings: a bare 'sr-only' token visually hides the
+    // title below the md breakpoint (390px phones included) while keeping its
+    // accessible name, and 'md:not-sr-only' restores the desktop title at
+    // >=768px. A bare 'not-sr-only' would expose the oversized title at
+    // every width, and substring checks cannot tell these tokens apart.
+    // This is only the structural guard: jsdom has no layout engine or Tailwind
+    // stylesheet. Rendered CSS is verified in Chromium by the focused
+    // `issue-6664-roll-heading-visibility.spec.ts` check — 1x1 clipped box at
+    // 390px, normal visible dimensions on desktop, heading accessible at both.
+    expect(heading.classList.contains('sr-only')).toBe(true)
+    expect(heading.classList.contains('md:not-sr-only')).toBe(true)
+    expect(heading.classList.contains('not-sr-only')).toBe(false)
+  })
+
   it('offers a queue action whose accessible name excludes the arrow glyph', async () => {
     const onBackToQueue = vi.fn()
     const user = userEvent.setup()
