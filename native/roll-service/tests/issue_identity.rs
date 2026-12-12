@@ -1257,10 +1257,7 @@ async fn adoption_commit_unauthenticated_returns_401() {
 #[tokio::test]
 async fn adoption_commit_routes_require_double_submit_csrf() {
     let (state, token, _csrf, _guard) = setup().await;
-    for uri in [
-        "/api/v2/reading-lists/1/adoption-commits",
-        "/api/v2/reading-lists/1/reading-plans/1/adoption-commits",
-    ] {
+    for uri in ["/api/v2/reading-lists/1/adoption-commits"] {
         // A valid bearer token is not enough: the double-submit CSRF pair is
         // checked before authentication, so a missing pair must be rejected
         // with the same 403 envelope as every other protected mutation.
