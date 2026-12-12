@@ -52,6 +52,26 @@ async function expectNoHorizontalOverflow(page: import('@playwright/test').Page)
   )
 }
 
+/** SHA-256 of the actual image bytes behind a cover URL (data URI included). */
+async function coverByteDigest(page: import('@playwright/test').Page, src: string): Promise<string> {
+  return page.evaluate(async (url) => {
+    const response = await fetch(url)
+    const bytes = await response.arrayBuffer()
+    const digest = await crypto.subtle.digest('SHA-256', bytes)
+    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
+  }, src)
+}
+
+/** A request that could change Roll/issue state or the rendered cover. */
+function isRollRelevantRequest(url: string): boolean {
+  return (
+    url.includes('/api/') ||
+    url.includes('/roll/') ||
+    url.includes('/issues/') ||
+    /\.(png|jpe?g|webp|gif)(\?|$)/i.test(url)
+  )
+}
+
 async function controlContrast(
   locator: import('@playwright/test').Locator,
 ): Promise<number> {
@@ -385,8 +405,10 @@ test.describe('Appearance mode (#6639)', () => {
     await openRollPage(page, { width: 1280, height: 900 }, selectedDie, { coverUrl: FIXTURE_COVER_URL })
 
     const offerRequests: string[] = []
+    const rollRequests: string[] = []
     page.on('request', (request) => {
       if (request.url().includes('/roll/offer')) offerRequests.push(`${request.method()} ${request.url()}`)
+      if (isRollRelevantRequest(request.url())) rollRequests.push(`${request.method()} ${request.url()}`)
     })
 
     const stage = page.getByTestId('roll-stage')
@@ -398,9 +420,32 @@ test.describe('Appearance mode (#6639)', () => {
     expect(stageBoxBefore).toBeTruthy()
     const coverBefore = await page.locator('.roll-rate-art img').first().getAttribute('src')
     expect(coverBefore).toBeTruthy()
-    await expect(page.getByText('Stage Comic 1').first()).toBeVisible()
+    const coverDigestBefore = await coverByteDigest(page, coverBefore as string)
+    const issueBefore = await page.getByText('Stage Comic 1').first().textContent()
+    const viewBefore = new URL(page.url()).pathname
+    const resolvedBefore = await readResolved(page)
     const offersAfterRoll = offerRequests.length
     expect(offersAfterRoll).toBeGreaterThanOrEqual(1)
+
+    // Isolated palette change on the active Roll: no navigation, no API or
+    // cover request, and the same issue, offer, view and cover bytes remain.
+    const requestsBeforePalette = rollRequests.length
+    await page.evaluate((key) => {
+      const record = JSON.stringify({ version: 1, mode: 'system', palette: 'newsprint' })
+      localStorage.setItem(key, record)
+      window.dispatchEvent(new StorageEvent('storage', { key, newValue: record }))
+    }, APPEARANCE_KEY)
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.getAttribute('data-appearance-palette')))
+      .toBe('newsprint')
+    await page.waitForTimeout(400)
+    expect(rollRequests.slice(requestsBeforePalette), 'palette change alone must not refetch Roll data or art').toEqual([])
+    expect(await readResolved(page), 'palette change must not change the resolved mode').toBe(resolvedBefore)
+    expect(await page.locator('.roll-rate-art img').first().getAttribute('src')).toBe(coverBefore)
+    expect(await coverByteDigest(page, coverBefore as string)).toBe(coverDigestBefore)
+    await expect(page.locator('#rating-input')).toBeVisible()
+    expect(await page.getByText('Stage Comic 1').first().textContent()).toBe(issueBefore)
+    expect(new URL(page.url()).pathname).toBe(viewBefore)
 
     // Changing mode in Settings must not roll again or refetch the offer.
     await page.goto('/settings', { waitUntil: 'domcontentloaded' })
@@ -408,18 +453,12 @@ test.describe('Appearance mode (#6639)', () => {
     await expect.poll(() => readResolved(page)).toBe('light')
     expect(offerRequests.length, 'mode change alone must not refetch the Roll offer').toBe(offersAfterRoll)
 
-    // The independent palette choice must not refetch it either.
-    await page.getByRole('radio', { name: 'Monokai Pro' }).click()
-    await expect
-      .poll(() => page.evaluate(() => document.documentElement.getAttribute('data-appearance-palette')))
-      .toBe('monokai-pro')
-    expect(offerRequests.length, 'palette change alone must not refetch the Roll offer').toBe(offersAfterRoll)
-
-    // Returning restores the same pending offer in the new mode.
+    // Returning restores the same pending offer in the new mode and palette.
     await page.goto('/', { waitUntil: 'domcontentloaded' })
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
     await expect(page.getByText('Stage Comic 1').first()).toBeVisible()
     expect(await page.locator('.roll-rate-art img').first().getAttribute('src')).toBe(coverBefore)
+    expect(await coverByteDigest(page, coverBefore as string)).toBe(coverDigestBefore)
 
     const stageBoxAfter = await page.getByTestId('roll-workspace').boundingBox()
     expect(stageBoxAfter?.width ?? 0).toBeCloseTo(stageBoxBefore?.width ?? 0, 0)
