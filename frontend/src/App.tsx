@@ -1,6 +1,6 @@
 import { Suspense, useState, useEffect, useCallback, useRef } from 'react'
 import type { ReactNode } from 'react'
-import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, useParams } from 'react-router-dom'
 import { QueryClientProvider, useQueryClient } from '@tanstack/react-query'
 import { queryClient } from './query/queryClient'
 import { clearSessionCache, resumeQueriesAfterOutage } from './query/cacheEffects'
@@ -28,7 +28,6 @@ import type { AuthUser } from './types'
 import { useBugReport } from './hooks/useBugReport'
 import { useScrollRestoration } from './hooks/useScrollRestoration'
 import { useReaderProgressCrossTabSync } from './hooks/useReaderProgressCrossTabSync'
-import ReadingPlanEditRoute from './pages/ReadingPlanEditRoute'
 import { useAuthDegradedState, ServiceUnavailableWrapper } from './hooks/useAuthDegradedState'
 import type { DiagnosticData } from './hooks/useDiagnostics'
 import { ToastProvider } from './contexts/ToastProvider'
@@ -65,9 +64,6 @@ const ReaderStatsPage = lazyRoute('readerStats')
 const SessionPage = lazyRoute('session')
 const CrossoversPage = lazyRoute('crossovers')
 const CrossoverDetailPage = lazyRoute('crossoverDetail')
-const ContinuityPlannerPage = lazyRoute('continuityPlanner')
-const ContinuityPlansIndexPage = lazyRoute('continuityPlansIndex')
-const ReadingPlanDetailPage = lazyRoute('readingPlanDetail')
 const ReadingListEditorPage = lazyRoute('readingListEditor')
 const CblBrowserPage = lazyRoute('cblBrowser')
 const HelpPage = lazyRoute('glossary')
@@ -491,13 +487,13 @@ function LegacyThreadsRedirect() {
   return <Navigate to={`/thread/${id ?? ''}`} replace />
 }
 
-function CrossoversListRedirect() {
-  const { search } = useLocation()
-  const group = new URLSearchParams(search).get('group')
-  if (group) {
-    return <Navigate to={`/continuity-plans/events${search}`} replace />
-  }
-  return <Navigate to="/continuity-plans" replace />
+/**
+ * Legacy Reading Plan URLs are retired. The Reading List editor is the only
+ * reading-order product surface, so an old link lands there instead of
+ * reviving a Plan evaluator or a compatibility reader.
+ */
+function LegacyReadingPlanRedirect() {
+  return <Navigate to="/reading-lists" replace />
 }
 
 function RootRoute({ onBugReportSubmit }: { onBugReportSubmit: BugReportSubmit }) {
@@ -650,7 +646,20 @@ function AppRoutes() {
         } />
         <Route path="/crossovers" element={
           <ProtectedRoute>
-            <CrossoversListRedirect />
+            <ServiceUnavailableWrapper>
+              <AuthenticatedLayout onBugReportSubmit={submit}>
+                <CrossoversPage />
+              </AuthenticatedLayout>
+            </ServiceUnavailableWrapper>
+          </ProtectedRoute>
+        } />
+        <Route path="/crossovers/events" element={
+          <ProtectedRoute>
+            <ServiceUnavailableWrapper>
+              <AuthenticatedLayout onBugReportSubmit={submit}>
+                <CrossoversPage />
+              </AuthenticatedLayout>
+            </ServiceUnavailableWrapper>
           </ProtectedRoute>
         } />
         <Route path="/crossovers/:group" element={
@@ -662,51 +671,8 @@ function AppRoutes() {
             </ServiceUnavailableWrapper>
           </ProtectedRoute>
         } />
-        <Route path="/continuity-plans" element={
-          <ProtectedRoute>
-            <ServiceUnavailableWrapper>
-              <AuthenticatedLayout onBugReportSubmit={submit}>
-                <ContinuityPlansIndexPage />
-              </AuthenticatedLayout>
-            </ServiceUnavailableWrapper>
-          </ProtectedRoute>
-        } />
-        <Route path="/continuity-plans/new" element={
-          <ProtectedRoute>
-            <ServiceUnavailableWrapper>
-              <AuthenticatedLayout onBugReportSubmit={submit}>
-                <ContinuityPlannerPage />
-              </AuthenticatedLayout>
-            </ServiceUnavailableWrapper>
-          </ProtectedRoute>
-        } />
-        <Route path="/continuity-plans/events" element={
-          <ProtectedRoute>
-            <ServiceUnavailableWrapper>
-              <AuthenticatedLayout onBugReportSubmit={submit}>
-                <CrossoversPage />
-              </AuthenticatedLayout>
-            </ServiceUnavailableWrapper>
-          </ProtectedRoute>
-        } />
-        <Route path="/continuity-plans/:id/edit" element={
-          <ProtectedRoute>
-            <ServiceUnavailableWrapper>
-              <AuthenticatedLayout onBugReportSubmit={submit}>
-                <ReadingPlanEditRoute legacyEditor={<ContinuityPlannerPage />} />
-              </AuthenticatedLayout>
-            </ServiceUnavailableWrapper>
-          </ProtectedRoute>
-        } />
-        <Route path="/continuity-plans/:id" element={
-          <ProtectedRoute>
-            <ServiceUnavailableWrapper>
-              <AuthenticatedLayout onBugReportSubmit={submit}>
-                <ReadingPlanDetailPage />
-              </AuthenticatedLayout>
-            </ServiceUnavailableWrapper>
-          </ProtectedRoute>
-        } />
+        <Route path="/continuity-plans" element={<LegacyReadingPlanRedirect />} />
+        <Route path="/continuity-plans/*" element={<LegacyReadingPlanRedirect />} />
         <Route path="/reading-lists" element={
           <ProtectedRoute>
             <ServiceUnavailableWrapper>
