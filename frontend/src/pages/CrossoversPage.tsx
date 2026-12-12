@@ -326,7 +326,7 @@ export default function CrossoversPage({ api = {} }: CrossoversPageProps) {
   return (
     <section className="space-y-6 pb-28" aria-labelledby="crossovers-heading">
       <Breadcrumbs
-        items={[{ label: 'Reading plans', to: '/continuity-plans' }, { label: 'Crossover events' }]}
+        items={[{ label: 'Crossover events' }]}
       />
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-2">
@@ -334,8 +334,8 @@ export default function CrossoversPage({ api = {} }: CrossoversPageProps) {
           <p className="max-w-2xl text-sm text-[var(--theme-text-muted)]">
             Labels for connected comics so you can recognize a story across series. Membership is not a
             reading order — progress, next unread issues, and blockers live on a{' '}
-            <Link to="/continuity-plans" className="font-bold text-[var(--theme-continuity-accent)] underline underline-offset-2">
-              Reading Plan
+            <Link to="/reading-lists" className="font-bold text-[var(--theme-continuity-accent)] underline underline-offset-2">
+              Reading List
             </Link>
             .{' '}
             <GlossaryLink id="crossover">What is a crossover?</GlossaryLink>

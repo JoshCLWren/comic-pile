@@ -16,7 +16,7 @@ interface ExclusionGroupView {
 
 function sourceKindLabel(kind: ThreadQueueExclusionGroup['source_kind']): string {
   if (kind === 'reading_list') return 'Reading list'
-  if (kind === 'reading_plan') return 'Reading plan'
+  if (kind === 'reading_plan') return 'Legacy reading source'
   return 'Crossover'
 }
 

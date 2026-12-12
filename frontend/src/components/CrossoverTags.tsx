@@ -22,7 +22,7 @@ export function CrossoverTags({
         {groups.map((group) => (
           <li key={group.id} className="min-w-0 max-w-full">
             <Link
-              to={`/continuity-plans/events?group=${group.id}`}
+              to={`/crossovers/events?group=${group.id}`}
               className="block max-w-full break-words rounded-lg border border-[var(--theme-continuity-accent)]/30 bg-[var(--theme-continuity-accent)]/20 px-3 py-1.5 text-xs font-bold text-[var(--theme-continuity-accent)] transition hover:border-[var(--theme-continuity-accent)]/60 hover:bg-[var(--theme-continuity-accent)]/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
               title={group.name}
             >

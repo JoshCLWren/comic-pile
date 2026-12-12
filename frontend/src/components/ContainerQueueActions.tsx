@@ -7,7 +7,6 @@ import { useCrossoverGroups } from '../hooks/useCrossoverGroups'
 import {
   invalidateAfterQueueMutation,
   invalidateCrossoverGroupsForThreads,
-  invalidateReadingPlanReader,
 } from '../query/cacheEffects'
 import { queryKeys } from '../query/queryKeys'
 import { getApiErrorDetail } from '../utils/apiError' 
@@ -152,9 +151,6 @@ export default function ContainerQueueActions({
 
   const invalidateContainerQueries = async () => {
     await invalidateAfterQueueMutation(queryClient)
-    if (sourceKind === 'reading_plan') {
-      await invalidateReadingPlanReader(queryClient, sourceId)
-    }
   }
 
   const removeMutation = useMutation({

@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/react-query'
 import {
   dependencyGroupsApi,
   type DependencyGroup,
-  type DependencyGroupSummary,
   type DependencyGroupMember,
 } from '../services/api-dependency-groups'
 import type { Thread, Issue } from '../types'
@@ -12,7 +11,6 @@ import { getApiErrorDetail } from '../utils/apiError'
 export interface CrossoverDetailState {
   crossover: DependencyGroup | null
   members: CrossoverMember[]
-  linkedPlans: DependencyGroupSummary[]
   isLoading: boolean
   error: string | null
 }
@@ -59,9 +57,8 @@ export function useCrossoverDetail(
         other_crossovers: m.other_crossovers,
       }))
     : []
-  const linkedPlans = data?.linked_plans ?? []
   const refetch = async (): Promise<void> => {
     await queryRefetch()
   }
-  return { crossover, members, linkedPlans, isLoading: isPending && !!validId, error, refetch }
+  return { crossover, members, isLoading: isPending && !!validId, error, refetch }
 }

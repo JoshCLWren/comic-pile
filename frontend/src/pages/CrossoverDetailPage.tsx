@@ -12,7 +12,7 @@ export default function CrossoverDetailPage() {
   const { group } = useParams<{ group: string }>()
   const groupId = parseInt(group ?? '', 10)
 
-  const { crossover, members, linkedPlans, isLoading, error, refetch } = useCrossoverDetail(groupId)
+  const { crossover, members, isLoading, error, refetch } = useCrossoverDetail(groupId)
   const memberThreads = useMemo(() => {
     const byId = new Map<number, { id: number; title: string }>()
     for (const member of members) {
@@ -41,8 +41,8 @@ export default function CrossoverDetailPage() {
       <div className="px-4">
         <div className="flex justify-between items-center">
           <h1 className="text-2xl font-bold text-[var(--theme-text-primary)]">Crossover Detail</h1>
-          <Link to="/continuity-plans" className="text-sm text-[var(--theme-text-muted)]">
-            ← Back to Reading Plans
+          <Link to="/crossovers" className="text-sm text-[var(--theme-text-muted)]">
+            ← Back to Crossovers
           </Link>
         </div>
         <div className="text-center text-[var(--theme-text-muted)] mt-8">
@@ -59,8 +59,8 @@ export default function CrossoverDetailPage() {
       <div className="px-4">
         <div className="flex justify-between items-center">
           <h1 className="text-2xl font-bold text-[var(--theme-text-primary)]">Crossover Detail</h1>
-          <Link to="/continuity-plans" className="text-sm text-[var(--theme-text-muted)]">
-            ← Back to Reading Plans
+          <Link to="/crossovers" className="text-sm text-[var(--theme-text-muted)]">
+            ← Back to Crossovers
           </Link>
         </div>
         <div className="text-center text-[var(--theme-danger)] mt-8">
@@ -82,17 +82,17 @@ export default function CrossoverDetailPage() {
       <div className="px-4">
         <div className="flex justify-between items-center">
           <h1 className="text-2xl font-bold text-[var(--theme-text-primary)]">Crossover Detail</h1>
-          <Link to="/continuity-plans" className="text-sm text-[var(--theme-text-muted)]">
-            ← Back to Reading Plans
+          <Link to="/crossovers" className="text-sm text-[var(--theme-text-muted)]">
+            ← Back to Crossovers
           </Link>
         </div>
         <div className="text-center text-[var(--theme-danger)] mt-8">
           <p className="text-lg font-medium">Crossover not found</p>
           <Link
-            to="/continuity-plans"
+            to="/crossovers"
             className="mt-4 inline-block rounded-lg bg-[var(--theme-primary-action)] px-4 py-2 font-bold text-[var(--theme-primary-action-text)]"
           >
-            Back to Reading Plans
+            Back to Crossovers
           </Link>
         </div>
       </div>
@@ -115,8 +115,7 @@ export default function CrossoverDetailPage() {
       <div className="space-y-3">
         <Breadcrumbs
           items={[
-            { label: 'Reading plans', to: '/continuity-plans' },
-            { label: 'Crossover events', to: '/continuity-plans/events' },
+            { label: 'Crossovers', to: '/crossovers/events' },
             { label: crossover.name },
           ]}
         />
@@ -127,14 +126,7 @@ export default function CrossoverDetailPage() {
         <p className="text-sm text-[var(--theme-text-dim)]">
           {crossover.memberships.length} member{crossover.memberships.length !== 1 ? 's' : ''} · event context, not a reading order
         </p>
-        {linkedPlans[0] ? (
-          <Link
-            to={`/continuity-plans/${linkedPlans[0].id}`}
-            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-[var(--theme-primary-action)] px-4 py-2 text-sm font-bold text-[var(--theme-primary-action-text)] hover:bg-[var(--theme-primary-action-hover)] transition-colors"
-          >
-            Open Reading Plan: {linkedPlans[0].name}
-          </Link>
-        ) : nextUnread?.thread || sortedMembers[0]?.thread ? (
+        {nextUnread?.thread || sortedMembers[0]?.thread ? (
           <Link
             to={'/thread/' + (nextUnread?.thread?.id ?? sortedMembers[0]?.thread?.id)}
             className="inline-flex min-h-11 items-center justify-center rounded-lg bg-[var(--theme-primary-action)] px-4 py-2 text-sm font-bold text-[var(--theme-primary-action-text)] hover:bg-[var(--theme-primary-action-hover)] transition-colors"
@@ -285,20 +277,11 @@ export default function CrossoverDetailPage() {
           <h3 className="text-lg font-bold text-[var(--theme-text-primary)] mb-4">Actions</h3>
           <div className="flex flex-wrap gap-3">
             <Link
-              to="/continuity-plans/events"
+              to="/crossovers/events"
               className="action-quiet rounded-lg px-4 py-2 text-sm font-medium"
             >
               ← Crossover events
             </Link>
-            {linkedPlans.length > 0 && linkedPlans.map((plan) => (
-              <Link
-                key={plan.id}
-                to={`/continuity-plans/${plan.id}`}
-                className="rounded-lg bg-[var(--theme-continuity-accent)] px-4 py-2 text-sm font-bold text-[var(--theme-primary-action-text)]"
-              >
-                Reading Plan: {plan.name}
-              </Link>
-            ))}
             {sortedMembers.length > 0 && sortedMembers[0].thread && (
               <Link
                 to={`/thread/${sortedMembers[0].thread.id}`}
@@ -308,10 +291,10 @@ export default function CrossoverDetailPage() {
               </Link>
             )}
             <Link
-              to="/continuity-plans"
+              to="/crossovers"
               className="action-quiet rounded-lg px-4 py-2 text-sm font-medium"
             >
-              Reading Plans
+              Crossovers
             </Link>
           </div>
         </div>
