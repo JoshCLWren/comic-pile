@@ -33,6 +33,7 @@ test('snapshotDiff reports the first stale lines', () => {
 test('a deliberately stale snapshot fails with the exact regeneration command', (t) => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'openapi-drift-'));
   t.after(() => fs.rmSync(tmp, {recursive: true, force: true}));
+  fs.mkdirSync(path.dirname(path.join(tmp, DEFAULT_OUTPUT)), {recursive: true});
   fs.writeFileSync(path.join(tmp, DEFAULT_OUTPUT), '{"stale": true}\n');
   const {code, errors} = captureErrors(() =>
     checkSnapshot({root: tmp, expected: '{"current": true}\n'}),
@@ -52,6 +53,7 @@ test('a missing snapshot fails with the exact regeneration command', (t) => {
 test('a current snapshot passes', (t) => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'openapi-current-'));
   t.after(() => fs.rmSync(tmp, {recursive: true, force: true}));
+  fs.mkdirSync(path.dirname(path.join(tmp, DEFAULT_OUTPUT)), {recursive: true});
   fs.writeFileSync(path.join(tmp, DEFAULT_OUTPUT), '{"current": true}\n');
   const {code} = captureErrors(() => checkSnapshot({root: tmp, expected: '{"current": true}\n', quiet: true}));
   assert.equal(code, 0);
