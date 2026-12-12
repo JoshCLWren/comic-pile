@@ -15,7 +15,7 @@ import { act, fireEvent, render, screen, waitFor, type RenderResult } from '@tes
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import type { ReactElement } from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { AmbientCoverGallery } from '../components/AmbientCoverGallery'
 import { RollStage } from '../pages/RollPage/components/RollStage'
 import { queryKeys } from '../query/queryKeys'
@@ -155,7 +155,7 @@ function tileIds(): number[] {
 describe('Roll idle creator showcase (#6515)', () => {
   let stageWidth = 1200
   let stageHeight = 700
-  let getShowcase: ReturnType<typeof vi.spyOn<typeof creatorsApi, 'getShowcase'>>
+  let getShowcase: MockInstance<typeof creatorsApi.getShowcase>
 
   beforeEach(() => {
     stageWidth = 1200
