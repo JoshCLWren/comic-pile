@@ -316,3 +316,54 @@ async fn release_subscription_rejects_a_thread_outside_the_list() {
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
 }
+
+#[tokio::test]
+async fn canonical_list_deletion_does_not_require_relinking_a_retired_plan() {
+    let (state, token, user_id, _guard) = setup().await;
+    let conn = state.pool.get().await.unwrap();
+    conn.batch_execute(&format!(
+        "INSERT INTO continuity_plans
+           (id, user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at)
+         VALUES (930501, {user_id}, 'Retired Plan', 'informational', '[]'::json, '[]'::json, NOW(), NOW());
+         INSERT INTO reading_plan_sources (plan_id, raw_source_path, custom_cbl_list_id, recorded_at)
+         VALUES (930501, 'custom-cbl:{LIST_ID}', {LIST_ID}, NOW());
+         INSERT INTO reading_plan_release_sources
+           (id, plan_id, custom_cbl_list_id, thread_id, external_identity_id, enabled, created_at, updated_at)
+         VALUES (930601, 930501, {LIST_ID}, {THREAD_ID}, {SERIES_IDENTITY}, TRUE, NOW(), NOW());"
+    ))
+    .await
+    .expect("seed obsolete plan references");
+    drop(conn);
+
+    let (status, body) = send_json(
+        &state,
+        &token,
+        "DELETE",
+        &format!("/api/v2/reading-lists/{LIST_ID}"),
+        Value::Null,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+
+    let conn = state.pool.get().await.unwrap();
+    let row = conn
+        .query_one(
+            "SELECT EXISTS(SELECT 1 FROM custom_cbl_lists WHERE id = $1),
+                    EXISTS(SELECT 1 FROM issues WHERE id = $2),
+                    EXISTS(SELECT 1 FROM continuity_plans WHERE id = 930501),
+                    EXISTS(SELECT 1 FROM reading_plan_release_sources
+                           WHERE id = 930601 AND custom_cbl_list_id IS NULL)",
+            &[&LIST_ID, &ISSUE_ID],
+        )
+        .await
+        .expect("verify deletion");
+    assert!(!row.get::<_, bool>(0));
+    assert!(row.get::<_, bool>(1));
+    assert!(row.get::<_, bool>(2));
+    assert!(row.get::<_, bool>(3));
+    drop(conn);
+
+    let (status, body) = get(&state, &token, "/api/v2/releases/sync/status").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["total_sources"], 0);
+}

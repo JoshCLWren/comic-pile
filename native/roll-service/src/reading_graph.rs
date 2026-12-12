@@ -712,7 +712,6 @@ async fn delete_owned(
 ) -> Result<u64, crate::ApiError> {
     let removed = match action {
         ReadingGraphRepairAction::DeleteList { list_id } => {
-            crate::reading_list::ensure_list_unlinked(tx, user_id, *list_id).await?;
             tx.execute(
                 "DELETE FROM custom_cbl_lists WHERE id=$1 AND user_id=$2",
                 &[list_id, &user_id],
