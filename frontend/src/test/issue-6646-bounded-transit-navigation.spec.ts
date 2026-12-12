@@ -16,7 +16,6 @@ import {
   JLI_BREAKDOWNS_LIST_ID,
   jliBreakdownsEntries,
   jliBreakdownsReader,
-  jliIssueId,
 } from './fixtures/issue-6646-jli-breakdowns'
 
 const EMPTY_LIST_ID = 647
