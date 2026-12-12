@@ -122,11 +122,10 @@ jobs:
           node scripts/generate_vercel_routes.mjs --check
           node scripts/generate_route_burndown.mjs --check
 
-      # The Rust runtime contracts and the frontend schema/types/client are
-      # build outputs, never committed (owner rule: parallel PRs must not share
-      # generated files). This is the single producer; every frontend job and
-      # the Docker image build download them from the artifact below. A failing
-      # generator fails this required job.
+      # The Rust runtime contracts are build outputs; the merged OpenAPI
+      # snapshot is the one committed generated file (issue #6751). This job
+      # regenerates the contracts from Rust and proves the committed snapshot
+      # is not stale before any artifact is published.
       - name: Install pinned Rust toolchain
         run: rustup show active-toolchain
       - uses: Swatinem/rust-cache@v2.9.3
@@ -136,10 +135,22 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Enable repository pnpm version
         run: corepack enable
-      - name: Generate API contracts, OpenAPI schema, TypeScript types and native client
+      - name: Generate Rust OpenAPI contracts
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/native/roll-service/target
-        run: node scripts/generate_api_artifacts.mjs
+        run: node scripts/generate_api_artifacts.mjs --contracts
+
+      - name: Test the snapshot drift guard (negative control)
+        run: node --test scripts/check_openapi_snapshot.test.mjs
+
+      - name: Verify the committed OpenAPI snapshot is current
+        run: node scripts/check_openapi_snapshot.mjs
+
+      - name: Install root Node tooling for type generation
+        run: pnpm install --frozen-lockfile --filter comic-pile
+
+      - name: Generate TypeScript types and native client from the snapshot
+        run: pnpm run generate:api-types
 
       - name: Generate and validate fragment-derived ingress
         env:
@@ -152,15 +163,12 @@ jobs:
           node scripts/generate_route_burndown.mjs --check
           node --test scripts/generate_route_burndown.test.mjs scripts/generate_openapi_types.test.mjs scripts/generate_vercel_routes.test.mjs scripts/vercel_slim_routes.test.mjs scripts/generate_ui_audit_ingress.test.mjs
 
-      - name: Publish resolved ingress and generated API files for frontend jobs
+      - name: Publish resolved ingress and frontend API types for frontend jobs
         uses: actions/upload-artifact@v7
         with:
           name: resolved-ingress-${{ github.sha }}
           path: |
             vercel.json
-            native/contracts/v2-runtime.openapi.json
-            native/contracts/same-path-runtime.openapi.json
-            frontend/src/generated/openapi.json
             frontend/src/generated/openapi.ts
             frontend/src/generated/nativeV2Client.ts
           if-no-files-found: error
@@ -225,6 +233,51 @@ jobs:
         run: pnpm run lint:anti-slop
       - name: Test anti-slop lint scope regression
         run: node --test scripts/anti_slop_scope.test.mjs
+
+  frontend-node-only:
+    needs: [factory-scope]
+    if: needs.factory-scope.outputs.fast_only != 'true'
+    name: Frontend Node-only (no Rust)
+    # Enforces the issue #6751 contract in a real Node-only image: a clean
+    # checkout has the committed OpenAPI snapshot but no Cargo, contracts or
+    # downloaded CI artifacts, and must still lint, typecheck, test and build.
+    runs-on: ubuntu-latest
+    container:
+      image: node:24-bookworm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Fail if the toolchain is not Node-only
+        run: |
+          set -Eeuo pipefail
+          if command -v cargo || command -v rustc; then
+            echo "::error::Node-only job unexpectedly has a Rust toolchain on PATH"
+            exit 1
+          fi
+          for artifact in \
+            native/contracts/v2-runtime.openapi.json \
+            native/contracts/same-path-runtime.openapi.json \
+            frontend/src/generated/openapi.ts \
+            frontend/src/generated/nativeV2Client.ts; do
+            if [[ -e "$artifact" ]]; then
+              echo "::error::Node-only job must start without generated artifact $artifact"
+              exit 1
+            fi
+          done
+      - name: Enable repository pnpm version
+        run: corepack enable
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Run frontend lint
+        run: pnpm --filter frontend run lint
+      - name: Run frontend typecheck
+        run: pnpm --filter frontend run typecheck
+      - name: Run frontend tests
+        run: pnpm --filter frontend run test
+      - name: Run frontend build
+        run: pnpm --filter frontend run build
 
   script-checks:
     needs: [factory-scope]
@@ -916,7 +969,7 @@ jobs:
   check-all-jobs:
     name: CI Summary
     runs-on: ubuntu-latest
-    needs: [factory-scope, factory-fast-contracts, anti-slop, build, build-fork, native-rust-roll, rust-ingress, route-fragment-guard, conflict-markers, file-size-ratchet, actions-policy-lint, dependency-integrity, docs-code-paths, script-checks, factory-actionlint, factory-shellcheck, native-route-db-test-guard, native-db-resilience-guard, frontend-typecheck, python-lint, python-typecheck, frontend-unit-test-shards, frontend-unit-tests, ui-audit, production-runtime-migrations, migration-health]
+    needs: [factory-scope, factory-fast-contracts, anti-slop, frontend-node-only, build, build-fork, native-rust-roll, rust-ingress, route-fragment-guard, conflict-markers, file-size-ratchet, actions-policy-lint, dependency-integrity, docs-code-paths, script-checks, factory-actionlint, factory-shellcheck, native-route-db-test-guard, native-db-resilience-guard, frontend-typecheck, python-lint, python-typecheck, frontend-unit-test-shards, frontend-unit-tests, ui-audit, production-runtime-migrations, migration-health]
     if: always()
     steps:
       - name: Check job results
