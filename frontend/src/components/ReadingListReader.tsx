@@ -51,7 +51,11 @@ export function ReadingListReader({
     queryKey: queryKeys.customCBLs.reader(listId),
     queryFn: () => customCBLApi.getReader(listId),
   })
-  const entries = query.data?.entries ?? []
+  const allEntries = query.data?.entries ?? []
+  // Skipped entries are omitted from the displayed sequence, the route/map and
+  // the counts. They remain in the saved list with their order, history and ratings.
+  const skippedCount = allEntries.reduce((count, entry) => count + (entry.skipped ? 1 : 0), 0)
+  const entries = allEntries.filter((entry) => !entry.skipped)
   // One bounded batch for every visible entry — never one request per row.
   const issueCards = useIssueCards(
     entries.flatMap((entry) => [
