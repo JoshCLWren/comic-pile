@@ -89,6 +89,11 @@ function renderEditor(entries: ReturnType<typeof positionFixture>) {
   )
 }
 
+function expandRow(row: HTMLElement) {
+  const toggle = within(row).getByRole('button', { name: /^(Show|Hide) settings for / })
+  if (toggle.getAttribute('aria-expanded') !== 'true') fireEvent.click(toggle)
+}
+
 describe('Reading List position summary (#6737)', () => {
   beforeEach(() => {
     vi.resetAllMocks()
@@ -116,11 +121,16 @@ describe('Reading List position summary (#6737)', () => {
     const rows = screen.getAllByTestId('reading-list-entry')
     const rowFor = (title: string) => rows.find((row) => within(row).queryByTestId('reading-list-entry-title')?.textContent?.includes(title))!
 
+    // Compact rows (#6736) show wait details only once the reader expands a row.
+    expandRow(rowFor('Ultimate Wolverine #1'))
     expect(within(rowFor('Ultimate Wolverine #1')).getByText(/Waiting for a cross-list milestone/)).toBeInTheDocument()
+    expandRow(rowFor('Other Series #59'))
     expect(within(rowFor('Other Series #59')).getByText('After earlier unread issues in this series.')).toBeInTheDocument()
+    expandRow(rowFor('Other Series #55'))
     expect(within(rowFor('Other Series #55')).queryByText(/Waiting:|After earlier/)).toBeNull()
 
     // The skipped entry reports that it is skipped only in this list.
+    expandRow(rowFor('Black Panther #13'))
     expect(within(rowFor('Black Panther #13')).getByText('Skipped in this list only; it does not wait and is not waited on.')).toBeInTheDocument()
     expect(screen.queryByText(/Waits on .*earlier comics/)).toBeNull()
   })
@@ -130,6 +140,7 @@ describe('Reading List position summary (#6737)', () => {
     await screen.findByTestId('reading-list-position-summary')
     const rows = screen.getAllByTestId('reading-list-entry')
     const wolverineRow = rows.find((row) => within(row).queryByTestId('reading-list-entry-title')?.textContent?.includes('Ultimate Wolverine #1'))!
+    expandRow(wolverineRow)
     fireEvent.click(within(wolverineRow).getByRole('checkbox', { name: 'Skip Ultimate Wolverine #1 in this list' }))
     await waitFor(() => expect(screen.getByTestId('reading-list-position-next-unread')).toHaveTextContent('Next unread: #54 · Other Series #54 (unread).'))
     expect(within(wolverineRow).getByText('Skipped in this list only; it does not wait and is not waited on.')).toBeInTheDocument()
