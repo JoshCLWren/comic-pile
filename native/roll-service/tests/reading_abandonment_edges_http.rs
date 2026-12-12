@@ -8,7 +8,7 @@ use axum::http::StatusCode;
 use reading_abandonment_support::*;
 use serde_json::json;
 
-fn series_for<'a>(preview: &'a serde_json::Value, thread_id: i32) -> Option<&'a serde_json::Value> {
+fn series_for(preview: &serde_json::Value, thread_id: i32) -> Option<&serde_json::Value> {
     preview["series"]
         .as_array()
         .unwrap()
