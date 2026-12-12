@@ -5,7 +5,7 @@ import { SharedDefinitionCheck } from './readingLists/SharedDefinitionCheck'
 import { FormEvent, KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
-import { applyCommittedReadingPlan, applyCreatedCustomCBL, applyUpdatedCustomCBL, applyDeletedCustomCBL, setReplacementUndoSnapshot } from '../query/cacheEffects'
+import { applyCreatedCustomCBL, applyUpdatedCustomCBL, applyDeletedCustomCBL, setReplacementUndoSnapshot } from '../query/cacheEffects'
 import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'
 import { useReadingListsCrossTabSync } from '../hooks/useReadingListsCrossTabSync'
 import { useReplacementUndoSnapshot } from '../hooks/useReplacementUndoSnapshot'
@@ -17,11 +17,9 @@ import {
   type ReadingListEntryIntent, type ReadingListGate, type ReadingListMode, type ReadingListPredecessorChange,
   type ReplacementUndoSnapshot,
 } from '../services/api-custom-cbl'
-import type { ContinuityPlan } from '../services/api-continuity-plans'
 import type { IssueReadRateResponse } from '../services/issueCardsApi'
 import { cblSourcesApi, type CBLSourceListDiscoveryItem } from '../services/api-cbl-sources'
 import CblReplaceReviewPanel from './CblReplaceReviewPanel'
-import { ReadingListDeleteAuthorityLink } from './ReadingListDeleteAuthorityLink'
 import ReadingListEntryCard from './ReadingListEntryCard'
 import ReadingListOrderCorrection from './ReadingListOrderCorrection'
 import CustomCBLChangePreview from './CustomCBLChangePreview'
@@ -48,7 +46,6 @@ import {
   sameEntries,
 } from './customCBLBuilderHelpers'
 interface CustomCBLBuilderProps {
-  planId?: number
   initialListId?: number
   /** When true, keep the editor bound to initialListId and prevent switching lists. */
   lockListSelection?: boolean
@@ -57,7 +54,6 @@ interface CustomCBLBuilderProps {
   /** Standalone routes own the selected list ID, including newly created lists. */
   onListSelected?: (listId: number) => void
   disabled?: boolean
-  onApplied?: (plan: ContinuityPlan) => void
   onPendingChange?: (pending: boolean) => void
 }
 const DEFAULT_MODE: ReadingListMode = 'loose'
@@ -74,13 +70,11 @@ class StaleReadingListUndoError extends Error {
   }
 }
 export default function CustomCBLBuilder({
-  planId,
   initialListId,
   lockListSelection = false,
   initiallyOpen = false,
   onListSelected,
   disabled = false,
-  onApplied,
   onPendingChange,
 }: CustomCBLBuilderProps) {
   const queryClient = useQueryClient()
@@ -99,13 +93,9 @@ export default function CustomCBLBuilder({
   const currentUnreadIssueRef = useRef<HTMLLIElement>(null)
   const pendingProgressRevealRef = useRef<number | null>(null)
   const pendingUnreadRevealRef = useRef<number | null>(null)
-  const [legacyReaderOpen, setLegacyReaderOpen] = useState(false)
   // Canonical List routes use the URL as the source of truth so a recovery link
   // back to this same route actually closes the reader and reveals the editor.
-  // The retiring Plan UI has no canonical List route, so it keeps local state.
-  const readerOpen = initialListId !== undefined
-    ? searchParams.get('view') === 'reader'
-    : legacyReaderOpen
+  const readerOpen = searchParams.get('view') === 'reader'
   const [open, setOpen] = useState(initiallyOpen || initialListId !== undefined)
   const [selectedId, setSelectedId] = useState<number | null>(initialListId ?? null)
   const [loadedListId, setLoadedListId] = useState<number | null>(null)
@@ -286,22 +276,6 @@ export default function CustomCBLBuilder({
       setMessage('Custom CBL deleted.')
     },
   })
-  const applyMutation = useMutation({
-    mutationFn: () => {
-      if (!selectedId) throw new Error('Choose a custom CBL first.')
-      if (!planId) throw new Error('Choose a Reading Plan before applying this list.')
-      return customCBLApi.apply(selectedId, planId)
-    },
-    onSuccess: async (result) => {
-      // The response already contains the authoritative committed plan. Let the
-      // editor adopt it before waiting for unrelated dependent-query refreshes.
-      onApplied?.(result)
-      await applyCommittedReadingPlan(queryClient, result)
-      const added = result.added_issue_ids.length
-      const skipped = result.skipped_existing_issue_ids.length
-      setMessage(`Applied to Reading Plan: ${added} added${skipped ? `, ${skipped} already present` : ''}.`)
-    },
-  })
   const replaceMutation = useReplacementCommit(
     async ({ saved, undo, sourceLabel }) => {
       await applyUpdatedCustomCBL(queryClient, saved)
@@ -404,7 +378,7 @@ export default function CustomCBLBuilder({
         : messageFor(error, 'Unable to undo this Reading List replacement.'))
     },
   })
-  const isPending = createMutation.isPending || saveMutation.isPending || deleteMutation.isPending || applyMutation.isPending || replaceMutation.isPending || undoReplacementMutation.isPending
+  const isPending = createMutation.isPending || saveMutation.isPending || deleteMutation.isPending || replaceMutation.isPending || undoReplacementMutation.isPending
   useEffect(() => {
     onPendingChange?.(isPending)
     return () => onPendingChange?.(false)
@@ -781,7 +755,6 @@ export default function CustomCBLBuilder({
     exportError ??
     (createCycleError ? null : createMutation.error) ??
     deleteMutation.error ??
-    applyMutation.error ??
     (structuredSaveError ? null : saveMutation.error) ??
     detailQuery.error ??
     listsQuery.error
@@ -840,7 +813,7 @@ export default function CustomCBLBuilder({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 id="custom-cbl-heading" ref={customCBLHeadingRef} tabIndex={-1} className="text-sm font-black text-[var(--theme-text-primary)]">Custom CBLs</h3>
-          <p className="mt-1 text-xs text-[var(--theme-text-muted)]">Build one ordered list of real comics, choose a strict or loose reading order, and add optional waits.{planId ? ' Apply it to this Reading Plan when ready.' : ''}</p>
+          <p className="mt-1 text-xs text-[var(--theme-text-muted)]">Build one ordered list of real comics, choose a strict or loose reading order, and add optional waits.</p>
         </div>
         <button type="button" onClick={() => setOpen((value) => !value)} disabled={disabled || isPending} className="min-h-10 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)] disabled:opacity-50" aria-expanded={open}>
           {open ? 'Close custom CBLs' : 'Create or edit custom CBL'}
@@ -872,7 +845,6 @@ export default function CustomCBLBuilder({
 
           {shared.summary && detailQuery.data && <SharedEditor key={shared.summary.id} shared={shared} list={detailQuery.data} disabled={disabled} />}
           {selectedId != null && !shared.summary && !dirty && <SharedDefinitionCheck lookup={sharedLookup} disabled={disabled || isPending} />}
-          {shared.summary && planId && <button type="button" className="min-h-11 rounded-lg border border-[var(--theme-border)] px-3" disabled={disabled || isPending || !detailQuery.data?.entries.length} onClick={() => applyMutation.mutate()}>Apply to this Reading Plan</button>}
           {shared.summary && <button type="button" className="min-h-11 rounded-lg border border-[var(--theme-border)] px-3" disabled={disabled || isPending || !detailQuery.data?.entries.length} onClick={() => void exportList()}>Export .cbl (mapped issues)</button>}
           {selectedId && persisted && !shared.summary && !shared.pending && (
             <div className="space-y-4 rounded-xl border border-[var(--theme-border)] p-3">
@@ -885,14 +857,14 @@ export default function CustomCBLBuilder({
                 <legend className="px-1 text-sm font-medium text-[var(--theme-text-primary)]">List mode</legend>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label className="flex items-start gap-2 text-sm text-[var(--theme-text-primary)]">
-                    <input type="radio" name={`custom-cbl-mode-${planId}`} value="strict" checked={mode === 'strict'} onChange={() => setMode('strict')} className="mt-1 h-4 w-4" />
+                    <input type="radio" name="custom-cbl-mode" value="strict" checked={mode === 'strict'} onChange={() => setMode('strict')} className="mt-1 h-4 w-4" />
                     <span>
                       <span className="font-bold">Strict</span>
                       <span className="block text-xs text-[var(--theme-text-muted)]">Every unread entry waits for all earlier entries, so only this list's first unread issue is available.</span>
                     </span>
                   </label>
                   <label className="flex items-start gap-2 text-sm text-[var(--theme-text-primary)]">
-                    <input type="radio" name={`custom-cbl-mode-${planId}`} value="loose" checked={mode === 'loose'} onChange={() => setMode('loose')} className="mt-1 h-4 w-4" />
+                    <input type="radio" name="custom-cbl-mode" value="loose" checked={mode === 'loose'} onChange={() => setMode('loose')} className="mt-1 h-4 w-4" />
                     <span>
                       <span className="font-bold">Loose</span>
                       <span className="block text-xs text-[var(--theme-text-muted)]">Entries stand alone unless you add a wait. Placement never blocks progress in another series.</span>
@@ -904,8 +876,7 @@ export default function CustomCBLBuilder({
                 )}
               </fieldset>
 
-              {planId === undefined && (
-                <ReadingListOrderCorrection
+              <ReadingListOrderCorrection
                   key={persisted.id}
                   list={persisted}
                   disabled={disabled || isPending || dirty}
