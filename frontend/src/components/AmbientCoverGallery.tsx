@@ -193,6 +193,15 @@ export function AmbientCoverGallery({ variant, showcase, className = '' }: Ambie
   }
 
   const active = visibleIssues[slideshow.index] ?? visibleIssues[0]
+  const onFocus = (event: FocusEvent<HTMLElement>) => {
+    // React maps onFocus to focusin, which also fires for focus transfers
+    // between descendants. Only count focus entering from outside so the
+    // interaction counter stays balanced with the guarded blur handler.
+    // SAFETY: a FocusEvent's relatedTarget is the element losing focus (a Node) or null.
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+      slideshow.onInteractionStart()
+    }
+  }
   const onBlur = (event: FocusEvent<HTMLElement>) => {
     // SAFETY: a FocusEvent's relatedTarget is the element gaining focus (a Node) or null.
     if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
@@ -207,7 +216,7 @@ export function AmbientCoverGallery({ variant, showcase, className = '' }: Ambie
         aria-label="Creator showcase"
         onMouseEnter={slideshow.onInteractionStart}
         onMouseLeave={slideshow.onInteractionEnd}
-        onFocus={slideshow.onInteractionStart}
+        onFocus={onFocus}
         onBlur={onBlur}
       >
         <div className="pointer-events-none grid grid-cols-4 gap-1 p-2 opacity-40 md:grid-cols-6" aria-hidden="true">
@@ -250,7 +259,7 @@ export function AmbientCoverGallery({ variant, showcase, className = '' }: Ambie
       data-testid="creator-showcase-strip"
       onMouseEnter={slideshow.onInteractionStart}
       onMouseLeave={slideshow.onInteractionEnd}
-      onFocus={slideshow.onInteractionStart}
+      onFocus={onFocus}
       onBlur={onBlur}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
