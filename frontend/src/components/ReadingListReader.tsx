@@ -210,8 +210,24 @@ export function ReadingListReader({
         listId={listId}
       />
     )}
-    {entries.length === 0 ? null : (
+    {entries.length === 0 ? (
+      allEntries.length > 0 ? (
+        <div className="surface-panel rounded-xl p-4" data-testid="reading-list-all-skipped">
+          <p className="text-sm font-bold text-[var(--theme-text-primary)]">Every entry in this list is skipped.</p>
+          <p className="mt-1 text-sm text-[var(--theme-text-muted)]">Skipped entries keep their saved order, reading history and ratings. Restore them from the list editor to keep reading.</p>
+          <Link to={`/reading-lists/${listId}`} className="mt-3 inline-flex min-h-11 items-center text-sm font-bold text-[var(--theme-continuity-accent)] underline">
+            Manage skipped issues in the list editor
+          </Link>
+        </div>
+      ) : null
+    ) : (
       <div className="space-y-3">
+        {skippedCount > 0 && (
+          <p className="text-xs text-[var(--theme-text-muted)]" data-testid="reading-list-skipped-note">
+            {skippedCount} skipped {skippedCount === 1 ? 'entry is' : 'entries are'} hidden. Skipping is list-local: those issues keep their saved order, reading history and ratings, stay in your collection and in other lists.{' '}
+            <Link to={`/reading-lists/${listId}`} className="font-semibold text-[var(--theme-continuity-accent)] underline">Manage skipped issues</Link>
+          </p>
+        )}
         <div className="grid min-w-0 gap-3 lg:grid-cols-2 lg:items-start">
           <ol className="min-w-0 space-y-2">
             {entries.map((entry) => {
@@ -297,7 +313,7 @@ export function ReadingListReader({
         </div>
         <p role="status" className="sr-only" data-testid="reading-list-transit-announcer">
           {selectedEntry
-            ? `Position ${selectedEntry.position} of ${entries.length} selected: ${selectedEntry.series_name} #${selectedEntry.issue_number}`
+            ? `Position ${selectedEntry.position} of ${entries.length} shown selected: ${selectedEntry.series_name} #${selectedEntry.issue_number}`
             : ''}
         </p>
         {selectedEntry && (
