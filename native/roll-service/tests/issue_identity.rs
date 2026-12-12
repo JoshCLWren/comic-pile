@@ -1121,7 +1121,7 @@ async fn adoption_plan_reports_title_number_ambiguity_statuses() {
         &state,
         &token,
         &csrf,
-        "/api/v1/issue-identity/cbl/20/adoption-plan",
+        "/api/v2/cblSources/20:planAdoption",
         json!({"series_decisions": {}, "entry_decisions": {}}),
     )
     .await;
@@ -1192,7 +1192,7 @@ async fn adoption_preview_resolves_through_confirmed_series_identity() {
         &state,
         &token,
         &csrf,
-        "/api/v1/issue-identity/cbl/40/adoption-plan",
+        "/api/v2/cblSources/40:planAdoption",
         json!({"series_decisions": {}, "entry_decisions": {}}),
     )
     .await;
@@ -2548,7 +2548,7 @@ async fn adoption_preview_matches_adoption_plan_with_no_decisions() {
     let (status, preview) = get(
         &state,
         &token,
-        "/api/v1/issue-identity/cbl/40/adoption-preview",
+        "/api/v2/cblSources/40/adoptionPreview",
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{preview}");
@@ -2556,7 +2556,7 @@ async fn adoption_preview_matches_adoption_plan_with_no_decisions() {
         &state,
         &token,
         &csrf,
-        "/api/v1/issue-identity/cbl/40/adoption-plan",
+        "/api/v2/cblSources/40:planAdoption",
         json!({"series_decisions": {}, "entry_decisions": {}}),
     )
     .await;
@@ -2591,7 +2591,7 @@ async fn adoption_preview_is_owner_scoped_and_read_only() {
     let (status, body) = get(
         &state,
         &other_token,
-        "/api/v1/issue-identity/cbl/40/adoption-preview",
+        "/api/v2/cblSources/40/adoptionPreview",
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -2903,7 +2903,7 @@ async fn reading_graph_preview_cannot_see_another_readers_issues() {
         &state,
         &other_token,
         &other_csrf,
-        "/api/v1/issue-identity/cbl/40/reading-graph-preview",
+        "/api/v2/cblSources/40:previewReadingGraph",
         json!({"included_positions": [1, 2]}),
     )
     .await;
@@ -2914,7 +2914,7 @@ async fn reading_graph_preview_cannot_see_another_readers_issues() {
         &state,
         &token,
         &csrf,
-        "/api/v1/issue-identity/cbl/40/reading-graph-preview",
+        "/api/v2/cblSources/40:previewReadingGraph",
         json!({"included_positions": [1, 2]}),
     )
     .await;
