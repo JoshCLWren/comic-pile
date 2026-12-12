@@ -3,14 +3,12 @@ import { refetchRollScopedResources as refetchRollScopedResourcesEffect } from '
 import { queryKeys } from '../query/queryKeys'
 import type { DieStateResponse, EligibleIssueIdsResponse, IssueCardsResponse } from '../services/rollResourcesApi'
 import { addRollSnooze } from '../services/api-roll'
-import { rollBootstrapPendingThreadId } from '../types/rollBootstrap'
 import { isNonNullObject } from '../utils/runtimeChecks'
 import {
   writeRollPendingSelection,
   type RollPendingSelection,
   type RollPendingUserId,
 } from '../state/rollPendingSelection'
-import type { RollBootstrapResponse } from '../types/rollBootstrap'
 
 const RECOVERY_DELAYS_MS = [250, 500, 1000, 2000, 4000]
 
@@ -167,41 +165,6 @@ export function seedRollPendingSelectionFromLastRoll(
     issueNumber: card.issue_number,
     issueNumberAlias: card.issue_number_alias ?? null,
     providerIssueNumber: card.provider_issue_number ?? null,
-  })
-}
-
-/**
- * Seed the browser-owned pending selection from one authoritative Bootstrap
- * payload. Recovery-only (#6493): both offer responses were lost, so there
- * is no offer response to seed from.
- */
-export function seedRollPendingSelectionFromBootstrap(
-  bootstrap: RollBootstrapResponse | null | undefined,
-  userId?: RollPendingUserId,
-): RollPendingSelection | null {
-  if (!bootstrap) return null
-  const pendingThreadId = rollBootstrapPendingThreadId(bootstrap)
-  if (pendingThreadId === null) return null
-  const active = bootstrap.active_thread && bootstrap.active_thread.id === pendingThreadId
-    ? bootstrap.active_thread
-    : null
-  const pooled = bootstrap.roll_pool?.find((thread) => thread.id === pendingThreadId) ?? null
-  const title = active?.title ?? pooled?.title
-  if (!title) return null
-  return writeRollPendingSelection(userId ?? bootstrap.user_id, {
-    threadId: pendingThreadId,
-    issueId: active?.issue_id ?? pooled?.issue_id ?? null,
-    title,
-    result: bootstrap.last_rolled_result ?? active?.last_rolled_result ?? null,
-    issuesRemaining: active?.issues_remaining ?? 0,
-    queuePosition: active?.queue_position ?? 0,
-    totalIssues: active?.total_issues ?? null,
-    readingProgress: active?.reading_progress ?? null,
-    issueNumber: active?.issue_number ?? pooled?.issue_number ?? null,
-    issueNumberAlias: active?.issue_number_alias ?? null,
-    providerIssueNumber: active?.provider_issue_number ?? null,
-    nextIssueId: active?.next_issue_id ?? null,
-    nextIssueNumber: active?.next_issue_number ?? null,
   })
 }
 

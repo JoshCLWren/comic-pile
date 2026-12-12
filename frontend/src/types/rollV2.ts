@@ -2,8 +2,6 @@ import type { SessionThread } from './index'
 import type { RollPoolReason, RollRecoveryInfo } from './roll'
 import type { Tag } from '../services/api-tags'
 
-export type { RollBootstrapResponse } from './rollBootstrap'
-
 /** Frozen v2 identity derived-state enum. */
 export type RollV2IdentityState =
   | 'confirmed'
@@ -81,30 +79,6 @@ export interface RollV2LastRead {
   thread_id?: number | null
   thread_title?: string | null
   read_at?: string | null
-}
-
-/** Session bandwidth state carried by bootstrap responses. */
-/**
- * V2 bootstrap superset. Every v1 session/recovery/partition field keeps its
- * semantics; `roll_pool` is replaced by `rollable` and `last_read` is added.
- */
-export interface RollV2BootstrapResponse {
-  /** Owner of the latest rating's undo snapshots (#3194); see RollBootstrapResponse. */
-  session_id?: number
-  user_id: number
-  pending_thread_id: number | null
-  last_rolled_result: number | null
-  active_thread: SessionThread | null
-  roll_recovery?: RollRecoveryInfo | null
-  rollable: RollV2Item[]
-  /** Minimal empty-pool explanation derived from the same canonical eligibility inputs. */
-  pool_reason: RollPoolReason
-  last_read: RollV2LastRead | null
-  snoozed_threads: RollV2Thread[]
-  snoozed_count: number
-  /** Complete, uncapped snoozed series ids; `snoozed_threads` is a 20-row display summary. */
-  snoozed_thread_ids?: number[]
-  timezone?: string | null
 }
 
 /** Additive rate response: ThreadResponse fields plus roll reconciliation. */
