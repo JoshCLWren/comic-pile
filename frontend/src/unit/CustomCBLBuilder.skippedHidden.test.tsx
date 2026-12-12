@@ -1,7 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AxiosHeaders, type AxiosAdapter } from 'axios'
+import api from '../services/api'
 import CustomCBLBuilder from '../components/CustomCBLBuilder'
 import { visiblePageForIndex, visiblePageForSavedPosition } from '../components/customCBLBuilderHelpers'
 import type { CustomCBLEntry } from '../services/api-custom-cbl'
@@ -9,25 +11,26 @@ import { issueCardsApi } from '../services/issueCardsApi'
 import { groupEntriesBySeries } from '../utils/seriesSkipGroups'
 import { existingList } from './fixtures/customCblFixture'
 
-const mocks = vi.hoisted(() => ({
-  list: vi.fn(),
-  get: vi.fn(),
-  create: vi.fn(),
-  update: vi.fn(),
-  delete: vi.fn(),
-  searchIssues: vi.fn(),
-  apply: vi.fn(),
-  exportXml: vi.fn(),
-}))
-vi.mock('../services/api-custom-cbl', async () => {
-  const actual = await vi.importActual<typeof import('../services/api-custom-cbl')>('../services/api-custom-cbl')
-  return { ...actual, customCBLApi: mocks }
-})
-const cblMocks = vi.hoisted(() => ({ discover: vi.fn(), preview: vi.fn() }))
-vi.mock('../services/api-cbl-sources', async () => {
-  const actual = await vi.importActual<typeof import('../services/api-cbl-sources')>('../services/api-cbl-sources')
-  return { ...actual, cblSourcesApi: cblMocks }
-})
+// Serve the real API clients at the axios transport instead of mocking modules.
+const originalAdapter = api.defaults.adapter
+const served = new Map<string, unknown>()
+const writes: Array<{ key: string; body: unknown }> = []
+const transport: AxiosAdapter = async (config) => {
+  const key = `${(config.method ?? 'get').toUpperCase()} ${config.baseURL ?? ''}${config.url ?? ''}`
+  if (key.startsWith('PUT ') || key.startsWith('POST ')) {
+    // axios has already serialized the JSON body by the time it reaches the adapter.
+    writes.push({ key, body: JSON.parse(String(config.data)) })
+  }
+  const found = served.has(key)
+  return {
+    data: found ? served.get(key) : { detail: 'Not Found' },
+    status: found ? 200 : 404,
+    statusText: found ? 'OK' : 'Not Found',
+    headers: new AxiosHeaders(),
+    config,
+  }
+}
+const listUpdates = () => writes.filter((write) => write.key === 'PUT /api/v2/reading-lists/9')
 
 const PANTHER = 3186
 const PANTHER_POSITIONS = new Set(Array.from({ length: 23 }, (_, k) => 4 + k * 5))
@@ -80,13 +83,17 @@ function visibleTitles(): string[] {
 
 describe('#6735 skipped series are hidden from the saved-list editor', () => {
   beforeEach(() => {
-    vi.resetAllMocks()
+    vi.restoreAllMocks()
     vi.spyOn(issueCardsApi, 'fetchCards').mockResolvedValue([])
-    mocks.list.mockResolvedValue([{ id: 9, name: 'Ultimate Universe', description: null, mode: 'loose', issue_count: 130, updated_at: existingList.updated_at }])
-    mocks.get.mockResolvedValue(ultimateList)
-    mocks.update.mockResolvedValue(ultimateList)
-    cblMocks.discover.mockResolvedValue([])
-    cblMocks.preview.mockResolvedValue(null)
+    served.clear()
+    writes.length = 0
+    served.set('GET /api/v2/reading-lists', [{ id: 9, name: 'Ultimate Universe', description: null, mode: 'loose', issue_count: 130, updated_at: existingList.updated_at }])
+    served.set('GET /api/v2/reading-lists/9', ultimateList)
+    served.set('PUT /api/v2/reading-lists/9', ultimateList)
+    api.defaults.adapter = transport
+  })
+  afterEach(() => {
+    api.defaults.adapter = originalAdapter
   })
 
   it('omits every skipped entry from every page and counts only the remaining comics', async () => {
@@ -120,9 +127,9 @@ describe('#6735 skipped series are hidden from the saved-list editor', () => {
     expect(screen.getByLabelText('Skip Ultimate Black Panther series in this list')).toHaveProperty('indeterminate', true)
 
     fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
-    await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(1))
-    // SAFETY: the save call above sends the CustomCBLBuilder write payload as the second argument.
-    const payload = mocks.update.mock.calls[0]![1] as { issue_ids: number[]; entry_intents: Record<number, { skipped: boolean }> }
+    await waitFor(() => expect(listUpdates()).toHaveLength(1))
+    // SAFETY: the save above sends the CustomCBLBuilder write payload as the PUT body.
+    const payload = listUpdates()[0]!.body as { issue_ids: number[]; entry_intents: Record<number, { skipped: boolean }> }
     // Membership and saved order are exactly the stored list.
     expect(payload.issue_ids).toEqual(ultimateList.entries.map((entry) => entry.issue_id))
     expect(payload.entry_intents[50_013]!.skipped).toBe(false)
