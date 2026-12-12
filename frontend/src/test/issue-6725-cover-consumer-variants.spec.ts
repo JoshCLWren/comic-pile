@@ -8,6 +8,7 @@
  */
 import { expect, test, type Page } from '@playwright/test'
 import { coverUrl, installCoverRoutes, type CoverLedger } from './coverRequestLedger'
+import { installFixtures } from './rollTransitionFixtures'
 
 const ISSUE_A = 101
 const ISSUE_B = 102
@@ -223,5 +224,32 @@ test.describe('Issue #6725: cover consumer variants', () => {
     expect(ledger.requests.some((request) => request.issueId === ISSUE_B)).toBe(false)
     expectNoOriginalOrProxy(ledger, log.apiPaths)
     await context.close()
+  })
+
+  test('Roll pool requests compact faces while Rate upgrades only the winner to featured then original', async ({ page }) => {
+    const requested: string[] = []
+    page.on('request', (request) => {
+      if (request.url().includes('/a/uploads/')) requested.push(request.url())
+    })
+    await installFixtures(page, { die: 6, winner: 4, providerCovers: true })
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/', { waitUntil: 'domcontentloaded' })
+    await expect(page.getByTestId('main-die-3d')).toBeVisible()
+    await page.getByTestId('main-die-3d').click()
+    await expect(page.locator('.roll-rate-stage')).toBeVisible({ timeout: 15000 })
+
+    // Candidate thumbnails are compact: no pool face downloads medium/original.
+    const poolRequests = requested.filter((url) => !url.includes('roll-4'))
+    expect(poolRequests.length).toBeGreaterThan(0)
+    for (const url of poolRequests) expect(url).toContain('/scale_small/')
+
+    // The winning Rate surface upgrades its exact issue from warm medium to
+    // the provider original; no other issue receives the full-size request.
+    await expect.poll(() => requested.some((url) => url.includes('/scale_medium/') && url.includes('roll-4'))).toBe(true)
+    await expect.poll(
+      () => requested.some((url) => url.includes('/original/') && url.includes('roll-4')),
+      { timeout: 10000 },
+    ).toBe(true)
+    expect(requested.filter((url) => url.includes('/original/')).every((url) => url.includes('roll-4'))).toBe(true)
   })
 })

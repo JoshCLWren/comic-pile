@@ -9,7 +9,7 @@ reader can repeat it against production without changing owner data.
 | Spec | Canonical behavior | What it proves |
 | --- | --- | --- |
 | [`issue-6725-cover-request-budget.spec.ts`](../../../frontend/src/test/issue-6725-cover-request-budget.spec.ts) | `COVER-BUDGET-001` | The Reading Lists index sends one bounded card batch of at most 30 exact preview ids for six visible lists, opens zero full readers, renders compact `scale_small` strips at stable 44x66 geometry, and only the explicitly opened list uses the canonical reader. Library search keeps distant offscreen covers unrequested until they scroll into view. |
-| [`issue-6725-cover-consumer-variants.spec.ts`](../../../frontend/src/test/issue-6725-cover-consumer-variants.spec.ts) | `COVER-BUDGET-001` | The ambient showcase requests only the selected scene at `loading=lazy` / `fetchpriority=low`; History collapses repeated rows into one sorted compact card batch; Queue series frames request `scale_medium` while a series with no confirmed art renders its placeholder instead of a substitute cover. |
+| [`issue-6725-cover-consumer-variants.spec.ts`](../../../frontend/src/test/issue-6725-cover-consumer-variants.spec.ts) | `COVER-BUDGET-001` | The ambient showcase requests only the selected scene at `loading=lazy` / `fetchpriority=low`; History collapses repeated rows into one sorted compact card batch and keeps a missing-art row as a placeholder; Queue series frames request `scale_medium` while a series with no confirmed art renders its placeholder instead of a substitute cover; the Roll pool stays compact while Rate upgrades only the winner from warm medium to the provider original. |
 | [`issue-6725-warm-cover-navigation.spec.ts`](../../../frontend/src/test/issue-6725-warm-cover-navigation.spec.ts) | `COVER-WARM-001` | A→B→A: the exact compact variant repaints with no spinner or fade and no second transfer, while the Queue's standard frame requests its own `scale_medium` URL. A failed cover stays hidden (never stale art) and retries in a fresh document. An explicit cover correction first reports a truthful provider failure with Retry, then persists a genuinely different asset and invalidates the old projection. |
 
 All provider artwork is deterministic intercepted SVG with real intrinsic
@@ -31,6 +31,8 @@ These are the shapes the guards assert, not latency measurements:
   mounted, all lazy and low priority.
 - Queue: one thread page; standard series frames request `scale_medium`, and a
   missing cover requests nothing.
+- Roll/Rate: pool faces request `scale_small`, the winning Rate surface keeps
+  its warm `scale_medium` art and upgrades only that exact issue to `original`.
 - Warm navigation: the same exact URL transfers once; a different rendered size
   is a separate URL, never a substituted issue.
 
