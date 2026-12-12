@@ -256,8 +256,6 @@
         "frontend/src/unit/nightShiftSurfaces.test.tsx",
         "frontend/src/unit/password-reset-pages.test.tsx",
         "frontend/src/unit/potential-duplicates.test.tsx",
-        "frontend/src/unit/publicPageHeadings.test.tsx",
-        "frontend/src/unit/ratingViewInitialPreview.test.tsx",
         "frontend/src/unit/reader-context.test.tsx",
         "frontend/src/unit/readingListEditorProgress.test.tsx",
         "frontend/src/unit/readingListNightShiftPresentation.test.tsx",
