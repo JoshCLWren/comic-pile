@@ -25,7 +25,7 @@ function dieState(roll: LastRoll): DieStateResponse {
 }
 
 function eligible(issueIds: number[]): EligibleIssueIdsResponse {
-  return { die: 6, issue_ids: issueIds, thread_ids: [], pool_reason: 'ready' }
+  return { die: 6, issue_ids: issueIds, thread_ids: [], pool_reason: 'ready', graph_status: 'ok' }
 }
 
 /**

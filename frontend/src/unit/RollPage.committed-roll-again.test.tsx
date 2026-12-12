@@ -193,7 +193,7 @@ function fakeServer() {
     eligibleIssueIds: vi.fn(async (snoozed: readonly number[] = []) => {
       if (state.failEligible) throw new Error('eligible-issue-ids unavailable')
       const ids = committedPool(snoozed)
-      return { die: state.die, thread_ids: ids, issue_ids: ids.map((id) => id * 100), pool_reason: 'ready' as const }
+      return { die: state.die, thread_ids: ids, issue_ids: ids.map((id) => id * 100), pool_reason: 'ready' as const, graph_status: 'ok' as const }
     }),
     issueCards: vi.fn(async (issueIds: readonly number[]) => ({
       items: issueIds.map((issueId) => cast<Awaited<ReturnType<RollResourcesApi['issueCards']>>['items'][number]>({

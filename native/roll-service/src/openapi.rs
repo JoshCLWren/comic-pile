@@ -1053,7 +1053,13 @@ mod tests {
         assert_fields(
             &document,
             "RollEligibleIssueIdsResponse",
-            &["die", "issue_ids", "thread_ids", "pool_reason"],
+            &[
+                "die",
+                "issue_ids",
+                "thread_ids",
+                "pool_reason",
+                "graph_status",
+            ],
         );
     }
 }

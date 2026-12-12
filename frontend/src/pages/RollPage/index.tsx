@@ -70,8 +70,8 @@ import { readRateRect, resolveSettleSignal, withExitTransition } from './rateTra
 import { useRateTransition } from './useRateTransition'
 import { useRollPageHandlers } from './useRollPageHandlers'
 import { RollDiceButton } from './components/RollDiceButton'
+import { RollGraphProblemCard } from './components/RollGraphProblemCard'
 import ReadingModeLauncher from '../../components/ReadingModeLauncher'
-import { ReadingGraphProblemCard } from '../../components/ReadingGraphProblemCard'
 
 /**
  * Route entry for the Roll page. The component composes the focused retained
@@ -543,7 +543,7 @@ export default function RollPage() {
       <ReadingModeLauncher />
 
       <div className="px-4 md:px-6 pt-2 md:pt-4">
-        <ReadingGraphProblemCard />
+        <RollGraphProblemCard eligible={eligibleRead} />
       </div>
 
       <div className={`flex flex-col ${rateWorkspaceOpen ? 'shrink-0' : 'flex-1 min-h-0'}`}>

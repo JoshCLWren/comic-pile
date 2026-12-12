@@ -295,6 +295,7 @@ async fn die_state_and_eligible_ids_are_the_same_faces_the_offer_can_pick() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(eligible["die"], 4);
     assert_eq!(eligible["pool_reason"], "ready");
+    assert_eq!(eligible["graph_status"], "ok");
     assert_eq!(ints(&eligible, "issue_ids"), vec![100, 200, 300, 400]);
     assert_eq!(ints(&eligible, "thread_ids"), vec![10, 20, 30, 40]);
 
@@ -373,12 +374,19 @@ async fn empty_library_reports_no_series_at_eligible_ids() {
     };
     let token = fixture.token("reader-empty", "reader-empty-jti", STORED_EPOCH);
 
+    let issued = ELIGIBLE_STATEMENTS_ISSUED.load(Ordering::Relaxed);
     let (status, eligible) = fixture
         .get("/api/v2/roll/eligible-issue-ids", Some(&token))
         .await;
+    assert_eq!(
+        ELIGIBLE_STATEMENTS_ISSUED.load(Ordering::Relaxed) - issued,
+        1,
+        "graph health must ride the one eligible statement, not a second read"
+    );
     assert_eq!(status, StatusCode::OK);
     assert!(ints(&eligible, "issue_ids").is_empty());
     assert!(ints(&eligible, "thread_ids").is_empty());
+    assert_eq!(eligible["graph_status"], "ok");
     assert_eq!(
         eligible["pool_reason"], "no_series",
         "a reader with no series must explain the empty pool, not claim ready"
