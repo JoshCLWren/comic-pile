@@ -20,10 +20,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { BugReportRestoreProvider } from '../contexts/BugReportRestoreContext'
 import { setDefaultHttpClient } from '../services/httpClient'
-import { threadsApi } from '../services/api-threads'
-import { readingBoundariesApi } from '../services/api-reading-boundaries'
-import { dependencyGroupsApi } from '../services/api-dependency-groups'
-import { dependenciesApi } from '../services/api-dependencies'
 import { createAppQueryClient, queryClient as sharedQueryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
 import { refetchRollScopedResources } from '../query/cacheEffects'
@@ -355,6 +351,7 @@ beforeEach(() => {
 
 afterEach(() => {
   api.defaults.adapter = originalAdapter
+  setDefaultHttpClient(api)
   vi.restoreAllMocks()
   // Budget probes on the shared client must not leak seeds into other tests.
   sharedQueryClient.clear()
@@ -427,51 +424,47 @@ describe('core route request budgets', () => {
   })
 
   it('Queue cold-loads each bounded batch once and reuses the cache on warm remount', async () => {
-    // SAFETY: the queue fixture supplies every field the Queue hooks read.
-    const list = vi.spyOn(threadsApi, 'list').mockResolvedValue({
-      threads: queueThreads,
-      next_page_token: null,
-      active_count: 2,
-    } as never)
-    // SAFETY: the excluded fixture is an empty valid list page.
-    const listExcluded = vi.spyOn(threadsApi, 'listExcluded').mockResolvedValue({
-      threads: [],
-      next_page_token: null,
-      active_count: 0,
-    } as never)
-    // SAFETY: the boundary fixture supplies a state for each requested id.
-    const batchBoundaries = vi.spyOn(readingBoundariesApi, 'batch').mockResolvedValue({
-      threads: { 1: { state: 'unavailable' }, 2: { state: 'unavailable' } },
-    } as never)
-    const legacyMembershipRead = vi.spyOn(dependencyGroupsApi, 'listForThreads').mockResolvedValue({})
-    // SAFETY: the blocking fixture supplies the batch map shape read by the hook.
-    const batchBlocking = vi.spyOn(dependenciesApi, 'getBatchBlockingInfo').mockResolvedValue({
-      threads: {
-        1: { is_blocked: false, blocking_reasons: [], blocking_dependencies: [] },
-        2: { is_blocked: false, blocking_reasons: [], blocking_dependencies: [] },
-      },
-    } as never)
-
-    const view = render(renderAt('/queue', <QueueBudgetProbe />))
-
-    await waitFor(() => expect(batchBlocking).toHaveBeenCalledTimes(1))
-    expect(list).toHaveBeenCalledTimes(1)
-    expect(list).toHaveBeenCalledWith(
-      expect.objectContaining({ page_size: 50, sort: 'position' }),
-      undefined,
+    const { calls, client } = createRequestRecorder((call) => {
+      if (call.method === 'GET' && call.url === '/v2/threads') {
+        return call.params?.collection === 'excluded'
+          ? { threads: [], next_page_token: null, active_count: 0 }
+          : { threads: queueThreads, next_page_token: null, active_count: 2 }
+      }
+      if (call.method === 'POST' && call.url === '/v2/reading-boundaries') {
+        return { threads: { 1: { state: 'unavailable' }, 2: { state: 'unavailable' } }, evaluator: 'unavailable' }
+      }
+      if (call.method === 'POST' && call.url === '/v2/threads:explainEligibility') {
+        return { threads: {
+          1: { is_blocked: false, blocking_reasons: [], blocking_dependencies: [] },
+          2: { is_blocked: false, blocking_reasons: [], blocking_dependencies: [] },
+        } }
+      }
+      throw new Error(`Unexpected Queue request: ${call.method} ${call.url}`)
+    })
+    setDefaultHttpClient(client)
+    const activeReads = () => calls.filter(call =>
+      call.method === 'GET' && call.url === '/v2/threads' && call.params?.collection === undefined,
     )
-    expect(listExcluded).toHaveBeenCalledTimes(1)
-    expect(batchBoundaries).toHaveBeenCalledTimes(1)
-    expect(batchBlocking).toHaveBeenCalledTimes(1)
+    const excludedReads = () => calls.filter(call =>
+      call.method === 'GET' && call.url === '/v2/threads' && call.params?.collection === 'excluded',
+    )
+    const expectBudget = () => {
+      expect(activeReads()).toHaveLength(1)
+      expect(activeReads()[0]?.params).toEqual(expect.objectContaining({ page_size: 50, sort: 'position' }))
+      expect(excludedReads()).toHaveLength(1)
+      expect(countRequests(calls, 'POST', '/v2/reading-boundaries')).toBe(1)
+      expect(countRequests(calls, 'POST', '/v2/threads:explainEligibility')).toBe(1)
+      expect(calls.filter(({ url }) => /\/v2\/(?:readingOrderGroups|reading-order-groups)(?:[/:?]|$)/.test(url))).toHaveLength(0)
+    }
+    const view = render(renderAt('/queue', <QueueBudgetProbe />))
+    await waitFor(() => expect(countRequests(calls, 'POST', '/v2/threads:explainEligibility')).toBe(1))
+    await drainSettledWork()
+    expectBudget()
 
     view.unmount()
     render(renderAt('/queue', <QueueBudgetProbe />))
     await drainSettledWork()
-    expect(list).toHaveBeenCalledTimes(1)
-    expect(listExcluded).toHaveBeenCalledTimes(1)
-    expect(batchBoundaries).toHaveBeenCalledTimes(1)
-    expect(batchBlocking).toHaveBeenCalledTimes(1)
-    expect(legacyMembershipRead).not.toHaveBeenCalled()
+    expectBudget()
   })
 
   it('Queue search commits one value for the final debounced input', async () => {
