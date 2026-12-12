@@ -47,7 +47,6 @@ type ReplacementPreview = {
 }
 type ReplacementSnapshot = { snapshot_id: number; expected_updated_at: string }
 type SharedDefinitionRef = { revision: string; source_cbl_source_list_id: number | null }
-type ParityResult = { renderedAvailability: string[]; eligibleIds: number[]; rollableIds: number[] }
 
 async function setupReader(page: Page, role: string, stamp: number): Promise<Reader> {
   const username = `${role}${stamp}`
@@ -143,7 +142,7 @@ async function listState(page: Page, listId: number): Promise<ListState> {
   return { mode: view.mode, entries: view.entries }
 }
 
-async function checkParity(label: string, readerPage: Page, listId: number, mode: 'strict' | 'loose'): Promise<ParityResult> {
+async function checkParity(label: string, readerPage: Page, listId: number, mode: 'strict' | 'loose'): Promise<void> {
   await renderShared(readerPage, listId)
   const headers = await authHeaders(readerPage)
   const key = `parity-${Date.now()}-${label}-${mode}`
@@ -197,12 +196,6 @@ async function checkParity(label: string, readerPage: Page, listId: number, mode
     if (item.blocked || item.issueId == null) continue
     expect(state.eligibleIds, `${label} ${mode} Queue issue`).toContain(item.issueId)
   }
-
-  const renderedAvailability: string[] = []
-  for (const entry of list.entries) renderedAvailability.push(entry.availability)
-  const rollableIds: number[] = []
-  for (const item of state.rollable) rollableIds.push(item.issueId)
-  return { renderedAvailability, eligibleIds: state.eligibleIds, rollableIds }
 }
 
 test('two synthetic readers share global CBL definitions with independent personal state and parity', async ({ browser, baseURL }) => {
@@ -390,22 +383,15 @@ test('two synthetic readers share global CBL definitions with independent person
     expect(await history(other)).toBe(replacementHistoryBefore)
 
     // Strict + loose canonical evaluator parity for each reader.
-    const parityResults: Array<{ mode: 'strict' | 'loose'; author: ParityResult; adopter: ParityResult }> = []
     for (const mode of ['strict', 'loose'] as const) {
       const currentSource = await apiJson<SharedDefinitionRef>(page, `/api/v2/globalCblDefinitions/${sourceDefId}`)
       const setMode = await page.request.patch(`/api/v2/globalCblDefinitions/${sourceDefId}`, { headers: authorHeaders, data: { expected_revision: currentSource.revision, mode } })
       expect(setMode.ok(), await setMode.text()).toBe(true)
-      const author = await checkParity('author', page, authorSourceList, mode)
-      const adopter = await checkParity('adopter', other, adopterSourceList, mode)
-      parityResults.push({ mode, author, adopter })
+      await checkParity('author', page, authorSourceList, mode)
+      await checkParity('adopter', other, adopterSourceList, mode)
     }
-    const strict = parityResults.find(item => item.mode === 'strict')
-    const loose = parityResults.find(item => item.mode === 'loose')
-    expect(strict, 'strict results recorded').toBeDefined()
-    expect(loose, 'loose results recorded').toBeDefined()
-    if (strict && loose) {
-      expect(strict.adopter.renderedAvailability, 'adopter output changes where strict order matters').not.toEqual(loose.adopter.renderedAvailability)
-    }
+
+    // The strict/loose checks above include a per-reader second-entry discriminator.
 
     // Safe removal: one adoption disappears; definition + other reader remain intact.
     await renderShared(other, adopterCustomList)
