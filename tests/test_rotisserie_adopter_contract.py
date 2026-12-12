@@ -183,6 +183,24 @@ def test_adopter_config_names_this_repository() -> None:
     assert config["markers"]["namespace"] == "comic-pile-factory"
 
 
+def test_adopter_config_configures_cohere_eval_provider_lane() -> None:
+    """Issue #6690: cohere-eval is an active free-evaluation provider lane.
+
+    Bound to COHERE_API_KEY (free evaluation key only, never paid production),
+    Cohere Command A+, the OpenAI-compatible base URL, and the documented
+    1K evaluation-requests-per-month allowance. The lane must not be treated as
+    paid production capacity.
+    """
+    config = tomllib.loads((ROOT / ".rotisserie" / "config.toml").read_text(encoding="utf-8"))
+    providers = config.get("providers", {})
+    assert "cohere-eval" in providers, providers.keys()
+    lane = providers["cohere-eval"]
+    assert lane["provider"] == "cohere"
+    assert lane["credential"] == "COHERE_API_KEY"
+    assert lane["endpoint"] == "https://api.cohere.ai/compatibility/v1"
+    assert lane["name"] == "Cohere Command A+ Evaluation"
+
+
 def test_merge_drain_caller_drops_retired_coderabbit_jev_input() -> None:
     """The drain no longer requests CodeRabbit, so its caller passes no unused Jev key."""
     drain = yaml.safe_load(

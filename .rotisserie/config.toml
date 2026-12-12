@@ -15,6 +15,12 @@ url = "https://comic-pile.vercel.app"
 namespace = "comic-pile-factory"
 
 # Providers merge over Rotisserie's factory/defaults/providers.toml.
+[providers.cohere-eval]
+provider = "cohere"
+credential = "COHERE_API_KEY"
+endpoint = "https://api.cohere.ai/compatibility/v1"
+name = "Cohere Command A+ Evaluation"
+
 [providers.gemini-free]
 provider = "google"
 credential = "GEMINI_API_KEY"
