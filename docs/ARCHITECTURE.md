@@ -59,8 +59,9 @@ limited to repository tooling and the hand-run QA mirror refresh script.
 - Server state is managed exclusively with TanStack Query; all cache writes and
   invalidations live in `frontend/src/query/cacheEffects.ts` (`queryKeys` +
   `queryClient` in `frontend/src/query/`)
-- The checked-in contract (`frontend/src/generated/openapi.json` and `openapi.ts`)
-  is generated from the native Rust DTOs plus retained legacy operations
+- The committed contract snapshot (`frontend/src/generated/openapi.json`) is
+  generated from the native Rust DTOs plus retained legacy operations; its
+  TypeScript types are untracked build outputs
 - Strong typing ensures compile-time detection of API mismatches
 
 ### 4. Deployment Architecture
