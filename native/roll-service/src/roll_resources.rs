@@ -428,4 +428,6 @@ pub fn die_state_documentation() {}
 pub fn eligible_issue_ids_documentation() {}
 
 #[cfg(test)]
+mod graph_health_tests;
+#[cfg(test)]
 mod tests;
