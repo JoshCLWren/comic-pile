@@ -7,25 +7,34 @@
  * showcase read when the measured stage cannot show the wall.
  */
 import { act, fireEvent, render, screen } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AmbientCoverGallery } from '../components/AmbientCoverGallery'
 import { RollStage } from '../pages/RollPage/components/RollStage'
+import { queryKeys } from '../query/queryKeys'
+import api from '../services/api'
 import type { CreatorShowcaseResponse } from '../services/api-creators'
+import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
 
-const showcaseMock = vi.hoisted(() => ({
-  // SAFETY: this slot is the mocked query data; tests assign only CreatorShowcaseResponse fixtures.
-  data: null as CreatorShowcaseResponse | null,
-  // SAFETY: the mock records the exact options object callers pass to the hook.
-  calls: [] as Array<{ enabled?: boolean }>,
-}))
+const SHOWCASE = 'GET /api/v2/creators/showcase'
+const originalAdapter = api.defaults.adapter
+let ledger: NetworkLedger
+let queryClient: QueryClient
 
-vi.mock('../hooks/useCreatorShowcase', () => ({
-  useCreatorShowcase: (_api: unknown, options: { enabled?: boolean } = {}) => {
-    showcaseMock.calls.push(options)
-    return { data: options.enabled === false ? undefined : showcaseMock.data }
-  },
-}))
+/** The showcase query as the real hook registered it, if it was used at all. */
+function showcaseQuery() {
+  return queryClient.getQueryCache().find({ queryKey: queryKeys.creators.showcase() })
+}
+
+function showcaseReads() {
+  return ledger.requests().filter((request) => `${request.method} ${request.path}` === SHOWCASE)
+}
+
+function QueryWrapper({ children }: { children: ReactNode }) {
+  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+}
 
 class FakeMediaQueryList extends EventTarget implements MediaQueryList {
   onchange: MediaQueryList['onchange'] = null
@@ -107,8 +116,12 @@ function renderGallery(props: Partial<Parameters<typeof AmbientCoverGallery>[0]>
 
 const pool = [{ id: 1, title: 'Alpha', issue_id: 100 }]
 
+function renderWithClient(ui: ReactNode) {
+  return render(ui, { wrapper: QueryWrapper })
+}
+
 function renderStage(props: Partial<Parameters<typeof RollStage>[0]> = {}) {
-  return render(
+  return renderWithClient(
     <MemoryRouter>
       <RollStage
         pool={pool}
@@ -138,8 +151,12 @@ describe('Roll idle creator showcase (#6515)', () => {
   let stageHeight = 700
 
   beforeEach(() => {
-    showcaseMock.data = makeShowcase()
-    showcaseMock.calls = []
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    // The idle Roll visit already holds the session's showcase read.
+    queryClient.setQueryData(queryKeys.creators.showcase(), makeShowcase())
+    ledger = installNetworkLedger(api, {
+      handlers: { [SHOWCASE]: () => ({ data: makeShowcase() }) },
+    })
     stageWidth = 1200
     stageHeight = 700
     vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(() => stageWidth)
@@ -148,6 +165,9 @@ describe('Roll idle creator showcase (#6515)', () => {
   })
 
   afterEach(() => {
+    expect(ledger.unhandled().filter((request) => request !== 'GET /api/v2/auth/csrf')).toEqual([])
+    api.defaults.adapter = originalAdapter
+    queryClient.clear()
     vi.useRealTimers()
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
@@ -266,7 +286,7 @@ describe('Roll idle creator showcase (#6515)', () => {
     const { rerender } = renderStage()
     const wall = () => screen.getByTestId('creator-showcase-wall')
     expect(wall()).not.toHaveClass('hidden')
-    expect(showcaseMock.calls.at(-1)).toEqual({ enabled: true })
+    expect(showcaseQuery()?.isDisabled()).toBe(false)
 
     // An explicit pause is honored while the wall is hidden and after return.
     fireEvent.click(screen.getByRole('button', { name: 'Pause slideshow' }))
@@ -323,6 +343,7 @@ describe('Roll idle creator showcase (#6515)', () => {
   })
 
   it('does not mount or read the showcase on mobile or without measured spare space', () => {
+    queryClient.clear()
     mockMatchMedia(() => false)
     const { unmount } = renderStage()
     expect(screen.queryByTestId('creator-showcase-wall')).toBeNull()
@@ -332,7 +353,8 @@ describe('Roll idle creator showcase (#6515)', () => {
     stageWidth = 900
     renderStage()
     expect(screen.queryByTestId('creator-showcase-wall')).toBeNull()
-    expect(showcaseMock.calls.at(-1)).toEqual({ enabled: false })
+    expect(showcaseQuery()?.isDisabled()).toBe(true)
+    expect(showcaseReads()).toEqual([])
     expect(tileIds()).toEqual([])
   })
 })
