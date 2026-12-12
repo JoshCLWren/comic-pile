@@ -362,17 +362,16 @@ test.describe('Creator showcase wall on idle Roll (#6515)', () => {
     const wallDisplay = () => wall.evaluate((element) => getComputedStyle(element).display)
     await expect.poll(wallDisplay).toBe('grid')
 
-    // Rolling hides the wall from layout, painting and pointer targeting.
+    // Rolling hides the wall from layout, painting and pointer targeting
+    // while the controller stays mounted for the round trip.
     await page.locator('#main-die-3d').click()
     await expect.poll(wallDisplay, { timeout: 2500 }).toBe('none')
-
-    // The controller stays mounted so an explicit pause survives the round trip.
     await expect(wall).toHaveCount(1)
 
-    // The rating view keeps the wall suspended and its controls inert.
+    // The rating workspace keeps the wall out of sight either way: unmounted
+    // with the stage (the #6045 rating composition) or display:none.
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
-    await expect(wall).toHaveCount(1)
-    await expect.poll(wallDisplay).toBe('none')
+    await expect(wall).toBeHidden()
   })
 
   test('phone Roll mounts no wall and requests no showcase art', async ({ page }) => {
