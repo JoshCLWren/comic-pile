@@ -10,6 +10,7 @@
 import { StrictMode, type ReactNode } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 import { ToastProvider } from '../contexts/ToastProvider'
@@ -63,7 +64,76 @@ async function drainSettledWork(rounds = 10): Promise<void> {
   }
 }
 
+const dieState = {
+  die: 20,
+  ladder: [2, 4, 6, 8, 10, 12, 20],
+  default_die: 20,
+  last_roll: null,
+}
+
+const tagFilters = {
+  active: false,
+  include_tags: [],
+  exclude_tags: [],
+  include_mode: 'any',
+}
+
+function eligible(graphStatus: 'ok' | 'cycle' | 'invalid') {
+  return {
+    die: 20,
+    issue_ids: [401],
+    thread_ids: [44],
+    pool_reason: 'ready',
+    graph_status: graphStatus,
+  }
+}
+
+const healthyGraph = {
+  status: 'ok',
+  cycles: [],
+  cyclic_issue_ids: [],
+  affected_lists: [],
+  affected_threads: [],
+  repairs: [],
+  unresolved_reference_count: 0,
+  frontier_audit: null,
+}
+
+const repairableCycleGraph = {
+  ...rollCycleGraph,
+  repairs: [
+    {
+      action: 'delete_list',
+      label: 'Delete Reading List “Julix”',
+      detail: 'Removes this list’s ordering constraints. Reading history is preserved.',
+      list_id: 7,
+      issue_id: null,
+      prerequisite_id: null,
+    },
+  ],
+}
+
 describe('Roll reading-graph diagnostics', () => {
+  it('never reads the detailed graph on a healthy Roll startup', async () => {
+    const { calls, client } = createRequestRecorder((call) => {
+      if (call.url === '/v2/roll/bootstrap') return rollV2Bootstrap
+      if (call.url === '/v2/roll/die-state') return dieState
+      if (call.url === '/v2/roll/eligible-issue-ids') return eligible('ok')
+      if (call.url === '/v2/roll/tagFilters') return tagFilters
+      if (call.url === '/v2/issues/cards') return { items: [] }
+      if (call.url === '/v2/reading-graph') return healthyGraph
+      return {}
+    })
+    setDefaultHttpClient(client)
+
+    renderRoll()
+
+    await screen.findByTestId('roll-workspace')
+    await drainSettledWork()
+    expect(countRequests(calls, 'GET', '/v2/roll/eligible-issue-ids')).toBe(1)
+    expect(calls.filter((call) => call.url === '/v2/reading-graph')).toEqual([])
+  })
+
   it('reads the detailed graph once when the eligible pool reports a cycle', async () => {
     const { calls, client } = createRequestRecorder((call) => {
       if (call.url === '/v2/roll/bootstrap') return rollV2Bootstrap
