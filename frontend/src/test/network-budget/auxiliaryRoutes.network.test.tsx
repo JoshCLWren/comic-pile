@@ -100,9 +100,9 @@ describe('auxiliary route network budgets', () => {
           data: {
             die: 20,
             graph_status: 'ok',
-            issue_ids: [401],
-            pool_reason: 'ready',
-            thread_ids: [44],
+            issue_ids: [],
+            pool_reason: 'all_completed',
+            thread_ids: [],
           },
         }),
       },
