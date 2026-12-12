@@ -3,7 +3,6 @@ import type { Mock } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import type { ReactNode } from 'react'
-import { queueThreadsQueryOptions } from '../hooks/useQueue'
 import type { RoutePrefetchDependencies } from '../query/routePrefetch'
 
 type LoaderResult = { default: () => null }
