@@ -11,6 +11,8 @@ import { coverUrl, installCoverRoutes, type CoverLedger } from './coverRequestLe
 
 const ISSUE_A = 101
 const ISSUE_B = 102
+/** Confirmed-identity batch member whose stored cover is genuinely missing. */
+const ISSUE_NO_COVER = 103
 
 function cardFor(issueId: number) {
   return {
@@ -20,9 +22,9 @@ function cardFor(issueId: number) {
     issue_number: '1',
     status: 'unread',
     rating: null,
-    mapping_state: 'confirmed',
-    has_confirmed_identity: true,
-    cover_image_url: coverUrl(issueId, 'scale_medium'),
+    mapping_state: issueId === ISSUE_NO_COVER ? 'unmapped' : 'confirmed',
+    has_confirmed_identity: issueId !== ISSUE_NO_COVER,
+    cover_image_url: issueId === ISSUE_NO_COVER ? null : coverUrl(issueId, 'scale_medium'),
   }
 }
 
@@ -88,6 +90,7 @@ async function mockSurfaceApis(
         { event_id: 1, type: 'roll', timestamp: '2026-12-12T10:00:00Z', issue_id: ISSUE_A, thread_id: 601, thread_title: 'Variant Series 101', issue_number: '1', rating: null, die_before: 6, die_after: null, session_id: null },
         { event_id: 2, type: 'rate', timestamp: '2026-12-12T09:00:00Z', issue_id: ISSUE_A, thread_id: 601, thread_title: 'Variant Series 101', issue_number: '1', rating: 4, die_before: 6, die_after: 8, session_id: null },
         { event_id: 3, type: 'roll', timestamp: '2026-12-11T09:00:00Z', issue_id: ISSUE_B, thread_id: 602, thread_title: 'Variant Series 102', issue_number: '1', rating: null, die_before: 8, die_after: null, session_id: null },
+        { event_id: 5, type: 'roll', timestamp: '2026-12-11T08:00:00Z', issue_id: ISSUE_NO_COVER, thread_id: 603, thread_title: 'Variant Series 103', issue_number: '1', rating: null, die_before: 10, die_after: null, session_id: null },
         { event_id: 4, type: 'roll', timestamp: '2026-12-10T09:00:00Z', issue_id: null, thread_id: null, thread_title: null, issue_number: null, rating: null, die_before: 4, die_after: null, session_id: null },
       ]
       return json({ activities: rows, events: rows, items: rows, next_page_token: null, next_cursor: null })
@@ -183,17 +186,20 @@ test.describe('Issue #6725: cover consumer variants', () => {
 
     await page.goto('/history', { waitUntil: 'domcontentloaded' })
     await expect(page.getByRole('list', { name: 'Activity history' })).toBeVisible()
-    await expect(page.getByTestId('history-issue-actions')).toHaveCount(3)
+    await expect(page.getByTestId('history-issue-actions')).toHaveCount(4)
 
-    // Two rows for issue A and one for issue B collapse to one sorted batch.
+    // Repeated rows and one coverless issue collapse to one sorted batch.
     await expect.poll(() => log.cardBodies.length).toBe(1)
-    expect(log.cardBodies[0]).toEqual([ISSUE_A, ISSUE_B])
+    expect(log.cardBodies[0]).toEqual([ISSUE_A, ISSUE_B, ISSUE_NO_COVER])
 
     await expect.poll(() => ledger.requests.length).toBeGreaterThan(0)
     for (const request of ledger.requests) {
       expect([ISSUE_A, ISSUE_B], `cross-issue substitution ${request.url}`).toContain(request.issueId)
       expect(request.variant).toBe('scale_small')
     }
+    // The missing-art row keeps its placeholder instead of borrowing a cover.
+    expect(ledger.requests.some((request) => request.issueId === ISSUE_NO_COVER)).toBe(false)
+    await expect(page.getByTestId('comic-issue-cover-placeholder').first()).toBeVisible()
     expectNoOriginalOrProxy(ledger, log.apiPaths)
     await context.close()
   })

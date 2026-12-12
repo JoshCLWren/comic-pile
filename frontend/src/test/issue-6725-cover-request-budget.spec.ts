@@ -205,6 +205,9 @@ test.describe('Issue #6725: integrated cover request budgets', () => {
     await page.goto('/reading-lists', { waitUntil: 'domcontentloaded' })
     const gallery = page.getByTestId('reading-list-index-gallery')
     await expect(gallery.getByRole('link', { name: /Budget List 6/ })).toBeVisible()
+    // Both saved list modes render from the same bounded summary projection.
+    await expect(gallery.getByText('Strict order').first()).toBeVisible()
+    await expect(gallery.getByText('Loose order').first()).toBeVisible()
 
     // Six visible cards ask for exactly one bounded card batch: five exact
     // previews each, never a full reader projection.
