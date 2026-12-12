@@ -1,6 +1,6 @@
 //! Read side of Reading List abandonment (#6745): owner-scoped operation views.
 
-use super::{AbandonmentOperation, ListIdentity};
+use super::{load_list, AbandonmentOperation};
 use crate::{db, ApiError};
 use deadpool_postgres::Transaction;
 
