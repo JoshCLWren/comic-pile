@@ -109,7 +109,7 @@ describe('SettingsPage', () => {
   })
 
   it('keeps the choice for the visit and says so when saving is unavailable', async () => {
-    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation((key: string, value: string) => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation((key: string, _value: string) => {
       if (key === 'comic-pile-appearance:v1') throw new Error('storage disabled')
       return undefined
     })
