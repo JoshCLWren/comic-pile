@@ -67,12 +67,15 @@ export function DirectReadIssuePanel({
     const active = document.activeElement
     originFocusRef.current =
       active instanceof HTMLElement && active !== document.body ? active : null
-    console.log('CAPTURE', active?.tagName, active?.getAttribute('aria-label'), active?.getAttribute('data-testid'))
     return () => {
       const origin = originFocusRef.current
-      console.log('CLEANUP', origin?.tagName, origin?.getAttribute('aria-label'), origin?.isConnected, document.activeElement?.tagName, document.activeElement?.getAttribute('aria-label'))
-      if (origin?.isConnected) origin.focus()
-      console.log('AFTER FOCUS', document.activeElement?.tagName, document.activeElement?.getAttribute('aria-label'))
+      if (origin == null) return
+      // Restore after the closing activation finishes: a keyboard Enter on
+      // Queue's Hide toggle dispatches focus back to that toggle after the
+      // click handler runs, which would otherwise override this restore.
+      window.setTimeout(() => {
+        if (origin.isConnected) origin.focus()
+      }, 0)
     }
   }, [])
 

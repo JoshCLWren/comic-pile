@@ -81,14 +81,12 @@ test.describe('#6641 direct-read origin focus', () => {
     authenticatedPage,
   }) => {
     const page = authenticatedPage
-    page.on('console', (m) => console.log('BROWSER', m.text()))
     await createThread(page, { title: 'Queue Focus Origin', issues_remaining: 2, total_issues: 2 })
     await page.goto('/queue', { waitUntil: 'domcontentloaded' })
     await waitForQueueReady(page)
 
     const row = page.locator(SELECTORS.threadList.threadItem).filter({ hasText: 'Queue Focus Origin' })
     const open = row.getByRole('button', { name: 'Read & Rate', exact: true })
-    const openerEl = await open.elementHandle()
     await open.focus()
     await page.keyboard.press('Enter')
 
@@ -99,18 +97,6 @@ test.describe('#6641 direct-read origin focus', () => {
     await hide.focus()
     await page.keyboard.press('Enter')
     await expect(panel).toHaveCount(0)
-
-    const openerEl2 = openerEl
-    for (let i = 0; i < 20; i += 1) {
-      console.log('TRACE', i, await page.evaluate(() => ({
-        tag: document.activeElement?.tagName,
-        label: document.activeElement?.getAttribute('aria-label'),
-        text: document.activeElement?.textContent?.trim().slice(0, 40),
-        html: document.activeElement?.outerHTML?.slice(0, 120),
-        body: document.activeElement === document.body,
-      })), openerEl2 ? await page.evaluate((el) => el === document.activeElement, openerEl2) : 'no-handle')
-      await page.waitForTimeout(100)
-    }
 
     // The close toggle is a different element from the opener; focus must go
     // back to the control the reader used to reach the panel, not document.body.
@@ -123,10 +109,11 @@ test.describe('#6641 direct-read origin focus', () => {
     const page = authenticatedPage
     await createThread(page, { title: 'Roll Focus Origin', issues_remaining: 2, total_issues: 2 })
     const panel = await openRollManualRead(page, 'Roll Focus Origin')
-    await expect(panel.getByTestId('direct-read-issue-title')).toBeVisible()
 
     const trigger = page.getByTestId('roll-candidates-trigger')
-    await panel.getByTestId('cancel-roll').click()
+    const cancel = panel.getByTestId('cancel-roll')
+    await expect(cancel).toBeVisible()
+    await cancel.click()
     await expect(panel).toHaveCount(0)
 
     await expect(trigger).toBeFocused()
