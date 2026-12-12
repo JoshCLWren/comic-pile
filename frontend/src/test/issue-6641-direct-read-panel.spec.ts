@@ -114,6 +114,11 @@ test.describe('#6641 direct-read origin focus', () => {
     await cancel.click()
     await expect(panel).toHaveCount(0)
 
+    console.log('ROLL ACTIVE', await page.evaluate(() => ({
+      tag: document.activeElement?.tagName,
+      testId: document.activeElement?.getAttribute('data-testid'),
+      text: document.activeElement?.textContent?.slice(0, 40),
+    })))
     await expect(trigger).toBeFocused()
   })
 })
