@@ -1,5 +1,7 @@
 import { useId, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useSharedList } from './readingLists/sharedDefinitionQueries'
+import { SharedOrder } from './readingLists/SharedEditor'
 import { ReadingGraphProblemCard } from './ReadingGraphProblemCard'
 import { Link } from 'react-router-dom'
 import { customCBLApi } from '../services/api-custom-cbl'
@@ -33,12 +35,16 @@ export function ReadingListReader({
   listId,
   backTo,
   recoveryEnabled = true,
+  showSharedOrder = true,
 }: {
   listId: number
   backTo?: string
   /** The retiring Plan UI must not gain new recovery affordances (#4657/#3678). */
   recoveryEnabled?: boolean
+  showSharedOrder?: boolean
 }) {
+  const shared = useSharedList(showSharedOrder ? listId : null)
+  const participation = useQuery({ queryKey: queryKeys.customCBLs.detail(listId), queryFn: () => customCBLApi.get(listId), enabled: Boolean(shared.summary) })
   const query = useQuery({
     queryKey: queryKeys.customCBLs.reader(listId),
     queryFn: () => customCBLApi.getReader(listId),
@@ -94,6 +100,7 @@ export function ReadingListReader({
   return <section aria-label={`Read ${view.name}`} className="space-y-3">
     <ReadingGraphProblemCard />
     <ReadingListHero view={view} cardsByIssue={cardsByIssue} />
+    {shared.definition && participation.data && <SharedOrder definition={shared.definition} list={participation.data} />}
     {issueCards.isError && (
       <div role="alert" className="rounded-xl border border-[var(--theme-danger)] bg-[var(--theme-bg-panel)] p-3 text-[var(--theme-danger)]">
         <p>Unable to load issue cards.</p>

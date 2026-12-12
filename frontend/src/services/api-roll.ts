@@ -1,4 +1,5 @@
 import { defaultHttpClient, type HttpClient } from './httpClient'
+import { createNativeV2Client, type GetTagFiltersResponse } from '../generated/nativeV2Client'
 import type { RollResponse } from '../types'
 import type { RollUnsnoozeResponse } from './apiTypes'
 import { hasProperty, isNumber, isObject, isString } from '../utils/runtimeChecks'
@@ -317,3 +318,28 @@ export function removeRollSnooze(threadId: number): void {
 export function addRollSnooze(threadId: number): void {
   writeRollSnoozes([...readRollSnoozes(), threadId])
 }
+
+/** Saved reader-owned Roll tag filters (`GET/PUT /v2/roll/tagFilters`, #6510). */
+export type RollTagFiltersResponse = GetTagFiltersResponse
+
+/** Whether one matching include tag is enough (`any`) or every one must match (`all`). */
+export type RollTagIncludeMode = 'any' | 'all'
+
+/** The full replacement a Roll tag filter save writes. */
+export interface RollTagFiltersUpdate {
+  include_tag_ids: number[]
+  exclude_tag_ids: number[]
+  include_mode: RollTagIncludeMode
+}
+
+/** Roll tag filter service; the generated v2 client owns URL and body contract. */
+export function createRollTagFiltersApi(client: HttpClient) {
+  const nativeV2 = createNativeV2Client(client)
+  return {
+    get: (): Promise<RollTagFiltersResponse> => nativeV2.getTagFilters(),
+    save: (update: RollTagFiltersUpdate): Promise<RollTagFiltersResponse> =>
+      nativeV2.putTagFilters({ body: update }),
+  }
+}
+
+export const rollTagFiltersApi = createRollTagFiltersApi(defaultHttpClient())

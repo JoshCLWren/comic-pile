@@ -152,6 +152,8 @@ export const queryKeys = {
      * every snoozed-value variant rather than one exact key.
      */
     eligibleIssueIdsAll: () => ['roll', 'eligible-issue-ids'] as const,
+    /** Saved reader-owned Roll tag filters (#6512). */
+    tagFilters: () => ['roll', 'tag-filters'] as const,
     /** Representative series covers for the bounded Roll snooze shelf. */
     snoozedSeriesCovers: (threadIds: readonly number[]) =>
       ['roll', 'snoozed-series-covers', [...new Set(threadIds)].sort((a, b) => a - b)] as const,
@@ -385,6 +387,9 @@ export const queryKeys = {
     ] as const,
   },
   customCBLs: {
+    definitions: ['customCBLs', 'definitions'] as const,
+    overlaps: (id: number) => ['customCBLs', 'overlaps', id] as const,
+    definition: (id: number) => ['customCBLs', 'definitions', id] as const,
     readers: () => ['customCBLs', 'reader'] as const,
     reader: (id: number) => ['customCBLs', 'reader', id] as const,
     all: ['customCBLs'] as const,
