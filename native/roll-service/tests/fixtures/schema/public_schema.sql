@@ -5015,7 +5015,8 @@ CREATE TABLE public.issues (
     merged_into_issue_id integer,
     merged_at timestamp with time zone,
     issue_number_alias character varying(50),
-    global_issue_mapping_id integer
+    global_issue_mapping_id integer,
+    on_sale_date date
 );
 
 --

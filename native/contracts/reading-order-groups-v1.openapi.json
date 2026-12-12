@@ -425,6 +425,13 @@
               "null"
             ]
           },
+          "on_sale_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Reader-entered on-sale day (`YYYY-MM-DD`); `null` when unknown (#6656)."
+          },
           "position": {
             "type": "integer",
             "format": "int32"

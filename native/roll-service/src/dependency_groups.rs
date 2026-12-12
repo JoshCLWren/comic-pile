@@ -9,9 +9,7 @@
 //! * `PATCH /api/v2/readingOrderGroups/{group_id}`
 //! * `DELETE /api/v2/readingOrderGroups/{group_id}`
 //!
-//! The retained same-path order operation and the six membership operations
-//! remain on their established paths:
-//!
+//! The retained same-path order operation stays on its established path:
 //! * `PUT /api/v1/reading-order-groups/{group_id}/order`
 //!
 //! The six membership operations moved to their v2-only resources in #5711:
@@ -93,8 +91,8 @@ const THREADS_DETAIL_SQL: &str = "SELECT t.id, t.title, t.issues_remaining, \
 const ISSUES_DETAIL_SQL: &str = "SELECT i.id, i.thread_id, i.issue_number, i.position, i.status, \
      to_char(i.read_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS read_at, \
      to_char(i.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS created_at, \
-     NULLIF(BTRIM(i.issue_number_alias), '') AS issue_number_alias \
-     FROM issues i WHERE i.id = ANY($1::int[])";
+     NULLIF(BTRIM(i.issue_number_alias), '') AS issue_number_alias, \
+     to_char(i.on_sale_date, 'YYYY-MM-DD') AS on_sale_date FROM issues i WHERE i.id = ANY($1::int[])";
 const OTHER_COUPLERS_SQL: &str =
     "SELECT DISTINCT m.group_id, g.name, COALESCE(m.thread_id, i.thread_id) \
      AS thread_id FROM dependency_group_memberships m \
@@ -686,6 +684,7 @@ async fn issues_by_ids(
                 read_at: row.get(5),
                 created_at: row.get(6),
                 issue_number_alias: row.get(7),
+                on_sale_date: row.get(8),
             }),
         );
     }
