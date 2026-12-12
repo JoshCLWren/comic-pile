@@ -24,7 +24,7 @@
       ) {
         return parsed.mode;
       }
-    } catch (error) {
+    } catch {
       // Corrupt JSON is not a stored mode; the legacy check still runs.
       return null;
     }
@@ -35,7 +35,7 @@
     try {
       var legacy = window.localStorage.getItem(LEGACY_KEY);
       if (LEGACY_DARK_IDS.indexOf(legacy) !== -1) return 'dark';
-    } catch (error) {
+    } catch {
       return null;
     }
     return null;
@@ -49,7 +49,7 @@
   var prefersDark = false;
   try {
     prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-  } catch (error) {
+  } catch {
     prefersDark = false;
   }
   var resolved = preference === 'system' ? (prefersDark ? 'dark' : 'light') : preference;
