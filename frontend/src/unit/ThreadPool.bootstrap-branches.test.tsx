@@ -3,13 +3,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import { ThreadPool } from '../pages/RollPage/components/ThreadPool'
 
-const navigate = vi.fn()
-
-vi.mock('react-router-dom', async (importOriginal) => ({
-  ...await importOriginal<typeof import('react-router-dom')>(),
-  useNavigate: () => navigate,
-}))
-
 describe('ThreadPool bootstrap edge branches', () => {
   it('retains keyboard access with a zero selected id and no retired blocked reports', () => {
     const onThreadClick = vi.fn()
