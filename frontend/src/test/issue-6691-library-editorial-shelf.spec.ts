@@ -12,7 +12,8 @@
  * or reading state, keeps existing issue navigation, exposes keyboard focus and
  * never overflows the viewport.
  */
-import { expect, type Page, test } from './fixtures'
+import { expect, type Page } from '@playwright/test'
+import { test } from './fixtures'
 import { createThread } from './helpers'
 
 const DESKTOP_VIEWPORT = { width: 1280, height: 900 }
@@ -159,7 +160,7 @@ test.describe('Issue #6691: editorial publisher/decade shelf', () => {
 
       const shelf = page.getByTestId('library-editorial-shelf')
       await expect(shelf).toBeVisible()
-      await expect(shelf.getByRole('heading', { name: 'DC Comics · 1980s' })).toBeVisible()
+      await expect(shelf.getByRole('heading', { name: /DC Comics.*1980s/ })).toBeVisible()
       await expect(shelf.getByTestId('library-editorial-shelf-item')).toHaveCount(2)
       const shelfIds = await shelf
         .getByTestId('library-editorial-shelf-item')

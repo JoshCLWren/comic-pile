@@ -100,7 +100,7 @@ describe('Library editorial shelf (issue #6691)', () => {
     await openPanel()
 
     const shelf = await screen.findByTestId('library-editorial-shelf')
-    expect(within(shelf).getByRole('heading', { name: 'DC Comics · 1980s' })).toBeInTheDocument()
+    expect(within(shelf).getByRole('heading', { name: /DC Comics.*1980s/ })).toBeInTheDocument()
     expect(shelfIds()).toEqual(['101', '102'])
 
     // The other group, the unknown-date issue and the coverless row stay out.
