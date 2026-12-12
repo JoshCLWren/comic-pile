@@ -160,6 +160,18 @@ export default function QueueThreadCard({
   // On phones the exact-issue detail opens as a sheet over the gallery; on
   // wider layouts it stays the inline row section (#6643, desktop is #6665).
   const openIssuePanel = (origin: HTMLElement | null) => {
+    if (isMobile) {
+      issueSheetOriginRef.current = origin
+      issueSheetHistory.begin(() => setIssueCardOpen(false))
+    }
+    setIssueCardOpen(true)
+  }
+
+  // A phone sheet owned by the Queue page (#6666) lives above the list so it
+  // survives this row leaving the active filter. Both row controls route
+  // through here: on phones they delegate to that owner instead of opening the
+  // card-local copy, which would unmount with the removed row.
+  const openIssueSheet = (origin: HTMLElement | null) => {
     if (isMobile && onOpenIssueSheet) {
       onOpenIssueSheet(
         {
@@ -172,11 +184,7 @@ export default function QueueThreadCard({
       )
       return
     }
-    if (isMobile) {
-      issueSheetOriginRef.current = origin
-      issueSheetHistory.begin(() => setIssueCardOpen(false))
-    }
-    setIssueCardOpen(true)
+    openIssuePanel(origin)
   }
 
   const closeIssuePanel = () => {
