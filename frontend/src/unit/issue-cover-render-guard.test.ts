@@ -65,9 +65,9 @@ function escapeRegExp(text: string): string {
 
 /** The literal (or `dynamic`) display size of a `coverUrlForDisplay` call, if any. */
 function displaySizeOfCall(call: string): string | null {
-  const literal = /,\\s*'([A-Za-z]+)'\\s*\\)/.exec(call)
+  const literal = /,\s*'([A-Za-z]+)'\s*\)/.exec(call)
   if (literal) return literal[1]
-  return /,\\s*[A-Za-z_$][\\w$]*\\s*\\)/.test(call) ? 'dynamic' : null
+  return /,\s*[A-Za-z_$][\w$]*\s*\)/.test(call) ? 'dynamic' : null
 }
 
 function collectSourceFiles(dir: string): string[] {
@@ -122,6 +122,46 @@ describe('issue cover render guard (#5433)', () => {
       const content = readFileSync(file, 'utf-8')
       if (bespokeCoverSrc.test(content)) {
         violations.push(`${rel}: binds cover URL directly to <img>; use ComicIssueCover/ImageWithLoading`)
+      }
+    }
+
+    expect(violations, violations.join('\n')).toHaveLength(0)
+  })
+
+  it('requests each mounted cover at the variant for its rendered size (#6722)', () => {
+    const files = collectSourceFiles(SOURCE_ROOT).filter((file) => {
+      const rel = relativeToSource(file)
+      return !rel.startsWith('unit/') && !rel.startsWith('test/') && !RAW_IMG_ALLOWLIST.has(rel)
+    })
+    const violations: string[] = []
+    const coverImageSrc = /<(?:ImageWithLoading|WarmCoverImage)\b[\s\S]{0,600}?src=\{([^}]+)\}/g
+
+    for (const file of files) {
+      const rel = relativeToSource(file)
+      const content = readFileSync(file, 'utf-8')
+      for (const match of content.matchAll(coverImageSrc)) {
+        const expr = (match[1] ?? '').replace(/\s*\?\?\s*(?:''|"")\s*$/, '').trim()
+        if (PRESIZED_COVER_SRCS.get(rel)?.has(expr)) continue
+
+        let size: string | null = null
+        if (expr.startsWith('coverUrlForDisplay(')) {
+          size = displaySizeOfCall(expr)
+        } else if (/^[A-Za-z_$][\w$]*$/.test(expr)) {
+          const assignment = new RegExp(`\\bconst\\s+${escapeRegExp(expr)}\\s*=\\s*(coverUrlForDisplay\\([\\s\\S]*?\\))`).exec(content)
+          if (assignment?.[1]) size = displaySizeOfCall(assignment[1])
+        }
+        const allowed = COVER_DISPLAY_SIZE_BY_FILE.get(rel)
+        if (size == null || !allowed) {
+          violations.push(
+            `${rel}: cover src {${expr}} is not sized via coverUrlForDisplay; ` +
+              'route it through coverUrlForDisplay at the consumer boundary or inventory it as pre-sized',
+          )
+        } else if (!allowed.has(size)) {
+          violations.push(
+            `${rel}: cover src {${expr}} requests '${size}' but this surface is inventoried for ` +
+              `${[...allowed].join('/')} (#6722); update the surface size and its inventory together`,
+          )
+        }
       }
     }
 
