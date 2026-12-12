@@ -103,9 +103,10 @@ function issueIds(fromPosition: number, toPosition: number): number[] {
   )
 }
 
-function rowFor(title: string | HTMLElement): HTMLElement {
-  const element = typeof title === 'string' ? screen.getByText(title) : title
-  return element.closest('[data-testid="reading-list-entry"]') as HTMLElement
+function rowFor(titleElement: HTMLElement): HTMLElement {
+  const row = titleElement.closest('[data-testid="reading-list-entry"]')
+  // SAFETY: titleElement is rendered inside a ReadingListEntryCard row in this test fixture.
+  return row as HTMLElement
 }
 
 beforeEach(() => {
