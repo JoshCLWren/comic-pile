@@ -329,6 +329,14 @@ behaviors:
     status: covered
     specs: ["issue-3575-history-filters.spec.ts"]
 
+  - id: LIBRARY-001
+    area: feature
+    behavior: "Owned Library/Queue search keeps its query, facets and exact row across a details round trip, appends keyset pages without duplicates, and distinguishes an empty collection from a filtered no-match or failed request"
+    priority: P1
+    status: covered
+    specs: ["issue-6645-library-search-panel.spec.ts"]
+    mobile: "320–390px rows stay contained with the title and issue number before secondary metadata and a stable cover/text frame"
+
   - id: READER-STATS-001
     area: feature
     behavior: "An authenticated completed read appears exactly once in Reading Stats totals and the reader-local calendar"
