@@ -503,7 +503,7 @@ export default function CustomCBLBuilder({
   const progressIndex = getReadingListProgressIndex(entries)
   const progressIssue = entries[progressIndex]
   const progressActiveIndex = progressIssue ? activeEntries.findIndex((entry) => entry.issue_id === progressIssue.issue_id) : -1
-  const nextUnreadIssueId = progressIssue && !progressIssue.skipped ? progressIssue.issue_id : entries.find((entry) => !entry.skipped && entry.status === 'unread')?.issue_id
+  const nextUnreadIssueId = entries.find((entry) => !entry.skipped && entry.status === 'unread')?.issue_id
   useLayoutEffect(() => {
     // A direct reader URL must not move keyboard focus into the hidden authoring UI.
     if (readerOpen) return
