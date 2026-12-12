@@ -1,3 +1,4 @@
+import { useId, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ReadingGraphProblemCard } from './ReadingGraphProblemCard'
 import { Link } from 'react-router-dom'
@@ -13,6 +14,7 @@ import { AuthoredOrderExplanation } from './AuthoredOrderExplanation'
 import { threadIssueRoutePath } from '../utils/threadRoutes'
 import { ReadingListCoverStrip } from './readingLists/ReadingListCoverStrip'
 import { ReadingListHero } from './readingLists/ReadingListHero'
+import { ReadingListTransitMap } from './readingLists/ReadingListTransitMap'
 
 const AVAILABILITY = {
   read: 'Read', available: 'Available now', blocked: 'Waiting', later: 'After earlier unread issues in this series',
@@ -52,6 +54,9 @@ export function ReadingListReader({
     ]),
     { enabled: query.isSuccess },
   )
+  const [selectedIssueId, setSelectedIssueId] = useState<number | null>(null)
+  const [mapOpen, setMapOpen] = useState(false)
+  const mapPanelId = useId()
   if (query.isPending) return <p>Loading Reading List…</p>
   if (query.isError) return <div role="alert"><p>Unable to load this Reading List.</p><button type="button" onClick={() => void query.refetch()}>Retry list</button></div>
   const view = query.data
@@ -62,6 +67,22 @@ export function ReadingListReader({
   const firstActionable =
     available[0] ?? entries.find((entry) => entry.availability === 'blocked' && !entry.skipped)
   const nextRequired = view.mode === 'strict' ? available[0] : null
+  // One exact selected id drives both the compact list and the bounded map.
+  const selectedEntry =
+    entries.find((entry) => entry.issue_id === selectedIssueId) ??
+    available[0] ??
+    entries.find((entry) => entry.availability === 'blocked' && !entry.skipped) ??
+    entries[0]
+  const selectedKey = selectedEntry?.issue_id ?? null
+  const selectedDependencyLabels = new Set(
+    (selectedEntry?.explanation?.blocking_dependencies ?? []).map((dependency) => dependency.label),
+  )
+  const selectedBlockers = [
+    ...(selectedEntry?.explanation?.blocking_dependencies ?? []).map((dependency) => dependency.label),
+    ...(selectedEntry?.explanation?.blocking_reasons ?? []).filter(
+      (reason) => !selectedDependencyLabels.has(reason),
+    ),
+  ]
   const stepLabel = (entry: (typeof entries)[number]): string => {
     if (entry.status === 'read') return 'Completed'
     if (entry.skipped) return 'Skipped in this list'
@@ -135,55 +156,111 @@ export function ReadingListReader({
         listId={listId}
       />
     )}
-    {(view.entries ?? []).length === 0 ? null : <ol className="space-y-2">
-      {(view.entries ?? []).map((entry) => <li key={entry.issue_id} data-testid="reading-list-reader-entry" className="surface-panel rounded-xl p-3">
-        <div className="flex flex-wrap items-start gap-3">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--theme-border)] text-xs font-black text-[var(--theme-text-muted)]" aria-label={`Position ${entry.position}`}>
-            {entry.position}
-          </span>
-          <ReadingListCoverStrip
-            issueIds={[entry.issue_id]}
-            cardsByIssue={cardsByIssue}
-            label={`Cover for ${entry.series_name} #${entry.issue_number}`}
-            altPrefix="Sequence cover for"
-            max={1}
-          />
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <Link to={`/thread/${entry.thread_id}`} className="text-sm font-semibold text-[var(--theme-text-primary)]">{entry.series_name} #{entry.issue_number}</Link>
-              <span className={`rounded-full border px-2 py-0.5 text-[11px] font-bold ${
-                entry === nextRequired
-                  ? 'border-[var(--theme-continuity-accent)] text-[var(--theme-continuity-accent)]'
-                  : 'border-[var(--theme-border)] text-[var(--theme-text-muted)]'
-              }`}>
-                {stepLabel(entry)}
-              </span>
+    {entries.length === 0 ? null : (
+      <div className="space-y-3">
+        <div className="grid min-w-0 gap-3 lg:grid-cols-2 lg:items-start">
+          <ol className="min-w-0 space-y-2">
+            {entries.map((entry) => {
+              const selected = entry.issue_id === selectedKey
+              return <li key={entry.issue_id} data-testid="reading-list-reader-entry" data-selected={selected ? 'true' : undefined} className={`surface-panel rounded-xl p-3 ${selected ? 'ring-1 ring-[var(--theme-continuity-accent)]' : ''}`}>
+                <div className="flex flex-wrap items-start gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedIssueId(entry.issue_id)}
+                    aria-pressed={selected}
+                    aria-label={`Show ${entry.series_name} issue ${entry.issue_number}, position ${entry.position}, in the bounded transit map`}
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--theme-border)] text-xs font-black text-[var(--theme-text-muted)] hover:border-[var(--theme-continuity-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
+                  >
+                    {entry.position}
+                  </button>
+                  <ReadingListCoverStrip
+                    issueIds={[entry.issue_id]}
+                    cardsByIssue={cardsByIssue}
+                    label={`Cover for ${entry.series_name} #${entry.issue_number}`}
+                    altPrefix="Sequence cover for"
+                    max={1}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link to={`/thread/${entry.thread_id}`} className="text-sm font-semibold text-[var(--theme-text-primary)]">{entry.series_name} #{entry.issue_number}</Link>
+                      <span className={`rounded-full border px-2 py-0.5 text-[11px] font-bold ${
+                        entry === nextRequired
+                          ? 'border-[var(--theme-continuity-accent)] text-[var(--theme-continuity-accent)]'
+                          : 'border-[var(--theme-border)] text-[var(--theme-text-muted)]'
+                      }`}>
+                        {stepLabel(entry)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                {entry.skipped && <p className="mt-2 text-xs text-[var(--theme-text-muted)]">Skipped only in this list; other lists and Roll may still offer it.</p>}
+                <EligibilityExplanation isBlocked={entry.availability === 'blocked'} emptyLabel={availabilityLabel(entry.availability)} reasons={entry.explanation?.blocking_reasons} dependencies={entry.explanation?.blocking_dependencies} cardsByIssue={cardsByIssue} />
+                {recoveryEnabled && (
+                  <RecoveryActionLinks links={readingRecoveryLinks({
+                    listId,
+                    threadId: entry.thread_id,
+                    issueId: entry.issue_id,
+                    authoredIssueNumber: entry.issue_number,
+                    mappingState: cardsByIssue.get(entry.issue_id)?.mapping_state,
+                    hasConfirmedIdentity: cardsByIssue.get(entry.issue_id)?.has_confirmed_identity,
+                    issueNumberAlias: cardsByIssue.get(entry.issue_id)?.issue_number_alias,
+                    providerIssueNumber: cardsByIssue.get(entry.issue_id)?.provider_issue_number,
+                    reasons: entry.explanation?.blocking_reasons,
+                    blockers: entry.explanation?.blocking_dependencies?.map((dependency) => ({
+                      label: dependency.label,
+                      threadId: dependency.thread_id,
+                      issueId: dependency.issue_id,
+                      listId: dependency.list_id,
+                    })),
+                  })} />
+                )}
+                <ReaderIssueActions issueId={entry.issue_id} threadId={entry.thread_id} issueNumber={entry.issue_number} isRead={entry.status === 'read'} available={entry.availability === 'available'} availability={entry.availability} seriesTitle={entry.series_name} card={cardsByIssue.get(entry.issue_id)} />
+              </li>
+            })}
+          </ol>
+          <div className="min-w-0">
+            <button
+              type="button"
+              className="action-quiet mb-2 min-h-11 w-full rounded-xl px-3 text-sm font-semibold lg:hidden"
+              aria-expanded={mapOpen}
+              aria-controls={mapPanelId}
+              onClick={() => setMapOpen((open) => !open)}
+            >
+              {mapOpen ? 'Hide nearby map' : 'Show nearby map'}
+            </button>
+            <div id={mapPanelId} className={`${mapOpen ? 'block' : 'hidden'} min-w-0 lg:block`}>
+              <ReadingListTransitMap
+                view={view}
+                cardsByIssue={cardsByIssue}
+                selectedIssueId={selectedKey}
+                onSelectIssue={setSelectedIssueId}
+              />
             </div>
           </div>
         </div>
-        {entry.skipped && <p className="mt-2 text-xs text-[var(--theme-text-muted)]">Skipped only in this list; other lists and Roll may still offer it.</p>}
-        <EligibilityExplanation isBlocked={entry.availability === 'blocked'} emptyLabel={availabilityLabel(entry.availability)} reasons={entry.explanation?.blocking_reasons} dependencies={entry.explanation?.blocking_dependencies} cardsByIssue={cardsByIssue} />
-        {recoveryEnabled && (
-          <RecoveryActionLinks links={readingRecoveryLinks({
-            listId,
-            threadId: entry.thread_id,
-            issueId: entry.issue_id,
-            authoredIssueNumber: entry.issue_number,
-            mappingState: cardsByIssue.get(entry.issue_id)?.mapping_state,
-            hasConfirmedIdentity: cardsByIssue.get(entry.issue_id)?.has_confirmed_identity,
-            issueNumberAlias: cardsByIssue.get(entry.issue_id)?.issue_number_alias,
-            providerIssueNumber: cardsByIssue.get(entry.issue_id)?.provider_issue_number,
-            reasons: entry.explanation?.blocking_reasons,
-            blockers: entry.explanation?.blocking_dependencies?.map((dependency) => ({
-              label: dependency.label,
-              threadId: dependency.thread_id,
-              issueId: dependency.issue_id,
-              listId: dependency.list_id,
-            })),
-          })} />
+        {selectedEntry && (
+          <section
+            aria-label="Selected issue"
+            className="surface-panel rounded-xl p-3"
+            data-testid="reading-list-transit-selected"
+          >
+            <p className="text-[11px] font-black uppercase tracking-wider text-[var(--theme-continuity-accent)]">
+              Selected issue
+            </p>
+            <p className="mt-1 text-sm font-bold text-[var(--theme-text-primary)]">
+              Position {selectedEntry.position} · {selectedEntry.series_name} #{selectedEntry.issue_number}
+            </p>
+            <p className="mt-1 text-xs text-[var(--theme-text-muted)]">
+              Status: {availabilityLabel(selectedEntry.availability)}
+            </p>
+            {selectedBlockers.length > 0 && (
+              <ul aria-label="Selected issue blockers" className="mt-2 space-y-1 text-xs text-[var(--theme-text-muted)]">
+                {selectedBlockers.map((label) => <li key={label}>{label}</li>)}
+              </ul>
+            )}
+          </section>
         )}
-        <ReaderIssueActions issueId={entry.issue_id} threadId={entry.thread_id} issueNumber={entry.issue_number} isRead={entry.status === 'read'} available={entry.availability === 'available'} availability={entry.availability} seriesTitle={entry.series_name} card={cardsByIssue.get(entry.issue_id)} />
-      </li>)}
-    </ol>}
+      </div>
+    )}
   </section>
 }

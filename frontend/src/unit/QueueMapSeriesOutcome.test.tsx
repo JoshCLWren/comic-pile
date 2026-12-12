@@ -58,7 +58,7 @@ describe('QueueMapSeriesOutcome', () => {
     const outcome = screen.getByTestId('queue-map-series-outcome')
     expect(outcome).toHaveTextContent('2 issues mapped to Saga')
     expect(outcome).toHaveTextContent('1 already linked and left unchanged')
-    expect(outcome).toHaveTextContent('1 still needs review')
+    expect(outcome).toHaveTextContent('1 unresolved and left for review')
     expect(outcome).toHaveTextContent('1 saved without a cover (ComicVine has no usable cover)')
     expect(outcome).toHaveTextContent(
       '1 not applied (the provider identity changed after preview)',
@@ -88,6 +88,46 @@ describe('QueueMapSeriesOutcome', () => {
     expect(outcome).toHaveTextContent('1 issue mapped to Saga')
     expect(outcome).toHaveTextContent('1 already linked and left unchanged')
     expect(outcome).not.toHaveTextContent('2 issues mapped')
+  })
+
+  it('separates a conflicting confirmed mapping from other refusals', () => {
+    render(
+      <QueueMapSeriesOutcome
+        result={commitResult({
+          confirmed_issue_ids: [2],
+          needs_review_issue_ids: [5],
+          refused_rows: [
+            {
+              row_id: 'issue:6',
+              issue_id: 6,
+              thread_id: 7,
+              reason_code: 'confirmed_mapping_conflict',
+              correlation_id: 'correlation-6',
+            },
+            {
+              row_id: 'issue:7',
+              issue_id: 7,
+              thread_id: 7,
+              reason_code: 'row_identity_changed',
+              correlation_id: 'correlation-7',
+            },
+          ],
+        })}
+        seriesName="Saga"
+        includesMetadataRefresh={false}
+      />,
+    )
+
+    const outcome = screen.getByTestId('queue-map-series-outcome')
+    expect(outcome).toHaveTextContent('1 issue mapped to Saga')
+    expect(outcome).toHaveTextContent('1 unresolved and left for review')
+    expect(outcome).toHaveTextContent(
+      '1 blocked by a conflicting confirmed mapping',
+    )
+    expect(outcome).toHaveTextContent(
+      '1 not applied (the provider identity changed after preview)',
+    )
+    expect(outcome).not.toHaveTextContent('Nothing was changed')
   })
 
   it('falls back to a safe reason for an unknown row code', () => {

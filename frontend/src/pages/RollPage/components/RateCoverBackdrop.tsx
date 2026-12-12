@@ -1,4 +1,4 @@
-import ImageWithLoading from '../../../components/ImageWithLoading'
+import ImageWithLoading, { WarmCoverImage } from '../../../components/ImageWithLoading'
 
 interface RateCoverBackdropProps {
   /** Provider original; upgrades the warm cover once decoded. */
@@ -42,11 +42,9 @@ export function RateCoverBackdrop({
           />
         ) : null}
         {warmUrl ? (
-          <img
+          <WarmCoverImage
             src={warmUrl}
-            alt=""
-            draggable={false}
-            data-testid="roll-rate-warm-cover"
+            testId="roll-rate-warm-cover"
             className={`roll-rate-art-warm${originalReady ? ' roll-rate-art-warm-upgraded' : ''}`}
           />
         ) : null}

@@ -569,10 +569,11 @@ jobs:
       - name: Run vitest shard
         run: >-
           pnpm --filter frontend exec vitest run
-          --shard=${{ matrix.shard }}/3 --reporter=blob
+          --shard=${{ matrix.shard }}/3 --reporter=default --reporter=blob
           --outputFile=.vitest-reports/blob-${{ matrix.shard }}.json
 
       - name: Upload shard report
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: vitest-blob-${{ github.sha }}-${{ matrix.shard }}

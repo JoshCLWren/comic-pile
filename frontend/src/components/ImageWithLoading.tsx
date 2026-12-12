@@ -177,3 +177,12 @@ function ImageRequest({
     </div>
   )
 }
+
+/** Paint an already-loaded cover without restarting its loading lifecycle. */
+export function WarmCoverImage({ src, className, testId }: {
+  src: string
+  className: string
+  testId: string
+}) {
+  return <img src={src} alt="" draggable={false} data-testid={testId} className={className} />
+}

@@ -272,6 +272,14 @@ behaviors:
     specs: ["issue-6031-rate-transition.spec.ts"]
     mobile: "The shared artwork rectangle and 50% 38% crop hold at phone widths, and Rate controls stay reachable while art decodes."
 
+  - id: ROLL-014
+    area: roll
+    behavior: "The desktop idle Roll stage shows a static, pointer-inert comic-print backdrop behind the die; it hides at narrow widths, while rolling, and in the result view, and the die remains the only roll trigger"
+    priority: P1
+    status: covered
+    specs: ["issue-6662-roll-stage-backdrop.spec.ts"]
+    mobile: "The backdrop is hidden below the md breakpoint and narrow layouts keep their existing stage."
+
   - id: REG-001
     area: regression
     behavior: "Fixed chrome and the app shell never overlap page content across supported viewports"

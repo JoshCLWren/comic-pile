@@ -73,6 +73,11 @@ export function RollStage({
 
   return (
     <div className="roll-stage" data-testid="roll-stage" ref={stageRef} style={stageStyle}>
+      {/* #6662: decorative print backdrop for the desktop idle stage only.
+          CSS hides it below `md`; rolling drops it entirely. */}
+      {!isRolling && (
+        <div className="roll-stage-backdrop" data-testid="roll-stage-backdrop" aria-hidden="true" />
+      )}
       <div className="roll-die-hero">{dieSlot}</div>
       <div className="roll-stage-meta">
         <button
