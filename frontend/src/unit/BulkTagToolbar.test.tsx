@@ -1,36 +1,21 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { BulkTagToolbar } from '../components/Tags/BulkTagToolbar'
-import { tagsApi, type Tag } from '../services/api-tags'
+import api from '../services/api'
+import type { Tag } from '../services/api-tags'
+import {
+  installNetworkLedger,
+  type LedgerResponse,
+  type NetworkLedger,
+} from '../test/network-budget/requestLedger'
 
-vi.mock('../services/api-tags', async (importOriginal) => {
-  // SAFETY: the palette constants and payload types are real; only the transport singleton is doubled.
-  const actual = await importOriginal<typeof import('../services/api-tags')>()
-  return {
-    ...actual,
-    tagsApi: {
-      list: vi.fn(),
-      get: vi.fn(),
-      create: vi.fn(),
-      update: vi.fn(),
-      delete: vi.fn(),
-      usage: vi.fn(),
-      assign: vi.fn(),
-      unassign: vi.fn(),
-      bulkAssign: vi.fn(),
-      bulkUnassign: vi.fn(),
-      effectiveForIssue: vi.fn(),
-      effectiveForThread: vi.fn(),
-      effectiveForPlan: vi.fn(),
-      threadIssuesEffective: vi.fn(),
-    },
-  }
-})
-
-const mockedTagsApi = vi.mocked(tagsApi)
+const ASSIGN = 'POST /api/v2/tags/1/assignment-batches'
+const originalAdapter = api.defaults.adapter
+let ledger: NetworkLedger
+let assignAnswers: LedgerResponse[]
 
 const bulkTag: Tag = {
   id: 1,
@@ -53,9 +38,17 @@ const bulkSuccess = {
 }
 
 beforeEach(() => {
-  vi.mocked(tagsApi.list).mockReset().mockResolvedValue({ tags: [bulkTag] })
-  vi.mocked(tagsApi.bulkAssign).mockReset()
-  vi.mocked(tagsApi.bulkUnassign).mockReset()
+  assignAnswers = []
+  ledger = installNetworkLedger(api, {
+    handlers: {
+      'GET /api/v2/tags': () => ({ data: { tags: [bulkTag] } }),
+      [ASSIGN]: () => assignAnswers.shift(),
+    },
+  })
+})
+
+afterEach(() => {
+  api.defaults.adapter = originalAdapter
 })
 
 function renderToolbar(onClearSelection: () => void, onDone?: (summary: string) => void) {
@@ -75,9 +68,10 @@ describe('BulkTagToolbar selection lifecycle (issue #3709)', () => {
     const user = userEvent.setup()
     const onClearSelection = vi.fn()
     const onDone = vi.fn()
-    mockedTagsApi.bulkAssign
-      .mockRejectedValueOnce({ response: { data: { detail: 'Tag is managed by an admin' } } })
-      .mockResolvedValueOnce(bulkSuccess)
+    assignAnswers = [
+      { status: 403, data: { detail: 'Tag is managed by an admin' } },
+      { data: bulkSuccess },
+    ]
 
     renderToolbar(onClearSelection, onDone)
     await user.click(await screen.findByRole('button', { name: /Private 1/ }))
@@ -97,5 +91,8 @@ describe('BulkTagToolbar selection lifecycle (issue #3709)', () => {
       'Tagged “Private 1” on 2 of 2 selected issues.',
     )
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    const assigns = ledger.requests().filter(request => `${request.method} ${request.path}` === ASSIGN)
+    expect(assigns).toHaveLength(2)
+    expect(ledger.unhandled().filter(key => key !== 'GET /api/v2/auth/csrf')).toEqual([])
   })
 })
