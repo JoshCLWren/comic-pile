@@ -225,7 +225,7 @@ export default function QueueThreadCard({
         />
       )}
       {/* Cover is the primary surface; metadata and controls stay compact below it. */}
-      <div className="relative">
+      <div className="queue-series-art relative">
         <ComicIssueCover
           coverImageUrl={thread.series_cover_image_url ?? null}
           threadTitle={thread.title}
@@ -236,7 +236,7 @@ export default function QueueThreadCard({
           testId="queue-thread-series-cover"
           placeholderTestId="queue-thread-series-cover-placeholder"
         />
-        <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-2">
+        <div className="queue-art-badges pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-2">
           <span className="rounded-md border border-[var(--theme-border)] bg-[var(--theme-bg-nav)]/90 px-2 py-1 text-[11px] font-black tabular-nums text-[var(--theme-text-muted)]">
             #{thread.queue_position ?? index + 1}
           </span>
@@ -277,6 +277,21 @@ export default function QueueThreadCard({
                 <LockClosedIcon className="h-4 w-4 text-[var(--theme-continuity-accent)]" role="img" aria-label="Blocked series" />
               </Tooltip>
             )}
+            <PositionMenu
+              thread={thread}
+              onMoveToFront={() => onMoveToFront()}
+              onReposition={() => onReposition()}
+              onMoveToBack={() => onMoveToBack()}
+              onEdit={() => onEdit()}
+              onDependencies={() => onDependencies()}
+              onDelete={() => onDelete()}
+              onRemoveFromQueue={onRemoveFromQueue}
+              positionActionsAvailable={positionActionsAvailable}
+              snoozeLabel={snoozeLabel}
+              snoozeDisabled={snoozeDisabled}
+              onSnooze={onSnooze}
+              sortBy={sortBy}
+            />
           </div>
           <div
             className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1"
@@ -344,6 +359,8 @@ export default function QueueThreadCard({
                     : `Show ${maintenance.affected_issue_count} matching comics`}
               </button>
             )}
+            {!isBlocked && <span className="queue-compact-status hidden text-sm">{thread.status}</span>}
+            {thread.next_unread_issue_number != null && <span className="text-sm font-semibold">Next #{thread.next_unread_issue_number}</span>}
             {thread.issues_remaining !== null && (
               <span className="text-sm font-medium text-[var(--theme-text-muted)]">
                 {`${thread.issues_remaining} issue${thread.issues_remaining === 1 ? '' : 's'} remaining`}
@@ -435,21 +452,6 @@ export default function QueueThreadCard({
             <QueueThreadActions
               title={thread.title}
               onRead={(origin) => openIssuePanel(origin)}
-            />
-            <PositionMenu
-              thread={thread}
-              onMoveToFront={() => onMoveToFront()}
-              onReposition={() => onReposition()}
-              onMoveToBack={() => onMoveToBack()}
-              onEdit={() => onEdit()}
-              onDependencies={() => onDependencies()}
-              onDelete={() => onDelete()}
-              onRemoveFromQueue={onRemoveFromQueue}
-              positionActionsAvailable={positionActionsAvailable}
-              snoozeLabel={snoozeLabel}
-              snoozeDisabled={snoozeDisabled}
-              onSnooze={onSnooze}
-              sortBy={sortBy}
             />
           </div>
         </div>
