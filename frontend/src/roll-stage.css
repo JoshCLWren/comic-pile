@@ -395,6 +395,34 @@
 }
 
 @media (max-width: 767px) {
+  /* #6674: a small pool of light and quieter print dots on phones. */
+  .roll-stage-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    display: block;
+    pointer-events: none;
+    background-image:
+      radial-gradient(
+        48% 40% at 50% 42%,
+        color-mix(in srgb, var(--theme-bg-hover) 38%, transparent) 0%,
+        transparent 80%
+      ),
+      radial-gradient(
+        circle,
+        color-mix(in srgb, var(--theme-text-muted) 9%, transparent) 0.8px,
+        transparent 1.2px
+      );
+    background-size: auto, 12px 12px;
+    mask-image: radial-gradient(ellipse 57% 54% at 50% 42%, black 28%, transparent 85%);
+  }
+
+  .roll-die-hero,
+  .roll-stage-meta {
+    position: relative;
+    z-index: 1;
+  }
+
   .roll-rate-scrim {
     background: linear-gradient(
       0deg,

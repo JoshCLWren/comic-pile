@@ -98,11 +98,24 @@ describe('Roll stage backdrop (#6662)', () => {
     expect(backdropBlock).toContain('mask-image: linear-gradient(180deg, black 55%, transparent 85%)')
   })
 
+<<<<<<< HEAD
   it('hides the backdrop on narrow (mobile) widths by default', () => {
     const baseBlock = CSS.slice(
       CSS.indexOf('.roll-stage-backdrop {'),
       CSS.indexOf('@media (min-width: 768px)'),
     )
     expect(baseBlock).toContain('display: none')
+=======
+  it('keeps the narrow idle treatment local and inert', () => {
+    const phoneBlock = CSS.slice(
+      CSS.indexOf('@media (max-width: 767px)'),
+      CSS.indexOf('.roll-die-hero,', CSS.indexOf('@media (max-width: 767px)')),
+    )
+    expect(phoneBlock).toContain('display: block')
+    expect(phoneBlock).toContain('pointer-events: none')
+    expect(phoneBlock).toContain('var(--theme-bg-hover)')
+    expect(phoneBlock).toContain('var(--theme-text-muted)')
+    expect(phoneBlock).not.toContain('url(')
+>>>>>>> origin/main
   })
 })

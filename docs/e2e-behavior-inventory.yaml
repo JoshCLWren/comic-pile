@@ -265,6 +265,7 @@ behaviors:
     mobile: "The same compact creator metrics and lazy examples render on phone widths without horizontal overflow."
 
 <<<<<<< HEAD
+<<<<<<< HEAD
   - id: ROLL-013
     area: roll
     behavior: "Saved Roll tag filters stay visible, an exclude filter removes tagged faces from the pool and the roll, one save refetches die-state and eligible ids exactly once, and Clear restores the full pool"
@@ -272,6 +273,8 @@ behaviors:
     status: covered
     specs: ["issue-5962-roll-tag-filters.spec.ts"]
 =======
+=======
+>>>>>>> origin/main
   # ROLL-013 is owned by the in-flight rate-transition work (#6654).
   - id: ROLL-014
     area: roll
@@ -280,6 +283,9 @@ behaviors:
     status: covered
     specs: ["issue-6662-roll-stage-backdrop.spec.ts"]
     mobile: "The backdrop is hidden below the md breakpoint and narrow layouts keep their existing stage."
+<<<<<<< HEAD
+>>>>>>> origin/main
+=======
 >>>>>>> origin/main
 
   - id: REG-001
