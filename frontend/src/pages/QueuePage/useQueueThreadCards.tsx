@@ -12,6 +12,7 @@ import QueueThreadCard from './QueueThreadCard'
 import { useQueueCrossovers } from './useQueueCrossovers'
 import type { useQueueModals } from './useQueueModals'
 import type { useQueueThreadActions } from './useQueueThreadActions'
+import type { QueueIssueSheetRequest } from './useQueueIssueSheet'
 
 type QueueActions = ReturnType<typeof useQueueThreadActions>
 type QueueModals = ReturnType<typeof useQueueModals>
@@ -30,6 +31,8 @@ interface UseQueueThreadCardsParams {
   positionActionsAvailable?: boolean
   /** Current sort mode to determine drag handle visibility. */
   sortBy?: 'position' | 'alphabetical' | 'created'
+  /** Page-owned phone sheet opener; see `useQueueIssueSheet` (#6666). */
+  onOpenIssueSheet?: (request: QueueIssueSheetRequest, origin: HTMLElement | null) => void
 }
 
 /**
@@ -53,6 +56,7 @@ export function useQueueThreadCards({
   rollState,
   positionActionsAvailable = true,
   sortBy = 'position',
+  onOpenIssueSheet,
 }: UseQueueThreadCardsParams) {
   const navigate = useNavigate()
   const boundaryThreadIds = useMemo(() => activeThreads.map((thread) => thread.id), [activeThreads])
@@ -137,6 +141,7 @@ export function useQueueThreadCards({
           onMigrate={() => modals.openMigrationDialog(thread)}
           onDelete={() => actions.requestDelete(thread)}
           onRemoveFromQueue={() => actions.requestRemove(thread)}
+          onOpenIssueSheet={onOpenIssueSheet}
           positionActionsAvailable={positionActionsAvailable}
           sortBy={sortBy}
           recoveryLinks={recoveryLinks}
@@ -144,7 +149,7 @@ export function useQueueThreadCards({
         />
       )
     },
-    [actions, activeThreads, boundaryData, boundaryPending, blockedCardsByIssue, crossovers, modals, navigate, rollState, snoozedThreadIds, positionActionsAvailable, sortBy],
+    [actions, activeThreads, boundaryData, boundaryPending, blockedCardsByIssue, crossovers, modals, navigate, rollState, snoozedThreadIds, positionActionsAvailable, sortBy, onOpenIssueSheet],
   )
 
   // One shared failure notice belongs above the list; repeating an error and

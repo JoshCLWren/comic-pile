@@ -552,6 +552,16 @@ behaviors:
     specs: ["issue-6641-direct-read-panel.spec.ts"]
     mobile: "Title first, stable 2:3 cover, then stacked full-width exact actions without horizontal overflow"
 
+  # Queue phone sheet neighbour restore after cover repair (#6666). Kept ahead
+  # of the #6643 block so it merges cleanly while main appends to this file.
+  - id: QUEUE-SHEET-003
+    area: queue
+    behavior: "At 390px with Missing covers active, a successful cover repair inside the phone sheet removes the opened middle row from the filter while the sheet stays open; closing it keeps Missing covers active and restores focus and scroll to the nearest surviving neighbour row"
+    priority: P1
+    status: covered
+    specs: ["issue-6666-queue-cover-repair.spec.ts"]
+    mobile: "The sheet is page-owned so it survives its origin row leaving the filtered list"
+
   # Queue phone exact-issue sheet (#6643).
   - id: QUEUE-SHEET-001
     area: queue
