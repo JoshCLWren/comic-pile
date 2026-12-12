@@ -307,11 +307,10 @@ mod tests {
             Some("release_sync_status")
         );
         assert!(
-            document
+            !document
                 .paths
                 .paths
-                .get("/api/v2/reading-plan-sync/status")
-                .is_none(),
+                .contains_key("/api/v2/reading-plan-sync/status"),
             "retired Plan sync status must not be published"
         );
     }
