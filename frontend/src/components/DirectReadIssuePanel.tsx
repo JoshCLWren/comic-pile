@@ -67,9 +67,12 @@ export function DirectReadIssuePanel({
     const active = document.activeElement
     originFocusRef.current =
       active instanceof HTMLElement && active !== document.body ? active : null
+    console.log('CAPTURE', active?.tagName, active?.getAttribute('aria-label'), active?.getAttribute('data-testid'))
     return () => {
       const origin = originFocusRef.current
+      console.log('CLEANUP', origin?.tagName, origin?.getAttribute('aria-label'), origin?.isConnected, document.activeElement?.tagName, document.activeElement?.getAttribute('aria-label'))
       if (origin?.isConnected) origin.focus()
+      console.log('AFTER FOCUS', document.activeElement?.tagName, document.activeElement?.getAttribute('aria-label'))
     }
   }, [])
 

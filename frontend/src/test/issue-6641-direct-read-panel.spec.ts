@@ -81,6 +81,7 @@ test.describe('#6641 direct-read origin focus', () => {
     authenticatedPage,
   }) => {
     const page = authenticatedPage
+    page.on('console', (m) => console.log('BROWSER', m.text()))
     await createThread(page, { title: 'Queue Focus Origin', issues_remaining: 2, total_issues: 2 })
     await page.goto('/queue', { waitUntil: 'domcontentloaded' })
     await waitForQueueReady(page)
