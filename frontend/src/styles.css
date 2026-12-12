@@ -86,27 +86,16 @@ body {
    both modes. */
 :root[data-appearance-mode='light'] {
   color-scheme: light;
-
-  --theme-bg-page: #eaf3f3;
-  --theme-bg-nav: #e0ecec;
-  --theme-bg-panel: #f5fafa;
-  --theme-bg-hover: #dde9e9;
-  --theme-border: #afc1c4;
-  --theme-text-primary: #14272b;
-  --theme-text-muted: #42575c;
-  --theme-text-dim: #4a6066;
-  --theme-comic-accent: #176775;
-  --theme-continuity-accent: #5e487d;
-  --theme-personal-accent: #8a2f5e;
-  --theme-primary-action: #176775;
-  --theme-primary-action-hover: #0e4a56;
-  --theme-primary-action-text: #ffffff;
-  --theme-danger: #a12727;
-  --theme-danger-hover: #8c1f1f;
-  --theme-focus-ring: #176775;
-  --theme-warning: #7a4d00;
-  --theme-success: #146c43;
-  --theme-error: #b42318;
+  --theme-bg-page: #eaf3f3; --theme-bg-nav: #e0ecec;
+  --theme-bg-panel: #f5fafa; --theme-bg-hover: #dde9e9;
+  --theme-border: #afc1c4; --theme-text-primary: #14272b;
+  --theme-text-muted: #42575c; --theme-text-dim: #4a6066;
+  --theme-comic-accent: #176775; --theme-continuity-accent: #5e487d;
+  --theme-personal-accent: #8a2f5e; --theme-primary-action: #176775;
+  --theme-primary-action-hover: #0e4a56; --theme-primary-action-text: #ffffff;
+  --theme-danger: #a12727; --theme-danger-hover: #8c1f1f;
+  --theme-focus-ring: #176775; --theme-warning: #7a4d00;
+  --theme-success: #146c43; --theme-error: #b42318;
 }
 
 /* Keep mobile form controls inside their containers and at the iOS no-zoom font threshold. */

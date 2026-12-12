@@ -69,19 +69,12 @@ async function readPalette(page: import('@playwright/test').Page): Promise<Palet
   return Object.fromEntries(PALETTE_TOKENS.map((name, index) => [name, values[index]])) as Palette
 }
 
-/** Pin an explicit Dark preference for this context (#6639 mode control). */
+/** Pin explicit Dark (#6639); the legacy variant simulates a pre-#5980 dark choice. */
 async function pinDarkAppearance(page: import('@playwright/test').Page): Promise<void> {
-  await page.context().addInitScript(() => {
-    localStorage.setItem('comic-pile-appearance:v1', JSON.stringify({ version: 1, mode: 'dark' }))
-  })
+  await page.context().addInitScript(() => localStorage.setItem('comic-pile-appearance:v1', JSON.stringify({ version: 1, mode: 'dark' })))
 }
-
-/** Simulate a browser whose only recorded choice is a pre-#5980 dark palette. */
 async function pinLegacyDarkAppearance(page: import('@playwright/test').Page): Promise<void> {
-  await page.context().addInitScript(() => {
-    localStorage.removeItem('comic-pile-appearance:v1')
-    localStorage.setItem('comic-pile-theme', 'ink-gold')
-  })
+  await page.context().addInitScript(() => { localStorage.removeItem('comic-pile-appearance:v1'); localStorage.setItem('comic-pile-theme', 'ink-gold') })
 }
 
 async function settle(page: import('@playwright/test').Page): Promise<void> {
