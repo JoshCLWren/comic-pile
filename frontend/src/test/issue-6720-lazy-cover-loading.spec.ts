@@ -67,14 +67,17 @@ test.describe('Shared cover request ownership (#6720)', () => {
     // Native responsive selection chooses exactly one candidate for the eager
     // image; the detached preload used to request `src` even though the DOM
     // never selected it.
-    await expect.poll(() => naturalWidth(page, 'cover-eager')).toBe(120)
+    // A `w` descriptor scales the SVG's intrinsic width by its density, so a
+    // loaded 240w candidate reports naturalWidth 60 at a 120px slot. Only a
+    // successful decode (nonzero width) matters here.
+    await expect.poll(() => naturalWidth(page, 'cover-eager')).toBeGreaterThan(0)
     expect(requested).toContain(EAGER_240)
     expect(requested).not.toContain(EAGER_FALLBACK)
     expect(requested).not.toContain(EAGER_720)
 
     // Chromium supports WebP, so the <source> wins and the <img> fallback is
     // never needed. A detached preload of `src` would request it regardless.
-    await expect.poll(() => naturalWidth(page, 'cover-responsive')).toBe(120)
+    await expect.poll(() => naturalWidth(page, 'cover-responsive')).toBeGreaterThan(0)
     expect(requested).toContain(RESPONSIVE_WEBP)
     expect(requested).not.toContain(RESPONSIVE_FALLBACK)
 
