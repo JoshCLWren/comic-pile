@@ -146,6 +146,10 @@ export default function CustomCBLBuilder({
     queryKey: queryKeys.customCBLs.list(),
     queryFn: customCBLApi.list,
     enabled: open,
+    // The index gallery shares this cache entry; mutations invalidate it
+    // explicitly, so a short freshness window avoids a duplicate collection
+    // fetch when the builder mounts after the gallery has already loaded (#6721).
+    staleTime: 30_000,
   })
   const detailQuery = useQuery({
     queryKey: selectedId ? queryKeys.customCBLs.detail(selectedId) : queryKeys.customCBLs.detail(0),
