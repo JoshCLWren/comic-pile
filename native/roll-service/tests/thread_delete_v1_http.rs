@@ -1,7 +1,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-//! HTTP regressions for deleting an owned thread through the same-path v1
-//! endpoint. The delete must remove the thread together with its dependent rows
-//! in one transaction so it cannot fail with a foreign-key violation.
+//! HTTP regressions for the retired destructive series delete (#6742).
+//!
+//! Deleting a series used to remove its issues together with every reading
+//! event and rating. `DELETE /api/v2/threads/{id}` now refuses an owned series
+//! with 409 before any write and keeps 404 for a missing or foreign series; the
+//! v1 path is unmounted. Remove from Queue stays the safe series-level
+//! operation that keeps all history.
 
 use axum::{
     body::{to_bytes, Body},
@@ -17,12 +21,6 @@ use tower::ServiceExt;
 
 static NEXT_TEST_CLIENT: AtomicUsize = AtomicUsize::new(1);
 
-type Conn = deadpool_postgres::Object;
-
-/// Queue advisory-lock namespace mirrored from `queue::QUEUE_LOCK_NAMESPACE`
-/// (pub(crate)); used to hold the queue lock while racing two writers.
-const QUEUE_LOCK_NAMESPACE: i32 = 699001;
-
 /// Bounded nanosecond suffix. The auth API caps usernames at 50 characters
 /// (`RegisterRequest.username`), and the full username is
 /// `{prefix}-{pid}-{suffix}`; a 19-digit suffix made longer prefixes (for
@@ -37,23 +35,20 @@ fn unique_suffix() -> u128 {
         % 1_000_000_000
 }
 
-async fn setup_user_with_pool(
-    prefix: &str,
-    pool_size: &str,
-) -> (
-    Arc<AppState>,
-    String,
-    String,
-    i32,
-    tokio::sync::MutexGuard<'static, ()>,
-) {
+struct Reader {
+    token: String,
+    csrf: String,
+    user_id: i32,
+}
+
+async fn setup(prefix: &str) -> (Arc<AppState>, Reader, tokio::sync::MutexGuard<'static, ()>) {
     let url = comicpile_roll_service::test_support::database_url().await;
     let state = Arc::new(
         AppState::new(
             Config::from_lookup(|key| match key {
                 "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
                 "RUST_ROLL_JWT_SECRET" => Some("synthetic-roll-routes-secret".into()),
-                "RUST_ROLL_POOL_SIZE" => Some(pool_size.to_owned()),
+                "RUST_ROLL_POOL_SIZE" => Some("2".into()),
                 _ => None,
             })
             .unwrap(),
@@ -61,95 +56,18 @@ async fn setup_user_with_pool(
         .unwrap(),
     );
     let guard = comicpile_roll_service::test_support::reset_for_test(&state).await;
+    let reader = add_reader(&state, prefix).await;
+    (state, reader, guard)
+}
+
+async fn add_reader(state: &Arc<AppState>, prefix: &str) -> Reader {
     let username = format!("{prefix}-{}-{}", std::process::id(), unique_suffix());
-    let (token, csrf, user_id) = register_user(&state, &username).await;
-    (state, token, csrf, user_id, guard)
-}
-
-async fn setup_user(
-    prefix: &str,
-) -> (
-    Arc<AppState>,
-    String,
-    String,
-    i32,
-    tokio::sync::MutexGuard<'static, ()>,
-) {
-    setup_user_with_pool(prefix, "2").await
-}
-
-/// Admin connection used only to reproduce a production-only schema condition.
-/// The DML-only role cannot issue DDL, and deliberately changing the canonical
-/// schema is exactly how the #5461 production drift is simulated here.
-async fn admin_connection() -> Conn {
-    // This process's private database: the drift edit cannot leak elsewhere.
-    let url = comicpile_roll_service::test_support::process_admin_url();
-    let state = AppState::new(
-        Config::from_lookup(|key| match key {
-            "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
-            "RUST_ROLL_JWT_SECRET" => Some("synthetic-roll-routes-secret".into()),
-            "RUST_ROLL_POOL_SIZE" => Some("1".into()),
-            _ => None,
-        })
-        .unwrap(),
-    )
-    .unwrap();
-    state.pool.get().await.unwrap()
-}
-
-/// Toggle `events_thread_id_fkey` between the canonical `ON DELETE CASCADE` and
-/// the non-cascading form that produced the #5461 production FK violation.
-async fn set_events_thread_fk_cascade(admin: &Conn, cascade: bool) {
-    let action = if cascade { " ON DELETE CASCADE" } else { "" };
-    admin
-        .batch_execute(&format!(
-            "ALTER TABLE events DROP CONSTRAINT IF EXISTS events_thread_id_fkey; \
-             ALTER TABLE events ADD CONSTRAINT events_thread_id_fkey \
-               FOREIGN KEY (thread_id) REFERENCES threads(id){action}"
-        ))
-        .await
-        .unwrap();
-}
-
-/// Toggle `snapshots_event_id_fkey` between the canonical `ON DELETE CASCADE`
-/// and the non-cascading form that caused #5860. Production has this drift even
-/// though the checked-in schema cascades, so the delete writer must clean up
-/// referencing snapshots itself.
-async fn set_snapshots_event_fk_cascade(admin: &Conn, cascade: bool) {
-    let action = if cascade { " ON DELETE CASCADE" } else { "" };
-    admin
-        .batch_execute(&format!(
-            "ALTER TABLE snapshots DROP CONSTRAINT IF EXISTS snapshots_event_id_fkey; \
-             ALTER TABLE snapshots ADD CONSTRAINT snapshots_event_id_fkey \
-               FOREIGN KEY (event_id) REFERENCES events(id){action}"
-        ))
-        .await
-        .unwrap();
-}
-
-async fn queue_lock_waiters(conn: &Conn, user_id: i32) -> i64 {
-    conn.query_one(
-        "SELECT count(*) FROM pg_locks \
-         WHERE locktype = 'advisory' AND NOT granted \
-           AND classid::int = $1 AND objid::int = $2",
-        &[&QUEUE_LOCK_NAMESPACE, &user_id],
-    )
-    .await
-    .unwrap()
-    .get(0)
-}
-
-/// Spin (no sleeps) until at least `expected` sessions wait on the queue lock,
-/// then return. The wait is recorded synchronously with the lock statement, so
-/// the condition is deterministic and contains no elapsed-time window.
-async fn wait_for_queue_lock_waiters(conn: &Conn, user_id: i32, expected: i64) {
-    for _ in 0..1_000_000 {
-        if queue_lock_waiters(conn, user_id).await >= expected {
-            return;
-        }
-        tokio::task::yield_now().await;
+    let (token, csrf, user_id) = register_user(state, &username).await;
+    Reader {
+        token,
+        csrf,
+        user_id,
     }
-    panic!("expected {expected} queue-lock waiters");
 }
 
 async fn register_user(state: &Arc<AppState>, username: &str) -> (String, String, i32) {
@@ -225,434 +143,191 @@ fn delete(path: &str, token: &str, csrf: &str) -> Request<Body> {
         .unwrap()
 }
 
-#[tokio::test]
-async fn delete_thread_removes_events_and_reading_order_items() {
-    let (state, token, csrf, user_id, _guard) = setup_user("thread-delete-fk").await;
-    let conn = state.pool.get().await.unwrap();
-
-    let thread_id: i32 = conn
-        .query_one(
-            "INSERT INTO threads (title, issues_remaining, queue_position, status, user_id, created_at) \
-             VALUES ($1, 1, 1, 'active', $2, NOW()) RETURNING id",
-            &[&"Paper Girls QA Edit", &user_id],
-        )
-        .await
+fn post_json(path: &str, reader: &Reader, body: &Value) -> Request<Body> {
+    Request::builder()
+        .method("POST")
+        .uri(path)
+        .header(header::AUTHORIZATION, format!("Bearer {}", reader.token))
+        .header("x-csrf-token", &reader.csrf)
+        .header(header::COOKIE, format!("csrf_token={}", reader.csrf))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body.to_string()))
         .unwrap()
-        .get(0);
-
-    // Events referencing the thread previously blocked deletion with
-    // events_thread_id_fkey; include a pending-roll style event and a rating.
-    conn.execute(
-        "INSERT INTO events (type, timestamp, user_id, thread_id, selected_thread_id) \
-         VALUES ('roll', NOW(), $1, $2, $2)",
-        &[&user_id, &thread_id],
-    )
-    .await
-    .unwrap();
-    conn.execute(
-        "INSERT INTO events (type, timestamp, user_id, thread_id, rating) \
-         VALUES ('rate', NOW(), $1, $2, 4.0::float8)",
-        &[&user_id, &thread_id],
-    )
-    .await
-    .unwrap();
-
-    // reading_order_items.thread_id has no ON DELETE cascade in the schema, so
-    // thread deletion must remove it explicitly.
-    let reading_order_id: i32 = conn
-        .query_one(
-            "INSERT INTO reading_orders (name, user_id) VALUES ($1, $2) RETURNING id",
-            &[&"QA list", &user_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    conn.execute(
-        "INSERT INTO reading_order_items (reading_order_id, thread_id, position) \
-         VALUES ($1, $2, 1)",
-        &[&reading_order_id, &thread_id],
-    )
-    .await
-    .unwrap();
-
-    let (status, body) = send(
-        &state,
-        delete(&format!("/api/v2/threads/{thread_id}"), &token, &csrf),
-    )
-    .await;
-    assert_eq!(status, StatusCode::NO_CONTENT, "{body:?}");
-
-    let thread_count: i64 = conn
-        .query_one("SELECT count(*) FROM threads WHERE id = $1", &[&thread_id])
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(thread_count, 0, "thread row must be deleted");
-
-    let event_count: i64 = conn
-        .query_one(
-            "SELECT count(*) FROM events WHERE thread_id = $1",
-            &[&thread_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(
-        event_count, 0,
-        "events referencing the thread must be removed"
-    );
-
-    let item_count: i64 = conn
-        .query_one(
-            "SELECT count(*) FROM reading_order_items WHERE thread_id = $1",
-            &[&thread_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(
-        item_count, 0,
-        "reading order entries for the deleted thread must be removed"
-    );
-
-    let delete_audit_count: i64 = conn
-        .query_one(
-            "SELECT count(*) FROM events WHERE user_id = $1 AND type = 'delete' AND thread_id IS NULL",
-            &[&user_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(
-        delete_audit_count, 1,
-        "a delete audit event should be recorded"
-    );
 }
 
-#[tokio::test]
-async fn delete_thread_not_found_returns_404() {
-    let (state, token, csrf, _user_id, _guard) = setup_user("thread-delete-404").await;
-    let (status, _body) = send(&state, delete("/api/v2/threads/999999", &token, &csrf)).await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-}
-
-/// Reproduce the production-only schema drift that caused #5461: the
-/// `events.thread_id` FK lacked `ON DELETE CASCADE`, so a plain thread delete
-/// failed with `events_thread_id_fkey`. The explicit event cleanup must make the
-/// delete succeed even against this non-cascading schema; removing that cleanup
-/// makes this test fail with a 400 FK violation.
-#[tokio::test]
-async fn delete_thread_removes_non_cascading_event_reference() {
-    // Acquire the shared-schema test lock first so the DDL below cannot race a
-    // sibling test in the same binary.
-    let (state, token, csrf, user_id, _guard) = setup_user("thread-delete-nocascade").await;
-    let admin = admin_connection().await;
-    set_events_thread_fk_cascade(&admin, false).await;
-
+/// A synthetic 24-issue series like the reported Ultimate Black Panther row:
+/// 12 read issues, each with a read event and a rating event, and 12 unread.
+async fn seed_series(state: &Arc<AppState>, user_id: i32, title: &str, position: i32) -> i32 {
     let conn = state.pool.get().await.unwrap();
     let thread_id: i32 = conn
         .query_one(
-            "INSERT INTO threads (title, issues_remaining, queue_position, status, user_id, created_at) \
-             VALUES ('Noncascading events', 0, 1, 'active', $1, NOW()) RETURNING id",
-            &[&user_id],
+            "INSERT INTO threads (title, issues_remaining, total_issues, queue_position, status, \
+                                  user_id, created_at) \
+             VALUES ($1, 12, 24, $3, 'active', $2, NOW()) RETURNING id",
+            &[&title, &user_id, &position],
         )
         .await
         .unwrap()
         .get(0);
-    conn.execute(
-        "INSERT INTO events (type, timestamp, user_id, thread_id) \
-         VALUES ('rate', NOW(), $1, $2)",
-        &[&user_id, &thread_id],
-    )
-    .await
-    .unwrap();
-
-    let (status, body) = send(
-        &state,
-        delete(&format!("/api/v2/threads/{thread_id}"), &token, &csrf),
-    )
-    .await;
-    let event_count: i64 = conn
-        .query_one(
-            "SELECT count(*) FROM events WHERE thread_id = $1",
-            &[&thread_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    let thread_count: i64 = conn
-        .query_one("SELECT count(*) FROM threads WHERE id = $1", &[&thread_id])
-        .await
-        .unwrap()
-        .get(0);
-
-    // Restore the canonical constraint before asserting, so a failed assertion
-    // never leaves the shared schema in the non-cascading test condition.
-    set_events_thread_fk_cascade(&admin, true).await;
-
-    assert_eq!(status, StatusCode::NO_CONTENT, "{body:?}");
-    assert_eq!(
-        event_count, 0,
-        "explicit cleanup must remove non-cascading event references"
-    );
-    assert_eq!(thread_count, 0, "thread row must be deleted");
-}
-
-/// Reproduce the production schema condition behind #5860: deleting a thread's
-/// events fails while a snapshot still references one of them because
-/// `snapshots_event_id_fkey` lacks ON DELETE CASCADE. Explicit snapshot cleanup
-/// must make the delete succeed; without it this returns a 400 FK violation.
-#[tokio::test]
-async fn delete_thread_removes_non_cascading_snapshot_reference() {
-    // Hold the shared-schema test lock before any DDL so sibling tests cannot
-    // observe the non-cascading constraint.
-    let (state, token, csrf, user_id, _guard) = setup_user("thread-delete-snapshot-fk").await;
-    let admin = admin_connection().await;
-    set_snapshots_event_fk_cascade(&admin, false).await;
-
-    let conn = state.pool.get().await.unwrap();
-    let thread_id: i32 = conn
-        .query_one(
-            "INSERT INTO threads (title, issues_remaining, queue_position, status, user_id, created_at) \
-             VALUES ('Snapshotted series', 1, 1, 'active', $1, NOW()) RETURNING id",
-            &[&user_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    let event_id: i32 = conn
-        .query_one(
-            "INSERT INTO events (type, timestamp, user_id, thread_id) \
-             VALUES ('rate', NOW(), $1, $2) RETURNING id",
-            &[&user_id, &thread_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    let session_id: i32 = conn
-        .query_one(
-            "INSERT INTO sessions (start_die, user_id) VALUES (6, $1) RETURNING id",
-            &[&user_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    let snapshot_id: i32 = conn
-        .query_one(
-            "INSERT INTO snapshots (session_id, event_id, thread_states, created_at) \
-             VALUES ($1, $2, '{}'::json, NOW()) RETURNING id",
-            &[&session_id, &event_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    // An unrelated snapshot in the same session must survive the cleanup.
-    let unrelated_event_id: i32 = conn
-        .query_one(
-            "INSERT INTO events (type, timestamp, user_id, thread_id) \
-             VALUES ('rate', NOW(), $1, NULL) RETURNING id",
-            &[&user_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    let unrelated_snapshot_id: i32 = conn
-        .query_one(
-            "INSERT INTO snapshots (session_id, event_id, thread_states, created_at) \
-             VALUES ($1, $2, '{}'::json, NOW()) RETURNING id",
-            &[&session_id, &unrelated_event_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-
-    let (status, body) = send(
-        &state,
-        delete(&format!("/api/v2/threads/{thread_id}"), &token, &csrf),
-    )
-    .await;
-
-    // Restore the canonical constraint before asserting, so a failed assertion
-    // never leaves the shared schema in the non-cascading test condition.
-    set_snapshots_event_fk_cascade(&admin, true).await;
-
-    assert_eq!(status, StatusCode::NO_CONTENT, "{body:?}");
-    for (label, sql, id) in [
-        (
-            "snapshots referencing the deleted thread's event",
-            "SELECT count(*) FROM snapshots WHERE id = $1",
-            snapshot_id,
-        ),
-        (
-            "events of the deleted thread",
-            "SELECT count(*) FROM events WHERE id = $1",
-            event_id,
-        ),
-        (
-            "deleted thread",
-            "SELECT count(*) FROM threads WHERE id = $1",
-            thread_id,
-        ),
-    ] {
-        let count: i64 = conn.query_one(sql, &[&id]).await.unwrap().get(0);
-        assert_eq!(count, 0, "{label} must be removed");
+    for number in 1..=24_i32 {
+        let read = number <= 12;
+        let issue_id: i32 = conn
+            .query_one(
+                "INSERT INTO issues (thread_id, issue_number, status, read_at, created_at, position) \
+                 VALUES ($1, $2, $3, CASE WHEN $4 THEN NOW() END, NOW(), $5) RETURNING id",
+                &[
+                    &thread_id,
+                    &number.to_string(),
+                    &if read { "read" } else { "unread" },
+                    &read,
+                    &number,
+                ],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        if read {
+            conn.execute(
+                "INSERT INTO events (type, timestamp, user_id, thread_id, issue_id, issue_number) \
+                 VALUES ('read', NOW(), $1, $2, $3, $4)",
+                &[&user_id, &thread_id, &issue_id, &number.to_string()],
+            )
+            .await
+            .unwrap();
+            conn.execute(
+                "INSERT INTO events (type, timestamp, user_id, thread_id, issue_id, issue_number, rating) \
+                 VALUES ('rate', NOW(), $1, $2, $3, $4, $5)",
+                &[
+                    &user_id,
+                    &thread_id,
+                    &issue_id,
+                    &number.to_string(),
+                    &(f64::from(number % 5) + 1.0),
+                ],
+            )
+            .await
+            .unwrap();
+        }
     }
-    let unrelated_count: i64 = conn
-        .query_one(
-            "SELECT count(*) FROM snapshots WHERE id = $1",
-            &[&unrelated_snapshot_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(
-        unrelated_count, 1,
-        "snapshots for unrelated events must be preserved"
-    );
+    thread_id
 }
 
-/// Delete is a changed writer: it now removes events, reading-order items and
-/// continuity checkpoints before the thread row. Force a deterministic
-/// interleaving against a sibling writer (update) on the same thread so a lock
-/// inversion would deadlock, exactly like the update-vs-exclude regression.
-#[tokio::test]
-async fn delete_and_update_with_dependent_rows_do_not_deadlock() {
-    let (state, token, csrf, user_id, _guard) =
-        setup_user_with_pool("thread-delete-race", "8").await;
-    let mut holder = state.pool.get().await.unwrap();
+/// Everything the series delete used to destroy, read as one comparable value.
+async fn history(state: &Arc<AppState>, thread_id: i32) -> Value {
     let conn = state.pool.get().await.unwrap();
-
-    let thread_id: i32 = conn
-        .query_one(
-            "INSERT INTO threads (title, issues_remaining, queue_position, status, user_id, created_at) \
-             VALUES ('Race', 1, 1, 'active', $1, NOW()) RETURNING id",
-            &[&user_id],
-        )
+    let thread: i64 = conn
+        .query_one("SELECT count(*) FROM threads WHERE id = $1", &[&thread_id])
         .await
         .unwrap()
         .get(0);
-    let issue_ids: Vec<i32> = conn
+    let issues = conn
         .query(
-            "INSERT INTO issues (thread_id, issue_number, status, created_at, position) \
-             VALUES ($1, '1', 'unread', NOW(), 0), ($1, '2', 'unread', NOW(), 1) RETURNING id",
+            "SELECT id, issue_number, status FROM issues WHERE thread_id = $1 ORDER BY position",
             &[&thread_id],
         )
         .await
+        .unwrap();
+    let events = conn
+        .query(
+            "SELECT e.id, e.type, e.issue_id, e.rating FROM events e \
+             WHERE e.thread_id = $1 OR e.issue_id IN (SELECT id FROM issues WHERE thread_id = $1) \
+             ORDER BY e.id",
+            &[&thread_id],
+        )
+        .await
+        .unwrap();
+    json!({
+        "thread": thread,
+        "issues": issues.iter().map(|row| json!([
+            row.get::<_, i32>(0), row.get::<_, String>(1), row.get::<_, String>(2)
+        ])).collect::<Vec<_>>(),
+        "events": events.iter().map(|row| json!([
+            row.get::<_, i32>(0), row.get::<_, String>(1),
+            row.get::<_, Option<i32>>(2), row.get::<_, Option<f64>>(3)
+        ])).collect::<Vec<_>>(),
+    })
+}
+
+async fn delete_audit_events(state: &Arc<AppState>, user_id: i32) -> i64 {
+    state
+        .pool
+        .get()
+        .await
         .unwrap()
-        .iter()
-        .map(|row| row.get(0))
-        .collect();
-    let issue_id = issue_ids[0];
-    // All three dependent-row kinds the delete writer now removes.
-    conn.execute(
-        "INSERT INTO events (type, timestamp, user_id, thread_id) \
-         VALUES ('roll', NOW(), $1, $2)",
-        &[&user_id, &thread_id],
-    )
-    .await
-    .unwrap();
-    let order_id: i32 = conn
         .query_one(
-            "INSERT INTO reading_orders (name, user_id) VALUES ('Race list', $1) RETURNING id",
+            "SELECT count(*) FROM events WHERE user_id = $1 AND type = 'delete'",
             &[&user_id],
         )
         .await
         .unwrap()
-        .get(0);
-    conn.execute(
-        "INSERT INTO reading_order_items (reading_order_id, thread_id, position) \
-         VALUES ($1, $2, 1)",
-        &[&order_id, &thread_id],
-    )
-    .await
-    .unwrap();
-    conn.execute(
-        "INSERT INTO continuity_rules (user_id, source_type, source_id, target_type, target_id, \
-             satisfaction_type, checkpoint_issue_id, created_at, updated_at) \
-         VALUES ($1, 'issue', $2, 'issue', $3, 'checkpoint', $2, NOW(), NOW())",
-        &[&user_id, &issue_id, &issue_ids[1]],
-    )
-    .await
-    .unwrap();
+        .get(0)
+}
 
-    // Hold the queue advisory lock first, as every sibling writer does, so the
-    // two requests park in a deterministic order instead of racing at random.
-    let hold = holder.transaction().await.unwrap();
-    hold.execute(
-        "SELECT pg_advisory_xact_lock($1, $2)",
-        &[&QUEUE_LOCK_NAMESPACE, &user_id],
-    )
-    .await
-    .unwrap();
+#[tokio::test]
+async fn series_delete_is_refused_and_keeps_all_history() {
+    let (state, reader, _guard) = setup("series-delete-retired").await;
+    let thread_id = seed_series(&state, reader.user_id, "Ultimate Black Panther", 1).await;
+    let other_id = seed_series(&state, reader.user_id, "Black Panther", 2).await;
+    let before = history(&state, thread_id).await;
+    let other_before = history(&state, other_id).await;
+    assert_eq!(before["issues"].as_array().unwrap().len(), 24);
+    assert_eq!(before["events"].as_array().unwrap().len(), 24);
 
-    let delete = {
-        let state = state.clone();
-        let token = token.clone();
-        let csrf = csrf.clone();
-        tokio::spawn(async move {
-            send(
-                &state,
-                delete(&format!("/api/v2/threads/{thread_id}"), &token, &csrf),
-            )
-            .await
-        })
-    };
-    wait_for_queue_lock_waiters(&conn, user_id, 1).await;
-    let update = {
-        let state = state.clone();
-        let token = token.clone();
-        let csrf = csrf.clone();
-        tokio::spawn(async move {
-            send(
-                &state,
-                Request::builder()
-                    .method("PATCH")
-                    .uri(format!("/api/v2/threads/{thread_id}"))
-                    .header(header::AUTHORIZATION, format!("Bearer {token}"))
-                    .header("x-csrf-token", &csrf)
-                    .header(header::COOKIE, format!("csrf_token={csrf}"))
-                    .header(header::CONTENT_TYPE, "application/json")
-                    .body(Body::from(json!({"issues_remaining": 2}).to_string()))
-                    .unwrap(),
-            )
-            .await
-        })
-    };
-    wait_for_queue_lock_waiters(&conn, user_id, 2).await;
-    hold.commit().await.unwrap();
+    let path = format!("/api/v2/threads/{thread_id}");
+    let (status, body) = send(&state, delete(&path, &reader.token, &reader.csrf)).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body:?}");
+    assert_eq!(body["detail"]["code"], "thread_delete_retired", "{body:?}");
 
-    let (d, u) = tokio::join!(delete, update);
-    let (d_status, d_body) = d.expect("delete task");
-    let (u_status, u_body) = u.expect("update task");
+    // The old v1 path is not mounted, so it cannot reach a writer either.
+    let path = format!("/api/v1/threads/{thread_id}");
+    let (status, body) = send(&state, delete(&path, &reader.token, &reader.csrf)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body:?}");
+
     assert_eq!(
-        d_status,
-        StatusCode::NO_CONTENT,
-        "delete deadlocked or errored: {d_status} {d_body:?}"
+        history(&state, thread_id).await,
+        before,
+        "no history may change"
     );
-    assert_ne!(
-        u_status,
-        StatusCode::INTERNAL_SERVER_ERROR,
-        "update deadlocked or errored: {u_status} {u_body:?}"
-    );
-    assert!(
-        matches!(u_status, StatusCode::OK | StatusCode::NOT_FOUND),
-        "unexpected update status: {u_status} {u_body:?}"
-    );
+    assert_eq!(history(&state, other_id).await, other_before);
+    assert_eq!(delete_audit_events(&state, reader.user_id).await, 0);
+}
 
-    let thread_count: i64 = conn
-        .query_one("SELECT count(*) FROM threads WHERE id = $1", &[&thread_id])
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(thread_count, 0, "thread must be deleted after the race");
-    for (label, sql) in [
-        ("events", "SELECT count(*) FROM events WHERE thread_id = $1"),
-        (
-            "reading_order_items",
-            "SELECT count(*) FROM reading_order_items WHERE thread_id = $1",
-        ),
+#[tokio::test]
+async fn series_delete_of_missing_or_foreign_series_returns_404_and_changes_nothing() {
+    let (state, owner, _guard) = setup("series-delete-owner").await;
+    let intruder = add_reader(&state, "series-delete-intruder").await;
+    let thread_id = seed_series(&state, owner.user_id, "Owner series", 1).await;
+    let before = history(&state, thread_id).await;
+
+    for path in [
+        format!("/api/v2/threads/{thread_id}"),
+        "/api/v2/threads/999999".to_owned(),
     ] {
-        let count: i64 = conn.query_one(sql, &[&thread_id]).await.unwrap().get(0);
-        assert_eq!(count, 0, "{label} must be removed after the race");
+        let (status, body) = send(&state, delete(&path, &intruder.token, &intruder.csrf)).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{path}: {body:?}");
     }
+    assert_eq!(history(&state, thread_id).await, before);
+}
+
+#[tokio::test]
+async fn remove_from_queue_keeps_issues_reads_and_ratings() {
+    let (state, reader, _guard) = setup("series-remove-from-queue").await;
+    let thread_id = seed_series(&state, reader.user_id, "Ultimate Black Panther", 1).await;
+    let before = history(&state, thread_id).await;
+
+    let (status, body) = send(
+        &state,
+        post_json(
+            "/api/v2/queue-exclusions",
+            &reader,
+            &json!({ "thread_ids": [thread_id] }),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+
+    let after = history(&state, thread_id).await;
+    assert_eq!(after["thread"], 1);
+    assert_eq!(after["issues"], before["issues"]);
+    assert_eq!(after["events"], before["events"]);
 }

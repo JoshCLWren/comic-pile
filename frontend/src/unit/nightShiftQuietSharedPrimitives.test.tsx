@@ -11,7 +11,6 @@ import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import ConfirmDialog from '../components/ConfirmDialog'
 import DeleteIssueDialog from '../pages/QueuePage/DeleteIssueDialog'
-import DeleteThreadDialog from '../pages/QueuePage/DeleteThreadDialog'
 import RemoveThreadDialog from '../pages/QueuePage/RemoveThreadDialog'
 import { HistorySecondaryButton } from '../pages/HistoryFilters'
 import type { Issue, ThreadListItem } from '../types'
@@ -70,25 +69,6 @@ describe('quiet shared dialogs (#6043)', () => {
     const close = screen.getByRole('button', { name: 'Close modal' })
     expect(close.className).toContain('focus-visible:ring-2')
     expect(close.className).toContain('focus-visible:ring-[var(--theme-focus-ring)]')
-  })
-
-  it('uses the shared quiet role for the Delete Series cancel', () => {
-    render(
-      <DeleteThreadDialog
-        thread={thread}
-        isPending={false}
-        error={null}
-        onConfirm={vi.fn()}
-        onCancel={vi.fn()}
-      />,
-    )
-
-    const cancel = screen.getByRole('button', { name: 'Cancel' })
-    expect(cancel.className).toContain('action-quiet')
-    expect(cancel.className).not.toContain('theme-danger')
-    expect(screen.getByTestId('confirm-delete-thread').className).toContain(
-      'bg-[var(--theme-danger)]',
-    )
   })
 
   it('uses the shared quiet role for Remove from Queue and Delete Issue cancels', () => {

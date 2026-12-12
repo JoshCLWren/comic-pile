@@ -57,7 +57,6 @@ interface QueueThreadCardProps {
   onEdit: () => void
   onDependencies: () => void
   onMigrate?: () => void
-  onDelete: () => void
   onRemoveFromQueue?: () => void
   positionActionsAvailable?: boolean
   sortBy?: 'position' | 'alphabetical' | 'created'
@@ -128,7 +127,6 @@ export default function QueueThreadCard({
   onEdit,
   onDependencies,
   onMigrate,
-  onDelete,
   onRemoveFromQueue,
   positionActionsAvailable = true,
   sortBy = 'position',
@@ -443,7 +441,6 @@ export default function QueueThreadCard({
               onMoveToBack={() => onMoveToBack()}
               onEdit={() => onEdit()}
               onDependencies={() => onDependencies()}
-              onDelete={() => onDelete()}
               onRemoveFromQueue={onRemoveFromQueue}
               positionActionsAvailable={positionActionsAvailable}
               snoozeLabel={snoozeLabel}

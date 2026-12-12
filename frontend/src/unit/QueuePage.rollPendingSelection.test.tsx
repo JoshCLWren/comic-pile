@@ -44,7 +44,6 @@ vi.mock('../hooks/useThread', () => ({
   useExcludeThread: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
   useCreateThread: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
   useUpdateThread: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
-  useDeleteThread: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
   useReactivateThread: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
 }))
 

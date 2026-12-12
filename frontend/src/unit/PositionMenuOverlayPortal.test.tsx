@@ -31,7 +31,6 @@ function renderMenu() {
         onMoveToBack={vi.fn()}
         onEdit={vi.fn()}
         onDependencies={vi.fn()}
-        onDelete={vi.fn()}
       />
     </PositionMenuProvider>,
   )

@@ -8,7 +8,7 @@ import {
   useMoveToPosition,
   useShuffleQueue,
 } from '../../hooks/useQueue'
-import { useDeleteThread, useExcludeThread } from '../../hooks/useThread'
+import { useExcludeThread } from '../../hooks/useThread'
 import { rollApi } from '../../services/api-roll'
 import { useUnsnooze } from '../../hooks/useRoll'
 import type { RollUnsnoozeResponse } from '../../services/apiTypes'
@@ -62,7 +62,6 @@ function restoreSeriesActionsFocusByThreadId(threadId: number): void {
  * deterministic doubles without module mocking.
  */
 export interface UseQueueThreadActionsDeps {
-  deleteHook?: typeof useDeleteThread
   excludeHook?: typeof useExcludeThread
   moveToFrontHook?: typeof useMoveToFront
   moveToBackHook?: typeof useMoveToBack
@@ -83,12 +82,6 @@ interface QueueThreadActionResult {
   handleDragOver: (threadId: number) => (event: DragEvent<HTMLElement>) => void
   handleDrop: (threadId: number, activeThreads: ThreadListItem[]) => (event: DragEvent<HTMLElement>) => void
   handleDragEnd: () => void
-  pendingDeleteThread: ThreadListItem | null
-  deleteError: string | null
-  isDeletePending: boolean
-  requestDelete: (thread: ThreadListItem) => void
-  confirmDelete: () => Promise<void> | void
-  cancelDelete: () => void
   pendingRemoveThread: ThreadListItem | null
   removeError: string | null
   isRemovePending: boolean
@@ -122,7 +115,6 @@ export function useQueueThreadActions(
   } = params
   const auth = useContext(AuthContext)
   const {
-    deleteHook = useDeleteThread,
     excludeHook = useExcludeThread,
     moveToFrontHook = useMoveToFront,
     moveToBackHook = useMoveToBack,
@@ -149,7 +141,6 @@ export function useQueueThreadActions(
   const unsnooze = unsnoozeOverride ?? unsnoozeMutation.mutate
 
   const { showToast } = toastHook()
-  const deleteMutation = deleteHook()
   const excludeMutation = excludeHook()
   const moveToFrontMutation = moveToFrontHook()
   const moveToBackMutation = moveToBackHook()
@@ -159,8 +150,6 @@ export function useQueueThreadActions(
   const [draggedThreadId, setDraggedThreadId] = useState<number | null>(null)
   const [dragOverThreadId, setDragOverThreadId] = useState<number | null>(null)
   const [reorderError, setReorderError] = useState<string | null>(null)
-  const [pendingDeleteThread, setPendingDeleteThread] = useState<ThreadListItem | null>(null)
-  const [deleteError, setDeleteError] = useState<string | null>(null)
   const [pendingRemoveThread, setPendingRemoveThread] = useState<ThreadListItem | null>(null)
   const [removeError, setRemoveError] = useState<string | null>(null)
   const [isShuffleConfirmOpen, setIsShuffleConfirmOpen] = useState(false)
@@ -217,16 +206,6 @@ export function useQueueThreadActions(
     setDragOverThreadId(null)
   }, [])
 
-  const requestDelete = useCallback((thread: ThreadListItem) => {
-    setDeleteError(null)
-    setPendingDeleteThread(thread)
-  }, [])
-
-  const cancelDelete = useCallback(() => {
-    setDeleteError(null)
-    setPendingDeleteThread(null)
-  }, [])
-
   const requestRemove = useCallback((thread: ThreadListItem) => {
     setRemoveError(null)
     setPendingRemoveThread(thread)
@@ -254,22 +233,6 @@ export function useQueueThreadActions(
       showToast(`Failed to remove series: ${detail}`, 'error')
     }
   }, [pendingRemoveThread, excludeMutation, showToast])
-
-  const confirmDelete = useCallback(async () => {
-    if (!pendingDeleteThread) return
-    const threadId = pendingDeleteThread.id
-    const threadTitle = pendingDeleteThread.title
-    setDeleteError(null)
-    try {
-      await deleteMutation.mutate(threadId)
-      setPendingDeleteThread(null)
-      showToast(`Deleted "${threadTitle}"`, 'success')
-    } catch (err: unknown) {
-      const detail = getApiErrorDetail(err)
-      setDeleteError(detail)
-      showToast(`Failed to delete series: ${detail}`, 'error')
-    }
-  }, [pendingDeleteThread, deleteMutation, showToast])
 
   const handleMoveToFront = useCallback(
     (threadId: number) => {
@@ -389,12 +352,6 @@ export function useQueueThreadActions(
     handleDragOver,
     handleDrop,
     handleDragEnd,
-    pendingDeleteThread,
-    deleteError,
-    isDeletePending: deleteMutation.isPending,
-    requestDelete,
-    confirmDelete,
-    cancelDelete,
     pendingRemoveThread,
     removeError,
     isRemovePending: excludeMutation.isPending,
