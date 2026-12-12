@@ -57,7 +57,8 @@ async function renderedCoverDigest(
   locator: import('@playwright/test').Locator,
 ): Promise<string> {
   return locator.evaluate(async (element) => {
-    const image = element as HTMLImageElement
+    if (!(element instanceof HTMLImageElement)) throw new Error('Expected cover image')
+    const image = element
     if (!image.complete) await image.decode()
     const canvas = document.createElement('canvas')
     canvas.width = image.naturalWidth
