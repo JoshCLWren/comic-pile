@@ -265,7 +265,6 @@
         "frontend/src/unit/readingMode.service.test.ts",
         "frontend/src/unit/readingPlansCrossTabSync.test.tsx",
         "frontend/src/unit/register-signup-copy.test.tsx",
-        "frontend/src/unit/resume-recovery.test.tsx",
         "frontend/src/unit/rollDieModeReadout.test.tsx",
         "frontend/src/unit/setup.ts",
         "frontend/src/unit/testUtils/dice3dHarness.ts",
