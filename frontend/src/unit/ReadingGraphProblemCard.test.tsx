@@ -199,6 +199,21 @@ describe('ReadingGraphProblemCard', () => {
     expect(screen.getByRole('button', { name: /Delete Reading List/ })).toBeInTheDocument()
   })
 
+  it('degrades a malformed settled payload with omitted collections instead of crashing', async () => {
+    // A settled response that omits `cycles`/`repairs` (or a cycle's `edges`)
+    // violates the generated contract at runtime; the card must read those
+    // collections as empty rather than throw during render.
+    vi.mocked(readingGraphProblemApi.getGraph).mockResolvedValue({
+      status: 'cycle',
+      cycles: [{ message: 'Reading constraint cycle: 142 -> 130' }],
+    } as unknown as typeof graphWithCycle)
+    renderCard()
+
+    expect(await screen.findByText('Reading order needs repair')).toBeInTheDocument()
+    expect(screen.getByText('A stored ordering cycle was found.')).toBeInTheDocument()
+    expect(screen.getByText(/No automatic repair was found/)).toBeInTheDocument()
+  })
+
   it('shows a retryable error when the repair preview fails', async () => {
     vi.mocked(readingGraphProblemApi.getGraph).mockResolvedValue(graphWithCycle)
     vi.mocked(readingGraphProblemApi.repair).mockRejectedValue(new Error('boom'))

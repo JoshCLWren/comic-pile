@@ -433,6 +433,13 @@ behaviors:
     status: covered
     specs: ["replacement-undo-persistence.spec.ts"]
 
+  - id: LIST-004
+    area: order
+    behavior: "CBL replacement through the v2 preview/commit/undo endpoints replaces only the targeted Reading List (even with a same-named twin), writes nothing on cancel, a stale list version, or a stale CBL source revision, keeps saved manual extras unless explicitly opted out, replays an exact retry without a second write, rejects a concurrent stale writer, preserves a saved overlap choice through replacement so it drives Roll blocking before, during, and after, and Undo after a new post-commit rating leaves read history (ReadingSessions, issue read state) and ratings intact"
+    priority: P1
+    status: covered
+    specs: ["cbl-replace-review.spec.ts", "cbl-replace-review-safety.spec.ts"]
+
   - id: LIST-006
     area: order
     behavior: "Two readers adopt one shared Reading List definition with independent progress and personal skips; author edits reach every adopter, stale and unauthorized edits surface conflict and permission feedback, and removing one adoption leaves the definition and the other reader intact"

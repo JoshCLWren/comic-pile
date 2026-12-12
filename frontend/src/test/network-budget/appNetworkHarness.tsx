@@ -132,6 +132,25 @@ export function defaultHandlers(auth: AuthMode, user: HarnessUser): HandlerMap {
     'GET /api/v2/users/me/preferences': () => ({ data: { theme: 'classic', user_id: user.id } }),
     'GET /api/v2/releases': () => ({ data: { releases: [], total: 0 } }),
     'GET /api/v2/demo-roll': () => ({ data: DEMO_ROLL }),
+    // Faithful healthy Roll graph shapes: the eligible-pool projection carries
+    // authoritative graph health, so Roll withholds the detailed reading-graph
+    // read. The generic `{}` default omits `graph_status`, which legitimately
+    // falls back to that detailed read and would pollute exact row budgets.
+    'GET /api/v2/roll/eligible-issue-ids': () => ({
+      data: { die: 20, thread_ids: [], issue_ids: [], pool_reason: 'ready', graph_status: 'ok' },
+    }),
+    'GET /api/v2/reading-graph': () => ({
+      data: {
+        status: 'ok',
+        cycles: [],
+        cyclic_issue_ids: [],
+        affected_lists: [],
+        affected_threads: [],
+        repairs: [],
+        unresolved_reference_count: 0,
+        frontier_audit: null,
+      },
+    }),
     'POST /api/v2/readingSessions': () => ({ data: { session_id: 1, created: false } }),
   }
 }
