@@ -4,6 +4,7 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from '
 import { QueryClientProvider, useQueryClient } from '@tanstack/react-query'
 import { queryClient } from './query/queryClient'
 import { clearSessionCache, resumeQueriesAfterOutage } from './query/cacheEffects'
+import { clearCoverImageCache } from './utils/coverImageSource'
 import {
   markAuthDegraded,
   markAuthRecovered,
@@ -127,6 +128,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     recoveryPromise.current = null
     clearAccessToken()
     clearSessionCache(client)
+    // Cover pixels belong to the ended session; never carry them into the
+    // next account in this tab (#6723).
+    clearCoverImageCache()
     setAuthState(prev => ({
       ...prev,
       status: 'unauthenticated',

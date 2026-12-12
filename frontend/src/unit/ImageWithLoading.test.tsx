@@ -1,12 +1,17 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, waitFor, act, fireEvent } from '@testing-library/react'
 import ImageWithLoading from '../components/ImageWithLoading'
+import { resetCoverImageCacheForTests } from '../utils/coverImageSource'
 
 function getImage(container: HTMLElement): HTMLImageElement {
   const image = container.querySelector('img')
   if (!image) throw new Error('Image element not found')
   return image
 }
+
+beforeEach(() => {
+  resetCoverImageCacheForTests()
+})
 
 describe('ImageWithLoading', () => {
   afterEach(() => {

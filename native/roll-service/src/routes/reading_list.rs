@@ -12,7 +12,7 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         // successor exists and no shipped caller uses it.
         .route(
             "/api/v2/reading-lists",
-            get(reading_list::list_reading_lists),
+            get(reading_list_summary::list_reading_lists),
         )
         .route(
             "/api/v2/reading-lists",

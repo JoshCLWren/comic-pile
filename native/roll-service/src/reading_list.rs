@@ -45,16 +45,6 @@ pub struct ReadingListEntry {
 }
 
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
-pub struct ReadingListSummary {
-    pub id: i32,
-    pub name: String,
-    pub description: Option<String>,
-    pub mode: String,
-    pub issue_count: i32,
-    pub updated_at: String,
-}
-
-#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct ReadingList {
     pub id: i32,
     pub user_id: i32,
@@ -148,22 +138,6 @@ pub struct ReadingListWrite {
     #[serde(default)]
     pub expected_updated_at: Option<String>,
 }
-
-/// Documentation-only operation for the Reading List collection.
-#[utoipa::path(
-    get,
-    path = "/api/v2/reading-lists",
-    tag = "reading-lists",
-    description = "Owner-scoped compact Reading List rows ordered by name.",
-    responses(
-        (status = 200, description = "Owned Reading Lists", body = Vec<ReadingListSummary>),
-        (status = 401, description = "Not authenticated"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn list_reading_lists_documentation() {}
 
 /// Documentation-only operation for one Reading List.
 #[utoipa::path(
@@ -401,37 +375,6 @@ pub(crate) fn list_from_row(
         entries,
         warnings,
     }
-}
-
-/// `GET /api/v2/reading-lists`
-pub async fn list_reading_lists(
-    State(state): State<Arc<AppState>>,
-    user: AuthenticatedUser,
-) -> Result<Json<Vec<ReadingListSummary>>, ApiError> {
-    let conn = db::checkout(&state).await?;
-    let rows = conn
-        .query(
-            "SELECT l.id, l.name, l.description, l.mode, l.updated_at::text,
-                    (SELECT count(*)::int FROM custom_cbl_entries e WHERE e.list_id=l.id)
-             FROM custom_cbl_lists l
-             WHERE l.user_id=$1
-             ORDER BY lower(l.name), l.id",
-            &[&user.id()],
-        )
-        .await
-        .map_err(db::query_error)?;
-    Ok(Json(
-        rows.iter()
-            .map(|row| ReadingListSummary {
-                id: row.get(0),
-                name: row.get(1),
-                description: row.get(2),
-                mode: row.get(3),
-                updated_at: row.get(4),
-                issue_count: row.get(5),
-            })
-            .collect(),
-    ))
 }
 
 /// `GET /api/v2/reading-lists/{list_id}`

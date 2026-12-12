@@ -167,7 +167,6 @@ const PLAN_TAGS = GET('/api/v2/tags/effective/plans/7')
 const TAGS_CATALOG = GET('/api/v2/tags')
 const CUSTOM_LISTS = GET('/api/v2/reading-lists')
 const CUSTOM_LIST_SEVEN = GET('/api/v2/reading-lists/7')
-const CUSTOM_LIST_SEVEN_READER = GET('/api/v2/reading-lists/7/reader')
 const CUSTOM_LIST_SEVEN_REPLACEMENT_UNDO = GET('/api/v2/reading-lists/7/replacement-snapshots/latest')
 
 beforeEach(() => {
@@ -346,10 +345,11 @@ describe('/reading-lists', () => {
   it('loads the owned list index without fetching an arbitrary list', async () => {
     renderRoute('/reading-lists')
     await screen.findByRole('heading', { name: /^Reading Lists$/ })
-    await settle(2)
-    // The cover-led gallery reads one bounded reader projection for each
-    // visible saved list. It must still avoid the arbitrary list detail route.
-    expectExact([CUSTOM_LISTS, CUSTOM_LIST_SEVEN_READER])
+    await settle(1)
+    // The collection read carries progress and preview ids for every visible
+    // list (#6721), so the index opens no reader projection and never fetches
+    // an arbitrary list detail route.
+    expectExact([CUSTOM_LISTS])
   })
 })
 
