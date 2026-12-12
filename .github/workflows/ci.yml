@@ -146,6 +146,26 @@ jobs:
       - name: Verify the committed OpenAPI snapshot is current
         run: node scripts/check_openapi_snapshot.mjs
 
+      - name: Prove the drift guard rejects an intentionally stale snapshot
+        run: |
+          set -Eeuo pipefail
+          stale="$(mktemp -d)"
+          trap 'rm -rf "$stale"' EXIT
+          mkdir -p "$stale/frontend/src/generated"
+          node - "$stale/frontend/src/generated/openapi.json" <<'NODE'
+          const fs = require('node:fs');
+          const source = fs.readFileSync('frontend/src/generated/openapi.json', 'utf8');
+          const document = JSON.parse(source);
+          document.info.title = `${document.info.title} (intentionally stale)`;
+          fs.writeFileSync(process.argv[2], `${JSON.stringify(document, null, 2)}\n`);
+          NODE
+          if node scripts/check_openapi_snapshot.mjs --snapshot "$stale/frontend/src/generated/openapi.json" >"$stale/output" 2>&1; then
+            echo '::error::The drift guard accepted an intentionally stale snapshot'
+            cat "$stale/output"
+            exit 1
+          fi
+          grep -Fxq 'pnpm run generate:api-contract' "$stale/output"
+
       - name: Install root Node tooling for type generation
         run: pnpm install --frozen-lockfile --filter comic-pile
 
