@@ -977,18 +977,23 @@ export default function CustomCBLBuilder({
               {entries.length > 0 && (
                 <div ref={listNavigationRef} tabIndex={-1} className="surface-panel scroll-mt-4 space-y-3 p-3" aria-label="Reading List navigation">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h4 className="text-sm font-bold text-[var(--theme-text-primary)]">Ordered issues ({entries.length})</h4>
-                    {nextUnreadIssueId && (
+                    <h4 className="text-sm font-bold text-[var(--theme-text-primary)]">Ordered issues ({activeEntries.length} of {entries.length})</h4>
+                    {nextUnreadIssueId && progressIssue && (
                       <button type="button" onClick={returnToProgress} className="min-h-11 rounded-lg border border-[var(--theme-continuity-accent)] px-3 text-sm font-semibold text-[var(--theme-continuity-accent)]">
-                        Go to next unread · #{progressIndex + 1}
+                        Go to next unread · #{progressIssue.position}
                       </button>
                     )}
                     <p className="text-xs text-[var(--theme-text-muted)]">Changes are saved with the list.</p>
                   </div>
                   <p className="text-xs text-[var(--theme-text-muted)]" aria-live="polite">
                     {nextUnreadIssueId && progressIssue
-                      ? `Current position: next unread is #${progressIndex + 1} · ${progressIssue.series_name} #${progressIssue.issue_number} (${progressIssue.status}).`
+                      ? `Current position: next unread is #${progressIssue.position} · ${progressIssue.series_name} #${progressIssue.issue_number} (${progressIssue.status}).`
                       : 'Current position: all issues in this list are read or skipped.'}
+                  </p>
+                  <p className="text-xs text-[var(--theme-text-muted)]">
+                    {skippedCount > 0
+                      ? `${skippedCount} skipped ${skippedCount === 1 ? 'issue is' : 'issues are'} hidden. Positions keep their saved numbering and the saved order is unchanged.`
+                      : 'Positions keep their saved numbering.'}
                   </p>
                   <label className="block text-sm text-[var(--theme-text-primary)]">
                     Find an issue already in this list
@@ -1018,7 +1023,7 @@ export default function CustomCBLBuilder({
                     <button type="button" disabled={!Number.isSafeInteger(Number(jumpPosition)) || Number(jumpPosition) < 1 || Number(jumpPosition) > entries.length} onClick={jumpToPosition} className="min-h-11 rounded-lg border border-[var(--theme-border)] px-4 text-sm font-semibold text-[var(--theme-text-primary)] disabled:opacity-40">Go to position</button>
                   </div>
                   <p aria-live="polite" className="text-xs text-[var(--theme-text-muted)]">
-                    {matchedEntries.length} matching issues · Page {currentPage + 1} of {pageCount}
+                    {matchedEntries.length} {matchedEntries.length === 1 ? 'issue' : 'issues'} shown · Page {currentPage + 1} of {pageCount}{skippedCount > 0 ? ` · ${skippedCount} skipped hidden` : ''}
                   </p>
                   <div className="flex items-center justify-between gap-2">
                     <button type="button" onClick={() => goToPage(currentPage - 1)} disabled={currentPage === 0} className="min-h-11 rounded-lg border border-[var(--theme-border)] px-3 text-sm font-semibold disabled:opacity-40">Previous 30</button>
