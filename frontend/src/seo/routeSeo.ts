@@ -67,7 +67,6 @@ export const ROUTE_SEO_TABLE: readonly RouteSeoEntry[] = [
   // the redirect source itself stays non-indexable with no canonical of its own.
   { pattern: '/threads/:id', visibility: 'public-noindex', canonicalPath: null, title: APP_TITLE, description: APP_DESCRIPTION },
   { pattern: '/creators', visibility: 'private', canonicalPath: null, title: `Creators — ${APP_TITLE}`, description: APP_DESCRIPTION },
-  { pattern: '/creators/showcase', visibility: 'private', canonicalPath: null, title: `Creator showcase — ${APP_TITLE}`, description: APP_DESCRIPTION },
   { pattern: '/creators/compare', visibility: 'private', canonicalPath: null, title: `Compare creators — ${APP_TITLE}`, description: APP_DESCRIPTION },
   { pattern: '/creators/:creatorKey', visibility: 'private', canonicalPath: null, title: `Creator — ${APP_TITLE}`, description: APP_DESCRIPTION },
   { pattern: '/history', visibility: 'private', canonicalPath: null, title: `History — ${APP_TITLE}`, description: APP_DESCRIPTION },

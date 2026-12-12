@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { createApiClient, getAccessToken, setAccessToken } from '../services/api'
 import { createCreatorsApi } from '../services/api-creators'
-import type { CreatorDetailResponse, CreatorListResponse, CreatorShowcaseResponse } from '../services/api-creators'
+import type { CreatorDetailResponse, CreatorListResponse } from '../services/api-creators'
 import { createCreatorSummariesApi } from '../services/creatorsApi'
 import type { CreatorSummariesResponse } from '../services/creatorsApi'
 import { setDefaultHttpClient, type ApiRequestConfig } from '../services/httpClient'
@@ -10,7 +10,7 @@ import { createHttpClientStub } from './httpClientStub'
 import { createTransportDouble } from './transportDouble'
 
 /** Payload any of the three creator read services resolves to. */
-type CreatorReadPayload = CreatorDetailResponse | CreatorListResponse | CreatorSummariesResponse | CreatorShowcaseResponse
+type CreatorReadPayload = CreatorDetailResponse | CreatorListResponse | CreatorSummariesResponse
 
 const client = createHttpClientStub()
 const creatorsApi = createCreatorsApi(client)
@@ -193,55 +193,6 @@ describe('creatorsApi', () => {
       expect(client.get).toHaveBeenCalledWith('/v2/creators/summaries', {
         params: { keys: 'creator:1672' },
         skipAuthRedirect: true,
-      })
-    })
-  })
-
-  describe('getShowcase', () => {
-    it('requests creator showcase with skipAuthRedirect: true', async () => {
-      const showcaseResponse = {
-        scenes: [
-          {
-            canonical_creator_key: 'creator:1672',
-            display_name: 'Test Creator',
-            average_rating: 4.5,
-            ratings_count: 10,
-            coverage: DETAIL_RESPONSE.coverage,
-            issues: [
-              {
-                issue_id: 1,
-                issue_number: '1',
-                thread_id: 7,
-                thread_title: 'Test Series',
-                effective_rating: 4.5,
-                cover_url: 'https://example.com/cover.jpg',
-              },
-            ],
-          },
-        ],
-        fallback: {
-          issues: [],
-        },
-      }
-      client.get.mockResolvedValue(showcaseResponse)
-
-      await expect(creatorsApi.getShowcase()).resolves.toEqual(showcaseResponse)
-
-      expect(client.get).toHaveBeenCalledWith('/v2/creators/showcase', {
-        skipAuthRedirect: true,
-      })
-    })
-
-    it('forwards an abort signal', async () => {
-      const controller = new AbortController()
-      const showcaseResponse = { scenes: [], fallback: { issues: [] } }
-      client.get.mockResolvedValue(showcaseResponse)
-
-      await creatorsApi.getShowcase({ signal: controller.signal })
-
-      expect(client.get).toHaveBeenCalledWith('/v2/creators/showcase', {
-        skipAuthRedirect: true,
-        signal: controller.signal,
       })
     })
   })

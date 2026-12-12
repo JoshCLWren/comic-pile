@@ -489,12 +489,6 @@ export const queryKeys = {
      */
     discoveries: () => ['creators', 'discoveries'] as const,
     /**
-     * Canonical bounded personal creator showcase key (issue #6687). The
-     * projection covers the authenticated user's whole library, so the key
-     * carries no parameters beyond the domain prefix.
-     */
-    showcase: () => ['creators', 'showcase'] as const,
-    /**
      * Canonical creator metric drilldown key (issue #3176).
      * Supports different metric types with optional parameters for role, rating value, series, and pagination.
      */

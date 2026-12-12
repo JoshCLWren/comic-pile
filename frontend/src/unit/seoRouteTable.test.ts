@@ -55,7 +55,6 @@ describe('canonical route indexability table', () => {
       '/reading-lists/42',
       '/thread/42',
       '/creators',
-      '/creators/showcase',
       '/creators/x-men',
       '/creators/compare',
       '/history',
@@ -87,7 +86,6 @@ describe('canonical route indexability table', () => {
     expect(matchRouteSeo('/continuity-plans/7').title).toContain('Reading plan')
     expect(matchRouteSeo('/continuity-plans/7/edit').title).toContain('Edit')
     expect(matchRouteSeo('/creators/compare').pattern).toBe('/creators/compare')
-    expect(matchRouteSeo('/creators/showcase').pattern).toBe('/creators/showcase')
     expect(matchRouteSeo('/creators/creator%3A7').pattern).toBe('/creators/:creatorKey')
   })
 

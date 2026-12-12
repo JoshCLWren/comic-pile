@@ -1,7 +1,6 @@
 import { defaultHttpClient, type ApiRequestConfig, type HttpClient } from './httpClient'
 import type {
   CreatorsListResponse as NativeCreatorsListResponse,
-  CreatorsShowcaseResponse as NativeCreatorsShowcaseResponse,
   DetailResponse as NativeCreatorDetailResponse,
   SeriesIssuesResponse as NativeCreatorSeriesIssuesResponse,
 } from '../generated/nativeV2Client'
@@ -12,7 +11,6 @@ const RECOVERY_CONFIG = { skipAuthRedirect: true }
 // names that can collide with frozen legacy schemas during contract merging.
 export type CreatorDetailResponse = NativeCreatorDetailResponse
 export type CreatorListResponse = NativeCreatorsListResponse
-export type CreatorShowcaseResponse = NativeCreatorsShowcaseResponse
 export type CreatorSeriesIssueListResponse = NativeCreatorSeriesIssuesResponse
 
 /** Headline personal summary for one stable creator identity (issue #2028). */
@@ -122,14 +120,6 @@ export function createCreatorsApi(client: HttpClient) {
         config.signal = signal
       }
       return client.get<CreatorListResponse>('/v2/creators', config)
-    },
-
-    getShowcase: ({ signal }: { signal?: AbortSignal } = {}) => {
-      const config: ApiRequestConfig = { ...RECOVERY_CONFIG }
-      if (signal) {
-        config.signal = signal
-      }
-      return client.get<CreatorShowcaseResponse>('/v2/creators/showcase', config)
     },
   }
 }
