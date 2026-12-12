@@ -510,7 +510,7 @@ pub(crate) fn constraint_edges(
             let mut bypassed = Vec::new();
             bypass_sources(
                 snapshot,
-                ancestors_of,
+                &ancestors_of,
                 p.source_issue_id,
                 p.target_issue_id,
                 &mut visited,
