@@ -1,0 +1,385 @@
+{
+  "schema_version": 1,
+  "description": "Residual curated route catalogue for operations not yet declared in docs/api/route-fragments/*.json. Temporary source input only: scripts/route_inventory.mjs merges it with the fragments in memory at check time to derive the operation catalogue census and guards read. It is NOT a routing authority: vercel.json forwards every /api request to the single native Rust function via one static catch-all, and the Rust router decides what is served. Final deletion owner: issue #6766 (final Rust-only exporter and SDK/build cleanup), which must migrate these operations into their family fragments (or delete them with their routes) and remove this file. Do not add generated fields (ingress destinations, burndown status, SQL budgets) here; SQL budget evidence lives in docs/api/sql-budget-sources.json.",
+  "final_deletion_owner_issue": 6766,
+  "operations": [
+    {
+      "method": "GET",
+      "path": "/api/v2/identity-inbox",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 4335,
+      "consumers": [
+        "frontend/src/services/api-identity.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/identity-inbox/issue-matches",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 4335,
+      "consumers": [
+        "frontend/src/services/api-identity.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/identity-inbox/{mapping_id}",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 4335,
+      "consumers": [
+        "frontend/src/services/api-identity.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/identity-inbox/{mapping_id}/confirmations",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 4335,
+      "consumers": [
+        "frontend/src/services/api-identity.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/identity-inbox/{mapping_id}/deferrals",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 4335,
+      "consumers": [
+        "frontend/src/services/api-identity.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/identity-inbox/{mapping_id}/rejections",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 4335,
+      "consumers": [
+        "frontend/src/services/api-identity.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/identity-inbox/{mapping_id}/skips",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 4335,
+      "consumers": [
+        "frontend/src/services/api-identity.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/images/proxy",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 6104,
+      "consumers": [
+        "frontend/src/components/diceComicAtlas.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/queue-entries/{thread_id}",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 4335,
+      "consumers": []
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v2/queue-entries/{thread_id}",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 4335,
+      "consumers": [
+        "frontend/src/services/api-queue.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/queue-orders",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 4335,
+      "consumers": [
+        "frontend/src/services/api-queue.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/reading-boundaries",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 4335,
+      "consumers": [
+        "frontend/src/services/api-reading-boundaries.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/reading-graph",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 4684,
+      "consumers": [
+        "frontend/src/services/api-reading-graph.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/reading-graph/repairs",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 4684,
+      "consumers": [
+        "frontend/src/services/api-reading-graph.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/reading-sessions",
+      "runtime": "native-rust",
+      "status": "transitional",
+      "owning_issue": 4335,
+      "consumers": [
+        "frontend/src/services/rollBootstrapApi.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/reading-sessions/{session_id}/details",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 4839,
+      "consumers": [
+        "frontend/src/services/api-sessions.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/reading-sessions/{session_id}/snapshots",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 4839,
+      "consumers": [
+        "frontend/src/services/api-sessions.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/roll/dice-command",
+      "runtime": "native-rust",
+      "status": "transitional",
+      "owning_issue": 4335,
+      "consumers": [
+        "frontend/src/services/api-roll.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/roll/die-state",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 4595,
+      "consumers": [
+        "frontend/src/services/rollResourcesApi.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/roll/eligible-issue-ids",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 4595,
+      "consumers": [
+        "frontend/src/services/rollResourcesApi.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/roll/offer",
+      "runtime": "native-rust",
+      "status": "transitional",
+      "owning_issue": 4335,
+      "consumers": [
+        "frontend/src/services/api-roll.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/roll/reset",
+      "runtime": "native-rust",
+      "status": "transitional",
+      "owning_issue": 4335,
+      "consumers": [
+        "frontend/src/services/api-roll.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/users/me/tasteDiscoveries",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 5717,
+      "consumers": [
+        "frontend/src/services/api-taste.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/users/me/tasteDiscoveries/{id}:dismiss",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 5717,
+      "consumers": [
+        "frontend/src/services/api-taste.ts"
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v2/users/me/tasteSignals/{signal_id}",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 5717,
+      "consumers": [
+        "frontend/src/services/api-taste.ts"
+      ]
+    }
+  ],
+  "v1_operations": [
+    {
+      "method": "POST",
+      "path": "/api/v1/continuity-plans/{plan_id}/reading-orders/project-preview",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 4842,
+      "consumers": [
+        "frontend/src/services/api-continuity-plans.ts",
+        "frontend/src/services/api-reading-orders.ts",
+        "frontend/src/services/api-cbl-sources.ts",
+        "frontend/src/services/api-reading-graph.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/reading-order-groups/",
+      "runtime": "native-rust",
+      "status": "native Rust",
+      "owning_issue": 4841,
+      "consumers": [
+        "frontend/src/services/api-dependency-groups.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/reading-order-groups/",
+      "runtime": "native-rust",
+      "status": "native Rust",
+      "owning_issue": 4841,
+      "consumers": [
+        "frontend/src/services/api-dependency-groups.ts"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/reading-order-groups/{group_id}",
+      "runtime": "native-rust",
+      "status": "native Rust",
+      "owning_issue": 4841,
+      "consumers": [
+        "frontend/src/services/api-dependency-groups.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/reading-order-groups/{group_id}",
+      "runtime": "native-rust",
+      "status": "native Rust",
+      "owning_issue": 4841,
+      "consumers": [
+        "frontend/src/services/api-dependency-groups.ts"
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/reading-order-groups/{group_id}",
+      "runtime": "native-rust",
+      "status": "native Rust",
+      "owning_issue": 4841,
+      "consumers": [
+        "frontend/src/services/api-dependency-groups.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/reading-order-groups/{group_id}/detail",
+      "runtime": "native-rust",
+      "status": "native Rust",
+      "owning_issue": 4841,
+      "consumers": [
+        "frontend/src/services/api-dependency-groups.ts"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/reading-order-groups/{group_id}/order",
+      "runtime": "native-rust",
+      "status": "native Rust",
+      "owning_issue": 4841,
+      "consumers": [
+        "frontend/src/services/api-dependency-groups.ts"
+      ]
+    }
+  ],
+  "unversioned_operations": [],
+  "retired_legacy_operations": [
+    {
+      "method": "GET",
+      "path": "/api/v1/continuity-plans/{plan_id}/reader",
+      "runtime": "python-fastapi",
+      "retired_by_issue": 4346,
+      "replacement": "GET /api/v2/continuity-plans/{plan_id}/reader"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/roll/set-die",
+      "runtime": "python-fastapi",
+      "retired_by_issue": 4352,
+      "replacement": "POST /api/v2/roll/dice-command"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/roll/clear-manual-die",
+      "runtime": "python-fastapi",
+      "retired_by_issue": 4353,
+      "replacement": "POST /api/v2/roll/reset"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/roll/session-mode",
+      "runtime": "python-fastapi",
+      "retired_by_issue": 4354,
+      "replacement": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/rate/",
+      "runtime": "python-fastapi",
+      "retired_by_issue": 4337,
+      "replacement": "PATCH /api/v2/issues/{issue_id}"
+    },
+    {
+      "method": "POST",
+      "path": "/api/rate/",
+      "runtime": "python-fastapi",
+      "retired_by_issue": 4337,
+      "replacement": "PATCH /api/v2/issues/{issue_id}"
+    }
+  ]
+}
