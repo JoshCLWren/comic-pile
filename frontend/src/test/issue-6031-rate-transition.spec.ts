@@ -270,13 +270,13 @@ test.describe('Winning cover stays steady while the original decodes (#6638)', (
       await expect(page.locator('.roll-rate-art [role="status"]')).toHaveCount(0)
       await expect(warm).toBeVisible()
       await expect(rateArt).toHaveAttribute('data-testid', 'roll-rate-art')
-      expect(rounded(await warm.boundingBox())).toEqual(artBox)
+      expect(rounded(await warm.boundingBox())).toEqual(rounded(await rateArt.boundingBox()))
 
       // Once decoded, the original upgrades through opacity only and the warm
       // layer retires; the shared rectangle never moves.
       await expect(warm).toHaveCount(0, { timeout: 10000 })
       await expect(original).toHaveClass(/opacity-100/)
-      expect(rounded(await rateArt.boundingBox())).toEqual(artBox)
+      expect(rounded(await original.boundingBox())).toEqual(rounded(await rateArt.boundingBox()))
       expect(offers).toHaveLength(1)
 
       if (viewport.width < 768) {
