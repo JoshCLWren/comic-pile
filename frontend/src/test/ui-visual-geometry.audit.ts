@@ -124,20 +124,24 @@ const SCENARIOS: Scenario[] = [
   },
   {
     name: 'crossover-events',
-    route: '/continuity-plans/events',
+    route: '/crossovers/events',
     checkBlankRegions: false,
   },
   {
-    name: 'continuity-plans',
-    route: '/continuity-plans',
+    name: 'reading-lists',
+    route: '/reading-lists',
     checkBlankRegions: false,
   },
   {
-    name: 'continuity-planner',
+    name: 'legacy-reading-plan-redirect',
     route: '/continuity-plans/new',
-    checkBlankRegions: true,
+    checkBlankRegions: false,
     prepare: async (page) => {
-      await expect(page.getByRole('heading', { name: 'New Reading Plan' })).toBeVisible()
+      // Retired Reading Plan URLs are redirects into the canonical Reading
+      // Lists surface; the old planner heading must never render again.
+      await expect(page).toHaveURL(/\/reading-lists$/)
+      await expect(page.getByRole('heading', { name: 'Reading Lists' })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'New Reading Plan' })).toHaveCount(0)
     },
   },
   {

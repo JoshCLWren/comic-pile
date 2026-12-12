@@ -391,7 +391,7 @@ describe('inheritance source labels (issues #3431, #3557)', () => {
         target_id: 9,
         display_name: 'Mignolaverse',
       }),
-    ).toBe('Reading plan: Mignolaverse')
+    ).toBe('Legacy source: Mignolaverse')
     expect(
       sourceLabel({ target_type: 'Issue', target_id: 11, display_name: '#11' }),
     ).toBe('Issue #11')
@@ -404,10 +404,10 @@ describe('inheritance source labels (issues #3431, #3557)', () => {
     ).toBe('Source: Mystery box')
     expect(
       sourceLabel({ target_type: 'ContinuityPlan', target_id: 4, display_name: '   ' }),
-    ).toBe('Reading plan: #4')
+    ).toBe('Legacy source: #4')
   })
 
-  it('renders Reading Plan sources with a human label instead of the backend type', async () => {
+  it('renders retired Plan sources with a human label instead of the backend type', async () => {
     const user = userEvent.setup()
     render(
       <MemoryRouter>
@@ -421,13 +421,13 @@ describe('inheritance source labels (issues #3431, #3557)', () => {
 
     const sources = screen.getByRole('list', { name: /sources for horror/i })
     expect(within(sources).getByText('Thread: B.P.R.D.')).toBeInTheDocument()
-    expect(within(sources).getByText('Reading plan: Mignolaverse')).toBeInTheDocument()
+    expect(within(sources).getByText('Legacy source: Mignolaverse')).toBeInTheDocument()
     expect(within(sources).queryByText(/ContinuityPlan/)).toBeNull()
   })
 })
 
 describe('inheritance source self-links (issue #3428, #3557, #4332)', () => {
-  it('gives a source pointing at the current page an editor-opening effect', async () => {
+  it('opens the editor for a self-referencing thread source without routing to retired Plans', async () => {
     const user = userEvent.setup()
     render(
       <MemoryRouter initialEntries={['/thread/3']}>
@@ -446,10 +446,10 @@ describe('inheritance source self-links (issue #3428, #3557, #4332)', () => {
     expect(
       within(sources).getByRole('link', { name: /edit tags on thread: b\.p\.r\.d\./i }),
     ).toHaveAttribute('href', '/thread/3?tagEditor=thread')
-    // Genuine other-object sources navigate too, with their own editor open.
-    expect(
-      within(sources).getByRole('link', { name: /open reading plan: mignolaverse/i }),
-    ).toHaveAttribute('href', '/continuity-plans/9?tagEditor=plan')
+    // A retired Plan source stays visible as a legacy label but is no longer a
+    // navigable editor target.
+    expect(within(sources).getByText('Legacy source: Mignolaverse')).toBeInTheDocument()
+    expect(within(sources).queryByRole('link', { name: /mignolaverse/i })).toBeNull()
   })
 
   it('keeps the thread source a link off that thread page', async () => {

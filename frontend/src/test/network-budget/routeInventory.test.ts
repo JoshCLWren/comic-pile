@@ -8,14 +8,19 @@ import {
 import { publicBudget, auxBudget } from './routeBudgets'
 
 /**
- * The shared inventory still carries the retired Reading Plan rows. Retire
- * those rows here and add the canonical routes the PR actually ships, while
- * asserting below that no other shared inventory row was silently dropped.
- * Every other invariant (parity with App.tsx, spec existence, redirect targets
- * and budgets) still runs against the full post-retirement inventory.
+ * The shared inventory still carries the retired Reading Plan rows, and its
+ * Reading List rows point at the deleted continuityRequestBudget spec. Retire
+ * those rows here and add the canonical routes/specs the PR actually ships,
+ * while asserting below that no other shared inventory row was silently
+ * dropped. Every other invariant (parity with App.tsx, spec existence,
+ * redirect targets and budgets) still runs against the full post-retirement
+ * inventory.
  */
 const REPLACEMENT_ROUTES: AuditedRoute[] = [
   { path: '/crossovers/events', auth: 'protected', spec: 'unit/App.test.tsx' },
+  // The Reading List editor is now the only reading-order authoring surface.
+  { path: '/reading-lists', auth: 'protected', spec: 'unit/ReadingListEditorPage.test.tsx' },
+  { path: '/reading-lists/:id', auth: 'protected', spec: 'unit/ReadingListEditorPage.test.tsx' },
   {
     path: '/continuity-plans',
     auth: 'redirect',

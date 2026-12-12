@@ -183,7 +183,7 @@ describe('ExcludedThreadsSection', () => {
     expect(onRestore).toHaveBeenCalledWith(13)
   })
 
-  it('supports reading plan and crossover group labels', async () => {
+  it('labels legacy reading sources and crossovers distinctly', async () => {
     const user = userEvent.setup()
 
     render(
@@ -208,7 +208,7 @@ describe('ExcludedThreadsSection', () => {
     )
 
     await user.click(screen.getByRole('button', { name: 'Show Removed (2)' }))
-    expect(screen.getByText('Reading plan')).toBeVisible()
+    expect(screen.getByText('Legacy reading source')).toBeVisible()
     expect(screen.getByText('Crossover')).toBeVisible()
   })
 })
