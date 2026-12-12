@@ -45,16 +45,13 @@ pub(crate) fn bypass_excluded_edges(
     let mut contracted: BTreeSet<ConstraintEdge> = edges
         .iter()
         .filter(|edge| {
-            !excluded.contains(&edge.source_issue_id)
-                && !excluded.contains(&edge.target_issue_id)
+            !excluded.contains(&edge.source_issue_id) && !excluded.contains(&edge.target_issue_id)
         })
         .cloned()
         .collect();
 
     for entry in &edges {
-        if excluded.contains(&entry.source_issue_id)
-            || !excluded.contains(&entry.target_issue_id)
-        {
+        if excluded.contains(&entry.source_issue_id) || !excluded.contains(&entry.target_issue_id) {
             continue;
         }
         let mut visited: HashSet<i32> = HashSet::from([entry.target_issue_id]);
@@ -143,13 +140,13 @@ mod tests {
         let contracted = bypass_excluded_edges(edges, &BTreeSet::from([10, 11]));
         assert_eq!(pairs(&contracted), vec![(1, 2)]);
         let bypass = contracted.iter().next().expect("one bypass edge");
-        assert!(bypass.origin.starts_with("bypass via excluded issues [10, 11]"));
+        assert!(bypass
+            .origin
+            .starts_with("bypass via excluded issues [10, 11]"));
         assert!(bypass.provenance.contains(&"incoming evidence".to_string()));
-        assert!(
-            bypass
-                .provenance
-                .contains(&"historical classification unknown".to_string())
-        );
+        assert!(bypass
+            .provenance
+            .contains(&"historical classification unknown".to_string()));
         assert_eq!(bypass.prerequisite_origin.as_deref(), Some("unknown"));
     }
 

@@ -15,9 +15,7 @@
 
 use crate::{
     auth::AuthenticatedUser,
-    db,
-    option_inputs,
-    queue,
+    db, option_inputs, queue,
     queue_exclusions::{renormalize_active_queue, restore_locked_excluded_ids},
     reading_constraints::ValidatedReadingInputs,
     ApiError, AppState,
@@ -161,11 +159,9 @@ fn resolve_scope(
         ScopeRequest::Thread => Ok(EffectiveScope::Thread),
         ScopeRequest::Volume => {
             if volumes.len() == 1 {
-                Ok(EffectiveScope::Volume(
-                    supplied.cloned().unwrap_or_else(|| {
-                        volumes.iter().next().expect("singleton volume").clone()
-                    }),
-                ))
+                Ok(EffectiveScope::Volume(supplied.cloned().unwrap_or_else(
+                    || volumes.iter().next().expect("singleton volume").clone(),
+                )))
             } else if volumes.len() > 1 {
                 Err(format!(
                     "Thread has multiple confirmed volumes ({}); pass scope=thread or one exact comicvine_volume_id",
@@ -362,9 +358,7 @@ pub async fn stop_reading_series(
         .await?
         .is_none()
     {
-        return Err(ApiError::NotFound(
-            "Requested thread not found".to_string(),
-        ));
+        return Err(ApiError::NotFound("Requested thread not found".to_string()));
     }
 
     let evidence = load_thread_volumes(&tx, user.id()).await?;
@@ -388,9 +382,7 @@ pub async fn stop_reading_series(
     };
     let locked = lock_threads(&tx, user.id(), &affected_thread_ids).await?;
     if !locked.contains_key(&request.thread_id) {
-        return Err(ApiError::NotFound(
-            "Requested thread not found".to_string(),
-        ));
+        return Err(ApiError::NotFound("Requested thread not found".to_string()));
     }
 
     let existing = load_existing_exclusions(&tx, user.id()).await?;
@@ -561,9 +553,7 @@ pub async fn resume_reading_series(
     queue::lock_queue(&tx, user.id()).await?;
 
     let Some(status) = lock_thread(&tx, user.id(), request.thread_id).await? else {
-        return Err(ApiError::NotFound(
-            "Requested thread not found".to_string(),
-        ));
+        return Err(ApiError::NotFound("Requested thread not found".to_string()));
     };
 
     let evidence = load_thread_volumes(&tx, user.id()).await?;
@@ -592,9 +582,11 @@ pub async fn resume_reading_series(
             remove_ids.extend(matched);
         }
     } else if target_volumes.len() > 1
-        && existing
-            .iter()
-            .any(|row| row.volume.as_ref().is_some_and(|v| target_volumes.contains(v)))
+        && existing.iter().any(|row| {
+            row.volume
+                .as_ref()
+                .is_some_and(|v| target_volumes.contains(v))
+        })
     {
         volume_exclusion_retained = true;
     }
@@ -750,7 +742,10 @@ mod tests {
             parse_scope(Some(" volume ")).expect("volume"),
             ScopeRequest::Volume
         );
-        assert_eq!(parse_scope(Some("title")).expect_err("bad").status(), axum::http::StatusCode::BAD_REQUEST);
+        assert_eq!(
+            parse_scope(Some("title")).expect_err("bad").status(),
+            axum::http::StatusCode::BAD_REQUEST
+        );
         assert_eq!(
             validate_thread_id(0).expect_err("zero").status(),
             axum::http::StatusCode::BAD_REQUEST

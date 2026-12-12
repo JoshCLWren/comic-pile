@@ -21,6 +21,14 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             post(queue_exclusions::bulk_restore),
         )
         .route(
+            "/api/v2/queue-exclusions:stopReadingSeries",
+            post(stop_reading_series::stop_reading_series),
+        )
+        .route(
+            "/api/v2/queue-exclusions:resumeReadingSeries",
+            post(stop_reading_series::resume_reading_series),
+        )
+        .route(
             "/api/v2/queue-exclusion-groups/{group_id}/restore",
             post(queue_exclusions::restore_group),
         )
@@ -39,6 +47,14 @@ where
         )
         .route(
             "/api/v2/queue-exclusions/restore",
+            post(native_dispatch.clone()),
+        )
+        .route(
+            "/api/v2/queue-exclusions:stopReadingSeries",
+            post(native_dispatch.clone()),
+        )
+        .route(
+            "/api/v2/queue-exclusions:resumeReadingSeries",
             post(native_dispatch.clone()),
         )
         .route(
