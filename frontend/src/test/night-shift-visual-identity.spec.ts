@@ -2,9 +2,12 @@
  * Issue #5980 browser acceptance: Night Shift is the only visual identity.
  *
  * Captures desktop and mobile evidence for the main authenticated surfaces and
- * representative dialogs, asserts the approved palette resolves from the
- * central semantic variables, and proves that obsolete stored appearance
- * values and a stale `data-theme` attribute cannot change rendering.
+ * representative dialogs, asserts the approved Dark palette resolves from the
+ * central semantic variables, and proves that an identified legacy dark
+ * choice stays Dark while a stale `data-theme` attribute cannot change
+ * rendering. These tests pin the explicit Dark preference (#6639); System,
+ * Light, corrupt-storage and Settings scenarios live in
+ * issue-6639-appearance-mode.spec.ts.
  */
 import { mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -64,6 +67,21 @@ async function readPalette(page: import('@playwright/test').Page): Promise<Palet
   }, PALETTE_TOKENS)
   // SAFETY: PALETTE_TOKENS and values are parallel arrays.
   return Object.fromEntries(PALETTE_TOKENS.map((name, index) => [name, values[index]])) as Palette
+}
+
+/** Pin an explicit Dark preference for this context (#6639 mode control). */
+async function pinDarkAppearance(page: import('@playwright/test').Page): Promise<void> {
+  await page.context().addInitScript(() => {
+    localStorage.setItem('comic-pile-appearance:v1', JSON.stringify({ version: 1, mode: 'dark' }))
+  })
+}
+
+/** Simulate a browser whose only recorded choice is a pre-#5980 dark palette. */
+async function pinLegacyDarkAppearance(page: import('@playwright/test').Page): Promise<void> {
+  await page.context().addInitScript(() => {
+    localStorage.removeItem('comic-pile-appearance:v1')
+    localStorage.setItem('comic-pile-theme', 'ink-gold')
+  })
 }
 
 async function settle(page: import('@playwright/test').Page): Promise<void> {
