@@ -35,7 +35,6 @@ import { getReadingListProgressIndex } from '../utils/readingListProgress'
 import {
   getCompletedIssueIdSet,
   getUnmetRequirementIds,
-  summarizeReadingListPosition,
 } from '../utils/readingListPosition'
 
 import ConfirmDialog from './ConfirmDialog'
