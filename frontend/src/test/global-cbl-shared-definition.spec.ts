@@ -65,8 +65,10 @@ async function apiJson<T>(page: Page, path: string): Promise<T> {
 async function renderShared(page: Page, listId: number): Promise<void> {
   await page.goto(`/reading-lists/${listId}`)
   const check = page.getByRole('button', { name: 'Check for a shared definition' })
+  const sharedOrder = page.getByRole('list', { name: 'Shared order' })
+  await check.or(sharedOrder).first().waitFor({ state: 'visible' })
   if (await check.isVisible()) await check.click()
-  await expect(page.getByRole('list', { name: 'Shared order' })).toBeVisible()
+  await expect(sharedOrder).toBeVisible()
 }
 
 async function adoptDefinition(page: Page, name: string): Promise<number> {
