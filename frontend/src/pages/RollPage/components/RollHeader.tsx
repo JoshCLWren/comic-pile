@@ -10,6 +10,17 @@ import {
 } from '../workspaceLayout'
 import type { DieStateResponse } from '../../../generated/nativeV2Client'
 
+/**
+ * Presentation shared by both renderings of the one Back to queue action
+ * (#6671). The header keeps it on desktop and in manual Rate; the winning
+ * Rate stage renders the same control over the cover on phones, where #6663
+ * can put a scrim behind it. Each call site owns only its responsive
+ * display/position, so the two renderings cannot drift apart while exactly
+ * one of them is exposed at any width.
+ */
+export const ROLL_BACK_ACTION_CLASSES =
+  'min-h-11 items-center gap-2 rounded-lg border border-[var(--theme-border)] px-3 py-1.5 text-xs font-semibold text-[var(--theme-text-muted)] transition-colors hover:border-[var(--theme-comic-accent)] hover:text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]'
+
 interface RollHeaderProps {
   currentDie: number
   dieSize: number
