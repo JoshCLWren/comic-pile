@@ -20,7 +20,7 @@ interface ShuffleQueueDialogProps {
  * confirmation the destructive delete uses instead of a native
  * `window.confirm`, which is unthemed, blocking, and untestable. The dialog
  * stays open while the mutation runs and on failure so the retry path stays
- * reachable, matching `DeleteThreadDialog`.
+ * reachable, matching `RemoveThreadDialog`.
  */
 export default function ShuffleQueueDialog({
   isOpen,

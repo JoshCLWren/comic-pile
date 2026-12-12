@@ -8,7 +8,6 @@ import {
   ClockIcon,
   LinkIcon,
   PencilSquareIcon,
-  TrashIcon,
 } from '@heroicons/react/24/outline'
 import type { ThreadListItem } from '../types'
 import { usePositionMenu } from '../contexts/usePositionMenu'
@@ -25,8 +24,6 @@ interface PositionMenuProps {
   onMoveToBack: (threadId: number) => void
   onEdit: (thread: ThreadListItem) => void
   onDependencies: (thread: ThreadListItem) => void
-  // called when the user selects the Delete action from the menu
-  onDelete: (threadId: number) => void
   // called when the user selects the Remove from Queue action
   onRemoveFromQueue?: (threadId: number) => void
   positionActionsAvailable?: boolean
@@ -48,7 +45,6 @@ export default function PositionMenu({
   onMoveToBack,
   onEdit,
   onDependencies,
-  onDelete,
   onRemoveFromQueue,
   snoozeLabel,
   snoozeDisabled,
@@ -377,17 +373,8 @@ export default function PositionMenu({
         closeMenu()
       },
     }] : []),
-    {
-      label: 'Delete Series',
-      icon: TrashIcon,
-      ariaLabel: 'Delete series',
-      destructive: true,
-      action: () => {
-        onDelete(thread.id)
-        // The delete dialog should manage focus restoration.
-        closeMenu()
-      },
-    },
+    // Delete Series is retired (#6742): it erased reading history and
+    // ratings. Remove from Queue is the series-level removal.
   ]
 
   return (

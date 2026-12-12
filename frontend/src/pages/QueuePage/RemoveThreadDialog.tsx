@@ -39,10 +39,6 @@ export default function RemoveThreadDialog({
             ComicVine mappings are untouched. You can restore it later from
             &ldquo;Removed from Queue&rdquo; on this page.
           </p>
-          <p className="text-sm text-[var(--theme-text-muted)]">
-            To delete the series and its history permanently, cancel and choose{' '}
-            <span className="font-bold text-[var(--theme-danger)]">Delete Series</span> instead.
-          </p>
           {error && (
             <p
               role="alert"

@@ -6,7 +6,6 @@ import type { Thread } from '../types'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   useCreateThread,
-  useDeleteThread,
   useReactivateThread,
   useStaleThreads,
   useThread,
@@ -23,7 +22,6 @@ vi.mock('../services/api-threads', () => ({
     listStale: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
-    delete: vi.fn(),
     reactivate: vi.fn(),
   },
 }))
@@ -53,7 +51,6 @@ beforeEach(() => {
   // SAFETY: mock payload supplies only the fields this test asserts
   mockedThreadsApi.update.mockResolvedValue({} as never)
   // SAFETY: the endpoint returns no body, so the mock resolves to undefined
-  mockedThreadsApi.delete.mockResolvedValue(undefined as never)
   // SAFETY: mock payload supplies only the fields this test asserts
   mockedThreadsApi.reactivate.mockResolvedValue({} as never)
 })
@@ -69,7 +66,7 @@ it('loads thread details and stale list', async () => {
   expect(mockedThreadsApi.listStale).toHaveBeenCalledWith(7)
 })
 
-it('creates, updates, deletes, and reactivates threads', async () => {
+it('creates, updates, and reactivates threads', async () => {
   const wrapper = createWrapper()
   const { result: createResult } = renderHook(() => useCreateThread(), { wrapper })
   await act(async () => {
@@ -79,11 +76,6 @@ it('creates, updates, deletes, and reactivates threads', async () => {
   const { result: updateResult } = renderHook(() => useUpdateThread(), { wrapper })
   await act(async () => {
     await updateResult.current.mutate({ id: 7, data: { title: 'Updated' } })
-  })
-
-  const { result: deleteResult } = renderHook(() => useDeleteThread(), { wrapper })
-  await act(async () => {
-    await deleteResult.current.mutate(7)
   })
 
   const { result: reactivateResult } = renderHook(() => useReactivateThread(), { wrapper })
@@ -96,7 +88,6 @@ it('creates, updates, deletes, and reactivates threads', async () => {
     issues_remaining: 5,
   })
   expect(mockedThreadsApi.update).toHaveBeenCalledWith(7, { title: 'Updated' })
-  expect(mockedThreadsApi.delete).toHaveBeenCalledWith(7)
   expect(mockedThreadsApi.reactivate).toHaveBeenCalledWith({ thread_id: 7, issues_to_add: 3 })
 })
 
@@ -152,12 +143,10 @@ it('marks all thread mutations as errors and resets pending state', async () => 
   const wrapper = createWrapper()
   mockedThreadsApi.create.mockRejectedValueOnce(new Error('create failed'))
   mockedThreadsApi.update.mockRejectedValueOnce(new Error('update failed'))
-  mockedThreadsApi.delete.mockRejectedValueOnce(new Error('delete failed'))
   mockedThreadsApi.reactivate.mockRejectedValueOnce(new Error('reactivate failed'))
   const cases = [
     [useCreateThread, { title: 'x', issues_remaining: 1 }],
     [useUpdateThread, { id: 1, data: { title: 'x' } }],
-    [useDeleteThread, 1],
     [useReactivateThread, { thread_id: 1, issues_to_add: 1 }],
   ] as const
   for (const [hook, payload] of cases) {
@@ -172,12 +161,10 @@ it('handles non-Error mutation failures and stale refetch failures', async () =>
   const wrapper = createWrapper()
   mockedThreadsApi.create.mockRejectedValueOnce('create string failure')
   mockedThreadsApi.update.mockRejectedValueOnce('update string failure')
-  mockedThreadsApi.delete.mockRejectedValueOnce('delete string failure')
   mockedThreadsApi.reactivate.mockRejectedValueOnce('reactivate string failure')
   const cases = [
     [useCreateThread, { title: 'x', issues_remaining: 1 }],
     [useUpdateThread, { id: 1, data: { title: 'x' } }],
-    [useDeleteThread, 1],
     [useReactivateThread, { thread_id: 1, issues_to_add: 1 }],
   ] as const
   for (const [hook, payload] of cases) {
@@ -233,12 +220,10 @@ it('normalizes Axios mutation failures while preserving their details', async ()
   axiosError.isAxiosError = true
   mockedThreadsApi.create.mockRejectedValueOnce(axiosError)
   mockedThreadsApi.update.mockRejectedValueOnce(axiosError)
-  mockedThreadsApi.delete.mockRejectedValueOnce(axiosError)
   mockedThreadsApi.reactivate.mockRejectedValueOnce(axiosError)
   const cases = [
     [useCreateThread, { title: 'x', issues_remaining: 1 }],
     [useUpdateThread, { id: 1, data: { title: 'x' } }],
-    [useDeleteThread, 1],
     [useReactivateThread, { thread_id: 1, issues_to_add: 1 }],
   ] as const
   for (const [hook, payload] of cases) {

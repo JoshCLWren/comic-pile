@@ -21,7 +21,6 @@ import { QueueList } from './QueueList'
 import { QueueBoundaryNotice } from './QueueBoundaryNotice'
 import { ReadingGraphProblemCard } from '../../components/ReadingGraphProblemCard'
 import { QueueModals } from './QueueModals'
-import DeleteThreadDialog from './DeleteThreadDialog'
 import RemoveThreadDialog from './RemoveThreadDialog'
 import ShuffleQueueDialog from './ShuffleQueueDialog'
 import QueueBulkMapSeriesDialog from '../../components/QueueBulkMapSeriesDialog'
@@ -313,14 +312,6 @@ export default function QueuePage() {
           onDismissRollNudge={modals.dismissRollNudge}
           onRollNudgeNavigate={modals.rollNudgeNavigate}
           onCloseAddSeriesComicVine={modals.closeAddSeriesComicVineModal}
-        />
-
-        <DeleteThreadDialog
-          thread={actions.pendingDeleteThread}
-          isPending={actions.isDeletePending}
-          error={actions.deleteError}
-          onConfirm={() => void actions.confirmDelete()}
-          onCancel={actions.cancelDelete}
         />
 
         <RemoveThreadDialog

@@ -25,7 +25,6 @@ use utoipa::OpenApi;
     paths(
         crate::thread_lifecycle::create_thread_documentation,
         crate::thread_lifecycle::update_thread_documentation,
-        crate::thread_lifecycle::delete_thread_documentation,
         crate::thread_lifecycle::check_potential_duplicates_documentation,
     ),
     components(schemas(
