@@ -174,7 +174,8 @@ describe('ReadingBoundaryExplanation', () => {
       }),
     })
 
-    const links = screen.getAllByTestId('reading-order-reference-link')
+    expect(screen.queryByRole('list', { name: 'Reading lists for the next comic' })).not.toBeInTheDocument()
+    const links = within(screen.getByRole('list', { name: 'Reading lists for prerequisite comics' })).getAllByRole('link')
     expect(links).toHaveLength(2)
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
       '/reading-lists/12',

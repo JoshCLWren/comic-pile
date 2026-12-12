@@ -2131,7 +2131,9 @@ mod tests {
         assert_eq!(report.enabled_sources, 0);
         assert_eq!(report.created_issues, 0);
         assert_eq!(report.reused_issues, 0);
-        let connection = crate::db::checkout(&state).await.expect("verify connection");
+        let connection = crate::db::checkout(&state)
+            .await
+            .expect("verify connection");
         let after: Value = connection
             .query_one(
                 "SELECT nodes_json FROM continuity_plans WHERE id = $1",
