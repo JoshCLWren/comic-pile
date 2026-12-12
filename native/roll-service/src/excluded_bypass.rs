@@ -13,21 +13,30 @@
 //! fresh on every load, so removing the exclusion restores the original
 //! edges exactly.
 
-use crate::reading_constraints::ConstraintEdge;
+use crate::reading_constraints::{ConstraintEdge, Issue};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
-/// Contract collection-excluded nodes out of `edges`.
+/// Contract abandoned nodes out of `edges`.
 ///
-/// Direct edges between two remaining issues are kept verbatim. Paths whose
-/// interior nodes are all excluded become bypass edges, unless a direct edge
-/// already expresses the same pair (the original constraint wins, so list
-/// runtime blockers are never duplicated) or the path loops back to its own
-/// source. Paths with no remaining entry simply drop: an abandoned
-/// prerequisite with nothing upstream no longer blocks its target.
+/// Only *unread* collection-excluded issues are abandoned: a read issue that
+/// happens to sit inside an excluded volume keeps its edges verbatim, so
+/// read-state cycle detection is unchanged. Direct edges between two
+/// remaining issues are kept verbatim. Paths whose interior nodes are all
+/// abandoned become bypass edges, unless a direct edge already expresses the
+/// same pair (the original constraint wins, so list runtime blockers are
+/// never duplicated) or the path loops back to its own source. Paths with no
+/// remaining entry simply drop: an abandoned prerequisite with nothing
+/// upstream no longer blocks its target.
 pub(crate) fn bypass_excluded_edges(
     edges: BTreeSet<ConstraintEdge>,
+    issues: &[Issue],
     excluded: &BTreeSet<i32>,
 ) -> BTreeSet<ConstraintEdge> {
+    let excluded: BTreeSet<i32> = issues
+        .iter()
+        .filter(|issue| issue.status != "read" && excluded.contains(&issue.issue_id))
+        .map(|issue| issue.issue_id)
+        .collect();
     if excluded.is_empty() {
         return edges;
     }
