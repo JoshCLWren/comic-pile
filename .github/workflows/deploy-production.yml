@@ -197,21 +197,22 @@ jobs:
           cache-on-failure: true
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
-      # Generated API contracts/types are gitignored build outputs. Vercel's
-      # remote build cannot run cargo (and .vercelignore drops root scripts/),
-      # so generate them here; `vercel deploy` uploads the working tree and the
-      # frontend pre-build hook only verifies them.
+      # The canonical OpenAPI snapshot is committed, so the deploy path is
+      # Node-only for API types. Vercel's remote build cannot run cargo (and
+      # .vercelignore drops root scripts/); `vercel deploy` uploads the working
+      # tree and the frontend pre-build hook only verifies/regenerates the
+      # untracked TypeScript artifacts from the committed snapshot.
       - name: Enable pnpm for the generator
         run: corepack enable
 
-      - name: Generate API contracts, OpenAPI schema, TypeScript types and native client
+      - name: Install Node tooling for the generator
+        run: pnpm install --frozen-lockfile --filter comic-pile
+
+      - name: Generate TypeScript types and native client from the committed snapshot
         run: |
           set -euo pipefail
-          node scripts/generate_api_artifacts.mjs
+          pnpm run generate:api-types
           for f in \
-            native/contracts/v2-runtime.openapi.json \
-            native/contracts/same-path-runtime.openapi.json \
-            frontend/src/generated/openapi.json \
             frontend/src/generated/openapi.ts \
             frontend/src/generated/nativeV2Client.ts; do
             test -s "$f" || { echo "::error::$f was not generated"; exit 1; }

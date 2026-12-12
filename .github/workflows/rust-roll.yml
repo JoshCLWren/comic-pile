@@ -133,6 +133,40 @@ jobs:
             exit 1
           fi
 
+  rust-only-tests:
+    name: Rust-only tests (no Node)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Run focused Rust tests in a Node-free image
+        # The host runner needs Node for GitHub Actions itself, so the
+        # isolation is enforced inside the Rust image: no node, npm or pnpm.
+        run: |
+          set -Eeuo pipefail
+          docker run --rm \
+            -v "$PWD:/workspace" \
+            -w /workspace \
+            -e CARGO_TERM_COLOR=always \
+            rust:bookworm \
+            bash -lc '
+              set -Eeuo pipefail
+              for tool in node npm pnpm; do
+                if command -v "$tool" >/dev/null 2>&1; then
+                  echo "::error::Rust-only job unexpectedly has $tool on PATH"
+                  exit 1
+                fi
+              done
+              apt-get update -qq
+              apt-get install -y -qq --no-install-recommends pkg-config libssl-dev perl make
+              export CARGO_TARGET_DIR=/tmp/rust-only-target
+              cargo test --locked -p comicpile-roll-service --lib recommendation_explanation::tests
+              cargo test --locked -p comicpile-roll-service --lib roll_pool::tests
+            '
+
   rust-vercel-release:
     name: Vercel native Roll release build
     runs-on: ubuntu-latest

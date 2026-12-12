@@ -999,6 +999,7 @@ jobs:
           fi
           echo "Build: ${{ needs.build.result }}"
           echo "Fork build: ${{ needs.build-fork.result }}"
+          echo "Frontend Node-only: ${{ needs.frontend-node-only.result }}"
           echo "Native Rust Roll: ${{ needs.native-rust-roll.result }}"
           echo "Rust default route discovery: ${{ needs.rust-ingress.result }}"
           echo "Route fragment guard: ${{ needs.route-fragment-guard.result }}"
@@ -1022,6 +1023,7 @@ jobs:
           echo "Production Runtime Migrations: ${{ needs.production-runtime-migrations.result }}"
           echo "Migration Health: ${{ needs.migration-health.result }}"
           if { [ "${{ needs.build.result }}" != "success" ] && [ "${{ needs.build-fork.result }}" != "success" ]; } || \
+             [ "${{ needs.frontend-node-only.result }}" != "success" ] || \
              [ "${{ needs.native-rust-roll.result }}" != "success" ] || \
              [ "${{ needs.rust-ingress.result }}" != "success" ] || \
              [ "${{ needs.route-fragment-guard.result }}" != "success" ] || \
