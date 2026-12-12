@@ -348,3 +348,6 @@ async fn concurrent_list_mutation_cannot_split_boundary_snapshot() {
         "the in-flight explanation must not be the post-mutation snapshot"
     );
 }
+
+#[path = "reading_boundary_concurrency/active_memberships.rs"]
+mod active_memberships;
