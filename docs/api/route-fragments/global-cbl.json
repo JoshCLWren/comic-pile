@@ -67,17 +67,6 @@
     },
     {
       "bucket": "operations",
-      "method": "POST",
-      "path": "/api/v2/globalCblDefinitions/{definition_id}/adoptions/{adoption_id}/readingPlans/{plan_id}/applications",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/v2/globalCblDefinitions/[0-9]+/adoptions/[0-9]+/readingPlans/[0-9]+/applications$",
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 6290,
-      "consumers": []
-    },
-    {
-      "bucket": "operations",
       "method": "GET",
       "path": "/api/v2/globalCblDefinitions/{definition_id}/reconciliation",
       "dest": "/api/native_api.rs",
