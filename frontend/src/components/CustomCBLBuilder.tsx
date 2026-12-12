@@ -877,21 +877,20 @@ export default function CustomCBLBuilder({
               </fieldset>
 
               <ReadingListOrderCorrection
-                  key={persisted.id}
-                  list={persisted}
-                  disabled={disabled || isPending || dirty}
-                  onCorrected={(saved) => {
-                    setDraftBaseline(saved)
-                    setName(saved.name)
-                    setDescription(saved.description ?? '')
-                    setMode(saved.mode ?? DEFAULT_MODE)
-                    setEntries(normalizePositions(saved.entries))
-                    setUndoPayload(buildWritePayload(persisted.name, persisted.description ?? '', persisted.mode ?? DEFAULT_MODE, persisted.entries, null, checkpointTargetsFor(persisted.entries)))
-                    setUndoBaseline(saved.updated_at)
-                    setMessage('Reading order corrected and saved.')
-                  }}
-                />
-              )}
+                key={persisted.id}
+                list={persisted}
+                disabled={disabled || isPending || dirty}
+                onCorrected={(saved) => {
+                  setDraftBaseline(saved)
+                  setName(saved.name)
+                  setDescription(saved.description ?? '')
+                  setMode(saved.mode ?? DEFAULT_MODE)
+                  setEntries(normalizePositions(saved.entries))
+                  setUndoPayload(buildWritePayload(persisted.name, persisted.description ?? '', persisted.mode ?? DEFAULT_MODE, persisted.entries, null, checkpointTargetsFor(persisted.entries)))
+                  setUndoBaseline(saved.updated_at)
+                  setMessage('Reading order corrected and saved.')
+                }}
+              />
 
               <form onSubmit={search} className="flex flex-col gap-2 sm:flex-row">
                 <input ref={issueSearchInput} onKeyDown={(event) => focusSearchResult(event, true)} aria-describedby="custom-cbl-search-help" aria-label="Search issues for custom CBL" value={issueQuery} onChange={(event) => setIssueQuery(event.target.value)} placeholder="Search your issues, e.g. All-Star Comics" maxLength={200} disabled={disabled || isPending} className="min-h-11 flex-1 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-sm text-[var(--theme-text-primary)] disabled:opacity-50" />
@@ -1041,10 +1040,6 @@ export default function CustomCBLBuilder({
                 type="button"
                 onClick={() => {
                   const nextOpen = !readerOpen
-                  if (initialListId === undefined) {
-                    setLegacyReaderOpen(nextOpen)
-                    return
-                  }
                   const nextParams = new URLSearchParams(searchParams)
                   if (nextOpen) nextParams.set('view', 'reader')
                   else nextParams.delete('view')
@@ -1059,8 +1054,8 @@ export default function CustomCBLBuilder({
                 <ReadingListReader
                   key={selectedId}
                   listId={selectedId}
-                  backTo={planId ? `/continuity-plans/${planId}` : `/reading-lists/${selectedId}`}
-                  recoveryEnabled={planId === undefined}
+                  backTo={`/reading-lists/${selectedId}`}
+                  recoveryEnabled
                 />
               )}
 
@@ -1242,7 +1237,6 @@ export default function CustomCBLBuilder({
               <div className="flex flex-wrap gap-2">
                 <button type="button" onClick={() => saveMutation.mutate({ confirmed: null, undo: persisted ? buildWritePayload(persisted.name, persisted.description ?? '', persisted.mode ?? DEFAULT_MODE, persisted.entries, null, checkpointTargetsFor(persisted.entries)) : null })} disabled={!dirty || !name.trim() || disabled || isPending} className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50">{saveMutation.isPending ? 'Saving…' : 'Save custom CBL'}</button>
                 <button type="button" onClick={() => { saveMutation.reset(); setMessage(null); setLoadedListId(null); }} disabled={!dirty || disabled || isPending} className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-primary)] disabled:opacity-50">Cancel</button>
-                {planId && (<button type="button" onClick={() => applyMutation.mutate()} disabled={dirty || entries.length === 0 || disabled || isPending} className="min-h-11 rounded-xl border border-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-continuity-accent)] disabled:opacity-50">{applyMutation.isPending ? 'Applying…' : 'Apply to this Reading Plan'}</button>)}
                 <button type="button" onClick={() => void exportList()} disabled={dirty || entries.length === 0 || disabled || isPending} className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-primary)] disabled:opacity-50">Export .cbl</button>
                 <button type="button" onClick={() => { deleteMutation.reset(); deleteReturnFocusRef.current = null; setConfirmDeleteOpen(true) }} disabled={disabled || isPending} className="min-h-11 rounded-xl border border-[var(--theme-danger)] px-4 text-sm font-bold text-[var(--theme-danger)] disabled:opacity-50">Delete</button>
               </div>
@@ -1294,7 +1288,6 @@ export default function CustomCBLBuilder({
       >
         <p className="text-sm text-[var(--theme-text-muted)]">Permanently delete <span className="font-bold text-[var(--theme-text-primary)]">{persisted?.name}</span>?</p>
         <p className="text-sm text-[var(--theme-text-muted)]">This removes the Reading List together with its entries and reading order. Read history and ratings for those comics are not changed.</p>
-        <ReadingListDeleteAuthorityLink error={deleteMutation.error} />
       </ConfirmDialog>
       <Modal
         isOpen={confirmationChanges !== null}

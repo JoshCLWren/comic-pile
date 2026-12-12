@@ -2,7 +2,6 @@ import type { QueryClient } from '@tanstack/react-query'
 import type { InfiniteData } from '@tanstack/react-query'
 import type { Thread, ThreadListResponse, Issue } from '../types'
 import type { IssueListResponse } from '../services/api-issues'
-import type { ContinuityPlan } from '../services/api-continuity-plans'
 import type { CustomCBL, CustomCBLListItem, ReplacementUndoSnapshot } from '../services/api-custom-cbl'
 import type { IssueMutationSnapshot } from '../pages/thread-detail/issueMutationState'
 import type { RateResponsePayload } from '../types'
@@ -12,7 +11,6 @@ import type { IssueCard, IssueReadRateResponse } from '../services/issueCardsApi
 import { queryKeys } from './queryKeys'
 import { isObject } from '../utils/runtimeChecks'
 import { isTransientQueryFailure } from './outageRetryBudget'
-import { notifyReadingPlansChanged } from './crossTabDataSync'
 
 /**
  * Centralized cache effects for all React Query mutations in ComicPile.
@@ -364,7 +362,6 @@ export async function invalidateAfterResumeRecovery(client: QueryClient): Promis
     // Reader Stats is derived from the same completed reads as History.
     client.invalidateQueries({ queryKey: queryKeys.readerStats.all }),
     client.invalidateQueries({ queryKey: queryKeys.dependencies.all }),
-    client.invalidateQueries({ queryKey: queryKeys.readingPlans.all }),
     client.invalidateQueries({ queryKey: queryKeys.customCBLs.all }),
     // Open issue cards/thread views must not keep stale read/rating state
     // after resume recovery across tabs (#5264).
@@ -465,9 +462,9 @@ export async function invalidateComicVineImportStatus(
  *
  * Queue rows and thread detail/summary are patched in place by the caller, so
  * this only reconciles surfaces that render thread metadata from other caches:
- * Roll pool, the current session, reading plan/CBL views, and shared
- * issue-card batches so plan cards show renamed series titles. Queue order does
- * not change, so queue pages are not invalidated or reset here.
+ * Roll pool, the current session, Reading List views, and shared issue-card
+ * batches so list cards show renamed series titles. Queue order does not
+ * change, so queue pages are not invalidated or reset here.
  */
 export async function invalidateAfterThreadMetadataEdit(client: QueryClient): Promise<void> {
   await Promise.all([
@@ -478,7 +475,6 @@ export async function invalidateAfterThreadMetadataEdit(client: QueryClient): Pr
       queryKey: queryKeys.roll.issueCardsAll(),
     }),
     invalidateIssueCards(client),
-    client.invalidateQueries({ queryKey: queryKeys.readingPlans.all }),
     client.invalidateQueries({ queryKey: queryKeys.customCBLs.all }),
     // The thread page's "Next issue" line renders the series title from the
     // reading-boundary and blocking projections (#5486).
@@ -542,7 +538,6 @@ export async function invalidateAfterUndo(client: QueryClient): Promise<void> {
     client.invalidateQueries({ queryKey: queryKeys.thread.all }),
     client.invalidateQueries({ queryKey: queryKeys.issueCards.all }),
     client.invalidateQueries({ queryKey: queryKeys.dependencies.all }),
-    client.invalidateQueries({ queryKey: queryKeys.readingPlans.all }),
     client.invalidateQueries({ queryKey: queryKeys.customCBLs.all }),
   ])
 }
