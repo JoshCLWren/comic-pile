@@ -15,6 +15,8 @@ import { threadIssueRoutePath } from '../utils/threadRoutes'
 import { ReadingListCoverStrip } from './readingLists/ReadingListCoverStrip'
 import { ReadingListHero } from './readingLists/ReadingListHero'
 import { ReadingListTransitMap, type TransitViewport } from './readingLists/ReadingListTransitMap'
+import { readAppScrollOffset } from '../scroll/appScrollElement'
+import { restoreRouteScrollPosition } from '../scroll/scrollCoordinator'
 
 const AVAILABILITY = {
   read: 'Read', available: 'Available now', blocked: 'Waiting', later: 'After earlier unread issues in this series',
@@ -85,7 +87,7 @@ export function ReadingListReader({
       const target = Array.from(root.querySelectorAll<HTMLElement>('[data-reader-focus]'))
         .find((element) => element.dataset.readerFocus === saved.focus)
       target?.focus({ preventScroll: true })
-      window.scrollTo({ top: saved.y, behavior: 'instant' })
+      restoreRouteScrollPosition(saved.y)
     }
     // Keep the router's key/index and user state intact. A POP can switch the
     // history entry before React unmounts this reader.
@@ -93,7 +95,7 @@ export function ReadingListReader({
       if (history.state?.key !== key) return
       const focus = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.readerFocus : undefined
       const transit: ReaderSnapshot = {
-        listId, issueId: selectedKey, mapOpen, viewport, y: window.scrollY,
+        listId, issueId: selectedKey, mapOpen, viewport, y: readAppScrollOffset(),
         focus: focus ?? history.state?.transit?.focus,
       }
       history.replaceState({ ...history.state, transit }, '')
