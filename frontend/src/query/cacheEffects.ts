@@ -566,6 +566,21 @@ export async function invalidateReadingListsAfterCrossTabChange(
 }
 
 /**
+ * Refresh the release-subscription surfaces for one Reading List after a
+ * follow, enable/disable, or removal.
+ */
+export async function invalidateReleaseSubscriptions(
+  client: QueryClient,
+  listId: number,
+): Promise<void> {
+  await Promise.all([
+    client.invalidateQueries({ queryKey: queryKeys.releaseSubscriptions.sources(listId) }),
+    client.invalidateQueries({ queryKey: queryKeys.releaseSubscriptions.candidates(listId) }),
+    client.invalidateQueries({ queryKey: queryKeys.releaseSubscriptions.syncStatus() }),
+  ])
+}
+
+/**
  * Apply a successful source-linked CBL adoption to the cache (#4023).
  *
  * The commit writes the canonical Reading List and its entries in one

@@ -585,6 +585,13 @@ export const queryKeys = {
     page: ({ offset, limit }: { offset: number; limit: number }) =>
       ['releases', 'pages', { offset, limit }] as const,
   },
+  releaseSubscriptions: {
+    all: ['releaseSubscriptions'] as const,
+    sources: (listId: number) => ['releaseSubscriptions', 'sources', listId] as const,
+    candidates: (listId: number) =>
+      ['releaseSubscriptions', 'candidates', listId] as const,
+    syncStatus: () => ['releaseSubscriptions', 'syncStatus'] as const,
+  },
   comicvine: {
     /** ComicVine series search; `offset` stays in `pageParam` so pagination is stable. */
     search: (query: string, pageSize: number, issueId?: number) =>
