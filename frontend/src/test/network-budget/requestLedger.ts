@@ -138,7 +138,9 @@ export function canonicalRequest(
 
 function buildResponse(config: InternalAxiosRequestConfig, response: LedgerResponse): AxiosResponse {
   return {
-    data: response.data ?? {},
+    // An explicit `data: null` is a real JSON body (for example "no intelligence
+    // yet"); only an omitted body falls back to `{}`.
+    data: 'data' in response ? response.data : {},
     status: response.status ?? 200,
     statusText: response.status && response.status >= 400 ? 'Error' : 'OK',
     headers: response.headers ?? {},
