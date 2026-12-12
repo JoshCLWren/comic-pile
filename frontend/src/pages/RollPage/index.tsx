@@ -38,6 +38,7 @@ import { useRollSnooze } from './useRollSnooze'
 import { useRollActions } from './useRollActions'
 import { useRollModals } from './useRollModals'
 import { useRollViewport } from './useRollViewport'
+import { useDirectReadReturnFocus } from './useDirectReadReturnFocus'
 import { useRollDieMedia } from './useRollDieMedia'
 import { useRatingView } from './useRatingView'
 import { RatingView } from './components/RatingView'
@@ -91,7 +92,7 @@ export default function RollPage() {
   const directMigrationRef = useRef(false)
   // The candidates trigger is the stable Roll control a direct read is reached
   // from; the actual opener lives in an action-sheet Modal that unmounts.
-  const candidatesTriggerRef = useRef<HTMLButtonElement>(null)
+  const candidatesTriggerRef = useDirectReadReturnFocus(manualReadOpen)
 
   const {
     data: bootstrap,
@@ -297,22 +298,6 @@ export default function RollPage() {
     if (!rateWorkspaceOpen) return
     ratingViewTopRef.current?.focus()
   }, [rateWorkspaceOpen, manualReadOpen, ratingViewTopRef])
-
-  // A direct read opens from the candidates action sheet, whose Modal unmounts
-  // with the reading stage and leaves focus on document.body. The candidates
-  // trigger is the stable Roll control for that entry path, so returning to it
-  // keeps a keyboard reader in place (#6641 acceptance). The trigger only
-  // remounts after the panel closes, so this runs on the transition out.
-  const manualReadWasOpenRef = useRef(false)
-  useEffect(() => {
-    if (manualReadOpen) {
-      manualReadWasOpenRef.current = true
-      return
-    }
-    if (!manualReadWasOpenRef.current) return
-    manualReadWasOpenRef.current = false
-    candidatesTriggerRef.current?.focus()
-  }, [manualReadOpen])
 
   const snooze = useRollSnooze({
     state,
