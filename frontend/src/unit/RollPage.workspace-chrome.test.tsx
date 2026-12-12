@@ -85,10 +85,14 @@ describe('Roll rating header chrome (#2712)', () => {
     renderHeader()
 
     const heading = screen.getByRole('heading', { name: 'Roll', level: 1 })
-    // Screen-reader name stays present at 390px; the visible title returns at the desktop breakpoint.
-    expect(heading.className).toContain('sr-only')
-    expect(heading.className).toContain('md:not-sr-only')
-    expect(heading.className).not.toMatch(/(^|\s)not-sr-only(\s|$)/)
+    // Exact tokens, not substrings: a bare 'sr-only' token visually hides the
+    // title below the md breakpoint (390px phones included) while keeping its
+    // accessible name, and 'md:not-sr-only' restores the desktop title at
+    // >=768px. A bare 'not-sr-only' would expose the oversized title at
+    // every width, and substring checks cannot tell these tokens apart.
+    expect(heading.classList.contains('sr-only')).toBe(true)
+    expect(heading.classList.contains('md:not-sr-only')).toBe(true)
+    expect(heading.classList.contains('not-sr-only')).toBe(false)
   })
 
   it('offers a queue action whose accessible name excludes the arrow glyph', async () => {
