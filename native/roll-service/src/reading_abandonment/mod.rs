@@ -58,6 +58,8 @@ pub struct AbandonmentSeriesPreview {
     pub unread_issue_count: i32,
     pub off_list_issue_count: i32,
     pub issue_ids: Vec<i32>,
+    /// Issues that receive a durable collection exclusion.
+    pub excluded_issue_ids: Vec<i32>,
     /// Shared issues kept readable for another commitment.
     pub protected_issue_ids: Vec<i32>,
     pub list_entry_ids: Vec<i32>,
@@ -155,6 +157,7 @@ fn preview_from_scope(
                 unread_issue_count: series.issue_ids.len() as i32,
                 off_list_issue_count: series.off_list_issue_count,
                 issue_ids: series.issue_ids,
+                excluded_issue_ids: series.excluded_issue_ids,
                 protected_issue_ids: series.protected_issue_ids,
                 list_entry_ids: series.list_entry_ids,
                 shared_commitments: series

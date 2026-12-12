@@ -322,7 +322,7 @@ pub(crate) async fn commit(
             .map_err(db::query_error)?;
             entry_ids.extend(series.list_entry_ids.iter().copied());
         } else {
-            for issue_id in &series.issue_ids {
+            for issue_id in &series.excluded_issue_ids {
                 let exclusion_id =
                     insert_collection_exclusion(tx, user.id(), None, Some(*issue_id)).await?;
                 tx.execute(

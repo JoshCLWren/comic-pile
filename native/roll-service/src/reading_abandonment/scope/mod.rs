@@ -71,8 +71,10 @@ pub(crate) struct SeriesScope {
     pub thread_id: i32,
     pub series_title: String,
     pub scope: String,
-    /// Issues durably excluded by this operation.
+    /// Issues in scope (affected unread issues).
     pub issue_ids: Vec<i32>,
+    /// Issues that receive a durable collection exclusion.
+    pub excluded_issue_ids: Vec<i32>,
     /// Issues left readable for another commitment even though their source
     /// list entry is abandoned.
     pub protected_issue_ids: Vec<i32>,
@@ -331,7 +333,7 @@ pub(crate) fn compute(
         } else {
             unread_all.clone()
         };
-        let protected_issue_ids = if protected {
+        let protected_issue_ids: Vec<i32> = if protected {
             selected_unread
                 .iter()
                 .copied()
@@ -346,6 +348,15 @@ pub(crate) fn compute(
                 .collect()
         } else {
             Vec::new()
+        };
+        let excluded_issue_ids = if protected {
+            selected_unread
+                .iter()
+                .copied()
+                .filter(|issue_id| !protected_issue_ids.contains(issue_id))
+                .collect()
+        } else {
+            issue_ids.clone()
         };
         let off_list_issue_count = issue_ids
             .iter()
@@ -391,6 +402,7 @@ pub(crate) fn compute(
                 .unwrap_or_else(|| "Series".to_string()),
             scope: scope.to_string(),
             issue_ids,
+            excluded_issue_ids,
             protected_issue_ids,
             off_list_issue_count,
             list_entry_ids,
