@@ -189,7 +189,6 @@
         "frontend/src/unit/ReadingListReader.test.tsx",
         "frontend/src/unit/ReadingListTransitReader.test.tsx",
         "frontend/src/unit/ReadingModeLauncher.gating.test.tsx",
-        "frontend/src/unit/ReadingModeLauncher.suggestion.test.tsx",
         "frontend/src/unit/ReadingModeQuiz.test.tsx",
         "frontend/src/unit/ReadingOrderGroups.test.tsx",
         "frontend/src/unit/ReadingPlanAddMaterial.test.tsx",
