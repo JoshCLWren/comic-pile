@@ -473,6 +473,7 @@ async function setupRealResetHarness(emptyPool: boolean) {
       issue_ids: readRollSnoozes().length === 0 ? [101] : [],
       thread_ids: readRollSnoozes().length === 0 ? [1] : [],
       pool_reason: 'ready' as const,
+      graph_status: 'ok' as const,
     })),
     issueCards: vi.fn(async () => ({ items: [] })),
   }

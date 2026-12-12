@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { QueryClient } from '@tanstack/react-query'
-import { invalidateReadingPlanReader, applyIssueCardMutation } from '../query/cacheEffects'
+import { invalidateReadingPlanReader, applyIssueCardMutation, invalidateAfterReadingGraphRepair } from '../query/cacheEffects'
 import {
   invalidateAfterBulkReadCommit,
   invalidateAfterDuplicateReconciliation,
@@ -222,5 +222,22 @@ describe('recovery cache effects (#6159)', () => {
     for (const queryKey of invalidated) {
       expect(client.getQueryState(queryKey)?.isInvalidated).toBe(true)
     }
+  })
+})
+
+describe('reading graph repair cache effects', () => {
+  it('refreshes the authoritative graph and Roll eligibility after a repair', async () => {
+    const { client, invalidateQueries } = spiedClient()
+
+    await invalidateAfterReadingGraphRepair(client)
+
+    expect(invalidateQueries).toHaveBeenCalledWith({
+      queryKey: queryKeys.readingGraph.all,
+    })
+    // Roll's compact graph health and pool both come from this projection;
+    // keeping it invalidated is what lets the repair card disappear honestly.
+    expect(invalidateQueries).toHaveBeenCalledWith({
+      queryKey: queryKeys.roll.eligibleIssueIdsAll(),
+    })
   })
 })

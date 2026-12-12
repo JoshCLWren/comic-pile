@@ -1335,7 +1335,7 @@ async fn preview_projection(
     let inputs = option_inputs::load_inputs_in_transaction(tx, user).await?;
     let validated = option_inputs::validated_contained(inputs.clone())?;
     let graph = crate::reading_graph::project(&inputs, &validated, None);
-    let can_commit = graph.status == "ok";
+    let can_commit = graph.status == crate::reading_graph::ReadingGraphStatus::Ok;
     let conflict_message = if can_commit {
         None
     } else {
