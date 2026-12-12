@@ -113,8 +113,17 @@ test.describe('Issue #6720: native lazy cover loading', () => {
     await appendNextPage(page, PAGE_SIZE * 2)
     await appendNextPage(page, PAGE_SIZE * 3)
     await page.evaluate(() => window.scrollTo(0, 0))
-    // Give the browser's lazy scheduler time to act on the mounted set.
-    await page.waitForTimeout(1000)
+    // Deterministic readiness: the top covers have actually fetched and
+    // decoded. The old detached preload started every mounted request at
+    // mount time, so by this checkpoint a broken implementation would already
+    // have requested the distant covers too.
+    await expect
+      .poll(() => requestedCovers.length, { message: 'visible covers should load' })
+      .toBeGreaterThan(0)
+    await page.waitForFunction(() => {
+      const first = document.querySelector('[data-testid="library-search-result"] img')
+      return first instanceof HTMLImageElement && first.complete && first.naturalWidth > 0
+    })
 
     // Covers in the last third of a ~5000px list are far outside the lazy
     // prefetch distance; nothing may have fetched them before scrolling.

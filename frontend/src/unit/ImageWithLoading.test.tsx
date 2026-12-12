@@ -318,6 +318,35 @@ describe('ImageWithLoading network ownership (issue #6720)', () => {
     }
   })
 
+  it('renders responsive sources without a detached fallback preload', () => {
+    const tracker = trackDetachedImageRequests()
+    try {
+      const { container } = render(
+        <ImageWithLoading
+          src="https://example.com/cover-fallback.jpg"
+          alt="Cover"
+          sources={[
+            {
+              srcSet: 'https://example.com/cover-selected.webp 1x',
+              type: 'image/webp',
+            },
+          ]}
+        />,
+      )
+      expect(tracker.created).toHaveLength(0)
+      const picture = container.querySelector('picture')
+      expect(picture).not.toBeNull()
+      expect(picture?.querySelector('source')).toHaveAttribute(
+        'srcset',
+        'https://example.com/cover-selected.webp 1x',
+      )
+      // Only the DOM selects a source; the unused fallback is not preloaded.
+      expect(container.querySelectorAll('img')).toHaveLength(1)
+    } finally {
+      tracker.restore()
+    }
+  })
+
   it('does not start a detached request after a render cycle or a source change', () => {
     const tracker = trackDetachedImageRequests()
     try {
