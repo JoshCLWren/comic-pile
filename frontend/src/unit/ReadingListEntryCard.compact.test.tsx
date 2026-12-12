@@ -184,10 +184,13 @@ describe('ReadingListEntryCard compact rows (#6736)', () => {
     )
 
     // The editor opens on the progress page (positions 31-60) at the page size
-    // of 30, with one batched card request for exactly that page.
+    // of 30. Card data arrives in batches (the visible page, plus the series
+    // controls' whole-list batch), never as a request per row.
     const wolverineRow = rowFor(await screen.findByText('Ultimate Wolverine #1'))
     expect(screen.getAllByTestId('reading-list-entry')).toHaveLength(30)
-    await waitFor(() => expect(fetchCards).toHaveBeenCalledExactlyOnceWith(issueIds(31, 60)))
+    await waitFor(() => expect(fetchCards).toHaveBeenCalledWith(issueIds(31, 60)))
+    await waitFor(() => expect(fetchCards).toHaveBeenCalledWith(issueIds(1, 130)))
+    expect(fetchCards.mock.calls.every(([ids]) => ids.length !== 1)).toBe(true)
 
     // Collapsed Wolverine row: one title, cover, original ordinal, read
     // status and the current-position cue; no authoring or shared-card DOM.
