@@ -1,8 +1,6 @@
 //! Compact health classification shared by the graph diagnostic and Roll.
 
-use crate::{
-    option_inputs::OptionInputs, reading_constraints::ValidatedReadingInputs,
-};
+use crate::{option_inputs::OptionInputs, reading_constraints::ValidatedReadingInputs};
 use serde::Serialize;
 
 /// Compact health of one loaded Reading List snapshot.
@@ -31,10 +29,7 @@ impl ReadingGraphStatus {
     /// non-empty pool. Without a validation result health cannot be proven,
     /// so the classification fails closed to `invalid` instead of claiming
     /// `ok`.
-    pub(crate) fn of(
-        inputs: &OptionInputs,
-        validated: Option<&ValidatedReadingInputs>,
-    ) -> Self {
+    pub(crate) fn of(inputs: &OptionInputs, validated: Option<&ValidatedReadingInputs>) -> Self {
         if !inputs.unresolved.is_empty() {
             Self::Invalid
         } else {
