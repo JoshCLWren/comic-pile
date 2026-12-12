@@ -682,7 +682,9 @@ describe('CustomCBLBuilder', () => {
     })
     expect(mocks.get).toHaveBeenCalledTimes(2)
     expect(screen.getByLabelText('Wait behavior for All-Star Comics #1')).toHaveValue('after_previous')
-    expect(screen.getByLabelText('Skip Starman #55 in this list')).toBeChecked()
+    // Skipping hides the row; the unsaved draft skip is visible in the series control and the manage panel.
+    expect(screen.getByLabelText('Skip Starman series in this list')).toHaveProperty('indeterminate', true)
+    expect(screen.getByRole('button', { name: 'Manage skipped issues (1)' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save custom CBL' })).toBeEnabled()
   })
   it('clears a stale cycle error when switching to another custom CBL', async () => {

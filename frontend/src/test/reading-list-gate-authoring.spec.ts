@@ -117,7 +117,9 @@ test.describe('Reading List gate authoring', () => {
     await builder.getByLabel('Skip Gate Skipped Series #1 in this list').check()
     await builder.getByLabel('Wait behavior for Gate Last Series #1').selectOption('hold')
 
-    await expect(builder.getByText('Skipped in this list', { exact: true })).toBeVisible()
+    // Skipping hides the skipped row from the sequence; the series control reports the skip.
+    await expect(builder.getByLabel('Skip Gate Skipped Series #1 in this list')).toHaveCount(0)
+    await expect(builder.getByLabel('Skip Gate Skipped Series series in this list')).toBeChecked()
     await expect(
       builder.getByText('Waits on Gate First Series #1.').first(),
     ).toBeVisible()
