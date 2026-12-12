@@ -186,7 +186,7 @@ fn selected_entries<'a>(
             // a dependency. Dependency targets are handled by the closure.
             let mut selected: BTreeSet<i32> = BTreeSet::from([anchor_entry.issue_id]);
             let mut selected_entries: Vec<&ScopeEntry> = vec![anchor_entry];
-            let mut hold_selected = false;
+            let mut hold_selected = anchor_entry.gate == "hold";
             let mut previous_selected = true;
             for entry in active
                 .iter()
@@ -252,7 +252,8 @@ pub(crate) fn compute(
             "the selected scope contains no readable issues".to_string(),
         ));
     }
-    let closure = dependency_closure(&base_selected, &input.prerequisites);
+    let mut closure = dependency_closure(&base_selected, &input.prerequisites);
+    closure.retain(|issue_id| issue_by_id.contains_key(issue_id));
 
     let mut by_thread: BTreeMap<i32, Vec<&ScopeEntry>> = BTreeMap::new();
     for entry in &entries {
