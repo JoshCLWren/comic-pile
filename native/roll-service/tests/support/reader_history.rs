@@ -112,7 +112,10 @@ pub async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode,
     let response = router(state.clone()).oneshot(request).await.unwrap();
     let status = response.status();
     let bytes = to_bytes(response.into_body(), 128 * 1024).await.unwrap();
-    (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
 }
 
 pub fn authed(

@@ -24,11 +24,7 @@ struct SeededSeries {
 
 /// A Black Panther-style synthetic series: 24 issues, 12 read with ratings and
 /// 12 unread, plus one read and one rating event for every read issue.
-async fn seed_series(
-    conn: &deadpool_postgres::Object,
-    user_id: i32,
-    title: &str,
-) -> SeededSeries {
+async fn seed_series(conn: &deadpool_postgres::Object, user_id: i32, title: &str) -> SeededSeries {
     let thread_id: i32 = conn
         .query_one(
             "INSERT INTO threads (title, format, issues_remaining, queue_position, status, \
@@ -105,7 +101,10 @@ async fn thread_removal_archives_exact_events_issues_and_thread() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(archived_before, 0, "no history is archived before a mutation");
+    assert_eq!(
+        archived_before, 0,
+        "no history is archived before a mutation"
+    );
     drop(conn);
 
     let (status, body) = send(
@@ -141,7 +140,10 @@ async fn thread_removal_archives_exact_events_issues_and_thread() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(archived_events, 24, "every read and rating event is retained");
+    assert_eq!(
+        archived_events, 24,
+        "every read and rating event is retained"
+    );
 
     let archived_ratings: i64 = conn
         .query_one(
@@ -323,10 +325,7 @@ async fn archive_rejects_rewrite_until_the_maintenance_boundary() {
     .unwrap();
 
     let error = conn
-        .execute(
-            "UPDATE reader_history_records SET reason = 'tampered'",
-            &[],
-        )
+        .execute("UPDATE reader_history_records SET reason = 'tampered'", &[])
         .await
         .unwrap_err();
     assert_eq!(
@@ -380,7 +379,10 @@ async fn queue_exclusion_and_restore_leave_past_records_untouched() {
 
     let conn = ctx.state.pool.get().await.unwrap();
     let after = history_counts(&conn, seeded.thread_id).await;
-    assert_eq!(after, before, "queue exclusion/restore only changes the future");
+    assert_eq!(
+        after, before,
+        "queue exclusion/restore only changes the future"
+    );
 }
 
 #[tokio::test]
@@ -440,16 +442,22 @@ async fn snapshot_cleanup_never_prunes_reader_events() {
     .await
     .unwrap();
 
-    conn.execute("DELETE FROM snapshots WHERE session_id = $1", &[&session_id])
-        .await
-        .unwrap();
+    conn.execute(
+        "DELETE FROM snapshots WHERE session_id = $1",
+        &[&session_id],
+    )
+    .await
+    .unwrap();
 
     let event_kept: i64 = conn
         .query_one("SELECT count(*) FROM events WHERE id = $1", &[&event_id])
         .await
         .unwrap()
         .get(0);
-    assert_eq!(event_kept, 1, "snapshot cleanup never prunes durable history");
+    assert_eq!(
+        event_kept, 1,
+        "snapshot cleanup never prunes durable history"
+    );
     let archived: i64 = conn
         .query_one(
             "SELECT count(*) FROM reader_history_records WHERE source_id = $1::int",

@@ -124,7 +124,10 @@ async fn apply_and_undo_keep_the_original_issue_association() {
 
     let conn = ctx.state.pool.get().await.unwrap();
     let moved_to: i32 = conn
-        .query_one("SELECT issue_id FROM events WHERE id = $1", &[&rating_event])
+        .query_one(
+            "SELECT issue_id FROM events WHERE id = $1",
+            &[&rating_event],
+        )
         .await
         .unwrap()
         .get(0);
@@ -158,11 +161,17 @@ async fn apply_and_undo_keep_the_original_issue_association() {
     .await;
     assert_eq!(status, StatusCode::OK, "{undone:?}");
     let restored_to: i32 = conn
-        .query_one("SELECT issue_id FROM events WHERE id = $1", &[&rating_event])
+        .query_one(
+            "SELECT issue_id FROM events WHERE id = $1",
+            &[&rating_event],
+        )
         .await
         .unwrap()
         .get(0);
-    assert_eq!(restored_to, duplicate, "undo restores the original reference");
+    assert_eq!(
+        restored_to, duplicate,
+        "undo restores the original reference"
+    );
     let history_rows: i64 = conn
         .query_one(
             "SELECT count(*) FROM reader_history_events WHERE event_id = $1::int",
