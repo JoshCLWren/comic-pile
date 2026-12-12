@@ -456,7 +456,8 @@ pub async fn list_release_candidates(
     let rows = conn
         .query(
             r#"
-            SELECT DISTINCT t.id, t.title, tesm.external_identity_id,
+            SELECT DISTINCT ON (t.id, tesm.external_identity_id)
+                   t.id, t.title, tesm.external_identity_id,
                    ei.external_id, ei.metadata_json
             FROM custom_cbl_entries e
             JOIN issues i ON i.id = e.issue_id
@@ -479,10 +480,7 @@ pub async fn list_release_candidates(
             &[&query.list_id, &user.id()],
         )
         .await
-        .map_err(|error| {
-            eprintln!("release candidates query error: {error:?}");
-            db::query_error(error)
-        })?;
+        .map_err(db::query_error)?;
     let candidates = rows
         .iter()
         .map(|row| {
