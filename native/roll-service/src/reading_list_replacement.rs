@@ -1253,7 +1253,8 @@ mod tests {
         ];
         let ids = |p: &[EntryRow]| p.iter().map(|e| e.issue_id).collect::<Vec<_>>();
         // Preview (no requested set) keeps every saved entry the source lacks.
-        assert_eq!(ids(&project_after(&[3], &old, None, &None, &HashMap::new())), vec![3, 1, 2]);
+        let all = project_after(&[3], &old, None, &None, &HashMap::new());
+        assert_eq!(ids(&all), vec![3, 1, 2]);
         // A commit keeps only the requested (checked) saved entries.
         let requested: HashSet<i32> = [2].into_iter().collect();
         let projected = project_after(&[3], &old, Some(&requested), &None, &HashMap::new());
