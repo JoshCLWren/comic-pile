@@ -414,7 +414,7 @@ export default function CustomCBLBuilder({
   const persisted = draftBaseline?.id === selectedId ? draftBaseline : null
   const sharedLookup = useSharedListLookup(open ? selectedId : null)
   const shared = sharedLookup.shared
-  const saveBarMounted = Boolean(selectedId && persisted && !shared.summary && !shared.pending)
+  const saveBarMounted = Boolean(open && selectedId && persisted && !shared.summary && !shared.pending)
   const dirty = useMemo(() => {
     if (!persisted) return false
     return (
