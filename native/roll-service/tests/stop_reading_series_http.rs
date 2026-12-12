@@ -313,7 +313,7 @@ async fn resume_retains_shared_volume_exclusion_until_last_sibling_resumes() {
         comicpile_roll_service::test_support::database_url().await,
     )
     .await;
-    let (b_token, b_csrf, b_user) = register_user(&ctx.state, "stopsharedresume-reader-b").await;
+    let (_, _, b_user) = register_user(&ctx.state, "stopsharedresume-reader-b").await;
     seed_ultimate_fixture(&ctx, b_user).await;
     // Same-volume sibling owned by the same user: one stop call with volume
     // scope excludes both threads.
