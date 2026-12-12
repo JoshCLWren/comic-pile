@@ -744,6 +744,99 @@ async fn adoption_commit_persists_canonical_reading_list_and_plan_projection_iss
     );
 }
 
+
+async fn crossover_snapshot(
+    state: &Arc<AppState>,
+) -> Vec<(
+    i32,
+    i32,
+    String,
+    Option<i32>,
+    Option<i32>,
+    Option<i32>,
+    Option<i32>,
+    Option<i32>,
+)> {
+    let conn = state.pool.get().await.unwrap();
+    conn.query(
+        "SELECT g.id, g.user_id, g.name,
+                m.id, m.group_id, m.thread_id, m.issue_id, m.sequence_order
+         FROM dependency_groups g
+         LEFT JOIN dependency_group_memberships m ON m.group_id = g.id
+         ORDER BY g.id, m.id",
+        &[],
+    )
+    .await
+    .unwrap()
+    .iter()
+    .map(|row| {
+        (
+            row.get(0),
+            row.get(1),
+            row.get(2),
+            row.get(3),
+            row.get(4),
+            row.get(5),
+            row.get(6),
+            row.get(7),
+        )
+    })
+    .collect()
+}
+
+async fn seed_crossover_sentinel(state: &Arc<AppState>, user_id: i32) {
+    let conn = state.pool.get().await.unwrap();
+    conn.batch_execute(&format!(
+        r#"
+        INSERT INTO threads
+          (id, user_id, title, issues_remaining, queue_position, status,
+           total_issues, reading_progress, created_at)
+        VALUES
+          (351700, {user_id}, 'Existing crossover thread', 1, 90, 'active',
+           1, 'not_started', NOW());
+        INSERT INTO issues (id, thread_id, issue_number, position, status, created_at)
+        VALUES (351701, 351700, '1', 0, 'unread', NOW());
+        INSERT INTO dependency_groups (id, user_id, name, created_at)
+        VALUES (351702, {user_id}, 'Reader-created crossover', NOW());
+        INSERT INTO dependency_group_memberships
+          (id, group_id, issue_id, sequence_order)
+        VALUES (351703, 351702, 351701, 0);
+        "#
+    ))
+    .await
+    .unwrap();
+}
+
+fn one_selected_adoption_payload() -> Value {
+    json!({
+        "entry_decisions": {},
+        "series_decisions": [],
+        "series_overrides": [
+            {"cbl_position": 0, "decision": "include"},
+            {"cbl_position": 1, "decision": "exclude"}
+        ],
+        "content_hash": "h-mm",
+        "revision_sha": "rev-1"
+    })
+}
+
+fn assert_one_selected_adoption(body: &Value, plan_id: i64) {
+    assert_eq!(body["id"], plan_id, "{body}");
+    assert_eq!(body["created_positions"], json!([0]), "{body}");
+    assert_eq!(body["reused_positions"], json!([]), "{body}");
+    assert_eq!(body["excluded_positions"], json!([1]), "{body}");
+    assert_eq!(body["unresolved_positions"], json!([]), "{body}");
+    let nodes = body["nodes"].as_array().unwrap();
+    assert_eq!(
+        nodes.len(),
+        1,
+        "only the selected entry belongs in the plan: {body}"
+    );
+    assert_eq!(nodes[0]["node_type"], "issue", "{body}");
+    assert_eq!(nodes[0]["label"], "Mister Miracle #1", "{body}");
+    assert!(nodes[0]["ref_id"].as_i64().unwrap() > 0, "{body}");
+}
+
 #[tokio::test]
 async fn adoption_commit_does_not_create_crossover_event_label_issue_3517() {
     let (state, token, csrf, _guard) = setup().await;
@@ -776,6 +869,7 @@ async fn adoption_commit_does_not_create_crossover_event_label_issue_3517() {
         "CBL adoption must neither create event labels nor change their memberships (issue #3517): {body}"
     );
 }
+
 
 #[tokio::test]
 async fn adoption_plan_reports_title_number_ambiguity_statuses() {
@@ -1196,6 +1290,7 @@ async fn adoption_commit_seats_missing_low_issues_in_natural_order_3483() {
     );
 }
 
+
 #[tokio::test]
 async fn adoption_commit_invalid_decision_returns_422_enum() {
     let (state, token, csrf, _guard) = setup().await;
@@ -1303,6 +1398,24 @@ async fn adoption_commit_routes_require_double_submit_csrf() {
     }
 }
 
+
+async fn register_user(
+    state: &Arc<AppState>,
+    _username: &str,
+    _ip_suffix: usize,
+) -> (String, String) {
+    // Keep the helper signature stable while avoiding the flaky HTTP/bcrypt
+    // registration. `create_test_user` supplies its own short unique suffix;
+    // the caller's label already embeds a timestamp and would overflow the
+    // 50-character `users.username` column if appended again.
+    create_test_user(state, "iid2").await
+}
+
+/// #6502: the v1 reading-list candidate read is retired. Its canonical
+/// replacement is `GET /api/v2/reading-lists/{list_id}/cblCandidates` (#6500),
+/// whose ranking, pagination, ownership and 404 contracts are covered in
+/// `reading_list_cbl_candidates_http.rs` and above. The v1 path must answer the
+/// Rust JSON 404 tombstone for every caller, including anonymously.
 #[tokio::test]
 async fn retired_v1_reading_list_candidates_returns_json_404() {
     let (state, token, _csrf, _guard) = setup().await;
@@ -1814,6 +1927,7 @@ async fn adoption_commit_creates_fresh_plan_instead_of_reusing_orphan() {
         "the orphaned Plan's retained history must remain untouched"
     );
 }
+
 
 #[tokio::test]
 async fn adoption_commit_inactive_list_returns_422() {
@@ -3225,6 +3339,42 @@ async fn project_preview_projects_plan_and_enforces_ownership() {
     assert_eq!(body, validation_failed());
 }
 
+
+// ---------------------------------------------------------------------------
+// #4022: source-linked, owner-scoped canonical Reading List adoption.
+// Every assertion below runs against real PostgreSQL through the mounted
+// router; the legacy continuity Plan is never the adoption identity.
+// ---------------------------------------------------------------------------
+
+async fn second_reader(state: &Arc<AppState>, label: &str) -> (String, String, i32) {
+    let (token, csrf) = create_test_user(state, label).await;
+    let (status, me) = get(state, &token, "/api/v2/auth/me").await;
+    assert_eq!(status, StatusCode::OK, "{me}");
+    (token, csrf, me["id"].as_i64().unwrap() as i32)
+}
+
+fn adoption_body(
+    include_positions: &[i32],
+    exclude_positions: &[i32],
+    revision_sha: &str,
+    content_hash: &str,
+) -> Value {
+    let mut overrides = Vec::new();
+    for position in include_positions {
+        overrides.push(json!({"cbl_position": position, "decision": "include"}));
+    }
+    for position in exclude_positions {
+        overrides.push(json!({"cbl_position": position, "decision": "exclude"}));
+    }
+    json!({
+        "entry_decisions": {},
+        "series_decisions": [],
+        "series_overrides": overrides,
+        "content_hash": content_hash,
+        "revision_sha": revision_sha,
+    })
+}
+
 #[tokio::test]
 async fn adoption_commit_source_link_is_the_canonical_identity_issue_4022() {
     let (state, token, csrf, _guard) = setup().await;
@@ -3449,6 +3599,7 @@ async fn adoption_commit_isolates_readers_and_same_name_sources_issue_4022() {
         .iter()
         .any(|(uid, lid)| *uid == user_b && *lid == list_b));
 }
+
 
 #[tokio::test]
 async fn adoption_commit_restores_committed_choices_on_reopen_issue_4022() {
