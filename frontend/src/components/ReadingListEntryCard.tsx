@@ -18,27 +18,21 @@ function toGate(value: string): ReadingListGate {
 
 function waitDescription(
   entry: CustomCBLEntry,
-  mode: ReadingListMode,
   waitingOn: number[],
   nameOf: (issueId: number) => string,
 ): string | null {
-  const names = waitingOn.map(nameOf)
-  const parts: string[] = []
+  // waitingOn carries only live (unmet) waits: requirements on already-read
+  // entries are satisfied and are not reported as waits.
   if (entry.skipped) {
-    parts.push('Skipped in this list only; it does not wait and is not waited on.')
-  } else if (names.length > 0) {
-    parts.push(names.length > 2
+    return 'Skipped in this list only; it does not wait and is not waited on.'
+  }
+  const names = waitingOn.map(nameOf)
+  if (names.length > 0) {
+    return names.length > 2
       ? `Waits on ${names.length} earlier comics, beginning with ${names[0]}.`
-      : `Waits on ${names.join(', ')}.`)
-  } else if (entry.gate === 'after_previous') {
-    parts.push('Waits on the previous entry.')
+      : `Waits on ${names.join(', ')}.`
   }
-  if (entry.gate === 'hold' && !entry.skipped) {
-    parts.push('Every later entry stays blocked until this milestone is read.')
-  } else if (mode === 'strict' && entry.gate === 'none' && !entry.skipped && names.length > 0) {
-    parts.push('Strict mode: waits on every earlier entry.')
-  }
-  return parts.length > 0 ? parts.join(' ') : null
+  return null
 }
 
 
@@ -85,7 +79,7 @@ export default function ReadingListEntryCard({
   card, onIssueMutated,
 }: Props) {
   const label = `${entry.series_name} #${entry.issue_number}`
-  const waitText = waitDescription(entry, mode, waitingOn, nameOf)
+  const waitText = waitDescription(entry, waitingOn, nameOf)
   // The editor owns the visible-page batch; rows never request metadata separately.
   const resolvedCard = card ?? null
   const canonicalIssueId = Number.isInteger(entry.issue_id) && entry.issue_id > 0 ? entry.issue_id : null

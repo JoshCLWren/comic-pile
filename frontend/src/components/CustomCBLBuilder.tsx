@@ -461,6 +461,17 @@ export default function CustomCBLBuilder({
     () => (persisted ? summarizeReadingListPosition(persisted.entries, persistedRequirements) : null),
     [persisted, persistedRequirements],
   )
+  const positionEntryLabel = (entry: PositionEntry) => `${entry.series_name} #${entry.issue_number}`
+  const eligibleNowLabels = positionSummary.eligibleIndices
+    .filter((index) => (entries[index]?.status ?? 'read') === 'unread')
+    .map((index) => positionEntryLabel(entries[index]!))
+  const positionBlockerLabels = positionSummary.unmetBlockers.map((issueId) => nameFor(issueId))
+  const draftNextUnreadText = positionSummary.entry
+    ? `Next unread: #${positionSummary.index + 1} · ${positionEntryLabel(positionSummary.entry)} (${positionSummary.entry.status}).`
+    : 'Next unread: none; all entries are read or skipped.'
+  const savedNextUnreadText = persistedPositionSummary?.entry
+    ? `Next unread: #${persistedPositionSummary.index + 1} · ${positionEntryLabel(persistedPositionSummary.entry)} (${persistedPositionSummary.entry.status}).`
+    : null
   const semanticPreview = useMemo(
     () => computeSemanticPreview(entries, persisted, dirty, requirements, persistedRequirements),
     [dirty, entries, persisted, persistedRequirements, requirements],
@@ -969,6 +980,31 @@ export default function CustomCBLBuilder({
                       <span className="min-w-0 flex-1">{candidate.series_name} #{candidate.issue_number}<span className="ml-2 text-xs text-[var(--theme-text-dim)]">Series ID {candidate.thread_id}</span></span><span className="text-xs text-[var(--theme-text-dim)]">Add</span>
                     </button>
                   ))}
+                </div>
+              )}
+
+              {selectedId != null && (entries.length > 0 || persisted) && (
+                <div className="space-y-1 rounded-xl border border-[var(--theme-border)] p-3" data-testid="reading-list-position-summary" aria-label="Reading List position summary">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="text-sm font-bold text-[var(--theme-text-primary)]">Reading List position</h4>
+                    <span className="rounded-full border border-[var(--theme-border)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--theme-text-muted)]">{dirty ? 'Draft' : 'Saved'}</span>
+                  </div>
+                  <p className="text-xs text-[var(--theme-text-muted)]">List {name || persisted?.name}: {entries.length} entries in order.</p>
+                  <p className="text-xs text-[var(--theme-text-muted)]" data-testid="reading-list-position-next-unread">{draftNextUnreadText}</p>
+                  {savedNextUnreadText && (
+                    <p className="text-xs text-[var(--theme-text-muted)]" data-testid="reading-list-position-next-unread-saved">{savedNextUnreadText}</p>
+                  )}
+                  <p className="text-xs text-[var(--theme-text-muted)]" data-testid="reading-list-position-eligible">
+                    Eligible now: {eligibleNowLabels.join(', ') || 'none'}
+                  </p>
+                  <p className="text-xs text-[var(--theme-text-muted)]" data-testid="reading-list-position-blockers">
+                    {positionBlockerLabels.length > 0
+                      ? `Unmet blockers: ${positionBlockerLabels.join(', ')}`
+                      : 'Unmet blockers: none'}
+                  </p>
+                  <button type="button" onClick={returnToProgress} className="min-h-11 rounded-lg border border-[var(--theme-border)] px-3 text-sm font-semibold text-[var(--theme-text-primary)]">
+                    Resume to current position
+                  </button>
                 </div>
               )}
 
