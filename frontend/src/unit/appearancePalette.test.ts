@@ -1,8 +1,8 @@
 /**
- * Built-in palette contract (#6647): the default `night-shift` palette keeps
- * its existing token set, and the second reader-facing preset (Monokai Pro)
- * defines every semantic role in both modes with readable contrast while
- * leaving die/cover pixels untouched.
+ * Built-in palette contract (#6647): the default `night-shift` preset keeps
+ * its existing Dark token set and paper Light foundation, and the second
+ * reader-facing preset (Newsprint) defines every semantic role in both modes
+ * with readable contrast while leaving die/cover pixels untouched.
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -49,11 +49,11 @@ function contrast(first: string, second: string): number {
 }
 
 const defaultTokens = tokenMap(blockAfter(styles, ':root {'))
-const darkTokens = tokenMap(blockAfter(paletteStyles, ":root[data-appearance-palette='monokai-pro'] {"))
+const darkTokens = tokenMap(blockAfter(paletteStyles, ":root[data-appearance-palette='newsprint'] {"))
 const lightTokens = tokenMap(
   blockAfter(
     paletteStyles,
-    ":root[data-appearance-palette='monokai-pro'][data-appearance-mode='light'] {",
+    ":root[data-appearance-palette='newsprint'][data-appearance-mode='light'] {",
   ),
 )
 
@@ -71,7 +71,7 @@ const TEXT_ROLES = [
   '--theme-danger',
 ] as const
 
-describe('Monokai Pro built-in preset (#6647)', () => {
+describe('Newsprint built-in preset (#6647)', () => {
   it.each([
     ['Dark', darkTokens],
     ['Light', lightTokens],
@@ -83,8 +83,8 @@ describe('Monokai Pro built-in preset (#6647)', () => {
     expect(blockAfter(
       paletteStyles,
       _mode === 'Light'
-        ? ":root[data-appearance-palette='monokai-pro'][data-appearance-mode='light'] {"
-        : ":root[data-appearance-palette='monokai-pro'] {",
+        ? ":root[data-appearance-palette='newsprint'][data-appearance-mode='light'] {"
+        : ":root[data-appearance-palette='newsprint'] {",
     )).toContain(`color-scheme: ${_mode.toLowerCase()}`)
   })
 
@@ -93,7 +93,7 @@ describe('Monokai Pro built-in preset (#6647)', () => {
       expect(darkTokens.get(role)?.toLowerCase(), role).not.toBe(defaultTokens.get(role)?.toLowerCase())
     }
     expect(defaultTokens.get('--theme-bg-page')).toBe('#14171d')
-    expect(darkTokens.get('--theme-bg-page')).toBe('#221f22')
+    expect(darkTokens.get('--theme-bg-page')).toBe('#1c1a17')
   })
 
   it.each([
