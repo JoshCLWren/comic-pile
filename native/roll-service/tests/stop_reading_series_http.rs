@@ -381,11 +381,19 @@ async fn resume_retains_shared_volume_exclusion_until_last_sibling_resumes() {
         vec!["1".to_string()]
     );
     assert_eq!(
-        texts(&ctx.state, &format!("SELECT status FROM threads WHERE id = {SIB}")).await,
+        texts(
+            &ctx.state,
+            &format!("SELECT status FROM threads WHERE id = {SIB}")
+        )
+        .await,
         vec!["excluded".to_string()]
     );
     assert_eq!(
-        texts(&ctx.state, &format!("SELECT status FROM threads WHERE id = {BP}")).await,
+        texts(
+            &ctx.state,
+            &format!("SELECT status FROM threads WHERE id = {BP}")
+        )
+        .await,
         vec!["active".to_string()]
     );
 
@@ -418,7 +426,11 @@ async fn resume_retains_shared_volume_exclusion_until_last_sibling_resumes() {
         vec!["0".to_string()]
     );
     assert_eq!(
-        texts(&ctx.state, &format!("SELECT status FROM threads WHERE id = {SIB}")).await,
+        texts(
+            &ctx.state,
+            &format!("SELECT status FROM threads WHERE id = {SIB}")
+        )
+        .await,
         vec!["active".to_string()]
     );
     let _ = (b_token, b_csrf);

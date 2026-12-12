@@ -284,7 +284,9 @@ pub async fn resume_reading_series(
         // excluded sibling is resumed or the caller removes it explicitly.
         let sibling_ids: Vec<i32> = evidence
             .iter()
-            .filter(|(thread_id, volumes)| **thread_id != request.thread_id && volumes.contains(key))
+            .filter(|(thread_id, volumes)| {
+                **thread_id != request.thread_id && volumes.contains(key)
+            })
             .map(|(thread_id, _)| *thread_id)
             .collect();
         let shared_excluded_siblings = if sibling_ids.is_empty() {

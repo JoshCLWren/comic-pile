@@ -69,7 +69,9 @@ pub(crate) fn bypass_excluded_edges(
         // skipped: a read-excluded source must not synthesize edges into
         // the remaining graph, where they would enter strict cycle
         // validation. Its incident edges stay verbatim in `contracted`.
-        if all_excluded.contains(&entry.source_issue_id) || !excluded.contains(&entry.target_issue_id) {
+        if all_excluded.contains(&entry.source_issue_id)
+            || !excluded.contains(&entry.target_issue_id)
+        {
             continue;
         }
         let mut visited: HashSet<i32> = HashSet::from([entry.target_issue_id]);
@@ -221,11 +223,7 @@ mod tests {
         // it into the abandoned chain must not synthesize a bypass into the
         // remaining graph: a remaining issue with an edge back into the read
         // issue would otherwise produce a false cycle in strict validation.
-        let issues = vec![
-            issue(2, "unread"),
-            issue(12, "read"),
-            issue(13, "unread"),
-        ];
+        let issues = vec![issue(2, "unread"), issue(12, "read"), issue(13, "unread")];
         let mut edges = BTreeSet::new();
         edges.insert(edge(12, 13, "series order"));
         edges.insert(edge(13, 2, "series order"));
