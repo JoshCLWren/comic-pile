@@ -5,7 +5,8 @@ import { AmbientCoverGallery } from '../../../components/AmbientCoverGallery'
 import { BREAKPOINTS, useMatchMedia } from '../../../utils/responsive'
 import type { IssueCard } from '../../../services/issueCardsApi'
 import type { RollPoolThread } from '../../../types/roll'
-import { computeHeroDieSize, hasShowcaseSpace, SHOWCASE_BANK_WIDTH } from '../rollStageLayout'
+import { computeHeroDieSize } from '../rollStageLayout'
+import { hasShowcaseSpace, SHOWCASE_BANK_WIDTH } from '../rollStageLayout'
 
 interface RollStageProps {
   /** Authoritative ordered pool; never reordered here. */
@@ -15,11 +16,11 @@ interface RollStageProps {
   dieSlot: ReactNode
   selectedThreadId: number | null
   isRolling: boolean
-  /** Rating composition owns the workspace; the idle wall stays suspended. */
-  isRatingView?: boolean
   onThreadClick: (thread: RollPoolThread) => void
   /** Stable control the page restores focus to after a direct read closes. */
   candidatesTriggerRef?: RefObject<HTMLButtonElement | null>
+  /** Rating composition owns the workspace; the idle wall stays suspended. */
+  isRatingView?: boolean
 }
 
 function candidateLabel(thread: RollPoolThread, face: number, card: IssueCard | undefined): string {

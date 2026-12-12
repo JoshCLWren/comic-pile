@@ -59,19 +59,11 @@ export function ReadingGraphProblemCard({ enabled = true }: { enabled?: boolean 
   // disabled caller never renders cached problem data from another screen, so
   // Roll cannot show a stale cycle before its compact status arrives.
   const current = enabled ? graph.data : undefined
-  // A settled-but-malformed payload (for example a budget-harness `{}` or a
-  // future partial shape) must degrade to an empty problem list instead of
-  // crashing the whole Roll workspace: omitted collections read as empty.
-  const cycles = (current?.cycles ?? []).map((cycle) => ({
-    ...cycle,
-    edges: cycle.edges ?? [],
-  }))
-  const repairs = current?.repairs ?? []
   const cycleIssueIds = useMemo(
     () => {
       if (!current || current.status === 'ok') return []
       const ids = new Set<number>()
-      for (const cycle of cycles) {
+      for (const cycle of current.cycles) {
         for (const edge of cycle.edges) {
           ids.add(edge.source.issue_id)
           ids.add(edge.target.issue_id)
@@ -79,7 +71,7 @@ export function ReadingGraphProblemCard({ enabled = true }: { enabled?: boolean 
       }
       return [...ids]
     },
-    [current, cycles],
+    [current],
   )
   const cardsQuery = useIssueCards(cycleIssueIds, { enabled: cycleIssueIds.length > 0 })
   const cardsByIssue = useMemo(() => indexIssueCards(cardsQuery.data), [cardsQuery.data])
@@ -123,7 +115,7 @@ export function ReadingGraphProblemCard({ enabled = true }: { enabled?: boolean 
         </p>
       ) : (
         <ul className="mt-3 space-y-2">
-          {cycles.map((cycle) => (
+          {problem.cycles.map((cycle) => (
             <li
               key={cycle.message}
               className="rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-3"
@@ -202,13 +194,13 @@ export function ReadingGraphProblemCard({ enabled = true }: { enabled?: boolean 
         </div>
       ) : (
         <div className="mt-4 space-y-2">
-          {repairs.length === 0 ? (
+          {problem.repairs.length === 0 ? (
             <p className="text-xs text-[var(--theme-text-muted)]">
               No automatic repair was found. Edit the affected series order or remove its Reading
               List to resolve the conflict.
             </p>
           ) : (
-            repairs.map((repair, index) => (
+            problem.repairs.map((repair, index) => (
               <RepairButton
                 key={`${repair.action}-${repair.list_id ?? repair.prerequisite_id ?? repair.issue_id}-${index}`}
                 repair={repair}

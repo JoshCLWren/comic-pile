@@ -6,7 +6,6 @@ import { ReadingGraphProblemCard } from '../components/ReadingGraphProblemCard'
 import { readingGraphProblemApi } from '../services/api-reading-graph'
 import { issueCardsApi } from '../services/issueCardsApi'
 import { queryKeys } from '../query/queryKeys'
-import { cast } from '../utils/cast'
 vi.spyOn(issueCardsApi, 'fetchCards').mockResolvedValue([])
 
 vi.mock('../services/api-reading-graph', () => ({
@@ -198,24 +197,6 @@ describe('ReadingGraphProblemCard', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(screen.queryByText('One constraint removed')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Delete Reading List/ })).toBeInTheDocument()
-  })
-
-  it('degrades a malformed settled payload with omitted collections instead of crashing', async () => {
-    // A settled response that omits `cycles`/`repairs` (or a cycle's `edges`)
-    // violates the generated contract at runtime; the card must read those
-    // collections as empty rather than throw during render.
-    // SAFETY: intentionally malformed settled payload (omitted collections) to verify the card degrades instead of throwing.
-    vi.mocked(readingGraphProblemApi.getGraph).mockResolvedValue(
-      cast<typeof graphWithCycle>({
-        status: 'cycle',
-        cycles: [{ message: 'Reading constraint cycle: 142 -> 130' }],
-      }),
-    )
-    renderCard()
-
-    expect(await screen.findByText('Reading order needs repair')).toBeInTheDocument()
-    expect(screen.getByText('A stored ordering cycle was found.')).toBeInTheDocument()
-    expect(screen.getByText(/No automatic repair was found/)).toBeInTheDocument()
   })
 
   it('shows a retryable error when the repair preview fails', async () => {
