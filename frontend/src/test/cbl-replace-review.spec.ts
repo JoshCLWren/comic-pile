@@ -14,6 +14,7 @@ import {
   getOverlapDecisions,
   getReadingList,
   getReadingSessions,
+  isThreadBlocked,
   openReadingListEditor,
   saveOverlapDecision,
   seedThreadSeriesVolume,
@@ -358,7 +359,7 @@ test.describe('CBL replacement review', () => {
     expect(await getIssueReadState(page, rated.id, ratedIssueId)).toEqual(readStateBeforeUndo)
   })
 
-  test('saved overlap choice survives replacement and undo', async ({
+  test('saved overlap choice survives replacement and drives Roll blocking', async ({
     authenticatedPage,
   }) => {
     const page = authenticatedPage
@@ -394,6 +395,8 @@ test.describe('CBL replacement review', () => {
     seedThreadSeriesVolume(first.id, '996005020')
     seedThreadSeriesVolume(second.id, '996005010')
 
+    expect(await isThreadBlocked(page, second.id)).toBe(true)
+
     // Store the saved overlap choice "second before first" before replacing.
     const saved = await saveOverlapDecision(
       page,
@@ -407,6 +410,7 @@ test.describe('CBL replacement review', () => {
         waiting_volume_id: 'comicvine:996005020',
       }),
     )
+    expect(await isThreadBlocked(page, second.id)).toBe(false)
     // Open the editor after the API writes so its list picker includes them.
     await openReadingListEditor(page)
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
@@ -438,6 +442,9 @@ test.describe('CBL replacement review', () => {
     // choice verbatim through the replacement.
     expect((await getOverlapDecisions(page, listId)).decisions).toEqual(saved.decisions)
 
+    expect(await isThreadBlocked(page, first.id)).toBe(true)
+    expect(await isThreadBlocked(page, second.id)).toBe(false)
+
     // Undo restores the reviewed list membership and order only.
     await builder.getByRole('button', { name: 'Undo last save' }).click()
     await expect(builder.getByRole('status')).toContainText(
@@ -460,5 +467,7 @@ test.describe('CBL replacement review', () => {
         waiting_volume_id,
       })),
     )
+    expect(await isThreadBlocked(page, second.id)).toBe(false)
+    expect(await isThreadBlocked(page, first.id)).toBe(false)
   })
 })

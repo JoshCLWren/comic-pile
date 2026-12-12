@@ -117,54 +117,18 @@ describe('ReadingOrderGroups', () => {
     const { container } = renderGroups(null)
 
     expect(container).toBeEmptyDOMElement()
-    expect(mockedUseDependencyGroups).toHaveBeenCalledWith(null)
+    expect(mockedUseDependencyGroups).not.toHaveBeenCalled()
   })
 
-  it('announces crossover loading without showing stale names', () => {
-    mockedUseDependencyGroups.mockReturnValue({ groups: [], isLoading: true, error: null })
-
-    renderGroups(17)
-
-    expect(screen.getByRole('status')).toHaveTextContent('Loading crossovers')
-    expect(screen.queryByRole('list')).not.toBeInTheDocument()
-  })
-
-  it('renders an accessible crossover error state', () => {
+  it('does not fetch or render retired crossover memberships', () => {
     mockedUseDependencyGroups.mockReturnValue({
-      groups: [],
-      isLoading: false,
-      error: new Error('network failed'),
-    })
-
-    renderGroups(17)
-
-    expect(screen.getByRole('alert')).toHaveTextContent('Unable to load crossovers.')
-  })
-
-  it('does not add an empty section for threads without crossovers', () => {
-    const { container } = renderGroups(17)
-
-    expect(container).toBeEmptyDOMElement()
-  })
-
-  it('renders every owned crossover name and preserves long-name wrapping', () => {
-    mockedUseDependencyGroups.mockReturnValue({
-      groups: [
-        { id: 1, name: 'Bwa Haha-era Justice League' },
-        { id: 2, name: 'A deliberately long crossover name for narrow mobile screens' },
-      ],
+      groups: [{ id: 15, name: 'Ultimate Universe Reading Order' }],
       isLoading: false,
       error: null,
     })
-
-    renderGroups(17)
-
-    expect(screen.getByRole('heading', { name: 'Crossover events' })).toBeInTheDocument()
-    expect(screen.getByRole('list')).toBeInTheDocument()
-    expect(screen.getByText('Bwa Haha-era Justice League')).toBeInTheDocument()
-    expect(
-      screen.getByText('A deliberately long crossover name for narrow mobile screens'),
-    ).toHaveClass('break-words')
+    const { container } = renderGroups(17)
+    expect(container).toBeEmptyDOMElement()
+    expect(mockedUseDependencyGroups).not.toHaveBeenCalled()
   })
 
   it('renders direct blockers and readable prerequisites from dependency diagnostics', async () => {

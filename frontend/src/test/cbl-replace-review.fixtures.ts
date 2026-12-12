@@ -253,3 +253,13 @@ export function allowSessionlessRollBootstrap(allowExpectedBrowserFailures: {
 }): void {
   allowExpectedBrowserFailures.allow({ category: 'console', message: '/v2/roll/bootstrap' })
 }
+
+/** Read the same canonical eligibility projection used by Roll, without a Plan. */
+export async function isThreadBlocked(page: Page, threadId: number): Promise<boolean> {
+  const headers = await authHeaders(page)
+  const response = await page.request.get(`/api/v2/threads/${threadId}/eligibility`, { headers })
+  expect(response.ok(), await response.text()).toBeTruthy()
+  // SAFETY: the test reads only is_blocked from the response body.
+  const payload = (await response.json()) as { is_blocked: boolean }
+  return payload.is_blocked
+}

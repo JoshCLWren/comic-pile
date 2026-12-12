@@ -131,9 +131,6 @@ export function ReadingContextPillar({
   const openCurrentThread = () => {
     if (activeRatingThread) navigate(`/thread/${activeRatingThread.id}`)
   }
-  const openCrossover = (crossoverId: number) => {
-    navigate(`/crossovers/${crossoverId}`)
-  }
   const openThread = (threadId: number) => navigate(`/thread/${threadId}`)
 
   const renderEdgeExplanation = (edge: { explanation: string | null; note: string | null }) => {
@@ -307,27 +304,6 @@ export function ReadingContextPillar({
                         Issue {issue.issue_number} · {issue.status === 'read' ? 'Already read' : 'Not read yet'}
                         {isPrevious && issue.rating !== null ? ` · Your rating: ${ratingToStars(issue.rating)}` : ''}
                       </p>
-                      {issue.crossover_memberships.length > 0 && (
-                        <div className="flex flex-wrap gap-1" aria-label={`Crossovers for issue ${issue.issue_number}`}>
-                          {issue.crossover_memberships.map((membership) => (
-                            <button
-                              key={membership.id}
-                              type="button"
-                              className="inline-flex min-h-6 items-center rounded-full px-2 font-bold transition focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
-                              style={{
-                                ...readingContextType('chipLabel'),
-                                border: '1px solid color-mix(in srgb, var(--theme-continuity-accent) 40%, transparent)',
-                                backgroundColor: 'color-mix(in srgb, var(--theme-continuity-accent) 12%, transparent)',
-                                color: 'var(--theme-continuity-accent)',
-                              }}
-                              onClick={() => openCrossover(membership.id)}
-                              aria-label={`Open ${membership.name} crossover`}
-                            >
-                              {membership.name}
-                            </button>
-                          ))}
-                        </div>
-                      )}
                       {isCurrent && activeRatingThread && (
                         <button
                           type="button"

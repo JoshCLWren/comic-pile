@@ -383,14 +383,6 @@ describe('QueueThreadCard', () => {
     expect(within(actionsGroup).getByRole('button', { name: 'Read & Rate' })).not.toBeDisabled()
   })
 
-  it('keeps crossover load errors out of dependency continuity styling', () => {
-    renderCard(createMockThread(), {
-      crossoverGroups: [],
-      crossoverGroupsError: true,
-    })
-
-    expect(screen.getByText('Crossovers unavailable')).toHaveClass('text-[var(--theme-error)]')
-  })
 
   it('keeps manual Read & Rate enabled when the thread is blocked', () => {
     renderCard(createMockThread(), {
@@ -765,47 +757,25 @@ describe('QueueThreadCard', () => {
     )
   })
 
-  it('renders multiple crossover memberships supplied by the Queue batch loader', () => {
-    renderCard(createMockThread(), {
-      crossoverGroups: [
-        { id: 11, name: 'Rotworld' },
-        { id: 12, name: 'Night of the Owls' },
-      ],
+  it('shows only exact canonical list references, never the retired crossover', () => {
+    renderCard(createMockThread({ id: 3186, title: 'Ultimate Black Panther' }), {
+      readingListReferences: [{ listId: 1000008, name: 'Ultimate Universe' }],
     })
-
-    expect(screen.getByRole('link', { name: 'Rotworld' })).toHaveAttribute('href', '/crossovers/events?group=11')
-    expect(screen.getByRole('link', { name: 'Night of the Owls' })).toHaveAttribute('href', '/crossovers/events?group=12')
-  })
-
-  it('renders exactly the memberships the parent resolved for this card', () => {
-    renderCard(createMockThread({ id: 27 }), {
-      crossoverGroups: [{ id: 31, name: 'Blackest Night' }],
-    })
-
-    expect(screen.getByRole('link', { name: 'Blackest Night' })).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Rotworld' })).not.toBeInTheDocument()
-  })
-
-  it('shows a crossover loading state without inventing empty membership', () => {
-    renderCard(createMockThread(), { crossoverGroups: [], crossoverGroupsLoading: true })
-
-    expect(screen.getByText('Loading crossovers…')).toBeInTheDocument()
-    expect(screen.queryByRole('region', { name: 'Crossovers' })).not.toBeInTheDocument()
-  })
-
-  it('shows a non-blocking crossover error state when membership loading fails', () => {
-    renderCard(createMockThread(), { crossoverGroups: [], crossoverGroupsError: true })
-
-    expect(screen.getByText('Crossovers unavailable')).toBeInTheDocument()
-    expect(screen.getByText('Test Thread')).toBeInTheDocument()
-  })
-
-  it('keeps the empty crossover state visually quiet once loading completes', () => {
-    renderCard(createMockThread(), { crossoverGroups: [], crossoverGroupsLoading: false })
-
+    expect(screen.getByRole('link', { name: 'Ultimate Universe' })).toHaveAttribute('href', '/reading-lists/1000008')
+    expect(screen.queryByRole('link', { name: 'Ultimate Universe Reading Order' })).not.toBeInTheDocument()
     expect(screen.queryByText('Loading crossovers…')).not.toBeInTheDocument()
     expect(screen.queryByText('Crossovers unavailable')).not.toBeInTheDocument()
-    expect(screen.queryByRole('region', { name: 'Crossovers' })).not.toBeInTheDocument()
+  })
+
+  it('renders separate same-named canonical lists by immutable identity', () => {
+    renderCard(createMockThread(), {
+      readingListReferences: [
+        { listId: 11, name: 'Shared title' },
+        { listId: 12, name: 'Shared title' },
+      ],
+    })
+    expect(screen.getAllByRole('link', { name: 'Shared title' }).map(link => link.getAttribute('href')))
+      .toEqual(['/reading-lists/11', '/reading-lists/12'])
   })
 
   it('shows the true queue position and hides the drag handle outside Position sort (MQA-QUEUE-006)', () => {
@@ -972,31 +942,16 @@ describe('QueueThreadCard', () => {
       expect(onCardClick).not.toHaveBeenCalled()
     })
     
-    it('exercises CrossoverTags links and confirms onCardClick is not invoked', async () => {
+    it('opens an exact Reading List without triggering the parent card', async () => {
       const user = userEvent.setup()
       const onCardClick = vi.fn()
-      
-      renderCard(createMockThread({ 
-        id: 1, 
-        title: 'Test Thread with Crossovers' 
-      }), { 
+      renderCard(createMockThread(), {
         onCardClick,
-        crossoverGroups: [
-          { id: 11, name: 'Rotworld' },
-          { id: 12, name: 'Night of the Owls' },
-        ]
+        readingListReferences: [{ listId: 1000008, name: 'Ultimate Universe' }],
       })
-
-      // Test CrossoverTags links
-      const rotworldLink = screen.getByRole('link', { name: 'Rotworld' })
-      const nightOfOwlsLink = screen.getByRole('link', { name: 'Night of the Owls' })
-      
-      // Test Rotworld link
-      await user.click(rotworldLink)
-      expect(onCardClick).not.toHaveBeenCalled()
-      
-      // Test Night of the Owls link
-      await user.click(nightOfOwlsLink)
+      const link = screen.getByRole('link', { name: 'Ultimate Universe' })
+      expect(link).toHaveAttribute('href', '/reading-lists/1000008')
+      await user.click(link)
       expect(onCardClick).not.toHaveBeenCalled()
     })
     

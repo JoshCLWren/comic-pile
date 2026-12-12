@@ -437,8 +437,8 @@ describe('ReadingContextPillar relation label variants', () => {
   })
 })
 
-describe('ReadingContextPillar crossover membership chips', () => {
-  it('renders crossover membership chips and navigates on click', async () => {
+describe('ReadingContextPillar retired crossover memberships', () => {
+  it('does not present a legacy crossover link', async () => {
     const context: ReaderContextResponse = {
       ...baseContext,
       series: {
@@ -466,9 +466,7 @@ describe('ReadingContextPillar crossover membership chips', () => {
     const button = await screen.findByRole('button', { name: /Show context for Animal Man issue 2/ })
     await userEvent.setup().click(button)
 
-    const chip = screen.getByRole('button', { name: 'Open Annihilation crossover' })
-    expect(chip).toBeVisible()
-    await userEvent.setup().click(chip)
-    expect(navigateSpy).toHaveBeenCalledWith('/crossovers/3')
+    expect(screen.queryByRole('button', { name: 'Open Annihilation crossover' })).not.toBeInTheDocument()
+    expect(navigateSpy).not.toHaveBeenCalledWith('/crossovers/3')
   })
 })
