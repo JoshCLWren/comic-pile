@@ -199,7 +199,7 @@ it('#6640 does not manufacture a blocker when the server keeps a loose adjacent 
   const selected = screen.getByTestId('reading-list-transit-selected')
   expect(selected).toHaveTextContent('Status: Available now')
   expect(within(selected).queryByRole('list', { name: 'Selected issue blockers' })).not.toBeInTheDocument()
-  expect(screen.getByTestId('reading-list-transit-range')).toHaveTextContent('All 2 shown')
+  expect(screen.getByTestId('reading-list-transit-range')).toHaveTextContent('All 2 positions shown')
 })
 
 it('#6640 exposes the map affordance on narrow presentation without changing compact selection state', async () => {

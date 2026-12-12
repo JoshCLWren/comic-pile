@@ -6,8 +6,6 @@ import { ReadingListCoverStrip } from './ReadingListCoverStrip'
 interface ReadingListHeroProps {
   view: ReadingListView
   cardsByIssue: ReadonlyMap<number, IssueCard>
-  /** Skipped entries hidden from view; they keep their saved places. */
-  hiddenSkippedCount?: number
   /** Total saved entries including skipped ones. */
   totalEntryCount?: number
 }
@@ -17,7 +15,7 @@ interface ReadingListHeroProps {
  * reader read model: availability is never inferred from display position, so
  * a blocked strict entry is not advertised as the next required issue.
  */
-export function ReadingListHero({ view, cardsByIssue, hiddenSkippedCount = 0, totalEntryCount }: ReadingListHeroProps) {
+export function ReadingListHero({ view, cardsByIssue, totalEntryCount }: ReadingListHeroProps) {
   const entries = view.entries ?? []
   const active = entries.filter((entry) => !entry.skipped)
   const savedTotal = totalEntryCount ?? entries.length
@@ -81,11 +79,6 @@ export function ReadingListHero({ view, cardsByIssue, hiddenSkippedCount = 0, to
       {isEmpty && savedTotal === 0 && (
         <p className="mt-4 text-sm text-[var(--theme-text-muted)]">
           This list is empty. Add issues below to start a reading order.
-        </p>
-      )}
-      {hiddenSkippedCount > 0 && (
-        <p className="mt-4 text-xs text-[var(--theme-text-muted)]" data-testid="reading-list-skipped-note">
-          {hiddenSkippedCount} skipped {hiddenSkippedCount === 1 ? 'entry is' : 'entries are'} hidden. Skipping is list-local: those issues keep their saved order, reading history and ratings, stay in your collection and in other lists, and are not removed.
         </p>
       )}
 

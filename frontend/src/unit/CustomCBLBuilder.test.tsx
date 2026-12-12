@@ -498,11 +498,8 @@ describe('CustomCBLBuilder', () => {
     fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
     expect(await screen.findByText('All-Star Comics #1')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('radio', { name: /^Strict/ }))
-    fireEvent.change(screen.getByLabelText('Wait behavior for All-Star Comics #1'), {
-      target: { value: 'after_previous' },
-    })
+    fireEvent.change(screen.getByLabelText('Wait behavior for All-Star Comics #1'), { target: { value: 'after_previous' } })
     fireEvent.click(screen.getByLabelText('Skip Starman #55 in this list'))
-    // Skipping hides the row; the series control reports the skip instead.
     expect(screen.queryByLabelText('Skip Starman #55 in this list')).not.toBeInTheDocument()
     expect(screen.getByLabelText('Skip Starman series in this list')).toBeChecked()
     fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
@@ -670,9 +667,7 @@ describe('CustomCBLBuilder', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
     fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
     await screen.findByText('Starman #55')
-    fireEvent.change(screen.getByLabelText('Wait behavior for All-Star Comics #1'), {
-      target: { value: 'after_previous' },
-    })
+    fireEvent.change(screen.getByLabelText('Wait behavior for All-Star Comics #1'), { target: { value: 'after_previous' } })
     fireEvent.click(screen.getByLabelText('Skip Starman #55 in this list'))
     // Force a changed query result for the same identity, as a background refresh
     // can do while the reader has an unsaved draft.
@@ -682,9 +677,8 @@ describe('CustomCBLBuilder', () => {
     })
     expect(mocks.get).toHaveBeenCalledTimes(2)
     expect(screen.getByLabelText('Wait behavior for All-Star Comics #1')).toHaveValue('after_previous')
-    // Skipping hides the row; the unsaved draft skip is visible in the series control and the manage panel.
-    expect(screen.getByLabelText('Skip Starman series in this list')).toHaveProperty('indeterminate', true)
-    expect(screen.getByRole('button', { name: 'Manage skipped issues (1)' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Skip Starman series in this list')).toBeChecked()
+    expect(screen.getByRole('button', { name: /Manage skipped issues \(1\)/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save custom CBL' })).toBeEnabled()
   })
   it('clears a stale cycle error when switching to another custom CBL', async () => {

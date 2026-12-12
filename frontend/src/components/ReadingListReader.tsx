@@ -146,7 +146,7 @@ export function ReadingListReader({
   }
   return <section ref={reader} aria-label={`Read ${view.name}`} className="space-y-3">
     <ReadingGraphProblemCard />
-    <ReadingListHero view={view} cardsByIssue={cardsByIssue} hiddenSkippedCount={skippedCount} totalEntryCount={allEntries.length} />
+    <ReadingListHero view={view} cardsByIssue={cardsByIssue} totalEntryCount={allEntries.length} />
     {shared.definition && participation.data && <SharedOrder definition={shared.definition} list={participation.data} />}
     {issueCards.isError && (
       <div role="alert" className="rounded-xl border border-[var(--theme-danger)] bg-[var(--theme-bg-panel)] p-3 text-[var(--theme-danger)]">

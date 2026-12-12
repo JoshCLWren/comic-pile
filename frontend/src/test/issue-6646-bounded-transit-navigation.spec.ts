@@ -322,7 +322,7 @@ for (const width of [1440, 390, 320]) {
     await fullRoute.click()
     await expect(fullRoute).toHaveAttribute('aria-pressed', 'true')
     await expect(fullRoute).toBeFocused()
-    await expect(range).toHaveText('All 69 shown')
+    await expect(range).toHaveText('All 69 positions shown')
     await expect(map.getByTestId('reading-list-transit-stop')).toHaveCount(69)
     await expect(map.getByTestId('reading-list-transit-track')).toHaveCount(11)
     const fullHues = new Map(

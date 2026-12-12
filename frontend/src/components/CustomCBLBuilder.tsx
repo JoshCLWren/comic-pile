@@ -28,6 +28,7 @@ import CustomCBLChangePreview from './CustomCBLChangePreview'
 import { ComicIssueCover } from './ComicIssueCard'
 import ReadingListSeriesSkipControls from './ReadingListSeriesSkipControls'
 import ReadingListSkippedManager from './ReadingListSkippedManager'
+import ReadingListEntryFinder from './readingLists/ReadingListEntryFinder'
 import { buildReplacementModel } from '../utils/readingListReplacementModel'
 import { describeReplacementError } from '../utils/readingListReplacementCommit'
 import { useReplacementCommit, useReplacementPreview } from '../hooks/useReadingListReplacement'
@@ -47,6 +48,8 @@ import {
   normalizePositions,
   reconcileEntryTitles,
   sameEntries,
+  visiblePageForIndex,
+  visiblePageForSavedPosition,
 } from './customCBLBuilderHelpers'
 interface CustomCBLBuilderProps {
   planId?: number
@@ -197,11 +200,7 @@ export default function CustomCBLBuilder({
     setEntries(normalizePositions(list.entries))
     setEntrySearch('')
     const progressIndex = getReadingListProgressIndex(list.entries)
-    const seededActive = list.entries.filter((entry) => !entry.skipped)
-    const seededActiveIndex = list.entries[progressIndex]
-      ? seededActive.findIndex((entry) => entry.issue_id === list.entries[progressIndex]?.issue_id)
-      : -1
-    setEntryPage(seededActiveIndex >= 0 ? Math.floor(seededActiveIndex / ENTRY_PAGE_SIZE) : 0)
+    setEntryPage(visiblePageForIndex(list.entries, progressIndex, ENTRY_PAGE_SIZE))
     pendingProgressRevealRef.current = list.entries[progressIndex]?.issue_id ?? null
     const nextUnreadIssueId = list.entries.find(
       (entry) => !entry.skipped && entry.status === 'unread',
@@ -499,10 +498,8 @@ export default function CustomCBLBuilder({
     if (!issueCards.isFetching) pendingNavigationFocusRef.current = null
   }, [currentPage, issueCards.isFetching, issueCards.data, entries])
   const skippedCount = useMemo(() => entries.reduce((count, entry) => count + (entry.skipped ? 1 : 0), 0), [entries])
-  const activeEntries = useMemo(() => entries.filter((entry) => !entry.skipped), [entries])
   const progressIndex = getReadingListProgressIndex(entries)
   const progressIssue = entries[progressIndex]
-  const progressActiveIndex = progressIssue ? activeEntries.findIndex((entry) => entry.issue_id === progressIssue.issue_id) : -1
   const nextUnreadIssueId = entries.find((entry) => !entry.skipped && entry.status === 'unread')?.issue_id
   useLayoutEffect(() => {
     // A direct reader URL must not move keyboard focus into the hidden authoring UI.
@@ -544,7 +541,7 @@ export default function CustomCBLBuilder({
       ? { ...current, entries: reconcileEntryReadStatus(current.entries, issueId, status) }
       : current)
   }, [selectedId])
-  const activeProgressPage = progressActiveIndex >= 0 ? Math.floor(progressActiveIndex / ENTRY_PAGE_SIZE) : 0
+  const activeProgressPage = visiblePageForIndex(entries, progressIndex, ENTRY_PAGE_SIZE)
   const returnToProgress = () => {
     if (!progressIssue) return
     pendingProgressRevealRef.current = progressIssue.issue_id
@@ -692,14 +689,7 @@ export default function CustomCBLBuilder({
     const position = Number(jumpPosition)
     if (!Number.isSafeInteger(position) || position < 1 || position > entries.length) return
     setEntrySearch('')
-    // Skipped entries are hidden but keep their saved positions; land on the
-    // first visible entry whose saved position is at or after the requested one.
-    const landing = entries.findIndex((entry, i) => i + 1 >= position && !entry.skipped)
-    const activeBefore = landing === -1
-      ? activeEntries.length
-      : entries.slice(0, landing + 1).filter((entry) => !entry.skipped).length
-    const activeOrdinal = landing === -1 ? Math.max(0, activeEntries.length - 1) : activeBefore - 1
-    setEntryPage(Math.floor(activeOrdinal / ENTRY_PAGE_SIZE))
+    setEntryPage(visiblePageForSavedPosition(entries, position, ENTRY_PAGE_SIZE))
     focusListStart()
   }
   const updateGate = (issueId: number, gate: ReadingListGate) => {
@@ -716,12 +706,8 @@ export default function CustomCBLBuilder({
     )
     setMessage(null)
   }
-  const setEntrySkipped = (issueId: number, skipped: boolean) => {
-    setEntries((current) =>
-      current.map((entry) =>
-        entry.issue_id === issueId ? { ...entry, skipped } : entry,
-      ),
-    )
+  const restoreEntry = (issueId: number) => {
+    setEntries((current) => current.map((entry) => entry.issue_id === issueId ? { ...entry, skipped: false } : entry))
     setMessage(null)
   }
   /**
@@ -981,7 +967,7 @@ export default function CustomCBLBuilder({
               {entries.length > 0 && (
                 <div ref={listNavigationRef} tabIndex={-1} className="surface-panel scroll-mt-4 space-y-3 p-3" aria-label="Reading List navigation">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h4 className="text-sm font-bold text-[var(--theme-text-primary)]">Ordered issues ({activeEntries.length} of {entries.length})</h4>
+                    <h4 className="text-sm font-bold text-[var(--theme-text-primary)]">Ordered issues ({entries.length - skippedCount} of {entries.length})</h4>
                     {nextUnreadIssueId && progressIssue && (
                       <button type="button" onClick={returnToProgress} className="min-h-11 rounded-lg border border-[var(--theme-continuity-accent)] px-3 text-sm font-semibold text-[var(--theme-continuity-accent)]">
                         Go to next unread · #{progressIndex + 1}
@@ -994,45 +980,20 @@ export default function CustomCBLBuilder({
                       ? `Current position: next unread is #${progressIndex + 1} · ${progressIssue.series_name} #${progressIssue.issue_number} (${progressIssue.status}).`
                       : 'Current position: all issues in this list are read or skipped.'}
                   </p>
-                  <p className="text-xs text-[var(--theme-text-muted)]">
-                    {skippedCount > 0
-                      ? `${skippedCount} skipped ${skippedCount === 1 ? 'issue is' : 'issues are'} hidden. Positions keep their saved numbering and the saved order is unchanged.`
-                      : 'Positions keep their saved numbering.'}
-                  </p>
-                  <label className="block text-sm text-[var(--theme-text-primary)]">
-                    Find an issue already in this list
-                    <input
-                      type="search"
-                      aria-label="Find an issue in this reading list"
-                      value={entrySearch}
-                      onChange={(event) => { setEntrySearch(event.target.value); setEntryPage(0) }}
-                      placeholder="Search titles or issue numbers"
-                      className="mt-1 min-h-11 w-full rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-sm text-[var(--theme-text-primary)]"
-                    />
-                  </label>
-                  <div className="flex flex-wrap items-end gap-2">
-                    <label className="text-sm text-[var(--theme-text-primary)]">
-                      Jump to saved position
-                      <input
-                        aria-label="Jump to saved reading list position"
-                        type="number"
-                        inputMode="numeric"
-                        min={1}
-                        max={entries.length}
-                        value={jumpPosition}
-                        onChange={(event) => setJumpPosition(event.target.value)}
-                        className="mt-1 block min-h-11 w-28 rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-sm"
-                      />
-                    </label>
-                    <button type="button" disabled={!Number.isSafeInteger(Number(jumpPosition)) || Number(jumpPosition) < 1 || Number(jumpPosition) > entries.length} onClick={jumpToPosition} className="min-h-11 rounded-lg border border-[var(--theme-border)] px-4 text-sm font-semibold text-[var(--theme-text-primary)] disabled:opacity-40">Go to position</button>
-                  </div>
-                  <p aria-live="polite" className="text-xs text-[var(--theme-text-muted)]">
-                    {matchedEntries.length} {matchedEntries.length === 1 ? 'issue' : 'issues'} shown · Page {currentPage + 1} of {pageCount}{skippedCount > 0 ? ` · ${skippedCount} skipped hidden` : ''}
-                  </p>
-                  <div className="flex items-center justify-between gap-2">
-                    <button type="button" onClick={() => goToPage(currentPage - 1)} disabled={currentPage === 0} className="min-h-11 rounded-lg border border-[var(--theme-border)] px-3 text-sm font-semibold disabled:opacity-40">Previous 30</button>
-                    <button type="button" onClick={() => goToPage(currentPage + 1)} disabled={currentPage >= pageCount - 1} className="min-h-11 rounded-lg border border-[var(--theme-border)] px-3 text-sm font-semibold disabled:opacity-40">Next 30</button>
-                  </div>
+                  {skippedCount > 0 && <p className="text-xs text-[var(--theme-text-muted)]">{skippedCount} skipped {skippedCount === 1 ? 'issue is' : 'issues are'} hidden. Positions keep their saved numbering and order.</p>}
+                  <ReadingListEntryFinder
+                    search={entrySearch}
+                    onSearchChange={(value) => { setEntrySearch(value); setEntryPage(0) }}
+                    jumpPosition={jumpPosition}
+                    onJumpPositionChange={setJumpPosition}
+                    onJump={jumpToPosition}
+                    entryCount={entries.length}
+                    matchedCount={matchedEntries.length}
+                    skippedCount={skippedCount}
+                    currentPage={currentPage}
+                    pageCount={pageCount}
+                    onPage={goToPage}
+                  />
                 </div>
               )}
 
@@ -1045,7 +1006,7 @@ export default function CustomCBLBuilder({
                 entries={entries}
                 disabled={disabled || isPending}
                 onRestoreSeries={(threadId) => setSeriesSkipped(threadId, false)}
-                onRestoreEntry={(issueId) => setEntrySkipped(issueId, false)}
+                onRestoreEntry={restoreEntry}
               />
 
               <ol className="space-y-2" aria-label="Custom CBL ordered issues">
