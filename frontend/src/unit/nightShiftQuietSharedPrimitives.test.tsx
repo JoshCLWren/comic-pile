@@ -10,10 +10,9 @@ import { resolve } from 'node:path'
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import ConfirmDialog from '../components/ConfirmDialog'
-import DeleteIssueDialog from '../pages/QueuePage/DeleteIssueDialog'
 import RemoveThreadDialog from '../pages/QueuePage/RemoveThreadDialog'
 import { HistorySecondaryButton } from '../pages/HistoryFilters'
-import type { Issue, ThreadListItem } from '../types'
+import type { ThreadListItem } from '../types'
 
 function readSource(relativePath: string): string {
   return readFileSync(resolve(process.cwd(), relativePath), 'utf8')
@@ -71,23 +70,12 @@ describe('quiet shared dialogs (#6043)', () => {
     expect(close.className).toContain('focus-visible:ring-[var(--theme-focus-ring)]')
   })
 
-  it('uses the shared quiet role for Remove from Queue and Delete Issue cancels', () => {
-    const { unmount } = render(
+  it('uses the shared quiet role for the Remove from Queue cancel', () => {
+    render(
       <RemoveThreadDialog
         thread={thread}
         isPending={false}
         error={null}
-        onConfirm={vi.fn()}
-        onCancel={vi.fn()}
-      />,
-    )
-    expect(screen.getByRole('button', { name: 'Cancel' }).className).toContain('action-quiet')
-    unmount()
-
-    // SAFETY: DeleteIssueDialog reads only the id and issue_number fields in this render, so the partial literal is safe.
-    render(
-      <DeleteIssueDialog
-        issue={{ id: 1, issue_number: '1' } as Issue}
         onConfirm={vi.fn()}
         onCancel={vi.fn()}
       />,

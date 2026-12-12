@@ -1291,19 +1291,13 @@ mod tests {
             );
         }
 
-        // #6742: series delete is unregistered, so the ingress refuses it
-        // with 405 before any handler or database write runs.
-        let response = app()
-            .call(
-                Request::builder()
-                    .method("DELETE")
-                    .uri("/api/v2/threads/42")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .expect("retired series delete response");
-        assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
+        // #6742: series and issue delete are unregistered, so the ingress
+        // refuses them with 405 before any handler or database write runs.
+        for uri in ["/api/v2/threads/42", "/api/v2/issues/42"] {
+            let request = Request::delete(uri).body(Body::empty()).unwrap();
+            let response = app().call(request).await.expect("retired delete");
+            assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED, "{uri}");
+        }
     }
 
     // Compare explicit method/path registrations, not just paths: a GET-only
