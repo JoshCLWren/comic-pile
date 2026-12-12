@@ -8,6 +8,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { runInNewContext } from 'node:vm'
 import { describe, expect, it } from 'vitest'
 
 function readFrontendFile(relativePath: string): string {
@@ -378,17 +379,53 @@ describe('Night Shift boot and storage contract (#5980, modes #6639)', () => {
     expect(shell).not.toContain('#d4a35f')
     expect(shell).not.toContain("setAttribute('data-theme'")
     expect(shell).not.toMatch(/\[data-theme\s*=/)
-    // Pre-paint resolution: read-only, guarded, and ahead of the shell style
-    // and body so the first paint already carries the resolved mode.
-    expect(shell).toContain("localStorage.getItem('comic-pile-appearance:v1')")
-    expect(shell).toContain("localStorage.getItem('comic-pile-theme')")
-    expect(shell).toContain("setAttribute('data-appearance-mode'")
-    expect(shell).toContain("matchMedia('(prefers-color-scheme: dark)')")
-    expect(shell).not.toContain('localStorage.setItem')
-    const scriptIndex = shell.indexOf('comic-pile-appearance:v1')
+    // Pre-paint resolution: a synchronous same-origin script (the deployed
+    // static CSP only allows `script-src 'self'`), read-only, guarded, and
+    // ahead of the shell style and body so the first paint already carries
+    // the resolved mode.
+    const boot = readFrontendFile('public/appearance-boot.js')
+    expect(shell).toContain('<script src="/appearance-boot.js"></script>')
+    expect(shell).not.toContain('localStorage.getItem')
+    expect(shell).not.toContain('resolvePreference')
+    expect(boot).toContain("'comic-pile-appearance:v1'")
+    expect(boot).toContain("'comic-pile-theme'")
+    expect(boot).toContain("setAttribute('data-appearance-mode'")
+    expect(boot).toContain("matchMedia('(prefers-color-scheme: dark)')")
+    expect(boot).not.toContain('localStorage.setItem')
+    const scriptIndex = shell.indexOf('appearance-boot.js')
     expect(scriptIndex).toBeGreaterThanOrEqual(0)
     expect(scriptIndex).toBeLessThan(shell.indexOf('<style>'))
     expect(scriptIndex).toBeLessThan(shell.indexOf('id="bootstrap-shell"'))
+  })
+
+  it('pre-paint resolver falls through a corrupt versioned record to a legacy dark choice', () => {
+    const boot = readFrontendFile('public/appearance-boot.js')
+    const storage = new Map<string, string>([
+      ['comic-pile-appearance:v1', '{corrupt'],
+      ['comic-pile-theme', 'classic'],
+    ])
+    const attributes = new Map<string, string>()
+    const style = { colorScheme: '' }
+    const sandbox = {
+      window: {
+        localStorage: { getItem: (key: string) => storage.get(key) ?? null },
+        matchMedia: () => ({ matches: false }),
+      },
+      document: {
+        documentElement: {
+          setAttribute: (name: string, value: string) => {
+            attributes.set(name, value)
+          },
+          style,
+        },
+      },
+    }
+
+    runInNewContext(boot, sandbox)
+
+    expect(attributes.get('data-appearance-preference')).toBe('dark')
+    expect(attributes.get('data-appearance-mode')).toBe('dark')
+    expect(style.colorScheme).toBe('dark')
   })
 
   it('matches directional retired border utilities in the palette guard', () => {

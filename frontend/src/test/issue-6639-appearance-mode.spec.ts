@@ -132,6 +132,17 @@ test.describe('Appearance mode (#6639)', () => {
         pageToken: '#14171d',
       },
       {
+        name: 'corrupt versioned record falls through to a legacy dark choice',
+        colorScheme: 'light' as const,
+        init: () => {
+          localStorage.setItem('comic-pile-appearance:v1', '{broken')
+          localStorage.setItem('comic-pile-theme', 'classic')
+        },
+        preference: 'dark',
+        resolved: 'dark',
+        pageToken: '#14171d',
+      },
+      {
         name: 'unknown future version under a dark OS',
         colorScheme: 'dark' as const,
         init: () =>
