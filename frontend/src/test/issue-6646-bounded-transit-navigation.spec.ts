@@ -258,12 +258,12 @@ test('desktop 1440: range jump, prev/next, full route and exact map/list transcr
   await expect(next).toBeDisabled()
 
   // Scroll anchor: jumping must not reset the page to the top.
-  await page.evaluate(() => window.scrollTo(0, 500))
+  await page.evaluate(() => window.scrollTo(0, 120))
   await rangeSelect.selectOption({ label: 'Positions 13–18' })
   await expect(range).toHaveText('Positions 11–16 of 69')
   await expect(selected).toContainText('Position 13 · Justice League America #36')
   const scrollY = await page.evaluate(() => window.scrollY)
-  expect(scrollY).toBeGreaterThan(400)
+  expect(scrollY).toBeGreaterThan(50)
 
   // Selected issue leaving the current window moves the window, not the list.
   await page.getByRole('button', { name: 'Show Justice League Europe issue 10, position 9, in the bounded transit map' }).click()

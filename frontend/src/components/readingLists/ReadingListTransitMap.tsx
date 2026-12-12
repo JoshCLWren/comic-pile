@@ -101,7 +101,7 @@ export function ReadingListTransitMap({
                 : `Previous saved position, go to position ${prevPosition}`
             }
             onClick={() => prevIssueId != null && onSelectIssue(prevIssueId)}
-            className="action-quiet min-h-11 rounded-lg px-3 text-xs font-bold transition-colors motion-reduce:transition-none disabled:opacity-50"
+            className="min-h-11 rounded-lg border border-[var(--theme-border)] bg-transparent px-3 text-xs font-bold text-[var(--theme-text-muted)] transition-colors motion-reduce:transition-none hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] disabled:opacity-50"
           >
             ‹ Prev
           </button>
@@ -115,7 +115,7 @@ export function ReadingListTransitMap({
                 : `Next saved position, go to position ${nextPosition}`
             }
             onClick={() => nextIssueId != null && onSelectIssue(nextIssueId)}
-            className="action-quiet min-h-11 rounded-lg px-3 text-xs font-bold transition-colors motion-reduce:transition-none disabled:opacity-50"
+            className="min-h-11 rounded-lg border border-[var(--theme-border)] bg-transparent px-3 text-xs font-bold text-[var(--theme-text-muted)] transition-colors motion-reduce:transition-none hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] disabled:opacity-50"
           >
             Next ›
           </button>
@@ -140,7 +140,7 @@ export function ReadingListTransitMap({
             data-testid="reading-list-transit-full-route"
             aria-pressed={routeFull}
             onClick={() => setFullRouteRequested((current) => !current)}
-            className="action-quiet min-h-11 rounded-lg px-3 text-xs font-bold transition-colors motion-reduce:transition-none"
+            className="min-h-11 rounded-lg border border-[var(--theme-border)] bg-transparent px-3 text-xs font-bold text-[var(--theme-text-muted)] transition-colors motion-reduce:transition-none hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
           >
             Full route
           </button>
