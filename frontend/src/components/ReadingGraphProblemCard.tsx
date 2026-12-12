@@ -61,9 +61,9 @@ export function ReadingGraphProblemCard({ enabled = true }: { enabled?: boolean 
   const current = enabled ? graph.data : undefined
   const cycleIssueIds = useMemo(
     () => {
-      if (!current || current.status === 'ok' || !Array.isArray(current.cycles)) return []
+      if (!current || current.status === 'ok') return []
       const ids = new Set<number>()
-      for (const cycle of current.cycles) {
+      for (const cycle of current.cycles ?? []) {
         for (const edge of cycle.edges) {
           ids.add(edge.source.issue_id)
           ids.add(edge.target.issue_id)
@@ -77,14 +77,9 @@ export function ReadingGraphProblemCard({ enabled = true }: { enabled?: boolean 
   const cardsByIssue = useMemo(() => indexIssueCards(cardsQuery.data), [cardsQuery.data])
 
   const problem = current
-  // A malformed or older payload must never crash the page that hosts the
-  // recovery card; the server contract requires both collections.
-  if (
-    !problem ||
-    problem.status === 'ok' ||
-    !Array.isArray(problem.cycles) ||
-    !Array.isArray(problem.repairs)
-  ) {
+  // Only the server's explicit problem classifications render recovery UI;
+  // an unrelated or partial payload must not look like a stored cycle.
+  if (!problem || (problem.status !== 'cycle' && problem.status !== 'invalid')) {
     return null
   }
 
@@ -122,7 +117,7 @@ export function ReadingGraphProblemCard({ enabled = true }: { enabled?: boolean 
         </p>
       ) : (
         <ul className="mt-3 space-y-2">
-          {problem.cycles.map((cycle) => (
+          {(problem.cycles ?? []).map((cycle) => (
             <li
               key={cycle.message}
               className="rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-3"

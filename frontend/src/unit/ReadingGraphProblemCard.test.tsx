@@ -154,6 +154,8 @@ describe('ReadingGraphProblemCard', () => {
   })
 
   it('stays hidden for a malformed graph response instead of crashing the page', async () => {
+    // SAFETY: the mock deliberately omits every server field to model the
+    // malformed payload the guard under test must survive; no field is read.
     vi.mocked(readingGraphProblemApi.getGraph).mockResolvedValue({} as ReadingGraphResponse)
     renderCard()
     await waitFor(() => expect(readingGraphProblemApi.getGraph).toHaveBeenCalledTimes(1))
