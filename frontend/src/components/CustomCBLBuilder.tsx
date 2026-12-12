@@ -12,6 +12,7 @@ import { useReplacementUndoSnapshot } from '../hooks/useReplacementUndoSnapshot'
 import { queryKeys } from '../query/queryKeys'
 import Modal from './Modal'
 import { requestSemanticScroll } from '../scroll/scrollCoordinator'
+import { getAppScrollElement } from '../scroll/appScrollElement'
 import {
   customCBLApi, buildReplacementUndoPayload, type CustomCBL, type CustomCBLEntry, type CustomCBLIssueSearchResult, type CustomCBLWrite,
   type ReadingListEntryIntent, type ReadingListGate, type ReadingListMode, type ReadingListPredecessorChange,
@@ -507,7 +508,20 @@ export default function CustomCBLBuilder({
     if (!target) return
     setPendingRevealIssueId(null)
     requestSemanticScroll(() => {
-      target.scrollIntoView?.({ block: 'center' })
+      // Center within the app scroller (#root) only: scrollIntoView chains
+      // through the window when centering overshoots the scroller range in
+      // short filtered content, shifting #root's box and clipping the sticky
+      // position summary pinned to its top (#6737 review F1).
+      const scroller = getAppScrollElement()
+      if (scroller && scroller.contains(target)) {
+        const targetRect = target.getBoundingClientRect()
+        const scrollerRect = scroller.getBoundingClientRect()
+        scroller.scrollTo({
+          top: scroller.scrollTop + (targetRect.top - scrollerRect.top) - (scrollerRect.height - targetRect.height) / 2,
+        })
+      } else {
+        target.scrollIntoView?.({ block: 'center' })
+      }
       target.focus({ preventScroll: true })
     })
   }, [entries, currentPage, entrySearch, visibleEntries, readerOpen, pendingRevealIssueId])

@@ -467,16 +467,6 @@ for (const width of [390, 1440]) {
       await expect.poll(async () => {
         const box = await summary.boundingBox()
         const resumeBox = await summary.getByRole('button', { name: 'Resume to current position' }).boundingBox()
-        const dbg = await page.evaluate(() => {
-          const s = document.querySelector('[data-testid="reading-list-position-summary"]')
-          const p = s?.parentElement
-          const sr = s instanceof HTMLElement ? s.getBoundingClientRect() : null
-          const pr = p?.getBoundingClientRect()
-          const cs = s instanceof HTMLElement ? getComputedStyle(s) : null
-          const rootRect = document.getElementById('root')?.getBoundingClientRect()
-          return { top: document.getElementById('root')?.scrollTop, h: document.getElementById('root')?.scrollHeight, sTop: sr?.top, sBottom: sr?.bottom, pTop: pr?.top, pBottom: pr?.bottom, pH: pr?.height, pos: cs?.position, cssTop: cs?.top, offTop: s instanceof HTMLElement ? s.offsetTop : null, rootTop: rootRect?.top, kids: p ? Array.from(p.children).map((c) => [c.getAttribute('data-testid'), Math.round(c.getBoundingClientRect().top), Math.round(c.getBoundingClientRect().height), (c.textContent ?? '').slice(0, 24)]) : [] }
-        })
-        console.log('DEBUG_BOX', JSON.stringify({ box, resumeBox, dbg }))
         return Boolean(
           box && resumeBox
           && box.y >= 0 && box.y + box.height <= 900
