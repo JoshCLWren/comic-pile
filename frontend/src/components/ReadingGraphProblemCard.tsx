@@ -63,8 +63,8 @@ export function ReadingGraphProblemCard({ enabled = true }: { enabled?: boolean 
     () => {
       if (!current || current.status === 'ok') return []
       const ids = new Set<number>()
-      for (const cycle of current.cycles) {
-        for (const edge of cycle.edges) {
+      for (const cycle of current.cycles ?? []) {
+        for (const edge of cycle.edges ?? []) {
           ids.add(edge.source.issue_id)
           ids.add(edge.target.issue_id)
         }
