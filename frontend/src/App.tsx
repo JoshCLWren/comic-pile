@@ -1,6 +1,6 @@
 import { Suspense, useState, useEffect, useCallback, useRef } from 'react'
 import type { ReactNode } from 'react'
-import { BrowserRouter, Routes, Route, Navigate, useParams } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom'
 import { QueryClientProvider, useQueryClient } from '@tanstack/react-query'
 import { queryClient } from './query/queryClient'
 import { clearSessionCache, resumeQueriesAfterOutage } from './query/cacheEffects'
