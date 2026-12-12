@@ -198,7 +198,6 @@ describe('Roll reading-graph diagnostics', () => {
     let eligibleReads = 0
     let repairWrites = 0
     const { calls, client } = createRequestRecorder((call) => {
-      if (call.url === '/v2/roll/bootstrap') return rollV2Bootstrap
       if (call.url === '/v2/roll/die-state') return dieState
       if (call.url === '/v2/roll/eligible-issue-ids') {
         eligibleReads += 1
