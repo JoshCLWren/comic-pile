@@ -32,6 +32,8 @@ import { useQueueListLoading } from './useQueueListLoading'
 import { useQueueRestore } from './useQueueRestore'
 import { useQueueThreadActions } from './useQueueThreadActions'
 import { useQueueThreadCards } from './useQueueThreadCards'
+import { useQueueIssueSheet } from './useQueueIssueSheet'
+import QueueIssueSheet from './QueueIssueSheet'
 import { useQueueModals as useQueueModalsHook } from './useQueueModals'
 import LibrarySearchPanel from '../../components/LibrarySearchPanel'
 
@@ -121,6 +123,10 @@ export default function QueuePage() {
     if (modals.editingThread) void invalidateAfterIssueEdit(queryClient, modals.editingThread.id)
   }, [modals.editingThread])
 
+  // The phone exact-issue sheet is page-owned so it survives its row leaving
+  // the active filter after a cover repair (#6666).
+  const issueSheet = useQueueIssueSheet()
+
   // Row rendering (blocking, crossovers, snooze state, recovery links) lives in the extracted module.
   const { renderThreadCard, boundaryError, retryBoundaries } = useQueueThreadCards({
     actions,
@@ -128,6 +134,7 @@ export default function QueuePage() {
     modals,
     rollState: rollPendingSync.rollState,
     sortBy,
+    onOpenIssueSheet: issueSheet.openIssueSheet,
   })
 
   const handleRepositionConfirm = useCallback(
@@ -342,6 +349,18 @@ export default function QueuePage() {
         />
 
         <QueueBulkMapSeriesDialog {...bulkMapping.dialogProps} />
+
+        {issueSheet.sheet && (
+          <QueueIssueSheet
+            isOpen
+            threadId={issueSheet.sheet.threadId}
+            threadTitle={issueSheet.sheet.threadTitle}
+            issuesRemaining={issueSheet.sheet.issuesRemaining}
+            onMigrate={issueSheet.sheet.onMigrate}
+            onClose={issueSheet.closeIssueSheet}
+            returnFocusRef={issueSheet.returnFocusRef}
+          />
+        )}
       </div>
     </PositionMenuProvider>
   )
