@@ -82,8 +82,6 @@
         "frontend/src/unit/ComicIdentity.related-discovery.test.tsx",
         "frontend/src/unit/ComicIdentity.remapPolling.test.tsx",
         "frontend/src/unit/ComicIdentity.test.tsx",
-        "frontend/src/unit/ComicIssueCard.coverRepair.test.tsx",
-        "frontend/src/unit/ComicIssueCard.provider-number.test.tsx",
         "frontend/src/unit/ComicIssueCard.test.tsx",
         "frontend/src/unit/ComicIssueCover.coverCache.test.tsx",
         "frontend/src/unit/ComicIssueMappingAction.recovery.test.tsx",
