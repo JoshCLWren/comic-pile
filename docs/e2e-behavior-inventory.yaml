@@ -595,3 +595,18 @@ behaviors:
     priority: P1
     status: covered
     specs: ["issue-6720-lazy-cover-loading.spec.ts"]
+
+  # Integrated cover request budgets across real consumers (#6725).
+  - id: COVER-BUDGET-001
+    area: performance
+    behavior: "Across rendered Reading Lists, Library, History, ambient showcase and Queue surfaces, every cover consumer requests only its own provider variant for the exact owned issue: compact strips and rows stay scale_small, standard series frames stay scale_medium, distant offscreen rows stay unrequested, the Reading Lists index hydrates at most 30 exact preview ids with zero full-reader GETs, and no surface downloads an original, a rehosted proxy or an implicit provider refresh"
+    priority: P1
+    status: covered
+    specs: ["issue-6725-cover-request-budget.spec.ts", "issue-6725-cover-consumer-variants.spec.ts"]
+
+  - id: COVER-WARM-001
+    area: performance
+    behavior: "Returning to an already painted exact cover variant remounts it without a spinner or opacity fade and without a second transferred request, a legitimately larger surface may request its own separate provider URL, a failed cover is never retained as stale art and retries the exact issue in a fresh document, and an explicit cover correction invalidates the old projection only after a truthful retry"
+    priority: P1
+    status: covered
+    specs: ["issue-6725-warm-cover-navigation.spec.ts"]
