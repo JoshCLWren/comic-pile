@@ -100,9 +100,11 @@ export default function CustomCBLBuilder({
   const issueSearchResults = useRef<HTMLDivElement>(null)
   const listNavigationRef = useRef<HTMLDivElement>(null)
   const pendingNavigationFocusRef = useRef<number | null>(null)
-  const pendingRevealIssueIdRef = useRef<number | null>(null)
   /** DOM elements of rendered list rows, keyed by issue id. */
   const entryElementsRef = useRef(new Map<number, HTMLLIElement>())
+  // Issue id whose row must be scrolled to and focused. Kept in state so a
+  // reveal request re-runs the reveal effect even when no other input changed.
+  const [pendingRevealIssueId, setPendingRevealIssueId] = useState<number | null>(null)
   const [legacyReaderOpen, setLegacyReaderOpen] = useState(false)
   // Canonical List routes use the URL as the source of truth so a recovery link
   // back to this same route actually closes the reader and reveals the editor.
@@ -203,7 +205,7 @@ export default function CustomCBLBuilder({
     setEntryPage(Math.floor(progressIndex / ENTRY_PAGE_SIZE))
     // Reveal the current position (the first unread entry in authored order)
     // once its row is rendered, regardless of scroll, search and pagination.
-    pendingRevealIssueIdRef.current = list.entries[progressIndex]?.issue_id ?? null
+    setPendingRevealIssueId(list.entries[progressIndex]?.issue_id ?? null)
     setJumpPosition('')
     setExpandedEntryOptions(null)
     setMoveDestinations({})
@@ -515,16 +517,16 @@ export default function CustomCBLBuilder({
     if (readerOpen) return
     // Reveal the pending target (the current position, or an explicit jump to
     // a position) once its row is rendered. Exactly one scroll effect runs.
-    const revealId = pendingRevealIssueIdRef.current
+    const revealId = pendingRevealIssueId
     if (revealId == null) return
     const target = entryElementsRef.current.get(revealId)
     if (!target) return
-    pendingRevealIssueIdRef.current = null
+    setPendingRevealIssueId(null)
     requestSemanticScroll(() => {
       target.scrollIntoView?.({ block: 'center' })
       target.focus({ preventScroll: true })
     })
-  }, [entries, currentPage, entrySearch, visibleEntries, readerOpen])
+  }, [entries, currentPage, entrySearch, visibleEntries, readerOpen, pendingRevealIssueId])
   // A confirmed direct read/unread changes global issue state, but the editor's
   // staged draft is intentionally not re-seeded from a background detail refetch
   // (#5537). Adopt only the committed status so the Current position banner and
@@ -541,7 +543,7 @@ export default function CustomCBLBuilder({
   const returnToProgress = () => {
     if (!progressIssue) return
     // Jump to the current position regardless of scroll, search and pagination.
-    pendingRevealIssueIdRef.current = progressIssue.issue_id
+    setPendingRevealIssueId(progressIssue.issue_id)
     setEntrySearch('')
     setEntryPage(Math.floor(progressIndex / ENTRY_PAGE_SIZE))
   }
@@ -689,7 +691,7 @@ export default function CustomCBLBuilder({
       setEntrySearch('')
     }
     setEntryPage(Math.floor(index / ENTRY_PAGE_SIZE))
-    pendingRevealIssueIdRef.current = target.issue_id
+    setPendingRevealIssueId(target.issue_id)
   }
   const updateGate = (issueId: number, gate: ReadingListGate) => {
     setEntries((current) =>
