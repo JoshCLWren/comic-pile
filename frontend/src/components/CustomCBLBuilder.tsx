@@ -415,6 +415,7 @@ export default function CustomCBLBuilder({
   const persisted = draftBaseline?.id === selectedId ? draftBaseline : null
   const sharedLookup = useSharedListLookup(open ? selectedId : null)
   const shared = sharedLookup.shared
+  const saveBarMounted = Boolean(selectedId && persisted && !shared.summary && !shared.pending)
   const dirty = useMemo(() => {
     if (!persisted) return false
     return (
@@ -1318,15 +1319,8 @@ export default function CustomCBLBuilder({
               )}
             </div>
           )}
-          {cycleError && <p role="alert" className="text-sm text-[var(--theme-warning)]">{cycleError}</p>}
-          {staleWriteError && (
-            <div role="alert" className="space-y-2 rounded-xl border border-[var(--theme-warning)]/60 p-3">
-              <p className="text-sm text-[var(--theme-warning)]">{staleWriteError}</p>
-              <button type="button" onClick={() => { void detailQuery.refetch().then((result) => { if (result.isSuccess) { saveMutation.reset(); setLoadedListId(null) } }) }} className="min-h-10 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)]">Refresh latest list</button>
-            </div>
-          )}
           {message && <p role="status" className="text-sm text-[var(--theme-success)]">{message}</p>}
-          {errorText && <p role="alert" className="text-sm text-[var(--theme-error)]">{errorText}</p>}
+          {!saveBarMounted && errorText && <p role="alert" className="text-sm text-[var(--theme-error)]">{errorText}</p>}
         </div>
       )}
 
@@ -1360,7 +1354,7 @@ export default function CustomCBLBuilder({
           </ul>
           <div className="flex flex-wrap justify-end gap-2">
             <button type="button" onClick={() => saveMutation.reset()} disabled={saveMutation.isPending} className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-primary)] disabled:opacity-50">Cancel</button>
-            <button type="button" onClick={() => saveMutation.mutate({ confirmed: saveErrorDetail?.predecessorChanges ?? null, undo: persisted ? buildWritePayload(persisted.name, persisted.description ?? '', persisted.mode ?? DEFAULT_MODE, persisted.entries, null, checkpointTargetsFor(persisted.entries)) : null })} disabled={saveMutation.isPending} className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50">{saveMutation.isPending ? 'Saving…' : 'Confirm and save'}</button>
+            <button type="button" onClick={() => saveDraft(saveErrorDetail?.predecessorChanges ?? null)} disabled={saveMutation.isPending} className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50">{saveMutation.isPending ? 'Saving…' : 'Confirm and save'}</button>
           </div>
         </div>
       </Modal>
