@@ -232,7 +232,7 @@ test('standalone saved Reading Lists can be reopened by stable ID across session
  * Navigation is a plain link: it pushes history, preserves the initiating
  * Queue query/hash and mutates neither Roll's pending offer nor reading state.
  */
-test('comic reading-order references open the exact saved list by id', async ({ page }) => {
+test('comic reading-order references open the exact saved list by id', async ({ page, browser, baseURL }) => {
   const suffix = Date.now()
   const reader = { username: `listlinker${suffix}`, email: `listlinker${suffix}@example.com`, password: 'ListLinkerTest123!' }
   const name = `Duplicate title ${suffix}`
@@ -330,6 +330,27 @@ test('comic reading-order references open the exact saved list by id', async ({ 
   const staleNameField = page.getByRole('textbox', { name: 'Name', exact: true })
   if (await staleNameField.count()) {
     await expect(staleNameField).not.toHaveValue(name)
+  }
+
+  // An unauthorized target stays on its own id with a scoped error instead of
+  // revealing (or substituting) the owner's list.
+  const strangerContext = await browser.newContext({ baseURL })
+  try {
+    const stranger = await strangerContext.newPage()
+    await registerUser(stranger, {
+      username: `stranger${suffix}`,
+      email: `stranger${suffix}@example.com`,
+      password: 'StrangerTest123!',
+    })
+    await stranger.goto(`/reading-lists/${firstId}`)
+    await expect(stranger).toHaveURL(new RegExp(`/reading-lists/${firstId}$`))
+    await expect(stranger.getByRole('alert').first()).toBeVisible()
+    const strangerNameField = stranger.getByRole('textbox', { name: 'Name', exact: true })
+    if (await strangerNameField.count()) {
+      await expect(strangerNameField).not.toHaveValue(name)
+    }
+  } finally {
+    await strangerContext.close()
   }
 
   expect(mutatingNavigationCalls).toEqual([])
