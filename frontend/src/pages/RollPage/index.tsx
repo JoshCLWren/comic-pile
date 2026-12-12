@@ -240,7 +240,6 @@ export default function RollPage() {
   // hydrates the pending roll (#6029).
   const committedWriteAt = useCommittedRollWriteAt()
   const bootstrapReadIsCurrent = useIsRollBootstrapCurrent(committedWriteAt)
-  // A sessionless bootstrap is an empty read, not a pool source.
   const bootstrapIsCurrent = bootstrap != null && bootstrapReadIsCurrent
   // Pending-roll consumers (hydration, the die tap that re-opens a pending
   // roll, the pending-only snooze guard) read the browser-owned selection
