@@ -115,3 +115,70 @@ export function buildTransitNeighborhood(
     bounded: total > stops.length,
   }
 }
+
+/**
+ * Stable hue for one publishing-thread track.
+ *
+ * A track is colored from its stable ComicPile thread id, so the same series
+ * keeps the same color across windows, jumps, reloads and view modes. The hue
+ * is always paired with the textual series label and the numbered positions;
+ * color is never the only carrier of track identity.
+ */
+export function transitTrackHue(threadId: number): number {
+  // Golden-angle step spreads sequential thread ids across the wheel.
+  const hue = (Math.trunc(threadId) * 137) % 360
+  return hue < 0 ? hue + 360 : hue
+}
+
+export interface TransitWindowOption {
+  /** Zero-based index of the first entry in this jump window. */
+  startIndex: number
+  /** Zero-based index of the last entry in this jump window. */
+  endIndex: number
+  startPosition: number
+  endPosition: number
+  /** Exact issue id selected when jumping to this window. */
+  issueId: number
+}
+
+/**
+ * Non-overlapping jump windows covering the whole saved order.
+ *
+ * The range control offers these so a reader can jump to any part of a long
+ * list; every option selects the exact first issue of its chunk, so the jump
+ * preserves list and issue identity instead of inventing a new route.
+ */
+export function transitWindowOptions(
+  entries: readonly TransitEntry[],
+  windowSize = TRANSIT_STOP_WINDOW,
+): TransitWindowOption[] {
+  const total = entries.length
+  if (total === 0) return []
+  const size = Math.max(1, Math.min(windowSize, total))
+  const options: TransitWindowOption[] = []
+  for (let startIndex = 0; startIndex < total; startIndex += size) {
+    const endIndex = Math.min(total - 1, startIndex + size - 1)
+    options.push({
+      startIndex,
+      endIndex,
+      startPosition: entries[startIndex].position,
+      endPosition: entries[endIndex].position,
+      issueId: entries[startIndex].issue_id,
+    })
+  }
+  return options
+}
+
+/**
+ * Exact previous/next saved issue around the selected index, or null at the
+ * ends of the list. Stepping never leaves the saved order.
+ */
+export function transitStepIssueId(
+  entries: readonly TransitEntry[],
+  selectedIndex: number,
+  direction: -1 | 1,
+): number | null {
+  const target = selectedIndex + direction
+  if (target < 0 || target >= entries.length) return null
+  return entries[target].issue_id
+}
