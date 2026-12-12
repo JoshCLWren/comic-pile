@@ -3297,10 +3297,8 @@
       },
       {
         "runtime": "native-rust",
-        "status": "retired",
+        "status": "target",
         "owning_issue": 4842,
-        "retired_by_issue": 6506,
-        "replacement": "POST /api/v2/cblSources/{source_id}:previewReadingGraph",
         "consumers": [
           "frontend/src/services/api-continuity-plans.ts",
           "frontend/src/services/api-reading-orders.ts",
