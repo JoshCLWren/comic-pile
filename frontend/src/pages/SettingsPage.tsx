@@ -1,14 +1,18 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api from '../services/api'
 import { useAuth } from '../contexts/AuthContext'
 import {
-  getAppliedAppearanceMode,
-  readStoredAppearanceMode,
+  APPEARANCE_STORAGE_KEY,
+  DEFAULT_APPEARANCE_PALETTE,
+  getAppliedAppearance,
+  readStoredAppearancePreference,
   resolveAppearanceMode,
-  selectAppearanceMode,
+  selectAppearancePreference,
   SYSTEM_COLOR_SCHEME_QUERY,
   type AppearanceMode,
+  type AppearancePalette,
+  type AppearancePreference,
 } from '../appearance'
 import { useMatchMedia } from '../utils/responsive'
 
@@ -18,42 +22,126 @@ const APPEARANCE_OPTIONS = [
   { value: 'dark', label: 'Dark' },
 ] as const satisfies ReadonlyArray<{ value: AppearanceMode; label: string }>
 
+const PALETTE_OPTIONS = [
+  { value: 'night-shift', label: 'Monokai Pro' },
+  { value: 'newsprint', label: 'Newsprint' },
+] as const satisfies ReadonlyArray<{ value: AppearancePalette; label: string }>
+
+interface ChoiceOption<T extends string> {
+  value: T
+  label: string
+}
+
+/**
+ * Shared radiogroup for the independent mode and palette choices: arrows move
+ * and select, Home/End jump, and focus follows the checked option.
+ */
+function AppearanceChoices<T extends string>({
+  labelId,
+  options,
+  selected,
+  optionRefs,
+  onSelect,
+}: {
+  labelId: string
+  options: ReadonlyArray<ChoiceOption<T>>
+  selected: T
+  optionRefs: { current: Array<HTMLButtonElement | null> }
+  onSelect: (value: T) => void
+}) {
+  const handleKeyDown = (index: number) => (event: KeyboardEvent<HTMLButtonElement>) => {
+    let nextIndex: number | null = null
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+      nextIndex = (index + 1) % options.length
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+      nextIndex = (index - 1 + options.length) % options.length
+    } else if (event.key === 'Home') {
+      nextIndex = 0
+    } else if (event.key === 'End') {
+      nextIndex = options.length - 1
+    }
+    if (nextIndex === null) return
+    event.preventDefault()
+    onSelect(options[nextIndex].value)
+    optionRefs.current[nextIndex]?.focus()
+  }
+
+  return (
+    <div role="radiogroup" aria-labelledby={labelId} className="mt-3 flex flex-wrap gap-2">
+      {options.map((option, index) => {
+        const isSelected = selected === option.value
+        return (
+          <button
+            key={option.value}
+            ref={(element) => {
+              optionRefs.current[index] = element
+            }}
+            type="button"
+            role="radio"
+            aria-checked={isSelected}
+            tabIndex={isSelected ? 0 : -1}
+            onClick={() => onSelect(option.value)}
+            onKeyDown={handleKeyDown(index)}
+            className={
+              isSelected
+                ? 'min-h-11 rounded-xl border border-transparent bg-[var(--theme-primary-action)] px-4 text-sm font-medium text-[var(--theme-primary-action-text)] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]'
+                : 'min-h-11 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-4 text-sm font-medium text-[var(--theme-text-primary)] transition-colors hover:bg-[var(--theme-bg-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]'
+            }
+          >
+            {option.label}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 export default function SettingsPage() {
   const { authState, logout } = useAuth()
   const navigate = useNavigate()
   const user = authState.user
   const systemPrefersDark = useMatchMedia(SYSTEM_COLOR_SCHEME_QUERY)
-  const [appearanceMode, setAppearanceMode] = useState<AppearanceMode>(
-    () => getAppliedAppearanceMode().preference ?? readStoredAppearanceMode(),
-  )
-  const [appearanceSaveFailed, setAppearanceSaveFailed] = useState(false)
-  const appearanceOptionRefs = useRef<Array<HTMLButtonElement | null>>([])
-
-  const resolvedAppearance = resolveAppearanceMode(appearanceMode, systemPrefersDark)
-  const resolvedLabel = resolvedAppearance === 'light' ? 'Light' : 'Dark'
-
-  const chooseAppearance = (next: AppearanceMode) => {
-    const { persisted } = selectAppearanceMode(next)
-    setAppearanceMode(next)
-    setAppearanceSaveFailed(!persisted)
-  }
-
-  // Radiogroup keyboard pattern: arrows move and select, Home/End jump.
-  const handleAppearanceKeyDown = (index: number) => (event: React.KeyboardEvent<HTMLButtonElement>) => {
-    let nextIndex: number | null = null
-    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
-      nextIndex = (index + 1) % APPEARANCE_OPTIONS.length
-    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
-      nextIndex = (index - 1 + APPEARANCE_OPTIONS.length) % APPEARANCE_OPTIONS.length
-    } else if (event.key === 'Home') {
-      nextIndex = 0
-    } else if (event.key === 'End') {
-      nextIndex = APPEARANCE_OPTIONS.length - 1
+  const [appearance, setAppearance] = useState<AppearancePreference>(() => {
+    const applied = getAppliedAppearance()
+    if (applied.preference) {
+      return { mode: applied.preference, palette: applied.palette ?? DEFAULT_APPEARANCE_PALETTE }
     }
-    if (nextIndex === null) return
-    event.preventDefault()
-    chooseAppearance(APPEARANCE_OPTIONS[nextIndex].value)
-    appearanceOptionRefs.current[nextIndex]?.focus()
+    return readStoredAppearancePreference()
+  })
+  const [appearanceSaveFailed, setAppearanceSaveFailed] = useState(false)
+  const modeOptionRefs = useRef<Array<HTMLButtonElement | null>>([])
+  const paletteOptionRefs = useRef<Array<HTMLButtonElement | null>>([])
+
+  // Another tab's choice is applied to the document and storage by
+  // initializeAppearance; mirror it here so this mounted page cannot merge a
+  // later selection into stale state and overwrite it.
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === APPEARANCE_STORAGE_KEY || event.key === null) {
+        setAppearance(readStoredAppearancePreference())
+      }
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
+
+  const resolvedAppearance = resolveAppearanceMode(appearance.mode, systemPrefersDark)
+  const resolvedLabel = resolvedAppearance === 'light' ? 'Light' : 'Dark'
+  const paletteLabel =
+    PALETTE_OPTIONS.find((option) => option.value === appearance.palette)?.label ?? 'Monokai Pro'
+
+  // Mode and palette are independent: choosing one keeps the other. Merge
+  // against the preference currently applied to the document (not the state
+  // captured when this page mounted) so an external change is never undone.
+  const chooseAppearance = (next: Partial<AppearancePreference>) => {
+    const applied = getAppliedAppearance()
+    const current: AppearancePreference = applied.preference
+      ? { mode: applied.preference, palette: applied.palette ?? DEFAULT_APPEARANCE_PALETTE }
+      : appearance
+    const preference = { ...current, ...next }
+    const { persisted } = selectAppearancePreference(preference)
+    setAppearance(preference)
+    setAppearanceSaveFailed(!persisted)
   }
 
   const handleLogout = async () => {
@@ -107,40 +195,32 @@ export default function SettingsPage() {
       <section aria-labelledby="settings-appearance" className="surface-panel rounded-2xl p-4 md:p-5">
         <h2 id="settings-appearance" className="text-base font-bold text-[var(--theme-text-primary)]">Appearance</h2>
         <p className="mt-1 text-sm text-[var(--theme-text-muted)]">
-          Night Shift in Light or Dark. System follows your device appearance; Light and Dark stay as chosen.
+          Choose a mode and a built-in palette. System follows your device appearance; Light and Dark stay as
+          chosen.
         </p>
-        <div
-          role="radiogroup"
-          aria-labelledby="settings-appearance"
-          className="mt-4 flex flex-wrap gap-2"
+        <AppearanceChoices
+          labelId="settings-appearance"
+          options={APPEARANCE_OPTIONS}
+          selected={appearance.mode}
+          optionRefs={modeOptionRefs}
+          onSelect={(mode) => chooseAppearance({ mode })}
+        />
+        <p
+          id="settings-appearance-palette"
+          className="mt-4 text-sm font-medium text-[var(--theme-text-primary)]"
         >
-          {APPEARANCE_OPTIONS.map((option, index) => {
-            const selected = appearanceMode === option.value
-            return (
-              <button
-                key={option.value}
-                ref={(element) => {
-                  appearanceOptionRefs.current[index] = element
-                }}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                tabIndex={selected ? 0 : -1}
-                onClick={() => chooseAppearance(option.value)}
-                onKeyDown={handleAppearanceKeyDown(index)}
-                className={
-                  selected
-                    ? 'min-h-11 rounded-xl border border-transparent bg-[var(--theme-primary-action)] px-4 text-sm font-medium text-[var(--theme-primary-action-text)] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]'
-                    : 'min-h-11 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-4 text-sm font-medium text-[var(--theme-text-primary)] transition-colors hover:bg-[var(--theme-bg-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]'
-                }
-              >
-                {option.label}
-              </button>
-            )
-          })}
-        </div>
+          Palette
+        </p>
+        <AppearanceChoices
+          labelId="settings-appearance-palette"
+          options={PALETTE_OPTIONS}
+          selected={appearance.palette}
+          optionRefs={paletteOptionRefs}
+          onSelect={(palette) => chooseAppearance({ palette })}
+        />
         <p aria-live="polite" className="mt-3 text-xs text-[var(--theme-text-muted)]">
-          {`Showing ${resolvedLabel} now.${appearanceMode === 'system' ? ' System follows your device.' : ''}`}
+          {`Showing ${resolvedLabel} with the ${paletteLabel} palette.`}
+          {appearance.mode === 'system' ? ' System follows your device.' : ''}
           {appearanceSaveFailed
             ? ' This device could not save the choice, so it applies for this visit only.'
             : ''}

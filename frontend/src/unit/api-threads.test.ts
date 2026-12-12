@@ -19,6 +19,24 @@ describe('threadsApi.get', () => {
   })
 })
 
+describe('threadsApi.batchGetSummaries (#6684)', () => {
+  it('posts exact IDs to the v2 batchGet custom method in one request', async () => {
+    const client = createHttpClientStub()
+    client.post.mockResolvedValueOnce({
+      threads: [{ id: 3532, title: 'Saga', series_cover_image_url: 'https://example.com/c.jpg' }],
+    })
+
+    const api = createThreadsApi(client)
+    const result = await api.batchGetSummaries([3532])
+
+    expect(client.post).toHaveBeenCalledTimes(1)
+    expect(client.post).toHaveBeenCalledWith('/v2/threads:batchGet', { thread_ids: [3532] })
+    expect(result).toEqual({
+      threads: [{ id: 3532, title: 'Saga', series_cover_image_url: 'https://example.com/c.jpg' }],
+    })
+  })
+})
+
 describe('threadsApi collection plumbing (#5971)', () => {
   it('lists completed threads via v2 collection filter', async () => {
     const client = createHttpClientStub()
