@@ -501,8 +501,7 @@ describe('CustomCBLBuilder', () => {
     fireEvent.click(screen.getByRole('radio', { name: /^Strict/ }))
     expandEntry('All-Star Comics #1'); fireEvent.change(screen.getByLabelText('Wait behavior for All-Star Comics #1'), { target: { value: 'after_previous' } })
     expandEntry('Starman #55'); fireEvent.click(screen.getByLabelText('Skip Starman #55 in this list'))
-    expect(screen.queryByLabelText('Skip Starman #55 in this list')).not.toBeInTheDocument()
-    expect(screen.getByLabelText('Skip Starman series in this list')).toBeChecked()
+    expect(screen.queryByLabelText('Skip Starman #55 in this list')).not.toBeInTheDocument(); expect(screen.getByLabelText('Skip Starman series in this list')).toBeChecked()
     fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
     await waitFor(() => {
       expect(mocks.update).toHaveBeenCalledWith(9, {
