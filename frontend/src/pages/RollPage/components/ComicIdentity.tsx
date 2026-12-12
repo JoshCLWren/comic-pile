@@ -10,6 +10,7 @@ import { ComicIssueCover } from '../../../components/ComicIssueCard'
 import CompactIssueCardTrigger from '../../../components/CompactIssueCardTrigger'
 import { useIssueCards, indexIssueCards } from '../../../hooks/useIssueCards'
 import ImageWithLoading from '../../../components/ImageWithLoading'
+import { coverUrlForDisplay } from '../../../utils/coverImageSource'
 import Modal from '../../../components/Modal'
 import { CreatorRollAnalytics } from './CreatorRollAnalytics'
 import { useResponsive } from '../../../utils/responsive'
@@ -414,7 +415,7 @@ export function ComicIdentity({ issueId, coverUrl, showCover = true }: ComicIden
     >
       {imageUrl && (
         <ImageWithLoading
-          src={imageUrl}
+          src={coverUrlForDisplay(imageUrl, 'full') ?? ''}
           alt={metadata?.name ?? 'Comic cover'}
           className="w-full rounded-lg"
         />
