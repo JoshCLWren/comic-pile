@@ -26,7 +26,7 @@ use serde_json::{json, Value};
 use std::{
     net::SocketAddr,
     sync::{
-        atomic::{AtomicU16, AtomicUsize, Ordering},
+        atomic::{AtomicUsize, Ordering},
         Arc,
     },
     time::{Duration, Instant},
@@ -120,48 +120,10 @@ async fn fixture_with_recycling(
     }
 }
 
-/// Register through the real mounted router and return the bearer token, the
-/// double-submit CSRF token and the database identity.
-async fn register(state: &Arc<AppState>, username: &str) -> (String, String, i32) {
-    static NEXT_IP: AtomicU16 = AtomicU16::new(1);
-    let ip = NEXT_IP.fetch_add(1, Ordering::Relaxed);
-    let response = router(state.clone())
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/v2/auth/register")
-                .header(header::CONTENT_TYPE, "application/json")
-                .header("x-forwarded-for", format!("198.51.100.{ip}"))
-                .body(Body::from(
-                    json!({
-                        "username": username,
-                        "email": format!("{username}@example.com"),
-                        "password": PASSWORD
-                    })
-                    .to_string(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    let csrf = response
-        .headers()
-        .get_all(header::SET_COOKIE)
-        .iter()
-        .filter_map(|value| value.to_str().ok())
-        .find_map(|cookie| cookie.strip_prefix("csrf_token="))
-        .and_then(|rest| rest.split(';').next())
-        .expect("register sets a CSRF cookie")
-        .to_string();
-    let body = to_bytes(response.into_body(), 65536).await.unwrap();
-    let value: Value = serde_json::from_slice(&body).unwrap();
-    let token = value["access_token"]
-        .as_str()
-        .expect("register returns an access token")
-        .to_string();
-    (token, csrf, user_id(state, username).await)
-}
+#[path = "pool_recovery/register.rs"]
+mod register;
+
+use register::register;
 
 async fn user_id(state: &Arc<AppState>, username: &str) -> i32 {
     let connection = db::checkout(state).await.expect("identity connection");
