@@ -2,11 +2,7 @@
  * Issue #6662 — static comic-print backdrop on the desktop idle Roll stage.
  *
  * Bounded fixtures only (rollStageFixtures): the same seeded d20 idle stage is
-<<<<<<< HEAD
- * screenshot-checked at 1440 and 1920, hidden at narrow widths, absent while
-=======
  * screenshot-checked at 1440 and 1920, quieter on phones, absent while
->>>>>>> origin/main
  * rolling and in the result (Rate) view, and inert to pointers so the die
  * stays the only roll trigger. No owner data is read or written.
  */
@@ -119,20 +115,6 @@ for (const viewport of [
   })
 }
 
-<<<<<<< HEAD
-test('backdrop hides at narrow widths and returns on desktop resize', async ({ page }) => {
-  const selectedDie = { value: 20 }
-  await openRollPage(page, { width: 390, height: 844 }, selectedDie)
-  await expect(page.getByTestId('roll-stage')).toBeVisible()
-  await expect(page.getByTestId('roll-stage-backdrop')).toBeHidden()
-  const narrow = await backdropState(page)
-  expect(narrow.display).toBe('none')
-
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await expect(page.getByTestId('roll-stage-backdrop')).toBeVisible()
-  const overflow = await page.evaluate(() => document.getElementById('root')?.scrollWidth ?? 0)
-  expect(overflow).toBeLessThanOrEqual(1441)
-=======
 test('phone idle backdrop is decorative and leaves the die and stage in place', async ({ page }) => {
   await openRollPage(page, { width: 390, height: 844 }, { value: 20 })
   const stage = page.getByTestId('roll-stage')
@@ -163,7 +145,6 @@ test('phone idle backdrop is decorative and leaves the die and stage in place', 
   await die.click()
   await expect(die).toHaveAttribute('aria-busy', 'true')
   await expect(backdrop).toHaveCount(0)
->>>>>>> origin/main
 })
 
 test('backdrop is present under reduced motion (static treatment)', async ({ page }) => {
