@@ -4,6 +4,23 @@ use super::{load_list, AbandonmentOperation};
 use crate::{db, ApiError};
 use deadpool_postgres::Transaction;
 
+pub(crate) async fn existing_operation(
+    tx: &Transaction<'_>,
+    user_id: i32,
+    list_id: i32,
+    scope_hash: &str,
+) -> Result<Option<i32>, ApiError> {
+    let row = tx
+        .query_opt(
+            "SELECT id FROM reading_abandonment_operations \
+             WHERE user_id = $1 AND list_id = $2 AND scope_hash = $3 AND status = 'committed'",
+            &[&user_id, &list_id, &scope_hash],
+        )
+        .await
+        .map_err(db::query_error)?;
+    Ok(row.map(|row| row.get(0)))
+}
+
 pub(crate) async fn list_operations(
     tx: &Transaction<'_>,
     user_id: i32,

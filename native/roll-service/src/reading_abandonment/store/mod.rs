@@ -178,23 +178,6 @@ fn scope_json(scope: &ComputedScope) -> serde_json::Value {
     serde_json::to_value(scope).unwrap_or(serde_json::Value::Null)
 }
 
-async fn existing_operation(
-    tx: &Transaction<'_>,
-    user_id: i32,
-    list_id: i32,
-    scope_hash: &str,
-) -> Result<Option<i32>, ApiError> {
-    let row = tx
-        .query_opt(
-            "SELECT id FROM reading_abandonment_operations \
-             WHERE user_id = $1 AND list_id = $2 AND scope_hash = $3 AND status = 'committed'",
-            &[&user_id, &list_id, &scope_hash],
-        )
-        .await
-        .map_err(db::query_error)?;
-    Ok(row.map(|row| row.get(0)))
-}
-
 async fn insert_collection_exclusion(
     tx: &Transaction<'_>,
     user_id: i32,
@@ -495,4 +478,4 @@ pub(crate) async fn restore(
 }
 
 mod read;
-pub(crate) use read::{list_operations, load_operation};
+pub(crate) use read::{existing_operation, list_operations, load_operation};
