@@ -5,10 +5,13 @@ import { ToastProvider } from './contexts/ToastProvider'
 import { startBootstrapShellLifecycle } from './bootstrapShell'
 import './index.css'
 import App from './App'
+import { initializeAppearance } from './appearance'
 
-// Night Shift is the only visual identity (#5980), so the canonical palette in
-// styles.css applies from first paint. There is no appearance preference to
-// restore and no `data-theme` attribute to flash.
+// Night Shift is the only visual identity (#5980). The inline pre-paint
+// script in index.html has already resolved the per-browser System/Light/Dark
+// preference (#6639); initializeAppearance re-applies it idempotently and
+// keeps a System preference following OS changes for this session.
+initializeAppearance()
 
 const rootElement = document.getElementById('root')
 

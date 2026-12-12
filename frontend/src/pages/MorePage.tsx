@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import AmbientCoverGallery from '../components/AmbientCoverGallery'
 
 interface MoreItem {
   to: string
@@ -47,6 +48,8 @@ export default function MorePage() {
           Discovery, management, account and help destinations.
         </p>
       </header>
+
+      <AmbientCoverGallery variant="strip" />
 
       <div className="space-y-6">
         {GROUPS.map((group) => (

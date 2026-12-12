@@ -62,6 +62,10 @@ interface ThreadPoolProps {
   onRetryPool?: () => void
   /** Named first blocker and recovery links for the `all_blocked` empty state (#6156). */
   blockedRecovery?: ReactNode
+  /** Saved Roll tag filters, shown above the pool (#6512). */
+  tagFilters?: ReactNode
+  /** Clear action offered when the saved tag filters hide every face (#6512). */
+  filteredOutAction?: ReactNode
 }
 
 export function ThreadPool({
@@ -90,6 +94,8 @@ export function ThreadPool({
   poolStatus = 'ready',
   onRetryPool,
   blockedRecovery,
+  tagFilters,
+  filteredOutAction,
 }: ThreadPoolProps) {
   const navigate = useNavigate()
   const wasRatingView = useRef(isRatingView)
@@ -146,6 +152,7 @@ export function ThreadPool({
     <div
       className={`px-3 md:px-4 pb-[max(5rem,env(safe-area-inset-bottom))] md:pb-0 flex flex-col ${!isRatingView ? 'flex-1 min-h-0' : 'border-t border-[var(--theme-border)] pt-4 md:pt-8'}`}
     >
+      {!isRatingView && tagFilters}
       {!isRatingView && <div className="flex items-center gap-2 shrink-0 mb-4">
         <div className="w-2 h-2 rounded-full bg-[var(--theme-comic-accent)]"></div>
         <div className="flex-1">
@@ -257,6 +264,7 @@ export function ThreadPool({
                 Your Roll tag filters hide every in-play issue. Change or clear them to roll again.
               </p>
             </div>
+            {filteredOutAction}
           </div>
         ) : displayPool.length === 0 && !hasSnoozes ? (
           <div className="text-center py-6 space-y-4">

@@ -21,12 +21,12 @@ operation is served by the native Rust ingress `api/native_api.rs`
 (`vercel.json` routes `/api(?:/.*)?` to it). There is no Python-runtime
 exception, parity oracle, or "Python stays mounted" hold on this surface.
 
-There are 9 retained `/api/v1` operations, all served by native Rust, in two
+There are 8 retained `/api/v1` operations, all served by native Rust, in two
 groups:
 
 | Group | Retained v1 operations | Target v2 resource |
 |-------|------------------------|--------------------|
-| Stateless previews | 2 (`POST /api/v1/continuity-plans/{plan_id}/reading-orders/project-preview`, `POST /api/v1/issue-identity/cbl/{list_id}/reading-graph-preview`) | stateless v2 preview operations (#5715, #5716) |
+| Stateless previews | 1 (`POST /api/v1/continuity-plans/{plan_id}/reading-orders/project-preview`) | stateless v2 preview operations (#5715) |
 | Reading-order groups | 7 (`GET/POST /api/v1/reading-order-groups/`, `GET/PATCH/DELETE /api/v1/reading-order-groups/{group_id}`, `GET /api/v1/reading-order-groups/{group_id}/detail`, `PUT /api/v1/reading-order-groups/{group_id}/order`) | `/api/v2/readingOrderGroups…` and memberships/ranges (#5710 retired collection CRUD, #5711 retains order) |
 
 The v1 Thread exclude, restore and reactivate writers were retired by #5934
@@ -75,7 +75,7 @@ New frontend, background and recovery callers use the canonical v2 resources
 (AIP-121/122/131–136/185): `GET /api/v2/threads` and
 `GET /api/v2/threads/{thread_id}` for Thread reads, the
 `/api/v2/readingOrderGroups…` family for reading-order groups, the stateless v2
-preview operations for the two preview paths above, and the per-family v2
+preview operation for the preview path above, and the per-family v2
 resources listed in [API.md](API.md). Do not add a caller to a retained
 `/api/v1` path, do not re-add a retired v1 path as an alias, and do not mirror a
 v2 resource back onto v1 "for symmetry".

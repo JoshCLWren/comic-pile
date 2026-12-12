@@ -1,5 +1,10 @@
-//! Same-path Rust cutover of
-//! `POST /api/v1/issue-identity/cbl/{list_id}/reading-graph-preview`.
+//! Prospective reading-graph preview calculation.
+//!
+//! The v1 `POST /api/v1/issue-identity/cbl/{list_id}/reading-graph-preview`
+//! route was retired by #6506. The canonical operation is
+//! `POST /api/v2/cblSources/{source_id}:previewReadingGraph` (#6504), whose
+//! dispatcher in `cbl_sources_v2::plan_preview` calls
+//! `preview_cbl_reading_graph_handler`.
 //!
 //! Faithful port of `app/services/reading_graph_preview_service.py`: the
 //! prospective graph a reader would get by adopting (or updating a list from) a
@@ -813,22 +818,6 @@ fn constraint_entry(entry: &ReadingEntry) -> reading_constraints::Entry {
         skipped: entry.skipped,
     }
 }
-
-#[utoipa::path(
-    post,
-    path = "/api/v1/issue-identity/cbl/{list_id}/reading-graph-preview",
-    operation_id = "preview_cbl_reading_graph_api_v1_issue_identity_cbl__list_id__reading_graph_preview_post",
-    request_body = ReadingGraphPreviewRequest,
-    params(("list_id" = i64, Path, description = "CBL source list id")),
-    responses(
-        (status = 200, description = "Read-only graph preview", body = ReadingGraphPreview),
-        (status = 401, description = "Unauthorized"),
-        (status = 404, description = "CBL source list or target reading list not found"),
-        (status = 422, description = "Validation failed, or unknown/unresolved source position or overlap answer"),
-    ),
-    security(("HTTPBearer" = []))
-)]
-pub fn documentation() {}
 
 /// Everything read from the database for one preview, from one snapshot.
 struct Loaded {

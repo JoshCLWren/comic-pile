@@ -548,46 +548,53 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn v1_cbl_adoption_preview_ingress_reaches_rust_and_requires_auth() {
-        let mut router = app();
-        let response = router
-            .call(
-                Request::builder()
-                    .method("GET")
-                    .uri("/api/v1/issue-identity/cbl/1/adoption-preview")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .expect("router response");
-        assert!(
-            response.status() == StatusCode::UNAUTHORIZED
-                || response.status() == StatusCode::SERVICE_UNAVAILABLE,
-            "adoption-preview must reach Rust ingress, got {}",
-            response.status()
-        );
-        assert_eq!(
-            response.headers().get("x-comicpile-api-runtime").unwrap(),
-            "rust"
-        );
+    async fn retired_v1_cbl_adoption_routes_ingress_return_json_404() {
+        // #6506: the v1 adoption-preview, adoption-plan and reading-graph-preview
+        // routes are retired in favor of the v2 cblSources endpoints. The Vercel
+        // ingress must no longer dispatch them; the Rust JSON 404 is the contract.
+        for (method, uri) in [
+            ("GET", "/api/v1/issue-identity/cbl/1/adoption-preview"),
+            ("POST", "/api/v1/issue-identity/cbl/26/adoption-plan"),
+            ("POST", "/api/v1/issue-identity/cbl/1/reading-graph-preview"),
+        ] {
+            let mut router = app();
+            let response = router
+                .call(
+                    Request::builder()
+                        .method(method)
+                        .uri(uri)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .expect("router response");
+            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{method} {uri}");
+            let bytes = to_bytes(response.into_body(), 8192)
+                .await
+                .expect("body bytes");
+            assert_eq!(
+                String::from_utf8_lossy(&bytes),
+                r#"{"detail":"Not Found"}"#,
+                "{method} {uri}"
+            );
+        }
     }
 
     #[tokio::test]
     async fn cbl_adoption_paths_reach_rust_ingress_and_never_hit_json_404() {
         // Regression for #5484: this Vercel entry registers the source-detail
         // and adoption-commit paths in addition to the
-        // discover/browse/folders/adoption-preview siblings. Unregistered paths
-        // fall through to native_not_found's "Unable to load this CBL source" /
-        // 404 on source detail and adoption commit. An
-        // authenticated-rust path must reach the dispatched handler's 401/503
-        // (no DB state here), never the Rust JSON 404 fallback.
+        // discover/browse/folders siblings. Unregistered paths fall through to
+        // native_not_found's "Unable to load this CBL source" / 404 on source
+        // detail and adoption commit. An authenticated-rust path must reach the
+        // dispatched handler's 401/503 (no DB state here), never the Rust JSON
+        // 404 fallback.
         let cases = [
             ("GET", "/api/v1/issue-identity/cbl-sources/26"),
             (
                 "GET",
                 "/api/v1/issue-identity/cbl-sources/by-comicvine-issue/4000-1",
             ),
-            ("POST", "/api/v1/issue-identity/cbl/26/adoption-plan"),
             ("POST", "/api/v2/reading-lists/26/adoption-commits"),
             (
                 "POST",
