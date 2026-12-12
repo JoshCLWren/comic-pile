@@ -310,7 +310,7 @@ pub async fn bootstrap(
 }
 
 /// Bounded, cancellation-safe transactional entry point with deterministic clock for parity.
-/// This GET creates/initializes sessions only; it never rolls, cancels, rates or reorders.
+/// This GET is a read-only projection: it never creates or mutates a session (#4490).
 pub async fn bootstrap_at(
     state: &AppState,
     user: AuthenticatedUser,
@@ -330,6 +330,26 @@ pub async fn bootstrap_at(
         );
         Err(ApiError::DatabaseUnavailable)
     })
+}
+
+/// Resolve the current session for a write path, initializing one when the
+/// reader has none.
+///
+/// Reads keep using [`bootstrap`], which stays strictly read-only (#4490) and
+/// answers `NotFound` when no session exists. A write that cannot proceed
+/// without a session (the first Roll offer from a fresh reader) resolves it the
+/// same way the explicit initialization command does, without a client-side
+/// session-initialization request (#6497).
+pub async fn resolve_or_initialize(
+    state: &AppState,
+    user: AuthenticatedUser,
+    timezone: Option<&str>,
+    policy: SessionPolicy,
+) -> Result<SessionBootstrap, ApiError> {
+    match bootstrap(state, user, timezone, policy).await {
+        Err(ApiError::NotFound(_)) => initialize(state, user, timezone, policy).await,
+        result => result,
+    }
 }
 
 /// Total attempts for a deadlock-detected bootstrap or initialization.
