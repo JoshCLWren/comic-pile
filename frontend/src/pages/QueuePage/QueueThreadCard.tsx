@@ -352,7 +352,7 @@ export default function QueueThreadCard({
                 aria-controls={isMobile ? undefined : `queue-issue-actions-${thread.id}`}
                 onClick={(event) => {
                   if (issueCardOpen) closeIssuePanel()
-                  else openIssuePanel(event.currentTarget)
+                  else openIssueSheet(event.currentTarget)
                 }}
                 className="min-h-11 rounded-lg px-2 text-xs font-bold text-[var(--theme-primary-action)] hover:underline"
               >
@@ -430,7 +430,7 @@ export default function QueueThreadCard({
           <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
             <QueueThreadActions
               title={thread.title}
-              onRead={(origin) => openIssuePanel(origin)}
+              onRead={(origin) => openIssueSheet(origin)}
             />
             <PositionMenu
               thread={thread}
