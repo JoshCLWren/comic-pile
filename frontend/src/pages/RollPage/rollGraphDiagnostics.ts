@@ -14,17 +14,20 @@ export type RollGraphStatus = EligibleIssueIdsResponse['graph_status']
  *
  * An unavailable status is never treated as healthy: a failed compact read
  * falls back to the detailed diagnostic once, while a pending read stays
- * disabled until the status actually arrives. Unknown runtime values fail
- * closed the same way a non-`ok` status does.
+ * disabled until the status actually arrives. A settled response that omits
+ * the status falls back the same way, and unknown runtime values fail closed
+ * like any non-`ok` status.
  *
- * @param input - Latest eligible-pool status and whether that read failed.
+ * @param input - Latest eligible-pool status, whether data settled and
+ *   whether that read failed.
  * @returns True when the detailed graph read is required.
  */
 export function shouldReadRollGraphDiagnostics(input: {
   status: RollGraphStatus | undefined
   isError: boolean
+  hasData?: boolean
 }): boolean {
   if (input.isError) return true
-  if (input.status == null) return false
+  if (input.status == null) return input.hasData === true
   return input.status !== 'ok'
 }
