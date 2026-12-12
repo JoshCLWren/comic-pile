@@ -208,7 +208,7 @@ describe('Roll optional reading cards collapsed state (#2764)', () => {
 })
 
 describe('Roll optional reading cards interaction (#2764)', () => {
-  it('Show context requests only context and reveals series and reading-plan content', async () => {
+  it('Show context requests only context and reveals series and reading-order content', async () => {
     const user = userEvent.setup()
     const onShowContext = vi.fn()
     const onShowBoundaries = vi.fn()

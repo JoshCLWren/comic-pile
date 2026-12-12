@@ -228,7 +228,11 @@ describe('CrossoverDetailPage', () => {
     // Legacy linked Plans are still returned by the API but no longer advertised
     // as product destinations; the reading flow goes straight to the owned thread.
     expect(screen.queryByRole('link', { name: /reading plan/i })).toBeNull()
-    expect(screen.queryByRole('link', { name: /continuity-plans/ })).toBeNull()
+    expect(
+      screen
+        .getAllByRole('link')
+        .some((link) => (link.getAttribute('href') ?? '').startsWith('/continuity-plans')),
+    ).toBe(false)
     expect(screen.getByRole('link', { name: 'Continue Reading' })).toHaveAttribute(
       'href',
       '/thread/101',
