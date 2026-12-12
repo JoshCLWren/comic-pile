@@ -62,10 +62,10 @@ const LIKELY_NEXT_CHUNKS: ReadonlyArray<{
     // Queue is the primary secondary destination (nav bar and the Roll action
     // sheet "Edit" both route there).
     chunks: ['queue'],
-    // The Queue screen reads its first page through the canonical
-    // `queue.pages` infinite-query key, so warming it removes the list
-    // round-trip from the most likely navigation.
-    data: 'queueFirstPage',
+    // No data prefetch: the all-blocked recovery hook separately handles
+    // pool_reason === 'all_blocked'. Speculative data prefetch from Roll was
+    // measured to issue idle GET /api/v2/threads?sort=position&page_size=50
+    // on idle Roll refresh with no Queue navigation requested (#6685).
   },
   {
     path: '/queue',

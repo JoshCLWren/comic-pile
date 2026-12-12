@@ -81,16 +81,20 @@ describe('prefetchRouteChunk', () => {
 })
 
 describe('scheduleRoutePrefetch scoping', () => {
-  it('prefetches only the likely next chunks from the Roll screen', () => {
+  it('prefetches only the likely next chunks from the Roll screen (no data prefetch)', () => {
     scheduleRoutePrefetch('/', deps)
     flushIdleWork()
 
+    // Queue chunk should be warmed
     expect(routeLoaders.queue).toHaveBeenCalledTimes(1)
+    // No other chunks
     expect(routeLoaders.roll).not.toHaveBeenCalled()
     expect(routeLoaders.threadDetail).not.toHaveBeenCalled()
     expect(routeLoaders.history).not.toHaveBeenCalled()
     expect(routeLoaders.session).not.toHaveBeenCalled()
     expect(routeLoaders.crossovers).not.toHaveBeenCalled()
+    // No data prefetch from Roll screen
+    expect(prefetchInfiniteQuery).not.toHaveBeenCalled()
   })
 
   it('prefetches Roll and thread detail chunks from the Queue screen', () => {
