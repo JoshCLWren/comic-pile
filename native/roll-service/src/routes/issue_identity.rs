@@ -28,10 +28,7 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         // GET /api/v2/reading-lists/{list_id}/cblCandidates (#6500).
         //
         // The remaining issue-identity registrations:
-        .route(
-            "/api/v1/issue-identity/cbl/{list_id}/adoption-plan",
-            post(issue_identity::cbl_adoption_plan),
-        )
+        
         .route(
             "/api/v2/reading-lists/{list_id}/adoption-commits",
             post(issue_cover::cbl_adoption_commit_with_cover),
@@ -83,8 +80,4 @@ where
         // `api/native_api.rs`.
         //
         // The remaining issue-identity ingress registrations:
-        .route(
-            "/api/v1/issue-identity/cbl/{list_id}/adoption-plan",
-            post(native_dispatch.clone()),
-        )
 }
