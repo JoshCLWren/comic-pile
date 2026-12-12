@@ -17,37 +17,31 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {
+  isMarkedFloat,
+  isObject,
+  isString,
+  markedFloatText,
+  parseJsonPreservingFloats,
+  renderOpenapiSchema,
+  sortKeysDeep,
+} from '../frontend/scripts/openapi-json.mjs';
+
+export {isMarkedFloat, markedFloatText, parseJsonPreservingFloats, renderOpenapiSchema, sortKeysDeep};
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const DEFAULT_OUTPUT = 'frontend/src/generated/openapi.json';
 export const PYTHON_LEGACY_CONTRACT = path.join(ROOT, 'native/contracts/python-legacy.openapi.json');
 export const NATIVE_RUNTIME_CONTRACT = path.join(ROOT, 'native/contracts/v2-runtime.openapi.json');
 export const NATIVE_SAME_PATH_CONTRACT = path.join(ROOT, 'native/contracts/same-path-runtime.openapi.json');
+export const NATIVE_OPERATIONS_EXTENSION = 'x-comic-pile-native-operations';
 const SCHEMA_REF_PREFIX = '#/components/schemas/';
 const CLIENT_EXEMPT_BARE_PATHS = new Set(['/api/metrics']);
-
-// JSON floats with a fractional part (`0.0`, `1.5`) would lose their literal
-// form through JS numbers. They are carried as marker strings and restored on
-// render so the output stays byte-identical to the Python renderer.
-const FLOAT_MARK = '\u0000float:';
-// Alternation: a whole string literal is consumed first (and left untouched),
-// so decimals inside string contents are never rewritten.
-const FLOAT_RE = /"(?:[^"\\]|\\.)*"|-?\d+\.\d+(?:[eE][-+]?\d+)?/g;
-
-const isString = (value) => Object.prototype.toString.call(value) === '[object String]';
-export const isMarkedFloat = (value) => isString(value) && value.startsWith(FLOAT_MARK);
-export const markedFloatText = (value) => value.slice(FLOAT_MARK.length);
-
-export function parseJsonPreservingFloats(text) {
-  const marked = text.replace(FLOAT_RE, (m) => (m.startsWith('"') ? m : `"\\u0000float:${m}"`));
-  return JSON.parse(marked);
-}
 
 export function loadContract(file) {
   return parseJsonPreservingFloats(fs.readFileSync(file, 'utf8'));
 }
 
-const isObject = (value) => value !== null && Object.prototype.toString.call(value) === '[object Object]';
 const clone = (value) => structuredClone(value);
 
 export function isClientSchemaPath(p) {
@@ -88,16 +82,6 @@ function uniqueNativeSchemaName(name, pythonNames, nativeNames, assigned) {
     suffix += 1;
   }
   return candidate;
-}
-
-export function sortKeysDeep(value) {
-  if (Array.isArray(value)) return value.map(sortKeysDeep);
-  if (isObject(value)) {
-    return Object.fromEntries(
-      Object.keys(value).sort().map((k) => [k, sortKeysDeep(value[k])]),
-    );
-  }
-  return value;
 }
 
 const canonical = (value) => JSON.stringify(sortKeysDeep(value));
@@ -160,18 +144,29 @@ export function mergeNativeRuntimeContract(schema, native) {
   return {...schema, paths: mergedPaths, components};
 }
 
-export function clientOpenapiSchema() {
-  const native = mergeNativeRuntimeContract(
-    loadContract(NATIVE_SAME_PATH_CONTRACT),
-    loadContract(NATIVE_RUNTIME_CONTRACT),
-  );
-  return pruneLegacyBarePaths(mergeNativeRuntimeContract(loadContract(PYTHON_LEGACY_CONTRACT), native));
+/**
+ * Native v2 operation membership embedded in the single committed snapshot.
+ *
+ * The native request client used to select operations from the Rust-produced
+ * v2-runtime contract. Keeping the same selection inside the snapshot removes
+ * that second committed schema without changing the generated client surface.
+ *
+ * @param {object} native - Parsed v2-runtime OpenAPI contract.
+ * @returns {string[]} Sorted `method path` entries.
+ */
+export function nativeOperationMembership(native) {
+  const operations = new Set();
+  for (const [p, item] of Object.entries(native.paths ?? {})) {
+    for (const method of Object.keys(item)) operations.add(`${method.toLowerCase()} ${p}`);
+  }
+  return [...operations].sort();
 }
 
-export function renderOpenapiSchema(schema) {
-  const text = JSON.stringify(sortKeysDeep(schema), null, 2);
-  const restored = text.replace(/"\\u0000float:([^"]+)"/g, '$1');
-  return `${restored}\n`;
+export function clientOpenapiSchema() {
+  const nativeRuntime = loadContract(NATIVE_RUNTIME_CONTRACT);
+  const native = mergeNativeRuntimeContract(loadContract(NATIVE_SAME_PATH_CONTRACT), nativeRuntime);
+  const merged = pruneLegacyBarePaths(mergeNativeRuntimeContract(loadContract(PYTHON_LEGACY_CONTRACT), native));
+  return {...merged, [NATIVE_OPERATIONS_EXTENSION]: nativeOperationMembership(nativeRuntime)};
 }
 
 function simpleDiff(existing, rendered, limit = 90) {
@@ -206,10 +201,8 @@ export function main(argv = process.argv.slice(2)) {
       return 0;
     }
     if (existing !== null) console.log(simpleDiff(existing, rendered));
-    console.log(
-      `Generated OpenAPI schema is stale: ${output}\n` +
-        'Run `node scripts/generate_api_artifacts.mjs` (generated files are gitignored build outputs).',
-    );
+    console.log(`Committed OpenAPI snapshot is stale: ${output}`);
+    console.log('pnpm run generate:api-contract');
     return 1;
   }
   fs.mkdirSync(path.dirname(target), {recursive: true});

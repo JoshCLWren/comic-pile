@@ -385,14 +385,15 @@ export function renderNativeClient(unified, native = null) {
 const loadJson = (file) => parseJsonPreservingFloats(fs.readFileSync(path.resolve(ROOT, file), 'utf8'));
 
 export function generateNativeClient(schemaPath, nativePath, output) {
-  const rendered = renderNativeClient(loadJson(schemaPath), loadJson(nativePath));
+  const native = nativePath ? loadJson(nativePath) : null;
+  const rendered = renderNativeClient(loadJson(schemaPath), native);
   const target = path.resolve(ROOT, output);
   fs.mkdirSync(path.dirname(target), {recursive: true});
   fs.writeFileSync(target, rendered, 'utf8');
 }
 
 export function main(argv = process.argv.slice(2)) {
-  const args = {schema: UNIFIED_SCHEMA, native: NATIVE_CONTRACT, output: CLIENT_OUTPUT, check: false};
+  const args = {schema: UNIFIED_SCHEMA, native: null, output: CLIENT_OUTPUT, check: false};
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--check') args.check = true;
     else if (['--schema', '--native', '--output'].includes(argv[i])) args[argv[i].slice(2)] = argv[++i];
@@ -401,14 +402,14 @@ export function main(argv = process.argv.slice(2)) {
       return 2;
     }
   }
-  const rendered = renderNativeClient(loadJson(args.schema), loadJson(args.native));
+  const rendered = renderNativeClient(loadJson(args.schema), args.native ? loadJson(args.native) : null);
   const target = path.resolve(ROOT, args.output);
   if (args.check) {
     if (fs.existsSync(target) && fs.readFileSync(target, 'utf8') === rendered) {
       console.log(`Verified generated native v2 client: ${args.output}`);
       return 0;
     }
-    console.log(`Generated native v2 client is stale: ${args.output}\nRun \`node scripts/generate_api_artifacts.mjs\` (generated files are gitignored build outputs).`);
+    console.log(`Generated native v2 client is stale: ${args.output}\nRun \`pnpm run generate:api-types\` (generated files are build outputs).`);
     return 1;
   }
   fs.mkdirSync(path.dirname(target), {recursive: true});
