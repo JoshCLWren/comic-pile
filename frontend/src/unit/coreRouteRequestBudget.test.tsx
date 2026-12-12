@@ -25,7 +25,6 @@ import { readingBoundariesApi } from '../services/api-reading-boundaries'
 import { dependencyGroupsApi } from '../services/api-dependency-groups'
 import { dependenciesApi } from '../services/api-dependencies'
 import { createAppQueryClient, queryClient as sharedQueryClient } from '../query/queryClient'
-import { resetRollBootstrapSessionState } from '../services/rollBootstrapApi'
 import { queryKeys } from '../query/queryKeys'
 import { adaptRollV2Bootstrap } from '../services/adaptRollV2Bootstrap'
 import api from '../services/api'
@@ -421,10 +420,6 @@ beforeEach(() => {
   // A per-test client keeps these budgets independent of the process-wide
   // singleton that other unit files populate.
   sharedQueryClient.clear()
-  // The singleton bootstrap service resolves the reading session once per
-  // client lifetime; without this reset a later budget would skip the cold
-  // session POST its cold-load assertion counts (#4276).
-  resetRollBootstrapSessionState()
   routeQueryClient = createAppQueryClient()
   const defaults = routeQueryClient.getDefaultOptions()
   routeQueryClient.setDefaultOptions({
@@ -463,7 +458,6 @@ describe('core route request budgets', () => {
 
   it('Roll initializes once, reads bootstrap once, and mounts the scoped header and pool', async () => {
     const { calls, client } = createRequestRecorder((call) => {
-      if (call.url === '/v2/readingSessions') return { session_id: 1, created: false }
       if (call.url === '/v2/roll/bootstrap') return bootstrap
       if (call.url === '/v2/roll/die-state') {
         return { die: 20, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 20, last_roll: null }
@@ -484,13 +478,13 @@ describe('core route request budgets', () => {
     await drainSettledWork()
 
     // #4719 scoped surfaces: the die header, eligible pool and visible card
-    // batch are real production reads, so the cold Roll load is one session
-    // POST, one bootstrap GET, one die-state GET, one eligible-ids GET, and
-    // one bounded cards POST. Surface rendering is covered by component tests;
-    // this budget proves the page mounts each query exactly once.
+    // batch are real production reads, so the cold Roll load is one bootstrap
+    // GET, one die-state GET, one eligible-ids GET, and one bounded cards
+    // POST. The retired session-initialization write (#6497) must never
+    // appear. Surface rendering is covered by component tests; this budget
+    // proves the page mounts each query exactly once.
     const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
     expect(requestCounts(calls)).toEqual({
-      'POST /v2/readingSessions': 1,
       [`GET /v2/roll/bootstrap${timezone ? `?timezone=${timezone}` : ''}`]: 1,
       'GET /v2/roll/die-state': 1,
       'GET /v2/roll/eligible-issue-ids': 1,
@@ -604,7 +598,6 @@ describe('core route request budgets', () => {
         return { threads: queueThreads, next_page_token: null, active_count: 2 }
       }
       if (call.url === '/v2/reading-graph') return { status: 'ok' }
-      if (call.url === '/v2/readingSessions') return { session_id: 1, created: false }
       if (call.url === '/v2/roll/bootstrap') return rollV2BootstrapIdle
       return {}
     })
@@ -665,7 +658,6 @@ describe('core route request budgets', () => {
     // satisfies the v2 queue-entry patch contract for this probe.
     const { calls, client } = createRequestRecorder((call) => {
       if (call.url === '/v2/roll/bootstrap') return rollV2Bootstrap
-      if (call.url === '/v2/readingSessions') return { session_id: 1, created: false }
       return {}
     })
     setDefaultHttpClient(client)
@@ -690,11 +682,9 @@ describe('core route request budgets', () => {
     })
 
     // The move mutation's queue-movement invalidation refetches the active
-    // bootstrap once. This probe seeds the cache instead of cold-loading, so
-    // this refresh is also the first resolution of the client-lifetime session
-    // (#4276): exactly one session POST and one bootstrap GET. The retired
-    // explicit `refetchBootstrap()` in `handleAction` used to append a second
-    // bootstrap refresh per move action.
+    // bootstrap once; the retired explicit `refetchBootstrap()` in
+    // `handleAction` used to append a second bootstrap refresh per move
+    // action. The retired session-initialization write (#6497) never fires.
     await waitFor(() =>
       expect(countRequests(calls, 'PATCH', `/v2/queue-entries/${poolThread.id}`)).toBe(1),
     )
@@ -703,7 +693,7 @@ describe('core route request budgets', () => {
 
     expect(countRequests(calls, 'PATCH', `/v2/queue-entries/${poolThread.id}`)).toBe(1)
     expect(countRequests(calls, 'GET', '/v2/roll/bootstrap')).toBe(1)
-    expect(countRequests(calls, 'POST', '/v2/readingSessions')).toBe(1)
+    expect(countRequests(calls, 'POST', '/v2/readingSessions')).toBe(0)
   })
 
   it('Queue row native reroll replaces Python snooze with one bounded refresh (#4589)', async () => {
@@ -715,7 +705,6 @@ describe('core route request budgets', () => {
         return { threads: queueThreads, next_page_token: null, active_count: 2 }
       }
       if (call.url === '/v2/roll/offer') return { ...stubRollResponse }
-      if (call.url === '/v2/readingSessions') return { session_id: 1, created: false }
       if (call.url === '/v2/roll/bootstrap') return rollV2BootstrapIdle
       return {}
     })
