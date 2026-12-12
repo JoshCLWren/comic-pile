@@ -143,7 +143,11 @@ fn selected_entries<'a>(
     mode: &str,
     anchor: Option<i32>,
 ) -> Result<Vec<&'a ScopeEntry>, ApiError> {
-    let active: Vec<&ScopeEntry> = input.entries.iter().filter(|entry| !entry.skipped).collect();
+    let active: Vec<&ScopeEntry> = input
+        .entries
+        .iter()
+        .filter(|entry| !entry.skipped)
+        .collect();
     match mode {
         "whole_list" => Ok(active),
         "branch" => {
@@ -221,8 +225,11 @@ pub(crate) fn compute(
     anchor: Option<i32>,
 ) -> Result<ComputedScope, ApiError> {
     let entries = selected_entries(input, mode, anchor)?;
-    let issue_by_id: BTreeMap<i32, &ScopeIssue> =
-        input.issues.iter().map(|issue| (issue.issue_id, issue)).collect();
+    let issue_by_id: BTreeMap<i32, &ScopeIssue> = input
+        .issues
+        .iter()
+        .map(|issue| (issue.issue_id, issue))
+        .collect();
     let base_selected: BTreeSet<i32> = entries
         .iter()
         .filter(|entry| issue_by_id.contains_key(&entry.issue_id))
@@ -316,7 +323,11 @@ pub(crate) fn compute(
         };
         let off_list_issue_count = issue_ids
             .iter()
-            .filter(|issue_id| !thread_entries.iter().any(|entry| entry.issue_id == **issue_id))
+            .filter(|issue_id| {
+                !thread_entries
+                    .iter()
+                    .any(|entry| entry.issue_id == **issue_id)
+            })
             .count() as i32;
         let list_entry_ids: Vec<i32> = thread_entries
             .iter()
@@ -426,7 +437,6 @@ pub(crate) fn compute(
     result.scope_hash = scope_hash(&result);
     Ok(result)
 }
-
 
 #[cfg(test)]
 mod tests;

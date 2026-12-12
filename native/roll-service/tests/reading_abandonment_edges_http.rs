@@ -47,10 +47,7 @@ async fn set_entry_gate(ctx: &Ctx, issue_id: i32, gate: &str) {
 async fn branch_preview_follows_strict_order_and_loose_gates() {
     let ctx = setup("rabbranch").await;
     let fx = seed_authority(&ctx).await;
-    let preview_path = format!(
-        "/api/v2/reading-lists/{}/abandonment-previews",
-        fx.list_id
-    );
+    let preview_path = format!("/api/v2/reading-lists/{}/abandonment-previews", fx.list_id);
     let anchor = 23;
 
     let (status, strict) = send(
@@ -66,11 +63,13 @@ async fn branch_preview_follows_strict_order_and_loose_gates() {
     .await;
     assert_eq!(status, StatusCode::OK, "{strict:?}");
     assert!(strict["affected_series_count"].as_i64().unwrap() > 1);
-    assert!(series_for(&strict, fx.authority_thread).unwrap()["issue_ids"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|id| id.as_i64() == Some(anchor as i64)));
+    assert!(
+        series_for(&strict, fx.authority_thread).unwrap()["issue_ids"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|id| id.as_i64() == Some(anchor as i64))
+    );
 
     set_list_mode(&ctx, fx.list_id, "loose").await;
     let (status, loose) = send(
@@ -142,10 +141,7 @@ async fn cycles_are_contained_and_invalid_commits_roll_back() {
     insert_prerequisite(&ctx, authority_unread, other_unread).await;
     insert_prerequisite(&ctx, other_unread, authority_unread).await;
 
-    let preview_path = format!(
-        "/api/v2/reading-lists/{}/abandonment-previews",
-        fx.list_id
-    );
+    let preview_path = format!("/api/v2/reading-lists/{}/abandonment-previews", fx.list_id);
     let (status, preview) = send(
         &ctx.state,
         authed(
@@ -157,7 +153,11 @@ async fn cycles_are_contained_and_invalid_commits_roll_back() {
         ),
     )
     .await;
-    assert_eq!(status, StatusCode::OK, "cycle must not hang or fail: {preview:?}");
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "cycle must not hang or fail: {preview:?}"
+    );
     assert_eq!(preview["unread_issue_count"], fx.unread_issue_count);
 
     let commit_path = format!("/api/v2/reading-lists/{}/abandonments", fx.list_id);
@@ -226,10 +226,7 @@ async fn another_reader_cannot_preview_commit_or_restore() {
     let fx = seed_authority(&ctx).await;
     let (foreign_token, foreign_csrf, _foreign_user) = foreign_user(&ctx).await;
 
-    let preview_path = format!(
-        "/api/v2/reading-lists/{}/abandonment-previews",
-        fx.list_id
-    );
+    let preview_path = format!("/api/v2/reading-lists/{}/abandonment-previews", fx.list_id);
     let commit_path = format!("/api/v2/reading-lists/{}/abandonments", fx.list_id);
     for (method, path, body) in [
         (

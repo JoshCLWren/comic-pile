@@ -180,7 +180,13 @@ pub async fn insert_issue(ctx: &Ctx, thread_id: i32, number: i32, status: &str) 
         .query_one(
             "INSERT INTO issues (thread_id, issue_number, position, status, read_at, created_at) \
              VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN NOW() ELSE NULL END, NOW()) RETURNING id",
-            &[&thread_id, &issue_number, &number, &status, &(status == "read")],
+            &[
+                &thread_id,
+                &issue_number,
+                &number,
+                &status,
+                &(status == "read"),
+            ],
         )
         .await
         .unwrap()
@@ -241,7 +247,11 @@ pub async fn insert_prerequisite(ctx: &Ctx, source: i32, target: i32) {
         .unwrap();
 }
 
-pub async fn scalar_i64(ctx: &Ctx, sql: &str, params: &[&(dyn tokio_postgres::types::ToSql + Sync)]) -> i64 {
+pub async fn scalar_i64(
+    ctx: &Ctx,
+    sql: &str,
+    params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
+) -> i64 {
     ctx.state
         .pool
         .get()
@@ -271,7 +281,10 @@ pub async fn entry_skipped(ctx: &Ctx, entry_id: i32) -> bool {
         .get()
         .await
         .unwrap()
-        .query_one("SELECT skipped FROM custom_cbl_entries WHERE id = $1", &[&entry_id])
+        .query_one(
+            "SELECT skipped FROM custom_cbl_entries WHERE id = $1",
+            &[&entry_id],
+        )
         .await
         .unwrap()
         .get(0)
@@ -307,8 +320,7 @@ pub async fn seed_authority(ctx: &Ctx) -> AuthorityFixture {
             .await,
         );
     }
-    let planetary_thread =
-        insert_thread(ctx, ctx.user_id, "Planetary", "completed", 0).await;
+    let planetary_thread = insert_thread(ctx, ctx.user_id, "Planetary", "completed", 0).await;
     let list_id = insert_list(ctx, ctx.user_id, "Authority personal list", "strict").await;
     let shared_list_id = insert_list(ctx, ctx.user_id, "Shared commitment", "loose").await;
 

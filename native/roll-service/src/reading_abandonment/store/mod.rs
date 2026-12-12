@@ -6,12 +6,12 @@
 //! collection-exclusion and prerequisite-participation changes atomically.
 
 use super::{
-    scope::{self, ComputedScope, Commitment, ScopeEntry, ScopeInput, ScopeIssue},
+    scope::{self, Commitment, ComputedScope, ScopeEntry, ScopeInput, ScopeIssue},
     AbandonmentOperation, AbandonmentRequest, MAX_ABANDONMENT_ISSUES,
 };
 use crate::{auth::AuthenticatedUser, db, option_inputs, queue_exclusions, ApiError};
-use std::collections::{BTreeMap, BTreeSet};
 use deadpool_postgres::Transaction;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) struct ListIdentity {
     pub id: i32,
@@ -217,9 +217,7 @@ pub(crate) async fn commit(
     // A retry carries the preview token from the durable operation. Resolve it
     // before recomputing: the first commit legitimately changed list entries.
     if let Some(expected) = request.expected_scope_hash.as_deref() {
-        if let Some(operation_id) =
-            existing_operation(tx, user.id(), list_id, expected).await?
-        {
+        if let Some(operation_id) = existing_operation(tx, user.id(), list_id, expected).await? {
             return load_operation(tx, user.id(), list_id, operation_id, true).await;
         }
     }
@@ -485,7 +483,6 @@ pub(crate) async fn restore(
     queue_exclusions::renormalize_active_queue(tx, user_id).await?;
     load_operation(tx, user_id, list_id, operation_id, false).await
 }
-
 
 mod read;
 pub(crate) use read::{list_operations, load_operation};

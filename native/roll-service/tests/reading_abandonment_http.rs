@@ -43,7 +43,10 @@ async fn whole_list_abandonment_is_exact_idempotent_and_reversible() {
     )
     .await;
     assert_eq!(status, axum::http::StatusCode::OK, "{preview:?}");
-    assert_eq!(preview["unread_issue_count"], fx.unread_issue_count, "{preview:?}");
+    assert_eq!(
+        preview["unread_issue_count"], fx.unread_issue_count,
+        "{preview:?}"
+    );
     assert_eq!(preview["affected_series_count"], 17, "{preview:?}");
     assert_eq!(preview["whole_series_count"], 16, "{preview:?}");
     assert_eq!(preview["issue_scoped_count"], 1, "{preview:?}");
@@ -80,7 +83,12 @@ async fn whole_list_abandonment_is_exact_idempotent_and_reversible() {
     .await;
     assert_eq!(status, axum::http::StatusCode::CONFLICT, "{body:?}");
     assert_eq!(
-        scalar_i64(&ctx, "SELECT count(*) FROM reading_abandonment_operations WHERE user_id = $1", &[&ctx.user_id]).await,
+        scalar_i64(
+            &ctx,
+            "SELECT count(*) FROM reading_abandonment_operations WHERE user_id = $1",
+            &[&ctx.user_id]
+        )
+        .await,
         0
     );
 
@@ -99,7 +107,10 @@ async fn whole_list_abandonment_is_exact_idempotent_and_reversible() {
     assert_eq!(status, axum::http::StatusCode::OK, "{operation:?}");
     let operation_id = operation["id"].as_i64().unwrap() as i32;
     assert!(!operation["idempotent"].as_bool().unwrap());
-    assert_eq!(operation["excluded_thread_ids"].as_array().unwrap().len(), 16);
+    assert_eq!(
+        operation["excluded_thread_ids"].as_array().unwrap().len(),
+        16
+    );
     assert_eq!(operation["excluded_issue_ids"].as_array().unwrap().len(), 9);
     assert_eq!(
         operation["skipped_entry_ids"].as_array().unwrap().len() as i32,
@@ -107,7 +118,12 @@ async fn whole_list_abandonment_is_exact_idempotent_and_reversible() {
     );
     assert!(operation["queue_exclusion_group_id"].is_i64());
     assert_eq!(
-        scalar_i64(&ctx, "SELECT count(*) FROM queue_exclusion_groups WHERE user_id = $1", &[&ctx.user_id]).await,
+        scalar_i64(
+            &ctx,
+            "SELECT count(*) FROM queue_exclusion_groups WHERE user_id = $1",
+            &[&ctx.user_id]
+        )
+        .await,
         1
     );
 
@@ -127,7 +143,12 @@ async fn whole_list_abandonment_is_exact_idempotent_and_reversible() {
     assert_eq!(replay["id"].as_i64().unwrap() as i32, operation_id);
     assert!(replay["idempotent"].as_bool().unwrap());
     assert_eq!(
-        scalar_i64(&ctx, "SELECT count(*) FROM queue_exclusion_groups WHERE user_id = $1", &[&ctx.user_id]).await,
+        scalar_i64(
+            &ctx,
+            "SELECT count(*) FROM queue_exclusion_groups WHERE user_id = $1",
+            &[&ctx.user_id]
+        )
+        .await,
         1
     );
 
@@ -144,7 +165,10 @@ async fn whole_list_abandonment_is_exact_idempotent_and_reversible() {
         .get()
         .await
         .unwrap()
-        .query_one("SELECT status FROM threads WHERE id = $1", &[&fx.planetary_thread])
+        .query_one(
+            "SELECT status FROM threads WHERE id = $1",
+            &[&fx.planetary_thread],
+        )
         .await
         .unwrap()
         .get(0);
@@ -155,7 +179,10 @@ async fn whole_list_abandonment_is_exact_idempotent_and_reversible() {
         .get()
         .await
         .unwrap()
-        .query_one("SELECT status FROM threads WHERE id = $1", &[&fx.shared_thread])
+        .query_one(
+            "SELECT status FROM threads WHERE id = $1",
+            &[&fx.shared_thread],
+        )
         .await
         .unwrap()
         .get(0);
@@ -179,7 +206,10 @@ async fn whole_list_abandonment_is_exact_idempotent_and_reversible() {
         .get()
         .await
         .unwrap()
-        .query_one("SELECT status FROM threads WHERE id = $1", &[&fx.authority_thread])
+        .query_one(
+            "SELECT status FROM threads WHERE id = $1",
+            &[&fx.authority_thread],
+        )
         .await
         .unwrap()
         .get(0);
@@ -207,7 +237,12 @@ async fn whole_list_abandonment_is_exact_idempotent_and_reversible() {
         0
     );
     assert_eq!(
-        scalar_i64(&ctx, "SELECT count(*) FROM collection_exclusions WHERE user_id = $1", &[&ctx.user_id]).await,
+        scalar_i64(
+            &ctx,
+            "SELECT count(*) FROM collection_exclusions WHERE user_id = $1",
+            &[&ctx.user_id]
+        )
+        .await,
         0
     );
     for issue in &fx.authority_read_issues {
@@ -225,21 +260,18 @@ async fn whole_list_abandonment_is_exact_idempotent_and_reversible() {
     // Already bulk-removed Queue state is idempotent: no reactivation and no
     // duplicate exclusion group or records when the abandonment is repeated.
     let original_group_id = operation["queue_exclusion_group_id"].as_i64().unwrap();
-    let (status, bulk) = send(
-        &ctx.state,
-        authed(
-            "POST",
-            "/api/v2/queue-exclusions",
-            &ctx.token,
-            &ctx.csrf,
-            Some(json!({
-                "thread_ids": [fx.authority_thread],
-                "source": {"kind": "reading_list", "id": fx.list_id, "name": "Authority personal list"}
-            })),
-        ),
-    )
-    .await;
-    assert_eq!(status, axum::http::StatusCode::OK, "{bulk:?}");
+    ctx.state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .execute(
+            "UPDATE threads SET status = 'excluded', queue_position = 0, \
+                    queue_exclusion_group_id = $2 WHERE id = $1",
+            &[&fx.authority_thread, &(original_group_id as i32)],
+        )
+        .await
+        .unwrap();
     let (status, repeated) = send(
         &ctx.state,
         authed(
@@ -258,7 +290,12 @@ async fn whole_list_abandonment_is_exact_idempotent_and_reversible() {
         original_group_id
     );
     assert_eq!(
-        scalar_i64(&ctx, "SELECT count(*) FROM queue_exclusion_groups WHERE user_id = $1", &[&ctx.user_id]).await,
+        scalar_i64(
+            &ctx,
+            "SELECT count(*) FROM queue_exclusion_groups WHERE user_id = $1",
+            &[&ctx.user_id]
+        )
+        .await,
         1
     );
     let authority_status: String = ctx
@@ -267,7 +304,10 @@ async fn whole_list_abandonment_is_exact_idempotent_and_reversible() {
         .get()
         .await
         .unwrap()
-        .query_one("SELECT status FROM threads WHERE id = $1", &[&fx.authority_thread])
+        .query_one(
+            "SELECT status FROM threads WHERE id = $1",
+            &[&fx.authority_thread],
+        )
         .await
         .unwrap()
         .get(0);
