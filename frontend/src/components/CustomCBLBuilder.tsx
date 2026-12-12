@@ -27,13 +27,14 @@ import ReadingListOrderCorrection from './ReadingListOrderCorrection'
 import CustomCBLChangePreview from './CustomCBLChangePreview'
 import { ComicIssueCover } from './ComicIssueCard'
 import ReadingListSeriesSkipControls from './ReadingListSeriesSkipControls'
+import ReadingListWaitConfirmationDialog from './ReadingListWaitConfirmationDialog'
 import { buildReplacementModel } from '../utils/readingListReplacementModel'
 import { describeReplacementError } from '../utils/readingListReplacementCommit'
 import { useReplacementCommit, useReplacementPreview } from '../hooks/useReadingListReplacement'
 import { getReadingListProgressIndex } from '../utils/readingListProgress'
 
 import ConfirmDialog from './ConfirmDialog'
-import { computeEntryRequirements, decodeCustomCBLError, describeCyclePath, describePredecessorChange } from '../utils/readingListAuthoring'
+import { computeEntryRequirements, decodeCustomCBLError, describeCyclePath } from '../utils/readingListAuthoring'
 import {
   buildWritePayload,
   checkpointTargetsFor,
@@ -1325,49 +1326,20 @@ export default function CustomCBLBuilder({
         <p className="text-sm text-[var(--theme-text-muted)]">This removes the Reading List together with its entries and reading order. Read history and ratings for those comics are not changed.</p>
         <ReadingListDeleteAuthorityLink error={deleteMutation.error} />
       </ConfirmDialog>
-      <Modal
-        isOpen={confirmationChanges !== null}
-        title="Confirm waiting changes"
-        onClose={() => saveMutation.reset()}
-      >
-        <div className="space-y-4">
-          <p className="text-sm text-[var(--theme-text-muted)]">This edit changes which issues wait on which. Review the new waits, then confirm to save. Cancel keeps the saved list exactly as it is.</p>
-          <ul className="space-y-2" aria-label="Waiting changes">
-            {(confirmationChanges ?? []).map((change) => (
-              <li key={change.issue_id} className="rounded-xl border border-[var(--theme-border)] p-3 text-sm text-[var(--theme-text-primary)]">{describePredecessorChange(change)}</li>
-            ))}
-          </ul>
-          <div className="flex flex-wrap justify-end gap-2">
-            <button type="button" onClick={() => saveMutation.reset()} disabled={saveMutation.isPending} className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-primary)] disabled:opacity-50">Cancel</button>
-            <button type="button" onClick={() => saveMutation.mutate({ confirmed: saveErrorDetail?.predecessorChanges ?? null, undo: persisted ? buildWritePayload(persisted.name, persisted.description ?? '', persisted.mode ?? DEFAULT_MODE, persisted.entries, null, checkpointTargetsFor(persisted.entries)) : null })} disabled={saveMutation.isPending} className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50">{saveMutation.isPending ? 'Saving…' : 'Confirm and save'}</button>
-          </div>
-        </div>
-      </Modal>
-      <Modal
-        isOpen={undoConfirmation !== null}
-        title="Confirm undo waiting changes"
-        onClose={() => setUndoConfirmation(null)}
-      >
-        <div className="space-y-4">
-          <p className="text-sm text-[var(--theme-text-muted)]">Restoring the previous list changes which issues wait on which. Review the restored waits, then confirm. Cancel keeps the replaced list exactly as it is.</p>
-          <ul className="space-y-2" aria-label="Undo waiting changes">
-            {(undoConfirmation ?? []).map((change) => (
-              <li key={change.issue_id} className="rounded-xl border border-[var(--theme-border)] p-3 text-sm text-[var(--theme-text-primary)]">{describePredecessorChange(change)}</li>
-            ))}
-          </ul>
-          <div className="flex flex-wrap justify-end gap-2">
-            <button type="button" onClick={() => setUndoConfirmation(null)} disabled={undoReplacementMutation.isPending} className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-primary)] disabled:opacity-50">Cancel</button>
-            <button
-              type="button"
-              onClick={confirmUndoReplacement}
-              disabled={undoReplacementMutation.isPending}
-              className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50"
-            >
-              {undoReplacementMutation.isPending ? 'Restoring…' : 'Confirm and restore'}
-            </button>
-          </div>
-        </div>
-      </Modal>
+      <ReadingListWaitConfirmationDialog
+        changes={confirmationChanges}
+        undoChanges={undoConfirmation}
+        entries={entries}
+        previousEntries={persisted?.entries ?? []}
+        undoPayload={undoPayload}
+        listName={name.trim() || persisted?.name || 'this Reading List'}
+        savePending={saveMutation.isPending}
+        undoPending={undoReplacementMutation.isPending}
+        onCancelSave={() => saveMutation.reset()}
+        onConfirmSave={() => saveMutation.mutate({ confirmed: saveErrorDetail?.predecessorChanges ?? null, undo: persisted ? buildWritePayload(persisted.name, persisted.description ?? '', persisted.mode ?? DEFAULT_MODE, persisted.entries, null, checkpointTargetsFor(persisted.entries)) : null })}
+        onCancelUndo={() => setUndoConfirmation(null)}
+        onConfirmUndo={confirmUndoReplacement}
+      />
     </section>
   )
 }
