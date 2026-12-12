@@ -196,6 +196,55 @@ describe('creatorsApi', () => {
       })
     })
   })
+
+  describe('getShowcase', () => {
+    it('requests creator showcase with skipAuthRedirect: true', async () => {
+      const showcaseResponse = {
+        scenes: [
+          {
+            canonical_creator_key: 'creator:1672',
+            display_name: 'Test Creator',
+            average_rating: 4.5,
+            ratings_count: 10,
+            coverage: DETAIL_RESPONSE.coverage,
+            issues: [
+              {
+                issue_id: 1,
+                issue_number: '1',
+                thread_id: 7,
+                thread_title: 'Test Series',
+                effective_rating: 4.5,
+                cover_url: 'https://example.com/cover.jpg',
+              },
+            ],
+          },
+        ],
+        fallback: {
+          issues: [],
+        },
+      }
+      client.get.mockResolvedValue(showcaseResponse)
+
+      await expect(creatorsApi.getShowcase()).resolves.toEqual(showcaseResponse)
+
+      expect(client.get).toHaveBeenCalledWith('/v2/creators/showcase', {
+        skipAuthRedirect: true,
+      })
+    })
+
+    it('forwards an abort signal', async () => {
+      const controller = new AbortController()
+      const showcaseResponse = { scenes: [], fallback: { issues: [] } }
+      client.get.mockResolvedValue(showcaseResponse)
+
+      await creatorsApi.getShowcase({ signal: controller.signal })
+
+      expect(client.get).toHaveBeenCalledWith('/v2/creators/showcase', {
+        skipAuthRedirect: true,
+        signal: controller.signal,
+      })
+    })
+  })
 })
 
 /** Shape of the error object the shared response interceptor receives from axios. */
