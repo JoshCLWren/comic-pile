@@ -1,21 +1,19 @@
 import { act, renderHook } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useSetDie } from '../hooks/useRoll'
 import { useRatingView } from '../pages/RollPage/useRatingView'
-import { readerContextApi } from '../services/api-reader-context'
+import api from '../services/api'
+import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
 import type { RollApi } from '../services/apiTypes'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
 import type { RollPageState, RollPageStateSetters } from '../pages/RollPage/useRollPageState'
 import type { RatingThread } from '../pages/RollPage/types'
 
-vi.mock('../services/api-reader-context', () => ({
-  readerContextApi: { get: vi.fn().mockResolvedValue(null) },
-}))
-
-const getReaderContext = vi.mocked(readerContextApi.get)
+const originalAdapter = api.defaults.adapter
+let ledger: NetworkLedger
 
 const setDie = vi.fn<(die: number) => Promise<void>>().mockResolvedValue(undefined)
 
@@ -137,8 +135,14 @@ function renderUseRatingView(currentDie = 6) {
 }
 
 beforeEach(() => {
-  getReaderContext.mockClear()
   setDie.mockClear()
+  ledger = installNetworkLedger(api)
+})
+
+afterEach(() => {
+  // Reader context is not requested here and the die mutations go through the injected roll API.
+  expect(ledger.requests()).toEqual([])
+  api.defaults.adapter = originalAdapter
 })
 
 describe('rating view die projection (#4352 contract-after)', () => {

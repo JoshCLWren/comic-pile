@@ -1,18 +1,19 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { useCreatorsList, CREATOR_LIST_PAGE_SIZE } from '../hooks/useCreatorsList'
-import { creatorsApi } from '../services/api-creators'
+import api from '../services/api'
 import type { CreatorListItem, CreatorListResponse } from '../services/api-creators'
+import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
 
-vi.mock('../services/api-creators', () => ({
-  creatorsApi: {
-    getList: vi.fn(),
-  },
-}))
-
-const mockedGetList = vi.mocked(creatorsApi.getList)
+const LIST = 'GET /api/v2/creators'
+const PAGE_SIZE = String(CREATOR_LIST_PAGE_SIZE)
+const originalAdapter = api.defaults.adapter
+let ledger: NetworkLedger
+/** Pages the creators endpoint answers in order; the last one repeats. */
+let pages: CreatorListResponse[]
+let listFails: boolean
 
 const COMPLETE_COVERAGE = {
   rated_issues_total: 4,
@@ -54,29 +55,46 @@ function createWrapper() {
   }
 }
 
+/** The query string of every creators list request, in the order they were sent. */
+function listQueries() {
+  return ledger
+    .requests()
+    .filter((request) => `${request.method} ${request.path}` === LIST)
+    .map((request) => request.query)
+}
+
+function answerWith(...answers: CreatorListResponse[]) {
+  pages = answers
+}
+
 beforeEach(() => {
-  vi.clearAllMocks()
+  pages = [makePage()]
+  listFails = false
+  ledger = installNetworkLedger(api, {
+    handlers: {
+      [LIST]: () => {
+        if (listFails) throw new Error('boom')
+        const page = pages.length > 1 ? pages.shift() : pages[0]
+        return { data: page }
+      },
+    },
+  })
+})
+
+afterEach(() => {
+  expect(ledger.unhandled().filter((request) => request !== 'GET /api/v2/auth/csrf')).toEqual([])
+  api.defaults.adapter = originalAdapter
 })
 
 describe('useCreatorsList', () => {
   it('requests one bounded page with the normalized selection', async () => {
-    mockedGetList.mockResolvedValue(
-      makePage({ items: [makeItem({ canonical_creator_key: 'creator:1' })], total: 1 }),
-    )
+    answerWith(makePage({ items: [makeItem({ canonical_creator_key: 'creator:1' })], total: 1 }))
 
     const { result } = renderHook(() => useCreatorsList({ search: '  bkv  ' }), { wrapper: createWrapper() })
 
     await waitFor(() => expect(result.current.isPending).toBe(false))
-    expect(mockedGetList).toHaveBeenCalledTimes(1)
-    expect(mockedGetList).toHaveBeenCalledWith(
-      {
-        search: 'bkv',
-        sort: 'name',
-        limit: CREATOR_LIST_PAGE_SIZE,
-        offset: 0,
-      },
-      expect.objectContaining({ signal: expect.any(AbortSignal) }),
-    )
+    // The first page sends no offset; the search is trimmed before it is sent.
+    expect(listQueries()).toEqual([{ search: ['bkv'], sort: ['name'], limit: [PAGE_SIZE] }])
     expect(result.current.items).toHaveLength(1)
     expect(result.current.total).toBe(1)
     expect(result.current.coverage).toEqual(COMPLETE_COVERAGE)
@@ -84,23 +102,20 @@ describe('useCreatorsList', () => {
   })
 
   it('appends the next page without dropping loaded rows', async () => {
-    mockedGetList
-      .mockResolvedValueOnce(
-        makePage({
-          items: [
-            makeItem({ canonical_creator_key: 'creator:1' }),
-            makeItem({ canonical_creator_key: 'creator:2' }),
-          ],
-          total: 3,
-        }),
-      )
-      .mockResolvedValueOnce(
-        makePage({
-          items: [makeItem({ canonical_creator_key: 'creator:3' })],
-          total: 3,
-          offset: 2,
-        }),
-      )
+    answerWith(
+      makePage({
+        items: [
+          makeItem({ canonical_creator_key: 'creator:1' }),
+          makeItem({ canonical_creator_key: 'creator:2' }),
+        ],
+        total: 3,
+      }),
+      makePage({
+        items: [makeItem({ canonical_creator_key: 'creator:3' })],
+        total: 3,
+        offset: 2,
+      }),
+    )
 
     const { result } = renderHook(() => useCreatorsList({}), { wrapper: createWrapper() })
 
@@ -112,15 +127,7 @@ describe('useCreatorsList', () => {
     })
 
     await waitFor(() => expect(result.current.items).toHaveLength(3))
-    expect(mockedGetList).toHaveBeenLastCalledWith(
-      {
-        search: undefined,
-        sort: 'name',
-        limit: CREATOR_LIST_PAGE_SIZE,
-        offset: 2,
-      },
-      expect.objectContaining({ signal: expect.any(AbortSignal) }),
-    )
+    expect(listQueries().at(-1)).toEqual({ sort: ['name'], limit: [PAGE_SIZE], offset: ['2'] })
     expect(result.current.items.map((item) => item.canonical_creator_key)).toEqual([
       'creator:1',
       'creator:2',
@@ -130,26 +137,23 @@ describe('useCreatorsList', () => {
   })
 
   it('never repeats a canonical creator across a page boundary', async () => {
-    mockedGetList
-      .mockResolvedValueOnce(
-        makePage({
-          items: [
-            makeItem({ canonical_creator_key: 'creator:1', display_name: 'Alex' }),
-            makeItem({ canonical_creator_key: 'creator:2', display_name: 'Alex' }),
-          ],
-          total: 3,
-        }),
-      )
-      .mockResolvedValueOnce(
-        makePage({
-          items: [
-            makeItem({ canonical_creator_key: 'creator:2', display_name: 'Alex' }),
-            makeItem({ canonical_creator_key: 'creator:3', display_name: 'Alex' }),
-          ],
-          total: 3,
-          offset: 2,
-        }),
-      )
+    answerWith(
+      makePage({
+        items: [
+          makeItem({ canonical_creator_key: 'creator:1', display_name: 'Alex' }),
+          makeItem({ canonical_creator_key: 'creator:2', display_name: 'Alex' }),
+        ],
+        total: 3,
+      }),
+      makePage({
+        items: [
+          makeItem({ canonical_creator_key: 'creator:2', display_name: 'Alex' }),
+          makeItem({ canonical_creator_key: 'creator:3', display_name: 'Alex' }),
+        ],
+        total: 3,
+        offset: 2,
+      }),
+    )
 
     const { result } = renderHook(() => useCreatorsList({}), { wrapper: createWrapper() })
 
@@ -167,7 +171,7 @@ describe('useCreatorsList', () => {
   })
 
   it('stops paginating on a short page so the trigger cannot loop', async () => {
-    mockedGetList.mockResolvedValue(makePage({ items: [], total: 12 }))
+    answerWith(makePage({ items: [], total: 12 }))
 
     const { result } = renderHook(() => useCreatorsList({}), { wrapper: createWrapper() })
 
@@ -179,25 +183,20 @@ describe('useCreatorsList', () => {
     await act(async () => {
       await result.current.loadMore()
     })
-    expect(mockedGetList).toHaveBeenCalledTimes(1)
+    expect(listQueries()).toHaveLength(1)
   })
 
   it('sends the selected server-side ordering', async () => {
-    mockedGetList.mockResolvedValue(makePage())
-
     const { result } = renderHook(() => useCreatorsList({ sort: 'average_rating' }), {
       wrapper: createWrapper(),
     })
 
     await waitFor(() => expect(result.current.isPending).toBe(false))
-    expect(mockedGetList).toHaveBeenCalledWith(
-      expect.objectContaining({ sort: 'average_rating' }),
-      expect.objectContaining({ signal: expect.any(AbortSignal) }),
-    )
+    expect(listQueries()).toEqual([expect.objectContaining({ sort: ['average_rating'] })])
   })
 
   it('exposes a failed load without any rows', async () => {
-    mockedGetList.mockRejectedValue(new Error('boom'))
+    listFails = true
 
     const { result } = renderHook(() => useCreatorsList({}), { wrapper: createWrapper() })
 
@@ -207,33 +206,25 @@ describe('useCreatorsList', () => {
   })
 
   it('refetches the current selection on demand', async () => {
-    mockedGetList.mockResolvedValue(makePage({ total: 1 }))
+    answerWith(makePage({ total: 1 }))
 
     const { result } = renderHook(() => useCreatorsList({ sort: 'ratings_count' }), {
       wrapper: createWrapper(),
     })
 
     await waitFor(() => expect(result.current.isPending).toBe(false))
-    expect(mockedGetList).toHaveBeenCalledTimes(1)
+    expect(listQueries()).toHaveLength(1)
 
     await act(async () => {
       result.current.refetch()
     })
 
-    await waitFor(() => expect(mockedGetList).toHaveBeenCalledTimes(2))
-    expect(mockedGetList).toHaveBeenLastCalledWith(
-      {
-        search: undefined,
-        sort: 'ratings_count',
-        limit: CREATOR_LIST_PAGE_SIZE,
-        offset: 0,
-      },
-      expect.objectContaining({ signal: expect.any(AbortSignal) }),
-    )
+    await waitFor(() => expect(listQueries()).toHaveLength(2))
+    expect(listQueries().at(-1)).toEqual({ sort: ['ratings_count'], limit: [PAGE_SIZE] })
   })
 
   it('ignores a load-more request when there is no next page', async () => {
-    mockedGetList.mockResolvedValue(makePage({ items: [makeItem({ canonical_creator_key: 'creator:1' })], total: 1 }))
+    answerWith(makePage({ items: [makeItem({ canonical_creator_key: 'creator:1' })], total: 1 }))
 
     const { result } = renderHook(() => useCreatorsList({}), { wrapper: createWrapper() })
 
@@ -244,6 +235,6 @@ describe('useCreatorsList', () => {
       await result.current.loadMore()
     })
 
-    expect(mockedGetList).toHaveBeenCalledTimes(1)
+    expect(listQueries()).toHaveLength(1)
   })
 })
