@@ -148,6 +148,12 @@ test.describe('#6641 cover-forward composition', () => {
       'direct-read-issue-history',
       'direct-read-issue-mapping',
     ])
+    console.log('DESKTOP BOXES', JSON.stringify(boxes))
+    console.log('DESKTOP WIDTHS', await page.evaluate(() => {
+      const details = document.querySelector('[data-testid="direct-read-comic-details"]')
+      const panel = document.querySelector('[data-testid="direct-read-issue-panel"]')
+      return { details: details?.clientWidth, panel: panel?.clientWidth, viewport: window.innerWidth }
+    }))
     for (const [testId, box] of Object.entries(boxes)) expect(box, testId).not.toBeNull()
     const cover = boxes['direct-read-issue-cover']!
     const title = boxes['direct-read-issue-title']!
