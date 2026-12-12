@@ -85,6 +85,8 @@ async function openSearchPanel(page: Page) {
 
 async function appendNextPage(page: Page, expectedCount: number) {
   await page.locator('[data-testid="library-search-load-more"]').evaluate((button) => {
+    // SAFETY: the selector above resolves the load-more control rendered by
+    // LibrarySearchPanel, which is always a <button> element.
     ;(button as HTMLButtonElement).click()
   })
   await expect(page.getByTestId('library-search-result')).toHaveCount(expectedCount)
