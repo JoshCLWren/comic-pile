@@ -139,6 +139,14 @@ pub struct LibrarySearchItem {
     pub position: i32,
     /// Provider CDN URL copied verbatim; `null` when metadata has no cover.
     pub image_url: Option<String>,
+    /// Publisher persisted on the ComicVine volume matching this issue's
+    /// confirmed provider volume id; `null` when that evidence is unconfirmed,
+    /// missing, malformed or contradictory.
+    pub publisher: Option<String>,
+    /// Four-digit year of the confirmed ComicVine issue cover date; `null`
+    /// when that date is missing or malformed. Never the store date, thread
+    /// title or volume start year.
+    pub cover_year: Option<i32>,
     pub effective_tags: Vec<SearchTag>,
     pub facets: Vec<SearchFacetRef>,
 }
@@ -238,6 +246,8 @@ pub async fn search(
             status: row.get("status"),
             position: row.get("position"),
             image_url: row.get("image_url"),
+            publisher: row.get("publisher"),
+            cover_year: row.get("cover_year"),
             effective_tags: serde_json::from_value(row.get("tags_json")).unwrap_or_default(),
             facets: serde_json::from_value(row.get("facets_json")).unwrap_or_default(),
         })
@@ -262,5 +272,37 @@ mod tests {
     fn facet_groups_always_publish_every_kind_and_tags_separately() {
         assert_eq!(FACET_KINDS.len(), 4);
         assert!(!FACET_KINDS.contains(&TAG_KIND));
+    }
+
+    #[test]
+    fn search_contract_publishes_nullable_publishing_display() {
+        let document = serde_json::to_value(crate::openapi::canonical_openapi()).unwrap();
+        let schema = &document["components"]["schemas"]["LibrarySearchItem"];
+        let properties = schema["properties"].as_object().unwrap();
+        for name in ["publisher", "cover_year"] {
+            let property = properties
+                .get(name)
+                .unwrap_or_else(|| panic!("missing {name} property"));
+            assert!(
+                property["description"]
+                    .as_str()
+                    .is_some_and(|text| !text.is_empty()),
+                "{name} must be documented in the contract"
+            );
+            assert!(
+                !property.is_null(),
+                "{name} must publish a schema, not an empty placeholder"
+            );
+        }
+        let required: Vec<&str> = schema["required"]
+            .as_array()
+            .map(|items| items.iter().filter_map(serde_json::Value::as_str).collect())
+            .unwrap_or_default();
+        for name in ["publisher", "cover_year"] {
+            assert!(
+                !required.contains(&name),
+                "{name} must stay nullable rather than required"
+            );
+        }
     }
 }
