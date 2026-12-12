@@ -242,11 +242,15 @@ describe('Roll reading-graph diagnostics', () => {
 
   it('previews, applies and refetches after a Roll-reported cycle', async () => {
     let graphReads = 0
+    let eligibleReads = 0
     let repairWrites = 0
     const { calls, client } = createRequestRecorder((call) => {
       if (call.url === '/v2/roll/bootstrap') return rollBootstrap
       if (call.url === '/v2/roll/die-state') return dieState
-      if (call.url === '/v2/roll/eligible-issue-ids') return eligible('cycle')
+      if (call.url === '/v2/roll/eligible-issue-ids') {
+        eligibleReads += 1
+        return eligible('cycle')
+      }
       if (call.url === '/v2/roll/tagFilters') return tagFilters
       if (call.url === '/v2/issues/cards') return { items: [] }
       if (call.url === '/v2/reading-graph') {
@@ -279,9 +283,11 @@ describe('Roll reading-graph diagnostics', () => {
       expect(screen.queryByText('Reading order needs repair')).not.toBeInTheDocument(),
     )
     expect(repairWrites).toBe(2)
-    // The applied repair invalidates the authoritative graph, so the card
-    // re-reads it instead of trusting its pre-repair snapshot.
+    // The applied repair invalidates the authoritative graph and the Roll
+    // eligibility projection, so both re-read instead of trusting their
+    // pre-repair snapshots.
     expect(graphReads).toBe(2)
+    expect(eligibleReads).toBe(2)
     expect(countRequests(calls, 'POST', '/v2/reading-graph/repairs')).toBe(2)
   })
 })
