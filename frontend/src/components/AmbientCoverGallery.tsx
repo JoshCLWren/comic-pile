@@ -249,7 +249,7 @@ export function AmbientCoverGallery({ variant, showcase, className = '' }: Ambie
             controlsId={`showcase-controls-${scene.key}`}
           />
         </div>
-        <p className="sr-only" aria-live="polite">
+        <p className="sr-only" aria-live={slideshow.isPlaying ? 'off' : 'polite'}>
           Showing {issueLabel(active)}.
         </p>
       </section>
@@ -317,7 +317,7 @@ export function AmbientCoverGallery({ variant, showcase, className = '' }: Ambie
         </div>
       </div>
 
-      <p className="sr-only" aria-live="polite">
+      <p className="sr-only" aria-live={slideshow.isPlaying ? 'off' : 'polite'}>
         Showing {issueLabel(active)}.
       </p>
     </section>
