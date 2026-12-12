@@ -735,8 +735,10 @@ export async function clearComicVineIssueIntelligenceMany(
  * issue cards (confirmed cover), per-thread creator credits, and Queue pages
  * whose maintenance counts/filtered membership derive from the same cover
  * (#6666) — without the Queue pass a repaired row would linger in Missing
- * covers until an unrelated refetch. The scoped issue-intelligence read is
- * refetched by the hydration owner directly, so it stays absent here.
+ * covers until an unrelated refetch. The ambient creator showcase samples the
+ * same stored covers and creator attribution, so it is refreshed here too
+ * (#6267). The scoped issue-intelligence read is refetched by the hydration
+ * owner directly, so it stays absent here.
  */
 export async function invalidateComicVineHydrationProjections(
   client: QueryClient,

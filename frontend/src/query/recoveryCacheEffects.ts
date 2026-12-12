@@ -23,6 +23,8 @@ import { queryKeys } from './queryKeys'
  * shared issue-card batches and the Thread projections in one bounded
  * invalidation. It is deliberately used instead of a mapping-only subset:
  * confirming an identity also changes read-order blockers and history rows.
+ * The ambient creator showcase is refreshed in the same pass because a
+ * mapping change rewrites its sampled creator attribution and covers (#6267).
  */
 export async function invalidateAfterMappingRecovery(client: QueryClient): Promise<void> {
   notifyReaderProgressChanged()

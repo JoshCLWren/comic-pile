@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { QueryClient } from '@tanstack/react-query'
-import { invalidateReadingPlanReader, applyIssueCardMutation, invalidateAfterReadingGraphRepair } from '../query/cacheEffects'
+import { invalidateReadingPlanReader, applyIssueCardMutation, invalidateAfterReadingGraphRepair, invalidateComicVineHydrationProjections } from '../query/cacheEffects'
 import {
   invalidateAfterBulkReadCommit,
   invalidateAfterDuplicateReconciliation,
@@ -55,6 +55,7 @@ describe('recovery cache effects (#6159)', () => {
       queryKeys.readerContext.all,
       queryKeys.session.all,
       queryKeys.completed.pages(),
+      queryKeys.creators.showcase(),
     ]) {
       expect(invalidateQueries).toHaveBeenCalledWith(
         expect.objectContaining({ queryKey: key }),
@@ -213,6 +214,20 @@ describe('recovery cache effects (#6159)', () => {
     for (const queryKey of invalidated) {
       expect(client.getQueryState(queryKey)?.isInvalidated).toBe(true)
     }
+  })
+})
+
+describe('creator showcase cache coherence (#6267)', () => {
+  it('invalidates the ambient showcase when an exact cover hydration repairs projections', async () => {
+    const client = new QueryClient()
+    const invalidateQueries = vi.spyOn(client, 'invalidateQueries').mockResolvedValue()
+
+    await invalidateComicVineHydrationProjections(client)
+
+    expect(invalidateQueries).toHaveBeenCalledWith({
+      queryKey: queryKeys.creators.showcase(),
+      exact: true,
+    })
   })
 })
 
