@@ -1010,7 +1010,7 @@ export default function CustomCBLBuilder({
                     <label className="text-sm text-[var(--theme-text-primary)]">
                       Jump to saved position
                       <input
-                        aria-label="Jump to reading list position"
+                        aria-label="Jump to saved reading list position"
                         type="number"
                         inputMode="numeric"
                         min={1}
@@ -1086,7 +1086,9 @@ export default function CustomCBLBuilder({
                 ))}
               </ol>
               {matchedEntries.length === 0 && entries.length > 0 && (
-                <p className="text-sm text-[var(--theme-text-muted)]">No issues match this search. Clear the search to see the complete list.</p>
+                entrySearch
+                  ? <p className="text-sm text-[var(--theme-text-muted)]">No active issues match this search. Clear the search to see the remaining list; skipped issues stay hidden.</p>
+                  : <p className="text-sm text-[var(--theme-text-muted)]">All {entries.length} entries are skipped. Restore them from &quot;Manage skipped issues&quot; above.</p>
               )}
               {entries.length > ENTRY_PAGE_SIZE && (
                 <div className="flex items-center justify-between gap-3">
