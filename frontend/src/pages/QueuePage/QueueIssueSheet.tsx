@@ -14,6 +14,11 @@ interface QueueIssueSheetProps {
    * neighbour when a cover repair removed the origin row (#6666).
    */
   returnFocusRef: React.RefObject<HTMLElement | null>
+  /**
+   * `sheet` is the #6643 phone bottom sheet; `drawer` docks the same exact-issue
+   * detail to the right edge at the existing desktop breakpoint (#6665).
+   */
+  presentation?: 'sheet' | 'drawer'
 }
 
 /**
@@ -24,6 +29,10 @@ interface QueueIssueSheetProps {
  * adds no route or API: it is an overlay over the same Queue state, so the
  * reader's filter and scroll position survive both the Close control and
  * browser Back.
+ *
+ * At the existing desktop breakpoint the same state, exact thread ID, close
+ * handler and focus return render as a right-side drawer (#6665) instead of a
+ * second detail implementation.
  */
 export default function QueueIssueSheet({
   isOpen,
@@ -33,6 +42,7 @@ export default function QueueIssueSheet({
   onMigrate,
   onClose,
   returnFocusRef,
+  presentation = 'sheet',
 }: QueueIssueSheetProps) {
   return (
     <Modal
@@ -40,13 +50,16 @@ export default function QueueIssueSheet({
       title="Issue details"
       onClose={onClose}
       data-testid="queue-issue-sheet"
+      id={`queue-issue-sheet-${threadId}`}
       returnFocusRef={returnFocusRef}
+      presentation={presentation === 'drawer' ? 'drawer' : 'dialog'}
     >
       <QueueNextIssueCard
         threadId={threadId}
         threadTitle={threadTitle}
         issuesRemaining={issuesRemaining}
         onMigrate={onMigrate}
+        seriesNavigation
       />
     </Modal>
   )

@@ -39,10 +39,11 @@ const THREADS = [
 
 function Harness({ removedIds }: { removedIds: number[] }) {
   const issueSheet = useQueueIssueSheet()
+  const visibleThreads = THREADS.filter((thread) => !removedIds.includes(thread.id))
   return (
     <MemoryRouter>
       <div>
-        {THREADS.filter((thread) => !removedIds.includes(thread.id)).map((thread, index) => (
+        {visibleThreads.map((thread, index) => (
           <QueueThreadCard
             key={thread.id}
             thread={thread}

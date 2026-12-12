@@ -164,8 +164,8 @@ test.describe.serial('#6666 Queue cover-repair neighbour restore run', () => {
       const removed = threads.length - kept.length
       if (removed > 0) {
         payload.threads = kept
-        if (typeof payload.filtered_count === 'number') payload.filtered_count -= removed
-        if (typeof payload.active_count === 'number') payload.active_count -= removed
+        if (payload.filtered_count != null) payload.filtered_count -= removed
+        if (payload.active_count != null) payload.active_count -= removed
       }
       await route.fulfill({
         status: response.status(),

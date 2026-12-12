@@ -40,7 +40,12 @@ function anchorIdOf(element: Element): string {
 }
 
 function anchorIdsOf(elements: Element[]): string[] {
-  return elements.map(anchorIdOf).filter((id) => id !== '')
+  const anchorIds: string[] = []
+  for (const element of elements) {
+    const anchorId = anchorIdOf(element)
+    if (anchorId !== '') anchorIds.push(anchorId)
+  }
+  return anchorIds
 }
 
 /**
@@ -66,9 +71,10 @@ function captureOrigin(threadId: number): OriginCapture | null {
 }
 
 /** The same row control that opens a sheet, re-queried inside a surviving row. */
-function openerControlIn(anchor: Element): HTMLElement {
+function openerControlIn(anchor: Element): HTMLElement | null {
   const control = anchor.querySelector<HTMLElement>(OPENER_CONTROL_SELECTOR)
-  return control ?? (anchor as HTMLElement)
+  if (control != null) return control
+  return anchor instanceof HTMLElement ? anchor : null
 }
 
 function findSurvivingAnchor(capture: OriginCapture): Element | null {

@@ -16,7 +16,6 @@ import type { BlockingDependency, ThreadListItem } from '../../types'
 import QueueThreadActions from './QueueThreadActions'
 import QueueMappingHealthIndicator from './QueueMappingHealthIndicator'
 import QueueMapSeriesDialog from '../../components/QueueMapSeriesDialog'
-import QueueNextIssueCard from './QueueNextIssueCard'
 import QueueIssueSheet from './QueueIssueSheet'
 import { useQueueIssueSheetHistory } from './useQueueIssueSheetHistory'
 import type { QueueIssueSheetRequest } from './useQueueIssueSheet'
@@ -157,9 +156,11 @@ export default function QueueThreadCard({
   const maintenance = thread.maintenance
   const hasMaintenanceMatches = (maintenance?.affected_issue_count ?? 0) > 0
 
-  // On phones the exact-issue detail opens as a sheet over the gallery; on
-  // wider layouts it stays the inline row section (#6643, desktop is #6665).
+  // On phones the exact-issue detail opens as a sheet over the gallery; at the
+  // desktop breakpoint the same state and detail dock as a right-side drawer
+  // (#6643, #6665). The initiating control is kept for focus return in both.
   const openIssuePanel = (origin: HTMLElement | null) => {
+    issueSheetOriginRef.current = origin
     if (isMobile && onOpenIssueSheet) {
       onOpenIssueSheet(
         {
@@ -173,7 +174,6 @@ export default function QueueThreadCard({
       return
     }
     if (isMobile) {
-      issueSheetOriginRef.current = origin
       issueSheetHistory.begin(() => setIssueCardOpen(false))
     }
     setIssueCardOpen(true)
@@ -341,14 +341,14 @@ export default function QueueThreadCard({
               <button
                 type="button"
                 aria-expanded={issueCardOpen}
-                aria-controls={isMobile ? undefined : `queue-issue-actions-${thread.id}`}
+                aria-controls={isMobile || !issueCardOpen ? undefined : `queue-issue-sheet-${thread.id}`}
                 onClick={(event) => {
                   if (issueCardOpen) closeIssuePanel()
                   else openIssuePanel(event.currentTarget)
                 }}
                 className="min-h-11 rounded-lg px-2 text-xs font-bold text-[var(--theme-primary-action)] hover:underline"
               >
-                {issueCardOpen && !isMobile ? 'Hide issue actions' : 'Read / Rate / Map issue'}
+                Read / Rate / Map issue
               </button>
             )}
           </div>
@@ -454,26 +454,16 @@ export default function QueueThreadCard({
         />
       </section>
     )}
-    {issueCardOpen && !isMobile && (
-      <section
-        id={`queue-issue-actions-${thread.id}`}
-        aria-label={`Exact issue actions for ${thread.title}`}
-        className="mx-3 mb-3 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-3"
-      >
-        <QueueNextIssueCard threadId={thread.id} threadTitle={thread.title} issuesRemaining={thread.issues_remaining} onMigrate={onMigrate} />
-      </section>
-    )}
-    {isMobile && (
-      <QueueIssueSheet
-        isOpen={issueCardOpen}
-        threadId={thread.id}
-        threadTitle={thread.title}
-        issuesRemaining={thread.issues_remaining}
-        onMigrate={onMigrate}
-        onClose={closeIssuePanel}
-        returnFocusRef={issueSheetOriginRef}
-      />
-    )}
+    <QueueIssueSheet
+      isOpen={issueCardOpen}
+      presentation={isMobile ? 'sheet' : 'drawer'}
+      threadId={thread.id}
+      threadTitle={thread.title}
+      issuesRemaining={thread.issues_remaining}
+      onMigrate={onMigrate}
+      onClose={closeIssuePanel}
+      returnFocusRef={issueSheetOriginRef}
+    />
     <QueueMapSeriesDialog
       isOpen={repairOpen}
       threadId={thread.id}
