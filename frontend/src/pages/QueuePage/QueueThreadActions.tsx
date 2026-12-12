@@ -1,6 +1,7 @@
 interface QueueThreadActionsProps {
   title: string
-  onRead: () => void
+  /** The activating control is passed back so a phone sheet can restore it. */
+  onRead: (origin: HTMLElement | null) => void
 }
 
 /**
@@ -15,7 +16,7 @@ export default function QueueThreadActions({ title, onRead }: QueueThreadActions
         aria-label="Read & Rate"
         onClick={(event) => {
           event.stopPropagation()
-          onRead()
+          onRead(event.currentTarget)
         }}
         className="inline-flex h-11 @2xl:h-9 items-center justify-center rounded-lg bg-[var(--theme-primary-action)] px-4 text-sm font-bold text-[var(--theme-primary-action-text)] hover:bg-[var(--theme-primary-action-hover)] transition-colors"
       >

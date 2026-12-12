@@ -514,3 +514,12 @@ behaviors:
     status: covered
     specs: ["issue-6641-direct-read-panel.spec.ts"]
     mobile: "Title first, stable 2:3 cover, then stacked full-width exact actions without horizontal overflow"
+
+  # Queue phone exact-issue sheet (#6643).
+  - id: QUEUE-SHEET-001
+    area: queue
+    behavior: "At 390px the Queue cover gallery opens one exact issue per row in the shared phone sheet with its exact owned title and distinct cover; closing with the Close control or browser Back restores the active filter, scroll anchor and focus on the initiating row control without a route or API change"
+    priority: P1
+    status: covered
+    specs: ["issue-6643-queue-phone-sheet.spec.ts"]
+    mobile: "The gallery stays the browsing surface behind a standard bottom sheet"
