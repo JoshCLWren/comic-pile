@@ -314,9 +314,14 @@ pub(crate) async fn commit(
                 insert_collection_exclusion(tx, user.id(), Some(series.thread_id), None).await?;
             tx.execute(
                 "INSERT INTO reading_abandonment_targets \
-                     (operation_id, thread_id, issue_id, scope, collection_exclusion_id) \
-                 VALUES ($1, $2, NULL, 'series', $3)",
-                &[&operation_id, &series.thread_id, &exclusion_id],
+                     (operation_id, thread_id, issue_id, scope, collection_exclusion_id, was_active_queue) \
+                 VALUES ($1, $2, NULL, 'series', $3, $4)",
+                &[
+                    &operation_id,
+                    &series.thread_id,
+                    &exclusion_id,
+                    &active_threads.contains(&series.thread_id),
+                ],
             )
             .await
             .map_err(db::query_error)?;
@@ -404,7 +409,7 @@ pub(crate) async fn restore(
 
     let targets = tx
         .query(
-            "SELECT id, thread_id, issue_id, scope, collection_exclusion_id \
+            "SELECT id, thread_id, issue_id, scope, collection_exclusion_id, was_active_queue \
              FROM reading_abandonment_targets \
              WHERE operation_id = $1 AND restored_at IS NULL ORDER BY id",
             &[&operation_id],
@@ -413,7 +418,7 @@ pub(crate) async fn restore(
         .map_err(db::query_error)?;
     let series_threads: Vec<i32> = targets
         .iter()
-        .filter(|row| row.get::<_, &str>(3) == "series")
+        .filter(|row| row.get::<_, &str>(3) == "series" && row.get::<_, bool>(5))
         .map(|row| row.get(1))
         .collect();
     if let Some(group_id) = group_id {

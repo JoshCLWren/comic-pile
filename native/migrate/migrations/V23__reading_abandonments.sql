@@ -69,6 +69,7 @@ CREATE TABLE public.reading_abandonment_targets (
     issue_id integer,
     scope character varying(8) NOT NULL,
     collection_exclusion_id integer,
+    was_active_queue boolean DEFAULT false NOT NULL,
     restored_at timestamp with time zone,
     CONSTRAINT ck_reading_abandonment_targets_scope
         CHECK (((scope)::text = ANY ((ARRAY['series'::character varying, 'issue'::character varying])::text[]))),
