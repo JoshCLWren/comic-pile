@@ -1,10 +1,17 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AxiosAdapter } from 'axios'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import CustomCBLBuilder from '../components/CustomCBLBuilder'
-import type { CustomCBL, ReadingListPredecessorChange } from '../services/api-custom-cbl'
+import type { CustomCBL, CustomCBLWrite, ReadingListPredecessorChange } from '../services/api-custom-cbl'
+import api from '../services/api'
 import { issueCardsApi } from '../services/issueCardsApi'
+import {
+  installNetworkLedger,
+  type LedgerResponse,
+  type NetworkLedger,
+} from '../test/network-budget/requestLedger'
 import {
   makeMixedChanges,
   makeSeriesSkipChanges,
@@ -13,32 +20,52 @@ import {
   ubpEntryIds,
 } from './fixtures/ultimateUniverseConfirmation'
 
-const mocks = vi.hoisted(() => ({
-  list: vi.fn(),
-  get: vi.fn(),
-  create: vi.fn(),
-  update: vi.fn(),
-  delete: vi.fn(),
-  searchIssues: vi.fn(),
-  apply: vi.fn(),
-  exportXml: vi.fn(),
-  replacementUndoSnapshot: vi.fn(),
-}))
+const LIST_PATH = '/api/v2/reading-lists'
+const originalAdapter = api.defaults.adapter
 
-vi.mock('../services/api-custom-cbl', async () => {
-  const actual = await vi.importActual<typeof import('../services/api-custom-cbl')>(
-    '../services/api-custom-cbl',
-  )
-  return { ...actual, customCBLApi: mocks }
-})
+/** One answer to a Reading List save: the saved list, or the server's 409. */
+type SaveAnswer = { saved: CustomCBL } | { confirm: ReadingListPredecessorChange[] }
 
-const cblMocks = vi.hoisted(() => ({ discover: vi.fn(), preview: vi.fn() }))
-vi.mock('../services/api-cbl-sources', async () => {
-  const actual = await vi.importActual<typeof import('../services/api-cbl-sources')>(
-    '../services/api-cbl-sources',
-  )
-  return { ...actual, cblSourcesApi: cblMocks }
-})
+let ledger: NetworkLedger
+let currentList: CustomCBL
+let saveAnswers: SaveAnswer[] = []
+let saveBodies: CustomCBLWrite[] = []
+
+function saveReply(): LedgerResponse {
+  // The last answer repeats once the queue is down to one.
+  const next = saveAnswers.length > 1 ? saveAnswers.shift() : saveAnswers[0]
+  if (!next) return { status: 500, data: { detail: 'no save answer queued' } }
+  if ('saved' in next) return { data: next.saved }
+  return confirmationError(next.confirm)
+}
+
+function installTransport() {
+  ledger = installNetworkLedger(api, {
+    handlers: {
+      [`GET ${LIST_PATH}`]: () => ({ data: [{
+        id: currentList.id,
+        name: currentList.name,
+        description: currentList.description,
+        mode: currentList.mode,
+        issue_count: currentList.issue_count,
+        updated_at: currentList.updated_at,
+      }] }),
+      [`GET ${LIST_PATH}/${currentList.id}`]: () => ({ data: currentList }),
+      [`PUT ${LIST_PATH}/${currentList.id}`]: saveReply,
+      // No reversible replacement exists for this list.
+      [`GET ${LIST_PATH}/${currentList.id}/replacement-snapshots/latest`]: () => ({ status: 404, data: { detail: 'Not Found' } }),
+    },
+  })
+  // SAFETY: the ledger installs an axios adapter on the client it is given.
+  const ledgerAdapter = api.defaults.adapter as AxiosAdapter
+  api.defaults.adapter = (config) => {
+    if (config.method === 'put' && config.url === `/v2/reading-lists/${currentList.id}`) {
+      // SAFETY: the builder sends a CustomCBLWrite body on every Reading List save.
+      saveBodies.push(JSON.parse(String(config.data)) as CustomCBLWrite)
+    }
+    return ledgerAdapter(config)
+  }
+}
 
 function renderBuilder() {
   const client = new QueryClient({
@@ -54,16 +81,13 @@ function renderBuilder() {
   )
 }
 
-function confirmationError(changes: ReadingListPredecessorChange[]) {
+function confirmationError(changes: ReadingListPredecessorChange[]): LedgerResponse {
   return {
-    isAxiosError: true,
-    response: {
-      status: 409,
-      data: {
-        detail: {
-          code: 'reading_list_predecessor_confirmation_required',
-          predecessor_changes: changes,
-        },
+    status: 409,
+    data: {
+      detail: {
+        code: 'reading_list_predecessor_confirmation_required',
+        predecessor_changes: changes,
       },
     },
   }
@@ -95,28 +119,23 @@ describe('Reading List wait confirmation', () => {
   let list: CustomCBL
 
   beforeEach(() => {
-    vi.resetAllMocks()
+    fetchCards.mockReset()
     fetchCards.mockResolvedValue([])
     list = makeUltimateUniverseList()
-    mocks.list.mockResolvedValue([{
-      id: list.id,
-      name: list.name,
-      description: list.description,
-      mode: list.mode,
-      issue_count: list.issue_count,
-      updated_at: list.updated_at,
-    }])
-    mocks.get.mockResolvedValue(list)
-    mocks.replacementUndoSnapshot.mockResolvedValue(null)
-    cblMocks.discover.mockResolvedValue([])
-    cblMocks.preview.mockResolvedValue(null)
+    currentList = list
+    saveAnswers = []
+    saveBodies = []
+    installTransport()
+  })
+
+  afterEach(() => {
+    expect(ledger.unhandled().filter((request) => request !== 'GET /api/v2/auth/csrf')).toEqual([])
+    api.defaults.adapter = originalAdapter
   })
 
   it('summarizes the reported whole-series skip without per-issue dependency rows', async () => {
     const changes = makeSeriesSkipChanges(list)
-    mocks.update
-      .mockRejectedValueOnce(confirmationError(changes))
-      .mockResolvedValueOnce(withSeriesSkipped(list))
+    saveAnswers = [{ confirm: changes }, { saved: withSeriesSkipped(list) }]
     renderBuilder()
     await openEditorWithList(list)
     skipWholeReportedSeries()
@@ -147,16 +166,15 @@ describe('Reading List wait confirmation', () => {
     expect(within(actions).getByRole('button', { name: 'Confirm and save' })).toBeVisible()
 
     fireEvent.click(within(actions).getByRole('button', { name: 'Confirm and save' }))
-    await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(2))
-    const [confirmedListId, confirmedWrite] = mocks.update.mock.calls[1]!
-    expect(confirmedListId).toBe(list.id)
+    await waitFor(() => expect(saveBodies).toHaveLength(2))
+    const confirmedWrite = saveBodies[1]!
     expect(confirmedWrite.confirmed_predecessor_changes).toEqual(changes)
     expect(confirmedWrite.issue_ids).toEqual(list.entries.map((entry) => entry.issue_id))
-    expect(confirmedWrite.entry_intents[ubpEntryIds(list)[0]!]).toEqual({ gate: 'none', skipped: true })
+    expect(confirmedWrite.entry_intents?.[ubpEntryIds(list)[0]!]).toEqual({ gate: 'none', skipped: true })
   })
 
   it('leaves the draft and persisted list untouched when the confirmation is cancelled', async () => {
-    mocks.update.mockRejectedValueOnce(confirmationError(makeSeriesSkipChanges(list)))
+    saveAnswers = [{ confirm: makeSeriesSkipChanges(list) }]
     renderBuilder()
     await openEditorWithList(list)
     skipWholeReportedSeries()
@@ -167,12 +185,12 @@ describe('Reading List wait confirmation', () => {
     await waitFor(() =>
       expect(screen.queryByRole('dialog', { name: 'Confirm waiting changes' })).not.toBeInTheDocument(),
     )
-    expect(mocks.update).toHaveBeenCalledTimes(1)
+    expect(saveBodies).toHaveLength(1)
     expect(screen.getByLabelText('Skip Ultimate Black Panther series in this list')).toBeChecked()
   })
 
   it('names a strict/loose mode change made in the same save, and not when the mode is unchanged', async () => {
-    mocks.update.mockRejectedValue(confirmationError(makeSeriesSkipChanges(list)))
+    saveAnswers = [{ confirm: makeSeriesSkipChanges(list) }]
     renderBuilder()
     await openEditorWithList(list)
     skipWholeReportedSeries()
@@ -188,11 +206,12 @@ describe('Reading List wait confirmation', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
     const dialog = await screen.findByRole('dialog', { name: 'Confirm waiting changes' })
     expect(dialog).toHaveTextContent('This save also changes the wait mode.')
-    expect(mocks.update.mock.calls[1]![1].mode).toBe('strict')
+    await waitFor(() => expect(saveBodies).toHaveLength(2))
+    expect(saveBodies[1]!.mode).toBe('strict')
   })
 
   it('groups mixed and newly imposed waits instead of hiding them behind the skip headline', async () => {
-    mocks.update.mockRejectedValueOnce(confirmationError(makeMixedChanges(list)))
+    saveAnswers = [{ confirm: makeMixedChanges(list) }]
     renderBuilder()
     await openEditorWithList(list)
     skipWholeReportedSeries()
@@ -216,12 +235,7 @@ describe('Reading List wait confirmation', () => {
     // The saved list also reordered survivors, removed a row and edited a gate.
     const skipped = { ...saved, entries: saved.entries.slice(1).reverse().map((entry, index) =>
       ({ ...entry, position: index + 1, gate: index === 0 ? 'hold' as const : entry.gate })) }
-    let currentList = list
-    mocks.get.mockImplementation(() => Promise.resolve(currentList))
-    mocks.update
-      .mockResolvedValueOnce(skipped)
-      .mockRejectedValueOnce(confirmationError(makeSeriesSkipChanges(list)))
-      .mockResolvedValueOnce(skipped)
+    saveAnswers = [{ saved: skipped }, { confirm: makeSeriesSkipChanges(list) }, { saved: skipped }]
     renderBuilder()
     await openEditorWithList(list)
     skipWholeReportedSeries()
@@ -244,9 +258,9 @@ describe('Reading List wait confirmation', () => {
     expect(within(actions).getByRole('button', { name: 'Confirm and restore' })).toBeVisible()
 
     fireEvent.click(within(actions).getByRole('button', { name: 'Confirm and restore' }))
-    await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(3))
-    expect(mocks.update.mock.calls[2]![1].issue_ids).toEqual(list.entries.map(entry => entry.issue_id))
-    expect(mocks.update.mock.calls[2]![1].confirmed_predecessor_changes)
+    await waitFor(() => expect(saveBodies).toHaveLength(3))
+    expect(saveBodies[2]!.issue_ids).toEqual(list.entries.map(entry => entry.issue_id))
+    expect(saveBodies[2]!.confirmed_predecessor_changes)
       .toEqual(makeSeriesSkipChanges(list))
   })
 })
