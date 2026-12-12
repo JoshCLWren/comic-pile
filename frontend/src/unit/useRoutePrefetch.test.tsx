@@ -4,7 +4,6 @@ import { renderHook, act } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import { queueThreadsQueryOptions, QUEUE_PAGE_SIZE } from '../hooks/useQueue'
-import { queryKeys } from '../query/queryKeys'
 import type { RoutePrefetchDependencies } from '../query/routePrefetch'
 
 type LoaderResult = { default: () => null }
@@ -159,7 +158,7 @@ describe('useRoutePrefetch', () => {
   it('deduplicates data warming across route changes while the screen is mounted', () => {
     const { rerender } = renderHook(({ enabled }) => useRoutePrefetch(enabled, deps), {
       initialProps: { enabled: true },
-      wrapper: wrapper('/'),
+      wrapper: wrapper('/thread/42'),
     })
     flushIdleWork()
 
