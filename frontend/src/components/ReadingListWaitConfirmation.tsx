@@ -48,7 +48,7 @@ export default function ReadingListWaitConfirmation({
           className="rounded-xl border border-[var(--theme-border)] p-3"
           aria-label="Waiting change summary"
         >
-          <h3 className="text-xs font-bold uppercase tracking-wide text-[var(--theme-text-muted)]">
+          <h3 className="text-sm font-bold text-[var(--theme-text-muted)]">
             Waiting changes
           </h3>
           <ul className="mt-1 space-y-1 text-sm text-[var(--theme-text-primary)]">

@@ -1332,6 +1332,8 @@ export default function CustomCBLBuilder({
         entries={entries}
         previousEntries={persisted?.entries ?? []}
         undoPayload={undoPayload}
+        mode={mode}
+        previousMode={persisted?.mode ?? DEFAULT_MODE}
         listName={name.trim() || persisted?.name || 'this Reading List'}
         savePending={saveMutation.isPending}
         undoPending={undoReplacementMutation.isPending}

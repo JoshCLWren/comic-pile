@@ -543,10 +543,7 @@ describe('CustomCBLBuilder', () => {
       })
       .mockResolvedValueOnce({
         ...existingList,
-        entries: [
-          existingList.entries[0],
-          { ...existingList.entries[1], gate: 'after_previous' },
-        ],
+        entries: [existingList.entries[0], { ...existingList.entries[1], gate: 'after_previous' }],
       })
     renderBuilder()
     fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))

@@ -171,6 +171,26 @@ describe('Reading List wait confirmation', () => {
     expect(screen.getByLabelText('Skip Ultimate Black Panther series in this list')).toBeChecked()
   })
 
+  it('names a strict/loose mode change made in the same save, and not when the mode is unchanged', async () => {
+    mocks.update.mockRejectedValue(confirmationError(makeSeriesSkipChanges(list)))
+    renderBuilder()
+    await openEditorWithList(list)
+    skipWholeReportedSeries()
+    fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
+    const unchanged = await screen.findByRole('dialog', { name: 'Confirm waiting changes' })
+    expect(unchanged).not.toHaveTextContent('changes the wait mode')
+    fireEvent.click(within(unchanged).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Confirm waiting changes' })).not.toBeInTheDocument(),
+    )
+
+    fireEvent.click(screen.getByRole('radio', { name: /^Strict/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Confirm waiting changes' })
+    expect(dialog).toHaveTextContent('This save also changes the wait mode.')
+    expect(mocks.update.mock.calls[1]![1].mode).toBe('strict')
+  })
+
   it('groups mixed and newly imposed waits instead of hiding them behind the skip headline', async () => {
     mocks.update.mockRejectedValueOnce(confirmationError(makeMixedChanges(list)))
     renderBuilder()
