@@ -62,6 +62,8 @@ interface ThreadPoolProps {
   onRetryPool?: () => void
   /** Named first blocker and recovery links for the `all_blocked` empty state (#6156). */
   blockedRecovery?: ReactNode
+  /** Stable candidates trigger the page focuses after a direct read closes. */
+  candidatesTriggerRef?: RefObject<HTMLButtonElement | null>
 }
 
 export function ThreadPool({
@@ -90,6 +92,7 @@ export function ThreadPool({
   poolStatus = 'ready',
   onRetryPool,
   blockedRecovery,
+  candidatesTriggerRef,
 }: ThreadPoolProps) {
   const navigate = useNavigate()
   const wasRatingView = useRef(isRatingView)
@@ -139,6 +142,7 @@ export function ThreadPool({
       selectedThreadId={selectedThreadId}
       isRolling={view.isRolling ?? false}
       onThreadClick={onThreadClick}
+      candidatesTriggerRef={candidatesTriggerRef}
     />
   )
 

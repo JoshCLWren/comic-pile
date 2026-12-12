@@ -56,6 +56,18 @@ async function openQueueManualRead(page: Page, title: string) {
   return panel
 }
 
+async function openRollManualRead(page: Page, title: string) {
+  await gotoRollPage(page)
+  await openRollCandidates(page)
+  await rollPoolThreadByTitle(page, title).click()
+  const sheet = page.getByTestId('roll-candidate-actions-modal')
+  await expect(sheet).toBeVisible()
+  await sheet.getByRole('button', { name: 'Read in the reader' }).first().click()
+  const panel = page.getByTestId('direct-read-issue-panel')
+  await expect(panel).toBeVisible()
+  return panel
+}
+
 async function readBoxes(page: Page, testIds: readonly string[]) {
   const boxes: Record<string, { x: number; y: number; width: number; height: number } | null> = {}
   for (const testId of testIds) {
@@ -95,31 +107,14 @@ test.describe('#6641 direct-read origin focus', () => {
     authenticatedPage,
   }) => {
     const page = authenticatedPage
-    page.on('console', (message) => console.log('BROWSER', message.text()))
     await createThread(page, { title: 'Roll Focus Origin', issues_remaining: 2, total_issues: 2 })
-    await gotoRollPage(page)
-    await openRollCandidates(page)
-    // Selecting a face closes the picker; the trigger is the stable control the
-    // reader returns to once the action sheet and reading stage are gone.
+    const panel = await openRollManualRead(page, 'Roll Focus Origin')
+    await expect(panel.getByTestId('direct-read-issue-title')).toBeVisible()
+
     const trigger = page.getByTestId('roll-candidates-trigger')
-    await rollPoolThreadByTitle(page, 'Roll Focus Origin').click()
-
-    const sheet = page.getByTestId('roll-candidate-actions-modal')
-    await expect(sheet).toBeVisible()
-    await sheet.getByRole('button', { name: 'Read in the reader' }).first().click()
-
-    const panel = page.getByTestId('direct-read-issue-panel')
-    await expect(panel).toBeVisible()
-    const cancel = panel.getByRole('button', { name: 'Cancel reading' })
-    await expect(cancel).toBeVisible()
-    await cancel.click()
+    await panel.getByTestId('cancel-roll').click()
     await expect(panel).toHaveCount(0)
 
-    console.log('ROLL ACTIVE', await page.evaluate(() => ({
-      tag: document.activeElement?.tagName,
-      testId: document.activeElement?.getAttribute('data-testid'),
-      text: document.activeElement?.textContent?.slice(0, 40),
-    })))
     await expect(trigger).toBeFocused()
   })
 })
@@ -132,7 +127,10 @@ test.describe('#6641 cover-forward composition', () => {
     await page.setViewportSize({ width: 1280, height: 900 })
     await createThread(page, { title: 'Layout Origin', issues_remaining: 2, total_issues: 2 })
     await installProviderRoutes(page)
-    const panel = await openQueueManualRead(page, 'Layout Origin')
+    // Roll's reading stage is the wide container this panel fills on desktop;
+    // Queue's gallery cell stays narrow by design and is covered by the mobile
+    // stacking case below.
+    const panel = await openRollManualRead(page, 'Layout Origin')
 
     await expect(panel.getByTestId('direct-read-issue-title')).toBeVisible()
     await expect(panel.getByTestId('direct-read-series-publisher')).toContainText(
@@ -149,12 +147,6 @@ test.describe('#6641 cover-forward composition', () => {
       'direct-read-issue-history',
       'direct-read-issue-mapping',
     ])
-    console.log('DESKTOP BOXES', JSON.stringify(boxes))
-    console.log('DESKTOP WIDTHS', await page.evaluate(() => {
-      const details = document.querySelector('[data-testid="direct-read-comic-details"]')
-      const panel = document.querySelector('[data-testid="direct-read-issue-panel"]')
-      return { details: details?.clientWidth, panel: panel?.clientWidth, viewport: window.innerWidth }
-    }))
     for (const [testId, box] of Object.entries(boxes)) expect(box, testId).not.toBeNull()
     const cover = boxes['direct-read-issue-cover']!
     const title = boxes['direct-read-issue-title']!
