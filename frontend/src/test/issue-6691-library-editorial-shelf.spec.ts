@@ -19,6 +19,28 @@ import { createThread } from './helpers'
 const DESKTOP_VIEWPORT = { width: 1280, height: 900 }
 const APPEARANCE_KEY = 'comic-pile-appearance:v1'
 
+/**
+ * This branch's Roll page still probes the read-only Roll bootstrap, which is a
+ * handled 404 for a sessionless fixture (it renders as an empty projection, not
+ * a page error). The shelf makes no such request and writes no Roll state. The
+ * allowance becomes unused once the bootstrap retirement lands; it never hides
+ * a failure from this spec's own requests.
+ */
+function allowSessionlessRollBootstrap(
+  allowExpectedBrowserFailures: {
+    allow: (failure: { category: 'console'; message: string }) => void
+  },
+) {
+  allowExpectedBrowserFailures.allow({
+    category: 'console',
+    message: '/api/v2/roll/bootstrap',
+  })
+  allowExpectedBrowserFailures.allow({
+    category: 'console',
+    message: 'status code 404',
+  })
+}
+
 const COVER_ART =
   'data:image/svg+xml;base64,' +
   Buffer.from(
