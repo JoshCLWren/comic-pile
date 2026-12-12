@@ -131,7 +131,6 @@
         "frontend/src/unit/LazyDice3D.test.tsx",
         "frontend/src/unit/LibraryEditorialShelf.test.tsx",
         "frontend/src/unit/LibrarySearchPanel.browse-state.test.tsx",
-        "frontend/src/unit/LibrarySearchPanel.test.tsx",
         "frontend/src/unit/ManualRatingView.test.tsx",
         "frontend/src/unit/MigrationDialog.test.tsx",
         "frontend/src/unit/Navigation.collapse.test.tsx",
