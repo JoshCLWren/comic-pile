@@ -1,39 +1,39 @@
-utc: 2026-12-12T06:47:13Z
-uptime: 532.93s load: 10.47 6.90 3.02
-processes: 206
+utc: 2026-12-12T06:47:29Z
+uptime: 549.53s load: 9.58 6.87 3.07
+processes: 208
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15700        3568         280          24       12212       12132
-Swap:           3071         293        2778
+Mem:           15700        3257        1054          22       11746       12443
+Swap:           3071         297        2774
 --- disk
 Filesystem            Size  Used Avail Use% Mounted on
 /dev/mapper/cow-root  145G   91G   55G  63% /
 /dev/mapper/cow-root  145G   91G   55G  63% /
 --- top rss (KiB, name only)
-1558544 clippy-driver
-1316768 clippy-driver
-257400 opencode.exe
-97016 provjobd3648221
-52948 Runner.Worker
-49416 Runner.Listener
-44944 cargo
-32776 opencode
-24000 php-fpm8.5
-20404 cargo-clippy
-18508 networkd-dispat
-18288 snapd
+2107900 clippy-driver
+323564 clippy-driver
+258044 opencode.exe
+149304 clippy-driver
+97392 provjobd3648221
+52364 Runner.Worker
+49344 Runner.Listener
+44948 cargo
+32728 opencode
+23984 php-fpm8.5
+20400 cargo-clippy
+17904 snapd
+17804 networkd-dispat
 17268 dockerd
-14268 containerd
-13648 udisksd
+14204 containerd
 --- top cpu (name only)
-96.8 clippy-driver
-88.7 corepack
-88.1 clippy-driver
- 2.5 opencode.exe
+90.0 corepack
+90.0 clippy-driver
+75.8 clippy-driver
+60.0 clippy-driver
+ 2.4 opencode.exe
  2.3 provjobd3648221
  1.9 kworker/u16:0-events_power_efficient
- 1.3 Runner.Worker
- 0.9 kswapd0
+ 1.2 Runner.Worker
 --- kernel oom/kill
 --- shutdown/session signals
 2026-12-12T06:38:50+00:00 ip-10-0-137-30 hosted-compute-agent[2135]: {"level":"INFO","ts":1797057530.980087,"logger":"hosted-compute-agent","msg":"Reading metadata to detect shutdown tag..."}
