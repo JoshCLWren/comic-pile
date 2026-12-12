@@ -57,7 +57,7 @@ duplicating the rule here.
 | Source files ≤ 500 lines (ratchet; caps are bot-owned) | `python3 scripts/check_file_size.py` |
 | Every native route module has a DB-backed HTTP test | `node scripts/check_native_route_db_tests.mjs` |
 | Route PRs edit only `docs/api/route-fragments/*.json` | `python3 scripts/check_route_fragment_guard.py` |
-| Generated API artifacts are never committed | `node scripts/generate_api_artifacts.mjs` (gitignored) |
+| One canonical OpenAPI snapshot is committed; generated TS/client never are | `pnpm run generate:api-contract`, `node scripts/check_openapi_snapshot.mjs` |
 | Docs links, anchors, stale runtime claims, root sprawl | `python3 scripts/check_markdown_docs.py`, `node scripts/check_doc_code_paths.mjs` |
 | No ad-hoc overlays; dialogs/menus use approved primitives | `frontend/src/unit/OverlayConformance.test.tsx` |
 | Frozen changelog is not edited | `python3 scripts/check_agent_context.py --base origin/main` |
@@ -66,10 +66,9 @@ duplicating the rule here.
 Route outputs (`vercel.json`, `docs/api/v2-route-inventory.json`,
 `docs/api/route-fragments/vercel-rewrites.json`, and the generated block below)
 are bot-owned and regenerated post-merge. Do not hand-edit them.
+On OpenAPI snapshot conflict, never hand-merge JSON: regenerate from the merged Rust source with `pnpm run generate:api-contract` in the same PR.
 
-`docs/changelog.md` and `docs/changelog.d/` are frozen provenance. Release notes
-publish after merge from the release ledger; a publication delay never blocks an
-implementation PR.
+`docs/changelog.md` and `docs/changelog.d/` are frozen provenance; release notes publish after merge from the release ledger, and a publication delay never blocks an implementation PR.
 
 ## API version is not implementation language
 
