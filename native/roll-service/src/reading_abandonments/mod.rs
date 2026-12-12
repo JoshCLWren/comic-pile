@@ -16,8 +16,6 @@ use axum::{
     Json,
 };
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 #[derive(Debug, Clone, Deserialize, utoipa::ToSchema)]
@@ -161,7 +159,8 @@ pub async fn commit(
         group_id = Some(row.get(0));
     }
 
-    let preview_json = serde_json::to_value(scope.preview()).map_err(db::query_error)?;
+    let preview_json =
+        serde_json::to_value(scope.preview()).map_err(|e| ApiError::Internal(e.to_string()))?;
     let operation_id: i32 = tx
         .query_one(
             "INSERT INTO reading_abandonment_operations \
@@ -207,8 +206,8 @@ pub async fn commit(
             if was_active {
                 excluded_thread_ids.push(target.thread_id);
             }
-            let entry_json =
-                serde_json::to_value(&target.entry_ids_to_skip).map_err(db::query_error)?;
+            let entry_json = serde_json::to_value(&target.entry_ids_to_skip)
+                .map_err(|e| ApiError::Internal(e.to_string()))?;
             tx.execute(
                 "INSERT INTO reading_abandonment_targets \
                      (operation_id, thread_id, scope, collection_exclusion_id, exclusion_created, was_active_queue, skipped_entry_ids) \
@@ -221,8 +220,8 @@ pub async fn commit(
             for issue_id in &target.issue_ids {
                 let (exclusion_id, created) =
                     ensure_exclusion(&tx, user.id(), None, None, None, Some(*issue_id)).await?;
-                let entry_json =
-                    serde_json::to_value(&target.entry_ids_to_skip).map_err(db::query_error)?;
+                let entry_json = serde_json::to_value(&target.entry_ids_to_skip)
+                    .map_err(|e| ApiError::Internal(e.to_string()))?;
                 tx.execute(
                     "INSERT INTO reading_abandonment_targets \
                          (operation_id, thread_id, issue_id, scope, collection_exclusion_id, exclusion_created, was_active_queue, skipped_entry_ids) \

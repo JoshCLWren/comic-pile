@@ -37,22 +37,23 @@ pub(crate) async fn load_scope(
     };
 
     // Candidate threads and the issues directly selected by the intent.
-    let (candidate_threads, selected_issues): (BTreeSet<i32>, BTreeSet<i32>) = if mode == "series" {
-        let thread_id = validate_positive(req.thread_id, "thread_id")?;
-        let row = tx
-            .query_opt(
-                "SELECT title FROM threads WHERE id = $1 AND user_id = $2",
-                &[&thread_id, &user_id],
-            )
-            .await
-            .map_err(db::query_error)?;
-        if row.is_none() {
-            return Err(ApiError::NotFound("Requested thread not found".to_string()));
-        }
-        (BTreeSet::from([thread_id]), BTreeSet::new())
-    } else {
-        let list_id = list_id.expect("list mode validated");
-        let rows = tx
+    let (candidate_threads, mut selected_issues): (BTreeSet<i32>, BTreeSet<i32>) =
+        if mode == "series" {
+            let thread_id = validate_positive(req.thread_id, "thread_id")?;
+            let row = tx
+                .query_opt(
+                    "SELECT title FROM threads WHERE id = $1 AND user_id = $2",
+                    &[&thread_id, &user_id],
+                )
+                .await
+                .map_err(db::query_error)?;
+            if row.is_none() {
+                return Err(ApiError::NotFound("Requested thread not found".to_string()));
+            }
+            (BTreeSet::from([thread_id]), BTreeSet::new())
+        } else {
+            let list_id = list_id.expect("list mode validated");
+            let rows = tx
             .query(
                 "SELECT e.id, e.list_id, e.issue_id, i.thread_id, e.position, e.gate, e.skipped \
                  FROM custom_cbl_entries e JOIN issues i ON i.id = e.issue_id \
@@ -62,29 +63,29 @@ pub(crate) async fn load_scope(
             )
             .await
             .map_err(db::query_error)?;
-        let entries: Vec<EntryRow> = rows
-            .iter()
-            .map(|r| EntryRow {
-                id: r.get(0),
-                list_id: r.get(1),
-                issue_id: r.get(2),
-                thread_id: r.get(3),
-                position: r.get(4),
-                gate: r.get(5),
-                skipped: r.get(6),
-            })
-            .collect();
-        let chosen: Vec<&EntryRow> = if mode == "whole_list" {
-            entries.iter().filter(|e| !e.skipped).collect()
-        } else {
-            let anchor = validate_positive(req.anchor_issue_id, "anchor_issue_id")?;
-            branch_selected(&entries, &list_mode, anchor)?
+            let entries: Vec<EntryRow> = rows
+                .iter()
+                .map(|r| EntryRow {
+                    id: r.get(0),
+                    list_id: r.get(1),
+                    issue_id: r.get(2),
+                    thread_id: r.get(3),
+                    position: r.get(4),
+                    gate: r.get(5),
+                    skipped: r.get(6),
+                })
+                .collect();
+            let chosen: Vec<&EntryRow> = if mode == "whole_list" {
+                entries.iter().filter(|e| !e.skipped).collect()
+            } else {
+                let anchor = validate_positive(req.anchor_issue_id, "anchor_issue_id")?;
+                branch_selected(&entries, &list_mode, anchor)?
+            };
+            (
+                chosen.iter().map(|e| e.thread_id).collect(),
+                chosen.iter().map(|e| e.issue_id).collect(),
+            )
         };
-        (
-            chosen.iter().map(|e| e.thread_id).collect(),
-            chosen.iter().map(|e| e.issue_id).collect(),
-        )
-    };
 
     if lock && !candidate_threads.is_empty() {
         let ids: Vec<i32> = candidate_threads.iter().copied().collect();

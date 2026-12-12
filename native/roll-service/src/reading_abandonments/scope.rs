@@ -2,9 +2,8 @@
 
 use super::{bad, ReadingAbandonmentScopeRequest};
 use crate::ApiError;
-use serde::Serialize;
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use super::{
     ReadingAbandonmentAffectedList, ReadingAbandonmentPreview, ReadingAbandonmentSeriesPreview,
@@ -52,13 +51,13 @@ pub(crate) struct Scope {
 }
 
 impl Scope {
-    fn unread_count(&self) -> i32 {
+    pub(crate) fn unread_count(&self) -> i32 {
         self.series.iter().map(|s| s.issue_ids.len() as i32).sum()
     }
-    fn protected_count(&self) -> i32 {
+    pub(crate) fn protected_count(&self) -> i32 {
         self.series.iter().filter(|s| s.protected).count() as i32
     }
-    fn preview(&self) -> ReadingAbandonmentPreview {
+    pub(crate) fn preview(&self) -> ReadingAbandonmentPreview {
         ReadingAbandonmentPreview {
             mode: self.mode.clone(),
             scope_hash: self.hash.clone(),
