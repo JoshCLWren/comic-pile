@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, expect, it, vi } from 'vitest'
+import type { RateMutationOutcome } from '../hooks/useRate'
 import { useRollRating } from '../pages/RollPage/useRollRating'
 import { readingOrdersApi } from '../services/api-reading-orders'
 import { dependenciesApi } from '../services/api-dependencies'
@@ -418,8 +419,8 @@ describe('browser pending selection lifetime through rating (#6493)', () => {
   })
 
   it('a repeated submit activation writes once until a retryable failure releases it', async () => {
-    let resolveMutate: ((value: { rate: undefined; bootstrap: null }) => void) | null = null
-    const rateMutate = vi.fn(() => new Promise<{ rate: undefined; bootstrap: null }>((resolve) => {
+    let resolveMutate: ((value: RateMutationOutcome) => void) | null = null
+    const rateMutate = vi.fn(() => new Promise<RateMutationOutcome>((resolve) => {
       resolveMutate = resolve
     }))
     const { result } = renderUseRollRating(
@@ -433,6 +434,6 @@ describe('browser pending selection lifetime through rating (#6493)', () => {
     })
     expect(rateMutate).toHaveBeenCalledTimes(1)
 
-    await act(async () => { resolveMutate?.({ rate: undefined, bootstrap: null }) })
+    await act(async () => { resolveMutate?.({ rate: undefined, refreshed: false }) })
   })
 })
