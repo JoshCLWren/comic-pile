@@ -53,3 +53,19 @@
 **Test:** Preview it and try Add.
 
 **Expected:** Add is disabled with a reason, the reading-graph panel shows the loop and series graph, and a hint explains how to break it (exclude a series in the loop under Customize). Source: #5379, fixed by #5438.
+
+## MQA-CBL-008: Shared definitions — adoption, independence, and safe removal
+
+**Setup:** One shared source-backed definition and one shared custom definition visible in the shared CBL catalog; two QA reader accounts.
+
+**Test:** As each reader, discover and adopt both definitions without cloning. Give the two readers different personal progress (read/skip/overlap choices/queue state) on the same adopted definition. Remove one reader's adoption. As the other reader, continue using the list.
+
+**Expected:** Both definitions are discoverable and adoptable without cloning. Each reader keeps independent participation, progress, personal skips/choices, and eligibility. Removing one adoption removes only that reader's participation and leaves the shared definition and the other reader's list/progress intact.
+
+## MQA-CBL-009: Shared definitions — propagated edits, preserved personal state, and parity
+
+**Setup:** A shared definition adopted by two readers, with reader-specific personal history/skips already recorded.
+
+**Test:** As the authority, edit the shared definition (name/mode/description/order) and, for a source-backed definition, preview then apply a reviewed replacement; export the shared order and personal mapping. As a non-authority adopter, attempt the same edit. Compare Roll, Queue, and Read Now eligibility for both readers in strict and loose modes. Use reader and undo/replacement flows as exposed.
+
+**Expected:** The authority edit propagates to both adopters' shared view. Personal history, skips, overlap choices, and reader-specific progress remain unchanged. The non-authority edit is rejected with a permission error and no shared-definition mutation. Export contains the shared order plus the reader's own mapping. Roll, Queue, and Read Now show the same eligibility answer for the same reader state in strict and loose modes. Replacement is previewed before apply; undo restores the prior list state only for the owning reader's list where supported.
