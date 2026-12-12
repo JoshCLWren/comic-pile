@@ -339,8 +339,9 @@ test.describe('Creator showcase wall on idle Roll (#6515)', () => {
     // One bounded showcase read and one request per distinct cover, no polling.
     await page.waitForTimeout(1500)
     expect(showcaseRequests).toHaveLength(1)
-    // The wall reads the bounded showcase projection, never Bootstrap again.
-    expect(bootstrapRequests).toHaveLength(1)
+    // The wall reads the bounded showcase projection; Roll no longer sends
+    // the retired Bootstrap read at all (#6498).
+    expect(bootstrapRequests).toHaveLength(0)
     // The swapped scene loaded its own eight covers; no URL repeated.
     expect(new Set(coverRequests).size).toBe(16)
 
