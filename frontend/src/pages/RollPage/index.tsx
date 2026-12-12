@@ -59,7 +59,7 @@ import { resolveSnoozedSeriesCovers } from './resolveSnoozedSeriesCovers'
 import { RollHeader } from './components/RollHeader'
 import { RollFooter } from './components/RollFooter'
 import { RollModals } from './components/RollModals'
-import { RollBootstrapLoading, RollSessionError } from './components/RollPageFallbacks'
+import { RollLoading, RollSessionError } from './components/RollPageFallbacks'
 import { CoverFlight } from './components/CoverFlight'
 import { RateCoverBackdrop } from './components/RateCoverBackdrop'
 import { readRateRect, resolveSettleSignal, withExitTransition } from './rateTransition'
@@ -71,7 +71,7 @@ import ReadingModeLauncher from '../../components/ReadingModeLauncher'
 
 /**
  * Route entry for the Roll page. The component composes the focused retained
- * feature modules (`useRollBootstrapSync`, `useRollPendingSession`,
+ * feature modules (`useRollPendingSession`,
  * `useRollRating`, `useRollSnooze`, `useRollActions`,
  * `useRollModals`, `useRollViewport`) plus the page-level navigation and
  * error boundary concerns.
@@ -176,10 +176,10 @@ export default function RollPage() {
 
   // The committed rate response seeds this cache, so the idle strip renders
   // the saved rating and updated stats without a second GET (#2720).
-  // Pool reason and last_read come from scoped resources, not bootstrap.
+  // Pool reason and last_read come from scoped resources.
   // Reader-context is queried internally by useRollLastRead for the strip's
   // canonical series stats; the strip shows the most recent rate's
-  // roll_reconciliation.last_read, never bootstrap's snapshot.
+  // roll_reconciliation.last_read, never a server snapshot.
   const lastRead = useRollLastRead(null)
   const lastReadKey = lastRead
     ? `${lastRead.lastRead.issue_id ?? 'none'}:${lastRead.lastRead.read_at ?? ''}`
@@ -448,7 +448,7 @@ export default function RollPage() {
     (eligibleRead.isPending || isDieStateLoading)
   if (rollIsLoading) {
     return (
-      <RollBootstrapLoading
+      <RollLoading
         isRetrying={eligibleRead.isFetching && eligibleRead.failureCount > 0}
         onRetry={() => refetchRollPool()}
       />

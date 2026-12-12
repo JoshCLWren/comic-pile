@@ -22,8 +22,6 @@ import { notifyReadingPlansChanged } from './crossTabDataSync'
  * of this module are prohibited in production code.
  * 
  * Intentional exceptions:
- * - `useRollBootstrap.ts` reconciliation events: The real-time reconciliation system
- *   requires direct `setQueryData` calls to update the bootstrap cache immediately
  *   when external events occur. This is explicitly documented and justified by the
  *   real-time nature of the reconciliation system.
  */
@@ -282,7 +280,7 @@ export function applyCommittedRollDie(client: QueryClient, die: number): void {
 /**
  * Reconcile a committed Roll Again when both offer responses were lost.
  *
- * Bootstrap proves the pending series changed but does not carry the die. The
+ * The scoped eligible read proves the pending series changed but does not carry the die. The
  * cached pre-write die is therefore advanced one rung locally only after that
  * proof; a later scoped read still confirms the authoritative value.
  */
@@ -297,7 +295,7 @@ export function applyRecoveredRollOffer(client: QueryClient): void {
 
 /**
  * Refresh the scoped Roll resources (die-state, eligible-issue-ids, cards).
- * Used by recovery/reconciliation paths that must not touch bootstrap.
+ * Used by recovery/reconciliation paths that must not touch the scoped pool.
  *
  * A failed die-state or eligible-issue-ids refetch rejects (TanStack resolves
  * `invalidateQueries` on refetch failure by default), so recovery backs off
@@ -319,7 +317,7 @@ export async function refetchRollScopedResources(
  *
  * A committed snooze is the same native offer as Roll Again: it steps the
  * event-derived die, records the passed series in the browser cookie and moves
- * the pending pointer. The snooze hook publishes bootstrap itself, so only the
+ * the pending pointer. The snooze hook publishes the scoped pool itself, so only the
  * scoped die, eligible ids and visible cards refresh here. A failed refetch
  * rejects, so the caller reports the stale state with a refresh-only retry
  * instead of presenting it as fresh (#6029).
@@ -345,7 +343,7 @@ export async function invalidateAfterRollPrerequisiteSwitch(client: QueryClient)
 /**
  * Refresh the minimal auth-resume set after a bfcache/visibility resume
  * recovery (`ResumeRecovery`, #2582). Scoped to the retained resume
- * resources — roll bootstrap and queue pages — so recovery reconciles data
+ * resources — scoped Roll and queue pages — so recovery reconciles data
  * without the unscoped `invalidateQueries()` blast that used to churn
  * deferred layout underneath an in-progress scroll restore.
  */
@@ -376,7 +374,7 @@ export async function invalidateAfterResumeRecovery(client: QueryClient): Promis
 }
 
 export async function invalidateAfterQueueMovement(client: QueryClient): Promise<void> {
-  // The queue list reset, active-count, bootstrap, and excluded-view refreshes
+  // The queue list reset, active-count, scoped Roll, and excluded-view refreshes
   // are issued together so callers can await one settled pass.
   await Promise.all([
     // Reset (not invalidate) the paginated Queue loader: re-fetching already
@@ -467,7 +465,7 @@ export async function invalidateComicVineImportStatus(
  *
  * Queue rows and thread detail/summary are patched in place by the caller, so
  * this only reconciles surfaces that render thread metadata from other caches:
- * Roll bootstrap/pool, the current session, reading plan/CBL views, and shared
+ * Roll pool, the current session, reading plan/CBL views, and shared
  * issue-card batches so plan cards show renamed series titles. Queue order does
  * not change, so queue pages are not invalidated or reset here.
  */
@@ -494,7 +492,7 @@ export async function invalidateAfterThreadMetadataEdit(client: QueryClient): Pr
  * issue mapping confirm, replace, sibling mapping, or removal (#5264).
  *
  * Queue rows display "mapped N of M" counts from thread list data, and the
- * Roll manual picker reads mapping health from the bootstrap pool. Order does
+ * Roll manual picker reads mapping health from the scoped pool. Order does
  * not change, so queue pages are invalidated (not reset) to keep cursors
  * intact. Batched issue-card projections are refreshed so mapped badges and
  * confirmed covers stay current on every appearance.
@@ -516,7 +514,7 @@ export async function invalidateAfterIssueMappingChange(client: QueryClient): Pr
  * Refresh every surface an undo (or session restore) rewrites (#3194).
  *
  * An undo restores queue order/membership, the current session, the roll
- * bootstrap, and the session-history aggregates that count reads and ratings,
+ * scoped Roll, and the session-history aggregates that count reads and ratings,
  * so this composes the queue-movement refresh and adds the three undo-specific
  * spaces: the paginated Session history cards (whose "N issues read" total
  * must stop counting an undone rating), the snapshot lists the next undo reads

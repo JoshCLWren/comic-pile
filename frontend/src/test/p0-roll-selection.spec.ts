@@ -179,7 +179,7 @@ test.describe('ROLL-001: Roll selection', () => {
     // queue-movement invalidation. The session was already resolved by the
     // cold Roll load, so the refresh is the read-only GET alone (#4276): the
     // retired explicit pool refetch used to append one more POST
-    // /v2/readingSessions and one more GET /v2/roll/bootstrap per move.
+    // /v2/readingSessions and one more eligible-pool GET per move.
     expect(ledger.count('GET', '/api/v2/roll/eligible-issue-ids') - before.eligible).toBe(1)
     expect(ledger.count('POST', '/api/v2/readingSessions') - before.sessionPost).toBe(0)
     expect(ledger.count('PATCH', `/api/v2/queue-entries/${beta.id}`) - before.movePatch).toBe(1)
@@ -236,7 +236,7 @@ test.describe('ROLL-001: Roll selection', () => {
     // a refresh of the already-resolved session, so the read-only GET alone
     // (#4276). The retired explicit pool refetch after the mutation
     // used to spend a second refresh (POST /v2/readingSessions + GET
-    // /v2/roll/bootstrap).
+    // eligible-pool refresh).
     expect(ledger.count('POST', '/api/v2/queue-orders') - before.orders).toBe(1)
     expect(ledger.count('GET', '/api/v2/roll/eligible-issue-ids') - before.eligible).toBe(1)
     expect(ledger.count('POST', '/api/v2/readingSessions') - before.sessionPost).toBe(0)
