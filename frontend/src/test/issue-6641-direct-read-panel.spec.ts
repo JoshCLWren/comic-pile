@@ -41,6 +41,7 @@ test.describe.serial('#6641 shared direct-read run', () => {
     expect(registered.ok(), await registered.text()).toBeTruthy()
     const loggedIn = await request.post('/api/v2/auth/login', { data: { username, password } })
     expect(loggedIn.ok(), await loggedIn.text()).toBeTruthy()
+    // SAFETY: the ok assertion above checked login succeeded, and this test reads only the access_token field from its response body.
     const { access_token: token } = (await loggedIn.json()) as { access_token: string }
     const headers = await apiHeaders(request, token)
 
@@ -193,6 +194,7 @@ test.describe.serial('#6641 shared direct-read run', () => {
     await signIn(page, shared.token)
     await installProviderRoutes(page, new Map([[first.id, { metadata: providerMetadata('1') }]]))
     await page.route('**/api/v2/issues/cards', async (route) => {
+      // SAFETY: Playwright route body is the JSON sent by the app under test, and this intercept targets the cards batch that posts its typed issue_ids array.
       const body = route.request().postDataJSON() as { issue_ids?: number[] }
       if (body.issue_ids?.length === 1 && body.issue_ids[0] === first.id) {
         return route.fulfill({
@@ -284,6 +286,8 @@ test.describe.serial('#6641 shared direct-read run', () => {
 
     const headers = await authHeaders(page)
     const blocker = await page.request.get(`/api/v2/threads/${shared.blockerThreadId}/issues`, { headers })
+    expect(blocker.ok(), await blocker.text()).toBeTruthy()
+    // SAFETY: the ok assertion above checked the thread-issues list succeeded, and this test reads only each issue's status field.
     const blockerIssues = (await blocker.json()) as { issues: Array<{ status: string }> }
     expect(blockerIssues.issues[0].status).toBe('unread')
   })
@@ -303,6 +307,8 @@ test.describe.serial('#6641 shared direct-read run', () => {
     const panel = await openQueueManualRead(page, THREAD_TITLE)
     const headers = await authHeaders(page)
     const threadsBefore = await page.request.get('/api/v2/threads?page_size=200', { headers })
+    expect(threadsBefore.ok(), await threadsBefore.text()).toBeTruthy()
+    // SAFETY: the ok assertion above checked the threads list succeeded, and this test reads only each thread's numeric id for the order comparison.
     const orderBefore = ((await threadsBefore.json()) as { threads: Array<{ id: number }> }).threads.map((thread) => thread.id)
 
     await selectOwnedIssue(page, third.issue_number)
@@ -338,11 +344,17 @@ test.describe.serial('#6641 shared direct-read run', () => {
     await expect(history.getByText('4', { exact: true })).toBeVisible()
 
     const threadsAfter = await page.request.get('/api/v2/threads?page_size=200', { headers })
+    expect(threadsAfter.ok(), await threadsAfter.text()).toBeTruthy()
+    // SAFETY: the ok assertion above checked the threads list succeeded, and this test reads only each thread's numeric id for the order comparison.
     const orderAfter = ((await threadsAfter.json()) as { threads: Array<{ id: number }> }).threads.map((thread) => thread.id)
     expect(orderAfter).toEqual(orderBefore)
     const unrelated = await page.request.get(`/api/v2/threads/${shared.unrelatedThreadId}/issues`, { headers })
+    expect(unrelated.ok(), await unrelated.text()).toBeTruthy()
+    // SAFETY: the ok assertion above checked the thread-issues list succeeded, and this test reads only the first issue's status field.
     expect(((await unrelated.json()) as { issues: Array<{ status: string }> }).issues[0].status).toBe('unread')
     const second = await page.request.get(`/api/v2/threads/${shared.threadId}/issues`, { headers })
+    expect(second.ok(), await second.text()).toBeTruthy()
+    // SAFETY: the ok assertion above checked the thread-issues list succeeded, and this test reads only the second issue's status field.
     const secondIssue = ((await second.json()) as { issues: Array<{ status: string }> }).issues[1]
     expect(secondIssue.status).toBe('read')
   })

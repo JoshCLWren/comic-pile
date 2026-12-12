@@ -84,6 +84,7 @@ async function csrfFor(request: APIRequestContext, token: string): Promise<strin
     headers: { Authorization: `Bearer ${token}` },
   })
   expect(response.ok(), await response.text()).toBeTruthy()
+  // SAFETY: the ok assertion above checked the CSRF endpoint succeeded, and this helper reads only its csrf_token field.
   const data = (await response.json()) as { csrf_token: string }
   return data.csrf_token
 }
@@ -110,6 +111,7 @@ export async function createThreadWithIssues(
     data: { title, issues_remaining: count },
   })
   expect(created.ok(), await created.text()).toBeTruthy()
+  // SAFETY: the ok assertion above checked thread creation succeeded, and this helper reads only the created thread's numeric id.
   const thread = (await created.json()) as { id: number }
   const issues = await request.post(`/api/v2/threads/${thread.id}/issues`, {
     headers,
@@ -126,6 +128,7 @@ export async function listIssues(
 ): Promise<OwnedIssue[]> {
   const response = await request.get(`/api/v2/threads/${threadId}/issues`, { headers })
   expect(response.ok(), await response.text()).toBeTruthy()
+  // SAFETY: the ok assertion above checked the thread-issues list succeeded, and this helper reads only its issues array (id, issue_number, status).
   const data = (await response.json()) as { issues: OwnedIssue[] }
   return data.issues
 }
@@ -137,7 +140,9 @@ export async function listIssues(
 export async function signIn(page: Page, token: string): Promise<void> {
   await page.addInitScript((value: string) => {
     localStorage.setItem('auth_token', value)
-    ;(window as Window & { __COMIC_PILE_ACCESS_TOKEN?: string }).__COMIC_PILE_ACCESS_TOKEN = value
+    // SAFETY: the app bootstrap reads only __COMIC_PILE_ACCESS_TOKEN from window, and this test sets only that string property.
+    const tokenWindow = window as Window & { __COMIC_PILE_ACCESS_TOKEN?: string }
+    tokenWindow.__COMIC_PILE_ACCESS_TOKEN = value
   }, token)
 }
 
@@ -232,6 +237,7 @@ export async function installCardsFailureOnce(
   const singleIssueBatches: number[][] = []
   let failed = false
   await page.route('**/api/v2/issues/cards', async (route) => {
+    // SAFETY: Playwright route body is the JSON sent by the app under test, and this intercept targets the cards batch that posts its typed issue_ids array.
     const body = route.request().postDataJSON() as { issue_ids?: number[] }
     const ids = body.issue_ids ?? []
     if (ids.length === 1) singleIssueBatches.push(ids)
