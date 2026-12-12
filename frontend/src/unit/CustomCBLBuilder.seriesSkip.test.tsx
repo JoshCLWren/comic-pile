@@ -170,13 +170,13 @@ describe('saved-list editor series skip controls', () => {
 
     // Skipping the second volume never touches the first volume's issue.
     fireEvent.click(secondRun)
-    expect(screen.getByLabelText('Skip Starman #2 in this list')).toBeChecked()
+    expect(screen.queryByLabelText('Skip Starman #2 in this list')).not.toBeInTheDocument()
     expect(screen.getByLabelText('Skip Starman #1 in this list')).not.toBeChecked()
     expect(firstRun).not.toBeChecked()
     expect(secondRun).toBeChecked()
 
     fireEvent.click(firstRun)
-    expect(screen.getByLabelText('Skip Starman #1 in this list')).toBeChecked()
+    expect(screen.queryByLabelText('Skip Starman #1 in this list')).not.toBeInTheDocument()
     expect(secondRun).toBeChecked()
   })
 })
