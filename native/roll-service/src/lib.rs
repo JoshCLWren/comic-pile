@@ -105,6 +105,7 @@ pub mod session_details;
 pub mod session_history;
 pub mod session_list;
 pub mod stop_reading_series;
+pub mod stop_reading_support;
 pub mod story_arc_groups;
 pub mod tags;
 pub mod thread_eligibility;
@@ -148,8 +149,7 @@ pub struct AppState {
     pub request_timeout: Duration,
     pub access_token_expire_minutes: i64,
     pub refresh_token_expire_days: i64,
-    /// Deployment environment; used for environment-aware error sanitization
-    /// (e.g. validation details are omitted in production).
+    /// Deployment environment; used for environment-aware error sanitization (e.g. validation details are omitted in production).
     pub environment: config::Environment,
     /// Validate a checked-out socket with a read-only probe before a handler can
     /// use it, replacing one that cannot carry a statement (#4732).
