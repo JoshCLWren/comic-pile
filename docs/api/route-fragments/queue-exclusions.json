@@ -37,6 +37,20 @@
     {
       "bucket": "operations",
       "method": "POST",
+      "path": "/api/v2/queue-exclusions:stopReadingSeries",
+      "dest": "/api/native_api.rs",
+      "src": "/api/v2/queue-exclusions:stopReadingSeries"
+    },
+    {
+      "bucket": "operations",
+      "method": "POST",
+      "path": "/api/v2/queue-exclusions:resumeReadingSeries",
+      "dest": "/api/native_api.rs",
+      "src": "/api/v2/queue-exclusions:resumeReadingSeries"
+    },
+    {
+      "bucket": "operations",
+      "method": "POST",
       "path": "/api/v2/queue-exclusion-groups/{group_id}/restore",
       "dest": "/api/native_api.rs",
       "src": "^/api/v2/queue-exclusion-groups/[0-9]+/restore$"

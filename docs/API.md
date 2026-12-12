@@ -86,6 +86,8 @@ return the native JSON 404. Their canonical replacements are:
 
 - Per-thread exclude: `POST /api/v2/queue-exclusions` with `source` omitted (manual exclusion, no exclusion group).
 - Per-thread restore: the existing `POST /api/v2/queue-exclusions/restore`.
+- Stop reading one exact series while others continue: `POST /api/v2/queue-exclusions:stopReadingSeries` `{thread_id, scope?, comicvine_volume_id?}` (#6744). One transaction creates the durable collection exclusion (sole confirmed volume, else the exact thread), personally skips only the abandoned unread list entries, removes the affected active threads from the queue, and strictly validates the projected graph before commit. Abandoned prerequisite nodes are bypassed by the canonical evaluator with incoming-to-outgoing ordering retained; stored dependencies, read issues, ratings and events are untouched. The response names the effective scope, affected threads/lists, abandoned issues and bypassed stored prerequisites. It is idempotent, including after manual list skips or queue removal. Clients must invalidate queue/Roll/list queries after a successful call.
+- Resume one stopped series: `POST /api/v2/queue-exclusions:resumeReadingSeries` `{thread_id}` (#6744). Removes only the exclusion rows attributable to that exact thread, restores only that thread, and preserves personal list skips and all history.
 - Reactivate: `POST /api/v2/threads/{thread_id}:reactivate {issues_to_add}`.
 
 ### Thread list filtered reads (v2)
