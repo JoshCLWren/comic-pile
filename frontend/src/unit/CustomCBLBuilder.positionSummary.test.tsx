@@ -98,6 +98,8 @@ describe('Reading List position summary (#6737)', () => {
     // already-read successors.
     const laterRow = screen.getAllByTestId('reading-list-entry')
       .find((row) => within(row).queryByTestId('reading-list-entry-title')?.textContent?.includes('Other Series #59'))!
+    // eslint-disable-next-line no-console
+    console.log('LATERROWTEXT', laterRow.textContent)
     expect(within(laterRow).getByText('Waits on Ultimate Wolverine #50.')).toBeInTheDocument()
 
     // The skipped entry reports that it is skipped only in this list.
