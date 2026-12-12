@@ -8,7 +8,11 @@ interface QueueIssueSheetProps {
   issuesRemaining?: number | null
   onMigrate?: () => void
   onClose: () => void
-  /** The row control that opened the sheet; Modal restores focus here. */
+  /**
+   * Focus target for close. Modal restores it as-is; the page owner points
+   * it at the opening row control, or retargets it to the nearest surviving
+   * neighbour when a cover repair removed the origin row (#6666).
+   */
   returnFocusRef: React.RefObject<HTMLElement | null>
   /**
    * `sheet` is the #6643 phone bottom sheet; `drawer` docks the same exact-issue

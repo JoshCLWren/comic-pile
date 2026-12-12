@@ -16,11 +16,13 @@ import QueueMappingHealthIndicator from './QueueMappingHealthIndicator'
 import QueueMapSeriesDialog from '../../components/QueueMapSeriesDialog'
 import QueueIssueSheet from './QueueIssueSheet'
 import { useQueueIssueSheetHistory } from './useQueueIssueSheetHistory'
+import type { QueueIssueSheetRequest } from './useQueueIssueSheet'
 import QueueMaintenanceIssues from './QueueMaintenanceIssues'
 import { ComicIssueCover } from '../../components/ComicIssueCard'
 import { ReadingListReferenceLinks } from '../../components/ReadingListReferenceLinks'
 import type { ReadingListReference } from '../../utils/readingListReferences'
 import { useResponsive } from '../../utils/responsive'
+import { seriesMetadataParts } from './queueSeriesMetadata'
 
 interface QueueThreadCardProps {
   thread: ThreadListItem
@@ -46,6 +48,13 @@ interface QueueThreadCardProps {
   onMigrate?: () => void
   onDelete: () => void
   onRemoveFromQueue?: () => void
+  /**
+   * Page-owned phone sheet opener (#6666). When supplied, the exact-issue
+   * sheet lives above the list so it survives this row leaving the active
+   * filter after a cover repair; the card-local sheet below remains only
+   * for standalone rendering without a page owner.
+   */
+  onOpenIssueSheet?: (request: QueueIssueSheetRequest, origin: HTMLElement | null) => void
   positionActionsAvailable?: boolean
   sortBy?: 'position' | 'alphabetical' | 'created'
   recoveryLinks?: readonly RecoveryLink[]
@@ -54,40 +63,6 @@ interface QueueThreadCardProps {
    * batched boundary read. The card stays presentational and never fetches.
    */
   readingListReferences?: readonly ReadingListReference[]
-}
-
-type SeriesMetadata = NonNullable<ThreadListItem['series_metadata']>
-
-interface SeriesMetadataPart {
-  key: 'year' | 'volume' | 'publisher'
-  label: string
-  known: boolean
-}
-
-/**
- * Build the secondary metadata parts shown under a Queue row title.
- *
- * Verified values render as ordinary muted metadata. A missing year or volume
- * renders a compact truthful fallback so partially mapped series explain what
- * is not known instead of silently omitting a field (#3605). Publisher is
- * omitted when unknown; the issue defines fallback copy only for year/volume.
- */
-function seriesMetadataParts(metadata: SeriesMetadata): SeriesMetadataPart[] {
-  return [
-    {
-      key: 'year',
-      label: metadata.year != null ? String(metadata.year) : 'Year unknown',
-      known: metadata.year != null,
-    },
-    {
-      key: 'volume',
-      label: metadata.volume ?? 'Volume unknown',
-      known: metadata.volume != null,
-    },
-    ...(metadata.publisher != null
-      ? [{ key: 'publisher' as const, label: metadata.publisher, known: true }]
-      : []),
-  ]
 }
 
 export default function QueueThreadCard({
@@ -114,6 +89,7 @@ export default function QueueThreadCard({
   onMigrate,
   onDelete,
   onRemoveFromQueue,
+  onOpenIssueSheet,
   positionActionsAvailable = true,
   sortBy = 'position',
   recoveryLinks = [],
@@ -173,6 +149,26 @@ export default function QueueThreadCard({
       issueSheetHistory.begin(() => setIssueCardOpen(false))
     }
     setIssueCardOpen(true)
+  }
+
+  // A phone sheet owned by the Queue page (#6666) lives above the list so it
+  // survives this row leaving the active filter. Both row controls route
+  // through here: on phones they delegate to that owner instead of opening the
+  // card-local copy, which would unmount with the removed row.
+  const openIssueSheet = (origin: HTMLElement | null) => {
+    if (isMobile && onOpenIssueSheet) {
+      onOpenIssueSheet(
+        {
+          threadId: thread.id,
+          threadTitle: thread.title,
+          issuesRemaining: thread.issues_remaining,
+          onMigrate,
+        },
+        origin,
+      )
+      return
+    }
+    openIssuePanel(origin)
   }
 
   const closeIssuePanel = () => {
@@ -340,7 +336,7 @@ export default function QueueThreadCard({
                 aria-controls={isMobile || !issueCardOpen ? undefined : `queue-issue-sheet-${thread.id}`}
                 onClick={(event) => {
                   if (issueCardOpen) closeIssuePanel()
-                  else openIssuePanel(event.currentTarget)
+                  else openIssueSheet(event.currentTarget)
                 }}
                 className="min-h-11 rounded-lg px-2 text-xs font-bold text-[var(--theme-primary-action)] hover:underline"
               >
@@ -409,7 +405,7 @@ export default function QueueThreadCard({
           <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
             <QueueThreadActions
               title={thread.title}
-              onRead={(origin) => openIssuePanel(origin)}
+              onRead={(origin) => openIssueSheet(origin)}
             />
             <PositionMenu
               thread={thread}
