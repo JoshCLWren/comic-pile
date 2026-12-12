@@ -109,6 +109,12 @@ pub struct RollEligibleIssueIdsResponse {
     /// no in-play faces (`no_series`, `all_blocked`, `all_completed`,
     /// `all_out_of_pool`). It never carries a list or whole-library report.
     pub pool_reason: crate::reading_constraints::PoolReason,
+    /// Authoritative health of the same Reading List snapshot this pool was
+    /// projected from (`ok`, `cycle`, or `invalid`), with the exact semantics
+    /// of `GET /api/v2/reading-graph`. A cycle stays visible here even when
+    /// unaffected series still supply eligible faces, so the reader can reach
+    /// the repair card without Roll hiding the problem behind a full d20.
+    pub graph_status: crate::reading_graph::ReadingGraphStatus,
 }
 
 /// Query parameters for `GET /api/v2/roll/eligible-issue-ids`.
@@ -342,11 +348,18 @@ fn select_eligible(
     // is empty only because every face was snoozed still reports `ready`
     // and the frontend's snoozed copy owns the explanation.
     let pool_reason = crate::reading_constraints::pool_reason(validated.inputs(), &candidates);
+    // The graph health rides the validator already run for the pool: a cycle
+    // is reported even when unaffected series keep the die full, and the
+    // frontend uses it to decide whether the audit-heavy diagnostic read is
+    // needed. No second snapshot, evaluator run, or SQL round trip.
+    let graph_status =
+        crate::reading_graph::ReadingGraphStatus::of(validated.inputs(), Some(&validated));
     Ok(RollEligibleIssueIdsResponse {
         die,
         issue_ids: pool.iter().map(|item| item.issue_id).collect(),
         thread_ids: pool.iter().map(|item| item.thread_id).collect(),
         pool_reason,
+        graph_status,
     })
 }
 
@@ -414,5 +427,7 @@ pub fn die_state_documentation() {}
 #[allow(dead_code)]
 pub fn eligible_issue_ids_documentation() {}
 
+#[cfg(test)]
+mod graph_health_tests;
 #[cfg(test)]
 mod tests;

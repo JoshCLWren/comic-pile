@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ReadingGraphProblemCard } from '../components/ReadingGraphProblemCard'
 import { readingGraphProblemApi } from '../services/api-reading-graph'
 import { issueCardsApi } from '../services/issueCardsApi'
+import { queryKeys } from '../query/queryKeys'
 vi.spyOn(issueCardsApi, 'fetchCards').mockResolvedValue([])
 
 vi.mock('../services/api-reading-graph', () => ({
@@ -68,13 +69,18 @@ const healthyGraph = {
   unresolved_reference_count: 0,
 }
 
-function renderCard() {
+function renderCard({ enabled }: { enabled?: boolean } = {}) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
+  if (enabled === false) {
+    // A previous screen may have cached a problem; a gated caller must not
+    // render it before its own authoritative compact status arrives.
+    client.setQueryData(queryKeys.readingGraph.status(), graphWithCycle)
+  }
   return render(
     <QueryClientProvider client={client}>
-      <ReadingGraphProblemCard />
+      <ReadingGraphProblemCard enabled={enabled} />
     </QueryClientProvider>,
   )
 }
@@ -143,6 +149,16 @@ describe('ReadingGraphProblemCard', () => {
     vi.mocked(readingGraphProblemApi.getGraph).mockResolvedValue(healthyGraph)
     renderCard()
     await waitFor(() => expect(readingGraphProblemApi.getGraph).toHaveBeenCalledTimes(1))
+    expect(screen.queryByText('Reading order needs repair')).not.toBeInTheDocument()
+  })
+
+  it('reads nothing and renders no cached problem when its caller withholds the detailed read', async () => {
+    vi.mocked(readingGraphProblemApi.getGraph).mockResolvedValue(graphWithCycle)
+
+    renderCard({ enabled: false })
+
+    await new Promise((resolve) => setTimeout(resolve, 25))
+    expect(readingGraphProblemApi.getGraph).not.toHaveBeenCalled()
     expect(screen.queryByText('Reading order needs repair')).not.toBeInTheDocument()
   })
 
