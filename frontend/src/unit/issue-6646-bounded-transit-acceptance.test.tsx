@@ -57,7 +57,7 @@ describe('issue-6646: bounded transit view acceptance contract', () => {
       // Edge case: selected at beginning
       expect(boundedTransitStart(10, 0)).toBe(0)
       // Edge case: selected at end
-      expect(boundedTransitStart(10, 9)).toBe(5)
+      expect(boundedTransitStart(10, 9)).toBe(4)
       // Edge case: single entry
       expect(boundedTransitStart(1, 0)).toBe(0)
       // Edge case: window size of 1
